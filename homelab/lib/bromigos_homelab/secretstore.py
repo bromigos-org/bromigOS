@@ -43,6 +43,7 @@ from pathlib import Path
 import re
 import secrets as _random
 import shlex
+import shutil
 import socket
 import ssl
 import subprocess
@@ -842,6 +843,69 @@ def resolve_ref(value, store=None, run=None, opener=None):
     if not doc:
         raise SecretError(f"nothing at {path} in Vault")
     return doc["data"]["data"][field or "value"]
+
+
+def ref_metadata(ref, store=None, run=None):
+    """What a secret store says *about* a reference, never its value: {"ref", "checked",
+    "exists", "version", "updated", "reason"}. Only `vault:` references can be asked about,
+    through KV version 2's metadata endpoint, which returns versions and times and no data.
+
+    With a VaultStore (this server's connection) it asks over HTTP. Without one it runs
+    `vault kv metadata get` with the person's own login, as homelab.toml's @vault: references
+    do. Neither ever reads a `data/` path, and the vault CLI's messages aren't repeated (they
+    say nothing secret, but nothing here passes on what it didn't parse)."""
+    out = {"ref": ref, "checked": False, "exists": None, "version": None, "updated": None, "reason": ""}
+    m = REF.match(ref or "")
+    if not m:
+        out["reason"] = "not a secret reference"
+        return out
+    kind, rest = m.groups()
+    if kind != "vault":
+        out["reason"] = f"{kind}: references can't be looked up without reading them"
+        return out
+    path = rest.partition("#")[0]
+    mount, _, sub = path.partition("/")
+    if not mount or not sub:
+        out["reason"] = "a vault: reference names a mount and a path, like vault:secret/team/app"
+        return out
+    meta = None
+    if isinstance(store, VaultStore):
+        try:
+            store._ensure()
+            doc = store.request("GET", f"{mount}/metadata/{sub}", raw=True)
+        except SecretError as e:
+            out["reason"] = str(e)
+            return out
+        out["checked"] = True
+        meta = (doc or {}).get("data") if doc else None
+    else:
+        run = run or _run
+        if run is _run and not shutil.which("vault"):
+            out["reason"] = "the vault command isn't installed, and this machine has no Vault connection"
+            return out
+        rc, stdout, stderr = run(["vault", "kv", "metadata", "get", "-format=json", f"-mount={mount}", sub])
+        if rc == 0:
+            try:
+                meta = (json.loads(stdout) or {}).get("data")
+            except ValueError:
+                out["reason"] = "vault didn't answer with JSON"
+                return out
+            out["checked"] = True
+        elif "no value found" in (stderr or "").lower() or "no secret" in (stderr or "").lower():
+            out["checked"] = True
+        else:
+            low = (stderr or "").lower()
+            out["reason"] = ("vault isn't signed in: run vault login" if "permission denied" in low or "token" in low
+                             else "vault couldn't answer (is VAULT_ADDR set, and are you signed in?)")
+            return out
+    if not isinstance(meta, dict):
+        out["exists"] = False
+        return out
+    current = (meta.get("versions") or {}).get(str(meta.get("current_version")), {}) or {}
+    out["exists"] = not (current.get("deletion_time") or current.get("destroyed"))
+    out["version"] = meta.get("current_version")
+    out["updated"] = meta.get("updated_time")
+    return out
 
 
 # ---------------------------------------------------------------- password managers
