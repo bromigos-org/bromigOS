@@ -10,6 +10,13 @@ themselves ([Tasks from your coding agents](lab.md#tasks-from-your-coding-agents
 *control repository* holds the fleet's settings and workflows. Its *lane* is the pool of
 runner machines in your lab that runs only that business's jobs.
 
+> **What's public, and what isn't yet.** `bromigos business` is part of bromigOS, and
+> `validate` and `render` work on any manifest. The fleet it describes is not published
+> yet: the engine that runs the agents (the control repository's workflows), the lane
+> chart and the account broker live in their owners' own repositories. `adopt` and
+> `render --diff` read a business that already runs on them, so without one they have
+> nothing to read.
+
 > **This version only reads.** It never changes GitHub, your lab repository or your
 > secret store. `--out` writes files to a folder on your computer, nothing more.
 

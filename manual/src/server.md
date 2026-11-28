@@ -261,7 +261,8 @@ empty there for now.
 [In a container](https://github.com/bromigos-org/bromigOS/blob/main/docs/board.md#in-a-container)
 has the steps.
 
-The board's pages are still being built: until they land, the page lists the apps. The
+Signed in, the board shows Home, each machine, Activity, your drives and backups, Supply
+and Settings. [The Lab board](lab-board.md) shows each page and what it says. The
 [Lab board docs](https://github.com/bromigos-org/bromigOS/blob/main/docs/board.md) have
 the API and everything it reads.
 

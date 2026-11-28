@@ -38,6 +38,7 @@
 - [Your media](media.md)
 - [Your homelab](homelab.md)
     - [The lab console](lab.md)
+    - [The Lab board](lab-board.md)
     - [Lab models](lab-models.md)
     - [Your lab's private network](lab-network.md)
     - [Business manifests](business.md)

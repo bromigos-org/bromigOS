@@ -5,8 +5,10 @@ The welcome tour's **Pair your phone** step sets it up, and you can do it again 
 
 ## Get BRODEC
 
-BRODEC is on Google Play (`org.bromigos.brodec`): the tour shows a QR code that opens it.
-BRODEC for iPhone is coming.
+BRODEC for Android is in testing on Google Play (`org.bromigos.brodec`). The public
+listing opens at launch; until then, the QR code the tour shows opens it only for testers.
+BRODEC for iPhone is coming. On a bromigOS computer, BRODEC's desktop app is the optional
+`brodec-desktop` package ([What gets installed](packages.md)).
 
 ## Pair
 

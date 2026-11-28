@@ -661,6 +661,15 @@ plainly asked him to download one thing. When it's in your library, he tells you
 A *fleet* is a set of coding agents that work through your repositories' issues by
 themselves. If you run one, the lab console shows what it's doing.
 
+> **What's public, and what isn't yet.** bromigOS ships the parts that *read* a fleet:
+> this Tasks card, `bromigos lab tasks`, the Lab board's view of the tasks and
+> [`bromigos business`](business.md). The fleet itself is not published yet: the engine
+> that runs the agents (the control repository's workflows), its status mirror and its
+> account broker. Without a fleet, these have nothing to show. A fleet you build yourself
+> only has to keep the `Status` issue in the format the
+> [developer docs](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#where-the-tasks-come-from)
+> describe.
+
 A fleet has a *control repository*, and its scheduled job keeps an issue there titled
 `Status`. bromigOS reads that issue through `gh`, GitHub's command, with your own login.
 It only reads.
@@ -708,8 +717,8 @@ login can't read the repository, or the fleet hasn't written its first status ye
 For several businesses, add one source for each control repository. Give each its own
 `name`.
 
-On a bromigOS Server, the Lab board shows the same tasks on its Activity page
-([Activity](activity.md#your-coding-agents-tasks)).
+On a bromigOS Server, [the Lab board](lab-board.md) shows the same tasks on its Activity
+page ([Activity](activity.md#your-coding-agents-tasks)).
 
 For power users: `bromigos lab tasks --json` prints the same picture as JSON, `--all` lists
 every finished task, and `--repo my-org/agents` reads a repository that isn't in
