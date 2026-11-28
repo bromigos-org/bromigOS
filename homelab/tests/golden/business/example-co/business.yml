@@ -1,0 +1,83 @@
+# The control repository's settings for Example Co. Rendered from its business manifest
+# (schema bromigos.business/v1) by `bromigos business render`: change the manifest, not
+# this file.
+business: Example Co
+org: example-org
+control_repo: agents
+bot_login: "example-agent[bot]"
+# People whose `agent-ready` label starts work.
+allowed_actors:
+  - alex-example
+# Where agent jobs run: the lab lane's runner label (both kinds of repository).
+runners:
+  lane: example-co-agents
+  public: example-co-agents
+# Repositories the agents never touch. Names or globs.
+exclude_repos:
+  - agents
+  - ".github"
+  - "*-archive"
+skip_archived: true
+skip_forks: true
+scope:
+  include_public: false
+labels:
+  ready: agent-ready
+  filed: agent-filed
+  pr: agent
+  working: agent-working
+  stuck: agent-stuck
+  blocked: agent-blocked
+  digest: digest
+  state: agent-state
+limits:
+  max_parallel_work: 3
+  tick_minutes: 10
+# The reviewers, behind the model gateway. The gate model's verdict decides.
+review:
+  gateway_url: "http://gateway.example.internal:4000"
+  prefilter_model: small-local
+  gate_model: gate-model-a
+  gate_fallback_models:
+    - gate-model-b
+  second_reviewer: claude
+  high_risk_paths:
+    - "*auth*"
+    - "*session*"
+    - "*login*"
+    - "*oauth*"
+    - "*payment*"
+    - "*billing*"
+    - "*stripe*"
+    - "*migrations*"
+    - "*terraform*"
+    - "*Dockerfile*"
+    - "**/helm/**"
+    - "**/gitops/**"
+    - "**/ansible/**"
+    - ".github/**"
+    - "**/permissions/**"
+    - "**/*acl*"
+    - "**/*.rules"
+    - infra/**
+    - "**/roles/**"
+    - "**/policies/**"
+    - "**/iam/**"
+    - "**/secrets/**"
+    - "**/*.tf"
+    - "**/k8s/**"
+    - "**/manifests/**"
+    - deploy/**
+    - "**/deploy*"
+    - functions/**
+    - "**/firebase.json"
+    - "**/cloudbuild*"
+    - "**/Dockerfile*"
+    - "**/compose*.y*ml"
+    - "**/charts/**"
+    - "**/billing-rules/**"
+# Where a model's job gets its sign-in: the lab's account broker, or GitHub secrets.
+accounts:
+  source: broker
+agent_model: ""
+timezone: America/Los_Angeles

@@ -19,7 +19,7 @@ How it works, how to connect a homelab and how to write an adapter:
 | `live/` | `/usr/lib/bromigos/homelab/live/` | the Lab, Mind, Ops and Netmap decks, as live-layer plugins |
 | `widgets/` | `/usr/lib/bromigos/homelab/widgets/` | the LAB panel, and the generator for panels declared in `homelab.toml` |
 | `vector/` | `/usr/lib/bromigos/homelab/vector/` | VECTOR's read-only homelab tools and his Gnosis memory, as a VECTOR plugin |
-| `bin/` | `/usr/lib/bromigos/bin/`, with `/usr/bin/bromigos-lab` | `bromigos homelab`, `bromigos setup homelab` and `bromigos lab` |
+| `bin/` | `/usr/lib/bromigos/bin/`, with `/usr/bin/bromigos-lab` | `bromigos homelab`, `bromigos setup homelab`, `bromigos lab` and `bromigos business` |
 | `applications/` | `/usr/share/applications/` | app launcher entries for the lab console and the homelab decks |
 | `systemd/` | `/usr/lib/systemd/user/` | the job queue's service, and the model catalog's weekly timer |
 | `share/homelab.toml` | `/usr/share/bromigos/default/homelab.toml` | the packaged default: every key documented, no sources |
@@ -74,6 +74,7 @@ The main modules in `lib/bromigos_homelab/`:
 | `observability.py` | required monitoring, dashboards, alerts and read-only connections |
 | `maintenance.py` | saved shutdown and startup plans, step confirmations and resumable run journals |
 | `fleet.py` | `bromigos lab tasks` and the Tasks card: a fleet of coding agents read from its control repository's Status issue, with the words every surface uses ([docs/lab.md](../docs/lab.md#tasks)) |
+| `business/` | `bromigos business`: business manifests, one per company, and the control repository's and lab repository's files rendered from them. Read-only ([docs/business.md](../docs/business.md)) |
 | `power.py` | read-only PDU status and named power plans using private maintenance profiles |
 | `labnet.py` | `bromigos lab network`: the lab's own private network (Headscale), as a reviewed plan, and its verbs ([docs/lab-network.md](../docs/lab-network.md)) |
 | `reach.py` | Reach it from anywhere: the join bundle, joining a machine, and the installer's step. Standard library only |

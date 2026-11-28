@@ -1,0 +1,91 @@
+# Example Co's control repository settings, written by hand before it had a manifest.
+# The control repository's reader takes a subset of YAML; this file stays inside it.
+
+business: Example Co
+org: example-org
+control_repo: agents
+bot_login: "example-agent[bot]"
+
+allowed_actors:
+  - alex-example
+
+runners:
+  lane: example-co-agents
+  public: example-co-agents
+
+exclude_repos:
+  - agents
+  - .github
+  - "*-archive"
+skip_archived: true
+skip_forks: true
+
+scope:
+  include_public: false
+
+labels:
+  ready: agent-ready
+  filed: agent-filed
+  pr: agent
+  working: agent-working
+  stuck: agent-stuck
+  blocked: agent-blocked
+  digest: digest
+  state: agent-state
+
+limits:
+  max_parallel_work: 3         # agent runs at once
+  max_new_work_per_tick: 4
+  max_turns: 150
+  timeout_minutes: 90
+  tick_minutes: 10
+
+review:
+  gateway_url: http://gateway.example.internal:4000/
+  prefilter_model: small-local
+  gate_model: gate-model-a
+  gate_fallback_models:
+    - gate-model-b
+  second_reviewer: claude
+  high_risk_paths:
+    - "*auth*"
+    - "*session*"
+    - "*login*"
+    - "*oauth*"
+    - "*payment*"
+    - "*billing*"
+    - "*stripe*"
+    - "*migrations*"
+    - "*terraform*"
+    - "*Dockerfile*"
+    - "**/helm/**"
+    - "**/gitops/**"
+    - "**/ansible/**"
+    - ".github/**"
+    - "**/permissions/**"
+    - "**/*acl*"
+    - "**/*.rules"
+    - "infra/**"
+    - "**/roles/**"
+    - "**/policies/**"
+    - "**/iam/**"
+    - "**/secrets/**"
+    - "**/*.tf"
+    - "**/k8s/**"
+    - "**/manifests/**"
+    - "deploy/**"
+    - "**/deploy*"
+    - "functions/**"
+    - "**/firebase.json"
+    - "**/cloudbuild*"
+    - "**/Dockerfile*"
+    - "**/compose*.y*ml"
+    - "**/charts/**"
+    - "**/billing-rules/**"
+
+accounts:
+  source: broker
+
+agent_model: ""
+merge_method: squash
+timezone: America/Los_Angeles

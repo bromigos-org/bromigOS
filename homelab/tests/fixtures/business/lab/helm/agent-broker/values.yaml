@@ -1,0 +1,24 @@
+# The account broker's values (trimmed to what bromigos business reads).
+port: 8080
+audience: ""
+lanes:
+  namespaceLabel:
+    key: lab.example.org/business-lane
+    value: "true"
+  podLabel:
+    key: lab.example.org/lane-runner
+    value: "true"
+readers:
+  - namespace: board
+    podLabels: {app: board}
+businesses:
+  example-co:
+    vaultPath: lab/accounts/example-co
+    repositoryOwnerId: "123"   # example-org
+    repositoryId: "456"        # example-org/agents
+    repository: example-org/agents
+    defaultBranch: main
+    workflows:
+      .github/workflows/work.yml: [author, second-review]
+      .github/workflows/review.yml: [review]
+      .github/workflows/schedule.yml: [schedule]

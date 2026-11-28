@@ -1,0 +1,39 @@
+# Example Co's business lane's Argo CD application. Rendered from its business manifest
+# (schema bromigos.business/v1) by `bromigos business render`: change the manifest, not
+# this file.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: business-example-co
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: lab
+  source:
+    repoURL: "https://git.example.org/example/lab"
+    targetRevision: HEAD
+    path: helm/business
+    helm:
+      releaseName: business-example-co
+      valueFiles:
+        - businesses/example-co.yaml
+  destination:
+    server: "https://kubernetes.default.svc"
+    namespace: business-example-co
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    managedNamespaceMetadata:
+      labels:
+        lab.example.org/business-lane: "true"
+    retry:
+      limit: 10
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 10m

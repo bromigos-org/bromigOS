@@ -1,0 +1,5 @@
+# Example Co's policy, by hand.
+protected_branches: [main, release]
+deploys:
+  preview: automatic
+  production: owner-approval

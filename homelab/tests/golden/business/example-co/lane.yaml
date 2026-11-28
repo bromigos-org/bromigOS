@@ -1,0 +1,17 @@
+# Example Co's business lane. Rendered from its business manifest (schema
+# bromigos.business/v1) by `bromigos business render`: change the manifest, not this file.
+business:
+  name: example-co
+  githubApp:
+    vaultPath: lab/runners
+  quota:
+    limitsMemory: 24Gi
+    pods: 2
+runners:
+  githubConfigUrl: "https://github.com/example-org"
+  runnerScaleSetName: example-co-agents
+  maxRunners: 2
+timer:
+  enabled: true
+  githubConfigUrl: "https://github.com/example-org"
+  runnerScaleSetName: example-co-agents-timer

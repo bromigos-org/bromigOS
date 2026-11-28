@@ -1,0 +1,20 @@
+{
+ "variables": {
+  "AGENT_BOT_USER_ID": "3",
+  "AGENT_LANE": "example-co-agents",
+  "AGENT_TIMER": "example-co-agents-timer",
+  "AGENT_BROKER_URL": "http://agent-broker.agent-broker.svc.cluster.local:8080"
+ },
+ "environments": [
+  "agents"
+ ],
+ "unmanaged": {
+  "variables": [
+   "AGENTS_ENABLED",
+   "AGENT_ACCOUNT_COUNT"
+  ],
+  "environments": [
+   "agent-account-*"
+  ]
+ }
+}

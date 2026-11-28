@@ -1,0 +1,37 @@
+# Outside Co's business lane, written by hand before it had a manifest. Comments and
+# layout differ from a render; what it says is the same.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: business-outside-co
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: lab
+  source:
+    repoURL: "https://git.example.org/example/lab"
+    targetRevision: HEAD
+    path: helm/business
+    helm:
+      releaseName: business-outside-co
+      valueFiles:
+        - businesses/outside-co.yaml
+  destination:
+    server: "https://kubernetes.default.svc"
+    namespace: business-outside-co
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    # marks the namespace as a lane, for the broker's network policy
+    managedNamespaceMetadata:
+      labels:
+        lab.example.org/business-lane: "true"
+    retry:
+      limit: 10
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 10m
