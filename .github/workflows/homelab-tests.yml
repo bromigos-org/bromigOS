@@ -11,6 +11,7 @@ on:
       - "server/bromigos-server"
       - "tests/mascot/**"
       - "packaging/bromigos-homelab/**"
+      - "packaging/bromigos-lab/**"
       - ".github/workflows/homelab-tests.yml"
   workflow_dispatch:
 
@@ -29,10 +30,12 @@ jobs:
         # bromigos-homelab's makedepends and checkdepends (packaging/bromigos-homelab/PKGBUILD,
         # python-tomlkit for the catalog review's edits),
         # and rsync and restic, bromigos-lab's: the app data move's tests copy with the real
-        # rsync, and test_lab_backups.py restores from a real repository
+        # rsync, and test_lab_backups.py restores from a real repository. python-yaml and
+        # python-jsonschema are bromigos-lab's optional ones, for bromigos business
         run: >-
           pacman -Syu --noconfirm --needed git python python-textual desktop-file-utils
-          python-cairo python-gobject pango python-psutil python-zeroconf python-tomlkit rsync restic >/dev/null
+          python-cairo python-gobject pango python-psutil python-zeroconf python-tomlkit rsync restic
+          python-yaml python-jsonschema >/dev/null
       - uses: actions/checkout@v5
       - name: unittest
         # as a normal user, like makepkg's check()

@@ -14,7 +14,8 @@ depends=('bromigos-core' 'bromigos-lab' 'bromigos-lab-catalog')
 # changes the lab before they exist: vector c5f67cb (r33)
 conflicts=('bromigos-vector<0.1.0.r33')
 checkdepends=('python-textual' 'desktop-file-utils' 'python-cairo' 'python-gobject' 'pango' 'python-psutil' 'python-zeroconf'
-              'python-tomlkit')   # the homelab widgets drawn in their tests; Find my lab's recorded mDNS answer; the catalog review's edits
+              'python-tomlkit'    # the homelab widgets drawn in their tests; Find my lab's recorded mDNS answer; the catalog review's edits
+              'python-yaml' 'python-jsonschema')   # bromigos-lab's, for bromigos business's tests
 optdepends=('ansible-core: apply a reviewed lab provision plan'
             'libvirt-python: manage VMs on a local libvirt host'
             'qemu-base: run local KVM guests and manage their disks'
@@ -57,8 +58,8 @@ pkgver() {
 
 check() {
   cd "$_root/homelab"
-  python -m py_compile lib/bromigos_homelab/*.py lib/bromigos_homelab/adapters/*.py \
-    live/*.py widgets/*.py vector/*.py bin/bromigos-homelab bin/bromigos-setup-homelab bin/bromigos-lab bin/bromigos-media bin/bromigos-hw-salvage
+  python -m py_compile lib/bromigos_homelab/*.py lib/bromigos_homelab/adapters/*.py lib/bromigos_homelab/business/*.py \
+    live/*.py widgets/*.py vector/*.py bin/bromigos-homelab bin/bromigos-setup-homelab bin/bromigos-lab bin/bromigos-media bin/bromigos-hw-salvage bin/bromigos-business
   # with no sources every capability is empty and nothing raises
   BROMIGOS_HOMELAB_CONFIG=/nonexistent BROMIGOS_SHARE_DIR=/nonexistent PYTHONPATH=lib \
     python -c 'import bromigos_homelab as H; assert not H.configured(); assert H.snapshot() is None; assert H.hosts()["items"] == []'

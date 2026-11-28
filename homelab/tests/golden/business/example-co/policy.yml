@@ -1,0 +1,9 @@
+# The control repository's settings for Example Co. Rendered from its business manifest
+# (schema bromigos.business/v1) by `bromigos business render`: change the manifest, not
+# this file.
+deploys:
+  production: owner-approval
+  preview: automatic
+protected_branches:
+  - main
+  - release

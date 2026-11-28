@@ -1,0 +1,14 @@
+# Example Co's entry in the account broker's values. Rendered from its business manifest
+# (schema bromigos.business/v1) by `bromigos business render`: change the manifest, not
+# this file.
+businesses:
+  example-co:
+    vaultPath: lab/accounts/example-co
+    repositoryOwnerId: "123"
+    repositoryId: "456"
+    repository: example-org/agents
+    defaultBranch: main
+    workflows:
+      .github/workflows/work.yml: [author, second-review]
+      .github/workflows/review.yml: [review]
+      .github/workflows/schedule.yml: [schedule]

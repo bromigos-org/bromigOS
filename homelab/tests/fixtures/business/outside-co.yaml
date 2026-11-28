@@ -1,0 +1,18 @@
+# A placeholder business with an engine of its own: only its lab lane is ours.
+schema: bromigos.business/v1
+id: outside-co
+name: Outside Co
+timezone: Europe/London
+people:
+  owners: [jo-example]
+github:
+  org: outside-org
+  runner_app:
+    slug: outside-runners
+    app_id: 11
+    installation_id: 22
+    secret: "vault:secret/lab/runners/outside-co"
+engine: { version: "1.0.0", form: external }
+lab:
+  profile: lab
+  lane: { runners: 1, memory_per_runner: 12Gi }

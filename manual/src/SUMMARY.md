@@ -40,6 +40,7 @@
     - [The lab console](lab.md)
     - [Lab models](lab-models.md)
     - [Your lab's private network](lab-network.md)
+    - [Business manifests](business.md)
 - [Creating with AI](where-ai-runs.md)
 - [Extensions](extensions.md)
     - [Make your own widget](make-a-widget.md)

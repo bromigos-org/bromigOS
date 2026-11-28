@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:bromigos:business:v1",
+  "title": "bromigos.business/v1",
+  "description": "One company's business manifest: the source that bromigos business renders every other file from (docs/business.md). Keys not listed here are errors. A `default` is what a missing key means.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "name", "timezone", "people", "github", "engine"],
+  "$defs": {
+    "login": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$"},
+    "logins": {"type": "array", "items": {"$ref": "#/$defs/login"}, "uniqueItems": true},
+    "digits": {"type": "string", "pattern": "^[1-9][0-9]{0,19}$"},
+    "count": {"type": "integer", "minimum": 1},
+    "repo_name": {"type": "string", "pattern": "^[A-Za-z0-9._-]{1,100}$"},
+    "secret": {"type": "string", "pattern": "^(vault|local|sops|bitwarden|env):[^\\s]+$"},
+    "model": {"type": "string", "pattern": "^[A-Za-z0-9._:/-]{1,80}$"},
+    "model_or_empty": {"type": "string", "pattern": "^[A-Za-z0-9._:/-]{0,80}$"},
+    "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"}
+  },
+  "properties": {
+    "schema": {"const": "bromigos.business/v1"},
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,30}$"},
+    "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._-]{0,60}$"},
+    "timezone": {"type": "string", "pattern": "^[A-Za-z0-9_+./-]{1,64}$"},
+    "people": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owners"],
+      "properties": {
+        "owners": {"allOf": [{"$ref": "#/$defs/logins"}, {"minItems": 1}]},
+        "start_work": {"$ref": "#/$defs/logins", "default": []},
+        "lead_owner": {"$ref": "#/$defs/login"}
+      }
+    },
+    "github": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["org"],
+      "properties": {
+        "org": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$"},
+        "org_id": {"$ref": "#/$defs/digits"},
+        "control_repo": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "id"],
+          "properties": {
+            "name": {"$ref": "#/$defs/repo_name"},
+            "id": {"$ref": "#/$defs/digits"},
+            "default_branch": {"type": "string", "pattern": "^[A-Za-z0-9._/-]{1,100}$", "default": "main"}
+          }
+        },
+        "agent_app": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["slug", "app_id", "installation_id", "bot_user_id"],
+          "properties": {
+            "slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,33}$"},
+            "app_id": {"$ref": "#/$defs/count"},
+            "installation_id": {"$ref": "#/$defs/count"},
+            "bot_user_id": {"$ref": "#/$defs/count"},
+            "permissions": {"enum": ["default"], "default": "default"}
+          }
+        },
+        "runner_app": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["secret"],
+          "properties": {
+            "shared_lab_app": {"type": "boolean"},
+            "slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,33}$"},
+            "app_id": {"$ref": "#/$defs/count"},
+            "installation_id": {"$ref": "#/$defs/count"},
+            "secret": {"$ref": "#/$defs/secret"}
+          }
+        }
+      }
+    },
+    "repos": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "exclude": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9._*?-]{1,100}$"}, "uniqueItems": true, "default": []},
+        "include_public": {"type": "boolean", "default": false},
+        "skip_archived": {"type": "boolean", "default": true},
+        "skip_forks": {"type": "boolean", "default": true}
+      }
+    },
+    "engine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version"],
+      "properties": {
+        "version": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$"},
+        "channel": {"enum": ["canary", "stable"], "default": "stable"},
+        "form": {"enum": ["engine", "external"], "default": "engine"}
+      }
+    },
+    "lab": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["profile"],
+      "properties": {
+        "profile": {"enum": ["lab", "hosted"]},
+        "lane": {
+          "type": "object",
+          "additionalProperties": false,
+          "default": {},
+          "properties": {
+            "runners": {"type": "integer", "minimum": 1, "maximum": 20, "default": 1},
+            "memory_per_runner": {"type": "string", "pattern": "^[1-9][0-9]{0,5}(Mi|Gi)$", "default": "12Gi"}
+          }
+        },
+        "timer": {"type": "boolean", "default": false},
+        "broker": {"type": "boolean", "default": false},
+        "lead": {"type": "boolean", "default": false},
+        "readers": {"type": "array", "items": {"$ref": "#/$defs/name"}, "uniqueItems": true, "default": []}
+      }
+    },
+    "accounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "exclude": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9._@-]{1,100}$"}, "uniqueItems": true, "default": []},
+        "share": {"type": "integer", "minimum": 0, "maximum": 100, "default": 1}
+      }
+    },
+    "models": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gateway", "gate"],
+      "properties": {
+        "gateway": {"type": "string", "pattern": "^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._/-]*)?$"},
+        "prefilter": {"$ref": "#/$defs/model_or_empty", "default": ""},
+        "gate": {"type": "array", "items": {"$ref": "#/$defs/model"}, "minItems": 1, "maxItems": 4, "uniqueItems": true},
+        "second_reviewer": {"enum": ["", "claude"], "default": ""},
+        "author": {"type": "array", "items": {"enum": ["claude"]}, "minItems": 1, "uniqueItems": true, "default": ["claude"]},
+        "agent_model": {"$ref": "#/$defs/model_or_empty", "default": ""}
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "high_risk_paths": {
+          "type": "object",
+          "additionalProperties": false,
+          "default": {},
+          "properties": {
+            "use_default": {"type": "boolean", "default": true},
+            "add": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9._*?/-]{1,100}$"}, "uniqueItems": true, "default": []}
+          }
+        },
+        "ai_approvals": {"enum": ["allowed", "forbidden"], "default": "allowed"},
+        "external_gates": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9._ /:()-]{1,100}$"}, "uniqueItems": true, "default": []}
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "max_parallel_work": {"type": "integer", "minimum": 1, "maximum": 20, "default": 2},
+        "tick_minutes": {"type": "integer", "minimum": 2, "maximum": 30, "default": 10}
+      }
+    },
+    "policy": {"type": "object", "default": {}},
+    "commits": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "ai_attribution": {"enum": ["allowed", "forbidden"], "default": "allowed"}
+      }
+    },
+    "connections": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {"id": {"$ref": "#/$defs/name"}}
+      }
+    },
+    "records": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "database": {"type": "boolean", "default": false},
+        "bucket": {"type": "boolean", "default": false},
+        "memory": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,30}$", "default": "none"}
+      }
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "customer_data": {"enum": ["none", "production-only"], "default": "none"}
+      }
+    },
+    "budgets": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "api_usd_per_month": {"type": "number", "minimum": 0, "default": 0},
+        "schedules_per_day": {"type": "integer", "minimum": 0, "maximum": 1000, "default": 10}
+      }
+    },
+    "brodec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["color"],
+      "properties": {
+        "color": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"},
+        "machines": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "role"],
+            "properties": {
+              "name": {"$ref": "#/$defs/name"},
+              "role": {"enum": ["desk", "worker"]}
+            }
+          }
+        }
+      }
+    },
+    "desktop": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "fleet_source": {"enum": ["mirror", "github"], "default": "github"}
+      }
+    }
+  }
+}

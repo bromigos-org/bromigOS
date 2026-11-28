@@ -1,0 +1,12 @@
+# Outside Co: its own engine; only the lane is ours. Its own runners App.
+business:
+  name: outside-co
+  githubApp:
+    vaultPath: lab/runners/outside-co
+  quota:
+    limitsMemory: 12Gi
+    pods: 1
+runners:
+  githubConfigUrl: https://github.com/outside-org
+  runnerScaleSetName: outside-co-agents
+  maxRunners: 1

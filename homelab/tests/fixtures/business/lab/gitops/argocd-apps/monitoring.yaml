@@ -1,0 +1,12 @@
+# Another of the lab's applications: read_site takes the repository URL from business
+# applications first.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+spec:
+  project: lab
+  source:
+    repoURL: "https://git.example.org/example/lab"
+    path: helm/monitoring

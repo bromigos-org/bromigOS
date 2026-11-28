@@ -1,0 +1,18 @@
+# Example Co: agent jobs on the org's private repositories. Its GitHub App is the lab's
+# shared runners App.
+business:
+  name: example-co
+  githubApp:
+    vaultPath: lab/runners
+  quota:
+    limitsMemory: 24Gi   # 2 x 12 GiB
+    pods: 2
+runners:
+  githubConfigUrl: https://github.com/example-org
+  runnerScaleSetName: example-co-agents
+  maxRunners: 2
+# the heartbeat's pool
+timer:
+  enabled: true
+  githubConfigUrl: https://github.com/example-org
+  runnerScaleSetName: example-co-agents-timer

@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+# bromigos:summary=Business manifests: one file per company for its coding agents, and the files rendered from it (read-only for now)
+# bromigos:args=validate FILE | render FILE [--target github|lab|all] [--out DIR] [--lab-repo PATH] | render FILE --diff --control-repo OWNER/NAME --lab-repo PATH | adopt ID --control-repo OWNER/NAME --lab-repo PATH [--out FILE] [--secrets auto|cli|store|off] [--json]
+# bromigos:examples=bromigos business validate example-co.yaml; bromigos business render example-co.yaml --out rendered; bromigos business adopt example-co --control-repo example-org/agents --lab-repo ~/src/lab --out example-co.yaml; bromigos business render example-co.yaml --diff --control-repo example-org/agents --lab-repo ~/src/lab
+"""bromigos business: one manifest per company, and the files rendered from it (docs/business.md).
+
+  bromigos business validate FILE [--json]
+                                    check a manifest: every problem at once, with its path and line
+  bromigos business render FILE [--target github|lab|all] [--out DIR] [--lab-repo PATH] [--json]
+                                    the control repository's business.yml, policy.yml and variables,
+                                    and the lab repository's lane values, Argo CD app and broker entry
+  bromigos business render FILE --diff --control-repo OWNER/NAME --lab-repo PATH [--json]
+                                    compare them with what's live; exit 0 when nothing would change
+  bromigos business adopt ID --control-repo OWNER/NAME --lab-repo PATH [--out FILE] [--json]
+                                    read a business set up by hand and write its manifest
+
+Everything here only reads: GitHub through your own gh login, the lab repository from a local
+checkout, the secret store's metadata (never a value). `--out` writes local files only.
+"""
+import os
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+# this file's own tree first (/usr/lib/bromigos/lib when installed; homelab/lib and lib/ in a checkout)
+for p in reversed((os.path.join(os.path.dirname(HERE), "lib"), os.path.join(os.path.dirname(os.path.dirname(HERE)), "lib"),
+                   "/usr/lib/bromigos/lib")):
+    if os.path.isdir(p):
+        if p in sys.path:
+            sys.path.remove(p)
+        sys.path.insert(0, p)
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help", "help") and len(sys.argv) == 2:
+        print(__doc__.strip())
+        sys.exit(0)
+    try:
+        from bromigos_homelab.business import cli  # noqa: E402
+    except ModuleNotFoundError as e:
+        if e.name not in ("yaml", "jsonschema"):
+            raise
+        print("bromigos business needs PyYAML and jsonschema, two optional parts of bromigos-lab: "
+              "sudo pacman -S --needed python-yaml python-jsonschema", file=sys.stderr)
+        sys.exit(2)
+    sys.exit(cli.main(sys.argv[1:]))

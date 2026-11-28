@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""A stand-in for GitHub's gh, for tests/test_business.py: `gh api [--paginate] [-H …] PATH`
+answers from $FAKE_GH_ANSWERS (answers.json beside this file), and logs each call's
+arguments as a JSON line to $FAKE_GH_LOG. Any other command, or an unknown path, fails the
+way gh does. It has no network and no login."""
+import json
+import os
+import sys
+
+args = sys.argv[1:]
+log = os.environ.get("FAKE_GH_LOG")
+if log:
+    with open(log, "a", encoding="utf-8") as f:
+        f.write(json.dumps(args) + "\n")
+if not args or args[0] != "api":
+    print("fake gh: only `gh api` is answered", file=sys.stderr)
+    sys.exit(1)
+path = args[-1]
+answers_file = os.environ["FAKE_GH_ANSWERS"]
+with open(answers_file, encoding="utf-8") as f:
+    answers = json.load(f)
+answer = answers.get(path)
+if answer is None:
+    print("gh: Not Found (HTTP 404)", file=sys.stderr)
+    sys.exit(1)
+if "file" in answer:
+    if "Accept: application/vnd.github.raw+json" not in args:
+        print("fake gh: a file is asked for raw", file=sys.stderr)
+        sys.exit(1)
+    with open(os.path.join(os.path.dirname(answers_file), answer["file"]), encoding="utf-8") as f:
+        sys.stdout.write(f.read())
+elif "pages" in answer:
+    if "--paginate" not in args:
+        sys.stdout.write(json.dumps(answer["pages"][0]))
+    else:
+        for page in answer["pages"]:
+            sys.stdout.write(json.dumps(page))
+else:
+    sys.stdout.write(json.dumps(answer["json"]))

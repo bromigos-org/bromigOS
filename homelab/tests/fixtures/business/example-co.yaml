@@ -1,0 +1,59 @@
+# A placeholder business whose engine is ours, with a lane in its own lab.
+schema: bromigos.business/v1
+id: example-co
+name: Example Co
+timezone: America/Los_Angeles
+people:
+  owners: [alex-example, sam-example]
+  start_work: [alex-example]
+  lead_owner: alex-example
+github:
+  org: example-org
+  org_id: "123"
+  control_repo: { name: agents, id: "456", default_branch: main }
+  agent_app: { slug: example-agent, app_id: 1, installation_id: 2, bot_user_id: 3, permissions: default }
+  runner_app: { shared_lab_app: true, secret: "vault:secret/lab/runners" }
+repos:
+  exclude: [agents, ".github", "*-archive"]
+  include_public: false
+  skip_archived: true
+  skip_forks: true
+engine: { version: "1.0.0", channel: stable, form: engine }
+lab:
+  profile: lab
+  lane: { runners: 2, memory_per_runner: 12Gi }
+  timer: true
+  broker: true
+  lead: true
+  readers: [board]
+accounts: { exclude: [], share: 1 }
+models:
+  gateway: http://gateway.example.internal:4000
+  prefilter: small-local
+  gate: [gate-model-a, gate-model-b]
+  second_reviewer: claude
+  author: [claude]
+  agent_model: ""
+review:
+  high_risk_paths: { use_default: true, add: ["**/billing-rules/**"] }
+  ai_approvals: allowed
+  external_gates: []
+limits: { max_parallel_work: 3, tick_minutes: 10 }
+policy:
+  deploys:
+    production: owner-approval
+    preview: automatic
+  protected_branches: [main, release]
+commits: { ai_attribution: forbidden }
+connections:
+  - id: payments
+    kind: stripe
+records: { database: true, bucket: true, memory: echomancer }
+data: { customer_data: production-only }
+budgets: { api_usd_per_month: 0, schedules_per_day: 10 }
+brodec:
+  color: "#d4a017"
+  machines:
+    - { name: desk-one, role: desk }
+    - { name: worker-one, role: worker }
+desktop: { fleet_source: mirror }
