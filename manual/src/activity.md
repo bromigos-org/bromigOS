@@ -89,7 +89,7 @@ running    31 min ago  task.example.app.49  app#49 Search: an empty query fails,
 `bromigos activity show task.example.app.41` shows one task with its links. A task that
 needs you is answered in its own repository, not here, so it has no question.
 
-On a bromigOS Server, the [Lab board](server.md) shows them too: on Activity, on the post,
+On a bromigOS Server, the [Lab board](lab-board.md) shows them too: on Activity, on the post,
 and under "what needs you" on Home. To set it up, name your fleet's feed in
 `/etc/bromigos/labjobs.toml`:
 
@@ -100,7 +100,10 @@ url = "http://status-mirror.mylab.example:8082/v1/feed"
 ```
 
 `url` is your lab's *status mirror*, a small service of the fleet's own that holds its
-newest report. Put your own address there. [The lab console](lab.md#tasks-from-your-coding-agents)
+newest report. Put your own address there. bromigOS doesn't ship a mirror, and the fleet
+engine that comes with one isn't published yet
+([what's public](lab.md#tasks-from-your-coding-agents)). In place of `url`,
+`file = "/srv/fleet/feed.json"` reads a feed file on this machine. [The lab console](lab.md#tasks-from-your-coding-agents)
 says what a fleet is and shows every task at a terminal.
 
 If the fleet stops reporting, its running tasks read *interrupted* after 90 minutes and

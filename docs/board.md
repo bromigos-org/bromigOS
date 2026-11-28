@@ -644,8 +644,8 @@ the page reads, sign-in with a one-time code, the reader that gathers the readin
 and the site Caddy serves. The page's files come from `bromigos-board-web`. Until that
 package is installed, Caddy serves a placeholder page that lists the door's apps.
 
-The manual's [bromigOS Server](../manual/src/server.md#the-lab-board) page is the user's
-side.
+The manual's [The Lab board](../manual/src/lab-board.md) and
+[bromigOS Server](../manual/src/server.md#the-lab-board) pages are the user's side.
 
 ### What gets it
 

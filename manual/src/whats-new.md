@@ -70,6 +70,46 @@ Run `bromigos update` to get them. The next release notes will include these hig
   `bromigos activity run --agent <name>`. `<name>` is the agent's short name, such as
   `ledger`. See
   [the activity reference](https://github.com/bromigos-org/bromigOS/blob/main/docs/activity.md#make-a-script-a-job).
+- **The Lab board's pages.** Open `https://<server>.local` on your home network to see
+  Home, each machine, Activity, your drives and backups, Supply and Settings. Before you
+  sign in, it shows your household's apps to open. To see the rest, sign in with a
+  one-time code from `sudo bromigos server board code`. See [The Lab board](lab-board.md).
+- **Your coding agents' tasks.** If a fleet of coding agents works through your
+  repositories' issues, a Tasks card in `bromigos lab status`, the dashboard and
+  Settings › Lab shows what needs you and what's being worked on. `bromigos lab tasks`
+  lists every task with its links. The Lab board shows the tasks on Activity, on the post
+  and under "what needs you" on Home. See
+  [Tasks from your coding agents](lab.md#tasks-from-your-coding-agents).
+- `bromigos business` checks a business manifest: one file with a fleet's settings. It
+  renders the files the fleet needs and compares them with what's live. It only reads.
+  See [Business manifests](business.md).
+- **Your server's apps from the command line.** `bromigos lab apps` lists each app with
+  its state, memory and data, and adds, removes, restarts and shows the logs of one.
+  Removing an app keeps its data. See [Your apps](server.md#your-apps).
+- **Get your files back.** `bromigos lab backups` says in one line whether your server's
+  backups are healthy. `restore` brings files back into a new folder and replaces
+  nothing, and `test` does a test restore. See
+  [Get your files back](server.md#get-your-files-back).
+- **A Go Bag.** A USB drive that holds a copy of your server's backup, to keep somewhere
+  else. Plug it in and the copy starts by itself; the server says when it's safe to
+  unplug, and reminds you after 30 days without a copy. See
+  [A Go Bag](server.md#a-go-bag-a-backup-you-carry-away).
+- `bromigos hw salvage` says what an old PC can do as a home server, before you install
+  or buy anything. It changes nothing. See
+  [Check the computer first](server-setup.md#check-the-computer-first).
+- **Alerts on Discord, or anywhere else.** `bromigos alerts channels add discord` or
+  `add webhook` sends your alerts there too, with their own severities, sources and
+  quiet hours. A webhook's messages are signed. See
+  [On Discord, or anywhere else](alerts.md#on-discord-or-anywhere-else).
+- **VECTOR's local voice.** Settings › VECTOR › His voice has a **Local voice** switch,
+  and **Speaking from** says where his voice comes from right now: this computer, the lab
+  or the processor. It's on by itself with an NVIDIA card of 8 GB or more.
+
+### Improved
+
+- **The holograms are remade.** The Lab board draws storage servers, small nodes,
+  routers and battery backups as holograms of their own, and the server rack is rebuilt.
+  The installers' turning rack is drawn from the new one.
 
 ### Fixed
 

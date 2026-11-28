@@ -23,6 +23,13 @@ settings today:
   machines that run only that business's agent jobs, and its entry in the *account
   broker*, the service that hands an agent job the sign-in for the account it runs on.
 
+**What's public.** The manifest, its schema, the loader, the renderers and the
+`bromigos business` command are all in this repository. The things the rendered files
+configure are not published yet: the fleet engine (the control repository's workflows),
+the lane chart, and the account broker chart with its status mirror. `validate` and `render`
+work without them. `adopt` and `render --diff` need a business that already runs on them.
+The rendered files' formats below are those the engine and charts read today.
+
 The same facts, such as the GitHub organisation, the lane's name and the control
 repository's id, appear in several of those files. A business manifest holds each fact
 once. The rendered files follow from it.

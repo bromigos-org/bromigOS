@@ -1,0 +1,135 @@
+# The Lab board
+
+The Lab board is your server's own web page. Open it in any browser on your home network
+to see your apps, your drives, your backups and what the server is doing. It needs no
+account and no password: you sign in with a short code from the server.
+
+![The Lab board's Home: the lab drawn as a station, with each machine on its deck and the lab's status line](images/lab-board-home.webp)
+
+## Get it
+
+On bromigOS Server, the Home services, Media, Storage and Game server roles set the board
+up for you. If you picked another role, add it:
+
+```bash
+sudo bromigos lab apps add board
+```
+
+You can also find it under **Lab core** in the board's own Supply page, or tick it in the
+Server installer.
+
+## Open it
+
+In a browser on your home network, open:
+
+```text
+https://<server>.local
+```
+
+Put your server's name in place of `<server>`, for example `https://myserver.local`.
+
+The first time, your browser warns that it doesn't know the page's certificate. The server
+made its own, as it does for every app's address. Accept it once per browser.
+
+**Who can reach it.** Only your home network and your lab's private network
+([Your lab's private network](lab-network.md)). The internet never can, even when you
+opened other ports to everyone. So from outside your home, join the lab's private network
+first, then open the same address.
+
+## Sign in
+
+Before you sign in, the page is **the door**: your household's apps, each with a link
+that opens it. Nothing else shows there.
+
+![The door: the ways to sign in, and the household's apps to open](images/lab-board-door.webp)
+
+To see everything else, make a one-time code at the server, at its console or over SSH:
+
+```bash
+sudo bromigos server board code
+```
+
+Press the sign-in button on the page and type the code. A code works once, for ten
+minutes. The browser then stays signed in for 30 days.
+
+To see which browsers are signed in, and sign one out:
+
+```bash
+sudo bromigos server board sessions             # the browsers signed in
+sudo bromigos server board sessions --end ID    # sign one out
+sudo bromigos server board sessions --end-all   # sign every browser out
+```
+
+**People › Ways in** on the page lists the same browsers, with a sign-out for each.
+
+## What it shows
+
+- **Home.** Your lab drawn as a small station, with each machine on its deck. Under it:
+  what needs you (each item links to where it's fixed), what fixed itself, and a tile for
+  each machine. The line at the top only says "all nominal" when every part was read and
+  is well.
+- **A machine.** Its status, its apps with **Open** buttons, and its storage, backups and
+  updates. **Vitals** has four gauges and a trend chart. **Hardware** lists the cores,
+  memory, graphics card and drives.
+- **Activity.** What the server is doing: each job with its steps, what it asks and how it
+  ended. Its picture, *the post*, is a small space station whose crew walk to each running
+  job and work there. Hover over a crew member, a machine or a room to read what it is;
+  press it to open the job. Your lab's creation jobs show here too, and so do
+  [your coding agents' tasks](activity.md#your-coding-agents-tasks).
+- **Data.** Each drive and how healthy it is, with what to do about one that isn't. Your
+  backups: the last good copy, where the copies go, and the last test restore.
+- **Supply.** The apps you have, the whole catalogue to browse, and the updates waiting.
+  **Add** shows the exact command, and adds the app from the page when the server allows
+  it.
+- **One app.** What it is, where it answers, the memory and disk it uses, its folder, and
+  the commands for its logs. **Restart** and **Remove** are buttons when the server
+  allows them. Removing an app keeps its data.
+- **Settings.** How the server is set, read-only: the lab's name, the world the page
+  wears, where alerts go and what the page may do. Each setting names the file or
+  command that changes it.
+
+![Activity: the post, with a crew member at work in each room that has a job, and the counts under it](images/lab-board-activity.webp)
+
+![A machine's page: the server pulled out of the station, its groups of apps, and its storage, backups and updates](images/lab-board-machine.webp)
+
+Parts that aren't built yet carry a dashed **PLANNED** mark, such as Den, Network,
+People › Household and Activity's History. A reading the server doesn't measure yet says
+"not measured". The board never makes a number up.
+
+At phone width the rail on the left becomes a bar along the bottom.
+
+## On a lab that is a cluster
+
+A lab that runs Kubernetes has no single server for the board to be the page of. There
+the board runs as a container behind your cluster's own ingress, from the image
+`ghcr.io/bromigos-org/bromigos-board`. You give it the name people open. Activity and the
+post work in full. The pages about one server's drives and apps stay empty there for now.
+[In a container](https://github.com/bromigos-org/bromigOS/blob/main/docs/board.md#in-a-container)
+has the steps.
+
+## For power users
+
+- **What the page may do.** A signed-in browser can restart, add and remove apps, and
+  answer, stop or restart a job that allows it. Deleting an app's data, or a job's answer
+  that can't be undone, needs a fresh code each time. To narrow that, set the list as
+  root in `/etc/bromigos/server.toml`, then the page offers only those:
+
+  ```toml
+  [board]
+  actions = ["restart"]   # [] makes the page look-only
+  ```
+
+- **Turn the door off**, so nothing shows before sign-in: `door = false` under `[board]`.
+  `world = "tidewell"` picks the world the page wears; it's the Wick when left out.
+- **Behind your own reverse proxy**, give the name people open as
+  `address = "board.mylab.example"` under `[board]`.
+- **The board also answers** at `home-<server>.local`, the old start page's name.
+- **The pieces.** `bromigos-board` is the service (an API on a local socket, with no
+  network of its own, behind Caddy). `bromigos-board-web` is the page. A reader runs as
+  root only while a browser is signed in, every 15 seconds, and gathers the same `--json`
+  the commands print: `bromigos server status`, `storage health`, `lab backups status`,
+  `activity list`, `alerts` and `lab apps list`.
+- **The page fetches nothing from another site.** No CDN, no remote fonts, no analytics.
+
+The [Lab board developer docs](https://github.com/bromigos-org/bromigOS/blob/main/docs/board.md)
+have the API, sign-in in detail, who can reach it, and every file.
