@@ -19,117 +19,7 @@ are. To change the channel you follow, see [Channels](update-and-rollback.md#cha
 
 Developers can read every change in the repository's `CHANGELOG.md`.
 
-<!-- unreleased: v0.1.5 -->
-## On edge since 0.1.5
 
-These changes are already on the `edge` channel. They are not a new stable release.
-Run `bromigos update` to get them. The next release notes will include these highlights.
-
-### New
-
-- **The Creation studio.** One choice sets up ComfyUI on your own NVIDIA or AMD card,
-  with the best open models that fit it and bromigOS's workflows: pictures, edits,
-  cutouts, video loops and 3D models, at no cost per picture. Every model file is checked
-  before it's used, and upgrades keep the model they replace for 14 days. Tick it in the
-  Server installer, Add it on the Lab board, or see
-  [The Creation studio](lab.md#the-creation-studio).
-- `bromigos lab power status` can read a rack PDU from your lab's metrics. If your lab
-  already exports its UniFi network to Prometheus with unpoller, set
-  `readings = "metrics"` under `[power]` and it shows every outlet's watts, amps and
-  volts and the total, with no controller key on your computer. See
-  [PDU power](lab.md#pdu-power).
-- `bromigos activity` shows what your lab's ComfyUI is making, beside the computer's own
-  jobs: each generation with its workflow, its stage and the queue behind it, and the runs of
-  tools that make assets in several steps. `bromigos activity watch` follows them live, with
-  the picture as it's made in kitty.
-- `bromigos lab connectors` lists outside services an agent in your lab could use, and what
-  each one needs: 74 with a server of their own, such as Stripe, Notion and GitHub, and 38
-  reached with an API key, such as Etsy, Printify and Shopify. See
-  [Services your agents could use](lab.md#services-your-agents-could-use).
-- Hermes Agent and OpenClaw can use services from that catalogue: the ones with a server
-  of their own that need nothing or an API key, such as Context7 and Tavily. Name them with
-  `--connectors` when you set the agent up. A service that can spend money or contact
-  people, such as Stripe or Zapier, is refused until you allow it by name. Hermes Agent
-  asks you before a service's tool changes anything. See
-  [Give an agent a service](lab.md#give-an-agent-a-service).
-- **The Lab board in a container.** A lab that is a Kubernetes cluster can run the Lab
-  board as a workload behind its own ingress: the image
-  `ghcr.io/bromigos-org/bromigos-board`. Activity and the post show the lab's creation
-  jobs there. The pages about one server's drives and apps stay empty for now. A server
-  behind your own reverse proxy can use the same setting, `[board] address`. See
-  [the board's notes](https://github.com/bromigos-org/bromigOS/blob/main/docs/board.md#in-a-container).
-- **The post, on the Lab board's Activity page.** Your lab's jobs are drawn as a small
-  space station at work. A crew member walks to each job that is running and works there:
-  at the server rack for a picture or a clip, at the press for a backup, at the print
-  bench for an app. A ring of light under them fills as the job goes. Every room has its
-  name on a plate, which lights while a job runs there. Press a crew
-  member, a machine or a room to open its job. It shows only what your jobs really say,
-  and the list of jobs is still under it.
-- `bromigos activity` and the Lab board say which AI agent asked for a job, when one did:
-  "by agent ledger". A tool names its agent as it starts the job, with
-  `bromigos activity run --agent <name>`. `<name>` is the agent's short name, such as
-  `ledger`. See
-  [the activity reference](https://github.com/bromigos-org/bromigOS/blob/main/docs/activity.md#make-a-script-a-job).
-- **The Lab board's pages.** Open `https://<server>.local` on your home network to see
-  Home, each machine, Activity, your drives and backups, Supply and Settings. Before you
-  sign in, it shows your household's apps to open. To see the rest, sign in with a
-  one-time code from `sudo bromigos server board code`. See [The Lab board](lab-board.md).
-- **Your coding agents' tasks.** If a fleet of coding agents works through your
-  repositories' issues, a Tasks card in `bromigos lab status`, the dashboard and
-  Settings › Lab shows what needs you and what's being worked on. `bromigos lab tasks`
-  lists every task with its links. The Lab board shows the tasks on Activity, on the post
-  and under "what needs you" on Home. See
-  [Tasks from your coding agents](lab.md#tasks-from-your-coding-agents).
-- `bromigos business` checks a business manifest: one file with a fleet's settings. It
-  renders the files the fleet needs and compares them with what's live. It only reads.
-  See [Business manifests](business.md).
-- **Your server's apps from the command line.** `bromigos lab apps` lists each app with
-  its state, memory and data, and adds, removes, restarts and shows the logs of one.
-  Removing an app keeps its data. See [Your apps](server.md#your-apps).
-- **Get your files back.** `bromigos lab backups` says in one line whether your server's
-  backups are healthy. `restore` brings files back into a new folder and replaces
-  nothing, and `test` does a test restore. See
-  [Get your files back](server.md#get-your-files-back).
-- **A Go Bag.** A USB drive that holds a copy of your server's backup, to keep somewhere
-  else. Plug it in and the copy starts by itself; the server says when it's safe to
-  unplug, and reminds you after 30 days without a copy. See
-  [A Go Bag](server.md#a-go-bag-a-backup-you-carry-away).
-- `bromigos hw salvage` says what an old PC can do as a home server, before you install
-  or buy anything. It changes nothing. See
-  [Check the computer first](server-setup.md#check-the-computer-first).
-- **Alerts on Discord, or anywhere else.** `bromigos alerts channels add discord` or
-  `add webhook` sends your alerts there too, with their own severities, sources and
-  quiet hours. A webhook's messages are signed. See
-  [On Discord, or anywhere else](alerts.md#on-discord-or-anywhere-else).
-- **VECTOR's local voice.** Settings › VECTOR › His voice has a **Local voice** switch,
-  and **Speaking from** says where his voice comes from right now: this computer, the lab
-  or the processor. It's on by itself with an NVIDIA card of 8 GB or more.
-
-### Improved
-
-- **The holograms are remade.** The Lab board draws storage servers, small nodes,
-  routers and battery backups as holograms of their own, and the server rack is rebuilt.
-  The installers' turning rack is drawn from the new one.
-
-### Fixed
-
-- **Security: your server's apps no longer answer the internet by accident.** On bromigOS
-  Server, an app's own port (Photos, Jellyfin, the media apps and the rest) could be reached
-  from the internet when the server had a public address or the router passed the port on,
-  even though the firewall said otherwise. Now each app answers your home network and your
-  lab's private network only, and the internet only on the ports you opened to everyone, such
-  as a game's. The fix comes with the next update. If you host a game through Pelican's Wings,
-  list its port under `public_tcp` (and `public_udp`) in `/etc/bromigos/server.toml`.
-- On a computer whose network runs on iwd or systemd-networkd, NetworkManager no longer
-  starts as well. It changed the Wi-Fi card's address every few minutes, so routers warned
-  that several devices were using the same IP address. The fix takes effect at the next start.
-- Your lab's graphics cards show their memory, use, temperature and power again with
-  version 4.9.0 of NVIDIA's DCGM exporter. That version renamed its measurements and
-  changed two of their units, so every GPU reading in bromigOS was empty. bromigOS now
-  reads the old exporter and the new one, and a lab can run both. From a 4.9.0 exporter,
-  `bromigos lab doctor` does not report a card's driver errors (XID) yet.
-
-<!-- /unreleased -->
 
 
 
@@ -139,6 +29,78 @@ game installers, NAS share discovery and public DNS setup are not built yet. See
 [provisioning limits](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab-provision.md).
 
 <!-- releases: tools/release/release.py adds each release below this line, newest first -->
+
+## 0.1.6
+<!-- release: 0.1.6-rc1 -->
+
+*28 November 2026 · Release candidate 0.1.6-rc1, on the rc channel. When it's ready, this same build becomes the stable release.*
+
+bromigOS 0.1.6-rc1 is a release candidate for people who run their own home lab. It brings the Lab board, Creation studio, and many tools for apps, backups, alerts, and activity.
+
+### Before you update
+
+- The update installs extra packages for new lab tools, so keep the computer connected.
+
+### New
+
+- **The Creation studio.** One choice sets up ComfyUI on your own NVIDIA or AMD card, with the best open models that fit it and bromigOS's workflows: pictures, edits, cutouts, video loops and 3D models, at no cost per picture. Every model file is checked before it's used, and upgrades keep the model they replace for 14 days. Tick it in the Server installer, Add it on the Lab board, or see The Creation studio.
+- `bromigos lab power status` can read a rack PDU from your lab's metrics. If your lab already exports its UniFi network to Prometheus with unpoller, set `readings = "metrics"` under `[power]` and it shows every outlet's watts, amps and volts and the total, with no controller key on your computer. See PDU power.
+- `bromigos activity` shows what your lab's ComfyUI is making, beside the computer's own jobs: each generation with its workflow, its stage and the queue behind it, and the runs of tools that make assets in several steps. `bromigos activity watch` follows them live, with the picture as it's made in kitty.
+- `bromigos lab connectors` lists outside services an agent in your lab could use, and what each one needs: 74 with a server of their own, such as Stripe, Notion and GitHub, and 38 reached with an API key, such as Etsy, Printify and Shopify. See Services your agents could use.
+- Hermes Agent and OpenClaw can use services from that catalogue: the ones with a server of their own that need nothing or an API key, such as Context7 and Tavily. Name them with `--connectors` when you set the agent up. A service that can spend money or contact people, such as Stripe or Zapier, is refused until you allow it by name. Hermes Agent asks you before a service's tool changes anything. See Give an agent a service.
+- **The Lab board in a container.** A lab that is a Kubernetes cluster can run the Lab board as a workload behind its own ingress: the image `ghcr.io/bromigos-org/bromigos-board`. Activity and the post show the lab's creation jobs there. The pages about one server's drives and apps stay empty for now. A server behind your own reverse proxy can use the same setting, `[board] address`. See the board's notes.
+- **The post, on the Lab board's Activity page.** Your lab's jobs are drawn as a small space station at work. A crew member walks to each job that is running and works there: at the server rack for a picture or a clip, at the press for a backup, at the print bench for an app. A ring of light under them fills as the job goes. Every room has its name on a plate, which lights while a job runs there. Press a crew member, a machine or a room to open its job. It shows only what your jobs really say, and the list of jobs is still under it.
+- `bromigos activity` and the Lab board say which AI agent asked for a job, when one did: "by agent ledger". A tool names its agent as it starts the job, with `bromigos activity run --agent <name>`. `<name>` is the agent's short name, such as `ledger`. See the activity reference.
+- **The Lab board's pages.** Open `https://<server>.local` on your home network to see Home, each machine, Activity, your drives and backups, Supply and Settings. Before you sign in, it shows your household's apps to open. To see the rest, sign in with a one-time code from `sudo bromigos server board code`. See The Lab board.
+- **Your coding agents' tasks.** If a fleet of coding agents works through your repositories' issues, a Tasks card in `bromigos lab status`, the dashboard and Settings › Lab shows what needs you and what's being worked on. `bromigos lab tasks` lists every task with its links. The Lab board shows the tasks on Activity, on the post and under "what needs you" on Home. See Tasks from your coding agents.
+- `bromigos business` checks a business manifest: one file with a fleet's settings. It renders the files the fleet needs and compares them with what's live. It only reads. See Business manifests.
+- **Your server's apps from the command line.** `bromigos lab apps` lists each app with its state, memory and data, and adds, removes, restarts and shows the logs of one. Removing an app keeps its data. See Your apps.
+- **Get your files back.** `bromigos lab backups` says in one line whether your server's backups are healthy. `restore` brings files back into a new folder and replaces nothing, and `test` does a test restore. See Get your files back.
+- **A Go Bag.** A USB drive that holds a copy of your server's backup, to keep somewhere else. Plug it in and the copy starts by itself; the server says when it's safe to unplug, and reminds you after 30 days without a copy. See A Go Bag.
+- `bromigos hw salvage` says what an old PC can do as a home server, before you install or buy anything. It changes nothing. See Check the computer first.
+- **Alerts on Discord, or anywhere else.** `bromigos alerts channels add discord` or `add webhook` sends your alerts there too, with their own severities, sources and quiet hours. A webhook's messages are signed. See On Discord, or anywhere else.
+- **VECTOR's local voice.** Settings › VECTOR › His voice has a **Local voice** switch, and **Speaking from** says where his voice comes from right now: this computer, the lab or the processor. It's on by itself with an NVIDIA card of 8 GB or more.
+- Long jobs started with `bromigos activity run` keep running after the terminal closes and record named steps. `bromigos activity answer`, `cancel`, and `retry` let you respond to a job, stop it when safe, or start a failed one again.
+- Each app has a page on the Lab board showing its state, memory, data, backups, and update status. Restart and Remove appear when the server allows them.
+- People › Ways in on the Lab board lists signed-in browsers and lets you sign one out.
+- `bromigos lab models review` lists model candidates with a recommendation to adopt, watch, or ignore.
+
+### Improved
+
+- **The holograms are remade.** The Lab board draws storage servers, small nodes, routers and battery backups as holograms of their own, and the server rack is rebuilt. The installers' turning rack is drawn from the new one.
+- Drive warnings now follow each drive's history, so old errors do not alarm forever and worsening drives are called out. `bromigos storage health` shows each drive's verdict and readings over time.
+- Server backups now include app data and databases, and the health line says if anything is missing.
+- On a server with data disks, the media library and backup target now live on those disks.
+- Media library apps now connect to the media scanner automatically when both are installed.
+- A TV screen keeps playing when another window covers it, unless you turn on the option to pause covered screens.
+- If a media server's direct stream fails, the full-screen player switches to a transcode and says why.
+- The Lab board's update marks are smaller corner marks, and long sheets no longer run under the activity strip.
+- Home lists jobs that fixed themselves by their own title, and a machine's Hardware tab shows cores, memory, free app space, and graphics card details.
+
+### Fixed
+
+- **Security: your server's apps no longer answer the internet by accident.** On bromigOS Server, an app's own port (Photos, Jellyfin, the media apps and the rest) could be reached from the internet when the server had a public address or the router passed the port on, even though the firewall said otherwise. Now each app answers your home network and your lab's private network only, and the internet only on the ports you opened to everyone, such as a game's. The fix comes with the next update. If you host a game through Pelican's Wings, list its port under `public_tcp` (and `public_udp`) in `/etc/bromigos/server.toml`.
+- On a computer whose network runs on iwd or systemd-networkd, NetworkManager no longer starts as well. It changed the Wi-Fi card's address every few minutes, so routers warned that several devices were using the same IP address. The fix takes effect at the next start.
+- Your lab's graphics cards show their memory, use, temperature and power again with version 4.9.0 of NVIDIA's DCGM exporter. That version renamed its measurements and changed two of their units, so every GPU reading in bromigOS was empty. bromigOS now reads the old exporter and the new one, and a lab can run both. From a 4.9.0 exporter, `bromigos lab doctor` does not report a card's driver errors (XID) yet.
+- The graphical installer accepts typing again, fills names correctly, and no longer crashes or gets covered by the welcome card.
+- Several lab apps now install and start correctly, including the web vault, some media tools, the storage console, and apps that need secret keys.
+- The black-screen check no longer warns about leftover kernel folders, and graphics driver alerts clear when the problem is gone.
+- The installer's disk budget now counts only the disk where app data will go.
+
+### VECTOR
+
+VECTOR 0.1.6-rc1 adds a local voice mode and lets VECTOR's terminal read lab agent tasks.
+
+#### New
+
+- The local voice uses your graphics card for speech and the processor for recognition, and steps aside for games. Set it up with `bromigos-holo setup local-voice`, then use `bromigos-holo local-voice on|off|auto|status`.
+- The local voice spells out quantities, times, units and percentages, while leaving versions, addresses, ids and model names as written.
+- VECTOR's terminal can now read lab agent tasks with `bromigos lab tasks`.
+
+### Known issues
+
+- The Lab board's Settings page is read-only for now.
+- Live wallpaper motion can become coarser after weeks of uptime.
 
 ## 0.1.5
 <!-- release: 0.1.5 -->

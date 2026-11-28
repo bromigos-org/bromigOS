@@ -25,6 +25,130 @@ when it's cut.
 
 <!-- releases: tools/release/release.py adds each release below this line, newest first -->
 
+## [0.1.6] - 2026-11-28
+<!-- release: 0.1.6-rc1 -->
+
+Release candidate v0.1.6-rc1.
+
+Since v0.1.5. In plain words: the manual's What's new (manual/src/whats-new.md).
+
+### Added
+
+- Main watch, an issue that stays open while a workflow's latest run on main has failed (#159) ([a6374b2](https://github.com/bromigos-org/bromigOS/commit/a6374b278ef4de5e48fcec89680acae535f86f9a))
+- Lab: a connector catalogue, and bromigos lab connectors to browse it (#162) ([65bdb11](https://github.com/bromigos-org/bromigOS/commit/65bdb114294302f6d3c4ae132e781ef77d62a2c8))
+- Activity: a job's record can name the AI agent that asked for it (#163) ([8497662](https://github.com/bromigos-org/bromigOS/commit/84976622699c301c228ca3e5c0b3f9cca59ca211))
+- Lab agents: Hermes and OpenClaw can be given one-click connectors (#164) ([6366a92](https://github.com/bromigos-org/bromigOS/commit/6366a92e50ad7f25731060350ade35a91cd3e3d9))
+- Board: the post, the lab's jobs as a station's crew at work, on Activity (#165) ([05a1472](https://github.com/bromigos-org/bromigOS/commit/05a147200e74914674255084b2bcc557b9346223))
+- Board: every room on the post wears its name (#166) ([462c326](https://github.com/bromigos-org/bromigOS/commit/462c326652efb0573551db9fe24ce21fb3d327c3))
+- Board: the Lab board in a container, for a lab that is a cluster (#167) ([efb41ad](https://github.com/bromigos-org/bromigOS/commit/efb41ad55ef26c80112659537fd51b8d2c8d8529))
+- Lab: power status can read a rack PDU from the lab's metrics (#170) ([aa17ee0](https://github.com/bromigos-org/bromigOS/commit/aa17ee02db6d769697e386c588e2538ae650e998))
+- Lab: a Tasks card and bromigos lab tasks show what a fleet of coding agents is doing (#172) ([53f3cea](https://github.com/bromigos-org/bromigOS/commit/53f3cea2cfe2b82128d9661f1e75f05e48b52a56))
+- Board: a fleet's tasks on Activity, the post and Home, read from the lab's status mirror (#175) ([adb55b4](https://github.com/bromigos-org/bromigOS/commit/adb55b47db5943fd86dfe67b91ad00cc4493bb3b))
+
+### Fixed
+
+- Server: an app's published port answers only the home and lab networks, and the ports made public (#155) ([4d98cd9](https://github.com/bromigos-org/bromigOS/commit/4d98cd9b0892d9cf0501f5c83c56a4b540838422))
+- The board package builds again: its tests' libraries are check dependencies (#157) ([c629222](https://github.com/bromigos-org/bromigOS/commit/c62922268a3d9b8836153d6d78326a8ef8a28063))
+- The live package builds again: its den TV tests get yt-dlp, as users have it (#158) ([6dcc95d](https://github.com/bromigos-org/bromigOS/commit/6dcc95dba30fb5b6177d52a908f9b77ae72b19a9))
+- Live: after about three days up, the glyph rain was all one glyph (#160) ([adabb7f](https://github.com/bromigos-org/bromigOS/commit/adabb7fa7ddec1571f8d0d6a197228306a18c332))
+- Board image: the version tag names the page's revision too (#168) ([0901671](https://github.com/bromigos-org/bromigOS/commit/0901671e2ae5c5bd2b51d4338b148c84693ba20b))
+- Lab: GPU readouts work with DCGM Exporter 4.9.0's renamed metrics (#171) ([291388c](https://github.com/bromigos-org/bromigOS/commit/291388c1b94095ad3f331fd93b96e5fa08155454))
+
+### Desktop
+
+- settings: VECTOR's local voice and where he speaks from (#147) ([65cc55c](https://github.com/bromigos-org/bromigOS/commit/65cc55c78dcae5b833a83fb24f00c48df0857141))
+
+### Live layer
+
+- live desktop: the welcome card and the installer are never open together (#105) ([da1ef16](https://github.com/bromigos-org/bromigOS/commit/da1ef167ecce89198d5a2584995baf1430297bb7))
+- live: a TV plays on behind windows, muted or not (#144) ([273f1f6](https://github.com/bromigos-org/bromigOS/commit/273f1f6a46567cdcac4a51f82b9445113e4c5b78))
+
+### Boot and the ISO
+
+- iso tests: the first update always has something to change (#95) ([819c78a](https://github.com/bromigos-org/bromigOS/commit/819c78ad786cbfeee526e59a45bc165eb5096f0f))
+- iso tests: the desktop medium's chains of VMs run side by side (#98) ([0723d4d](https://github.com/bromigos-org/bromigOS/commit/0723d4d04eb2462549a7376309872dfd0216aa24))
+- iso tests: ukify is installed with its own systemd, so a newer systemd in Arch doesn't fail the Secure Boot lane (#106) ([ff6af78](https://github.com/bromigos-org/bromigOS/commit/ff6af78f26e8c375d24273683c69850311e666cc))
+
+### Homelab
+
+- lab catalog: weekly refresh 2026-11-09 (metadata and pending review entries) ([01db0cc](https://github.com/bromigos-org/bromigOS/commit/01db0ccba186952092d47ca75beefe91ffd835d0))
+- homelab: salvage scan: what an old PC can do as a home server (bromigos hw salvage) (#100) ([56a374d](https://github.com/bromigos-org/bromigOS/commit/56a374dda25983c38d593c8262ee50acb53dac33))
+- lab: backups: the health line, restore and a monthly test restore for bromigOS Server (#103) ([c905801](https://github.com/bromigos-org/bromigOS/commit/c90580181ce75c7e95e0c0c3869bca147d146092))
+- lab: the catalogue says each app's job, page, data and health check (format 2) (#108) ([07174e9](https://github.com/bromigos-org/bromigOS/commit/07174e9170590ac17b897ee478fb3d718bb836a4))
+- lab: apps: list, show, add, remove, restart and logs for a Server's apps (bromigos lab apps) (#115) ([dbcfbd4](https://github.com/bromigos-org/bromigOS/commit/dbcfbd4544835687a77270229f33b7a85ef8f08c))
+- lab catalog: one review queue, the art pipeline's jobs, and licence lineage (#116) ([80d75a6](https://github.com/bromigos-org/bromigOS/commit/80d75a6eb7399802762fc3bb1a9e74043cf8ae49))
+- lab: the catalogue's apps that broke as installed: the web vault, LiteLLM, Autoscan, the S3 page, folder modes, the installer's disk budget (#113) ([e2a4c5e](https://github.com/bromigos-org/bromigOS/commit/e2a4c5eed56d54819f9785949ac7e4bfd356605a))
+- lab: Sonarr and Radarr are connected to Autoscan by the engine (#128) ([24a7316](https://github.com/bromigos-org/bromigOS/commit/24a7316ecf238f18ebf26f43ab3db22081d8bbf3))
+- lab: the apps with a key of their own start, and a key Podman didn't take is said (#142) ([62c9c5c](https://github.com/bromigos-org/bromigOS/commit/62c9c5c93a8cc4345f13cf55962e152977a35687))
+- lab: the Creation studio, ComfyUI as a lab app (NVIDIA and AMD) (#149) ([f3f9d76](https://github.com/bromigos-org/bromigOS/commit/f3f9d7607f220f2d1e86e9ec69303adbbcd0a75b))
+- lab: the Creation studio installs the relay node with its own token, so its jobs show live (#156) ([0bd7fa4](https://github.com/bromigos-org/bromigOS/commit/0bd7fa428d7f224f8f558c7785b71f3e12c51fdf))
+- lab catalog: weekly refresh 2026-11-16 (metadata, pending review entries, archive) ([01adb23](https://github.com/bromigos-org/bromigOS/commit/01adb231ae86afc9374c15a554cb92771bdee6b9))
+- lab catalog: weekly refresh 2026-11-24 (metadata, pending review entries, archive) ([0a515b3](https://github.com/bromigos-org/bromigOS/commit/0a515b374bb7f745c2f2fcdc7d636f3dc51235a8))
+- homelab: bromigos business S0: business manifests, render, adopt and diff (read-only) (#176) ([2d5f00f](https://github.com/bromigos-org/bromigOS/commit/2d5f00f7d9ed58935c2cb32cf6713b3155d7e43a))
+
+### Docs
+
+- docs: board.md lists the models that ship (#174) ([0511030](https://github.com/bromigos-org/bromigOS/commit/0511030fba42cee360ef3f41a38b3cac7d5c21da))
+- docs: the Lab board's manual page, edge notes, BRODEC on Play, what's public of a fleet (#177) ([90eb0d0](https://github.com/bromigos-org/bromigOS/commit/90eb0d0fb7ecceba1cee1bf9d3aed85562ff3ff5))
+
+### Packaging and CI
+
+- ci: main runs the ISO's builds and VM checks when what they test changes (#143) ([7cf0ea7](https://github.com/bromigos-org/bromigOS/commit/7cf0ea780aa32cce42bd042133bd562660ade58d))
+
+### Other
+
+- installer: a name typed as its step goes away fills in nothing, instead of crashing (#93) ([0a8c5d7](https://github.com/bromigos-org/bromigOS/commit/0a8c5d71edb614d6ca5d683a70d8bafada7d5de9))
+- AUR lab release: install what the recipe asks for, and really fail if bromigos is there (#94) ([3be8e63](https://github.com/bromigos-org/bromigOS/commit/3be8e6392a96dd2f0b2ba4a78db78cb92921cdcb))
+- Installer: fields take typing again, and the text installer shows on its console (#97) ([4dd98a2](https://github.com/bromigos-org/bromigOS/commit/4dd98a239792b807588096a1158d5cbd72dc7ac4))
+- launcher: no entry's keyword repeats its name (desktop-file-validate 0.29) (#102) ([efa890a](https://github.com/bromigos-org/bromigOS/commit/efa890a851c01e6c28539fac9e1e48e5219c2351))
+- alerts: drives are judged by their history, and the alarm follows the verdict (#99) ([49f2f9d](https://github.com/bromigos-org/bromigOS/commit/49f2f9d14ec0891757f0ac5ef662e7b7b19cfa85))
+- activity: long jobs keep a record with named steps, in a unit of their own (#104) ([6924de5](https://github.com/bromigos-org/bromigOS/commit/6924de57a4c9cff0b68c5bc0a84254230e023167))
+- Server: the apps keep their data on the data disks, and the pages say which apps update (#101) ([d38864b](https://github.com/bromigos-org/bromigOS/commit/d38864b8440a125d7763e99543a0a3cd4fd6491b))
+- black screen check: a kernel folder left behind is not an installed kernel, and its alert clears by itself (#107) ([4aadd76](https://github.com/bromigos-org/bromigOS/commit/4aadd76f88bd56dde4fbf6213d1f1873e831a0b2))
+- activity: a job can ask a question, wait its turn and say when stopping is safe (#110) ([f9fa976](https://github.com/bromigos-org/bromigOS/commit/f9fa976902e9e59f788791127ed0d7b4ce95523c))
+- Server: the vault, the media library and the backups folder are on the data disks, and the tour names real commands (#109) ([dcfd65a](https://github.com/bromigos-org/bromigOS/commit/dcfd65ad19fb6df07678f0536e9bdf3824f644ba))
+- backups: the Go Bag: a USB drive that copies the backup when plugged in, and says when it is safe to unplug (#111) ([1edd75a](https://github.com/bromigos-org/bromigOS/commit/1edd75a305c42ba578ed5776cf6a971ae7f8da7c))
+- alerts: channels: Discord and signed webhooks, with their own severities, sources, quiet hours and detail (#121) ([5be4b3c](https://github.com/bromigos-org/bromigOS/commit/5be4b3c1bb28411269cf905d163e18e3c04c87af))
+- Field Kit: the stick service no longer starts NetworkManager on installed systems (#114) ([87a242e](https://github.com/bromigos-org/bromigOS/commit/87a242e9b6c741d1d6bb39624510f70756eb1c13))
+- Server: every backup holds the apps' data, named by itself, and their databases copied whole (#112) ([5d79b7f](https://github.com/bromigos-org/bromigOS/commit/5d79b7f6e63888a01b4f1b124dc95c0d8ca8279c))
+- board: the Lab board's page: the shell, the door, Home, a machine, Data and Supply, read from the service's real answers (#117) ([330db8d](https://github.com/bromigos-org/bromigOS/commit/330db8d5712b170e71f0f3e1e1556ebdb1074700))
+- board: the rail's update arrow is a small corner mark, and a long sheet never runs under the strip (#127) ([b7f87b4](https://github.com/bromigos-org/bromigOS/commit/b7f87b43919b673b42df02bf8a4308d0908eec62))
+- board: Activity's own page: every job the page knows, and one job by its address (#130) ([7b04be1](https://github.com/bromigos-org/bromigOS/commit/7b04be1506b6d0de7ddb3c2b029bffcf5c7a135a))
+- board: one app's page: what it takes, where its data lives, and Restart and Remove with the server's leave (#132) ([b407935](https://github.com/bromigos-org/bromigOS/commit/b4079356a0f82cf995dfa743166593b2ebb0cd8d))
+- board: People › Ways in: the signed-in browsers, signing one out, and the steps for a new code (#134) ([3026aef](https://github.com/bromigos-org/bromigOS/commit/3026aef217c1324223239146073cf24ecd9019b1))
+- board: Settings, read-only: the lab, where alerts go with their quiet hours, and the mascot's command (#137) ([135584f](https://github.com/bromigos-org/bromigOS/commit/135584fa2e31789d5b4cf9821fbd993bbb984b0a))
+- board: Lamplight, the living station, as Home's hero and a machine's hero (#136) ([2862e87](https://github.com/bromigos-org/bromigOS/commit/2862e879a5ecc3d0ab3392edb48dc3d6935c2443))
+- board tests: the workers' comment says which specs draw holograms (#138) ([8891e2a](https://github.com/bromigos-org/bromigOS/commit/8891e2a0dd17d73254fbcbfd57e222679813b9b5))
+- Server: the installer's web ports are the local network's, and a server it left open to everyone is closed again (#135) ([5d6d73a](https://github.com/bromigos-org/bromigOS/commit/5d6d73a785bb92a7e2d24f465fdb62f4f6d4dc2e))
+- Server: the Lab board's server side: its API, sign-in with a one-time code, and the site Caddy serves (#120) ([3af7799](https://github.com/bromigos-org/bromigOS/commit/3af7799e4d083ef48eda43cce13083fefe7614df))
+- Server: the Lab board's actions: restart, add or remove an app from the page, checked again by root (#122) ([3c6af6c](https://github.com/bromigos-org/bromigOS/commit/3c6af6c561a8fa974b879d7b636eb9cedf762ca6))
+- board: what fixed itself by the job's own title, a machine's hardware as the service sends it, and the busy answer (#139) ([7a4257b](https://github.com/bromigos-org/bromigOS/commit/7a4257b53d76f0336bb8b915bbd0d4add50f3b97))
+- Server: the Lab board's job actions: answer, stop or start again a job from the page, checked again by root (#131) ([c824aab](https://github.com/bromigos-org/bromigOS/commit/c824aabd46f19554c898fd19805948ee3fa12e53))
+- Server: the Lab board: five tries a minute really is five, the lab range comes in only on its own interface, and two more secret shapes (#140) ([a2db16d](https://github.com/bromigos-org/bromigOS/commit/a2db16dd076e69f4f29689f1a478121230168099))
+- board: a job's answers, Stop and Start again, from the page, with the server's leave (#141) ([77160da](https://github.com/bromigos-org/bromigOS/commit/77160da9a6df1e2490bb51ab838b29713921abb5))
+- backups: every catalogue app's database has a hook, the lab's own backup raises an alert, and an app added later isn't a failed backup (#129) ([2bc8941](https://github.com/bromigos-org/bromigOS/commit/2bc8941c470098dc09872aa9758203965bf84fca))
+- den TV: full screen plays a transcode when the server's file doesn't come, and says why (#146) ([72559b4](https://github.com/bromigos-org/bromigOS/commit/72559b4a5410039e601d5d3b0d4db8be3eb46a3e))
+- holograms: the clean remakes ship; storage, node, router and battery are drawn, and the rack is rebuilt (#145) ([d9579c3](https://github.com/bromigos-org/bromigOS/commit/d9579c3a7509f3ea9b419679eb570adbda947c9c))
+- Lamplight examples: a fix never pays XP (#148) ([21e16de](https://github.com/bromigos-org/bromigOS/commit/21e16def03c46559100bec74d4fb4968625b2266))
+- activity: the lab's jobs, ComfyUI generations and job feeds, in bromigos activity (#150) ([7ce0b98](https://github.com/bromigos-org/bromigOS/commit/7ce0b98340964e4832e199ef3e3b3f74ca5fddf0))
+
+### VECTOR (bromigos-vector)
+
+#### Added
+
+- The local voice — Qwen3-TTS 0.6B on the NVIDIA card, Parakeet on the processor, out of the way of games (#13) ([b150244](https://github.com/bromigos-org/vector/commit/b15024412e0b0f6db403c199f70668a557867398))
+- Guard: VECTOR's terminal may read the lab's agent tasks (bromigos lab tasks) (#16) ([e466097](https://github.com/bromigos-org/vector/commit/e466097bf57015a54a441faa39ec18c09905ea2f))
+
+#### Fixed
+
+- Docs_search with repo "dotfiles" searches the dotfiles (#10) ([8c1cd6f](https://github.com/bromigos-org/vector/commit/8c1cd6ff130451ea456dd2d70224b51998c7c63f))
+- Test-media checks the MCP lists wherever it runs, CI included (#11) ([cced7e6](https://github.com/bromigos-org/vector/commit/cced7e62c726285f49c94738639d87e816576ae1))
+- Packages build again (launcher entry keyword) (#14) ([6601d93](https://github.com/bromigos-org/vector/commit/6601d93c51405c8e271242cf6731cf41abf00cdb))
+
+#### Docs
+
+- docs: the repository is public, and test-shell.py isn't an offline test (#12) ([f459a3a](https://github.com/bromigos-org/vector/commit/f459a3a9adddd2860c130b8b4f25db9fa3e6d11d))
+
 ## [0.1.5] - 2026-11-08
 <!-- release: 0.1.5 -->
 
