@@ -9,6 +9,8 @@ url='https://github.com/bromigos-org/bromigOS'
 license=('MIT OR Apache-2.0')
 depends=('python' 'python-textual')
 optdepends=('gnupg: verify signed model catalog updates'
+            'python-yaml: bromigos business reads business manifests'
+            'python-jsonschema: bromigos business checks business manifests'
             'ansible-core: apply a reviewed lab provision plan'
             'libvirt-python: manage VMs on a local libvirt host'
             'qemu-base: run local KVM guests and manage their disks'
@@ -36,6 +38,7 @@ optdepends=('gnupg: verify signed model catalog updates'
             'libva-utils: bromigos hw salvage lists the video formats the graphics chip decodes and encodes')
 makedepends=('git' 'python' 'gnupg')
 checkdepends=('python-textual' 'python-cairo' 'python-gobject' 'pango' 'python-psutil' 'python-zeroconf'
+              'python-yaml' 'python-jsonschema'   # bromigos business (tests/test_business.py)
               'rsync'          # the app data move's tests copy with the real one
               'restic')        # bromigos lab backups, restoring from a real repository (tests/test_lab_backups.py)
 options=('!debug')

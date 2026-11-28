@@ -7,7 +7,10 @@ dest=${2:?package directory}
 lib="$dest/usr/lib/bromigos/lib/bromigos_homelab"
 install -Dm0644 -t "$lib/" "$root"/homelab/lib/bromigos_homelab/*.py
 install -Dm0644 -t "$lib/adapters/" "$root"/homelab/lib/bromigos_homelab/adapters/*.py
-install -Dm0755 -t "$dest/usr/lib/bromigos/bin/" "$root"/homelab/bin/bromigos-{lab,homelab,setup-homelab,media,hw-salvage}
+# bromigos business: the manifest's code and its JSON Schema, which the loader reads
+install -Dm0644 -t "$lib/business/" "$root"/homelab/lib/bromigos_homelab/business/*.py \
+  "$root/homelab/lib/bromigos_homelab/business/manifest.schema.json"
+install -Dm0755 -t "$dest/usr/lib/bromigos/bin/" "$root"/homelab/bin/bromigos-{lab,homelab,setup-homelab,media,hw-salvage,business}
 install -d "$dest/usr/bin"
 ln -s ../lib/bromigos/bin/bromigos-lab "$dest/usr/bin/bromigos-lab"
 install -Dm0644 -t "$dest/usr/lib/systemd/user/" "$root"/homelab/systemd/*
@@ -27,7 +30,7 @@ trap 'rm -rf "$key_home"' EXIT
 GNUPGHOME="$key_home" gpg --batch --yes --dearmor --output "$dest/usr/share/bromigos-lab/bromigos.gpg" "$root/packaging/keys/bromigos.asc"
 chmod 0644 "$dest/usr/share/bromigos-lab/bromigos.gpg"
 install -Dm0644 "$root/homelab/share/homelab.toml" "$dest/usr/share/bromigos/default/homelab.toml"
-install -Dm0644 -t "$dest/usr/share/doc/bromigos-lab/" "$root"/docs/{homelab,lab,lab-connectors,lab-models,lab-provision,lab-infrastructure,lab-network,lab-secrets,salvage}.md
+install -Dm0644 -t "$dest/usr/share/doc/bromigos-lab/" "$root"/docs/{homelab,lab,lab-connectors,lab-models,lab-provision,lab-infrastructure,lab-network,lab-secrets,salvage,business}.md
 install -Dm0644 -t "$dest/usr/share/licenses/bromigos-lab/" "$root"/LICENSE-{MIT,APACHE}
 # the connector catalogue's rows are derived from StarNet's (MIT): its notice goes with them
 install -Dm0644 -t "$dest/usr/share/licenses/bromigos-lab/" "$root/homelab/share/lab/LICENSE-starnet"
