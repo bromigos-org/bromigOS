@@ -90,6 +90,7 @@ This page lists the commands by task first, then each one in full.
 | [`bromigos homelab`](#bromigos-homelab) | See what's connected from your homelab, and what doesn't answer. |
 | [`bromigos media`](#bromigos-media) | Open [Your media](media.md) in the terminal: find and request media, see their channels and download progress, monitor, play or delete shows, films and albums. |
 | [`bromigos lab`](#bromigos-lab) | Open [the lab console](lab.md): your homelab's status, its GPUs, and jobs to run on them. |
+| [`bromigos business`](#bromigos-business) | Check a [business manifest](business.md), render the files it makes, and compare them with what's live. `adopt` writes one for a business you set up by hand. Reads only. |
 | [`bromigos hw salvage`](#bromigos-hw-salvage) | See what this computer could run as a home server, before you [install bromigOS Server](server-setup.md#check-the-computer-first) on it. It reads the hardware and changes nothing. |
 
 ### Apps, extensions and the menu
@@ -701,6 +702,25 @@ Options:
       --json       Print the JSON document (schema in core/README.md)
   -h, --help       Print help
 ```
+
+### bromigos business
+
+Business manifests: one file per company for its coding agents, and the files rendered from it (read-only for now).
+
+```text
+bromigos business validate FILE | render FILE [--target github|lab|all] [--out DIR] [--lab-repo PATH] | render FILE --diff --control-repo OWNER/NAME --lab-repo PATH | adopt ID --control-repo OWNER/NAME --lab-repo PATH [--out FILE] [--secrets auto|cli|store|off] [--json]
+```
+
+For example:
+
+```text
+bromigos business validate example-co.yaml
+bromigos business render example-co.yaml --out rendered
+bromigos business adopt example-co --control-repo example-org/agents --lab-repo ~/src/lab --out example-co.yaml
+bromigos business render example-co.yaml --diff --control-repo example-org/agents --lab-repo ~/src/lab
+```
+
+From the `bromigos-homelab` package.
 
 ### bromigos channel
 

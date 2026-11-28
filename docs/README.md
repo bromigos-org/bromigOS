@@ -75,6 +75,7 @@ manual's [Files and folders](../manual/src/files.md) lists them for users.
 | [lab-connectors.md](lab-connectors.md) | The connector catalogue: outside services an agent could reach, and what each needs |
 | [lab-provision.md](lab-provision.md) | Setting up Core services, Kubernetes, Argo CD and Vault |
 | [lab-infrastructure.md](lab-infrastructure.md) | VM providers, storage, cluster growth and monitoring |
+| [business.md](business.md) | Business manifests: one file per company for its coding agents, and `bromigos business` |
 | [targets.md](targets.md) | Where AI work runs: your homelab, this machine or the cloud |
 
 VECTOR, the desktop's AI assistant, is documented in his own repository,
