@@ -569,11 +569,13 @@ The switcher opens over the monitor you're on, with the desktop dimmed behind it
 as many cards as suit that monitor, each at least 300 pixels wide and 16:9 like the
 previews. When there are more themes than fit, it scrolls.
 
-Each card shows the theme's name, a short tagline and a badge:
+Each card is a rounded card in the Ghost UI's shapes ([DRIFTGLASS.md](DRIFTGLASS.md#shape-and-type)):
+the theme's own preview, clipped to the card's corners, then its name and a short tagline in
+Geist. A pill on the picture says what it is:
 
-- **WORLD** for a world, **DEN** for the Wick, **COLOUR** for a colour theme;
-- **CATALOG** for a theme from an extension catalog that isn't installed yet;
-- **IN USE** on the theme in force.
+- **World** for a world, **Den** for the Wick, **Colour** for a colour theme;
+- **Catalog** for a theme from an extension catalog that isn't installed yet;
+- **In use** on the theme in force.
 
 Hover over a card to see what it is and what choosing it does.
 
@@ -663,7 +665,7 @@ to draw, a world the longest. Only one is drawn at a time, at low priority.
   user's `bromigos-theme-previews` service;
 - after `bromigos ext install` or `bromigos ext update` of a theme;
 - after `bromigos theme new`, for the new folder;
-- when the switcher finds one missing or out of date. The card shows DRAWING, in the
+- when the switcher finds one missing or out of date. The card shows **Drawing**, in the
   theme's colours, until the picture lands.
 
 **When there's no GPU.** The previews need the GPU. After an NVIDIA driver update, until

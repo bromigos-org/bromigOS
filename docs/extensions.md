@@ -34,7 +34,7 @@ You can also do this without a terminal:
   extension to install, update, turn off, turn on, inspect or remove it. Each action runs
   `bromigos ext` in a terminal that stays open, so you can read what it says.
 - **The menu.** Press Super+Space, then INSTALL › Extension… or REMOVE › Extension….
-- **The theme switcher.** Themes from the catalog appear after your own, with a CATALOG
+- **The theme switcher.** Themes from the catalog appear after your own, with a **Catalog**
   badge. Picking one installs it.
 - **Settings.** The Extensions page shows the same list as the Extensions window.
 
