@@ -241,6 +241,10 @@ bromigos ghosts mailbox accept off       # nothing reaches the session
 bromigos ghosts mailbox                  # how each of your sessions' mailboxes is set
 ```
 
+You can set it on screen too: the shift window's **MAILBOX** (OFF, PREVIEW, ON) on a
+session registered on this computer, or <kbd>b</kbd> in the lab console's
+[Shift tab](lab.md#the-shift).
+
 With `preview`, Claude Code shows you the note when you send your next message, and Claude
 doesn't see it. Start your next message with `+note` to add it to the session, or `-note`
 to turn it down. `--from ghost,vector` takes notes only from ghosts and VECTOR, not from
@@ -262,7 +266,9 @@ bromigos ghosts messages GS-214           # the notes to and from it
 ```
 
 Inside a registered session, the note is from that session, so the answer comes back to it.
-Anywhere else it's from you. A note can go only to a session of your own company.
+Anywhere else it's from you. A note can go only to a session of your own company. In the
+lab console's Shift tab, <kbd>m</kbd> leaves the session under the cursor a note or an ask
+from you.
 
 ### Let Claude talk to your ghosts
 
@@ -298,6 +304,11 @@ Once it's sealed, `edition seal` and `edition show` print its BRODEC link, such 
 `brodec://edition/example-co/edn_…`. Post it in a BRODEC chat and it shows as a card that
 opens the edition. Only the people it's for can open it: the link holds no address and
 grants nothing by itself.
+
+The same shelf is on screen: **PROOF SHELF** in the shift window and <kbd>e</kbd> in the lab
+console's Shift tab preview, seal and revoke an edition. The Lab board's company room lists
+each session's sealed editions: what each is (its number, how many files, its note and when
+it expires), never its files, who it's for or a link ([The Lab board](lab-board.md)).
 
 `--item art_…` picks a file, `--clip art_…:1:05-1:30` part of a recording, and `--to` takes
 `owner`, `member` and account ids. Someone outside the company sees that edition and
