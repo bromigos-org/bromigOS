@@ -26,8 +26,10 @@ makedepends=('cargo' 'git' 'python')
 # openssh: the SSH sign-in's tests sign for real; python-qrcode: bromigos login's QR code
 checkdepends=('desktop-file-utils' 'rsync' 'npm' 'openssh' 'python-qrcode' 'python-pillow' 'python-numpy'
               'zbar' 'zxing-cpp'
-              'python-rich')   # tests/drift: the shapes come out as rich Text
+              'python-rich'    # tests/drift: the shapes come out as rich Text
+              'python-mcp')    # tests/ghosts: bromigos-ghosts-mcp over stdio
 optdepends=('python: bromigos private, secrets, emblem, console, power menu, splash and local storage'
+            'python-mcp: bromigos-ghosts-mcp, for a Claude Code or Codex session to talk to your ghosts'
             'qrencode: the pairing QR in the console welcome tour (bromigos welcome-console)'
             'terminus-font: readable text console font sizes'
             'openssh: bromigos login --ssh, and the SSH keys a new lab box gets from your account'
@@ -282,9 +284,11 @@ package() {
   # transient unit of its own (bromigos-job-<id>.service); the Server tour's apply is one
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-activity
   # `bromigos ghosts` (docs/ghosts.md): what your ghosts are doing, from your lab's session store
-  # (read only; its address is the user's, ~/.config/bromigos/ghosts.toml), and the BRODEC jobs
-  # and Claude Code sessions on this computer
+  # (it writes only your own answers, sessions, notes and editions; its address is the user's,
+  # ~/.config/bromigos/ghosts.toml), and the BRODEC jobs and Claude Code sessions on this computer
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-ghosts
+  # its MCP server (stdio) for an interactive session's send, ask and inbox (`bromigos ghosts mcp`)
+  install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-ghosts-mcp
   # Hyprland's auto-reload held off while a transaction replaces the desktop's default
   # config, then one verified reload (bromigos session hold|release; docs/update.md)
   install -Dm0644 -t "$pkgdir/usr/share/libalpm/hooks/" \

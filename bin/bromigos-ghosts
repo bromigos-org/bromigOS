@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # bromigos:summary=What your ghosts (AI coding agents) are doing and asking: their sessions from your lab's session store, one in full, one live, their requests and your answers, and the BRODEC jobs and Claude Code sessions on this computer
-# bromigos:args=[list] [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json]
-# bromigos:examples=bromigos ghosts; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json; bromigos ghosts requests; bromigos ghosts requests show Q-41; bromigos ghosts answer Q-41 --choice house; bromigos ghosts inbox; bromigos ghosts seen GS-12; bromigos ghosts notices --follow
+# bromigos:args=[list] [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish
+# bromigos:examples=bromigos ghosts; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json; bromigos ghosts requests; bromigos ghosts requests show Q-41; bromigos ghosts answer Q-41 --choice house; bromigos ghosts inbox; bromigos ghosts seen GS-12; bromigos ghosts notices --follow; bromigos ghosts register; bromigos ghosts mailbox accept preview; bromigos ghosts send GS-214 "the API moved to v2"; bromigos ghosts edition new GS-214 --to owner,member
 """bromigos-ghosts (`bromigos ghosts`): what your ghosts are doing (docs/ghosts.md).
 
 A ghost is an AI coding agent that works for you. Each piece of its work is a session, kept
 by your lab's session store with everything that happened to it. A ghost can also ask you to
-decide something: a request, Q-n. Only `answer` and `seen` write to the store, and only your
-own answer and your own read place.
+decide something: a request, Q-n. The client writes only your own things: an answer, your
+read place, your own coding sessions, your notes, your mailboxes and your editions.
 
   bromigos ghosts [list]              each company's sessions, the newest change first: the
                                       session's short id, title and what's happening now
@@ -69,6 +69,63 @@ own answer and your own read place.
       --after N                       start after notice N (default: the last 10)
       --json                          one JSON object a line
 
+Your own coding sessions, notes between sessions, and proof editions:
+
+  bromigos ghosts register            register this Claude Code (or Codex) session in your
+                                      company's store, so ghosts can leave it notes. Only ids
+                                      and state leave this computer: no title, prompt or
+                                      folder. It installs Claude Code's UserPromptSubmit hook,
+                                      which fetches the mailbox at the start of each turn, as
+                                      text, never keystrokes. The mailbox starts off
+      --engine claude|codex           (Claude Code is found by itself)
+      --session UUID                  the engine's session uuid (Codex: the newest session
+                                      started in this folder, else give it)
+      --again                         register again even if the store already has it
+      --no-hook                       don't install the hook
+      --company NAME, --json          as for list
+  bromigos ghosts send REF TEXT       leave a session of your company a note (TEXT, or - to
+                                      read it from stdin). From the registered session this
+                                      runs in, else from you. A note is information, never an
+                                      instruction, and it never answers a request
+      --from REF                      from another session of yours
+      --as-me                         from you, even inside a registered session
+      --reply-to MSG                  a reply to that message (a reply chain stops at 3 hops)
+      --expires TIME                  how long it waits for the session: 1m to 24h (default 1h)
+      --company NAME, --json          as for list
+  bromigos ghosts ask REF TEXT        the same, as an ask: the session is asked to reply
+  bromigos ghosts messages REF        the notes to and from a session
+  bromigos ghosts mailbox [REF]       your registered sessions' mailboxes: off, preview or on,
+                                      who they take notes from, and how many wait
+  bromigos ghosts mailbox accept off|preview|on [REF]
+                                      off: nothing reaches the session. preview: each note is
+                                      shown to you first, and added when your next message
+                                      starts with +note (-note declines it). on: notes are
+                                      added at the start of each turn. REF defaults to the
+                                      registered session this runs in
+      --from ghost,vector,person      whose notes it takes (default: all three)
+  bromigos ghosts mailbox release|drop MSG
+                                      a note held at a cap (8 an hour, 20 a day between two
+                                      sessions): queue it again, or decline it. Owners only
+  bromigos ghosts edition new REF     cut a proof edition from a session's stored files: a
+                                      draft only you and the owners see
+      --item ART                      one file (default: every file the session stored)
+      --clip ART:FROM-TO              part of a recording, in seconds or m:ss
+      --hunk ART:FILE:FROM-TO         lines FROM to TO of FILE in a diff
+      --to owner,member,ACCOUNT       its audience (default: owner). An account need not be
+                                      in your company: it sees this edition and nothing else
+      --expires TIME                  1h to 90d (default 30d)
+      --note TEXT                     one line for its audience
+  bromigos ghosts edition list REF    a session's editions you can see, and its stored files
+  bromigos ghosts edition show EDN    one edition: its items, expiry, seal and audience
+  bromigos ghosts edition preview EDN [--as owner|member|ACCOUNT]
+                                      exactly what that recipient would see. Sealing needs it
+  bromigos ghosts edition seal EDN    fix it for good; its audience can open it now
+  bromigos ghosts edition revoke EDN  withdraw it for its whole audience at once
+  bromigos ghosts edition publish EDN [--expires 7d]
+                                      a read-only copy off the lab (at most 30 days), when the
+                                      lab has a public place for copies; it says so when not.
+                                      A shared link never grants control of anything
+
 The store's address is yours to set, in ~/.config/bromigos/ghosts.toml:
 
   url = "https://sessions.example.org"
@@ -76,7 +133,9 @@ The store's address is yours to set, in ~/.config/bromigos/ghosts.toml:
 
 Reading the store needs your Bromigos account: run `bromigos login` first. Answering also
 needs the sign-in's `ghosts:answer`, which `bromigos login` asks for and a personal access
-token never has: a script doesn't answer a decision.
+token never has: a script doesn't answer a decision. Registering, notes and mailboxes need
+`ghosts:send` (a personal access token may carry it); editions need `ghosts:share` (never a
+token's). `bromigos login` asks for all three.
 
 Exit status: 0 ok (an answer applied, or the store kept your first one), 2 a wrong command,
 REF or choice (or a reserved request without a terminal), 3 denied (not signed in, refused,
@@ -93,6 +152,7 @@ for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib
     if os.path.isdir(candidate):
         sys.path.insert(0, candidate)
 
+import bromigos_ghostmail as M  # noqa: E402
 import bromigos_ghosts as G  # noqa: E402
 import bromigos_ghostwords as W  # noqa: E402
 
@@ -557,8 +617,520 @@ def cmd_notices(args):
                 return G.OK
 
 
+# ------------------------------------------------------------------ slice 2b: your sessions, notes, editions
+
+def opts(args, flags=(), values=(), multi=()):
+    """options(), where each `multi` option may come more than once (a list)."""
+    got, rest = {}, []
+    args = list(args)
+    while args:
+        a = args.pop(0)
+        if a in flags:
+            got[a] = True
+        elif a in values or a in multi:
+            if not args:
+                raise G.Bad(f"{a} needs a value")
+            v = args.pop(0)
+            if a in multi:
+                got.setdefault(a, []).append(v)
+            else:
+                got[a] = v
+        elif a.startswith("-") and a != "-":
+            raise G.Bad(f"unknown option {G.clean(a, 30)}")
+        else:
+            rest.append(a)
+    return got, rest
+
+
+def one_company(store, cfg, given):
+    slugs = G.companies(store, cfg, given)
+    if len(slugs) != 1:
+        raise G.Bad(f"your account is in more than one company ({', '.join(slugs)}). Say which with --company.")
+    return slugs[0]
+
+
+def scope_words(e, scope, what):
+    if e.reason == "scope_missing":
+        return G.Denied(f"your sign-in can't {what} yet. Run `bromigos login` again: it asks for {scope}."
+                        + (" A personal access token never can." if scope == "ghosts:share" else ""))
+    return e
+
+
+def this_session(store, cfg, got, ref_text=None):
+    """(company, session id, local registration or None): REF when given, else the registered
+    session this command runs in."""
+    if ref_text:
+        slug, sid = G.find_session(store, G.companies(store, cfg, got.get("--company")), G.parse_ref(ref_text))
+        uuid, rec = next(((u, r) for u, r in M.Registrations().load().items() if r.get("session_id") == sid), (None, None))
+        return slug, sid, (dict(rec, engine_session=uuid) if rec else None)
+    uuid, rec = M.Registrations().current()
+    if not rec:
+        raise G.Bad("which session? Give its REF (GS-12 or ses_…), or run this inside a registered session.")
+    return rec["company"], rec["session_id"], dict(rec, engine_session=uuid)
+
+
+def cmd_register(args):
+    got, rest = opts(args, ("--json", "--again", "--no-hook"), ("--engine", "--session", "--company"))
+    if rest:
+        raise G.Bad(f"register takes no {G.clean(rest[0], 30)!r}")
+    engine = got.get("--engine") or M.detect_engine()
+    if engine not in M.ENGINES:
+        raise G.Bad("register needs --engine claude or --engine codex (Claude Code is found by itself)")
+    uuid = M.engine_session(engine, got.get("--session"))
+    cfg = G.load_config()
+    store = store_for(cfg)
+    store.offline_ok = False
+    slug = one_company(store, cfg, got.get("--company"))
+    regs = M.Registrations()
+    old = regs.get(uuid)
+    adapter, pane = M.pane_of(os.environ, engine, uuid)
+    if old and old.get("company") == slug and not got.get("--again") and old.get("pane_id") == pane \
+            and M.still_registered(store, old):
+        res = dict(old, status="already")
+    else:
+        try:
+            res = M.register(store, slug, engine, uuid, adapter, pane)
+        except G.Denied as e:
+            raise scope_words(e, "ghosts:send", "register a session")
+    pid = os.environ.get("CLAUDE_PID") if engine == "claude" else None
+    rec = {"company": slug, "session_id": res["session_id"], "short_id": res["short_id"], "generation": res["generation"],
+           "engine": engine, "machine_id": res["machine_id"], "adapter": res["adapter"], "pane_id": res["pane_id"],
+           "url": cfg["url"], "registered_at": int(G.now()), "pending": [],
+           "pid": int(pid) if pid and pid.isdigit() else None}
+    regs.put(uuid, rec)
+    hook = "not asked"
+    if engine == "claude" and not got.get("--no-hook"):
+        hook = M.install_hook()
+    if "--json" in got:
+        dump({"kind": "ghosts.register", "company": slug, "session_id": rec["session_id"], "short_id": rec["short_id"],
+              "engine": engine, "engine_session": uuid, "generation": rec["generation"], "pane": pane,
+              "status": res["status"], "hook": hook})
+        return G.OK
+    short = rec["short_id"]
+    lines = [(f"{short} was already registered" if res["status"] == "already" else f"Registered as {short}")
+             + f" in {slug} ({engine}, pane {pane}, generation {rec['generation']}).",
+             "The store has its ids and state only: no title, prompt or folder left this computer.",
+             f"Its mailbox is off: no note reaches it until you turn it on, with "
+             f"`bromigos ghosts mailbox accept preview` (each note shown to you first) or `on`."]
+    if hook in ("installed", "updated"):
+        lines.append(f"Claude Code's UserPromptSubmit hook is {hook} ({G.home_short(M.claude_settings())}): it "
+                     "fetches the mailbox at the start of each turn, as text, never keystrokes.")
+    elif hook == "already":
+        lines.append("Claude Code's UserPromptSubmit hook is already in place.")
+    lines.append("To talk to ghosts from this session: claude mcp add --scope user bromigos-ghosts -- "
+                 + M.mcp_command())
+    for ln in lines:
+        print("\n".join(G.wrap(ln, "")) if len(ln) > G.WIDTH else ln)
+    return G.OK
+
+
+def cmd_hook(args):
+    if args == ["claude-prompt"]:
+        try:
+            data = json.loads(sys.stdin.read(1 << 20) or "{}")
+        except (ValueError, OSError):
+            return G.OK
+        out = M.hook_turn(data)
+        if out:
+            print(json.dumps(out, ensure_ascii=False))
+        return G.OK                                 # a hook never blocks a prompt
+    if args == ["install"]:
+        print(f"Claude Code's UserPromptSubmit hook: {M.install_hook()} ({G.home_short(M.claude_settings())}).")
+        return G.OK
+    if args == ["remove"]:
+        print(f"Claude Code's UserPromptSubmit hook: {M.remove_hook()}.")
+        return G.OK
+    raise G.Bad("hook takes install or remove")
+
+
+def message_text(rest):
+    if rest == ["-"]:
+        return sys.stdin.read(M.MAX_TEXT * 4 + 1)
+    return " ".join(rest)
+
+
+def cmd_send(args, kind="note"):
+    got, rest = opts(args, ("--json", "--as-me"), ("--company", "--from", "--reply-to", "--expires"))
+    if len(rest) < 2:
+        raise G.Bad(f"{'ask' if kind == 'ask' else 'send'} takes a session and the words: "
+                    f"{'ask' if kind == 'ask' else 'send'} GS-214 \"…\" (or - to read them from stdin)")
+    text = message_text(rest[1:])
+    if len(text) > M.MAX_TEXT:
+        raise G.Bad(f"a note is at most {M.MAX_TEXT} characters")
+    expires = M.duration(got["--expires"], 60, M.EXPIRES_MAX, "--expires") if "--expires" in got else M.EXPIRES_DEFAULT
+    cfg = G.load_config()
+    store = store_for(cfg)
+    store.offline_ok = False
+    slug, sid = G.find_session(store, G.companies(store, cfg, got.get("--company")), G.parse_ref(rest[0]))
+    from_sid = None
+    if got.get("--from"):
+        _s, from_sid = G.find_session(store, [slug], G.parse_ref(got["--from"]))
+    elif not got.get("--as-me"):
+        _u, rec = M.Registrations().current()
+        if rec and rec.get("company") == slug and rec.get("session_id") != sid:
+            from_sid = rec["session_id"]
+    try:
+        res = M.send(store, slug, sid, kind, text, got.get("--reply-to"), from_sid, expires)
+    except G.NotFound:
+        raise G.NotFound(f"no session {rest[0]} that you can see in {slug}.")
+    except G.Conflict as e:
+        if e.reason == "round_cap":
+            raise G.Conflict("not sent: a reply chain stops at three hops, and this would be the fourth.", e.status, e.body)
+        raise
+    except G.Denied as e:
+        raise scope_words(e, "ghosts:send", "send notes")
+    to = G.clean(rest[0], 40).upper() if G._GS.fullmatch(rest[0].strip()) else rest[0]
+    if "--json" in got:
+        dump({"kind": "ghosts.send", "company": slug, "to_session": sid, "from_session": from_sid,
+              "message": {k: res.get(k) for k in ("status", "message_id", "number", "state", "reason", "expires_at")}})
+    else:
+        print(M.sent_words(to, res, from_sid is None))
+    return G.OK if res.get("state") != "refused" else G.DENIED
+
+
+def cmd_ask(args):
+    return cmd_send(args, "ask")
+
+
+def cmd_messages(args):
+    got, rest = opts(args, ("--json",), ("--company", "--after"))
+    if len(rest) != 1:
+        raise G.Bad("messages takes one session: messages GS-214")
+    after = number(got, "--after", 0, 10 ** 12, 0)
+    cfg = G.load_config()
+    store = store_for(cfg)
+    store.offline_ok = False
+    slug, sid = G.find_session(store, G.companies(store, cfg, got.get("--company")), G.parse_ref(rest[0]))
+    rows = M.messages(store, slug, sid, after)
+    if "--json" in got:
+        dump({"kind": "ghosts.messages", "company": slug, "session_id": sid, "messages": rows})
+        return G.OK
+    print(f"{rest[0]}: {len(rows)} message{'' if len(rows) == 1 else 's'} to and from it ({slug})")
+    for m in rows:
+        print(M.message_line(m, sid))
+    return G.OK
+
+
+def cmd_mailbox(args):
+    if args and args[0] == "accept":
+        return mailbox_accept(args[1:])
+    if args and args[0] in ("release", "drop"):
+        return mailbox_release(args[1:], args[0] == "drop")
+    got, rest = opts(args, ("--json",), ("--company",))
+    if len(rest) > 1:
+        raise G.Bad("mailbox takes at most one session")
+    cfg = G.load_config()
+    store = store_for(cfg)
+    store.offline_ok = False
+    rows = []
+    if rest:
+        targets = [this_session(store, cfg, got, rest[0])]
+    else:
+        targets = [(r["company"], r["session_id"], dict(r, engine_session=u)) for u, r in M.Registrations().load().items()]
+        if not targets:
+            print("No session on this computer is registered. In a Claude Code session: `! bromigos ghosts register`.")
+            return G.OK
+    for slug, sid, rec in targets:
+        row = {"company": slug, "session_id": sid, "short_id": (rec or {}).get("short_id"), "registered_here": bool(rec)}
+        if rec:
+            try:
+                page = M.mailbox(store, slug, rec)
+                row.update(accept=page.get("accept"), senders=page.get("from"), waiting=len(M.notes_of(page)))
+            except G.Conflict as e:
+                row.update(accept=None, stale=True) if e.reason == "stale_pane" else row.update(accept=None)
+            except G.Problem as e:
+                row.update(accept=None, error=e.words)
+        rows.append(row)
+    if "--json" in got:
+        dump({"kind": "ghosts.mailbox", "sessions": rows})
+        return G.OK
+    for r in rows:
+        name = r["short_id"] or r["session_id"]
+        if not r["registered_here"]:
+            print(f"{name} ({r['company']}): not registered on this computer, so its mailbox is read by the "
+                  "computer it runs on. You can still set it: mailbox accept off|preview|on " + name)
+        elif r.get("stale"):
+            print(f"{name} ({r['company']}): its pane moved on to another session. Register again to take notes.")
+        elif r.get("accept") is None:
+            print(f"{name} ({r['company']}): the store didn't say ({r.get('error') or 'no answer'}).")
+        else:
+            senders = ", ".join(r.get("senders") or []) or "nobody"
+            print(f"{name} ({r['company']}): {r['accept']}, from {senders} · {r['waiting']} waiting")
+    return G.OK
+
+
+def mailbox_accept(args):
+    got, rest = opts(args, ("--json",), ("--company", "--from"))
+    if not rest or rest[0] not in M.ACCEPT or len(rest) > 2:
+        raise G.Bad("mailbox accept takes off, preview or on, then optionally a session: mailbox accept preview GS-214")
+    accept = rest[0]
+    senders = M.parse_senders(got["--from"]) if "--from" in got else None
+    cfg = G.load_config()
+    store = store_for(cfg)
+    store.offline_ok = False
+    slug, sid, rec = this_session(store, cfg, got, rest[1] if len(rest) > 1 else None)
+    try:
+        res = M.set_mailbox(store, slug, sid, accept, senders)
+    except G.Denied as e:
+        if e.status == 403 and e.reason != "scope_missing":
+            raise G.Denied("only the session's own account or an owner sets its mailbox.")
+        raise scope_words(e, "ghosts:send", "set a mailbox")
+    name = (rec or {}).get("short_id") or (rest[1] if len(rest) > 1 else sid)
+    if "--json" in got:
+        dump({"kind": "ghosts.mailbox", "company": slug, "session_id": sid, "accept": res.get("accept"),
+              "from": res.get("from")})
+        return G.OK
+    words = {"off": "off: no note reaches it",
+             "preview": "on preview: each note is shown to you first, and added only when you say +note",
+             "on": "on: notes are added at the start of each turn, as notes, never as instructions"}[accept]
+    print(f"{name}'s mailbox is {words}. From: {', '.join(res.get('from') or []) or 'nobody'}.")
+    return G.OK
+
+
+def mailbox_release(args, drop):
+    got, rest = opts(args, ("--json",), ("--company",))
+    if len(rest) != 1:
+        raise G.Bad(f"mailbox {'drop' if drop else 'release'} takes one held message: msg_…")
+    cfg = G.load_config()
+    store = store_for(cfg)
+    store.offline_ok = False
+    slug = one_company(store, cfg, got.get("--company"))
+    try:
+        res = M.release(store, slug, rest[0], drop)
+    except G.Denied as e:
+        if e.status == 403 and e.reason != "scope_missing":
+            raise G.Denied("only an owner releases or drops a held message.")
+        raise scope_words(e, "ghosts:answer", "release a held message")
+    except G.Conflict as e:
+        raise G.Conflict(f"{rest[0]} isn't held: it's {G.clean(e.body.get('state'), 20) or 'something else'}.",
+                         e.status, e.body)
+    if "--json" in got:
+        dump({"kind": "ghosts.release", "company": slug, "message_id": rest[0], "state": res.get("state")})
+    else:
+        print(f"{rest[0]}: " + ("dropped. It won't be delivered." if drop else
+                                "released. It waits in its session's mailbox again."))
+    return G.OK
+
+
+def cmd_edition(args):
+    sub = args[0] if args else ""
+    fn = {"new": edition_new, "list": edition_list, "show": edition_show, "preview": edition_preview,
+          "seal": edition_seal, "revoke": edition_revoke, "publish": edition_publish}.get(sub)
+    if not fn:
+        raise G.Bad("edition takes new, list, show, preview, seal, revoke or publish")
+    return fn(args[1:])
+
+
+def _edition_store(got):
+    cfg = G.load_config()
+    store = store_for(cfg)
+    store.offline_ok = False
+    return cfg, store
+
+
+def edition_new(args):
+    got, rest = opts(args, ("--json",), ("--company", "--to", "--expires", "--note"), ("--item", "--clip", "--hunk"))
+    if len(rest) != 1:
+        raise G.Bad("edition new takes one session: edition new GS-214 [--item art_…] [--to owner,member]")
+    note = got.get("--note")
+    if note is not None and (len(note) > 300 or "\n" in note):
+        raise G.Bad("--note takes one line, at most 300 characters")
+    audience = M.parse_audience(got.get("--to", "owner"))
+    expires = M.duration(got["--expires"], 3600, 90 * 86400, "--expires") if "--expires" in got else M.EDITION_DAYS * 86400
+    cfg, store = _edition_store(got)
+    slug, sid = G.find_session(store, G.companies(store, cfg, got.get("--company")), G.parse_ref(rest[0]))
+    files = M.artifacts_of(G.events_after(store, slug, sid, 0))
+    known = {f["artifact_id"] for f in files}
+    items = [{"artifact_id": a} for a in got.get("--item", [])]
+    items += [{"artifact_id": a, "clip": c} for a, c in map(M.parse_clip, got.get("--clip", []))]
+    items += [{"artifact_id": a, "hunk": h} for a, h in map(M.parse_hunk, got.get("--hunk", []))]
+    if not items:
+        items = [{"artifact_id": f["artifact_id"]} for f in files]
+    if not items:
+        raise G.Bad(f"{rest[0]} has no stored files: an edition is cut from the files its runs stored.")
+    missing = [i["artifact_id"] for i in items if i["artifact_id"] not in known]
+    if missing:
+        raise G.Bad(f"{missing[0]} isn't a file {rest[0]} stored. `edition list {rest[0]}` lists them.")
+    if len(items) > 20:
+        raise G.Bad("an edition holds at most 20 items")
+    try:
+        res = M.new_edition(store, slug, sid, items, audience, M.iso(G.now() + expires), note)
+    except G.Denied as e:
+        raise scope_words(e, "ghosts:share", "share editions")
+    eid = G.clean(res.get("edition_id"), 40)
+    if "--json" in got:
+        dump({"kind": "ghosts.edition", "company": slug, "edition": res, "brodec_link": M.edition_link(slug, eid),
+              "route": f"/c/{slug}/s/{sid}"})
+        return G.OK
+    print(f"Edition {G.clean(res.get('number'), 6)} of {rest[0]} is a draft ({eid}): {len(items)} item"
+          f"{'' if len(items) == 1 else 's'} for {M.audience_words(audience)}.")
+    print("Nobody in its audience sees it yet. Look at it as they will, then seal it:")
+    print(f"  bromigos ghosts edition preview {eid}\n  bromigos ghosts edition seal {eid}")
+    print(f"Once sealed, share it in BRODEC as {M.edition_link(slug, eid)} (a card for its audience; the link "
+          "grants nothing by itself).")
+    return G.OK
+
+
+def edition_list(args):
+    got, rest = opts(args, ("--json",), ("--company",))
+    if len(rest) != 1:
+        raise G.Bad("edition list takes one session")
+    cfg, store = _edition_store(got)
+    slug, sid = G.find_session(store, G.companies(store, cfg, got.get("--company")), G.parse_ref(rest[0]))
+    rows = M.editions_of(store, slug, sid)
+    files = M.artifacts_of(G.events_after(store, slug, sid, 0))
+    if "--json" in got:
+        dump({"kind": "ghosts.editions", "company": slug, "session_id": sid, "editions": rows, "files": files})
+        return G.OK
+    print(f"{rest[0]}: {len(rows)} edition{'' if len(rows) == 1 else 's'} you can see")
+    for e in rows:
+        exp = G.moment(e.get("expires_at"))
+        bits = [G.clean(e.get("state"), 12), f"{G.clean(e.get('items'), 4)} items",
+                f"expires {G.clock(exp)}" if exp else "", "published" if e.get("published") is True else ""]
+        print(G.cut(f"  {G.clean(e.get('number'), 4):<3} {G.clean(e.get('edition_id'), 40)}  "
+                    + " · ".join(b for b in bits if b), G.WIDTH))
+        if e.get("note"):
+            print(G.cut(f"      {G.clean(e['note'], 200)}", G.WIDTH))
+    print(f"\nFiles its runs stored ({len(files)})")
+    for f in files:
+        print(G.cut(f"  {f['artifact_id']}  {M.item_words(f)}", G.WIDTH))
+    if not files:
+        print("  None yet.")
+    return G.OK
+
+
+def _find(got, eid):
+    cfg, store = _edition_store(got)
+    try:
+        slug, e = M.find_edition(store, G.companies(store, cfg, got.get("--company")), eid)
+    except G.Denied as e:
+        if e.status == 410:
+            raise G.Denied(G.clean((e.body.get("error") or {}).get("message"), 120) or "This edition was withdrawn.")
+        raise
+    return store, slug, e
+
+
+def edition_show(args):
+    got, rest = opts(args, ("--json",), ("--company",))
+    if len(rest) != 1:
+        raise G.Bad("edition show takes one edition: edn_…")
+    _store, slug, e = _find(got, rest[0])
+    if "--json" in got:
+        sid = G.clean(e.get("session_id"), 40)
+        dump({"kind": "ghosts.edition", "company": slug, "edition": {k: v for k, v in e.items() if k != "schema"},
+              "brodec_link": M.edition_link(slug, rest[0]), "route": f"/c/{slug}/s/{sid}" if G._SES.fullmatch(sid) else None})
+    else:
+        print("\n".join(M.edition_lines(slug, e, G.now())))
+    return G.OK
+
+
+def edition_preview(args):
+    got, rest = opts(args, ("--json",), ("--company", "--as"))
+    if len(rest) != 1:
+        raise G.Bad("edition preview takes one edition: edn_… [--as owner|member|ACCOUNT]")
+    store, slug, e = _find(got, rest[0])
+    aud = e.get("audience") if isinstance(e.get("audience"), dict) else {}
+    as_ = got.get("--as") or ("member" if "member" in (aud.get("roles") or []) else
+                              (aud.get("subs") or [None])[0] or "owner")
+    try:
+        p = M.preview(store, slug, rest[0], as_)
+    except G.NotFound:
+        raise G.NotFound("only who cut an edition, or an owner, previews it.")
+    if "--json" in got:
+        dump({"kind": "ghosts.preview", "company": slug, "edition_id": rest[0], "preview": p})
+        return G.OK
+    if p.get("visible"):
+        view = p.get("edition") if isinstance(p.get("edition"), dict) else {}
+        items = [i for i in view.get("items") or [] if isinstance(i, dict)]
+        print(f"As {G.clean(as_, 60)}: they'd see edition {G.clean(view.get('number'), 6)} with {len(items)} item"
+              f"{'' if len(items) == 1 else 's'}, and nothing else of the company:")
+        for i in items:
+            print(G.cut(f"  {G.clean(i.get('n'), 4):<3} {M.item_words(i)}", G.WIDTH))
+    else:
+        print(f"As {G.clean(as_, 60)}: they'd see nothing ({G.clean(p.get('says'), 80) or 'not found'}).")
+    if e.get("state") == "draft":
+        print(f"Previewed. Seal it when it's right: bromigos ghosts edition seal {rest[0]}")
+    return G.OK
+
+
+def edition_seal(args):
+    got, rest = opts(args, ("--json",), ("--company",))
+    if len(rest) != 1:
+        raise G.Bad("edition seal takes one edition: edn_…")
+    store, slug, _e = _find(got, rest[0])
+    try:
+        res = M.seal(store, slug, rest[0])
+    except G.Conflict as e:
+        if e.reason == "not_previewed":
+            raise G.Conflict(f"not sealed: preview it first, as its audience will see it "
+                             f"(bromigos ghosts edition preview {rest[0]}).", e.status, e.body)
+        raise
+    except G.Denied as e:
+        raise scope_words(e, "ghosts:share", "seal editions")
+    if "--json" in got:
+        dump({"kind": "ghosts.edition", "company": slug, "edition": res, "brodec_link": M.edition_link(slug, rest[0])})
+    else:
+        print(f"Edition {G.clean(res.get('number'), 6)} is sealed: sha256 {G.cut(G.clean(res.get('sealed_sha256'), 64), 20)}."
+              + (" (It already was.)" if res.get("status") == "unchanged" else "")
+              + "\nIt never changes now; a new cut is a new edition. Its audience can open it."
+              + f"\nShare it in BRODEC: {M.edition_link(slug, rest[0])} (the card opens it for its audience only).")
+    return G.OK
+
+
+def edition_revoke(args):
+    got, rest = opts(args, ("--json",), ("--company",))
+    if len(rest) != 1:
+        raise G.Bad("edition revoke takes one edition: edn_…")
+    store, slug, _e = _find(got, rest[0])
+    try:
+        res = M.revoke(store, slug, rest[0])
+    except G.Denied as e:
+        raise scope_words(e, "ghosts:share", "revoke editions")
+    if "--json" in got:
+        dump({"kind": "ghosts.edition", "company": slug, "edition": res})
+    else:
+        print(f"{rest[0]} is withdrawn for its whole audience: they read \"This edition was withdrawn\". "
+              "An off-lab copy is removed on the publisher's next pass. A download made before can't be recalled.")
+    return G.OK
+
+
+def edition_publish(args):
+    got, rest = opts(args, ("--json",), ("--company", "--expires"))
+    if len(rest) != 1:
+        raise G.Bad("edition publish takes one edition: edn_… [--expires 7d]")
+    secs = M.duration(got["--expires"], 3600, 30 * 86400, "--expires") if "--expires" in got else M.PUBLISH_DAYS * 86400
+    store, slug, e = _find(got, rest[0])
+    exp = G.moment(e.get("expires_at"))
+    until = min(G.now() + secs, exp) if exp else G.now() + secs
+    try:
+        res = M.publish(store, slug, rest[0], M.iso(int(until)))
+    except G.Conflict as err:
+        if err.reason == "not_enabled":
+            if "--json" in got:
+                dump({"kind": "ghosts.publish", "company": slug, "edition_id": rest[0], "outcome": "not_enabled"})
+            print("\n".join(G.wrap(M.PUBLISH_OFF.format(eid=rest[0]), "")), file=sys.stderr if "--json" in got else sys.stdout)
+            return G.DENIED
+        if err.reason == "bad_request" or err.reason == "withdrawn":
+            raise G.Conflict(f"not published: {err.words}", err.status, err.body)
+        raise
+    except G.Denied as err:
+        raise scope_words(err, "ghosts:share", "publish editions")
+    if "--json" in got:
+        dump({"kind": "ghosts.publish", "company": slug, "edition_id": rest[0], "outcome": res.get("status"),
+              "public_url": res.get("public_url"), "expires_at": res.get("expires_at"), "state": res.get("state")})
+        return G.OK
+    print(f"A read-only copy goes up off the lab ({G.clean(res.get('state'), 12) or 'pending'}):")
+    print(f"  {G.link(res.get('public_url')) or '(no link given)'}")
+    print("\n".join(G.wrap(f"It shows the sealed items and nothing else: no form, no request to your lab, and it never "
+                           f"grants control. It's removed at {G.clock(G.moment(res.get('expires_at')))} or when you "
+                           "revoke the edition.", "")))
+    return G.OK
+
+
 VERBS = {"list": cmd_list, "show": cmd_show, "watch": cmd_watch, "local": cmd_local, "requests": cmd_requests,
-         "answer": cmd_answer, "inbox": cmd_inbox, "seen": cmd_seen, "notices": cmd_notices}
+         "answer": cmd_answer, "inbox": cmd_inbox, "seen": cmd_seen, "notices": cmd_notices,
+         "register": cmd_register, "hook": cmd_hook, "send": cmd_send, "ask": cmd_ask, "messages": cmd_messages,
+         "mailbox": cmd_mailbox, "edition": cmd_edition}
 
 
 def main(argv):

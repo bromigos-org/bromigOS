@@ -56,6 +56,8 @@ def files():
             REPO / "desktop" / "settings" / "pages" / "shift.py", REPO / "docs" / "shift.md",
             REPO / "homelab" / "tests" / "fixtures" / "shift" / "example-co.json",
             REPO / "desktop" / "tests" / "test_shift_notices.py"]
+    # slice 2b: your own sessions, notes, mailboxes, editions, the hook and the MCP server
+    out += [REPO / "lib" / "bromigos_ghostmail.py", REPO / "bin" / "bromigos-ghosts-mcp"]
     here = REPO / "tests" / "ghosts"
     out += sorted(p for p in here.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
     return out
