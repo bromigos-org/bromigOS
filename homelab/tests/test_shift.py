@@ -107,6 +107,9 @@ class ViewTest(unittest.TestCase):
         self.assertIn("never checked for expiry", f["text"])
         self.assertEqual(f["who"], "lynx")
         self.assertIsNone(S.top_finding({}, []))
+        stuck = src.resolve("example-co", "GS-231")
+        f = S.top_finding(src.session("example-co", stuck), src.events("example-co", stuck)["events"])
+        self.assertEqual((f["verb"], f["text"]), ("Last attempt failed", "route test timed out"))
 
     def test_usage_never_invents_a_number(self):
         lines = S.usage_lines(fixture().usage("example-co"))

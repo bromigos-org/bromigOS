@@ -659,8 +659,17 @@ def top_finding(session, events):
                 ln = event_line(e)
                 return {"verb": "Blocking finding", "text": clean(p.get("summary") or p.get("finding") or ln["text"], 200),
                         "who": ln["who"], "seq": ln["seq"]}
+    for e in reversed(evs):                      # then what the last attempt, review or receipt said
+        if e.get("type") in ("attempt.finished", "review.verdict", "receipt.published"):
+            ln = event_line(e)
+            p = e.get("payload") if isinstance(e.get("payload"), dict) else {}
+            failed = e.get("type") == "attempt.finished" and str(p.get("outcome", "")).lower() in (
+                "failed", "error", "timed_out", "cancelled", "review_blocked")
+            if ln["text"]:
+                return {"verb": "Last attempt failed" if failed else ln["verb"], "text": clean(p.get("summary"), 200)
+                        or ln["text"], "who": ln["who"], "seq": ln["seq"]}
     for e in reversed(evs):
-        if e.get("type") in ("state.changed", "review.verdict", "attempt.finished", "receipt.published"):
+        if e.get("type") == "state.changed":
             ln = event_line(e)
             if ln["text"]:
                 return {"verb": ln["verb"], "text": ln["text"], "who": ln["who"], "seq": ln["seq"]}
