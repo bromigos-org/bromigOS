@@ -1,68 +1,145 @@
-/* The company room (views/Room.tsx): lanes of session cards by who moves next, the proof shelf and
-   the answered decisions, then schedules and accounts. GLOW panels; colour is never alone: each
-   lane and state has its word and shape (components/ui State). */
-.room .rm-head { margin: 6px 0 0; color: var(--text); }
-.room .chip.on { border-color: var(--phosphor); color: var(--phosphor); }
-.room button.chip { font: inherit; background: transparent; cursor: pointer; }
-.rm-lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.rm-lane { min-width: 0; }
-.rm-lanehead { margin: 0 0 8px; font-size: 12px; letter-spacing: 0.12em; }
-.rm-card { display: grid; gap: 3px; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--line); background: var(--glass);
-  color: var(--text); text-decoration: none; min-width: 0; }
-.rm-card:hover, .rm-card:focus-visible { border-color: var(--phosphor); background: var(--tile-hover); }
-.rm-card.rm-needs_you { border-left: 3px solid var(--amber); }
-.rm-card.rm-working { border-left: 3px solid var(--phosphor); }
-.rm-card.rm-waiting { border-left: 3px solid var(--faint); }
-.rm-top { display: flex; gap: 8px; align-items: baseline; font-size: 11px; }
-.rm-dot { color: var(--cyan); font-weight: 700; }
-.rm-ghost { color: var(--cyan); font-weight: 700; letter-spacing: 0.12em; }
-.rm-short { color: var(--static); }
-.rm-when { margin-left: auto; color: var(--static); }
-.rm-title { color: var(--white); font-weight: 600; overflow-wrap: anywhere; }
-.rm-phrase { font-size: 12px; color: var(--soft); overflow-wrap: anywhere; }
-.rm-needs_you .rm-phrase, .rm-phrase.rm-needs_you { color: var(--amber); }
-.rm-finding { font-size: 12px; color: var(--text); border-left: 2px solid var(--amber); padding-left: 8px; overflow-wrap: anywhere; }
-.rm-answered { font-size: 12px; color: var(--cyan); display: flex; gap: 6px; align-items: center; }
-.rm-deep { display: grid; gap: 2px; border-top: 1px dashed var(--rule); padding-top: 4px; overflow-wrap: anywhere; }
-.rm-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.rm-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.rm-list li { overflow-wrap: anywhere; }
-.rm-list a { color: var(--text); text-decoration: none; }
-.rm-list a:hover { color: var(--phosphor); }
-.rm-line { margin: 0 0 8px; overflow-wrap: anywhere; }
-.room .warn { color: var(--amber); }
-/* open requests: read-only, with where to answer them */
-.rq-list, .gh-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.rq-list { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
-.rq-card { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--amber);
-  background: var(--glass); overflow-wrap: anywhere; min-width: 0; }
-.rq-card.rq-reserved { border-left-color: var(--danger); }
-.rq-word, .rq-badge, .rq-answer { display: inline-flex; gap: 6px; align-items: center; }
-.rq-card .rm-top { flex-wrap: wrap; row-gap: 4px; }
-.rq-card .rm-top > * { white-space: nowrap; }
-.rq-word { color: var(--amber); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
-.rq-badge { color: var(--white); border: 1px solid var(--amber); padding: 0 6px; letter-spacing: 0.08em; }
-.rq-question { color: var(--white); }
-.rq-answer { font-size: 12px; color: var(--cyan); flex-wrap: wrap; }
-.rq-answer code { color: var(--soft); }
-.rm-top a.rm-when { color: var(--static); text-decoration: none; }
-.rm-top a.rm-when:hover { color: var(--phosphor); }
-/* ghost cards: who is on the shift */
-.gh-list { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
-.gh-card { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; row-gap: 2px; padding: 8px 10px;
-  border: 1px solid var(--line); background: var(--glass); overflow-wrap: anywhere; }
-.gh-card > :not(.gh-face) { grid-column: 2; }
-.gh-face { grid-row: 1 / span 4; color: var(--cyan); align-self: start; font-size: 16px; line-height: 16px; }
-.gh-name { color: var(--cyan); font-weight: 700; letter-spacing: 0.12em; }
-.gh-plain .gh-face, .gh-plain .gh-name { color: var(--faint); }
-@container proto (max-width: 860px) {
-  .rm-lanes, .rm-strip, .rq-list { grid-template-columns: minmax(0, 1fr); }
-}
-@media (max-width: 860px) {
-  .rm-lanes, .rm-strip, .rq-list { grid-template-columns: minmax(0, 1fr); }
-}
+/* The company room (views/Room.tsx) in the Ghost UI (docs/DRIFTGLASS.md, "Shape and type"; the approved
+   board design): rounded tonal cards with no frame, round ghost faces whose ring and dot say their
+   state, Geist for reading and Geist Mono for data, green only for the accent and a state. The colours
+   are tokens.css's GHOST UI block, made for each world. Colour is never alone: each lane has its word,
+   each face its dot's shape. */
+.room.gx { font-family: var(--sans); color: var(--ink); gap: 16px; }
+.room.gx .mono, .room.gx code { font-family: var(--mono); }
+.room.gx .muted { color: var(--ink3); }
+.room.gx .small { font-size: 12.5px; }
+.room.gx .warn { color: var(--amber-text); }
+.room.gx p { margin: 0; }
 
-/* the proof shelf's sealed editions: metadata only */
-.rm-editions { list-style: none; margin: 4px 0 0 0; padding: 0; font-size: 12px; }
-.rm-editions li { margin: 2px 0; }
-.rm-editions .chip.ed { letter-spacing: 1px; }
+/* the head: the company, its pills, who moves next */
+.gx-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.gx-title { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); text-transform: none; }
+.gx-pills { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.room.gx .chip { display: inline-flex; align-items: center; gap: 6px; border: none; border-radius: var(--r-pill); padding: 5px 12px;
+  background: var(--s1); color: var(--ink2); font: 600 13px var(--sans); letter-spacing: 0; text-decoration: none; text-transform: none; }
+.room.gx .chip:hover, .room.gx .chip:focus-visible { background: var(--s2); color: var(--ink); }
+.room.gx .chip.on { background: var(--s3); color: var(--ink); }
+.room.gx button.chip { cursor: pointer; }
+.gx-bubble { min-width: 18px; padding: 0 5px; border-radius: var(--r-pill); background: var(--amber); color: var(--on-amber); font-size: 11px; text-align: center; }
+.gx-sub { color: var(--ink2); font-size: 14px; flex: 1 1 320px; }
+.gx-detail { margin-left: auto; }
+
+/* the crew strip: faces, callsign, role, state */
+.gx-crew .gh-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 12px 18px; }
+.gh-card { display: grid; justify-items: center; gap: 2px; min-width: 84px; text-align: center; }
+.gh-name { color: var(--ink2); font-size: 11.5px; font-weight: 600; letter-spacing: 0.07em; }
+.gh-role { color: var(--ink3); font-size: 12px; text-transform: capitalize; }
+.gh-state { font-size: 12px; }
+.gh-plain .gh-name { color: var(--ink3); }
+
+/* four columns: Needs you, Working, the proof shelf, Answered */
+.rm-lanes.gx-cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.gx-col { display: grid; gap: 10px; min-width: 0; align-content: start; }
+.gx-colhead { display: flex; align-items: center; gap: 8px; margin: 4px 2px 0; font-size: 14px; font-weight: 600; color: var(--ink);
+  letter-spacing: 0; text-transform: none; }
+.gx-coltitle { flex: 1; }
+.gx-count { color: var(--ink3); font: 12px var(--mono); }
+.gx-colicon { display: inline-flex; color: var(--ink2); }
+.gx-tone-amber .gx-colicon { color: var(--amber); }
+.gx-tone-accent .gx-colicon { color: var(--accent-text); }
+.gx-tone-done .gx-colicon { color: var(--done); }
+.gx-empty { padding: 4px 2px; }
+
+/* the cards: a step up from the floor, round, no frame */
+.gx-card { display: grid; gap: 6px; padding: 12px 14px; border-radius: var(--r-card); background: var(--s1); color: var(--ink);
+  text-decoration: none; min-width: 0; overflow-wrap: anywhere; box-shadow: inset 0 0 0 1px var(--ring); }
+a.gx-card:hover, a.gx-card:focus-visible { background: var(--s2); outline: none; }
+a.gx-card:focus-visible { box-shadow: 0 0 0 2px var(--accent-text); }
+.gx-row { display: flex; gap: 10px; align-items: center; min-width: 0; color: inherit; text-decoration: none; }
+.gx-text { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.rm-title { color: var(--ink); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.rm-phrase { font-size: 12.5px; color: var(--ink2); overflow-wrap: anywhere; }
+.gx-tone-amber.rm-phrase { color: var(--amber-text); font-weight: 600; }
+.gx-tone-accent.rm-phrase { color: var(--accent-text); font-weight: 600; }
+.gx-tone-done.rm-phrase { color: var(--done); }
+.rm-when { margin-left: auto; align-self: start; display: grid; justify-items: end; gap: 4px; color: var(--ink3); font: 12px var(--mono);
+  text-decoration: none; white-space: nowrap; }
+a.rm-when:hover { color: var(--ink); }
+.rm-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--info); }
+.rm-finding { font-size: 12.5px; color: var(--ink2); background: var(--s2); border-radius: var(--r-md); padding: 8px 10px; overflow-wrap: anywhere; }
+.rm-finding b { color: var(--ink); }
+.rm-finding.bad { background: var(--red-tint); }
+.rm-finding.bad b { color: var(--red); }
+.rm-answered { font-size: 12.5px; color: var(--info); display: flex; gap: 6px; align-items: center; }
+.rm-deep { display: grid; gap: 2px; border-top: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); padding-top: 6px; overflow-wrap: anywhere; }
+.rm-card.rm-waiting .rm-title { color: var(--ink2); }
+
+/* a ghost's question: the decision card (GLOW: amber tint, an amber hairline) */
+.rq-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.gx-decision { background: var(--amber-tint); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 25%, transparent);
+  border-radius: var(--r-card-large); }
+.gx-decision.rq-reserved { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 35%, transparent); }
+.gx-top { flex-wrap: wrap; row-gap: 4px; }
+.rq-word { color: var(--amber-text); font-size: 12.5px; font-weight: 600; }
+.rq-badge { display: inline-flex; gap: 4px; align-items: center; color: var(--red-text); background: var(--red-tint); border-radius: var(--r-pill);
+  padding: 1px 8px 1px 6px; font-size: 12px; font-weight: 600; }
+.rq-question { color: var(--ink); font-size: 16px; font-weight: 600; line-height: 1.3; }
+.gx-why { color: var(--ink2); }
+.rq-answer { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; color: var(--ink2); }
+.rq-answer code { color: var(--ink3); }
+
+/* the faces: round, the ring and the dot in the state's tone, scanlines over the portrait */
+.gx-face { position: relative; flex: none; display: inline-grid; place-items: center; border-radius: 50%; background: var(--stage);
+  box-shadow: 0 0 0 2px var(--ink3); }
+.gx-face img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.gx-face::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, var(--scan-black) 2px 3px); }
+.gx-face .gx-mark { color: var(--ink2); font-size: 14px; }
+.gx-dot { position: absolute; right: -2px; bottom: -2px; width: 30%; height: 30%; min-width: 8px; min-height: 8px; border-radius: 50%;
+  background: var(--ink3); box-shadow: 0 0 0 2px var(--s1); z-index: 1; }
+.gx-amber { box-shadow: 0 0 0 2px var(--amber); }
+.gx-amber .gx-dot { background: var(--amber); }
+.gx-accent { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+.gx-accent .gx-dot { background: var(--s1); border: 2px dotted var(--accent-text); box-sizing: border-box; }
+.gx-done { box-shadow: 0 0 0 2px color-mix(in srgb, var(--done) 60%, transparent); }
+.gx-done .gx-dot { background: var(--done); }
+.gx-idle img { filter: brightness(0.62) saturate(0.6); }
+@media (prefers-reduced-motion: no-preference) {
+  .gx-face.gx-amber { animation: gx-pulse 2.2s ease-in-out infinite; }
+}
+@keyframes gx-pulse { 0% { box-shadow: 0 0 0 2px var(--amber), 0 0 0 2px color-mix(in srgb, var(--amber) 55%, transparent); }
+  70% { box-shadow: 0 0 0 2px var(--amber), 0 0 0 9px color-mix(in srgb, var(--amber) 0%, transparent); }
+  100% { box-shadow: 0 0 0 2px var(--amber), 0 0 0 2px color-mix(in srgb, var(--amber) 0%, transparent); } }
+
+/* the proof shelf: evidence pills, editions */
+.rm-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.rm-list li { overflow-wrap: anywhere; }
+.rm-list a { color: var(--ink); text-decoration: none; }
+.rm-list a:hover .rm-title { text-decoration: underline; text-underline-offset: 3px; }
+.room.gx .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.room.gx .chip.gx-ok { background: var(--accent-tint); color: var(--accent-text); font-size: 12px; padding: 3px 10px; }
+.rm-editions { list-style: none; margin: 0; padding: 0; font-size: 12.5px; color: var(--ink2); display: grid; gap: 4px; }
+.room.gx .chip.ed { background: var(--s2); color: var(--ink); font-size: 12px; padding: 2px 9px; }
+
+/* Schedules, Accounts and Now */
+.rm-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.gx-panel { position: relative; gap: 8px; }
+.gx-panel .gx-colhead { margin: 0 0 2px; }
+.gx-line { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--ink); }
+.gx-line .small { color: var(--ink3); text-align: right; }
+.gx-line a { color: var(--ink2); }
+.gx-age { position: absolute; top: 14px; right: 14px; color: var(--ink3); }
+.gx-pip { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: var(--ink3); }
+.gx-pip.gx-accent { background: var(--accent); box-shadow: none; }
+.gx-pip.gx-amber { background: var(--amber); box-shadow: none; }
+
+/* the phone: one column, the crew scrolls sideways */
+@container proto (max-width: 1100px) { .rm-lanes.gx-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .rm-lanes.gx-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container proto (max-width: 640px) {
+  .rm-lanes.gx-cols, .rm-strip { grid-template-columns: minmax(0, 1fr); }
+  .gx-crew .gh-list { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+  .gx-title { font-size: 22px; }
+}
+@media (max-width: 640px) {
+  .rm-lanes.gx-cols, .rm-strip { grid-template-columns: minmax(0, 1fr); }
+  .gx-crew .gh-list { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+  .gx-title { font-size: 22px; }
+}
+/* nothing in the room may widen the page: the crew scrolls inside its own strip */
+.room.gx > *, .gx-crew, .gx-crew .gh-list { min-width: 0; max-width: 100%; }
+.rq-answer code, .rm-when { overflow-wrap: anywhere; }

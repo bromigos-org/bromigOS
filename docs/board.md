@@ -438,8 +438,16 @@ the page doesn't know falls back to the Wick. The parts are DRIFTGLASS's
 ([DRIFTGLASS.md](DRIFTGLASS.md)), taken from the Lab board's mock-ups so a page reads like
 its design. With reduced motion turned on in the browser or the system, nothing moves.
 
-Geist Mono comes from the `ttf-geist-mono` package: the page's `fonts/` folder holds links
-to its files. The page fetches nothing from another site.
+The company room (Shift) wears the Ghost UI, DRIFTGLASS's rounded look
+([DRIFTGLASS.md](DRIFTGLASS.md#shape-and-type)). Its colours are the GHOST UI block of
+`styles/tokens.css`: each world's Ghost UI tokens under their spec names (`--s1`, `--ink2`,
+`--accent-text`, …), made by `tools/board/ghost-tokens.py` from `themes/<name>/colors.toml`
+with the desktop's recipe. Run it after changing a world's colours. `--check` says when the
+block is stale. The ghosts' faces and roles come from `desktop/art/ghosts/`, copied into
+`public/ghosts/` and `lib/ghost-roster.gen.json` by `scripts/art.mjs` at build time.
+
+Geist Mono and Geist come from the `ttf-geist-mono` and `ttf-geist` packages: the page's
+`fonts/` folder holds links to their files. The page fetches nothing from another site.
 
 ## Rules the page keeps
 
@@ -631,7 +639,7 @@ the same.
 
 `bromigos-board-web` is built from `board/web/` with Node at package time, so a server runs
 no Node. It installs the export in `/usr/share/bromigos-board/web/`, with `fonts/` linking
-to `ttf-geist-mono`'s files, and nothing else. The board's service serves that folder
+to `ttf-geist-mono`'s and `ttf-geist`'s files, and nothing else. The board's service serves that folder
 through Caddy and answers `/api/`.
 
 The package's build gives npm and the build a clean environment, and runs no dependency's

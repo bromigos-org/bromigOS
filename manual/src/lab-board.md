@@ -84,16 +84,21 @@ sudo bromigos server board sessions --end-all   # sign every browser out
 - **One app.** What it is, where it answers, the memory and disk it uses, its folder, and
   the commands for its logs. **Restart** and **Remove** are buttons when the server
   allows them. Removing an app keeps its data.
-- **Shift.** Your company's AI workers and their sessions, grouped by who moves next, with
-  each session's latest finding. At the top, **ASKED** lists what the ghosts asked you to
-  decide: what kind of decision it is, what exactly it would do, what it costs, who asked
-  and when it expires. A lock marks one only the owner can answer. The board never answers:
-  each says to answer on your phone or with `bromigos ghosts answer`. **ON SHIFT** has a card
-  for each ghost by name, with the sessions it's on. Under them: the proof shelf, which is finished work with
-  the evidence for it and its sealed editions (what each is, never its files, who it's for or a link), and who
-  answered each decision. Then the schedules, with what their
-  last run did, and the account windows. **DETAIL** adds each session's attempts and links.
-  Click a session to open it. It needs your lab's session store, set up as
+- **Shift.** Your company's AI workers (ghosts) and their sessions. Across the top is the
+  crew: each ghost's face, name and role, with its ring showing what it's doing. Under it are
+  four columns:
+  - **Needs you**: what the ghosts asked you to decide, first, as cards with the question, what
+    exactly it would do, what it costs and when it expires. A lock marks one only the owner can
+    answer. The board never answers: each says to answer on your phone or with
+    `bromigos ghosts answer`. Then the sessions only you can move on.
+  - **Working**, with **Waiting** under it: each session's face, title and latest finding.
+  - **Proof shelf**: finished work with the evidence for it and its sealed editions (what each
+    is, never its files, who it's for or a link).
+  - **Answered**: who answered each decision.
+
+  At the bottom are the schedules, with what their last run did, the account windows, and
+  **Now**. **Details** adds each session's id, attempts and links. Click a session to open
+  it. On a phone it's one column. It needs your lab's session store, set up as
   [The shift](lab.md#the-shift) describes, and the reader token your store gives the board
   in the `[[shift]]` table's `token_file`.
 - **Settings.** How the server is set, read-only: the lab's name, the world the page

@@ -150,7 +150,10 @@ Attaching opens that place:
 ## On the Lab board
 
 On a bromigOS Server the Lab board's **Shift** place (`#room`, `board/web/views/Room.tsx`)
-shows each company's room. The board's follower reads the session store, because the
+shows each company's room, in the Ghost UI: the crew by face, callsign and role, then four
+columns (**Needs you**, with the ghosts' questions first as decision cards, **Working** with
+**Waiting** under it, **Proof shelf** and **Answered**), then **Schedules**, **Accounts** and
+**Now**. Ids, attempts and links are behind **Details**. On a phone it's one column. The board's follower reads the session store, because the
 board's own service has no network. Name the store in `/etc/bromigos/labjobs.toml`, one
 table per company:
 
@@ -177,11 +180,11 @@ The follower reads each store once a minute at most. It writes the room to
 | Part of the room | Where it comes from |
 |---|---|
 | Sessions by who moves next | The store's sessions, with each one's top finding and last event |
-| Asked | The company's open requests (`GET /v1/t/{company}/requests?state=open`): the category in fixed words, a *reserved* badge when only the owner answers, the question as plain text, the exact operation (scope), cost, audience, who asked on which session, and when it expires. Never a request's `detail` |
-| On shift | One card per ghost: its callsign from the public roster, the sessions it's on and what it's doing now. A ghost that isn't on the public roster is a plain mark (◇), never a name |
+| Needs you | The company's open requests (`GET /v1/t/{company}/requests?state=open`): the category in fixed words, a *reserved* badge when only the owner answers, the question as plain text, the exact operation (scope), cost, audience, who asked on which session, and when it expires. Never a request's `detail` |
+| The crew | One face per ghost: its callsign and role from the public roster, and what it's doing now. A ghost that isn't on the public roster is a plain mark (◇), never a name |
 | The proof shelf | Finished sessions with evidence the store recorded: a passed review, a merge, a receipt, a finished attempt's summary. Nothing a worker only claimed. Each one's sealed, unexpired editions, metadata only (`GET /v1/t/{company}/sessions/{id}/editions` on the readers' port): number, item count, note, when sealed, expiry, and whether a read-only copy is out. Never an item, an audience, a link or a draft |
 | Answered | `decision.recorded` events a person made, with who. Everyone in the company sees the same attribution |
-| Detail | Each session's attempts, provider links and places |
+| Details | Each session's short id, attempts, provider links and places |
 | Schedules and accounts | The company's fleet report (`[[fleet]]`), matched by business name. A window the report doesn't know says how old the report is |
 
 **The board never answers.** It has no person, and its reader token can't write. Each open

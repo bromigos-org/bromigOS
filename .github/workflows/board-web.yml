@@ -10,6 +10,8 @@ on:
     paths:
       - "board/**"
       - "packaging/bromigos-board-web/**"
+      - "desktop/art/ghosts/**"
+      - "tools/board/**"
       - ".github/workflows/board-web.yml"
   workflow_dispatch:
 
@@ -42,6 +44,9 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: board/web/package-lock.json
+      - name: the Ghost UI tokens are current (tools/board/ghost-tokens.py)
+        working-directory: .
+        run: python3 tools/board/ghost-tokens.py --check
       - name: npm ci
         # no dependency's install script runs: the lock file pins each package by its hash
         run: npm ci --ignore-scripts --no-audit --no-fund
@@ -56,12 +61,12 @@ jobs:
           cp -r out "$RUNNER_TEMP/out-first"
           npm run build
           diff -r "$RUNNER_TEMP/out-first" out
-      - name: Geist Mono, as ttf-geist-mono installs it
+      - name: Geist Mono and Geist, as ttf-geist-mono and ttf-geist install them
         run: |
           curl -fsSL -o /tmp/geist.zip "https://github.com/vercel/geist-font/releases/download/v${GEIST_VERSION}/geist-font-v${GEIST_VERSION}.zip"
           echo "${GEIST_SHA256}  /tmp/geist.zip" | sha256sum -c -
           unzip -q -o /tmp/geist.zip -d /tmp/geist
-          mkdir -p /tmp/fonts && cp /tmp/geist/geist-font/GeistMono/ttf/GeistMono-*.ttf /tmp/fonts/
+          mkdir -p /tmp/fonts && cp /tmp/geist/geist-font/GeistMono/ttf/GeistMono-*.ttf /tmp/geist/geist-font/Geist/ttf/Geist-*.ttf /tmp/fonts/
       - name: the fixture build
         run: npm run build:fixtures
       - name: headless Chromium

@@ -532,6 +532,10 @@ data, not art: each public ghost's id, callsign, role and specialties, copied by
 shift window shows the role ("REDLINE · coder"). The script keeps only the roster's ids and
 runs the same privacy check.
 
+The Lab board shows the same faces: `board/web/scripts/art.mjs` copies the 128 px faces into the
+page's `public/ghosts/` and the ids, callsigns and roles into `lib/ghost-roster.gen.json` when the
+page is built. Neither copy is committed.
+
 ## Provenance
 
 On 2026-10-08 the operator cleared every bromigOS and brand asset to ship and to show on

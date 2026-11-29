@@ -1,5 +1,8 @@
 // The company room (docs/shift.md, "On the Lab board"): one company's shift as the lab follower last
-// read it from the session store. Plain first: who moves next, the proof shelf, who answered what.
+// read it from the session store, in the Ghost UI (docs/DRIFTGLASS.md, "Shape and type"; the approved
+// board design): round ghost faces whose ring says their state, rounded tonal cards, Geist. Plain
+// first, in four columns: Needs you (the ghosts' questions first, then the sessions only a person can
+// move on), Working, the proof shelf and what a person answered; then Schedules, Accounts and Now.
 // DETAIL (the toggle, deeper on demand) adds each session's attempts, links and places. Schedules with what their last
 // run did; account windows with their reset times, or the report's age when it doesn't know: never a
 // number made up here. Read-only: a session is steered where it lives. Every card opens the same
@@ -8,7 +11,8 @@
 // no person, so it never answers. Ghost cards show who is on the shift, by callsign; a ghost that isn't
 // on the public roster is a plain mark.
 import { useCallback, useEffect, useState } from "react";
-import { Icon, State } from "@/components/ui";
+import { Icon } from "@/components/ui";
+import roster from "@/lib/ghost-roster.gen.json";
 import { api } from "@/lib/api/client";
 import type { ShiftDoc, ShiftGhost, ShiftLane, ShiftRequest, ShiftRoom, ShiftRow } from "@/lib/api/types";
 import { useLab } from "@/lib/lab";
@@ -24,7 +28,6 @@ const LANE_HINT: Record<ShiftLane, string> = {
   waiting: "Waiting: queued, scheduled, or waiting on something outside",
   finished: "Finished: done, newest first",
 };
-const LANE_SHAPE: Record<ShiftLane, "warn" | "busy" | "unknown" | "ok"> = { needs_you: "warn", working: "busy", waiting: "unknown", finished: "ok" };
 
 function useShift(): ShiftDoc | null | "error" {
   const { session } = useLab();
@@ -97,23 +100,50 @@ const ago = (iso: string | null): string => {
   return s < 60 ? "now" : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`;
 };
 
+const FACE_ID: Record<string, { id: string; role: string }> = Object.fromEntries(
+  (roster.ghosts as { id: string; callsign: string; role: string }[]).map((g) => [g.callsign, { id: g.id, role: g.role }]),
+);
+const roleOf = (callsign: string | null | undefined): string => {
+  const r = callsign ? FACE_ID[callsign]?.role ?? "" : "";
+  return r === "ci_doctor" ? "CI doctor" : r.replace(/_/g, " ");
+};
+const LANE_TONE: Record<ShiftLane, string> = { needs_you: "amber", working: "accent", waiting: "idle", finished: "done" };
+
+/** A ghost's round face, its ring and corner dot in its state's tone (GHOST_UI.md, "Ghost avatar"):
+ *  the public roster's portrait, or the plain mark for any other ghost, or a person for no ghost. */
+function Face({ ghost, lane, size = 36 }: { ghost: string | null | undefined; lane: ShiftLane | "idle"; size?: number }) {
+  const known = ghost ? FACE_ID[ghost] : undefined;
+  const tone = lane === "idle" ? "idle" : LANE_TONE[lane];
+  return (
+    <span className={`gx-face gx-${tone}`} style={{ width: size, height: size }} aria-hidden="true">
+      {known ? <img src={`/ghosts/${known.id}-128.webp`} alt="" width={size} height={size} /> : <span className="gx-mark">{ghost ? "◇" : "•"}</span>}
+      {size >= 24 && <span className="gx-dot" />}
+    </span>
+  );
+}
+
 function Card({ r, co, deep, isNew }: { r: ShiftRow; co: string; deep: boolean; isNew: boolean }) {
   const link = routeHash(r.route) ?? "#room";
+  const tone = LANE_TONE[r.lane];
   return (
-    <a className={`rm-card rm-${r.lane}`} href={link} title={`${r.short} ${r.title}: ${r.phrase}${r.next ? ` · next: ${r.next}` : ""}${isNew ? " · news you haven't read here" : ""}. Opens the session.`}>
-      <span className="rm-top">
-        {isNew && <span className="rm-dot" aria-label="unread">•</span>}
-        {r.ghost && <span className="rm-ghost">{r.ghost}</span>}
-        <span className="rm-short">{r.short}</span>
-        <span className="rm-when">{ago(r.updated_at)}</span>
-      </span>
-      <span className="rm-title">{r.title}</span>
-      <span className="rm-phrase">
-        {r.phrase}
-        {r.next && <span className="muted"> · next: {r.next}</span>}
+    <a className={`rm-card gx-card rm-${r.lane}`} href={link}
+      title={`${r.ghost || "Your session"}: ${r.title}. ${r.phrase}${r.next ? ` · next: ${r.next}` : ""}${isNew ? " · news you haven't read here" : ""}. Opens the session.`}>
+      <span className="gx-row">
+        <Face ghost={r.ghost} lane={r.lane} />
+        <span className="gx-text">
+          <span className="rm-title">{r.title}</span>
+          <span className={`rm-phrase gx-tone-${tone}`}>
+            {r.phrase}
+            {r.next && <span className="muted"> · next: {r.next}</span>}
+          </span>
+        </span>
+        <span className="rm-when">
+          {ago(r.updated_at)}
+          {isNew && <span className="rm-dot" aria-label="unread" />}
+        </span>
       </span>
       {r.finding && r.finding.verb !== "Now" && (
-        <span className="rm-finding" title="The top finding, from the session's evidence">
+        <span className={`rm-finding${/^(Blocking|Last attempt failed)/.test(r.finding.verb) ? " bad" : ""}`} title="The top finding, from the session's evidence">
           <b>{r.finding.verb}</b>
           {r.finding.who && <span className="muted"> · {r.finding.who}</span>}: {r.finding.text}
         </span>
@@ -130,7 +160,8 @@ function Card({ r, co, deep, isNew }: { r: ShiftRow; co: string; deep: boolean; 
 
 function Deep({ r }: { r: ShiftRow }) {
   return (
-    <span className="rm-deep" title="Depth: the session's attempts, last event and links, as the store has them">
+    <span className="rm-deep" title="Depth: the session's id, attempts, last event and links, as the store has them">
+      <span className="small muted mono">{r.short}</span>
       {r.last_event && (
         <span className="small">
           last event: {r.last_event.verb}
@@ -150,27 +181,6 @@ function Deep({ r }: { r: ShiftRow }) {
   );
 }
 
-function Lanes({ room, deep, unread }: { room: ShiftRoom; deep: boolean; unread: (r: ShiftRow, co: string) => boolean }) {
-  return (
-    <div className="rm-lanes">
-      {room.lanes
-        .filter((l) => l.id !== "finished")
-        .map((l) => (
-          <section key={l.id} className="rm-lane" aria-label={l.title} title={LANE_HINT[l.id]}>
-            <h3 className="rm-lanehead">
-              <State shape={LANE_SHAPE[l.id]} word={`${l.title} · ${l.rows.length}`} hint={LANE_HINT[l.id]} />
-            </h3>
-            {l.rows.length === 0 ? (
-              <p className="small muted">{l.id === "needs_you" ? "Nothing needs you." : "None."}</p>
-            ) : (
-              l.rows.map((r) => <Card key={r.id} r={r} co={room.tenant} deep={deep} isNew={unread(r, room.tenant)} />)
-            )}
-          </section>
-        ))}
-    </div>
-  );
-}
-
 const until = (iso: string | null): string => {
   if (!iso) return "";
   const s = Math.round((Date.parse(iso) - Date.now()) / 1000);
@@ -178,25 +188,31 @@ const until = (iso: string | null): string => {
   return s < 3600 ? `in ${Math.max(1, Math.floor(s / 60))}m` : s < 86400 ? `in ${Math.floor(s / 3600)}h` : `in ${Math.floor(s / 86400)}d`;
 };
 
+/** "DEEPWIRE on GS-231" → "DEEPWIRE": who asked, for the face. */
+const askerOf = (q: ShiftRequest): string | null => {
+  const who = (q.asked_by || "").split(" on ")[0];
+  return FACE_ID[who] ? who : null;
+};
+
+/** A ghost's open question, as the design's decision card: the question as the title, why in a line,
+ *  and where to answer it. Read-only: the board has no person, so it never answers. */
 function RequestCard({ q }: { q: ShiftRequest }) {
   const session = q.session_route ? routeHash(q.session_route) : null;
   const left = until(q.expires_at);
   const facts = [q.cost && `cost ${q.cost}`, q.audience && `reaches ${q.audience}`, left && (left === "expired" ? "expired: the work holds" : `expires ${left}`)]
     .filter(Boolean).join(" · ");
+  const asker = askerOf(q);
   return (
-    <li className={`rq-card${q.reserved ? " rq-reserved" : ""}`}>
-      <span className="rm-top">
-        <span className="rq-word" title={`Category: ${q.word}. A fixed word, never the ghost's own`}>
-          <Icon id="i-ask" size={16} />
-          {q.word}
-        </span>
+    <li className={`rq-card gx-card gx-decision${q.reserved ? " rq-reserved" : ""}`}>
+      <span className="gx-row gx-top">
+        <Face ghost={asker} lane="needs_you" size={28} />
+        <span className="rq-word" title={`Category: ${q.word}. A fixed word, never the ghost's own`}>{q.word}</span>
         {q.reserved && (
           <span className="rq-badge" title="Reserved: only the owner answers this, on their phone or at a terminal. No option approves it">
             <Icon id="i-lock" size={16} />
-            reserved
+            owner only
           </span>
         )}
-        <span className="rm-short">{q.short}</span>
         {session ? (
           <a className="rm-when" href={session} title={`${q.short} was asked on ${q.short_session || "this session"}: open the session`}>
             {q.asked_by || q.short_session}
@@ -208,8 +224,7 @@ function RequestCard({ q }: { q: ShiftRequest }) {
       {/* the ghost's words: text, never a heading or a control */}
       <span className="rq-question">{q.question}</span>
       {q.scope && (
-        <span className="small" title="The exact operation the answer is about">
-          <span className="muted">scope · </span>
+        <span className="small gx-why" title="The exact operation the answer is about">
           {q.scope}
         </span>
       )}
@@ -224,23 +239,48 @@ function RequestCard({ q }: { q: ShiftRequest }) {
   );
 }
 
-function Requests({ room }: { room: ShiftRoom }) {
+function ColHead({ icon, tone, title, count, hint }: { icon: string; tone: string; title: string; count?: number; hint: string }) {
   return (
-    <section className="panel rq" title="Open requests: what the ghosts asked a person to decide. Read-only here: answer on your phone or with bromigos ghosts answer">
-      <h3>
-        <span>
-          <Icon id="i-requests" size={16} />
-          ASKED · {room.requests.length}
-        </span>
-      </h3>
-      {room.requests.length === 0 ? (
-        <p className="small muted">No ghost is waiting on an answer.</p>
-      ) : (
+    <h3 className={`gx-colhead gx-tone-${tone}`} title={hint}>
+      <span className="gx-colicon" aria-hidden="true"><Icon id={icon} size={16} /></span>
+      <span className="gx-coltitle">{title}</span>
+      {count !== undefined && <span className="gx-count">{count}</span>}
+    </h3>
+  );
+}
+
+/** One Needs you column: the ghosts' open questions first, then the sessions only a person can move on. */
+function NeedsYou({ room, deep, unread }: { room: ShiftRoom; deep: boolean; unread: (r: ShiftRow, co: string) => boolean }) {
+  const rows = room.lanes.find((l) => l.id === "needs_you")?.rows ?? [];
+  return (
+    <section className="rm-lane gx-col rq" aria-label="Needs you" title={`${LANE_HINT.needs_you}. Open requests are read-only here: answer on your phone or with bromigos ghosts answer`}>
+      <ColHead icon="i-ask" tone="amber" title="Needs you" count={room.requests.length + rows.length} hint={LANE_HINT.needs_you} />
+      {room.requests.length > 0 && (
         <ul className="rq-list">
           {room.requests.map((q) => (
             <RequestCard key={q.short} q={q} />
           ))}
         </ul>
+      )}
+      {rows.map((r) => <Card key={r.id} r={r} co={room.tenant} deep={deep} isNew={unread(r, room.tenant)} />)}
+      {room.requests.length + rows.length === 0 && <p className="small muted gx-empty">Nothing needs you.</p>}
+    </section>
+  );
+}
+
+function Working({ room, deep, unread }: { room: ShiftRoom; deep: boolean; unread: (r: ShiftRow, co: string) => boolean }) {
+  const working = room.lanes.find((l) => l.id === "working")?.rows ?? [];
+  const waiting = room.lanes.find((l) => l.id === "waiting")?.rows ?? [];
+  return (
+    <section className="rm-lane gx-col" aria-label="Working" title={LANE_HINT.working}>
+      <ColHead icon="i-ghost" tone="accent" title="Working" count={working.length} hint={LANE_HINT.working} />
+      {working.length === 0 ? <p className="small muted gx-empty">No ghost is at work.</p> :
+        working.map((r) => <Card key={r.id} r={r} co={room.tenant} deep={deep} isNew={unread(r, room.tenant)} />)}
+      {waiting.length > 0 && (
+        <>
+          <ColHead icon="i-snooze" tone="idle" title="Waiting" count={waiting.length} hint={LANE_HINT.waiting} />
+          {waiting.map((r) => <Card key={r.id} r={r} co={room.tenant} deep={deep} isNew={unread(r, room.tenant)} />)}
+        </>
       )}
     </section>
   );
@@ -249,37 +289,25 @@ function Requests({ room }: { room: ShiftRoom }) {
 const LANE_WORD: Record<ShiftLane, string> = { needs_you: "needs you", working: "working", waiting: "waiting", finished: "finished" };
 const SHIFT_LANE_ORDER: ShiftLane[] = ["needs_you", "working", "waiting", "finished"];
 
-function GhostCard({ g }: { g: ShiftGhost }) {
-  const name = g.known ? g.callsign! : g.mark;
-  const lanes = SHIFT_LANE_ORDER.filter((l) => g.lanes[l]).map((l) => `${g.lanes[l]} ${LANE_WORD[l]}`).join(" · ");
-  return (
-    <li className={`gh-card${g.known ? "" : " gh-plain"}`}
-      title={g.known ? `${g.callsign}: on ${g.sessions.join(", ")}${g.now ? ` · now: ${g.now}` : ""}` : "A ghost that isn't on the public roster: shown as a plain mark, never by name"}>
-      <span className="gh-face" aria-hidden="true">
-        {g.known ? <Icon id="i-ghost" size={16} /> : g.mark}
-      </span>
-      <span className="gh-name">{g.known ? name : "unlisted ghost"}</span>
-      <span className="small muted">{g.sessions.join(" · ")}</span>
-      {lanes && <span className="small">{lanes}</span>}
-      {g.now && <span className="small muted">{g.now}</span>}
-    </li>
-  );
-}
-
-function Ghosts({ room }: { room: ShiftRoom }) {
+/** The crew: each ghost on the shift by face, callsign, role and state; an unlisted one is a plain mark. */
+function Crew({ room }: { room: ShiftRoom }) {
   if (room.ghosts.length === 0) return null;
   return (
-    <section className="panel" title="Who is on the shift: each ghost by callsign, the sessions they're on and what they're doing now">
-      <h3>
-        <span>
-          <Icon id="i-ghost" size={16} />
-          ON SHIFT · {room.ghosts.length}
-        </span>
-      </h3>
-      <ul className="gh-list">
-        {room.ghosts.map((g, i) => (
-          <GhostCard key={g.callsign ?? `plain-${i}`} g={g} />
-        ))}
+    <section className="gx-crew" aria-label="On shift" title="Who is on the shift: each ghost by face, callsign and role, and what they're doing">
+      <ul className="gh-list" tabIndex={0} aria-label="The crew" title="The crew: scroll sideways on a narrow screen">
+        {room.ghosts.map((g, i) => {
+          const lane = SHIFT_LANE_ORDER.find((l) => g.lanes[l]) ?? "waiting";
+          const lanes = SHIFT_LANE_ORDER.filter((l) => g.lanes[l]).map((l) => `${g.lanes[l]} ${LANE_WORD[l]}`).join(" · ");
+          return (
+            <li key={g.callsign ?? `plain-${i}`} className={`gh-card${g.known ? "" : " gh-plain"}`}
+              title={g.known ? `${g.callsign}${roleOf(g.callsign) ? `, ${roleOf(g.callsign)}` : ""}: on ${g.sessions.join(", ")}${g.now ? ` · now: ${g.now}` : ""}` : "A ghost that isn't on the public roster: shown as a plain mark, never by name"}>
+              <Face ghost={g.known ? g.callsign : "◇"} lane={lane} size={44} />
+              <span className="gh-name">{g.known ? g.callsign : "unlisted ghost"}</span>
+              {g.known && roleOf(g.callsign) && <span className="gh-role">{roleOf(g.callsign)}</span>}
+              <span className={`gh-state gx-tone-${LANE_TONE[lane]}`}>{lanes}</span>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
@@ -287,28 +315,27 @@ function Ghosts({ room }: { room: ShiftRoom }) {
 
 function Shelf({ room }: { room: ShiftRoom }) {
   return (
-    <section className="panel" title="The proof shelf: finished work with the evidence the store recorded for it (a passed review, a merge, a receipt), and its sealed editions. Nothing a worker only claimed">
-      <h3>
-        <span>PROOF SHELF</span>
-      </h3>
+    <section className="gx-col" aria-label="Proof shelf" title="The proof shelf: finished work with the evidence the store recorded for it (a passed review, a merge, a receipt), and its sealed editions. Nothing a worker only claimed">
+      <ColHead icon="i-shares" tone="done" title="Proof shelf" count={room.shelf.length} hint="Finished work and the evidence the store recorded for it" />
       {room.shelf.length === 0 ? (
-        <p className="small muted">No finished work with recorded proof yet.</p>
+        <p className="small muted gx-empty">No finished work with recorded proof yet.</p>
       ) : (
         <ul className="rm-list">
           {room.shelf.map((r) => (
-            <li key={r.id}>
-              <a href={routeHash(r.route) ?? "#room"} title={`${r.short} ${r.title}: open the session`}>
-                <b>{r.title}</b> <span className="muted">{r.short}</span>
+            <li key={r.id} className="gx-card">
+              <a className="gx-row" href={routeHash(r.route) ?? "#room"} title={`${r.ghost || "Your session"}: ${r.title}. Open the session`}>
+                <Face ghost={r.ghost} lane="finished" size={28} />
+                <b className="rm-title">{r.title}</b>
               </a>
               <span className="chips">
                 {r.proof.map((p, i) =>
                   p.url ? (
-                    <a key={i} className="chip" href={p.url} target="_blank" rel="noreferrer noopener" title={`${p.label}${p.who ? ` (${p.who})` : ""}: open its source`}>
-                      {p.label}
+                    <a key={i} className="chip gx-ok" href={p.url} target="_blank" rel="noreferrer noopener" title={`${p.label}${p.who ? ` (${p.who})` : ""}: open its source`}>
+                      ✓ {p.label}
                     </a>
                   ) : (
-                    <span key={i} className="chip" title={`${p.label}${p.who ? ` (${p.who})` : ""}`}>
-                      {p.label}
+                    <span key={i} className="chip gx-ok" title={`${p.label}${p.who ? ` (${p.who})` : ""}`}>
+                      ✓ {p.label}
                     </span>
                   ),
                 )}
@@ -317,7 +344,7 @@ function Shelf({ room }: { room: ShiftRoom }) {
                 <ul className="rm-editions">
                   {r.editions.map((e, i) => (
                     <li key={i} title="A sealed proof edition: its items go only to the people it was cut for. The board sees what it is, never its items, its audience or a link, and an edition never grants control">
-                      <span className="chip ed">EDITION {e.number ?? "?"}</span> {e.items} item{e.items === 1 ? "" : "s"}
+                      <span className="chip ed">Edition {e.number ?? "?"}</span> {e.items} item{e.items === 1 ? "" : "s"}
                       {e.sealed_at && <span className="muted"> · sealed {ago(e.sealed_at)} ago</span>}
                       {e.expires_at && <span className="muted"> · expires {until(e.expires_at)}</span>}
                       {e.published && <span className="muted"> · a read-only copy is out</span>}
@@ -336,22 +363,19 @@ function Shelf({ room }: { room: ShiftRoom }) {
 
 function Answered({ room }: { room: ShiftRoom }) {
   return (
-    <section className="panel" title="Decisions a person answered, and who: everyone in the company sees the same attribution">
-      <h3>
-        <span>ANSWERED</span>
-      </h3>
+    <section className="gx-col" aria-label="Answered" title="Decisions a person answered, and who: everyone in the company sees the same attribution">
+      <ColHead icon="i-person" tone="idle" title="Answered" count={room.answered.length} hint="Decisions a person answered, and who" />
       {room.answered.length === 0 ? (
-        <p className="small muted">No decision answered yet.</p>
+        <p className="small muted gx-empty">No decision answered yet.</p>
       ) : (
         <ul className="rm-list">
           {room.answered.map((a, i) => (
-            <li key={i}>
-              <a href={routeHash(a.route) ?? "#room"} title={`${a.short} ${a.title}: open the session`}>
-                <b>{a.what || "answered"}</b>
+            <li key={i} className="gx-card">
+              <a href={routeHash(a.route) ?? "#room"} title={`${a.title}: open the session`}>
+                <b className="rm-title">{a.what || "answered"}</b>
               </a>
               <span className="small muted">
-                {" "}
-                · {a.who} · {a.short} {a.title}
+                {a.who} · {a.title}
                 {a.at ? ` · ${ago(a.at)} ago` : ""}
               </span>
             </li>
@@ -363,20 +387,17 @@ function Answered({ room }: { room: ShiftRoom }) {
 }
 
 function Strip({ room }: { room: ShiftRoom }) {
+  const c = room.counts;
   return (
     <div className="rm-strip">
-      <section className="panel" title="Schedules: each one's next run, and what its last run did, from the company's fleet report">
-        <h3>
-          <span>SCHEDULES</span>
-        </h3>
+      <section className="gx-card gx-panel" title="Schedules: each one's next run, and what its last run did, from the company's fleet report">
+        <ColHead icon="i-snooze" tone="idle" title="Schedules" hint="From the company's fleet report" />
         {room.schedules.length === 0 ? (
           <p className="small muted">No schedules in the company's fleet report.</p>
         ) : (
           room.schedules.map((s) => (
-            <p key={s.name} className="rm-line" title={`${s.name} (${s.when}): last ${s.last || "never"}, next ${s.next || "not reported"}`}>
-              <b>{s.name}</b>
-              <span className="muted"> · {s.when}</span>
-              <br />
+            <p key={s.name} className="rm-line gx-line" title={`${s.name} (${s.when}): last ${s.last || "never"}, next ${s.next || "not reported"}`}>
+              <span><b>{s.name}</b><span className="muted"> · {s.when}</span></span>
               <span className="small">
                 last: {s.url ? <a href={s.url} target="_blank" rel="noreferrer noopener" title={`What the last run of ${s.name} did: open its run`}>{s.outcome}</a> : s.outcome}
                 {s.next ? ` · next ${s.next}` : ""}
@@ -385,20 +406,24 @@ function Strip({ room }: { room: ShiftRoom }) {
           ))
         )}
       </section>
-      <section className="panel" title="Account windows from the company's fleet report: available, resting until its reset, or unknown with how old the report is. Never a made-up percentage">
-        <h3>
-          <span>ACCOUNTS</span>
-          {room.report_age && <span className="tags small muted">report {room.report_age} old</span>}
-        </h3>
+      <section className="gx-card gx-panel" title="Account windows from the company's fleet report: available, resting until its reset, or unknown with how old the report is. Never a made-up percentage">
+        <ColHead icon="i-user" tone="idle" title="Accounts" hint="Account windows from the company's fleet report" />
+        {room.report_age && <span className="gx-age mono small">report {room.report_age} old</span>}
         {room.accounts.length === 0 ? (
           <p className="small muted">No account windows in the company's fleet report.</p>
         ) : (
           room.accounts.map((a) => (
-            <p key={a.label} className={`rm-line rm-acct-${a.state}`} title={`${a.label}: ${a.words}`}>
-              <State shape={a.state === "available" ? "ok" : a.state === "resting" ? "warn" : "unknown"} word={`${a.label} · ${a.words}`} />
+            <p key={a.label} className={`rm-line gx-line rm-acct-${a.state}`} title={`${a.label}: ${a.words}`}>
+              <span><span className={`gx-pip gx-${a.state === "available" ? "accent" : a.state === "resting" ? "amber" : "idle"}`} aria-hidden="true" />{a.label}</span>
+              <span className="small">{a.words}</span>
             </p>
           ))
         )}
+      </section>
+      <section className="gx-card gx-panel" title="Now: the company's sessions by who moves next, as the store last said">
+        <ColHead icon="i-gauge" tone="idle" title="Now" hint="The sessions by who moves next" />
+        <p className="rm-line gx-line"><span>needs you {c.needs_you ?? 0} · working {c.working ?? 0}</span><span className="small">waiting {c.waiting ?? 0}</span></p>
+        <p className="rm-line gx-line"><span>finished</span><span className="small mono">{c.finished ?? 0}</span></p>
       </section>
     </div>
   );
@@ -423,7 +448,7 @@ function SessionSheet({ room, sid, seq }: { room: ShiftRoom | null; sid: string;
             {row.finding && (
               <section className="panel is-warn" title="The top finding, from the session's evidence">
                 <h3>
-                  <span>{row.finding.verb.toUpperCase()}</span>
+                  <span>{row.finding.verb}</span>
                   {row.finding.who && <span className="tags small">{row.finding.who}</span>}
                 </h3>
                 <p>{row.finding.text}</p>
@@ -479,61 +504,57 @@ export function Room({ route }: { route: Route }) {
   const under = route.sheet === "session";
   return (
     <>
-      <section className={`page room${under ? " sh-under" : ""}`} aria-label="Shift" inert={under || undefined}>
-        <section className="panel" title="The company room: what each company's ghosts are doing, read from its session store by the lab's follower (docs/shift.md)">
-          <h2 className="ph">
-            <span>
-              <Icon id="i-ghost" size={16} />
-              SHIFT
-            </span>
-            <span className="tags">
-              {rooms.map((r) => (
-                <a key={r.tenant} className={`chip${room && r.tenant === room.tenant ? " on" : ""}`} href={`#c/${r.tenant}`} title={`${r.tenant}: ${r.headline}`}>
-                  {r.tenant}
-                </a>
-              ))}
-              <button type="button" className={`chip${deep ? " on" : ""}`} onClick={flip} aria-pressed={deep} aria-label="Detail: each session's attempts and links"
-                title={deep ? "Detail: on. Each session shows its attempts, last event and links. Click for the plain view" : "Detail: each session's attempts, last event and links. Click to show them"}>
-                DETAIL
-              </button>
-            </span>
-          </h2>
-          {doc === null && <p className="muted">Reading the company room…</p>}
-          {doc === "error" && <p className="muted">The board couldn't read the shift this time. It tries again every 30 seconds.</p>}
-          {doc && doc !== "error" && !doc.configured && (
-            <p className="muted" title="A [[shift]] table in /etc/bromigos/labjobs.toml names a company's session store (docs/shift.md, “On the Lab board”)">
-              No company's session store is set up on this server. Add a <code>[[shift]]</code> table to <code>/etc/bromigos/labjobs.toml</code>.
-            </p>
-          )}
-          {doc && doc !== "error" && Object.entries(doc.errors).map(([k, v]) => (
-            <p key={k} className="small warn" role="status">
-              {k}: {v}
-            </p>
-          ))}
+      <section className={`page room gx${under ? " sh-under" : ""}`} aria-label="Shift" inert={under || undefined}>
+        <header className="gx-head" title="The company room: what each company's ghosts are doing, read from its session store by the lab's follower (docs/shift.md)">
+          <h2 className="gx-title">{room ? `${room.tenant} · the room` : "The room"}</h2>
+          <span className="gx-pills">
+            {rooms.map((r) => (
+              <a key={r.tenant} className={`chip${room && r.tenant === room.tenant ? " on" : ""}`} href={`#c/${r.tenant}`} title={`${r.tenant}: ${r.headline}`}>
+                {r.tenant}
+                {(r.counts.needs_you ?? 0) + r.requests.length > 0 && <span className="gx-bubble">{(r.counts.needs_you ?? 0) + r.requests.length}</span>}
+              </a>
+            ))}
+          </span>
           {room && (
-            <p className="rm-head" title="Who moves next, counted from the sessions below">
-              <b>{room.tenant}</b> · {room.headline}
-              <span className="small muted">
+            <p className="rm-head gx-sub" title="Who moves next, counted from the sessions below">
+              {room.headline}
+              <span className="muted">
                 {" "}
                 · read {room.read_at ? ago(new Date(room.read_at).toISOString()) : "never"}
                 {room.state !== "ok" ? " · the store didn't answer: this is the last it gave" : ""}
                 {doc && doc !== "error" && !doc.following ? " · the follower isn't running" : ""}
               </span>
               {room.stopped.length > 0 && (
-                <span className="small warn" title="A writer that feeds the store stopped reporting, so some sessions may be old, though the store answered">
+                <span className="warn" title="A writer that feeds the store stopped reporting, so some sessions may be old, though the store answered">
                   {" "}
                   · {room.stopped.join("; ")}
                 </span>
               )}
             </p>
           )}
-        </section>
+          <button type="button" className={`chip gx-detail${deep ? " on" : ""}`} onClick={flip} aria-pressed={deep} aria-label="Detail: each session's attempts and links"
+            title={deep ? "Detail: on. Each session shows its id, attempts, last event and links. Click for the plain view" : "Detail: each session's id, attempts, last event and links. Click to show them"}>
+            Details
+          </button>
+        </header>
+        {doc === null && <p className="muted">Reading the company room…</p>}
+        {doc === "error" && <p className="muted">The board couldn't read the shift this time. It tries again every 30 seconds.</p>}
+        {doc && doc !== "error" && !doc.configured && (
+          <p className="muted" title="A [[shift]] table in /etc/bromigos/labjobs.toml names a company's session store (docs/shift.md, “On the Lab board”)">
+            No company's session store is set up on this server. Add a <code>[[shift]]</code> table to <code>/etc/bromigos/labjobs.toml</code>.
+          </p>
+        )}
+        {doc && doc !== "error" && Object.entries(doc.errors).map(([k, v]) => (
+          <p key={k} className="small warn" role="status">
+            {k}: {v}
+          </p>
+        ))}
         {room && (
           <>
-            <Requests room={room} />
-            <Lanes room={room} deep={deep} unread={unread} />
-            <Ghosts room={room} />
-            <div className="rm-strip">
+            <Crew room={room} />
+            <div className="rm-lanes gx-cols">
+              <NeedsYou room={room} deep={deep} unread={unread} />
+              <Working room={room} deep={deep} unread={unread} />
               <Shelf room={room} />
               <Answered room={room} />
             </div>
