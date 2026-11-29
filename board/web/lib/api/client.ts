@@ -9,8 +9,8 @@
 
 import { ApiError, cleanCode } from "./errors";
 import { fixtureApi, fixtureName } from "./fixtures";
-import { readAction, readBoard, readDoor, readEvent, readLabStatus, readSession, readVitals } from "./read";
-import type { ActionAnswer, ActivityEvent, Board, Door, JobRecord, LabStatus, Session, Vitals, VitalsRange , JobBody, JobVerb } from "./types";
+import { readAction, readBoard, readDoor, readEvent, readLabStatus, readSession, readShift, readVitals } from "./read";
+import type { ActionAnswer, ActivityEvent, Board, Door, JobBody, JobRecord, JobVerb, LabStatus, Session, ShiftDoc, Vitals, VitalsRange } from "./types";
 
 export { ApiError, cleanCode } from "./errors";
 
@@ -40,6 +40,8 @@ export interface Api {
   jobAct(verb: JobVerb, job: string, body: JobBody): Promise<ActionAnswer>;
   /** The lab follower's word on each ComfyUI (GET /api/lab). */
   lab(): Promise<LabStatus>;
+  /** Each company's room, as the lab follower last read its session store (GET /api/shift). */
+  shift(): Promise<ShiftDoc>;
   /** Where a picture, clip or model the lab follower keeps is served: same origin, by its name. */
   mediaUrl(name: string): string;
 }
@@ -138,6 +140,7 @@ const realApi: Api = {
   act: async (verb, app, more) => readAction(await send("POST", "/api/actions", { verb, app, ...(more ?? {}) })),
   jobAct: async (verb, job, body) => readAction(await send("POST", `/api/activity/${encodeURIComponent(job)}/${verb}`, body)),
   lab: async () => readLabStatus(await call("/api/lab")),
+  shift: async () => readShift(await call("/api/shift")),
   mediaUrl: (name) => `/api/lab/media/${encodeURIComponent(name)}`,
 };
 

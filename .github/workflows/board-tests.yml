@@ -16,6 +16,9 @@ on:
       # a fleet's tasks: the feed's reader, and the recorded feed the tests read
       - "homelab/lib/bromigos_homelab/fleet.py"
       - "homelab/tests/fixtures/fleet-mirror.json"
+      # a company's shift: the session store's reader, and the store fixture the tests read
+      - "homelab/lib/bromigos_homelab/shift.py"
+      - "homelab/tests/fixtures/shift/**"
       - "homelab/lib/bromigos_homelab/provcatalog.py"
       - "homelab/lib/bromigos_homelab/localprovision.py"
       - "homelab/share/provision-catalogue.toml"

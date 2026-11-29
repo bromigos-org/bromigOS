@@ -9,6 +9,7 @@ import { Activity } from "./Activity";
 import { App } from "./App";
 import { Home } from "./Home";
 import { Machine } from "./Machine";
+import { Room } from "./Room";
 import { Ways } from "./People";
 import { Data } from "./Data";
 import { Settings, SETTINGS_BUILT } from "./Settings";
@@ -26,6 +27,7 @@ const PLACE_ICON: Record<Place, string> = {
   people: "i-people",
   activity: "i-job",
   settings: "i-gear",
+  room: "i-ghost",
   signin: "i-signin",
 };
 
@@ -118,6 +120,8 @@ export function Pages() {
           {route.sheet === "add-machine" && <AddMachine />}
         </>
       );
+    case "room":
+      return <Room route={route} />;
     case "activity":
       return <Activity sheetId={route.sheet === "job" ? route.sheetId : null} />;
     case "machine":

@@ -1,0 +1,473 @@
+{
+ "schema": 1,
+ "configured": true,
+ "companies": [
+  {
+   "tenant": "example-co",
+   "headline": "1 needs you · 3 working · 1 waiting · 6 unread",
+   "counts": {
+    "needs_you": 1,
+    "working": 3,
+    "waiting": 1,
+    "finished": 1
+   },
+   "lanes": [
+    {
+     "id": "needs_you",
+     "title": "Needs you",
+     "rows": [
+      {
+       "id": "ses_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "short": "GS-231",
+       "title": "Tests fail on main after the router upgrade",
+       "lane": "needs_you",
+       "phrase": "Stuck · the same check failed twice",
+       "next": "you",
+       "ghost": "DEEPWIRE",
+       "kind": "fleet_task",
+       "last_seq": 5,
+       "updated_at": "2026-11-28T11:38:00Z",
+       "route": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "finding": {
+        "verb": "Last attempt failed",
+        "text": "route test timed out",
+        "who": "tick",
+        "seq": 3
+       },
+       "last_event": {
+        "verb": "Now",
+        "text": "Stuck · the same check failed twice",
+        "who": "tick",
+        "seq": 5,
+        "at": "2026-11-28T11:38:00Z"
+       },
+       "proof": [],
+       "answered": null,
+       "attempts": [
+        {
+         "mode": "new",
+         "engine": "claude",
+         "outcome": "failed",
+         "started_at": "2026-11-28T08:52:00Z",
+         "ended_at": "2026-11-28T09:52:00Z"
+        },
+        {
+         "mode": "fix",
+         "engine": "claude",
+         "outcome": "failed",
+         "started_at": "2026-11-28T09:52:00Z",
+         "ended_at": "2026-11-28T11:38:00Z"
+        }
+       ],
+       "refs": [
+        {
+         "display": "example-co/app#230",
+         "url": "https://github.com/example-co/app/issues/230"
+        }
+       ],
+       "places": [
+        {
+         "label": "GitHub",
+         "open": "https://github.com/example-co/app/issues/230"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "working",
+     "title": "Working",
+     "rows": [
+      {
+       "id": "ses_dddddddddddddddddddddddddd",
+       "short": "GS-235",
+       "title": "Tidy the widget docs",
+       "lane": "working",
+       "phrase": "Editing",
+       "next": "you",
+       "ghost": "",
+       "kind": "interactive",
+       "last_seq": 1,
+       "updated_at": "2026-11-28T11:51:00Z",
+       "route": "/c/example-co/s/ses_dddddddddddddddddddddddddd",
+       "finding": {
+        "verb": "Now",
+        "text": "Editing",
+        "who": "",
+        "seq": null
+       },
+       "last_event": {
+        "verb": "Opened",
+        "text": "Tidy the widget docs",
+        "who": "owner",
+        "seq": 1,
+        "at": "2026-11-28T10:52:00Z"
+       },
+       "proof": [],
+       "answered": null,
+       "attempts": [],
+       "refs": [],
+       "places": [
+        {
+         "label": "Herdr pane",
+         "open": ""
+        }
+       ]
+      },
+      {
+       "id": "ses_bbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "short": "GS-226",
+       "title": "Fix the signup confirm link",
+       "lane": "working",
+       "phrase": "Checks running",
+       "next": "redline",
+       "ghost": "REDLINE",
+       "kind": "fleet_task",
+       "last_seq": 9,
+       "updated_at": "2026-11-28T11:49:00Z",
+       "route": "/c/example-co/s/ses_bbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "finding": {
+        "verb": "Blocking finding",
+        "text": "The confirm token is never checked for expiry, so an old link still signs people in.",
+        "who": "lynx",
+        "seq": 6
+       },
+       "last_event": {
+        "verb": "Now",
+        "text": "Checks running",
+        "who": "tick",
+        "seq": 9,
+        "at": "2026-11-28T11:49:00Z"
+       },
+       "proof": [
+        {
+         "kind": "attempt",
+         "label": "41 tests passed",
+         "url": "https://github.com/example-co/agents/actions/runs/9000",
+         "who": "tick"
+        }
+       ],
+       "answered": null,
+       "attempts": [
+        {
+         "mode": "new",
+         "engine": "claude",
+         "outcome": "review_blocked",
+         "started_at": "2026-11-28T11:07:00Z",
+         "ended_at": "2026-11-28T11:32:00Z"
+        },
+        {
+         "mode": "fix",
+         "engine": "claude",
+         "outcome": null,
+         "started_at": "2026-11-28T11:34:00Z",
+         "ended_at": null
+        }
+       ],
+       "refs": [
+        {
+         "display": "EX-142",
+         "url": "https://plane.example.com/example-co/projects/ex/issues/142"
+        },
+        {
+         "display": "example-co/app#211",
+         "url": "https://github.com/example-co/app/issues/211"
+        },
+        {
+         "display": "example-co/app#212",
+         "url": "https://github.com/example-co/app/pull/212"
+        }
+       ],
+       "places": [
+        {
+         "label": "GitHub",
+         "open": "https://github.com/example-co/app/issues/211"
+        },
+        {
+         "label": "Plane",
+         "open": "https://plane.example.com/example-co/projects/ex/issues/142"
+        }
+       ]
+      },
+      {
+       "id": "ses_cccccccccccccccccccccccccc",
+       "short": "GS-233",
+       "title": "Sort the new tracker tickets",
+       "lane": "working",
+       "phrase": "7 of 12 sorted",
+       "next": "chimera",
+       "ghost": "CHIMERA",
+       "kind": "machine_job",
+       "last_seq": 2,
+       "updated_at": "2026-11-28T11:48:00Z",
+       "route": "/c/example-co/s/ses_cccccccccccccccccccccccccc",
+       "finding": {
+        "verb": "Now",
+        "text": "7 of 12 sorted",
+        "who": "chimera",
+        "seq": 2
+       },
+       "last_event": {
+        "verb": "Now",
+        "text": "7 of 12 sorted",
+        "who": "chimera",
+        "seq": 2,
+        "at": "2026-11-28T11:48:00Z"
+       },
+       "proof": [],
+       "answered": null,
+       "attempts": [],
+       "refs": [
+        {
+         "display": "job 0193a1b2",
+         "url": ""
+        }
+       ],
+       "places": [
+        {
+         "label": "BRODEC",
+         "open": ""
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "waiting",
+     "title": "Waiting",
+     "rows": [
+      {
+       "id": "ses_eeeeeeeeeeeeeeeeeeeeeeeeee",
+       "short": "GS-219",
+       "title": "Nightly notes",
+       "lane": "waiting",
+       "phrase": "Queued · next run 02:00",
+       "next": "schedule",
+       "ghost": "LIN-YAO",
+       "kind": "schedule",
+       "last_seq": 3,
+       "updated_at": "2026-11-28T02:52:00Z",
+       "route": "/c/example-co/s/ses_eeeeeeeeeeeeeeeeeeeeeeeeee",
+       "finding": {
+        "verb": "Finished",
+        "text": "3 notes filed",
+        "who": "lin-yao",
+        "seq": 2
+       },
+       "last_event": {
+        "verb": "Now",
+        "text": "Queued · next run 02:00",
+        "who": "tick",
+        "seq": 3,
+        "at": "2026-11-28T02:52:00Z"
+       },
+       "proof": [
+        {
+         "kind": "attempt",
+         "label": "3 notes filed",
+         "url": "",
+         "who": "lin-yao"
+        }
+       ],
+       "answered": null,
+       "attempts": [],
+       "refs": [],
+       "places": [
+        {
+         "label": "GitHub",
+         "open": "https://github.com/example-co/agents/actions/runs/9001"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "finished",
+     "title": "Finished",
+     "rows": [
+      {
+       "id": "ses_ffffffffffffffffffffffffff",
+       "short": "GS-214",
+       "title": "Keep captions inside the portrait cut",
+       "lane": "finished",
+       "phrase": "Merged",
+       "next": "",
+       "ghost": "DYNAMO",
+       "kind": "fleet_task",
+       "last_seq": 6,
+       "updated_at": "2026-11-28T09:52:00Z",
+       "route": "/c/example-co/s/ses_ffffffffffffffffffffffffff",
+       "finding": {
+        "verb": "Review",
+        "text": "Bounds checked at both sizes.",
+        "who": "lynx",
+        "seq": 4
+       },
+       "last_event": {
+        "verb": "Merged",
+        "text": "#205",
+        "who": "tick",
+        "seq": 6,
+        "at": "2026-11-28T09:52:00Z"
+       },
+       "proof": [
+        {
+         "kind": "pr",
+         "label": "merged #205",
+         "url": "https://github.com/example-co/app/pull/205",
+         "who": "tick"
+        },
+        {
+         "kind": "review",
+         "label": "review approved · lynx",
+         "url": "",
+         "who": "lynx"
+        }
+       ],
+       "answered": {
+        "who": "cofounder",
+        "what": "Use the house track",
+        "at": "2026-11-28T08:52:00Z",
+        "seq": 5
+       },
+       "attempts": [
+        {
+         "mode": "new",
+         "engine": "codex",
+         "outcome": "finished",
+         "started_at": "2026-11-27T11:52:00Z",
+         "ended_at": "2026-11-28T08:52:00Z"
+        }
+       ],
+       "refs": [
+        {
+         "display": "example-co/app#205",
+         "url": "https://github.com/example-co/app/pull/205"
+        }
+       ],
+       "places": [
+        {
+         "label": "GitHub",
+         "open": "https://github.com/example-co/app/pull/205"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "shelf": [
+    {
+     "id": "ses_ffffffffffffffffffffffffff",
+     "short": "GS-214",
+     "title": "Keep captions inside the portrait cut",
+     "lane": "finished",
+     "phrase": "Merged",
+     "next": "",
+     "ghost": "DYNAMO",
+     "kind": "fleet_task",
+     "last_seq": 6,
+     "updated_at": "2026-11-28T09:52:00Z",
+     "route": "/c/example-co/s/ses_ffffffffffffffffffffffffff",
+     "finding": {
+      "verb": "Review",
+      "text": "Bounds checked at both sizes.",
+      "who": "lynx",
+      "seq": 4
+     },
+     "last_event": {
+      "verb": "Merged",
+      "text": "#205",
+      "who": "tick",
+      "seq": 6,
+      "at": "2026-11-28T09:52:00Z"
+     },
+     "proof": [
+      {
+       "kind": "pr",
+       "label": "merged #205",
+       "url": "https://github.com/example-co/app/pull/205",
+       "who": "tick"
+      },
+      {
+       "kind": "review",
+       "label": "review approved · lynx",
+       "url": "",
+       "who": "lynx"
+      }
+     ],
+     "answered": {
+      "who": "cofounder",
+      "what": "Use the house track",
+      "at": "2026-11-28T08:52:00Z",
+      "seq": 5
+     },
+     "attempts": [
+      {
+       "mode": "new",
+       "engine": "codex",
+       "outcome": "finished",
+       "started_at": "2026-11-27T11:52:00Z",
+       "ended_at": "2026-11-28T08:52:00Z"
+      }
+     ],
+     "refs": [
+      {
+       "display": "example-co/app#205",
+       "url": "https://github.com/example-co/app/pull/205"
+      }
+     ],
+     "places": [
+      {
+       "label": "GitHub",
+       "open": "https://github.com/example-co/app/pull/205"
+      }
+     ]
+    }
+   ],
+   "answered": [
+    {
+     "who": "cofounder",
+     "what": "Use the house track",
+     "at": "2026-11-28T08:52:00Z",
+     "seq": 5,
+     "short": "GS-214",
+     "title": "Keep captions inside the portrait cut",
+     "route": "/c/example-co/s/ses_ffffffffffffffffffffffffff"
+    }
+   ],
+   "source": "example-co",
+   "state": "ok",
+   "words": "",
+   "read_at": 1795866720000,
+   "accounts": [
+    {
+     "label": "account 1",
+     "words": "available",
+     "state": "available",
+     "reset": "",
+     "age": "11 min"
+    },
+    {
+     "label": "account 2",
+     "words": "resting · resets Sat 14:45",
+     "state": "resting",
+     "reset": "Sat 14:45",
+     "age": "11 min"
+    }
+   ],
+   "schedules": [
+    {
+     "name": "Weekly review",
+     "when": "mondays 07:00",
+     "next": "Mon 30 Nov 07:00",
+     "last": "Mon 23 Nov 07:00",
+     "outcome": "filed a digest and 1 ticket",
+     "url": "https://github.com/my-org/agents/actions/runs/7000000001"
+    }
+   ],
+   "report_age": "11 min"
+  }
+ ],
+ "errors": {},
+ "following": true
+}

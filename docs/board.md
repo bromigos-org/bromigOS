@@ -120,6 +120,8 @@ places to it; the chip in the top bar lets go.
 | `#people`, `#people/ways` | People: Household (planned), Ways in |
 | `#activity` | Activity › Now (History and Reports are planned). `#job/ID` opens one job over it |
 | `#settings`, `#settings/lab`, `#settings/mascot` | Settings: Notifications, Lab, Mascot (Power, Recovery and About are planned) |
+| `#room`, `#c/COMPANY` | Shift: a company's room ([shift.md](shift.md#on-the-lab-board)) |
+| `#c/COMPANY/s/SESSION`, `…/event/N` | One session over its company's room: the address every bromigOS surface uses for it |
 | `#signin` | The sign-in sheet over the door, when signed out. Signed in, it is Home |
 
 An address the page doesn't know opens Home. So does one that isn't an address at all, such
@@ -1381,6 +1383,16 @@ sudo systemctl status bromigos-board-lab.service       # the follower
 sudo cat /run/bromigos-labjobs/jobs.json | head         # what it last wrote
 bromigos activity list --lab                            # the same jobs at a terminal
 ```
+
+### A company's shift
+
+The **Shift** place (`#room`) is a company's room: its AI workers' sessions by who moves
+next, the proof shelf, who answered what, and the schedules and account windows of its
+fleet report. The follower reads each company's session store, named in a `[[shift]]`
+table of `/etc/bromigos/labjobs.toml`, once a minute at most, and keeps the room in
+`/run/bromigos-labjobs/shift.json`. `GET /api/shift` answers from that file and
+`fleet.json`, with no network. [shift.md](shift.md#on-the-lab-board) has the table's
+options and the room's fields.
 
 ### A fleet's tasks
 

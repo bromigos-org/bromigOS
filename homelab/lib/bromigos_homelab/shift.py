@@ -722,3 +722,100 @@ def age_words(seconds):
     if seconds is None:
         return "unknown age"
     return ago(datetime.fromtimestamp(time.time() - seconds, timezone.utc)) + (" old" if seconds >= 60 else "")
+
+
+# ------------------------------------------------------------------ the company room (the Lab board)
+PROOF_TYPES = ("receipt.published", "review.verdict", "pr.merged", "attempt.finished")
+
+
+def proof_of(events):
+    """The evidence a session's events hold, newest first: [{"kind", "label", "url", "who"}].
+    A review that passed, a receipt, a merge, a finished attempt's summary. Nothing a worker
+    only claimed: each comes from an event the store recorded."""
+    out = []
+    for e in reversed([e for e in events if isinstance(e, dict)]):
+        t = e.get("type")
+        if t not in PROOF_TYPES:
+            continue
+        p = e.get("payload") if isinstance(e.get("payload"), dict) else {}
+        ln = event_line(e)
+        if t == "review.verdict":
+            v = str(p.get("verdict") or "").lower()
+            if v not in ("approved", "pass", "passed", "ok"):
+                continue
+            label = f"review approved{' · ' + ln['who'] if ln['who'] else ''}"
+        elif t == "pr.merged":
+            label = f"merged {clean(p.get('display'), 20)}".strip()
+        elif t == "receipt.published":
+            label = clean(p.get("summary") or "receipt", 60)
+        else:
+            if str(p.get("outcome") or "").lower() not in ("finished", "succeeded", "ok", "merged"):
+                continue
+            label = clean(p.get("summary"), 60)
+            if not label:
+                continue
+        out.append({"kind": t.split(".")[0], "label": label, "url": ln["url"], "who": ln["who"]})
+    return out[:6]
+
+
+def answered_of(events):
+    """Who answered this session's decisions, newest first: [{"who", "what", "at", "seq"}],
+    from decision.recorded events a person made."""
+    out = []
+    for e in reversed([e for e in events if isinstance(e, dict)]):
+        if e.get("type") != "decision.recorded":
+            continue
+        actor = e.get("actor") if isinstance(e.get("actor"), dict) else {}
+        if actor.get("kind") != "person":
+            continue
+        p = e.get("payload") if isinstance(e.get("payload"), dict) else {}
+        out.append({"who": clean(actor.get("id"), 40) or "a person", "what": clean(p.get("summary") or p.get("words"), 120),
+                    "at": e.get("occurred_at") if moment(e.get("occurred_at")) else None, "seq": _int(e.get("seq"))})
+    return out
+
+
+def room(src, tenant, detail=30, now=None):
+    """One company's room for the Lab board: its sessions by who moves next, each with its last
+    event, top finding, proof, who answered it and (for Depth) its attempts and links; the proof
+    shelf; and every answered decision with its attribution. Reads the store's sessions, then
+    the newest `detail` sessions' events."""
+    now = now or datetime.now(timezone.utc)
+    sessions = src.sessions(tenant, limit=50)
+    view = shift_view(sessions, now=now)
+    full_of = {}
+    for r in view["rows"][:detail]:
+        try:
+            full = src.session(tenant, r["id"])
+            evs = src.events(tenant, r["id"]).get("events") or []
+        except ShiftError:
+            continue
+        full_of[r["id"]] = (full, evs)
+    lanes, shelf, answered = [], [], []
+    for lane in view["lanes"]:
+        rows = []
+        for r in lane["rows"]:
+            full, evs = full_of.get(r["id"], ({}, []))
+            last = event_line(evs[-1], now) if evs else None
+            proof = proof_of(evs)
+            ans = answered_of(evs)
+            row = {k: r[k] for k in ("id", "short", "title", "lane", "phrase", "next", "ghost", "kind", "last_seq")}
+            row.update(updated_at=r["updated_at"].strftime("%Y-%m-%dT%H:%M:%SZ") if r["updated_at"] else None,
+                       route=route(tenant, r["id"]), finding=top_finding(full, evs) if full else None,
+                       last_event={k: last[k] for k in ("verb", "text", "who", "seq")} | {"at": evs[-1].get("occurred_at")}
+                       if last else None, proof=proof, answered=ans[0] if ans else None,
+                       attempts=[{k: a.get(k) for k in ("mode", "engine", "outcome", "started_at", "ended_at")}
+                                 for a in (full.get("attempts") or [])[-5:] if isinstance(a, dict)],
+                       refs=[{"display": clean(x.get("display"), 60), "url": link(x.get("url"))}
+                             for x in (full.get("provider_refs") or [])[:6] if isinstance(x, dict)],
+                       places=[{"label": p["label"], "open": p["open"] if p["open"].startswith("http") else ""}
+                               for p in places(full)] if full else [])
+            rows.append(row)
+            if r["lane"] == "finished" and proof:
+                shelf.append(row)
+            for a in ans:
+                answered.append(dict(a, short=r["short"], title=r["title"], route=row["route"]))
+        lanes.append({"id": lane["id"], "title": lane["title"], "rows": rows})
+    answered.sort(key=lambda a: a.get("at") or "", reverse=True)
+    return {"tenant": tenant, "headline": view["headline"], "counts": {k: v for k, v in view["counts"].items()
+                                                                      if k != "unread"},
+            "lanes": lanes, "shelf": shelf[:12], "answered": answered[:12]}

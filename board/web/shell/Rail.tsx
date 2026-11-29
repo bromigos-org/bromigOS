@@ -27,6 +27,7 @@ const PLACES: { place: Place; icon: string; hint: string }[] = [
   { place: "data", icon: "i-drive", hint: "Data: drives, backups, shares and moving in. Is my stuff safe?" },
   { place: "network", icon: "i-router", hint: "Network: the devices on the home network, ad blocking, and reaching home from away" },
   { place: "people", icon: "i-people", hint: "People: the household, what each can see, and the ways in" },
+  { place: "room", icon: "i-ghost", hint: "Shift: what each company's ghosts are doing, the proof shelf, who answered what, schedules and accounts" },
 ];
 
 function machineHint(m: Machine): string {
@@ -92,7 +93,7 @@ export function Rail() {
       </a>
       <span className="sh-sep" aria-hidden="true" />
       {PLACES.filter((p) => p.place !== "cameras" || hasCameras(b)).map((p) => (
-        <a key={p.place} className={`sh-i${on(p.place) ? " on" : ""}`} href={href(p.place)} title={p.hint} aria-label={p.place[0].toUpperCase() + p.place.slice(1)} {...cur(on(p.place))}>
+        <a key={p.place} className={`sh-i${on(p.place) ? " on" : ""}`} href={href(p.place)} title={p.hint} aria-label={p.place === "room" ? "Shift" : p.place[0].toUpperCase() + p.place.slice(1)} {...cur(on(p.place))}>
           <Icon id={p.icon} />
         </a>
       ))}
