@@ -215,7 +215,7 @@ bromigos memory undo                     # bring back what you cleared
 
 Clearing keeps a copy on your computer, so **Undo** can bring it back.
 
-If your [homelab](homelab.md) keeps his notes in a Gnosis memory service, clearing his
+If your [homelab](homelab.md) keeps his notes in an ECHOMANCER memory service, clearing his
 memory clears them there too. A VECTOR that's running can still recall them for up to ten
 minutes, until he next reads the list. `bromigos vector restart` makes him forget at once.
 

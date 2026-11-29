@@ -25,7 +25,7 @@ optdepends=('gnupg: verify signed model catalog updates'
             'kubectl: the kubernetes source (read-only kubeconfig)'
             'github-cli: the github source (CI, PRs)'
             'vault: @vault: references in homelab.toml'
-            'python-numpy: VECTOR Gnosis memory mirror'
+            'python-numpy: VECTOR ECHOMANCER memory mirror'
             'python-huggingface-hub: bromigos lab models refresh --hf (newer models on Hugging Face)'
             'python-boto3: s3 sources: bucket sizes (with a read-only key)'
             'poppler: the ocr job kind: PDF pages')

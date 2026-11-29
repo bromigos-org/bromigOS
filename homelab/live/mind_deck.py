@@ -1,4 +1,4 @@
-"""SUPER+I — VECTOR's mind: his Gnosis memory and the five knowledge spaces as a
+"""SUPER+I — VECTOR's mind: his ECHOMANCER memory and the five knowledge spaces as a
 3D constellation.
 
   * VECTOR's own memories (space `vector`) sit around his core, placed by their real
@@ -67,7 +67,7 @@ KBSYNC_PY = next((p for p in ("/usr/lib/bromigos/vector/tools/kb-sync.py",
 def chart_from_kbsync(progress=None):
     """The complete chart without the network: kb-sync's own sources() + chunks() give
     every chunk's (space, repo, path, heading, key), and its state file maps each key to
-    the Gnosis id. (Gnosis's list endpoint stops at 2,000 per space; this does not.)"""
+    the ECHOMANCER id. (ECHOMANCER's list endpoint stops at 2,000 per space; this does not.)"""
     import importlib.util
     spec = importlib.util.spec_from_file_location("kb_sync", KBSYNC_PY)
     ks = importlib.util.module_from_spec(spec)
@@ -390,7 +390,7 @@ class MindDeck(Deck3D):
                 self.mem_ix = {x["id"]: i for i, x in enumerate(self.mems)}
         nd = len(self.docs)
         nc = sum(x["n"] for x in self.docs)
-        sub = f"{len(self.mems)} MEMORIES · {nd} DOCUMENTS · {nc} CHUNKS · GNOSIS VIA THE GATE (READ TOKEN)"
+        sub = f"{len(self.mems)} MEMORIES · {nd} DOCUMENTS · {nc} CHUNKS · ECHOMANCER VIA THE GATE (READ TOKEN)"
         self.header(b, sub)
         x, y, w, h = self.L["panel"]
         frame_panel(b, x, y, w, h, "THE CONSTELLATION", T + 0.05, sub="SIZE = CHUNKS · RECALLS PULL TOWARD THE CORE")

@@ -153,7 +153,7 @@ def lab_vault_status():
     return _need(H.secrets())
 
 
-# ------------------------------------------------------------------ Gnosis (memory, knowledge base)
+# ------------------------------------------------------------------ ECHOMANCER (memory, knowledge base)
 def _gnosis():
     g = H.source_of("gnosis")
     if not g:
@@ -209,7 +209,7 @@ def _kb_file(g, space, repo, path):
 
 
 def knowledge_search(query, space=None, limit=6):
-    """The knowledge base in Gnosis, read through its gate. Gnosis ranks by embeddings only,
+    """The knowledge base in ECHOMANCER, read through its gate. ECHOMANCER ranks by embeddings only,
     which misses exact names, so a wider pool per space is re-ranked here with a small
     lexical bonus (query words in the path, heading and text), and copies of the same doc
     (a repo kept in two orgs) are folded together."""

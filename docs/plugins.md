@@ -348,7 +348,7 @@ Your dotfiles can carry pieces that are yours alone, versioned with the rest:
 - a game server's panel as a panel plugin (`game_servers.py`).
 
 bromigOS ships none of them, and an update never touches them. A homelab no longer needs
-plugins like these. The Netmap, Ops and Mind decks, the LAB panel and Gnosis memory now
+plugins like these. The Netmap, Ops and Mind decks, the LAB panel and ECHOMANCER memory now
 come with `bromigos-homelab`, set up in `homelab.toml` ([homelab.md](homelab.md)).
 
 To share a plugin, make it an extension. `bromigos ext new <kind> <name>` gives you a
@@ -363,7 +363,7 @@ searched after bromigOS's and before yours:
 |---|---|
 | `/usr/lib/bromigos/homelab/live` | The Ops, Netmap and Mind decks |
 | `/usr/lib/bromigos/homelab/widgets` | The LAB panel, and the panels you declare in `homelab.toml` |
-| `/usr/lib/bromigos/homelab/vector` | VECTOR's homelab tools and the Gnosis memory store |
+| `/usr/lib/bromigos/homelab/vector` | VECTOR's homelab tools and the ECHOMANCER memory store |
 
 Declared panels come from a *panel generator*. That's a panel plugin file named
 `<x>_panels.py` that offers several panels at once. It defines two functions:

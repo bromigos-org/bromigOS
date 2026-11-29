@@ -8,7 +8,7 @@ Never touches his code or his protected files; only the two things he remembers:
   his conversation history   ~/.local/state/bromigos/vector-chat.log (one JSON line per
                              message, appended), and vector-sessions.json (their titles)
   his long-term memory       ~/.local/share/bromigos/vector-memory.sqlite (the local store),
-                             or his space in the homelab's Gnosis (homelab.toml's gnosis
+                             or his space in the homelab's ECHOMANCER (homelab.toml's gnosis
                              source with both tokens: the store in force with [memory]
                              backend = "auto" or "gnosis"), or another plugin's store, which
                              only that plugin can clear
@@ -19,13 +19,13 @@ Never touches his code or his protected files; only the two things he remembers:
   bromigos memory clear history|memory|all --yes
                                      the history moved to ~/.local/state/bromigos/vector-archive/
                                      <stamp>/; the notes copied there, then deleted in one
-                                     transaction (a running VECTOR keeps working); in Gnosis,
+                                     transaction (a running VECTOR keeps working); in ECHOMANCER,
                                      listed and archived first, then deleted one by one (a
                                      running VECTOR's copy of the list forgets them at its next
                                      refresh, within ten minutes)
   bromigos memory undo               the last clear put back: the history moved back (what he
                                      wrote since kept after it), the notes inserted again (in
-                                     Gnosis, filed again as they were written)
+                                     ECHOMANCER, filed again as they were written)
 """
 import json
 import os
@@ -46,7 +46,7 @@ STATE = os.path.join(HOME, ".local/state/bromigos")
 LOG = os.path.join(STATE, "vector-chat.log")
 TITLES = os.path.join(STATE, "vector-sessions.json")
 DB = os.path.join(HOME, ".local/share/bromigos/vector-memory.sqlite")
-MIRROR = os.path.join(HOME, ".cache/bromigos/vector-memory.json")     # homelab_gnosis.py's list of his Gnosis notes
+MIRROR = os.path.join(HOME, ".cache/bromigos/vector-memory.json")     # homelab_gnosis.py's list of his ECHOMANCER notes
 ARCHIVE = os.path.join(STATE, "vector-archive")
 GAP = 600                     # a new conversation after 10 minutes' quiet (history.py)
 
@@ -142,15 +142,15 @@ def memory():
     if store == "gnosis":
         # counted from VECTOR's own copy of the list (no network for a status)
         out.update(notes=_mirror_count(), source=g.name,
-                   note=f"in your homelab's Gnosis (homelab.toml's {g.name}); clearing clears it there too")
+                   note=f"in your homelab's ECHOMANCER (homelab.toml's {g.name}); clearing clears it there too")
         return out
     if b == "gnosis":
         out["note"] = ("backend gnosis, but homelab.toml has no gnosis source whose two tokens resolve, "
-                       "so there's no Gnosis to clear or export")
+                       "so there's no ECHOMANCER to clear or export")
     elif b not in ("auto", "local"):
         out["note"] = f"kept by the {b} plugin's store, which bromigos memory can't reach: clear or export it there"
     elif b == "auto":
-        out["note"] = "auto: your homelab's Gnosis when homelab.toml has it, else this machine's"
+        out["note"] = "auto: your homelab's ECHOMANCER when homelab.toml has it, else this machine's"
     if out["exists"]:
         try:
             with _ro(DB) as db:
@@ -222,7 +222,7 @@ def export(args):
             notes = (notes or []) + [dict(n, store="gnosis") for n in gnosis().vector_notes()]
         except Exception as e:
             shutil.rmtree(out, ignore_errors=True)
-            raise Fail(f"VECTOR's memory is in your homelab's Gnosis, which didn't answer ({e}); nothing exported")
+            raise Fail(f"VECTOR's memory is in your homelab's ECHOMANCER, which didn't answer ({e}); nothing exported")
     if notes is not None:
         p = os.path.join(out, "vector-memory.json")
         fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -255,7 +255,7 @@ def clear(args):
         try:
             gnotes = g.vector_notes()
         except Exception as e:
-            raise Fail(f"VECTOR's memory is in your homelab's Gnosis, which didn't answer ({e}); nothing was cleared")
+            raise Fail(f"VECTOR's memory is in your homelab's ECHOMANCER, which didn't answer ({e}); nothing was cleared")
     stamp = time.strftime("%Y%m%d-%H%M%S")
     dest = os.path.join(ARCHIVE, stamp)
     n = 1
@@ -273,7 +273,7 @@ def clear(args):
     if what in ("memory", "all"):
         if m["store"] not in ("local", "gnosis"):
             record["memory_note"] = m.get("note")
-        if m["exists"] and m["store"] in ("local", "gnosis"):   # with Gnosis: those left from before it
+        if m["exists"] and m["store"] in ("local", "gnosis"):   # with ECHOMANCER: those left from before it
             src = sqlite3.connect(DB, timeout=10)
             try:
                 dst = sqlite3.connect(os.path.join(dest, "vector-memory.sqlite"))
@@ -295,7 +295,7 @@ def clear(args):
                 try:
                     g.vector_forget(n["id"])
                 except Exception as e:
-                    record["gnosis_error"] = f"Gnosis stopped answering after {len(record['gnosis'])} notes ({e})"
+                    record["gnosis_error"] = f"ECHOMANCER stopped answering after {len(record['gnosis'])} notes ({e})"
                     break
                 record["gnosis"].append(n["id"])
             if os.path.exists(MIRROR):    # VECTOR's copy of the list, kept with the archive
@@ -307,8 +307,8 @@ def clear(args):
     with open(os.path.join(dest, "cleared.json"), "w") as f:
         json.dump(record, f, indent=1)
     n = record["notes"] + len(record["gnosis"])
-    where = (f"{record['notes']} here, {len(record['gnosis'])} in Gnosis" if record["notes"] and record["gnosis"]
-             else f"{n} in Gnosis" if record["gnosis"] else f"{n}")
+    where = (f"{record['notes']} here, {len(record['gnosis'])} in ECHOMANCER" if record["notes"] and record["gnosis"]
+             else f"{n} in ECHOMANCER" if record["gnosis"] else f"{n}")
     said = {"history": "History cleared", "memory": f"Memory cleared ({where} notes)",
             "all": f"History and memory cleared ({where} notes)"}[what]
     if record.get("gnosis_error"):
@@ -363,18 +363,18 @@ def undo(_args):
             archived = [n for n in json.load(f)["notes"] if n["id"] in gone]
         g = gnosis()
         if g is None:
-            left = "Gnosis isn't set up here now: its notes stay in the archive"
+            left = "ECHOMANCER isn't set up here now: its notes stay in the archive"
         else:
             for n in archived:
                 try:
                     g.vector_file(n["content"], n.get("kind") or "note")
                 except Exception as e:
-                    left = f"Gnosis stopped answering after {refiled} notes ({e})"
+                    left = f"ECHOMANCER stopped answering after {refiled} notes ({e})"
                     break
                 refiled += 1
             record["gnosis"] = [n["id"] for n in archived[refiled:]]    # an undo again files the rest
     bits = (["history"] if record.get("history") else []) + ([f"{restored} notes"] if restored else []) + \
-        ([f"{refiled} notes in Gnosis"] if refiled else [])
+        ([f"{refiled} notes in ECHOMANCER"] if refiled else [])
     if left is None:
         record["undone"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
     else:                                 # what came back stays back: an undo again only files the rest

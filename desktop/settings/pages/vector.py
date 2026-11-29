@@ -335,13 +335,13 @@ class VectorPage:
             advanced={"file": h["file"], "runs": "bromigos memory clear history --yes"}))
         store = m.get("store") or ("local" if m["local"] else m["backend"])
         if store == "gnosis":
-            msub = (f"{m['notes']} notes" if m.get("notes") is not None else "His notes") + " in your homelab's Gnosis"
+            msub = (f"{m['notes']} notes" if m.get("notes") is not None else "His notes") + " in your homelab's ECHOMANCER"
         elif m["local"]:
             msub = (f"{m['notes']} notes on this machine" if m.get("notes") is not None else "No notes yet") + \
                    (f" · {m['note']}" if m.get("note") else "")
         else:
             msub = m.get("note") or f"kept by {m['backend']}"
-        where = "in your homelab's Gnosis" if store == "gnosis" else "on this machine"
+        where = "in your homelab's ECHOMANCER" if store == "gnosis" else "on this machine"
         clear_mem = [("Clear…", lambda: self._clear("memory"), f"Deletes the notes he keeps {where} (a copy "
                                                                "is archived here; Undo brings them back)")] \
             if store == "gnosis" or (m["local"] and m.get("notes")) else []
@@ -439,7 +439,7 @@ class VectorPage:
         notes = f"His {m['notes']} notes" if m.get("notes") is not None else "His notes"
         body = (f"His {h['messages']} messages move into an archive; his history panel starts empty."
                 if what == "history" else
-                f"{notes} in your homelab's Gnosis are deleted (a copy is archived here)."
+                f"{notes} in your homelab's ECHOMANCER are deleted (a copy is archived here)."
                 if m.get("store") == "gnosis" else f"{notes} are deleted (a copy is archived).")
         self.ctx.confirm(f"Clear VECTOR's {'conversation history' if what == 'history' else 'memory'}?",
                          body + " Undo brings it back.", "Clear", lambda: self.ctx.change(

@@ -18,7 +18,7 @@ How it works, how to connect a homelab and how to write an adapter:
 | `lib/bromigos_homelab/` | `/usr/lib/bromigos/lib/bromigos_homelab/` | the data layer, with the adapters in `adapters/`. Every consumer imports this one module. |
 | `live/` | `/usr/lib/bromigos/homelab/live/` | the Lab, Mind, Ops and Netmap decks, as live-layer plugins |
 | `widgets/` | `/usr/lib/bromigos/homelab/widgets/` | the LAB panel, and the generator for panels declared in `homelab.toml` |
-| `vector/` | `/usr/lib/bromigos/homelab/vector/` | VECTOR's read-only homelab tools and his Gnosis memory, as a VECTOR plugin |
+| `vector/` | `/usr/lib/bromigos/homelab/vector/` | VECTOR's read-only homelab tools and his ECHOMANCER memory, as a VECTOR plugin |
 | `bin/` | `/usr/lib/bromigos/bin/`, with `/usr/bin/bromigos-lab` | `bromigos homelab`, `bromigos setup homelab`, `bromigos lab` and `bromigos business` |
 | `applications/` | `/usr/share/applications/` | app launcher entries for the lab console and the homelab decks |
 | `systemd/` | `/usr/lib/systemd/user/` | the job queue's service, and the model catalog's weekly timer |

@@ -621,7 +621,7 @@ VECTOR is the desktop's AI assistant. The page reads his state without starting 
 - **What he remembers** (`bromigos memory`). Conversation and note counts, Export…, and
   Clear… for each. A clear is archived in `~/.local/state/bromigos/vector-archive/`, so
   Undo brings it back. A running VECTOR keeps his database open throughout.
-- **His notes in Gnosis.** When `homelab.toml` has a `gnosis` source with both tokens,
+- **His notes in ECHOMANCER.** When `homelab.toml` has a `gnosis` source with both tokens,
   his notes live there, and the row says so. Clear… lists them with the read token,
   archives them, then deletes each with the write token. It clears any notes left in the
   local store too. If the gate doesn't answer, nothing changes. Undo files them again as
