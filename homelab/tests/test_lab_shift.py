@@ -153,7 +153,7 @@ class ShiftTabTest(unittest.TestCase):
             seen["narrow"] = pane.has_class("-narrow")
             right = app.query_one("#shift-right")
             seen["right_before"] = right.display and right.region.width > 0
-            await pilot.press("j", "j", "enter")
+            await pilot.press("j", "j", "space")           # space peeks: the session takes the screen
             await pilot.pause(0.5)
             seen["left_after"] = app.query_one("#shift-left").region.width
             seen["head"] = str(app.query_one("#shift-head").render())
@@ -347,13 +347,13 @@ class ShiftTabTest(unittest.TestCase):
         self.assertNotIn("MAILBOX", seen["head"])
         self.assertNotEqual(seen["screen"], "Mailbox")
 
-    def test_m_queues_a_note(self):
+    def test_q_queues_a_note(self):
         seen = {}
 
         async def steps(app, pilot, pane):
             await pilot.press("j", "j")                     # GS-226
             await pilot.pause(0.6)
-            await pilot.press("m")
+            await pilot.press("q")
             await pilot.pause(0.4)
             seen["dialog"] = type(app.screen).__name__
             app.screen.query_one("#note-text").value = "The staging database was reset at noon."
@@ -401,6 +401,32 @@ class ShiftTabTest(unittest.TestCase):
         self.assertEqual(seen["dialog"], "Shelf")
         self.assertTrue(seen["seal_disabled"], "a sealed edition can't be sealed again")
         self.assertEqual((seen["unsealed"], seen["sealed"]), ("draft", "sealed"))
+
+    def test_one_key_line_steer_and_profile(self):
+        """The footer's line is the design's: peek, attach, steer, queue, answer, mail, profile, next
+        unseen. s opens where the session is steered; p shows its ghost; Enter attaches."""
+        seen, opened = {}, []
+
+        async def steps(app, pilot, pane):
+            pane.opener = lambda place: opened.append(place["open"]) or "Opening it."
+            shown = [b.description for b in pane.BINDINGS if b.show]
+            seen["keys"] = shown
+            await pilot.press("j", "j")                     # GS-226: control lives on GitHub
+            await pilot.pause(0.6)
+            await pilot.press("s")
+            await pilot.pause(0.2)
+            await pilot.press("p")
+            await pilot.pause(0.4)
+            seen["profile"] = type(app.screen).__name__
+            seen["profile_text"] = " ".join(str(w.render()) for w in app.screen.query("Static, Label"))
+            await pilot.press("escape")
+            await pilot.pause(0.2)
+        self.run_app(steps)
+        self.assertEqual(seen["keys"], ["Peek", "Attach", "Steer", "Queue", "Answer", "Mail", "Profile", "Next unseen"])
+        self.assertTrue(opened and opened[0].startswith("https://github.com/example-co/"), opened)
+        self.assertEqual(seen["profile"], "Profile")
+        self.assertIn("REDLINE", seen["profile_text"])
+        self.assertIn("Coder", seen["profile_text"])
 
     def test_tab_order_keeps_the_old_keys(self):
         self.assertEqual(tui.LabApp.TABS.index("shift"), tui.LabApp.TABS.index("jobs") + 1)

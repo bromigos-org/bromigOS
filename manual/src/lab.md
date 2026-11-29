@@ -785,12 +785,15 @@ for fleet runs." An arrow (↗) means it's in another place.
 
 | Key | What it does |
 |---|---|
-| <kbd>Enter</kbd> | Open the session. In a narrow terminal it fills the screen. |
-| <kbd>Tab</kbd> | Switch between the session's events and the raw stream. |
+| <kbd>Space</kbd> | Peek: open the session beside the list. In a narrow terminal it fills the screen. |
+| <kbd>Enter</kbd> | Attach: open it where it lives, such as its Herdr pane, BRODEC or GitHub. On a question: answer it. |
+| <kbd>s</kbd> | Steer: open the place where the session is steered. |
+| <kbd>q</kbd> | Queue a note for the session, or an ask. |
+| <kbd>a</kbd> | On a question: answer it. On a session: attach. |
+| <kbd>m</kbd> | Mail: on your own registered session, choose its mailbox, off, preview or on. |
+| <kbd>p</kbd> | Profile: the ghost on the session, with its role and its other work. |
 | <kbd>n</kbd> | Go to the next session with news. |
-| <kbd>a</kbd> | On a request: answer it. On a session: attach, which opens it where it lives, such as its Herdr pane, BRODEC or GitHub. |
-| <kbd>m</kbd> | Leave the session a note from you, or an ask. |
-| <kbd>b</kbd> | On your own registered session: choose its mailbox, off, preview or on. |
+| <kbd>Tab</kbd> | Switch between the session's events and the raw stream. |
 | <kbd>e</kbd> | The session's proof shelf: preview, seal or revoke an edition. |
 | <kbd>/</kbd> | Show only sessions with these words. |
 | <kbd>Esc</kbd> | Go back to the list. |

@@ -164,7 +164,7 @@ class DashboardTest(unittest.TestCase):
         self.assertIn("gpus", seen["ids"])
         self.assertIn("services", seen["ids"])
         self.assertTrue(all(seen["tooltips"]), "every card has a hover hint")
-        self.assertIn("LAB", seen["top"])
+        self.assertIn("Lab ·", seen["top"])
         self.assertEqual(seen["current"], "gpus")
         self.assertEqual(seen["rows"], 4)
         self.assertTrue(all(h for h in seen["hints"]), "every row has a hover hint")

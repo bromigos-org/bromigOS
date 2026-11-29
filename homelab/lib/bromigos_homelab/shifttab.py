@@ -11,14 +11,14 @@ Dense, keyboard first, and the same words as every other surface:
    ○ REDLINE    fix the signup…  3m │ CAN   ● Events  ○ Transcript: No transcript …
    ○ CHIMERA    sort the tickets 4m │ EVENTS / RAW (Tab switches)
   account 1 available               │ 12:01 Review  lynx  The confirm token is …
-  enter open · tab raw · n next unread · a answer/attach · m note · / filter
+  space peek · ↵ attach · s steer · q queue · a answer · m mail · p profile · n next unseen
 
 It follows the Ghost UI's terminal form (docs/DRIFTGLASS.md, "Shape and type"; the approved
 design's TUI): no boxes, the lanes as captions in their colour, each row the ghost's presence
 glyph in its state's colour (● needs you, ○ working or waiting, ✓ done), its callsign, the title
 and the time; ids live in the session pane. The cursor is a muted band, not a lit bar.
 
-On a narrow terminal (under 100 columns) the list fills the screen and Enter opens the
+On a narrow terminal (under 100 columns) the list fills the screen and Space opens the
 session as a page of its own; Escape comes back with the list and its filter as they were.
 A ghost's open requests (Q-n) head Needs you; on one, `a` answers it with one of its
 options. On a session, `a` attaches: it opens the session's native place (a Herdr pane,
@@ -52,7 +52,7 @@ NARROW = 100                            # columns: below this the list and the s
 MODES = ("events", "raw")
 LANE_STYLE = {"needs_you": "yellow", "working": "green", "waiting": "dim", "finished": "cyan"}
 CAP_STYLE = {"available": "green", "elsewhere": "cyan", "unavailable": "dim", "not_enabled": "dim"}
-KEYS = ("enter open · tab raw · n next unread · a answer/attach · m note · b mailbox · e proof · / filter")
+KEYS = ("space peek · ↵ attach · s steer · q queue · a answer · m mail · p profile · n next unseen")
 REQ = "req:"                            # a list row that is a request, not a session
 REQ_STYLE = "bold magenta"
 
@@ -74,7 +74,8 @@ class ShiftList(DataTable):
         Binding("k", "cursor_up", "Up", show=False),
         Binding("g", "scroll_top", "First", show=False),
         Binding("G", "scroll_bottom", "Last", show=False),
-        Binding("enter", "open_session", "Open", tooltip="Open the session under the cursor"),
+        Binding("space", "open_session", "Peek", tooltip="Open the session under the cursor beside the list"),
+        Binding("enter", "attach_session", "Attach", key_display="↵", tooltip="Open its own place, or answer a question"),
     ]
 
     def __init__(self, **kw):
@@ -124,6 +125,9 @@ class ShiftList(DataTable):
     def action_open_session(self):
         self.pane.open_selected()
 
+    def action_attach_session(self):
+        self.pane.attach()
+
     @property
     def pane(self):
         return next(a for a in self.ancestors if isinstance(a, ShiftPane))
@@ -153,6 +157,33 @@ class Attach(Dialog):
     def choose(self, ev):
         bid = ev.button.id or ""
         self.dismiss(self.places[int(bid.split("-")[1])] if bid.startswith("place-") and bid != "place-cancel" else None)
+
+
+class Profile(Dialog):
+    """A ghost's profile: its callsign, its role from the public roster, its work on this shift."""
+
+    def __init__(self, name, role, work):
+        super().__init__()
+        self.name_, self.role, self.work = name, role, work
+
+    def compose(self):
+        with Vertical(id="profile-box"):
+            yield Label(self.name_, classes="title", markup=False)
+            yield Static(_t((self.role.capitalize() + " · " if self.role else "") + "on this shift", "dim"))
+            for r in self.work:
+                line = Text(f"{'●' if r['lane'] == 'needs_you' else '○'} ", style=LANE_STYLE[r["lane"]])
+                line.append(r["title"])
+                line.append(f"  {r['phrase']}", style="dim")
+                yield Static(line)
+            yield Button("Close", id="profile-close")
+            yield Static("Esc closes", classes="dialog-keys", markup=False)
+
+    def on_mount(self):
+        self.query_one("#profile-close", Button).focus()
+
+    @on(Button.Pressed)
+    def close(self, _ev):
+        self.dismiss(None)
 
 
 class Filter(Dialog):
@@ -381,19 +412,27 @@ class ShiftPane(Vertical):
     ShiftError); reads run in worker threads and the screen never waits on the store. The
     tab's keys are bound here, so they work from the list and from a session's page."""
 
+    # one key line, as the approved design's TUI has it; the rest are in ? (help) and the docs
     BINDINGS = [
-        Binding("tab", "cycle_mode", "Events/raw", tooltip="Switch the session between its events and the raw stream"),
+        Binding("space", "peek", "Peek", tooltip="Open the session or question under the cursor beside the list"),
+        Binding("enter", "attach", "Attach", key_display="↵",
+                tooltip="On a session: open its own place (a Herdr pane, BRODEC, GitHub). On a question: answer it"),
+        Binding("s", "steer", "Steer", tooltip="Open the place where this session is steered, as the store says"),
+        Binding("q", "note", "Queue", tooltip="Queue a note for the session, read between its turns: information, "
+                                              "never an instruction"),
+        Binding("a", "attach", "Answer", tooltip="On a question: answer it. On a session: open its own place"),
+        Binding("m", "mailbox", "Mail", tooltip="Its mailbox: off, preview or on (a session registered here)"),
+        Binding("p", "profile", "Profile", tooltip="The ghost on this session: callsign, role and its work on the shift"),
+        Binding("n", "next_unread", "Next unseen", tooltip="Go to the next session with events you haven't read"),
+        Binding("tab", "cycle_mode", "Events/raw", show=False, tooltip="Switch the session between its events and "
+                                                                     "the raw stream"),
         Binding("ctrl+o", "raw", "Raw", show=False, tooltip="The raw event stream, as the store sends it"),
-        Binding("n", "next_unread", "Next unread", tooltip="Go to the next session with events you haven't read"),
-        Binding("a", "attach", "Answer/attach", tooltip="On a request: answer it. On a session: open its own place, "
-                                                         "a Herdr pane, BRODEC or GitHub"),
-        Binding("m", "note", "Note", tooltip="Leave the session a note from you: information for it, never an instruction"),
-        Binding("b", "mailbox", "Mailbox", show=False, tooltip="Off, preview or on: whether notes reach a session "
-                                                               "registered on this computer"),
+        Binding("b", "mailbox", "Mailbox", show=False, tooltip="Off, preview or on (the old key for Mail)"),
         Binding("e", "shelf", "Proof", show=False, tooltip="The session's proof shelf: editions, with preview, seal and "
                                                            "revoke"),
         Binding("o", "browser", "Web link", show=False, tooltip="Open the session's main link in the browser"),
-        Binding("slash", "filter", "Filter", tooltip="Show only sessions whose title or id has these words"),
+        Binding("slash", "filter", "Filter", show=False, tooltip="Show only sessions whose title or id has these words"),
+        Binding("r", "app.refresh", "Refresh", show=False, tooltip="Read the store again now"),
         Binding("escape", "back", "Back", show=False, tooltip="Back to the list"),
     ]
 
@@ -419,7 +458,7 @@ class ShiftPane(Vertical):
     ShiftPane.-narrow #shift-right { display: none; }
     ShiftPane.-narrow.-detail #shift-left { display: none; }
     ShiftPane.-narrow.-detail #shift-right { display: block; }
-    #attach-box, #filter-box, #note-box, #mailbox-box { width: 64; }
+    #attach-box, #filter-box, #note-box, #mailbox-box, #profile-box { width: 64; }
     #shelf-box { width: 76; max-height: 30; }
     #note-box Button, #mailbox-box Button, #shelf-box > Button { width: 100%; margin: 0 0 1 0; }
     #note-box Input { margin: 1 0; }
@@ -661,7 +700,7 @@ class ShiftPane(Vertical):
                             cellt, _t(r["when"] or "", "dim"))
                 ids.append(r["id"])
                 hints.append(f"{r['short']} {r['title']}: {r['phrase']}" + (f" · next: {r['next']}" if r["next"] else "")
-                             + (" · unread" if r["unread"] else "") + ". Enter opens it.")
+                             + (" · unread" if r["unread"] else "") + ". Space peeks, Enter attaches.")
         lst.ids, lst.hints = ids, hints
         if keep and keep in ids:
             lst.select_id(keep)
@@ -836,6 +875,48 @@ class ShiftPane(Vertical):
 
     def action_note(self):
         self.note()
+
+    def action_peek(self):
+        self.open_selected()
+
+    def action_steer(self):
+        """The place that owns steering, as the store's `control` capability names it."""
+        s = self.current
+        if not s:
+            self.app.notify("Pick a session first.", severity="warning")
+            return
+        ctl = next((c for c in S.capabilities(s) if c["name"] == "control"), None)
+        if ctl and ctl.get("open"):
+            words = self.opener({"open": ctl["open"], "label": "where it's steered", "place": S.place_of(ctl["open"]),
+                                 "why": ctl["say"]})
+            self.app.notify(words or ctl["say"])
+        else:
+            self.app.notify(ctl["say"] if ctl else "The store names no place to steer this session from.",
+                            severity="warning")
+
+    def action_profile(self):
+        """The ghost on the session under the cursor: its callsign, role and work on this shift."""
+        sid = self.query_one("#shift-list", ShiftList).selected()
+        row = next((r for r in (self.view or {}).get("rows", []) if r["id"] == sid), None)
+        name = row["ghost"] if row else ""
+        if not name or name == S.W.PLAIN_MARK:
+            self.app.notify("No public ghost on this one." if row else "Pick a session first.", severity="warning")
+            return
+        role = ""
+        try:
+            import json
+            here = os.path.dirname(os.path.realpath(__file__))
+            for d in (os.path.join(here, "..", "..", "..", "desktop", "art", "ghosts"), "/usr/share/bromigos/ghosts"):
+                p = os.path.join(d, "roster.json")
+                if os.path.exists(p):
+                    with open(p, encoding="utf-8") as f:
+                        role = next((g.get("role", "") for g in json.load(f).get("ghosts", [])
+                                     if str(g.get("callsign", "")).upper() == name), "")
+                    break
+        except (OSError, ValueError):
+            pass
+        work = [r for r in self.view["rows"] if r["ghost"] == name]
+        self.app.push_screen(Profile(name, role.replace("_", " "), work))
 
     def action_mailbox(self):
         self.mailbox()

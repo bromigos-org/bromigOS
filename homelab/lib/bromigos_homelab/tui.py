@@ -157,6 +157,21 @@ def marked(state, text=""):
     return Text(f"{m} {text}".rstrip(), style=style)
 
 
+def status_line(state, words, tail=""):
+    """The lab's one status line, as the approved design's TUI has it: muted, the state's mark
+    and words in its colour only where it matters. Red is for something that doesn't answer or
+    failed; cards that want a look are amber; all well stays quiet."""
+    from rich.text import Text
+    style = {"warn": "yellow", "crit": "yellow", "unreachable": "red", "fail": "red"}.get(state, "")
+    mark = {"crit": "▲"}.get(state, MARK.get(state, "·"))
+    t = Text(f"{mark} ", style=style or "dim")
+    t.append("Lab · ", style="dim")
+    t.append(words, style=(style + " bold") if style else "dim")
+    if tail:
+        t.append(f" · {tail}", style="dim")
+    return t
+
+
 # Vim keys beside the arrows everywhere (hidden from the footer; ? and the manual list them)
 VIM = [
     Binding("j", "cursor_down", "Down", show=False),
@@ -522,7 +537,7 @@ class LabApp(UXApp):
     TITLE = "LAB"
     CSS = """
     Screen { background: $background; }
-    #top { height: 1; padding: 0 1; background: $panel; color: $foreground; }
+    #top { height: 1; padding: 0 1; background: transparent; color: $text-muted; }
     #cards { width: 34%; min-width: 20; max-width: 46; border-right: solid $panel; }
     HintTable:focus { border: solid $primary; }
     #job-actions { height: auto; padding: 0 1; }
@@ -712,7 +727,7 @@ class LabApp(UXApp):
                     yield HintTable(id="nettable", cursor_type="row", zebra_stripes=True)
                     yield Static("", id="net-hint", classes="dim")
         yield Static("", id="hint")
-        yield Footer()
+        yield Footer(show_command_palette=False)
 
     def on_mount(self):
         self.register_theme(bromigos_theme())
@@ -792,7 +807,7 @@ class LabApp(UXApp):
         words = {"ok": "all well", "warn": f"{len(bad)} to look at", "crit": f"{len(bad)} need attention",
                  "unreachable": "something doesn't answer", "empty": "nothing connected"}.get(st, st)
         top = self.query_one("#top", Static)
-        top.update(marked(st, f"LAB · {words} · read at {when}" + (f" in {doc['seconds']} s" if doc.get("seconds") else "")))
+        top.update(status_line(st, words, f"read at {when}" + (f" in {doc['seconds']} s" if doc.get("seconds") else "")))
         top.tooltip = "The whole lab's state: the worst of its cards. r reads it again."
         box = self.query_one("#cards", VerticalScroll)
         have = {w.card["id"]: w for w in box.query(CardButton)}
@@ -1210,6 +1225,8 @@ class LabApp(UXApp):
                         (action == "retry_job" or job["state"] in ("queued", "waiting", "running")))
         if action == "new_job":
             return not self.pending_submit
+        if action == "media":                      # the SHIFT tab keeps its key line to its own keys
+            return tab != "shift"
         if action == "doctor":
             return tab == "doctor"
         if action == "youtube_add":
