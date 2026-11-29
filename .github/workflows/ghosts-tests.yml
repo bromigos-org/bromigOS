@@ -19,6 +19,13 @@ on:
       - "lib/bromigos_account.py"
       - "tools/privacy/**"
       - "tools/release/privacy_guard.py"
+      # files the hygiene check reads beyond the client's own: the Lab board's company room
+      - "board/web/views/Room.tsx"
+      - "board/web/tests/room.spec.ts"
+      - "board/web/tests/contract/shift.json"
+      - "board/tests/test_shift.py"
+      - "docs/shift.md"
+      - "manual/src/lab-board.md"
       - ".github/workflows/ghosts-tests.yml"
   workflow_dispatch:
 

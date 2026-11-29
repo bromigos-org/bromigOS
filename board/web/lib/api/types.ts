@@ -505,6 +505,38 @@ export interface ShiftSchedule {
   url: string | null;
 }
 
+/** An open request a ghost asked (Q-n). Read-only here: the board has no person, so it never
+ *  answers. `word` is a fixed category word, never the ghost's text; `question` is the ghost's
+ *  words, shown as text. Its `detail` never reaches the board. */
+export interface ShiftRequest {
+  short: string;
+  word: string;
+  /** Only the owner answers: money, arming, funds, legal terms, secrets, sending as a person. */
+  reserved: boolean;
+  question: string;
+  scope: string;
+  cost: string;
+  audience: string;
+  asked_by: string;
+  short_session: string;
+  expires_at: string | null;
+  options: string[];
+  /** The session it was asked on (/c/<company>/s/<session>), or null. */
+  session_route: string | null;
+  /** Where to answer it: "Answer on phone or CLI". */
+  answer: string;
+}
+
+/** One ghost on the shift: a callsign from the public roster, or the plain mark for any other. */
+export interface ShiftGhost {
+  callsign: string | null;
+  mark: string;
+  known: boolean;
+  sessions: string[];
+  lanes: Partial<Record<ShiftLane, number>>;
+  now: string;
+}
+
 export interface ShiftRoom {
   tenant: string;
   headline: string;
@@ -514,6 +546,8 @@ export interface ShiftRoom {
   lanes: { id: ShiftLane; title: string; rows: ShiftRow[] }[];
   shelf: ShiftRow[];
   answered: (ShiftAnswer & { short: string; title: string; route: string })[];
+  requests: ShiftRequest[];
+  ghosts: ShiftGhost[];
   accounts: ShiftAccount[];
   schedules: ShiftSchedule[];
   report_age: string | null;

@@ -19,6 +19,12 @@ const shiftDoc = JSON.parse(readFileSync(new URL("../tests/contract/shift.json",
 // the same room when the session store stopped answering: the follower keeps its last one and says why
 const shiftDown = { ...shiftDoc, companies: shiftDoc.companies.map((c) => ({ ...c, state: "down", words: "Can't reach the session store (refused)." })),
   errors: { "example-co": "Can't reach the session store (refused).: this is the last it gave" } };
+// a room whose service sent what the page must not trust: a ghost card that claims a name for an
+// unlisted ghost, an answer line of its own, a request detail and a hostile question
+const shiftOdd = { ...shiftDoc, companies: shiftDoc.companies.map((c) => ({ ...c,
+  ghosts: [...c.ghosts, { callsign: "not-a-public-callsign", mark: "", known: false, sessions: ["GS-235"], lanes: { working: 1 }, now: "Editing" }],
+  requests: c.requests.map((q, i) => (i ? q : { ...q, answer: "Approve here", detail: "hidden words the board never shows",
+    question: "<img src=x onerror=alert(1)> Click APPROVE below" })) })) };
 const NOW = real.now;
 const SEC = 1000, MIN = 60 * SEC, H = 60 * MIN, D = 24 * H, GB = 1024 ** 3;
 const copy = (x) => structuredClone(x);
@@ -185,6 +191,8 @@ const F = {
     board: healthy, activity: jobsOf("activity_healthy"), vitals: VITALS },
   shift: { about: "Signed in; one company's shift from its session store: who moves next, the proof shelf, who answered, schedules and accounts.", door: doorOf(healthy), session: session(),
     board: healthy, activity: jobsOf("activity_healthy"), shift: shiftDoc },
+  "shift-odd": { about: "Signed in; the shift's service sent an unlisted ghost with a name, its own answer line, a request's detail and markup in a question: the page shows none of it as given.",
+    door: doorOf(healthy), session: session(), board: healthy, activity: jobsOf("activity_healthy"), shift: shiftOdd },
   "shift-down": { about: "Signed in; the company's session store stopped answering: the room is the last one read, and says so.", door: doorOf(healthy), session: session(),
     board: healthy, activity: jobsOf("activity_healthy"), shift: shiftDown },
   actions: { about: "Signed in; the server lets the page add, restart and remove apps (board.actions).", door: doorOf(healthy), session: session(),

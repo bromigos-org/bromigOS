@@ -1547,16 +1547,21 @@ NO_SHIFT = "The lab console (bromigos-lab) isn't installed here, or is older tha
 
 
 def shift_read(src, now=None):
-    """One read of a [[shift]] source: ("ok", room) or ("down", words). The token is read from
-    its file on every read (a fresh Bromigos account token, lab:read; the file is yours to
-    keep current), never logged or kept."""
+    """One read of a [[shift]] source: ("ok", room) or ("down", words). The token is the reader
+    token your store gives the Lab board: an opaque string (not a person's sign-in, never
+    parsed, never refreshed), read from its file on every read so a new one counts at once,
+    and never logged or kept."""
     S = _shift()
     if S is None:
         return "down", NO_SHIFT
-    token = ""
-    if src.get("token_file"):
-        data = read_regular(src["token_file"], 16 * 1024, feed_owners(src["token_file"]))
-        token = (data or b"").decode("utf-8", "replace").strip() if isinstance(data, bytes) else str(data or "").strip()
+    if not src.get("token_file"):
+        return "down", ("no token_file for this store: put the reader token your store gives the Lab board in "
+                        "a file and name it in the [[shift]] table as token_file")
+    data = read_regular(src["token_file"], 16 * 1024, feed_owners(src["token_file"]))
+    if data is None:
+        return "down", ("the token file can't be read: it must be a regular file (not a link), owned by root "
+                        "or its folder's owner")
+    token = data.decode("utf-8", "replace").strip()
     try:
         return "ok", S.room(S.StoreSource(src["url"], token=token), src["company"])
     except S.ShiftError as e:
