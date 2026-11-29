@@ -10,7 +10,9 @@ on:
     paths:
       - "lib/bromigos_ghosts.py"
       - "lib/bromigos_ghostwords.py"
+      - "lib/bromigos_ghostmail.py"
       - "bin/bromigos-ghosts"
+      - "bin/bromigos-ghosts-mcp"
       - "tests/ghosts/**"
       - "docs/ghosts.md"
       - "manual/src/ghosts.md"
@@ -45,7 +47,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: tools
-        run: pacman -Syu --noconfirm --needed git python >/dev/null
+        # python-mcp: bromigos-ghosts-mcp, spoken to over stdio by the SDK's own client
+        run: pacman -Syu --noconfirm --needed git python python-mcp >/dev/null
       - uses: actions/checkout@v5
       - name: public hygiene (no lab host, private address, Vault path, account id or other company)
         run: python -m unittest discover -s tests/ghosts -p test_hygiene.py -v
@@ -56,3 +59,4 @@ jobs:
           chown -R builder "$GITHUB_WORKSPACE"
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_ghosts.py'"
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_requests.py'"
+          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_mail.py'"

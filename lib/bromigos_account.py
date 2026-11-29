@@ -124,7 +124,10 @@ PROVIDERS = {
         "issuer": "https://auth.bromigos.org", "discovery": True,
         "device_url": "{issuer}/oauth2/device/auth", "token_url": "{issuer}/oauth2/token",
         "who_url": "{issuer}/userinfo", "revoke_url": "{issuer}/oauth2/revoke",
-        "scopes": ["openid", "offline_access", "profile", "email", "lab:read", "brodec:send", "account:read"],
+        # ghosts:answer, ghosts:send and ghosts:share: answering your ghosts' requests, notes and
+        # your own sessions, proof editions (bromigos ghosts; the client allows all three)
+        "scopes": ["openid", "offline_access", "profile", "email", "lab:read", "brodec:send", "account:read",
+                   "ghosts:answer", "ghosts:send", "ghosts:share"],
         "scope_key": "scope", "who_field": "preferred_username",
         "who_fields": ["preferred_username", "email", "name", "sub"], "profile": ["email", "name", "sub"],
         # bromigOS's own public client, the same on any server: a test or staging one has it too

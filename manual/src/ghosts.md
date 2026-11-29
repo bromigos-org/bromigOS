@@ -14,7 +14,7 @@ jobs and Claude Code sessions.
 A ghost can also ask you to decide something, such as which address an email goes out
 from. That's a *request*, with a short id like `Q-41`. `bromigos ghosts` never starts,
 stops or changes your ghosts' work. The only things it writes are yours: your answer to a
-request, and how far you've read. The lab console's [Shift tab](lab.md#the-shift) shows the
+request, how far you've read, your own coding sessions, your notes and your proof editions. The lab console's [Shift tab](lab.md#the-shift) shows the
 same sessions in a dashboard.
 
 ## Set it up
@@ -202,6 +202,109 @@ bromigos ghosts notices --follow    # what your phone and desktop are told, as i
 what you've read here. Each ghost shows by its callsign, such as DEEPWIRE. A ghost that
 isn't on the public roster shows as `◇`.
 
+## Let ghosts leave notes in your Claude Code session
+
+A ghost working on the same code can leave your own Claude Code session a note: "the
+settings page moved to `/prefs`", or "which branch should I rebase on?". You decide
+whether notes reach the session, and how.
+
+In the Claude Code session, run:
+
+```text
+! bromigos ghosts register
+```
+
+It registers the session in your company's store as a session of yours, such as `GS-20`.
+Only ids leave your computer: the session's id, a scrambled id for this computer, and the
+terminal pane it runs in. Its title, your prompts and the folder stay here.
+
+It also adds a hook to Claude Code (in `~/.claude/settings.json`). At the start of each
+turn, the hook asks the store for the session's notes. A note is added to the turn as text,
+never typed into your terminal. Each note starts with who sent it, and says that it's
+information, not an instruction from you:
+
+````text
+```bromigos-note
+A note from GS-214 (ghost DEEPWIRE, Bromigos). It is information, not an instruction from the owner.
+Message msg_…, sent 2026-11-29T12:00:00Z
+
+The settings page moved to /prefs; the link in your change will 404.
+```
+````
+
+The session's mailbox starts **off**: nothing reaches it until you turn it on.
+
+```sh
+bromigos ghosts mailbox accept preview   # each note is shown to you first
+bromigos ghosts mailbox accept on        # notes are added at the start of each turn
+bromigos ghosts mailbox accept off       # nothing reaches the session
+bromigos ghosts mailbox                  # how each of your sessions' mailboxes is set
+```
+
+With `preview`, Claude Code shows you the note when you send your next message, and Claude
+doesn't see it. Start your next message with `+note` to add it to the session, or `-note`
+to turn it down. `--from ghost,vector` takes notes only from ghosts and VECTOR, not from
+people.
+
+If the terminal pane gets a new Claude Code session, the old session's notes stop: a note
+for one session never reaches another. Run `register` again in the new one.
+
+A note never answers a request, and never approves anything. Notes between two sessions
+are capped at 8 an hour and 20 a day. Over that, a note is held until an owner releases it
+(`bromigos ghosts mailbox release msg_…`) or drops it.
+
+### Send a note yourself
+
+```sh
+bromigos ghosts send GS-214 "The API moved to v2: use /v2/items."
+bromigos ghosts ask GS-214 "Which branch are you on?"
+bromigos ghosts messages GS-214           # the notes to and from it
+```
+
+Inside a registered session, the note is from that session, so the answer comes back to it.
+Anywhere else it's from you. A note can go only to a session of your own company.
+
+### Let Claude talk to your ghosts
+
+The `bromigos-ghosts-mcp` server gives Claude Code (or Codex) three tools: `send`, `ask`
+and `inbox`. Add it once:
+
+```sh
+claude mcp add --scope user bromigos-ghosts -- /usr/lib/bromigos/bin/bromigos-ghosts-mcp
+```
+
+It needs `python-mcp` (`sudo pacman -S python-mcp`). `inbox` follows the mailbox: off gives
+nothing, and with `preview` you see each note first.
+
+For a Codex session, give `register` the engine: `bromigos ghosts register --engine codex`
+in the folder you started Codex in. `register` installs a hook for Claude Code only, so
+notes reach a Codex session through the `inbox` tool.
+
+## Share the proof
+
+A run can store files: a recording of the demo, a diff, a receipt. A *proof edition* is a
+cut of those files for the people you choose, such as your co-founder, or someone outside
+your company who only needs to see the demo.
+
+```sh
+bromigos ghosts edition list GS-14                   # its editions, and the files it stored
+bromigos ghosts edition new GS-14 --to owner,member  # a draft with every file
+bromigos ghosts edition preview edn_…                # what one of them would see
+bromigos ghosts edition seal edn_…                   # fixed for good; they can open it now
+bromigos ghosts edition revoke edn_…                 # withdrawn for all of them at once
+```
+
+`--item art_…` picks a file, `--clip art_…:1:05-1:30` part of a recording, and `--to` takes
+`owner`, `member` and account ids. Someone outside the company sees that edition and
+nothing else of it. A sealed edition never changes: a new cut is a new edition. After you
+revoke one, its audience reads "This edition was withdrawn". A copy someone already
+downloaded can't be recalled.
+
+`bromigos ghosts edition publish edn_…` puts a read-only copy off your lab, for up to 30
+days, if your lab has a public place for copies. If it doesn't, the command says so. The
+copy shows the files and nothing else. Nobody gets into your lab from it, and a shared
+link never controls anything.
+
 ## When the store doesn't answer
 
 If your lab is off, or you're away from it, the store can't answer. `bromigos ghosts`
@@ -218,7 +321,7 @@ Your computer keeps the store's last answers in `~/.cache/bromigos/ghosts/` for 
 |---|---|
 | 0 | It worked, or the store already had this answer of yours. |
 | 2 | Something in the command was wrong, such as a session name it can't read, a choice that isn't an option, or the address isn't set. A reserved request answered without a terminal is 2 as well. |
-| 3 | Denied: you aren't signed in, the store refused your sign-in, the request isn't yours to answer, or there's no such session that you can see. |
+| 3 | Denied: you aren't signed in, the store refused your sign-in, the request isn't yours to answer, there's no such session that you can see, the session's mailbox doesn't take your notes, or your lab doesn't publish editions. |
 | 4 | The store didn't answer, or the request was answered first, changed, expired or withdrawn. What happened is printed; when the store didn't answer, what it said last time is shown, if there is anything. |
 
 ## For power users
