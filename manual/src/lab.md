@@ -821,13 +821,18 @@ when it's at work, dimmed while it waits.
   **Later**. Below it are faces, grouped **Needs you**, **Working** and **Unread**. Click one
   to open it. With no question waiting, the card shows the session that matters most and
   its latest finding, with **Attach** to open it where it lives.
-- **The shift window.** Right-click the pill, or run `bromigos shift`. Your sessions
-  are on the left, with your ghosts' requests at the top of **Needs you**. On the right is
-  the one you chose: a session's plan, its latest finding, what you can see of it, its
-  transcript when one was kept, and its events; or a request's answer sheet, with its
-  options, a note and **ANSWER**. Click an event to open its source. For a session
-  registered on this computer, **MAILBOX** turns its notes off, on preview or on. Under
-  **PROOF SHELF**, each edition has **PREVIEW**, **SEAL** and **REVOKE**.
+- **The shift window.** Right-click the pill, or run `bromigos shift`. Your company's
+  ghosts are on the left, as faces grouped by who moves next, with your ghosts' questions at
+  the top of **Needs you**. In the middle is the one you chose: its latest finding, its plan
+  and its work, one line a step. **Watch** follows it in a terminal, **Take the wheel** opens
+  it where it lives, and **Stop** goes where it can be stopped. Its ids and engines are under
+  **Details**. On the right is what it can show you and **Proof so far**: its checks, and its
+  proof shelf with **Preview**, **Seal** and **Revoke**. A question opens as a card with its
+  options, a note and **Answer**. Click a ghost's face for its profile. For a session
+  registered on this computer, **Mailbox** turns its notes off, on preview or on. Type in
+  the box at the bottom left to give VECTOR work.
+
+  ![The shift window: faces on the left, a session's finding, plan and work in the middle, its proof on the right](images/shift-window.webp)
 - **Notices.** A banner when a ghost asks you something, when work you asked for finishes,
   and when something fails. It shows the ghost's face, its question and why. Click it to
   open the request or session. It

@@ -170,6 +170,40 @@ class PeekChoiceTest(unittest.TestCase):
         self.assertIsNone(P.pick([]))
 
 
+@unittest.skipIf(D.S is None, "the shift's reader isn't in this checkout")
+class WindowWordsTest(unittest.TestCase):
+    """What the window says from evidence alone: checks as pills, never the ghost's own claims
+    as checked, and how long a session worked."""
+
+    def load(self):
+        try:
+            import bromigos_shiftwin as W
+        except Exception as e:                                    # noqa: BLE001 - no GTK 4 here
+            self.skipTest(f"the window's module doesn't load here: {e}")
+        with open(FIXTURE) as f:
+            return W, json.load(f)["tenants"]["example-co"]
+
+    def test_evidence_from_receipts_and_reviews(self):
+        W, t = self.load()
+        ev = W.evidence(t["events"]["ses_ffffffffffffffffffffffffff"])
+        kinds = [(x["kind"], x["text"]) for x in ev]
+        self.assertIn(("ok", "CI passed"), kinds)
+        self.assertIn(("amber", "Not checked: Live release"), kinds)
+        self.assertIn(("ok", "Review: Lynx approved"), kinds)
+        ev = W.evidence(t["events"]["ses_bbbbbbbbbbbbbbbbbbbbbbbbbb"])
+        self.assertIn(("failed", "Review: Lynx blocking"), [(x["kind"], x["text"]) for x in ev])
+        self.assertIn(("pending", "41 tests passed"), [(x["kind"], x["text"]) for x in ev],
+                      "a ghost's own summary is claimed, not checked")
+
+    def test_worked(self):
+        W, _ = self.load()
+        self.assertEqual(W.worked({"opened_at": "2026-11-29T08:00:00Z", "closed_at": "2026-11-29T08:31:00Z"}),
+                         "Worked 31m")
+        self.assertEqual(W.worked({"opened_at": "2026-11-29T08:00:00Z", "closed_at": "2026-11-29T11:09:00Z"}),
+                         "Worked 3h 9m")
+        self.assertEqual(W.worked({}), "Work")
+
+
 class TourTest(unittest.TestCase):
     def test_five_steps_and_no_made_up_numbers(self):
         try:
@@ -278,6 +312,10 @@ class OffscreenTest(unittest.TestCase):
 
     def test_the_proof_shelf(self):
         self.draw("window", "--route", "/c/example-co/s/GS-214", name="proof-shelf")
+
+    def test_a_ghosts_profile_and_the_crew(self):
+        self.draw("window", "--route", "/c/example-co/s/GS-226", "--profile", "redline", name="profile")
+        self.draw("window", "--route", "/c/example-co/s/GS-226", "--crew", name="crew")
 
     def test_the_tour_over_the_window(self):
         self.draw("window", "--tour", "3")

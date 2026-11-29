@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # bromigos:summary=The shift on the desktop: the window, the bar's Peek and the item's reading, all opening the same session routes
-# bromigos:args=[open [ROUTE | --ref REF]] | peek [pin|close] | bar | status [--json] | notices [--once] | notify [--json] | notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off] [--digest-at HH:MM] [--requests-in-quiet on|off] | render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]]
+# bromigos:args=[open [ROUTE | --ref REF]] | peek [pin|close] | bar | status [--json] | notices [--once] | notify [--json] | notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off] [--digest-at HH:MM] [--requests-in-quiet on|off] | render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]] [--profile GHOST] [--crew]
 # bromigos:examples=bromigos shift; bromigos shift open /c/example-co/s/GS-226; bromigos shift open /c/example-co/s/GS-231/request/Q-41; bromigos shift open --ref example-co/app#211; bromigos shift peek; bromigos shift status --json; bromigos shift notify set example-co --quiet 22:00-07:00 --completions digest
 """bromigos-shift (`bromigos shift`): what a company's ghosts are doing, on the desktop
 (docs/shift.md, "On the desktop"), from the session store your
@@ -29,7 +29,7 @@ request, your read place, your presence and your notification settings.
                                      change them: quiet hours (in this computer's time zone),
                                      what finished work does, when the digest comes, and
                                      whether a request may come through quiet hours
-  bromigos shift render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]]
+  bromigos shift render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]] [--profile GHOST] [--crew]
                                      draw it from a fixture file, for docs and reviews (--tour:
                                      with the first-run tour over it, at STEP)
 
@@ -171,7 +171,8 @@ def render(args):
         import bromigos_shiftwin as W
         tour = args[args.index("--tour") + 1] if "--tour" in args and args.index("--tour") + 1 < len(args) \
             and args[args.index("--tour") + 1].isdigit() else ("1" if "--tour" in args else "")
-        print(W.render(out, demo, route=route, tour=int(tour) if tour else 0))
+        profile = args[args.index("--profile") + 1] if "--profile" in args else None
+        print(W.render(out, demo, route=route, tour=int(tour) if tour else 0, profile=profile, crew="--crew" in args))
     elif what == "peek":
         import bromigos_shiftpeek as P
         print(P.render(out, demo))
