@@ -1,21 +1,34 @@
 #!/usr/bin/env python3
 # bromigos:summary=The shift on the desktop: the window, the bar's Peek and the item's reading, all opening the same session routes
-# bromigos:args=[open [ROUTE | --ref REF]] | peek [pin|close] | bar | status [--json] | render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]]
-# bromigos:examples=bromigos shift; bromigos shift open /c/example-co/s/GS-226; bromigos shift open --ref example-co/app#211; bromigos shift peek; bromigos shift status --json
+# bromigos:args=[open [ROUTE | --ref REF]] | peek [pin|close] | bar | status [--json] | notices [--once] | notify [--json] | notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off] [--digest-at HH:MM] [--requests-in-quiet on|off] | render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]]
+# bromigos:examples=bromigos shift; bromigos shift open /c/example-co/s/GS-226; bromigos shift open /c/example-co/s/GS-231/request/Q-41; bromigos shift open --ref example-co/app#211; bromigos shift peek; bromigos shift status --json; bromigos shift notify set example-co --quiet 22:00-07:00 --completions digest
 """bromigos-shift (`bromigos shift`): what a company's ghosts are doing, on the desktop
-(docs/shift.md, "On the desktop"). Read-only, from the session store your
-~/.config/bromigos/ghosts.toml names.
+(docs/shift.md, "On the desktop"), from the session store your
+~/.config/bromigos/ghosts.toml names. The only writes are yours: an answer to a ghost's
+request, your read place, your presence and your notification settings.
 
   bromigos shift [open]              the shift window, at the last shift you opened
-  bromigos shift open ROUTE          the window at a session or one of its events:
-                                     /c/COMPANY/s/SESSION[/event/N], a bromigos-shift: link,
-                                     or COMPANY/GS-n. Every entry point opens one of these
+  bromigos shift open ROUTE          the window at a session, one of its events or one of its
+                                     requests: /c/COMPANY/s/SESSION[/event/N | /request/Q-n],
+                                     a bromigos-shift: link, or COMPANY/GS-n. Every entry
+                                     point opens one of these
   bromigos shift open --ref REF      the session for a native id (GS-n, org/repo#n,
                                      plane:PROJ-n), in the company you last opened
   bromigos shift peek                the bar's Peek: the top finding before you open anything
   bromigos shift bar                 the bar item's reading (waybar JSON); hidden when no
                                      store is set up or it's switched off in Settings
   bromigos shift status [--json]     the snapshot the bar, Peek and panels share
+  bromigos shift notices [--once]    follow the store's notices onto the desktop (the user
+                                     service bromigos-shift-notices runs this): a banner per
+                                     session or request, replaced in place, withdrawn when
+                                     it's answered or read, held for quiet hours, and only
+                                     "A shift needs you" while the screen is locked
+  bromigos shift notify [--json]     your notification settings, per company
+  bromigos shift notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off]
+                        [--digest-at HH:MM] [--requests-in-quiet on|off]
+                                     change them: quiet hours (in this computer's time zone),
+                                     what finished work does, when the digest comes, and
+                                     whether a request may come through quiet hours
   bromigos shift render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]]
                                      draw it from a fixture file, for docs and reviews (--tour:
                                      with the first-run tour over it, at STEP)
@@ -38,6 +51,11 @@ def usage(code=2):
 
 
 def bar():
+    try:
+        import bromigos_shiftnotices as N
+        N.start_if_needed()                      # the notices begin once a store is set up
+    except Exception:
+        pass
     try:
         snap = D.snapshot(max_age=25)
         doc = D.bar(snap)
@@ -64,6 +82,83 @@ def status(args):
             for r in snap["rows"]:
                 print(f"  {'•' if r['unread'] else ' '} {r['short']:<8} {r['title'][:52]:<52} {r['when']:>4}  {r['route']}")
     return 0 if not snap.get("error") else (3 if snap.get("setup") and D.S is None else 4)
+
+
+HHMM = __import__("re").compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
+
+
+def local_zone():
+    """This computer's IANA time zone (quiet hours are kept in it), or UTC."""
+    tz = os.environ.get("TZ", "").lstrip(":")
+    if tz and "/" in tz:
+        return tz
+    try:
+        link = os.path.realpath("/etc/localtime")
+        if "zoneinfo/" in link:
+            return link.split("zoneinfo/", 1)[1]
+    except OSError:
+        pass
+    return "UTC"
+
+
+def notify(args):
+    if D.S is None:
+        print("Notification settings need bromigos-lab, the session store's reader.", file=sys.stderr)
+        return 3
+    try:
+        src = D.S.source()
+        if args[:1] == ["set"]:
+            return notify_set(src, args[1:])
+        prefs = src.notify_prefs()
+    except D.S.ShiftError as e:
+        print(f"bromigos shift notify: {e}", file=sys.stderr)
+        return e.code
+    if "--json" in args:
+        print(json.dumps(dict(prefs, schema=1, zone=local_zone()), indent=1))
+        return 0
+    if not prefs["tenants"]:
+        print("No notification settings yet: the store's defaults apply.")
+    for slug, p in sorted(prefs["tenants"].items()):
+        q = p.get("quiet") or {}
+        print(f"{slug}: quiet " + (f"{q.get('from')}-{q.get('to')} ({q.get('tz')})" if q.get("from") else "off")
+              + f" · finished work: {p.get('completions', 'notify')} · digest at {p.get('digest_at') or '-'}"
+              + f" · requests in quiet hours: {'yes' if p.get('critical_through_quiet') else 'no'}")
+    return 0
+
+
+def notify_set(src, args):
+    if not args or args[0].startswith("-"):
+        print("bromigos shift notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off] "
+              "[--digest-at HH:MM] [--requests-in-quiet on|off]", file=sys.stderr)
+        return 2
+    slug, rest = args[0], args[1:]
+    prefs = src.notify_prefs()["tenants"]
+    cur = dict(prefs.get(slug) or {})
+    while rest:
+        flag = rest.pop(0)
+        val = rest.pop(0) if rest else ""
+        if flag == "--quiet":
+            if val == "off":
+                cur["quiet"] = None
+            else:
+                a, _, b = val.partition("-")
+                if not (HHMM.fullmatch(a) and HHMM.fullmatch(b)):
+                    print("--quiet takes FROM-TO in 24-hour time, such as 22:00-07:00, or off", file=sys.stderr)
+                    return 2
+                cur["quiet"] = {"from": a, "to": b, "tz": local_zone()}
+        elif flag == "--completions" and val in ("notify", "digest", "off"):
+            cur["completions"] = val
+        elif flag == "--digest-at" and HHMM.fullmatch(val):
+            cur["digest_at"] = val
+        elif flag == "--requests-in-quiet" and val in ("on", "off"):
+            cur["critical_through_quiet"] = val == "on"
+        else:
+            print(f"bromigos shift notify set: {flag} {val!r} isn't a setting it knows", file=sys.stderr)
+            return 2
+    prefs[slug] = cur
+    src.set_notify_prefs(prefs)
+    print(f"Saved {slug}'s notification settings.")
+    return 0
 
 
 def render(args):
@@ -106,6 +201,11 @@ def main(argv):
         return P.main(rest or ["pin"])
     if cmd == "render":
         return render(rest)
+    if cmd == "notices":
+        import bromigos_shiftnotices as N
+        return N.main(rest)
+    if cmd == "notify":
+        return notify(rest)
     return usage()
 
 
