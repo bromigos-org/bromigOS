@@ -33,7 +33,7 @@ from .manifest import lane_name
 from .render_github import DEFAULT_BROKER_URL
 from .. import secretstore
 
-__all__ = ["LabSite", "RenderError", "read_site", "render", "lane_path", "app_path", "vault_path", "memory_mi",
+__all__ = ["LabSite", "RenderError", "read_site", "render", "lane_path", "app_path", "vault_path", "vault_field", "memory_mi",
            "format_memory", "BROKER_WORKFLOWS"]
 
 RenderError = yamltext.RenderError
@@ -60,6 +60,7 @@ class LabSite:
     apps_dir: str = "gitops/argocd-apps"
     chart_path: str = "helm/business"
     broker_values: str = "helm/agent-broker/values.yaml"
+    plane_values: str = "helm/plane/values.yaml"
     root: str = ""
     found: dict = field(default_factory=dict)       # fact → the file it came from
 
@@ -105,6 +106,20 @@ def vault_path(ref, site):
         raise RenderError(f"github.runner_app.secret: write vault:{site.secret_mount}/<path>, with no #field "
                           f"(this lab's lane chart reads mount `{site.secret_mount}`)")
     return path
+
+
+def vault_field(ref, site, where):
+    """`vault:<mount>/<path>#<field>` → (path, field), the form the account broker's chart
+    takes for a tracker's token (one field of one path)."""
+    m = secretstore.REF.match(ref or "")
+    if not m or m.group(1) != "vault":
+        raise RenderError(f"{where}: the lab's account broker reads it from Vault: write vault:{site.secret_mount}/<path>#<field>")
+    mount, _, rest = m.group(2).partition("/")
+    path, _, prop = rest.partition("#")
+    if mount != site.secret_mount or not path or not prop:
+        raise RenderError(f"{where}: write vault:{site.secret_mount}/<path>#<field> (this lab's broker reads mount "
+                          f"`{site.secret_mount}`, one field)")
+    return path, prop
 
 
 # ------------------------------------------------------------------ rendering
@@ -159,7 +174,7 @@ def broker_entry(doc, site):
     for path, purposes in BROKER_WORKFLOWS:
         kept = [p for p in purposes if p != "second-review" or doc["models"]["second_reviewer"]]
         workflows[path] = kept
-    return {
+    entry = {
         "vaultPath": f"{site.accounts_prefix}/{doc['id']}",
         "repositoryOwnerId": gh["org_id"],
         "repositoryId": cr["id"],
@@ -167,6 +182,14 @@ def broker_entry(doc, site):
         "defaultBranch": cr["default_branch"],
         "workflows": workflows,
     }
+    plane = (doc.get("tickets") or {}).get("plane")
+    if plane:
+        # The broker holds the business's Plane token and is its tick's way to Plane: which
+        # workspace, and the one Vault field the token is in. (Linear's key needs no entry in
+        # this chart yet: see the control repository's docs/linear.md.)
+        path, prop = vault_field(plane["token"], site, "tickets.plane.token")
+        entry["plane"] = {"workspace": plane["workspace"], "vaultPath": path, "property": prop}
+    return entry
 
 
 def _header(doc, what):

@@ -86,6 +86,24 @@ review:
 accounts:
   source: broker
 
+tickets:
+  plane:
+    workspace: example
+    ready_label: ghost-ready
+    open_at_once: 3
+    projects:
+      EXA:
+        default_repo: ""
+      OPS:
+        default_repo: app
+        states:
+          review: In Review
+  linear:
+    workspace: example-co
+    teams:
+      ENG:
+        default_repo: ""
+
 agent_model: ""
 merge_method: squash
 timezone: America/Los_Angeles

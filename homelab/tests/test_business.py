@@ -20,7 +20,7 @@ import unittest
 from unittest import mock
 
 from bromigos_homelab import secretstore
-from bromigos_homelab.business import adopt as A, cli, diff as D, manifest as M, render_github as RG, render_lab as RL
+from bromigos_homelab.business import adopt as A, cli, diff as D, manifest as M, provision as P, render_github as RG, render_lab as RL
 from bromigos_homelab.business import yamltext as Y
 
 HERE = Path(__file__).resolve().parent
@@ -191,8 +191,8 @@ class ManifestTests(unittest.TestCase):
         self.assertFalse(M.SCHEMA["additionalProperties"])
         top = set(M.SCHEMA["properties"])
         self.assertEqual(top, {"schema", "id", "name", "timezone", "people", "github", "repos", "engine", "lab", "accounts",
-                               "models", "review", "limits", "policy", "commits", "connections", "records", "data",
-                               "budgets", "brodec", "desktop"})
+                               "models", "review", "limits", "tickets", "policy", "commits", "connections", "records",
+                               "data", "budgets", "brodec", "desktop"})
 
 
 # ------------------------------------------------------------------ rendering
@@ -258,7 +258,7 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(data, RG.business_data(doc, self.site))
         self.assertEqual(set(data), {"business", "org", "control_repo", "bot_login", "allowed_actors", "runners",
                                      "exclude_repos", "skip_archived", "skip_forks", "scope", "labels", "limits",
-                                     "review", "accounts", "agent_model", "timezone"})
+                                     "review", "accounts", "tickets", "agent_model", "timezone"})
 
     def test_what_the_manifest_decides(self):
         doc = M.load(FIX / "example-co.yaml")
@@ -537,12 +537,14 @@ class SecretMetadataTests(unittest.TestCase):
         m, _ = A.adopt("example-co", live)
         refs = A.secret_refs(m, live)
         self.assertEqual(refs, [("github.runner_app.secret", "vault:secret/lab/runners"),
-                                ("the account broker's sign-ins", "vault:secret/lab/accounts/example-co")])
+                                ("the account broker's sign-ins", "vault:secret/lab/accounts/example-co"),
+                                ("tickets.linear.token", "vault:secret/lab/linear/example-co"),
+                                ("tickets.plane.token", "vault:secret/lab/plane")])
         calls = []
         rows = A.check_secrets(refs, "cli", run=lambda argv, **k: (calls.append(argv), (0, '{"data": {"current_version": 1}}', ""))[1])
-        self.assertEqual([r["exists"] for r in rows], [True, True])
+        self.assertEqual([r["exists"] for r in rows], [True] * 4)
         self.assertTrue(all(c[:4] == ["vault", "kv", "metadata", "get"] for c in calls))
-        self.assertEqual([r["checked"] for r in A.check_secrets(refs, "off")], [False, False])
+        self.assertEqual([r["checked"] for r in A.check_secrets(refs, "off")], [False] * 4)
 
 
 # ------------------------------------------------------------------ the command
@@ -588,6 +590,158 @@ class CommandTests(unittest.TestCase):
                            capture_output=True, text=True, env=env)
         self.assertEqual(json.loads(p.stdout), {"ok": True, "file": str(FIX / "outside-co.yaml"), "id": "outside-co",
                                                 "form": "external", "lab": "lab"})
+
+
+# ------------------------------------------------------------------ tickets
+FAKE_GH_PR = """#!/bin/sh
+# A stand-in gh for `provision tickets --pr`: records its arguments, answers with an address.
+printf '%s\\n' "$*" >> "$FAKE_GH_PR_LOG"
+echo "https://git.example.org/example/lab/pull/7"
+"""
+
+
+def git(root, *args):
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=True).stdout.strip()
+
+
+class TicketsTests(unittest.TestCase):
+    """The manifest's `tickets`: Plane and Linear, the control repository's keys plus where the
+    broker's token is and what to provision; its render; and `provision tickets`."""
+
+    def setUp(self):
+        self.site = RL.read_site(str(LAB))
+        self.doc = M.load(FIX / "example-co.yaml")
+
+    def test_defaults_and_the_rules(self):
+        t = self.doc["tickets"]
+        self.assertEqual((t["plane"]["ready_label"], t["plane"]["per_tick"], t["plane"]["url"]), ("ghost-ready", 2, ""))
+        self.assertEqual(t["plane"]["projects"]["EXA"]["states"]["working"], "group:started")
+        self.assertEqual(t["linear"]["teams"]["ENG"], {"default_repo": "", "states": RG.TRACKER_STATES})
+        src = text("example-co.yaml")
+        cases = {
+            "a lower-case project": (src.replace("      EXA: {", "      exa: {"), "tickets.plane.projects"),
+            "a ready label that names a repository": (src.replace("    open_at_once: 3\n", "    ready_label: repo:x\n", 1),
+                                                      "tickets.plane.ready_label: has an unexpected shape"),
+            "a state that isn't one": (src.replace("review: In Review", "review: group:later"), "tickets.plane.projects.OPS.states.review"),
+            "an unknown key": (src.replace("    open_at_once: 3\n", "    open_at_once: 3\n    api_token: x\n", 1), "tickets.plane.api_token: unknown key"),
+            "no token": (src.replace('    token: "vault:secret/lab/linear/example-co#api_key"\n', ""), "tickets.linear.token: missing"),
+            "a token without its field": (src.replace("lab/plane#api_token", "lab/plane"), "tickets.plane.token: write vault:<mount>/<path>#<field>"),
+            "no broker": (src.replace("  broker: true", "  broker: false"), "tickets.plane: needs lab.broker: true"),
+            "an excluded default repository": (src.replace("default_repo: app", "default_repo: agents"),
+                                               "tickets.plane.projects.OPS.default_repo: agents is in repos.exclude"),
+        }
+        for name, (changed, words) in cases.items():
+            found = problems(changed)[0]
+            self.assertTrue(any(words in f for f in found), f"{name}: {found}")
+
+    def test_business_yml_carries_the_engines_keys_only(self):
+        data = RG.business_data(self.doc)
+        self.assertEqual(data["tickets"], {
+            "plane": {"workspace": "example", "ready_label": "ghost-ready", "open_at_once": 3, "per_tick": 2,
+                      "projects": {"EXA": {"default_repo": ""}, "OPS": {"default_repo": "app", "states": {"review": "In Review"}}}},
+            "linear": {"workspace": "example-co", "ready_label": "ghost-ready", "open_at_once": 4, "per_tick": 2,
+                       "teams": {"ENG": {"default_repo": ""}}},
+        })
+        self.assertEqual(list(data).index("tickets"), list(data).index("accounts") + 1, "after accounts, as the engine's file has it")
+        text_ = RG.render(self.doc, self.site)["files"]["business.yml"]
+        self.assertNotIn("token:", text_)
+        self.assertNotIn("provision", text_)
+        self.assertNotIn("vault:", text_)
+        # A live file that spells out the defaults is the same file.
+        live = Y.load(text_)[0]
+        live["tickets"]["plane"]["url"] = ""
+        live["tickets"]["linear"]["teams"]["ENG"]["states"] = {"working": "group:started"}
+        self.assertEqual(Y.canonical(RG.normalize_business(live)), Y.canonical(RG.normalize_business(Y.load(text_)[0])))
+
+    def test_the_broker_entry_says_where_the_plane_token_is(self):
+        entry = RL.render(self.doc, self.site)["broker_entry"]
+        self.assertEqual(entry["plane"], {"workspace": "example", "vaultPath": "lab/plane", "property": "api_token"})
+        self.assertNotIn("linear", entry, "the broker's chart takes Linear's key in a later version")
+        other = M.with_defaults(dict(self.doc, tickets={"plane": dict(self.doc["tickets"]["plane"], token="vault:other/lab/plane#x")}))
+        with self.assertRaises(RL.RenderError):
+            RL.render(other, self.site)
+
+    def test_provision_renders_the_plane_charts_block(self):
+        r = P.render(self.doc, self.site)
+        (path, (key, block)), = r["blocks"].items()
+        self.assertEqual((path, key), ("helm/plane/values.yaml", "ghostsBot"))
+        golden(self, "example-co/plane-ghosts-bot.yaml", block)
+        self.assertEqual(Y.load(block)[0], {"ghostsBot": {"enabled": True, "workspace": "example", "username": "ghosts", "displayName": "ghosts",
+                                                           "projects": ["EXA", "OPS"], "readyLabel": "ghost-ready", "repoLabels": ["app", "site"]}})
+        self.assertTrue(any(n.startswith("Linear: hosted by Linear") for n in r["notes"]))
+        self.assertNotIn("vault:", block, "where the token is stays in the secret store's reference, not the chart's block")
+        linear_only = M.with_defaults({k: v for k, v in self.doc.items() if k != "tickets"} | {"tickets": {"linear": self.doc["tickets"]["linear"]}})
+        self.assertEqual(P.render(linear_only, self.site)["blocks"], {})
+        nothing = M.with_defaults({k: v for k, v in self.doc.items() if k != "tickets"})
+        self.assertIn("nothing to provision", P.render(nothing, self.site)["notes"][0])
+
+    def test_replacing_the_block_leaves_the_rest_of_the_file(self):
+        block = P.render(self.doc, self.site)["blocks"]["helm/plane/values.yaml"][1]
+        before = (LAB / "helm" / "plane" / "values.yaml").read_text()
+        once = P.replace_block(before, "ghostsBot", block)
+        golden(self, "example-co/plane-values.yaml", once)
+        self.assertIn("# The bot member the agent fleet comments as. Kept by hand", once, "someone's comment above it stays")
+        self.assertNotIn(P.MARK, once, "and the block goes in without our header there")
+        self.assertTrue(once.endswith("\n# Telemetry stays off.\ntelemetryOff: true\n"))
+        self.assertEqual(P.replace_block(once, "ghostsBot", block), once, "a second run changes nothing")
+        added = P.replace_block("telemetryOff: true\n", "ghostsBot", block)
+        self.assertEqual(added, "telemetryOff: true\n\n" + block)
+        self.assertEqual(P.replace_block(added, "ghostsBot", block), added, "its own header is found and kept once")
+        changed = P.replace_block(added, "ghostsBot", block.replace("[app, site]", "[app]"))
+        self.assertEqual(changed.count(P.MARK), 1)
+        self.assertIn("repoLabels: [app]\n", changed)
+
+    def test_provision_out_write_and_pull_request(self):
+        with tempfile.TemporaryDirectory() as d:
+            code, out, _ = run_cli("provision", "tickets", str(FIX / "example-co.yaml"), "--out", d)
+            self.assertEqual(code, 0, out)
+            self.assertEqual([str(p.relative_to(d)) for p in Path(d).rglob("*") if p.is_file()], ["lab/helm/plane/ghostsBot-example-co.yaml"])
+            code, _, err = run_cli("provision", "tickets", str(FIX / "example-co.yaml"), "--write")
+            self.assertEqual(code, 2)
+            self.assertIn("--lab-repo", err)
+            # --write: the checkout's values file, nothing else.
+            lab = Path(d) / "lab-checkout"
+            shutil.copytree(LAB, lab)
+            code, out, _ = run_cli("provision", "tickets", str(FIX / "example-co.yaml"), "--lab-repo", str(lab), "--write")
+            self.assertEqual(code, 0, out)
+            self.assertEqual((lab / "helm/plane/values.yaml").read_text(), (GOLDEN / "example-co/plane-values.yaml").read_text())
+            # --pr: a branch, one commit of that file, a push, a pull request; a dirty checkout is refused.
+            remote = Path(d) / "remote.git"
+            subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+            repo = Path(d) / "lab-repo"
+            shutil.copytree(LAB, repo)
+            for args in (("init", "-q", "-b", "main"), ("config", "user.email", "ops@example.org"), ("config", "user.name", "Ops"),
+                         ("add", "-A"), ("commit", "-q", "-m", "lab"), ("remote", "add", "origin", str(remote))):
+                git(repo, *args)
+            bindir = Path(d) / "bin"
+            bindir.mkdir()
+            (bindir / "gh").write_text(FAKE_GH_PR)
+            (bindir / "gh").chmod(0o755)
+            log = Path(d) / "gh.log"
+            env = {"PATH": f"{bindir}{os.pathsep}{os.environ.get('PATH', '')}", "FAKE_GH_PR_LOG": str(log)}
+            (repo / "stray.txt").write_text("x")
+            with mock.patch.dict(os.environ, env):
+                code, _, err = run_cli("provision", "tickets", str(FIX / "example-co.yaml"), "--lab-repo", str(repo), "--pr")
+                self.assertEqual(code, 2)
+                self.assertIn("uncommitted changes", err)
+                (repo / "stray.txt").unlink()
+                code, out, err = run_cli("provision", "tickets", str(FIX / "example-co.yaml"), "--lab-repo", str(repo), "--pr", "--json")
+            self.assertEqual(code, 0, err)
+            self.assertEqual(json.loads(out)["pull_request"], "https://git.example.org/example/lab/pull/7")
+            self.assertEqual(git(repo, "rev-parse", "--abbrev-ref", "HEAD"), "business-example-co-tickets")
+            self.assertEqual(git(repo, "show", "--name-only", "--format=", "HEAD"), "helm/plane/values.yaml")
+            self.assertIn("business-example-co-tickets", git(remote, "branch"))
+            self.assertIn("pr create --head business-example-co-tickets", log.read_text())
+
+    def test_adopt_reads_the_tickets(self):
+        with FakeGh():
+            live = A.read_live("example-co", "example-org/agents", str(LAB))
+            m, notes = A.adopt("example-co", live)
+        self.assertEqual(m["tickets"]["plane"]["token"], "vault:secret/lab/plane#api_token")
+        self.assertEqual(m["tickets"]["plane"]["projects"]["OPS"], {"default_repo": "app", "states": {"review": "In Review"}})
+        self.assertTrue(any(n.startswith("tickets.linear.token: the lab doesn't say") for n in notes))
+        self.assertTrue(any(n.startswith("tickets.plane.provision") for n in notes))
+        self.assertIn(("tickets.plane.token", "vault:secret/lab/plane"), A.secret_refs(m, live))
 
 
 if __name__ == "__main__":

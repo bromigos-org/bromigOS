@@ -12,3 +12,7 @@ businesses:
       .github/workflows/work.yml: [author, second-review]
       .github/workflows/review.yml: [review]
       .github/workflows/schedule.yml: [schedule]
+    plane:
+      workspace: example
+      vaultPath: lab/plane
+      property: api_token

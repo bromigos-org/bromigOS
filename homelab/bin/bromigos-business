@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# bromigos:summary=Business manifests: one file per company for its coding agents, and the files rendered from it (read-only for now)
-# bromigos:args=validate FILE | render FILE [--target github|lab|all] [--out DIR] [--lab-repo PATH] | render FILE --diff --control-repo OWNER/NAME --lab-repo PATH | adopt ID --control-repo OWNER/NAME --lab-repo PATH [--out FILE] [--secrets auto|cli|store|off] [--json]
-# bromigos:examples=bromigos business validate example-co.yaml; bromigos business render example-co.yaml --out rendered; bromigos business adopt example-co --control-repo example-org/agents --lab-repo ~/src/lab --out example-co.yaml; bromigos business render example-co.yaml --diff --control-repo example-org/agents --lab-repo ~/src/lab
+# bromigos:summary=Business manifests: one file per company for its coding agents, the files rendered from it, and what its trackers need in its lab
+# bromigos:args=validate FILE | render FILE [--target github|lab|all] [--out DIR] [--lab-repo PATH] | render FILE --diff --control-repo OWNER/NAME --lab-repo PATH | adopt ID --control-repo OWNER/NAME --lab-repo PATH [--out FILE] [--secrets auto|cli|store|off] | provision tickets FILE [--lab-repo PATH [--write | --pr]] [--out DIR] [--json]
+# bromigos:examples=bromigos business validate example-co.yaml; bromigos business render example-co.yaml --out rendered; bromigos business adopt example-co --control-repo example-org/agents --lab-repo ~/src/lab --out example-co.yaml; bromigos business render example-co.yaml --diff --control-repo example-org/agents --lab-repo ~/src/lab; bromigos business provision tickets example-co.yaml --lab-repo ~/src/lab --pr
 """bromigos business: one manifest per company, and the files rendered from it (docs/business.md).
 
   bromigos business validate FILE [--json]
@@ -13,9 +13,13 @@
                                     compare them with what's live; exit 0 when nothing would change
   bromigos business adopt ID --control-repo OWNER/NAME --lab-repo PATH [--out FILE] [--json]
                                     read a business set up by hand and write its manifest
+  bromigos business provision tickets FILE [--lab-repo PATH [--write | --pr [--branch NAME]]] [--out DIR] [--json]
+                                    what its trackers need in the lab (Plane's bot member, projects
+                                    and labels), as files, an edit of a lab checkout, or a pull request
 
-Everything here only reads: GitHub through your own gh login, the lab repository from a local
+Everything else only reads: GitHub through your own gh login, the lab repository from a local
 checkout, the secret store's metadata (never a value). `--out` writes local files only.
+`provision` never applies anything to a cluster: the lab's own GitOps does, once merged.
 """
 import os
 import sys

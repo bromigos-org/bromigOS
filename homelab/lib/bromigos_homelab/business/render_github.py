@@ -23,7 +23,7 @@ import copy
 from . import yamltext
 from .manifest import lane_name
 
-__all__ = ["render", "normalize_business", "LABELS", "LIMIT_DEFAULTS", "DEFAULT_HIGH_RISK", "MANAGED_VARIABLES",
+__all__ = ["render", "normalize_business", "tickets_data", "TRACKERS", "TRACKER_STATES", "LABELS", "LIMIT_DEFAULTS", "DEFAULT_HIGH_RISK", "MANAGED_VARIABLES",
            "UNMANAGED_VARIABLES", "UNMANAGED_ENVIRONMENTS", "DEFAULT_BROKER_URL", "NO_LAB_RUNNER"]
 
 # The engine's labels: the manifest doesn't rename them.
@@ -58,6 +58,12 @@ MANAGED_VARIABLES = ("AGENT_BOT_USER_ID", "AGENT_LANE", "AGENT_TIMER", "AGENT_BR
 UNMANAGED_VARIABLES = ("AGENTS_ENABLED", "AGENT_ACCOUNT_COUNT")
 UNMANAGED_ENVIRONMENTS = ("agent-account-*",)
 
+# The trackers the control repository reads under `tickets` (its docs/tickets.md), what holds
+# their items, and what it assumes for a key a file leaves out.
+TRACKERS = (("plane", "projects"), ("linear", "teams"))
+TRACKER_STATES = {"working": "group:started", "review": "", "done": "group:completed", "needs": "", "closed": ""}
+TRACKER_DEFAULTS = {"url": "", "ready_label": "ghost-ready", "open_at_once": 4, "per_tick": 2}
+
 HEADER = [
     "The control repository's settings for {name}. Rendered from its business manifest",
     "(schema bromigos.business/v1) by `bromigos business render`: change the manifest, not",
@@ -69,6 +75,8 @@ NOTES = {
     ("exclude_repos",): ["Repositories the agents never touch. Names or globs."],
     ("review",): ["The reviewers, behind the model gateway. The gate model's verdict decides."],
     ("accounts",): ["Where a model's job gets its sign-in: the lab's account broker, or GitHub secrets."],
+    ("tickets",): ["Trackers a founder hands work to ghosts from (the label ghost-ready). The tracker's",
+                   "token is with the lab's account broker, never here."],
 }
 
 
@@ -76,6 +84,31 @@ def _high_risk(doc):
     hr = doc["review"]["high_risk_paths"]
     base = list(DEFAULT_HIGH_RISK) if hr["use_default"] else []
     return base + [g for g in hr["add"] if g not in base]
+
+
+def tickets_data(doc):
+    """The control repository's `tickets` for a manifest: per tracker, its keys as the engine
+    reads them (the token's place and what to provision are the lab's, not written here); a
+    project's states only where they differ from the engine's."""
+    out = {}
+    for kind, holds in TRACKERS:
+        t = (doc.get("tickets") or {}).get(kind)
+        if not t:
+            continue
+        block = {"workspace": t["workspace"]}
+        if t["url"]:
+            block["url"] = t["url"]
+        block.update({"ready_label": t["ready_label"], "open_at_once": t["open_at_once"], "per_tick": t["per_tick"]})
+        places = {}
+        for key, place in t[holds].items():
+            entry = {"default_repo": place["default_repo"]}
+            states = {k: v for k, v in place["states"].items() if TRACKER_STATES[k] != v}
+            if states:
+                entry["states"] = states
+            places[key] = entry
+        block[holds] = places
+        out[kind] = block
+    return out
 
 
 def business_data(doc, site=None):
@@ -109,9 +142,12 @@ def business_data(doc, site=None):
         "limits": {"max_parallel_work": doc["limits"]["max_parallel_work"], "tick_minutes": doc["limits"]["tick_minutes"]},
         "review": review,
         "accounts": {"source": "broker" if lab and lab["broker"] else "github-secrets"},
-        "agent_model": models["agent_model"],
-        "timezone": doc["timezone"],
     }
+    tickets = tickets_data(doc)
+    if tickets:
+        data["tickets"] = tickets
+    data["agent_model"] = models["agent_model"]
+    data["timezone"] = doc["timezone"]
     return data
 
 
@@ -169,4 +205,17 @@ def normalize_business(data):
     accounts = out.setdefault("accounts", {})
     if isinstance(accounts, dict):
         accounts.setdefault("source", "broker")
+    tickets = out.get("tickets")
+    if isinstance(tickets, dict):
+        for kind, holds in TRACKERS:
+            t = tickets.get(kind)
+            if not isinstance(t, dict):
+                continue
+            for key, value in TRACKER_DEFAULTS.items():
+                t.setdefault(key, value)
+            for place in (t.get(holds) or {}).values() if isinstance(t.get(holds), dict) else ():
+                if isinstance(place, dict):
+                    place.setdefault("default_repo", "")
+                    states = place.get("states")
+                    place["states"] = {**TRACKER_STATES, **(states if isinstance(states, dict) else {})}
     return out

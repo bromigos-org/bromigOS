@@ -5,9 +5,11 @@ as a fleet. `bromigos business` reads it and renders every other file that fleet
 This page covers the file's format, what each command does and what gets rendered. The
 manual's [Business manifests](../manual/src/business.md) page explains how to use it.
 
-This first version only reads. It checks manifests, renders files to the screen or to a
-local folder, reads a business that was set up by hand, and compares. Nothing writes to
-GitHub, a lab repository or a secret store.
+It checks manifests, renders files to the screen or to a local folder, reads a business that
+was set up by hand, and compares. One command writes: `provision tickets` puts what a
+business's tracker needs into the lab repository, as an edit of a checkout or a pull request.
+Nothing writes to GitHub's settings or a secret store, and nothing is ever applied to a
+cluster: the lab's own GitOps applies a merged change.
 
 ## Why one file
 
@@ -42,6 +44,7 @@ once. The rendered files follow from it.
 | `bromigos business render FILE` | Print the files the manifest renders. `--out DIR` writes them under `DIR` instead. |
 | `bromigos business render FILE --diff --control-repo OWNER/NAME --lab-repo PATH` | Compare the rendered files with what's live. Exit 0 when nothing would change. |
 | `bromigos business adopt ID --control-repo OWNER/NAME --lab-repo PATH` | Read a business set up by hand and write its manifest. `--out FILE` writes it to a file. |
+| `bromigos business provision tickets FILE` | What the business's tracker needs in its lab: Plane's bot member, its projects and their labels ([below](#provision-tickets)). Prints it; `--out DIR` writes files; `--lab-repo PATH --write` edits that checkout; `--lab-repo PATH --pr` opens a pull request there. |
 
 Every command takes `--json`. `render` takes `--target github`, `--target lab` or
 `--target all` (the default). `--lab-repo PATH` is a local checkout of the lab
@@ -88,6 +91,16 @@ accounts: { exclude: [], share: 1 }
 models: { gateway: "http://gateway.example.internal:4000", prefilter: small-local, gate: [gate-model-a, gate-model-b], second_reviewer: claude, author: [claude], agent_model: "" }
 review: { high_risk_paths: { use_default: true, add: [] }, ai_approvals: allowed, external_gates: [] }
 limits: { max_parallel_work: 2, tick_minutes: 10 }
+tickets:
+  plane:
+    workspace: example
+    projects: { EXA: { default_repo: "" } }
+    token: "vault:secret/lab/plane#api_token"
+    provision: { bot: ghosts, repo_labels: [app, site] }
+  linear:
+    workspace: example-co
+    teams: { ENG: {} }
+    token: "vault:secret/lab/linear/example-co#api_key"
 policy: {}
 commits: { ai_attribution: allowed }
 connections: []
@@ -122,6 +135,7 @@ tests hold two complete examples: `homelab/tests/fixtures/business/example-co.ya
 | `models` | The model gateway, the reviewers and the agents' model. `gate` lists the gate model first, then up to three fallbacks. | yes |
 | `review` | High-risk paths (the engine's defaults, plus `add`), whether AI approvals count, outside checks that must pass | `high_risk_paths` |
 | `limits` | Agent runs at once, and the heartbeat's interval in minutes | yes |
+| `tickets` | The trackers the founders hand work to ghosts from: `plane` (self-hosted Plane) and `linear` (Linear), each with the control repository's keys, where the broker reads its token, and (Plane) what to provision ([below](#tickets)) | yes |
 | `policy` | Any mapping. Rendered as it is, to the control repository's `policy.yml`. | yes |
 | `commits`, `connections`, `records`, `data`, `budgets` | Commit attribution, outside services, the business's own storage, where customer data may go, spending limits | no |
 | `brodec` | The business's colour and machines in the optional messenger app | no |
@@ -150,6 +164,42 @@ what a schema says badly:
 - `github.runner_app` is one of its two shapes, and a lab with `profile: lab` has one;
 - each connection's `id` and each machine's `name` is used once.
 
+### Tickets
+
+A *ticket source* is a tracker the business's founders hand work to its ghosts (the fleet's
+agents) from, without opening GitHub: they put the label `ghost-ready` on an item, a ghost
+takes it as a GitHub issue in the repository its `repo:<name>` label names, and the item
+hears back about the pull request, the merge, or anything only a person can decide. The item
+stays in its tracker: a Linear issue stays in Linear, a Plane work item in Plane. The
+tracker's token is held by the lab's account broker, never at GitHub and never on a machine
+that runs a model.
+
+```yaml
+tickets:
+  plane:                              # or linear: the same keys, with `teams` for `projects`
+    workspace: example                # Plane's workspace slug (Linear: its URL key)
+    url: ""                           # optional: where people open it, https://host; "" asks the broker
+    ready_label: ghost-ready          # the label that hands an item over
+    open_at_once: 4                   # items with an open issue at once, 1 to 50
+    per_tick: 2                       # issues filed per tick, 1 to 10
+    projects:                         # 1 to 10, by identifier, in capitals
+      EXA:
+        default_repo: ""              # where an item without a `repo:` label goes ("" for nowhere)
+        states: { review: In Review } # what the tracker shows per event: a state, group:<group>, or ""
+    token: "vault:secret/lab/plane#api_token"   # where the broker reads the token: one field of one path
+    provision:                        # Plane only: what `provision tickets` sets up in the lab's Plane
+      bot: ghosts                     # the bot member the fleet comments as
+      repo_labels: [app, site]        # a `repo:<name>` label per repository, in each project
+```
+
+The events are `working`, `review`, `done`, `needs` and `closed`; their defaults are
+`group:started`, nothing, `group:completed`, nothing, nothing. The groups are `backlog`,
+`unstarted`, `started`, `completed` and `cancelled`.
+
+The checks: `tickets` needs `lab.broker: true` (without the broker, the control repository
+reads no tickets) and our engine (`engine.form: engine`); a token is `vault:<mount>/<path>#<field>`;
+a `default_repo` isn't in `repos.exclude`; a ready label doesn't start with `repo:`.
+
 ## What gets rendered
 
 ### The GitHub half
@@ -160,7 +210,9 @@ For `form: engine`, three things:
   a subset of YAML: mappings, lists of plain values, strings, whole numbers, `true` and
   `false`, two spaces per level. The renderer writes only that subset. What the manifest
   doesn't hold, such as the other limits, the labels and the merge method, is left to the
-  engine's own defaults.
+  engine's own defaults. With `tickets`, the file's `tickets` section: the control
+  repository's keys only, a project's states where they differ from the engine's. The
+  token's place and what to provision belong to the lab, so they aren't written there.
 - **`policy.yml`**, from `policy`, when it isn't empty. Written in the same subset, so a
   policy can't hold lists of mappings or empty values.
 - **Repository variables and environments.** `AGENT_BOT_USER_ID`, and with a lab
@@ -180,7 +232,7 @@ For `lab.profile: lab`:
 |---|---|
 | `helm/business/businesses/<id>.yaml` | The lane's values: its GitHub org and App, its size (`runners` × `memory_per_runner`), and its timer pool with `lab.timer` |
 | `gitops/argocd-apps/business-<id>.yaml` | The Argo CD application that deploys the lane, and labels its namespace as a lane |
-| one entry under `businesses:` in `helm/agent-broker/values.yaml` | With `lab.broker`: which control repository's workflows the account broker answers, by numeric ids |
+| one entry under `businesses:` in `helm/agent-broker/values.yaml` | With `lab.broker`: which control repository's workflows the account broker answers, by numeric ids. With `tickets.plane`, its `plane:` too: the workspace, and the Vault path and field of the token |
 
 The broker's values file holds every business, so `render --out` writes this business's
 entry to a file of its own, `lab/helm/agent-broker/businesses-<id>.yaml`.
@@ -203,6 +255,49 @@ secret store, the broker's address and the chart's runner size. With `--lab-repo
 
 Without `--lab-repo`, they're placeholders such as `https://git.example.org/you/lab`.
 
+## Provision tickets
+
+`bromigos business provision tickets FILE` writes what a business's tracker needs in its lab.
+
+**Plane** runs in the lab. A business there needs its workspace and projects, the label
+`ghost-ready` and a `repo:<name>` label per repository in each project, and a bot member
+whose API token the account broker holds, so what the fleet writes on items shows as the bot,
+not as a founder. The lab's Plane chart does the last two from one values block, `ghostsBot`:
+a Job after every sync makes the bot (a Plane bot user: it can't sign in, it acts only
+through its token), adds it to the workspace and the projects as a member, makes the missing
+labels, and gives it exactly one API token, the value in the lab's secret store. This command
+renders that block from `tickets.plane`:
+
+```yaml
+# Provisioned by `bromigos business provision tickets`: change the business manifest, not this block.
+# Example Co's tracker in this lab's Plane (schema bromigos.business/v1, tickets.plane):
+# the bot member the fleet comments as, its projects and their labels.
+ghostsBot:
+  enabled: true
+  workspace: example
+  username: ghosts
+  displayName: ghosts
+  projects: [EXA, OPS]
+  readyLabel: ghost-ready
+  repoLabels: [app, site]
+```
+
+| Option | What happens |
+|---|---|
+| (none) | Prints the block and what's left to do |
+| `--out DIR` | Writes it to `DIR/lab/helm/plane/ghostsBot-<id>.yaml` |
+| `--lab-repo PATH --write` | Replaces the `ghostsBot:` block of `helm/plane/values.yaml` in that checkout (or adds it), leaving every other line as it was. You commit it. |
+| `--lab-repo PATH --pr` | The same on a new branch (`business-<id>-tickets`, or `--branch NAME`), one commit, a push, and a pull request with `gh`. The checkout must have no uncommitted changes. |
+
+Merging is what applies it: the lab's GitOps syncs the chart. A person still makes the
+workspace and the projects in Plane at the first sign-in, and stores the bot's token in the
+secret store where the chart reads it; the command says so. The broker's own entry, which
+says where it reads the token, comes from `render --target lab`.
+
+**Linear** is hosted by Linear, outside the lab, so there is nothing to provision there. The
+broker needs the key at `tickets.linear.token` and a way out to Linear's API; the command
+prints that.
+
 ## Adopt
 
 `adopt` reads a business that was set up by hand, and writes its manifest. It reads:
@@ -213,7 +308,7 @@ Without `--lab-repo`, they're placeholders such as `https://git.example.org/you/
   installations, to find the agents' App ids. Listing installations needs an org owner's
   login. Without one, adopt says which ids to fill in.
 - **The lab repository**, from the checkout you name: the lane's values, its Argo CD
-  application and the broker's entry.
+  application and the broker's entry (and, from that entry, where the Plane token is).
 - **The secret store's metadata**, never a value. For each `vault:` reference it asks
   KV version 2's metadata endpoint whether the path exists, its version and when it
   changed. `--secrets auto` uses this machine's Vault connection if it has one, and the
@@ -256,6 +351,7 @@ Lines starting `-` are live, and lines starting `+` are what rendering would mak
 | `business/render_lab.py` | The lab half. Pure, except `read_site()`, which reads a lab repository's conventions. |
 | `business/adopt.py` | Reads a live business |
 | `business/diff.py` | Compares a render with what's live |
+| `business/provision.py` | What a business's trackers need in its lab (`provision tickets`). Pure, except writing the block into a checkout. |
 | `business/yamltext.py` | Strict YAML reading, and a writer that both PyYAML and the control repository's reader accept |
 | `business/cli.py` | The subcommands |
 
@@ -269,6 +365,10 @@ change:
 cd homelab
 BROMIGOS_UPDATE_GOLDEN=1 PYTHONPATH=lib python -m unittest tests.test_business
 ```
+
+`adopt` reads `tickets` from the control repository's `business.yml`, and the Plane token's
+place from the broker's entry. Where Linear's key is, and what to provision, aren't recorded
+there: adopt guesses and notes them.
 
 > **Planned.** `bromigos business create` will set up a new business from its manifest:
 > the GitHub half first, then the lab half, the accounts and the connections. It isn't

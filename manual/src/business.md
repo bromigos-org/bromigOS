@@ -17,8 +17,10 @@ runner machines in your lab that runs only that business's jobs.
 > `render --diff` read a business that already runs on them, so without one they have
 > nothing to read.
 
-> **This version only reads.** It never changes GitHub, your lab repository or your
-> secret store. `--out` writes files to a folder on your computer, nothing more.
+> **It only reads, except for one command.** `provision tickets` writes to your lab
+> repository: an edit of your copy of it, or a pull request. Nothing changes GitHub's
+> settings or your secret store, and nothing is applied to your cluster until you merge.
+> `--out` writes files to a folder on your computer, nothing more.
 
 ## What you need
 
@@ -87,6 +89,44 @@ variables, and the lab's lane files. To keep them, add `--out rendered`, and the
 written to the `rendered` folder. `--target github` or `--target lab` shows one half
 only.
 
+## Hand work to ghosts from your tracker
+
+Your founders can hand an item to the business's agents, its *ghosts*, from the tracker
+they already use, without opening GitHub. They put the label `ghost-ready` on it, and a
+`repo:<name>` label saying which repository. A ghost works on it, and the item hears back:
+the pull request, the merge, or anything only a person can decide. The item stays where it
+is: a Linear issue stays in Linear, a Plane work item in Plane.
+
+Say which tracker in the manifest's `tickets` section:
+
+```yaml
+tickets:
+  linear:
+    workspace: example-co
+    teams: { ENG: {} }
+    token: "vault:secret/lab/linear/example-co#api_key"
+```
+
+`token` says where your lab keeps the tracker's key. The key itself never goes in the file,
+or anywhere on GitHub.
+
+## Set up the tracker in your lab
+
+For Plane in your lab, one command sets up the bot member the agents comment as, its
+projects and the labels, as a pull request to your lab repository:
+
+```bash
+bromigos business provision tickets example-co.yaml --lab-repo ~/src/lab --pr
+```
+
+Read the pull request, then merge it. Your lab applies it on its own. Without `--pr`, the
+command only shows what it would write. Before the first run, make the workspace and its
+projects in Plane, and store the bot's key where your lab keeps secrets. The command
+reminds you.
+
+Linear is hosted by Linear, so there's nothing to set up in your lab. Your lab only needs
+the key.
+
 ## For power users
 
 - Every command takes `--json`.
@@ -96,6 +136,8 @@ only.
   `--secrets off` skips the check.
 - Without `--control-repo`, `adopt` reads only the lab lane, for a business whose agents
   run on an engine of its own.
+- `provision tickets --out DIR` writes the lab's values to a folder; `--write` edits your
+  lab repository's copy without committing.
 
 The file's format, every key and what each command reads are in the contributor docs:
 [business manifests](https://github.com/bromigos-org/bromigOS/blob/main/docs/business.md).

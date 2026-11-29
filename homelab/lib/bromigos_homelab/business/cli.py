@@ -4,18 +4,21 @@
   bromigos business render FILE [--target github|lab|all] [--out DIR] [--lab-repo PATH] [--json]
   bromigos business render FILE --diff --control-repo OWNER/NAME --lab-repo PATH [--target …] [--json]
   bromigos business adopt ID --control-repo OWNER/NAME --lab-repo PATH [--out FILE] [--secrets MODE] [--json]
+  bromigos business provision tickets FILE [--lab-repo PATH [--write | --pr [--branch NAME]]] [--out DIR] [--json]
 
-Everything here reads. Nothing writes to GitHub, the lab repository or the secret store;
-`--out` writes local files only. Exit codes: 0 valid, rendered or equal; 1 invalid or
+Everything here reads, except `provision`, which writes the lab repository's files: into a
+checkout you name (`--write`), or as a branch and a pull request there (`--pr`). Nothing is
+ever applied to a cluster, and nothing writes the secret store; `--out` writes local files only. Exit codes: 0 valid, rendered or equal; 1 invalid or
 different; 2 something couldn't be read.
 """
 import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 
-from . import adopt as A, diff as D, manifest as M, render_github, render_lab, yamltext
+from . import adopt as A, diff as D, manifest as M, provision as P, render_github, render_lab, yamltext
 from .. import fleet
 
 __all__ = ["main"]
@@ -232,10 +235,96 @@ def cmd_adopt(args):
     return 0
 
 
+# ------------------------------------------------------------------ provision
+def _git(root, *args):
+    p = subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
+    if p.returncode != 0:
+        raise A.ReadError("failed", f"git {' '.join(args[:2])} in {root}: {(p.stderr or p.stdout).strip()[:300]}")
+    return p.stdout.strip()
+
+
+def _pull_request(root, branch, doc, paths):
+    """A branch with the change, pushed, and a pull request for it (gh, in the checkout). The
+    checkout must be clean: nothing of anyone else's goes into the commit."""
+    if _git(root, "status", "--porcelain"):
+        raise A.ReadError("failed", f"{root} has uncommitted changes: commit or stash them, then run this again")
+    _git(root, "switch", "-c", branch)
+    return branch
+
+
+def _finish_pr(root, branch, doc, paths):
+    _git(root, "add", "--", *paths)
+    _git(root, "commit", "-m", f"{doc['id']}: provision its tickets (bromigos business provision tickets)",
+         "-m", "Rendered from the business manifest's tickets section: the tracker's bot member, its projects "
+               "and their labels. Change the manifest and run it again, not these lines.")
+    _git(root, "push", "-u", "origin", branch)
+    p = subprocess.run(["gh", "pr", "create", "--head", branch, "--title", f"{doc['name']}: provision its tickets",
+                        "--body", "Rendered by `bromigos business provision tickets` from the business manifest "
+                                  f"`{doc['id']}` (schema bromigos.business/v1): the Plane chart's `{P.BLOCK_KEY}` block. "
+                                  "Merging it is what applies it: the lab's GitOps syncs the chart, and the chart's Job "
+                                  "makes the bot member, its memberships and the labels."],
+                       cwd=root, capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
+    if p.returncode != 0:
+        raise A.ReadError("failed", f"gh pr create: {(p.stderr or p.stdout).strip()[:300]} (the branch {branch} is pushed)")
+    return p.stdout.strip().splitlines()[-1] if p.stdout.strip() else ""
+
+
+def cmd_provision(args):
+    doc, code = _load(args.file, args.json)
+    if code is not None:
+        return code
+    if (args.write or args.pr) and not args.lab_repo:
+        return _err("--write and --pr change a lab repository's checkout: give --lab-repo PATH", args.json)
+    try:
+        site = _site(args)
+        r = P.render(doc, site)
+    except A.ReadError as e:
+        return _err(str(e), args.json)
+    except yamltext.RenderError as e:
+        return _err(f"can't render: {e}", args.json)
+    written, pr = [], None
+    try:
+        if args.out:
+            for rel, text in r["files"].items():
+                _write(os.path.join(args.out, "lab", rel), text)
+                written.append(os.path.join(args.out, "lab", rel))
+        if (args.write or args.pr) and r["blocks"]:
+            branch = args.branch or f"business-{doc['id']}-tickets"
+            if args.pr:
+                _pull_request(args.lab_repo, branch, doc, list(r["blocks"]))
+            for rel, (key, block) in r["blocks"].items():
+                path = os.path.join(args.lab_repo, rel)
+                if not os.path.isfile(path):
+                    raise A.ReadError("failed", f"{rel} isn't in {args.lab_repo}: this lab has no Plane chart there")
+                with open(path, encoding="utf-8") as f:
+                    before = f.read()
+                _write(path, P.replace_block(before, key, block))
+                written.append(path)
+            if args.pr:
+                pr = _finish_pr(args.lab_repo, branch, doc, list(r["blocks"]))
+    except (A.ReadError, OSError, subprocess.TimeoutExpired) as e:
+        return _err(str(e), args.json)
+    if args.json:
+        _dump({"ok": True, "id": doc["id"], "files": r["files"], "blocks": {k: v[1] for k, v in r["blocks"].items()},
+               "notes": r["notes"], "written": written, **({"pull_request": pr} if args.pr else {})})
+        return 0
+    if not (args.out or args.write or args.pr):
+        for rel, (key, block) in r["blocks"].items():
+            print(_c(f"==> {rel}: the `{key}` block <==", "1"))
+            print(block, end="")
+    for path in written:
+        print(f"{_c('●', '32')} wrote {path}")
+    if pr is not None:
+        print(f"{_c('●', '32')} pull request: {pr or '(gh gave no address)'}")
+    for note in r["notes"]:
+        print(_c(f"  {note}", "2"))
+    return 0
+
+
 # ------------------------------------------------------------------ parser
 def parser():
     ap = argparse.ArgumentParser(prog="bromigos business", description=(__doc__ or "").split("\n\n")[0])
-    sub = ap.add_subparsers(dest="cmd", metavar="validate|render|adopt")
+    sub = ap.add_subparsers(dest="cmd", metavar="validate|render|adopt|provision")
 
     v = sub.add_parser("validate", help="check a manifest: every problem, with its path and line")
     v.add_argument("file", metavar="FILE")
@@ -262,6 +351,19 @@ def parser():
                         "store (this machine's Vault connection) or off")
     a.add_argument("--json", action="store_true")
     a.set_defaults(func=cmd_adopt)
+
+    pv = sub.add_parser("provision", help="what a business needs in its lab, as files or a pull request (never applied)")
+    what = pv.add_subparsers(dest="what", metavar="tickets")
+    t = what.add_parser("tickets", help="the lab's Plane: the bot member, its projects and their labels")
+    t.add_argument("file", metavar="FILE")
+    t.add_argument("--lab-repo", metavar="PATH", help="a checkout of the lab repository (its conventions; --write/--pr change it)")
+    t.add_argument("--out", metavar="DIR", help="write the rendered values under DIR/lab/ instead of printing them")
+    mode = t.add_mutually_exclusive_group()
+    mode.add_argument("--write", action="store_true", help="edit the values file in the --lab-repo checkout (commit it yourself)")
+    mode.add_argument("--pr", action="store_true", help="a branch in the --lab-repo checkout, a commit, a push, and a pull request (gh)")
+    t.add_argument("--branch", metavar="NAME", help="the branch for --pr (default business-<id>-tickets)")
+    t.add_argument("--json", action="store_true")
+    t.set_defaults(func=cmd_provision)
     return ap
 
 
