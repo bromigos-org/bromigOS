@@ -382,6 +382,11 @@ module of its own bar by its widget name (`target`) and watches the pointer over
 
 A quick pass over the target asks nothing. Each bar, on each monitor, runs its own copy.
 
+The same module can name a target for screen readers, with or without a popup:
+`"accessible-name": "tooltip"` keeps the target's accessible name equal to its hover hint's
+first line, so a reader says a sentence rather than the cell's glyphs. `app` is then
+optional. The shift's island uses it (`cffi/shift-name`, [shift.md](shift.md#the-bars-island)).
+
 The default bar gives the volume (`pulseaudio`) the sound popup this way:
 `lib/bromigos_soundpopup.py`, `bromigos sound popup`. The popup is GLOW, built from the
 same parts as the Bluetooth panel (`lib/bromigos_popup.py`). It works like this:

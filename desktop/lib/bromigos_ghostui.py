@@ -254,10 +254,13 @@ def css(p=None, hc=False, still=False):
 .ghost-row-status.accent {{ color: @ghost_accentText; font-weight: 600; }}
 .ghost-row-status.done {{ color: @ghost_done; }}
 .ghost-row-meta {{ color: @ghost_ink3; font-family: {MONO}; font-size: 12px; }}
+button.ghost-pill, menubutton.ghost-pill > button, button.ghost-chip, button.ghost-row, button.ghost-send,
+.ghost-seg button {{ background-image: none; text-shadow: none; -gtk-icon-shadow: none; }}
 button.ghost-pill, menubutton.ghost-pill > button {{ background-color: @ghost_s3; color: @ghost_ink;
               border-radius: {r['pill']}px; border: {edge}; box-shadow: none; min-height: 34px; padding: 0 16px;
               font-family: {FAMILY}; font-size: 13.5px; font-weight: 600; letter-spacing: 0; }}
 button.ghost-pill label {{ font-size: 13.5px; font-weight: 600; }}
+button.ghost-row label {{ font-weight: inherit; }}
 button.ghost-pill:hover {{ background-color: mix(@ghost_s3, @ghost_ink, 0.08); }}
 button.ghost-pill:focus-visible {{ outline: 2px solid @ghost_accentText; outline-offset: 2px; }}
 button.ghost-pill.primary {{ background-color: @ghost_accent; color: @ghost_onAccent; }}
@@ -271,8 +274,8 @@ button.ghost-pill.small {{ min-height: 28px; padding: 0 12px; }}
 button.ghost-pill.small label {{ font-size: 12.5px; }}
 button.ghost-pill:disabled {{ background-color: @ghost_s2; color: @ghost_ink3; }}
 button.ghost-pill.icon {{ min-width: 34px; min-height: 34px; padding: 0; }}
-button.ghost-pill.icon.flat {{ background: transparent; color: @ghost_ink2; }}
-button.ghost-pill.icon.flat:hover {{ background-color: @ghost_s2; color: @ghost_ink; }}
+button.ghost-pill.icon.plain, button.ghost-pill.icon.plain image {{ background: transparent; color: @ghost_ink2; }}
+button.ghost-pill.icon.plain:hover {{ background-color: @ghost_s2; color: @ghost_ink; }}
 button.ghost-pill.icon.checked, button.ghost-pill.icon:checked {{ background-color: @ghost_s2; color: @ghost_ink; }}
 .ghost-chip, button.ghost-chip {{ background-color: @ghost_s2; color: @ghost_ink; border-radius: {r['pill']}px;
               padding: 4px 11px; font-size: 12.5px; font-weight: 600; border: none; box-shadow: none; min-height: 0; }}
@@ -345,9 +348,14 @@ def face_dirs():
 
 
 def known(ghost):
-    """{"known", "id", "callsign"} for a session's ghost (bromigos_ghostwords.face)."""
+    """{"known", "id", "callsign"} for a session's ghost (bromigos_ghostwords.face): its
+    `ghost` record, a bare id, or the callsign a shift row prints (REDLINE)."""
     if W is None:
         return {"known": False, "id": None, "callsign": None}
+    if isinstance(ghost, str) and ghost not in W.ROSTER:
+        gid = next((k for k, v in W.ROSTER.items() if v == ghost), None)
+        if gid:
+            ghost = gid
     return W.face(ghost)
 
 
@@ -390,14 +398,26 @@ def _texture(path):
     return _textures[path]
 
 
+_adw_ready = []
+
+
 def _adw():
+    """libadwaita, initialised once (its avatar is the face), in the dark scheme every
+    bromigOS world is drawn in; None without it."""
     try:
         import gi
         gi.require_version("Adw", "1")
         from gi.repository import Adw
-        return Adw
     except (ImportError, ValueError):
         return None
+    if not _adw_ready:
+        try:
+            Adw.init()
+            Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
+        except Exception:
+            pass
+        _adw_ready.append(True)
+    return Adw
 
 
 class GhostAvatar:
@@ -419,7 +439,7 @@ class GhostAvatar:
         self.size = size
         self.still = still
         f = known(ghost)
-        self.callsign = f["callsign"] or (W.PLAIN_WORDS if W else "a ghost")
+        self.callsign = f["callsign"] or ((W.PLAIN_WORDS if W else "a ghost") if ghost else "you")
         ov = Gtk.Overlay()
         ov.set_size_request(size, size)
         ov.set_halign(Gtk.Align.CENTER)
@@ -482,7 +502,11 @@ class GhostAvatar:
             pic.add_css_class("ghost-face")
             pic.set_overflow(Gtk.Overflow.HIDDEN)
             return pic
-        mark = Gtk.Label(label=(W.PLAIN_MARK if W else "◇"))
+        if not self.ghost:                       # no ghost at all: your own session, a person
+            mark = Gtk.Image.new_from_icon_name("avatar-default-symbolic")
+            mark.set_pixel_size(max(10, round(self.size * 0.5)))
+        else:                                    # a ghost outside the public roster: the plain mark
+            mark = Gtk.Label(label=(W.PLAIN_MARK if W else "◇"))
         mark.add_css_class("ghost-face")
         mark.add_css_class("ghost-face-mark")
         mark.set_size_request(self.size, self.size)
@@ -501,6 +525,17 @@ class GhostAvatar:
         if self.dot is not None:
             self.dot.set_visible(state != "off")
         self.state = state
+
+
+def icon(Gtk, name, px=16, cls=None, tip=None):
+    """A symbolic icon (Adwaita's names, which GTK 4 always has) at px, in the text's colour."""
+    img = Gtk.Image.new_from_icon_name(name)
+    img.set_pixel_size(px)
+    for c in (cls or "").split():
+        img.add_css_class(c)
+    if tip:
+        img.set_tooltip_text(tip)
+    return img
 
 
 def install(Gtk, display, p=None, hc=False, still=False, priority_offset=3):

@@ -443,6 +443,80 @@ def rofi_config(n):
         f.write(text.replace('delay:  10;', 'delay:  120;'))
 
 
+SHIFT_FIXTURE = os.path.join(ROOT, "homelab", "tests", "fixtures", "shift", "example-co.json")
+
+
+def _pointer(n, x, y, click=False):
+    """The nested desktop's pointer to (x, y), and a left click there with click=True, through
+    Hyprland's virtual pointer (the tests' vptr.py): no real input device is touched."""
+    mon = (json.loads(n.ctl("monitors", "-j") or "[]") or [{}])[0]
+    sock = os.path.join(n.env["XDG_RUNTIME_DIR"], n.env["WAYLAND_DISPLAY"])
+    code = ("import sys; sys.path.insert(0, %r); from vptr import VirtualPointer; "
+            "p = VirtualPointer(%r, %d, %d); p.arrive(%d, %d)%s"
+            % (os.path.join(ROOT, "desktop", "tests"), sock, mon.get("width", PV.DESK_W), mon.get("height", PV.DESK_H),
+               x, y, "; p.click()" if click else ""))
+    subprocess.run([SYS_PY, "-c", code], env=n.env, capture_output=True, timeout=20)
+
+
+def _shift_hook(ctx, n, peek=True, notice=True):
+    """In the nested desktop: the real dunst with bromigOS's dunstrc and the theme's colours,
+    a shift notice sent the way `bromigos shift notices` sends one (the fixture's request),
+    and Peek opened under the bar's island, all from the example-co fixture."""
+    from PIL import Image
+    cfg = os.path.join(n.box.dir, "config", "dunst")
+    os.makedirs(os.path.join(cfg, "dunstrc.d"), exist_ok=True)
+    shutil.copy(os.path.join(ROOT, "desktop", "dunst", "dunstrc"), os.path.join(cfg, "dunstrc"))
+    link = os.path.join(cfg, "dunstrc.d", "90-bromigos-theme.conf")
+    if not os.path.lexists(link):
+        os.symlink(os.path.join(n.box.current, "dunst.conf"), link)
+    env = dict(n.env, BROMIGOS_SHIFT_DEMO=SHIFT_FIXTURE, GSK_RENDERER="cairo", NO_AT_BRIDGE="1",
+               PYTHONPATH=os.pathsep.join([os.path.join(ROOT, "desktop", "lib"), PV.SRC.pylib]))
+    log = open(os.path.join(ctx.work, "shift.log"), "a")
+    if notice:
+        n.procs.append(subprocess.Popen(["dunst"], env=dict(env, PATH="/usr/bin:/bin"), stdout=log, stderr=log,
+                                        start_new_session=True))
+        time.sleep(1.0)
+        code = ("import json, bromigos_shiftnotices as N; S = N.S; src = S.FixtureSource(%r); "
+                "n = json.load(open(%r))['notices'][0]; "
+                "f = N.Follower(src, N.NotifySend(opener=lambda **k: None), path=%r, bar=lambda: None); "
+                "f.handle(n, {'idle': False, 'locked': False})"
+                % (SHIFT_FIXTURE, SHIFT_FIXTURE, os.path.join(ctx.work, "notices.json")))
+        n.procs.append(subprocess.Popen([SYS_PY, "-c", code], env=dict(env, PATH="/usr/bin:/bin"), stdout=log,
+                                        stderr=log, start_new_session=True))
+    # the island: find its amber dot on the bar (once the bar has read the fixture), and click it
+    probe = os.path.join(ctx.work, "shift-probe.png")
+    x, w = None, PV.DESK_W
+    for _ in range(40):
+        time.sleep(0.5)
+        if subprocess.run(["grim", probe], env=n.env, check=False).returncode != 0:
+            continue
+        try:
+            im = Image.open(probe).convert("RGB")
+        except OSError:
+            continue
+        w, px = im.width, im.load()
+        hits = [xx for xx in range(im.width // 2, im.width) for yy in (15, 16, 17, 18)
+                if (lambda c: abs(c[0] - 212) < 30 and abs(c[1] - 175) < 30 and c[2] < 90)(px[xx, yy])]
+        if hits:
+            x = min(hits)
+            break
+    if peek:
+        _pointer(n, (x or w // 2) + 30, 17, click=True)   # the bar's own click opens Peek
+        time.sleep(4.0)
+        _pointer(n, w // 2, PV.DESK_H - 200)    # the pointer off the island: no tooltip
+        time.sleep(0.6)
+
+
+@shot("shift-desk", "The shift on the desktop",
+      "The shift at a glance: the bar's island (who needs you, who's working, what's unread), Peek open under it "
+      "with a ghost's question as a decision card and face rows, and a ghost's notice with its face, over the "
+      "Wick. The made-up example-co shift.")
+def _shift_desk(ctx, m):
+    scn = {"panels": [{"name": "system", "x": 28, "y": 16}, {"name": "network", "x": 28, "y": 502}],
+           "terminal": False, "env": {"BROMIGOS_SHIFT_DEMO": SHIFT_FIXTURE}}
+    ctx.desktop("wick", scn, m, hook=lambda n: _shift_hook(ctx, n))
+
+
 @shot("settings", "Settings",
       "Settings (SUPER+,) on its Theme page: every theme as a picture of the desktop wearing it, over the Wick.")
 def _settings(ctx, m):

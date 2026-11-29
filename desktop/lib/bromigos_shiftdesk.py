@@ -6,8 +6,9 @@ They all read the same snapshot, so they all say the same thing at the same mome
   snapshot(max_age)    the company's shift as the bar last read it ($XDG_RUNTIME_DIR/
                        bromigos-shift.json), read again from the session store when it's
                        older than max_age seconds. Never raises: an error is in "error".
-  bar(snap)            the bar module's JSON: counts at EMBER level, a hover hint, or ""
-                       (hidden) when no store is set up
+  bar(snap)            the bar module's JSON: the island's counts at EMBER level (one Spark
+                       when they change), a sentence-case hint, or "" (hidden) when no
+                       store is set up
   open_route(route)    open the shift window at a session or event: every entry point
                        (bar, Peek, Shift panel, Swarm, Lab deck, a bromigos-shift: link)
                        ends here, so they all land on the same named place
@@ -252,37 +253,92 @@ def age_words(snap, now=None):
 
 
 # ------------------------------------------------------------------ the bar
-# EMBER: the counts, no motion. Colours are the Wick's; bromigos_theme.retint() maps them
+# EMBER: the counts, no motion but one Spark when they change. Colours are the Wick's;
+# bromigos_theme.retint() maps them to the theme's
 NEED, WORK, UNREAD, MUTED = "#d4af37", "#39ff14", "#3fe0c5", "#7e927e"
+TIP_KEYS = "Click for Peek · right-click opens the shift window · middle-click opens its settings"
 
 
-def bar(snap, pref=None):
-    """{"text", "tooltip", "class"} for waybar. Hidden (empty text) when switched off in
-    Settings or when no store is set up; a store that can't be read shows a muted dash."""
+def _plural(n, one, many):
+    return one if n == 1 else many
+
+
+def sentence(snap, pref=None):
+    """The island's words, for its tooltip's first line and a screen reader's name:
+    "example-co: 1 needs you, 3 working, 6 unread", or "example-co: all clear"."""
+    pref = pref or {"unread": True}
+    c = snap.get("counts") or {}
+    bits = []
+    if c.get("needs_you"):
+        bits.append(f"{c['needs_you']} {_plural(c['needs_you'], 'needs', 'need')} you")
+    if c.get("working"):
+        bits.append(f"{c['working']} working")
+    if pref.get("unread", True) and c.get("unread"):
+        bits.append(f"{c['unread']} unread")
+    return f"{snap.get('tenant') or 'The shift'}: " + (", ".join(bits) if bits else "all clear")
+
+
+def _spark(c, motion=None):
+    """True once when the counts differ from the last ones the bar showed (the Spark: a
+    single glow, then still); never under reduced motion."""
+    p = os.path.join(os.path.dirname(cache_path()), "bromigos-shift-bar.json")
+    now = {k: c.get(k, 0) for k in ("needs_you", "working", "unread")}
+    try:
+        with open(p, encoding="utf-8") as f:
+            before = json.load(f)
+    except (OSError, ValueError):
+        before = None
+    if before != now:
+        try:
+            with open(p + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(now, f)
+            os.replace(p + ".tmp", p)
+        except OSError:
+            pass
+    if motion is None:
+        try:
+            if "/usr/lib/bromigos/lib" not in sys.path:
+                sys.path.append("/usr/lib/bromigos/lib")
+            import bromigos_theme as T
+            motion = T.motion()
+        except Exception:
+            motion = "full"
+    return before is not None and before != now and motion == "full"
+
+
+def bar(snap, pref=None, motion=None):
+    """{"text", "tooltip", "class"} for waybar: the Ghost UI's island, a pill of coloured dots
+    and counts (needs you in amber, working in the accent, unread in cyan). Hidden (empty
+    text) when switched off in Settings or when no store is set up; a store that can't be
+    read shows a muted dash. The tooltip's first line is a sentence (sentence()), which the
+    bar also gives screen readers as the cell's name (cffi/shift-name)."""
     pref = pref or prefs()
     if not pref["bar"] or snap.get("setup"):
         return {"text": "", "tooltip": "", "class": "off"}
     c = snap.get("counts") or {}
-    tip_keys = ("click: Peek, the top finding · right-click: the shift window · middle-click: Settings › Lab › Shift")
     if snap.get("error") and not snap.get("rows"):
-        return {"text": f"<span color='{MUTED}'>SHIFT –</span>", "class": "error",
-                "tooltip": f"The shift: {snap['error']}\n{tip_keys}"}
+        return {"text": f"<span color='{MUTED}'>–</span>", "class": "error",
+                "tooltip": f"The shift can't be read: {snap['error']}\n{TIP_KEYS}"}
     bits = []
     if c.get("needs_you"):
-        bits.append(f"<span color='{NEED}'>● {c['needs_you']}</span>")
+        bits.append(f"<span color='{NEED}' size='small'>●</span> {c['needs_you']}")
     if c.get("working"):
-        bits.append(f"<span color='{WORK}'>◌ {c['working']}</span>")
+        bits.append(f"<span color='{WORK}' size='small'>●</span> {c['working']}")
     if pref["unread"] and c.get("unread"):
-        bits.append(f"<span color='{UNREAD}'>• {c['unread']}</span>")
-    text = "SHIFT " + (" ".join(bits) if bits else f"<span color='{MUTED}'>quiet</span>")
-    tip = f"{snap.get('tenant') or 'The shift'}: {snap.get('headline') or 'Nothing needs you'}"
-    tip += f"\nread {age_words(snap)}" + (f" · {snap['error']}" if snap.get("error") else "")
+        bits.append(f"<span color='{UNREAD}' size='small'>●</span> {c['unread']}")
+    text = "  ".join(bits) if bits else f"<span color='{MUTED}'>●</span> all clear"
+    tip = sentence(snap, pref)
     top = next((r for r in snap.get("rows") or [] if r["lane"] == "needs_you"), None)
     if top:
-        tip += f"\nneeds you: {top['short']} {top['title']}"
-    tip += "\n● needs you · ◌ working · • unread\n" + tip_keys
+        tip += f"\nNeeds you: {(top['ghost'] + ' · ') if top.get('ghost') else ''}{top['title']}"
+    tip += f"\nRead {age_words(snap)}" + (f" · {snap['error']}" if snap.get("error") else "")
+    tip += "\nAmber: needs you · green: working · cyan: unread\n" + TIP_KEYS
     cls = "need" if c.get("needs_you") else "working" if c.get("working") else "quiet"
-    return {"text": text, "tooltip": tip, "class": cls + (" stale" if snap.get("stale") else "")}
+    if snap.get("stale"):
+        cls += " stale"
+    if _spark(c, motion):
+        cls += " spark"
+    return {"text": text, "tooltip": tip, "class": cls}
 
 
 # ------------------------------------------------------------------ opening things

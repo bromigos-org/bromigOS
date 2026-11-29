@@ -11,7 +11,7 @@
   "spacing": 0,
   "modules-left": ["custom/launcher", "ext/workspaces", "hyprland/window"],
   "modules-center": ["mpris"],
-  "modules-right": ["custom/game", "custom/idle", "custom/vector-switch", "custom/vector", "custom/shift", "cpu", "memory", "custom/gpu", "temperature", "custom/storage",
+  "modules-right": ["custom/game", "custom/idle", "custom/vector-switch", "custom/vector", "custom/shift", "cffi/shift-name", "cpu", "memory", "custom/gpu", "temperature", "custom/storage",
                     "network", "custom/bluetooth", "power-profiles-daemon", "battery", "pulseaudio", "cffi/sound-hover", "tray", "custom/settings", "clock"],
 
   "custom/game": {
@@ -95,6 +95,14 @@
     "on-click": "bromigos shift peek",
     "on-click-right": "bromigos shift open",
     "on-click-middle": "bromigos settings lab#shift"
+  },
+
+  // the island's name for a screen reader: its tooltip's first line ("example-co: 1 needs
+  // you, 3 working"), not its dots (bromigos-hover's accessible-name mode; it draws nothing)
+  "cffi/shift-name": {
+    "module_path": "/usr/lib/bromigos/waybar/bromigos-hover.so",
+    "target": "custom-shift",
+    "accessible-name": "tooltip"
   },
 
   // VECTOR's emergency switch (bromigos vector off|on): a click switches him off at once;

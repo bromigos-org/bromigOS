@@ -78,16 +78,30 @@ class SnapshotTest(unittest.TestCase):
 
     def test_bar_reading(self):
         snap = D.fetch(demo=FIXTURE)
-        doc = D.bar(snap, {"bar": True, "unread": True})
-        self.assertIn("● 1", doc["text"])
-        self.assertIn("◌ 3", doc["text"])
-        self.assertIn("• 6", doc["text"])
-        self.assertEqual(doc["class"], "need")
-        self.assertIn("click: Peek", doc["tooltip"])
-        self.assertNotIn("• 6", D.bar(snap, {"bar": True, "unread": False})["text"])
+        doc = D.bar(snap, {"bar": True, "unread": True}, motion="full")
+        self.assertIn(f"<span color='{D.NEED}' size='small'>●</span> 1", doc["text"])
+        self.assertIn(f"<span color='{D.WORK}' size='small'>●</span> 3", doc["text"])
+        self.assertIn(f"<span color='{D.UNREAD}' size='small'>●</span> 6", doc["text"])
+        self.assertNotIn("SHIFT", doc["text"], "the island has no label: its name is the sentence")
+        self.assertEqual(doc["class"], "need", "the first read is no change: no spark")
+        first = doc["tooltip"].splitlines()[0]
+        self.assertEqual(first, "example-co: 1 needs you, 3 working, 6 unread")
+        self.assertIn("Click for Peek", doc["tooltip"])
+        self.assertNotIn("6 unread", D.bar(snap, {"bar": True, "unread": False})["tooltip"].splitlines()[0])
         self.assertEqual(D.bar(snap, {"bar": False, "unread": True})["text"], "")
         err = D.bar(D._empty("Can't reach the session store.", 4))
-        self.assertIn("SHIFT –", err["text"])
+        self.assertIn("–", err["text"])
+        self.assertTrue(err["tooltip"].startswith("The shift can't be read"))
+
+    def test_one_spark_when_the_counts_change(self):
+        snap = D.fetch(demo=FIXTURE)
+        pref = {"bar": True, "unread": True}
+        self.assertNotIn("spark", D.bar(snap, pref, motion="full")["class"])
+        quieter = dict(snap, counts=dict(snap["counts"], needs_you=0))
+        self.assertIn("spark", D.bar(quieter, pref, motion="full")["class"])
+        self.assertNotIn("spark", D.bar(quieter, pref, motion="full")["class"], "once, then still")
+        self.assertNotIn("spark", D.bar(snap, pref, motion="reduced")["class"], "reduced motion: no spark")
+        self.assertEqual(D.sentence(dict(snap, counts={})), "example-co: all clear")
 
     def test_every_entry_point_opens_one_route(self):
         argv = []
@@ -132,6 +146,17 @@ class SnapshotTest(unittest.TestCase):
 
 
 class PeekChoiceTest(unittest.TestCase):
+    def test_peek_groups_rows_once(self):
+        try:
+            import bromigos_shiftpeek as P
+        except Exception as e:                                    # noqa: BLE001 - no GTK 4 here
+            self.skipTest(f"Peek's module doesn't load here: {e}")
+        rows = [{"id": "a", "lane": "needs_you", "unread": True}, {"id": "b", "lane": "working", "unread": True},
+                {"id": "c", "lane": "finished", "unread": True}, {"id": "d", "lane": "waiting", "unread": False}]
+        g = P.groups(rows, skip="a")
+        self.assertEqual({k: [r["id"] for r in v] for k, v in g.items()},
+                         {"needs_you": [], "working": ["b"], "unread": ["c"]})
+
     def test_peek_leads_with_who_moves_next(self):
         try:
             import bromigos_shiftpeek as P

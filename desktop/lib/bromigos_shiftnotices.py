@@ -18,7 +18,12 @@ the desktop through the notification daemon:
   LockedHint), it tells the store you're at the desktop every minute, so your phone holds
   back what you'll see here.
 
-Clicking a banner opens its route in the shift window. Nothing here answers anything.
+A banner wears the Ghost UI (docs/DRIFTGLASS.md, "Shape and type"; dunstrc's [bromigos_shift]
+rules): the ghost's face as a round icon (a public ghost's, bromigos_ghostui.face_path), its
+question as the title (the request's own words, read from the store), the because line under
+it, and "Shift · company · ghost" above. A question that needs you is amber, not the critical
+red. Clicking a banner (dunst's left click: its default action, then close) opens its route
+in the shift window. Nothing here answers anything.
 """
 import json
 import os
@@ -34,6 +39,11 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import bromigos_shiftdesk as D  # noqa: E402
+
+try:
+    import bromigos_ghostui as G
+except Exception:                     # the faces are a nicety: a banner without one still says it
+    G = None
 
 S = D.S
 WAIT = 25                         # seconds the store holds a read open
@@ -89,9 +99,9 @@ class NotifySend:
         self.opener = opener or D.open_route
         self.procs = {}           # collapse key -> the notify-send waiting on that banner
 
-    def show(self, key, summary, body, urgency, replace_id=None, route=None):
-        argv = ["notify-send", "--app-name=Shift", "--icon=bromigos-shift", f"--urgency={urgency}", "--print-id",
-                f"--hint=string:x-bromigos-collapse:{key}", "--hint=string:category:im"]
+    def show(self, key, summary, body, urgency, replace_id=None, route=None, app="Shift", icon=None):
+        argv = ["notify-send", f"--app-name={app}", f"--icon={icon or 'bromigos-shift'}", f"--urgency={urgency}",
+                "--print-id", f"--hint=string:x-bromigos-collapse:{key}", "--hint=string:category:im"]
         if replace_id:
             argv.append(f"--replace-id={int(replace_id)}")
         if route:
@@ -202,16 +212,54 @@ class Follower:
         self.state["held"].pop(key, None)
         self._banner(key, n, hints or self.session.hints())
 
+    def about(self, n, route):
+        """What a banner can say beyond the store's because line: {"question", "title",
+        "ghost", "tenant"}, from the request the route names (its question and who asked) and
+        the bar's snapshot (the session's title and ghost). Never raises; a store that can't
+        say leaves the fixed words."""
+        out = {"question": "", "title": "", "ghost": None, "tenant": S.clean(n.get("tenant"), 63)}
+        if not route:
+            return out
+        try:
+            tenant, ref, _seq = S.parse_route(route)
+        except Exception:
+            return out
+        out["tenant"] = out["tenant"] or tenant
+        short = S.request_of_route(route)
+        if short and hasattr(self.src, "request"):
+            try:
+                rec = self.src.request(tenant, short)
+                out["question"] = S.clean(rec.get("question"), 120)
+                who = rec.get("requester") or {}
+                if who.get("kind") == "ghost":
+                    out["ghost"] = who.get("id")
+            except Exception:
+                pass
+        snap = D.read_cache() or {}
+        row = next((r for r in snap.get("rows") or [] if r.get("id") == ref or r.get("short") == ref), None)
+        if row:
+            out["title"] = S.clean(row.get("title"), 120)
+            out["ghost"] = out["ghost"] or row.get("ghost") or None
+        return out
+
     def _banner(self, key, n, hints):
         prio = n.get("priority") if n.get("priority") in SUMMARY else "asked_result"
         route = n.get("open") if isinstance(n.get("open"), str) and n["open"].startswith("/c/") else None
-        if hints.get("locked"):                   # the lock screen says this and nothing else
+        app, icon = "Shift", None
+        if hints.get("locked"):                   # the lock screen says this and nothing else: no face, no title
             summary, body = S.clean(n.get("lock_text"), 60) or "A shift needs you", ""
             self.state["locked"][key] = n
         else:
-            summary, body = SUMMARY[prio], S.clean(n.get("because"), 160)
+            a = self.about(n, route)
+            summary = a["question"] or (a["title"] if prio != "request" else "") or SUMMARY[prio]
+            body = S.clean(n.get("because"), 160)
+            f = G.known(a["ghost"]) if G and a["ghost"] else {"known": False, "callsign": None}
+            name = f["callsign"].title() if f.get("callsign") else ""
+            app = " · ".join(x for x in ("Shift", a["tenant"], name) if x)
+            icon = G.face_path(a["ghost"], 96) if G and f.get("known") else None
             self.state["locked"].pop(key, None)
-        nid = self.notifier.show(key, summary, body, URGENCY[prio], self.state["ids"].get(key), route)
+        nid = self.notifier.show(key, summary, body, URGENCY[prio], self.state["ids"].get(key), route, app=app,
+                                 icon=icon)
         if nid:
             self.state["ids"][key] = nid
         self.bar()

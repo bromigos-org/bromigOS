@@ -337,6 +337,9 @@ resized to WebP for the repository.
   - `settings-theme.webp`: Settings on its Theme page
   - `lab-console.webp`: `bromigos lab`, drawn on the tests' recorded lab, not a real one
   - `iso-menu.webp`: the install medium's boot menu, as GRUB draws it in a VM
+  - `shift-desk.webp` (also in the manual's images): the shift on the desktop, the bar's
+    island, Peek opened by a real click on it and a ghost's notice from the real dunst, on
+    the made-up example-co shift (`shift-desk`). Its faces are the public roster's
   - `tidewell-loop.webp`: the desktop in Tidewell, moving. An animated WebP, re-encoded at
     960 wide to keep it under 2 MB
 - **Published stills from bromigos.org** (`public/media/` on the site). They're offscreen
@@ -386,6 +389,10 @@ no likeness and no lab hosts.
 - **`den-tv-guide.webp`**, on the Themes and worlds page. The standalone Den TV channel guide with made-up channels and generated stripe posters from a stand-in Jellyfin, drawn in
   a headless weston (`desktop/tests/test_den_tv_guide.py`), cropped. The same picture as
   the docs'.
+- **`shift-desk.webp`**, on the Your lab page. The shift on the desktop: the bar's island,
+  Peek and a ghost's notice, on the made-up example-co shift, over the Wick
+  (`tools/screenshots/render.py`, `shift-desk`). The same picture as the docs'. The faces
+  are the public roster's portraits, which are fictional ghosts.
 - **`app-launcher.webp`**, on the Getting around page. The app launcher listing bromigOS's
   own entries, rendered offscreen, cropped.
 - **`boot-menu-snapshots.webp`**, on The boot menu page. The installed system's GRUB

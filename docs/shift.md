@@ -234,6 +234,43 @@ Every desktop piece reads one *snapshot*, so they all agree at the same moment.
 One reader at a time refreshes it, under a lock. When a read fails, the snapshot keeps the
 last good rows, marks them stale and says why.
 
+The desktop's shift surfaces wear the Ghost UI, DRIFTGLASS's rounded look
+([DRIFTGLASS.md](DRIFTGLASS.md#shape-and-type)): round ghost faces whose ring and motion show
+their state, rounded cards, pills and Geist text, with mono kept for ids and times.
+
+![The shift on the desktop: the bar's island, Peek open under it with a ghost's question as a decision card, and a ghost's notice with its face](images/shift-desk.webp)
+
+### The bar's island
+
+`bromigos shift bar` draws the bar item as a dark pill beside VECTOR: a dot and a count for
+each lane that has something. Amber is "needs you", the accent is "working" and cyan is
+"unread" (Settings › Lab › Shift can leave unread out). With nothing to count it reads "all
+clear". A store that can't be read is a muted dash. It's EMBER: nothing moves, except one
+Spark round the pill when the counts change (none under reduced motion).
+
+Its hover hint starts with a sentence, "example-co: 1 needs you, 3 working, 6 unread", then
+the first thing that needs you and when the store was read. That sentence is also the
+item's name for a screen reader: `cffi/shift-name`, a waybar module that draws nothing,
+copies the hint's first line into the item's accessible name
+([`desktop/waybar/hover/bromigos-hover.c`](../desktop/waybar/hover/bromigos-hover.c),
+`"accessible-name": "tooltip"`). A click opens Peek, a right-click the shift window, a
+middle-click Settings › Lab › Shift.
+
+### Peek
+
+Peek ([`desktop/lib/bromigos_shiftpeek.py`](../desktop/lib/bromigos_shiftpeek.py)) is a rounded
+dropdown under the island:
+
+- **The decision card.** A ghost's open question comes first, as an amber card: the question
+  as the title, why in a line (its cost, its reason or when it expires) and **Open**, which
+  opens its answer sheet, or **Later**. With no open question, the card is the session that
+  needs you, has news or is at work, with its top finding, **Open**, **Attach** (its own place)
+  and **Later**.
+- **Face rows**, grouped **Needs you**, **Working** and **Unread**, three to a group. A row is
+  the ghost's face, the title and the time. Its hint says who, what it's doing and whether
+  it's unread. A click opens it in the shift window.
+- **Open the shift** at the foot, and the gear for Settings › Lab › Shift.
+
 ### One route for every entry point
 
 A session's address is `/c/{company}/s/{session}`, with `/event/{seq}` for one event.
@@ -279,11 +316,27 @@ minutes. It keeps its cursor and each banner's id in `$XDG_STATE_HOME/bromigos/s
 
 | Notice | On the desktop |
 |---|---|
-| `action: show` or `update`, `deliver: banner` | One banner per `collapse_key`: notify-send with that key's replace id, so an update replaces it in place. Clicking it opens `open` in the shift window |
+| `action: show` or `update`, `deliver: banner` | One banner per `collapse_key`: notify-send with that key's replace id, so an update replaces it in place. A click opens `open` in the shift window |
 | `action: retract` | The banner is withdrawn (`org.freedesktop.Notifications.CloseNotification`) |
 | `deliver: card` | No banner: you're on another surface. The bar reads again |
 | `deliver: held` | Kept until `hold_until`, then shown, unless a retract came first |
 | any, while the screen is locked | The banner says only `lock_text`, "A shift needs you". The because line replaces it after unlock |
+
+A banner shows the ghost's face as a round icon (a public ghost's, from
+`/usr/share/bromigos/ghosts/faces`), the request's question as its title (read from the
+store) and the because line under it. Above them is "Shift · company · ghost": the app name,
+which dunst's `[bromigos_shift]` rules match. A question that needs you is an amber card, not
+the critical red. A locked screen shows none of it: no face, no question, only "A shift needs
+you".
+
+A left click on a banner opens it. dunst's `mouse_left_click` is `do_action, close_current`:
+it runs the banner's default action, then closes it, and a notice with no action just
+closes. It used to be `close_current`, so a click closed the banner without opening anything
+(the middle click opened it). dunst takes the mouse keys only in `[global]`, not in a rule
+for one app: a rule's `mouse_left_click` is refused ("in the wrong section"). Both were tested
+in the nested desktop, with a real dunst and a real left click through Hyprland's virtual
+pointer. The same fix makes "click to annotate" on a screenshot's notice and "click here to
+stop" on a recording's work as they say.
 
 Request notices are critical, failures and results normal, the digest low. While logind
 says the session is neither idle nor locked (`IdleHint`, `LockedHint`), it posts presence

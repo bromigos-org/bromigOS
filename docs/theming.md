@@ -312,13 +312,14 @@ An update from bromigOS 0.1.0 or 0.1.1 renders the new templates with that relea
 `bromigos`, which has no `a11y`. Later releases hand the theme to the newly installed
 `bromigos` instead.
 
-Three filters help with formats:
+Four filters help with formats and colours:
 
 | Filter | Turns | Into |
 |---|---|---|
 | `strip` | `#39ff14` | `39ff14` |
 | `rgb` | `#39ff14` | `57,255,20` |
 | `kebab` | `warn_surface` | `warn-surface` (for rofi, whose names can't hold `_`) |
+| `mix(other, amount)` | `{{ panel \| mix(white, 0.05) }}` | `panel` with 5% of `white`, as `#rrggbb`. The Ghost UI's surfaces are made this way ([The Ghost UI's colours](#the-ghost-uis-colours)) |
 
 To add an alpha, write it after the hex value: `{{ selection }}cc`, or
 `rgba({{ selection | strip }}ee)`.

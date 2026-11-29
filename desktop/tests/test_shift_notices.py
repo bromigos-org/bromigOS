@@ -55,9 +55,9 @@ class Daemon:
     def __init__(self):
         self.shown, self.closed, self.next = [], [], 100
 
-    def show(self, key, summary, body, urgency, replace_id=None, route=None):
+    def show(self, key, summary, body, urgency, replace_id=None, route=None, app="Shift", icon=None):
         self.shown.append({"key": key, "summary": summary, "body": body, "urgency": urgency, "replace": replace_id,
-                           "route": route})
+                           "route": route, "app": app, "icon": icon})
         if replace_id:
             return replace_id
         self.next += 1
@@ -116,6 +116,33 @@ class FollowerTest(unittest.TestCase):
         self.f.once()
         self.assertEqual(self.daemon.closed, [(KEY, 101)], "an answered request's banner is withdrawn")
         self.assertNotIn(KEY, self.f.state["ids"])
+
+    def test_the_question_is_the_title_and_the_face_the_icon(self):
+        """With a store that has the request: its question as the title, the ghost who asked as
+        a round face and in the header; locked, none of it."""
+        self.store.request = lambda tenant, short: {"short_id": short, "question": "Send it from support?",
+                                                    "requester": {"kind": "ghost", "id": "deepwire"}}
+        self.started()
+        self.store.queue = [notice(3)]
+        self.f.once()
+        b = self.daemon.shown[-1]
+        self.assertEqual(b["summary"], "Send it from support?")
+        self.assertEqual(b["body"], "Q-41 needs you: the From address")
+        self.assertEqual(b["app"], "Shift · example-co · Deepwire")
+        self.assertTrue(b["icon"] and b["icon"].endswith("deepwire-128.webp"), b["icon"])
+        self.session.h["locked"] = True
+        self.store.queue = [notice(4, action="update")]
+        self.f.once()
+        b = self.daemon.shown[-1]
+        self.assertEqual((b["summary"], b["app"], b["icon"]), ("A shift needs you", "Shift", None))
+
+    def test_a_ghost_outside_the_roster_has_no_face(self):
+        self.store.request = lambda tenant, short: {"question": "Q?", "requester": {"kind": "ghost", "id": "unlisted"}}
+        self.started()
+        self.store.queue = [notice(3)]
+        self.f.once()
+        b = self.daemon.shown[-1]
+        self.assertEqual((b["app"], b["icon"]), ("Shift · example-co", None))
 
     def test_a_card_makes_no_banner(self):
         self.started()

@@ -168,6 +168,8 @@ window.dg-catcher { background: rgba(0, 0, 0, 0.01); }
 .dg-pct { color: @ghost_ink2; font-size: 12px; font-family: """ + G.MONO + """; }
 .dg-pct.dg-low { color: @ghost_amberText; }
 .dg-pct.dg-critical { color: @ghost_red; }
+button.dg-act, button.dg-btn, button.dg-seg, button.dg-item, menubutton.dg-more > button {
+                background-image: none; text-shadow: none; }
 button.dg-act { background-color: @ghost_accent; color: @ghost_onAccent; border: none; border-radius: 999px;
                 box-shadow: none; font-size: 13.5px; font-weight: 600; letter-spacing: 0; padding: 0 16px;
                 min-height: 34px; min-width: 0; }
