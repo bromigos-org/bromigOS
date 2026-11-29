@@ -1,0 +1,715 @@
+"""The shift: what a company's ghosts are doing, read from the session store (docs/shift.md).
+
+A *ghost* is one worker on one piece of work; a *session* is the lasting record of that work
+across runs and devices; the *shift* is a company's ghosts and their sessions. Every bromigOS
+surface that shows the shift (the console's SHIFT tab, the bar, the desktop window, the Shift
+panel, the Swarm and Lab decks, the Lab board) reads it through this module, so they all say the
+same thing. It ships with bromigos-lab, so a plain Arch Linux lab console can follow a shift
+without the desktop.
+
+Read-only. Nothing here writes to the store, and every action a session offers points at the
+place that owns it (GitHub, BRODEC, a Herdr pane), as the store's `capabilities` say.
+
+    src = source()                       # the store from ~/.config/bromigos/ghosts.toml, or a fixture
+    me = src.me()                        # {"sub", "tenants": [{"slug", "role"}]}
+    rows = src.sessions("example-co")    # newest change first
+    full = src.session("example-co", rows[0]["session_id"])
+    page = src.events("example-co", full["session_id"], after=0)
+    view = shift_view(rows, seen=Seen().all("example-co"))
+    route("example-co", "ses_…", seq=12) # "/c/example-co/s/ses_…/event/12", the one address
+
+The store's read API (port 8092, JSON with "schema": 1):
+
+    GET /v1/me
+    GET /v1/t/{tenant}/sessions?lane=&kind=&q=&updated_after=&limit=50&cursor=
+    GET /v1/t/{tenant}/sessions/{id}
+    GET /v1/t/{tenant}/resolve?ref=GS-n|org/repo#n|plane:PROJ-n|lead:<id>|brodec:<job>
+    GET /v1/t/{tenant}/sessions/{id}/events?after=<seq>&limit=200
+
+Its address comes from your own config (`url = ` in ~/.config/bromigos/ghosts.toml, the file
+`bromigos ghosts` reads); bromigOS ships no default. Sign in with `bromigos login`.
+
+Fixtures are for tests and the demo flag only (`BROMIGOS_SHIFT_DEMO=<file>`, or `--demo`):
+a surface shows real data or says why it has none, and never makes a number up.
+
+Text in the store (titles, phrases, `say` sentences) is other people's words. clean() puts it on
+one line without control characters or escape sequences, and no surface reads it as markup.
+"""
+import json
+import os
+import re
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+
+SCHEMA = 1
+CONFIG = "~/.config/bromigos/ghosts.toml"
+DEMO_ENV = "BROMIGOS_SHIFT_DEMO"
+TIMEOUT = 8
+MAX_BYTES = 4 * 1024 * 1024
+
+# the lanes, in the order a screen shows them: who moves next first
+LANES = (("needs_you", "Needs you"), ("working", "Working"), ("waiting", "Waiting"), ("finished", "Finished"))
+LANE_TITLE = dict(LANES)
+# the store keeps the feed's own lane words in snapshot.lane; these map them onto the four lanes
+_LANE_OF = {"needs_you": "needs_you", "needs you": "needs_you", "proposed": "needs_you", "working": "working",
+            "waiting": "waiting", "queued": "waiting", "done": "finished", "finished": "finished",
+            "merged": "finished", "closed": "finished"}
+# capabilities, in the order a session pane lists them, with a short label and an icon name
+CAPS = (("events", "Events", "list"), ("transcript", "Transcript", "comms"), ("diff", "Diff", "diff"),
+        ("receipt", "Receipt", "check"), ("terminal", "Terminal", "term"), ("screen", "Screen", "screen"),
+        ("steer", "Queue, steer, stop", "steer"), ("message", "Message", "note"))
+CAP_STATES = ("available", "elsewhere", "unavailable", "not_enabled")
+# one glyph per capability state, readable without colour
+CAP_GLYPH = {"available": "●", "elsewhere": "↗", "unavailable": "○", "not_enabled": "·"}
+LANE_GLYPH = {"needs_you": "●", "working": "◌", "waiting": "○", "finished": "✓"}
+# places a session can be attached to, by the `open` address of a capability
+PLACES = (("herdr", "Herdr pane", "term"), ("brodec", "BRODEC", "comms"), ("github", "GitHub", "branch"),
+          ("plane", "Plane", "list"), ("web", "Browser", "globe"))
+
+# event types the store writes in slice 1: words a screen prints, and an icon name
+EVENT_WORDS = {
+    "session.opened": ("Opened", "plus"), "ref.added": ("Linked", "link"), "intake.received": ("Asked", "mic"),
+    "intake.outcome": ("Intake", "note"), "ticket.filed": ("Ticket filed", "list"),
+    "attempt.started": ("Started", "play"), "attempt.cancelled": ("Cancelled", "stop"),
+    "attempt.finished": ("Finished", "check"), "state.changed": ("Now", "eye"),
+    "review.verdict": ("Review", "shield"), "contract.recorded": ("Checks set", "shield"),
+    "decision.recorded": ("Decided", "note"), "receipt.published": ("Receipt", "check"),
+    "pr.opened": ("PR opened", "branch"), "pr.merged": ("Merged", "branch"), "pr.closed": ("PR closed", "branch"),
+    "correction": ("Corrected", "note"),
+}
+
+_ESCAPE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]")
+_BREAK = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+_INVISIBLE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
+_URL = re.compile(r"https?://[^\s<>\"'`\x00-\x1f\x7f]{1,2000}")
+_TENANT = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+_SESSION = re.compile(r"ses_[0-9a-z]{26}")
+_ROUTE = re.compile(r"/?c/(?P<t>[a-z0-9][a-z0-9-]{0,62})/s/(?P<s>[A-Za-z0-9_.:#/-]{1,120}?)"
+                    r"(?:/event/(?P<e>[0-9]{1,12}))?/?")
+_TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)")
+
+
+class ShiftError(Exception):
+    """A read that didn't work, in words for a person, with the exit code a command uses:
+    2 bad input, 3 not allowed, 4 the store can't be reached (or isn't set up)."""
+
+    def __init__(self, words, code=4):
+        super().__init__(words)
+        self.code = code
+
+
+class NotSetUp(ShiftError):
+    """No store address in the config: the shift has no source yet."""
+
+    def __init__(self):
+        super().__init__(f"No session store is set up. Add `url = \"https://…\"` to {CONFIG}, then sign in "
+                         "with `bromigos login`.", 4)
+
+
+# ------------------------------------------------------------------ text
+def clean(text, limit=200):
+    """Text someone else wrote, safe to print: one line, no control character or escape sequence,
+    nothing invisible, at most `limit` characters ("…" marks a cut). Never markup."""
+    if text is None or isinstance(text, (dict, list, bool)):
+        return ""
+    text = str(text)[:8 * max(1, int(limit)) + 64]
+    text = " ".join(_INVISIBLE.sub("", _BREAK.sub(" ", _ESCAPE.sub("", text))).split())
+    return text if len(text) <= limit else text[:max(1, limit - 1)].rstrip() + "…"
+
+
+def link(v):
+    """A plain http(s) address, or "" for anything else."""
+    return v if isinstance(v, str) and _URL.fullmatch(v) else ""
+
+
+def moment(v):
+    """An aware datetime from an ISO 8601 time with a zone, or None."""
+    if not isinstance(v, str) or not _TIME.fullmatch(v):
+        return None
+    try:
+        return datetime.fromisoformat(v.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def ago(then, now=None):
+    """'now', '4m', '2h', '3d': how long ago, short, for a row's right edge."""
+    if then is None:
+        return ""
+    now = now or datetime.now(timezone.utc)
+    s = max(0, int((now - then).total_seconds()))
+    if s < 60:
+        return "now"
+    if s < 3600:
+        return f"{s // 60}m"
+    if s < 86400:
+        return f"{s // 3600}h"
+    return f"{s // 86400}d"
+
+
+def _int(v):
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else None
+
+
+# ------------------------------------------------------------------ routes
+def route(tenant, session_id, seq=None):
+    """The one address of a session (or one of its events), the same on every surface."""
+    r = f"/c/{tenant}/s/{session_id}"
+    return r + (f"/event/{int(seq)}" if seq else "")
+
+
+def parse_route(text):
+    """(tenant, session ref, seq or None) from a route, a `bromigos-shift:` link, or
+    `tenant/session`. Raises ShiftError (code 2) for anything else."""
+    t = (text or "").strip()
+    for prefix in ("bromigos-shift://", "bromigos-shift:"):
+        if t.startswith(prefix):
+            t = t[len(prefix):]
+    t = urllib.parse.unquote(t)
+    m = _ROUTE.fullmatch(t)
+    if m:
+        return m["t"], m["s"], int(m["e"]) if m["e"] else None
+    if "/" in t and not t.startswith("/"):
+        tenant, ref = t.split("/", 1)
+        if _TENANT.fullmatch(tenant) and ref:
+            return tenant, ref, None
+    raise ShiftError(f"Not a shift address: {clean(text, 80)!r}. One looks like /c/<company>/s/<session>.", 2)
+
+
+def link_for(tenant, session_id, seq=None):
+    """The desktop link that opens a route: bromigos-shift:/c/…"""
+    return "bromigos-shift:" + route(tenant, session_id, seq)
+
+
+# ------------------------------------------------------------------ config and local state
+def _state_dir():
+    return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "bromigos")
+
+
+def config(path=None):
+    """{"url", "company"} from ~/.config/bromigos/ghosts.toml (both may be "")."""
+    p = os.path.expanduser(path or os.environ.get("BROMIGOS_GHOSTS_CONFIG") or CONFIG)
+    out = {"url": "", "company": ""}
+    try:
+        import tomllib
+        with open(p, "rb") as f:
+            data = tomllib.load(f)
+    except (OSError, ValueError, ImportError):
+        return out
+    out["url"] = link(str(data.get("url") or "").rstrip("/"))
+    company = str(data.get("company") or "")
+    out["company"] = company if _TENANT.fullmatch(company) else ""
+    return out
+
+
+class Seen:
+    """What this person has read here: the last event seq seen per session, the last shift
+    they opened and whether they've seen the tour. Local to this computer
+    ($XDG_STATE_HOME/bromigos/shift.json); it never changes a job's state."""
+
+    def __init__(self, path=None):
+        self.path = path or os.path.join(_state_dir(), "shift.json")
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            d = {}
+        self.data = d if isinstance(d, dict) else {}
+
+    def all(self, tenant):
+        s = self.data.get("seen", {}).get(tenant, {})
+        return {k: v for k, v in s.items() if _int(v) is not None} if isinstance(s, dict) else {}
+
+    def mark(self, tenant, session_id, seq):
+        if _int(seq) is None:
+            return
+        seen = self.data.setdefault("seen", {}).setdefault(tenant, {})
+        seen[session_id] = max(seq, seen.get(session_id, 0) if _int(seen.get(session_id)) is not None else 0)
+        self.save()
+
+    def last(self):
+        """(tenant, session_id or None) of the shift this person last opened, or (None, None)."""
+        last = self.data.get("last") or {}
+        t, s = last.get("tenant"), last.get("session")
+        return (t if isinstance(t, str) and _TENANT.fullmatch(t) else None, s if isinstance(s, str) else None)
+
+    def remember(self, tenant, session_id=None):
+        self.data["last"] = {"tenant": tenant, "session": session_id}
+        self.save()
+
+    @property
+    def toured(self):
+        return bool(self.data.get("toured"))
+
+    def tour_done(self):
+        self.data["toured"] = True
+        self.save()
+
+    def save(self):
+        try:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            tmp = self.path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(self.data, f)
+            os.replace(tmp, self.path)
+        except OSError:
+            pass
+
+
+# ------------------------------------------------------------------ sources
+class Source:
+    """The one small interface every surface reads. A source answers the store's read routes,
+    as Python values. `label` says where the answer came from, for a screen's freshness line."""
+
+    label = ""
+
+    def me(self):
+        raise NotImplementedError
+
+    def sessions(self, tenant, lane=None, kind=None, q=None, limit=50):
+        raise NotImplementedError
+
+    def session(self, tenant, session_id):
+        raise NotImplementedError
+
+    def events(self, tenant, session_id, after=0, limit=200):
+        raise NotImplementedError
+
+    def resolve(self, tenant, ref):
+        raise NotImplementedError
+
+    def usage(self, tenant):
+        """The company's account windows and schedules from its fleet feed, as
+        fleet.view() makes them ({"accounts", "schedules", "age", "age_s", "state"}), or None
+        when this source has none."""
+        return None
+
+
+class StoreSource(Source):
+    """The session store over HTTP, with the Bromigos account's token from `bromigos login`.
+    When lib/bromigos_ghosts.py's client is installed, prefer it (source() does)."""
+
+    def __init__(self, url, token=None, opener=None):
+        self.url = url.rstrip("/")
+        self.label = urllib.parse.urlparse(self.url).hostname or "store"
+        self._token = token
+        self._open = opener or urllib.request.urlopen
+
+    def _tok(self):
+        if self._token is not None:
+            return self._token
+        try:
+            import bromigos_login                 # bromigos-core's sign-in; BROMIGOS_TOKEN without it
+            return bromigos_login.token()
+        except Exception:
+            return os.environ.get("BROMIGOS_TOKEN") or None
+
+    def _get(self, path, **query):
+        q = {k: v for k, v in query.items() if v not in (None, "")}
+        url = self.url + path + ("?" + urllib.parse.urlencode(q) if q else "")
+        req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "bromigos-shift"})
+        tok = self._tok()
+        if tok:
+            req.add_header("Authorization", "Bearer " + tok)
+        try:
+            with self._open(req, timeout=TIMEOUT) as r:
+                body = r.read(MAX_BYTES + 1)
+        except urllib.error.HTTPError as e:
+            if e.code == 401:
+                raise ShiftError("Not signed in, or the sign-in expired. Run `bromigos login`.", 3) from None
+            if e.code == 404:
+                raise ShiftError("Not found, or not a company you belong to.", 3) from None
+            if e.code == 400:
+                raise ShiftError("The store didn't accept that request.", 2) from None
+            raise ShiftError(f"The session store answered {e.code}. Try again shortly.", 4) from None
+        except (urllib.error.URLError, OSError, TimeoutError) as e:
+            raise ShiftError(f"Can't reach the session store ({clean(getattr(e, 'reason', e), 80)}).", 4) from None
+        if len(body) > MAX_BYTES:
+            raise ShiftError("The session store's answer was too large.", 4)
+        try:
+            data = json.loads(body)
+        except ValueError:
+            raise ShiftError("The session store's answer wasn't JSON.", 4) from None
+        if not isinstance(data, dict) or data.get("schema") != SCHEMA:
+            raise ShiftError("The session store speaks a schema this bromigOS doesn't know.", 4)
+        return data
+
+    def me(self):
+        return self._get("/v1/me")
+
+    def sessions(self, tenant, lane=None, kind=None, q=None, limit=50):
+        return list(self._get(f"/v1/t/{_t(tenant)}/sessions", lane=lane, kind=kind, q=q, limit=limit).get("rows") or [])
+
+    def session(self, tenant, session_id):
+        return self._get(f"/v1/t/{_t(tenant)}/sessions/{urllib.parse.quote(session_id, safe='')}")
+
+    def events(self, tenant, session_id, after=0, limit=200):
+        return self._get(f"/v1/t/{_t(tenant)}/sessions/{urllib.parse.quote(session_id, safe='')}/events",
+                         after=after, limit=limit)
+
+    def resolve(self, tenant, ref):
+        return self._get(f"/v1/t/{_t(tenant)}/resolve", ref=ref).get("session_id")
+
+
+class FixtureSource(Source):
+    """A JSON file shaped like the store's answers, for tests and the demo flag. Times in it
+    are relative ("-5m") so the demo reads the same whenever it runs:
+
+      {"me": {...}, "tenants": {"example-co": {"sessions": [full session, …],
+        "events": {"ses_…": [event, …]}, "usage": {...}}}}
+    """
+
+    def __init__(self, path, now=None):
+        self.path = path
+        self.label = "demo"
+        with open(path, encoding="utf-8") as f:
+            raw = json.load(f)
+        self.data = _relative(raw, now or datetime.now(timezone.utc))
+
+    def _tenant(self, tenant):
+        t = self.data.get("tenants", {}).get(tenant)
+        if t is None:
+            raise ShiftError("Not found, or not a company you belong to.", 3)
+        return t
+
+    def me(self):
+        return self.data.get("me") or {"sub": "demo", "tenants": [{"slug": t, "role": "owner"}
+                                                                  for t in self.data.get("tenants", {})]}
+
+    def sessions(self, tenant, lane=None, kind=None, q=None, limit=50):
+        rows = []
+        for s in self._tenant(tenant).get("sessions", []):
+            if lane and lane_of(s) != lane:
+                continue
+            if kind and s.get("kind") != kind:
+                continue
+            if q and q.lower() not in (s.get("title", "") + " " + s.get("short_id", "")).lower():
+                continue
+            row = {k: s.get(k) for k in ("session_id", "short_id", "address", "kind", "title", "snapshot", "ghost",
+                                         "last_seq", "updated_at")}
+            row["capabilities_summary"] = {k: v.get("state") for k, v in (s.get("capabilities") or {}).items()}
+            rows.append(row)
+        rows.sort(key=lambda r: r.get("updated_at") or "", reverse=True)
+        return rows[:limit]
+
+    def session(self, tenant, session_id):
+        for s in self._tenant(tenant).get("sessions", []):
+            if s.get("session_id") == session_id:
+                return s
+        raise ShiftError("Not found, or not a company you belong to.", 3)
+
+    def events(self, tenant, session_id, after=0, limit=200):
+        evs = [e for e in self._tenant(tenant).get("events", {}).get(session_id, []) if e.get("seq", 0) > after]
+        page = evs[:limit]
+        return {"schema": SCHEMA, "events": page, "next": page[-1]["seq"] if len(evs) > limit else None}
+
+    def resolve(self, tenant, ref):
+        for s in self._tenant(tenant).get("sessions", []):
+            refs = [s.get("session_id"), s.get("short_id")] + [r.get("display") for r in s.get("provider_refs") or []]
+            if ref in refs:
+                return s["session_id"]
+        raise ShiftError(f"No session matches {clean(ref, 60)!r}.", 3)
+
+    def usage(self, tenant):
+        return self._tenant(tenant).get("usage")
+
+
+_REL = re.compile(r"^([-+])(\d+)([smhd])$")
+
+
+def _relative(v, now):
+    """Fixture times like "-5m" (or "+2d") become ISO times that long before (after) now."""
+    if isinstance(v, dict):
+        return {k: _relative(x, now) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_relative(x, now) for x in v]
+    if isinstance(v, str):
+        m = _REL.match(v)
+        if m:
+            secs = int(m[2]) * {"s": 1, "m": 60, "h": 3600, "d": 86400}[m[3]] * (-1 if m[1] == "-" else 1)
+            return datetime.fromtimestamp(now.timestamp() + secs, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return v
+
+
+def _t(tenant):
+    if not isinstance(tenant, str) or not _TENANT.fullmatch(tenant):
+        raise ShiftError(f"Not a company name: {clean(tenant, 40)!r}.", 2)
+    return tenant
+
+
+def demo_path():
+    """The demo fixture in a source checkout (homelab/tests/fixtures/shift/example-co.json), or None."""
+    here = os.path.dirname(os.path.realpath(__file__))
+    p = os.path.join(here, "..", "..", "tests", "fixtures", "shift", "example-co.json")
+    return os.path.normpath(p) if os.path.exists(p) else None
+
+
+def source(demo=None, cfg=None):
+    """The source a surface reads: the demo fixture when asked (demo=path or True, or
+    $BROMIGOS_SHIFT_DEMO), otherwise the store in the config. Raises NotSetUp when there's none."""
+    demo = demo or os.environ.get(DEMO_ENV) or None
+    if demo:
+        path = demo if isinstance(demo, str) and demo not in ("1", "true", "yes") else demo_path()
+        if not path:
+            raise ShiftError("The demo needs a fixture file: BROMIGOS_SHIFT_DEMO=<file>.", 2)
+        return FixtureSource(path)
+    cfg = cfg or config()
+    if not cfg["url"]:
+        raise NotSetUp()
+    return StoreSource(cfg["url"])
+
+
+def company(src, cfg=None, seen=None, asked=None):
+    """The company to show: the one asked for, else the config's, else the last one opened,
+    else the first one this account belongs to."""
+    if asked:
+        return _t(asked)
+    cfg = cfg or {"company": ""}
+    if cfg.get("company"):
+        return cfg["company"]
+    if seen is not None:
+        t, _ = seen.last()
+        if t:
+            return t
+    tenants = [t.get("slug") for t in (src.me().get("tenants") or []) if isinstance(t, dict)]
+    tenants = [t for t in tenants if isinstance(t, str) and _TENANT.fullmatch(t)]
+    if not tenants:
+        raise ShiftError("This account isn't a member of any company in the store.", 3)
+    return tenants[0]
+
+
+# ------------------------------------------------------------------ the picture
+def lane_of(s):
+    snap = s.get("snapshot") or {}
+    lane = str(snap.get("lane") or "").lower().replace("-", " ").replace("_", " ").strip()
+    if s.get("closed_at") and lane not in ("needs you",):
+        return "finished"
+    return _LANE_OF.get(lane, _LANE_OF.get(lane.replace(" ", "_"), "working" if lane else "waiting"))
+
+
+def row(s, now=None, seen=None):
+    """One session as a list row: {"id", "short", "title", "lane", "phrase", "next", "ghost",
+    "kind", "when", "updated_at", "last_seq", "unread"}."""
+    snap = s.get("snapshot") or {}
+    updated = moment(s.get("updated_at") or snap.get("updated_at"))
+    ghost = s.get("ghost") or {}
+    last = _int(s.get("last_seq")) or 0
+    seen_at = (seen or {}).get(s.get("session_id"))
+    return {"id": str(s.get("session_id") or ""), "short": clean(s.get("short_id"), 16),
+            "title": clean(s.get("title"), 120) or "(untitled)", "lane": lane_of(s),
+            "phrase": clean(snap.get("phrase"), 80), "next": clean(snap.get("next_actor"), 40),
+            "ghost": clean(ghost.get("id"), 24).upper(), "kind": clean(s.get("kind"), 20),
+            "when": ago(updated, now), "updated_at": updated, "last_seq": last,
+            "unread": bool(last and (seen_at is None or seen_at < last))}
+
+
+def shift_view(sessions, seen=None, now=None):
+    """The shift as every surface prints it: {"lanes": [{"id", "title", "rows"}], "counts",
+    "headline", "next_unread"}. A session counts once, in its lane."""
+    now = now or datetime.now(timezone.utc)
+    rows = [row(s, now, seen) for s in sessions if isinstance(s, dict) and s.get("session_id")]
+    lanes = [{"id": lid, "title": title, "rows": [r for r in rows if r["lane"] == lid]} for lid, title in LANES]
+    counts = {lane["id"]: len(lane["rows"]) for lane in lanes}
+    counts["unread"] = sum(1 for r in rows if r["unread"])
+    order = [r for lane in lanes for r in lane["rows"]]
+    nxt = next((r for r in order if r["unread"]), None)
+    return {"lanes": lanes, "counts": counts, "headline": headline(counts), "rows": order,
+            "next_unread": nxt["id"] if nxt else None}
+
+
+def headline(counts):
+    """'2 need you · 3 working · 1 unread', or 'Nothing needs you' when it's quiet."""
+    bits = []
+    n = counts.get("needs_you", 0)
+    bits.append(f"{n} need{'s' if n == 1 else ''} you" if n else "Nothing needs you")
+    if counts.get("working"):
+        bits.append(f"{counts['working']} working")
+    if counts.get("waiting"):
+        bits.append(f"{counts['waiting']} waiting")
+    if counts.get("unread"):
+        bits.append(f"{counts['unread']} unread")
+    return " · ".join(bits)
+
+
+def next_unread(view, after=None):
+    """The id of the next unread session after `after` (wrapping), in screen order, or None."""
+    rows = [r for r in view["rows"] if r["unread"]]
+    if not rows:
+        return None
+    ids = [r["id"] for r in view["rows"]]
+    if after in ids:
+        later = [r for r in rows if ids.index(r["id"]) > ids.index(after)]
+        if later:
+            return later[0]["id"]
+    return rows[0]["id"]
+
+
+def capabilities(session):
+    """[{"name", "label", "icon", "state", "say", "open"}] in a fixed order. `say` is the store's
+    own sentence, printed as given; a capability the store didn't name says so."""
+    caps = session.get("capabilities") or {}
+    out = []
+    for name, label, icon in CAPS:
+        c = caps.get(name) if isinstance(caps.get(name), dict) else None
+        if c is None:
+            out.append({"name": name, "label": label, "icon": icon, "state": "not_enabled",
+                        "say": "The store doesn't say.", "open": ""})
+            continue
+        state = c.get("state") if c.get("state") in CAP_STATES else "unavailable"
+        out.append({"name": name, "label": label, "icon": icon, "state": state, "say": clean(c.get("say"), 200),
+                    "open": link(c.get("open")) or _native(c.get("open"))})
+    return out
+
+
+_NATIVE = re.compile(r"(herdr|brodec):[A-Za-z0-9_./:#-]{1,200}")
+
+
+def _native(v):
+    return v if isinstance(v, str) and _NATIVE.fullmatch(v) else ""
+
+
+def place_of(address):
+    """Which native place an `open` address leads to: herdr, brodec, github, plane or web."""
+    if not address:
+        return ""
+    if address.startswith("herdr:"):
+        return "herdr"
+    if address.startswith("brodec:"):
+        return "brodec"
+    host = urllib.parse.urlparse(address).hostname or ""
+    if host == "github.com" or host.endswith(".github.com"):
+        return "github"
+    if "/projects/" in address and "/issues/" in address:
+        return "plane"
+    return "web"
+
+
+def places(session):
+    """The native places this session can be attached to, de-duplicated:
+    [{"place", "label", "icon", "open", "why"}], from its capabilities and provider refs."""
+    found = {}
+    for ref in session.get("provider_refs") or []:           # the work's own issue or item first
+        url = link(ref.get("url"))
+        p = place_of(url)
+        if p and p not in found:
+            found[p] = {"place": p, "open": url, "why": clean(ref.get("display"), 80)}
+    for c in capabilities(session):
+        p = place_of(c["open"])
+        if p and p not in found:
+            found[p] = {"place": p, "open": c["open"], "why": c["say"] or c["label"]}
+    order = [p for p, _label, _icon in PLACES]
+    names = {p: (label, icon) for p, label, icon in PLACES}
+    return [dict(found[k], label=names[k][0], icon=names[k][1]) for k in order if k in found]
+
+
+def event_line(e, now=None):
+    """(time words, icon, verb, text) of one event, for a timeline row."""
+    typ = str(e.get("type") or "")
+    verb, icon = EVENT_WORDS.get(typ, (clean(typ, 30) or "Event", "note"))
+    p = e.get("payload") if isinstance(e.get("payload"), dict) else {}
+    text = ""
+    if p.get("expired"):
+        text = "(expired under the company's retention)"
+    else:
+        for k in ("phrase", "summary", "verdict", "outcome", "title", "quote", "display", "words", "reason"):
+            if p.get(k):
+                text = clean(p[k], 160)
+                break
+    actor = e.get("actor") if isinstance(e.get("actor"), dict) else {}
+    who = clean(actor.get("id"), 24)
+    at = moment(e.get("occurred_at"))
+    return {"seq": _int(e.get("seq")), "when": at.astimezone().strftime("%H:%M") if at else "", "ago": ago(at, now),
+            "icon": icon, "verb": verb, "text": text, "who": who, "type": typ,
+            "url": link((e.get("source") or {}).get("url")) if isinstance(e.get("source"), dict) else ""}
+
+
+def raw_line(e):
+    """One event as compact JSON, its text cleaned: the raw stream."""
+    def scrub(v):
+        if isinstance(v, dict):
+            return {k: scrub(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [scrub(x) for x in v]
+        return clean(v, 400) if isinstance(v, str) else v
+    return json.dumps(scrub(e), separators=(",", ":"), ensure_ascii=False)
+
+
+def plan(session):
+    """The plan steps a session carries ([{"text", "state": done|current|todo}]), or []."""
+    out = []
+    for step in (session.get("plan") or [])[:8]:
+        if isinstance(step, dict) and clean(step.get("text"), 120):
+            st = step.get("state") if step.get("state") in ("done", "current", "todo") else "todo"
+            out.append({"text": clean(step.get("text"), 120), "state": st})
+    return out
+
+
+def top_finding(session, events):
+    """The one thing worth knowing before opening a session, from evidence: the newest review
+    verdict that blocks, else the newest state change, else the snapshot's phrase. None if empty.
+    {"verb", "text", "who", "seq"}"""
+    evs = [e for e in events if isinstance(e, dict)]
+    for e in reversed(evs):
+        if e.get("type") == "review.verdict":
+            p = e.get("payload") if isinstance(e.get("payload"), dict) else {}
+            if str(p.get("verdict", "")).lower() in ("blocking", "changes_requested", "request_changes", "fail"):
+                ln = event_line(e)
+                return {"verb": "Blocking finding", "text": clean(p.get("summary") or p.get("finding") or ln["text"], 200),
+                        "who": ln["who"], "seq": ln["seq"]}
+    for e in reversed(evs):
+        if e.get("type") in ("state.changed", "review.verdict", "attempt.finished", "receipt.published"):
+            ln = event_line(e)
+            if ln["text"]:
+                return {"verb": ln["verb"], "text": ln["text"], "who": ln["who"], "seq": ln["seq"]}
+    snap = session.get("snapshot") or {}
+    if clean(snap.get("phrase")):
+        return {"verb": "Now", "text": clean(snap.get("phrase"), 200), "who": "", "seq": None}
+    return None
+
+
+def usage_lines(usage, now=None):
+    """Account windows as lines a screen prints, never a percentage the source didn't give:
+    [{"label", "words", "state", "reset", "age"}]. An unknown window says how old its source is."""
+    if not isinstance(usage, dict):
+        return []
+    age = clean(usage.get("age"), 20)
+    out = []
+    for a in usage.get("accounts") or []:
+        if not isinstance(a, dict):
+            continue
+        num = _int(a.get("number"))
+        label = f"account {num}" if num is not None else "account ?"
+        state = a.get("state") if a.get("state") in ("available", "resting") else "unknown"
+        until = moment(a.get("until"))
+        reset = until.astimezone().strftime("%a %H:%M") if until else ""
+        if state == "available":
+            words = "available"
+        elif state == "resting":
+            words = f"resting · resets {reset}" if reset else "resting"
+        else:
+            words = f"unknown · source {age} old" if age else "unknown · no report"
+        out.append({"label": label, "words": words, "state": state, "reset": reset, "age": age})
+    return out
+
+
+def schedule_lines(usage):
+    """Schedules with their last outcome: [{"name", "when", "next", "last", "outcome", "url"}]."""
+    if not isinstance(usage, dict):
+        return []
+    out = []
+    for s in usage.get("schedules") or []:
+        if isinstance(s, dict):
+            out.append({"name": clean(s.get("name") or s.get("id"), 60), "when": clean(s.get("when"), 40),
+                        "next": clean(s.get("next"), 40), "last": clean(s.get("last"), 40),
+                        "outcome": clean(s.get("last_words"), 80) or "no outcome reported",
+                        "url": link(s.get("url"))})
+    return out
+
+
+def age_words(seconds):
+    if seconds is None:
+        return "unknown age"
+    return ago(datetime.fromtimestamp(time.time() - seconds, timezone.utc)) + (" old" if seconds >= 60 else "")

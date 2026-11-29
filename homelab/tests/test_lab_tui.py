@@ -407,6 +407,11 @@ class DashboardTest(unittest.TestCase):
             self.assertTrue(app.query_one("#jobtable").has_focus)
             await pilot.press("g", "up")
             self.assertTrue(bar.has_focus)
+            await pilot.press("l", "down")                 # SHIFT sits beside JOBS
+            await pilot.pause(0.2)
+            self.assertTrue(app.query_one("#shift-list").has_focus)
+            await pilot.press("g", "up")
+            self.assertTrue(bar.has_focus)
             await pilot.press("l", "down")
             await pilot.pause(0.2)
             self.assertTrue(app.query_one("#findings").has_focus)

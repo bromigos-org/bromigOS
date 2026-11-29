@@ -1,0 +1,1130 @@
+{
+ "me": {
+  "sub": "demo",
+  "tenants": [
+   {
+    "slug": "example-co",
+    "role": "owner"
+   }
+  ]
+ },
+ "tenants": {
+  "example-co": {
+   "sessions": [
+    {
+     "session_id": "ses_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "short_id": "GS-231",
+     "address": "example-co/ses_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "kind": "fleet_task",
+     "title": "Tests fail on main after the router upgrade",
+     "snapshot": {
+      "lane": "needs_you",
+      "phrase": "Stuck \u00b7 the same check failed twice",
+      "next_actor": "you",
+      "updated_at": "-14m"
+     },
+     "ghost": {
+      "id": "deepwire",
+      "roster": "example"
+     },
+     "last_seq": 5,
+     "updated_at": "-14m",
+     "opened_at": "-3h",
+     "closed_at": null,
+     "capabilities": {
+      "events": {
+       "state": "available",
+       "say": "Events come from the fleet's ledgers.",
+       "open": null
+      },
+      "transcript": {
+       "state": "unavailable",
+       "say": "No transcript was captured; open the run log.",
+       "open": "https://github.com/example-co/agents/actions/runs/9001"
+      },
+      "diff": {
+       "state": "unavailable",
+       "say": "No pull request yet.",
+       "open": null
+      },
+      "receipt": {
+       "state": "available",
+       "say": "Receipt, review verdicts and coverage are in the store.",
+       "open": null
+      },
+      "terminal": {
+       "state": "unavailable",
+       "say": "Fleet runs have no live terminal.",
+       "open": null
+      },
+      "screen": {
+       "state": "unavailable",
+       "say": "Screen isn't recorded for fleet runs.",
+       "open": null
+      },
+      "steer": {
+       "state": "elsewhere",
+       "say": "Queue, steer and stop are GitHub labels: take agent-ready off to stop.",
+       "open": "https://github.com/example-co/app/issues/230"
+      },
+      "message": {
+       "state": "not_enabled",
+       "say": "Messages between sessions come later.",
+       "open": null
+      }
+     },
+     "provider_refs": [
+      {
+       "provider": "github",
+       "display": "example-co/app#230",
+       "url": "https://github.com/example-co/app/issues/230"
+      }
+     ],
+     "attempts": [
+      {
+       "attempt_id": "att_a1",
+       "mode": "new",
+       "engine": "claude",
+       "started_at": "-3h",
+       "ended_at": "-2h",
+       "outcome": "failed"
+      },
+      {
+       "attempt_id": "att_a2",
+       "mode": "fix",
+       "engine": "claude",
+       "started_at": "-2h",
+       "ended_at": "-14m",
+       "outcome": "failed"
+      }
+     ],
+     "work": {
+      "title": "Tests fail on main after the router upgrade",
+      "origin": "lead"
+     }
+    },
+    {
+     "session_id": "ses_bbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "short_id": "GS-226",
+     "address": "example-co/ses_bbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "kind": "fleet_task",
+     "title": "Fix the signup confirm link",
+     "snapshot": {
+      "lane": "working",
+      "phrase": "Checks running",
+      "next_actor": "redline",
+      "updated_at": "-3m"
+     },
+     "ghost": {
+      "id": "redline",
+      "roster": "example"
+     },
+     "last_seq": 9,
+     "updated_at": "-3m",
+     "opened_at": "-45m",
+     "closed_at": null,
+     "capabilities": {
+      "events": {
+       "state": "available",
+       "say": "Events come from the fleet's ledgers.",
+       "open": null
+      },
+      "transcript": {
+       "state": "unavailable",
+       "say": "No transcript was captured; open the run log.",
+       "open": "https://github.com/example-co/agents/actions/runs/9001"
+      },
+      "diff": {
+       "state": "elsewhere",
+       "say": "The diff is on the pull request.",
+       "open": "https://github.com/example-co/app/pull/212"
+      },
+      "receipt": {
+       "state": "available",
+       "say": "Receipt, review verdicts and coverage are in the store.",
+       "open": null
+      },
+      "terminal": {
+       "state": "unavailable",
+       "say": "Fleet runs have no live terminal.",
+       "open": null
+      },
+      "screen": {
+       "state": "unavailable",
+       "say": "Screen isn't recorded for fleet runs.",
+       "open": null
+      },
+      "steer": {
+       "state": "elsewhere",
+       "say": "Queue, steer and stop are GitHub labels: take agent-ready off to stop.",
+       "open": "https://github.com/example-co/app/issues/211"
+      },
+      "message": {
+       "state": "not_enabled",
+       "say": "Messages between sessions come later.",
+       "open": null
+      }
+     },
+     "plan": [
+      {
+       "text": "Reproduce the 404",
+       "state": "done"
+      },
+      {
+       "text": "Write a failing test",
+       "state": "done"
+      },
+      {
+       "text": "Fix the route, open PR #212",
+       "state": "done"
+      },
+      {
+       "text": "Check token expiry (review finding)",
+       "state": "current"
+      },
+      {
+       "text": "Record the signup end to end",
+       "state": "todo"
+      }
+     ],
+     "provider_refs": [
+      {
+       "provider": "plane",
+       "display": "EX-142",
+       "url": "https://plane.example.com/example-co/projects/ex/issues/142"
+      },
+      {
+       "provider": "github",
+       "display": "example-co/app#211",
+       "url": "https://github.com/example-co/app/issues/211"
+      },
+      {
+       "provider": "github",
+       "display": "example-co/app#212",
+       "url": "https://github.com/example-co/app/pull/212"
+      }
+     ],
+     "attempts": [
+      {
+       "attempt_id": "att_b1",
+       "mode": "new",
+       "engine": "claude",
+       "started_at": "-45m",
+       "ended_at": "-20m",
+       "outcome": "review_blocked"
+      },
+      {
+       "attempt_id": "att_b2",
+       "mode": "fix",
+       "engine": "claude",
+       "started_at": "-18m",
+       "ended_at": null,
+       "outcome": null
+      }
+     ],
+     "work": {
+      "title": "Fix the signup confirm link",
+      "origin": "plane"
+     }
+    },
+    {
+     "session_id": "ses_cccccccccccccccccccccccccc",
+     "short_id": "GS-233",
+     "address": "example-co/ses_cccccccccccccccccccccccccc",
+     "kind": "machine_job",
+     "title": "Sort the new tracker tickets",
+     "snapshot": {
+      "lane": "working",
+      "phrase": "7 of 12 sorted",
+      "next_actor": "chimera",
+      "updated_at": "-4m"
+     },
+     "ghost": {
+      "id": "chimera",
+      "roster": "example"
+     },
+     "last_seq": 2,
+     "updated_at": "-4m",
+     "opened_at": "-30m",
+     "closed_at": null,
+     "capabilities": {
+      "events": {
+       "state": "elsewhere",
+       "say": "Events are in BRODEC.",
+       "open": "brodec:job/0193a1b2-0000-7000-8000-000000000001"
+      },
+      "transcript": {
+       "state": "elsewhere",
+       "say": "The transcript is on the BRODEC job page.",
+       "open": "brodec:job/0193a1b2-0000-7000-8000-000000000001"
+      },
+      "diff": {
+       "state": "elsewhere",
+       "say": "The result is in BRODEC.",
+       "open": "brodec:job/0193a1b2-0000-7000-8000-000000000001"
+      },
+      "receipt": {
+       "state": "elsewhere",
+       "say": "In BRODEC.",
+       "open": "brodec:job/0193a1b2-0000-7000-8000-000000000001"
+      },
+      "terminal": {
+       "state": "elsewhere",
+       "say": "The terminal is in BRODEC, signed.",
+       "open": "brodec:job/0193a1b2-0000-7000-8000-000000000001/terminal"
+      },
+      "screen": {
+       "state": "unavailable",
+       "say": "Machine jobs have no screen.",
+       "open": null
+      },
+      "steer": {
+       "state": "elsewhere",
+       "say": "Stop it in BRODEC (signed).",
+       "open": "brodec:job/0193a1b2-0000-7000-8000-000000000001"
+      },
+      "message": {
+       "state": "not_enabled",
+       "say": "Messages between sessions come later.",
+       "open": null
+      }
+     },
+     "provider_refs": [
+      {
+       "provider": "brodec",
+       "display": "job 0193a1b2",
+       "url": null
+      }
+     ],
+     "attempts": [],
+     "work": {
+      "title": "Sort the new tracker tickets",
+      "origin": "machine"
+     }
+    },
+    {
+     "session_id": "ses_dddddddddddddddddddddddddd",
+     "short_id": "GS-235",
+     "address": "example-co/ses_dddddddddddddddddddddddddd",
+     "kind": "interactive",
+     "title": "Tidy the widget docs",
+     "snapshot": {
+      "lane": "working",
+      "phrase": "Editing",
+      "next_actor": "you",
+      "updated_at": "-1m"
+     },
+     "ghost": null,
+     "last_seq": 1,
+     "updated_at": "-1m",
+     "opened_at": "-1h",
+     "closed_at": null,
+     "capabilities": {
+      "events": {
+       "state": "not_enabled",
+       "say": "Local sessions don't send events yet.",
+       "open": null
+      },
+      "transcript": {
+       "state": "available",
+       "say": "The transcript is on this computer.",
+       "open": null
+      },
+      "diff": {
+       "state": "unavailable",
+       "say": "No diff is tracked for local sessions.",
+       "open": null
+      },
+      "receipt": {
+       "state": "unavailable",
+       "say": "Local sessions have no receipt.",
+       "open": null
+      },
+      "terminal": {
+       "state": "elsewhere",
+       "say": "It runs in a Herdr pane.",
+       "open": "herdr:pane/3"
+      },
+      "screen": {
+       "state": "unavailable",
+       "say": "Screen isn't recorded for local sessions.",
+       "open": null
+      },
+      "steer": {
+       "state": "not_enabled",
+       "say": "Type in the pane yourself.",
+       "open": null
+      },
+      "message": {
+       "state": "not_enabled",
+       "say": "Messages between sessions come later.",
+       "open": null
+      }
+     },
+     "provider_refs": [],
+     "attempts": [],
+     "work": {
+      "title": "Tidy the widget docs",
+      "origin": "interactive"
+     }
+    },
+    {
+     "session_id": "ses_eeeeeeeeeeeeeeeeeeeeeeeeee",
+     "short_id": "GS-219",
+     "address": "example-co/ses_eeeeeeeeeeeeeeeeeeeeeeeeee",
+     "kind": "schedule",
+     "title": "Nightly notes",
+     "snapshot": {
+      "lane": "waiting",
+      "phrase": "Queued \u00b7 next run 02:00",
+      "next_actor": "schedule",
+      "updated_at": "-9h"
+     },
+     "ghost": {
+      "id": "lin-yao",
+      "roster": "example"
+     },
+     "last_seq": 3,
+     "updated_at": "-9h",
+     "opened_at": "-20d",
+     "closed_at": null,
+     "capabilities": {
+      "events": {
+       "state": "available",
+       "say": "Events come from the fleet's ledgers.",
+       "open": null
+      },
+      "transcript": {
+       "state": "unavailable",
+       "say": "No transcript was captured; open the run log.",
+       "open": "https://github.com/example-co/agents/actions/runs/9001"
+      },
+      "diff": {
+       "state": "unavailable",
+       "say": "Schedules don't change code.",
+       "open": null
+      },
+      "receipt": {
+       "state": "available",
+       "say": "Receipt, review verdicts and coverage are in the store.",
+       "open": null
+      },
+      "terminal": {
+       "state": "unavailable",
+       "say": "Fleet runs have no live terminal.",
+       "open": null
+      },
+      "screen": {
+       "state": "unavailable",
+       "say": "Screen isn't recorded for fleet runs.",
+       "open": null
+      },
+      "steer": {
+       "state": "elsewhere",
+       "say": "Queue, steer and stop are GitHub labels: take agent-ready off to stop.",
+       "open": "https://github.com/example-co/app/issues/211"
+      },
+      "message": {
+       "state": "not_enabled",
+       "say": "Messages between sessions come later.",
+       "open": null
+      }
+     },
+     "provider_refs": [],
+     "attempts": [],
+     "work": {
+      "title": "Nightly notes",
+      "origin": "schedule"
+     }
+    },
+    {
+     "session_id": "ses_ffffffffffffffffffffffffff",
+     "short_id": "GS-214",
+     "address": "example-co/ses_ffffffffffffffffffffffffff",
+     "kind": "fleet_task",
+     "title": "Keep captions inside the portrait cut",
+     "snapshot": {
+      "lane": "done",
+      "phrase": "Merged",
+      "next_actor": "",
+      "updated_at": "-2h"
+     },
+     "ghost": {
+      "id": "dynamo",
+      "roster": "example"
+     },
+     "last_seq": 6,
+     "updated_at": "-2h",
+     "opened_at": "-1d",
+     "closed_at": "-2h",
+     "capabilities": {
+      "events": {
+       "state": "available",
+       "say": "Events come from the fleet's ledgers.",
+       "open": null
+      },
+      "transcript": {
+       "state": "unavailable",
+       "say": "No transcript was captured; open the run log.",
+       "open": "https://github.com/example-co/agents/actions/runs/9001"
+      },
+      "diff": {
+       "state": "elsewhere",
+       "say": "The diff is on the pull request.",
+       "open": "https://github.com/example-co/app/pull/205"
+      },
+      "receipt": {
+       "state": "available",
+       "say": "Receipt, review verdicts and coverage are in the store.",
+       "open": null
+      },
+      "terminal": {
+       "state": "unavailable",
+       "say": "Fleet runs have no live terminal.",
+       "open": null
+      },
+      "screen": {
+       "state": "unavailable",
+       "say": "Screen isn't recorded for fleet runs.",
+       "open": null
+      },
+      "steer": {
+       "state": "elsewhere",
+       "say": "Queue, steer and stop are GitHub labels: take agent-ready off to stop.",
+       "open": "https://github.com/example-co/app/issues/211"
+      },
+      "message": {
+       "state": "not_enabled",
+       "say": "Messages between sessions come later.",
+       "open": null
+      }
+     },
+     "provider_refs": [
+      {
+       "provider": "github",
+       "display": "example-co/app#205",
+       "url": "https://github.com/example-co/app/pull/205"
+      }
+     ],
+     "attempts": [
+      {
+       "attempt_id": "att_f1",
+       "mode": "new",
+       "engine": "codex",
+       "started_at": "-1d",
+       "ended_at": "-3h",
+       "outcome": "finished"
+      }
+     ],
+     "work": {
+      "title": "Keep captions inside the portrait cut",
+      "origin": "owner"
+     },
+     "proof": [
+      {
+       "label": "ci \u00b7 44 passed",
+       "kind": "check"
+      },
+      {
+       "label": "review \u00b7 approved",
+       "kind": "check"
+      },
+      {
+       "label": "two sizes rendered",
+       "kind": "artifact"
+      }
+     ],
+     "answered_by": {
+      "who": "your co-founder",
+      "what": "Use the house track",
+      "when": "-3h"
+     }
+    }
+   ],
+   "events": {
+    "ses_aaaaaaaaaaaaaaaaaaaaaaaaaa": [
+     {
+      "seq": 1,
+      "event_id": "evt_aaaaaa0001",
+      "type": "session.opened",
+      "occurred_at": "-3h",
+      "recorded_at": "-3h",
+      "actor": {
+       "kind": "planner",
+       "id": "planner"
+      },
+      "payload": {
+       "title": "Tests fail on main after the router upgrade"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "1",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 2,
+      "event_id": "evt_aaaaaa0002",
+      "type": "attempt.started",
+      "occurred_at": "-3h",
+      "recorded_at": "-3h",
+      "actor": {
+       "kind": "ghost",
+       "id": "deepwire"
+      },
+      "payload": {
+       "phrase": "Writing"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "2",
+       "url": "https://github.com/example-co/agents/actions/runs/8990"
+      },
+      "class": "work"
+     },
+     {
+      "seq": 3,
+      "event_id": "evt_aaaaaa0003",
+      "type": "attempt.finished",
+      "occurred_at": "-2h",
+      "recorded_at": "-2h",
+      "actor": {
+       "kind": "system",
+       "id": "tick"
+      },
+      "payload": {
+       "outcome": "failed",
+       "summary": "route test timed out"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "3",
+       "url": "https://github.com/example-co/agents/actions/runs/8990"
+      },
+      "class": "work"
+     },
+     {
+      "seq": 4,
+      "event_id": "evt_aaaaaa0004",
+      "type": "attempt.started",
+      "occurred_at": "-2h",
+      "recorded_at": "-2h",
+      "actor": {
+       "kind": "ghost",
+       "id": "deepwire"
+      },
+      "payload": {
+       "phrase": "Fixing \u00b7 round 2"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "4",
+       "url": "https://github.com/example-co/agents/actions/runs/8994"
+      },
+      "class": "work"
+     },
+     {
+      "seq": 5,
+      "event_id": "evt_aaaaaa0005",
+      "type": "state.changed",
+      "occurred_at": "-14m",
+      "recorded_at": "-14m",
+      "actor": {
+       "kind": "system",
+       "id": "tick"
+      },
+      "payload": {
+       "phrase": "Stuck \u00b7 the same check failed twice"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "5",
+       "url": null
+      },
+      "class": "work"
+     }
+    ],
+    "ses_bbbbbbbbbbbbbbbbbbbbbbbbbb": [
+     {
+      "seq": 1,
+      "event_id": "evt_bbbbbb0001",
+      "type": "session.opened",
+      "occurred_at": "-45m",
+      "recorded_at": "-45m",
+      "actor": {
+       "kind": "planner",
+       "id": "planner"
+      },
+      "payload": {
+       "title": "Fix the signup confirm link"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "1",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 2,
+      "event_id": "evt_bbbbbb0002",
+      "type": "ref.added",
+      "occurred_at": "-45m",
+      "recorded_at": "-45m",
+      "actor": {
+       "kind": "planner",
+       "id": "planner"
+      },
+      "payload": {
+       "display": "Plane EX-142"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "2",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 3,
+      "event_id": "evt_bbbbbb0003",
+      "type": "attempt.started",
+      "occurred_at": "-45m",
+      "recorded_at": "-45m",
+      "actor": {
+       "kind": "ghost",
+       "id": "redline"
+      },
+      "payload": {
+       "phrase": "Writing"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "3",
+       "url": "https://github.com/example-co/agents/actions/runs/9000"
+      },
+      "class": "work"
+     },
+     {
+      "seq": 4,
+      "event_id": "evt_bbbbbb0004",
+      "type": "pr.opened",
+      "occurred_at": "-28m",
+      "recorded_at": "-28m",
+      "actor": {
+       "kind": "ghost",
+       "id": "redline"
+      },
+      "payload": {
+       "title": "fix: confirm link 404",
+       "display": "#212"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "4",
+       "url": "https://github.com/example-co/app/pull/212"
+      },
+      "class": "work"
+     },
+     {
+      "seq": 5,
+      "event_id": "evt_bbbbbb0005",
+      "type": "attempt.finished",
+      "occurred_at": "-25m",
+      "recorded_at": "-25m",
+      "actor": {
+       "kind": "system",
+       "id": "tick"
+      },
+      "payload": {
+       "outcome": "finished",
+       "summary": "41 tests passed"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "5",
+       "url": "https://github.com/example-co/agents/actions/runs/9000"
+      },
+      "class": "work"
+     },
+     {
+      "seq": 6,
+      "event_id": "evt_bbbbbb0006",
+      "type": "review.verdict",
+      "occurred_at": "-21m",
+      "recorded_at": "-21m",
+      "actor": {
+       "kind": "ghost",
+       "id": "lynx"
+      },
+      "payload": {
+       "verdict": "blocking",
+       "summary": "The confirm token is never checked for expiry, so an old link still signs people in.",
+       "coverage": "3 of 3 files"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "6",
+       "url": "https://github.com/example-co/app/pull/212"
+      },
+      "class": "work"
+     },
+     {
+      "seq": 7,
+      "event_id": "evt_bbbbbb0007",
+      "type": "state.changed",
+      "occurred_at": "-20m",
+      "recorded_at": "-20m",
+      "actor": {
+       "kind": "system",
+       "id": "tick"
+      },
+      "payload": {
+       "phrase": "Fixing \u00b7 round 2"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "7",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 8,
+      "event_id": "evt_bbbbbb0008",
+      "type": "attempt.started",
+      "occurred_at": "-18m",
+      "recorded_at": "-18m",
+      "actor": {
+       "kind": "ghost",
+       "id": "redline"
+      },
+      "payload": {
+       "phrase": "Fixing \u00b7 round 2"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "8",
+       "url": "https://github.com/example-co/agents/actions/runs/9001"
+      },
+      "class": "work"
+     },
+     {
+      "seq": 9,
+      "event_id": "evt_bbbbbb0009",
+      "type": "state.changed",
+      "occurred_at": "-3m",
+      "recorded_at": "-3m",
+      "actor": {
+       "kind": "system",
+       "id": "tick"
+      },
+      "payload": {
+       "phrase": "Checks running"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "9",
+       "url": null
+      },
+      "class": "work"
+     }
+    ],
+    "ses_cccccccccccccccccccccccccc": [
+     {
+      "seq": 1,
+      "event_id": "evt_cccccc0001",
+      "type": "session.opened",
+      "occurred_at": "-30m",
+      "recorded_at": "-30m",
+      "actor": {
+       "kind": "person",
+       "id": "owner"
+      },
+      "payload": {
+       "title": "Sort the new tracker tickets"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "1",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 2,
+      "event_id": "evt_cccccc0002",
+      "type": "state.changed",
+      "occurred_at": "-4m",
+      "recorded_at": "-4m",
+      "actor": {
+       "kind": "ghost",
+       "id": "chimera"
+      },
+      "payload": {
+       "phrase": "7 of 12 sorted"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "2",
+       "url": null
+      },
+      "class": "work"
+     }
+    ],
+    "ses_dddddddddddddddddddddddddd": [
+     {
+      "seq": 1,
+      "event_id": "evt_dddddd0001",
+      "type": "session.opened",
+      "occurred_at": "-1h",
+      "recorded_at": "-1h",
+      "actor": {
+       "kind": "person",
+       "id": "owner"
+      },
+      "payload": {
+       "title": "Tidy the widget docs"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "1",
+       "url": null
+      },
+      "class": "work"
+     }
+    ],
+    "ses_eeeeeeeeeeeeeeeeeeeeeeeeee": [
+     {
+      "seq": 1,
+      "event_id": "evt_eeeeee0001",
+      "type": "session.opened",
+      "occurred_at": "-20d",
+      "recorded_at": "-20d",
+      "actor": {
+       "kind": "planner",
+       "id": "planner"
+      },
+      "payload": {
+       "title": "Nightly notes"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "1",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 2,
+      "event_id": "evt_eeeeee0002",
+      "type": "attempt.finished",
+      "occurred_at": "-9h",
+      "recorded_at": "-9h",
+      "actor": {
+       "kind": "ghost",
+       "id": "lin-yao"
+      },
+      "payload": {
+       "outcome": "finished",
+       "summary": "3 notes filed"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "2",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 3,
+      "event_id": "evt_eeeeee0003",
+      "type": "state.changed",
+      "occurred_at": "-9h",
+      "recorded_at": "-9h",
+      "actor": {
+       "kind": "system",
+       "id": "tick"
+      },
+      "payload": {
+       "phrase": "Queued \u00b7 next run 02:00"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "3",
+       "url": null
+      },
+      "class": "work"
+     }
+    ],
+    "ses_ffffffffffffffffffffffffff": [
+     {
+      "seq": 1,
+      "event_id": "evt_ffffff0001",
+      "type": "intake.received",
+      "occurred_at": "-1d",
+      "recorded_at": "-1d",
+      "actor": {
+       "kind": "person",
+       "id": "owner"
+      },
+      "payload": {
+       "quote": "Keep the captions inside the portrait cut."
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "1",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 2,
+      "event_id": "evt_ffffff0002",
+      "type": "attempt.started",
+      "occurred_at": "-1d",
+      "recorded_at": "-1d",
+      "actor": {
+       "kind": "ghost",
+       "id": "dynamo"
+      },
+      "payload": {
+       "phrase": "Writing"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "2",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 3,
+      "event_id": "evt_ffffff0003",
+      "type": "pr.opened",
+      "occurred_at": "-5h",
+      "recorded_at": "-5h",
+      "actor": {
+       "kind": "ghost",
+       "id": "dynamo"
+      },
+      "payload": {
+       "display": "#205"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "3",
+       "url": "https://github.com/example-co/app/pull/205"
+      },
+      "class": "work"
+     },
+     {
+      "seq": 4,
+      "event_id": "evt_ffffff0004",
+      "type": "review.verdict",
+      "occurred_at": "-4h",
+      "recorded_at": "-4h",
+      "actor": {
+       "kind": "ghost",
+       "id": "lynx"
+      },
+      "payload": {
+       "verdict": "approved",
+       "summary": "Bounds checked at both sizes."
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "4",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 5,
+      "event_id": "evt_ffffff0005",
+      "type": "decision.recorded",
+      "occurred_at": "-3h",
+      "recorded_at": "-3h",
+      "actor": {
+       "kind": "person",
+       "id": "cofounder"
+      },
+      "payload": {
+       "summary": "Use the house track",
+       "words": "answered by your co-founder"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "5",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 6,
+      "event_id": "evt_ffffff0006",
+      "type": "pr.merged",
+      "occurred_at": "-2h",
+      "recorded_at": "-2h",
+      "actor": {
+       "kind": "system",
+       "id": "tick"
+      },
+      "payload": {
+       "display": "#205"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "6",
+       "url": "https://github.com/example-co/app/pull/205"
+      },
+      "class": "work"
+     }
+    ]
+   },
+   "usage": {
+    "state": "fresh",
+    "age": "4m",
+    "age_s": 240,
+    "accounts": [
+     {
+      "number": 1,
+      "state": "available",
+      "until": null
+     },
+     {
+      "number": 2,
+      "state": "resting",
+      "until": "+2d"
+     },
+     {
+      "number": 3,
+      "state": "unknown",
+      "until": null
+     }
+    ],
+    "schedules": [
+     {
+      "id": "nightly-notes",
+      "name": "Nightly notes",
+      "when": "daily 02:00",
+      "next": "02:00",
+      "last": "9h ago",
+      "last_words": "3 notes filed",
+      "url": "https://github.com/example-co/agents/actions/runs/8800"
+     },
+     {
+      "id": "ticket-sort",
+      "name": "Ticket sort",
+      "when": "hourly",
+      "next": "in 22m",
+      "last": "38m ago",
+      "last_words": "2 asked back",
+      "url": null
+     }
+    ]
+   }
+  }
+ }
+}
