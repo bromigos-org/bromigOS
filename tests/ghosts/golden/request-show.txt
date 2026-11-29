@@ -1,0 +1,18 @@
+example-co
+Q-42  Money · reserved: only the owner answers
+Asked by a ghost on GS-13
+Question  Buy a licence for the music bed?
+Scope     One-time purchase of a music licence, standard web use
+Cost      $24
+Audience  2 people: the founders
+Expires   17:00 · with no answer, the work holds
+
+Options
+  owner  I'll buy it myself · you do it yourself
+         You buy it; the ghost waits
+  free   Use a free track instead · an alternative (recommended)
+         No purchase
+  no     No music · declines
+         Silent video
+
+Why:  A free track is good enough for an internal demo.

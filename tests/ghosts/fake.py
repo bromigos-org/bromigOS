@@ -91,7 +91,7 @@ LIVE = {
     "session_id": SES2, "short_id": "GS-13", "address": f"{COMPANY}/{SES2}", "kind": "fleet_task",
     "title": "Add a dark mode switch to the settings page",
     "snapshot": {"lane": "working", "phrase": "Writing the change", "updated_at": "2026-11-28T11:56:00Z"},
-    "last_seq": 12, "ghost": {"id": "wren", "roster": "default", "assigned_by": "planner", "identity_version": 1},
+    "last_seq": 12, "ghost": {"id": "fandroid", "roster": "public", "assigned_by": "role", "identity_version": "public-2026-11-28"},
     "opened_at": "2026-11-28T11:00:00Z", "closed_at": None, "updated_at": "2026-11-28T11:56:00Z",
     "capabilities": {"events": {"state": "available", "say": "Live from the fleet.", "open": None}},
 }
@@ -107,6 +107,57 @@ ROWS = [
      "snapshot": {"lane": "waiting", "phrase": "Waiting for checks"}, "ghost": None, "last_seq": 3,
      "updated_at": "2026-11-26T09:00:00Z", "capabilities_summary": {}},
 ]
+
+REQ1 = "req_3c5d7e9f1g3h5j7k9m1n3p5q7r"          # Q-41: a direction question on GS-13
+REQ2 = "req_4d6e8f0g2h4j6k8m0n2p4q6r8s"          # Q-42: a reserved (money) one on GS-13
+REQ3 = "req_5e7f9g1h3j5k7m9n1p3q5r7s9t"          # Q-40: answered on the phone
+
+
+def request(rid, short, **kw):
+    base = {"request_id": rid, "short_id": short, "session_id": SES2, "short_session": "GS-13",
+            "attempt_id": "att_0000000000000000000000000c", "requester": {"kind": "ghost", "id": "deepwire"},
+            "version": 1, "category": "direction", "question": "Which track goes under the demo video?",
+            "detail": None, "scope": "Pick the music bed for the settings-page demo",
+            "cost": None, "audience": {"count": 2, "who": "the founders"},
+            "options": [{"id": "house", "label": "House track", "effect": "Uses the bundled loop", "kind": "choose"},
+                        {"id": "none", "label": "No music", "effect": "Silent video", "kind": "alternative"}],
+            "recommendation": "house", "why": "It matches the last two demos.",
+            "eligible": {"roles": ["owner", "member"], "subs": []}, "eligible_me": True,
+            "expires_at": "2026-11-28T17:00:00Z", "continue": True, "state": "open", "resolution": None,
+            "sig": None}
+    base.update(kw)
+    return base
+
+
+REQUESTS = {
+    REQ1: request(REQ1, "Q-41"),
+    REQ2: request(REQ2, "Q-42", category="money", question="Buy a licence for the \x1b[31mmusic\x1b[0m bed?",
+                  scope="One-time purchase of a music licence, standard web use", requester={"kind": "ghost",
+                                                                                           "id": "night_owl"},
+                  cost={"amount_minor": 2400, "currency": "USD"}, eligible={"roles": ["owner"], "subs": []},
+                  options=[{"id": "owner", "label": "I'll buy it myself", "effect": "You buy it; the ghost waits",
+                            "kind": "owner_does_it"},
+                           {"id": "free", "label": "Use a free track instead", "effect": "No purchase",
+                            "kind": "alternative"},
+                           {"id": "no", "label": "No music", "effect": "Silent video", "kind": "decline"}],
+                  recommendation="free", why="A free track is good enough for an internal demo."),
+    REQ3: request(REQ3, "Q-40", question="Ship the dark mode switch behind a flag?", state="answered",
+                  options=[{"id": "flag", "label": "Behind a flag", "effect": "", "kind": "choose"},
+                           {"id": "now", "label": "On for everyone", "effect": "", "kind": "alternative"}],
+                  resolution={"v": 1, "tenant": COMPANY, "request_id": REQ3, "short_id": "Q-40", "version": 1,
+                              "choice": "flag", "option_kind": "choose", "answered_by": "user-2", "role": "owner",
+                              "via": "phone", "device": "dev_phone", "answered_at": "2026-11-28T08:14:00Z",
+                              "event": {"session_id": SES2, "seq": 9}},
+                  sig="ed25519:c2lnbmF0dXJl"),
+}
+LIST_KEYS = ("request_id", "short_id", "session_id", "short_session", "category", "question", "cost", "audience",
+             "recommendation", "expires_at", "state", "version", "eligible_me")
+NOTICES = [
+    {"notice_seq": n, "tenant": COMPANY, "collapse_key": f"{COMPANY}/{SES2}/{REQ1}" if n % 2 else f"{COMPANY}/{SES}",
+     "action": "show", "priority": "request" if n % 2 else "asked_result", "deliver": "banner",
+     "because": f"Q-41 needs you: Which track goes under the demo video? · expires 17:00 ({n})" if n % 2
+     else f"GS-12 finished: merged ({n})", "open": f"/c/{COMPANY}/s/{SES2}/request/{REQ1}" if n % 2
+     else f"/c/{COMPANY}/s/{SES}", "lock_text": "A shift needs you"} for n in range(1, 15)]
 
 RESOLVE = {"GS-12": SES, "example-co/widgets#34": SES, "example-co/widgets#35": SES, "plane:WID-7": SES,
            "lead:4f9c2a7e1b3d5f6a8c0e2b4d6f8a1c3e": SES, "GS-13": SES2, "GS-11": SES3}
@@ -128,6 +179,18 @@ class Store:
         self.streams = 0              # stream connections so far
         self.script = {}              # stream connection number -> callable(handler, store)
         self.page_limit = 4           # events per page, whatever the client asks: to make it page
+        self.reqs = json.loads(json.dumps(REQUESTS))
+        self.answers = {}             # answer_key -> (request id, the resolution)
+        self.posts = []               # (method, path, body) of every write
+        self.answer_script = []       # what the next answers do: "drop" (take it, then no reply), "503"
+        self.seen = {}                # session id -> seen_seq
+        self.notices = list(NOTICES)
+        self.notice_batches = []      # what each long-poll read (wait=) hands out next
+        self.prefs = {"tenants": {COMPANY: {"quiet": {"from": "22:00", "to": "07:00", "tz": "America/Los_Angeles"},
+                                            "completions": "notify", "critical_through_quiet": False,
+                                            "digest_at": "08:00"}}}
+        self.presence = []
+        self.events_written = 0       # request.answered events the store wrote
 
     def log(self, path, headers):
         with self.lock:
@@ -166,6 +229,17 @@ class Handler(BaseHTTPRequestHandler):
         parts = [urllib.parse.unquote(p) for p in u.path.split("/") if p]
         if parts == ["v1", "me"]:
             return self.send_json(200, {"schema": 1, "sub": "user-1", "tenants": [{"slug": COMPANY, "role": "owner"}]})
+        if parts == ["v1", "me", "notices"]:
+            after = int(qs.get("after") or 0)
+            if qs.get("wait") and st.notice_batches:
+                st.notices += st.notice_batches.pop(0)
+            rows = [n for n in st.notices if n["notice_seq"] > after][:5]
+            nxt = rows[-1]["notice_seq"] if rows else after
+            return self.send_json(200, {"schema": 1, "notices": rows, "next": nxt})
+        if parts == ["v1", "me", "notify"]:
+            return self.send_json(200, dict({"schema": 1}, **st.prefs))
+        if parts == ["v1", "keys"]:
+            return self.send_json(200, {"schema": 1, "resolution": ["ed25519:a2V5"]})
         if len(parts) < 4 or parts[:2] != ["v1", "t"] or parts[2] != COMPANY:
             return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
         rest = parts[3:]
@@ -175,6 +249,22 @@ class Handler(BaseHTTPRequestHandler):
             rows = ROWS[start:start + limit]
             nxt = str(start + limit) if start + limit < len(ROWS) else None
             return self.send_json(200, {"schema": 1, "sessions": rows, "next": nxt})
+        if rest == ["requests"]:
+            state = qs.get("state") or "open"
+            rows = [{k: r.get(k) for k in LIST_KEYS} for r in st.reqs.values() if state == "all" or r["state"] == state]
+            rows.sort(key=lambda r: r["short_id"], reverse=True)
+            return self.send_json(200, {"schema": 1, "requests": rows, "next": None})
+        if len(rest) == 2 and rest[0] == "requests":
+            rec = st.reqs.get(rest[1]) or next((r for r in st.reqs.values() if r["short_id"] == rest[1]), None)
+            if not rec:
+                return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+            return self.send_json(200, dict({"schema": 1}, **rec))
+        if rest == ["inbox"]:
+            reqs = [{k: r.get(k) for k in LIST_KEYS} for r in st.reqs.values() if r["state"] == "open" and r["eligible_me"]]
+            unread = [{"session_id": SES2, "short_id": "GS-13", "title": LIVE["title"], "ghost": LIVE["ghost"],
+                       "last_seq": 12, "seen_seq": st.seen.get(SES2, 9), "because": "A review finished"}]
+            unread = [u for u in unread if u["seen_seq"] < u["last_seq"]]
+            return self.send_json(200, {"schema": 1, "requests": reqs, "unread": unread})
         if rest == ["resolve"]:
             sid = RESOLVE.get(qs.get("ref", ""))
             if not sid:
@@ -203,6 +293,88 @@ class Handler(BaseHTTPRequestHandler):
                 self.close_connection = True
                 return
         return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+
+    def _write(self):
+        st = self.store
+        n = int(self.headers.get("Content-Length") or 0)
+        try:
+            body = json.loads(self.rfile.read(n) or b"{}")
+        except ValueError:
+            body = None
+        st.log(self.path, self.headers)
+        with st.lock:
+            st.posts.append((self.command, self.path, body))
+        if st.down:
+            self.send_response(503)
+            self.send_header("Retry-After", "30")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if self.headers.get("Authorization", "").removeprefix("Bearer ") not in st.accept:
+            return self.send_json(401, {"schema": 1, "error": {"code": "unauthorized", "message": "token expired"}})
+        if not isinstance(body, dict):
+            return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "not JSON"}})
+        parts = [urllib.parse.unquote(p) for p in urllib.parse.urlsplit(self.path).path.split("/") if p]
+        if parts == ["v1", "me", "presence"] and self.command == "POST":
+            st.presence.append(body)
+            return self.send_json(200, {"schema": 1, "active_until": "2026-11-28T12:02:00Z"})
+        if parts == ["v1", "me", "notify"] and self.command == "PUT":
+            st.prefs = {"tenants": body.get("tenants") or {}}
+            return self.send_json(200, dict({"schema": 1}, **st.prefs))
+        if len(parts) < 4 or parts[:3] != ["v1", "t", COMPANY]:
+            return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+        rest = parts[3:]
+        if len(rest) == 3 and rest[0] == "sessions" and rest[2] == "seen" and self.command == "PUT":
+            st.seen[rest[1]] = max(st.seen.get(rest[1], 0), int(body.get("seq") or 0))
+            return self.send_json(200, {"schema": 1, "seen_seq": st.seen[rest[1]]})
+        if len(rest) == 3 and rest[0] == "requests" and rest[2] == "answer" and self.command == "POST":
+            return self._answer(rest[1], body)
+        return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+
+    do_POST = _write  # noqa: N815
+    do_PUT = _write  # noqa: N815
+
+    def _answer(self, ref, body):
+        st = self.store
+        with st.lock:
+            rec = st.reqs.get(ref) or next((r for r in st.reqs.values() if r["short_id"] == ref), None)
+            if not rec:
+                return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+            key = body.get("answer_key")
+            if key in st.answers:
+                rid, res = st.answers[key]
+                return self.send_json(200, {"schema": 1, "status": "duplicate", "resolution": res,
+                                            "sig": "ed25519:ZHVw"})
+            if rec["state"] == "answered":
+                r = rec["resolution"]
+                label = next((o["label"] for o in rec["options"] if o["id"] == r["choice"]), r["choice"])
+                return self.send_json(409, {"schema": 1, "error": {"code": "already_answered", "message":
+                                            "already answered"}, "resolution": {"choice": r["choice"], "label": label,
+                                                                                "via": r["via"],
+                                                                                "answered_at": r["answered_at"]}})
+            if rec["state"] in ("expired", "withdrawn"):
+                return self.send_json(409, {"schema": 1, "error": {"code": rec["state"], "message": rec["state"]}})
+            if body.get("version") != rec["version"]:
+                return self.send_json(409, {"schema": 1, "error": {"code": "stale_version", "message":
+                                            "a newer version"}, "current_version": rec["version"]})
+            if not rec["eligible_me"]:
+                return self.send_json(403, {"schema": 1, "error": {"code": "not_eligible", "message": "not eligible"}})
+            opt = next((o for o in rec["options"] if o["id"] == body.get("choice")), None)
+            if not opt:
+                return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "no such option"}})
+            res = {"v": 1, "tenant": COMPANY, "request_id": rec["request_id"], "short_id": rec["short_id"],
+                   "version": rec["version"], "choice": opt["id"], "option_kind": opt["kind"], "answered_by": "user-1",
+                   "role": "owner", "via": body["device"]["surface"], "device": body["device"]["id"],
+                   "answered_at": "2026-11-28T12:00:00Z", "event": {"session_id": rec["session_id"], "seq": 13}}
+            rec.update(state="answered", resolution=res)
+            st.answers[key] = (rec["request_id"], res)
+            st.events_written += 1
+            drop = st.answer_script.pop(0) if st.answer_script else None
+        if drop == "drop":                        # taken, but the answer never reaches the client
+            self.close_connection = True
+            self.connection.shutdown(2)
+            return
+        return self.send_json(200, {"schema": 1, "status": "applied", "resolution": res, "sig": "ed25519:c2ln"})
 
     def sse(self, e):
         self.wfile.write(f"id: {e['seq']}\nevent: {e['type']}\ndata: {json.dumps(e)}\n\n".encode())

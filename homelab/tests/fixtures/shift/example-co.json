@@ -25,7 +25,9 @@
      },
      "ghost": {
       "id": "deepwire",
-      "roster": "example"
+      "roster": "public",
+      "assigned_by": "role",
+      "identity_version": "public-2026-11-28"
      },
      "last_seq": 5,
      "updated_at": "-14m",
@@ -101,7 +103,8 @@
      "work": {
       "title": "Tests fail on main after the router upgrade",
       "origin": "lead"
-     }
+     },
+     "open_requests": 2
     },
     {
      "session_id": "ses_bbbbbbbbbbbbbbbbbbbbbbbbbb",
@@ -117,7 +120,9 @@
      },
      "ghost": {
       "id": "redline",
-      "roster": "example"
+      "roster": "public",
+      "assigned_by": "role",
+      "identity_version": "public-2026-11-28"
      },
      "last_seq": 9,
      "updated_at": "-3m",
@@ -241,7 +246,9 @@
      },
      "ghost": {
       "id": "chimera",
-      "roster": "example"
+      "roster": "public",
+      "assigned_by": "role",
+      "identity_version": "public-2026-11-28"
      },
      "last_seq": 2,
      "updated_at": "-4m",
@@ -382,8 +389,10 @@
       "until": "+5h"
      },
      "ghost": {
-      "id": "lin-yao",
-      "roster": "example"
+      "id": "lin_yao",
+      "roster": "public",
+      "assigned_by": "role",
+      "identity_version": "public-2026-11-28"
      },
      "last_seq": 3,
      "updated_at": "-9h",
@@ -452,7 +461,9 @@
      },
      "ghost": {
       "id": "dynamo",
-      "roster": "example"
+      "roster": "public",
+      "assigned_by": "role",
+      "identity_version": "public-2026-11-28"
      },
      "last_seq": 7,
      "updated_at": "-2h",
@@ -1178,7 +1189,168 @@
      "last_event_at": "-1d",
      "stale_after": null
     }
+   ],
+   "requests": [
+    {
+     "request_id": "req_qqqqqqqqqqqqqqqqqqqqqqqq41",
+     "short_id": "Q-41",
+     "session_id": "ses_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "short_session": "GS-231",
+     "requester": {
+      "kind": "ghost",
+      "id": "deepwire"
+     },
+     "version": 1,
+     "category": "direction",
+     "question": "Send the fixed confirm email from the support address or the no-reply one?",
+     "detail": null,
+     "scope": "The From address of the signup confirm email",
+     "cost": null,
+     "audience": {
+      "count": 1200,
+      "who": "people who sign up"
+     },
+     "options": [
+      {
+       "id": "support",
+       "label": "From support",
+       "effect": "Replies reach the support inbox",
+       "kind": "choose"
+      },
+      {
+       "id": "noreply",
+       "label": "From no-reply",
+       "effect": "Replies bounce with a note",
+       "kind": "alternative"
+      }
+     ],
+     "recommendation": "support",
+     "why": "People reply to confirm emails when the link fails.",
+     "eligible": {
+      "roles": [
+       "owner",
+       "member"
+      ],
+      "subs": []
+     },
+     "eligible_me": true,
+     "expires_at": "+20h",
+     "continue": true,
+     "state": "open",
+     "resolution": null,
+     "sig": null
+    },
+    {
+     "request_id": "req_qqqqqqqqqqqqqqqqqqqqqqqq42",
+     "short_id": "Q-42",
+     "session_id": "ses_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "short_session": "GS-231",
+     "requester": {
+      "kind": "ghost",
+      "id": "deepwire"
+     },
+     "version": 1,
+     "category": "money",
+     "question": "A music licence for the router-upgrade demo video",
+     "detail": null,
+     "scope": "One-time purchase of a music licence, standard web use",
+     "cost": {
+      "amount_minor": 2400,
+      "currency": "USD"
+     },
+     "audience": {
+      "count": 2,
+      "who": "the founders"
+     },
+     "options": [
+      {
+       "id": "owner",
+       "label": "I'll buy it myself",
+       "effect": "You buy it; the ghost waits",
+       "kind": "owner_does_it"
+      },
+      {
+       "id": "free",
+       "label": "Use a free track",
+       "effect": "No purchase",
+       "kind": "alternative"
+      },
+      {
+       "id": "none",
+       "label": "No music",
+       "effect": "A silent video",
+       "kind": "decline"
+      }
+     ],
+     "recommendation": "free",
+     "why": "A free track is enough for an internal demo.",
+     "eligible": {
+      "roles": [
+       "owner"
+      ],
+      "subs": []
+     },
+     "eligible_me": true,
+     "expires_at": "+9h",
+     "continue": false,
+     "state": "open",
+     "resolution": null,
+     "sig": null
+    }
+   ],
+   "unread": [
+    {
+     "session_id": "ses_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "short_id": "GS-231",
+     "title": "Tests fail on main after the router upgrade",
+     "ghost": {
+      "id": "deepwire",
+      "roster": "public",
+      "assigned_by": "role",
+      "identity_version": "public-2026-11-28"
+     },
+     "last_seq": 5,
+     "seen_seq": 1,
+     "because": "Q-41 needs you"
+    }
    ]
+  }
+ },
+ "notices": [
+  {
+   "notice_seq": 1,
+   "tenant": "example-co",
+   "collapse_key": "example-co/ses_aaaaaaaaaaaaaaaaaaaaaaaaaa/req_qqqqqqqqqqqqqqqqqqqqqqqq41",
+   "action": "show",
+   "priority": "request",
+   "deliver": "banner",
+   "because": "Q-41 needs you: the confirm email's From address",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaaaa/request/Q-41",
+   "lock_text": "A shift needs you"
+  },
+  {
+   "notice_seq": 2,
+   "tenant": "example-co",
+   "collapse_key": "example-co/ses_aaaaaaaaaaaaaaaaaaaaaaaaaa/req_qqqqqqqqqqqqqqqqqqqqqqqq42",
+   "action": "show",
+   "priority": "request",
+   "deliver": "held",
+   "hold_until": "+9h",
+   "because": "Q-42 needs you: music licence, $24",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaaaa/request/Q-42",
+   "lock_text": "A shift needs you"
+  }
+ ],
+ "notify": {
+  "example-co": {
+   "quiet": {
+    "from": "22:00",
+    "to": "07:00",
+    "tz": "America/Los_Angeles"
+   },
+   "completions": "digest",
+   "critical_through_quiet": false,
+   "digest_at": "08:00"
   }
  }
 }

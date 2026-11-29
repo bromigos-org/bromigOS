@@ -21,12 +21,19 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import socket
+import sys
 import time
 import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
+
+_HERE = os.path.dirname(os.path.realpath(__file__))
+if _HERE not in sys.path:                       # its sibling, the words every ghost surface shares
+    sys.path.append(_HERE)
+import bromigos_ghostwords as W  # noqa: E402
 
 SCHEMA = 1                        # this module's --json
 STORE_SCHEMA = 1                  # the store's read API (`{"schema": 1, …}`)
@@ -80,9 +87,17 @@ class Problem(Exception):
     """Something to say to the person at the terminal, and the exit code it ends with."""
     code = 1
 
-    def __init__(self, words):
+    def __init__(self, words, status=None, body=None):
         super().__init__(words)
         self.words = words
+        self.status = status       # the store's HTTP status, for a refusal
+        self.body = body or {}     # the store's JSON answer to it
+
+    @property
+    def reason(self):
+        """The store's error code (`already_answered`, `stale_version`, …), or ""."""
+        e = self.body.get("error") if isinstance(self.body, dict) else None
+        return e.get("code") if isinstance(e, dict) and isinstance(e.get("code"), str) else ""
 
 
 class Bad(Problem):
@@ -98,6 +113,11 @@ class NotFound(Denied):
 
 
 class Unreachable(Problem):
+    code = UNREACHABLE
+
+
+class Conflict(Problem):
+    """409: already answered, a newer version, expired or withdrawn. The outcome is printed."""
     code = UNREACHABLE
 
 
@@ -283,6 +303,28 @@ def _default_refresh():
         return None
 
 
+def _refusal(status, said, raw, headers):
+    """The Problem for an HTTP refusal, with the store's body kept for whoever needs its fields."""
+    try:
+        body = json.loads(raw) if raw else {}
+    except (ValueError, TypeError):
+        body = {}
+    body = body if isinstance(body, dict) else {}
+    if status == 401:
+        return Denied("the store refused your sign-in. Run `bromigos login` again.", status, body)
+    if status == 403:
+        return Denied("the store says you may not do this" + (f": {said}" if said else "."), status, body)
+    if status == 404:
+        return NotFound("not found", status, body)
+    if status == 409:
+        return Conflict(said or "the store refused it", status, body)
+    if status in (400, 413, 422):
+        return Bad("the store didn't accept that" + (f": {said}" if said else "."), status, body)
+    retry = headers.get("Retry-After") if headers else None
+    return Unreachable(f"error {status}" + (f", it asks to try again in {clean(retry, 20)} s" if retry else ""),
+                       status, body)
+
+
 def _error_words(body):
     try:
         d = json.loads(body)
@@ -320,37 +362,44 @@ class Store:
             self._token = t
         return self._token
 
-    def _request(self, path, headers=None, timeout=None):
-        """An open response for GET path, after one refresh on 401. Raises Problem."""
+    def _request(self, path, headers=None, timeout=None, method="GET", body=None):
+        """An open response for METHOD path, after one refresh on 401. Raises Problem; a refusal
+        carries the HTTP status and the store's JSON body (`.status`, `.body`)."""
+        data = json.dumps(body).encode() if body is not None else None
         for attempt in (0, 1):
-            req = urllib.request.Request(self.url + path, headers={
+            req = urllib.request.Request(self.url + path, data=data, method=method, headers={
                 "Authorization": f"Bearer {self.token()}", "Accept": "application/json",
-                "User-Agent": "bromigos-ghosts/1", **(headers or {})})
+                "User-Agent": "bromigos-ghosts/1", **({"Content-Type": "application/json"} if data else {}),
+                **(headers or {})})
             try:
                 return urllib.request.urlopen(req, timeout=timeout or self.timeout)
             except urllib.error.HTTPError as e:
-                body = e.read(4096)
+                raw = e.read(64 << 10)
                 e.close()
-                said = _error_words(body)
+                said = _error_words(raw)
                 if e.code == 401 and attempt == 0:
                     fresh = self._refresh_fn()
                     if fresh:
                         self._token = fresh
                         continue
-                if e.code == 401:
-                    raise Denied("the store refused your sign-in. Run `bromigos login` again.")
-                if e.code == 403:
-                    raise Denied("the store says you may not read this" + (f": {said}" if said else "."))
-                if e.code == 404:
-                    raise NotFound("not found")
-                if e.code == 400:
-                    raise Bad("the store didn't accept that" + (f": {said}" if said else "."))
-                retry = e.headers.get("Retry-After") if e.headers else None
-                raise Unreachable(f"error {e.code}" + (f", it asks to try again in {clean(retry, 20)} s" if retry else ""))
+                raise _refusal(e.code, said, raw, e.headers)
             except (urllib.error.URLError, OSError, ValueError) as e:
                 reason = getattr(e, "reason", None) or e
                 raise Unreachable(clean(str(reason), 120) or "no answer")
         raise Denied("the store refused your sign-in. Run `bromigos login` again.")
+
+    def send(self, method, path, body, params=None):
+        """The JSON answer to a write (POST or PUT with a JSON body). Never cached, never from the
+        cache: a write the store didn't answer is Unreachable."""
+        with self._request(self._path(path, params), method=method, body=body) as r:
+            raw = r.read(1 << 20)
+        try:
+            out = json.loads(raw) if raw.strip() else {}
+        except ValueError:
+            raise Unreachable("it answered with something that isn't JSON")
+        if not isinstance(out, dict):
+            raise Unreachable("it answered with something that isn't a JSON object")
+        return out
 
     @staticmethod
     def _path(path, params):
@@ -640,10 +689,9 @@ def short_of(s):
 
 
 def ghost_of(s):
-    g = s.get("ghost")
-    if isinstance(g, dict) and g.get("id"):
-        return clean(g.get("name") or g.get("id"), 40)
-    return ""
+    """The session's ghost as a screen says it: a callsign from the public roster, the plain
+    mark for any other id (never the id itself), or "" when it has none."""
+    return W.ghost_name(s.get("ghost"))
 
 
 def render_list(blocks, t):
@@ -1112,3 +1160,283 @@ def render_local_job(j, t):
             "", "What you can do, and where"]
     out += capability_lines(j["capabilities"])
     return "\n".join(out)
+
+
+# ------------------------------------------------------------------ requests, the inbox, seen, notices
+#
+# A ghost (or the lead) can ask a person to decide something: a *request*, Q-n in its company.
+# Reading them needs `lab:read`; answering, moving your read place and your notification
+# settings need `ghosts:answer`, a scope `bromigos login` asks for and a personal access token
+# never has. Nothing here approves money, arming, funds, legal terms, secrets or sending in
+# someone's name: the store refuses any option that would, and only the owner answers them.
+
+ANSWER_TRIES = 3                  # an answer the store didn't answer is sent again, with the same key
+NOTICE_WAIT = 25                  # seconds the store holds a notices read open when nothing's new
+NOTICE_BACKLOG = 10               # notices --follow shows from before now, without --after
+
+
+def device_id(environ=os.environ):
+    """This computer's device id for the store (answers, read places, presence): random, made
+    once, kept in $XDG_STATE_HOME/bromigos/device-id. It names no person and no machine."""
+    base = environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+    path = os.path.join(base, "bromigos", "device-id")
+    try:
+        with open(path) as f:
+            got = f.read(64).strip()
+        if re.fullmatch(r"dev_[0-9a-f]{32}", got):
+            return got
+    except OSError:
+        pass
+    new = "dev_" + secrets.token_hex(16)
+    try:
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(new + "\n")
+    except FileExistsError:
+        return device_id(environ)                  # another process made it first: use theirs
+    except OSError:
+        pass                                       # read-only home: a new id each time, still no name
+    return new
+
+
+def requests_of(page):
+    return [r for r in page.get("requests") or [] if isinstance(r, dict)] if isinstance(page, dict) else []
+
+
+def list_requests(store, slug, state="open", session=None, limit=None, every=False):
+    """(rows, more) of one company's requests: the store's list rows, newest first."""
+    rows, cursor = [], None
+    for _ in range(50 if every else 1):
+        page = store.get(f"/v1/t/{q(slug)}/requests", {"state": state, "session": session, "limit": limit,
+                                                       "cursor": cursor})
+        rows += requests_of(page)
+        cursor = cursor_of(page)
+        if not cursor:
+            break
+    return rows, bool(cursor)
+
+
+def get_request(store, slug, ref, cached=True):
+    """One request in full (with `resolution` and `sig` once answered), by Q-n or req_…."""
+    d = store.get(f"/v1/t/{q(slug)}/requests/{q(ref)}", cached=cached)
+    return dict(d.get("request")) if isinstance(d.get("request"), dict) else {k: v for k, v in d.items()
+                                                                              if k != "schema"}
+
+
+def find_request(store, slugs, text, cached=True):
+    """(company, the full request) for Q-n or req_…, asking each company in turn."""
+    ref = W.short_ref(text)
+    if not ref:
+        raise Bad(f"{clean(text, 40)!r} isn't a request. Give its short id, such as Q-41, or its req_ id.")
+    hits = []
+    for slug in slugs:
+        try:
+            hits.append((slug, get_request(store, slug, ref[1], cached)))
+        except NotFound:
+            continue
+    if not hits:
+        raise NotFound(f"no request {ref[1]} that you can see" + (f" in {slugs[0]}" if len(slugs) == 1 else "") + ".")
+    if len(hits) > 1:
+        raise Bad(f"{ref[1]} is a request in more than one company ({', '.join(h[0] for h in hits)}). "
+                  "Say which with --company.")
+    return hits[0]
+
+
+def answer_body(rec, choice, note, key, device):
+    return {"schema": 1, "version": rec.get("version"), "choice": choice, "note": note or None,
+            "answer_key": key, "device": {"id": device, "surface": "cli"}}
+
+
+def answer(store, slug, rec, choice, note=None, key=None, device=None, tries=ANSWER_TRIES, surface="cli"):
+    """Send one answer: {"status": "applied"|"duplicate", "resolution", "sig"}. The answer key
+    is made once, so an answer the store took but didn't confirm (a timeout, a dropped link, a
+    503) comes back as the first receipt when it's sent again. Raises Conflict (409), Denied
+    (403, 404) or Bad (400) as the store says; Unreachable after `tries` sends."""
+    key = key or secrets.token_hex(16)
+    body = answer_body(rec, choice, note, key, device or device_id())
+    body["device"]["surface"] = surface if surface in W.SURFACES else "cli"
+    rid = rec.get("request_id") or rec.get("short_id")
+    last = None
+    for n in range(max(1, tries)):
+        try:
+            got = store.send("POST", f"/v1/t/{q(slug)}/requests/{q(rid)}/answer", body)
+        except Unreachable as e:
+            last = e
+            if n + 1 < tries:
+                sleep(min(4, 2 ** n))
+            continue
+        status = got.get("status") if got.get("status") in ("applied", "duplicate") else "applied"
+        return {"status": status, "resolution": got.get("resolution") if isinstance(got.get("resolution"), dict)
+                else {}, "sig": clean(got.get("sig"), 200), "answer_key": key}
+    raise Unreachable(f"the session store at {store.host} didn't confirm the answer ({last.words}). "
+                      f"It may have been taken: run the same command again and the store keeps the first.")
+
+
+def conflict_view(e):
+    """The fields of a 409 refusal, wherever the store put them (beside `error` or in it)."""
+    body = e.body if isinstance(e.body, dict) else {}
+    err = body.get("error") if isinstance(body.get("error"), dict) else {}
+    pick = lambda k: body.get(k) if body.get(k) is not None else err.get(k)  # noqa: E731
+    cur = pick("current_version")
+    return {"reason": e.reason, "resolution": pick("resolution") if isinstance(pick("resolution"), dict) else None,
+            "current_version": cur if isinstance(cur, int) and not isinstance(cur, bool) else None}
+
+
+def inbox(store, slug):
+    """{"requests": open ones you may answer, "unread": sessions with news since your read place}."""
+    d = store.get(f"/v1/t/{q(slug)}/inbox")
+    return {"requests": requests_of(d),
+            "unread": [u for u in d.get("unread") or [] if isinstance(u, dict)]}
+
+
+def mark_seen(store, slug, sid, seq, device=None):
+    """Move your read place in a session forward to `seq` (the store never moves it back): the
+    seen_seq it keeps."""
+    got = store.send("PUT", f"/v1/t/{q(slug)}/sessions/{q(sid)}/seen", {"seq": int(seq), "device": device or device_id()})
+    v = got.get("seen_seq")
+    return v if isinstance(v, int) and not isinstance(v, bool) else int(seq)
+
+
+def notices(store, after=0, wait=None):
+    """(notices, next) after notice_seq `after`. With `wait`, the store holds the read open up
+    to that many seconds when there's nothing new."""
+    params = {"after": int(after)}
+    if wait:
+        params["wait"] = int(wait)
+    timeout = (wait or 0) + TIMEOUT_S
+    full = store._path("/v1/me/notices", params)
+    with store._request(full, timeout=timeout) as r:
+        raw = r.read(4 << 20)
+    try:
+        d = json.loads(raw)
+    except ValueError:
+        raise Unreachable("it answered with something that isn't JSON")
+    rows = [n for n in (d.get("notices") if isinstance(d, dict) else None) or [] if isinstance(n, dict)]
+    nxt = d.get("next") if isinstance(d, dict) else None
+    seqs = [n.get("notice_seq") for n in rows if isinstance(n.get("notice_seq"), int)]
+    if not isinstance(nxt, int) or isinstance(nxt, bool):
+        nxt = max(seqs + [int(after)])
+    return rows, nxt
+
+
+def presence(store, surface, active=True, device=None):
+    """Tell the store you're at this surface now (it turns banners into in-app cards for two
+    minutes): the time it keeps you active until, or None."""
+    got = store.send("POST", "/v1/me/presence", {"device": device or device_id(),
+                                                 "surface": surface if surface in W.SURFACES else "desktop",
+                                                 "active": bool(active)})
+    return got.get("active_until")
+
+
+def notify_prefs(store):
+    """Your notification settings per company: {"tenants": {slug: {quiet, completions, …}}}."""
+    d = store.get("/v1/me/notify", cached=False)
+    return {"tenants": d.get("tenants") if isinstance(d.get("tenants"), dict) else {}}
+
+
+def set_notify_prefs(store, tenants):
+    return store.send("PUT", "/v1/me/notify", {"tenants": tenants})
+
+
+# ------------------------------------------------------------------ how requests are said
+
+def request_lines(v, t=None):
+    """A request in full, every field in its own place: what's asked, by whom, its exact
+    operation, cost and audience, the options, and when it expires. The question is the
+    ghost's own text, shown as text and never as a heading for an action."""
+    out = [f"{v['short']}  {v['word']}" + (" · reserved: only the owner answers" if v["reserved"] else "")]
+    if v["asked_by"]:
+        out.append(f"Asked by {v['asked_by']}" if not v["asked_by"].startswith("on ") else f"Asked {v['asked_by']}")
+    out += wrap(v["question"], " " * 10, first="Question  ")
+    if v["detail"]:
+        out += wrap(v["detail"], " " * 10, first="Detail    ")
+    out += wrap(v["scope"] or "(not given)", " " * 10, first="Scope     ")
+    out += wrap(v["cost"] or "none given", " " * 10, first="Cost      ")
+    if v["audience"]:
+        out += wrap(v["audience"], " " * 10, first="Audience  ")
+    if v["expires"]:
+        out.append(f"Expires   {v['expires']}" + (" (passed)" if v["expired"] else "")
+                   + " · with no answer, the work holds")
+    if v["version"] is not None and v["version"] > 1:
+        out.append(f"Version   {v['version']} (the question was revised)")
+    out += ["", "Options"]
+    idw = max([3] + [len(o["id"]) for o in v["options"]])
+    for o in v["options"]:
+        tag = "  (recommended)" if o["id"] == v["recommendation"] else ""
+        kind = {"decline": " · declines", "alternative": " · an alternative",
+                "owner_does_it": " · you do it yourself"}.get(o["kind"], "")
+        out += wrap(f"{o['label']}{kind}{tag}", " " * (idw + 4), first=f"  {o['id']:<{idw}}  ")
+        if o["effect"]:
+            out += wrap(o["effect"], " " * (idw + 4))
+    if v["why"]:
+        out += [""] + wrap(v["why"], " " * 6, first="Why:  ")
+    if v["state"] != "open":
+        out += ["", W.state_words(v, t)]
+    return out
+
+
+def render_requests(blocks, t):
+    """`bromigos ghosts requests`: each company's requests, two lines each."""
+    out = []
+    for slug, rows, more, state in blocks:
+        words = {"open": "open request", "answered": "answered request", "expired": "expired request",
+                 "all": "request"}.get(state, "request")
+        n = len(rows)
+        out.append(f"{slug}: {n} {words}{'' if n == 1 else 's'}" + (" (more: --all)" if more else ""))
+        if not rows:
+            out += ["  Nothing open: no ghost is waiting on you here." if state == "open" else "  None.", ""]
+            continue
+        for r in rows:
+            v = W.request_view(r, t)
+            mine = "" if v["eligible_me"] is not False else " · not yours to answer"
+            head = f"  {v['short']:<7}{v['word']:<15}"
+            out.append(cut(head + v["question"], WIDTH))
+            bits = [b for b in (v["short_session"], v["cost"], f"expires {v['expires']}" if v["expires"]
+                                and v["state"] == "open" else "", "reserved" if v["reserved"] else "") if b]
+            if v["state"] != "open":
+                bits.append(W.state_words(v, t))
+            out.append(cut(" " * 9 + " · ".join(bits) + mine, WIDTH))
+        out.append("")
+    return "\n".join(out).rstrip()
+
+
+def render_inbox(blocks, t):
+    """`bromigos ghosts inbox`: what needs you, then what's new since you last read."""
+    out = []
+    for slug, box in blocks:
+        reqs, unread = box["requests"], box["unread"]
+        out.append(f"{slug}: {len(reqs)} need{'s' if len(reqs) == 1 else ''} you · {len(unread)} unread")
+        for r in reqs:
+            v = W.request_view(r, t)
+            out.append(cut(f"  {v['short']:<7}{v['word']:<15}{v['question']}", WIDTH))
+            bits = [b for b in (v["short_session"], v["cost"], f"expires {v['expires']}" if v["expires"] else "") if b]
+            if bits:
+                out.append(cut(" " * 9 + " · ".join(bits), WIDTH))
+        for u in unread:
+            sid = clean(u.get("short_id"), 12) or clean(u.get("session_id"), 40)
+            last, seen = u.get("last_seq"), u.get("seen_seq")
+            new = last - (seen or 0) if isinstance(last, int) and isinstance(seen, (int, type(None))) else None
+            name = W.ghost_name(u.get("ghost"))
+            out.append(cut(f"  {sid:<7}{clean(u.get('title'), 120) or '(no title)'}", WIDTH))
+            bits = [b for b in (clean(u.get("because"), 160), f"{new} new" if new and new > 0 else "",
+                                f"ghost {name}" if name else "") if b]
+            if bits:
+                out.append(cut(" " * 9 + " · ".join(bits), WIDTH))
+        if not reqs and not unread:
+            out.append("  You're up to date.")
+        out.append("")
+    return "\n".join(out).rstrip()
+
+
+NOTICE_WORDS = {"show": "", "update": "updated", "retract": "withdrawn"}
+
+
+def notice_line(n):
+    """One notice as a line: `  12  example-co  Q-41 needs you: …`. The because line is for an
+    unlocked screen; a terminal is one."""
+    seq = n.get("notice_seq") if isinstance(n.get("notice_seq"), int) else "?"
+    act = NOTICE_WORDS.get(n.get("action"), clean(n.get("action"), 12))
+    words = clean(n.get("because"), 160) or W.LOCK_TEXT
+    held = " (held for quiet hours)" if n.get("deliver") == "held" else ""
+    return cut(f"{seq:>5}  {clean(n.get('tenant'), 24)}  " + (f"[{act}] " if act else "") + words + held, WIDTH)

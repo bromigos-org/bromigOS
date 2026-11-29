@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 # bromigos:summary=What your ghosts (AI coding agents) are doing: their sessions from your lab's session store, one in full, one live, and the BRODEC jobs and Claude Code sessions on this computer
-# bromigos:args=[list] [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json]
-# bromigos:examples=bromigos ghosts; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json
+# bromigos:args=[list] [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json]
+# bromigos:examples=bromigos ghosts; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json; bromigos ghosts requests; bromigos ghosts requests show Q-41; bromigos ghosts answer Q-41 --choice house; bromigos ghosts inbox; bromigos ghosts seen GS-12; bromigos ghosts notices --follow
 """bromigos-ghosts (`bromigos ghosts`): what your ghosts are doing (docs/ghosts.md).
 
 A ghost is an AI coding agent that works for you. Each piece of its work is a session, kept
-by your lab's session store with everything that happened to it. This command only reads.
+by your lab's session store with everything that happened to it. A ghost can also ask you to
+decide something: a request, Q-n. Only `answer` and `seen` write to the store, and only your
+own answer and your own read place.
 
   bromigos ghosts [list]              each company's sessions, the newest change first: the
                                       session's short id, title and what's happening now
@@ -38,17 +40,49 @@ by your lab's session store with everything that happened to it. This command on
                                       said). Nothing is uploaded
       --limit N                       at most N Claude Code sessions (default 10)
       --json                          as JSON
+  bromigos ghosts requests            what your ghosts have asked you, the newest first: its
+                                      short id (Q-n), category, question, cost and expiry
+      --state S                       open (the default), answered, expired or all
+      --company NAME, --limit N, --all, --json   as for list
+  bromigos ghosts requests show Q-n   one request in full: who asked on what session, the
+                                      exact operation (scope), cost, audience, every option
+                                      and when it expires; once answered, who answered where
+  bromigos ghosts answer Q-n --choice ID
+                                      answer a request with one of its options. It prints the
+                                      whole request first. Money, arming, funds, legal terms,
+                                      secrets and sending as you are reserved: only the owner
+                                      answers them, at a terminal, by typing the request's
+                                      short id. A piped "yes" counts for nothing. If someone
+                                      answered first, it says who answered where
+      --note TEXT                     a few words for the ghost with your answer
+      --company NAME, --json          as for list
+  bromigos ghosts inbox               the requests waiting on you, and the sessions with news
+                                      since you last read them, in every company
+      --company NAME, --json          as for list
+  bromigos ghosts seen REF            mark a session read up to its latest event, on every
+                                      device you use (your phone stops telling you about it)
+      --seq N                         read up to event N instead
+      --company NAME                  as for list
+  bromigos ghosts notices             what the store would tell you, as lines: requests,
+                                      results you asked for and failures, each with why
+      --follow                        keep reading as new ones come. Ctrl+C stops
+      --after N                       start after notice N (default: the last 10)
+      --json                          one JSON object a line
 
 The store's address is yours to set, in ~/.config/bromigos/ghosts.toml:
 
   url = "https://sessions.example.org"
   company = "example-co"              (optional: the company to show by default)
 
-Reading the store needs your Bromigos account: run `bromigos login` first.
+Reading the store needs your Bromigos account: run `bromigos login` first. Answering also
+needs the sign-in's `ghosts:answer`, which `bromigos login` asks for and a personal access
+token never has: a script doesn't answer a decision.
 
-Exit status: 0 ok, 2 a wrong command or REF, 3 denied (not signed in, refused, or no such
-session that you can see), 4 the store didn't answer. Then the last answer kept on this
-computer is shown, with its age.
+Exit status: 0 ok (an answer applied, or the store kept your first one), 2 a wrong command,
+REF or choice (or a reserved request without a terminal), 3 denied (not signed in, refused,
+not yours to answer, or nothing that you can see), 4 the store didn't answer, the question
+changed, it expired or was withdrawn, or someone answered first. The outcome is printed;
+when the store didn't answer, the last answer kept on this computer is shown, with its age.
 """
 import json
 import os
@@ -60,6 +94,7 @@ for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib
         sys.path.insert(0, candidate)
 
 import bromigos_ghosts as G  # noqa: E402
+import bromigos_ghostwords as W  # noqa: E402
 
 USAGE = __doc__.split("\n\n", 1)[1]
 
@@ -246,7 +281,284 @@ def cmd_local(args):
     return G.OK
 
 
-VERBS = {"list": cmd_list, "show": cmd_show, "watch": cmd_watch, "local": cmd_local}
+FOLLOW_ROUNDS = None              # tests: stop following after this many long reads
+
+
+def interactive():
+    """A person at a terminal: both ends are a TTY. A pipe or a script is not one."""
+    try:
+        return sys.stdin.isatty() and sys.stdout.isatty()
+    except (AttributeError, ValueError):
+        return False
+
+
+def ask(prompt):
+    """One line typed at the terminal (only ever called when interactive() is true)."""
+    try:
+        return input(prompt)
+    except EOFError:
+        return ""
+
+
+def request_blocks(store, cfg, got):
+    state = got.get("--state", "open")
+    if state not in ("open", "answered", "expired", "all"):
+        raise G.Bad("--state takes open, answered, expired or all")
+    limit = number(got, "--limit", 1, 200, None)
+    blocks = []
+    for slug in G.companies(store, cfg, got.get("--company")):
+        try:
+            rows, more = G.list_requests(store, slug, state, limit=limit, every="--all" in got)
+        except G.NotFound:
+            rows, more = [], False
+        blocks.append((slug, rows, more, state))
+    return blocks
+
+
+def cmd_requests(args):
+    if args and args[0] == "show":
+        return cmd_request_show(args[1:])
+    if args and args[0] == "list":
+        args = args[1:]
+    got, rest = options(args, ("--json", "--all"), ("--company", "--limit", "--state"))
+    if rest:
+        raise G.Bad(f"requests takes no {G.clean(rest[0], 30)!r}. To see one: requests show Q-n")
+    cfg = G.load_config()
+    store = store_for(cfg)
+    blocks = request_blocks(store, cfg, got)
+    stale_head = store.stale is not None
+    if "--json" in got:
+        dump(dict({"kind": "ghosts.requests", "state": blocks[0][3] if blocks else "open", "companies": [
+            {"company": slug, "requests": [dict(r, reserved=W.is_reserved(r.get("category"))) for r in rows],
+             "more": more} for slug, rows, more, _ in blocks]}, **stale_fields(store)))
+    else:
+        if stale_head:
+            print(G.stale_head(store, G.now()))
+        print(G.render_requests(blocks, G.now()))
+    return G.UNREACHABLE if stale_head else G.OK
+
+
+def cmd_request_show(args):
+    got, rest = options(args, ("--json",), ("--company",))
+    if len(rest) != 1:
+        raise G.Bad("requests show takes one request: its short id, such as Q-41")
+    cfg = G.load_config()
+    store = store_for(cfg)
+    slug, rec = G.find_request(store, G.companies(store, cfg, got.get("--company")), rest[0])
+    stale_head = store.stale is not None
+    if "--json" in got:
+        dump(dict({"kind": "ghosts.request", "company": slug,
+                   "request": dict(rec, reserved=W.is_reserved(rec.get("category")))}, **stale_fields(store)))
+    else:
+        if stale_head:
+            print(G.stale_head(store, G.now()))
+        print(f"{slug}\n" + "\n".join(G.request_lines(W.request_view(rec, G.now()), G.now())))
+    return G.UNREACHABLE if stale_head else G.OK
+
+
+def cmd_answer(args):
+    got, rest = options(args, ("--json",), ("--company", "--choice", "--note"))
+    if len(rest) != 1:
+        raise G.Bad("answer takes one request and its --choice: answer Q-41 --choice ID")
+    if not got.get("--choice"):
+        raise G.Bad("answer needs --choice ID: one of the request's options (requests show Q-n lists them)")
+    note = got.get("--note")
+    if note is not None and (len(note) > 500 or "\n" in note or "\r" in note or G.clean(note, 500) != note.strip()):
+        raise G.Bad("--note takes one line of plain text, at most 500 characters")
+    as_json = "--json" in got
+    out = sys.stderr if as_json else sys.stdout
+    cfg = G.load_config()
+    store = store_for(cfg)
+    slug, rec = G.find_request(store, G.companies(store, cfg, got.get("--company")), rest[0])
+    t = G.now()
+    v = W.request_view(rec, t)
+    if store.stale is not None:                     # the store didn't answer: what it said, and no answer
+        print(G.stale_head(store, t), file=out)
+        print("\n".join(G.request_lines(v, t)), file=out)
+        raise G.Unreachable(f"can't answer {v['short']} while the session store isn't answering.")
+    print(f"{slug}\n" + "\n".join(G.request_lines(v, t)) + "\n", file=out)
+
+    def outcome(kind, code, words, **extra):
+        if as_json:
+            dump(dict({"kind": "ghosts.answer", "company": slug, "request_id": v["request_id"], "short_id": v["short"],
+                       "outcome": kind}, **extra))
+        for para in words.split("\n"):
+            print(para if len(para) <= G.WIDTH else "\n".join(G.wrap(para, "")), file=out)
+        return code
+
+    if v["state"] != "open":
+        return outcome(v["state"], G.UNREACHABLE, f"{v['short']} isn't open: {W.state_words(v, t)}",
+                       resolution=v["resolution"])
+    choice = G.clean(got["--choice"], 40)
+    opt = next((o for o in v["options"] if o["id"] == choice), None)
+    if opt is None:
+        raise G.Bad(f"{choice!r} isn't one of {v['short']}'s options. Choose one of: "
+                    + ", ".join(o["id"] for o in v["options"]) + ".")
+    if v["reserved"] and opt["kind"] == "choose":
+        raise G.Denied(f"no option approves a reserved request ({v['word'].lower()}). The store refuses one; "
+                       "this request shouldn't offer it.")
+    if v["eligible_me"] is False:
+        raise G.Denied(f"{v['short']} isn't yours to answer"
+                       + (": only the owner answers a reserved request." if v["reserved"] else "."))
+    if v["reserved"]:
+        if not interactive():
+            raise G.Bad(f"{v['short']} is reserved ({v['word'].lower()}): answer it at a terminal, or on your "
+                        "phone. A piped answer counts for nothing.")
+        typed = ask(f"Type {v['short']} to answer “{opt['label']}”, or press Enter to leave it: ")
+        if typed.strip().upper() != v["short"].upper():
+            raise G.Bad(f"not answered: {v['short']} is still open.")
+    try:
+        res = G.answer(store, slug, rec, choice, note)
+    except G.Conflict as e:
+        c = G.conflict_view(e)
+        if c["reason"] == "already_answered" or c["resolution"]:
+            words = W.resolution_words(c["resolution"] or {}, rec, G.now())
+            return outcome("already_answered", G.UNREACHABLE, f"Someone answered first. {words}.",
+                           resolution=c["resolution"])
+        if c["reason"] == "stale_version":
+            try:
+                fresh = G.get_request(store, slug, v["request_id"] or v["short"], cached=False)
+            except G.Problem:
+                fresh = None
+            more = ("\n\n" + "\n".join(G.request_lines(W.request_view(fresh, G.now()), G.now()))) if fresh else ""
+            return outcome("stale_version", G.UNREACHABLE,
+                           f"The question changed (it's version {c['current_version'] or '?'} now), so your answer "
+                           f"wasn't taken. Here it is as it stands; answer again if you still want to.{more}",
+                           current_version=c["current_version"])
+        if c["reason"] == "expired":
+            return outcome("expired", G.UNREACHABLE, f"{v['short']} expired before your answer arrived. Nothing ran.")
+        if c["reason"] == "withdrawn":
+            return outcome("withdrawn", G.UNREACHABLE, f"{v['short']} was withdrawn. Nothing to answer.")
+        return outcome(c["reason"] or "conflict", G.UNREACHABLE, f"The store didn't take it: {e.words}.")
+    except G.Denied as e:
+        if e.reason == "not_eligible":
+            raise G.Denied(f"{v['short']} isn't yours to answer"
+                           + (": only the owner answers a reserved request." if v["reserved"] else "."))
+        if e.reason == "scope_missing":
+            raise G.Denied("your sign-in can read but not answer. Run `bromigos login` again: it asks for "
+                           "answering (ghosts:answer). A personal access token never can.")
+        raise
+    r = res["resolution"]
+    words = (f"Answered {v['short']}: {opt['label']}." if res["status"] == "applied"
+             else f"The store already had this answer of yours to {v['short']}: {opt['label']}. Nothing changed.")
+    if res["sig"]:
+        words += f"\nSigned by the store ({G.cut(res['sig'], 28)})."
+    if opt["kind"] == "owner_does_it":
+        words += "\nIt's yours to do: nothing starts from this answer."
+    elif opt["kind"] == "decline":
+        words += "\nDeclined: nothing starts from this answer."
+    elif rec.get("continue"):
+        words += "\nThe lead may start follow-up work from it, checked by the fleet's policy like any other start."
+    return outcome(res["status"], G.OK, words, resolution=r, sig=res["sig"])
+
+
+def cmd_inbox(args):
+    got, rest = options(args, ("--json",), ("--company",))
+    if rest:
+        raise G.Bad(f"inbox takes no {G.clean(rest[0], 30)!r}")
+    cfg = G.load_config()
+    store = store_for(cfg)
+    blocks = []
+    for slug in G.companies(store, cfg, got.get("--company")):
+        try:
+            blocks.append((slug, G.inbox(store, slug)))
+        except G.NotFound:
+            blocks.append((slug, {"requests": [], "unread": []}))
+    stale_head = store.stale is not None
+    if "--json" in got:
+        dump(dict({"kind": "ghosts.inbox", "companies": [
+            {"company": slug, "requests": [dict(r, reserved=W.is_reserved(r.get("category"))) for r in box["requests"]],
+             "unread": box["unread"]} for slug, box in blocks]}, **stale_fields(store)))
+    else:
+        if stale_head:
+            print(G.stale_head(store, G.now()))
+        print(G.render_inbox(blocks, G.now()))
+    return G.UNREACHABLE if stale_head else G.OK
+
+
+def cmd_seen(args):
+    got, rest = options(args, ("--json",), ("--company", "--seq"))
+    if len(rest) != 1:
+        raise G.Bad("seen takes one REF: " + G.REF_FORMS)
+    ref = G.parse_ref(rest[0])
+    seq = number(got, "--seq", 1, 10 ** 12, None)
+    cfg = G.load_config()
+    store = store_for(cfg)
+    store.offline_ok = False                        # a read place moves from what the store says now
+    slug, sid = G.find_session(store, G.companies(store, cfg, got.get("--company")), ref)
+    s = G.detail(store, slug, sid)
+    if seq is None:
+        seq = s.get("last_seq") if isinstance(s.get("last_seq"), int) else 0
+        if not seq:
+            raise G.Bad(f"{G.short_of(s)} has no events yet: nothing to mark read.")
+    at = G.mark_seen(store, slug, sid, seq)
+    if "--json" in got:
+        dump({"kind": "ghosts.seen", "company": slug, "session_id": sid, "seen_seq": at})
+    else:
+        print(f"{G.short_of(s)} read up to event {at}, on every device you use."
+              + (f" (It was already past {seq}.)" if at > seq else ""))
+    return G.OK
+
+
+def cmd_notices(args):
+    got, rest = options(args, ("--json", "--follow"), ("--after",))
+    if rest:
+        raise G.Bad(f"notices takes no {G.clean(rest[0], 30)!r}")
+    after = number(got, "--after", 0, 10 ** 15, None)
+    as_json, follow = "--json" in got, "--follow" in got
+    cfg = G.load_config()
+    store = store_for(cfg)
+    store.offline_ok = False
+
+    def emit(n):
+        if as_json:
+            print(json.dumps({"schema": G.SCHEMA, "kind": "ghosts.notice", "notice": n}, ensure_ascii=False), flush=True)
+        else:
+            print(G.notice_line(n), flush=True)
+
+    backlog = []
+    cursor = after or 0
+    for _ in range(200):                            # what's there now, page by page
+        rows, nxt = G.notices(store, cursor)
+        backlog += rows
+        if not rows or nxt <= cursor:
+            break
+        cursor = nxt
+    shown = backlog if after is not None else backlog[-G.NOTICE_BACKLOG:]
+    for n in shown:
+        emit(n)
+    if not follow:
+        if not shown and not as_json:
+            print("No notices." if after is None else f"No notices after {after}.")
+        return G.OK
+    if not as_json:
+        say(f"following from notice {cursor}. Ctrl+C stops.", sys.stdout)
+    failures, rounds = 0, [0]
+    while True:
+        try:
+            rows, nxt = G.notices(store, cursor, wait=G.NOTICE_WAIT)
+            failures = 0
+        except G.Unreachable as e:
+            failures += 1
+            if failures > G.RECONNECTS:
+                raise G.Unreachable(f"the session store at {store.host} stopped answering ({e.words}). "
+                                    f"The last notice shown was {cursor}.")
+            say(f"the store didn't answer ({e.words}); trying again after notice {cursor}.")
+            G.sleep(min(15, 2 ** (failures - 1)))
+            continue
+        for n in rows:
+            if isinstance(n.get("notice_seq"), int) and n["notice_seq"] <= cursor:
+                continue                            # already shown
+            emit(n)
+        cursor = max(cursor, nxt)
+        if FOLLOW_ROUNDS is not None:
+            rounds[0] += 1
+            if rounds[0] >= FOLLOW_ROUNDS:
+                return G.OK
+
+
+VERBS = {"list": cmd_list, "show": cmd_show, "watch": cmd_watch, "local": cmd_local, "requests": cmd_requests,
+         "answer": cmd_answer, "inbox": cmd_inbox, "seen": cmd_seen, "notices": cmd_notices}
 
 
 def main(argv):

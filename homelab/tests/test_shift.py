@@ -263,15 +263,15 @@ class SourceTest(unittest.TestCase):
 
     def test_store_errors_have_exit_codes(self):
         for status, code in ((401, 3), (404, 3), (400, 2), (503, 4)):
-            src = S.StoreSource("https://store.example.com", token="", opener=StandIn({"/v1/me": status}))
+            src = S.StoreSource("https://store.example.com", token="tok", opener=StandIn({"/v1/me": status}))
             with self.assertRaises(S.ShiftError) as e:
                 src.me()
             self.assertEqual(e.exception.code, code, status)
-        src = S.StoreSource("https://store.example.com", token="", opener=StandIn({}))
+        src = S.StoreSource("https://store.example.com", token="tok", opener=StandIn({}))
         with self.assertRaises(S.ShiftError) as e:
             src.me()
         self.assertEqual(e.exception.code, 4)
-        src = S.StoreSource("https://store.example.com", token="", opener=StandIn({"/v1/me": {"schema": 2}}))
+        src = S.StoreSource("https://store.example.com", token="tok", opener=StandIn({"/v1/me": {"schema": 2}}))
         with self.assertRaises(S.ShiftError):
             src.me()
 

@@ -7,8 +7,10 @@ panel, the Swarm and Lab decks, the Lab board) reads it through this module, so 
 same thing. It ships with bromigos-lab, so a plain Arch Linux lab console can follow a shift
 without the desktop.
 
-Read-only. Nothing here writes to the store, and every action a session offers points at the
-place that owns it (GitHub, BRODEC, a Herdr pane), as the store's `capabilities` say.
+Almost read-only. The only writes are a person's own: an answer to a ghost's request (Q-n),
+their read place in a session, their presence and their notification settings, each with
+their own sign-in (`ghosts:answer`). Every action a session offers points at the place that
+owns it (GitHub, BRODEC, a Herdr pane), as the store's `capabilities` say.
 
     src = source()                       # the store from ~/.config/bromigos/ghosts.toml, or a fixture
     me = src.me()                        # {"sub", "tenants": [{"slug", "role"}]}
@@ -25,6 +27,10 @@ The store's read API (port 8092, JSON with "schema": 1):
     GET /v1/t/{tenant}/sessions/{id}
     GET /v1/t/{tenant}/resolve?ref=GS-n|org/repo#n|plane:PROJ-n|lead:<id>|brodec:<job>
     GET /v1/t/{tenant}/sessions/{id}/events?after=<seq>&limit=200
+    GET /v1/t/{tenant}/requests?state=open, GET /v1/t/{tenant}/requests/{Q-n|req_…}
+    POST /v1/t/{tenant}/requests/{id}/answer          (ghosts:answer)
+    GET /v1/t/{tenant}/inbox, PUT /v1/t/{tenant}/sessions/{id}/seen
+    GET /v1/me/notices?after=&wait=, POST /v1/me/presence, GET|PUT /v1/me/notify
 
 Its address comes from your own config (`url = ` in ~/.config/bromigos/ghosts.toml, the file
 `bromigos ghosts` reads); bromigOS ships no default. Sign in with `bromigos login`.
@@ -44,6 +50,15 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
+
+try:                                  # the lab console's own copy (packaging/install-lab.sh)
+    from . import ghostwords as W
+except ImportError:                   # a source checkout, or bromigos-core's
+    _lib = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "lib"))
+    for _p in ("/usr/lib/bromigos/lib", _lib):
+        if os.path.exists(os.path.join(_p, "bromigos_ghostwords.py")) and _p not in sys.path:
+            sys.path.append(_p)
+    import bromigos_ghostwords as W
 
 SCHEMA = 1
 CONFIG = "~/.config/bromigos/ghosts.toml"
@@ -94,7 +109,7 @@ _URL = re.compile(r"https?://[^\s<>\"'`\x00-\x1f\x7f]{1,2000}")
 _TENANT = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 _SESSION = re.compile(r"ses_[0-9a-z]{26}")
 _ROUTE = re.compile(r"/?c/(?P<t>[a-z0-9][a-z0-9-]{0,62})/s/(?P<s>[A-Za-z0-9_.:#/-]{1,120}?)"
-                    r"(?:/event/(?P<e>[0-9]{1,12}))?/?")
+                    r"(?:/event/(?P<e>[0-9]{1,12})|/request/(?P<q>req_[0-9a-z]{26}|[Qq]-[0-9]{1,9}))?/?")
 _TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)")
 
 
@@ -161,10 +176,23 @@ def _int(v):
 
 
 # ------------------------------------------------------------------ routes
-def route(tenant, session_id, seq=None):
-    """The one address of a session (or one of its events), the same on every surface."""
+def route(tenant, session_id, seq=None, request=None):
+    """The one address of a session (or one of its events, or one of its requests), the same
+    on every surface."""
     r = f"/c/{tenant}/s/{session_id}"
+    if request:
+        return r + f"/request/{request}"
     return r + (f"/event/{int(seq)}" if seq else "")
+
+
+def request_of_route(text):
+    """The request a route names (`…/request/Q-41` or `…/request/req_…`), or None."""
+    t = (text or "").strip()
+    for prefix in ("bromigos-shift://", "bromigos-shift:"):
+        if t.startswith(prefix):
+            t = t[len(prefix):]
+    m = _ROUTE.fullmatch(urllib.parse.unquote(t))
+    return (m["q"].upper() if m["q"].lower().startswith("q-") else m["q"]) if m and m["q"] else None
 
 
 def parse_route(text):
@@ -299,6 +327,43 @@ class Source:
         when this source has none."""
         return None
 
+    # requests, read places and notices (slice 2a). A source that can't do one says so in
+    # a ShiftError; a screen then hides the control and names where it can be done.
+    def requests(self, tenant, state="open"):
+        """The company's requests (the store's list rows), newest first."""
+        return []
+
+    def request(self, tenant, ref):
+        """One request in full, by Q-n or req_…."""
+        raise ShiftError("Not found, or not a company you belong to.", 3)
+
+    def inbox(self, tenant):
+        """{"requests": open ones you may answer, "unread": [...]}."""
+        return {"requests": [r for r in self.requests(tenant) if r.get("eligible_me") is not False], "unread": []}
+
+    def answer(self, tenant, rec, choice, note=None, surface="desktop"):
+        """Answer a request: {"outcome": applied|duplicate|already_answered|stale_version|expired|
+        withdrawn, "words", "resolution", "current_version"}. Raises ShiftError for a refusal."""
+        raise ShiftError("Answering needs bromigos-core (`bromigos ghosts answer`), or answer on your phone.", 4)
+
+    def seen(self, tenant, session_id, seq):
+        """Move this person's read place forward in a session, on every device: the seen_seq
+        the store keeps, or None when this source keeps none."""
+        return None
+
+    def notices(self, after=0, wait=None):
+        """(notices, next) after notice_seq `after`."""
+        return [], after
+
+    def presence(self, surface, active=True):
+        return None
+
+    def notify_prefs(self):
+        return {"tenants": {}}
+
+    def set_notify_prefs(self, tenants):
+        raise ShiftError("Notification settings need bromigos-core and a signed-in store.", 4)
+
 
 def _ghosts():
     """lib/bromigos_ghosts.py (bromigos-core's `bromigos ghosts`): the store's one client, or
@@ -339,12 +404,17 @@ class StoreSource(Source):
         self.label = urllib.parse.urlparse(self.url).hostname or "store"
         self._token = token
         self._open = opener or urllib.request.urlopen
+        # a token given here is a service reader's (the Lab board's, from its token_file): an
+        # opaque string sent as it is, never parsed, and never swapped for a person's sign-in
+        self.service = token is not None
+        if self.service and not str(token).strip():
+            raise ShiftError("The store's token file is empty: put the reader token the store gave you in it.", 3)
         G = None if opener else _ghosts()
         self._g = G
         self._store = None
         if G is not None:
-            self._store = G.Store(self.url, token=(lambda: token) if token is not None else None, cache=_NoCache(),
-                                  timeout=TIMEOUT)
+            self._store = G.Store(self.url, token=(lambda: token) if token is not None else None,
+                                  refresh=(lambda: None) if self.service else None, cache=_NoCache(), timeout=TIMEOUT)
             self._store.offline_ok = False
 
     def _tok(self):
@@ -370,7 +440,7 @@ class StoreSource(Source):
                 body = r.read(MAX_BYTES + 1)
         except urllib.error.HTTPError as e:
             if e.code == 401:
-                raise ShiftError("Not signed in, or the sign-in expired. Run `bromigos login`.", 3) from None
+                raise ShiftError(self._refused_words(), 3) from None
             if e.code == 404:
                 raise ShiftError("Not found, or not a company you belong to.", 3) from None
             if e.code == 400:
@@ -388,12 +458,21 @@ class StoreSource(Source):
             raise ShiftError("The session store speaks a schema this bromigOS doesn't know.", 4)
         return data
 
+    def _refused_words(self):
+        if self.service:
+            return "The store refused this reader's token: check token_file holds the current one."
+        return "Not signed in, or the sign-in expired. Run `bromigos login`."
+
     def _get_ghosts(self, path, query):
         G = self._g
         try:
             data = self._store.get(path, {k: v for k, v in query.items() if v not in (None, "")}, cached=False)
         except G.NotFound:
             raise ShiftError("Not found, or not a company you belong to.", 3) from None
+        except G.Denied as e:
+            if e.status == 401:
+                raise ShiftError(self._refused_words(), 3) from None
+            raise ShiftError(clean(e.words, 200)[:1].upper() + clean(e.words, 200)[1:], 3) from None
         except G.Problem as e:
             words = clean(e.words, 200)
             raise ShiftError(words[:1].upper() + words[1:] if words else "The session store didn't answer.",
@@ -425,6 +504,116 @@ class StoreSource(Source):
 
     def resolve(self, tenant, ref):
         return self._get(f"/v1/t/{_t(tenant)}/resolve", ref=ref).get("session_id")
+
+    def requests(self, tenant, state="open"):
+        page = self._get(f"/v1/t/{_t(tenant)}/requests", state=state)
+        return [r for r in page.get("requests") or [] if isinstance(r, dict)]
+
+    def request(self, tenant, ref):
+        d = self._get(f"/v1/t/{_t(tenant)}/requests/{urllib.parse.quote(str(ref), safe='')}")
+        return dict(d.get("request")) if isinstance(d.get("request"), dict) else d
+
+    def inbox(self, tenant):
+        d = self._get(f"/v1/t/{_t(tenant)}/inbox")
+        return {"requests": [r for r in d.get("requests") or [] if isinstance(r, dict)],
+                "unread": [u for u in d.get("unread") or [] if isinstance(u, dict)]}
+
+    def _writer(self):
+        """bromigos_ghosts.Store for a person's writes; never with a service reader's token."""
+        if self._store is None:
+            raise ShiftError("Answering needs bromigos-core (`bromigos ghosts answer`), or answer on your phone.", 4)
+        if self.service:
+            raise ShiftError("A reader's token never writes: answer on your phone or with `bromigos ghosts answer`.", 3)
+        return self._store
+
+    def _problem(self, e):
+        G = self._g
+        if isinstance(e, G.Denied):
+            if e.reason == "not_eligible":
+                return ShiftError("This one isn't yours to answer: only the owner answers a reserved request.", 3)
+            if e.reason == "scope_missing":
+                return ShiftError("Your sign-in can read but not answer. Run `bromigos login` again.", 3)
+            return ShiftError(self._refused_words() if e.status == 401 else "The store refused it.", 3)
+        words = clean(e.words, 200)
+        return ShiftError(words[:1].upper() + words[1:] if words else "The session store didn't answer.",
+                          e.code if e.code in (2, 3, 4) else 4)
+
+    def answer(self, tenant, rec, choice, note=None, surface="desktop"):
+        G, store = self._g, self._writer()
+        try:
+            res = G.answer(store, _t(tenant), rec, choice, note, surface=surface)
+        except G.Conflict as e:
+            c = G.conflict_view(e)
+            reason = "already_answered" if c["resolution"] else (c["reason"] or "conflict")
+            return {"outcome": reason, "resolution": c["resolution"], "current_version": c["current_version"],
+                    "words": answer_words(reason, rec, c["resolution"], c["current_version"])}
+        except G.Problem as e:
+            raise self._problem(e) from None
+        return {"outcome": res["status"], "resolution": res["resolution"], "sig": res["sig"], "current_version": None,
+                "words": answer_words(res["status"], rec, res["resolution"], None, choice)}
+
+    def seen(self, tenant, session_id, seq):
+        G = self._g
+        if self._store is None or self.service:
+            return None
+        try:
+            return G.mark_seen(self._store, _t(tenant), session_id, seq)
+        except G.Problem:
+            return None                            # a read place that didn't move is only a dot left on
+
+    def notices(self, after=0, wait=None):
+        G = self._g
+        if self._store is None or self.service:
+            return [], after
+        try:
+            return G.notices(self._store, after, wait)
+        except G.Problem as e:
+            raise self._problem(e) from None
+
+    def presence(self, surface, active=True):
+        G = self._g
+        if self._store is None or self.service:
+            return None
+        try:
+            return G.presence(self._store, surface, active)
+        except G.Problem:
+            return None
+
+    def notify_prefs(self):
+        G = self._g
+        if self._store is None or self.service:
+            return {"tenants": {}}
+        try:
+            return G.notify_prefs(self._store)
+        except G.Problem as e:
+            raise self._problem(e) from None
+
+    def set_notify_prefs(self, tenants):
+        G, store = self._g, self._writer()
+        try:
+            return G.set_notify_prefs(store, tenants)
+        except G.Problem as e:
+            raise self._problem(e) from None
+
+
+def answer_words(outcome, rec, resolution=None, current_version=None, choice=None):
+    """What a screen says after an answer, the same words on every surface."""
+    v = W.request_view(rec)
+    if outcome in ("applied", "duplicate"):
+        label = next((o["label"] for o in v["options"] if o["id"] == choice), "") or W.resolution_words(
+            resolution or {}, rec).split(": ", 1)[-1]
+        return (f"Answered {v['short']}: {label}." if outcome == "applied"
+                else f"The store already had your answer to {v['short']}: {label}.")
+    if outcome == "already_answered":
+        return f"Someone answered first. {W.resolution_words(resolution or {}, rec)}."
+    if outcome == "stale_version":
+        return (f"The question changed (it's version {current_version or '?'} now), so your answer wasn't taken. "
+                "Read it again before answering.")
+    if outcome == "expired":
+        return f"{v['short']} expired before your answer arrived. Nothing ran."
+    if outcome == "withdrawn":
+        return f"{v['short']} was withdrawn. Nothing to answer."
+    return "The store didn't take the answer."
 
 
 class FixtureSource(Source):
@@ -463,7 +652,7 @@ class FixtureSource(Source):
             if q and q.lower() not in (s.get("title", "") + " " + s.get("short_id", "")).lower():
                 continue
             row = {k: s.get(k) for k in ("session_id", "short_id", "address", "kind", "title", "snapshot", "ghost",
-                                         "last_seq", "updated_at")}
+                                         "last_seq", "updated_at", "seen_seq", "open_requests")}
             row["capabilities_summary"] = {k: v.get("state") for k, v in (s.get("capabilities") or {}).items()}
             rows.append(row)
         rows.sort(key=lambda r: r.get("updated_at") or "", reverse=True)
@@ -489,6 +678,53 @@ class FixtureSource(Source):
 
     def usage(self, tenant):
         return self._tenant(tenant).get("usage")
+
+    def requests(self, tenant, state="open"):
+        rows = [r for r in self._tenant(tenant).get("requests") or [] if isinstance(r, dict)]
+        return [r for r in rows if state == "all" or r.get("state", "open") == state]
+
+    def request(self, tenant, ref):
+        for r in self._tenant(tenant).get("requests") or []:
+            if ref in (r.get("request_id"), r.get("short_id")):
+                return r
+        raise ShiftError("Not found, or not a company you belong to.", 3)
+
+    def inbox(self, tenant):
+        t = self._tenant(tenant)
+        return {"requests": [r for r in self.requests(tenant) if r.get("eligible_me") is not False],
+                "unread": list(t.get("unread") or [])}
+
+    def answer(self, tenant, rec, choice, note=None, surface="desktop"):
+        """A demo answer: kept in memory only, never written anywhere."""
+        live = self.request(tenant, rec.get("request_id") or rec.get("short_id"))
+        if live.get("state", "open") != "open":
+            res = live.get("resolution") or {}
+            return {"outcome": "already_answered", "resolution": res, "current_version": None,
+                    "words": answer_words("already_answered", live, res)}
+        if rec.get("version") != live.get("version"):
+            return {"outcome": "stale_version", "resolution": None, "current_version": live.get("version"),
+                    "words": answer_words("stale_version", live, None, live.get("version"))}
+        res = {"choice": choice, "via": surface, "answered_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+        live.update(state="answered", resolution=res)
+        self.answered = getattr(self, "answered", []) + [(tenant, live.get("short_id"), choice, note)]
+        return {"outcome": "applied", "resolution": res, "current_version": None,
+                "words": answer_words("applied", live, res, None, choice)}
+
+    def seen(self, tenant, session_id, seq):
+        marks = self.__dict__.setdefault("marks", {})
+        marks[(tenant, session_id)] = max(seq, marks.get((tenant, session_id), 0))
+        return marks[(tenant, session_id)]
+
+    def notices(self, after=0, wait=None):
+        rows = [n for n in self.data.get("notices") or [] if isinstance(n, dict) and (n.get("notice_seq") or 0) > after]
+        return rows, max([after] + [n.get("notice_seq") or 0 for n in rows])
+
+    def notify_prefs(self):
+        return {"tenants": dict(self.data.get("notify") or {})}
+
+    def set_notify_prefs(self, tenants):
+        self.data["notify"] = dict(tenants)
+        return {"tenants": tenants}
 
 
 _REL = re.compile(r"^([-+])(\d+)([smhd])$")
@@ -557,6 +793,8 @@ def company(src, cfg=None, seen=None, asked=None):
 
 # ------------------------------------------------------------------ the picture
 def lane_of(s):
+    if _int(s.get("open_requests")):               # a ghost is waiting on an answer
+        return "needs_you"
     snap = s.get("snapshot") or {}
     lane = str(snap.get("lane") or "").lower().replace("-", " ").replace("_", " ").strip()
     if s.get("closed_at") and lane not in ("needs you",):
@@ -566,16 +804,21 @@ def lane_of(s):
 
 def row(s, now=None, seen=None):
     """One session as a list row: {"id", "short", "title", "lane", "phrase", "next", "ghost",
-    "kind", "when", "updated_at", "last_seq", "unread"}."""
+    "kind", "when", "updated_at", "last_seq", "unread", "open_requests"}. `ghost` is the
+    callsign from the public roster, the plain mark for any other id, or ""."""
     snap = s.get("snapshot") or {}
     updated = moment(s.get("updated_at") or snap.get("updated_at"))
     ghost = s.get("ghost") or {}
     last = _int(s.get("last_seq")) or 0
     seen_at = (seen or {}).get(s.get("session_id"))
+    store_seen = _int(s.get("seen_seq"))           # the store's read place for you, on every device
+    if store_seen is not None:
+        seen_at = max(store_seen, seen_at or 0)
     return {"id": str(s.get("session_id") or ""), "short": clean(s.get("short_id"), 16),
             "title": clean(s.get("title"), 120) or "(untitled)", "lane": lane_of(s),
             "phrase": clean(snap.get("phrase"), 80), "next": next_words(snap),
-            "ghost": clean(ghost.get("id"), 24).upper(), "kind": clean(s.get("kind"), 20),
+            "ghost": W.ghost_name(ghost), "kind": clean(s.get("kind"), 20),
+            "open_requests": _int(s.get("open_requests")) or 0,
             "when": ago(updated, now), "updated_at": updated, "last_seq": last,
             "unread": bool(last and (seen_at is None or seen_at < last))}
 
@@ -860,6 +1103,38 @@ def age_words(seconds):
     return ago(datetime.fromtimestamp(time.time() - seconds, timezone.utc)) + (" old" if seconds >= 60 else "")
 
 
+# ------------------------------------------------------------------ requests, as every screen lists them
+ANSWER_ELSEWHERE = "Answer on phone or CLI"
+
+
+def requests_view(rows, now=None):
+    """Open requests as every screen lists them (bromigos_ghostwords.request_view), the one that
+    expires soonest first."""
+    t = (now or datetime.now(timezone.utc)).timestamp()
+    out = [W.request_view(r, t) for r in rows if isinstance(r, dict)]
+    return sorted((v for v in out if v["state"] == "open"), key=lambda v: (v["expires_at"] or float("inf"), v["short"]))
+
+
+def ghost_cards(rows):
+    """One card per ghost on the shift: {"callsign" (None for an unlisted one), "mark", "known",
+    "sessions": [short ids], "lanes": {lane: n}, "now": the newest phrase}. Unlisted ghosts share
+    one card with the plain mark, so no id that isn't public reaches a screen."""
+    cards = {}
+    for r in rows:
+        name = r.get("ghost")
+        if not name:
+            continue
+        known = name != W.PLAIN_MARK
+        c = cards.setdefault(name, {"callsign": name if known else None, "mark": W.PLAIN_MARK if not known else "",
+                                    "known": known, "sessions": [], "lanes": {}, "now": ""})
+        c["sessions"].append(r.get("short") or "")
+        c["lanes"][r["lane"]] = c["lanes"].get(r["lane"], 0) + 1
+        if not c["now"] and r["lane"] != "finished":
+            c["now"] = r.get("phrase") or ""
+    order = {"needs_you": 0, "working": 1, "waiting": 2, "finished": 3}
+    return sorted(cards.values(), key=lambda c: (not c["known"], min(order[k] for k in c["lanes"]), c["callsign"] or ""))
+
+
 # ------------------------------------------------------------------ the company room (the Lab board)
 PROOF_TYPES = ("receipt.published", "review.verdict", "pr.merged", "attempt.finished")
 
@@ -953,6 +1228,18 @@ def room(src, tenant, detail=30, now=None):
                 answered.append(dict(a, short=r["short"], title=r["title"], route=row["route"]))
         lanes.append({"id": lane["id"], "title": lane["title"], "rows": rows})
     answered.sort(key=lambda a: a.get("at") or "", reverse=True)
-    return {"tenant": tenant, "headline": view["headline"], "stopped": source_words(src.sources(tenant), now), "counts": {k: v for k, v in view["counts"].items()
-                                                                      if k != "unread"},
-            "lanes": lanes, "shelf": shelf[:12], "answered": answered[:12]}
+    try:
+        reqs = src.requests(tenant, "open")
+    except ShiftError:
+        reqs = []                                  # an older store: the room without them
+    requests = [{"short": v["short"], "word": v["word"], "reserved": v["reserved"], "question": v["question"],
+                 "scope": v["scope"], "cost": v["cost"], "audience": v["audience"], "asked_by": v["asked_by"],
+                 "short_session": v["short_session"], "expires_at": datetime.fromtimestamp(
+                     v["expires_at"], timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if v["expires_at"] else None,
+                 "options": [o["label"] for o in v["options"]], "route": route(tenant, v["session_id"], request=v["short"])
+                 if v["session_id"] else None, "answer": ANSWER_ELSEWHERE}
+                for v in requests_view(reqs, now)][:12]     # never `detail`: the board's reader can't see it
+    return {"tenant": tenant, "headline": view["headline"], "stopped": source_words(src.sources(tenant), now),
+            "counts": {k: v for k, v in view["counts"].items() if k != "unread"},
+            "lanes": lanes, "shelf": shelf[:12], "answered": answered[:12], "requests": requests,
+            "ghosts": ghost_cards(view["rows"])}

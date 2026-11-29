@@ -43,7 +43,7 @@ checkdepends=('python-textual' 'python-cairo' 'python-gobject' 'pango' 'python-p
               'restic')        # bromigos lab backups, restoring from a real repository (tests/test_lab_backups.py)
 options=('!debug')
 _root="${startdir%/packaging/*}"
-_paths=(homelab packaging/bromigos-lab packaging/install-lab.sh packaging/keys LICENSE-MIT LICENSE-APACHE)
+_paths=(homelab lib/bromigos_ghostwords.py packaging/bromigos-lab packaging/install-lab.sh packaging/keys LICENSE-MIT LICENSE-APACHE)
 pkgver() {
   cd "$_root"
   printf '0.1.0.r%s.g%s' "$(git rev-list --count HEAD -- "${_paths[@]}")" "$(git log -1 --format=%h -- "${_paths[@]}")"

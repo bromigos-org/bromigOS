@@ -1,0 +1,21 @@
+example-co
+Q-41  Direction
+Asked by DEEPWIRE on GS-13
+Question  Which track goes under the demo video?
+Scope     Pick the music bed for the settings-page demo
+Cost      none given
+Audience  2 people: the founders
+Expires   17:00 · with no answer, the work holds
+
+Options
+  house  House track (recommended)
+         Uses the bundled loop
+  none   No music · an alternative
+         Silent video
+
+Why:  It matches the last two demos.
+
+Answered Q-41: House track.
+Signed by the store (ed25519:c2ln).
+The lead may start follow-up work from it, checked by the fleet's policy like
+any other start.

@@ -32,11 +32,14 @@ SHAPES = [
     ("a Vault path", re.compile(r"(?i)\b(?:vault|kv)\b[^\n]{0,40}\b[a-z0-9_-]+/[a-z0-9_-]+/[a-z0-9_/-]+")),
     ("an account id", re.compile(r"(?i)\b(?:account|acct)[_ ]?id\b\W{0,3}[0-9a-f]{12,}")),
     ("a company other than example-co", re.compile(r"/v1/t/(?!example-co\b|other-co\b|\{)[a-z0-9-]+")),
+    ("the fleet product's working name (not public until its trademark check)",
+     re.compile(r"(?i)\bghost[ -]?shift\b")),
 ]
 
 
 def files():
-    out = [REPO / "bin" / "bromigos-ghosts", REPO / "lib" / "bromigos_ghosts.py", REPO / "docs" / "ghosts.md",
+    out = [REPO / "bin" / "bromigos-ghosts", REPO / "lib" / "bromigos_ghosts.py", REPO / "lib" / "bromigos_ghostwords.py",
+           REPO / "docs" / "ghosts.md",
            REPO / "manual" / "src" / "ghosts.md", REPO / ".github" / "workflows" / "ghosts-tests.yml"]
     here = REPO / "tests" / "ghosts"
     out += sorted(p for p in here.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
@@ -80,7 +83,8 @@ class Hygiene(unittest.TestCase):
         for line in ["url = http://sessions.lab.internal",                         # privacy: allow
                      "GET /v1/t/acme-labs/sessions",
                      "from vault at secret/data/store/writer",
-                     "the 10.0.4.2 address"]:                                       # privacy: allow
+                     "the 10.0.4.2 address",                                        # privacy: allow
+                     "the Ghost Shift app"]:
             self.assertTrue(findings(line, rules, finder), line)
         self.assertEqual(findings("GET /v1/t/example-co/sessions from sessions.example.org", rules, finder), [])
 

@@ -6,6 +6,9 @@ dest=${2:?package directory}
 [[ $dest != / ]] || exit 2
 lib="$dest/usr/lib/bromigos/lib/bromigos_homelab"
 install -Dm0644 -t "$lib/" "$root"/homelab/lib/bromigos_homelab/*.py
+# the faces and words every ghost surface shares: bromigos-core has it as bromigos_ghostwords;
+# the lab console keeps its own copy so the SHIFT tab needs no bromigos-core
+install -Dm0644 "$root/lib/bromigos_ghostwords.py" "$lib/ghostwords.py"
 install -Dm0644 -t "$lib/adapters/" "$root"/homelab/lib/bromigos_homelab/adapters/*.py
 # bromigos business: the manifest's code and its JSON Schema, which the loader reads
 install -Dm0644 -t "$lib/business/" "$root"/homelab/lib/bromigos_homelab/business/*.py \
