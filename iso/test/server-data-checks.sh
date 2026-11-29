@@ -82,11 +82,20 @@ if (( ${want[passwords]:-0} )); then
             echo \"try \$try failed (\$rc)\"; sleep 30
         done
         exit \$rc"
+    # Up is when it answers. A new vault's database file has its first bytes after the first of its
+    # migrations, and Vaultwarden listens only after the last: some sixty flushes of both data disks
+    # (RAID1), seconds in this VM. The file alone said "up" too soon (CI, 2026-11-29: the database
+    # there and the service running, its port not open yet)
     check "Vaultwarden runs, and its vault is in /srv/apps/passwords, not in its package's folder" bash -c '
-        for _ in $(seq 30); do systemctl is-active -q vaultwarden && sudo test -s /srv/apps/passwords/db.sqlite3 && break; sleep 2; done
+        for _ in $(seq 90); do
+            systemctl is-active -q vaultwarden && sudo test -s /srv/apps/passwords/db.sqlite3 &&
+                curl -fsS -o /dev/null http://127.0.0.1:8222/alive 2>/dev/null && break
+            sleep 2
+        done
         systemctl is-active vaultwarden || { sudo journalctl -u vaultwarden -n 20 --no-pager; exit 1; }
         sudo ls -la /srv/apps/passwords /var/lib/vaultwarden
-        sudo test -s /srv/apps/passwords/db.sqlite3 && ! sudo test -e /var/lib/vaultwarden/db.sqlite3 && curl -fsS http://127.0.0.1:8222/alive'
+        sudo test -s /srv/apps/passwords/db.sqlite3 && ! sudo test -e /var/lib/vaultwarden/db.sqlite3 && curl -fsS http://127.0.0.1:8222/alive ||
+            { sudo journalctl -u vaultwarden -n 6 --no-pager -o cat; exit 1; }'
     # the package's own settings file turns the web vault off; the engine's file, read after it, turns it on
     check "the web vault's page is served (200, not 404)" bash -c '
         got=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8222/); echo "the web vault answers $got"
