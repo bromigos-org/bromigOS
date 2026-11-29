@@ -284,6 +284,12 @@ def g_mind():
             stroke("M7.0 5.6 C6.1 5.6 5.8 6.3 5.8 6.9", stroke_width=0.65)]
 
 
+def g_shift():
+    # a ghost on shift: its dome, the hem's three points, two eyes
+    body = "M2.2 8.6 L2.2 4.6 C2.2 2.6 3.5 1.2 5 1.2 C6.5 1.2 7.8 2.6 7.8 4.6 L7.8 8.6 L6.6 7.6 L5 8.6 L3.4 7.6 Z"
+    return [stroke(body), circle(4.0, 4.4, 0.6, True), circle(6.0, 4.4, 0.6, True)]
+
+
 # name -> (glyph, what it is for). bromigOS's set; VECTOR's two go to the vector repository.
 ICONS = {
     "bromigos-den-tv": (g_tv, "Den TV"),
@@ -308,6 +314,7 @@ ICONS = {
     "bromigos-ops": (g_ops, "the Ops theater"),
     "bromigos-netmap": (g_netmap, "the network map"),
     "bromigos-mind": (g_mind, "VECTOR's memory (the Mind deck)"),
+    "bromigos-shift": (g_shift, "the shift window"),
 }
 VECTOR_ICONS = {
     "bromigos-vector": (g_vector, "VECTOR"),

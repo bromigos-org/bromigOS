@@ -11,7 +11,7 @@
   "spacing": 0,
   "modules-left": ["custom/launcher", "ext/workspaces", "hyprland/window"],
   "modules-center": ["mpris"],
-  "modules-right": ["custom/game", "custom/idle", "custom/vector-switch", "custom/vector", "cpu", "memory", "custom/gpu", "temperature", "custom/storage",
+  "modules-right": ["custom/game", "custom/idle", "custom/vector-switch", "custom/vector", "custom/shift", "cpu", "memory", "custom/gpu", "temperature", "custom/storage",
                     "network", "custom/bluetooth", "power-profiles-daemon", "battery", "pulseaudio", "cffi/sound-hover", "tray", "custom/settings", "clock"],
 
   "custom/game": {
@@ -81,6 +81,20 @@
     "on-click": "bromigos vector vector",
     "on-click-right": "bromigos vector voice cycle",
     "on-click-middle": "bromigos vector mute"
+  },
+
+  // the shift (bromigos shift; docs/shift.md): needs you, working and unread counts from the
+  // session store, EMBER (no motion). Hidden until a store is set up (Settings › Lab › Shift)
+  // or when it's switched off there. Click: Peek, the top finding; right-click: the shift
+  // window; middle-click: its settings. Signal 11 reads it again at once
+  "custom/shift": {
+    "exec": "bromigos shift bar",
+    "return-type": "json",
+    "interval": 30,
+    "signal": 11,
+    "on-click": "bromigos shift peek",
+    "on-click-right": "bromigos shift open",
+    "on-click-middle": "bromigos settings lab#shift"
   },
 
   // VECTOR's emergency switch (bromigos vector off|on): a click switches him off at once;

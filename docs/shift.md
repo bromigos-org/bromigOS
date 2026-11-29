@@ -13,6 +13,13 @@ using it.
 | Surface | Where | What it shows |
 |---|---|---|
 | The SHIFT tab of `bromigos lab` | `homelab/lib/bromigos_homelab/shifttab.py` | Sessions grouped by who moves next, the selected session's plan, capabilities, events and raw stream, and the company's account windows |
+| The bar's SHIFT item | `desktop/waybar/config.jsonc` (`custom/shift`), `bromigos shift bar` | Needs you, working and unread counts, at EMBER level |
+| Peek | `desktop/lib/bromigos_shiftpeek.py` (`bromigos shift peek`) | The session that matters most, with its top finding, and the next few |
+| The shift window | `desktop/lib/bromigos_shiftwin.py` (`bromigos shift open`) | Sessions on the left; one session's plan, finding, places, capabilities, transcript and events on the right |
+| The SHIFT panel | `widgets/plugins/shift.py` | The sessions by who moves next, and the account windows |
+| The Swarm deck | `live/live/swarm_deck.py` | OPEN SESSION on a selected ship whose Herdr pane the store knows |
+| The Lab deck | `homelab/live/lab_deck.py` | A task on the Tasks card opens its session |
+| Settings › Lab › Shift | `desktop/settings/pages/shift.py` | The store's address, the company, the bar item |
 
 Every surface reads through one module,
 [`homelab/lib/bromigos_homelab/shift.py`](../homelab/lib/bromigos_homelab/shift.py), so they
@@ -99,14 +106,63 @@ The tab sits beside JOBS. Its keys are its own, and the footer lists the ones th
 Below 100 columns the list and the session take turns. Escape returns to the list with
 its cursor and filter as they were.
 
+## On the desktop
+
+Every desktop piece reads one *snapshot*, so they all agree at the same moment.
+[`desktop/lib/bromigos_shiftdesk.py`](../desktop/lib/bromigos_shiftdesk.py) keeps it in
+`$XDG_RUNTIME_DIR/bromigos-shift.json`:
+
+- The bar item writes it every 30 seconds (`bromigos shift bar`).
+- Peek and the SHIFT panel read it, and read the store again when it's older than 30
+  seconds.
+- The Swarm deck reads only the file. It has no network code.
+
+One reader at a time refreshes it, under a lock. When a read fails, the snapshot keeps the
+last good rows, marks them stale and says why.
+
+### One route for every entry point
+
+A session's address is `/c/{company}/s/{session}`, with `/event/{seq}` for one event.
+Every desktop entry point opens it the same way: `bromigos shift open ROUTE`.
+
+| Entry point | What it calls |
+|---|---|
+| The bar item | `bromigos shift peek`, then a row's route |
+| Peek | `bromigos shift open /c/…/s/…` |
+| The SHIFT panel | `bromigos shift open /c/…/s/…` |
+| The Swarm deck | `bromigos shift open /c/…/s/…` for a ship whose pane the store knows |
+| The Lab deck | `bromigos shift open --ref org/repo#n` for a task |
+| Any app, BRODEC's direct-link panel too | `xdg-open bromigos-shift:/c/…/s/…` |
+
+`org.bromigos.Shift.desktop` registers the `bromigos-shift:` scheme. The window is one
+GApplication (`org.bromigos.Shift`), so a second call moves the open window to the new
+route. With no route it opens the last shift you opened. A route can name a session by
+its short id (`GS-226`) or a native id. The window resolves it through the store.
+
+### Settings
+
+**Settings › Lab › Shift** writes two files:
+
+| File | Keys | Shared with |
+|---|---|---|
+| `~/.config/bromigos/ghosts.toml` | `url`, `company` | `bromigos ghosts`. Other keys are kept |
+| `~/.config/bromigos/shift.toml` | `bar`, `unread` | Only this computer |
+
+What a company's ghosts may do on their own is set in its business manifest
+([business.md](business.md)). It belongs to the company, so it's the same on every device.
+
 ## Fixtures and the demo
 
 The fixture [example-co.json](../homelab/tests/fixtures/shift/example-co.json) holds one made-up
 company, `example-co`, shaped like the store's answers. Its times are relative (`"-5m"`), so
 it reads the same whenever it runs.
 
-Only tests and the demo flag read it. `bromigos lab shift --demo FILE` shows a fixture file
-instead of the store. Without the flag, a surface shows real data or says why it has none.
+Only tests and the demo flag read it. `bromigos lab shift --demo FILE` and
+`BROMIGOS_SHIFT_DEMO=FILE` show a fixture file instead of the store. A demo never writes
+the shared snapshot. Without the flag, a surface shows real data or says why it has none.
+
+`bromigos shift render window|peek OUT.png --demo FILE [--route ROUTE]` draws the window or
+Peek from a fixture. It needs a display, such as a headless weston of its own.
 
 ## Tests
 
@@ -117,3 +173,11 @@ PYTHONPATH=lib python -m unittest discover -s tests -p 'test_lab_shift.py'
 ```
 
 `SHIFT_SHOTS=DIR` also writes the tab's screens as SVG into `DIR`.
+
+```sh
+cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_desktop.py'
+cd widgets && python -m unittest discover -s tests -p 'test_plugin_shift.py'
+```
+
+The desktop tests draw the window and Peek on a private headless weston when GTK 4 and
+weston are installed. They skip otherwise.

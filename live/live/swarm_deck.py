@@ -22,6 +22,10 @@ carry their names and status; every repo's name appears as there is room.
 
 Verbs: point <repo or agent>, focus <repo or agent>, clear. point and focus fly the
 camera to the target (and follow a ship while it moves).
+
+A selected ship's plate opens its session in the shift window (bromigos shift open; docs/
+shift.md) when the session store knows its pane, from the snapshot the bar keeps
+($XDG_RUNTIME_DIR/bromigos-shift.json); otherwise SHIFT opens the shift window as it was.
 Polling while open: herdr 2 s, git state 60 s, CI 180 s (top repos only, cached 10 min).
 """
 import json
@@ -39,6 +43,7 @@ from .glkit import col
 from .starship import ShipPainter
 from .zoomcam import lod
 
+SHIFT_SNAPSHOT = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "bromigos-shift.json")
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")), "bromigos-live",
                      "swarm-seen.json")
 CI_CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "bromigos-live", "ci.json")
@@ -530,8 +535,12 @@ class SwarmDeck(Deck3D):
                 for j, part in enumerate(wrap(ascii_(ln).upper(), 56)[:2]):
                     b.text(part, x + 26 * s, cy + 56 * s + (k * 2 + j) * 0 + k * 22 * s + j * 18 * s, col("soft"),
                            font="xs", track=0.6)
-            for i, (label, act) in enumerate((("READ OUTPUT (VECTOR)", "read"), ("SEND MESSAGE (VECTOR)", "send"))):
-                bx, by, bw, bh = x + 26 * s + i * 340 * s, cy + 186 * s, 320 * s, 34 * s
+            route = shift_route(sh.agent.get("pane_id"))
+            acts = (("READ (VECTOR)", "read"), ("MESSAGE (VECTOR)", "send"),
+                    ("OPEN SESSION" if route else "SHIFT", "session"))
+            bw = (w - 52 * s - 2 * 12 * s) / len(acts)
+            for i, (label, act) in enumerate(acts):
+                bx, by, bh = x + 26 * s + i * (bw + 12 * s), cy + 186 * s, 34 * s
                 b.rect(bx, by, bw, bh, col("soft"))
                 b.text(label, bx + bw / 2, by + 23 * s, col("soft"), font="xs", track=1.5, align="c")
                 self.buttons.append((bx, by, bw, bh, act, sh))
@@ -540,6 +549,16 @@ class SwarmDeck(Deck3D):
         for bx, by, bw, bh, act, sh in getattr(self, "buttons", []):
             if bx <= x <= bx + bw and by <= y <= by + bh:
                 a = sh.agent
+                if act == "session":
+                    route = shift_route(a.get("pane_id"))
+                    try:
+                        subprocess.Popen(["bromigos", "shift", "open"] + ([route] if route else []),
+                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                        self.toast = ("opening its session" if route else "opening the shift (this pane isn't in "
+                                      "the session store)", self.now(), "soft")
+                    except OSError:
+                        self.toast = ("bromigos shift isn't installed", self.now(), "amber")
+                    return True
                 repo = os.path.basename(sh.repo or "")
                 q = (f"Read the recent output of the herdr agent in pane {a.get('pane_id')} ({repo}) and tell me "
                      "briefly what it is doing and whether it needs me." if act == "read" else
@@ -554,6 +573,27 @@ class SwarmDeck(Deck3D):
                 self.toast = (f"asked VECTOR to {act} {repo}", self.now(), "soft")
                 return True
         return False
+
+
+_shift = {"mtime": None, "herdr": {}}
+
+
+def shift_route(pane_id):
+    """The shift route of the session in this Herdr pane, as the bar's snapshot knows it (the
+    store's endpoint or terminal capability), or None. A plain file read, at most once per change."""
+    if not pane_id:
+        return None
+    try:
+        m = os.stat(SHIFT_SNAPSHOT).st_mtime
+        if m != _shift["mtime"]:
+            with open(SHIFT_SNAPSHOT, encoding="utf-8") as f:
+                d = json.load(f)
+            _shift["mtime"] = m
+            _shift["herdr"] = d.get("herdr") if isinstance(d.get("herdr"), dict) else {}
+    except (OSError, ValueError):
+        _shift["mtime"], _shift["herdr"] = None, {}
+    r = _shift["herdr"].get(str(pane_id))
+    return r if isinstance(r, str) and r.startswith("/c/") else None
 
 
 DECK = SwarmDeck

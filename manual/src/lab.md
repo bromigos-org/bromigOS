@@ -781,6 +781,32 @@ for fleet runs." An arrow (↗) means it's in another place.
 
 The Shift tab only reads. To steer or stop a ghost, attach and use the place it lives in.
 
+### On the desktop
+
+The same shift is on the desktop, and every way in opens the same session:
+
+- **The bar.** A SHIFT item beside VECTOR counts what needs you (●), what's being worked
+  on (◌) and what has news you haven't read (•). It stays hidden until a session store is
+  set up.
+- **Peek.** Click the SHIFT item. Peek shows the session that matters most, with its top
+  finding, before you open anything. **OPEN** shows it in the shift window. **ATTACH** opens
+  it where it lives.
+- **The shift window.** Right-click the SHIFT item, or run `bromigos shift`. Your sessions
+  are on the left. On the right is the one you chose: its plan, its latest finding, what
+  you can see of it, its transcript when one was kept, and its events. Click an event to
+  open its source.
+- **The SHIFT panel.** Add it to your desktop in edit mode. Click a row to open it.
+- **The Swarm deck.** Select a ship. **OPEN SESSION** opens its session when the session
+  store knows its pane.
+- **The Lab deck.** On the Tasks card, click a task to open its session.
+
+Set it up in **Settings › Lab › Shift**: the session store's address, the company, and
+whether the bar shows the shift and its unread count. What each company's ghosts may do on
+their own is set in its [business manifest](business.md), not here.
+
+Other apps can open a session too, with a `bromigos-shift:` link such as
+`bromigos-shift:/c/example-co/s/GS-226`.
+
 ## Shortcuts to other commands
 
 - `bromigos lab connect` is the same as `bromigos setup homelab`.

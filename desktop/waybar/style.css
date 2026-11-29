@@ -163,6 +163,13 @@ window#waybar.empty #window {
 }
 #temperature.warning  { color: @warn; }
 
+/* the shift (bromigos shift): counts in their own colours (the text's spans); the cell stays
+   quiet, EMBER: no glow, no motion. A store that can't be read is a muted dash */
+#custom-shift              { color: @soft; font-weight: 700; letter-spacing: 0.08em; padding: 0 10px; }
+#custom-shift.need         { color: @warn; }
+#custom-shift.error,
+#custom-shift.stale        { color: @muted; }
+
 /* VECTOR pip (bromigos-holo): the iris in the state's colour; hidden while the daemon is off */
 #custom-vector             { color: @primary;
                             font-weight: 700; letter-spacing: 0.08em; }

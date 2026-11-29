@@ -167,6 +167,7 @@ The desktop runs these for you. You don't need them day to day.
 | [`bromigos mascot`](#bromigos-mascot) | STATIC, the mascot: on, quiet (his face but no thought bubbles) or off everywhere |
 | [`bromigos qr`](#bromigos-qr) | Themed QR codes: a world's colours, its emblem, an art mode for BRODEC; checked by decoding |
 | [`bromigos server`](#bromigos-server) | bromigOS Server: its status (SSH, firewall, updates and their health, roles, backups, disks, the lab's cluster), its roles, backups and safe automatic updates |
+| [`bromigos shift`](#bromigos-shift) | The shift on the desktop: the window, the bar's Peek and the item's reading, all opening the same session routes |
 | [`bromigos tv guide`](#bromigos-tv-guide) |  |
 | [`bromigos welcome`](#bromigos-welcome) | The welcome tour after an install: Wi-Fi, your screens, a world, VECTOR and his voice, your homelab, the keys; every step skippable |
 | [`bromigos welcome console`](#bromigos-welcome-console) | The welcome tour in the terminal (bromigOS Server's first sign-in): the network, SSH, joining your lab, and what's here |
@@ -2536,6 +2537,26 @@ bromigos shell prompt mehshell
 bromigos shell doctor
 bromigos shell preview --width 40
 bromigos shell configure brand bromigos
+```
+
+From the `bromigos-desktop` package.
+
+### bromigos shift
+
+The shift on the desktop: the window, the bar's Peek and the item's reading, all opening the same session routes.
+
+```text
+bromigos shift [open [ROUTE | --ref REF]] | peek [pin|close] | bar | status [--json] | render window|peek OUT.png --demo FILE [--route ROUTE]
+```
+
+For example:
+
+```text
+bromigos shift
+bromigos shift open /c/example-co/s/GS-226
+bromigos shift open --ref example-co/app#211
+bromigos shift peek
+bromigos shift status --json
 ```
 
 From the `bromigos-desktop` package.
