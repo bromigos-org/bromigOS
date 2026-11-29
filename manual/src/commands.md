@@ -2552,7 +2552,7 @@ From the `bromigos-desktop` package.
 The shift on the desktop: the window, the bar's Peek and the item's reading, all opening the same session routes.
 
 ```text
-bromigos shift [open [ROUTE | --ref REF]] | peek [pin|close] | bar | status [--json] | render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]]
+bromigos shift [open [ROUTE | --ref REF]] | peek [pin|close] | bar | status [--json] | notices [--once] | notify [--json] | notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off] [--digest-at HH:MM] [--requests-in-quiet on|off] | render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]]
 ```
 
 For example:
@@ -2560,9 +2560,11 @@ For example:
 ```text
 bromigos shift
 bromigos shift open /c/example-co/s/GS-226
+bromigos shift open /c/example-co/s/GS-231/request/Q-41
 bromigos shift open --ref example-co/app#211
 bromigos shift peek
 bromigos shift status --json
+bromigos shift notify set example-co --quiet 22:00-07:00 --completions digest
 ```
 
 From the `bromigos-desktop` package.

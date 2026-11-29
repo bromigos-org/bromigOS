@@ -115,7 +115,8 @@ check() {
   python -m py_compile lib/bromigos_bluez.py lib/bromigos_btpanel.py lib/bromigos_driftglass.py waybar/scripts/bluetooth.py \
     lib/bromigos_popup.py lib/bromigos_vptr.py lib/bromigos_soundpopup.py lib/bromigos_btsession.py \
     lib/bromigos_gamepad.py
-  python -m py_compile lib/bromigos_shiftdesk.py lib/bromigos_shiftpeek.py lib/bromigos_shiftwin.py lib/bromigos_shifttour.py
+  python -m py_compile lib/bromigos_shiftdesk.py lib/bromigos_shiftpeek.py lib/bromigos_shiftwin.py lib/bromigos_shifttour.py \
+    lib/bromigos_shiftnotices.py
   local c
   for c in "${_settings_cmds[@]}"; do python -m py_compile "bin/bromigos-$c"; done
   luac -p lib/bromigos_keys_eval.lua 2>/dev/null || lua -e "assert(loadfile('lib/bromigos_keys_eval.lua'))"
@@ -247,7 +248,9 @@ package() {
   # the shift on the desktop (bromigos shift; docs/shift.md): what the bar, Peek, the window,
   # the Shift panel and the decks share, Peek and the window (the reader is bromigos-lab's)
   install -Dm0644 -t "$lib/lib/" lib/bromigos_shiftdesk.py lib/bromigos_shiftpeek.py lib/bromigos_shiftwin.py \
-    lib/bromigos_shifttour.py
+    lib/bromigos_shifttour.py lib/bromigos_shiftnotices.py
+  # its notices (bromigos shift notices): a user service the bar item starts once a store is set up
+  install -Dm0644 systemd/bromigos-shift-notices.service "$pkgdir/usr/lib/systemd/user/bromigos-shift-notices.service"
   # bromigos bluetooth session (the TUI's bluez core), a controller's evdev input and rumble,
   # and its layout: SDL_GameControllerDB's Linux mappings (zlib licence)
   install -Dm0644 -t "$lib/lib/" lib/bromigos_btsession.py lib/bromigos_gamepad.py lib/gamecontrollerdb.txt

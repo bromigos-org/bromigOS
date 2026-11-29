@@ -20,6 +20,8 @@ using it.
 | The Swarm deck | `live/live/swarm_deck.py` | OPEN SESSION on a selected ship whose Herdr pane the store knows |
 | The Lab deck | `homelab/live/lab_deck.py` | A task on the Tasks card opens its session |
 | Settings › Lab › Shift | `desktop/settings/pages/shift.py` | The store's address, the company, the bar item |
+| Notices | `desktop/lib/bromigos_shiftnotices.py` (`bromigos shift notices`, `bromigos-shift-notices.service`) | The store's notices as desktop banners, one per session or request; presence from logind |
+| Settings › Notifications › Ghosts | `desktop/settings/pages/shift.py` (`bromigos shift notify`) | Quiet hours, finished work, the digest, requests in quiet hours |
 
 Every surface reads through one module,
 [`homelab/lib/bromigos_homelab/shift.py`](../homelab/lib/bromigos_homelab/shift.py), so they
@@ -37,6 +39,11 @@ The session store answers a read-only HTTP API. Each answer is JSON with `"schem
 | `GET /v1/t/{company}/sessions/{id}` | One session: its work, attempts, links and capabilities |
 | `GET /v1/t/{company}/sessions/{id}/events?after=N` | Its events, in order |
 | `GET /v1/t/{company}/resolve?ref=…` | The session for `GS-n`, `org/repo#n` and other native ids |
+| `GET /v1/t/{company}/requests?state=open` | A ghost's open requests (`Q-n`), and `GET …/requests/{Q-n}` one in full |
+| `POST /v1/t/{company}/requests/{id}/answer` | Your answer (scope `ghosts:answer`) |
+| `PUT /v1/t/{company}/sessions/{id}/seen` | Your read place in a session, on every device |
+| `GET /v1/me/notices?after=N&wait=25` | What the store would tell you, for the desktop's notices |
+| `POST /v1/me/presence`, `GET`/`PUT /v1/me/notify` | That you're at the desktop; your notification settings |
 
 The store's address is in `~/.config/bromigos/ghosts.toml`, the file `bromigos ghosts`
 also reads:
@@ -66,6 +73,8 @@ Some fields the screens use:
 | `decision.recorded` | Its `what`, with the person who answered |
 | `receipt.published` | Proof from the system's own `verification` records, never the agent's words |
 | `capabilities.control` | Queue, steer and stop. A capability an older writer named `steer` is read when `control` is absent |
+| `ghost` | `{id, roster}`. A screen shows a callsign only for an id in the public roster (`lib/bromigos_ghostwords.py`); any other id is the plain mark `◇`, never the id |
+| `open_requests`, `seen_seq` | A session with an open request is in Needs you. `seen_seq` is your read place on the store, so a session read on the phone isn't unread here |
 
 Account windows and schedules come from the company's fleet report, the same feed
 `bromigos lab tasks` reads ([lab.md](lab.md), "Tasks"). A window the report doesn't know
@@ -91,11 +100,23 @@ A session counts once, in its lane. Read state is local to the computer. It is k
 Titles, phrases and `say` sentences are other people's words. `clean()` puts each on one
 line without control characters or escape sequences, and no surface reads them as markup.
 
-## Read-only
+## What it writes
 
-Nothing in bromigOS writes to the store. Steering, stopping and answering happen in the
-place a session names. For a fleet task, that's its GitHub issue. For a machine job, it's
-BRODEC. For a local coding session, it's its Herdr pane.
+bromigOS writes only a person's own things to the store, with their own sign-in: an answer
+to a request, their read place, their presence and their notification settings. The answer
+code is `bromigos ghosts`'s ([ghosts.md](ghosts.md), "Requests"), so every surface sends the
+same body, retries with the same key and reads a 409 the same way. A service reader's token
+(the Lab board's) never writes. Steering and stopping happen in the place a session names.
+For a fleet task, that's its GitHub issue. For a machine job, it's BRODEC. For a local coding
+session, it's its Herdr pane.
+
+**Requests on every surface.** Open requests head Needs you, the one that expires first at
+the top. A request shows its category in fixed words, who asked on which session ("asked by
+DEEPWIRE on GS-231"), the question as text (never a heading for an action), and the scope,
+cost, audience and expiry each in its own field. A reserved request (money, arming, funds,
+legal terms, secrets, sending as you) is the owner's alone: the TUI and the desktop ask for
+its short id to be typed before they send, and no surface sends an option that would
+approve one.
 
 Attaching opens that place:
 
@@ -156,13 +177,14 @@ The tab sits beside JOBS. Its keys are its own, and the footer lists the ones th
 | Tab | Switch the session between its events and the raw stream. |
 | Ctrl+O | The raw stream. |
 | n | The next session with events you haven't read. |
-| a | Attach: open the session's own place. |
+| a | On a request: answer it (its options, a note; a reserved one asks for its short id). On a session: attach, which opens the session's own place. |
 | o | Open the session's web link. |
 | / | Filter by title or id. |
 | Esc | Back to the list. |
 
 Below 100 columns the list and the session take turns. Escape returns to the list with
-its cursor and filter as they were.
+its cursor and filter as they were. Opening a session moves your read place on the store as
+well as on this computer.
 
 ## On the desktop
 
@@ -197,6 +219,33 @@ GApplication (`org.bromigos.Shift`), so a second call moves the open window to t
 route. With no route it opens the last shift you opened. A route can name a session by
 its short id (`GS-226`) or a native id. The window resolves it through the store.
 
+### Answering on the desktop
+
+Selecting a request in the window, or opening `/c/{company}/s/{session}/request/Q-n`, shows
+its answer sheet on the right: the request's fields, its options as a choice, a note, and
+**ANSWER**. The sheet says what the store said: "Answered Q-41: From support.", "Someone
+answered first. Answered on the phone at 08:14: …", or, for a revised question, reads it
+again and shows it as it stands. A request you aren't eligible for shows no controls.
+
+### Notices
+
+`bromigos shift notices` follows `GET /v1/me/notices` (long-poll, 25 seconds) as the user
+service `bromigos-shift-notices.service`. The bar item starts it once a store is set up and
+no follower has written its heartbeat (`$XDG_RUNTIME_DIR/bromigos-shift-notices.alive`) in two
+minutes. It keeps its cursor and each banner's id in `$XDG_STATE_HOME/bromigos/shift-notices.json`.
+
+| Notice | On the desktop |
+|---|---|
+| `action: show` or `update`, `deliver: banner` | One banner per `collapse_key`: notify-send with that key's replace id, so an update replaces it in place. Clicking it opens `open` in the shift window |
+| `action: retract` | The banner is withdrawn (`org.freedesktop.Notifications.CloseNotification`) |
+| `deliver: card` | No banner: you're on another surface. The bar reads again |
+| `deliver: held` | Kept until `hold_until`, then shown, unless a retract came first |
+| any, while the screen is locked | The banner says only `lock_text`, "A shift needs you". The because line replaces it after unlock |
+
+Request notices are critical, failures and results normal, the digest low. While logind
+says the session is neither idle nor locked (`IdleHint`, `LockedHint`), it posts presence
+(`surface: desktop`) once a minute, which the store keeps for two minutes.
+
 ### The tour
 
 The first time the window opens with no route, it offers a tour of five steps
@@ -218,6 +267,11 @@ the tour again.
 
 ### Settings
 
+**Settings › Notifications › Ghosts** reads and writes your notification settings on the
+store, per company, through `bromigos shift notify` and `bromigos shift notify set`: quiet
+hours (in this computer's time zone), `completions` (notify, digest or off), `digest_at`, and
+`critical_through_quiet`. They're the store's, so the phone and watch follow them too.
+
 **Settings › Lab › Shift** writes two files:
 
 | File | Keys | Shared with |
@@ -231,8 +285,9 @@ What a company's ghosts may do on their own is set in its business manifest
 ## Fixtures and the demo
 
 The fixture [example-co.json](../homelab/tests/fixtures/shift/example-co.json) holds one made-up
-company, `example-co`, shaped like the store's answers. Its times are relative (`"-5m"`), so
-it reads the same whenever it runs.
+company, `example-co`, shaped like the store's answers, with two open requests (one
+reserved), an unread session, notices and notification settings. Its times are relative
+(`"-5m"`), so it reads the same whenever it runs. A demo answer is kept in memory only.
 
 Only tests and the demo flag read it. `bromigos lab shift --demo FILE` and
 `BROMIGOS_SHIFT_DEMO=FILE` show a fixture file instead of the store. A demo never writes
@@ -253,6 +308,7 @@ PYTHONPATH=lib python -m unittest discover -s tests -p 'test_lab_shift.py'
 
 ```sh
 cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_desktop.py'
+cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_notices.py'
 cd widgets && python -m unittest discover -s tests -p 'test_plugin_shift.py'
 ```
 
