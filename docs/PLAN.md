@@ -9,19 +9,37 @@ How each part works is in the docs page this plan links to. The repository's lay
 <!-- site:plan-status -->
 ## Where it stands
 
-As of 2026-10-09:
+As of 2026-11-28:
 
-- bromigOS is in early access. Phases 1, 2 and 3 are complete.
-- A short script turns a fresh Arch install into the full desktop
-  ([install.md](install.md)).
-- The ISO boots a live desktop and installs it, encrypted, with snapshots in the boot menu
-  ([iso.md](iso.md)).
-- Phase 4, hardware and polish, has finished all its batches so far: the shell, themes
-  beyond the desktop, safety, extensions, hardware, peripherals, accessibility, Settings,
-  the shortcut picker and the boot menus.
-- Phase 5, the lab console, includes provisioning and monitoring. The standalone
+- bromigOS is public. The source is on GitHub, and packages, ISOs and updates come from
+  the public repository, `https://pkgs.bromigos.org` ([install.md](install.md)).
+- Releases since 2026-10-09: 0.1.3 (26 October), 0.1.4 (1 November) and 0.1.5
+  (8 November) on the stable channel, and 0.1.6-rc1 (28 November) on the rc channel
+  (the manual's What's new page).
+- Phases 1, 2 and 3 are complete. A short script turns a fresh Arch install into the
+  full desktop ([install.md](install.md)).
+- Phase 4, hardware and polish, has finished all its batches so far. Since 2026-10-09 it
+  added Settings › Graphics (what each graphics card is for), Bluetooth with a controller
+  tester, and Steam and Proton that keep themselves ready.
+- The ISO has graphical and text installers. It installs beside another system, erases a
+  disk or reinstalls keeping files, and Secure Boot can stay on ([iso.md](iso.md)).
+  Each release ships two ISOs: the desktop, and Field Kit, an edition with no desktop for
+  repair and lab use, which also installs bromigOS Server, bromigOS without a desktop
+  ([fieldkit.md](fieldkit.md), [server.md](server.md)). CI builds the ISOs and installs
+  them in VMs.
+- A welcome tour runs at first login: Wi-Fi, screens, theme, VECTOR, your lab and pairing
+  a phone with BRODEC. Its Your lab step links the computer to a Bromigos account
+  (the manual's The welcome tour page).
+- Phase 5, the lab console: part 1 is done. Part 2 is partly built: `lab apps`,
+  `lab backups` with the Go Bag, and `lab power` reading PDU outlets. Part 3, `lab
+  provision`, sets up a new lab ([lab-provision.md](lab-provision.md)). The standalone
   `bromigos-lab` package also runs on plain Arch ([lab-package.md](lab-package.md)).
-  Its third part now includes service, VM, cluster and monitoring provisioning.
+- The Lab board is a web page for a server or a lab: its machines, jobs, apps, drives,
+  backups and people ([board.md](board.md)). Also new since 2026-10-09: alerts on the
+  desktop, a phone or Discord (`bromigos alerts`), a record of long jobs
+  (`bromigos activity`), lab agents with a catalogue of outside services
+  ([lab-agents.md](lab-agents.md)) and business manifests ([business.md](business.md)).
+  The Creation studio, in 0.1.6-rc1, sets up ComfyUI on the lab's own graphics card.
 - No decisions are open.
 
 <!-- site:plan-highlights -->
@@ -163,9 +181,8 @@ What was built ([iso.md](iso.md)):
 - **Tests in QEMU.** UEFI with encryption and BIOS without both installed, booted, signed
   in, updated and rolled back an update. CI checks the profile on every change.
 
-What's left:
-
-- Build the image and run the QEMU test in CI. Both need a privileged runner with KVM.
+What's left: nothing here. CI builds the image and runs the VM tests on each change that
+touches them (`.github/workflows/iso.yml`).
 
 ### Phase 4: hardware and polish
 
@@ -370,7 +387,7 @@ through one command, `bromigos lab`, in three parts.
 
 #### Part 2: changing the lab
 
-> **Planned.** Not built yet.
+> **Partly built.** `lab apps`, `lab backups` and `lab power` are in; the rest is planned.
 
 Every change will be a commit or a pull request to the user's homelab repository, applied
 by Argo CD, Flux or Ansible. Nothing will touch a server by hand. Each command will ask
@@ -424,7 +441,7 @@ VECTOR works on any machine. What runs his brain, voice and hearing depends on t
 | A GPU with 12 GB or more, or a homelab | LiteLLM or a local vLLM | His Qwen3-TTS 1.7B voices | Whisper large-v3-turbo |
 
 His memory works without a homelab too. The core remembers in a local SQLite store with a
-local embedding model. Gnosis, a homelab memory service, is a plugin in
+local embedding model. ECHOMANCER, a homelab memory service, is a plugin in
 `bromigos-homelab`.
 
 His tools are plugins with explicit permission levels: read-only, desktop actions and
@@ -531,7 +548,7 @@ the light fallback. The operator's own voice cast stays a personal setting.
 public instance or the user's own.
 
 **Core memory store (2026-10-07).** SQLite with a small local embedding model, behind the
-same remember, forget and recall interface. Gnosis is the operator's plugin.
+same remember, forget and recall interface. ECHOMANCER is the operator's plugin.
 
 **Art pipeline (2026-10-08).** A world's art is data. `themes/<world>/art.toml` lists every
 asset and its recipe. `bromigos art plan` prices it from nolgia's live catalog,
@@ -542,7 +559,8 @@ default and no default spending cap. Spending is always logged and shown
 
 **Visibility (2026-10-09).** Private, as early access, until the asset audit in
 [ASSETS.md](ASSETS.md) is done. After that, public repositories and the same pipeline
-publishing to a public host.
+publishing to a public host. Done: the repositories are public, and the pipeline
+publishes to `https://pkgs.bromigos.org`.
 
 **Brand separation (2026-10-09).** bromigOS sits under the Bromigos brand and is separate
 from BRODEC. VECTOR's default voice is his own designed voice, and no other product's
@@ -552,13 +570,16 @@ No decisions are open.
 
 ## What's next
 
-- Part 2 of the lab console: changing the lab through the homelab repository.
-- Part 3 of the lab console: setting up a new lab.
+- Part 2 of the lab console: the rest of changing the lab through the homelab repository
+  (`lab deploy`, `lab logs`, `lab restart`, `lab models add|remove|replace`).
+- Part 3 of the lab console: GPU drivers, more services and new storage arrays in
+  `lab provision`.
 - Giving a lab agent the rest of the connector catalogue: the connectors that need a
   sign-in, and the key platforms. Connectors that need nothing or a key are built
   ([lab-agents.md](lab-agents.md#connectors)).
 - The follow-ups above, none blocking:
-  - the fresh-machine VM test and the ISO build in CI, once a runner with KVM is free;
+  - the fresh-machine VM test in CI, once a runner with KVM is free (the ISO is built and
+    tested in CI already);
   - a trusted plugin level for VECTOR's homelab act tools;
   - `limine-snapper-sync` in the repository, for machines that boot with limine;
   - proof on real hardware for NVIDIA, hybrid laptops, Intel and AMD.
