@@ -11,8 +11,11 @@ events. Sessions live in your lab's *session store*, a small service in your hom
 same command also shows two kinds of work that never leave your computers: BRODEC machine
 jobs and Claude Code sessions.
 
-`bromigos ghosts` only reads. It never starts, stops or changes anything. The lab
-console's [Shift tab](lab.md#the-shift) shows the same sessions in a dashboard.
+A ghost can also ask you to decide something, such as which address an email goes out
+from. That's a *request*, with a short id like `Q-41`. `bromigos ghosts` never starts,
+stops or changes your ghosts' work. The only things it writes are yours: your answer to a
+request, and how far you've read. The lab console's [Shift tab](lab.md#the-shift) shows the
+same sessions in a dashboard.
 
 ## Set it up
 
@@ -142,6 +145,63 @@ Nothing it reads is sent anywhere, and none of it goes into the session store.
 `bromigos ghosts show brodec:<job id>` shows one job in full, from BRODEC on this
 computer.
 
+## Answer what they ask
+
+```sh
+bromigos ghosts requests            # what your ghosts have asked you
+bromigos ghosts requests show Q-41  # one in full
+bromigos ghosts answer Q-41 --choice support
+```
+
+Before it sends anything, `answer` prints the whole request: what kind of decision it is,
+which ghost asked on which session, the question, exactly what would be done, what it
+costs, who it reaches, every option and when it expires. If nobody answers in time, the
+work waits. Nothing is ever approved because time ran out.
+
+```text
+Q-41  Direction
+Asked by DEEPWIRE on GS-231
+Question  Send the fixed confirm email from the support address or the no-reply one?
+Scope     The From address of the signup confirm email
+Cost      none given
+Audience  1,200 people: people who sign up
+
+Options
+  support  From support (recommended)
+  noreply  From no-reply · an alternative
+
+Answered Q-41: From support.
+```
+
+Some decisions are *reserved*: money, arming, funds, legal terms, secrets, and sending
+something in your name. Only the company's owner answers those, and never by approving
+them: the options are things like "I'll do it myself", an alternative, or no. Answer one
+at a terminal, where you type its short id to confirm, or on your phone. A script or a
+piped `yes` can't answer it.
+
+If someone answered first, on the phone or the watch, you're told who answered where:
+
+```text
+Someone answered first. Answered on the phone at 08:14: From support.
+```
+
+If the ghost changed its question after you read it, your answer isn't taken, and the
+question is shown again as it stands now.
+
+`--note "a few words"` sends a line with your answer.
+
+## What needs you
+
+```sh
+bromigos ghosts inbox               # requests waiting on you, and sessions with news
+bromigos ghosts seen GS-231         # mark a session read, on every device
+bromigos ghosts notices --follow    # what your phone and desktop are told, as it happens
+```
+
+`seen` moves your read place on the store, so your phone and desktop stop telling you about
+what you've read here. Each ghost shows by its callsign, such as DEEPWIRE. A ghost that
+isn't on the public roster shows as `◇`.
+
 ## When the store doesn't answer
 
 If your lab is off, or you're away from it, the store can't answer. `bromigos ghosts`
@@ -156,10 +216,10 @@ Your computer keeps the store's last answers in `~/.cache/bromigos/ghosts/` for 
 
 | Exit status | What it means |
 |---|---|
-| 0 | It worked. |
-| 2 | Something in the command was wrong, such as a session name it can't read, or the address isn't set. |
-| 3 | Denied: you aren't signed in, the store refused your sign-in, or there's no such session that you can see. |
-| 4 | The store didn't answer. What it said last time is shown, if there is anything. |
+| 0 | It worked, or the store already had this answer of yours. |
+| 2 | Something in the command was wrong, such as a session name it can't read, a choice that isn't an option, or the address isn't set. A reserved request answered without a terminal is 2 as well. |
+| 3 | Denied: you aren't signed in, the store refused your sign-in, the request isn't yours to answer, or there's no such session that you can see. |
+| 4 | The store didn't answer, or the request was answered first, changed, expired or withdrawn. What happened is printed; when the store didn't answer, what it said last time is shown, if there is anything. |
 
 ## For power users
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# bromigos:summary=What your ghosts (AI coding agents) are doing: their sessions from your lab's session store, one in full, one live, and the BRODEC jobs and Claude Code sessions on this computer
+# bromigos:summary=What your ghosts (AI coding agents) are doing and asking: their sessions from your lab's session store, one in full, one live, their requests and your answers, and the BRODEC jobs and Claude Code sessions on this computer
 # bromigos:args=[list] [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json]
 # bromigos:examples=bromigos ghosts; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json; bromigos ghosts requests; bromigos ghosts requests show Q-41; bromigos ghosts answer Q-41 --choice house; bromigos ghosts inbox; bromigos ghosts seen GS-12; bromigos ghosts notices --follow
 """bromigos-ghosts (`bromigos ghosts`): what your ghosts are doing (docs/ghosts.md).
