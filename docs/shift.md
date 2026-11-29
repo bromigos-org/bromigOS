@@ -121,10 +121,13 @@ token_file = "/etc/bromigos/shift-token"
 
 | Option | What it does |
 |---|---|
-| `url` | Your lab's session store. bromigOS ships no default. |
+| `url` | Your lab's session store, at the address it serves its readers on. bromigOS ships no default. |
 | `company` | The company to read. Its name is lower case letters, digits and dashes. |
-| `token_file` | A file holding a Bromigos account token with `lab:read`, read on every request and never logged. Keeping it current is up to you until the store takes long-lived tokens. |
+| `token_file` | A file holding the reader token your store gives the Lab board. It is a plain string, not a person's sign-in: the follower sends it as it is, never refreshes it, and never uses anyone's account in its place. The file is read again on every read, so a new token counts at once with no restart. It must be a regular file (not a link) owned by root or by its folder's owner, and it is never logged. |
 | `name` | The table's name. Give each its own. |
+
+A table with no `token_file`, a file that can't be read, an empty file, or a token the store
+refuses each leaves the room down, with the reason in `errors`.
 
 The follower reads each store once a minute at most. It writes the room to
 `/run/bromigos-labjobs/shift.json` with `shift.room()`:
@@ -132,10 +135,17 @@ The follower reads each store once a minute at most. It writes the room to
 | Part of the room | Where it comes from |
 |---|---|
 | Sessions by who moves next | The store's sessions, with each one's top finding and last event |
+| Asked | The company's open requests (`GET /v1/t/{company}/requests?state=open`): the category in fixed words, a *reserved* badge when only the owner answers, the question as plain text, the exact operation (scope), cost, audience, who asked on which session, and when it expires. Never a request's `detail` |
+| On shift | One card per ghost: its callsign from the public roster, the sessions it's on and what it's doing now. A ghost that isn't on the public roster is a plain mark (◇), never a name |
 | The proof shelf | Finished sessions with evidence the store recorded: a passed review, a merge, a receipt, a finished attempt's summary. Nothing a worker only claimed |
 | Answered | `decision.recorded` events a person made, with who. Everyone in the company sees the same attribution |
 | Detail | Each session's attempts, provider links and places |
 | Schedules and accounts | The company's fleet report (`[[fleet]]`), matched by business name. A window the report doesn't know says how old the report is |
+
+**The board never answers.** It has no person, and its reader token can't write. Each open
+request says "Answer on phone or CLI" with the command (`bromigos ghosts answer Q-n`); the
+page has no form or button for it, and its tests check there is none and that nothing on the
+page sends anything but a read.
 
 `GET /api/shift` answers from `shift.json` and `fleet.json`. When a store stops answering,
 the room is the last one read, marked down, and `errors` says why. Read state stays in each

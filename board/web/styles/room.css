@@ -31,9 +31,31 @@
 .rm-list a:hover { color: var(--phosphor); }
 .rm-line { margin: 0 0 8px; overflow-wrap: anywhere; }
 .room .warn { color: var(--amber); }
+/* open requests: read-only, with where to answer them */
+.rq-list, .gh-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.rq-list { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.rq-card { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--amber);
+  background: var(--glass); overflow-wrap: anywhere; min-width: 0; }
+.rq-card.rq-reserved { border-left-color: var(--danger); }
+.rq-word, .rq-badge, .rq-answer { display: inline-flex; gap: 6px; align-items: center; }
+.rq-word { color: var(--amber); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.rq-badge { color: var(--white); border: 1px solid var(--amber); padding: 0 6px; letter-spacing: 0.08em; }
+.rq-question { color: var(--white); }
+.rq-answer { font-size: 12px; color: var(--cyan); flex-wrap: wrap; }
+.rq-answer code { color: var(--soft); }
+.rm-top a.rm-when { color: var(--static); text-decoration: none; }
+.rm-top a.rm-when:hover { color: var(--phosphor); }
+/* ghost cards: who is on the shift */
+.gh-list { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+.gh-card { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; row-gap: 2px; padding: 8px 10px;
+  border: 1px solid var(--line); background: var(--glass); overflow-wrap: anywhere; }
+.gh-card > :not(.gh-face) { grid-column: 2; }
+.gh-face { grid-row: 1 / span 4; color: var(--cyan); align-self: start; font-size: 16px; line-height: 16px; }
+.gh-name { color: var(--cyan); font-weight: 700; letter-spacing: 0.12em; }
+.gh-plain .gh-face, .gh-plain .gh-name { color: var(--faint); }
 @container proto (max-width: 860px) {
-  .rm-lanes, .rm-strip { grid-template-columns: minmax(0, 1fr); }
+  .rm-lanes, .rm-strip, .rq-list { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 860px) {
-  .rm-lanes, .rm-strip { grid-template-columns: minmax(0, 1fr); }
+  .rm-lanes, .rm-strip, .rq-list { grid-template-columns: minmax(0, 1fr); }
 }
