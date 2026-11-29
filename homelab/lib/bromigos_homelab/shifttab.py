@@ -3,16 +3,20 @@
 
 Dense, keyboard first, and the same words as every other surface:
 
-  ┌ example-co · 1 needs you · 3 working · read 12:03 ────────────────────────────────┐
-  │ NEEDS YOU                     │ GS-226 Fix the signup confirm link     REDLINE     │
-  │ ? Q-42 Money · a music licen… │ Checks running · next: redline · 3m               │
-  │ ● GS-231 Tests fail on main   │                                                   │
-  │ WORKING                       │ PLAN  ✓ Reproduce … ▸ Check token expiry          │
-  │ ◌ GS-226 Fix the signup …     │ CAN   ● Events  ○ Transcript: No transcript …     │
-  │ …                             │ EVENTS / RAW (Tab switches)                       │
-  │ account 1 available           │ 12:01 Review  lynx  The confirm token is …        │
-  └───────────────────────────────┴───────────────────────────────────────────────────┘
-  j/k move · Enter open · Tab events/raw · n next unread · a answer/attach · m note · / filter · Esc back
+  example-co · 1 needs you · 3 working · read 12:03
+  NEEDS YOU                         │ GS-226 Fix the signup confirm link     REDLINE
+   ● DEEPWIRE   a music licence…    │ Checks running · next: redline · 3m
+   ● DEEPWIRE   tests fail on main  │
+  WORKING                           │ PLAN  ✓ Reproduce … ▸ Check token expiry
+   ○ REDLINE    fix the signup…  3m │ CAN   ● Events  ○ Transcript: No transcript …
+   ○ CHIMERA    sort the tickets 4m │ EVENTS / RAW (Tab switches)
+  account 1 available               │ 12:01 Review  lynx  The confirm token is …
+  enter open · tab raw · n next unread · a answer/attach · m note · / filter
+
+It follows the Ghost UI's terminal form (docs/DRIFTGLASS.md, "Shape and type"; the approved
+design's TUI): no boxes, the lanes as captions in their colour, each row the ghost's presence
+glyph in its state's colour (● needs you, ○ working or waiting, ✓ done), its callsign, the title
+and the time; ids live in the session pane. The cursor is a muted band, not a lit bar.
 
 On a narrow terminal (under 100 columns) the list fills the screen and Enter opens the
 session as a page of its own; Escape comes back with the list and its filter as they were.
@@ -48,8 +52,7 @@ NARROW = 100                            # columns: below this the list and the s
 MODES = ("events", "raw")
 LANE_STYLE = {"needs_you": "yellow", "working": "green", "waiting": "dim", "finished": "cyan"}
 CAP_STYLE = {"available": "green", "elsewhere": "cyan", "unavailable": "dim", "not_enabled": "dim"}
-KEYS = ("j/k move · Enter open · Tab events/raw · n next unread · a answer or attach · m note · b mailbox · "
-        "e proof shelf · o open in browser · / filter · Esc back")
+KEYS = ("enter open · tab raw · n next unread · a answer/attach · m note · b mailbox · e proof · / filter")
 REQ = "req:"                            # a list row that is a request, not a session
 REQ_STYLE = "bold magenta"
 
@@ -399,10 +402,13 @@ class ShiftPane(Vertical):
     TabPane#shift { padding: 0; }
     #shift-top { height: 1; padding: 0 1; color: $text-muted; }
     #shift-split { height: 1fr; }
-    #shift-left { width: 52; min-width: 30; border-right: solid $panel; }
-    ShiftList { height: 1fr; }
-    ShiftList:focus { border: solid $primary; }
-    #shift-usage { height: 6; padding: 0 1; border-top: solid $panel; }
+    #shift-left { width: 52; min-width: 30; border-right: vkey $panel; }
+    ShiftList { height: 1fr; background: transparent; scrollbar-size-horizontal: 0; }
+    ShiftList:focus { border: none; }
+    ShiftList > .datatable--cursor { background: $boost; color: $text; text-style: bold; }
+    ShiftList:focus > .datatable--cursor { background: $foreground 12%; color: $text; text-style: bold; }
+    ShiftList > .datatable--hover { background: $boost; }
+    #shift-usage { height: 6; padding: 0 1; color: $text-muted; }
     #shift-right { width: 1fr; }
     #shift-head { height: auto; padding: 0 1; }
     #shift-caps { height: auto; padding: 0 1; }
@@ -615,27 +621,26 @@ class ShiftPane(Vertical):
         keep = lst.selected()
         words = self.words.lower()
         lst.clear(columns=True)
-        lst.add_columns("", "id", "session", "when")
-        room = max(16, (lst.size.width or 50) - 24)          # the session column: the rest of the list
+        lst.add_columns("", "who", "session", "when")
+        room = max(16, (lst.size.width or 50) - 22)          # the session column: the rest of the list
         ids, hints = [], []
         for lane in self.view["lanes"]:
             rows = [r for r in lane["rows"] if not words or words in (r["title"] + " " + r["short"]).lower()]
             if not rows and lane["id"] != "needs_you":
                 continue
             n = len(rows) + (len(self.requests) if lane["id"] == "needs_you" else 0)
-            lst.add_row(_t(S.LANE_GLYPH[lane["id"]], LANE_STYLE[lane["id"]]),
-                        _t(lane["title"].upper(), "bold " + LANE_STYLE[lane["id"]]), _t(f"{n}", "dim"), _t(""))
+            title = "DONE" if lane["id"] == "finished" else lane["title"].upper()
+            lst.add_row(_t(""), _t(title, LANE_STYLE[lane["id"]]), _t(f"{n}", "dim"), _t(""))
             ids.append("")
-            hints.append({"needs_you": "Sessions waiting for you", "working": "Ghosts at work",
+            hints.append({"needs_you": "Sessions waiting for you, and the ghosts' questions", "working": "Ghosts at work",
                           "waiting": "Queued, scheduled or blocked on something outside",
                           "finished": "Finished work, newest first"}[lane["id"]])
             reqs = [v for v in self.requests if not words or words in (v["question"] + " " + v["short"]).lower()] \
                 if lane["id"] == "needs_you" else []
             for v in reqs:
-                cellt = Text(_cut(f"{v['word']}{' · reserved' if v['reserved'] else ''}", room), style=REQ_STYLE)
-                cellt.append("\n" + _cut(v["question"], room))
-                lst.add_row(_t("?", REQ_STYLE), _t(v["short"], "dim"), cellt, _t(until(v["expires_at"], self.clock()), "dim"),
-                            height=2)
+                who = (v["asked_by"] or "").split(" on ")[0] or "a ghost"
+                lst.add_row(_t(" ●", "yellow"), _t(_cut(who, 12), "bold" if who != "a ghost" else "dim"),
+                            _t(_cut(v["question"], room), "yellow"), _t(until(v["expires_at"], self.clock()), "dim"))
                 ids.append(REQ + v["short"])
                 hints.append(f"{v['short']}: {v['word']} asked by {v['asked_by'] or 'a ghost'}"
                              + (f", {v['cost']}" if v["cost"] else "") + (f", expires {v['expires']}" if v["expires"] else "")
@@ -645,11 +650,15 @@ class ShiftPane(Vertical):
                 ids.append("")
                 hints.append("Nothing needs you right now.")
             for r in rows:
-                dot = "•" if r["unread"] else " "
-                title = r["title"] if not r["ghost"] else f"{r['ghost']}  {r['title']}"
-                cellt = Text(_cut(title, room), style="" if r["lane"] != "finished" else "dim")
-                cellt.append("\n" + _cut(r["phrase"], room), style=LANE_STYLE[r["lane"]] if r["lane"] != "waiting" else "dim")
-                lst.add_row(_t(dot, "bold cyan"), _t(r["short"] or "", "dim"), cellt, _t(r["when"], "dim"), height=2)
+                glyph = {"needs_you": " ●", "finished": " ✓"}.get(r["lane"], " ○")
+                cellt = Text()
+                if r["unread"]:
+                    cellt.append("• ", style="bold cyan")
+                cellt.append(_cut(r["title"], room - (2 if r["unread"] else 0)),
+                             style="" if r["lane"] not in ("finished", "waiting") else "dim")
+                lst.add_row(_t(glyph, LANE_STYLE[r["lane"]]), _t(_cut(r["ghost"] or "you", 12),
+                                                                    "bold" if r["ghost"] else "dim"),
+                            cellt, _t(r["when"] or "", "dim"))
                 ids.append(r["id"])
                 hints.append(f"{r['short']} {r['title']}: {r['phrase']}" + (f" · next: {r['next']}" if r["next"] else "")
                              + (" · unread" if r["unread"] else "") + ". Enter opens it.")

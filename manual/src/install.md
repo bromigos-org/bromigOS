@@ -387,7 +387,8 @@ Every step, alongside Windows, reinstalling and the text installer are explained
 ([answer files](installer.md#answer-files)).
 
 At your first sign-in, the [welcome tour](welcome-tour.md) opens: Wi-Fi, your screens, a
-world, VECTOR, your lab, your phone and the keys worth knowing. Every step has **Skip**.
+world, VECTOR, your lab, your phone, your ghosts and the keys worth knowing. Every step has
+**Skip**.
 
 ![The welcome tour's world step: the themes as pictures of the desktop wearing them](images/welcome-tour-world.webp)
 
