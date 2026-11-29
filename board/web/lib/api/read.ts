@@ -468,6 +468,10 @@ function shiftRow(o: Obj): ShiftRow | null {
       started_at: strOrNull(x.started_at), ended_at: strOrNull(x.ended_at) })),
     refs: each(o.refs, (x) => (str(x.display) ? { display: str(x.display), url: webUrl(x.url) } : null)),
     places: each(o.places, (x) => (str(x.label) ? { label: str(x.label), open: webUrl(x.open) } : null)),
+    // sealed editions' metadata only: whatever else the service sends (an item, an audience, a
+    // link) is never read
+    editions: each(o.editions, (x) => ({ number: num(x.number), items: num(x.items) ?? 0, note: str(x.note),
+      sealed_at: strOrNull(x.sealed_at), expires_at: strOrNull(x.expires_at), published: bool(x.published) })),
   };
 }
 

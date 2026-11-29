@@ -61,3 +61,8 @@
 @media (max-width: 860px) {
   .rm-lanes, .rm-strip, .rq-list { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* the proof shelf's sealed editions: metadata only */
+.rm-editions { list-style: none; margin: 4px 0 0 0; padding: 0; font-size: 12px; }
+.rm-editions li { margin: 2px 0; }
+.rm-editions .chip.ed { letter-spacing: 1px; }

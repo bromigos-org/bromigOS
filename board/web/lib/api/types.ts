@@ -469,6 +469,17 @@ export interface ShiftAnswer {
   at: string | null;
 }
 
+/** A sealed proof edition on the proof shelf, as the board's reader sees it: metadata only.
+ *  The board never gets an item, an audience or a link, and an edition never grants control. */
+export interface ShiftEdition {
+  number: number | null;
+  items: number;
+  note: string;
+  sealed_at: string | null;
+  expires_at: string | null;
+  published: boolean;
+}
+
 export interface ShiftRow {
   id: string;
   short: string;
@@ -488,6 +499,7 @@ export interface ShiftRow {
   attempts: { mode: string; engine: string; outcome: string; started_at: string | null; ended_at: string | null }[];
   refs: { display: string; url: string | null }[];
   places: { label: string; open: string | null }[];
+  editions: ShiftEdition[];
 }
 
 export interface ShiftAccount {

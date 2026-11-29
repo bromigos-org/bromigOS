@@ -44,6 +44,10 @@ The session store answers a read-only HTTP API. Each answer is JSON with `"schem
 | `PUT /v1/t/{company}/sessions/{id}/seen` | Your read place in a session, on every device |
 | `GET /v1/me/notices?after=N&wait=25` | What the store would tell you, for the desktop's notices |
 | `POST /v1/me/presence`, `GET`/`PUT /v1/me/notify` | That you're at the desktop; your notification settings |
+| `GET`/`PUT /v1/t/{company}/sessions/{id}/mailbox` | A session registered on this computer: whether notes reach it (scope `ghosts:send`) |
+| `POST /v1/t/{company}/sessions/{id}/messages` | A note from you to a session (`ghosts:send`) |
+| `GET /v1/t/{company}/sessions/{id}/editions`, `GET /v1/t/{company}/editions/{id}[/preview]` | A session's proof editions, one in full, and what a recipient would see |
+| `POST /v1/t/{company}/editions/{id}/seal`, `…/revoke` | Seal or withdraw your edition (`ghosts:share`) |
 
 The store's address is in `~/.config/bromigos/ghosts.toml`, the file `bromigos ghosts`
 also reads:
@@ -103,9 +107,11 @@ line without control characters or escape sequences, and no surface reads them a
 ## What it writes
 
 bromigOS writes only a person's own things to the store, with their own sign-in: an answer
-to a request, their read place, their presence and their notification settings. The answer
-code is `bromigos ghosts`'s ([ghosts.md](ghosts.md), "Requests"), so every surface sends the
-same body, retries with the same key and reads a 409 the same way. A service reader's token
+to a request, their read place, their presence and their notification settings; and since
+slice 2b a note to a session, the mailbox of a session registered on this computer, and
+their own editions' preview, seal and revoke. The code is `bromigos ghosts`'s
+([ghosts.md](ghosts.md), "Requests" and "Your sessions, notes and editions"), so every
+surface sends the same body, retries with the same key and reads a 409 the same way. A service reader's token
 (the Lab board's) never writes. Steering and stopping happen in the place a session names.
 For a fleet task, that's its GitHub issue. For a machine job, it's BRODEC. For a local coding
 session, it's its Herdr pane.
@@ -117,6 +123,19 @@ cost, audience and expiry each in its own field. A reserved request (money, armi
 legal terms, secrets, sending as you) is the owner's alone: the TUI and the desktop ask for
 its short id to be typed before they send, and no surface sends an option that would
 approve one.
+
+**Notes, mailboxes and editions on every surface.** A note is information for a session,
+never an instruction and never an answer to a request. A session registered on this computer
+(`bromigos ghosts register`; `local_sessions()` reads `~/.local/state/bromigos/ghosts/
+registrations.json`) shows its mailbox: off (the default for your own sessions), preview
+(you see each note first) or on. A session with editions, or with stored files
+(`artifact.recorded`), shows its proof shelf: each edition's number, state, items, expiry,
+note and, for who cut it or an owner, its audience. **Preview** shows exactly what one
+recipient would see (`edition_row()` picks members, else the first account, else owners);
+**Seal** fixes it for good and needs a preview first; **Revoke** withdraws it for its whole
+audience. New editions are cut at a terminal (`bromigos ghosts edition new`). `shift.extras()`
+reads a session's mailbox and shelf for the desktop and the TUI alike; what can't be read is
+not shown.
 
 Attaching opens that place:
 
@@ -158,7 +177,7 @@ The follower reads each store once a minute at most. It writes the room to
 | Sessions by who moves next | The store's sessions, with each one's top finding and last event |
 | Asked | The company's open requests (`GET /v1/t/{company}/requests?state=open`): the category in fixed words, a *reserved* badge when only the owner answers, the question as plain text, the exact operation (scope), cost, audience, who asked on which session, and when it expires. Never a request's `detail` |
 | On shift | One card per ghost: its callsign from the public roster, the sessions it's on and what it's doing now. A ghost that isn't on the public roster is a plain mark (◇), never a name |
-| The proof shelf | Finished sessions with evidence the store recorded: a passed review, a merge, a receipt, a finished attempt's summary. Nothing a worker only claimed |
+| The proof shelf | Finished sessions with evidence the store recorded: a passed review, a merge, a receipt, a finished attempt's summary. Nothing a worker only claimed. Each one's sealed, unexpired editions, metadata only (`GET /v1/t/{company}/sessions/{id}/editions` on the readers' port): number, item count, note, when sealed, expiry, and whether a read-only copy is out. Never an item, an audience, a link or a draft |
 | Answered | `decision.recorded` events a person made, with who. Everyone in the company sees the same attribution |
 | Detail | Each session's attempts, provider links and places |
 | Schedules and accounts | The company's fleet report (`[[fleet]]`), matched by business name. A window the report doesn't know says how old the report is |
@@ -188,6 +207,9 @@ The tab sits beside JOBS. Its keys are its own, and the footer lists the ones th
 | Ctrl+O | The raw stream. |
 | n | The next session with events you haven't read. |
 | a | On a request: answer it (its options, a note; a reserved one asks for its short id). On a session: attach, which opens the session's own place. |
+| m | Leave the session a note (or an ask) from you. |
+| b | On a session registered on this computer: its mailbox, off, preview or on. |
+| e | The session's proof shelf: each edition, with preview, seal and revoke. |
 | o | Open the session's web link. |
 | / | Filter by title or id. |
 | Esc | Back to the list. |
@@ -236,6 +258,15 @@ its answer sheet on the right: the request's fields, its options as a choice, a 
 **ANSWER**. The sheet says what the store said: "Answered Q-41: From support.", "Someone
 answered first. Answered on the phone at 08:14: …", or, for a revised question, reads it
 again and shows it as it stands. A request you aren't eligible for shows no controls.
+
+### Mailboxes and the proof shelf on the desktop
+
+A session registered on this computer shows **MAILBOX** with three linked buttons, OFF,
+PREVIEW and ON, and what reaches it ("On preview: you see each note first. From ghost,
+vector. 1 waiting."). A change is sent at once and read back. A session whose pane moved on
+says to register again. **PROOF SHELF** lists the session's editions as cards, with
+**PREVIEW**, **SEAL** (only on a draft) and **REVOKE**, and under each card what the store
+said. A session with stored files and no edition says how to cut one.
 
 ### Notices
 

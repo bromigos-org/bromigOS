@@ -358,8 +358,8 @@
        "open": null
       },
       "message": {
-       "state": "not_enabled",
-       "say": "Messages between sessions come later.",
+       "state": "available",
+       "say": "Notes arrive between turns, when its mailbox takes them.",
        "open": null
       },
       "control": {
@@ -1313,7 +1313,126 @@
      "seen_seq": 1,
      "because": "Q-41 needs you"
     }
-   ]
+   ],
+   "local": [
+    {
+     "session_id": "ses_dddddddddddddddddddddddddd",
+     "short_id": "GS-235",
+     "engine": "claude"
+    }
+   ],
+   "mailboxes": {
+    "ses_dddddddddddddddddddddddddd": {
+     "accept": "preview",
+     "from": [
+      "ghost",
+      "vector"
+     ],
+     "waiting": 1
+    }
+   },
+   "editions": {
+    "ses_ffffffffffffffffffffffffff": [
+     {
+      "edition_id": "edn_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "session_id": "ses_ffffffffffffffffffffffffff",
+      "short_session": "GS-214",
+      "number": 1,
+      "state": "sealed",
+      "note": "Captions before and after, for the co-founder",
+      "expires_at": "+20d",
+      "sealed_at": "-2h",
+      "sealed_sha256": "1212121212121212121212121212121212121212121212121212121212121212",
+      "items": [
+       {
+        "n": 1,
+        "artifact_id": "art_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "name": "captions-before-after.webm",
+        "kind": "video",
+        "bytes": 4194304,
+        "sha256": "abababababababababababababababababababababababababababababababab",
+        "clip": {
+         "from_ms": 3000,
+         "to_ms": 21000
+        },
+        "hunk": null,
+        "url": "/v1/t/example-co/editions/edn_aaaaaaaaaaaaaaaaaaaaaaaaaa/items/1"
+       },
+       {
+        "n": 2,
+        "artifact_id": "art_bbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "name": "portrait-cut.diff",
+        "kind": "diff",
+        "bytes": 6144,
+        "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "clip": null,
+        "hunk": null,
+        "url": "/v1/t/example-co/editions/edn_aaaaaaaaaaaaaaaaaaaaaaaaaa/items/2"
+       },
+       {
+        "n": 3,
+        "artifact_id": "art_cccccccccccccccccccccccccc",
+        "name": "receipt.json",
+        "kind": "json",
+        "bytes": 1200,
+        "sha256": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
+        "clip": null,
+        "hunk": null,
+        "url": "/v1/t/example-co/editions/edn_aaaaaaaaaaaaaaaaaaaaaaaaaa/items/3"
+       }
+      ],
+      "published": {
+       "expires_at": "+6d",
+       "state": "live"
+      },
+      "audience": {
+       "subs": [],
+       "roles": [
+        "owner",
+        "member"
+       ]
+      },
+      "created_by": "demo",
+      "previewed_at": "-2h"
+     },
+     {
+      "edition_id": "edn_bbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "session_id": "ses_ffffffffffffffffffffffffff",
+      "short_session": "GS-214",
+      "number": 2,
+      "state": "draft",
+      "note": "The clip for the faction channel",
+      "expires_at": "+7d",
+      "sealed_at": null,
+      "sealed_sha256": null,
+      "items": [
+       {
+        "n": 1,
+        "artifact_id": "art_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "name": "captions-before-after.webm",
+        "kind": "video",
+        "bytes": 4194304,
+        "sha256": "abababababababababababababababababababababababababababababababab",
+        "clip": {
+         "from_ms": 3000,
+         "to_ms": 21000
+        },
+        "hunk": null,
+        "url": "/v1/t/example-co/editions/edn_bbbbbbbbbbbbbbbbbbbbbbbbbb/items/1"
+       }
+      ],
+      "published": null,
+      "audience": {
+       "subs": [
+        "user-9"
+       ],
+       "roles": []
+      },
+      "created_by": "demo",
+      "previewed_at": null
+     }
+    ]
+   }
   }
  },
  "notices": [

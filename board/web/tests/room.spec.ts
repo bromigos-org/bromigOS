@@ -16,6 +16,12 @@ test("the room: lanes, proof shelf, answered-by, schedules and accounts", async 
   // a writer that stopped reporting is named, so old rows aren't taken for fresh ones
   await expect(room.locator(".rm-head")).toContainText("gh-ledger stopped reporting");
   await expect(room.locator(".panel", { hasText: "PROOF SHELF" })).toContainText("merged #205");
+  // a sealed edition: what it is, never its items, audience or link (the draft isn't on the board)
+  const shelf = room.locator(".panel", { hasText: "PROOF SHELF" });
+  await expect(shelf.locator(".rm-editions li")).toHaveCount(1);
+  await expect(shelf.locator(".rm-editions")).toContainText("EDITION 1 3 items");
+  await expect(shelf.locator(".rm-editions")).toContainText("a read-only copy is out");
+  expect(await shelf.innerText()).not.toMatch(/captions-before-after|user-9|edn_/);
   await expect(room.locator(".panel", { hasText: "ANSWERED" })).toContainText("cofounder");
   await expect(room.locator(".panel", { hasText: "SCHEDULES" })).toContainText("last: filed a digest and 1 ticket");
   const accounts = room.locator(".panel", { hasText: "ACCOUNTS" });

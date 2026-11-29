@@ -310,6 +310,98 @@ class ShiftTabTest(unittest.TestCase):
         self.run_app(steps)
         self.assertTrue(any(k[0] == "example-co" and v > 0 for k, v in seen["marks"].items()), seen["marks"])
 
+    def test_b_sets_the_mailbox_of_a_session_registered_here(self):
+        seen = {}
+
+        async def steps(app, pilot, pane):
+            await pilot.press("j")                          # GS-235: an interactive session registered here
+            await pilot.pause(0.6)
+            seen["head"] = str(app.query_one("#shift-head").render())
+            await pilot.press("b")
+            await pilot.pause(0.4)
+            seen["dialog"] = type(app.screen).__name__
+            if os.environ.get("SHIFT_SHOTS"):
+                with open(os.path.join(os.environ["SHIFT_SHOTS"], "shift-mailbox-dialog.svg"), "w") as f:
+                    f.write(app.export_screenshot())
+            await pilot.click("#mail-on")
+            await pilot.pause(0.8)
+            seen["box"] = pane.src.mailbox("example-co", "ses_dddddddddddddddddddddddddd")
+            seen["after"] = str(app.query_one("#shift-head").render())
+        self.run_app(steps, shot="shift-mailbox.svg")
+        self.assertIn("MAILBOX  On preview: you see each note first. From ghost, vector. 1 waiting.  (b)", seen["head"])
+        self.assertEqual(seen["dialog"], "Mailbox")
+        self.assertEqual(seen["box"]["accept"], "on")
+        self.assertIn("MAILBOX  On: notes arrive between turns.", seen["after"])
+
+    def test_b_on_a_session_from_elsewhere_says_why(self):
+        seen = {}
+
+        async def steps(app, pilot, pane):
+            await pilot.press("j", "j")                     # GS-226: a fleet task
+            await pilot.pause(0.6)
+            seen["head"] = str(app.query_one("#shift-head").render())
+            await pilot.press("b")
+            await pilot.pause(0.3)
+            seen["screen"] = type(app.screen).__name__
+        self.run_app(steps)
+        self.assertNotIn("MAILBOX", seen["head"])
+        self.assertNotEqual(seen["screen"], "Mailbox")
+
+    def test_m_queues_a_note(self):
+        seen = {}
+
+        async def steps(app, pilot, pane):
+            await pilot.press("j", "j")                     # GS-226
+            await pilot.pause(0.6)
+            await pilot.press("m")
+            await pilot.pause(0.4)
+            seen["dialog"] = type(app.screen).__name__
+            app.screen.query_one("#note-text").value = "The staging database was reset at noon."
+            if os.environ.get("SHIFT_SHOTS"):
+                with open(os.path.join(os.environ["SHIFT_SHOTS"], "shift-note-dialog.svg"), "w") as f:
+                    f.write(app.export_screenshot())
+            await pilot.click("#note-send")
+            await pilot.pause(0.6)
+            seen["sent"] = list(getattr(pane.src, "sent", []))
+        self.run_app(steps)
+        self.assertEqual(seen["dialog"], "Note")
+        self.assertEqual(seen["sent"], [("example-co", "ses_bbbbbbbbbbbbbbbbbbbbbbbbbb", "note",
+                                         "The staging database was reset at noon.")])
+
+    def test_e_opens_the_proof_shelf(self):
+        seen = {}
+
+        async def steps(app, pilot, pane):
+            lst = app.query_one("#shift-list", shifttab.ShiftList)
+            lst.select_id("ses_ffffffffffffffffffffffffff")   # GS-214, finished, with two editions
+            await pilot.pause(0.8)
+            seen["head"] = str(app.query_one("#shift-head").render())
+            await pilot.press("e")
+            await pilot.pause(0.4)
+            seen["dialog"] = type(app.screen).__name__
+            seen["seal_disabled"] = app.screen.query_one("#ed-seal-0").disabled
+            if os.environ.get("SHIFT_SHOTS"):
+                with open(os.path.join(os.environ["SHIFT_SHOTS"], "shift-proof-shelf.svg"), "w") as f:
+                    f.write(app.export_screenshot())
+            await pilot.click("#ed-seal-1")                 # the draft, before a preview: the store says preview first
+            await pilot.pause(0.6)
+            seen["unsealed"] = pane.src.edition("example-co", "edn_bbbbbbbbbbbbbbbbbbbbbbbbbb")["state"]
+            await pilot.press("e")
+            await pilot.pause(0.4)
+            await pilot.click("#ed-preview-1")
+            await pilot.pause(0.6)
+            await pilot.press("e")
+            await pilot.pause(0.4)
+            await pilot.click("#ed-seal-1")
+            await pilot.pause(0.6)
+            seen["sealed"] = pane.src.edition("example-co", "edn_bbbbbbbbbbbbbbbbbbbbbbbbbb")["state"]
+        self.run_app(steps)
+        self.assertIn("PROOF  Edition 1 · sealed · 3 items", seen["head"])
+        self.assertIn("Edition 2 · draft · 1 item", seen["head"])
+        self.assertEqual(seen["dialog"], "Shelf")
+        self.assertTrue(seen["seal_disabled"], "a sealed edition can't be sealed again")
+        self.assertEqual((seen["unsealed"], seen["sealed"]), ("draft", "sealed"))
+
     def test_tab_order_keeps_the_old_keys(self):
         self.assertEqual(tui.LabApp.TABS.index("shift"), tui.LabApp.TABS.index("jobs") + 1)
         keys = {b.key: b.action for b in tui.LabApp.BINDINGS}

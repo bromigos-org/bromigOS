@@ -287,7 +287,7 @@ function Ghosts({ room }: { room: ShiftRoom }) {
 
 function Shelf({ room }: { room: ShiftRoom }) {
   return (
-    <section className="panel" title="The proof shelf: finished work with the evidence the store recorded for it (a passed review, a merge, a receipt). Nothing a worker only claimed">
+    <section className="panel" title="The proof shelf: finished work with the evidence the store recorded for it (a passed review, a merge, a receipt), and its sealed editions. Nothing a worker only claimed">
       <h3>
         <span>PROOF SHELF</span>
       </h3>
@@ -313,6 +313,19 @@ function Shelf({ room }: { room: ShiftRoom }) {
                   ),
                 )}
               </span>
+              {r.editions.length > 0 && (
+                <ul className="rm-editions">
+                  {r.editions.map((e, i) => (
+                    <li key={i} title="A sealed proof edition: its items go only to the people it was cut for. The board sees what it is, never its items, its audience or a link, and an edition never grants control">
+                      <span className="chip ed">EDITION {e.number ?? "?"}</span> {e.items} item{e.items === 1 ? "" : "s"}
+                      {e.sealed_at && <span className="muted"> · sealed {ago(e.sealed_at)} ago</span>}
+                      {e.expires_at && <span className="muted"> · expires {until(e.expires_at)}</span>}
+                      {e.published && <span className="muted"> · a read-only copy is out</span>}
+                      {e.note && <span className="small muted"> · {e.note}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           ))}
         </ul>

@@ -1388,7 +1388,8 @@ bromigos activity list --lab                            # the same jobs at a ter
 
 The **Shift** place (`#room`) is a company's room: what its ghosts asked a person to decide
 (read-only: each says to answer on the phone or with `bromigos ghosts answer`), its AI
-workers' sessions by who moves next, a card per ghost on the shift, the proof shelf, who
+workers' sessions by who moves next, a card per ghost on the shift, the proof shelf (with
+each session's sealed editions, metadata only: never an item, an audience or a link), who
 answered what, and the schedules and account windows of its fleet report. The follower
 reads each company's session store with the reader token the store gives the board, named
 in a `[[shift]]` table of `/etc/bromigos/labjobs.toml`, once a minute at most, and keeps the room in

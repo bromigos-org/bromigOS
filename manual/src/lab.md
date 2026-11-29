@@ -789,11 +789,20 @@ for fleet runs." An arrow (↗) means it's in another place.
 | <kbd>Tab</kbd> | Switch between the session's events and the raw stream. |
 | <kbd>n</kbd> | Go to the next session with news. |
 | <kbd>a</kbd> | On a request: answer it. On a session: attach, which opens it where it lives, such as its Herdr pane, BRODEC or GitHub. |
+| <kbd>m</kbd> | Leave the session a note from you, or an ask. |
+| <kbd>b</kbd> | On your own registered session: choose its mailbox, off, preview or on. |
+| <kbd>e</kbd> | The session's proof shelf: preview, seal or revoke an edition. |
 | <kbd>/</kbd> | Show only sessions with these words. |
 | <kbd>Esc</kbd> | Go back to the list. |
 
-The Shift tab writes only your answers and how far you've read. To steer or stop a ghost,
-attach and use the place it lives in. Each ghost shows by its callsign, such as DEEPWIRE; a
+A note is information for the session, never an instruction, and it never answers a request.
+It reaches the session between turns, if its mailbox takes notes. For your own Claude Code
+sessions, see [Let ghosts leave notes](ghosts.md#let-ghosts-leave-notes-in-your-claude-code-session).
+The proof shelf is the run's files cut for the people you choose; see [Share the
+proof](ghosts.md#share-the-proof).
+
+The Shift tab writes only your answers, how far you've read, your notes, your sessions'
+mailboxes and your editions. To steer or stop a ghost, attach and use the place it lives in. Each ghost shows by its callsign, such as DEEPWIRE; a
 ghost that isn't on the public roster shows as `◇`.
 
 ### On the desktop
@@ -810,7 +819,9 @@ The same shift is on the desktop, and every way in opens the same session:
   are on the left, with your ghosts' requests at the top of **Needs you**. On the right is
   the one you chose: a session's plan, its latest finding, what you can see of it, its
   transcript when one was kept, and its events; or a request's answer sheet, with its
-  options, a note and **ANSWER**. Click an event to open its source.
+  options, a note and **ANSWER**. Click an event to open its source. For a session
+  registered on this computer, **MAILBOX** turns its notes off, on preview or on. Under
+  **PROOF SHELF**, each edition has **PREVIEW**, **SEAL** and **REVOKE**.
 - **Notices.** A banner when a ghost asks you something, when work you asked for finishes,
   and when something fails. Each says why, and clicking it opens the request or session. It
   goes away by itself once it's answered or you've read it, here or on your phone. While

@@ -248,6 +248,12 @@ class OffscreenTest(unittest.TestCase):
     def test_the_answer_sheet(self):
         self.draw("window", "--route", "/c/example-co/s/GS-231/request/Q-41", name="answer")
 
+    def test_the_mailbox_of_a_session_registered_here(self):
+        self.draw("window", "--route", "/c/example-co/s/GS-235", name="mailbox")
+
+    def test_the_proof_shelf(self):
+        self.draw("window", "--route", "/c/example-co/s/GS-214", name="proof-shelf")
+
     def test_the_tour_over_the_window(self):
         self.draw("window", "--tour", "3")
 

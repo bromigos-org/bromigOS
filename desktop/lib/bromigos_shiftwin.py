@@ -14,11 +14,17 @@ exact operation, cost, audience, expiry), its options, a note, and ANSWER. A res
 short id has to be typed before ANSWER is enabled. `/c/{company}/s/{session}/request/Q-n`
 opens a request's sheet.
 
+A session registered on this computer (`bromigos ghosts register`) shows its MAILBOX: off,
+preview or on, which decides whether other sessions' notes reach it (off by default; a note
+is information, never an instruction). A session with stored files shows its PROOF SHELF:
+each edition with its state, items and audience, and PREVIEW (exactly what a recipient would
+see), SEAL (fixed for good, after a preview) and REVOKE (withdrawn for its whole audience).
+
 GTK 4 in the DRIFTGLASS popups' stylesheet (bromigos_popup.css): GLOW, no motion but the
 selection, every control with a hover hint. Reads run in threads; the window never waits on
-the store. The only writes are yours: an answer, and your read place (opening a session moves
-it on the store, so your phone stops telling you about what you read here). Steering happens
-in the place the session names.
+the store. The only writes are yours: an answer, your read place (opening a session moves it
+on the store, so your phone stops telling you about what you read here), your own sessions'
+mailboxes and your editions. Steering happens in the place the session names.
 """
 import os
 import sys
@@ -112,6 +118,15 @@ button.sw-answer { background: alpha(@dg_primary, 0.14); color: @dg_primary; bor
                    border-radius: 0; box-shadow: none; font-weight: 700; letter-spacing: 2px; padding: 6px 18px; }
 button.sw-answer:disabled { color: @dg_muted; border-color: @dg_dim; background: transparent; }
 entry.sw-entry { background: @dg_void; color: @dg_white; border: 1px solid @dg_dim; border-radius: 0; box-shadow: none; }
+.sw-edition { border: 1px solid alpha(@dg_cyan, 0.35); padding: 8px 10px; margin-top: 6px; }
+.sw-edition.sw-revoked { border-color: alpha(@dg_dim, 0.5); }
+.sw-ed-label { color: @dg_white; font-size: 12px; font-weight: 600; }
+.sw-ed-state-sealed { color: @dg_cyan; }
+.sw-ed-state-draft { color: @dg_warn; }
+.sw-ed-state-revoked { color: @dg_muted; }
+.sw-ed-meta { color: @dg_soft; font-size: 11px; }
+button.sw-small { font-size: 10px; font-weight: 700; letter-spacing: 1px; padding: 2px 10px; min-height: 0; }
+.sw-mail-words { color: @dg_soft; font-size: 12px; }
 """
 
 
@@ -139,6 +154,10 @@ class Window:
         self.requests = []           # open requests (shift.requests_view), heading Needs you
         self.request = None          # the request whose sheet is open (its full record)
         self.outcome = None          # (words, ok) of the last answer, shown on the sheet
+        self.box = None              # the selected session's mailbox, when it's registered here
+        self.shelf = []              # the selected session's editions, in full when this reader may see them
+        self.shelf_said = {}         # edition id -> (words, ok): what its last preview, seal or revoke said
+        self.mail_said = None        # (words, ok) of the last mailbox change
         self.on_ready = None         # tests and the renderer: called after each picture
         Gtk = self.Gtk
         self.win = Gtk.ApplicationWindow(application=app) if app else Gtk.Window()
@@ -261,8 +280,13 @@ class Window:
             except Exception as e:
                 self.GLib.idle_add(self._session_error, sid, e)
                 return
-            self.GLib.idle_add(self._show_session, sid, full, evs, seq)
+            box, shelf = self._extras(src, tenant, sid, evs)
+            self.GLib.idle_add(self._show_session, sid, full, evs, seq, box, shelf)
         threading.Thread(target=go, daemon=True).start()
+
+    @staticmethod
+    def _extras(src, tenant, sid, evs):
+        return S.extras(src, tenant, sid, evs)
 
     def _read_request(self, short):
         src, tenant = self.src, self.tenant
@@ -516,8 +540,11 @@ class Window:
         self._ready()
         return False
 
-    def _show_session(self, sid, full, evs, seq):
+    def _show_session(self, sid, full, evs, seq, box=None, shelf=()):
+        if not self.current or self.current.get("session_id") != sid:
+            self.shelf_said, self.mail_said = {}, None
         self.current, self.events, self.request = full, evs, None
+        self.box, self.shelf = box, shelf
         last = max([e.get("seq") or 0 for e in evs] + [0])
         if last:
             self.seen.mark(self.tenant, sid, last)
@@ -576,6 +603,10 @@ class Window:
         tr = next(c for c in caps if c["name"] == "transcript")
         self.pane.append(sh.label("TRANSCRIPT", "sw-sec", "The conversation with the ghost, where one was captured"))
         self.pane.append(self._cap(tr))
+        if self.box is not None:
+            self._mailbox()
+        if self.shelf is None or self.shelf:
+            self._proof_shelf()
         evhead = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         evhead.append(sh.label("EVENTS", "sw-sec", "Everything recorded for this session, in order", hexpand=True))
         first = None
@@ -596,6 +627,134 @@ class Window:
         self.evlist.connect("row-activated", self._event_clicked)
         self.pane.append(self.evlist)
         self._fill_events(seq)
+
+    # ------------------------------------------------------------------ the mailbox and the proof shelf (slice 2b)
+    def _mailbox(self):
+        sh, Gtk, box = self.sh, self.Gtk, self.box
+        self.pane.append(sh.label("MAILBOX", "sw-sec", "Whether other sessions' notes reach this session of yours. A note "
+                                  "is information, never an instruction, and never answers a request"))
+        if box.get("stale"):
+            self.pane.append(sh.label("Its pane moved on to another session, so its notes stopped. Run bromigos ghosts "
+                                      "register in the new one.", "sw-outcome sw-warn", wrap=True))
+            return
+        if box.get("error"):
+            self.pane.append(sh.label(box["error"], "sw-outcome sw-warn", "What the store said", wrap=True))
+            return
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0, margin_top=4)
+        first = None
+        for a in S.MAIL_ACCEPT:
+            b = Gtk.ToggleButton(label=a.upper())
+            b.add_css_class("dg-seg")
+            b.set_tooltip_text(S.MAIL_TIPS[a])
+            b.set_active(box.get("accept") == a)
+            if first is None:
+                first = b
+            else:
+                b.set_group(first)
+            b.connect("toggled", lambda b, a=a: b.get_active() and a != self.box.get("accept") and self._set_mailbox(a))
+            row.append(b)
+        waiting = int(box.get("waiting") or 0)
+        words = S.mailbox_words(box.get("accept"), box.get("from"))
+        if waiting and box.get("accept") != "off":
+            words += f" {waiting} waiting."
+        row.append(sh.label(words, "sw-mail-words", "What reaches the session, and from whom", margin_start=12,
+                            hexpand=True, wrap=True))
+        self.pane.append(row)
+        if self.mail_said:
+            words, ok = self.mail_said
+            self.pane.append(sh.label(words, "sw-outcome" + ("" if ok else " sw-warn"), "What the store said", wrap=True))
+
+    def _set_mailbox(self, accept):
+        src, tenant, sid = self.src, self.tenant, self.current["session_id"]
+
+        def go():
+            try:
+                said = (src.set_mailbox(tenant, sid, accept), True)
+                box = src.mailbox(tenant, sid)
+            except Exception as e:
+                said, box = (str(e), False), self.box
+            self.GLib.idle_add(self._mailbox_set, sid, said, box)
+        threading.Thread(target=go, daemon=True).start()
+
+    def _mailbox_set(self, sid, said, box):
+        if self.current and self.current.get("session_id") == sid:
+            self.mail_said, self.box = said, box
+            self._render()
+            self._ready()
+        return False
+
+    def _proof_shelf(self):
+        sh, Gtk = self.sh, self.Gtk
+        self.pane.append(sh.label("PROOF SHELF", "sw-sec", "Editions: cuts of this session's stored files for the people "
+                                  "you choose. A shared edition never grants control of anything"))
+        if self.shelf is None:
+            short = S.row(self.current)["short"]
+            self.pane.append(sh.label(f"This session stored files, and nobody has cut an edition yet: bromigos ghosts "
+                                      f"edition new {short}", "sw-ed-meta", "Cut one at a terminal; it starts as a "
+                                      "draft only you and the owners see", wrap=True, selectable=True))
+            return
+        for e in self.shelf:
+            r = S.edition_row(e)
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            card.add_css_class("sw-edition")
+            if r["state"] == "revoked":
+                card.add_css_class("sw-revoked")
+            head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            head.append(sh.label(r["label"], f"sw-ed-label sw-ed-state-{r['state']}",
+                                 {"draft": "A draft: nobody in its audience sees it until it's sealed",
+                                  "sealed": "Sealed: fixed for good; its audience can open it",
+                                  "revoked": "Withdrawn for its whole audience"}[r["state"]], hexpand=True))
+            if r["id"]:
+                head.append(sh.button("PREVIEW", "dg-btn sw-small", f"See it exactly as {r['preview_as']} would",
+                                      lambda r=r: self._edition_act(r, "preview")))
+                seal = sh.button("SEAL", "dg-btn sw-small", "Fix it for good, as previewed. A new cut is a new edition",
+                                 lambda r=r: self._edition_act(r, "seal"))
+                seal.set_sensitive(r["can_seal"])
+                head.append(seal)
+                revoke = sh.button("REVOKE", "dg-btn sw-small", "Withdraw it for its whole audience at once. A download "
+                                   "made before can't be recalled", lambda r=r: self._edition_act(r, "revoke"))
+                revoke.set_sensitive(r["can_revoke"])
+                head.append(revoke)
+            card.append(head)
+            if r["note"]:
+                card.append(sh.label(r["note"], "sw-ed-meta", "Its note for the audience", wrap=True))
+            if r["audience"]:
+                card.append(sh.label(f"For {r['audience']}", "sw-ed-meta", "Who it's for. An account outside the "
+                                     "company sees this edition and nothing else"))
+            if r["files"]:
+                card.append(sh.label(" · ".join(r["files"]), "sw-ed-meta", "Its items", wrap=True))
+            said = self.shelf_said.get(r["id"])
+            if said:
+                card.append(sh.label(said[0], "sw-outcome" + ("" if said[1] else " sw-warn"), "What the store said",
+                                     wrap=True))
+            self.pane.append(card)
+
+    def _edition_act(self, r, verb):
+        src, tenant, sid, evs = self.src, self.tenant, self.current["session_id"], self.events
+
+        def go():
+            try:
+                if verb == "preview":
+                    said = (S.preview_words(src.preview_edition(tenant, r["id"], r["preview_as"])), True)
+                elif verb == "seal":
+                    src.seal_edition(tenant, r["id"])
+                    said = ("Sealed. It never changes now; its audience can open it.", True)
+                else:
+                    src.revoke_edition(tenant, r["id"])
+                    said = ("Withdrawn for its whole audience: they read \"This edition was withdrawn\".", True)
+            except Exception as e:
+                said = (str(e), False)
+            box, shelf = self._extras(src, tenant, sid, evs)
+            self.GLib.idle_add(self._edition_done, sid, r["id"], said, shelf)
+        threading.Thread(target=go, daemon=True).start()
+
+    def _edition_done(self, sid, eid, said, shelf):
+        if self.current and self.current.get("session_id") == sid:
+            self.shelf_said[eid] = said
+            self.shelf = shelf
+            self._render()
+            self._ready()
+        return False
 
     # ------------------------------------------------------------------ the answer sheet
     def _show_request(self, rec):
