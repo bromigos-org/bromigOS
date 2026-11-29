@@ -1,8 +1,8 @@
 """`bromigos lab` with no arguments: the live terminal dashboard (Textual).
 
-Six tabs use the command data and reviewed plans: STATUS (every card `bromigos lab status` has),
+Seven tabs use the command data and reviewed plans: STATUS (every card `bromigos lab status` has),
 MODELS (`lab models`), JOBS (`lab jobs`, with a log, cancel, retry and a new-job form),
-DOCTOR (`lab doctor`, each finding's fix), PROVISION (services, VMs and cluster plans) and
+SHIFT (what a company's ghosts are doing, from the session store: shifttab.py), DOCTOR (`lab doctor`, each finding's fix), PROVISION (services, VMs and cluster plans) and
 NETWORK (`lab network`: the lab's private network, its members, add with a join QR, remove).
 Everything has a hover hint: a card says what it
 shows, a row what it is (the table's tooltip follows the row under the pointer), a key in
@@ -19,6 +19,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.message import Message
+from .shifttab import ShiftList, ShiftPane
 from .tuiux import Dialog, HelpDialog, UXApp
 from textual.theme import Theme
 from textual.worker import get_current_worker
@@ -103,6 +104,12 @@ class Live:
     def network_approve(self, code):
         from . import labnet
         return labnet.approve(code)
+
+    def shift_source(self):
+        """The session store the SHIFT tab reads (shift.source(): your config, or the demo
+        fixture with BROMIGOS_SHIFT_DEMO). Raises ShiftError when there's none."""
+        from . import shift
+        return shift.source()
 
     def now(self):
         return time.time()
@@ -557,6 +564,8 @@ class LabApp(UXApp):
         Binding("5", "tab('provision')", "Provision", show=False),
         Binding("6", "tab('network')", "Network", show=False,
                 tooltip="Your lab's private network: its members, add a machine, remove one"),
+        Binding("7,S", "tab('shift')", "Shift", show=False,
+                tooltip="What your company's ghosts are doing: sessions, events, account windows"),
         Binding("q", "quit", "Quit", tooltip="Leave the dashboard"),
         Binding("r", "refresh", "Refresh", tooltip="Read the lab again now (it refreshes every 15 s by itself)"),
         Binding("1", "tab('status')", "Status", show=False, tooltip="Every card: nodes, GPUs, services, apps, storage, alerts, jobs"),
@@ -578,7 +587,7 @@ class LabApp(UXApp):
         Binding("[,H", "tab_step(-1)", "Previous tab", show=False),
     ]
     HELP = (
-        ("Navigation", "1–6 switch tabs · [ / ] or H / L previous / next tab\n"
+        ("Navigation", "1–6 switch tabs, 7 or S the shift · [ / ] or H / L previous / next tab\n"
                        "↑/↓ or j/k move · g/G first / last · Ctrl+U/D page\n"
                        "Tab / Shift+Tab change focus · first row: ↑/k returns to tabs\n"
                        "Tab bar: ←/→ or h/l switch · ↓/j enters content\n"
@@ -590,16 +599,23 @@ class LabApp(UXApp):
                                     "←/→ or h/l chooses buttons · Enter activates the focused control\n"
                                     "Esc / Ctrl+C cancels · job cancellation defaults to Keep job\n"
                                     "Letter shortcuts stay inactive while you type or a dialog is open"),
+        ("Shift", "j/k move · Enter opens a session (a page of its own on a narrow terminal) · Esc back\n"
+                  "Tab events / raw stream · Ctrl+O raw · n next unread · / filter\n"
+                  "a attach: the session's own place (Herdr pane, BRODEC, GitHub) · o its web link\n"
+                  "Read-only: steering and stopping happen in the place the session names"),
         ("Network", "A add a machine (a join code and its QR) · p approve a device's code\n"
                     "x review removing the device under the cursor (Keep is the default)"),
         ("Provision", "Choose services, then run the shown plan command. Apply and destructive\n"
                       "infrastructure commands keep their explicit approval in your terminal."),
     )
-    TABS = ("status", "models", "jobs", "doctor", "provision", "network")
+    TABS = ("status", "models", "jobs", "shift", "doctor", "provision", "network")
     MAIN = {"models": "#modeltable", "jobs": "#jobtable", "doctor": "#findings", "network": "#nettable"}
 
-    def __init__(self, source=None, clock=None, interval=15.0):
+    def __init__(self, source=None, clock=None, interval=15.0, initial="status", shift_seen=None):
         super().__init__()
+        self.initial = initial
+        self.shift_seen = shift_seen
+        self.shift_loaded = False
         self.src = source or Live()
         self.clock = clock or time.time
         self.interval = interval
@@ -621,7 +637,7 @@ class LabApp(UXApp):
     # ------------------------------------------------------------------ layout
     def compose(self) -> ComposeResult:
         yield Static("LAB · reading the lab…", id="top")
-        with TabbedContent(initial="status", id="tabs"):
+        with TabbedContent(initial=self.initial, id="tabs"):
             with TabPane("STATUS", id="status"):
                 with Horizontal():
                     yield VerticalScroll(id="cards")
@@ -649,6 +665,8 @@ class LabApp(UXApp):
                         yield Button("Retry job (R)", id="job-retry")
                     yield HintTable(id="jobtable", cursor_type="row", zebra_stripes=True)
                     yield RichLog(id="joblog", wrap=True, markup=False)
+            with TabPane("SHIFT", id="shift"):
+                yield ShiftPane(self._shift_source, clock=self.clock, seen=self.shift_seen, id="shiftpane")
             with TabPane("DOCTOR", id="doctor"):
                 with Vertical():
                     yield Static("Press d to run the checks.", id="docsum", classes="dim")
@@ -701,6 +719,7 @@ class LabApp(UXApp):
         self.theme = "bromigos"
         for tid, hint in (("status", "Every part of the lab, one card each"), ("models", "Installed and loaded models"),
                           ("jobs", "The lab job queue"), ("doctor", "Checks with fixes"),
+                          ("shift", "What your company's ghosts are doing, from the session store"),
                           ("network", "Your lab's private network: who's on it, add and remove")):
             try:
                 self.query_one(f"#tabs Tab#--content-tab-{tid}").tooltip = hint
@@ -711,6 +730,10 @@ class LabApp(UXApp):
         self.load_jobs()
         self.set_interval(self.interval, self.load_status)
         self.set_interval(2.0, self.load_jobs)
+        self.set_interval(self.interval, self._shift_tick)
+        if self.initial == "shift":
+            self._load_shift()
+            self.call_after_refresh(self._focus_main, "shift")
 
     # ------------------------------------------------------------------ data (worker threads)
     @work(thread=True, exclusive=True, group="status")
@@ -738,6 +761,21 @@ class LabApp(UXApp):
         read = getattr(self.src, "network_status", None)        # a source without a network: none yet
         d = read() if read else {"configured": False}
         self.post_message(self.ReadReady("network", d))
+
+    def _shift_source(self):
+        read = getattr(self.src, "shift_source", None)       # a source without a shift: says so
+        if read is None:
+            from . import shift
+            raise shift.NotSetUp()
+        return read()
+
+    def _load_shift(self):
+        self.shift_loaded = True
+        self.query_one("#shiftpane", ShiftPane).load()
+
+    def _shift_tick(self):
+        if self.is_mounted and self.query_one("#tabs", TabbedContent).active == "shift":
+            self._load_shift()
 
     @on(ReadReady)
     def _read_ready(self, event):
@@ -1144,6 +1182,8 @@ class LabApp(UXApp):
             self.load_doctor()
         if tid == "network" and self.net_doc is None:
             self.load_network()
+        if tid == "shift" and not self.shift_loaded:
+            self._load_shift()
 
     @on(DataTable.RowHighlighted, "#detail")
     def _item_row(self, ev):
@@ -1205,6 +1245,8 @@ class LabApp(UXApp):
                 (w or self.query_one("#cards").query(CardButton).first()).focus()
             elif tid == "provision":
                 self.query_one("#provision-tree", Tree).focus()
+            elif tid == "shift":
+                self.query_one("#shift-list", ShiftList).focus()
             else:
                 self.query_one(self.MAIN[tid], HintTable).focus()
         except Exception:
@@ -1245,6 +1287,8 @@ class LabApp(UXApp):
             self.load_doctor()
         if tab == "network":
             self.load_network()
+        if tab == "shift":
+            self._load_shift()
 
     def action_doctor(self):
         self.action_tab("doctor")
@@ -1384,6 +1428,6 @@ def _media_bin():
                              shutil.which("bromigos-media")) if p and os.path.exists(p)), None)
 
 
-def main():
-    LabApp().run()
+def main(initial="status"):
+    LabApp(initial=initial).run()
     return 0

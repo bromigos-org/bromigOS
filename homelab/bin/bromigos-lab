@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # bromigos:summary=Your homelab's console: status, models, jobs, doctor and guided maintenance (no arguments: the live dashboard)
-# bromigos:args=[status [--json] | models [list|load|unload|recommend|plan|upgrades] … | run KIND [PRESET] [--prompt …] [--input FILE] [--text …] [--cloud] [--wait] | jobs [list|watch|logs|cancel|retry] [ID] | doctor [--json] | tasks [--json] [--all] [--repo OWNER/NAME] | maintenance [check|status|plan shutdown|startup|run PLAN_ID|resume RUN_ID] … | power [status|plan TARGET on|off|run PLAN_ID|resume RUN_ID] … | network [setup|join|connect|status|approve|remove|rotate] … | media search|get|status|upcoming|language … | provision [--guided [--start-over] | --local … --plan|--apply | --check ITEM | plan|apply|cluster|add-node|remove-node|vm|storage|capacity|add SERVICE|remove SERVICE --repo PATH …] | secrets [status|set|generate|rotate|recovery] … | app-data [status|move [--dry-run]|remove-old] | studio [status | plan | apply | rollback [CAPABILITY] | upgrade [--apply]] [--licence L] [--json] | apps [list [--all] | show ID | add ID… [--plan] | remove ID [--delete-data] [--plan] | restart ID | logs ID [-f] | budget [ID…]] [--json] | deploy ID | restart ID | logs ID | backups [list | show [ID] [PATH] | restore [ID] [PATH…] [--to DIR | --in-place [--apply]] | test [--all] | run | check | go-bag [status | drives | setup [DRIVE] [--erase] | run | forget] | copy-databases | holds [PATH…] | job PATH…] [--from go-bag] [--json] | connectors [list [--kind one-click|key] [--category NAME] [--all] | search WORDS | show ID] [--json] | connect … | link [--intent self-hosted|hosted] [--json] | target …]
+# bromigos:args=[status [--json] | models [list|load|unload|recommend|plan|upgrades] … | run KIND [PRESET] [--prompt …] [--input FILE] [--text …] [--cloud] [--wait] | jobs [list|watch|logs|cancel|retry] [ID] | doctor [--json] | tasks [--json] [--all] [--repo OWNER/NAME] | shift [--demo FILE] | maintenance [check|status|plan shutdown|startup|run PLAN_ID|resume RUN_ID] … | power [status|plan TARGET on|off|run PLAN_ID|resume RUN_ID] … | network [setup|join|connect|status|approve|remove|rotate] … | media search|get|status|upcoming|language … | provision [--guided [--start-over] | --local … --plan|--apply | --check ITEM | plan|apply|cluster|add-node|remove-node|vm|storage|capacity|add SERVICE|remove SERVICE --repo PATH …] | secrets [status|set|generate|rotate|recovery] … | app-data [status|move [--dry-run]|remove-old] | studio [status | plan | apply | rollback [CAPABILITY] | upgrade [--apply]] [--licence L] [--json] | apps [list [--all] | show ID | add ID… [--plan] | remove ID [--delete-data] [--plan] | restart ID | logs ID [-f] | budget [ID…]] [--json] | deploy ID | restart ID | logs ID | backups [list | show [ID] [PATH] | restore [ID] [PATH…] [--to DIR | --in-place [--apply]] | test [--all] | run | check | go-bag [status | drives | setup [DRIVE] [--erase] | run | forget] | copy-databases | holds [PATH…] | job PATH…] [--from go-bag] [--json] | connectors [list [--kind one-click|key] [--category NAME] [--all] | search WORDS | show ID] [--json] | connect … | link [--intent self-hosted|hosted] [--json] | target …]
 # bromigos:examples=bromigos lab; bromigos lab status; bromigos lab run image --prompt "a lighthouse at dusk"; bromigos lab run hologram --prompt "a brass telescope"; bromigos lab run voice --text "Lights are on."; bromigos lab jobs watch; bromigos lab doctor; bromigos lab tasks; bromigos lab provision; bromigos lab network setup --on quadlet --node you@labbox --endpoint lan --lan-address 192.0.2.20; bromigos lab network join; bromigos lab media get "Cowboy Bebop" --seasons all --specials; bromigos lab apps; sudo bromigos lab apps add photos; sudo bromigos lab apps remove photos; bromigos lab backups; bromigos lab backups restore /etc/fstab; bromigos lab connectors search stripe; bromigos lab link
 # bromigos:menu=LAUNCH:Lab console
 """bromigos lab: the homelab's console (docs/homelab.md, "The lab console"; the manual's Lab chapter).
@@ -40,6 +40,9 @@
                                     you, then proposed, working, waiting and done, each with its
                                     links. Read-only, from the Status issue of the control repository
                                     a `fleet` source names, through your gh login (docs/lab.md, "Tasks")
+  bromigos lab shift [--demo FILE]  the dashboard on its SHIFT tab: what your company's ghosts are
+                                    doing, from the session store (docs/shift.md). Read-only;
+                                    --demo shows a fixture file instead (never real data)
   bromigos lab maintenance check [--json]
                                     read-only health checks before maintenance
   bromigos lab maintenance plan shutdown|startup [--profile-file FILE] [--json]
@@ -493,7 +496,7 @@ def target(rest):
     return _exec([exe, "target"] + rest)
 
 
-def tui():
+def tui(initial="status"):
     try:
         from bromigos_homelab import tui as T
     except ImportError as e:
@@ -501,7 +504,22 @@ def tui():
             print("The dashboard needs Textual: sudo pacman -S python-textual. Meanwhile:\n", file=sys.stderr)
             return cmd_status(argparse.Namespace(json=False, card=None))
         raise
-    return T.main()
+    return T.main(initial)
+
+
+def shift(rest):
+    """`bromigos lab shift [--demo FILE]`: the dashboard on its SHIFT tab. Not a terminal: the
+    plain-text reader is `bromigos ghosts`, and this exits 2 as for any bad use."""
+    ap = argparse.ArgumentParser(prog="bromigos lab shift")
+    ap.add_argument("--demo", metavar="FILE", help="show this fixture file instead of the session store")
+    a = ap.parse_args(rest)
+    if a.demo:
+        os.environ["BROMIGOS_SHIFT_DEMO"] = os.path.abspath(a.demo)
+    if not (sys.stdout.isatty() and sys.stdin.isatty()):
+        print("bromigos lab shift is the dashboard, for a terminal. In a script or pipe: bromigos ghosts [--json].",
+              file=sys.stderr)
+        return 2
+    return tui("shift")
 
 
 def media_tui(argv):
@@ -589,6 +607,8 @@ def main(argv):
         return Q.Service().serve()
     if cmd in ("dashboard", "tui"):
         return tui()
+    if cmd == "shift":
+        return shift(rest)
     if cmd == "youtube":                                         # the card; youtube.py's sync; pinchflat.py
         if not rest or rest == ["--json"]:
             return cmd_status(argparse.Namespace(json="--json" in rest, card="youtube-downloader"))

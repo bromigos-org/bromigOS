@@ -71,6 +71,7 @@ manual's [Files and folders](../manual/src/files.md) lists them for users.
 |---|---|
 | [homelab.md](homelab.md) | Showing your homelab on the desktop: capabilities, adapters, `homelab.toml` |
 | [lab.md](lab.md) | `bromigos lab`: status, models, GPU jobs and the health check |
+| [shift.md](shift.md) | The shift: what a company's ghosts are doing, read from the session store, on every surface |
 | [lab-models.md](lab-models.md) | The model catalog: the best open models for each task and GPU size |
 | [lab-connectors.md](lab-connectors.md) | The connector catalogue: outside services an agent could reach, and what each needs |
 | [lab-provision.md](lab-provision.md) | Setting up Core services, Kubernetes, Argo CD and Vault |

@@ -198,13 +198,16 @@ startup order from outlet numbers.
 
 ## The dashboard
 
-`bromigos lab` with no arguments opens a terminal dashboard built with Textual. It has six
-tabs: STATUS, MODELS, JOBS, DOCTOR, PROVISION and NETWORK. It reads the lab again every 15 seconds. When the
-output isn't a terminal, it prints the status instead.
+`bromigos lab` with no arguments opens a terminal dashboard built with Textual. It has seven
+tabs: STATUS, MODELS, JOBS, SHIFT, DOCTOR, PROVISION and NETWORK. It reads the lab again every 15 seconds. When the
+output isn't a terminal, it prints the status instead. `bromigos lab shift` opens it on the SHIFT
+tab. The SHIFT tab shows what a company's ghosts are doing, read from the session store.
+[shift.md](shift.md) describes it.
 
 | Key | What it does |
 |---|---|
 | 1, 2, 3, 4, 5, 6 | Switch to Status, Models, Jobs, Doctor, Provision or Network. |
+| 7, S | Switch to Shift. On Shift: Enter opens a session, Tab switches events and the raw stream, n goes to the next unread, a attaches, / filters, Esc goes back. |
 | r | Read the lab again now. |
 | n | Queue a new job. |
 | c | Review cancellation of the selected job. |

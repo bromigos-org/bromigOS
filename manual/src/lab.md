@@ -182,6 +182,7 @@ dashboard closes; use the Jobs tab to cancel a job explicitly.
 | <kbd>1</kbd> | Status: a card for each part of the lab, such as machines, graphics cards, services, storage and alerts. |
 | <kbd>2</kbd> | Models: the AI models each machine holds, and their memory. |
 | <kbd>3</kbd> | Jobs: the queue of AI jobs. |
+| <kbd>7</kbd>, <kbd>S</kbd> | Shift: what your company's AI workers are doing. See [The shift](#the-shift). |
 | <kbd>4</kbd> | Doctor: problems, and how to fix them. |
 | <kbd>n</kbd> | Start a new job. |
 | <kbd>c</kbd> | Review cancellation of the selected job. |
@@ -725,6 +726,57 @@ every finished task, and `--repo my-org/agents` reads a repository that isn't in
 `homelab.toml`. [The developer
 docs](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#tasks) have the
 status's format and every option.
+
+## The shift
+
+The *shift* is your company's AI workers and their work. Each worker is a *ghost*. Each
+piece of work is a *session*, which keeps its runs, links and events together. The
+dashboard's **Shift** tab shows them. Open it with <kbd>7</kbd> or <kbd>S</kbd>, or run:
+
+```bash
+bromigos lab shift
+```
+
+> **What you need.** The Shift tab reads a *session store*, a small service that collects
+> your fleet's work. bromigOS ships only the reader. Until your lab runs a session store,
+> the tab says that none is set up, and shows nothing else.
+
+Tell bromigOS where your session store is in `~/.config/bromigos/ghosts.toml`:
+
+```toml
+url = "https://sessions.example.com"
+company = "example-co"
+```
+
+Then sign in with `bromigos login`.
+
+On the left are the sessions, grouped by who moves next:
+
+| Group | What it means |
+|---|---|
+| Needs you | Only you can move it on. |
+| Working | A ghost is on it. |
+| Waiting | It's queued, scheduled or waiting on something outside. |
+| Finished | It's done. |
+
+A dot beside a session means it has news you haven't read. Under the list are your
+company's accounts. Each one says whether it's available or resting, and when it resets.
+If the fleet's report doesn't know, it says how old the report is.
+
+On the right is the session under the cursor: its plan, the latest finding, and what you
+can see of it. Each line says it in the store's own words, such as "Screen isn't recorded
+for fleet runs." An arrow (↗) means it's in another place.
+
+| Key | What it does |
+|---|---|
+| <kbd>Enter</kbd> | Open the session. In a narrow terminal it fills the screen. |
+| <kbd>Tab</kbd> | Switch between the session's events and the raw stream. |
+| <kbd>n</kbd> | Go to the next session with news. |
+| <kbd>a</kbd> | Attach: open the session where it lives, such as its Herdr pane, BRODEC or GitHub. |
+| <kbd>/</kbd> | Show only sessions with these words. |
+| <kbd>Esc</kbd> | Go back to the list. |
+
+The Shift tab only reads. To steer or stop a ghost, attach and use the place it lives in.
 
 ## Shortcuts to other commands
 

@@ -1,0 +1,231 @@
+"""bromigos_homelab/shift.py: the shift every surface reads, on the example-co fixture and a
+stand-in store (no network, no real company).
+
+    cd homelab && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift.py'
+"""
+import io
+import json
+import os
+import tempfile
+import unittest
+import urllib.error
+from datetime import datetime, timezone
+from unittest import mock
+
+from bromigos_homelab import shift as S
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FIXTURE = os.path.join(HERE, "fixtures", "shift", "example-co.json")
+NOW = datetime(2026, 11, 28, 18, 0, tzinfo=timezone.utc)
+
+
+def fixture():
+    return S.FixtureSource(FIXTURE, now=NOW)
+
+
+class Answer(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+class StandIn:
+    """urlopen for StoreSource: answers from a dict of path → body, and keeps the requests."""
+
+    def __init__(self, answers):
+        self.answers, self.asked = answers, []
+
+    def __call__(self, req, timeout=None):
+        self.asked.append(req)
+        path = req.full_url.split("://", 1)[1].split("/", 1)[1]
+        path = "/" + path
+        for prefix, body in self.answers.items():
+            if path.startswith(prefix):
+                if isinstance(body, int):
+                    raise urllib.error.HTTPError(req.full_url, body, "no", {}, io.BytesIO(b""))
+                return Answer(json.dumps(body).encode())
+        raise urllib.error.URLError("refused")
+
+
+class ViewTest(unittest.TestCase):
+    def test_lanes_counts_and_headline(self):
+        v = S.shift_view(fixture().sessions("example-co"), now=NOW)
+        self.assertEqual([lane["id"] for lane in v["lanes"]], ["needs_you", "working", "waiting", "finished"])
+        self.assertEqual(v["counts"]["needs_you"], 1)
+        self.assertEqual(v["counts"]["working"], 3)
+        self.assertTrue(v["headline"].startswith("1 needs you · 3 working · 1 waiting"))
+        # each session once, in its lane
+        ids = [r["id"] for r in v["rows"]]
+        self.assertEqual(len(ids), len(set(ids)))
+
+    def test_quiet_shift_says_so(self):
+        self.assertEqual(S.headline({"needs_you": 0}), "Nothing needs you")
+
+    def test_next_unread_follows_screen_order_and_wraps(self):
+        src = fixture()
+        rows = src.sessions("example-co")
+        seen = {r["session_id"]: r["last_seq"] for r in rows}
+        v = S.shift_view(rows, seen=seen, now=NOW)
+        self.assertIsNone(v["next_unread"])
+        self.assertIsNone(S.next_unread(v))
+        two = [r for r in rows if r["short_id"] in ("GS-231", "GS-214")]
+        for r in two:
+            seen[r["session_id"]] = r["last_seq"] - 1
+        v = S.shift_view(rows, seen=seen, now=NOW)
+        first = next(r["id"] for r in v["rows"] if r["short"] == "GS-231")
+        last = next(r["id"] for r in v["rows"] if r["short"] == "GS-214")
+        self.assertEqual(v["next_unread"], first)
+        self.assertEqual(S.next_unread(v, after=first), last)
+        self.assertEqual(S.next_unread(v, after=last), first)
+
+    def test_capabilities_say_the_stores_words(self):
+        src = fixture()
+        sid = src.resolve("example-co", "GS-226")
+        caps = {c["name"]: c for c in S.capabilities(src.session("example-co", sid))}
+        self.assertEqual(caps["screen"]["say"], "Screen isn't recorded for fleet runs.")
+        self.assertEqual(caps["screen"]["state"], "unavailable")
+        self.assertEqual(caps["transcript"]["open"], "https://github.com/example-co/agents/actions/runs/9001")
+        self.assertEqual([c["name"] for c in S.capabilities({})], [c[0] for c in S.CAPS])
+        self.assertTrue(all(c["state"] == "not_enabled" for c in S.capabilities({})))
+
+    def test_places_name_the_native_homes(self):
+        src = fixture()
+        fleet = src.session("example-co", src.resolve("example-co", "GS-226"))
+        self.assertEqual([p["place"] for p in S.places(fleet)], ["github", "plane"])
+        job = src.session("example-co", src.resolve("example-co", "GS-233"))
+        self.assertEqual([p["place"] for p in S.places(job)], ["brodec"])
+        local = src.session("example-co", src.resolve("example-co", "GS-235"))
+        self.assertEqual(S.places(local)[0]["open"], "herdr:pane/3")
+
+    def test_top_finding_is_evidence_first(self):
+        src = fixture()
+        sid = src.resolve("example-co", "GS-226")
+        f = S.top_finding(src.session("example-co", sid), src.events("example-co", sid)["events"])
+        self.assertEqual(f["verb"], "Blocking finding")
+        self.assertIn("never checked for expiry", f["text"])
+        self.assertEqual(f["who"], "lynx")
+        self.assertIsNone(S.top_finding({}, []))
+        stuck = src.resolve("example-co", "GS-231")
+        f = S.top_finding(src.session("example-co", stuck), src.events("example-co", stuck)["events"])
+        self.assertEqual((f["verb"], f["text"]), ("Last attempt failed", "route test timed out"))
+
+    def test_usage_never_invents_a_number(self):
+        lines = S.usage_lines(fixture().usage("example-co"))
+        words = " ".join(ln["words"] for ln in lines)
+        self.assertNotIn("%", words)
+        unknown = next(ln for ln in lines if ln["state"] == "unknown")
+        self.assertEqual(unknown["words"], "unknown · source 4m old")
+        self.assertEqual(S.usage_lines(None), [])
+        self.assertEqual(S.usage_lines({"accounts": [{"number": 1, "state": "full"}]})[0]["words"], "unknown · no report")
+
+    def test_schedules_keep_their_last_outcome(self):
+        sch = S.schedule_lines(fixture().usage("example-co"))
+        self.assertEqual(sch[0]["outcome"], "3 notes filed")
+        self.assertEqual(S.schedule_lines({"schedules": [{"name": "x"}]})[0]["outcome"], "no outcome reported")
+
+    def test_hostile_text_is_one_plain_line(self):
+        s = {"session_id": "ses_x", "title": "\x1b[31mred\x1b[0m\nline two‮", "snapshot": {"phrase": "a\tb"}}
+        r = S.row(s)
+        self.assertEqual(r["title"], "red line two")
+        self.assertEqual(r["phrase"], "a b")
+        raw = S.raw_line({"payload": {"t": "\x1b]0;title\x07x"}})
+        self.assertNotIn("\x1b", raw)
+        self.assertEqual(S.link("javascript:alert(1)"), "")
+        self.assertEqual(S.capabilities({"capabilities": {"diff": {"state": "available", "open": "file:///etc"}}})[2]["open"], "")
+
+
+class RouteTest(unittest.TestCase):
+    def test_round_trip(self):
+        r = S.route("example-co", "ses_" + "b" * 26, 6)
+        self.assertEqual(r, "/c/example-co/s/ses_" + "b" * 26 + "/event/6")
+        self.assertEqual(S.parse_route(r), ("example-co", "ses_" + "b" * 26, 6))
+        self.assertEqual(S.parse_route(S.link_for("example-co", "GS-226")), ("example-co", "GS-226", None))
+        self.assertEqual(S.parse_route("example-co/GS-226"), ("example-co", "GS-226", None))
+
+    def test_bad_addresses_are_bad_input(self):
+        for bad in ("", "nope", "/c/Example/s/x", "/c/a/s/", "https://example.com/c/a/s/b"):
+            with self.assertRaises(S.ShiftError) as e:
+                S.parse_route(bad)
+            self.assertEqual(e.exception.code, 2, bad)
+
+
+class SourceTest(unittest.TestCase):
+    def test_not_set_up(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"BROMIGOS_GHOSTS_CONFIG": d + "/none.toml"}):
+            os.environ.pop(S.DEMO_ENV, None)
+            with self.assertRaises(S.NotSetUp) as e:
+                S.source()
+            self.assertEqual(e.exception.code, 4)
+
+    def test_config_and_demo(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "ghosts.toml")
+            with open(p, "w") as f:
+                f.write('url = "https://store.example.com/"\ncompany = "example-co"\n')
+            self.assertEqual(S.config(p), {"url": "https://store.example.com", "company": "example-co"})
+            with mock.patch.dict(os.environ, {"BROMIGOS_GHOSTS_CONFIG": p}):
+                os.environ.pop(S.DEMO_ENV, None)
+                self.assertIsInstance(S.source(), S.StoreSource)
+            with mock.patch.dict(os.environ, {S.DEMO_ENV: FIXTURE}):
+                self.assertIsInstance(S.source(), S.FixtureSource)
+            with open(p, "w") as f:
+                f.write('url = "file:///etc/passwd"\ncompany = "Bad Name"\n')
+            self.assertEqual(S.config(p), {"url": "", "company": ""})
+
+    def test_store_reads_with_token_and_schema(self):
+        stand = StandIn({"/v1/me": {"schema": 1, "sub": "u", "tenants": [{"slug": "example-co", "role": "owner"}]},
+                         "/v1/t/example-co/sessions/ses_1/events": {"schema": 1, "events": [{"seq": 1}], "next": None},
+                         "/v1/t/example-co/sessions": {"schema": 1, "rows": [{"session_id": "ses_1"}]}})
+        src = S.StoreSource("https://store.example.com", token="tok", opener=stand)
+        self.assertEqual(S.company(src), "example-co")
+        self.assertEqual(src.sessions("example-co")[0]["session_id"], "ses_1")
+        self.assertEqual(src.events("example-co", "ses_1")["events"], [{"seq": 1}])
+        self.assertEqual(stand.asked[0].get_header("Authorization"), "Bearer tok")
+        self.assertIn("limit=50", stand.asked[1].full_url)
+        with self.assertRaises(S.ShiftError) as e:
+            src.sessions("Bad Name")
+        self.assertEqual(e.exception.code, 2)
+
+    def test_store_errors_have_exit_codes(self):
+        for status, code in ((401, 3), (404, 3), (400, 2), (503, 4)):
+            src = S.StoreSource("https://store.example.com", token="", opener=StandIn({"/v1/me": status}))
+            with self.assertRaises(S.ShiftError) as e:
+                src.me()
+            self.assertEqual(e.exception.code, code, status)
+        src = S.StoreSource("https://store.example.com", token="", opener=StandIn({}))
+        with self.assertRaises(S.ShiftError) as e:
+            src.me()
+        self.assertEqual(e.exception.code, 4)
+        src = S.StoreSource("https://store.example.com", token="", opener=StandIn({"/v1/me": {"schema": 2}}))
+        with self.assertRaises(S.ShiftError):
+            src.me()
+
+    def test_not_a_member_is_not_found(self):
+        with self.assertRaises(S.ShiftError) as e:
+            fixture().sessions("other-co")
+        self.assertEqual(e.exception.code, 3)
+
+
+class SeenTest(unittest.TestCase):
+    def test_marks_last_and_tour(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "shift.json")
+            seen = S.Seen(p)
+            self.assertEqual(seen.last(), (None, None))
+            seen.mark("example-co", "ses_1", 5)
+            seen.mark("example-co", "ses_1", 3)               # never goes back
+            seen.remember("example-co", "ses_1")
+            seen.tour_done()
+            again = S.Seen(p)
+            self.assertEqual(again.all("example-co"), {"ses_1": 5})
+            self.assertEqual(again.last(), ("example-co", "ses_1"))
+            self.assertTrue(again.toured)
+            with open(p, "w") as f:
+                f.write("not json")
+            self.assertEqual(S.Seen(p).all("example-co"), {})
+
+
+if __name__ == "__main__":
+    unittest.main()
