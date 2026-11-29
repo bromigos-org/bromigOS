@@ -36,7 +36,8 @@ class ShiftPanelTest(unittest.TestCase):
         self.assertEqual(p.demo["tenant"], "example-co")
         T.every_class(self, p)
         hints = T.draw(p, 420, 300)
-        self.assertTrue(any("GS-231" in h for h in hints))
+        self.assertTrue(any(h.startswith("DEEPWIRE: Tests fail on main") for h in hints))
+        self.assertFalse(any("GS-231" in h for h in hints), "ids stay in the shift window's Details")
         self.assertFalse(any("%" in h for h in hints if h.startswith("account")))
 
     def test_a_row_opens_its_route(self):
@@ -45,7 +46,7 @@ class ShiftPanelTest(unittest.TestCase):
         T.draw(p, 420, 300)
         opened = []
         with mock.patch.object(P.SD, "open_route", lambda route=None, ref=None: opened.append(route)):
-            row = next(r for r in p.regions if r[4].startswith("GS-226"))
+            row = next(r for r in p.regions if r[4].startswith("REDLINE: Fix the signup confirm link"))
             row[5]()
         self.assertEqual(opened, ["/c/example-co/s/ses_" + "b" * 26])
 

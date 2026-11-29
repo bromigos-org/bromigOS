@@ -127,6 +127,21 @@ class FacesTest(unittest.TestCase):
         self.assertIsNone(G.face_path({"id": "redline", "roster": "private"}), "only the public roster's")
         self.assertEqual(set(G.roster_faces()), set(W.ROSTER))
 
+    def test_roles_are_the_public_rosters(self):
+        import json
+        import private_words as P
+        with open(os.path.join(os.path.dirname(FACES), "roster.json"), encoding="utf-8") as f:
+            text = f.read()
+        doc = json.loads(text)
+        self.assertEqual({g["id"] for g in doc["ghosts"]}, set(W.ROSTER))
+        for g in doc["ghosts"]:
+            self.assertEqual(set(g) - {"id", "callsign", "role", "specialties"}, set(), g["id"])
+        self.assertIsNone(P.Finder().search(text))
+        self.assertEqual(G.role("redline"), "coder")
+        self.assertEqual(G.role("REDLINE"), "coder", "a row's callsign finds it too")
+        self.assertEqual(G.role("vector"), "lead")
+        self.assertEqual(G.role("not_a_public_ghost"), "")
+
     def test_sizes(self):
         try:
             from PIL import Image

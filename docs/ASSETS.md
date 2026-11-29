@@ -526,6 +526,12 @@ The script reads the roster from `lib/bromigos_ghostwords.py`, writes nothing fo
 id, and stops if the privacy check (`tools/privacy/private_words.py`) finds a private name.
 `desktop/tests/test_ghostui.py` checks the folder holds exactly the roster's faces.
 
+Beside them, `desktop/art/ghosts/roster.json` (installed to `/usr/share/bromigos/ghosts/`) is
+data, not art: each public ghost's id, callsign, role and specialties, copied by `make.py
+--index` from the fleet's public ghost index, which is made from the public roster only. The
+shift window shows the role ("REDLINE · coder"). The script keeps only the roster's ids and
+runs the same privacy check.
+
 ## Provenance
 
 On 2026-10-08 the operator cleared every bromigOS and brand asset to ship and to show on

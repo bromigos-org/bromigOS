@@ -61,7 +61,7 @@ class PageBox(Gtk.ScrolledWindow):
         head = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         head.add_css_class("bromigos-page-header")
         top = Gtk.Box(spacing=12)
-        title = Gtk.Label(label=page.title.upper(), xalign=0, hexpand=True, wrap=True)
+        title = Gtk.Label(label=page.title, xalign=0, hexpand=True, wrap=True)
         title.add_css_class("bromigos-page-title")
         ctx.hint(title, f"{page.title}: `bromigos settings {page.id}` opens this page")
         top.append(title)
@@ -155,7 +155,7 @@ class Context:
         return PageBox(self, self.building, intro, reset, reset_hint)
 
     def group(self, page, title, description=None, hint=None, key=None):
-        g = Adw.PreferencesGroup(title=GLib.markup_escape_text(title.upper()))
+        g = Adw.PreferencesGroup(title=GLib.markup_escape_text(title))
         if description:
             g.set_description(GLib.markup_escape_text(description))
         self.hint(g, hint)

@@ -85,10 +85,10 @@ def build(ctx, page):
     def bar(v):
         D.save_prefs({"bar": v})
         ctx.run(["pkill", "-RTMIN+11", "waybar"])
-    ctx.switch_row(g, "On the bar", "Needs you, working and unread counts beside VECTOR", active=pref["bar"],
-                   on_toggle=bar, key="bar",
-                   hint="The bar's shift item. Click it for Peek, the top finding; right-click for the window. "
-                        "It stays hidden while no store is set up")
+    ctx.switch_row(g, "On the bar", "A small pill beside VECTOR: who needs you, who's working, what's unread",
+                   active=pref["bar"], on_toggle=bar, key="bar",
+                   hint="The bar's island. Click it for Peek: a ghost's question first, then faces by who moves "
+                        "next; right-click for the window. It stays hidden while no store is set up")
     ctx.switch_row(g, "Count unread on the bar", "A cyan count of sessions with news you haven't read",
                    active=pref["unread"], key="unread",
                    on_toggle=lambda v: (D.save_prefs({"unread": v}), ctx.run(["pkill", "-RTMIN+11", "waybar"])),
@@ -97,7 +97,7 @@ def build(ctx, page):
             hint="Standing orders, limits, accounts and reviewers belong to the company, so they're the same on "
                  "every device. This page only changes how this computer shows the shift", key="policies",
             buttons=[("Open the shift", lambda: ctx.launch(["bromigos", "shift", "open"]),
-                      "The shift window: every session, its plan, events and transcript")])
+                      "The shift window: every ghost and session, its work and its proof")])
     if cfg["url"]:
         test()
 

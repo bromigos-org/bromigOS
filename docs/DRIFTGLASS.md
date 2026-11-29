@@ -69,9 +69,10 @@ What changes is geometry and type:
 - **Green is an accent and a state.** Text is the world's near-white ink. The world's
   primary colour marks the main action, a live value or a ghost at work.
 
-The shift's desktop surfaces use it first (the window, Peek, the bar's island, notices),
-then Settings. Dense dashboards, the decks and the panels keep the square DRIFTGLASS look
-for now.
+The shift's desktop surfaces wear it (the window, Peek, the bar's island, notices, the Shift
+panel and the tour), and so does all of Settings. Their windows get 14 px corners from a
+Hyprland window rule; every other window, the decks and the other panels keep the square
+DRIFTGLASS look for now.
 
 ### The tokens
 

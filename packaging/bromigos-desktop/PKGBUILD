@@ -256,6 +256,7 @@ package() {
   # the public roster's faces (tools/ghost-faces/make.py; docs/ASSETS.md)
   install -Dm0644 lib/bromigos_ghostui.py "$lib/lib/bromigos_ghostui.py"
   install -Dm0644 -t "$pkgdir/usr/share/bromigos/ghosts/faces/" art/ghosts/faces/*.webp
+  install -Dm0644 art/ghosts/roster.json "$pkgdir/usr/share/bromigos/ghosts/roster.json"
   # its notices (bromigos shift notices): a user service the bar item starts once a store is set up
   install -Dm0644 systemd/bromigos-shift-notices.service "$pkgdir/usr/lib/systemd/user/bromigos-shift-notices.service"
   # bromigos bluetooth session (the TUI's bluez core), a controller's evdev input and rumble,
