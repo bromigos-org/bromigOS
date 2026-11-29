@@ -109,6 +109,15 @@ class TokensTest(unittest.TestCase):
             self.assertEqual(errors, [])
 
 
+class BoardTokensTest(unittest.TestCase):
+    def test_the_boards_tokens_are_current(self):
+        """board/web/styles/tokens.css carries the same tokens (tools/board/ghost-tokens.py)."""
+        import subprocess
+        tool = os.path.join(ROOT, "tools", "board", "ghost-tokens.py")
+        r = subprocess.run([sys.executable, tool, "--check"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+
 class FacesTest(unittest.TestCase):
     def test_exactly_the_public_roster(self):
         want = {f"{gid}-{s}.webp" for gid in W.ROSTER for s in (64, 128)}

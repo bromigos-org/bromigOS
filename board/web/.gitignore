@@ -10,3 +10,6 @@ public/fixtures/
 public/lamplight/
 # written by scripts/make-fixtures.mjs from tests/contract/service.json
 fixtures/
+# written by scripts/art.mjs from desktop/art/ghosts (the public roster's faces and roles)
+public/ghosts/
+lib/ghost-roster.gen.json

@@ -47,8 +47,8 @@ export async function open(page: Page, fixture: string, hash = "") {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("console", (m) => {
-    // allowed: a missing font file (CI may have no Geist Mono), and three.js saying WebGL is off (tests/webgl.ts)
-    if (m.type() === "error" && !/fonts\/GeistMono/.test(m.location().url) && !NO_WEBGL.test(m.text())) errors.push(`console: ${m.text()}`);
+    // allowed: a missing font file (CI may have no Geist or Geist Mono), and three.js saying WebGL is off (tests/webgl.ts)
+    if (m.type() === "error" && !/fonts\/Geist/.test(m.location().url) && !NO_WEBGL.test(m.text())) errors.push(`console: ${m.text()}`);
   });
   await page.addInitScript(() => {
     window.__csp = [];

@@ -2,11 +2,12 @@
 #
 # The Lab board's page (board/web/, docs/board.md): a Next.js static export, built here with
 # Node and installed as plain files. The server runs no Node: Caddy serves the folder, and the
-# board's service (bromigos-board) answers /api/. Geist Mono comes from ttf-geist-mono, linked
-# in, so the page fetches nothing from another site.
+# board's service (bromigos-board) answers /api/. Geist Mono and Geist come from ttf-geist-mono and
+# ttf-geist, linked in, so the page fetches nothing from another site.
 #
 #   /usr/share/bromigos-board/web/   index.html, _next/ (scripts and styles), fonts/ (links),
-#                                    holo/ (the holograms), post/ (the post's art), lamplight/ (the crew)
+#                                    holo/ (the holograms), post/ (the post's art), lamplight/ (the crew),
+#                                    ghosts/ (the public roster's faces)
 
 pkgname=bromigos-board-web
 pkgver=0.0.0
@@ -15,16 +16,17 @@ pkgdesc='bromigOS Lab board: the page the server serves to browsers at home'
 arch=('any')
 url='https://github.com/bromigos-org/bromigOS'
 license=('MIT OR Apache-2.0')
-depends=('ttf-geist-mono')
+depends=('ttf-geist-mono' 'ttf-geist')
 makedepends=('git' 'nodejs' 'npm' 'rsync')
 options=('!debug' '!strip')
 
 _root="${startdir%/packaging/*}"
 # mascot/crew and mascot/static: the station's crew is copied and cut from them (board/web/scripts/art.mjs)
-_paths=(board/web mascot/crew mascot/static packaging/bromigos-board-web LICENSE-MIT LICENSE-APACHE)
+_paths=(board/web mascot/crew mascot/static desktop/art/ghosts packaging/bromigos-board-web LICENSE-MIT LICENSE-APACHE)
 # a new package: nothing of it is in the archived history (packaging/README.md, Versions)
 _archived=0
 _fonts=(Regular SemiBold Bold)
+_sans=(Regular Medium SemiBold Bold)
 
 pkgver() {
   cd "$_root"
@@ -49,7 +51,7 @@ build() {
   id=$(git -C "$_root" log -1 --format=%h -- "${_paths[@]}" | grep . || echo dev)
   clean=(env -i PATH="$PATH" HOME="$srcdir/home" LANG=C.UTF-8 npm_config_cache="$srcdir/npm-cache"
          npm_config_update_notifier=false NEXT_TELEMETRY_DISABLED=1 BOARD_BUILD_ID="$id"
-         BOARD_MASCOT="$_root/mascot")
+         BOARD_MASCOT="$_root/mascot" BOARD_GHOSTS="$_root/desktop/art/ghosts")
   "${clean[@]}" npm ci --ignore-scripts --no-audit --no-fund
   # the real build: it talks to the server's API, never to fixtures (BOARD_FIXTURES isn't set)
   "${clean[@]}" npm run build
@@ -62,6 +64,7 @@ check() {
   # the art the page asks for by name came along: the station's holograms and the post's drawing
   test -s holo/lite/wick-cut.bin || { echo "the export has no holograms (board/web/public/holo)" >&2; return 1; }
   test -s post/post.json && test -s post/frame.webp || { echo "the export has no post art (board/web/public/post)" >&2; return 1; }
+  test -s ghosts/redline-128.webp || { echo "the export has no ghost faces (desktop/art/ghosts)" >&2; return 1; }
   test ! -e fixtures || { echo "the export carries test fixtures" >&2; return 1; }
   # the fixture switch is compiled off
   ! grep -rlq '/fixtures/' _next/static || { echo "the export can read fixtures" >&2; return 1; }
@@ -76,6 +79,9 @@ package() {
   find "$web" -type d -exec chmod 0755 {} + -o -type f -exec chmod 0644 {} +
   for f in "${_fonts[@]}"; do
     ln -s "/usr/share/fonts/TTF/GeistMono-$f.ttf" "$web/fonts/GeistMono-$f.ttf"
+  done
+  for f in "${_sans[@]}"; do
+    ln -s "/usr/share/fonts/TTF/Geist-$f.ttf" "$web/fonts/Geist-$f.ttf"
   done
   install -Dm0644 -t "$pkgdir/usr/share/licenses/$pkgname/" "$_root/LICENSE-MIT" "$_root/LICENSE-APACHE"
 }

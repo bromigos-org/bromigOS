@@ -15,6 +15,12 @@ const mascot = process.env.BOARD_MASCOT || new URL("../../../mascot/", import.me
 const out = new URL("../public/lamplight/", import.meta.url).pathname;
 
 const CREW = ["owl", "owl-scan", "lineman", "lineman-stand", "noir"];
+// The public roster's faces and roles (desktop/art/ghosts: tools/ghost-faces/make.py) for the company
+// room: ghosts/<id>-128.webp into public/ghosts/, and roster.json into lib/ghost-roster.gen.json, which
+// the room imports. A build elsewhere names the folder in BOARD_GHOSTS.
+const ghosts = process.env.BOARD_GHOSTS || new URL("../../../desktop/art/ghosts/", import.meta.url).pathname;
+const faces = new URL("../public/ghosts/", import.meta.url).pathname;
+const rosterOut = new URL("../lib/ghost-roster.gen.json", import.meta.url).pathname;
 /** Each shell's loop in the guide: OWL searching, LINEMAN at a junction box, NOIR hosting. */
 const STILLS = { owl: "antenna-168.webp", lineman: "whack-168.webp", noir: "host-168.webp" };
 
@@ -68,3 +74,19 @@ for (const [shell, loop] of Object.entries(STILLS)) {
   writeFileSync(join(out, "still", `${shell}.webp`), firstFrame(from));
 }
 console.log(`art: ${CREW.length} cut-outs and ${Object.keys(STILLS).length} portraits in public/lamplight/`);
+
+const rosterFile = join(ghosts, "roster.json");
+if (!existsSync(rosterFile)) fail(`${rosterFile} is missing (the ghosts' faces live in desktop/art/ghosts; BOARD_GHOSTS names it).`);
+const roster = JSON.parse(readFileSync(rosterFile, "utf8"));
+rmSync(faces, { recursive: true, force: true });
+mkdirSync(faces, { recursive: true });
+const ids = [];
+for (const g of roster.ghosts ?? []) {
+  if (!/^[a-z0-9_]{1,40}$/.test(g.id ?? "")) continue;
+  const from = join(ghosts, "faces", `${g.id}-128.webp`);
+  if (!existsSync(from)) fail(`${from} is missing.`);
+  copyFileSync(from, join(faces, `${g.id}-128.webp`));
+  ids.push({ id: g.id, callsign: String(g.callsign ?? "").toUpperCase(), role: String(g.role ?? "") });
+}
+writeFileSync(rosterOut, JSON.stringify({ ghosts: ids }, null, 1) + "\n");
+console.log(`art: ${ids.length} ghost faces in public/ghosts/ and their roles in lib/ghost-roster.gen.json`);
