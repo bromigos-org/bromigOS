@@ -318,6 +318,8 @@ def _refusal(status, said, raw, headers):
         return NotFound("not found", status, body)
     if status == 409:
         return Conflict(said or "the store refused it", status, body)
+    if status == 410:                              # an edition withdrawn or expired, for its audience
+        return Denied(said or "withdrawn", status, body)
     if status in (400, 413, 422):
         return Bad("the store didn't accept that" + (f": {said}" if said else "."), status, body)
     retry = headers.get("Retry-After") if headers else None

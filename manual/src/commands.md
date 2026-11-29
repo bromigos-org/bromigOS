@@ -90,7 +90,8 @@ This page lists the commands by task first, then each one in full.
 | [`bromigos homelab`](#bromigos-homelab) | See what's connected from your homelab, and what doesn't answer. |
 | [`bromigos media`](#bromigos-media) | Open [Your media](media.md) in the terminal: find and request media, see their channels and download progress, monitor, play or delete shows, films and albums. |
 | [`bromigos lab`](#bromigos-lab) | Open [the lab console](lab.md): your homelab's status, its GPUs, and jobs to run on them. |
-| [`bromigos ghosts`](#bromigos-ghosts) | See what [your ghosts](ghosts.md), your AI coding agents, are doing: every session, one in full with `show GS-12`, one live with `watch`, and the BRODEC jobs and Claude Code sessions on this computer with `local`. `requests` lists what they've asked you and `answer Q-41 --choice ID` answers one; `inbox` is what needs you. |
+| [`bromigos ghosts`](#bromigos-ghosts) | See what [your ghosts](ghosts.md), your AI coding agents, are doing: every session, one in full with `show GS-12`, one live with `watch`, and the BRODEC jobs and Claude Code sessions on this computer with `local`. `requests` lists what they've asked you and `answer Q-41 --choice ID` answers one; `inbox` is what needs you. `register` lets ghosts leave notes in your Claude Code session, `send` and `ask` leave one yourself, `mailbox accept` decides what reaches a session, and `edition` shares a run's proof. |
+| [`bromigos ghosts mcp`](#bromigos-ghosts-mcp) | The MCP server that lets a Claude Code or Codex session [talk to your ghosts](ghosts.md#let-claude-talk-to-your-ghosts): `send`, `ask` and `inbox`. Add it with `claude mcp add`. |
 | [`bromigos business`](#bromigos-business) | Check a [business manifest](business.md), render the files it makes, and compare them with what's live. `adopt` writes one for a business you set up by hand. `provision tickets` sets up its tracker in your lab, as a pull request to your lab repository. |
 | [`bromigos hw salvage`](#bromigos-hw-salvage) | See what this computer could run as a home server, before you [install bromigOS Server](server-setup.md#check-the-computer-first) on it. It reads the hardware and changes nothing. |
 
@@ -1209,7 +1210,7 @@ From the `bromigos-desktop` package.
 What your ghosts (AI coding agents) are doing and asking: their sessions from your lab's session store, one in full, one live, their requests and your answers, and the BRODEC jobs and Claude Code sessions on this computer.
 
 ```text
-bromigos ghosts [list] [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json]
+bromigos ghosts [list] [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish
 ```
 
 For example:
@@ -1227,6 +1228,26 @@ bromigos ghosts answer Q-41 --choice house
 bromigos ghosts inbox
 bromigos ghosts seen GS-12
 bromigos ghosts notices --follow
+bromigos ghosts register
+bromigos ghosts mailbox accept preview
+bromigos ghosts send GS-214 "the API moved to v2"
+bromigos ghosts edition new GS-214 --to owner,member
+```
+
+From the `bromigos-core` package.
+
+### bromigos ghosts mcp
+
+An MCP server (stdio) for a Claude Code or Codex session to talk to your ghosts: send, ask and inbox.
+
+```text
+bromigos ghosts mcp
+```
+
+For example:
+
+```text
+claude mcp add --scope user bromigos-ghosts -- /usr/lib/bromigos/bin/bromigos-ghosts-mcp
 ```
 
 From the `bromigos-core` package.
@@ -2552,7 +2573,7 @@ From the `bromigos-desktop` package.
 The shift on the desktop: the window, the bar's Peek and the item's reading, all opening the same session routes.
 
 ```text
-bromigos shift [open [ROUTE | --ref REF]] | peek [pin|close] | bar | status [--json] | render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]]
+bromigos shift [open [ROUTE | --ref REF]] | peek [pin|close] | bar | status [--json] | notices [--once] | notify [--json] | notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off] [--digest-at HH:MM] [--requests-in-quiet on|off] | render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]]
 ```
 
 For example:
@@ -2560,9 +2581,11 @@ For example:
 ```text
 bromigos shift
 bromigos shift open /c/example-co/s/GS-226
+bromigos shift open /c/example-co/s/GS-231/request/Q-41
 bromigos shift open --ref example-co/app#211
 bromigos shift peek
 bromigos shift status --json
+bromigos shift notify set example-co --quiet 22:00-07:00 --completions digest
 ```
 
 From the `bromigos-desktop` package.

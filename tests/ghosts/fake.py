@@ -8,6 +8,8 @@ import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from fake_mail import Mail, MailRoutes
+
 TOKEN = "test-token"
 COMPANY = "example-co"
 SES = "ses_0k2m4n6p8q0r2s4t6v8w0x2y4z"          # GS-12: a task merged before the store existed
@@ -171,7 +173,7 @@ class Store:
         self.requests = []            # (path, headers) of every request
         self.down = False             # answer 503 to everything
         self.refuse = 0               # answer 401 to this many requests, then accept
-        self.accept = {TOKEN}
+        self.accept = {TOKEN, "member-token", "faction-token"}
         self.sessions = {SES: dict(LEGACY_DETAIL), SES2: {"schema": 1, "session": dict(LIVE), "attempts": [],
                                                            "provider_refs": [], "work": None}}
         self.events = {SES: LEGACY_EVENTS, SES2: LIVE_EVENTS}
@@ -191,13 +193,14 @@ class Store:
                                             "digest_at": "08:00"}}}
         self.presence = []
         self.events_written = 0       # request.answered events the store wrote
+        self.mail = Mail()            # slice 2b: own sessions, mailboxes, messages, editions
 
     def log(self, path, headers):
         with self.lock:
             self.requests.append((path, {k.lower(): v for k, v in headers.items()}))
 
 
-class Handler(BaseHTTPRequestHandler):
+class Handler(MailRoutes, BaseHTTPRequestHandler):
     store = None
 
     def log_message(self, *a):
@@ -243,6 +246,8 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts) < 4 or parts[:2] != ["v1", "t"] or parts[2] != COMPANY:
             return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
         rest = parts[3:]
+        if self.mail_get(rest, qs):
+            return
         if rest == ["sessions"]:
             limit = int(qs.get("limit") or 50)
             start = int(qs.get("cursor") or 0)
@@ -329,6 +334,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"schema": 1, "seen_seq": st.seen[rest[1]]})
         if len(rest) == 3 and rest[0] == "requests" and rest[2] == "answer" and self.command == "POST":
             return self._answer(rest[1], body)
+        if self.mail_write(rest, body):
+            return
         return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
 
     do_POST = _write  # noqa: N815

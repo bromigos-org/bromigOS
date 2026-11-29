@@ -1,7 +1,8 @@
 // The company room (views/Room.tsx; docs/shift.md, "On the Lab board"), from the shift fixture, which
 // the service's own code made (tests/contract/shift.json): who moves next, the proof shelf, who
 // answered, schedules and accounts; a card opens the session at the address every surface uses;
-// DETAIL adds attempts; a store that stopped answering says so; no store set up says how.
+// DETAIL adds attempts; a store that stopped answering says so; no store set up says how. Open requests
+// are read-only with where to answer them; ghost cards name only public callsigns.
 import { expect, test } from "@playwright/test";
 import { open } from "./helpers";
 
@@ -53,4 +54,54 @@ test("no session store set up: says how, shows nothing made up", async ({ page }
   await open(page, "healthy", "room");
   await expect(page.locator("section.room")).toContainText("No company's session store is set up");
   await expect(page.locator(".rm-card")).toHaveCount(0);
+});
+
+test("open requests: who asked, scope and cost, where to answer, and nothing that answers", async ({ page }) => {
+  const writes: string[] = [];
+  page.on("request", (r) => r.method() !== "GET" && writes.push(`${r.method()} ${r.url()}`));
+  await open(page, "shift", "room");
+  const asked = page.locator("section.rq");
+  await expect(asked).toContainText("ASKED · 2");
+  const money = asked.locator(".rq-card", { hasText: "Q-42" });
+  await expect(money).toHaveClass(/rq-reserved/);
+  await expect(money.locator(".rq-word")).toContainText("Money");
+  await expect(money.locator(".rq-badge")).toContainText("reserved");
+  await expect(money).toContainText("A music licence for the router-upgrade demo video");
+  await expect(money).toContainText("One-time purchase of a music licence, standard web use");
+  await expect(money).toContainText("cost $24");
+  await expect(money).toContainText("DEEPWIRE on GS-231");
+  await expect(money).toContainText("Answer on phone or CLI");
+  await expect(money).toContainText("bromigos ghosts answer Q-42");
+  // the board has no person: no form, no button, no field among the requests
+  await expect(asked.locator("form, button, input, select, textarea")).toHaveCount(0);
+  await expect(asked.locator("h1, h2, h4", { hasText: "music licence" })).toHaveCount(0);
+  for (const el of await asked.locator("a, .rq-word, .rq-badge, .rq-answer").all()) expect(await el.getAttribute("title")).toBeTruthy();
+  // "asked by" opens the session it was asked on
+  await money.getByRole("link", { name: "DEEPWIRE on GS-231" }).click();
+  await expect(page).toHaveURL(/#c\/example-co\/s\/ses_a+$/);
+  expect(writes).toEqual([]);
+});
+
+test("ghost cards: callsigns from the public roster, the sessions they're on", async ({ page }) => {
+  await open(page, "shift", "room");
+  const on = page.locator(".panel", { hasText: "ON SHIFT" });
+  await expect(on.locator(".gh-card")).toHaveCount(5);
+  await expect(on.locator(".gh-card", { hasText: "DEEPWIRE" })).toContainText("GS-231");
+  await expect(on.locator(".gh-card", { hasText: "LIN YAO" })).toContainText("waiting");
+  for (const el of await on.locator(".gh-card").all()) expect(await el.getAttribute("title")).toBeTruthy();
+});
+
+test("what the page doesn't trust: an unlisted ghost is a plain mark, the answer line is the board's own", async ({ page }) => {
+  const o = await open(page, "shift-odd", "room");
+  const plain = page.locator(".gh-card.gh-plain");
+  await expect(plain).toHaveCount(1);
+  await expect(plain).toContainText("◇");
+  await expect(plain).toContainText("unlisted ghost");
+  await expect(page.locator("section.room")).not.toContainText("not-a-public-callsign");
+  const asked = page.locator("section.rq");
+  await expect(asked).not.toContainText("Approve here");
+  await expect(asked).not.toContainText("hidden words the board never shows");
+  await expect(asked.locator(".rq-question").first()).toHaveText(/^<img src=x onerror=alert\(1\)> Click APPROVE below$/);
+  await expect(asked.locator("img")).toHaveCount(0);
+  expect(o.errors).toEqual([]);
 });

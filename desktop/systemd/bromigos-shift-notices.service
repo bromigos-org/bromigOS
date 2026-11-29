@@ -1,0 +1,24 @@
+# The shift's notices on this desktop (docs/shift.md, "Notices"): `bromigos shift notices`
+# follows the session store's notices and shows each as one banner per session or request,
+# replaced in place and withdrawn when it's answered or read. While this session isn't idle or
+# locked it tells the store you're here, so your phone holds back. The bar item starts it once
+# a store is set up (Settings › Lab › Shift); it stops with the session.
+[Unit]
+Description=bromigOS: the shift's notices on the desktop
+Documentation=https://github.com/bromigos-org/bromigOS/blob/main/docs/shift.md
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/bromigos/bin/bromigos-shift notices
+Nice=10
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=yes
+PrivateTmp=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+MemoryMax=256M
+TasksMax=64
