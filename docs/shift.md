@@ -203,6 +203,10 @@ The page's fixtures come from `board/web/tests/contract/shift.json`.
 ## The SHIFT tab
 
 The tab sits beside JOBS. Its keys are its own, and the footer lists the ones that apply.
+It follows the Ghost UI's terminal form ([DRIFTGLASS.md](DRIFTGLASS.md#shape-and-type)):
+no boxes, the lanes as captions in their colour, and each row a presence glyph in its state's
+colour (● needs you, ○ working or waiting, ✓ done), the ghost's callsign, the title and the
+time. Ids are in the session pane, not the list. The cursor is a muted band.
 
 | Key | What it does |
 |---|---|

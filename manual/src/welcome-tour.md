@@ -80,9 +80,14 @@ To take the tour again: Settings › About › **Welcome tour**, or run `bromigo
    Problems are said in plain words, with what to do.
 
 6. **Pair your phone** with the BRODEC app: see [Pair your phone](phone.md).
-7. **The keys.** Super+Space, Super+Enter, Super+, and a few more. Press one and its card
+7. **Your ghosts**, if you want them. Ghosts are AI workers for your company, each with a
+   face; they come from your lab's session store. Type its address and press **Test**, or
+   skip: Settings › Lab › Shift does the same later. See [Your lab](lab.md#the-shift).
+
+   ![Your ghosts: six of the public roster's faces with their roles, the session store's address and Test](images/welcome-tour-ghosts.webp)
+8. **The keys.** Super+Space, Super+Enter, Super+, and a few more. Press one and its card
    lights up.
-8. **Done**, with what you chose.
+9. **Done**, with what you chose.
 
 Every step works with the keyboard alone: <kbd>Tab</kbd> moves, <kbd>Enter</kbd>
 continues, <kbd>Esc</kbd> goes back. Every control has a hover hint, which a screen reader

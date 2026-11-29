@@ -897,6 +897,10 @@ class LabApp(UXApp):
 
     @on(DataTable.RowHighlighted, "#jobtable")
     def _job_row(self, _ev):
+        # the event can land after another screen came to the front (a dialog, the SHIFT tab's
+        # session page): the jobs' widgets aren't on it, and there's nothing to update then
+        if not self.screen.query("#jobtable"):
+            return
         self._show_log()
         self._job_actions()
         self.refresh_bindings()

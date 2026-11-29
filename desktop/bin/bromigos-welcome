@@ -72,6 +72,10 @@ STEPS = [
     ("phone", "Phone", "Pair your phone",
      "With BRODEC on your phone you can talk to VECTOR from anywhere, approve his fixes, and restart, shut down "
      "or update this computer."),
+    ("ghosts", "Ghosts", "Your ghosts (optional)",
+     "Ghosts are AI workers for your company: each has a face and one job at a time, and they ask you when only "
+     "you can decide. They come from your lab's session store. Set it up now, or skip: Settings › Lab › Shift "
+     "does the same later."),
     ("keys", "Keys", "The keys worth knowing",
      "Try each one now: its card lights up when it works. Super is the key with the Windows logo."),
     ("done", "Done", "You're all set",
@@ -113,7 +117,7 @@ SAMPLE_HOSTED = {"event": "hosted", "order_id": None, "order_status": None}
 LAB_STATES = ["lab-hosted", "lab-self", "lab-approved", "lab-paired", "lab-hosted-done", "lab-failed", "lab-find"]
 SAMPLE_CHOSE = {"network": "Connected to Rivera Home", "screens": "Main screen: DP-1", "world": "World: mire",
                 "vector": "Brain: your lab (connected on the next step), voice: Kokoro", "lab": "Your lab is connected",
-                "phone": "Your phone is paired"}
+                "phone": "Your phone is paired", "ghosts": "Ghosts: example-co"}
 
 
 def run(argv, timeout=60):
@@ -268,41 +272,55 @@ def main(argv):
             c = dict(style.WICK) if style else {}
             if style:
                 c, _, _ = style.colors()
-            css.load_from_string((style.css(c) if style else "") + f"""
-.bw-rail {{ background-color: {c.get('panel', '#001300')}; padding: 18px 0; min-width: 200px; }}
-.bw-step {{ padding: 7px 22px; letter-spacing: 0.08em; color: {c.get('faint', '#4e6b4e')}; }}
-.bw-step.done {{ color: {c.get('soft', '#9cff8a')}; }}
-.bw-step.now {{ color: {c.get('primary', '#39ff14')}; font-weight: 700; box-shadow: inset 3px 0 {c.get('primary', '#39ff14')}; }}
-.bw-heading {{ font-size: 1.9em; font-weight: 700; letter-spacing: 0.14em; color: {c.get('primary', '#39ff14')}; }}
-.bw-intro {{ color: {c.get('muted', '#7e927e')}; font-size: 1.05em; }}
-.bw-key {{ font-size: 1.2em; font-weight: 700; letter-spacing: 0.08em; color: {c.get('soft', '#9cff8a')}; }}
-.bw-keycard {{ border: 1px solid {c.get('dim', '#159b09')}; padding: 14px 18px; }}
-.bw-keycard.lit {{ border-color: {c.get('primary', '#39ff14')}; box-shadow: 0 0 10px {c.get('primary', '#39ff14')}; }}
-.bw-bar {{ padding: 12px 24px; border-top: 1px solid {c.get('dim', '#159b09')}; }}
-.bw-group-title {{ font-weight: 700; letter-spacing: 0.12em; font-size: 0.9em; color: {c.get('primary', '#39ff14')}; margin-top: 6px; }}
-.bw-card {{ border: 1px solid {c.get('dim', '#159b09')}; background-color: {c.get('panel', '#001300')}; padding: 16px 18px; }}
-.bw-qr-slot picture {{ background-color: #ffffff; }}
-.bw-code {{ font-size: 1.9em; font-weight: 700; letter-spacing: 0.18em; color: {c.get('primary', '#39ff14')}; }}
-.bw-status {{ font-size: 1.05em; color: {c.get('soft', '#9cff8a')}; }}
-.bw-tick {{ font-size: 5em; color: {c.get('primary', '#39ff14')}; }}
-.bw-tile .dg-card-title.bw-tile-title {{ color: {c.get('text', '#c4f5bb')}; font-size: 1.1em; letter-spacing: 0.1em; }}
-.bw-tile:checked .dg-card-title.bw-tile-title {{ color: {c.get('primary', '#39ff14')}; }}
-.bw-tile:checked .dg-card-text {{ color: {c.get('text', '#c4f5bb')}; }}
-.dg-card.bw-tile-skip {{ border-style: dashed; background-color: transparent; }}
-.bw-tile-skip .dg-card-title.bw-tile-title, .bw-tile-skip .dg-card-text {{ color: {c.get('muted', '#7e927e')}; }}
-.bw-tile-skip image.bw-tile-clock {{ color: {c.get('faint', '#4e6b4e')}; }}
-.bw-tile-skip:hover image.bw-tile-clock {{ color: {c.get('soft', '#9cff8a')}; }}
-.bw-note {{ color: {c.get('muted', '#7e927e')}; font-size: 0.92em; }}
+            try:                                   # the Ghost UI's tokens for this world (docs/DRIFTGLASS.md)
+                import bromigos_ghostui as G
+                t = G.tokens(c)
+            except Exception:                      # noqa: BLE001 - an older install: the roles
+                t = {"canvas": c.get("background", "#000500"), "side": c.get("panel", "#001300"),
+                     "s1": c.get("panel", "#001300"), "s2": c.get("selection", "#003b00"),
+                     "s3": c.get("selection", "#003b00"), "ink": c.get("white", "#e8ffe0"),
+                     "ink2": c.get("text", "#c4f5bb"), "ink3": c.get("muted", "#7e927e"),
+                     "accent": c.get("primary", "#39ff14"), "accentText": c.get("soft", "#9cff8a"),
+                     "onAccent": c.get("void", "#000500"), "accentTint": c.get("selection", "#003b00")}
+            css.load_from_string((style.css(c) if style else "") + glass.css(c, bool(acc.get("high_contrast"))) + f"""
+/* the tour in the Ghost UI's shapes (docs/DRIFTGLASS.md, "Shape and type"), over glass's parts */
+.bw-rail {{ background-color: {t['side']}; padding: 18px 8px; min-width: 200px; }}
+.bw-step {{ padding: 7px 14px; margin: 1px 4px; border-radius: 14px; letter-spacing: 0; color: {t['ink3']}; }}
+.bw-step.done {{ color: {t['ink2']}; }}
+.bw-step.now {{ color: {t['ink']}; font-weight: 600; background-color: {t['s1']}; box-shadow: none; }}
+.bw-heading {{ font-family: "Geist", sans-serif; font-size: 1.9em; font-weight: 700; letter-spacing: -0.01em; color: {t['ink']}; }}
+.bw-intro {{ font-family: "Geist", sans-serif; color: {t['ink2']}; font-size: 1.05em; }}
+.bw-key {{ font-size: 1.2em; font-weight: 700; color: {t['ink']}; }}
+.bw-keycard, .dg-keycard {{ border: none; border-radius: 20px; background-color: {t['s1']}; padding: 14px 18px; }}
+.bw-keycard.lit, .dg-keycard.lit {{ background-color: {t['accentTint']}; box-shadow: inset 0 0 0 1.5px {t['accent']}; }}
+.bw-bar {{ padding: 12px 24px; border-top: none; }}
+.bw-group-title {{ font-weight: 600; letter-spacing: 0; font-size: 0.95em; color: {t['ink2']}; margin-top: 6px; }}
+.bw-card, .dg-card, .dg-panel {{ border: none; border-radius: 22px; background-color: {t['s1']}; padding: 16px 18px; }}
+.bw-qr-slot picture {{ background-color: #ffffff; border-radius: 12px; }}
+.bw-code {{ font-family: "Geist Mono", monospace; font-size: 1.9em; font-weight: 700; letter-spacing: 0.12em; color: {t['accentText']}; }}
+.bw-status {{ font-family: "Geist", sans-serif; font-size: 1.05em; color: {t['ink']}; }}
+.bw-tick {{ font-size: 5em; color: {t['accent']}; }}
+.bw-tile .dg-card-title.bw-tile-title {{ color: {t['ink']}; font-size: 1.1em; letter-spacing: 0; }}
+.bw-tile:checked {{ background-color: {t['accentTint']}; box-shadow: inset 0 0 0 1.5px {t['accent']}; }}
+.bw-tile:checked .dg-card-title.bw-tile-title {{ color: {t['ink']}; }}
+.bw-tile:checked .dg-card-text {{ color: {t['ink2']}; }}
+.dg-card.bw-tile-skip {{ background-color: transparent; box-shadow: inset 0 0 0 1.5px {t['s3']}; }}
+.bw-tile-skip .dg-card-title.bw-tile-title, .bw-tile-skip .dg-card-text {{ color: {t['ink3']}; }}
+.bw-tile-skip image.bw-tile-clock {{ color: {t['ink3']}; }}
+.bw-tile-skip:hover image.bw-tile-clock {{ color: {t['ink']}; }}
+.dg-chip {{ border-radius: 999px; }}
+.bw-note {{ color: {t['ink3']}; font-size: 0.92em; }}
 button.bw-link {{ background: none; box-shadow: none; border: none; padding: 0 2px; min-height: 0;
-  color: {c.get('soft', '#9cff8a')}; font-size: 0.92em; font-weight: 400; }}
+  color: {t['accentText']}; font-size: 0.92em; font-weight: 400; }}
 button.bw-link label {{ text-decoration: underline; }}
-button.bw-link:hover {{ color: {c.get('primary', '#39ff14')}; }}
-.bw-linkstep {{ color: {c.get('soft', '#9cff8a')}; font-size: 1.05em; }}
-.bw-code-big {{ font-size: 2.7em; font-weight: 700; letter-spacing: 0.14em; color: {c.get('primary', '#39ff14')};
-  text-shadow: 0 0 14px alpha({c.get('primary', '#39ff14')}, 0.5); }}
-.bw-mini {{ border: 1px solid alpha({c.get('dim', '#159b09')}, 0.4); padding: 10px 12px; }}
-.bw-mini-title {{ color: {c.get('text', '#c4f5bb')}; font-weight: 700; }}
-""" + glass.css(c, bool(acc.get("high_contrast"))))
+button.bw-link:hover {{ color: {t['ink']}; }}
+.bw-linkstep {{ color: {t['ink2']}; font-size: 1.05em; }}
+.bw-code-big {{ font-family: "Geist Mono", monospace; font-size: 2.7em; font-weight: 700; letter-spacing: 0.12em;
+  color: {t['accentText']}; }}
+.bw-mini {{ border: none; border-radius: 16px; background-color: {t['s2']}; padding: 10px 12px; }}
+.bw-mini-title {{ color: {t['ink']}; font-weight: 600; }}
+.bw-ghost-name {{ font-size: 0.85em; font-weight: 600; letter-spacing: 0.07em; color: {t['ink2']}; }}
+""" + (G.css(c, bool(acc.get("high_contrast")), True) if "G" in dir() else ""))
             self.c = glass.palette(c)
             if acc.get("large_text"):            # unless the session's text is already bigger (applied below)
                 st = Gtk.Settings.get_default()
@@ -317,7 +335,7 @@ button.bw-link:hover {{ color: {c.get('primary', '#39ff14')}; }}
             root.append(self.rail)
             right = Adw.ToolbarView(hexpand=True)
             hb = Adw.HeaderBar(show_end_title_buttons=False, show_start_title_buttons=False)
-            hb.set_title_widget(hint(lab("BROMIGOS // WELCOME", "title", wrap=False), "The welcome tour: every step can be skipped"))
+            hb.set_title_widget(hint(lab("Welcome to bromigOS", "title", wrap=False), "The welcome tour: every step can be skipped"))
             right.add_top_bar(hb)
             self.scroll = Gtk.ScrolledWindow(vexpand=True)
             self.clamp = Adw.Clamp(maximum_size=920)
@@ -484,12 +502,12 @@ button.bw-link:hover {{ color: {c.get('primary', '#39ff14')}; }}
             here = self.steps.index(sid)
             self.guide = glass.guide(guide.line(f"tour.{sid}") if guide else "", "speaking", still=bool(self.render) or reduced(),
                                      size=(100, 150) if self.screen_h() < 760 else (120, 178))
-            glass.rail(self.rail, self.steps, here, STEP, self.c, self.guide, title="WELCOME")
+            glass.rail(self.rail, self.steps, here, STEP, self.c, self.guide, title="Welcome")
             tight = self.screen_h() < 760     # 1024×600 and the like: less air, the same content
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10 if tight else 14, margin_top=14 if tight else 28,
                            margin_bottom=14 if tight else 28, margin_start=24, margin_end=24)
             _, _, head, intro = STEP[sid]
-            page.append(lab(head.upper(), "bw-heading"))
+            page.append(lab(head, "bw-heading"))
             page.append(lab(intro, "bw-intro"))
             getattr(self, f"build_{sid}")(page)
             page.append(self.ask_box(sid))
@@ -509,7 +527,7 @@ button.bw-link:hover {{ color: {c.get('primary', '#39ff14')}; }}
             return bool(self.render) or reduced()
 
         def group(self, page, title, desc=None):
-            g = Adw.PreferencesGroup(title=GLib.markup_escape_text(title.upper()))
+            g = Adw.PreferencesGroup(title=GLib.markup_escape_text(title))
             if desc:
                 g.set_description(GLib.markup_escape_text(desc))
             page.append(g)
@@ -684,7 +702,7 @@ button.bw-link:hover {{ color: {c.get('primary', '#39ff14')}; }}
                         pic.set_filename(e.preview)
                     else:
                         pic.set_paintable(None)
-                    hname.set_label(e.display.upper() + ("  ·  IN USE" if e.current else ""))
+                    hname.set_label(e.display + ("  ·  in use" if e.current else ""))
                     htag.set_label(e.desc or e.tagline())
                     hint(hero, f"{e.display}: {e.desc}" if e.desc else e.display)
                 self.world_show = show
@@ -848,7 +866,7 @@ button.bw-link:hover {{ color: {c.get('primary', '#39ff14')}; }}
                 art.set_valign(Gtk.Align.CENTER)
             holder.append(art)
             v.append(holder)
-            t = lab(title.upper(), "dg-card-title", "bw-tile-title")
+            t = lab(title, "dg-card-title", "bw-tile-title")
             v.append(t)
             v.append(lab(sub, "dg-card-text"))
             if tag:
@@ -1366,7 +1384,7 @@ button.bw-link:hover {{ color: {c.get('primary', '#39ff14')}; }}
             the live status and its buttons."""
             from types import SimpleNamespace
             size = 210 if self.screen_h() >= 760 else 165
-            page.append(lab(title.upper(), "bw-group-title", wrap=False))
+            page.append(lab(title, "bw-group-title", wrap=False))
             card = Gtk.Box(spacing=22)
             card.add_css_class("bw-card")
             qr = glass.PhoneFrame(self.c, int(size * 0.92), still=bool(self.render) or reduced())
@@ -1546,6 +1564,88 @@ button.bw-link:hover {{ color: {c.get('primary', '#39ff14')}; }}
                     self.done_steps["enroll"] = "Your phone may run things here"
             self.enroll_note.set_label("A password window opens…")
             F.Enroll(ask, done, user=os.environ.get("USER"))
+
+        def build_ghosts(self, page):
+            """Your ghosts: the public roster's faces, the session store's address (shared with
+            `bromigos ghosts`), and Test. Optional: Skip leaves it for Settings › Lab › Shift."""
+            try:
+                import bromigos_ghostui as G
+                import bromigos_shiftdesk as SD
+            except Exception:                          # noqa: BLE001 - an older install: the words only
+                G = SD = None
+            strip = Gtk.Box(spacing=14)
+            for gid, state in (("vector", "working"), ("redline", "working"), ("deepwire", "needsYou"),
+                               ("chimera", "working"), ("lin_yao", "waiting"), ("dynamo", "done")):
+                if G is None:
+                    break
+                cell = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+                cell.append(G.GhostAvatar(Gtk, gid, state, 56, still=True).widget)
+                name = lab(G.known(gid)["callsign"] or "", "bw-ghost-name", wrap=False)
+                name.set_xalign(0.5)
+                cell.append(name)
+                role = lab((G.role(gid) or "").capitalize(), "bw-note", wrap=False)
+                role.set_xalign(0.5)
+                cell.append(role)
+                hint(cell, f"{G.known(gid)['callsign']}: one of the public roster's ghosts. Its ring says what it's doing")
+                strip.append(cell)
+            page.append(strip)
+            page.append(lab("A face's ring says what its ghost is doing: amber when it needs you, the accent while it "
+                            "works. The pill on the bar counts them; click it for Peek, right-click for the shift "
+                            "window.", "bw-intro"))
+            box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+            box.add_css_class("boxed-list")
+            url = Adw.EntryRow(title="Session store address")
+            url.set_show_apply_button(True)
+            cur = SD.store_config().get("url", "") if SD and SD.S is not None and not self.render else ""
+            url.set_text("https://sessions.example.com" if self.render else cur)
+            hint(url, "Your lab's session store, such as https://sessions.example.com. bromigOS ships no default. "
+                      "Saved in ~/.config/bromigos/ghosts.toml, which bromigos ghosts reads too")
+            box.append(url)
+            page.append(box)
+            self.ghost_state = lab("Sample: example-co · 1 needs you · 3 working" if self.render else
+                                   "Nothing is read until you test it.", "bw-status")
+            page.append(self.ghost_state)
+            row = Gtk.Box(spacing=8)
+            test = Gtk.Button(label="Test")
+            test.add_css_class("suggested-action")
+            hint(test, "Save the address, then read the store once with your bromigos login. Nothing is written there")
+            row.append(test)
+            signin = Gtk.Button(label="Sign in…")
+            hint(signin, "bromigos login, in a terminal")
+            row.append(signin)
+            page.append(row)
+            if SD is None or SD.S is None:
+                self.ghost_state.set_label("The shift needs bromigos-lab, the session store's reader. Skip for now.")
+                test.set_sensitive(False)
+                return
+
+            def tested(code, out):
+                try:
+                    doc = json.loads(out or "{}")
+                except ValueError:
+                    doc = {}
+                if doc.get("error") or not doc.get("tenant"):
+                    self.ghost_state.set_label(doc.get("error") or "The store didn't answer. Check the address, or sign in.")
+                    return False
+                self.ghost_state.set_label(f"Connected: {doc['tenant']} · {doc.get('headline') or 'all clear'}")
+                self.done_steps["ghosts"] = f"Ghosts: {doc['tenant']}"
+                return False
+
+            def go():
+                if self.render:
+                    return
+                try:
+                    SD.save_store(url=url.get_text())
+                except ValueError as e:
+                    self.ghost_state.set_label(str(e))
+                    return
+                self.ghost_state.set_label("Reading the session store…")
+                self.later(lambda: (lambda c, o: tested(c, o), *run(["bromigos", "shift", "status", "--json", "--fresh"],
+                                                                      timeout=30)[:2]))
+            test.connect("clicked", lambda *_: go())
+            url.connect("apply", lambda *_: go())
+            signin.connect("clicked", lambda *_: subprocess.Popen(["bromigos-terminal", "--", "bromigos", "login"])
+                           if shutil.which("bromigos-terminal") else None)
 
         def build_keys(self, page):
             grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=3, min_children_per_line=2,

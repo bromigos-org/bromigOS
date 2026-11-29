@@ -506,6 +506,10 @@ no likeness and no lab hosts.
 - **`welcome-tour-phone.webp`**, on the Pair your phone page. The welcome tour's Pair your
   phone step, drawn the same way (`tools/welcome/render.sh`, `welcome-phone`). Example
   pairing code only; the QR codes are the tour's sample data.
+- **`welcome-tour-ghosts.webp`**, on The welcome tour page. The tour's optional Your ghosts
+  step, drawn the same way (`welcome-ghosts`): six of the public roster's faces with their
+  roles, and the sample session store `https://sessions.example.com`. The welcome tour's
+  pictures were redrawn on 2026-11-29 in the Ghost UI's shapes.
 - **`live-welcome-card.webp`**, on the Install and The installer pages. The live desktop's
   welcome card, captured from the install stick in a VM (host `bromigos-live`).
 - **`fieldkit-boot-menu.webp`**, on the Field Kit page. Field Kit's boot menu as GRUB draws

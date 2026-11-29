@@ -13,6 +13,7 @@
 # (core/target/debug, or $BROMIGOS; build it first) sets the theme with --no-reload, so
 # nothing reaches the desktop you're on: no window, no screenshot of your screen, no reload.
 # No password window opens and nothing is linked: the renders feed the tour recorded events.
+# FONTCONFIG_FILE, when set, is passed on: a machine without ttf-geist can name its fonts.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
@@ -60,6 +61,7 @@ run() {
     PATH="$work/bin:$root/desktop/bin:/usr/bin" LANG=C.UTF-8 BROMIGOS_SHARE_DIR="$share" \
     PYTHONPATH="$root/desktop/lib:$root/lib:$root/desktop/settings" \
     DBUS_SESSION_BUS_ADDRESS=disabled: DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent \
+    ${FONTCONFIG_FILE:+FONTCONFIG_FILE="$FONTCONFIG_FILE"} \
     BROMIGOS_WELCOME_ONLY="${only[*]}" GSK_RENDERER="${GSK_RENDERER:-cairo}" "$@"
 }
 run "$bin" theme set "$theme" --no-reload >/dev/null

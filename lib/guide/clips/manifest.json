@@ -426,6 +426,13 @@
    "engine": "lab",
    "seconds": 2.71
   },
+  "tour.ghosts": {
+   "file": "tour.ghosts-30b34a5c7662.opus",
+   "text": "My ghosts work for your company. Point me at your session store and I'll keep watch.",
+   "text_sha256": "30b34a5c766251ec55c6ef2e00adbac854dda1ab9546cc5f1326544d015cc11a",
+   "engine": "lab",
+   "seconds": 4.57
+  },
   "tour.hello": {
    "file": "tour.hello-b3d58ca6f957.opus",
    "text": "I'm here now. Ask me about this step in the box below.",

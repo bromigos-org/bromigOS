@@ -258,6 +258,10 @@ where = "bromigos-welcome: your lab, finding the servers you already run"
 text = "Scan it with BRODEC and I'm on your phone too."
 where = "bromigos-welcome: pairing a phone"
 
+["tour.ghosts"]
+text = "My ghosts work for your company. Point me at your session store and I'll keep watch."
+where = "bromigos-welcome: your ghosts, the optional session store step"
+
 ["tour.keys"]
 text = "Try a few keys. Each card lights up when it works."
 where = "bromigos-welcome: the keys"
