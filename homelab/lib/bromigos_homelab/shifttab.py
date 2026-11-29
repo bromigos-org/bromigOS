@@ -5,18 +5,22 @@ Dense, keyboard first, and the same words as every other surface:
 
   ┌ example-co · 1 needs you · 3 working · read 12:03 ────────────────────────────────┐
   │ NEEDS YOU                     │ GS-226 Fix the signup confirm link     REDLINE     │
-  │ ● GS-231 Tests fail on main   │ Checks running · next: redline · 3m               │
+  │ ? Q-42 Money · a music licen… │ Checks running · next: redline · 3m               │
+  │ ● GS-231 Tests fail on main   │                                                   │
   │ WORKING                       │ PLAN  ✓ Reproduce … ▸ Check token expiry          │
   │ ◌ GS-226 Fix the signup …     │ CAN   ● Events  ○ Transcript: No transcript …     │
   │ …                             │ EVENTS / RAW (Tab switches)                       │
   │ account 1 available           │ 12:01 Review  lynx  The confirm token is …        │
   └───────────────────────────────┴───────────────────────────────────────────────────┘
-  j/k move · Enter open · Tab events/raw · n next unread · a attach · / filter · Esc back
+  j/k move · Enter open · Tab events/raw · n next unread · a answer/attach · / filter · Esc back
 
 On a narrow terminal (under 100 columns) the list fills the screen and Enter opens the
 session as a page of its own; Escape comes back with the list and its filter as they were.
-Attach opens the session's native place (a Herdr pane, BRODEC, GitHub), as the store's
-capabilities name it; nothing here writes to a session.
+A ghost's open requests (Q-n) head Needs you; on one, `a` answers it with one of its
+options. On a session, `a` attaches: it opens the session's native place (a Herdr pane,
+BRODEC, GitHub), as the store's capabilities name it. The only writes are yours: an answer,
+and your read place (opening a session moves it on the store, so your phone stops telling
+you about what you've read here).
 """
 import os
 import shutil
@@ -32,12 +36,18 @@ from textual.widgets import Button, DataTable, Input, Label, RichLog, Static
 from . import shift as S
 from .tuiux import Dialog
 
+
+def W_view(rec):  # noqa: N802
+    return S.W.request_view(rec)
+
 NARROW = 100                            # columns: below this the list and the session take turns
 MODES = ("events", "raw")
 LANE_STYLE = {"needs_you": "yellow", "working": "green", "waiting": "dim", "finished": "cyan"}
 CAP_STYLE = {"available": "green", "elsewhere": "cyan", "unavailable": "dim", "not_enabled": "dim"}
-KEYS = ("j/k move · Enter open · Tab events/raw · n next unread · a attach · o open in browser · "
+KEYS = ("j/k move · Enter open · Tab events/raw · n next unread · a answer or attach · o open in browser · "
         "/ filter · Esc back")
+REQ = "req:"                            # a list row that is a request, not a session
+REQ_STYLE = "bold magenta"
 
 
 def _t(text, style=""):
@@ -156,6 +166,85 @@ class Filter(Dialog):
         self.dismiss(ev.value.strip())
 
 
+class Answer(Dialog):
+    """Answer one request: its options as buttons, a note, and for a reserved request the short
+    id typed back. It dismisses with (choice, note), or None."""
+
+    AUTO_FOCUS = ""
+
+    def __init__(self, view):
+        super().__init__()
+        self.v = view
+
+    def compose(self):
+        v = self.v
+        with Vertical(id="answer-box"):
+            yield Label(f"Answer {v['short']} · {v['word']}" + (" · reserved" if v["reserved"] else ""),
+                        classes="title", markup=False)
+            yield Static(_t("\n".join(request_text(v))), id="answer-what", markup=False)
+            if v["reserved"]:
+                yield Static(_t(f"Only the owner answers this. Type {v['short']} to confirm, then choose.", "yellow"),
+                             markup=False)
+                yield Input(placeholder=f"type {v['short']}", id="answer-confirm")
+            yield Input(placeholder="a note with your answer (optional)", id="answer-note", max_length=500)
+            for i, o in enumerate(v["options"]):
+                b = Button(o["label"] + (" (recommended)" if o["id"] == v["recommendation"] else ""), id=f"opt-{i}",
+                           variant="primary" if o["id"] == v["recommendation"] else "default")
+                b.tooltip = _t(" · ".join(x for x in (KIND_WORDS.get(o["kind"], ""), o["effect"]) if x) or o["label"])
+                yield b
+            yield Button("Leave it", id="opt-cancel")
+            yield Static("Tab or ↑/↓ choose · Enter answers · Esc leaves it open", classes="dialog-keys", markup=False)
+
+    def on_mount(self):
+        first = "#answer-confirm" if self.v["reserved"] else None
+        (self.query_one(first) if first else self.query(Button).first()).focus()
+
+    @on(Button.Pressed)
+    def choose(self, ev):
+        bid = ev.button.id or ""
+        if not bid.startswith("opt-") or bid == "opt-cancel":
+            self.dismiss(None)
+            return
+        if self.v["reserved"]:
+            typed = self.query_one("#answer-confirm", Input).value.strip().upper()
+            if typed != self.v["short"].upper():
+                self.app.notify(f"Type {self.v['short']} first: only the owner answers this.", severity="warning")
+                self.query_one("#answer-confirm", Input).focus()
+                return
+        note = self.query_one("#answer-note", Input).value.strip() or None
+        self.dismiss((self.v["options"][int(bid.split("-")[1])]["id"], note))
+
+
+KIND_WORDS = {"choose": "", "decline": "Declines: nothing starts", "alternative": "An alternative",
+              "owner_does_it": "You do it yourself: nothing starts"}
+
+
+def until(t, now):
+    """How long until a request expires, short, for the list's right edge: '45m', '9h', '2d'."""
+    if not t:
+        return ""
+    s = int(t - now)
+    if s <= 0:
+        return "now"
+    return f"{s // 60}m" if s < 3600 else f"{s // 3600}h" if s < 86400 else f"{s // 86400}d"
+
+
+def request_text(v):
+    """A request's fields, each in its own place: who asked, the question as text, scope, cost,
+    audience and expiry. Never a heading made of the ghost's words."""
+    out = [f"Asked by {v['asked_by']}" if v["asked_by"] and not v["asked_by"].startswith("on ") else
+           (f"Asked {v['asked_by']}" if v["asked_by"] else "Asked by a ghost"),
+           f"Question  {v['question']}", f"Scope     {v['scope'] or '(not given)'}",
+           f"Cost      {v['cost'] or 'none given'}"]
+    if v["audience"]:
+        out.append(f"Audience  {v['audience']}")
+    if v["expires"]:
+        out.append(f"Expires   {v['expires']} · with no answer, the work holds")
+    if v["why"]:
+        out.append(f"Why       {v['why']}")
+    return out
+
+
 class ShiftLog(RichLog):
     """The selected session's events or raw stream; it takes the keys on a narrow terminal's
     session page (arrows scroll)."""
@@ -172,7 +261,8 @@ class ShiftPane(Vertical):
         Binding("tab", "cycle_mode", "Events/raw", tooltip="Switch the session between its events and the raw stream"),
         Binding("ctrl+o", "raw", "Raw", show=False, tooltip="The raw event stream, as the store sends it"),
         Binding("n", "next_unread", "Next unread", tooltip="Go to the next session with events you haven't read"),
-        Binding("a", "attach", "Attach", tooltip="Open the session's own place: a Herdr pane, BRODEC or GitHub"),
+        Binding("a", "attach", "Answer/attach", tooltip="On a request: answer it. On a session: open its own place, "
+                                                         "a Herdr pane, BRODEC or GitHub"),
         Binding("o", "browser", "Web link", show=False, tooltip="Open the session's main link in the browser"),
         Binding("slash", "filter", "Filter", tooltip="Show only sessions whose title or id has these words"),
         Binding("escape", "back", "Back", show=False, tooltip="Back to the list"),
@@ -198,7 +288,9 @@ class ShiftPane(Vertical):
     ShiftPane.-narrow.-detail #shift-left { display: none; }
     ShiftPane.-narrow.-detail #shift-right { display: block; }
     #attach-box, #filter-box { width: 60; }
-    #attach-box Button { width: 100%; margin: 0 0 1 0; }
+    #attach-box Button, #answer-box Button { width: 100%; margin: 0 0 1 0; }
+    #answer-box Input { margin: 0 0 1 0; }
+    #answer-what { margin: 1 0; }
     """
 
     def __init__(self, src_factory, clock=None, seen=None, opener=None, company=None, **kw):
@@ -219,6 +311,8 @@ class ShiftPane(Vertical):
         self.words = ""
         self.error = None
         self.read_at = None
+        self.requests = []               # open requests, as shift.requests_view shows them
+        self.request = None              # the request on the right (its full record)
 
     def compose(self):
         yield Static("SHIFT · reading the session store…", id="shift-top")
@@ -262,9 +356,14 @@ class ShiftPane(Vertical):
                 usage = src.usage(tenant)
             except Exception:
                 usage = None
+            try:
+                reqs = src.requests(tenant, "open")
+            except Exception:                   # an older store: the shift without them
+                reqs = []
         except Exception as e:                  # ShiftError's words, or what broke
             self.app.call_from_thread(self._show, None, None, [], None, e)
             return
+        self.requests = S.requests_view(reqs)
         self.app.call_from_thread(self._show, src, tenant, rows, usage, None)
 
     @work(thread=True, exclusive=True, group="shift-session")
@@ -281,6 +380,58 @@ class ShiftPane(Vertical):
             self.app.call_from_thread(self._show_session, sid, full, evs, after, None)
         except Exception as e:
             self.app.call_from_thread(self._show_session, sid, None, [], after, e)
+
+    @work(thread=True, exclusive=True, group="shift-session")
+    def _read_request(self, short, then=None):
+        try:
+            rec = self.src.request(self.tenant, short)
+            self.app.call_from_thread(self._show_request, short, rec, None, then)
+        except Exception as e:
+            self.app.call_from_thread(self._show_request, short, None, e, None)
+
+    @work(thread=True, exclusive=True, group="shift-answer")
+    def _send_answer(self, rec, choice, note):
+        try:
+            got = self.src.answer(self.tenant, rec, choice, note, surface="tui")
+            words, ok = got["words"], got["outcome"] in ("applied", "duplicate")
+        except Exception as e:                  # ShiftError's words
+            words, ok = str(e), False
+        self.app.call_from_thread(self._answered, words, ok)
+
+    def _answered(self, words, ok):
+        self.app.notify(words, severity="information" if ok else "warning", timeout=10)
+        self.request = None
+        self._read()
+
+    def _show_request(self, short, rec, error, then):
+        lst = self.query_one("#shift-list", ShiftList)
+        if lst.selected() != REQ + short:
+            return
+        if error is not None:
+            self._detail_message(f"Can't read {short}: {error}", "r reads it again.")
+            return
+        self.current, self.events, self.request = None, [], rec
+        v = W_view(rec)
+        head = Text()
+        head.append(f"{v['short']} ", style="dim")
+        head.append(v["word"], style=REQ_STYLE)
+        if v["reserved"]:
+            head.append(" · reserved: only the owner answers", style="yellow")
+        head.append("\n" + "\n".join(request_text(v)))
+        self.query_one("#shift-head", Static).update(head)
+        opts = Text()
+        for o in v["options"]:
+            opts.append(f"{o['id']}  ", style="bold")
+            opts.append(o["label"] + (" (recommended)" if o["id"] == v["recommendation"] else ""))
+            if KIND_WORDS.get(o["kind"]):
+                opts.append(f" · {KIND_WORDS[o['kind']]}", style="dim")
+            opts.append("\n")
+        opts.append("a answers it" if v["state"] == "open" else S.W.state_words(v), style="dim")
+        self.query_one("#shift-caps", Static).update(opts)
+        self.query_one("#shift-modes", Static).update("")
+        self.query_one("#shift-log", ShiftLog).clear()
+        if then:
+            then(rec)
 
     # ------------------------------------------------------------------ the picture
     def _show(self, src, tenant, rows, usage, error):
@@ -307,7 +458,9 @@ class ShiftPane(Vertical):
         when = time.strftime("%H:%M", time.localtime(self.read_at))
         where = getattr(src, "label", "") or "store"
         stopped = S.source_words(src.sources(tenant))
-        line = _t(f"{tenant} · {self.view['headline']} · read {when} from {where}", "bold")
+        asks = len(self.requests)
+        line = _t(f"{tenant} · " + (f"{asks} request{'' if asks == 1 else 's'} · " if asks else "")
+                  + f"{self.view['headline']} · read {when} from {where}", "bold")
         if stopped:                     # a writer that stopped: the rows may be old, though the read worked
             line.append(" · " + "; ".join(stopped), style="yellow")
         top.update(line)
@@ -316,7 +469,9 @@ class ShiftPane(Vertical):
         self._fill_list()
         self._fill_usage()
         sid = lst.selected()
-        if sid and (not self.current or self.current.get("session_id") != sid):
+        if sid.startswith(REQ):
+            self._read_request(sid[len(REQ):])
+        elif sid and (not self.current or self.current.get("session_id") != sid):
             self._read_session(sid)
         elif self.current and sid:
             self._read_session(sid, after=self.current.get("last_seq_shown") or 0)
@@ -333,13 +488,25 @@ class ShiftPane(Vertical):
             rows = [r for r in lane["rows"] if not words or words in (r["title"] + " " + r["short"]).lower()]
             if not rows and lane["id"] != "needs_you":
                 continue
+            n = len(rows) + (len(self.requests) if lane["id"] == "needs_you" else 0)
             lst.add_row(_t(S.LANE_GLYPH[lane["id"]], LANE_STYLE[lane["id"]]),
-                        _t(lane["title"].upper(), "bold " + LANE_STYLE[lane["id"]]), _t(f"{len(rows)}", "dim"), _t(""))
+                        _t(lane["title"].upper(), "bold " + LANE_STYLE[lane["id"]]), _t(f"{n}", "dim"), _t(""))
             ids.append("")
             hints.append({"needs_you": "Sessions waiting for you", "working": "Ghosts at work",
                           "waiting": "Queued, scheduled or blocked on something outside",
                           "finished": "Finished work, newest first"}[lane["id"]])
-            if not rows and lane["id"] == "needs_you":
+            reqs = [v for v in self.requests if not words or words in (v["question"] + " " + v["short"]).lower()] \
+                if lane["id"] == "needs_you" else []
+            for v in reqs:
+                cellt = Text(_cut(f"{v['word']}{' · reserved' if v['reserved'] else ''}", room), style=REQ_STYLE)
+                cellt.append("\n" + _cut(v["question"], room))
+                lst.add_row(_t("?", REQ_STYLE), _t(v["short"], "dim"), cellt, _t(until(v["expires_at"], self.clock()), "dim"),
+                            height=2)
+                ids.append(REQ + v["short"])
+                hints.append(f"{v['short']}: {v['word']} asked by {v['asked_by'] or 'a ghost'}"
+                             + (f", {v['cost']}" if v["cost"] else "") + (f", expires {v['expires']}" if v["expires"] else "")
+                             + (". Only the owner answers it" if v["reserved"] else "") + ". a answers it.")
+            if not rows and not reqs and lane["id"] == "needs_you":
                 lst.add_row(_t(""), _t(""), _t("Nothing needs you", "dim"), _t(""))
                 ids.append("")
                 hints.append("Nothing needs you right now.")
@@ -395,12 +562,23 @@ class ShiftPane(Vertical):
         else:
             self.events = evs
         self.current = full
+        self.request = None
         last = max([e.get("seq") or 0 for e in self.events] + [0])
         self.current["last_seq_shown"] = last
         if self.seen is not None and last:
             self.seen.mark(self.tenant, sid, last)
             self.seen.remember(self.tenant, sid)
+        if last:
+            self._mark_seen(sid, last)
         self._render_session()
+
+    @work(thread=True, group="shift-seen")
+    def _mark_seen(self, sid, seq):
+        """Your read place on the store, on every device: opening a session here moves it."""
+        try:
+            self.src.seen(self.tenant, sid, seq)
+        except Exception:
+            pass                                # a read place that didn't move is only a dot left on
 
     def _render_session(self):
         s = self.current
@@ -471,7 +649,9 @@ class ShiftPane(Vertical):
     def _highlighted(self, ev):
         lst = self.query_one("#shift-list", ShiftList)
         sid = lst.selected()
-        if sid and self.src and (not self.current or self.current.get("session_id") != sid) \
+        if sid.startswith(REQ) and self.src and not self.has_class("-narrow"):
+            self._read_request(sid[len(REQ):])
+        elif sid and self.src and (not self.current or self.current.get("session_id") != sid) \
                 and not self.has_class("-narrow"):
             self._read_session(sid)
 
@@ -503,7 +683,9 @@ class ShiftPane(Vertical):
         self.add_class("-detail")
         if self.has_class("-narrow"):
             self.call_after_refresh(self.query_one("#shift-log", ShiftLog).focus)
-        if not self.current or self.current.get("session_id") != sid:
+        if sid.startswith(REQ):
+            self._read_request(sid[len(REQ):])
+        elif not self.current or self.current.get("session_id") != sid:
             self._read_session(sid)
 
     def back(self):
@@ -531,6 +713,10 @@ class ShiftPane(Vertical):
             self.app.notify("Nothing unread on this shift.")
 
     def attach(self):
+        sid = self.query_one("#shift-list", ShiftList).selected()
+        if sid.startswith(REQ):
+            self.answer(sid[len(REQ):])
+            return
         if not self.current:
             return
         places = S.places(self.current)
@@ -541,6 +727,23 @@ class ShiftPane(Vertical):
             self._open(places[0])
             return
         self.app.push_screen(Attach(places, S.row(self.current)["title"]), lambda p: p and self._open(p))
+
+    def answer(self, short):
+        """`a` on a request: read it in full, then the Answer dialog."""
+        if self.request is not None and self.request.get("short_id") == short:
+            self._ask(self.request)
+        else:
+            self._read_request(short, then=self._ask)
+
+    def _ask(self, rec):
+        v = W_view(rec)
+        if v["state"] != "open":
+            self.app.notify(f"{v['short']} isn't open: {S.W.state_words(v)}", severity="warning")
+            return
+        if v["eligible_me"] is False:
+            self.app.notify(f"{v['short']} isn't yours to answer.", severity="warning")
+            return
+        self.app.push_screen(Answer(v), lambda got: got and self._send_answer(rec, got[0], got[1]))
 
     def browser(self):
         if not self.current:

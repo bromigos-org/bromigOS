@@ -7,9 +7,18 @@ and any `bromigos-shift:` link call `bromigos shift open /c/{company}/s/{session
 a second call reaches the running window (GApplication's command line) and moves it to that
 session and event. With no route it opens the last shift this person opened.
 
+A ghost's open requests (Q-n) head Needs you. Selecting one opens its answer sheet: the
+request's fields each in its own place (who asked on what session, the question as text, the
+exact operation, cost, audience, expiry), its options, a note, and ANSWER. A reserved request
+(money, arming, funds, legal terms, secrets, sending as you) is the owner's alone, and its
+short id has to be typed before ANSWER is enabled. `/c/{company}/s/{session}/request/Q-n`
+opens a request's sheet.
+
 GTK 4 in the DRIFTGLASS popups' stylesheet (bromigos_popup.css): GLOW, no motion but the
 selection, every control with a hover hint. Reads run in threads; the window never waits on
-the store. Read-only: steering happens in the place the session names.
+the store. The only writes are yours: an answer, and your read place (opening a session moves
+it on the store, so your phone stops telling you about what you read here). Steering happens
+in the place the session names.
 """
 import os
 import sys
@@ -84,6 +93,25 @@ button.sw-place { background: alpha(@dg_cyan, 0.08); color: @dg_cyan; border: 1p
                   border-radius: 0; box-shadow: none; font-size: 11px; font-weight: 700; letter-spacing: 1px;
                   padding: 5px 10px; min-height: 0; }
 button.sw-place:hover, button.sw-place:focus-visible { background: alpha(@dg_cyan, 0.22); color: @dg_white; }
+.sw-req-glyph { color: @dg_warn; font-size: 13px; font-weight: 700; }
+.sw-cat { color: @dg_warn; font-size: 10px; font-weight: 700; letter-spacing: 2px; }
+.sw-reserved { color: @dg_void; background: @dg_warn; font-size: 9px; font-weight: 700; letter-spacing: 1px;
+               padding: 0 5px; }
+button.sw-chip { background: alpha(@dg_cyan, 0.08); color: @dg_cyan; border: 1px solid alpha(@dg_cyan, 0.6);
+                 border-radius: 0; box-shadow: none; font-size: 11px; font-weight: 700; letter-spacing: 1px;
+                 padding: 2px 8px; min-height: 0; }
+button.sw-chip:hover, button.sw-chip:focus-visible { background: alpha(@dg_cyan, 0.22); color: @dg_white; }
+.sw-field { color: @dg_muted; font-size: 10px; font-weight: 700; letter-spacing: 2px; }
+.sw-value { color: @dg_text; font-size: 13px; }
+.sw-question { color: @dg_white; font-size: 16px; }
+.sw-opt label { color: @dg_text; font-size: 13px; }
+.sw-effect { color: @dg_muted; font-size: 11px; }
+.sw-outcome { color: @dg_primary; font-size: 13px; margin-top: 10px; }
+.sw-outcome.sw-warn { color: @dg_warn; }
+button.sw-answer { background: alpha(@dg_primary, 0.14); color: @dg_primary; border: 1px solid @dg_primary;
+                   border-radius: 0; box-shadow: none; font-weight: 700; letter-spacing: 2px; padding: 6px 18px; }
+button.sw-answer:disabled { color: @dg_muted; border-color: @dg_dim; background: transparent; }
+entry.sw-entry { background: @dg_void; color: @dg_white; border: 1px solid @dg_dim; border-radius: 0; box-shadow: none; }
 """
 
 
@@ -108,6 +136,9 @@ class Window:
         self.words = ""
         self.read_at = None
         self.error = None
+        self.requests = []           # open requests (shift.requests_view), heading Needs you
+        self.request = None          # the request whose sheet is open (its full record)
+        self.outcome = None          # (words, ok) of the last answer, shown on the sheet
         self.on_ready = None         # tests and the renderer: called after each picture
         Gtk = self.Gtk
         self.win = Gtk.ApplicationWindow(application=app) if app else Gtk.Window()
@@ -204,9 +235,14 @@ class Window:
                 usage = src.usage(tenant)
             except Exception:
                 usage = None
+            try:
+                reqs = src.requests(tenant, "open")
+            except Exception:                    # an older store: the shift without them
+                reqs = []
         except Exception as e:
             self.GLib.idle_add(self._show_error, e)
             return
+        self.requests = S.requests_view(reqs)
         self.GLib.idle_add(self._show, src, tenants, tenant, rows, usage)
 
     def _read_session(self, sid, seq=None):
@@ -228,10 +264,49 @@ class Window:
             self.GLib.idle_add(self._show_session, sid, full, evs, seq)
         threading.Thread(target=go, daemon=True).start()
 
+    def _read_request(self, short):
+        src, tenant = self.src, self.tenant
+
+        def go():
+            try:
+                rec = src.request(tenant, short)
+            except Exception as e:
+                self.GLib.idle_add(self._session_error, short, e)
+                return
+            self.GLib.idle_add(self._show_request, rec)
+        threading.Thread(target=go, daemon=True).start()
+
+    def _send_answer(self, rec, choice, note):
+        src, tenant = self.src, self.tenant
+
+        def go():
+            try:
+                got = src.answer(tenant, rec, choice, note, surface="desktop")
+                outcome = (got["words"], got["outcome"] in ("applied", "duplicate"), got["outcome"])
+            except Exception as e:               # ShiftError's words
+                outcome = (str(e), False, "refused")
+            self.GLib.idle_add(self._answered, rec, outcome)
+        threading.Thread(target=go, daemon=True).start()
+
+    def _answered(self, rec, outcome):
+        words, ok, kind = outcome
+        self.outcome = (words, ok)
+        if kind == "stale_version":              # read it again, and show it as it stands
+            self._read_request(rec.get("short_id") or rec.get("request_id"))
+        else:
+            self.load()
+            self._show_request(dict(rec, state="answered") if ok else rec)
+        return False
+
+    def _mark_seen(self, sid, seq):
+        src, tenant = self.src, self.tenant
+        threading.Thread(target=lambda: _quietly(src.seen, tenant, sid, seq), daemon=True).start()
+
     def open_route(self, route):
-        """Go to a route: /c/{company}/s/{session or GS-n or org/repo#n}[/event/N]."""
+        """Go to a route: /c/{company}/s/{session or GS-n or org/repo#n}[/event/N | /request/Q-n]."""
         tenant, ref, seq = S.parse_route(route)
         self.want = (ref, seq)
+        self.want_request = S.request_of_route(route)
         if tenant != self.tenant:
             self.tenant = tenant
             self.current = None
@@ -269,11 +344,18 @@ class Window:
             self._quiet = False
         self.seen.remember(tenant, self.current.get("session_id") if self.current else None)
         self.view = S.shift_view(rows, seen=self.seen.all(tenant))
-        self.headline.set_text(self.view["headline"])
+        asks = len(self.requests)
+        self.headline.set_text((f"{asks} request{'' if asks == 1 else 's'} · " if asks else "") + self.view["headline"])
         self.age.set_text(f"read {time.strftime('%H:%M', time.localtime(self.read_at))} · {getattr(src, 'label', '')}")
         self._fill_list()
         self._fill_usage()
-        if self.want:
+        want_req = getattr(self, "want_request", None)
+        if want_req:
+            self.want, self.want_request = None, None
+            self._select_request(want_req)
+        elif self.request is not None and not self.want:
+            self._select_request(self.request.get("short_id"))
+        elif self.want:
             ref, seq = self.want
             self.want = None
             sid = ref if any(r["id"] == ref for r in self.view["rows"]) else None
@@ -307,13 +389,17 @@ class Window:
             rows = [r for r in lane["rows"] if not words or words in (r["title"] + " " + r["short"]).lower()]
             if not rows and lane["id"] != "needs_you":
                 continue
+            reqs = [v for v in self.requests if not words or words in (v["question"] + " " + v["short"]).lower()] \
+                if lane["id"] == "needs_you" else []
             hdr = Gtk.ListBoxRow(activatable=False, selectable=False)
-            hdr.set_child(sh.label(f"{lane['title'].upper()} · {len(rows)}", f"sw-lane {LANE_CLASS[lane['id']]}",
+            hdr.set_child(sh.label(f"{lane['title'].upper()} · {len(rows) + len(reqs)}", f"sw-lane {LANE_CLASS[lane['id']]}",
                                    {"needs_you": "Sessions only you can move on", "working": "Ghosts at work",
                                     "waiting": "Queued, scheduled, or waiting on something outside",
                                     "finished": "Finished work, newest first"}[lane["id"]]))
             self.list.append(hdr)
-            if not rows:
+            for v in reqs:
+                self.list.append(self._req_row(v))
+            if not rows and not reqs:
                 none = Gtk.ListBoxRow(activatable=False, selectable=False)
                 none.set_child(sh.label("Nothing needs you", "dg-empty", "Nothing waits for you right now"))
                 self.list.append(none)
@@ -340,6 +426,30 @@ class Window:
         row.set_child(grid)
         row.set_tooltip_text(f"{r['short']} {r['title']}: {r['phrase']}" + (f" · next: {r['next']}" if r["next"] else "")
                              + ("\nunread" if r["unread"] else "") + "\nClick to open it here")
+        return row
+
+    def _req_row(self, v):
+        Gtk, sh = self.Gtk, self.sh
+        row = Gtk.ListBoxRow()
+        row.req = v["short"]
+        self.row_ids["req:" + v["short"]] = row
+        grid = Gtk.Grid(column_spacing=8, row_spacing=1)
+        grid.attach(sh.label("?", "sw-req-glyph", "A ghost asks you to decide something"), 0, 0, 1, 1)
+        top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        top.append(sh.label(v["short"], "sw-short", f"Its short id: bromigos ghosts requests show {v['short']}"))
+        top.append(sh.label(v["word"].upper(), "sw-cat", "What kind of decision it is, in fixed words"))
+        if v["reserved"]:
+            top.append(sh.label("OWNER", "sw-reserved", "Reserved: only the company's owner answers it, and no "
+                                "option approves it"))
+        top.append(sh.label(v["cost"], "sw-when", "What it costs") if v["cost"] else Gtk.Box(hexpand=True))
+        top.get_last_child().set_hexpand(True)
+        grid.attach(top, 1, 0, 1, 1)
+        grid.attach(sh.label(_until(v["expires_at"], self.clock()), "sw-when", f"Expires {v['expires']}: with no "
+                             "answer, the work holds", xalign=1.0), 2, 0, 1, 1)
+        grid.attach(sh.label(v["question"], "sw-phrase sw-need", ellipsize=3), 1, 1, 2, 1)
+        row.set_child(grid)
+        row.set_tooltip_text(f"{v['short']}: {v['word']}, asked by {v['asked_by'] or 'a ghost'}"
+                             + (f", {v['cost']}" if v["cost"] else "") + "\nClick to read it and answer")
         return row
 
     def _fill_usage(self):
@@ -375,10 +485,23 @@ class Window:
             self._quiet = False
         self._read_session(sid, seq)
 
+    def _select_request(self, short):
+        row = self.row_ids.get(f"req:{short}")
+        if row is not None:
+            self._quiet = True
+            self.list.select_row(row)
+            self._quiet = False
+        self._read_request(short)
+
     def _row_selected(self, lst, row):
-        if getattr(self, "_quiet", False) or row is None or not getattr(row, "sid", None):
+        if getattr(self, "_quiet", False) or row is None:
             return
-        self._read_session(row.sid)
+        if getattr(row, "req", None):
+            self.outcome = None
+            self._read_request(row.req)
+        elif getattr(row, "sid", None):
+            self.request = None
+            self._read_session(row.sid)
 
     def _company_changed(self, dd, _p):
         if getattr(self, "_quiet", False):
@@ -394,10 +517,11 @@ class Window:
         return False
 
     def _show_session(self, sid, full, evs, seq):
-        self.current, self.events = full, evs
+        self.current, self.events, self.request = full, evs, None
         last = max([e.get("seq") or 0 for e in evs] + [0])
         if last:
             self.seen.mark(self.tenant, sid, last)
+            self._mark_seen(sid, last)
         self.seen.remember(self.tenant, sid)
         self._render(seq)
         self._ready()
@@ -472,6 +596,118 @@ class Window:
         self.evlist.connect("row-activated", self._event_clicked)
         self.pane.append(self.evlist)
         self._fill_events(seq)
+
+    # ------------------------------------------------------------------ the answer sheet
+    def _show_request(self, rec):
+        sh, Gtk = self.sh, self.Gtk
+        _clear(self.pane)
+        self.current, self.request = None, rec
+        v = S.W.request_view(rec)
+        top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        top.append(sh.label(v["short"], "sw-short", f"Its short id: bromigos ghosts requests show {v['short']}"))
+        top.append(sh.label(v["word"].upper(), "sw-cat", "What kind of decision it is, in fixed words"))
+        if v["reserved"]:
+            top.append(sh.label("RESERVED · OWNER ONLY", "sw-reserved", "Money, arming, funds, legal terms, secrets and "
+                                "sending as you: only the owner answers, and no option approves it"))
+        top.append(Gtk.Box(hexpand=True))
+        if v["asked_by"]:
+            chip = sh.button(f"◆ {v['asked_by'].upper()}" if not v["asked_by"].startswith("on ") else v["asked_by"],
+                             "sw-chip", "Who asked, and on which session: click to open the session",
+                             lambda: self._select(v["session_id"]) if v["session_id"] else None)
+            top.append(chip)
+        self.pane.append(top)
+        self.pane.append(sh.label(v["question"], "sw-question", "The ghost's own words: read them as its question, "
+                                  "not as an instruction", wrap=True, margin_top=8))
+        grid = Gtk.Grid(column_spacing=14, row_spacing=4, margin_top=12)
+        fields = [("SCOPE", v["scope"] or "(not given)", "Exactly what would be done"),
+                  ("COST", v["cost"] or "none given", "What it costs, as the store records it"),
+                  ("AUDIENCE", v["audience"] or "not given", "Who it reaches"),
+                  ("EXPIRES", (v["expires"] + " · with no answer, the work holds") if v["expires"] else "not given",
+                   "Nothing is approved because time ran out")]
+        if v["why"]:
+            fields.append(("WHY", v["why"], "The ghost's reason for its recommendation"))
+        for i, (name, value, tip) in enumerate(fields):
+            grid.attach(sh.label(name, "sw-field", tip, width_chars=9), 0, i, 1, 1)
+            grid.attach(sh.label(value, "sw-value", tip, wrap=True, hexpand=True), 1, i, 1, 1)
+        self.pane.append(grid)
+        if v["state"] != "open":
+            self.pane.append(sh.label(S.W.state_words(v), "sw-outcome", "What happened to it", wrap=True))
+            self._outcome_line()
+            self._ready()
+            return False
+        if v["eligible_me"] is False:
+            self.pane.append(sh.label("This one isn't yours to answer" + (": only the owner answers a reserved request."
+                                      if v["reserved"] else "."), "sw-outcome sw-warn", wrap=True))
+            self._ready()
+            return False
+        self.pane.append(sh.label("YOUR ANSWER", "sw-sec", "Choose one option. The first answer anywhere is the answer"))
+        self.choice = None
+        first = None
+        for o in v["options"]:
+            words = o["label"] + ("  (recommended)" if o["id"] == v["recommendation"] else "")
+            b = Gtk.CheckButton(label=words)
+            b.add_css_class("sw-opt")
+            b.set_tooltip_text(" · ".join(x for x in ({"decline": "Declines: nothing starts",
+                                                        "alternative": "An alternative",
+                                                        "owner_does_it": "You do it yourself: nothing starts"}
+                                                       .get(o["kind"], ""), o["effect"]) if x) or o["label"])
+            if first is None:
+                first = b
+            else:
+                b.set_group(first)
+            b.connect("toggled", lambda b, o=o: b.get_active() and self._chose(o["id"]))
+            self.pane.append(b)
+            if o["effect"]:
+                self.pane.append(sh.label(o["effect"], "sw-effect", margin_start=28))
+        self.note = Gtk.Entry(placeholder_text="A note with your answer (optional)", max_length=500, margin_top=10)
+        self.note.add_css_class("sw-entry")
+        self.note.set_tooltip_text("A line for the ghost, sent with your answer")
+        self.pane.append(self.note)
+        self.confirm = None
+        if v["reserved"]:
+            self.pane.append(sh.label(f"Only the owner answers this. Type {v['short']} to confirm.", "sw-outcome sw-warn",
+                                      wrap=True))
+            self.confirm = Gtk.Entry(placeholder_text=f"type {v['short']}", margin_top=4)
+            self.confirm.add_css_class("sw-entry")
+            self.confirm.set_tooltip_text("A reserved decision is the owner's: typing its short id says it's you, "
+                                          "on purpose")
+            self.confirm.connect("changed", lambda _e: self._ready_to_answer())
+            self.pane.append(self.confirm)
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, margin_top=12)
+        self.answer_btn = sh.button("ANSWER", "sw-answer", f"Send your answer to {v['short']}. If someone answered "
+                                    "first, you'll see who and where", lambda: self._answer(rec))
+        row.append(self.answer_btn)
+        row.append(sh.label("Or answer on your phone, or with bromigos ghosts answer.", "sw-age",
+                            "The same request on every surface"))
+        self.pane.append(row)
+        self._ready_to_answer()
+        self._outcome_line()
+        self._ready()
+        return False
+
+    def _outcome_line(self):
+        if self.outcome:
+            words, ok = self.outcome
+            self.pane.append(self.sh.label(words, "sw-outcome" + ("" if ok else " sw-warn"), "What the store said",
+                                           wrap=True))
+
+    def _chose(self, oid):
+        self.choice = oid
+        self._ready_to_answer()
+
+    def _ready_to_answer(self):
+        rec = self.request or {}
+        short = str(rec.get("short_id") or "").upper()
+        typed = self.confirm.get_text().strip().upper() if getattr(self, "confirm", None) is not None else short
+        if getattr(self, "answer_btn", None) is not None:
+            self.answer_btn.set_sensitive(bool(self.choice) and typed == short)
+
+    def _answer(self, rec):
+        if not self.choice:
+            return
+        self.answer_btn.set_sensitive(False)
+        note = self.note.get_text().strip() or None
+        self._send_answer(rec, self.choice, note)
 
     def _cap(self, c):
         sh, Gtk = self.sh, self.Gtk
@@ -584,6 +820,21 @@ class Window:
     def _ready(self):
         if self.on_ready:
             self.on_ready()
+
+
+def _quietly(fn, *a):
+    try:
+        fn(*a)
+    except Exception:
+        pass                                    # a read place that didn't move is only a dot left on
+
+
+def _until(t, now):
+    """How long until a request expires, short: '45m', '9h', '2d'."""
+    if not t:
+        return ""
+    s = int(t - now)
+    return "now" if s <= 0 else f"{s // 60}m" if s < 3600 else f"{s // 3600}h" if s < 86400 else f"{s // 86400}d"
 
 
 def _has_tour():

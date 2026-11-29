@@ -762,7 +762,20 @@ On the left are the sessions, grouped by who moves next:
 | Waiting | It's queued, scheduled or waiting on something outside. |
 | Finished | It's done. |
 
-A dot beside a session means it has news you haven't read. Under the list are your
+A ghost can ask you to decide something, such as which address an email goes out from.
+These *requests* head **Needs you**, marked **?** with a short id like `Q-41`, the kind of
+decision and when it expires. Select one to read it: who asked on which session, the
+question, exactly what would be done, what it costs, who it reaches, and the options. Press
+<kbd>a</kbd> to answer. If nobody answers in time, the work waits; nothing is approved
+because time ran out.
+
+Money, arming, funds, legal terms, secrets and anything sent in your name are *reserved*.
+Only the company's owner answers them, and no option approves them: you choose to do it
+yourself, an alternative, or no. To answer one, type its short id first. If someone answered
+first, on the phone or the watch, you're told who answered where.
+
+A dot beside a session means it has news you haven't read. Opening a session marks it read
+on every device you use, so your phone stops telling you about it. Under the list are your
 company's accounts. Each one says whether it's available or resting, and when it resets.
 If the fleet's report doesn't know, it says how old the report is.
 
@@ -775,11 +788,13 @@ for fleet runs." An arrow (↗) means it's in another place.
 | <kbd>Enter</kbd> | Open the session. In a narrow terminal it fills the screen. |
 | <kbd>Tab</kbd> | Switch between the session's events and the raw stream. |
 | <kbd>n</kbd> | Go to the next session with news. |
-| <kbd>a</kbd> | Attach: open the session where it lives, such as its Herdr pane, BRODEC or GitHub. |
+| <kbd>a</kbd> | On a request: answer it. On a session: attach, which opens it where it lives, such as its Herdr pane, BRODEC or GitHub. |
 | <kbd>/</kbd> | Show only sessions with these words. |
 | <kbd>Esc</kbd> | Go back to the list. |
 
-The Shift tab only reads. To steer or stop a ghost, attach and use the place it lives in.
+The Shift tab writes only your answers and how far you've read. To steer or stop a ghost,
+attach and use the place it lives in. Each ghost shows by its callsign, such as DEEPWIRE; a
+ghost that isn't on the public roster shows as `◇`.
 
 ### On the desktop
 
@@ -792,9 +807,15 @@ The same shift is on the desktop, and every way in opens the same session:
   finding, before you open anything. **OPEN** shows it in the shift window. **ATTACH** opens
   it where it lives.
 - **The shift window.** Right-click the SHIFT item, or run `bromigos shift`. Your sessions
-  are on the left. On the right is the one you chose: its plan, its latest finding, what
-  you can see of it, its transcript when one was kept, and its events. Click an event to
-  open its source.
+  are on the left, with your ghosts' requests at the top of **Needs you**. On the right is
+  the one you chose: a session's plan, its latest finding, what you can see of it, its
+  transcript when one was kept, and its events; or a request's answer sheet, with its
+  options, a note and **ANSWER**. Click an event to open its source.
+- **Notices.** A banner when a ghost asks you something, when work you asked for finishes,
+  and when something fails. Each says why, and clicking it opens the request or session. It
+  goes away by itself once it's answered or you've read it, here or on your phone. While
+  your screen is locked it says only "A shift needs you". While you're at the desktop, your
+  phone holds back what you'll see here.
 - **The SHIFT panel.** Add it to your desktop in edit mode. Click a row to open it.
 - **The Swarm deck.** Select a ship. **OPEN SESSION** opens its session when the session
   store knows its pane.
@@ -805,11 +826,15 @@ compares how a task goes today with how it goes with the shift, and **TRY IT** o
 thing. Skip it with <kbd>Esc</kbd>. The **?** in the window's header brings it back.
 
 Set it up in **Settings › Lab › Shift**: the session store's address, the company, and
-whether the bar shows the shift and its unread count. What each company's ghosts may do on
-their own is set in its [business manifest](business.md), not here.
+whether the bar shows the shift and its unread count. **Settings › Notifications › Ghosts**
+sets quiet hours, whether finished work tells you or waits for the daily digest, when the
+digest comes, and whether a request may come through quiet hours. These are kept on your
+session store, so your phone and watch keep the same hours. What each company's ghosts may
+do on their own is set in its [business manifest](business.md), not here.
 
 Other apps can open a session too, with a `bromigos-shift:` link such as
-`bromigos-shift:/c/example-co/s/GS-226`.
+`bromigos-shift:/c/example-co/s/GS-226`, or a request with
+`bromigos-shift:/c/example-co/s/GS-226/request/Q-41`.
 
 ## Shortcuts to other commands
 

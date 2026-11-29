@@ -48,16 +48,25 @@ class ShiftTabTest(unittest.TestCase):
             error="#ff766f", success="#39ff14", foreground="#c4f5bb", background="#000500",
             surface="#001300", panel="#003b00", dark=True))
         cls._theme.start()
+        import json
+        cls.tmp = tempfile.TemporaryDirectory(prefix="shift-tab-")
+        with open(FIXTURE) as f:
+            d = json.load(f)
+        d["tenants"]["example-co"].pop("requests", None)
+        cls.no_requests = os.path.join(cls.tmp.name, "no-requests.json")   # the sessions alone
+        with open(cls.no_requests, "w") as f:
+            json.dump(d, f)
 
     @classmethod
     def tearDownClass(cls):
         cls._theme.stop()
+        cls.tmp.cleanup()
 
     def setUp(self):
         self.state = tempfile.TemporaryDirectory()
         self.seen = S.Seen(os.path.join(self.state.name, "shift.json"))
         self.fx.shift_error = None
-        self.fx.shift_file = FIXTURE
+        self.fx.shift_file = self.no_requests
         self.opened = []
 
     def tearDown(self):
@@ -204,7 +213,7 @@ class ShiftTabTest(unittest.TestCase):
 
     def test_other_peoples_text_is_never_markup(self):
         import json
-        with open(FIXTURE) as f:
+        with open(self.no_requests) as f:
             d = json.load(f)
         s = d["tenants"]["example-co"]["sessions"][0]
         s["title"] = "[bold red]boom[/] \x1b[2J [link=https://x.example]x[/link]"
@@ -224,6 +233,82 @@ class ShiftTabTest(unittest.TestCase):
         self.assertIn("[bold red]boom", text)
         self.assertNotIn("\x1b", text)
         self.assertIn("[blink]look[/blink]", str(seen["caps"]))
+
+    def test_requests_head_needs_you(self):
+        self.fx.shift_file = FIXTURE
+        seen = {}
+
+        async def steps(app, pilot, pane):
+            lst = app.query_one("#shift-list", shifttab.ShiftList)
+            seen["first"] = lst.selected()
+            seen["ids"] = [i for i in lst.ids if i]
+            seen["hints"] = dict(zip(lst.ids, lst.hints))
+            seen["top"] = str(app.query_one("#shift-top").render())
+            await pilot.pause(0.4)
+            seen["head"] = str(app.query_one("#shift-head").render())
+            seen["caps"] = str(app.query_one("#shift-caps").render())
+        self.run_app(steps, shot="shift-requests.svg")
+        self.assertEqual(seen["first"], "req:Q-42", "the request that expires first heads Needs you")
+        self.assertIn("example-co · 2 requests · 1 needs you", seen["top"])
+        self.assertEqual(seen["ids"][:3], ["req:Q-42", "req:Q-41", "ses_aaaaaaaaaaaaaaaaaaaaaaaaaa"])
+        self.assertIn("Only the owner answers it", seen["hints"]["req:Q-42"])
+        self.assertIn("Money", seen["head"])
+        self.assertIn("reserved: only the owner answers", seen["head"])
+        self.assertIn("Asked by DEEPWIRE on GS-231", seen["head"])
+        self.assertIn("$24", seen["head"])
+        self.assertIn("a answers it", seen["caps"])
+
+    def test_a_answers_a_request(self):
+        self.fx.shift_file = FIXTURE
+        seen = {}
+
+        async def steps(app, pilot, pane):
+            await pilot.press("j")                          # Q-41: a direction question
+            await pilot.pause(0.4)
+            await pilot.press("a")
+            await pilot.pause(0.4)
+            seen["dialog"] = type(app.screen).__name__
+            await pilot.click("#opt-0")                     # From support (recommended)
+            await pilot.pause(0.6)
+            seen["answered"] = list(getattr(pane.src, "answered", []))
+            seen["first"] = app.query_one("#shift-list", shifttab.ShiftList).selected()
+        self.run_app(steps)
+        self.assertEqual(seen["dialog"], "Answer")
+        self.assertEqual(seen["answered"], [("example-co", "Q-41", "support", None)])
+        self.assertNotEqual(seen["first"], "req:Q-41", "an answered request leaves Needs you")
+
+    def test_reserved_needs_its_id_typed(self):
+        self.fx.shift_file = FIXTURE
+        seen = {}
+
+        async def steps(app, pilot, pane):
+            await pilot.press("a")                          # Q-42: money, reserved
+            await pilot.pause(0.4)
+            if os.environ.get("SHIFT_SHOTS"):
+                with open(os.path.join(os.environ["SHIFT_SHOTS"], "shift-answer-dialog.svg"), "w") as f:
+                    f.write(app.export_screenshot())
+            await pilot.click("#opt-1")                     # Use a free track, without typing Q-42
+            await pilot.pause(0.3)
+            seen["still"] = type(app.screen).__name__
+            seen["before"] = list(getattr(pane.src, "answered", []))
+            app.screen.query_one("#answer-confirm").value = "q-42"
+            await pilot.click("#opt-1")
+            await pilot.pause(0.6)
+            seen["after"] = list(getattr(pane.src, "answered", []))
+        self.run_app(steps, shot="shift-answer.svg")
+        self.assertEqual(seen["still"], "Answer")
+        self.assertEqual(seen["before"], [])
+        self.assertEqual(seen["after"], [("example-co", "Q-42", "free", None)])
+
+    def test_opening_a_session_moves_the_store_read_place(self):
+        seen = {}
+
+        async def steps(app, pilot, pane):
+            await pilot.press("j")
+            await pilot.pause(0.6)
+            seen["marks"] = dict(getattr(pane.src, "marks", {}))
+        self.run_app(steps)
+        self.assertTrue(any(k[0] == "example-co" and v > 0 for k, v in seen["marks"].items()), seen["marks"])
 
     def test_tab_order_keeps_the_old_keys(self):
         self.assertEqual(tui.LabApp.TABS.index("shift"), tui.LabApp.TABS.index("jobs") + 1)

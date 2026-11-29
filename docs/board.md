@@ -1386,10 +1386,12 @@ bromigos activity list --lab                            # the same jobs at a ter
 
 ### A company's shift
 
-The **Shift** place (`#room`) is a company's room: its AI workers' sessions by who moves
-next, the proof shelf, who answered what, and the schedules and account windows of its
-fleet report. The follower reads each company's session store, named in a `[[shift]]`
-table of `/etc/bromigos/labjobs.toml`, once a minute at most, and keeps the room in
+The **Shift** place (`#room`) is a company's room: what its ghosts asked a person to decide
+(read-only: each says to answer on the phone or with `bromigos ghosts answer`), its AI
+workers' sessions by who moves next, a card per ghost on the shift, the proof shelf, who
+answered what, and the schedules and account windows of its fleet report. The follower
+reads each company's session store with the reader token the store gives the board, named
+in a `[[shift]]` table of `/etc/bromigos/labjobs.toml`, once a minute at most, and keeps the room in
 `/run/bromigos-labjobs/shift.json`. `GET /api/shift` answers from that file and
 `fleet.json`, with no network. [shift.md](shift.md#on-the-lab-board) has the table's
 options and the room's fields.

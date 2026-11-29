@@ -4,6 +4,8 @@
 A section on the Lab page. The source: the session store's address and the company, saved
 in ~/.config/bromigos/ghosts.toml (the file `bromigos ghosts` reads too), with Test. The
 policies on this computer: the bar item and its unread count (~/.config/bromigos/shift.toml).
+And on Settings › Notifications, the ghosts' quiet hours, finished work and digest, kept by
+the store for your account (`bromigos shift notify`).
 What each company's ghosts may do on their own is set in its business manifest
 (`bromigos business`), and this page says so instead of offering a switch it doesn't have.
 """
@@ -24,7 +26,7 @@ except Exception:                                       # noqa: BLE001 - shown a
 
 
 def build(ctx, page):
-    g = ctx.group(page, "Shift", "What your company's ghosts are doing, read from your session store. Read-only.",
+    g = ctx.group(page, "Shift", "What your company's ghosts are doing and asking, read from your session store.",
                   hint="The shift: each company's AI workers (ghosts) and their sessions, on the bar, in Peek, the "
                        "shift window and the console's SHIFT tab", key="shift")
     if D is None or D.S is None:
@@ -100,11 +102,75 @@ def build(ctx, page):
         test()
 
 
-SECTION = Section(page="lab", id="shift", title="Shift", build=build, order=30,
-                  keywords=["shift", "ghosts", "sessions", "session store", "agents", "fleet", "peek"],
-                  entries=[Entry("store", "Session store address", ["shift", "ghosts", "store", "url", "address"],
-                                 "Shift"),
-                           Entry("company", "The company on shift", ["shift", "company", "tenant", "business"],
-                                 "Shift"),
-                           Entry("bar", "The shift on the bar", ["shift", "bar", "waybar", "peek", "counts"], "Shift"),
-                           Entry("unread", "Unread count on the bar", ["shift", "unread", "bar"], "Shift")])
+def build_notices(ctx, page):
+    """Settings › Notifications › Ghosts: quiet hours, finished work and the digest, kept by
+    the session store for your account (so your phone and watch follow them too), per company."""
+    g = ctx.group(page, "Ghosts", "When your ghosts' requests and results reach you. Kept on your lab's session store, "
+                  "so your phone and watch follow the same hours.",
+                  hint="The shift's notices: a ghost's request, work you asked for finishing, a failure, and the digest",
+                  key="ghost-notices")
+    if D is None or D.S is None:
+        ctx.note(g, "The ghosts' notices need bromigos-lab, the session store's reader.", "warn",
+                 hint="sudo pacman -S bromigos-lab")
+        return
+    if not D.store_config()["url"]:
+        ctx.note(g, "No session store is set up yet: Settings › Lab › Shift sets its address.", "note")
+        return
+    wait = {"row": ctx.note(g, "Reading your notification settings…")}
+
+    def save(slug, *flags, said):
+        ctx.run(["bromigos", "shift", "notify", "set", slug, *flags], lambda *a: ctx.toast(said))
+
+    def got(doc, err):
+        g.remove(wait["row"])
+        if not doc:
+            ctx.note(g, f"The store didn't answer: {err or 'no answer'}. Sign in with bromigos login, then reopen "
+                        "this page.", "warn")
+            return
+        zone = doc.get("zone") or "UTC"
+        tenants = doc.get("tenants") or {}
+        if not tenants and D.store_config()["company"]:
+            tenants = {D.store_config()["company"]: {}}
+        for slug, pref in sorted(tenants.items()):
+            q = pref.get("quiet") or {}
+            on = bool(q.get("from"))
+            ctx.switch_row(g, f"{slug}: quiet hours", f"{q.get('from', '22:00')}–{q.get('to', '07:00')}, "
+                           f"{q.get('tz') or zone}" if on else "Off", active=on, key=f"quiet-{slug}",
+                           hint="During quiet hours nothing banners; it waits until they end. The lock screen only "
+                                "ever says \"A shift needs you\"",
+                           on_toggle=lambda v, slug=slug, q=q: save(slug, "--quiet", f"{q.get('from', '22:00')}-"
+                                                                    f"{q.get('to', '07:00')}" if v else "off",
+                                                                    said=f"Quiet hours {'on' if v else 'off'}"))
+            ctx.entry_row(g, f"{slug}: quiet from–to", f"{q.get('from', '22:00')}-{q.get('to', '07:00')}",
+                          placeholder="22:00-07:00", key=f"quiet-hours-{slug}",
+                          hint=f"24-hour time, in this computer's time zone ({zone})",
+                          on_apply=lambda t, slug=slug: save(slug, "--quiet", t.strip(), said="Saved quiet hours"))
+            ctx.combo_row(g, f"{slug}: finished work", "What happens when work you asked for finishes",
+                          options=[("notify", "Tell me"), ("digest", "In the digest"), ("off", "Don't tell me")],
+                          current=pref.get("completions") or "notify", key=f"completions-{slug}",
+                          hint="Requests and failures always reach you; this is only for results",
+                          on_select=lambda v, slug=slug: save(slug, "--completions", v, said="Saved"))
+            ctx.entry_row(g, f"{slug}: digest at", pref.get("digest_at") or "08:00", placeholder="08:00",
+                          key=f"digest-{slug}", hint="When the day's digest comes, in 24-hour time",
+                          on_apply=lambda t, slug=slug: save(slug, "--digest-at", t.strip(), said="Saved the digest's time"))
+            ctx.switch_row(g, f"{slug}: requests in quiet hours", "A ghost's request may come through quiet hours",
+                           active=bool(pref.get("critical_through_quiet")), key=f"requests-quiet-{slug}",
+                           hint="Off: a request waits until morning like everything else. Nothing is approved while it "
+                                "waits",
+                           on_toggle=lambda v, slug=slug: save(slug, "--requests-in-quiet", "on" if v else "off",
+                                                               said="Saved"))
+    ctx.json(["bromigos", "shift", "notify", "--json"], got)
+
+
+SECTIONS = [Section(page="lab", id="shift", title="Shift", build=build, order=30,
+                   keywords=["shift", "ghosts", "sessions", "session store", "agents", "fleet", "peek"],
+                   entries=[Entry("store", "Session store address", ["shift", "ghosts", "store", "url", "address"],
+                                  "Shift"),
+                            Entry("company", "The company on shift", ["shift", "company", "tenant", "business"],
+                                  "Shift"),
+                            Entry("bar", "The shift on the bar", ["shift", "bar", "waybar", "peek", "counts"], "Shift"),
+                            Entry("unread", "Unread count on the bar", ["shift", "unread", "bar"], "Shift")]),
+            Section(page="notifications", id="ghost-notices", title="Ghosts", build=build_notices, order=60,
+                    keywords=["ghosts", "requests", "quiet hours", "digest", "shift", "do not disturb"],
+                    entries=[Entry("ghost-notices", "Ghosts' notices: quiet hours and the digest",
+                                   ["quiet hours", "digest", "requests", "ghosts", "shift"], "Ghosts")])]

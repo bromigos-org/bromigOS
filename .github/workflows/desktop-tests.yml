@@ -7,6 +7,9 @@ on:
     paths:
       - "desktop/**"
       - "packaging/bromigos-desktop/**"
+      # the shift's reader and the words every ghost surface shares
+      - "homelab/lib/bromigos_homelab/shift.py"
+      - "lib/bromigos_ghost*.py"
       - ".github/workflows/desktop-tests.yml"
   workflow_dispatch:
 

@@ -3,11 +3,14 @@
 // DETAIL (the toggle, deeper on demand) adds each session's attempts, links and places. Schedules with what their last
 // run did; account windows with their reset times, or the report's age when it doesn't know: never a
 // number made up here. Read-only: a session is steered where it lives. Every card opens the same
-// address every bromigOS surface uses for it (#c/<company>/s/<session>).
+// address every bromigOS surface uses for it (#c/<company>/s/<session>). Open requests a ghost asked
+// are shown with who asked, the exact operation and its cost, and where to answer them: the board has
+// no person, so it never answers. Ghost cards show who is on the shift, by callsign; a ghost that isn't
+// on the public roster is a plain mark.
 import { useCallback, useEffect, useState } from "react";
 import { Icon, State } from "@/components/ui";
 import { api } from "@/lib/api/client";
-import type { ShiftDoc, ShiftLane, ShiftRoom, ShiftRow } from "@/lib/api/types";
+import type { ShiftDoc, ShiftGhost, ShiftLane, ShiftRequest, ShiftRoom, ShiftRow } from "@/lib/api/types";
 import { useLab } from "@/lib/lab";
 import { routeHash, type Route } from "@/lib/routes";
 import { Sheet } from "@/shell/Shell";
@@ -165,6 +168,120 @@ function Lanes({ room, deep, unread }: { room: ShiftRoom; deep: boolean; unread:
           </section>
         ))}
     </div>
+  );
+}
+
+const until = (iso: string | null): string => {
+  if (!iso) return "";
+  const s = Math.round((Date.parse(iso) - Date.now()) / 1000);
+  if (s <= 0) return "expired";
+  return s < 3600 ? `in ${Math.max(1, Math.floor(s / 60))}m` : s < 86400 ? `in ${Math.floor(s / 3600)}h` : `in ${Math.floor(s / 86400)}d`;
+};
+
+function RequestCard({ q }: { q: ShiftRequest }) {
+  const session = q.session_route ? routeHash(q.session_route) : null;
+  const left = until(q.expires_at);
+  const facts = [q.cost && `cost ${q.cost}`, q.audience && `reaches ${q.audience}`, left && (left === "expired" ? "expired: the work holds" : `expires ${left}`)]
+    .filter(Boolean).join(" · ");
+  return (
+    <li className={`rq-card${q.reserved ? " rq-reserved" : ""}`}>
+      <span className="rm-top">
+        <span className="rq-word" title={`Category: ${q.word}. A fixed word, never the ghost's own`}>
+          <Icon id="i-ask" size={16} />
+          {q.word}
+        </span>
+        {q.reserved && (
+          <span className="rq-badge" title="Reserved: only the owner answers this, on their phone or at a terminal. No option approves it">
+            <Icon id="i-lock" size={16} />
+            reserved
+          </span>
+        )}
+        <span className="rm-short">{q.short}</span>
+        {session ? (
+          <a className="rm-when" href={session} title={`${q.short} was asked on ${q.short_session || "this session"}: open the session`}>
+            {q.asked_by || q.short_session}
+          </a>
+        ) : (
+          <span className="rm-when">{q.asked_by}</span>
+        )}
+      </span>
+      {/* the ghost's words: text, never a heading or a control */}
+      <span className="rq-question">{q.question}</span>
+      {q.scope && (
+        <span className="small" title="The exact operation the answer is about">
+          <span className="muted">scope · </span>
+          {q.scope}
+        </span>
+      )}
+      {facts && <span className="small muted">{facts}</span>}
+      {q.options.length > 0 && <span className="small muted" title="The options the ghost offered">options: {q.options.join(" · ")}</span>}
+      <span className="rq-answer" title={`The board has no person, so it never answers. Answer ${q.short} in BRODEC on your phone, or with: bromigos ghosts answer ${q.short} --choice ID`}>
+        <Icon id="i-phone" size={16} />
+        {q.answer}
+        <code className="small">bromigos ghosts answer {q.short}</code>
+      </span>
+    </li>
+  );
+}
+
+function Requests({ room }: { room: ShiftRoom }) {
+  return (
+    <section className="panel rq" title="Open requests: what the ghosts asked a person to decide. Read-only here: answer on your phone or with bromigos ghosts answer">
+      <h3>
+        <span>
+          <Icon id="i-requests" size={16} />
+          ASKED · {room.requests.length}
+        </span>
+      </h3>
+      {room.requests.length === 0 ? (
+        <p className="small muted">No ghost is waiting on an answer.</p>
+      ) : (
+        <ul className="rq-list">
+          {room.requests.map((q) => (
+            <RequestCard key={q.short} q={q} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+const LANE_WORD: Record<ShiftLane, string> = { needs_you: "needs you", working: "working", waiting: "waiting", finished: "finished" };
+const SHIFT_LANE_ORDER: ShiftLane[] = ["needs_you", "working", "waiting", "finished"];
+
+function GhostCard({ g }: { g: ShiftGhost }) {
+  const name = g.known ? g.callsign! : g.mark;
+  const lanes = SHIFT_LANE_ORDER.filter((l) => g.lanes[l]).map((l) => `${g.lanes[l]} ${LANE_WORD[l]}`).join(" · ");
+  return (
+    <li className={`gh-card${g.known ? "" : " gh-plain"}`}
+      title={g.known ? `${g.callsign}: on ${g.sessions.join(", ")}${g.now ? ` · now: ${g.now}` : ""}` : "A ghost that isn't on the public roster: shown as a plain mark, never by name"}>
+      <span className="gh-face" aria-hidden="true">
+        {g.known ? <Icon id="i-ghost" size={16} /> : g.mark}
+      </span>
+      <span className="gh-name">{g.known ? name : "unlisted ghost"}</span>
+      <span className="small muted">{g.sessions.join(" · ")}</span>
+      {lanes && <span className="small">{lanes}</span>}
+      {g.now && <span className="small muted">{g.now}</span>}
+    </li>
+  );
+}
+
+function Ghosts({ room }: { room: ShiftRoom }) {
+  if (room.ghosts.length === 0) return null;
+  return (
+    <section className="panel" title="Who is on the shift: each ghost by callsign, the sessions they're on and what they're doing now">
+      <h3>
+        <span>
+          <Icon id="i-ghost" size={16} />
+          ON SHIFT · {room.ghosts.length}
+        </span>
+      </h3>
+      <ul className="gh-list">
+        {room.ghosts.map((g, i) => (
+          <GhostCard key={g.callsign ?? `plain-${i}`} g={g} />
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -400,7 +517,9 @@ export function Room({ route }: { route: Route }) {
         </section>
         {room && (
           <>
+            <Requests room={room} />
             <Lanes room={room} deep={deep} unread={unread} />
+            <Ghosts room={room} />
             <div className="rm-strip">
               <Shelf room={room} />
               <Answered room={room} />

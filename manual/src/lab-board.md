@@ -85,11 +85,16 @@ sudo bromigos server board sessions --end-all   # sign every browser out
   the commands for its logs. **Restart** and **Remove** are buttons when the server
   allows them. Removing an app keeps its data.
 - **Shift.** Your company's AI workers and their sessions, grouped by who moves next, with
-  each session's latest finding. Under them: the proof shelf, which is finished work with
+  each session's latest finding. At the top, **ASKED** lists what the ghosts asked you to
+  decide: what kind of decision it is, what exactly it would do, what it costs, who asked
+  and when it expires. A lock marks one only the owner can answer. The board never answers:
+  each says to answer on your phone or with `bromigos ghosts answer`. **ON SHIFT** has a card
+  for each ghost by name, with the sessions it's on. Under them: the proof shelf, which is finished work with
   the evidence for it, and who answered each decision. Then the schedules, with what their
   last run did, and the account windows. **DETAIL** adds each session's attempts and links.
   Click a session to open it. It needs your lab's session store, set up as
-  [The shift](lab.md#the-shift) describes.
+  [The shift](lab.md#the-shift) describes, and the reader token your store gives the board
+  in the `[[shift]]` table's `token_file`.
 - **Settings.** How the server is set, read-only: the lab's name, the world the page
   wears, where alerts go and what the page may do. Each setting names the file or
   command that changes it.

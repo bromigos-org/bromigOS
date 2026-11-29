@@ -208,11 +208,11 @@ class OffscreenTest(unittest.TestCase):
     """The window and Peek drawn from the fixture on a private headless weston: nothing reaches
     a desktop. SHIFT_SHOTS=DIR keeps the pictures."""
 
-    def draw(self, *args):
+    def draw(self, *args, name=None):
         tmp = tempfile.mkdtemp()
         run = os.path.join(tmp, "run")
         os.makedirs(run, mode=0o700)
-        out = os.path.join(os.environ.get("SHIFT_SHOTS") or tmp, f"shift-{args[0]}.png")
+        out = os.path.join(os.environ.get("SHIFT_SHOTS") or tmp, f"shift-{name or args[0]}.png")
         env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "DISPLAY",
                                                                   "HYPRLAND_INSTANCE_SIGNATURE")}
         env.update(XDG_RUNTIME_DIR=run, HOME=tmp, XDG_STATE_HOME=tmp, XDG_CONFIG_HOME=tmp)
@@ -241,6 +241,12 @@ class OffscreenTest(unittest.TestCase):
 
     def test_peek(self):
         self.draw("peek")
+
+    def test_the_answer_sheet_of_a_reserved_request(self):
+        self.draw("window", "--route", "/c/example-co/s/GS-231/request/Q-42", name="answer-reserved")
+
+    def test_the_answer_sheet(self):
+        self.draw("window", "--route", "/c/example-co/s/GS-231/request/Q-41", name="answer")
 
     def test_the_tour_over_the_window(self):
         self.draw("window", "--tour", "3")

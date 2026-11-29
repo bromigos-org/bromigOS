@@ -44,7 +44,18 @@ PAIRS = {
 def files():
     out = [REPO / "bin" / "bromigos-ghosts", REPO / "lib" / "bromigos_ghosts.py", REPO / "lib" / "bromigos_ghostwords.py",
            REPO / "docs" / "ghosts.md",
+           # the Lab board's company room: its follower's reader token, open requests and ghost cards
+           REPO / "board" / "web" / "views" / "Room.tsx", REPO / "board" / "web" / "tests" / "room.spec.ts",
+           REPO / "board" / "web" / "tests" / "contract" / "shift.json", REPO / "board" / "tests" / "test_shift.py",
+           REPO / "docs" / "shift.md", REPO / "manual" / "src" / "lab-board.md",
            REPO / "manual" / "src" / "ghosts.md", REPO / ".github" / "workflows" / "ghosts-tests.yml"]
+    # the shift's surfaces that show requests, faces and notices (desktop and lab console)
+    out += [REPO / "homelab" / "lib" / "bromigos_homelab" / n for n in ("shift.py", "shifttab.py")]
+    out += sorted((REPO / "desktop" / "lib").glob("bromigos_shift*.py"))
+    out += [REPO / "desktop" / "bin" / "bromigos-shift", REPO / "desktop" / "systemd" / "bromigos-shift-notices.service",
+            REPO / "desktop" / "settings" / "pages" / "shift.py", REPO / "docs" / "shift.md",
+            REPO / "homelab" / "tests" / "fixtures" / "shift" / "example-co.json",
+            REPO / "desktop" / "tests" / "test_shift_notices.py"]
     here = REPO / "tests" / "ghosts"
     out += sorted(p for p in here.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
     return out

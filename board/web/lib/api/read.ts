@@ -10,7 +10,7 @@ import type {
   Hardware, JobRecord, JobState, JobStep, Machine, MachineKind, MachineReadings, NeedsYou, Part, Reading, SeriesName, Session, Shape,
   StepState, Tile, TileState, UpdatesStatus, Vitals, VitalsRange,
   Channel, Check, Notify, LabInfo, LabMedia, LabStatus,
-  ShiftDoc, ShiftLane, ShiftRoom, ShiftRow,
+  ShiftDoc, ShiftGhost, ShiftLane, ShiftRequest, ShiftRoom, ShiftRow,
 } from "./types";
 import { JOB_STATES, SHIFT_LANES, STEP_STATES } from "./types";
 
@@ -471,6 +471,32 @@ function shiftRow(o: Obj): ShiftRow | null {
   };
 }
 
+const REQUEST_ROUTE = /^(\/c\/[a-z0-9][a-z0-9-]{0,62}\/s\/[A-Za-z0-9_.:-]{1,120})\/request\/(?:Q-[0-9]{1,9}|req_[0-9a-z]{26})$/;
+const GHOST_MARK = "◇";
+
+function shiftRequest(o: Obj): ShiftRequest | null {
+  const short = str(o.short);
+  if (!/^Q-[0-9]{1,9}$/.test(short)) return null;
+  const m = REQUEST_ROUTE.exec(str(o.route));
+  return {
+    short, word: str(o.word, "Decision"), reserved: bool(o.reserved), question: str(o.question, "(no question given)"),
+    scope: str(o.scope), cost: str(o.cost), audience: str(o.audience), asked_by: str(o.asked_by),
+    short_session: str(o.short_session), expires_at: strOrNull(o.expires_at), options: strs(o.options),
+    session_route: m ? m[1] : null,
+    // the board never answers: whatever the service says, the words are these
+    answer: "Answer on phone or CLI",
+  };
+}
+
+function shiftGhost(o: Obj): ShiftGhost | null {
+  const known = bool(o.known) && /^[A-Z0-9][A-Z0-9 .'-]{0,39}$/.test(str(o.callsign));
+  const lanes: Partial<Record<ShiftLane, number>> = {};
+  const l = obj(o.lanes) ?? {};
+  for (const k of SHIFT_LANES) if (num(l[k]) !== null) lanes[k] = num(l[k])!;
+  // an unlisted ghost is a plain mark: no id or name of it is shown
+  return { callsign: known ? str(o.callsign) : null, mark: known ? "" : GHOST_MARK, known, sessions: strs(o.sessions), lanes, now: str(o.now) };
+}
+
 function shiftRoom(o: Obj): ShiftRoom | null {
   const tenant = str(o.tenant);
   if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(tenant)) return null;
@@ -483,6 +509,8 @@ function shiftRoom(o: Obj): ShiftRoom | null {
     shelf: each(o.shelf, shiftRow),
     answered: each(o.answered, (x) => (str(x.who) && ROUTE.test(str(x.route))
       ? { who: str(x.who), what: str(x.what), at: strOrNull(x.at), short: str(x.short), title: str(x.title), route: str(x.route) } : null)),
+    requests: each(o.requests, shiftRequest),
+    ghosts: each(o.ghosts, shiftGhost),
     // a window the report doesn't know is "unknown" with the report's age: never a number made up here
     accounts: each(o.accounts, (x) => (str(x.label) ? { label: str(x.label), words: str(x.words), state: oneOf(x.state, ["available", "resting", "unknown"] as const, "unknown") } : null)),
     schedules: each(o.schedules, (x) => (str(x.name) ? { name: str(x.name), when: str(x.when), next: str(x.next), last: str(x.last),
