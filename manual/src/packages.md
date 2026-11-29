@@ -29,8 +29,9 @@ bromigos install --with bromigos-apps
 | `bromigos-bar-hover` | bromigOS bar hover popups: a waybar module that opens a popup when the pointer rests on another | *with bromigOS* (through `bromigos-desktop`) |
 | `mehshell` | Fast parallel zsh prompt engine for bromigOS | *with bromigOS* (through `bromigos-desktop`) |
 | `oo7` | A Secret Service provider | *with bromigOS* (through `bromigos-desktop`) |
+| `ttf-geist` | Geist, a sans-serif typeface by Vercel | *with bromigOS* (through `bromigos-desktop`) |
+| `ttf-geist-mono` | Geist Mono, a monospaced typeface by Vercel | *with bromigOS* (through `bromigos-desktop`) |
 | `bromigos-boot` | bromigOS boot menu and text console: the GRUB theme, advanced boot options, the Field Kit entry, the console font and colours | *with bromigOS* (through `bromigos-settings`) |
-| `ttf-geist-mono` | Geist Mono, a monospaced typeface by Vercel | *with bromigOS* (through `bromigos-settings`) |
 | `bromigos-lab` | Standalone homelab console, adapters, model catalog and reviewed provisioning | *with bromigOS* (through `bromigos-homelab`) |
 | `bromigos-lab-catalog` | bromigOS lab model catalog: the best open models per AI capability and GPU size, with licences | *with bromigOS* (through `bromigos-homelab`) |
 | `bromigos-apps` | bromigOS app bundle: LazyVim, tmux, lazygit, mise (bromigos-apps-terminal), Chromium, Spotify and Signal, configured and themed | optional: `bromigos install --with bromigos-apps` |
@@ -48,10 +49,10 @@ bromigos install --with bromigos-apps
 | `nwipe` | Securely erase disks using a variety of recognised methods (a fork of dwipe) | on its own |
 | `xpadneo-dkms` | Advanced Linux Driver for Xbox One Wireless Gamepad | by `bromigos peripheral enable xbox-controller`, for an Xbox controller |
 
-`herdr`, `ttf-geist-mono`, `mediamtx`, `1password`, `paru` and `xpadneo-dkms` aren't in Arch's own repositories, so bromigOS packages them into its own, each pinned by checksum. Only `1password` needs the AUR, and only on a public install (below).
+`herdr`, `ttf-geist`, `ttf-geist-mono`, `mediamtx`, `1password`, `paru` and `xpadneo-dkms` aren't in Arch's own repositories, so bromigOS packages them into its own, each pinned by checksum. Only `1password` needs the AUR, and only on a public install (below).
 
 - `herdr`, `paru` and `xpadneo-dkms` are built from their upstream source.
-- `ttf-geist-mono` packages the fonts from Geist's release.
+- `ttf-geist` and `ttf-geist-mono` package the fonts from Geist's release.
 - `mediamtx` packages MediaMTX's own Linux release, checked against the checksum upstream publishes beside it.
 - `1password` repackages 1Password's own Linux download. It isn't built from source. Its licence is proprietary, so the public mirror leaves it out: there, `bromigos install --with 1password` gets it from the AUR with paru.
 

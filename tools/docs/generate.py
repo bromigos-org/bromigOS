@@ -361,11 +361,12 @@ def packages_section():
     for n in order:
         desc = pkgs[n]["desc"] if n in pkgs else ELSEWHERE[n][0] + f" (from {ELSEWHERE[n][1]})"
         lines.append(f"| `{n}` | {_cell(desc)} | {how[n]} |")
-    lines += ["", "`herdr`, `ttf-geist-mono`, `mediamtx`, `1password`, `paru` and `xpadneo-dkms` aren't in "
+    lines += ["", "`herdr`, `ttf-geist`, `ttf-geist-mono`, `mediamtx`, `1password`, `paru` and `xpadneo-dkms` "
+              "aren't in "
               "Arch's own repositories, so bromigOS packages them into its own, each pinned by checksum. "
               "Only `1password` needs the AUR, and only on a public install (below).", "",
               "- `herdr`, `paru` and `xpadneo-dkms` are built from their upstream source.",
-              "- `ttf-geist-mono` packages the fonts from Geist's release.",
+              "- `ttf-geist` and `ttf-geist-mono` package the fonts from Geist's release.",
               "- `mediamtx` packages MediaMTX's own Linux release, checked against the checksum "
               "upstream publishes beside it.",
               "- `1password` repackages 1Password's own Linux download. It isn't built from source. "

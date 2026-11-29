@@ -45,6 +45,9 @@ depends=('qrencode' 'bromigos-core' 'bromigos-live' 'bromigos-widgets' 'bromigos
          'weston' 'gtk3'
          # Settings (bromigos settings): GTK4 and libadwaita
          'gtk4' 'libadwaita'
+         # the Ghost UI's reading face (the shift's surfaces, Settings): Geist sans, with Geist
+         # Mono for data (docs/DRIFTGLASS.md, "Shape and type")
+         'ttf-geist' 'ttf-geist-mono'
          # the shortcut picker (bromigos keys): reading the user's hyprland.lua without
          # Hyprland, the "press the new shortcut" window, key names
          'lua' 'gtk4-layer-shell' 'libxkbcommon')
@@ -116,7 +119,7 @@ check() {
     lib/bromigos_popup.py lib/bromigos_vptr.py lib/bromigos_soundpopup.py lib/bromigos_btsession.py \
     lib/bromigos_gamepad.py
   python -m py_compile lib/bromigos_shiftdesk.py lib/bromigos_shiftpeek.py lib/bromigos_shiftwin.py lib/bromigos_shifttour.py \
-    lib/bromigos_shiftnotices.py
+    lib/bromigos_shiftnotices.py lib/bromigos_ghostui.py
   local c
   for c in "${_settings_cmds[@]}"; do python -m py_compile "bin/bromigos-$c"; done
   luac -p lib/bromigos_keys_eval.lua 2>/dev/null || lua -e "assert(loadfile('lib/bromigos_keys_eval.lua'))"
@@ -249,6 +252,10 @@ package() {
   # the Shift panel and the decks share, Peek and the window (the reader is bromigos-lab's)
   install -Dm0644 -t "$lib/lib/" lib/bromigos_shiftdesk.py lib/bromigos_shiftpeek.py lib/bromigos_shiftwin.py \
     lib/bromigos_shifttour.py lib/bromigos_shiftnotices.py
+  # the Ghost UI (docs/DRIFTGLASS.md, "Shape and type"): its tokens, stylesheet and avatar, and
+  # the public roster's faces (tools/ghost-faces/make.py; docs/ASSETS.md)
+  install -Dm0644 lib/bromigos_ghostui.py "$lib/lib/bromigos_ghostui.py"
+  install -Dm0644 -t "$pkgdir/usr/share/bromigos/ghosts/faces/" art/ghosts/faces/*.webp
   # its notices (bromigos shift notices): a user service the bar item starts once a store is set up
   install -Dm0644 systemd/bromigos-shift-notices.service "$pkgdir/usr/lib/systemd/user/bromigos-shift-notices.service"
   # bromigos bluetooth session (the TUI's bluez core), a controller's evdev input and rumble,

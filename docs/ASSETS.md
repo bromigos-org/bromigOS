@@ -35,6 +35,7 @@ names, in backticks, with an explicit decision: **yes** (who, date) or **no**
 | Bromigos logos, favicons, lockups and house palette (`brand/`) | Traced from the canon `bromigos-logo.png` | yes, as brand assets | Source only, not packaged. No likeness |
 | The canonical burn-in (`theme/emblem/identity.json`, `flame.svg`) | Bromigos original | yes, as a brand asset | In `bromigos-core`. Every emblem kit is drawn from it |
 | Geist and Geist Mono fonts | Vercel, SIL OFL | yes | Keep the licence file |
+| The public ghosts' faces (`desktop/art/ghosts/faces/`, `<id>-64.webp` and `<id>-128.webp`; installed to `/usr/share/bromigos/ghosts/faces/`) | Cropped by `tools/ghost-faces/make.py` from the public roster's portraits, as bromigos.org/ghosts shows them; VECTOR's from his hologram, `desktop/art/vector-idle.png` | yes, as brand assets (public on bromigos.org since 2026-08-10) | Bromigos originals, all rights reserved. Only ids in the public roster (`lib/bromigos_ghostwords.py`); the script refuses any other, and nothing private is shipped. [See the notes](#the-ghosts-faces) |
 | The Lab board's icon family and device glyphs (`board/web/components/sprite.ts`) | Drawn for bromigOS as SVG on a 24 grid, in the Lab board's design | yes | `MIT OR Apache-2.0`; no outside logos. Geist Mono reaches the page as links to `ttf-geist-mono`'s files |
 | Icons and cursor | Generated or recoloured from Breeze Dark (LGPL) | **yes** (operator, 2026-10-08) | Keep Breeze's attribution where derived |
 | The bar's battery and power-profile icons (`theme/icons/{bat,power}*.svg`) | Drawn for bromigOS | yes | Recoloured per theme |
@@ -497,6 +498,18 @@ no likeness and no lab hosts.
   **`fieldkit-vector.webp`**: `bromigos fieldkit` in kitty in a headless weston, against
   the stand-in engine of `iso/fieldkit/term-capture.sh` (a made-up QEMU computer, the
   install named `alex-pc`).
+
+### The ghosts' faces
+
+The Ghost UI shows each ghost as a round face ([DRIFTGLASS.md](DRIFTGLASS.md#shape-and-type)).
+The faces are the same portraits bromigos.org/ghosts shows, one per ghost in the public
+roster. `tools/ghost-faces/make.py` crops each 512 px portrait to its head and shoulders,
+lays it on the hologram stage colour and writes it at 64 and 128 px. VECTOR has no
+portrait: his face is his own hologram's ring and core, cut from `desktop/art/vector-idle.png`.
+
+The script reads the roster from `lib/bromigos_ghostwords.py`, writes nothing for any other
+id, and stops if the privacy check (`tools/privacy/private_words.py`) finds a private name.
+`desktop/tests/test_ghostui.py` checks the folder holds exactly the roster's faces.
 
 ## Provenance
 

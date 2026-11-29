@@ -7,7 +7,8 @@ about it, so "make it more GLOW" or "that's FLARE, it should be EMBER" means
 the same thing to everyone.
 
 This is the vocabulary. The detailed tokens live with each product: bromigOS
-themes ([theming.md](theming.md)), BRODEC's `DESIGN.md`.
+themes ([theming.md](theming.md)), BRODEC's `DESIGN.md`. The rounded Ghost UI's
+shapes, type and tokens are below, in [Shape and type](#shape-and-type).
 
 ## The three levels
 
@@ -49,6 +50,68 @@ with a Spark), and while installing, a Sweep rises up it to the height done. The
 hologram tiles (a Scanline texture, the Emitter's light from the top). In the terminal the
 rack turns beside each step's picture, lit by brightness with a Sweep row; the Linux console
 and ASCII get a drawn rack with the same Sweep, and reduced motion holds one frame.
+
+## Shape and type
+
+The **Ghost UI** is DRIFTGLASS with friendlier shapes. It came from the approved Ghost
+Shift design, and BRODEC's `docs/GHOST_UI.md` is its full spec. It keeps everything above:
+the palette, the three levels, Scanlines on faces, the Emitter and VECTOR as the one FLARE.
+What changes is geometry and type:
+
+- **Rounded, borderless cards.** A card is a step lighter than the floor, with no frame.
+  Rows are 16 px round, cards 20 to 22 px, sheets 26 px. Buttons and chips are pills.
+- **Round ghost faces.** Each ghost shows its face in a circle, with a ring and a corner
+  dot for its state. The face's motion is the state: a Sweep while it works, an amber Pulse
+  when it needs you, one Spark when it's done, dimmed while it waits.
+- **Sans for reading, mono for data.** Interface and body text is Geist, in sentence case,
+  13 to 18 px. Geist Mono is only for ids, times, counts, paths and logs. Upper case is
+  kept for callsigns (REDLINE) and small section captions.
+- **Green is an accent and a state.** Text is the world's near-white ink. The world's
+  primary colour marks the main action, a live value or a ghost at work.
+
+The shift's desktop surfaces use it first (the window, Peek, the bar's island, notices),
+then Settings. Dense dashboards, the decks and the panels keep the square DRIFTGLASS look
+for now.
+
+### The tokens
+
+Every renderer uses the same names, from BRODEC's `lib/src/design/ghost_tokens.dart`. On
+bromigOS they're in `desktop/lib/bromigos_ghostui.py`: Python names as written below, and
+`@ghost_<name>` colours in GTK's CSS.
+
+| Group | Names |
+|---|---|
+| Surfaces | `canvas` (the floor), `side` (side panels and sheets), `s1` (cards, a selected row), `s2` (chips, the composer), `s3` (secondary pills, a chosen segment) |
+| Ink | `ink` (text), `ink2` (secondary text), `ink3` (tertiary text and data) |
+| Accent and states | `accent`, `accentText`, `onAccent`, `accentTint`, `done`, `amber`, `amberText`, `onAmber`, `amberTint`, `red`, `redText`, `redTint`, `info` |
+| Lines and hints | `ring` (a card's hairline), `lineSoft` (a line pill's edge), `tipBg`, `tipFg`, `scrim`, `stage` (behind holograms) |
+| Radii | `xs` 10, `sm` 12, `md` 14, `row` 16, `card` 20, `cardLarge` 22, `composer` 24, `sheet` 26, `pill` 999 |
+| Type | `display`, `title`, `cardTitle`, `rowTitle`, `body`, `secondary`, `small`, `label`, `section`, `caption`, `callsign`, `micro`, `data` (the only mono role) |
+| Motion | `sweep` 2.8 s, `pulse` 2.2 s, `spark` 1.3 s once, `fold` 150 ms, `hint` 120 ms, `sheet` 240 ms |
+
+### How each world makes them
+
+The Ghost Shift design was drawn in the Wick's green. bromigOS has eleven themes, so no
+token is a fixed colour. Each one comes from the theme's own colour roles
+([theming.md](theming.md#colorstoml)):
+
+| Token | From the world's roles |
+|---|---|
+| `canvas`, `side` | `background` with 2.5% and 4% of the world's `white` |
+| `s1`, `s2`, `s3` | `panel` with 5%, 9% and 15% of `white` |
+| `ink`, `ink2`, `ink3` | `white`, `text` and `muted` (the static) |
+| `accent`, `accentText`, `onAccent` | `primary`, `soft` and `background` |
+| `accentTint` | `canvas` with 12% of `primary` |
+| `done` | `primary` with 45% of `muted` |
+| `amber`, `amberText`, `amberTint` | `warn`; `warn` with 35% of `white`; `canvas` with 10% of `warn` |
+| `red`, `redText`, `redTint` | `danger`; `danger_text`; `canvas` with 12% of `danger` |
+| `info` | `cyan` |
+| `ring`, `lineSoft` | `soft` at 9%, `white` at 20% |
+
+After mixing, text that would read below 4.5:1 on its surface is lifted toward white
+until it reads, and so are the state colours below 3:1 on the floor. So a world can't
+make an unreadable card. Under high contrast the roles are already the high-contrast
+ones, and cards and pills get a solid 2 px edge.
 
 ## Rules
 
