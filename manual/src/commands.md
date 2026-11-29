@@ -90,6 +90,7 @@ This page lists the commands by task first, then each one in full.
 | [`bromigos homelab`](#bromigos-homelab) | See what's connected from your homelab, and what doesn't answer. |
 | [`bromigos media`](#bromigos-media) | Open [Your media](media.md) in the terminal: find and request media, see their channels and download progress, monitor, play or delete shows, films and albums. |
 | [`bromigos lab`](#bromigos-lab) | Open [the lab console](lab.md): your homelab's status, its GPUs, and jobs to run on them. |
+| [`bromigos ghosts`](#bromigos-ghosts) | See what [your ghosts](ghosts.md), your AI coding agents, are doing: every session, one in full with `show GS-12`, one live with `watch`, and the BRODEC jobs and Claude Code sessions on this computer with `local`. |
 | [`bromigos business`](#bromigos-business) | Check a [business manifest](business.md), render the files it makes, and compare them with what's live. `adopt` writes one for a business you set up by hand. `provision tickets` sets up its tracker in your lab, as a pull request to your lab repository. |
 | [`bromigos hw salvage`](#bromigos-hw-salvage) | See what this computer could run as a home server, before you [install bromigOS Server](server-setup.md#check-the-computer-first) on it. It reads the hardware and changes nothing. |
 
@@ -1201,6 +1202,27 @@ bromigos game setup
 ```
 
 From the `bromigos-desktop` package.
+
+### bromigos ghosts
+
+What your ghosts (AI coding agents) are doing: their sessions from your lab's session store, one in full, one live, and the BRODEC jobs and Claude Code sessions on this computer.
+
+```text
+bromigos ghosts [list] [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json]
+```
+
+For example:
+
+```text
+bromigos ghosts
+bromigos ghosts show GS-12
+bromigos ghosts show my-org/widgets#34
+bromigos ghosts watch GS-12 --after 40
+bromigos ghosts local
+bromigos ghosts --company example-co --json
+```
+
+From the `bromigos-core` package.
 
 ### bromigos homelab
 

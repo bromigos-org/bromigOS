@@ -1,0 +1,21 @@
+BRODEC job 019a7b11-0c20-7d00-9e00-abcdefabcdef
+On workbench · pushed
+Task: Fix the flaky clock test
+Repo: example-co/widgets
+Engine: claude · new
+Pull request: https://github.com/example-co/widgets/pull/36
+Changed: 2 files, +14 −3
+Started: 2026-11-28 07:00 (5 h ago)
+Updated: 2026-11-28 08:00 (4 h ago)
+
+The session store has no record of it: BRODEC jobs stay on your devices.
+
+What you can do, and where
+  Events:      In BRODEC.
+  Transcript:  In BRODEC, on the job's page.
+  Diff:        In BRODEC.
+  Receipt:     In BRODEC, in the job's result.
+  Terminal:    In BRODEC.
+  Screen:      In BRODEC, from the machine's terminal.
+  Stop:        In BRODEC.
+  Message:     Not enabled yet.

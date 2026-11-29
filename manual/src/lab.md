@@ -718,6 +718,9 @@ login can't read the repository, or the fleet hasn't written its first status ye
 For several businesses, add one source for each control repository. Give each its own
 `name`.
 
+If your lab runs a session store, [`bromigos ghosts`](ghosts.md) shows the same tasks as
+sessions: each one's attempts, reviews and events, and a live view of one.
+
 On a bromigOS Server, [the Lab board](lab-board.md) shows the same tasks on its Activity
 page ([Activity](activity.md#your-coding-agents-tasks)).
 

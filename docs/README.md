@@ -77,6 +77,7 @@ manual's [Files and folders](../manual/src/files.md) lists them for users.
 | [lab-provision.md](lab-provision.md) | Setting up Core services, Kubernetes, Argo CD and Vault |
 | [lab-infrastructure.md](lab-infrastructure.md) | VM providers, storage, cluster growth and monitoring |
 | [business.md](business.md) | Business manifests: one file per company for its coding agents, and `bromigos business` |
+| [ghosts.md](ghosts.md) | `bromigos ghosts`: the read-only client for a lab's session store (what the coding agents are doing, one session in full, live follow with resume) and the local view of BRODEC jobs and Claude Code sessions |
 | [targets.md](targets.md) | Where AI work runs: your homelab, this machine or the cloud |
 
 VECTOR, the desktop's AI assistant, is documented in his own repository,
