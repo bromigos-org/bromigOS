@@ -65,7 +65,10 @@ files, in your editor.
 | `~/.local/share/bromigos/notes.md` | Your field notes. |
 | `~/.local/share/bromigos/startpage/` | The browser start page. |
 | `~/.local/share/bromigos/ext/` | Your extensions' files. |
-| `~/.cache/bromigos/ghosts/` | The session store's last answers, shown by `bromigos ghosts` when the store doesn't answer. |
+| `~/.cache/bromigos/ghosts/` | The session store's last answers, shown by `bromigos ghosts` when the store doesn't answer. Only you can read them. |
+| `~/.local/state/bromigos/ghosts/registrations.json` | The coding sessions you registered with `bromigos ghosts register`, and notes waiting on a preview. Only you can read it. See [Your ghosts](ghosts.md#let-ghosts-leave-notes-in-your-claude-code-session). |
+| `~/.local/state/bromigos/device-id` | A random id for this computer, sent with your answers to your ghosts' requests. It names no person and no machine. |
+| `~/.claude/settings.json` | Claude Code's settings. `bromigos ghosts register` adds one hook that checks the session's mailbox at each turn, and keeps every other setting. `bromigos ghosts hook remove` takes it out. |
 | `~/Pictures/screenshots/` | Your screenshots. |
 | `~/Videos/recordings/` | Your screen recordings. |
 | `~/Pictures/bromigos/lab/` | What your homelab made for you. |
