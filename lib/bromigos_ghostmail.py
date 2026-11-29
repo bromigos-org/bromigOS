@@ -881,12 +881,26 @@ def item_words(it):
     return " · ".join(b for b in bits if b)
 
 
+def edition_link(slug, eid):
+    """The link BRODEC turns into an edition card in chat: brodec://edition/<company>/<edn_…>.
+    It carries no address: BRODEC opens the edition through its own sign-in, and a link never
+    grants anything by itself. "" for anything that isn't a company and an edition id."""
+    slug, eid = (slug or "").strip(), (eid or "").strip()
+    return f"brodec://edition/{slug}/{eid}" if G._SLUG.fullmatch(slug) and _EDN.fullmatch(eid) else ""
+
+
 def edition_lines(slug, e, t):
     """An edition as a person sees it: its number and state, expiry, items, and (for who cut it
     or an owner) its audience and its off-lab copy."""
     num, short = G.clean(e.get("number"), 6), G.clean(e.get("short_session"), 16)
     state = G.clean(e.get("state"), 12) or "?"
-    out = [f"Edition {num} of {short}" + f" · {state}" + f" · {slug}", f"Id: {G.clean(e.get('edition_id'), 40)}"]
+    eid = G.clean(e.get("edition_id"), 40)
+    out = [f"Edition {num} of {short}" + f" · {state}" + f" · {slug}", f"Id: {eid}"]
+    if edition_link(slug, eid):
+        out.append(f"In BRODEC: {edition_link(slug, eid)}")
+    sid = G.clean(e.get("session_id"), 40)
+    if G._SES.fullmatch(sid):
+        out.append(f"Session: /c/{slug}/s/{sid}")
     exp = G.moment(e.get("expires_at"))
     if exp:
         out.append(f"Expires {G.clock(exp)}" + (" (passed)" if exp <= t else ""))

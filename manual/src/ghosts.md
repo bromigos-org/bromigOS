@@ -294,6 +294,11 @@ bromigos ghosts edition seal edn_…                   # fixed for good; they ca
 bromigos ghosts edition revoke edn_…                 # withdrawn for all of them at once
 ```
 
+Once it's sealed, `edition seal` and `edition show` print its BRODEC link, such as
+`brodec://edition/example-co/edn_…`. Post it in a BRODEC chat and it shows as a card that
+opens the edition. Only the people it's for can open it: the link holds no address and
+grants nothing by itself.
+
 `--item art_…` picks a file, `--clip art_…:1:05-1:30` part of a recording, and `--to` takes
 `owner`, `member` and account ids. Someone outside the company sees that edition and
 nothing else of it. A sealed edition never changes: a new cut is a new edition. After you

@@ -357,8 +357,17 @@ class Editions(MailBase):
         code, out, _ = self.run_cli("edition", "seal", eid)
         self.assertEqual(code, 0)
         self.assertIn("is sealed", out)
+        self.assertIn(f"Share it in BRODEC: brodec://edition/example-co/{eid}", out)
         code, out, _ = self.run_cli("edition", "show", eid)
         self.assertIn("Audience: the owners, 1 account (user-9)", out)
+        self.assertIn(f"In BRODEC: brodec://edition/example-co/{eid}", out)
+        self.assertIn(f"Session: /c/example-co/s/{FM.FILES_SES}", out)
+        d = json.loads(self.run_cli("edition", "show", eid, "--json")[1])
+        self.assertEqual((d["brodec_link"], d["route"]), (f"brodec://edition/example-co/{eid}",
+                                                          f"/c/example-co/s/{FM.FILES_SES}"))
+        self.assertNotIn("http", d["brodec_link"])     # the link carries no address
+        self.assertEqual(M.edition_link("Not A Company", eid), "")
+        self.assertEqual(M.edition_link("example-co", "edn_short"), "")
 
     def test_items_clips_and_hunks(self):
         self.edition("--clip", f"{FM.ART[0]}:1:05-1:30", "--hunk", f"{FM.ART[1]}:src/app.py:10-42")

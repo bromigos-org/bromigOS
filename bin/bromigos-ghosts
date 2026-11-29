@@ -959,12 +959,15 @@ def edition_new(args):
         raise scope_words(e, "ghosts:share", "share editions")
     eid = G.clean(res.get("edition_id"), 40)
     if "--json" in got:
-        dump({"kind": "ghosts.edition", "company": slug, "edition": res})
+        dump({"kind": "ghosts.edition", "company": slug, "edition": res, "brodec_link": M.edition_link(slug, eid),
+              "route": f"/c/{slug}/s/{sid}"})
         return G.OK
     print(f"Edition {G.clean(res.get('number'), 6)} of {rest[0]} is a draft ({eid}): {len(items)} item"
           f"{'' if len(items) == 1 else 's'} for {M.audience_words(audience)}.")
     print("Nobody in its audience sees it yet. Look at it as they will, then seal it:")
     print(f"  bromigos ghosts edition preview {eid}\n  bromigos ghosts edition seal {eid}")
+    print(f"Once sealed, share it in BRODEC as {M.edition_link(slug, eid)} (a card for its audience; the link "
+          "grants nothing by itself).")
     return G.OK
 
 
@@ -1013,7 +1016,9 @@ def edition_show(args):
         raise G.Bad("edition show takes one edition: edn_…")
     _store, slug, e = _find(got, rest[0])
     if "--json" in got:
-        dump({"kind": "ghosts.edition", "company": slug, "edition": {k: v for k, v in e.items() if k != "schema"}})
+        sid = G.clean(e.get("session_id"), 40)
+        dump({"kind": "ghosts.edition", "company": slug, "edition": {k: v for k, v in e.items() if k != "schema"},
+              "brodec_link": M.edition_link(slug, rest[0]), "route": f"/c/{slug}/s/{sid}" if G._SES.fullmatch(sid) else None})
     else:
         print("\n".join(M.edition_lines(slug, e, G.now())))
     return G.OK
@@ -1063,11 +1068,12 @@ def edition_seal(args):
     except G.Denied as e:
         raise scope_words(e, "ghosts:share", "seal editions")
     if "--json" in got:
-        dump({"kind": "ghosts.edition", "company": slug, "edition": res})
+        dump({"kind": "ghosts.edition", "company": slug, "edition": res, "brodec_link": M.edition_link(slug, rest[0])})
     else:
         print(f"Edition {G.clean(res.get('number'), 6)} is sealed: sha256 {G.cut(G.clean(res.get('sealed_sha256'), 64), 20)}."
               + (" (It already was.)" if res.get("status") == "unchanged" else "")
-              + "\nIt never changes now; a new cut is a new edition. Its audience can open it.")
+              + "\nIt never changes now; a new cut is a new edition. Its audience can open it."
+              + f"\nShare it in BRODEC: {M.edition_link(slug, rest[0])} (the card opens it for its audience only).")
     return G.OK
 
 

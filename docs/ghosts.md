@@ -322,6 +322,12 @@ publish` (`--expires`, at most 30 days and never past the edition's own expiry) 
 `409 not_enabled` with "This lab doesn't publish editions" and exit 3; otherwise it prints
 the `public_url` and its state (`pending` until the publisher copies it).
 
+`edition new`, `seal` and `show` print the edition's BRODEC link,
+`brodec://edition/<company>/<edn_…>`, and `show` the session's route `/c/<company>/s/<ses_…>`
+(in `--json`: `brodec_link` and `route`). Posted in a BRODEC chat, the link shows an edition
+card. It carries no address: BRODEC opens the edition through its own sign-in, so only the
+edition's audience sees anything, and the link grants nothing by itself.
+
 ### The MCP server
 
 `bin/bromigos-ghosts-mcp` serves three tools over stdio: `send(to, text, reply_to)`,
@@ -404,7 +410,7 @@ Every `--json` output is an object with `"schema": 1` and a `kind`:
 | `send`/`ask --json` | `ghosts.send` | `company`, `to_session`, `from_session`, `message {status, message_id, number, state, reason, expires_at}` |
 | `messages REF --json` | `ghosts.messages` | `company`, `session_id`, `messages` |
 | `mailbox --json` | `ghosts.mailbox` | `sessions[] {company, session_id, short_id, registered_here, accept, senders, waiting}`; after `accept`: `company`, `session_id`, `accept`, `from` |
-| `edition … --json` | `ghosts.edition`, `ghosts.editions`, `ghosts.preview`, `ghosts.publish` | the store's answer under `edition`, `editions` (and `files`), `preview`, or `outcome`, `public_url`, `expires_at`, `state` |
+| `edition … --json` | `ghosts.edition`, `ghosts.editions`, `ghosts.preview`, `ghosts.publish` | the store's answer under `edition`, `editions` (and `files`), `preview`, or `outcome`, `public_url`, `expires_at`, `state`; `ghosts.edition` adds `brodec_link` (and, for `new` and `show`, `route`) |
 
 A new field may appear in schema 1. A change to an existing one means schema 2.
 
