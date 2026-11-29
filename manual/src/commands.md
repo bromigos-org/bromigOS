@@ -64,6 +64,7 @@ This page lists the commands by task first, then each one in full.
 | [`bromigos anim`](#bromigos-anim) | List the background's animations, and turn each one on or off. |
 | [`bromigos scene`](#bromigos-scene) | Change the background's other settings: the world, the screensaver, the sound volume. |
 | [`bromigos live`](#bromigos-live) | Turn the animated background on or off, or open a [hologram](holograms.md): `bromigos live timeline`. |
+| [`bromigos tv guide`](#bromigos-tv-guide) | Open the den TV's [channel guide](themes-and-worlds.md#the-channel-guide): every channel, what's on now and next, and which screen shows it. Super+Alt+G does the same. |
 | [`bromigos customize`](#bromigos-customize) | Preview themes and choose a panel layout in [Customize](themes-and-worlds.md#customize). |
 | [`bromigos panels`](#bromigos-panels) | Show, hide or move the desktop [panels](panels.md), start edit mode, list every widget, and set the weather's place. |
 | [`bromigos widgets`](#bromigos-widgets) | Show or hide one panel or all of them. |
@@ -92,6 +93,7 @@ This page lists the commands by task first, then each one in full.
 | [`bromigos lab`](#bromigos-lab) | Open [the lab console](lab.md): your homelab's status, its GPUs, and jobs to run on them. |
 | [`bromigos ghosts`](#bromigos-ghosts) | See what [your ghosts](ghosts.md), your AI coding agents, are doing: every session, one in full with `show GS-12`, one live with `watch`, and the BRODEC jobs and Claude Code sessions on this computer with `local`. `requests` lists what they've asked you and `answer Q-41 --choice ID` answers one; `inbox` is what needs you. `register` lets ghosts leave notes in your Claude Code session, `send` and `ask` leave one yourself, `mailbox accept` decides what reaches a session, and `edition` shares a run's proof. |
 | [`bromigos ghosts mcp`](#bromigos-ghosts-mcp) | The MCP server that lets a Claude Code or Codex session [talk to your ghosts](ghosts.md#let-claude-talk-to-your-ghosts): `send`, `ask` and `inbox`. Add it with `claude mcp add`. |
+| [`bromigos shift`](#bromigos-shift) | Open [the shift](lab.md#the-shift) on the desktop: the shift window, or Peek with `peek`. `open /c/example-co/s/GS-226` opens one session, and `open --ref example-co/app#211` the session for an issue or pull request. `notify set` sets a company's quiet hours and how finished work is told. |
 | [`bromigos business`](#bromigos-business) | Check a [business manifest](business.md), render the files it makes, and compare them with what's live. `adopt` writes one for a business you set up by hand. `provision tickets` sets up its tracker in your lab, as a pull request to your lab repository. |
 | [`bromigos hw salvage`](#bromigos-hw-salvage) | See what this computer could run as a home server, before you [install bromigOS Server](server-setup.md#check-the-computer-first) on it. It reads the hardware and changes nothing. |
 
@@ -168,8 +170,6 @@ The desktop runs these for you. You don't need them day to day.
 | [`bromigos mascot`](#bromigos-mascot) | STATIC, the mascot: on, quiet (his face but no thought bubbles) or off everywhere |
 | [`bromigos qr`](#bromigos-qr) | Themed QR codes: a world's colours, its emblem, an art mode for BRODEC; checked by decoding |
 | [`bromigos server`](#bromigos-server) | bromigOS Server: its status (SSH, firewall, updates and their health, roles, backups, disks, the lab's cluster), its roles, backups and safe automatic updates |
-| [`bromigos shift`](#bromigos-shift) | The shift on the desktop: the window, the bar's Peek and the item's reading, all opening the same session routes |
-| [`bromigos tv guide`](#bromigos-tv-guide) |  |
 | [`bromigos welcome`](#bromigos-welcome) | The welcome tour after an install: Wi-Fi, your screens, a world, VECTOR and his voice, your homelab, the keys; every step skippable |
 | [`bromigos welcome console`](#bromigos-welcome-console) | The welcome tour in the terminal (bromigOS Server's first sign-in): the network, SSH, joining your lab, and what's here |
 | [`bromigos wol`](#bromigos-wol) | Keep Wake-on-LAN on for wired network cards |

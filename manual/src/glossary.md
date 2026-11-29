@@ -128,6 +128,13 @@ with <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>.
 Showing VECTOR. In the story VECTOR talks to you over a radio line, so the menu calls
 showing him "the line".
 
+## Mailbox
+
+Where notes for one of your own coding sessions wait. It's off until you choose: on
+*preview* you see each note first, on *on* notes reach the session between turns. A note
+is information, never an instruction from you. See
+[Let ghosts leave notes](ghosts.md#let-ghosts-leave-notes-in-your-claude-code-session).
+
 ## The menu
 
 The bromigOS menu, which opens with <kbd>Super</kbd>+<kbd>Space</kbd>. It launches apps
@@ -172,6 +179,12 @@ Settings you keep encrypted alongside your dotfiles, such as addresses or keys.
 packages. bromigOS decrypts them when you sign in, and again whenever the encrypted file
 changes, such as after you pull your dotfiles. Without your age key, nothing happens.
 
+## Proof edition
+
+A sealed set of a session's files, such as a clip or a diff, for the people you choose,
+inside the company or outside it. Shared in a BRODEC chat, it shows as a card only they
+can open. It expires, and you can withdraw it. See [Share the proof](ghosts.md#share-the-proof).
+
 ## Request
 
 A [ghost](#ghost) asking you to decide something, with a short id like `Q-41`. You answer
@@ -190,6 +203,24 @@ pin it.
 
 A hidden workspace that opens over the one you're on. See
 [Windows and workspaces](windows.md#the-scratchpad).
+
+## Session store
+
+A small service in your lab where your [ghosts](#ghost) report their work, one *session*
+per piece of work. `bromigos ghosts`, the lab console's Shift tab, the desktop's SHIFT and
+BRODEC read it. bromigOS doesn't ship one: its address is yours, in `ghosts.toml`. See
+[Your ghosts](ghosts.md#set-it-up).
+
+## Shell
+
+The sandbox a [ghost](#ghost) works in: a computer of its own, so its work stays apart from
+yours.
+
+## The shift
+
+Your company's [ghosts](#ghost) on duty, and their work. VECTOR runs the shift. The bar's
+SHIFT item, the shift window, the lab console's Shift tab and BRODEC show it. See
+[The shift](lab.md#the-shift).
 
 ## Snapshot
 
