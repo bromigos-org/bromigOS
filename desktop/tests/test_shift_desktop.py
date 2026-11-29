@@ -145,6 +145,19 @@ class PeekChoiceTest(unittest.TestCase):
         self.assertIsNone(P.pick([]))
 
 
+class TourTest(unittest.TestCase):
+    def test_five_steps_and_no_made_up_numbers(self):
+        try:
+            import bromigos_shifttour as T
+        except Exception as e:                                    # noqa: BLE001 - no GTK 4 here
+            self.skipTest(f"the tour's module doesn't load here: {e}")
+        self.assertEqual(len(T.STEPS), 5)
+        for title, glyph, today, proposed, label, what, hint in T.STEPS:
+            self.assertTrue(today and proposed and hint, title)
+            self.assertFalse(any(ch.isdigit() for ch in today + proposed + label), f"{title}: a number in the tour")
+            self.assertIn(what[0], ("vector", "settings", "peek", "window", "last"))
+
+
 class CommandTest(unittest.TestCase):
     def run_bin(self, *args, env=None):
         tmp = tempfile.mkdtemp()
@@ -228,6 +241,9 @@ class OffscreenTest(unittest.TestCase):
 
     def test_peek(self):
         self.draw("peek")
+
+    def test_the_tour_over_the_window(self):
+        self.draw("window", "--tour", "3")
 
 
 if __name__ == "__main__":

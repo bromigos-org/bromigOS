@@ -570,8 +570,10 @@ class Window:
         except ImportError:
             return
         if self.overlay_child() is None:
-            self._tour = T.Tour(self.sh, self.close_tour).widget
+            self.tour_obj = T.Tour(self.sh, self.close_tour)
+            self._tour = self.tour_obj.widget
             self.overlay.add_overlay(self._tour)
+            self._tour.grab_focus()
 
     def close_tour(self):
         if self.overlay_child() is not None:
@@ -676,6 +678,8 @@ def render(path, demo, route=None, tour=False, size=(WIDTH, HEIGHT)):
         w.load()
     if tour:
         w.tour()
+        if getattr(w, "tour_obj", None) and int(tour) > 1:
+            w.tour_obj.step(int(tour) - 1)
     w.win.present()
     out = {}
 

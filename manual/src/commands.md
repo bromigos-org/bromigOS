@@ -2546,7 +2546,7 @@ From the `bromigos-desktop` package.
 The shift on the desktop: the window, the bar's Peek and the item's reading, all opening the same session routes.
 
 ```text
-bromigos shift [open [ROUTE | --ref REF]] | peek [pin|close] | bar | status [--json] | render window|peek OUT.png --demo FILE [--route ROUTE]
+bromigos shift [open [ROUTE | --ref REF]] | peek [pin|close] | bar | status [--json] | render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]]
 ```
 
 For example:

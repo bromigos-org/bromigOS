@@ -179,6 +179,25 @@ GApplication (`org.bromigos.Shift`), so a second call moves the open window to t
 route. With no route it opens the last shift you opened. A route can name a session by
 its short id (`GS-226`) or a native id. The window resolves it through the store.
 
+### The tour
+
+The first time the window opens with no route, it offers a tour of five steps
+([`desktop/lib/bromigos_shifttour.py`](../desktop/lib/bromigos_shifttour.py)):
+
+1. Say it.
+2. It's on it.
+3. Peek first.
+4. Find the proof.
+5. Take it back.
+
+Each step shows how it goes **TODAY**, without the shift, beside how it goes with it
+(**PROPOSED**). **TRY IT** opens the real surface: VECTOR, Settings, Peek or the window. No step
+shows a number or a session of its own. What you see when you try it is your own shift.
+
+Closing the tour marks it seen in `$XDG_STATE_HOME/bromigos/shift.json`. After that the
+window opens straight on the last shift you opened. The **?** in the window's header opens
+the tour again.
+
 ### Settings
 
 **Settings › Lab › Shift** writes two files:
