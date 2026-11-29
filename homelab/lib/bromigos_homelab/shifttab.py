@@ -307,6 +307,8 @@ class Shelf(Dialog):
                     t.append(f"\nFor {r['audience']}", style="dim")
                 if r["files"]:
                     t.append("\n" + " · ".join(r["files"]), style="dim")
+                if r["link"] and r["state"] == "sealed":
+                    t.append(f"\nIn BRODEC: {r['link']}", style="cyan")
                 yield Static(t, markup=False)
                 with Horizontal(classes="shelf-acts"):
                     b = Button("Preview", id=f"ed-preview-{i}")
@@ -954,7 +956,7 @@ class ShiftPane(Vertical):
                                                                   f"{S.row(self.current)['short']}." if self.shelf is None
                                                                   else ""), severity="warning")
             return
-        rows = [S.edition_row(e) for e in self.shelf]
+        rows = [S.edition_row(e, tenant=self.tenant) for e in self.shelf]
         self.app.push_screen(Shelf(S.row(self.current)["short"], rows),
                              lambda got: got and self._edition(self.current["session_id"], *got))
 

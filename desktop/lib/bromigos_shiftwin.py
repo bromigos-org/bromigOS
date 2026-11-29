@@ -694,7 +694,7 @@ class Window:
                                       "draft only you and the owners see", wrap=True, selectable=True))
             return
         for e in self.shelf:
-            r = S.edition_row(e)
+            r = S.edition_row(e, tenant=self.tenant)
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
             card.add_css_class("sw-edition")
             if r["state"] == "revoked":
@@ -723,6 +723,10 @@ class Window:
                                      "company sees this edition and nothing else"))
             if r["files"]:
                 card.append(sh.label(" · ".join(r["files"]), "sw-ed-meta", "Its items", wrap=True))
+            if r["link"] and r["state"] == "sealed":
+                card.append(sh.label(r["link"], "sw-ed-meta", "Post this in a BRODEC chat and it shows as a card that "
+                                     "opens the edition for its audience only. It holds no address and grants nothing "
+                                     "by itself", selectable=True))
             said = self.shelf_said.get(r["id"])
             if said:
                 card.append(sh.label(said[0], "sw-outcome" + ("" if said[1] else " sw-warn"), "What the store said",

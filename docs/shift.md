@@ -133,7 +133,9 @@ registrations.json`) shows its mailbox: off (the default for your own sessions),
 note and, for who cut it or an owner, its audience. **Preview** shows exactly what one
 recipient would see (`edition_row()` picks members, else the first account, else owners);
 **Seal** fixes it for good and needs a preview first; **Revoke** withdraws it for its whole
-audience. New editions are cut at a terminal (`bromigos ghosts edition new`). `shift.extras()`
+audience. A sealed edition shows its BRODEC link, `brodec://edition/<company>/<edn_…>`:
+posted in a BRODEC chat it is a card that opens the edition for its audience only (it holds
+no address and grants nothing by itself). New editions are cut at a terminal (`bromigos ghosts edition new`). `shift.extras()`
 reads a session's mailbox and shelf for the desktop and the TUI alike; what can't be read is
 not shown.
 

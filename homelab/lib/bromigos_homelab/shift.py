@@ -1356,10 +1356,15 @@ def audience_words(aud):
                                f"{', …' if len(subs) > 3 else ''})"] if subs else [])) or "nobody"
 
 
-def edition_row(e, now=None):
+_EDN = re.compile(r"edn_[0-9a-hjkmnp-tv-z]{26}")
+
+
+def edition_row(e, now=None, tenant=None):
     """A proof edition as every screen lists it: {"id", "number", "state", "items", "label",
-    "note", "audience", "published", "can_seal", "can_revoke", "preview_as"}. Its items are its
-    files' names and sizes; the board gets the metadata only."""
+    "note", "audience", "published", "can_seal", "can_revoke", "preview_as", "link"}. `link` is
+    the edition's BRODEC link (brodec://edition/<company>/<edn_…>, a card in BRODEC's chat; no
+    address, and it grants nothing by itself). Its items are its files' names and sizes; the
+    board gets the metadata only."""
     now = now or datetime.now(timezone.utc)
     items = e.get("items")
     n = len(items) if isinstance(items, list) else (_int(items) or 0)
@@ -1372,7 +1377,10 @@ def edition_row(e, now=None):
     pub = e.get("published")
     published = (pub.get("state") == "live") if isinstance(pub, dict) else bool(pub)
     roles, subs = (aud or {}).get("roles") or [], (aud or {}).get("subs") or []
-    return {"id": clean(e.get("edition_id"), 40), "number": _int(e.get("number")), "state": state, "items": n,
+    eid = clean(e.get("edition_id"), 40)
+    tenant = clean(e.get("tenant") or tenant, 63)
+    link = f"brodec://edition/{tenant}/{eid}" if _TENANT.fullmatch(tenant or "") and _EDN.fullmatch(eid) else ""
+    return {"id": eid, "number": _int(e.get("number")), "state": state, "items": n, "link": link,
             "label": label + (" · published" if published else ""), "note": clean(e.get("note"), 300),
             "audience": audience_words(aud) if aud is not None else "", "published": published,
             "can_seal": state == "draft", "can_revoke": state != "revoked",

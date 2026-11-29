@@ -237,11 +237,13 @@ class MailAndEditionsTest(unittest.TestCase):
 
     def test_edition_rows_and_preview(self):
         src = fixture()
-        sealed, draft = (S.edition_row(src.edition("example-co", e["edition_id"]), NOW)
+        sealed, draft = (S.edition_row(src.edition("example-co", e["edition_id"]), NOW, tenant="example-co")
                          for e in src.editions("example-co", "ses_ffffffffffffffffffffffffff"))
         self.assertTrue(sealed["label"].startswith("Edition 1 · sealed · 3 items · until "))
         self.assertTrue(sealed["label"].endswith("· published"))
         self.assertEqual((sealed["audience"], sealed["can_seal"], sealed["preview_as"]), ("the owners, the members", False, "member"))
+        self.assertEqual(sealed["link"], "brodec://edition/example-co/edn_aaaaaaaaaaaaaaaaaaaaaaaaaa")
+        self.assertEqual(S.edition_row({"edition_id": "edn_x"}, NOW, tenant="example-co")["link"], "")
         self.assertEqual((draft["audience"], draft["can_seal"], draft["preview_as"]), ("1 account (user-9)", True, "user-9"))
         with self.assertRaises(S.ShiftError) as e:
             src.seal_edition("example-co", draft["id"])
