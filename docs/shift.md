@@ -87,6 +87,46 @@ Attaching opens that place:
 - `brodec:job/…` starts BRODEC desktop when it's installed and names the job to pick.
   BRODEC desktop doesn't take an address yet.
 
+## On the Lab board
+
+On a bromigOS Server the Lab board's **Shift** place (`#room`, `board/web/views/Room.tsx`)
+shows each company's room. The board's follower reads the session store, because the
+board's own service has no network. Name the store in `/etc/bromigos/labjobs.toml`, one
+table per company:
+
+```toml
+[[shift]]
+url = "https://sessions.example.com"
+company = "example-co"
+token_file = "/etc/bromigos/shift-token"
+```
+
+| Option | What it does |
+|---|---|
+| `url` | Your lab's session store. bromigOS ships no default. |
+| `company` | The company to read. Its name is lower case letters, digits and dashes. |
+| `token_file` | A file holding a Bromigos account token with `lab:read`, read on every request and never logged. Keeping it current is up to you until the store takes long-lived tokens. |
+| `name` | The table's name. Give each its own. |
+
+The follower reads each store once a minute at most. It writes the room to
+`/run/bromigos-labjobs/shift.json` with `shift.room()`:
+
+| Part of the room | Where it comes from |
+|---|---|
+| Sessions by who moves next | The store's sessions, with each one's top finding and last event |
+| The proof shelf | Finished sessions with evidence the store recorded: a passed review, a merge, a receipt, a finished attempt's summary. Nothing a worker only claimed |
+| Answered | `decision.recorded` events a person made, with who. Everyone in the company sees the same attribution |
+| Detail | Each session's attempts, provider links and places |
+| Schedules and accounts | The company's fleet report (`[[fleet]]`), matched by business name. A window the report doesn't know says how old the report is |
+
+`GET /api/shift` answers from `shift.json` and `fleet.json`. When a store stops answering,
+the room is the last one read, marked down, and `errors` says why. Read state stays in each
+browser, so two founders see the same attribution with their own unread dots.
+
+The page's fixtures come from `board/web/tests/contract/shift.json`.
+`board/web/scripts/make-shift-contract.py` makes that file with the service's own code, and
+`board/tests/test_shift.py` checks it is current.
+
 ## The SHIFT tab
 
 The tab sits beside JOBS. Its keys are its own, and the footer lists the ones that apply.

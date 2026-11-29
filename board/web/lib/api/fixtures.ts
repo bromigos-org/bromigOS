@@ -11,14 +11,15 @@
 //     "activity": [<job record>…],                  the stream's first snapshot
 //     "stream": [ { "after_ms": 600, "event": "job" | "gone", "data": … } ],  replayed after it
 //     "vitals": { "myserver/24h": <GET /api/vitals> },
-//     "lab": <GET /api/lab> }                           the lab follower's word (absent: not following)
+//     "lab": <GET /api/lab>,                            the lab follower's word (absent: not following)
+//     "shift": <GET /api/shift> }                       the company room (absent: no [[shift]] set up)
 // The lab's media come from fixtures/lab/NAME (scripts/make-fixtures.mjs copies the repository's
 // own art there under the follower's names).
 // Any document may be {"$status": N, "$error": {"code", "words"}} to stand for an error answer.
 
 import type { Api } from "./client";
 import { ApiError, cleanCode } from "./errors";
-import { readAction, readBoard, readDoor, readEvent, readLabStatus, readSession, readVitals } from "./read";
+import { readAction, readBoard, readDoor, readEvent, readLabStatus, readSession, readShift, readVitals } from "./read";
 import type { Session } from "./types";
 
 type Err = { $status: number; $error?: { code: string; words: string } };
@@ -32,6 +33,7 @@ interface Fixture {
   stream?: { after_ms: number; event: string; data: unknown }[];
   vitals?: Record<string, unknown>;
   lab?: unknown;
+  shift?: unknown;
 }
 
 export function fixtureName(): string | null {
@@ -113,6 +115,10 @@ export function fixtureApi(name: string): Api {
     async lab() {
       owner();
       return readLabStatus(answer((await load()).lab ?? { following: false, instances: [] }));
+    },
+    async shift() {
+      owner();
+      return readShift(answer((await load()).shift ?? { configured: false, following: false, companies: [], errors: {} }));
     },
     mediaUrl: (n) => `/fixtures/lab/${encodeURIComponent(n)}`,
     act: async (verb, app, more) => readAction({ ok: true, job: null, words: `${verb} ${app}${more?.delete_data ? " and delete its data" : ""}: a fixture starts nothing.` }),

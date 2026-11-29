@@ -10,6 +10,9 @@
 //   #activity[/history|/reports]     #job/<id>  a job's sheet over Activity
 //   #settings[/lab|/notifications|/mascot|/power|/recovery|/about]
 //   #signin                     the sign-in sheet over the door (signed out only)
+//   #room[/<company>]           a company's room: its shift, proof shelf, answers, schedules, accounts
+//   #c/<company>/s/<session>[/event/<n>]   one session over its company's room: the address every
+//                               bromigOS surface uses for it (docs/shift.md), so links land here too
 
 export type Place =
   | "home"
@@ -23,6 +26,7 @@ export type Place =
   | "people"
   | "activity"
   | "settings"
+  | "room"
   | "signin";
 
 export interface Tab {
@@ -93,6 +97,7 @@ export const PLACE_NAME: Record<Place, string> = {
   people: "People",
   activity: "Activity",
   settings: "Settings",
+  room: "Shift",
   signin: "Sign in",
 };
 
@@ -121,6 +126,7 @@ export function parse(hash: string): Route {
     raw = ""; // "#%" and its kind aren't an address of the page: Home
   }
   const [head = "", a = "", b = ""] = raw.split("/");
+  if (head === "c") return company(raw);
   const r = (place: Place, tab = "", id: string | null = null, sheet: string | null = null, sheetId: string | null = null): Route => ({
     place,
     tab,
@@ -163,14 +169,34 @@ export function parse(hash: string): Route {
       return r(head, tabIds(head).includes(a) ? a : "");
     case "cameras":
       return r("cameras");
+    case "room":
+      return COMPANY.test(a) ? { ...r("room", "", a), hash: `c/${a}` } : r("room");
     default:
       return r("home");
   }
 }
 
+const COMPANY = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const SESSION = /^[A-Za-z0-9_.:-]{1,120}$/;
+
+/** #c/<company>[/s/<session>[/event/<n>]]: a company's room, or one session (and event) over it. */
+function company(raw: string): Route {
+  const [, co = "", s = "", sid = "", e = "", seq = ""] = raw.split("/");
+  if (!COMPANY.test(co)) return { place: "room", tab: "", id: null, sheet: null, sheetId: null, hash: "room" };
+  if (s !== "s" || !SESSION.test(sid)) return { place: "room", tab: "", id: co, sheet: null, sheetId: null, hash: `c/${co}` };
+  const at = e === "event" && /^[0-9]{1,12}$/.test(seq) ? seq : "";
+  return { place: "room", tab: at, id: co, sheet: "session", sheetId: sid, hash: `c/${co}/s/${sid}${at ? `/event/${at}` : ""}` };
+}
+
+/** The hash of a route the store gives (/c/<company>/s/<session>[/event/<n>]), or null. */
+export function routeHash(route: string): string | null {
+  return /^\/c\/[a-z0-9][a-z0-9-]{0,62}\/s\/[A-Za-z0-9_.:-]{1,120}(\/event\/[0-9]{1,12})?$/.test(route) ? `#${route.slice(1)}` : null;
+}
+
 /** The hash for a place and tab, as the rail and the tabs link it. */
 export function href(place: Place, tab = "", id: string | null = null): string {
   if (place === "home") return "#home";
+  if (place === "room") return id ? `#c/${id}` : "#room";
   if (place === "machine") return `#m/${id}${tab ? `/${tab}` : ""}`;
   if (place === "app") return `#app/${id}`;
   return `#${place}${tab ? `/${tab}` : ""}`;

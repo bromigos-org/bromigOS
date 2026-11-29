@@ -10,8 +10,9 @@ import type {
   Hardware, JobRecord, JobState, JobStep, Machine, MachineKind, MachineReadings, NeedsYou, Part, Reading, SeriesName, Session, Shape,
   StepState, Tile, TileState, UpdatesStatus, Vitals, VitalsRange,
   Channel, Check, Notify, LabInfo, LabMedia, LabStatus,
+  ShiftDoc, ShiftLane, ShiftRoom, ShiftRow,
 } from "./types";
-import { JOB_STATES, STEP_STATES } from "./types";
+import { JOB_STATES, SHIFT_LANES, STEP_STATES } from "./types";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : null);
@@ -445,4 +446,54 @@ export function readEvent(event: string, data: unknown): ActivityEvent | null {
 export function readAction(doc: unknown): ActionAnswer {
   const d = obj(doc) ?? {};
   return { job: strOrNull(d.job), words: str(d.words) };
+}
+
+// ---------------------------------------------------------------- the company room (GET /api/shift)
+
+const ROUTE = /^\/c\/[a-z0-9][a-z0-9-]{0,62}\/s\/[A-Za-z0-9_.:#/-]{1,120}$/;
+
+function shiftRow(o: Obj): ShiftRow | null {
+  const id = str(o.id), route = str(o.route);
+  if (!id || !ROUTE.test(route)) return null;
+  const ev = obj(o.last_event), f = obj(o.finding), a = obj(o.answered);
+  return {
+    id, route, short: str(o.short), title: str(o.title, "(untitled)"), lane: oneOf(o.lane, SHIFT_LANES, "waiting"),
+    phrase: str(o.phrase), next: str(o.next), ghost: str(o.ghost), kind: str(o.kind), last_seq: num(o.last_seq) ?? 0,
+    updated_at: strOrNull(o.updated_at),
+    finding: f && str(f.text) ? { verb: str(f.verb), text: str(f.text), who: str(f.who) } : null,
+    last_event: ev && str(ev.verb) ? { verb: str(ev.verb), text: str(ev.text), who: str(ev.who), at: strOrNull(ev.at) } : null,
+    proof: each(o.proof, (p) => (str(p.label) ? { kind: str(p.kind), label: str(p.label), url: webUrl(p.url), who: str(p.who) } : null)),
+    answered: a && str(a.who) ? { who: str(a.who), what: str(a.what), at: strOrNull(a.at) } : null,
+    attempts: each(o.attempts, (x) => ({ mode: str(x.mode), engine: str(x.engine), outcome: str(x.outcome),
+      started_at: strOrNull(x.started_at), ended_at: strOrNull(x.ended_at) })),
+    refs: each(o.refs, (x) => (str(x.display) ? { display: str(x.display), url: webUrl(x.url) } : null)),
+    places: each(o.places, (x) => (str(x.label) ? { label: str(x.label), open: webUrl(x.open) } : null)),
+  };
+}
+
+function shiftRoom(o: Obj): ShiftRoom | null {
+  const tenant = str(o.tenant);
+  if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(tenant)) return null;
+  const counts: Partial<Record<ShiftLane, number>> = {};
+  const c = obj(o.counts) ?? {};
+  for (const l of SHIFT_LANES) if (num(c[l]) !== null) counts[l] = num(c[l])!;
+  return {
+    tenant, headline: str(o.headline), counts,
+    lanes: each(o.lanes, (l) => (SHIFT_LANES.includes(l.id as ShiftLane) ? { id: l.id as ShiftLane, title: str(l.title), rows: each(l.rows, shiftRow) } : null)),
+    shelf: each(o.shelf, shiftRow),
+    answered: each(o.answered, (x) => (str(x.who) && ROUTE.test(str(x.route))
+      ? { who: str(x.who), what: str(x.what), at: strOrNull(x.at), short: str(x.short), title: str(x.title), route: str(x.route) } : null)),
+    // a window the report doesn't know is "unknown" with the report's age: never a number made up here
+    accounts: each(o.accounts, (x) => (str(x.label) ? { label: str(x.label), words: str(x.words), state: oneOf(x.state, ["available", "resting", "unknown"] as const, "unknown") } : null)),
+    schedules: each(o.schedules, (x) => (str(x.name) ? { name: str(x.name), when: str(x.when), next: str(x.next), last: str(x.last),
+      outcome: str(x.outcome, "no outcome reported"), url: webUrl(x.url) } : null)),
+    report_age: strOrNull(o.report_age), state: o.state === "ok" ? "ok" : "down", words: str(o.words), read_at: num(o.read_at),
+  };
+}
+
+export function readShift(doc: unknown): ShiftDoc {
+  const d = obj(doc) ?? {};
+  const errors: Record<string, string> = {};
+  for (const [k, v] of Object.entries(obj(d.errors) ?? {})) if (typeof v === "string") errors[k] = v;
+  return { configured: bool(d.configured), following: bool(d.following), companies: each(d.companies, shiftRoom), errors };
 }

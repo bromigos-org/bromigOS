@@ -136,6 +136,26 @@ class ViewTest(unittest.TestCase):
         self.assertEqual(S.capabilities({"capabilities": {"diff": {"state": "available", "open": "file:///etc"}}})[2]["open"], "")
 
 
+class RoomTest(unittest.TestCase):
+    def test_the_company_room(self):
+        d = S.room(fixture(), "example-co", now=NOW)
+        self.assertEqual([lane["id"] for lane in d["lanes"]], ["needs_you", "working", "waiting", "finished"])
+        self.assertEqual([r["short"] for r in d["shelf"]], ["GS-214"])
+        self.assertEqual(d["shelf"][0]["proof"][0]["label"], "merged #205")
+        self.assertEqual((d["answered"][0]["who"], d["answered"][0]["what"]), ("cofounder", "Use the house track"))
+        stuck = d["lanes"][0]["rows"][0]
+        self.assertEqual(stuck["finding"]["verb"], "Last attempt failed")
+        self.assertEqual([a["outcome"] for a in stuck["attempts"]], ["failed", "failed"])
+
+    def test_proof_is_only_what_the_store_recorded(self):
+        evs = [{"seq": 1, "type": "review.verdict", "payload": {"verdict": "blocking", "summary": "no"}},
+               {"seq": 2, "type": "attempt.finished", "payload": {"outcome": "failed", "summary": "x"}},
+               {"seq": 3, "type": "state.changed", "payload": {"phrase": "Merged"}}]
+        self.assertEqual(S.proof_of(evs), [])
+        self.assertEqual(S.answered_of([{"type": "decision.recorded", "actor": {"kind": "ghost", "id": "g"},
+                                          "payload": {"summary": "y"}}]), [])
+
+
 class RouteTest(unittest.TestCase):
     def test_round_trip(self):
         r = S.route("example-co", "ses_" + "b" * 26, 6)

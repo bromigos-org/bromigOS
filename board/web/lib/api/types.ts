@@ -448,3 +448,81 @@ export interface ActionAnswer {
   job: string | null;
   words: string;
 }
+
+// ---------------------------------------------------------------- the company room (GET /api/shift)
+// One company's shift as the lab follower last read it from the session store
+// (docs/shift.md, "On the Lab board"). Read-only; every text is someone else's words.
+
+export type ShiftLane = "needs_you" | "working" | "waiting" | "finished";
+export const SHIFT_LANES: readonly ShiftLane[] = ["needs_you", "working", "waiting", "finished"];
+
+export interface ShiftProof {
+  kind: string;
+  label: string;
+  url: string | null;
+  who: string;
+}
+
+export interface ShiftAnswer {
+  who: string;
+  what: string;
+  at: string | null;
+}
+
+export interface ShiftRow {
+  id: string;
+  short: string;
+  title: string;
+  lane: ShiftLane;
+  phrase: string;
+  next: string;
+  ghost: string;
+  kind: string;
+  last_seq: number;
+  updated_at: string | null;
+  route: string;
+  finding: { verb: string; text: string; who: string } | null;
+  last_event: { verb: string; text: string; who: string; at: string | null } | null;
+  proof: ShiftProof[];
+  answered: ShiftAnswer | null;
+  attempts: { mode: string; engine: string; outcome: string; started_at: string | null; ended_at: string | null }[];
+  refs: { display: string; url: string | null }[];
+  places: { label: string; open: string | null }[];
+}
+
+export interface ShiftAccount {
+  label: string;
+  words: string;
+  state: "available" | "resting" | "unknown";
+}
+
+export interface ShiftSchedule {
+  name: string;
+  when: string;
+  next: string;
+  last: string;
+  outcome: string;
+  url: string | null;
+}
+
+export interface ShiftRoom {
+  tenant: string;
+  headline: string;
+  counts: Partial<Record<ShiftLane, number>>;
+  lanes: { id: ShiftLane; title: string; rows: ShiftRow[] }[];
+  shelf: ShiftRow[];
+  answered: (ShiftAnswer & { short: string; title: string; route: string })[];
+  accounts: ShiftAccount[];
+  schedules: ShiftSchedule[];
+  report_age: string | null;
+  state: "ok" | "down";
+  words: string;
+  read_at: number | null;
+}
+
+export interface ShiftDoc {
+  configured: boolean;
+  following: boolean;
+  companies: ShiftRoom[];
+  errors: Record<string, string>;
+}

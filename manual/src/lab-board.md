@@ -84,6 +84,12 @@ sudo bromigos server board sessions --end-all   # sign every browser out
 - **One app.** What it is, where it answers, the memory and disk it uses, its folder, and
   the commands for its logs. **Restart** and **Remove** are buttons when the server
   allows them. Removing an app keeps its data.
+- **Shift.** Your company's AI workers and their sessions, grouped by who moves next, with
+  each session's latest finding. Under them: the proof shelf, which is finished work with
+  the evidence for it, and who answered each decision. Then the schedules, with what their
+  last run did, and the account windows. **DETAIL** adds each session's attempts and links.
+  Click a session to open it. It needs your lab's session store, set up as
+  [The shift](lab.md#the-shift) describes.
 - **Settings.** How the server is set, read-only: the lab's name, the world the page
   wears, where alerts go and what the page may do. Each setting names the file or
   command that changes it.

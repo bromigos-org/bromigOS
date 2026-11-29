@@ -88,6 +88,7 @@ export const SPRITE = String.raw`<defs>
   <symbol id="s-fail" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="s-skip" viewBox="0 0 24 24"><path d="M7 12h10"/></symbol>
   <symbol id="i-usb" viewBox="0 0 24 24"><rect x="7.5" y="9.5" width="9" height="11"/><path d="M10 9.500V4.500h4v5"/><rect class="dot" x="11" y="14" width="2" height="2"/></symbol>
+  <symbol id="i-ghost" viewBox="0 0 24 24"><path d="M5.500 20.500V10.500a6.500 6.500 0 0 1 13 0v10l-2.750-2-3.250 2-3.250-2z"/><circle cx="9.750" cy="10.500" r="1"/><circle cx="14.250" cy="10.500" r="1"/></symbol>
   <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.250"/><path d="M3 19.500c0-5 12-5 12 0M15.500 5.500a3.250 3.250 0 0 1 0 6M17.500 14.500c2.500.500 3.500 2.500 3.500 5"/></symbol>
   <symbol id="i-browser" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14"/><path d="M3.500 9h17"/><rect class="dot" x="5.500" y="6.200" width="1.600" height="1.600"/></symbol>
   <symbol id="i-signout" viewBox="0 0 24 24"><path d="M13 4.500H5.500v15H13M10 12h10.500M17.500 9l3 3-3 3"/></symbol>

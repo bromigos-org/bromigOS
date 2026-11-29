@@ -110,6 +110,9 @@ PREVIEW_EVERY_S = 1.0       # a running prompt's preview is written at most this
 IDLE_POLL_S = 30.0          # the follower's look while nothing runs or waits (the websocket still says when one starts)
 FLEET_POLL_MS = 60_000      # a fleet's source is asked this often at most (If-None-Match: an unchanged answer is 304)
 FLEET_MAX = 2 * 1024 * 1024             # bytes of one answer of a status mirror, or of a feed file
+SHIFT_SOURCES = 4                       # [[shift]] tables read at most (one company each)
+SHIFT_POLL_MS = 60_000                  # a session store is read this often at most
+SHIFT_MAX = 4 * 1024 * 1024             # bytes of shift.json
 FLEET_KEEP_MS = 24 * 3600_000           # a report this long past its `stale_after` shows no tasks any more
 FLEET_SOURCES = 8           # [[fleet]] tables read at most
 
@@ -363,7 +366,8 @@ def _toml(path):
 
 def config(where):
     """{"comfyui": [{"name", "url", "from"}], "feed_dirs": [...], "media_roots": [...],
-    "fleet": [{"name", "url" | "file", "business", "from"}]}.
+    "fleet": [{"name", "url" | "file", "business", "from"}],
+     "shift": [{"name", "url", "company", "token_file", "from"}]}.
 
     The ComfyUIs: labjobs.toml's [[comfyui]] (name, url), then for a person their creation
     settings: create.toml's [comfyui.<name>] endpoints, BROMIGOS_COMFYUI_URL (as "homelab")
@@ -385,7 +389,7 @@ def config(where):
 
     def expand(d):
         return os.path.join(home, d[2:]) if d.startswith("~/") else d
-    feed_dirs, media_roots, fleet = [], [], []
+    feed_dirs, media_roots, fleet, shift = [], [], [], []
     for path in where.config_files():
         doc = _toml(path)
         for c in doc.get("comfyui") or []:
@@ -402,6 +406,19 @@ def config(where):
                 continue
             fleet.append({"name": name, "url": url, "file": file, "from": path,
                           "business": _cut(c.get("business"), 60).lower() if isinstance(c.get("business"), str) else ""})
+        # a company's shift ([[shift]]): your lab's session store, read with a token kept in a file
+        # (docs/shift.md, "On the Lab board"); one company per table
+        for c in doc.get("shift") if isinstance(doc.get("shift"), list) else []:
+            if not isinstance(c, dict) or len(shift) >= SHIFT_SOURCES:
+                continue
+            url = resolve(c.get("url") or "", env).strip().rstrip("/") if c.get("url") else ""
+            company = str(c.get("company") or "").strip().lower()
+            token = expand(c["token_file"]) if isinstance(c.get("token_file"), str) and c["token_file"].startswith(("/", "~/")) else ""
+            name = _slug(c.get("name") or company or "shift")
+            if not _url_ok(url) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", company) \
+                    or any(x["name"] == name for x in shift):
+                continue
+            shift.append({"name": name, "url": url, "company": company, "token_file": token, "from": path})
         feed = doc.get("feed") if isinstance(doc.get("feed"), dict) else {}
         feed_dirs += [expand(d) for d in feed.get("dirs") or [] if isinstance(d, str)]
         media_roots += [expand(d) for d in feed.get("media") or [] if isinstance(d, str)]
@@ -422,7 +439,7 @@ def config(where):
                 for o in out:
                     if o["name"] == _slug(c.get("name") or "comfyui"):
                         o["relay_token"] = resolve(str(c["relay_token"]), env).strip()
-    return {"comfyui": out, "feed_dirs": feed_dirs, "media_roots": media_roots, "fleet": fleet}
+    return {"comfyui": out, "feed_dirs": feed_dirs, "media_roots": media_roots, "fleet": fleet, "shift": shift}
 
 
 def instances(where):
@@ -434,14 +451,19 @@ def fleets(where):
     return config(where)["fleet"]
 
 
+def shifts(where):
+    """The companies' session stores this machine is set to read: labjobs.toml's [[shift]] tables."""
+    return config(where)["shift"]
+
+
 def allow_addresses(where, resolve_host=None):
     """The exact addresses the machine's follower may connect to: each configured ComfyUI's host
-    and each fleet's status mirror's, resolved now (systemd's IPAddressAllow takes addresses, not
+    and each fleet's status mirror's and each session store's, resolved now (systemd's IPAddressAllow takes addresses, not
     names). Nothing else: no other private range, no link-local, and this machine only when an
     instance names it."""
     resolve_host = resolve_host or (lambda host: {a[4][0] for a in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)})
     out = set()
-    for inst in instances(where) + [f for f in fleets(where) if f["url"]]:
+    for inst in instances(where) + [f for f in fleets(where) if f["url"]] + shifts(where):
         host = urllib.parse.urlsplit(inst["url"]).hostname
         if not host:
             continue
@@ -1509,6 +1531,98 @@ def read_fleet(where):
     return None
 
 
+# ------------------------------------------------------------------ a company's shift
+
+def _shift():
+    """bromigos_homelab.shift (bromigos-lab): the session store's reader. None where it isn't
+    installed or is older than the company room."""
+    try:
+        from bromigos_homelab import shift
+    except Exception:
+        return None
+    return shift if hasattr(shift, "room") else None
+
+
+NO_SHIFT = "The lab console (bromigos-lab) isn't installed here, or is older than this: a company's shift needs it."
+
+
+def shift_read(src, now=None):
+    """One read of a [[shift]] source: ("ok", room) or ("down", words). The token is read from
+    its file on every read (a fresh Bromigos account token, lab:read; the file is yours to
+    keep current), never logged or kept."""
+    S = _shift()
+    if S is None:
+        return "down", NO_SHIFT
+    token = ""
+    if src.get("token_file"):
+        data = read_regular(src["token_file"], 16 * 1024, feed_owners(src["token_file"]))
+        token = (data or b"").decode("utf-8", "replace").strip() if isinstance(data, bytes) else str(data or "").strip()
+    try:
+        return "ok", S.room(S.StoreSource(src["url"], token=token), src["company"])
+    except S.ShiftError as e:
+        return "down", _cut(str(e), 300)
+    except Exception as e:                          # a store that answers nonsense
+        return "down", _cut(f"the session store's answer couldn't be read ({type(e).__name__})", 300)
+
+
+def read_shift(where):
+    """The follower's shift.json, the last room of each company, or None."""
+    for state, _media in where.state_dirs():
+        data = read_regular(os.path.join(state, "shift.json"), SHIFT_MAX, state_owners(where, state))
+        doc = None
+        with contextlib.suppress(ValueError, TypeError, RecursionError):
+            doc = json.loads(data) if data else None
+        if isinstance(doc, dict) and isinstance(doc.get("sources"), list):
+            return clean_doc(doc)
+    return None
+
+
+def shift_document(where, now=None):
+    """What the Lab board's GET /api/shift answers, from the follower's shift.json and fleet.json
+    and nothing else (no network): {"schema", "configured", "companies": [room + "source",
+    "state", "words", "read_at", "accounts", "schedules", "report_age"], "errors"}. A company's
+    account windows and schedules are its fleet report's, matched by the business's name; a
+    window the report doesn't know says how old the report is."""
+    S = _shift()
+    now = now or where.env.now_ms()
+    doc = read_shift(where) or {}
+    try:
+        srcs = shifts(where)
+    except Exception:
+        srcs = []
+    configured = bool(srcs) or bool(doc.get("sources"))
+    if S is None:
+        return {"schema": SCHEMA, "configured": configured, "companies": [],
+                "errors": {"board": NO_SHIFT} if configured else {}}
+    try:
+        fleet_views = {str(v.get("business") or "").lower(): v for v in fleet_document(where, now).get("fleets") or []}
+    except Exception:
+        fleet_views = {}
+    companies, errors = [], {}
+    for s in doc.get("sources") or []:
+        if not isinstance(s, dict) or not isinstance(s.get("name"), str):
+            continue
+        room = s.get("room") if isinstance(s.get("room"), dict) else None
+        state = s.get("state") if s.get("state") in ("ok", "down") else "down"
+        if state != "ok":
+            errors[s["name"]] = (_cut(s.get("words"), 300) or "it gave nothing") + (
+                ": this is the last it gave" if room else "")
+        if not room:
+            continue
+        companies.append(shift_company(S, room, fleet_views.get(str(s.get("company") or "").lower()), source=s["name"],
+                                       state=state, words=_cut(s.get("words"), 300), read_at=s.get("read_at")))
+    return {"schema": SCHEMA, "configured": configured, "companies": companies, "errors": errors}
+
+
+def shift_company(S, room, fleet_view, source, state, words, read_at):
+    """One company of GET /api/shift: its room, with the account windows and schedules of its
+    fleet report (fleet_view: bromigos_homelab.fleet.view's, or None)."""
+    fv = fleet_view
+    return dict(room, source=source, state=state, words=words, read_at=read_at,
+                accounts=S.usage_lines(fv) if fv else [], schedules=S.schedule_lines(fv) if fv else [],
+                report_age=fv.get("age") if fv else None)
+
+
 def fleet_now(where, now=None):
     """Each [[fleet]] source read once, now, without a follower: [{"name", "state", "words", "feeds"}]."""
     out = []
@@ -1929,6 +2043,7 @@ class Follower:
         self.graphs = {}          # (instance, prompt id) -> its graph, for the stage of a node
         self.fleet = None         # [[fleet]] name -> what it last gave (state, words, etag, feeds, …); None: not read yet
         self.fleet_seen = {}      # task id -> when it was first seen and last changed
+        self.shift = None         # [[shift]] name -> what it last gave (state, words, room, …); None: not read yet
         self._current = None      # (instance, prompt id) the websocket last said runs
         self._pending_preview = None
 
@@ -2164,6 +2279,48 @@ class Follower:
                              "feeds": st.get("feeds") or []} for n, st in self.fleet.items()]}, 0o640)
         return records
 
+    def _shift_pass(self, now):
+        """Each [[shift]] source, read at most every SHIFT_POLL_MS. What each last gave is kept in
+        shift.json beside jobs.json, so a store that doesn't answer still has its last room here,
+        marked down with the reason."""
+        srcs = shifts(self.where)
+        if self.shift is None:
+            self.shift = {}
+            for s in (read_shift(self.where) or {}).get("sources") or [] if srcs else []:
+                if isinstance(s, dict) and isinstance(s.get("name"), str):
+                    self.shift[s["name"]] = {k: s.get(k) for k in ("target", "company", "state", "words", "room",
+                                                                   "checked_at", "read_at")}
+        if not srcs and not self.shift:
+            return
+        wrote = False
+        for name in [n for n in self.shift if n not in {s["name"] for s in srcs}]:
+            del self.shift[name]
+            wrote = True
+        for src in srcs:
+            target = f"{src['url']} ({src['company']})"
+            st = self.shift.setdefault(src["name"], {})
+            if st.get("target") != target:
+                st.clear()
+                st.update(target=target, company=src["company"])
+            if isinstance(st.get("checked_at"), int) and 0 <= now - st["checked_at"] < SHIFT_POLL_MS:
+                continue
+            what, got = shift_read(src)
+            st["checked_at"], wrote = now, True
+            if what == "ok":
+                st.update(state="ok", words="", room=got, read_at=now)
+            else:
+                st.update(state="down", words=got)
+                if st.get("said") != got:
+                    self.log(f"bromigos activity follow: the shift {src['name']} wasn't read: {got}")
+            st["said"] = got if what == "down" else None
+        if wrote:
+            os.makedirs(self.state, mode=0o750, exist_ok=True)
+            _activity().write_json(os.path.join(self.state, "shift.json"), {
+                "schema": SCHEMA, "at": now,
+                "sources": [{"name": n, **{k: st.get(k) for k in ("target", "company", "state", "words", "checked_at",
+                                                                    "read_at", "room")}}
+                            for n, st in self.shift.items()]}, 0o640)
+
     def pass_once(self):
         """Read every ComfyUI, feed and fleet once, and write jobs.json."""
         now = self.where.env.now_ms()
@@ -2238,6 +2395,12 @@ class Follower:
             raise
         except Exception as e:                      # a fleet that can't be read never hides the lab's jobs
             self.log(f"bromigos activity follow: the fleet's tasks couldn't be read ({type(e).__name__}: {e})")
+        try:
+            self._shift_pass(now)
+        except OSError:
+            raise
+        except Exception as e:                      # nor does a session store
+            self.log(f"bromigos activity follow: the shift couldn't be read ({type(e).__name__}: {e})")
         records.sort(key=_order)
         self.handle_asks()
         keep = set()

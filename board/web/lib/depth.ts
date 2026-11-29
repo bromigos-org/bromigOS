@@ -88,11 +88,25 @@ const APPS: DepthItem = {
   ],
 };
 
+const SHIFT: DepthItem = {
+  title: "The shift",
+  hint: "A company's sessions, read by the lab's follower from its session store (docs/shift.md)",
+  lines: [
+    { text: "bromigos ghosts --company COMPANY", note: "the same shift, in a terminal (plain text or --json)" },
+    { text: "bromigos lab shift", note: "the lab console's SHIFT tab" },
+    { text: "bromigos shift open /c/COMPANY/s/SESSION", note: "one session in the desktop's shift window" },
+    { text: "/etc/bromigos/labjobs.toml", note: "[[shift]]: the store's url, the company and its token_file" },
+    { text: "/run/bromigos-labjobs/shift.json", note: "what the follower last read, as this page shows it" },
+  ],
+};
+
 export function depthFor(route: Route, signedIn: boolean): DepthItem[] {
   if (!signedIn) return [DOOR];
   switch (route.place) {
     case "activity":
       return [ACTIVITY];
+    case "room":
+      return [SHIFT, ACTIVITY];
     case "people":
       return [DOOR, BOARD];
     case "supply":

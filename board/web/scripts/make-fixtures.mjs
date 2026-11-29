@@ -14,6 +14,11 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync,
 
 const dir = new URL("../fixtures/", import.meta.url).pathname;
 const real = JSON.parse(readFileSync(new URL("../tests/contract/service.json", import.meta.url), "utf8"));
+// GET /api/shift, made by the service's own code from placeholder data (scripts/make-shift-contract.py)
+const shiftDoc = JSON.parse(readFileSync(new URL("../tests/contract/shift.json", import.meta.url), "utf8"));
+// the same room when the session store stopped answering: the follower keeps its last one and says why
+const shiftDown = { ...shiftDoc, companies: shiftDoc.companies.map((c) => ({ ...c, state: "down", words: "Can't reach the session store (refused)." })),
+  errors: { "example-co": "Can't reach the session store (refused).: this is the last it gave" } };
 const NOW = real.now;
 const SEC = 1000, MIN = 60 * SEC, H = 60 * MIN, D = 24 * H, GB = 1024 ** 3;
 const copy = (x) => structuredClone(x);
@@ -178,6 +183,10 @@ const F = {
     board: cantRead, activity: jobsOf("activity_healthy") },
   healthy: { about: "Signed in, one server, everything running; with the readings, trends and tile readings the page has asked for.", door: doorOf(healthy), session: session(),
     board: healthy, activity: jobsOf("activity_healthy"), vitals: VITALS },
+  shift: { about: "Signed in; one company's shift from its session store: who moves next, the proof shelf, who answered, schedules and accounts.", door: doorOf(healthy), session: session(),
+    board: healthy, activity: jobsOf("activity_healthy"), shift: shiftDoc },
+  "shift-down": { about: "Signed in; the company's session store stopped answering: the room is the last one read, and says so.", door: doorOf(healthy), session: session(),
+    board: healthy, activity: jobsOf("activity_healthy"), shift: shiftDown },
   actions: { about: "Signed in; the server lets the page add, restart and remove apps (board.actions).", door: doorOf(healthy), session: session(),
     board: { ...healthy, actions: ["add", "restart", "remove", "delete-data"] }, activity: jobsOf("activity_healthy") },
   running: { about: "Signed in; a backup runs and finishes while you watch (the stream).", door: doorOf(healthy), session: session(), board: board("running"),
