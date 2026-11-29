@@ -42,6 +42,7 @@
     - [Lab models](lab-models.md)
     - [Your lab's private network](lab-network.md)
     - [Business manifests](business.md)
+    - [Your ghosts](ghosts.md)
 - [Creating with AI](where-ai-runs.md)
 - [Extensions](extensions.md)
     - [Make your own widget](make-a-widget.md)

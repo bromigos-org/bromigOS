@@ -1,0 +1,49 @@
+GS-12  Fix the theme switcher's preview on wide screens
+example-co · fleet task · opened 2026-11-20 16:02 · closed 2026-11-20 18:40
+Now: Merged · updated 7 days ago
+Address: example-co/ses_0k2m4n6p8q0r2s4t6v8w0x2y4z
+Goal: “The previews squash on a wide monitor. Make them keep their shape.”
+
+Where it lives
+  GitHub issue   example-co/widgets#34
+                 https://github.com/example-co/widgets/issues/34
+  GitHub PR      example-co/widgets#35
+                 https://github.com/example-co/widgets/pull/35
+  GitHub run     7000000001
+                 https://github.com/example-co/agents/actions/runs/7000000001
+  GitHub run     7000000002
+                 https://github.com/example-co/agents/actions/runs/7000000002
+  Plane item     WID-7
+
+Attempts
+  1  new     2026-11-20 16:05  failed       claude · run 7000000001
+  2  fix     2026-11-20 17:10  succeeded    claude · run 7000000002
+
+Reviews
+  changes requested, coverage 9 of 12 (review-ghost)
+  approve, coverage 12 of 12 (review-ghost)
+
+What you can do, and where
+  Events:      Read from the fleet's ledgers.
+  Transcript:  No transcript was captured; open the run log
+               https://github.com/example-co/agents/actions/runs/7000000002
+  Diff:        In the pull request.
+               https://github.com/example-co/widgets/pull/35
+  Receipt:     No receipt (before 2026-11-28).
+  Terminal:    No live terminal for fleet runs.
+  Screen:      Screen isn't recorded for fleet runs.
+  Stop:        In GitHub: take the agent-ready label off to stop.
+               https://github.com/example-co/widgets/issues/34
+  Message:     Messages aren't enabled yet.
+
+Events
+    1  11-20 16:02  Opened: Fix the theme switcher's preview on wide screens
+    2  11-20 16:02  Linked GitHub issue example-co/widgets#34
+    3  11-20 16:05  Attempt started (new, claude)
+    4  11-20 16:48  Attempt finished: failed: checks red
+    5  11-20 16:50  Review: changes requested, coverage 9 of 12 (review-ghost)
+    6  11-20 17:10  Attempt started (fix, claude)
+    7  11-20 17:52  Pull request example-co/widgets#35 opened
+    8  11-20 17:55  Attempt finished: succeeded
+    9  11-20 18:20  Review: approve, coverage 12 of 12 (review-ghost)
+   10  11-20 18:40  Pull request example-co/widgets#35 merged

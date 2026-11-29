@@ -30,6 +30,7 @@ All in `~/.config/bromigos/`:
 | `targets.toml` | Where AI work runs. | [Creating with AI](where-ai-runs.md) |
 | `create.toml` | The tools that make pictures and 3D models. | `bromigos setup create` |
 | `homelab.toml` | Your homelab's services. | [Your homelab](homelab.md) |
+| `ghosts.toml` | Your lab's session store, for `bromigos ghosts`. | [Your ghosts](ghosts.md) |
 | `peripherals.toml` | Your keyboard's extra keys and lighting. | [Keyboards and peripherals](peripherals.md) |
 | `graphics.json` | The card games and heavy apps run on. | **Settings › Graphics**, `bromigos hw games` |
 | `bluetooth.toml` | Whether headphones take over the sound when they connect. | **Settings › Bluetooth**, `bromigos bluetooth audio-default` |
@@ -64,6 +65,7 @@ files, in your editor.
 | `~/.local/share/bromigos/notes.md` | Your field notes. |
 | `~/.local/share/bromigos/startpage/` | The browser start page. |
 | `~/.local/share/bromigos/ext/` | Your extensions' files. |
+| `~/.cache/bromigos/ghosts/` | The session store's last answers, shown by `bromigos ghosts` when the store doesn't answer. |
 | `~/Pictures/screenshots/` | Your screenshots. |
 | `~/Videos/recordings/` | Your screen recordings. |
 | `~/Pictures/bromigos/lab/` | What your homelab made for you. |

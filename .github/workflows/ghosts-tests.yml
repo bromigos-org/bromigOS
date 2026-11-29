@@ -1,0 +1,49 @@
+name: ghosts tests
+
+# `bromigos ghosts` (docs/ghosts.md) on a pull request: the client against a stand-in session
+# store and a stand-in brodecd, its golden texts, and the public hygiene check of its files.
+# The package build runs these tests too (packaging/bromigos-core/PKGBUILD, check()), but
+# only once a change is on main.
+
+on:
+  pull_request:
+    paths:
+      - "lib/bromigos_ghosts.py"
+      - "bin/bromigos-ghosts"
+      - "tests/ghosts/**"
+      - "docs/ghosts.md"
+      - "manual/src/ghosts.md"
+      # the token it reuses, and the rules the hygiene check reads
+      - "lib/bromigos_login.py"
+      - "lib/bromigos_account.py"
+      - "tools/privacy/**"
+      - "tools/release/privacy_guard.py"
+      - ".github/workflows/ghosts-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ghosts-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Ghosts client tests
+    # GitHub's runner, never the lab's: this repo is public (forks' PRs run here)
+    runs-on: ubuntu-latest
+    container: archlinux:base
+    timeout-minutes: 10
+    steps:
+      - name: tools
+        run: pacman -Syu --noconfirm --needed git python >/dev/null
+      - uses: actions/checkout@v5
+      - name: public hygiene (no lab host, private address, Vault path, account id or other company)
+        run: python -m unittest discover -s tests/ghosts -p test_hygiene.py -v
+      - name: unittest
+        # as a normal user, like makepkg's check()
+        run: |
+          useradd -m builder
+          chown -R builder "$GITHUB_WORKSPACE"
+          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_ghosts.py'"

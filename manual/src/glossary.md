@@ -86,6 +86,12 @@ VECTOR, a homelab adapter or a command. See [Extensions](extensions.md).
 Your notes, in the FIELD NOTES panel. They save as you type. See
 [Field notes](panels.md#field-notes).
 
+## Ghost
+
+An AI [coding agent](#coding-agent) that works for you, in a *shell* (the sandbox it works
+in), on work VECTOR hands out in *shifts*. Each piece of its work is a *session*.
+[`bromigos ghosts`](ghosts.md) shows them.
+
 ## Homelab
 
 Computers you run yourself, at home or in a cupboard: servers, a machine with a graphics

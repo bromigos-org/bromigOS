@@ -1,0 +1,275 @@
+#!/usr/bin/env python3
+# bromigos:summary=What your ghosts (AI coding agents) are doing: their sessions from your lab's session store, one in full, one live, and the BRODEC jobs and Claude Code sessions on this computer
+# bromigos:args=[list] [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json]
+# bromigos:examples=bromigos ghosts; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json
+"""bromigos-ghosts (`bromigos ghosts`): what your ghosts are doing (docs/ghosts.md).
+
+A ghost is an AI coding agent that works for you. Each piece of its work is a session, kept
+by your lab's session store with everything that happened to it. This command only reads.
+
+  bromigos ghosts [list]              each company's sessions, the newest change first: the
+                                      session's short id, title and what's happening now
+      --company NAME                  one company (default: ghosts.toml's `company`, else
+                                      every company your account is a member of)
+      --limit N                       at most N sessions per company (the store's default: 50)
+      --all                           every session, page after page
+      --json                          the sessions as JSON
+  bromigos ghosts show REF            one session: where it lives (issue, pull request, runs),
+                                      its attempts, the reviews, what you can do and where,
+                                      and its latest events. REF is one of:
+                                        GS-12             the session's short id
+                                        my-org/repo#34    a GitHub issue or pull request
+                                        plane:PROJ-5      a Plane work item
+                                        lead:<id>         a request you made to the lead
+                                        brodec:<job id>   a BRODEC machine job (asked of
+                                                          brodecd on this computer when the
+                                                          store has no record of it)
+                                        ses_<id>          the session's own id
+      --company NAME, --json          as for list
+  bromigos ghosts watch REF           follow a session live, an event a line. Ctrl+C stops
+                                      watching; the ghost carries on. A dropped connection
+                                      resumes where it stopped, and nothing shows twice
+      --after N                       start after event N (default: the last 10 events)
+      --company NAME                  as for list
+      --json                          one JSON object a line
+  bromigos ghosts local               this computer only: the BRODEC jobs on your machines,
+                                      asked of your own brodecd, and your Claude Code sessions
+                                      (their title, project and last activity, never what was
+                                      said). Nothing is uploaded
+      --limit N                       at most N Claude Code sessions (default 10)
+      --json                          as JSON
+
+The store's address is yours to set, in ~/.config/bromigos/ghosts.toml:
+
+  url = "https://sessions.example.org"
+  company = "example-co"              (optional: the company to show by default)
+
+Reading the store needs your Bromigos account: run `bromigos login` first.
+
+Exit status: 0 ok, 2 a wrong command or REF, 3 denied (not signed in, refused, or no such
+session that you can see), 4 the store didn't answer. Then the last answer kept on this
+computer is shown, with its age.
+"""
+import json
+import os
+import sys
+
+here = os.path.dirname(os.path.realpath(__file__))
+for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib/bromigos/lib")):
+    if os.path.isdir(candidate):
+        sys.path.insert(0, candidate)
+
+import bromigos_ghosts as G  # noqa: E402
+
+USAGE = __doc__.split("\n\n", 1)[1]
+
+
+def say(words, out=None):
+    print("bromigos ghosts: " + words, file=out or sys.stderr)
+
+
+def options(args, flags=(), values=()):
+    """(the options found, what's left), or raise G.Bad for one this verb doesn't have."""
+    got, rest = {}, []
+    args = list(args)
+    while args:
+        a = args.pop(0)
+        if a in flags:
+            got[a] = True
+        elif a in values:
+            if not args:
+                raise G.Bad(f"{a} needs a value")
+            got[a] = args.pop(0)
+        elif a.startswith("-") and a != "-":
+            raise G.Bad(f"unknown option {G.clean(a, 30)}")
+        else:
+            rest.append(a)
+    return got, rest
+
+
+def number(got, name, low, high, default):
+    if name not in got:
+        return default
+    try:
+        n = int(got[name])
+    except ValueError:
+        raise G.Bad(f"{name} takes a number")
+    if not low <= n <= high:
+        raise G.Bad(f"{name} takes a number from {low} to {high}")
+    return n
+
+
+def dump(doc):
+    print(json.dumps(dict({"schema": G.SCHEMA}, **doc), indent=1, ensure_ascii=False))
+
+
+def store_for(cfg):
+    return G.Store(cfg["url"], cache=G.Cache(G.cache_dir(), cfg["url"]))
+
+
+def stale_fields(store):
+    t = G.now()
+    return {"stale": store.stale is not None,
+            "cached_age_s": int(t - store.stale) if store.stale is not None else None,
+            "unreachable": store.down if store.stale is not None else None}
+
+
+def cmd_list(args):
+    got, rest = options(args, ("--json", "--all"), ("--company", "--limit"))
+    if rest:
+        raise G.Bad(f"list takes no {G.clean(rest[0], 30)!r}")
+    limit = number(got, "--limit", 1, 200, None)
+    cfg = G.load_config()
+    store = store_for(cfg)
+    blocks = []
+    for slug in G.companies(store, cfg, got.get("--company")):
+        try:
+            rows, more = G.list_sessions(store, slug, limit, "--all" in got)
+        except G.NotFound:                          # not a member, or no such company: nothing to see
+            rows, more = [], False
+        blocks.append((slug, rows, more))
+    stale_head = store.stale is not None
+    if "--json" in got:
+        dump(dict({"kind": "ghosts.list", "companies": [
+            {"company": slug, "sessions": rows, "more": more} for slug, rows, more in blocks]}, **stale_fields(store)))
+    else:
+        if stale_head:
+            print(G.stale_head(store, G.now()))
+        print(G.render_list(blocks, G.now()))
+    return G.UNREACHABLE if stale_head else G.OK
+
+
+def local_brodec_job(job_id):
+    state, machines, words = G.brodecd_machines(G.brodecd_socket())
+    if state != "ok":
+        return None, words
+    for j in G.brodec_jobs(machines, ended=10 ** 6):
+        if j["job_id"] == job_id:
+            return j, ""
+    return None, "no such job on your machines."
+
+
+def cmd_show(args):
+    got, rest = options(args, ("--json",), ("--company",))
+    if len(rest) != 1:
+        raise G.Bad("show takes one REF: " + G.REF_FORMS)
+    ref = G.parse_ref(rest[0])
+    cfg = G.load_config(need_url=ref[0] != "brodec")
+    if ref[0] == "brodec":
+        sid = None
+        if cfg["url"]:
+            store = store_for(cfg)
+            try:
+                slug, sid = G.find_session(store, G.companies(store, cfg, got.get("--company")), ref)
+            except (G.Denied, G.Unreachable):       # signed out, not there, or no store: ask BRODEC
+                sid = None
+        if sid is None:                             # slice 1: BRODEC jobs aren't in the store
+            job, words = local_brodec_job(ref[1].split(":", 1)[1])
+            if not job:
+                raise G.NotFound(f"{ref[1]}: {words}")
+            if "--json" in got:
+                dump({"kind": "ghosts.local_job", "job": job})
+            else:
+                print(G.render_local_job(job, G.now()))
+            return G.OK
+    store = store_for(cfg)
+    slug, sid = G.find_session(store, G.companies(store, cfg, got.get("--company")), ref)
+    s = G.detail(store, slug, sid)
+    events = G.events_after(store, slug, sid, 0)
+    stale_head = store.stale is not None
+    if "--json" in got:
+        dump(dict({"kind": "ghosts.show", "company": slug, "session": s, "events": events}, **stale_fields(store)))
+    else:
+        if stale_head:
+            print(G.stale_head(store, G.now()))
+        print(G.render_show(slug, s, events, G.now()))
+    return G.UNREACHABLE if stale_head else G.OK
+
+
+def cmd_watch(args):
+    got, rest = options(args, ("--json",), ("--company", "--after"))
+    if len(rest) != 1:
+        raise G.Bad("watch takes one REF: " + G.REF_FORMS)
+    ref = G.parse_ref(rest[0])
+    after = number(got, "--after", 0, 10 ** 12, None)
+    cfg = G.load_config()
+    store = store_for(cfg)
+    slug, sid = G.find_session(store, G.companies(store, cfg, got.get("--company")), ref)
+    s = G.detail(store, slug, sid)
+    if store.stale is not None:                     # the store didn't answer: what was kept, then 4
+        events = G.events_after(store, slug, sid, 0)
+        if "--json" in got:
+            dump(dict({"kind": "ghosts.show", "company": slug, "session": s, "events": events}, **stale_fields(store)))
+        else:
+            print(G.stale_head(store, G.now()))
+            print(G.render_show(slug, s, events, G.now()))
+        return G.UNREACHABLE
+    if after is None:
+        last = s.get("last_seq") if isinstance(s.get("last_seq"), int) else 0
+        after = max(0, last - G.WATCH_BACKLOG)
+    as_json = "--json" in got
+
+    def emit(e):
+        if as_json:
+            print(json.dumps({"schema": G.SCHEMA, "kind": "ghosts.event", "company": slug, "session_id": sid,
+                              "event": e}, ensure_ascii=False), flush=True)
+            return
+        lines = G.event_line(e)
+        if lines:
+            print("\n".join(lines), flush=True)
+
+    if not as_json:
+        print(f"Watching {G.short_of(s)}, {G.session_title(s)}"[:G.WIDTH])
+        print(f"({slug}, after event {after}. Ctrl+C stops watching; the ghost carries on.)", flush=True)
+    watch = G.Watch(store, slug, sid, after, emit, say)
+    code = watch.run()
+    if not as_json:
+        closed = G.moment((watch.session or {}).get("closed_at"))
+        print(f"The session closed {G.clock(closed)}." if closed else "The session closed.")
+    return code
+
+
+def cmd_local(args):
+    got, rest = options(args, ("--json",), ("--limit",))
+    if rest:
+        raise G.Bad(f"local takes no {G.clean(rest[0], 30)!r}")
+    limit = number(got, "--limit", 1, 1000, 10)
+    t = G.now()
+    state, machines, words = G.brodecd_machines(G.brodecd_socket())
+    brodec = {"state": state, "words": words, "jobs": G.brodec_jobs(machines) if state == "ok" else []}
+    sessions, total = G.claude_sessions(G.claude_root(), limit, t)
+    claude = {"sessions": sessions, "more": max(0, total - len(sessions))}
+    if "--json" in got:
+        dump({"kind": "ghosts.local", "brodec": brodec, "claude": claude, "uploaded": False})
+    else:
+        print(G.render_local(brodec, claude, t))
+    return G.OK
+
+
+VERBS = {"list": cmd_list, "show": cmd_show, "watch": cmd_watch, "local": cmd_local}
+
+
+def main(argv):
+    args = list(argv)
+    if args and args[0] in ("help", "-h", "--help") or any(a in ("-h", "--help") for a in args):
+        print(USAGE)
+        return G.OK
+    verb = args.pop(0) if args and not args[0].startswith("-") else "list"
+    if verb not in VERBS:
+        say(f"no such command: {G.clean(verb, 30)}. `bromigos ghosts --help` lists them.")
+        return G.BAD
+    try:
+        return VERBS[verb](args)
+    except G.Problem as e:
+        say(e.words)
+        return e.code
+    except KeyboardInterrupt:
+        return G.OK
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        sys.exit(141)

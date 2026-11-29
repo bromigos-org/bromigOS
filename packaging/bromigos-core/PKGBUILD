@@ -139,6 +139,10 @@ check() {
   # job that asks and is answered, two jobs on one lock, cancel and retry, the alert on failure;
   # a stand-in root and a stand-in systemd-run (no unit starts, no password is asked)
   PYTHONPATH="$_root/lib" python -m unittest discover -s "$_root/tests/activity"
+  # bromigos ghosts: the session store's client against a stand-in store on 127.0.0.1 (resume,
+  # gaps, the cache, exit codes), a stand-in brodecd on a Unix socket, a made-up ~/.claude, the
+  # golden texts, and the public hygiene check of its files
+  PYTHONPATH="$_root/lib" python -m unittest discover -s "$_root/tests/ghosts"
   # lib/bromigos_qr.py: themed QR codes in every world and style, each decoded by zbar and ZXing
   PYTHONPATH="$_root/lib" python -m unittest discover -s "$_root/tests/qr"
   # STATIC, the mascot (lib/bromigos_static*.py): every pose and frame as SVG in any theme's
@@ -277,6 +281,10 @@ package() {
   # `bromigos activity` (docs/activity.md): long jobs as records with named steps, each in a
   # transient unit of its own (bromigos-job-<id>.service); the Server tour's apply is one
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-activity
+  # `bromigos ghosts` (docs/ghosts.md): what your ghosts are doing, from your lab's session store
+  # (read only; its address is the user's, ~/.config/bromigos/ghosts.toml), and the BRODEC jobs
+  # and Claude Code sessions on this computer
+  install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-ghosts
   # Hyprland's auto-reload held off while a transaction replaces the desktop's default
   # config, then one verified reload (bromigos session hold|release; docs/update.md)
   install -Dm0644 -t "$pkgdir/usr/share/libalpm/hooks/" \

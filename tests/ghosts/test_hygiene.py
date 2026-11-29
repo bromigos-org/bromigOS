@@ -1,0 +1,89 @@
+"""Public hygiene for `bromigos ghosts`: its code, tests, golden texts and docs name no lab host,
+private address, Vault path, company other than the fixtures' example-co, or internal project.
+
+This repository is public, and the session store it reads is private. So the client and its
+docs must carry only the generic API. The check uses the release guard's shapes
+(tools/release/privacy_guard.py: private addresses, internal DNS names, tokens), the private
+words the repository refuses (tools/privacy/private_words.py: salted hashes, and the
+operator's own overlay when there is one), and a few more hashed words of its own. Nothing
+private is spelled here.
+
+    PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p test_hygiene.py
+"""
+import pathlib
+import re
+import sys
+import unittest
+
+REPO = pathlib.Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(REPO / "tools" / "privacy"))
+sys.path.insert(0, str(REPO / "tools" / "release"))
+
+import private_words  # noqa: E402
+import privacy_guard  # noqa: E402
+
+# sha256(private_words.SALT + word) -> why: a tenant of the store that isn't ours to name, and a
+# distribution the docs don't name
+MORE = {
+    "b37c7717a8b2e06a9dad7c8b54b132874a7a19a6ce8956681ffe86aa2b3b4571": "a tenant's name",
+    "094e8387acb73857d7e4a32f843b2229ee5f1a80b18706a32199e9f30c5c52c2": "another distribution's name",
+}
+SHAPES = [
+    ("a Vault path", re.compile(r"(?i)\b(?:vault|kv)\b[^\n]{0,40}\b[a-z0-9_-]+/[a-z0-9_-]+/[a-z0-9_/-]+")),
+    ("an account id", re.compile(r"(?i)\b(?:account|acct)[_ ]?id\b\W{0,3}[0-9a-f]{12,}")),
+    ("a company other than example-co", re.compile(r"/v1/t/(?!example-co\b|other-co\b|\{)[a-z0-9-]+")),
+]
+
+
+def files():
+    out = [REPO / "bin" / "bromigos-ghosts", REPO / "lib" / "bromigos_ghosts.py", REPO / "docs" / "ghosts.md",
+           REPO / "manual" / "src" / "ghosts.md", REPO / ".github" / "workflows" / "ghosts-tests.yml"]
+    here = REPO / "tests" / "ghosts"
+    out += sorted(p for p in here.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+    return out
+
+
+def findings(text, rules, finder):
+    bad = []
+    for n, line in enumerate(text.splitlines(), 1):
+        if privacy_guard.ALLOW_MARK in line or privacy_guard.GENERIC.search(line):
+            continue
+        for label, rx in rules:
+            if rx.search(line):
+                bad.append((n, label))
+        for why in finder.reasons(line):
+            bad.append((n, why))
+        for word in re.findall(r"[a-z0-9]+", line.lower()):
+            why = MORE.get(private_words.digest(word))
+            if why:
+                bad.append((n, why))
+    return bad
+
+
+class Hygiene(unittest.TestCase):
+    def test_nothing_private(self):
+        rules = privacy_guard.rules() + SHAPES
+        finder = private_words.Finder()
+        bad = []
+        for path in files():
+            if not path.exists():
+                self.fail(f"{path.relative_to(REPO)} is missing")
+            if path.name == "test_hygiene.py":
+                continue                           # the hashes above are this file's own
+            for n, why in findings(path.read_text(errors="replace"), rules, finder):
+                bad.append(f"{path.relative_to(REPO)}:{n}: {why}")
+        self.assertEqual(bad, [], "\n".join(bad))
+
+    def test_the_rules_catch_what_they_should(self):
+        rules = privacy_guard.rules() + SHAPES
+        finder = private_words.Finder()
+        for line in ["url = http://sessions.lab.internal",                         # privacy: allow
+                     "GET /v1/t/acme-labs/sessions",
+                     "from vault at secret/data/store/writer",
+                     "the 10.0.4.2 address"]:                                       # privacy: allow
+            self.assertTrue(findings(line, rules, finder), line)
+        self.assertEqual(findings("GET /v1/t/example-co/sessions from sessions.example.org", rules, finder), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

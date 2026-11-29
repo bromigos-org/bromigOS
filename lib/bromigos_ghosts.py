@@ -1,0 +1,1114 @@
+"""bromigos_ghosts: what your ghosts are doing (docs/ghosts.md).
+
+A ghost is an AI coding agent that works for you. Its work happens in shells (the sandboxes it
+runs in) and in shifts (the runs VECTOR hands out). Two places say what they are doing:
+
+- The *session store*: a service in your lab that keeps one record per piece of work (a
+  session) and an append-only log of what happened to it, numbered 1, 2, 3, … per session.
+  This module reads it over HTTP with your `bromigos login` token. It never writes to it.
+  The store's address comes from your own config, ~/.config/bromigos/ghosts.toml (`url =`);
+  bromigOS ships none.
+- This computer: BRODEC's machine jobs, asked of your own brodecd over its socket, and
+  Claude Code's sessions under ~/.claude/projects (their title, project and last activity,
+  never what was said). Nothing read here is sent anywhere.
+
+The command line is bin/bromigos-ghosts. Exit codes: 0 ok, 2 bad input, 3 denied (signed
+out, refused, or no such session for you), 4 the store didn't answer (the last answer kept
+on this computer is shown, with its age).
+"""
+import glob
+import hashlib
+import json
+import os
+import re
+import socket
+import time
+import tomllib
+import urllib.error
+import urllib.parse
+import urllib.request
+
+SCHEMA = 1                        # this module's --json
+STORE_SCHEMA = 1                  # the store's read API (`{"schema": 1, …}`)
+WIDTH = 80
+OK, BAD, DENIED, UNREACHABLE = 0, 2, 3, 4
+TIMEOUT_S = 10                    # one request to the store
+STREAM_IDLE_S = 45                # the store sends a heartbeat every 15 s: three missed is a drop
+RECONNECTS = 6                    # failed reconnects in a row before watch gives up
+WATCH_BACKLOG = 10                # events watch shows from before now, without --after
+EVENT_PAGE = 200
+EVENT_PAGES = 25                  # show reads at most this many pages (5000 events)
+LIVE_S = 180                      # a Claude Code transcript written this recently is live
+BRODEC_TIMEOUT_S = 5
+BRODEC_MAX = 64 << 20             # longest brodecd answer read
+BRODEC_API = 1                    # brodec_proto::API_VERSION
+TAIL_SCAN = 64 << 20              # how far back a transcript is searched for its title
+
+UUID_RE = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+_SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+_SES = re.compile(r"ses_[0-9a-z]{26}")
+_GS = re.compile(r"(?i)gs-([0-9]{1,9})")
+_GITHUB = re.compile(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}#[0-9]{1,9}")
+_PLANE = re.compile(r"plane:[A-Za-z][A-Za-z0-9]{0,19}-[0-9]{1,9}")
+_LEAD = re.compile(r"lead:[A-Za-z0-9_.:$=+-]{1,255}")
+_BRODEC = re.compile(r"brodec:([0-9a-f-]{8,64})")          # brodec_proto::machine::valid_job_id
+_URL = re.compile(r"https?://[^\s\"'<>]{1,500}")
+_ESCAPE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[PX^_][^\x1b]*(?:\x1b\\)?|\x1b\[[0-?]*[ -/]*[@-~]"
+                     r"|\x9b[0-?]*[ -/]*[@-~]|\x1b[ -/]*[0-~]")
+_BREAK = re.compile("[\t\n\u000b\u000c\r\u001c-\u001f\u0085  ]")
+_INVISIBLE = re.compile("[\u0000-\u0008\u000e-\u001b\u007f-\u009f­͏؜ᅟᅠ឴឵"
+                        "᠋-᠎​-‏‪-‮⁠-⁤⁦-⁯ㅤ﻿ﾠ"
+                        "\ud800-\udfff\U000e0000-\U000e007f]")
+
+REF_FORMS = "GS-12, my-org/repo#34, plane:PROJ-5, lead:<id>, brodec:<job id> or ses_<id>"
+
+# The capabilities, in the order they're shown, and what each is called here.
+CAPABILITIES = [("events", "Events"), ("transcript", "Transcript"), ("diff", "Diff"), ("receipt", "Receipt"),
+                ("terminal", "Terminal"), ("screen", "Screen"), ("steer", "Stop"), ("control", "Stop"),
+                ("message", "Message")]
+_STATE_WORDS = {"available": "Available.", "elsewhere": "Somewhere else.", "unavailable": "Not available.",
+                "not_enabled": "Not enabled."}
+KINDS = {"fleet_task": "fleet task", "schedule": "scheduled shift", "review": "review", "machine_job": "machine job",
+         "interactive": "interactive session", "assistant": "VECTOR"}
+REF_LABELS = {("github", "issue"): "GitHub issue", ("github", "pr"): "GitHub PR", ("github", "run"): "GitHub run",
+              ("plane", "item"): "Plane item", ("lead", "request"): "Lead request", ("lead", "intake"): "Lead intake",
+              ("lead", "ref"): "Chat message", ("brodec", "job"): "BRODEC job", ("herdr", "pane"): "Herdr pane",
+              ("claude", "session"): "Claude Code", ("codex", "session"): "Codex", ("matrix", "event"): "Chat event"}
+
+
+class Problem(Exception):
+    """Something to say to the person at the terminal, and the exit code it ends with."""
+    code = 1
+
+    def __init__(self, words):
+        super().__init__(words)
+        self.words = words
+
+
+class Bad(Problem):
+    code = BAD
+
+
+class Denied(Problem):
+    code = DENIED
+
+
+class NotFound(Denied):
+    pass
+
+
+class Unreachable(Problem):
+    code = UNREACHABLE
+
+
+def now():
+    return time.time()
+
+
+sleep = time.sleep
+
+
+# ------------------------------------------------------------------ text
+
+def clean(text, limit=200):
+    """Text someone else wrote, safe to print: one line, no escape sequence or control
+    character, nothing invisible, at most `limit` characters ("…" marks a cut)."""
+    if text is None or isinstance(text, (dict, list, bool)):
+        return ""
+    text = str(text)[:8 * max(1, int(limit)) + 64]
+    text = " ".join(_INVISIBLE.sub("", _BREAK.sub(" ", _ESCAPE.sub("", text))).split())
+    return cut(text, limit)
+
+
+def cut(text, n):
+    return text if len(text) <= n else text[:max(1, n - 1)].rstrip() + "…"
+
+
+def link(v):
+    """A plain http(s) address from a record, or "" for anything else."""
+    v = clean(v, 500)
+    return v if _URL.fullmatch(v) else ""
+
+
+def wrap(text, indent, width=WIDTH, first=None):
+    """`text` in lines of at most `width`, each after `indent` (the first after `first`).
+    A word longer than a line (an address) has a line of its own, never cut."""
+    lead, lines, line = first if first is not None else indent, [], ""
+    for word in text.split():
+        cand = f"{line} {word}" if line else word
+        if line and len(lead) + len(cand) > width:
+            lines.append(lead + line)
+            lead, line = indent, word
+        else:
+            line = cand
+    lines.append(lead + line)
+    return lines
+
+
+def moment(v):
+    """Seconds since the epoch from an RFC 3339 time or a number (seconds, or milliseconds), or None."""
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return v / 1000 if v > 1e11 else float(v)
+    if not isinstance(v, str):
+        return None
+    s = v.strip().replace("Z", "+00:00").replace("z", "+00:00")
+    try:
+        from datetime import datetime
+        d = datetime.fromisoformat(s)
+    except ValueError:
+        return None
+    if d.tzinfo is None:
+        return None
+    return d.timestamp()
+
+
+def ago(seconds):
+    s = max(0, int(seconds))
+    if s < 60:
+        return "just now"
+    for n, unit in ((86400, "day"), (3600, "h"), (60, "min")):
+        if s >= n:
+            k = s // n
+            return f"{k} {unit}{'s' if unit == 'day' and k != 1 else ''} ago"
+    return "just now"
+
+
+def age_words(seconds):
+    s = max(0, int(seconds))
+    if s < 60:
+        return f"{s} s"
+    if s < 3600:
+        return f"{s // 60} min"
+    if s < 86400:
+        return f"{s // 3600} h {s % 3600 // 60} min"
+    return f"{s // 86400} days {s % 86400 // 3600} h"
+
+
+def clock(t, with_date=True):
+    """A time on this computer's clock: 2026-11-28 14:02, or 11-28 14:02 when short."""
+    if t is None:
+        return "?"
+    return time.strftime("%Y-%m-%d %H:%M" if with_date else "%m-%d %H:%M", time.localtime(t))
+
+
+def home_short(path):
+    home = os.path.expanduser("~")
+    return "~" + path[len(home):] if path and (path == home or path.startswith(home + os.sep)) else path
+
+
+# ------------------------------------------------------------------ config and cache
+
+def config_path(environ=os.environ):
+    base = environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(base, "bromigos", "ghosts.toml")
+
+
+def cache_dir(environ=os.environ):
+    base = environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    return os.path.join(base, "bromigos", "ghosts")
+
+
+def load_config(environ=os.environ, need_url=True):
+    """{"url": the store's address or None, "company": a default company or None}."""
+    path = config_path(environ)
+    try:
+        with open(path, "rb") as f:
+            data = tomllib.load(f)
+    except FileNotFoundError:
+        data = {}
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        raise Bad(f"can't read {home_short(path)}: {e}")
+    url = data.get("url")
+    company = data.get("company")
+    if url is not None:
+        parts = urllib.parse.urlsplit(url) if isinstance(url, str) else None
+        if (not parts or parts.scheme not in ("http", "https") or not parts.hostname or parts.username
+                or parts.password or parts.query or parts.fragment):
+            raise Bad(f"`url` in {home_short(path)} must be the store's http(s) address, such as "
+                      "https://sessions.example.org")
+        url = url.rstrip("/")
+    if company is not None and not (isinstance(company, str) and _SLUG.fullmatch(company)):
+        raise Bad(f"`company` in {home_short(path)} must be a company's short name, such as example-co")
+    if need_url and not url:
+        raise Bad("the session store's address isn't set. Put it in "
+                  f"{home_short(path)}:\n\n  url = \"https://sessions.example.org\"\n\n"
+                  "Use your own lab's address. bromigOS doesn't ship one.")
+    return {"url": url, "company": company}
+
+
+class Cache:
+    """The store's last answers, kept per request: what `ghosts` shows when the store doesn't answer."""
+
+    def __init__(self, folder, base):
+        self.folder, self.base = folder, base
+
+    def _file(self, path):
+        return os.path.join(self.folder, hashlib.sha256(f"{self.base}\n{path}".encode()).hexdigest()[:40] + ".json")
+
+    def get(self, path):
+        try:
+            with open(self._file(path)) as f:
+                rec = json.load(f)
+            return rec["body"], float(rec["fetched_at"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def put(self, path, body, at):
+        try:
+            os.makedirs(self.folder, mode=0o700, exist_ok=True)
+            name = self._file(path)
+            tmp = f"{name}.{os.getpid()}.tmp"
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w") as f:
+                json.dump({"fetched_at": at, "body": body}, f)
+            os.replace(tmp, name)
+        except OSError:
+            pass                                   # a cache that can't be written is only a slower next time
+
+
+# ------------------------------------------------------------------ the store
+
+def _default_token():
+    import bromigos_login
+    return bromigos_login.token()
+
+
+def _default_refresh():
+    try:
+        import bromigos_account
+        return bromigos_account.refresh("bromigos")
+    except Exception:                              # a refresh that fails is a sign-in to do again
+        return None
+
+
+def _error_words(body):
+    try:
+        d = json.loads(body)
+    except (ValueError, TypeError):
+        return ""
+    e = d.get("error") if isinstance(d, dict) else None
+    if isinstance(e, dict):
+        return clean(e.get("message") or e.get("code"), 200)
+    return clean(e, 200) if isinstance(e, str) else ""
+
+
+class Store:
+    """The session store's read API (port 8092): GET with the bearer token, JSON back."""
+
+    def __init__(self, url, token=None, refresh=None, cache=None, timeout=TIMEOUT_S):
+        self.url = url
+        self._token_fn = token or (lambda: _default_token())
+        self._refresh_fn = refresh or (lambda: _default_refresh())
+        self.cache = cache if cache is not None else Cache(cache_dir(), url)
+        self.timeout = timeout
+        self._token = None
+        self.down = None           # why the store didn't answer, once it hasn't
+        self.stale = None          # the oldest cached answer shown instead: its time
+        self.offline_ok = True     # answer from the cache when the store doesn't (not while watching)
+
+    @property
+    def host(self):
+        return urllib.parse.urlsplit(self.url).netloc
+
+    def token(self):
+        if self._token is None:
+            t = self._token_fn()
+            if not t:
+                raise Denied("you're not signed in. Run `bromigos login` first.")
+            self._token = t
+        return self._token
+
+    def _request(self, path, headers=None, timeout=None):
+        """An open response for GET path, after one refresh on 401. Raises Problem."""
+        for attempt in (0, 1):
+            req = urllib.request.Request(self.url + path, headers={
+                "Authorization": f"Bearer {self.token()}", "Accept": "application/json",
+                "User-Agent": "bromigos-ghosts/1", **(headers or {})})
+            try:
+                return urllib.request.urlopen(req, timeout=timeout or self.timeout)
+            except urllib.error.HTTPError as e:
+                body = e.read(4096)
+                e.close()
+                said = _error_words(body)
+                if e.code == 401 and attempt == 0:
+                    fresh = self._refresh_fn()
+                    if fresh:
+                        self._token = fresh
+                        continue
+                if e.code == 401:
+                    raise Denied("the store refused your sign-in. Run `bromigos login` again.")
+                if e.code == 403:
+                    raise Denied("the store says you may not read this" + (f": {said}" if said else "."))
+                if e.code == 404:
+                    raise NotFound("not found")
+                if e.code == 400:
+                    raise Bad("the store didn't accept that" + (f": {said}" if said else "."))
+                retry = e.headers.get("Retry-After") if e.headers else None
+                raise Unreachable(f"error {e.code}" + (f", it asks to try again in {clean(retry, 20)} s" if retry else ""))
+            except (urllib.error.URLError, OSError, ValueError) as e:
+                reason = getattr(e, "reason", None) or e
+                raise Unreachable(clean(str(reason), 120) or "no answer")
+        raise Denied("the store refused your sign-in. Run `bromigos login` again.")
+
+    @staticmethod
+    def _path(path, params):
+        q = {k: v for k, v in (params or {}).items() if v is not None and v != ""}
+        return path + ("?" + urllib.parse.urlencode(q) if q else "")
+
+    def get(self, path, params=None, cached=True):
+        """The JSON answer to GET path?params. When the store doesn't answer, the last answer
+        kept for it (self.stale says how old), else Unreachable."""
+        full = self._path(path, params)
+        if self.down is None:
+            try:
+                with self._request(full) as r:
+                    raw = r.read(16 << 20)
+                try:
+                    body = json.loads(raw)
+                except ValueError:
+                    raise Unreachable("it answered with something that isn't JSON")
+                if not isinstance(body, dict):
+                    raise Unreachable("it answered with something that isn't a JSON object")
+                if body.get("schema") not in (None, STORE_SCHEMA):
+                    raise Unreachable(f"it speaks schema {clean(body.get('schema'), 10)}, and this bromigos "
+                                      f"reads {STORE_SCHEMA}. Update bromigOS.")
+                if cached:
+                    self.cache.put(full, body, now())
+                return body
+            except Unreachable as e:
+                self.down = e.words
+        if not self.offline_ok:
+            raise Unreachable(self.down)
+        hit = self.cache.get(full) if cached else None
+        if hit is None:
+            raise Unreachable(f"the session store at {self.host} didn't answer: {self.down}. "
+                              "Nothing from it is kept on this computer yet.")
+        body, at = hit
+        self.stale = at if self.stale is None else min(self.stale, at)
+        return body
+
+    def stream(self, path, after):
+        """The SSE stream at path, resuming after seq `after`: an open response."""
+        return self._request(self._path(path, {"after": after}),
+                             headers={"Accept": "text/event-stream", "Last-Event-ID": str(after),
+                                      "Cache-Control": "no-cache"}, timeout=STREAM_IDLE_S)
+
+
+def q(part):
+    return urllib.parse.quote(str(part), safe="")
+
+
+def companies(store, cfg, given):
+    """The companies to read: --company, else the config's, else every one you're a member of."""
+    if given:
+        if not _SLUG.fullmatch(given):
+            raise Bad(f"{clean(given, 40)!r} isn't a company's short name (lower case, digits and dashes)")
+        return [given]
+    if cfg.get("company"):
+        return [cfg["company"]]
+    me = store.get("/v1/me")
+    slugs = [t.get("slug") for t in me.get("tenants") or [] if isinstance(t, dict)]
+    slugs = [s for s in slugs if isinstance(s, str) and _SLUG.fullmatch(s)]
+    if not slugs:
+        raise Denied("your account isn't a member of any company in this store.")
+    return slugs
+
+
+def parse_ref(text):
+    """(kind, value) for a REF: session, gs, github, plane, lead or brodec."""
+    t = (text or "").strip()
+    if _SES.fullmatch(t):
+        return "session", t
+    m = _GS.fullmatch(t)
+    if m:
+        return "gs", f"GS-{int(m.group(1))}"
+    if _GITHUB.fullmatch(t):
+        return "github", t
+    if _PLANE.fullmatch(t):
+        proj, n = t[6:].rsplit("-", 1)
+        return "plane", f"plane:{proj.upper()}-{n}"
+    if _LEAD.fullmatch(t):
+        return "lead", t
+    m = _BRODEC.fullmatch(t)
+    if m:
+        return "brodec", t
+    raise Bad(f"{clean(t, 60)!r} isn't a session reference. Give one of: {REF_FORMS}.")
+
+
+def find_session(store, slugs, ref):
+    """(company, session id) for a parsed REF, asking each company's store in turn."""
+    kind, value = ref
+    if kind == "session" and len(slugs) == 1:
+        return slugs[0], value
+    hits = []
+    for slug in slugs:
+        try:
+            if kind == "session":
+                store.get(f"/v1/t/{q(slug)}/sessions/{q(value)}")
+                hits.append((slug, value))
+                continue
+            got = store.get(f"/v1/t/{q(slug)}/resolve", {"ref": value})
+        except NotFound:
+            continue
+        sid = got.get("session_id")
+        if isinstance(sid, str) and _SES.fullmatch(sid):
+            hits.append((slug, sid))
+    if not hits:
+        raise NotFound(f"no session {value} that you can see"
+                       + (f" in {slugs[0]}" if len(slugs) == 1 else "") + ".")
+    if len(hits) > 1:
+        raise Bad(f"{value} matches a session in more than one company ({', '.join(h[0] for h in hits)}). "
+                  "Say which with --company.")
+    return hits[0]
+
+
+def rows_of(page):
+    for key in ("sessions", "rows", "items"):
+        if isinstance(page.get(key), list):
+            return [r for r in page[key] if isinstance(r, dict)]
+    return []
+
+
+def cursor_of(page):
+    for key in ("next", "cursor", "next_cursor"):
+        if page.get(key):
+            return page[key]
+    return None
+
+
+def list_sessions(store, slug, limit=None, every=False):
+    """(rows, more) for one company: newest change first."""
+    rows, cursor = [], None
+    for _ in range(50 if every else 1):
+        page = store.get(f"/v1/t/{q(slug)}/sessions", {"limit": limit, "cursor": cursor})
+        rows += rows_of(page)
+        cursor = cursor_of(page)
+        if not cursor:
+            break
+    return rows, bool(cursor)
+
+
+def detail(store, slug, sid):
+    """The session with its work, attempts, provider refs and capabilities, flattened."""
+    d = store.get(f"/v1/t/{q(slug)}/sessions/{q(sid)}")
+    s = dict(d.get("session") if isinstance(d.get("session"), dict) else d)
+    for key in ("work", "attempts", "provider_refs", "capabilities"):
+        if key not in s or s.get(key) is None:
+            s[key] = d.get(key)
+    s.pop("schema", None)
+    return s
+
+
+def events_after(store, slug, sid, after, pages=EVENT_PAGES):
+    """Events after seq `after`, in seq order, paging until the store says there are no more."""
+    out = []
+    for _ in range(pages):
+        page = store.get(f"/v1/t/{q(slug)}/sessions/{q(sid)}/events", {"after": after, "limit": EVENT_PAGE})
+        evs = sorted((e for e in page.get("events") or [] if isinstance(e, dict) and _seq(e) is not None), key=_seq)
+        evs = [e for e in evs if _seq(e) > after]
+        out += evs
+        if not evs or ("next" in page and not page.get("next")):
+            break
+        after = _seq(evs[-1])
+    return out
+
+
+def _seq(e):
+    s = e.get("seq")
+    return s if isinstance(s, int) and not isinstance(s, bool) and s > 0 else None
+
+
+# ------------------------------------------------------------------ how things are said
+
+def capability_lines(caps, keys=None):
+    """Each capability as `  Label:  say [open]`, the store's own sentence verbatim."""
+    caps = caps if isinstance(caps, dict) else {}
+    known = [k for k, _ in CAPABILITIES]
+    order = [(k, label) for k, label in CAPABILITIES if k in caps] + \
+            [(k, clean(k, 20).replace("_", " ").capitalize()) for k in sorted(caps) if k not in known]
+    lines = []
+    for key, label in order:
+        if keys is not None and key not in keys:
+            continue
+        lines += wrap(cap_words(caps[key]), " " * 15, first=f"  {label + ':':<13}")
+    return lines
+
+
+def cap_words(c):
+    if not isinstance(c, dict):
+        return clean(c, 200) or "Not said."
+    say = clean(c.get("say"), 300) or _STATE_WORDS.get(c.get("state"), "Not said.")
+    url = link(c.get("open"))
+    other = clean(c.get("open"), 200) if c.get("open") and not url else ""
+    where = url or other
+    return say + (f" {where}" if where and where not in say else "")
+
+
+def cap_summary(caps, keys):
+    """`Diff, Stop, Terminal: In BRODEC.`: the chosen capabilities, those that say the same together."""
+    groups = {}
+    labels = dict(CAPABILITIES)
+    for key in keys:
+        if key in (caps or {}):
+            c = caps[key]
+            say = clean(c.get("say"), 120) or _STATE_WORDS.get(c.get("state"), "Not said.")
+            groups.setdefault(say, []).append(labels.get(key, key))
+    return " ".join(f"{', '.join(names)}: {say}" for say, names in groups.items())
+
+
+def ref_label(r):
+    key = (clean(r.get("provider"), 20), clean(r.get("native_kind"), 20))
+    return REF_LABELS.get(key, " ".join(x for x in key if x) or "Reference")
+
+
+def event_words(e):
+    """One event in plain words, from its type and payload; None for a type this bromigos doesn't know."""
+    t = e.get("type")
+    p = e.get("payload") if isinstance(e.get("payload"), dict) else {}
+    g = lambda k, n=120: clean(p.get(k), n)  # noqa: E731
+    if p.get("expired"):
+        return f"{clean(t, 30)} (its words have expired)"
+    if t == "session.opened":
+        return "Opened" + (f": {g('title')}" if g("title") else "")
+    if t == "ref.added":
+        r = {"provider": p.get("provider"), "native_kind": p.get("native_kind")}
+        return f"Linked {ref_label(r)} {g('display') or g('native_id')}".rstrip()
+    if t == "intake.received":
+        return "You asked" + (f": “{g('quote', 160)}”" if g("quote") else "")
+    if t == "intake.outcome":
+        return "The lead answered" + (f": {g('outcome')}" if g("outcome") else "")
+    if t == "ticket.filed":
+        return "Ticket filed" + (f": {g('display') or g('ref')}" if g("display") or g("ref") else "")
+    if t == "attempt.started":
+        bits = [b for b in (g("mode", 20), g("engine", 40)) if b]
+        return "Attempt started" + (f" ({', '.join(bits)})" if bits else "")
+    if t == "attempt.cancelled":
+        return "Attempt cancelled" + (f": {g('reason')}" if g("reason") else "")
+    if t == "attempt.finished":
+        return "Attempt finished" + (f": {g('outcome', 60)}" if g("outcome") else "")
+    if t == "state.changed":
+        return g("phrase") or g("lane") or "State changed"
+    if t == "review.verdict":
+        return "Review: " + verdict_words(p)
+    if t == "contract.recorded":
+        return "Acceptance contract recorded" + (f": {g('summary')}" if g("summary") else "")
+    if t == "decision.recorded":
+        return "Decision recorded" + (f": {g('summary')}" if g("summary") else "")
+    if t == "receipt.published":
+        return "Receipt published" + (f" {link(p.get('url'))}" if link(p.get("url")) else "")
+    if t in ("pr.opened", "pr.merged", "pr.closed"):
+        verb = {"pr.opened": "opened", "pr.merged": "merged", "pr.closed": "closed unmerged"}[t]
+        return f"Pull request {g('display') or ''} {verb}".replace("  ", " ")
+    if t == "correction":
+        return f"Correction to {clean(e.get('parent_seq'), 12) or '?'}" + (f": {g('note')}" if g("note") else "")
+    return None
+
+
+def verdict_words(p):
+    who = clean(p.get("reviewer"), 40)
+    words = clean(p.get("verdict"), 40) or "?"
+    cov = p.get("coverage")
+    if isinstance(cov, dict) and isinstance(cov.get("checked"), int) and isinstance(cov.get("total"), int):
+        words += f", coverage {cov['checked']} of {cov['total']}"
+    elif isinstance(cov, dict) and cov:
+        words += ", coverage " + ", ".join(f"{clean(k, 20)} {clean(v, 20)}" for k, v in list(cov.items())[:6])
+    elif isinstance(cov, (int, float, str)) and not isinstance(cov, bool) and str(cov):
+        words += f", coverage {clean(cov, 40)}"
+    if who:
+        words += f" ({who})"
+    return words
+
+
+def event_line(e, width=WIDTH):
+    """`  14  11-28 14:02  words`, or None for a type this bromigos doesn't know (readers skip them)."""
+    words = event_words(e)
+    if words is None:
+        return None
+    head = f"{_seq(e):>5}  {clock(moment(e.get('occurred_at')) or moment(e.get('recorded_at')), False)}  "
+    return wrap(words, " " * len(head), width, first=head)
+
+
+def session_title(s):
+    w = s.get("work") if isinstance(s.get("work"), dict) else {}
+    return clean(s.get("title") or w.get("title"), 120) or "(no title)"
+
+
+def short_of(s):
+    return clean(s.get("short_id"), 12) or clean(s.get("session_id"), 40)
+
+
+def ghost_of(s):
+    g = s.get("ghost")
+    if isinstance(g, dict) and g.get("id"):
+        return clean(g.get("name") or g.get("id"), 40)
+    return ""
+
+
+def render_list(blocks, t):
+    """`bromigos ghosts`: each company's sessions, two lines each, newest change first."""
+    out = []
+    for slug, rows, more in blocks:
+        out.append(f"{slug}: {len(rows)} session{'' if len(rows) == 1 else 's'}" + (" (more: --all)" if more else ""))
+        if not rows:
+            out += ["  Nothing yet: your ghosts haven't started any work here.", ""]
+            continue
+        idw = max([7] + [len(short_of(s)) + 2 for s in rows])
+        for s in rows:
+            sid = short_of(s)
+            when = moment(s.get("updated_at")) or moment((s.get("snapshot") or {}).get("updated_at"))
+            right = ago(t - when) if when else ""
+            room = WIDTH - 2 - idw - len(right) - 2
+            out.append(f"  {sid:<{idw}}{cut(session_title(s), room):<{room}}  {right}".rstrip())
+            snap = s.get("snapshot") if isinstance(s.get("snapshot"), dict) else {}
+            bits = [clean(snap.get("phrase"), 60) or clean(snap.get("lane"), 30) or "No state yet",
+                    KINDS.get(s.get("kind"), clean(s.get("kind"), 30))]
+            if ghost_of(s):
+                bits.append(f"ghost {ghost_of(s)}")
+            out.append(cut(" " * (2 + idw) + " · ".join(b for b in bits if b), WIDTH))
+        out.append("")
+    return "\n".join(out).rstrip()
+
+
+def render_show(slug, s, events, t):
+    """`bromigos ghosts show REF`: what the session is, where it lives, and what happened."""
+    out = []
+    sid = short_of(s)
+    out += wrap(session_title(s), " " * (len(sid) + 2), first=f"{sid}  ")
+    bits = [slug, KINDS.get(s.get("kind"), clean(s.get("kind"), 30))]
+    if moment(s.get("opened_at")):
+        bits.append(f"opened {clock(moment(s.get('opened_at')))}")
+    if moment(s.get("closed_at")):
+        bits.append(f"closed {clock(moment(s.get('closed_at')))}")
+    out.append(" · ".join(b for b in bits if b))
+    snap = s.get("snapshot") if isinstance(s.get("snapshot"), dict) else {}
+    when = moment(snap.get("updated_at")) or moment(s.get("updated_at"))
+    now_line = clean(snap.get("phrase"), 100) or clean(snap.get("lane"), 40) or "No state yet"
+    if snap.get("next_actor"):
+        now_line += f" · next: {clean(snap.get('next_actor'), 30)}"
+    if when:
+        now_line += f" · updated {ago(t - when)}"
+    out.append(f"Now: {now_line}")
+    if ghost_of(s):
+        out.append(f"Ghost: {ghost_of(s)}")
+    addr = clean(s.get("address"), 120)
+    if addr:
+        out.append(f"Address: {addr}")
+    work = s.get("work") if isinstance(s.get("work"), dict) else {}
+    if work.get("goal_quote"):
+        out += wrap(f"“{clean(work.get('goal_quote'), 500)}”", "      ", first="Goal: ")
+
+    refs = [r for r in s.get("provider_refs") or [] if isinstance(r, dict)]
+    if refs:
+        out += ["", "Where it lives"]
+        for r in refs:
+            name = clean(r.get("display") or r.get("native_id"), 60)
+            text = f"{name}" + (" (proposed, not joined)" if r.get("confidence") == "proposed" else "")
+            url = link(r.get("url"))
+            out += wrap(text + (f" {url}" if url else ""), " " * 17, first=f"  {ref_label(r):<14} ")
+
+    attempts = [a for a in s.get("attempts") or [] if isinstance(a, dict)]
+    if attempts:
+        out += ["", "Attempts"]
+        for k, a in enumerate(attempts, 1):
+            started = moment(a.get("started_at"))
+            outcome = clean(a.get("outcome"), 30) or ("running" if not a.get("ended_at") else "ended")
+            extra = [b for b in (clean(a.get("engine"), 20), clean(a.get("model"), 30)) if b]
+            native = clean(a.get("native"), 60)
+            if native.startswith("ghrun:"):
+                extra.append("run " + native[6:])
+            elif native:
+                extra.append(native)
+            head = f"  {k:<3}{clean(a.get('mode'), 8) or '?':<8}{clock(started)}  {outcome:<10}"
+            tail = " · ".join(extra)
+            if tail and len(head) + 3 + len(tail) <= WIDTH:
+                out.append(f"{head}   {tail}")
+            else:
+                out.append(cut(head, WIDTH))
+                if tail:
+                    out += wrap(tail, " " * 13)
+
+    verdicts = [e for e in events if e.get("type") == "review.verdict"]
+    if verdicts:
+        out += ["", "Reviews"]
+        for e in verdicts:
+            p = e.get("payload") if isinstance(e.get("payload"), dict) else {}
+            out += wrap(verdict_words(p), "    ", first="  ")
+
+    caps = s.get("capabilities")
+    if isinstance(caps, dict) and caps:
+        out += ["", "What you can do, and where"]
+        out += capability_lines(caps)
+
+    lines = [ln for ln in (event_line(e) for e in events) if ln]
+    if lines:
+        shown = lines[-WATCH_BACKLOG:]
+        head = "Events" if len(shown) == len(lines) else f"Events (the last {len(shown)} of {len(lines)})"
+        out += ["", head]
+        for ln in shown:
+            out += ln
+    elif not events:
+        out += ["", "No events yet."]
+    return "\n".join(out)
+
+
+def stale_banner(store, t):
+    return (f"The session store at {store.host} isn't answering ({store.down}). "
+            f"This is what it said {age_words(t - store.stale)} ago.")
+
+
+def stale_head(store, t):
+    """The first lines of a view the cache answered."""
+    return "\n".join(wrap("STALE: " + stale_banner(store, t), "       ", first="")) + "\n"
+
+
+# ------------------------------------------------------------------ watch
+
+def sse_events(resp):
+    """(id, event, data) for each event of an SSE response; comments (the heartbeat) skipped."""
+    eid, etype, data = None, None, []
+    while True:
+        raw = resp.readline(1 << 20)
+        if not raw:
+            return
+        line = raw.decode("utf-8", "replace").rstrip("\r\n")
+        if line == "":
+            if data:
+                yield eid, etype, "\n".join(data)
+            eid, etype, data = None, None, []
+            continue
+        if line.startswith(":"):
+            continue
+        field, _, value = line.partition(":")
+        value = value[1:] if value.startswith(" ") else value
+        if field == "id":
+            eid = value
+        elif field == "event":
+            etype = value
+        elif field == "data":
+            data.append(value)
+
+
+class Watch:
+    """Follow one session's events in seq order: page what's missing, then stream; on a drop,
+    resume after the last seq shown; on a gap, page it before going on. Each seq shows once."""
+
+    def __init__(self, store, slug, sid, after, emit, note):
+        self.store, self.slug, self.sid = store, slug, sid
+        self.after, self.emit, self.note = after, emit, note
+        self.base = f"/v1/t/{q(slug)}/sessions/{q(sid)}"
+        self.session = None
+
+    def take(self, e):
+        s = _seq(e)
+        if s is None or s <= self.after:
+            return                                 # already shown: a replay after a resume
+        self.emit(e)
+        self.after = s
+
+    def catch_up(self):
+        """Page everything after self.after; True when the session is closed and all of it shown."""
+        s = self.session = detail(self.store, self.slug, self.sid)
+        for e in events_after(self.store, self.slug, self.sid, self.after):
+            if _seq(e) != self.after + 1:
+                raise Unreachable(f"the store's events skip from {self.after} to {_seq(e)}")
+            self.take(e)
+        last = s.get("last_seq") if isinstance(s.get("last_seq"), int) else self.after
+        return bool(s.get("closed_at")) and self.after >= last
+
+    def run(self):
+        failures, ended = 0, False
+        self.store.offline_ok = False              # live or nothing: a cached page could hide a gap
+        while True:
+            try:
+                if self.catch_up():
+                    return OK
+                if ended:
+                    self.note(f"the stream ended; resuming after {self.after}.")
+                    ended = False
+                with self.store.stream(self.base + "/stream", self.after) as resp:
+                    failures = 0
+                    for eid, etype, data in sse_events(resp):
+                        try:
+                            e = json.loads(data)
+                        except ValueError:
+                            continue
+                        if not isinstance(e, dict):
+                            continue
+                        if _seq(e) is None and eid and eid.isdigit():
+                            e["seq"] = int(eid)
+                        e.setdefault("type", etype)
+                        s = _seq(e)
+                        if s is None or s <= self.after:
+                            continue
+                        if s > self.after + 1:
+                            self.note(f"missed {self.after + 1}" + (f"–{s - 1}" if s - 1 > self.after + 1 else "")
+                                      + "; reading them from the store.")
+                            break                  # page the gap (catch_up), then stream again
+                        self.take(e)
+                    else:
+                        ended = True               # said once the store says the session goes on
+            except (Denied, Bad):
+                raise
+            except Unreachable as e:
+                self.store.down = None             # a new try each time, not the cache
+                failures += 1
+                if failures > RECONNECTS:
+                    raise Unreachable(f"the session store at {self.store.host} stopped answering "
+                                      f"({e.words}). The last event shown was {self.after}.")
+                self.note(f"the store didn't answer ({e.words}); trying again after {self.after}.")
+                sleep(min(15, 2 ** (failures - 1)))
+            except (OSError, ValueError) as e:     # a drop mid-stream: resume after what was shown
+                failures += 1
+                if failures > RECONNECTS:
+                    raise Unreachable(f"the stream from {self.store.host} kept dropping. "
+                                      f"The last event shown was {self.after}.")
+                self.note(f"the stream dropped ({clean(str(e), 60) or 'no reason given'}); "
+                          f"resuming after {self.after}.")
+                sleep(min(15, 2 ** (failures - 1)))
+
+
+# ------------------------------------------------------------------ this computer: BRODEC
+
+def brodecd_socket(environ=os.environ):
+    """brodec_proto::default_socket_path: $XDG_RUNTIME_DIR/brodec/brodecd.sock."""
+    run = environ.get("XDG_RUNTIME_DIR")
+    return os.path.join(run, "brodec", "brodecd.sock") if run else None
+
+
+def brodecd_machines(path, timeout=BRODEC_TIMEOUT_S):
+    """Ask your own brodecd for its machines (protocol v1, command `machines`): a JSON line
+    `{"v":1,"id":…,"cmd":"machines"}` out, one `{"v":1,"id":…,"ok":…,"result"|"error":…}` back.
+    (state, machines or None, words): state ok, not_running, not_signed_in or error."""
+    if not path or not os.path.exists(path):
+        return "not_running", None, "BRODEC isn't running on this computer."
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(timeout)
+            s.connect(path)
+            s.sendall(json.dumps({"v": BRODEC_API, "id": "ghosts", "cmd": "machines"}).encode() + b"\n")
+            buf = bytearray()
+            while b"\n" not in buf:
+                chunk = s.recv(1 << 16)
+                if not chunk:
+                    break
+                buf += chunk
+                if len(buf) > BRODEC_MAX:
+                    return "error", None, "brodecd's answer was too long."
+    except (ConnectionRefusedError, FileNotFoundError):
+        return "not_running", None, "BRODEC isn't running on this computer."
+    except OSError as e:
+        return "error", None, f"couldn't ask brodecd: {clean(str(e), 80)}."
+    try:
+        answer = json.loads(bytes(buf).split(b"\n", 1)[0])
+    except ValueError:
+        return "error", None, "brodecd answered with something that isn't JSON."
+    if not isinstance(answer, dict):
+        return "error", None, "brodecd answered with something unexpected."
+    if not answer.get("ok"):
+        err = answer.get("error") if isinstance(answer.get("error"), dict) else {}
+        code = err.get("code")
+        if code == "not_logged_in":
+            return "not_signed_in", None, "BRODEC isn't signed in on this computer."
+        if code == "unsupported_version":
+            return "error", None, "this brodecd speaks another protocol version. Update BRODEC or bromigOS."
+        return "error", None, f"brodecd said: {clean(err.get('message') or code, 100) or 'no reason'}."
+    machines = answer.get("result")
+    if not isinstance(machines, list):
+        return "error", None, "brodecd's machine list wasn't a list."
+    return "ok", [m for m in machines if isinstance(m, dict)], ""
+
+
+BRODEC_CAPS = {
+    "events": {"state": "elsewhere", "say": "In BRODEC.", "open": None},
+    "transcript": {"state": "elsewhere", "say": "In BRODEC, on the job's page.", "open": None},
+    "diff": {"state": "elsewhere", "say": "In BRODEC.", "open": None},
+    "receipt": {"state": "elsewhere", "say": "In BRODEC, in the job's result.", "open": None},
+    "terminal": {"state": "elsewhere", "say": "In BRODEC.", "open": None},
+    "screen": {"state": "elsewhere", "say": "In BRODEC, from the machine's terminal.", "open": None},
+    "steer": {"state": "elsewhere", "say": "In BRODEC.", "open": None},
+    "message": {"state": "not_enabled", "say": "Not enabled yet.", "open": None},
+}
+LIVE_JOB = ("sent", "queued", "running", "waiting_reply", "finishing", "pushing")    # JobView::is_live
+JOB_WORDS = {"sent": "sent", "queued": "queued", "running": "running", "waiting_reply": "needs you",
+             "finishing": "finishing", "pushing": "pushing", "done": "done", "failed": "failed",
+             "stopped": "stopped", "refused": "refused", "pushed": "pushed"}
+
+
+def brodec_jobs(machines, ended=5):
+    """The jobs worth listing: every live one, then the newest `ended` that aren't."""
+    jobs = []
+    for m in machines:
+        owned = m.get("machine") if isinstance(m.get("machine"), dict) else {}
+        name = clean(owned.get("name"), 40) or clean(owned.get("machine_id"), 12) or "?"
+        for j in m.get("jobs") or []:
+            if isinstance(j, dict) and isinstance(j.get("job_id"), str):
+                jobs.append(local_job(j, name))
+    live = [j for j in jobs if j["live"]]
+    done = sorted((j for j in jobs if not j["live"]), key=lambda j: -(j["updated_at"] or 0))[:ended]
+    return sorted(live, key=lambda j: -(j["started_at"] or j["requested_at"] or 0)) + done
+
+
+def local_job(j, machine):
+    pushed = j.get("pushed") if isinstance(j.get("pushed"), dict) else {}
+    result = j.get("result") if isinstance(j.get("result"), dict) else {}
+    ms = lambda k: (j.get(k) / 1000) if isinstance(j.get(k), (int, float)) and j.get(k) > 0 else None  # noqa: E731
+    return {"job_id": clean(j.get("job_id"), 64), "machine": machine, "machine_id": clean(j.get("machine_id"), 64),
+            "state": clean(j.get("state"), 20), "live": j.get("state") in LIVE_JOB,
+            "repo": clean(j.get("repo"), 100), "task": clean(j.get("task"), 200), "engine": clean(j.get("engine"), 30),
+            "mode": clean(j.get("mode"), 20), "branch": clean(j.get("branch") or result.get("branch"), 100),
+            "requested_at": ms("requested_at"), "started_at": ms("started_at"), "updated_at": ms("updated_at"),
+            "seq": j.get("seq") if isinstance(j.get("seq"), int) else None,
+            "files": len(result.get("files") or []) if isinstance(result.get("files"), list) else None,
+            "insertions": result.get("insertions") if isinstance(result.get("insertions"), int) else None,
+            "deletions": result.get("deletions") if isinstance(result.get("deletions"), int) else None,
+            "pr_url": link(pushed.get("pr_url")), "capabilities": BRODEC_CAPS}
+
+
+# ------------------------------------------------------------------ this computer: Claude Code
+
+CLAUDE_CAPS = {
+    "events": {"state": "not_enabled", "say": "Not in the session store.", "open": None},
+    "transcript": {"state": "available", "say": "Available on this computer.", "open": None},
+    "diff": {"state": "unavailable", "say": "Not kept.", "open": None},
+    "receipt": {"state": "unavailable", "say": "No receipt for local sessions.", "open": None},
+    "terminal": {"state": "unavailable", "say": "Not available from here.", "open": None},
+    "screen": {"state": "unavailable", "say": "Unavailable: not recorded.", "open": None},
+    "steer": {"state": "not_enabled", "say": "Not enabled.", "open": None},
+    "message": {"state": "not_enabled", "say": "Not enabled.", "open": None},
+}
+_CLAUDE_FILE = re.compile(r"projects/[^/]+/" + UUID_RE + r"\.jsonl")
+
+
+def claude_root(environ=os.environ):
+    return os.path.realpath(environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude"))
+
+
+def _readable(root, path):
+    """Only a session transcript, projects/<project>/<uuid>.jsonl, under the root: never Claude
+    Code's login, keys, settings or anything else there."""
+    try:
+        rp = os.path.realpath(path)
+    except (OSError, ValueError):
+        return False
+    return rp.startswith(root + os.sep) and bool(_CLAUDE_FILE.fullmatch(rp[len(root) + 1:]))
+
+
+def _last_record(f, size, prefix):
+    """The last line of the file that starts with `prefix`, parsed, searching back from the end."""
+    end = size
+    while end > 0 and size - end < TAIL_SCAN:
+        start = max(0, end - (1 << 20))
+        f.seek(start)
+        block = f.read(end - start + len(prefix) + 1)       # the overlap: a match across the edge
+        at = block.rfind(b"\n" + prefix)
+        pos = start + at + 1 if at >= 0 else 0 if start == 0 and block.startswith(prefix) else None
+        if pos is not None:
+            f.seek(pos)
+            try:
+                rec = json.loads(f.readline(1 << 20))
+            except ValueError:
+                return None
+            return rec if isinstance(rec, dict) else None
+        end = start
+    return None
+
+
+def claude_meta(root, path):
+    """A session's metadata, read from its transcript: its project (the folder it ran in) and its
+    title (Claude Code's own one-line title). Never what was said."""
+    if not _readable(root, path):
+        return None
+    try:
+        st = os.stat(path)
+        with open(path, "rb") as f:
+            head = f.read(256 << 10)
+            cwd = None
+            for line in head.split(b"\n")[:400]:
+                if b'"cwd"' in line:
+                    try:
+                        rec = json.loads(line)
+                    except ValueError:
+                        continue
+                    if isinstance(rec, dict) and isinstance(rec.get("cwd"), str):
+                        cwd = rec["cwd"]
+                        break
+            title = _last_record(f, st.st_size, b'{"type":"ai-title"') or {}
+            title = title.get("aiTitle")
+            if not title:
+                title = (_last_record(f, st.st_size, b'{"type":"summary"') or {}).get("summary")
+    except OSError:
+        return None
+    sid = os.path.basename(path)[:-6]
+    return {"session_id": sid, "project": home_short(cwd) if cwd else None, "title": clean(title, 120) or None,
+            "last_activity": st.st_mtime, "path": home_short(path), "capabilities": dict(
+                CLAUDE_CAPS, transcript=dict(CLAUDE_CAPS["transcript"], open=home_short(path)))}
+
+
+def claude_sessions(root, limit=10, t=None):
+    t = now() if t is None else t
+    files = []
+    for f in glob.glob(os.path.join(glob.escape(root), "projects", "*", "*.jsonl")):
+        if re.fullmatch(UUID_RE, os.path.basename(f)[:-6]) and _readable(root, f):
+            try:
+                files.append((os.stat(f).st_mtime, f))
+            except OSError:
+                pass
+    out = []
+    for _, f in sorted(files, reverse=True)[:limit]:
+        m = claude_meta(root, f)
+        if m:
+            m["live"] = t - m["last_activity"] < LIVE_S
+            out.append(m)
+    return out, len(files)
+
+
+def render_local(brodec, claude, t):
+    state, words, jobs = brodec["state"], brodec.get("words") or "", brodec.get("jobs") or []
+    out = ["On this computer. Read here, nothing uploaded.", "", "BRODEC machine jobs"]
+    if state != "ok":
+        out.append(f"  {words}")
+    elif not jobs:
+        out.append("  No jobs on your machines.")
+    for j in jobs:
+        when = j["started_at"] or j["requested_at"]
+        out.append(f"  {j['job_id']}  {JOB_WORDS.get(j['state'], j['state'] or '?')}")
+        bits = [j["machine"]] + [b for b in (j["repo"], f"started {ago(t - when)}" if when else "") if b]
+        out.append(cut("    " + " · ".join(bits), WIDTH))
+        if j["task"]:
+            out.append(cut(f"    {j['task']}", WIDTH))
+        if j["pr_url"]:
+            out.append(f"    {j['pr_url']}")
+        out += wrap(cap_summary(j["capabilities"], ("diff", "steer", "terminal")), "    ")
+    out += ["", "Claude Code sessions"]
+    if not claude["sessions"]:
+        out.append("  None on this computer.")
+    for c in claude["sessions"]:
+        out.append(f"  {c['session_id']}  " + ("live" if c["live"] else ago(t - c["last_activity"])))
+        if c["project"]:
+            out.append(cut(f"    {c['project']}", WIDTH))
+        out.append(cut(f"    {c['title'] or '(no title yet)'}", WIDTH))
+        out += wrap(cap_summary(c["capabilities"], ("transcript", "screen", "message")), "    ")
+    if claude.get("more"):
+        out.append(f"  … and {claude['more']} older (--limit N)")
+    return "\n".join(out)
+
+
+def render_local_job(j, t):
+    out = [f"BRODEC job {j['job_id']}", f"On {j['machine']} · {JOB_WORDS.get(j['state'], j['state'] or '?')}"]
+    if j["task"]:
+        out += wrap(j["task"], "      ", first="Task: ")
+    for label, v in (("Repo", j["repo"]), ("Branch", j["branch"]), ("Engine", " · ".join(
+            b for b in (j["engine"], j["mode"]) if b)), ("Pull request", j["pr_url"])):
+        if v:
+            out.append(f"{label}: {v}")
+    if j["files"] is not None:
+        out.append(f"Changed: {j['files']} files, +{j['insertions'] or 0} −{j['deletions'] or 0}")
+    for label, k in (("Started", "started_at"), ("Updated", "updated_at")):
+        if j[k]:
+            out.append(f"{label}: {clock(j[k])} ({ago(t - j[k])})")
+    out += ["", "The session store has no record of it: BRODEC jobs stay on your devices.",
+            "", "What you can do, and where"]
+    out += capability_lines(j["capabilities"])
+    return "\n".join(out)
