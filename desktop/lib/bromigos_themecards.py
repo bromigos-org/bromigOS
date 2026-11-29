@@ -7,7 +7,8 @@ switcher and Settings › Theme show them, one shared piece.
   render_background(names)   draw missing previews in the background (bromigos theme previews)
   CardKit(Gtk, Pango)         a card (a Gtk.FlowBoxChild): the preview, or a placeholder in
                               the theme's own colours while it's drawn; the name and a tagline;
-                              IN USE, WORLD/DEN/COLOUR/CATALOG and DRAWING badges; a hover hint
+                              In use, World/Den/Colour/Catalog and Drawing pills; a hover hint.
+                              The Ghost UI's rounded tonal card, the preview clipped to it
   card_css(colors, font)      the cards' style, in the colours of the theme in force
   PreviewWatch(...)           calls back as pending previews land (or fail)
 
@@ -60,7 +61,7 @@ class Entry:
         return d
 
     def kind_label(self):
-        return {"world": "WORLD", "den": "DEN", "colour": "COLOUR"}.get(self.kind, self.kind.upper())
+        return {"world": "World", "den": "Den", "colour": "Colour"}.get(self.kind, self.kind.capitalize())
 
     def kind_hint(self):
         return {"world": "a world: the live layer draws its own scene",
@@ -236,30 +237,36 @@ def rgba(h, a):
 
 
 def card_css(c, font=13):
-    """The cards in the colours of the theme in force (`c`: its resolved roles)."""
+    """The cards in the Ghost UI's shapes (docs/DRIFTGLASS.md, "Shape and type"), in the colours
+    of the theme in force (`c`: its resolved roles): rounded tonal cards, the preview clipped to
+    their corners, the name in Geist, pill badges. The previews keep each world's own art."""
     a = rgba
+    try:
+        import bromigos_ghostui as G
+        t = G.tokens(c)
+    except Exception:                                  # noqa: BLE001 - an older install: the roles
+        t = {"s1": c.get("panel", "#001300"), "s2": c.get("selection", "#003b00"), "ink": c.get("white", c["soft"]),
+             "ink2": c["text"], "ink3": c["muted"], "accent": c["primary"], "accentText": c["soft"],
+             "onAccent": c["void"], "amberText": c["warn"], "canvas": c["void"]}
     return f"""
-flowboxchild.card {{ padding: 0; margin: 0; border-radius: 0; border: 1px solid {a(c['dim'], .35)};
-  background-color: {a(c['void'], .55)}; outline: none; }}
-flowboxchild.card:hover {{ border-color: {a(c['primary'], .55)}; background-color: {a(c['primary'], .05)}; }}
-flowboxchild.card:selected {{ border-color: {c['primary']}; background-color: {a(c['primary'], .10)};
-  box-shadow: 0 0 0 1px {c['primary']}, 0 0 18px {a(c['primary'], .35)}; }}
-flowboxchild.card.current {{ border-color: {a(c['primary'], .8)}; }}
-flowboxchild.card .caption {{ padding: 6px 10px 8px 10px; }}
-flowboxchild.card .name {{ color: {c['soft']}; font-weight: 700; letter-spacing: 0.12em; font-size: {font}px; }}
-flowboxchild.card.current .name, flowboxchild.card:selected .name {{ color: {c['primary']}; }}
-flowboxchild.card .tagline {{ color: {c['muted']}; font-size: {font - 1}px; }}
-flowboxchild.card .badge {{ font-weight: 700; letter-spacing: 0.12em; font-size: {font - 2}px; padding: 2px 7px;
-  margin: 8px; border-radius: 0; }}
-flowboxchild.card .badge.inuse {{ background-color: {c['primary']}; color: {c['void']}; }}
-flowboxchild.card .badge.kind {{ background-color: {a(c['void'], .78)}; color: {c['soft']};
-  border: 1px solid {a(c['dim'], .7)}; }}
-flowboxchild.card .badge.catalog {{ background-color: {a(c['void'], .78)}; color: {c['warn']};
-  border: 1px solid {a(c['warn'], .7)}; }}
-flowboxchild.card .badge.pending {{ background-color: {a(c['void'], .82)}; color: {c['warn']};
-  border: 1px solid {a(c['warn'], .55)}; }}
-flowboxchild.card .badge.pending.quiet {{ background-color: {a(c['void'], .55)}; border-color: transparent;
-  padding: 2px; margin: 6px; }}
+flowboxchild.card {{ padding: 0; margin: 0; border-radius: 18px; border: none; outline: none;
+  background-color: {t['s1']}; box-shadow: inset 0 0 0 1px {a(t['accentText'], .09)}; }}
+flowboxchild.card:hover {{ background-color: {t['s2']}; }}
+flowboxchild.card:selected {{ background-color: {t['s2']}; box-shadow: 0 0 0 2px {t['accent']}; }}
+flowboxchild.card:focus-visible {{ box-shadow: 0 0 0 2px {t['accentText']}; }}
+flowboxchild.card.current {{ box-shadow: inset 0 0 0 1.5px {a(t['accent'], .7)}; }}
+flowboxchild.card .caption {{ padding: 8px 12px 10px 12px; }}
+flowboxchild.card .name {{ color: {t['ink']}; font-family: "Geist", sans-serif; font-weight: 600; letter-spacing: 0;
+  font-size: {font + 1}px; }}
+flowboxchild.card .tagline {{ color: {t['ink3']}; font-family: "Geist", sans-serif; font-size: {font - 0.5}px; }}
+flowboxchild.card .badge {{ font-family: "Geist", sans-serif; font-weight: 600; letter-spacing: 0;
+  font-size: {font - 1.5}px; padding: 2px 9px; margin: 8px; border-radius: 999px; }}
+flowboxchild.card .badge.inuse {{ background-color: {t['accent']}; color: {t['onAccent']}; }}
+flowboxchild.card .badge.kind {{ background-color: {a(t['canvas'], .78)}; color: {t['ink']}; }}
+flowboxchild.card .badge.catalog {{ background-color: {a(t['canvas'], .78)}; color: {t['amberText']}; }}
+flowboxchild.card .badge.pending {{ background-color: {a(t['canvas'], .82)}; color: {t['amberText']}; }}
+flowboxchild.card .badge.pending.quiet {{ background-color: {a(t['canvas'], .55)}; padding: 2px; margin: 6px; }}
+flowboxchild.card .preview {{ border-radius: 18px 18px 0 0; }}
 """
 
 
@@ -269,7 +276,7 @@ def placeholder_css(e):
     return (f"box.placeholder {{ background-image: linear-gradient(160deg, {c.get('background', '#000')} 0%, "
             f"{c.get('panel', '#111')} 70%, {c.get('selection', '#222')} 100%); }}\n"
             f"box.placeholder label.pname {{ color: {c.get('primary', '#fff')}; font-weight: 700; "
-            f"letter-spacing: 0.2em; }}\n"
+            f"font-family: Geist, sans-serif; letter-spacing: 0; }}\n"
             f"box.placeholder label.pnote {{ color: {c.get('muted', '#888')}; }}\n"
             f"box.placeholder box.swatch {{ min-width: 18px; min-height: 6px; }}\n")
 
@@ -311,14 +318,17 @@ class CardKit:
         child = Gtk.FlowBoxChild()
         child.entry = e
         child.add_css_class("card")
+        child.set_overflow(Gtk.Overflow.HIDDEN)            # the preview clipped to the card's corners
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         over = Gtk.Overlay()
+        over.add_css_class("preview")
+        over.set_overflow(Gtk.Overflow.HIDDEN)
         over.set_size_request(w, h)
         child.pic_slot = over
         child.size = (w, h)
         over.set_child(self.picture(e, w, h))
         tl = Gtk.Box(spacing=0, halign=Gtk.Align.START, valign=Gtk.Align.START)
-        inuse = Gtk.Label(label="IN USE")
+        inuse = Gtk.Label(label="In use")
         inuse.add_css_class("badge")
         inuse.add_css_class("inuse")
         inuse.set_tooltip_text("The theme in force now")
@@ -326,7 +336,7 @@ class CardKit:
         child.inuse_badge = inuse
         over.add_overlay(tl)
         tr = Gtk.Box(spacing=0, halign=Gtk.Align.END, valign=Gtk.Align.START)
-        k = Gtk.Label(label="CATALOG" if e.catalog else e.kind_label())
+        k = Gtk.Label(label="Catalog" if e.catalog else e.kind_label())
         k.add_css_class("badge")
         k.add_css_class("catalog" if e.catalog else "kind")
         k.set_tooltip_text("Not installed: a catalog's theme; choosing it installs it first" if e.catalog
@@ -343,7 +353,7 @@ class CardKit:
             pend.add_css_class("quiet")
             pend.set_tooltip_text("A newer preview is being drawn in the background; this one is from before")
         else:
-            pend.append(Gtk.Label(label="DRAWING"))
+            pend.append(Gtk.Label(label="Drawing"))
             pend.set_tooltip_text("This preview is being drawn offscreen in the background; the card fills in "
                                   "when it's ready")
         pend.set_visible(pending)
@@ -352,7 +362,7 @@ class CardKit:
         box.append(over)
         cap = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         cap.add_css_class("caption")
-        name = Gtk.Label(label=e.display.upper(), xalign=0, ellipsize=self.Pango.EllipsizeMode.END)
+        name = Gtk.Label(label=e.display, xalign=0, ellipsize=self.Pango.EllipsizeMode.END)
         name.add_css_class("name")
         cap.append(name)
         tag = Gtk.Label(label=e.tagline() or " ", xalign=0, ellipsize=self.Pango.EllipsizeMode.END)
@@ -392,7 +402,7 @@ class CardKit:
         prov = Gtk.CssProvider()
         prov.load_from_string(placeholder_css(e))
         inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, vexpand=True, valign=Gtk.Align.CENTER)
-        nm = Gtk.Label(label=e.display.upper())
+        nm = Gtk.Label(label=e.display)
         nm.add_css_class("pname")
         inner.append(nm)
         sw = Gtk.Box(spacing=4, halign=Gtk.Align.CENTER)

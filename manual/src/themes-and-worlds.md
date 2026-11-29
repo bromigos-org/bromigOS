@@ -80,7 +80,7 @@ bromigos theme set wick    # back to the default
 ```
 
 The switcher draws its pictures in the background after an update, or when you add a
-theme. A card that's still being drawn shows the theme's colours and the word DRAWING.
+theme. A card that's still being drawn shows the theme's colours and the word **Drawing**.
 To draw any missing pictures now, run `bromigos theme previews`.
 
 A few things keep the Wick's look in every theme: the login screen and the splash screen
