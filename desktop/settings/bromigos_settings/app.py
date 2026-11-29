@@ -107,7 +107,7 @@ class Window(Adw.ApplicationWindow):
     def _sidebar(self, pages, problems):
         side = Adw.ToolbarView()
         sh = Adw.HeaderBar(show_end_title_buttons=False, show_start_title_buttons=False)
-        title = Gtk.Label(label="SETTINGS")
+        title = Gtk.Label(label="Settings")
         title.add_css_class("title")
         title.set_tooltip_text("bromigOS Settings (SUPER+,): every page also opens with `bromigos settings PAGE`")
         sh.set_title_widget(title)
@@ -193,7 +193,7 @@ class Window(Adw.ApplicationWindow):
         if before is not None and self.pages[before.page_id].group_id == g:
             row.set_header(None)
             return
-        lab = Gtk.Label(label=GROUP_TITLE.get(g, g).upper(), xalign=0)
+        lab = Gtk.Label(label=GROUP_TITLE.get(g, g), xalign=0)
         lab.add_css_class("bromigos-group-title")
         n = [x for x, _, _ in GROUPS].index(g) + 1 if g in GROUP_TITLE else 0
         lab.set_tooltip_text(f"{GROUP_TITLE.get(g, g)}: {GROUP_WHAT.get(g, '')}" + (f" (Ctrl+{n})" if n else ""))
@@ -302,7 +302,7 @@ class Window(Adw.ApplicationWindow):
                 traceback.print_exc()
         self.stack.set_visible_child_name(pid)
         self.current = pid
-        self.content_title.set_label(p.title.upper())
+        self.content_title.set_label(p.title)
         self.content_subtitle.set_label(GROUP_TITLE.get(p.group_id, ""))
         self.content_title.set_tooltip_text(f"{p.title}: `bromigos settings {p.id}` opens this page")
         self.content.set_title(p.title)

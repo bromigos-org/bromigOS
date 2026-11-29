@@ -15,6 +15,8 @@ every renderer.
                          (.ghost-card, button.ghost-pill, .ghost-chip, .ghost-row, …)
   face_path(id, px)      a public ghost's face file (`<id>-64.webp` or `-128.webp`), or None
                          for any id outside the public roster
+  role(id)               a public ghost's role in words ("coder", "CI doctor"), from the public
+                         index shipped with the faces (roster.json), or "" 
   GhostAvatar(id, …)     a round face (Adw.Avatar) with its presence: a ring and a corner dot
                          in the state's colour, and the state's motion (working: a sweep down
                          the face; needs you: an amber pulse; done: one spark). Reduced motion
@@ -371,6 +373,39 @@ def face_path(ghost, px=64):
             if os.path.exists(p):
                 return p
     return None
+
+
+ROLE_WORDS = {"ci_doctor": "CI doctor", "lead": "lead"}
+_roles = {}
+
+
+def _roster():
+    if not _roles:
+        for d in face_dirs():
+            p = os.path.join(os.path.dirname(d), "roster.json")
+            try:
+                import json
+                with open(p, encoding="utf-8") as f:
+                    doc = json.load(f)
+            except (OSError, ValueError):
+                continue
+            for g in doc.get("ghosts") or []:
+                if isinstance(g, dict) and isinstance(g.get("id"), str):
+                    _roles[g["id"]] = g
+            break
+    return _roles
+
+
+def role(ghost):
+    """A public ghost's role in words ("coder", "reviewer", "CI doctor"), or "" for any other id
+    (or before the index ships)."""
+    f = known(ghost)
+    if not f["known"]:
+        return ""
+    r = (_roster().get(f["id"]) or {}).get("role")
+    if not isinstance(r, str) or not r:
+        return ""
+    return ROLE_WORDS.get(r, r.replace("_", " "))
 
 
 def roster_faces():

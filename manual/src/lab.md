@@ -839,14 +839,15 @@ when it's at work, dimmed while it waits.
   goes away by itself once it's answered or you've read it, here or on your phone. While
   your screen is locked it says only "A shift needs you". While you're at the desktop, your
   phone holds back what you'll see here.
-- **The SHIFT panel.** Add it to your desktop in edit mode. Click a row to open it.
+- **The Shift panel.** Add it to your desktop in edit mode: your ghosts' faces by who moves next. Click
+  one to open it. At its smallest it's one line.
 - **The Swarm deck.** Select a ship. **OPEN SESSION** opens its session when the session
   store knows its pane.
 - **The Lab deck.** On the Tasks card, click a task to open its session.
 
 The first time the shift window opens, it offers a short tour of five steps. Each step
-compares how a task goes today with how it goes with the shift, and **TRY IT** opens the real
-thing. Skip it with <kbd>Esc</kbd>. The **?** in the window's header brings it back.
+compares how a task goes today with how it goes with the shift, and **Try it** opens the real
+thing. Skip it with <kbd>Esc</kbd>. The tour button in the window brings it back.
 
 Set it up in **Settings › Lab › Shift**: the session store's address, the company, and
 whether the bar shows the shift and its unread count. **Settings › Notifications › Ghosts**

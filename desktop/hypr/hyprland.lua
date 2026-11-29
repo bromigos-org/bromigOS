@@ -232,7 +232,7 @@ hl.config(merge({
     },
 
     decoration = {
-        -- square corners, the theme's shadow
+        -- square corners, the theme's shadow (the Ghost UI's windows round theirs: the rule below)
         rounding = 0,
         shadow = {
             enabled        = true,
@@ -317,6 +317,9 @@ hl.window_rule({ match = { class = "Rofi" }, move = "25% 40%" })
 hl.window_rule({ match = { class = "Rofi" }, size = "50% 20%" })
 hl.window_rule({ match = { class = "Rofi" }, opacity = "0.80" })
 hl.window_rule({ match = { class = "Rofi" }, center = true })
+-- The Ghost UI's windows (docs/DRIFTGLASS.md, "Shape and type"): the shift window, Settings and
+-- BRODEC round their corners like their cards; every other window keeps the square edge above.
+hl.window_rule({ match = { class = "^(org\\.bromigos\\.(Shift|Settings)|ai\\.brodec\\.Desktop)$" }, rounding = 14 })
 
 -- Workspaces: on the monitors you named.
 for _, w in ipairs(B.workspaces or {}) do

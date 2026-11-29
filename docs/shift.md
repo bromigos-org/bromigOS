@@ -16,7 +16,7 @@ using it.
 | The bar's SHIFT item | `desktop/waybar/config.jsonc` (`custom/shift`), `bromigos shift bar` | Needs you, working and unread counts, at EMBER level |
 | Peek | `desktop/lib/bromigos_shiftpeek.py` (`bromigos shift peek`) | The session that matters most, with its top finding, and the next few |
 | The shift window | `desktop/lib/bromigos_shiftwin.py` (`bromigos shift open`) | Sessions on the left; one session's plan, finding, places, capabilities, transcript and events on the right |
-| The SHIFT panel | `widgets/plugins/shift.py` | The sessions by who moves next, and the account windows |
+| The Shift panel | `widgets/plugins/shift.py` | Faces by who moves next, and the account windows; one line at its smallest |
 | The Swarm deck | `live/live/swarm_deck.py` | OPEN SESSION on a selected ship whose Herdr pane the store knows |
 | The Lab deck | `homelab/live/lab_deck.py` | A task on the Tasks card opens its session |
 | Settings › Lab › Shift | `desktop/settings/pages/shift.py` | The store's address, the company, the bar item |
@@ -227,7 +227,7 @@ Every desktop piece reads one *snapshot*, so they all agree at the same moment.
 `$XDG_RUNTIME_DIR/bromigos-shift.json`:
 
 - The bar item writes it every 30 seconds (`bromigos shift bar`).
-- Peek and the SHIFT panel read it, and read the store again when it's older than 30
+- Peek and the Shift panel read it, and read the store again when it's older than 30
   seconds.
 - The Swarm deck reads only the file. It has no network code.
 
@@ -280,7 +280,7 @@ Every desktop entry point opens it the same way: `bromigos shift open ROUTE`.
 |---|---|
 | The bar item | `bromigos shift peek`, then a row's route |
 | Peek | `bromigos shift open /c/…/s/…` |
-| The SHIFT panel | `bromigos shift open /c/…/s/…` |
+| The Shift panel | `bromigos shift open /c/…/s/…` |
 | The Swarm deck | `bromigos shift open /c/…/s/…` for a ship whose pane the store knows |
 | The Lab deck | `bromigos shift open --ref org/repo#n` for a task |
 | Any app, BRODEC's direct-link panel too | `xdg-open bromigos-shift:/c/…/s/…` |
@@ -305,7 +305,9 @@ has four parts, left to right, in the Ghost UI:
   left out. Ctrl+F finds a session by its words or id. The account windows are one line at
   the foot, above VECTOR's composer: what you type there goes to VECTOR with `bromigos
   vector ask`, and he answers in his console.
-- **The session.** Its ghost's face, title, callsign, kind, company and where it came from,
+- **The session.** Its ghost's face, title, callsign and role ("REDLINE · coder", from the
+  public roster's `roster.json`; a session with no public ghost says what kind of work it is),
+  company and where it came from,
   then three actions:
   - **Watch** follows its events in a terminal (`bromigos ghosts watch`). Watching never
     takes control.
@@ -325,7 +327,7 @@ has four parts, left to right, in the Ghost UI:
   **Proof so far**: the checks as pills, from the system's own records (checked, not checked,
   or a review that blocks; a ghost's own summary is shown as claimed), and the proof shelf.
 
-A ghost's face opens its profile: its face, callsign, state and its work on this shift. Esc
+A ghost's face opens its profile: its face, callsign, role, state and its work on this shift. Esc
 closes it.
 
 ### Answering on the desktop
@@ -394,13 +396,13 @@ The first time the window opens with no route, it offers a tour of five steps
 4. Find the proof.
 5. Take it back.
 
-Each step shows how it goes **TODAY**, without the shift, beside how it goes with it
-(**PROPOSED**). **TRY IT** opens the real surface: VECTOR, Settings, Peek or the window. No step
-shows a number or a session of its own. What you see when you try it is your own shift.
+It wears the Ghost UI: numbered round steps, a rounded card, pills. Each step shows how it
+goes **Today**, without the shift, beside how it goes **With the shift**. **Try it** opens the
+real surface: VECTOR, Settings, Peek or the window. No step shows a number or a session of
+its own. What you see when you try it is your own shift.
 
 Closing the tour marks it seen in `$XDG_STATE_HOME/bromigos/shift.json`. After that the
-window opens straight on the last shift you opened. The **?** in the window's header opens
-the tour again.
+window opens straight on the last shift you opened. The window's tour button opens it again.
 
 ### Settings
 
@@ -418,6 +420,22 @@ hours (in this computer's time zone), `completions` (notify, digest or off), `di
 
 What a company's ghosts may do on their own is set in its business manifest
 ([business.md](business.md)). It belongs to the company, so it's the same on every device.
+
+All of Settings wears the Ghost UI ([`style.py`](../desktop/settings/bromigos_settings/style.py)):
+libadwaita's colours set from the theme's Ghost UI tokens, rounded borderless lists, pill
+buttons and toggles, Geist in sentence case.
+
+### The Shift panel and the windows' corners
+
+The Shift panel (`widgets/plugins/shift.py`) draws the window's face rows in a rounded card in
+the theme's Ghost UI colours: each ghost's round face with its state's ring and dot, its
+callsign and title, one line of state and the time. At its compact size it's one line: the
+faces of who moves next, then the sentence. Its hints name the ghost and the work, not ids.
+
+Hyprland gives the shift window, Settings and BRODEC (`org.bromigos.Shift`,
+`org.bromigos.Settings`, `ai.brodec.Desktop`) 14 px corners with one window rule in
+`desktop/hypr/hyprland.lua`. Every other window keeps `rounding = 0`. The rule was checked in
+the nested desktop: no config errors, 14 for those three classes and 0 for any other.
 
 ## Fixtures and the demo
 

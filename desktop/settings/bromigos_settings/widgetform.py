@@ -145,7 +145,7 @@ class WidgetForm(Sheet):
         values = [f for f in e["form"] if f["kind"] not in ("secret-signin", "link")]
         links = [f for f in e["form"] if f["kind"] == "link"]
         if values:
-            g = Adw.PreferencesGroup(title=GLib.markup_escape_text(self.wtitle.upper()),
+            g = Adw.PreferencesGroup(title=GLib.markup_escape_text(self.wtitle),
                                      description=GLib.markup_escape_text(
                                          f"Saved in {home(e.get('settings_file')) or 'its file'}; the widget reads it "
                                          "again at once."))
@@ -155,7 +155,7 @@ class WidgetForm(Sheet):
                 g.add(self.link(f))
             self.page.add(g)
         elif links:
-            g = Adw.PreferencesGroup(title=GLib.markup_escape_text(self.wtitle.upper()))
+            g = Adw.PreferencesGroup(title=GLib.markup_escape_text(self.wtitle))
             for f in links:
                 g.add(self.link(f))
             self.page.add(g)

@@ -780,11 +780,11 @@ class Window:
         refs = [x for x in s.get("provider_refs") or [] if isinstance(x, dict)]
         kind = {"fleet_task": "fleet task", "machine_job": "machine job", "interactive": "your session",
                 "schedule": "schedule"}.get(r["kind"], r["kind"].replace("_", " "))
-        bits = [r["ghost"] or "You", kind, self.tenant]
+        bits = [r["ghost"] or "You", G.role(ghost) or kind, self.tenant]
         if refs:
             bits.append(f"from {S.clean(refs[0].get('display'), 40)}")
         text.append(self._label(" · ".join(b for b in bits if b), "sw-meta",
-                                "Who's on it, what kind of work it is, the company, and where it came from", wrap=True))
+                                "Who's on it and its role, the company, and where the work came from", wrap=True))
         self.top.append(text)
         acts = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, valign=Gtk.Align.CENTER)
         acts.append(self._pill("", "", f"Watch: follow its events as they happen, in a terminal (bromigos ghosts watch "
@@ -1528,7 +1528,10 @@ class Window:
         body.append(self._face(f["id"], LANE_STATE.get(lane, "idle"), 112, profile=False))
         body.append(self._label(f["callsign"], "sw-profile-name"))
         chips = Gtk.Box(spacing=6)
-        chips.append(self._chip("Ghost", "", "One of the public roster's ghosts"))
+        role = G.role(f["id"])
+        chips.append(self._chip(role.capitalize() if role else "Ghost", "",
+                                "Its role on the shift, from the public roster" if role else
+                                "One of the public roster's ghosts"))
         if lane:
             chips.append(self._chip(S.LANE_TITLE[lane], {"needs_you": "amber", "working": "ok"}.get(lane, "pending")))
         chips.append(self._label(self.tenant or "", "sw-meta"))
@@ -1565,7 +1568,10 @@ class Window:
             cell.append(self._face(c["callsign"] if c["known"] else "unlisted", LANE_STATE.get(lane, "idle"), 64,
                                    profile=c["known"]))
             cell.append(self._label(c["callsign"] or c["mark"], "ghost-callsign", xalign=0.5))
-            cell.append(self._label(S.LANE_TITLE[lane], "sw-meta", xalign=0.5))
+            role = G.role(c["callsign"]) if c["known"] else ""
+            if role:
+                cell.append(self._label(role.capitalize(), "sw-meta", "Its role on the shift", xalign=0.5))
+            cell.append(self._label(S.LANE_TITLE[lane], "ghost-row-status " + LANE_TONE.get(lane, ""), xalign=0.5))
             flow.append(cell)
         body.append(flow)
         self._drawer(body, "The crew")

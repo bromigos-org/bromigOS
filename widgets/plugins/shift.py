@@ -1,5 +1,10 @@
-"""SHIFT: the shift pinned to the desktop. What your company's ghosts are doing, from the
+"""Shift: the shift pinned to the desktop. What your company's ghosts are doing, from the
 session store, grouped by who moves next (docs/shift.md, "On the desktop").
+
+It wears the Ghost UI (desktop/lib/bromigos_ghostui; docs/DRIFTGLASS.md, "Shape and type"),
+like the shift window it opens: a rounded card in the theme's Ghost UI colours, each row a
+ghost's round face with its state's ring and dot, a plain title, one line of state and the
+time, in Geist. At its compact size it collapses to one line: the faces, then who moves next.
 
 It reads the snapshot the bar keeps (bromigos_shiftdesk.snapshot), every 30 seconds while
 the panel is on screen, so the bar, Peek and this panel always agree. Each row opens its
@@ -27,10 +32,23 @@ try:
     import bromigos_shiftdesk as SD
 except Exception:                                          # noqa: BLE001 - the panel says so
     SD = None
+try:
+    import bromigos_ghostui as G
+except Exception:                                          # noqa: BLE001 - faces are a nicety
+    G = None
 
-LANE_COLOR = {"needs_you": "amber", "working": "phosphor", "waiting": "static", "finished": "cyan"}
-LANE_GLYPH = {"needs_you": "●", "working": "◌", "waiting": "○", "finished": "✓"}
-ACCT_COLOR = {"available": "phosphor", "resting": "amber"}
+import math  # noqa: E402
+
+import gi  # noqa: E402
+
+gi.require_version("Pango", "1.0")
+gi.require_version("PangoCairo", "1.0")
+from gi.repository import Pango, PangoCairo  # noqa: E402
+
+SANS = "Geist"
+LANE_TONE = {"needs_you": "amber", "working": "accent", "waiting": "ink3", "finished": "done"}
+
+S_LANE = {"needs_you": "Needs you", "working": "Working", "waiting": "Waiting", "finished": "Finished"}
 
 
 def _demo_path():
@@ -39,7 +57,7 @@ def _demo_path():
 
 
 class ShiftPanel(K.KitPanel):
-    name, title = "shift", "SHIFT"
+    name, title = "shift", "Shift"
     description = "The shift: what your company's ghosts are doing, by who moves next. Click a row to open it"
     category, reads = "notes", "the session store, through the bar's snapshot, every 30 seconds while shown"
     width, height = 420, 300
@@ -80,94 +98,240 @@ class ShiftPanel(K.KitPanel):
         if self.poll:
             self.poll.kick()
 
+    # ---- the Ghost UI on cairo: its colours from the theme in force, Geist, round faces
+    def tok(self):
+        import bromigos_theme as T
+        if G is None:
+            return {}
+        return G.tokens(T.colors())
+
+    def _rgba(self, t, name, a=1.0):
+        if name.startswith("#"):
+            v = name
+        else:
+            v = t.get(name) or "#7e927e"
+        if v.startswith("rgba("):
+            r, g, b, al = (float(x) for x in v[5:-1].split(","))
+            return r / 255, g / 255, b / 255, al * a
+        return (*(int(v.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)), a)
+
+    def _text(self, cr, t, x, y, s, size, color="ink", weight="regular", width=None, align="left", mono=False):
+        lay = PangoCairo.create_layout(cr)
+        fd = Pango.FontDescription.from_string(f"{'Geist Mono' if mono else SANS} {size}px")
+        fd.set_absolute_size(size * Pango.SCALE)
+        fd.set_weight({"regular": Pango.Weight.NORMAL, "medium": Pango.Weight.MEDIUM,
+                       "semibold": Pango.Weight.SEMIBOLD, "bold": Pango.Weight.BOLD}[weight])
+        lay.set_font_description(fd)
+        lay.set_text(s, -1)
+        if width:
+            lay.set_width(int(width * Pango.SCALE))
+            lay.set_ellipsize(Pango.EllipsizeMode.END)
+        tw, th = lay.get_pixel_size()
+        if align == "right":
+            x -= tw
+        cr.set_source_rgba(*self._rgba(t, color))
+        cr.move_to(x, y)
+        PangoCairo.show_layout(cr, lay)
+        return tw, th
+
+    def _round(self, cr, x, y, w, h, r):
+        cr.new_sub_path()
+        cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+        cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+        cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+        cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+        cr.close_path()
+
+    def _face(self, cr, t, ghost, lane, cx, cy, size):
+        """A ghost's round face (bromigos_ghostui's face set), its ring in the lane's tone and
+        a corner dot: the panel's GhostAvatar, drawn still (EMBER: no motion on the desktop)."""
+        r = size / 2
+        cr.save()
+        cr.arc(cx, cy, r, 0, 2 * math.pi)
+        cr.set_source_rgba(*self._rgba(t, "stage"))
+        cr.fill_preserve()
+        cr.clip()
+        path = G.face_path(ghost, size * 2) if G and ghost else None
+        pic = K.picture(path, (size * 2, size * 2)) if path else None
+        if pic is not None:
+            cr.translate(cx - r, cy - r)
+            cr.scale(size / pic.get_width(), size / pic.get_height())
+            cr.set_source_surface(pic, 0, 0)
+            cr.paint()
+        elif ghost:                                # a ghost outside the public roster: the plain mark
+            cr.restore()
+            cr.save()
+            self._text(cr, t, cx - size * 0.16, cy - size * 0.3, "◇", round(size * 0.45), "ink2")
+        else:                                      # your own session: a person
+            cr.set_source_rgba(*self._rgba(t, "ink2"))
+            cr.arc(cx, cy - size * 0.1, size * 0.14, 0, 2 * math.pi)
+            cr.fill()
+            cr.arc(cx, cy + size * 0.32, size * 0.26, math.pi, 2 * math.pi)
+            cr.fill()
+        cr.restore()
+        if lane == "waiting":
+            cr.arc(cx, cy, r, 0, 2 * math.pi)
+            cr.set_source_rgba(*self._rgba(t, "canvas", 0.38))
+            cr.fill()
+        tone = LANE_TONE.get(lane, "ink3")
+        ring = {"accent": ("accent", 0.55), "done": ("done", 0.6), "amber": ("amber", 1.0)}.get(tone, ("ink3", 1.0))
+        cr.set_line_width(2 if size >= 24 else 1.5)
+        cr.arc(cx, cy, r - 1, 0, 2 * math.pi)
+        cr.set_source_rgba(*self._rgba(t, ring[0], ring[1]))
+        cr.stroke()
+        if size >= 24:
+            d = max(8, round(size * 0.3))
+            dx, dy = cx + r * 0.72, cy + r * 0.72
+            cr.arc(dx, dy, d / 2 + 2, 0, 2 * math.pi)
+            cr.set_source_rgba(*self._rgba(t, "s1"))
+            cr.fill()
+            cr.arc(dx, dy, d / 2, 0, 2 * math.pi)
+            if tone == "accent":                   # working: a dotted ring, the shape and not only the colour
+                cr.set_source_rgba(*self._rgba(t, "accentText"))
+                cr.set_line_width(1.6)
+                cr.set_dash([1.6, 1.6])
+                cr.stroke()
+                cr.set_dash([])
+            else:
+                cr.set_source_rgba(*self._rgba(t, {"amber": "amber", "done": "done"}.get(tone, "ink3")))
+                cr.fill()
+
+    def _pill(self, cr, t, x, y, label, tip, action):
+        lay_w = self._measure(cr, label, 12.5, "semibold")
+        bw, bh = lay_w + 24, 28
+        self._round(cr, x, y, bw, bh, bh / 2)
+        cr.set_source_rgba(*self._rgba(t, "s3"))
+        cr.fill()
+        self._text(cr, t, x + 12, y + 6, label, 12.5, "ink", "semibold")
+        self.region(x, y, bw, bh, tip, action)
+        return bw
+
+    def _measure(self, cr, s, size, weight):
+        lay = PangoCairo.create_layout(cr)
+        fd = Pango.FontDescription.from_string(f"{SANS} {size}px")
+        fd.set_absolute_size(size * Pango.SCALE)
+        fd.set_weight(Pango.Weight.SEMIBOLD if weight == "semibold" else Pango.Weight.NORMAL)
+        lay.set_font_description(fd)
+        lay.set_text(s, -1)
+        return lay.get_pixel_size()[0]
+
+    def _empty(self, cr, t, w, h, top, title, body, button=None, action=None):
+        self._text(cr, t, 18, top, title, 14, "ink", "semibold", width=w - 36)
+        y = top + 24
+        if body:
+            lay = PangoCairo.create_layout(cr)
+            fd = Pango.FontDescription.from_string(f"{SANS} 12.5px")
+            fd.set_absolute_size(12.5 * Pango.SCALE)
+            lay.set_font_description(fd)
+            lay.set_width(int((w - 36) * Pango.SCALE))
+            lay.set_wrap(Pango.WrapMode.WORD)
+            lay.set_text(body, -1)
+            cr.set_source_rgba(*self._rgba(t, "ink2"))
+            cr.move_to(18, y)
+            PangoCairo.show_layout(cr, lay)
+            y += lay.get_pixel_size()[1] + 10
+        self.region(0, top, w, h - top, f"{title}. {body}", action)
+        if button:
+            self._pill(cr, t, 18, min(y, h - 40), *button)
+
     def draw(self, cr, w, h):
         cls = self.size_class(w, h)
         s = self.snap()
+        t = self.tok()
+        hc = K.high_contrast()
         c = (s or {}).get("counts") or {}
-        right = None
-        if s and not s.get("error") and cls != "compact":
-            right = (f"{c['needs_you']} NEED{'S' if c['needs_you'] == 1 else ''} YOU" if c.get("needs_you") else
-                     f"{c['working']} WORKING" if c.get("working") else "QUIET")
-        top = D.frame(cr, w, h, self.title, right,
-                      "amber" if s and (s.get("counts") or {}).get("needs_you") else "phosphor")
-        self.region(0, 0, w, 34, "The shift: what your company's ghosts are doing, read from the session store every "
-                    "30 seconds while this is on screen. Click to read it now; a row opens its session.", self.refresh)
+        # the card: s1, round, no frame (high contrast: opaque, with a solid edge)
+        self._round(cr, 0.5, 0.5, w - 1, h - 1, 20 if cls != "compact" else 18)
+        cr.set_source_rgba(*self._rgba(t, "s1", 1.0 if hc else 0.92))
+        cr.fill_preserve()
+        cr.set_line_width(2 if hc else 1)
+        cr.set_source_rgba(*self._rgba(t, "ink3" if hc else "ring"))
+        cr.stroke()
+        x0, x1 = 16, w - 16
+        if cls != "compact":
+            self._text(cr, t, x0, 14, "Shift", 15, "ink", "semibold")
+            if s and not s.get("error"):
+                rx = x1
+                for key, tone in (("unread", "info"), ("working", "accent"), ("needs_you", "amber")):
+                    n = c.get(key)
+                    if not n or (key == "unread" and not SD.prefs().get("unread", True)):
+                        continue
+                    tw, _ = self._text(cr, t, rx, 16, str(n), 12.5, "ink", "semibold", align="right")
+                    cr.arc(rx - tw - 8, 24, 4, 0, 2 * math.pi)
+                    cr.set_source_rgba(*self._rgba(t, tone))
+                    cr.fill()
+                    rx -= tw + 22
+            top = 44
+        else:
+            top = 12
+        self.region(0, 0, w, 40 if cls != "compact" else 0, (SD.sentence(s) if SD and s and not s.get("error") else
+                    "The shift") + ". Read from the session store every 30 seconds while this is on screen. Click to "
+                    "read it now; a row opens its session.", self.refresh)
         if SD is None or SD.S is None:
-            self.empty(cr, w, h, top, "NEEDS BROMIGOS-LAB", "The shift's reader comes with bromigos-lab.")
+            self._empty(cr, t, w, h, top, "Needs bromigos-lab", "The shift's reader comes with bromigos-lab.")
             return
         if s is None:
-            self.empty(cr, w, h, top, "READING…", "Asking the session store.", color="static")
+            self._empty(cr, t, w, h, top, "Reading…", "Asking the session store.")
             return
         if s.get("setup"):
-            self.empty(cr, w, h, top, "NO SESSION STORE", "Set your session store's address in Settings › Lab › Shift.",
-                       button=("Settings", "Settings › Lab › Shift", SD.open_settings))
+            self._empty(cr, t, w, h, top, "No session store yet", "Set its address in Settings › Lab › Shift.",
+                        button=("Open Settings", "Settings › Lab › Shift", SD.open_settings))
             return
         if s.get("error") and not s.get("rows"):
-            self.empty(cr, w, h, top, "CAN'T READ THE SHIFT", s["error"],
-                       button=("Try again", "Read the session store again now", self.refresh))
+            self._empty(cr, t, w, h, top, "Can't read the shift", s["error"],
+                        button=("Try again", "Read the session store again now", self.refresh))
             return
-        x0, x1 = 16, w - 16
-        y = top
-        if cls == "compact":
-            c = s.get("counts") or {}
-            D.text(cr, x0, y, s.get("headline") or "Nothing needs you", 13, "amber" if c.get("needs_you") else "soft",
-                   "semibold", width=x1 - x0)
-            self.region(x0, y, x1 - x0, 20, f"{s.get('tenant')}: {s.get('headline')}. Click to open the shift",
-                        lambda: SD.open_route(None))
-            y += 24
         rows = [r for r in s.get("rows") or [] if self.conf.get("finished", False) or r["lane"] != "finished"]
+        if cls == "compact":
+            # one line: the faces of who moves next, then the sentence
+            fx = x0 + 13
+            for r in [r for r in rows if r["ghost"]][:4]:
+                self._face(cr, t, r["ghost"], r["lane"], fx, h / 2, 26)
+                fx += 20
+            words = s.get("headline") or "Nothing needs you"
+            self._text(cr, t, fx + 10, h / 2 - 9, words, 13, "amberText" if c.get("needs_you") else "ink", "semibold",
+                       width=x1 - fx - 10)
+            self.region(0, 0, w, h, f"{SD.sentence(s)}. Click to open the shift", lambda: SD.open_route(None))
+            return
         limit = int(self.conf.get("rows", 8) or 8)
-        row_h = 34
-        room = max(1, int((h - 30 - y) // row_h)) if cls != "compact" else max(1, int((h - 12 - y) // 18))
+        row_h = 48
+        room = max(1, int((h - 30 - top) // row_h))
+        y = top
         for r in rows[:min(limit, room)]:
-            if cls == "compact":
-                D.text(cr, x0, y, f"{LANE_GLYPH[r['lane']]} {r['title']}", 11, LANE_COLOR[r["lane"]], "regular",
-                       width=x1 - x0)
-                self.region(x0, y, x1 - x0, 18, self._tip(r), lambda r=r: SD.open_route(r["route"]))
-                y += 18
-                continue
-            D.text(cr, x0, y, LANE_GLYPH[r["lane"]], 12, LANE_COLOR[r["lane"]], "semibold")
-            label = (r["ghost"] + "  " if r["ghost"] else "") + r["title"]
-            D.text(cr, x0 + 18, y, label, 12, "soft" if r["lane"] != "finished" else "static", "medium",
-                   width=x1 - x0 - 70)
-            D.text(cr, x1, y, ("• " if r["unread"] else "") + r["when"], 10, "cyan" if r["unread"] else "static",
-                   "regular", align="right")
-            D.text(cr, x0 + 18, y + 16, f"{r['short']} · {r['phrase']}", 10,
-                   "amber" if r["lane"] == "needs_you" else "static", "regular", width=x1 - x0 - 18)
-            self.region(x0, y - 2, x1 - x0, row_h - 2, self._tip(r), lambda r=r: SD.open_route(r["route"]))
+            self._face(cr, t, r["ghost"], r["lane"], x0 + 16, y + 18, 32)
+            tx = x0 + 44
+            when_w, _ = self._text(cr, t, x1, y + 4, r["when"], 12, "ink3", mono=True, align="right")
+            cs_w = 0
+            if r["ghost"]:
+                cs_w, _ = self._text(cr, t, tx, y + 4, r["ghost"], 11.5, "ink2", "semibold")
+                cs_w += 6
+            self._text(cr, t, tx + cs_w, y + 3, r["title"], 13.5, "ink", "semibold", width=x1 - tx - cs_w - when_w - 10)
+            tone = LANE_TONE.get(r["lane"], "ink3")
+            self._text(cr, t, tx, y + 21, r["phrase"] or S_LANE.get(r["lane"], ""), 12.5,
+                       {"amber": "amberText", "accent": "accentText", "done": "done"}.get(tone, "ink2"),
+                       "semibold" if tone in ("amber", "accent") else "regular", width=x1 - tx - 16)
+            if r["unread"]:
+                cr.arc(x1 - 4, y + 29, 3.5, 0, 2 * math.pi)
+                cr.set_source_rgba(*self._rgba(t, "info"))
+                cr.fill()
+            self.region(x0 - 6, y - 2, x1 - x0 + 12, row_h - 4, self._tip(r), lambda r=r: SD.open_route(r["route"]))
             y += row_h
         if not rows:
-            D.text(cr, x0, y, "Nothing on this shift yet.", 11, "static", "regular")
+            self._text(cr, t, x0, y, "Nothing on this shift yet.", 13, "ink2")
             self.region(x0, y, x1 - x0, 18, "Sessions appear here as the store records them")
-            y += 20
-        if cls != "compact":
+            y += 22
+        if y + 18 <= h:
             accts = s.get("usage") or []
-            if accts:
-                y += 4
-                D.rule(cr, x0, y, x1, "dim", 0.3)
-                y += 6
-                cx = x0
-                for a in accts:
-                    lab = f"{a['label']} {a['words']}"[:44]
-                    cw = D.layout(cr, lab.upper(), 9, "semibold", 0.1).get_pixel_size()[0] + 10
-                    if cx > x0 and cx + cw > x1:
-                        cx, y = x0, y + 19
-                    if y + 15 > h - 22 or cx + cw > x1:
-                        break
-                    self.chip(cr, cx, y, lab, ACCT_COLOR.get(a["state"], "static"),
-                              tip=f"{a['label']}: {a['words']}. From the fleet report; an unknown window says how "
-                                  "old the report is, never a made-up number")
-                    cx += cw + 5
-                y += 19
-            if y + 16 <= h:
-                age = f"{s.get('tenant')} · read {SD.age_words(s)}" + (" · stale" if s.get("stale") else "")
-                D.text(cr, x0, y + 2, age, 10, "static", "regular", width=x1 - x0)
-                self.region(x0, y, x1 - x0, 16, f"The company on shift and when the store was last read"
-                            + (f". {s['error']}" if s.get("error") else ""), self.refresh)
+            line = " · ".join(f"{a['label']} {a['words']}" for a in accts)
+            age = f"{s.get('tenant')} · read {SD.age_words(s)}" + (" · stale" if s.get("stale") else "")
+            self._text(cr, t, x0, h - 24, line or age, 11.5, "ink3", width=x1 - x0)
+            self.region(x0, h - 26, x1 - x0, 18, (f"Account windows from the fleet report; an unknown one says how old "
+                        f"the report is. {age}" if line else "The company on shift and when the store was last read")
+                        + (f". {s['error']}" if s.get("error") else ""), self.refresh)
 
     @staticmethod
     def _tip(r):
-        return (f"{r['short']} {r['title']}: {r['phrase']}" + (f" · next: {r['next']}" if r["next"] else "")
+        return (f"{r['ghost'] or 'Your session'}: {r['title']}. {r['phrase']}" + (f" · next: {r['next']}" if r["next"] else "")
                 + (" · unread" if r["unread"] else "") + ". Click to open it in the shift window.")
 
 
