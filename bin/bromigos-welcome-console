@@ -824,7 +824,7 @@ def main(argv):
             # the QR on the left (half blocks, dark on light, its quiet zone; nothing touching
             # it), and beside it the code to type, the live status and the steps: all three on
             # screen without scrolling at 120×35; when the QR can't fit, the code big instead
-            page.mount(Static(Text(f"Get BRODEC: Google Play (iPhone: coming).", overflow="fold"), classes="muted"))
+            page.mount(Static(Text(f"Get BRODEC: {F.GET_BRODEC} (Android in testing; iPhone: coming).", overflow="fold"), classes="muted"))
             row = Horizontal(id="pair-row")
             page.mount(row)
             self.qr = Static("", id="qr")

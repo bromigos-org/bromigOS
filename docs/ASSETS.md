@@ -487,6 +487,9 @@ no likeness and no lab hosts.
   lab, drawn offscreen in a headless weston with the tour's recorded events
   (`tools/welcome/render.sh`, `welcome-lab` and `welcome-lab-hosted`). Example code and
   card name only; the holograms are drawn in code.
+- **`welcome-tour-phone.webp`**, on the Pair your phone page. The welcome tour's Pair your
+  phone step, drawn the same way (`tools/welcome/render.sh`, `welcome-phone`). Example
+  pairing code only; the QR codes are the tour's sample data.
 - **`live-welcome-card.webp`**, on the Install and The installer pages. The live desktop's
   welcome card, captured from the install stick in a VM (host `bromigos-live`).
 - **`fieldkit-boot-menu.webp`**, on the Field Kit page. Field Kit's boot menu as GRUB draws

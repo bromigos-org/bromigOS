@@ -37,7 +37,9 @@ import subprocess
 import time
 
 HOME = os.path.expanduser("~")
-PLAY_STORE = "https://play.google.com/store/apps/details?id=org.bromigos.brodec"
+# where to get BRODEC on a phone: the website's download section (Android is in testing,
+# not publicly listed in a store yet; iPhone is coming)
+GET_BRODEC = "https://bromigos.org/brodec#platforms"
 CATALOG = "/usr/share/bromigos/homelab/lab/models.toml"
 LLM_TYPES = ("litellm", "ollama", "openai", "vllm", "llamacpp", "llama.cpp")
 PHONE_CAN = [
