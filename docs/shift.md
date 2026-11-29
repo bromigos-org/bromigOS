@@ -33,7 +33,7 @@ The session store answers a read-only HTTP API. Each answer is JSON with `"schem
 | Route | Answer |
 |---|---|
 | `GET /v1/me` | Who you are, and the companies you belong to |
-| `GET /v1/t/{company}/sessions` | Sessions, newest change first |
+| `GET /v1/t/{company}/sessions` | Sessions, newest change first (under `sessions`), and each writer's freshness (`sources`) |
 | `GET /v1/t/{company}/sessions/{id}` | One session: its work, attempts, links and capabilities |
 | `GET /v1/t/{company}/sessions/{id}/events?after=N` | Its events, in order |
 | `GET /v1/t/{company}/resolve?ref=…` | The session for `GS-n`, `org/repo#n` and other native ids |
@@ -46,8 +46,26 @@ url = "https://sessions.example.com"   # your lab's session store; bromigOS ship
 company = "example-co"                 # optional: the company to show first
 ```
 
-Sign in with `bromigos login`. The store accepts your Bromigos account's token, and it
-answers "not found" for a company you don't belong to.
+Sign in with `bromigos login`. The store accepts your Bromigos account's token. It answers
+404 for an unknown company, a company you don't belong to and an unknown session alike, and
+every surface says "Not found, or not a company you belong to".
+
+`StoreSource` reads the store through `bromigos ghosts`'s own client
+(`lib/bromigos_ghosts.py`, `Store`), so the token, its refresh and the error words are the
+same everywhere. Its answer cache is off here, because each surface keeps its last answer and
+says how old it is. A lab console without bromigos-core has no `bromigos ghosts`, so there
+`StoreSource` reads the same routes with its own small HTTP reader.
+
+Some fields the screens use:
+
+| Field | What a screen does with it |
+|---|---|
+| `snapshot.next_actor`, `until` | Who moves next: `owner` reads "you". `quota` and `schedule` with `until` read "account reset at …" or "next run at …" |
+| `sources` | `{adapter, last_ok_at, last_event_at, stale_after}`. A writer past its `stale_after` is named, such as "gh-ledger stopped reporting 50m ago", so an old row isn't taken for a fresh one |
+| `review.verdict` | `request_changes` is a blocking finding, with its `risk` and the reviewer's `note`. `approve` goes on the proof shelf |
+| `decision.recorded` | Its `what`, with the person who answered |
+| `receipt.published` | Proof from the system's own `verification` records, never the agent's words |
+| `capabilities.control` | Queue, steer and stop. A capability an older writer named `steer` is read when `control` is absent |
 
 Account windows and schedules come from the company's fleet report, the same feed
 `bromigos lab tasks` reads ([lab.md](lab.md), "Tasks"). A window the report doesn't know
@@ -61,7 +79,7 @@ says how old the report is. No surface shows a percentage the source didn't give
 |---|---|
 | `source()` | The store from the config, or the demo fixture when `BROMIGOS_SHIFT_DEMO` is set |
 | `shift_view(sessions, seen)` | Four lanes (Needs you, Working, Waiting, Finished), counts, a headline and the next unread session |
-| `capabilities(session)` | Events, Transcript, Diff, Receipt, Terminal, Screen, steering and Message, each with the store's own sentence (`say`) and where it lives (`open`) |
+| `capabilities(session)` | Events, Transcript, Diff, Receipt, Terminal, Screen, control (queue, steer and stop) and Message, each with the store's own sentence (`say`) and where it lives (`open`) |
 | `places(session)` | The native places to attach to: a Herdr pane, BRODEC, GitHub or Plane |
 | `top_finding(session, events)` | The one thing worth knowing before you open a session, from its evidence |
 | `usage_lines(usage)` | Account windows, with reset times or the report's age |

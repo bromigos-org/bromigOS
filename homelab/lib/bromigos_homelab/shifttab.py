@@ -306,7 +306,13 @@ class ShiftPane(Vertical):
         self.view = S.shift_view(rows, seen=seen)
         when = time.strftime("%H:%M", time.localtime(self.read_at))
         where = getattr(src, "label", "") or "store"
-        top.update(_t(f"{tenant} · {self.view['headline']} · read {when} from {where}", "bold"))
+        stopped = S.source_words(src.sources(tenant))
+        line = _t(f"{tenant} · {self.view['headline']} · read {when} from {where}", "bold")
+        if stopped:                     # a writer that stopped: the rows may be old, though the read worked
+            line.append(" · " + "; ".join(stopped), style="yellow")
+        top.update(line)
+        top.tooltip = ("The company on shift, its sessions by who moves next, and when the store was last read. "
+                       + ("A writer stopped reporting, so some rows may be old. " if stopped else "") + "r reads it again.")
         self._fill_list()
         self._fill_usage()
         sid = lst.selected()

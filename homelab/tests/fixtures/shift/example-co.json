@@ -20,7 +20,7 @@
      "snapshot": {
       "lane": "needs_you",
       "phrase": "Stuck \u00b7 the same check failed twice",
-      "next_actor": "you",
+      "next_actor": "owner",
       "updated_at": "-14m"
      },
      "ghost": {
@@ -62,15 +62,15 @@
        "say": "Screen isn't recorded for fleet runs.",
        "open": null
       },
-      "steer": {
-       "state": "elsewhere",
-       "say": "Queue, steer and stop are GitHub labels: take agent-ready off to stop.",
-       "open": "https://github.com/example-co/app/issues/230"
-      },
       "message": {
        "state": "not_enabled",
        "say": "Messages between sessions come later.",
        "open": null
+      },
+      "control": {
+       "state": "elsewhere",
+       "say": "Queue, steer and stop are GitHub labels: take agent-ready off to stop.",
+       "open": "https://github.com/example-co/app/issues/230"
       }
      },
      "provider_refs": [
@@ -112,7 +112,7 @@
      "snapshot": {
       "lane": "working",
       "phrase": "Checks running",
-      "next_actor": "redline",
+      "next_actor": "ghost",
       "updated_at": "-3m"
      },
      "ghost": {
@@ -154,15 +154,15 @@
        "say": "Screen isn't recorded for fleet runs.",
        "open": null
       },
-      "steer": {
-       "state": "elsewhere",
-       "say": "Queue, steer and stop are GitHub labels: take agent-ready off to stop.",
-       "open": "https://github.com/example-co/app/issues/211"
-      },
       "message": {
        "state": "not_enabled",
        "say": "Messages between sessions come later.",
        "open": null
+      },
+      "control": {
+       "state": "elsewhere",
+       "say": "Queue, steer and stop are GitHub labels: take agent-ready off to stop.",
+       "open": "https://github.com/example-co/app/issues/211"
       }
      },
      "plan": [
@@ -236,7 +236,7 @@
      "snapshot": {
       "lane": "working",
       "phrase": "7 of 12 sorted",
-      "next_actor": "chimera",
+      "next_actor": "ghost",
       "updated_at": "-4m"
      },
      "ghost": {
@@ -311,7 +311,7 @@
      "snapshot": {
       "lane": "working",
       "phrase": "Editing",
-      "next_actor": "you",
+      "next_actor": "owner",
       "updated_at": "-1m"
      },
      "ghost": null,
@@ -350,14 +350,14 @@
        "say": "Screen isn't recorded for local sessions.",
        "open": null
       },
-      "steer": {
-       "state": "not_enabled",
-       "say": "Type in the pane yourself.",
-       "open": null
-      },
       "message": {
        "state": "not_enabled",
        "say": "Messages between sessions come later.",
+       "open": null
+      },
+      "control": {
+       "state": "not_enabled",
+       "say": "Type in the pane yourself.",
        "open": null
       }
      },
@@ -378,7 +378,8 @@
       "lane": "waiting",
       "phrase": "Queued \u00b7 next run 02:00",
       "next_actor": "schedule",
-      "updated_at": "-9h"
+      "updated_at": "-9h",
+      "until": "+5h"
      },
      "ghost": {
       "id": "lin-yao",
@@ -419,15 +420,15 @@
        "say": "Screen isn't recorded for fleet runs.",
        "open": null
       },
-      "steer": {
-       "state": "elsewhere",
-       "say": "Queue, steer and stop are GitHub labels: take agent-ready off to stop.",
-       "open": "https://github.com/example-co/app/issues/211"
-      },
       "message": {
        "state": "not_enabled",
        "say": "Messages between sessions come later.",
        "open": null
+      },
+      "control": {
+       "state": "elsewhere",
+       "say": "Queue, steer and stop are GitHub labels: take agent-ready off to stop.",
+       "open": "https://github.com/example-co/app/issues/211"
       }
      },
      "provider_refs": [],
@@ -446,14 +447,14 @@
      "snapshot": {
       "lane": "done",
       "phrase": "Merged",
-      "next_actor": "",
+      "next_actor": "nobody",
       "updated_at": "-2h"
      },
      "ghost": {
       "id": "dynamo",
       "roster": "example"
      },
-     "last_seq": 6,
+     "last_seq": 7,
      "updated_at": "-2h",
      "opened_at": "-1d",
      "closed_at": "-2h",
@@ -488,15 +489,15 @@
        "say": "Screen isn't recorded for fleet runs.",
        "open": null
       },
-      "steer": {
-       "state": "elsewhere",
-       "say": "Queue, steer and stop are GitHub labels: take agent-ready off to stop.",
-       "open": "https://github.com/example-co/app/issues/211"
-      },
       "message": {
        "state": "not_enabled",
        "say": "Messages between sessions come later.",
        "open": null
+      },
+      "control": {
+       "state": "elsewhere",
+       "say": "Queue, steer and stop are GitHub labels: take agent-ready off to stop.",
+       "open": "https://github.com/example-co/app/issues/211"
       }
      },
      "provider_refs": [
@@ -519,25 +520,6 @@
      "work": {
       "title": "Keep captions inside the portrait cut",
       "origin": "owner"
-     },
-     "proof": [
-      {
-       "label": "ci \u00b7 44 passed",
-       "kind": "check"
-      },
-      {
-       "label": "review \u00b7 approved",
-       "kind": "check"
-      },
-      {
-       "label": "two sizes rendered",
-       "kind": "artifact"
-      }
-     ],
-     "answered_by": {
-      "who": "your co-founder",
-      "what": "Use the house track",
-      "when": "-3h"
      }
     }
    ],
@@ -759,9 +741,15 @@
        "id": "lynx"
       },
       "payload": {
-       "verdict": "blocking",
-       "summary": "The confirm token is never checked for expiry, so an old link still signs people in.",
-       "coverage": "3 of 3 files"
+       "reviewer": "lynx",
+       "verdict": "request_changes",
+       "risk": "high",
+       "note": "The confirm token is never checked for expiry, so an old link still signs people in.",
+       "coverage": {
+        "checked": 3,
+        "total": 3
+       },
+       "round": 1
       },
       "source": {
        "adapter": "gh-ledger",
@@ -1030,8 +1018,12 @@
        "id": "lynx"
       },
       "payload": {
-       "verdict": "approved",
-       "summary": "Bounds checked at both sizes."
+       "reviewer": "lynx",
+       "verdict": "approve",
+       "risk": "low",
+       "note": "Bounds checked at both sizes.",
+       "coverage": null,
+       "round": 1
       },
       "source": {
        "adapter": "gh-ledger",
@@ -1051,8 +1043,9 @@
        "id": "cofounder"
       },
       "payload": {
-       "summary": "Use the house track",
-       "words": "answered by your co-founder"
+       "what": "Use the house track",
+       "why": "We own it; the new track costs money.",
+       "undo": null
       },
       "source": {
        "adapter": "gh-ledger",
@@ -1077,6 +1070,47 @@
       "source": {
        "adapter": "gh-ledger",
        "key": "6",
+       "url": "https://github.com/example-co/app/pull/205"
+      },
+      "class": "work"
+     },
+     {
+      "seq": 7,
+      "event_id": "evt_ffffff0007",
+      "type": "receipt.published",
+      "occurred_at": "-2h",
+      "recorded_at": "-2h",
+      "actor": {
+       "kind": "system",
+       "id": "tick"
+      },
+      "payload": {
+       "delivered": "Captions stay inside the portrait cut at both sizes.",
+       "verification": [
+        {
+         "key": "ci",
+         "outcome": "passed",
+         "words": "CI passed"
+        },
+        {
+         "key": "review",
+         "outcome": "passed",
+         "words": "The gate approved"
+        }
+       ],
+       "not_verified": [
+        {
+         "what": "Live release",
+         "why": "pending",
+         "by": "system"
+        }
+       ],
+       "release": "pending",
+       "outcome": "merged"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "r7",
        "url": "https://github.com/example-co/app/pull/205"
       },
       "class": "work"
@@ -1124,7 +1158,27 @@
       "url": null
      }
     ]
-   }
+   },
+   "sources": [
+    {
+     "adapter": "feed",
+     "last_ok_at": "-6m",
+     "last_event_at": "-3m",
+     "stale_after": "+24m"
+    },
+    {
+     "adapter": "gh-ledger",
+     "last_ok_at": "-50m",
+     "last_event_at": "-50m",
+     "stale_after": "-20m"
+    },
+    {
+     "adapter": "lead",
+     "last_ok_at": "-1d",
+     "last_event_at": "-1d",
+     "stale_after": null
+    }
+   ]
   }
  }
 }

@@ -478,7 +478,7 @@ function shiftRoom(o: Obj): ShiftRoom | null {
   const c = obj(o.counts) ?? {};
   for (const l of SHIFT_LANES) if (num(c[l]) !== null) counts[l] = num(c[l])!;
   return {
-    tenant, headline: str(o.headline), counts,
+    tenant, headline: str(o.headline), stopped: strs(o.stopped), counts,
     lanes: each(o.lanes, (l) => (SHIFT_LANES.includes(l.id as ShiftLane) ? { id: l.id as ShiftLane, title: str(l.title), rows: each(l.rows, shiftRow) } : null)),
     shelf: each(o.shelf, shiftRow),
     answered: each(o.answered, (x) => (str(x.who) && ROUTE.test(str(x.route))

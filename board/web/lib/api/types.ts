@@ -508,6 +508,8 @@ export interface ShiftSchedule {
 export interface ShiftRoom {
   tenant: string;
   headline: string;
+  /** Writers that stopped reporting (the store's `sources`): the rows may be old though the read worked. */
+  stopped: string[];
   counts: Partial<Record<ShiftLane, number>>;
   lanes: { id: ShiftLane; title: string; rows: ShiftRow[] }[];
   shelf: ShiftRow[];

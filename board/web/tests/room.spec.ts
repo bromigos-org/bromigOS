@@ -12,6 +12,8 @@ test("the room: lanes, proof shelf, answered-by, schedules and accounts", async 
   await expect(room.locator(".rm-lane")).toHaveCount(3);
   await expect(room.locator(".rm-card.rm-needs_you")).toHaveCount(1);
   await expect(room.locator(".rm-card", { hasText: "Fix the signup confirm link" })).toContainText("Blocking finding");
+  // a writer that stopped reporting is named, so old rows aren't taken for fresh ones
+  await expect(room.locator(".rm-head")).toContainText("gh-ledger stopped reporting");
   await expect(room.locator(".panel", { hasText: "PROOF SHELF" })).toContainText("merged #205");
   await expect(room.locator(".panel", { hasText: "ANSWERED" })).toContainText("cofounder");
   await expect(room.locator(".panel", { hasText: "SCHEDULES" })).toContainText("last: filed a digest and 1 ticket");
