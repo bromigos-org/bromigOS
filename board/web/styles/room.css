@@ -38,6 +38,8 @@
   background: var(--glass); overflow-wrap: anywhere; min-width: 0; }
 .rq-card.rq-reserved { border-left-color: var(--danger); }
 .rq-word, .rq-badge, .rq-answer { display: inline-flex; gap: 6px; align-items: center; }
+.rq-card .rm-top { flex-wrap: wrap; row-gap: 4px; }
+.rq-card .rm-top > * { white-space: nowrap; }
 .rq-word { color: var(--amber); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
 .rq-badge { color: var(--white); border: 1px solid var(--amber); padding: 0 6px; letter-spacing: 0.08em; }
 .rq-question { color: var(--white); }
