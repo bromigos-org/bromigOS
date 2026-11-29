@@ -90,7 +90,8 @@ sudo bromigos server board sessions --end-all   # sign every browser out
   and when it expires. A lock marks one only the owner can answer. The board never answers:
   each says to answer on your phone or with `bromigos ghosts answer`. **ON SHIFT** has a card
   for each ghost by name, with the sessions it's on. Under them: the proof shelf, which is finished work with
-  the evidence for it, and who answered each decision. Then the schedules, with what their
+  the evidence for it and its sealed editions (what each is, never its files, who it's for or a link), and who
+  answered each decision. Then the schedules, with what their
   last run did, and the account windows. **DETAIL** adds each session's attempts and links.
   Click a session to open it. It needs your lab's session store, set up as
   [The shift](lab.md#the-shift) describes, and the reader token your store gives the board

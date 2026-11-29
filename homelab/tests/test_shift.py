@@ -209,6 +209,74 @@ class ContractTest(unittest.TestCase):
         self.assertIn("bromigos-ghosts", stand.asked[0].get_header("User-agent"))
 
 
+class MailAndEditionsTest(unittest.TestCase):
+    """Slice 2b on the fixture: a session registered here and its mailbox, and the proof shelf."""
+
+    def test_mailbox_of_a_local_session(self):
+        src = fixture()
+        self.assertEqual([r["short_id"] for r in src.local_sessions("example-co")], ["GS-235"])
+        box = src.mailbox("example-co", "ses_dddddddddddddddddddddddddd")
+        self.assertEqual((box["accept"], box["waiting"]), ("preview", 1))
+        self.assertEqual(S.mailbox_words(box["accept"], box["from"]), "On preview: you see each note first. From ghost, vector.")
+        with self.assertRaises(S.ShiftError):
+            src.mailbox("example-co", "ses_bbbbbbbbbbbbbbbbbbbbbbbbbb")       # not registered here
+        self.assertEqual(src.set_mailbox("example-co", "ses_dddddddddddddddddddddddddd", "off"), "Off: no note reaches it.")
+        with self.assertRaises(S.ShiftError):
+            src.set_mailbox("example-co", "ses_dddddddddddddddddddddddddd", "maybe")
+
+    def test_extras(self):
+        src = fixture()
+        box, shelf = S.extras(src, "example-co", "ses_dddddddddddddddddddddddddd", [])
+        self.assertEqual(box["accept"], "preview")
+        self.assertEqual(shelf, [])
+        box, shelf = S.extras(src, "example-co", "ses_ffffffffffffffffffffffffff", [])
+        self.assertIsNone(box)
+        self.assertEqual([e["number"] for e in shelf], [1, 2])
+        _, shelf = S.extras(src, "example-co", "ses_bbbbbbbbbbbbbbbbbbbbbbbbbb", [{"type": "artifact.recorded"}])
+        self.assertIsNone(shelf)                    # files, no edition yet: the screens say how to cut one
+
+    def test_edition_rows_and_preview(self):
+        src = fixture()
+        sealed, draft = (S.edition_row(src.edition("example-co", e["edition_id"]), NOW, tenant="example-co")
+                         for e in src.editions("example-co", "ses_ffffffffffffffffffffffffff"))
+        self.assertTrue(sealed["label"].startswith("Edition 1 · sealed · 3 items · until "))
+        self.assertTrue(sealed["label"].endswith("· published"))
+        self.assertEqual((sealed["audience"], sealed["can_seal"], sealed["preview_as"]), ("the owners, the members", False, "member"))
+        self.assertEqual(sealed["link"], "brodec://edition/example-co/edn_aaaaaaaaaaaaaaaaaaaaaaaaaa")
+        self.assertEqual(S.edition_row({"edition_id": "edn_x"}, NOW, tenant="example-co")["link"], "")
+        self.assertEqual((draft["audience"], draft["can_seal"], draft["preview_as"]), ("1 account (user-9)", True, "user-9"))
+        with self.assertRaises(S.ShiftError) as e:
+            src.seal_edition("example-co", draft["id"])
+        self.assertIn("Preview it first", str(e.exception))
+        words = S.preview_words(src.preview_edition("example-co", draft["id"], "user-9"))
+        self.assertEqual(words, "As user-9: they'd see 1 item (captions-before-after.webm) and nothing else of the company.")
+        self.assertIn("they'd see nothing", S.preview_words(src.preview_edition("example-co", draft["id"], "member")))
+        src.seal_edition("example-co", draft["id"])
+        src.revoke_edition("example-co", sealed["id"])
+        states = [e["state"] for e in src.editions("example-co", "ses_ffffffffffffffffffffffffff")]
+        self.assertEqual(states, ["revoked", "sealed"])
+
+    def test_the_board_gets_sealed_editions_metadata_only(self):
+        r = S.room(fixture(), "example-co", now=NOW)
+        (row,) = [x for x in r["shelf"] if x["short"] == "GS-214"]
+        self.assertEqual([(e["number"], e["items"], e["published"]) for e in row["editions"]], [(1, 3, True)])
+        self.assertNotIn("edn_", json.dumps(r))
+
+    @unittest.skipIf(S._ghosts() is None, "lib/bromigos_ghosts.py isn't on the path")
+    def test_a_reader_token_reads_editions_and_never_writes(self):
+        G = S._ghosts()
+        stand = StandIn({"/v1/t/example-co/sessions/ses_f/editions": {"schema": 1, "editions": [
+            {"edition_id": "edn_x", "number": 1, "state": "sealed", "items": 2, "note": None, "expires_at": None,
+             "sealed_at": None, "published": False}]}, "/v1/t/example-co/sessions/ses_g/editions": 404})
+        with mock.patch.object(G.urllib.request, "urlopen", stand):
+            src = S.StoreSource("https://store.example.com", token="reader")
+            self.assertEqual([e["number"] for e in src.editions("example-co", "ses_f")], [1])
+            self.assertEqual(src.editions("example-co", "ses_g"), [])           # an older store
+            self.assertEqual(src.local_sessions("example-co"), [])              # a reader has no own sessions
+            with self.assertRaises(S.ShiftError):
+                src.seal_edition("example-co", "edn_x")
+
+
 class RouteTest(unittest.TestCase):
     def test_round_trip(self):
         r = S.route("example-co", "ses_" + "b" * 26, 6)

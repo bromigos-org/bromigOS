@@ -12,15 +12,19 @@ Dense, keyboard first, and the same words as every other surface:
   │ …                             │ EVENTS / RAW (Tab switches)                       │
   │ account 1 available           │ 12:01 Review  lynx  The confirm token is …        │
   └───────────────────────────────┴───────────────────────────────────────────────────┘
-  j/k move · Enter open · Tab events/raw · n next unread · a answer/attach · / filter · Esc back
+  j/k move · Enter open · Tab events/raw · n next unread · a answer/attach · m note · / filter · Esc back
 
 On a narrow terminal (under 100 columns) the list fills the screen and Enter opens the
 session as a page of its own; Escape comes back with the list and its filter as they were.
 A ghost's open requests (Q-n) head Needs you; on one, `a` answers it with one of its
 options. On a session, `a` attaches: it opens the session's native place (a Herdr pane,
-BRODEC, GitHub), as the store's capabilities name it. The only writes are yours: an answer,
-and your read place (opening a session moves it on the store, so your phone stops telling
-you about what you've read here).
+BRODEC, GitHub), as the store's capabilities name it. `m` leaves the session a note (or an
+ask) from you: information for it, never an instruction. On a session registered on this
+computer, `b` sets its mailbox (off, preview or on). `e` opens the session's proof shelf:
+each edition's state, items and audience, with preview, seal and revoke. The only writes are
+yours: an answer, your read place (opening a session moves it on the store, so your phone
+stops telling you about what you've read here), your notes, your sessions' mailboxes and
+your editions.
 """
 import os
 import shutil
@@ -44,8 +48,8 @@ NARROW = 100                            # columns: below this the list and the s
 MODES = ("events", "raw")
 LANE_STYLE = {"needs_you": "yellow", "working": "green", "waiting": "dim", "finished": "cyan"}
 CAP_STYLE = {"available": "green", "elsewhere": "cyan", "unavailable": "dim", "not_enabled": "dim"}
-KEYS = ("j/k move · Enter open · Tab events/raw · n next unread · a answer or attach · o open in browser · "
-        "/ filter · Esc back")
+KEYS = ("j/k move · Enter open · Tab events/raw · n next unread · a answer or attach · m note · b mailbox · "
+        "e proof shelf · o open in browser · / filter · Esc back")
 REQ = "req:"                            # a list row that is a request, not a session
 REQ_STYLE = "bold magenta"
 
@@ -215,6 +219,123 @@ class Answer(Dialog):
         self.dismiss((self.v["options"][int(bid.split("-")[1])]["id"], note))
 
 
+class Note(Dialog):
+    """A note (or an ask) for one session, from you. It dismisses with (kind, text), or None."""
+
+    AUTO_FOCUS = "#note-text"
+
+    def __init__(self, short):
+        super().__init__()
+        self.short = short
+
+    def compose(self):
+        with Vertical(id="note-box"):
+            yield Label(f"A note for {self.short}", classes="title", markup=False)
+            yield Static(_t("It reaches the session between its turns, if its mailbox takes notes. It's information "
+                            "for it, never an instruction, and never answers a request.", "dim"), markup=False)
+            yield Input(placeholder="what the session should know", id="note-text", max_length=2000)
+            yield Button("Send note", id="note-send", variant="primary")
+            yield Button("Send as an ask (asks for a reply)", id="note-ask")
+            yield Button("Leave it", id="note-cancel")
+            yield Static("Enter sends a note · Tab choose · Esc leaves it", classes="dialog-keys", markup=False)
+
+    @on(Input.Submitted)
+    def submitted(self, ev):
+        self._done("note")
+
+    @on(Button.Pressed)
+    def choose(self, ev):
+        self._done({"note-send": "note", "note-ask": "ask"}.get(ev.button.id or ""))
+
+    def _done(self, kind):
+        text = self.query_one("#note-text", Input).value.strip()
+        if kind and not text:
+            self.app.notify("Write the note first.", severity="warning")
+            return
+        self.dismiss((kind, text) if kind else None)
+
+
+class Mailbox(Dialog):
+    """Off, preview or on for a session registered on this computer. Dismisses with the choice."""
+
+    AUTO_FOCUS = ""
+
+    def __init__(self, short, box):
+        super().__init__()
+        self.short, self.box = short, box
+
+    def compose(self):
+        with Vertical(id="mailbox-box"):
+            yield Label(f"{self.short}'s mailbox", classes="title", markup=False)
+            yield Static(_t(S.mailbox_words(self.box.get("accept"), self.box.get("from"))), markup=False)
+            for a in S.MAIL_ACCEPT:
+                b = Button(a.capitalize() + ("  (now)" if a == self.box.get("accept") else ""), id=f"mail-{a}",
+                           variant="primary" if a == self.box.get("accept") else "default")
+                b.tooltip = _t(S.MAIL_TIPS[a])
+                yield b
+            yield Button("Leave it", id="mail-cancel")
+            yield Static("Tab or ↑/↓ choose · Enter sets it · Esc leaves it", classes="dialog-keys", markup=False)
+
+    def on_mount(self):
+        self.query(Button).first().focus()
+
+    @on(Button.Pressed)
+    def choose(self, ev):
+        a = (ev.button.id or "").removeprefix("mail-")
+        self.dismiss(a if a in S.MAIL_ACCEPT else None)
+
+
+class Shelf(Dialog):
+    """A session's proof shelf: each edition with preview, seal and revoke. Dismisses with
+    (verb, edition row), or None."""
+
+    AUTO_FOCUS = ""
+
+    def __init__(self, short, rows):
+        super().__init__()
+        self.short, self.rows = short, rows
+
+    def compose(self):
+        with VerticalScroll(id="shelf-box"):
+            yield Label(f"{self.short} · proof shelf", classes="title", markup=False)
+            for i, r in enumerate(self.rows):
+                t = Text()
+                t.append(r["label"], style={"sealed": "bold cyan", "draft": "bold yellow", "revoked": "dim"}[r["state"]])
+                if r["note"]:
+                    t.append(f"\n{r['note']}")
+                if r["audience"]:
+                    t.append(f"\nFor {r['audience']}", style="dim")
+                if r["files"]:
+                    t.append("\n" + " · ".join(r["files"]), style="dim")
+                if r["link"] and r["state"] == "sealed":
+                    t.append(f"\nIn BRODEC: {r['link']}", style="cyan")
+                yield Static(t, markup=False)
+                with Horizontal(classes="shelf-acts"):
+                    b = Button("Preview", id=f"ed-preview-{i}")
+                    b.tooltip = _t(f"See it exactly as {r['preview_as']} would")
+                    yield b
+                    b = Button("Seal", id=f"ed-seal-{i}", disabled=not r["can_seal"])
+                    b.tooltip = _t("Fix it for good, as previewed. A new cut is a new edition")
+                    yield b
+                    b = Button("Revoke", id=f"ed-revoke-{i}", disabled=not r["can_revoke"])
+                    b.tooltip = _t("Withdraw it for its whole audience at once. A download made before can't be recalled")
+                    yield b
+            yield Button("Close", id="ed-close")
+            yield Static("Tab choose · Enter does it · Esc closes. A shared edition never grants control.",
+                         classes="dialog-keys", markup=False)
+
+    def on_mount(self):
+        self.query(Button).first().focus()
+
+    @on(Button.Pressed)
+    def choose(self, ev):
+        parts = (ev.button.id or "").split("-")
+        if len(parts) == 3 and parts[0] == "ed":
+            self.dismiss((parts[1], self.rows[int(parts[2])]))
+        else:
+            self.dismiss(None)
+
+
 KIND_WORDS = {"choose": "", "decline": "Declines: nothing starts", "alternative": "An alternative",
               "owner_does_it": "You do it yourself: nothing starts"}
 
@@ -263,6 +384,11 @@ class ShiftPane(Vertical):
         Binding("n", "next_unread", "Next unread", tooltip="Go to the next session with events you haven't read"),
         Binding("a", "attach", "Answer/attach", tooltip="On a request: answer it. On a session: open its own place, "
                                                          "a Herdr pane, BRODEC or GitHub"),
+        Binding("m", "note", "Note", tooltip="Leave the session a note from you: information for it, never an instruction"),
+        Binding("b", "mailbox", "Mailbox", show=False, tooltip="Off, preview or on: whether notes reach a session "
+                                                               "registered on this computer"),
+        Binding("e", "shelf", "Proof", show=False, tooltip="The session's proof shelf: editions, with preview, seal and "
+                                                           "revoke"),
         Binding("o", "browser", "Web link", show=False, tooltip="Open the session's main link in the browser"),
         Binding("slash", "filter", "Filter", tooltip="Show only sessions whose title or id has these words"),
         Binding("escape", "back", "Back", show=False, tooltip="Back to the list"),
@@ -287,7 +413,12 @@ class ShiftPane(Vertical):
     ShiftPane.-narrow #shift-right { display: none; }
     ShiftPane.-narrow.-detail #shift-left { display: none; }
     ShiftPane.-narrow.-detail #shift-right { display: block; }
-    #attach-box, #filter-box { width: 60; }
+    #attach-box, #filter-box, #note-box, #mailbox-box { width: 64; }
+    #shelf-box { width: 76; max-height: 30; }
+    #note-box Button, #mailbox-box Button, #shelf-box > Button { width: 100%; margin: 0 0 1 0; }
+    #note-box Input { margin: 1 0; }
+    .shelf-acts { height: auto; margin: 0 0 1 0; }
+    .shelf-acts Button { margin: 0 1 0 0; }
     #attach-box Button, #answer-box Button { width: 100%; margin: 0 0 1 0; }
     #answer-box Input { margin: 0 0 1 0; }
     #answer-what { margin: 1 0; }
@@ -313,6 +444,8 @@ class ShiftPane(Vertical):
         self.read_at = None
         self.requests = []               # open requests, as shift.requests_view shows them
         self.request = None              # the request on the right (its full record)
+        self.box = None                  # the session's mailbox, when it's registered on this computer
+        self.shelf = []                  # its editions (proof shelf), in full when this reader may see them
 
     def compose(self):
         yield Static("SHIFT · reading the session store…", id="shift-top")
@@ -377,7 +510,8 @@ class ShiftPane(Vertical):
                 if not page.get("next") or page["next"] == nxt:
                     break
                 nxt = page["next"]
-            self.app.call_from_thread(self._show_session, sid, full, evs, after, None)
+            extras = S.extras(self.src, self.tenant, sid, evs)
+            self.app.call_from_thread(self._show_session, sid, full, evs, after, None, extras)
         except Exception as e:
             self.app.call_from_thread(self._show_session, sid, None, [], after, e)
 
@@ -550,7 +684,7 @@ class ShiftPane(Vertical):
         self.query_one("#shift-modes", Static).update("")
         self.query_one("#shift-log", ShiftLog).clear()
 
-    def _show_session(self, sid, full, evs, after, error):
+    def _show_session(self, sid, full, evs, after, error, extras=None):
         lst = self.query_one("#shift-list", ShiftList)
         if lst.selected() != sid:
             return                              # the cursor moved on while this was read
@@ -563,6 +697,8 @@ class ShiftPane(Vertical):
             self.events = evs
         self.current = full
         self.request = None
+        if extras is not None:
+            self.box, self.shelf = extras
         last = max([e.get("seq") or 0 for e in self.events] + [0])
         self.current["last_seq_shown"] = last
         if self.seen is not None and last:
@@ -610,6 +746,25 @@ class ShiftPane(Vertical):
             head.append("\nOPEN  ", style="bold dim")
             head.append("  ".join(p["label"] for p in places), style="cyan")
             head.append("  (a)", style="dim")
+        if self.box is not None:
+            head.append("\nMAILBOX  ", style="bold dim")
+            if self.box.get("stale"):
+                head.append("its pane moved on to another session: register again", style="yellow")
+            elif self.box.get("error"):
+                head.append(str(self.box["error"]), style="yellow")
+            else:
+                head.append(S.mailbox_words(self.box.get("accept"), self.box.get("from")),
+                            style="green" if self.box.get("accept") != "off" else "dim")
+                if self.box.get("waiting") and self.box.get("accept") != "off":
+                    head.append(f" {self.box['waiting']} waiting.")
+                head.append("  (b)", style="dim")
+        if self.shelf is None:
+            head.append("\nPROOF  ", style="bold dim")
+            head.append(f"stored files, no edition yet: bromigos ghosts edition new {r['short']}", style="dim")
+        elif self.shelf:
+            head.append("\nPROOF  ", style="bold dim")
+            head.append("; ".join(x["label"] for x in (S.edition_row(e) for e in self.shelf)), style="cyan")
+            head.append("  (e)", style="dim")
         self.query_one("#shift-head", Static).update(head)
         caps = Text()
         for c in S.capabilities(s):
@@ -669,6 +824,15 @@ class ShiftPane(Vertical):
 
     def action_browser(self):
         self.browser()
+
+    def action_note(self):
+        self.note()
+
+    def action_mailbox(self):
+        self.mailbox()
+
+    def action_shelf(self):
+        self.proof_shelf()
 
     def action_filter(self):
         self.ask_filter()
@@ -744,6 +908,78 @@ class ShiftPane(Vertical):
             self.app.notify(f"{v['short']} isn't yours to answer.", severity="warning")
             return
         self.app.push_screen(Answer(v), lambda got: got and self._send_answer(rec, got[0], got[1]))
+
+    # ------------------------------------------------------------------ notes, mailboxes, editions (slice 2b)
+    def note(self):
+        """`m`: a note (or an ask) from you for the session under the cursor."""
+        if not self.current:
+            self.app.notify("Open a session first: a note goes to one session.", severity="warning")
+            return
+        r = S.row(self.current)
+        self.app.push_screen(Note(r["short"]), lambda got: got and self._send_note(self.current["session_id"], *got))
+
+    @work(thread=True, group="shift-write")
+    def _send_note(self, sid, kind, text):
+        try:
+            got = self.src.send_note(self.tenant, sid, text, kind)
+            words, ok = got["words"], got.get("state") != "refused"
+        except Exception as e:
+            words, ok = str(e), False
+        self.app.call_from_thread(self.app.notify, words, severity="information" if ok else "warning", timeout=10)
+
+    def mailbox(self):
+        if not self.current:
+            return
+        if self.box is None:
+            self.app.notify("Only a session registered on this computer has its mailbox here: bromigos ghosts register "
+                            "in it.", severity="warning")
+            return
+        if self.box.get("stale") or self.box.get("error"):
+            self.app.notify("Its mailbox can't be set from here now: register the session again.", severity="warning")
+            return
+        r = S.row(self.current)
+        self.app.push_screen(Mailbox(r["short"], self.box), lambda a: a and self._set_mailbox(self.current["session_id"], a))
+
+    @work(thread=True, group="shift-write")
+    def _set_mailbox(self, sid, accept):
+        try:
+            words, ok = self.src.set_mailbox(self.tenant, sid, accept), True
+        except Exception as e:
+            words, ok = str(e), False
+        self.app.call_from_thread(self._wrote, sid, words, ok)
+
+    def proof_shelf(self):
+        if not self.current:
+            return
+        if not self.shelf:
+            self.app.notify("No edition of this session yet." + (" Cut one with bromigos ghosts edition new "
+                                                                  f"{S.row(self.current)['short']}." if self.shelf is None
+                                                                  else ""), severity="warning")
+            return
+        rows = [S.edition_row(e, tenant=self.tenant) for e in self.shelf]
+        self.app.push_screen(Shelf(S.row(self.current)["short"], rows),
+                             lambda got: got and self._edition(self.current["session_id"], *got))
+
+    @work(thread=True, group="shift-write")
+    def _edition(self, sid, verb, r):
+        try:
+            if verb == "preview":
+                words = S.preview_words(self.src.preview_edition(self.tenant, r["id"], r["preview_as"]))
+            elif verb == "seal":
+                self.src.seal_edition(self.tenant, r["id"])
+                words = "Sealed. It never changes now; its audience can open it."
+            else:
+                self.src.revoke_edition(self.tenant, r["id"])
+                words = "Withdrawn for its whole audience: they read \"This edition was withdrawn\"."
+            ok = True
+        except Exception as e:
+            words, ok = str(e), False
+        self.app.call_from_thread(self._wrote, sid, words, ok)
+
+    def _wrote(self, sid, words, ok):
+        self.app.notify(words, severity="information" if ok else "warning", timeout=10)
+        if self.current and self.current.get("session_id") == sid:
+            self._read_session(sid)
 
     def browser(self):
         if not self.current:

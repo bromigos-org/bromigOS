@@ -234,6 +234,19 @@ class NeverAnswers(unittest.TestCase):
             self.assertNotIn(word, follower)
         self.assertIsNone(re.search(r"method=[\"'](POST|PUT)", follower))
 
+    def test_the_shelf_carries_sealed_editions_metadata_only(self):
+        """The proof shelf's editions on the board: sealed ones, what they are, never an item, an
+        audience, a link or a draft."""
+        doc = json.loads((REPO / "board/web/tests/contract/shift.json").read_text())
+        shelf = doc["companies"][0]["shelf"]
+        eds = [e for r in shelf for e in r.get("editions") or []]
+        self.assertEqual([(e["number"], e["items"], e["published"]) for e in eds], [(1, 3, True)])
+        for e in eds:
+            self.assertEqual(set(e), {"number", "items", "note", "sealed_at", "expires_at", "published"})
+        text = json.dumps(doc)
+        for never in ("edn_", "art_", "user-9", "captions-before-after", "/editions/", "\"subs\""):
+            self.assertNotIn(never, text)
+
     def test_the_contract_never_carries_a_requests_detail(self):
         doc = json.loads((REPO / "board/web/tests/contract/shift.json").read_text())
         for room in doc["companies"]:

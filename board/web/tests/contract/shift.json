@@ -73,7 +73,8 @@
          "label": "GitHub",
          "open": "https://github.com/example-co/app/issues/230"
         }
-       ]
+       ],
+       "editions": []
       }
      ]
     },
@@ -115,7 +116,8 @@
          "label": "Herdr pane",
          "open": ""
         }
-       ]
+       ],
+       "editions": []
       },
       {
        "id": "ses_bbbbbbbbbbbbbbbbbbbbbbbbbb",
@@ -190,7 +192,8 @@
          "label": "Plane",
          "open": "https://plane.example.com/example-co/projects/ex/issues/142"
         }
-       ]
+       ],
+       "editions": []
       },
       {
        "id": "ses_cccccccccccccccccccccccccc",
@@ -231,7 +234,8 @@
          "label": "BRODEC",
          "open": ""
         }
-       ]
+       ],
+       "editions": []
       }
      ]
     },
@@ -280,7 +284,8 @@
          "label": "GitHub",
          "open": "https://github.com/example-co/agents/actions/runs/9001"
         }
-       ]
+       ],
+       "editions": []
       }
      ]
     },
@@ -359,6 +364,16 @@
          "label": "GitHub",
          "open": "https://github.com/example-co/app/pull/205"
         }
+       ],
+       "editions": [
+        {
+         "number": 1,
+         "items": 3,
+         "note": "Captions before and after, for the co-founder",
+         "sealed_at": "2026-11-28T09:52:00Z",
+         "expires_at": "2026-12-18T11:52:00Z",
+         "published": true
+        }
        ]
       }
      ]
@@ -435,6 +450,16 @@
       {
        "label": "GitHub",
        "open": "https://github.com/example-co/app/pull/205"
+      }
+     ],
+     "editions": [
+      {
+       "number": 1,
+       "items": 3,
+       "note": "Captions before and after, for the co-founder",
+       "sealed_at": "2026-11-28T09:52:00Z",
+       "expires_at": "2026-12-18T11:52:00Z",
+       "published": true
       }
      ]
     }
