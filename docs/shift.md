@@ -208,20 +208,29 @@ no boxes, the lanes as captions in their colour, and each row a presence glyph i
 colour (● needs you, ○ working or waiting, ✓ done), the ghost's callsign, the title and the
 time. Ids are in the session pane, not the list. The cursor is a muted band.
 
+The footer is one line, as in the design: **space** peek, **↵** attach, **s** steer, **q** queue,
+**a** answer, **m** mail, **p** profile, **n** next unseen, **?** help. The rest are in help.
+
 | Key | What it does |
 |---|---|
 | j, k or ↓, ↑ | Move between sessions. Lane headings are skipped. |
-| Enter | Open the session. On a narrow terminal the session fills the screen. |
-| Tab | Switch the session between its events and the raw stream. |
-| Ctrl+O | The raw stream. |
+| Space | Peek: open the session or question beside the list. On a narrow terminal it fills the screen. |
+| Enter | Attach: open the session's own place (a Herdr pane, BRODEC, GitHub). On a question: answer it. |
+| s | Steer: open the place where the session is steered, as the store's `control` capability names it, or say why there's none. |
+| q | Queue a note (or an ask) from you for the session, read between its turns. |
+| a | On a question: answer it (its options, a note; a reserved one asks for its short id). On a session: attach. |
+| m | Mail: on a session registered on this computer, its mailbox, off, preview or on (b too). |
+| p | Profile: the ghost on the session, its callsign, its role from the public roster and its work on this shift. |
 | n | The next session with events you haven't read. |
-| a | On a request: answer it (its options, a note; a reserved one asks for its short id). On a session: attach, which opens the session's own place. |
-| m | Leave the session a note (or an ask) from you. |
-| b | On a session registered on this computer: its mailbox, off, preview or on. |
+| Tab, Ctrl+O | Switch the session between its events and the raw stream. |
 | e | The session's proof shelf: each edition, with preview, seal and revoke. |
 | o | Open the session's web link. |
 | / | Filter by title or id. |
+| r | Read the store again. |
 | Esc | Back to the list. |
+
+The lab's status line at the top is muted: its words are amber when cards want a look, and
+red only when something doesn't answer or failed.
 
 Below 100 columns the list and the session take turns. Escape returns to the list with
 its cursor and filter as they were. Opening a session moves your read place on the store as
