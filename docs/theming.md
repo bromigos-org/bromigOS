@@ -312,13 +312,14 @@ An update from bromigOS 0.1.0 or 0.1.1 renders the new templates with that relea
 `bromigos`, which has no `a11y`. Later releases hand the theme to the newly installed
 `bromigos` instead.
 
-Three filters help with formats:
+Four filters help with formats and colours:
 
 | Filter | Turns | Into |
 |---|---|---|
 | `strip` | `#39ff14` | `39ff14` |
 | `rgb` | `#39ff14` | `57,255,20` |
 | `kebab` | `warn_surface` | `warn-surface` (for rofi, whose names can't hold `_`) |
+| `mix(other, amount)` | `{{ panel \| mix(white, 0.05) }}` | `panel` with 5% of `white`, as `#rrggbb`. The Ghost UI's surfaces are made this way ([The Ghost UI's colours](#the-ghost-uis-colours)) |
 
 To add an alpha, write it after the hex value: `{{ selection }}cc`, or
 `rgba({{ selection | strip }}ee)`.
@@ -815,6 +816,23 @@ world's colours. The worlds themselves, `tidewell` and `mire`, bring their own s
 
 Each one's `colors.toml` is a copy of its world's. `live/tests/test_retint.py` checks that
 the two stay equal, so a change to a world's colours goes into both files.
+
+## The Ghost UI's colours
+
+The Ghost UI is the rounded look of the shift's window, Peek, its notices and Settings
+([DRIFTGLASS.md](DRIFTGLASS.md#shape-and-type)). A theme needs nothing extra for it. Its
+colours come from the roles above, so every theme gets them:
+
+- the surfaces (`canvas`, `side`, `s1` to `s3`) are `background` and `panel` with a little
+  of the theme's `white` mixed in;
+- the ink is `white`, `text` and `muted`;
+- the accent and its tints come from `primary`, `soft`, `warn`, `danger` and `cyan`.
+
+Text that would read below 4.5:1 is lifted until it reads. The full table is in
+[DRIFTGLASS.md](DRIFTGLASS.md#how-each-world-makes-them). Python apps get the colours with
+`bromigos_ghostui.tokens(palette)`, and GTK 4 apps get the whole stylesheet with
+`bromigos_ghostui.css(palette)`, as `@ghost_<name>` colours (`desktop/lib/`). So a world
+that changes `panel` or `white` changes its cards too.
 
 ## High contrast
 

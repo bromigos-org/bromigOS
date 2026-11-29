@@ -1,11 +1,13 @@
-"""The bar's Peek (`bromigos shift peek`): the shift's top finding before you open a terminal
-or a window (docs/shift.md, "On the desktop").
+"""The bar's Peek (`bromigos shift peek`): the shift at a glance before you open the window
+(docs/shift.md, "On the desktop").
 
-A GLOW popup under the bar, built from the popups' kit (bromigos_popup). It shows the one
-session that matters most (the first that needs you, else the first with unread news, else
-the first at work) with its top finding taken from evidence, then the next few sessions.
-Every row opens the same route in the shift window; ATTACH opens the session's own place.
-Closing is the kit's: Esc, the bar item again, or a click anywhere else.
+A GLOW popup under the bar in the Ghost UI's shapes (bromigos_ghostui; docs/DRIFTGLASS.md,
+"Shape and type"): a rounded dropdown with the one thing that matters most as a decision card
+(a ghost's open question first, else the session that needs you, has news or is at work, with
+its top finding), then face rows grouped Needs you, Working and Unread. Every row opens the
+same route in the shift window; Open on the card does too, Attach opens the session's own
+place, Later closes Peek. Closing is the kit's: Esc, the bar item again, or a click anywhere
+else.
 """
 import os
 import sys
@@ -15,28 +17,31 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import bromigos_ghostui as G  # noqa: E402
 import bromigos_shiftdesk as D  # noqa: E402
 from bromigos_popup import Outside, Shell, load_gtk  # noqa: E402
 
 S = D.S
-WIDTH = 440
+WIDTH = 420
 APP_ID = "org.bromigos.ShiftPeek"
 NAMESPACE = "bromigos-shift-peek"
-ROWS = 5
-GLYPH = {"needs_you": "●", "working": "◌", "waiting": "○", "finished": "✓"}
+ROWS = 3                                   # rows a group shows; the window has the rest
+GROUPS = (("needs_you", "Needs you", "alarm-symbolic", "amber"),
+          ("working", "Working", "content-loading-symbolic", "accent"),
+          ("unread", "Unread", "mail-unread-symbolic", "info"))
 
 EXTRA_CSS = """
-.sp-head { color: @dg_white; font-size: 13px; font-weight: 600; margin-top: 6px; }
-.sp-ghost { color: @dg_cyan; font-size: 11px; font-weight: 700; letter-spacing: 2px; }
-.sp-short { color: @dg_muted; font-size: 11px; }
-.sp-title { color: @dg_white; font-size: 14px; font-weight: 600; }
-.sp-why { color: @dg_soft; font-size: 11px; margin-top: 4px; }
-.sp-why.sp-need { color: @dg_warn; }
-.sp-glyph { font-size: 12px; color: @dg_primary; }
-.sp-glyph.sp-need { color: @dg_warn; }
-.sp-glyph.sp-wait, .sp-glyph.sp-done { color: @dg_muted; }
-.sp-when { color: @dg_muted; font-size: 11px; }
-.sp-acct { color: @dg_muted; font-size: 10px; margin-top: 8px; }
+.sp-title { color: @ghost_ink; font-size: 16px; font-weight: 600; }
+.sp-sub { color: @ghost_ink3; font-size: 12.5px; }
+.sp-card-head { color: @ghost_ink2; font-size: 12.5px; }
+.sp-card-head.amber { color: @ghost_amberText; }
+.sp-q { color: @ghost_ink; font-size: 16px; font-weight: 600; }
+.sp-why { color: @ghost_ink2; font-size: 13px; }
+button.ghost-row.sp-row { padding: 4px 6px; min-height: 0; }
+.sp-row-title { color: @ghost_ink; font-size: 13.5px; font-weight: 500; }
+.sp-row-when { color: @ghost_ink3; font-family: "Geist Mono", monospace; font-size: 12px; }
+.sp-group { color: @ghost_ink2; font-size: 13px; font-weight: 600; margin-top: 8px; }
+.sp-group-count { color: @ghost_ink3; font-family: "Geist Mono", monospace; font-size: 12px; margin-top: 8px; }
 """
 
 
@@ -49,6 +54,20 @@ def pick(rows):
     return rows[0] if rows else None
 
 
+def groups(rows, skip=None):
+    """{"needs_you" | "working" | "unread": [rows]}: who moves next, then what's new. A row is
+    in one group only, and the card's row (`skip`) in none."""
+    out, seen = {g[0]: [] for g in GROUPS}, {skip} if skip else set()
+    for gid, *_ in GROUPS:
+        for r in rows:
+            if r["id"] in seen:
+                continue
+            if (gid == "unread" and r["unread"]) or r["lane"] == gid:
+                out[gid].append(r)
+                seen.add(r["id"])
+    return out
+
+
 class Peek:
     def __init__(self, sh, on_close, snapshot=None, src_factory=None):
         self.sh, self.on_close = sh, on_close
@@ -56,24 +75,25 @@ class Peek:
         self.src_factory = src_factory or (lambda: S.source())
         self.snap = None
         self.top = None
+        self.ask = None
         self.finding = None
         self.places = []
         self.on_ready = None
         Gtk = sh.Gtk
         self.win = Gtk.Window(title="Shift")
         self.win.add_css_class("dg-win")
+        self.win.add_css_class("ghost-surface")
         self.win.set_decorated(False)
         self.win.set_resizable(False)
         sh.style(self.win.get_display())
         prov = Gtk.CssProvider()
-        text = "".join(f"@define-color dg_{k} {v};\n" for k, v in sh.pal.items()) + EXTRA_CSS
-        prov.load_from_string(text) if hasattr(prov, "load_from_string") else prov.load_from_data(text.encode())
+        prov.load_from_string(EXTRA_CSS) if hasattr(prov, "load_from_string") else prov.load_from_data(EXTRA_CSS.encode())
         Gtk.StyleContext.add_provider_for_display(self.win.get_display(), prov,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 2)
-        self.frame = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.frame = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         self.frame.add_css_class("dg-frame")
         self.frame.set_size_request(WIDTH, -1)
-        self.win.set_child(sh.frame_overlay(self.frame))
+        self.win.set_child(self.frame)
         keys = Gtk.EventControllerKey()
         keys.connect("key-pressed", self._key)
         self.win.add_controller(keys)
@@ -83,104 +103,197 @@ class Peek:
         def go():
             snap = self.snapshot()
             top = pick(snap.get("rows") or [])
-            finding, places = None, []
-            if top and snap.get("tenant"):
+            ask, finding, places = None, None, []
+            if snap.get("tenant"):
                 try:
                     src = self.src_factory()
-                    full = src.session(snap["tenant"], top["id"])
-                    evs = src.events(snap["tenant"], top["id"]).get("events") or []
-                    finding, places = S.top_finding(full, evs), S.places(full)
+                    try:
+                        reqs = [r for r in src.requests(snap["tenant"], "open") if isinstance(r, dict)]
+                    except Exception:            # an older store: no requests
+                        reqs = []
+                    views = S.requests_view(reqs)
+                    if views:
+                        raw = next((r for r in reqs if r.get("short_id") == views[0]["short"]), {})
+                        ask = dict(views[0], ghost=(raw.get("requester") or {}).get("id")
+                                   if (raw.get("requester") or {}).get("kind") == "ghost" else None)
+                    if top:
+                        full = src.session(snap["tenant"], top["id"])
+                        evs = src.events(snap["tenant"], top["id"]).get("events") or []
+                        finding, places = S.top_finding(full, evs), S.places(full)
                 except Exception:
                     pass
-            self.sh.GLib.idle_add(self.show, snap, top, finding, places)
+            self.sh.GLib.idle_add(self.show, snap, top, finding, places, ask)
         threading.Thread(target=go, daemon=True).start()
 
-    def show(self, snap, top, finding, places):
+    def show(self, snap, top, finding, places, ask=None):
         sh, Gtk = self.sh, self.sh.Gtk
-        self.snap, self.top, self.finding, self.places = snap, top, finding, places
+        self.snap, self.top, self.finding, self.places, self.ask = snap, top, finding, places, ask
         _clear(self.frame)
         head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        head.append(sh.label("SHIFT", "dg-eyebrow", "The shift: what your company's ghosts are doing. Click a row to "
-                             "open it; Esc closes", hexpand=True))
-        head.append(sh.label(f"{snap.get('tenant') or ''} · read {D.age_words(snap)}" if snap.get("tenant") else "",
-                             "dg-adapter", "The company on shift, and when the store was last read"))
+        titles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+        titles.append(sh.label("Shift", "sp-title", "The shift: what your company's ghosts are doing. Click a row to "
+                               "open it; Esc closes"))
+        sub = snap.get("headline") or "Nothing needs you"
+        if snap.get("tenant"):
+            sub = f"{snap['tenant']} · {sub[0].lower() + sub[1:] if sub.startswith('Nothing') else sub}"
+        titles.append(sh.label(sub, "sp-sub", f"Read from the session store {D.age_words(snap)}", wrap=True,
+                               max_width_chars=44))
+        head.append(titles)
+        gear = Gtk.Button()
+        gear.set_child(G.icon(Gtk, "emblem-system-symbolic", 16))
+        for c in ("ghost-pill", "icon", "plain"):
+            gear.add_css_class(c)
+        gear.set_tooltip_text("Settings › Lab › Shift: the store, the company, the bar item")
+        gear.set_valign(Gtk.Align.START)
+        gear.connect("clicked", lambda *_: (D.open_settings(), self.close()))
+        head.append(gear)
         self.frame.append(head)
         if snap.get("error") and not snap.get("rows"):
             self.frame.append(sh.label(snap["error"], "dg-msg dg-error", wrap=True, max_width_chars=48))
             self._foot()
             return self._ready()
-        self.frame.append(sh.label(snap.get("headline") or "Nothing needs you", "sp-head", "Who moves next"))
-        rule = Gtk.Box()
-        rule.add_css_class("dg-rule")
-        self.frame.append(rule)
-        if top:
+        card_row = None
+        if ask:
+            self.frame.append(self._ask_card(ask))
+        elif top:
             self.frame.append(self._card(top))
-        rest = [r for r in snap.get("rows") or [] if not top or r["id"] != top["id"]][:ROWS]
-        if rest:
-            self.frame.append(sh.label("NEXT", "dg-section", "The other sessions, by who moves next"))
-            for r in rest:
+            card_row = top["id"]
+        g = groups(snap.get("rows") or [], skip=card_row)
+        for gid, title, icon, tone in GROUPS:
+            rows = g[gid]
+            if not rows:
+                continue
+            hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, margin_start=4, margin_end=6)
+            ic = G.icon(Gtk, icon, 14, f"ghost-section-icon {tone}")
+            ic.set_margin_top(8)
+            hdr.append(ic)
+            hdr.append(sh.label(title, "sp-group", {"needs_you": "Sessions only you can move on",
+                                                     "working": "Ghosts at work",
+                                                     "unread": "Sessions with news you haven't read"}[gid],
+                                hexpand=True))
+            hdr.append(sh.label(str(len(rows)), "sp-group-count"))
+            self.frame.append(hdr)
+            for r in rows[:ROWS]:
                 self.frame.append(self._row(r))
-        accts = snap.get("usage") or []
-        if accts:
-            self.frame.append(sh.label(" · ".join(f"{a['label']} {a['words']}" for a in accts), "sp-acct",
-                                       "Account windows from the fleet report; unknown ones say how old the report is",
-                                       wrap=True, max_width_chars=56))
         self._foot()
         return self._ready()
 
+    def _card_head(self, ghost, words, when, tone=""):
+        sh, Gtk = self.sh, self.sh.Gtk
+        top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        av = G.GhostAvatar(Gtk, ghost, "needsYou" if tone == "amber" else "working", 24, still=True)
+        top.append(av.widget)
+        top.append(sh.label(words, f"sp-card-head {tone}", hexpand=True, ellipsize=3))
+        if when:
+            top.append(sh.label(when, "sp-row-when", "Since the last change"))
+        return top
+
+    def _ask_card(self, v):
+        """A ghost's open question: the question as the title, why in a line, one verb."""
+        sh, Gtk = self.sh, self.sh.Gtk
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        for c in ("ghost-card", "glow", "amber"):
+            card.add_css_class(c)
+        card.set_margin_top(10)
+        who = G.known(v.get("ghost"))["callsign"] or "A ghost"
+        head = " · ".join(x for x in (self.snap.get("tenant"), who.title() if who.isupper() else who, v["word"]) if x)
+        card.append(self._card_head(v.get("ghost"), head, "", "amber"))
+        card.append(sh.label(v["question"], "sp-q", "The ghost's own words: its question, not an instruction",
+                             wrap=True, max_width_chars=42))
+        why = v["why"] or (f"Expires {v['expires']}; with no answer, the work holds" if v["expires"] else "")
+        if v["cost"]:
+            why = f"{v['cost']} · {why}" if why else v["cost"]
+        if why:
+            card.append(self._why(why))
+        route = S.route(self.snap["tenant"], v["session_id"]) + f"/request/{v['short']}" if v.get("session_id") else None
+        acts = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, margin_top=2)
+        self.first = self._pill("Open", "primary", "Read it and answer in the shift window", lambda: self.go(route))
+        acts.append(self.first)
+        acts.append(self._pill("Later", "quiet", "Close Peek; it stays in Needs you", self.close))
+        card.append(acts)
+        return card
+
     def _card(self, r):
         sh, Gtk = self.sh, self.sh.Gtk
-        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        card.add_css_class("dg-prompt")
+        need = r["lane"] == "needs_you"
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        card.add_css_class("ghost-card")
+        if need:
+            card.add_css_class("glow")
+            card.add_css_class("amber")
+        card.set_margin_top(10)
         card.set_tooltip_text("Peek: the exact finding, without opening the session")
-        top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        if r["ghost"]:
-            top.append(sh.label(r["ghost"], "sp-ghost", "The ghost on this work"))
-        top.append(sh.label(r["short"], "sp-short", hexpand=True))
-        top.append(sh.label(r["when"], "sp-when", "Since the last change"))
-        card.append(top)
-        card.append(sh.label(r["title"], "sp-title", wrap=True, max_width_chars=44))
+        who = r["ghost"] if r["ghost"] and r["ghost"] != getattr(S.W, "PLAIN_MARK", "◇") else ""
+        head = " · ".join(x for x in (self.snap.get("tenant"), who.title() if who.isupper() else who) if x)
+        card.append(self._card_head(r["ghost"], head, r["when"], "amber" if need else ""))
+        card.append(sh.label(r["title"], "sp-q", wrap=True, max_width_chars=42))
         f = self.finding
         if f and f["verb"] != "Now":
-            card.append(sh.label(f"{f['verb'].upper()}" + (f" · {f['who']}" if f["who"] else ""), "dg-prompt-title"))
-            card.append(sh.label(f["text"], "dg-prompt-text", wrap=True, max_width_chars=48))
-        why = (r["phrase"] or S.LANE_TITLE.get(r["lane"], "")) + (f" · next: {r['next']}" if r["next"] else "")
-        card.append(sh.label(why, "sp-why" + (" sp-need" if r["lane"] == "needs_you" else ""), "What it's doing and "
-                             "who moves next", wrap=True, max_width_chars=48))
-        acts = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, margin_top=8)
-        acts.append(sh.button("OPEN", "dg-act", f"Open {r['short']} in the shift window ({r['route']})",
-                              lambda: self.go(r["route"])))
+            card.append(self._why(f"{f['verb']}: {f['text']}"))
+        else:
+            card.append(self._why(r["phrase"] or S.LANE_TITLE.get(r["lane"], "")))
+        acts = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, margin_top=2)
+        self.first = self._pill("Open", "primary", "Open it in the shift window", lambda: self.go(r["route"]))
+        acts.append(self.first)
         if self.places:
             p = self.places[0]
             more = f" (and {len(self.places) - 1} more in the window)" if len(self.places) > 1 else ""
-            acts.append(sh.button("ATTACH ↗", "dg-btn", f"Open it in {p['label']}: {p['why']}{more}",
-                                  lambda: self.attach(p)))
-        acts.append(sh.button("ESC", "dg-btn", "Close Peek (Esc)", self.close))
+            acts.append(self._pill(f"Attach in {p['label']}", "", f"Open it where it lives: {p['why']}{more}",
+                                   lambda: self.attach(p)))
+        acts.append(self._pill("Later", "quiet", "Close Peek (Esc)", self.close))
         card.append(acts)
         return card
+
+    def _why(self, text):
+        sh, Gtk = self.sh, self.sh.Gtk
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        ic = G.icon(Gtk, "dialog-information-symbolic", 14, "ghost-ink3")
+        ic.set_valign(Gtk.Align.START)
+        ic.set_margin_top(2)
+        row.append(ic)
+        row.append(sh.label(text, "sp-why", "Why it's here", wrap=True, max_width_chars=44, hexpand=True))
+        return row
+
+    def _pill(self, text, kind, tip, fn):
+        b = self.sh.Gtk.Button(label=text)
+        b.add_css_class("ghost-pill")
+        if kind:
+            b.add_css_class(kind)
+        b.set_tooltip_text(tip)
+        b.connect("clicked", lambda *_: fn())
+        return b
 
     def _row(self, r):
         sh, Gtk = self.sh, self.sh.Gtk
         b = Gtk.Button()
-        b.add_css_class("dg-item")
-        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        box.append(sh.label(GLYPH[r["lane"]], "sp-glyph " + {"needs_you": "sp-need", "waiting": "sp-wait",
-                                                             "finished": "sp-done"}.get(r["lane"], "")))
-        box.append(sh.label(r["short"], "sp-short"))
-        box.append(sh.label(("• " if r["unread"] else "") + r["title"], "dg-item-label", ellipsize=3, hexpand=True))
-        box.append(sh.label(r["when"], "sp-when"))
+        b.add_css_class("ghost-row")
+        b.add_css_class("sp-row")
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        box.append(G.GhostAvatar(Gtk, r["ghost"], G.LANE_STATE.get(r["lane"], "idle"), 28, still=sh.still).widget)
+        box.append(sh.label(r["title"], "sp-row-title", ellipsize=3, hexpand=True))
+        box.append(sh.label(r["when"], "sp-row-when"))
         b.set_child(box)
-        b.set_tooltip_text(f"{r['short']} {r['title']}: {r['phrase']}\nClick to open it in the shift window")
+        who = r["ghost"] if r["ghost"] else "No ghost"
+        b.set_tooltip_text(f"{who}: {r['title']}\n{r['phrase'] or S.LANE_TITLE[r['lane']]}"
+                           + (" · unread" if r["unread"] else "") + "\nClick to open it in the shift window")
+        b.update_property([Gtk.AccessibleProperty.LABEL], [f"{who}. {r['title']}. {r['phrase']}. {r['when']}"])
         b.connect("clicked", lambda *_: self.go(r["route"]))
         return b
 
     def _foot(self):
         sh, Gtk = self.sh, self.sh.Gtk
-        foot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, margin_top=10, spacing=6)
-        foot.append(sh.button("⚙", "dg-btn", "Settings › Lab › Shift", lambda: (D.open_settings(), self.close())))
+        foot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, margin_top=8, spacing=6)
         foot.append(Gtk.Box(hexpand=True))
-        foot.append(sh.button("OPEN THE SHIFT →", "dg-btn", "The shift window: every session, its plan, events "
-                              "and transcript", lambda: self.go(None)))
+        b = Gtk.Button()
+        inner = Gtk.Box(spacing=6)
+        inner.append(Gtk.Label(label="Open the shift"))
+        inner.append(G.icon(Gtk, "go-next-symbolic", 14))
+        b.set_child(inner)
+        for c in ("ghost-pill", "quiet", "small"):
+            b.add_css_class(c)
+        b.set_tooltip_text("The shift window: every session, its work and its proof")
+        b.connect("clicked", lambda *_: self.go(None))
+        foot.append(b)
         self.frame.append(foot)
 
     def go(self, route):
@@ -203,6 +316,8 @@ class Peek:
         self.on_close()
 
     def _ready(self):
+        if getattr(self, "first", None) is not None and self.first.get_root() is self.win:
+            self.first.grab_focus()              # Enter opens the card; Tab walks the rows
         if self.on_ready:
             self.on_ready()
         return False
@@ -236,7 +351,7 @@ class App:
         if verb == "close":
             return 0
         if self.sh is None:
-            self.sh = Shell(self.Gtk, self.Gdk, self.GLib, self.LS, namespace=NAMESPACE)
+            self.sh = Shell(self.Gtk, self.Gdk, self.GLib, self.LS, namespace=NAMESPACE, ghost=True)
             self.peek = Peek(self.sh, self.closed)
             self.peek.win.set_application(app)
             self.sh.layer(self.peek.win, keyboard=True)
@@ -285,7 +400,7 @@ def render(path, demo):
         raise RuntimeError("no display to render on")
     import tempfile
     os.environ.setdefault("XDG_STATE_HOME", tempfile.mkdtemp())
-    sh = Shell(Gtk, Gdk, GLib, None, namespace=NAMESPACE)
+    sh = Shell(Gtk, Gdk, GLib, None, namespace=NAMESPACE, ghost=True)
     peek = Peek(sh, lambda: None, snapshot=lambda: D.fetch(demo=demo), src_factory=lambda: S.FixtureSource(demo))
     loop = GLib.MainLoop()
     got, out = {}, {}

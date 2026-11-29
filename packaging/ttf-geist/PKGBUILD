@@ -1,0 +1,26 @@
+# Maintainer: bromigOS <packages@bromigos.org>
+#
+# Geist, the sans-serif half of bromigOS's type: the Ghost UI's reading face (the shift's
+# window, Peek, notices, Settings; docs/DRIFTGLASS.md, "Shape and type"), with Geist Mono
+# (ttf-geist-mono) kept for data. Not in Arch's repositories; bromigOS builds it into its own
+# signed repository from the same pinned release zip as ttf-geist-mono. Upstream:
+# vercel/geist-font, SIL Open Font License 1.1. The release zip is pinned by checksum
+# (upstream doesn't sign its releases).
+
+pkgname=ttf-geist
+pkgver=1.7.2
+pkgrel=1
+pkgdesc='Geist, a sans-serif typeface by Vercel'
+arch=('any')
+url='https://github.com/vercel/geist-font'
+license=('OFL-1.1')
+depends=('fontconfig')
+options=('!debug')
+source=("geist-font-v${pkgver}.zip::https://github.com/vercel/geist-font/releases/download/v${pkgver}/geist-font-v${pkgver}.zip")
+sha256sums=('7fc800d2ac6b92844895196e5041aca55d814c15db70c44f79b3b83ab82b04e2')
+
+package() {
+  cd geist-font
+  install -Dm644 -t "$pkgdir/usr/share/fonts/TTF/" Geist/ttf/Geist-*.ttf
+  install -Dm644 OFL.txt "$pkgdir/usr/share/licenses/$pkgname/OFL.txt"
+}

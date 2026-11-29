@@ -25,7 +25,7 @@ packaging/
   bromigos-board/          the Lab board's server side, bromigOS Server's web page (board/)
   bromigos-manual/         the manual (manual/), built as HTML to read offline
   bromigos-board-web/      the Lab board's page (board/web/), built with Node into plain files
-  herdr/, ttf-geist-mono/, mediamtx/, 1password/, paru/, xpadneo-dkms/
+  herdr/, ttf-geist/, ttf-geist-mono/, mediamtx/, 1password/, paru/, xpadneo-dkms/
                            software Arch's repositories don't carry, built from upstream
                            sources pinned by checksum
   oo7/                     the keyring, newer than Arch's own (below)
@@ -72,7 +72,7 @@ packages. That table is generated from these PKGBUILDs.
 | `bromigos-board` | The Lab board's API, its sign-in, the reader that runs as root while a browser is connected, and the site Caddy imports ([docs/board.md](../docs/board.md)) | `board/` |
 | `bromigos-manual` | The manual as HTML in `/usr/share/doc/bromigos/manual/`, which Settings opens | `manual/` |
 | `bromigos-board-web` | The Lab board's page in `/usr/share/bromigos-board/web/`, a static export the server's Caddy serves (docs/board.md) | `board/web/` |
-| `herdr`, `ttf-geist-mono`, `mediamtx`, `1password`, `paru`, `xpadneo-dkms` | Upstream software, built here so no install needs an AUR helper (`1password` stays off the public mirror) | upstream sources, pinned by checksum |
+| `herdr`, `ttf-geist`, `ttf-geist-mono`, `mediamtx`, `1password`, `paru`, `xpadneo-dkms` | Upstream software, built here so no install needs an AUR helper (`1password` stays off the public mirror) | upstream sources, pinned by checksum |
 | `oo7` | The keyring that keeps sign-ins: the Secret Service and the PAM module that unlocks it at login | upstream's source at a pinned commit |
 
 Some packages need a closer look.

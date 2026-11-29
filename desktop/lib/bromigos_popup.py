@@ -13,7 +13,10 @@ while a PIN or passkey is being typed into it.
 
   Shell(Gtk, Gdk, GLib, LS)   the theme (palette, high contrast, motion), the stylesheet,
                               widget helpers, placing a surface under the pointer or a point
-                              on the bar, and the clock the holograms move by
+                              on the bar, and the clock the holograms move by. ghost=True
+                              wears the Ghost UI instead (ghost_css(): rounded, borderless
+                              tonal cards, Geist sans with mono only for data;
+                              bromigos_ghostui, docs/DRIFTGLASS.md "Shape and type")
   Outside(shell, on_click)    the clear surfaces, one on each screen, that see a click
                               elsewhere: on_click() closes the popup, then the click is
                               handed on, unless it was on the popup's own icon
@@ -138,12 +141,92 @@ button.dg-item:disabled .dg-item-label { color: @dg_faint; }
 """
 
 
-class Shell:
-    """What every popup shares: GTK, the theme, the clock (and bluez, for Bluetooth's)."""
+def ghost_css(p, hc=False, still=False):
+    """The Ghost UI variant of css(): the same classes the popups use (dg-frame, dg-act,
+    dg-btn, …) in the Ghost UI's shapes, over bromigos_ghostui's tokens and components. The
+    frame is a rounded `side` panel with no rule or brackets, buttons are pills, text is Geist
+    in the world's ink (green only for the accent and a state), and mono is kept for data."""
+    import bromigos_ghostui as G
+    colours = "".join(f"@define-color dg_{k} {v};\n" for k, v in p.items())
+    edge = "border: 2px solid @ghost_ink3;" if hc else "border: none;"
+    return colours + G.css(p, hc, still) + """
+window.dg-win { background: transparent; }
+window.dg-catcher { background: rgba(0, 0, 0, 0.01); }
+.dg-frame { background-color: @ghost_side; """ + edge + """ border-radius: 22px; padding: 14px;
+            box-shadow: 0 10px 30px alpha(black, 0.45), inset 0 0 0 1px @ghost_ring; margin: 0 10px 18px 10px;
+            color: @ghost_ink; }
+.dg-frame label { font-family: """ + G.FAMILY + """; }
+.dg-eyebrow { color: @ghost_ink; font-weight: 600; font-size: 15px; }
+.dg-adapter { color: @ghost_ink3; font-size: 12px; }
+.dg-section { color: @ghost_ink2; font-size: 13px; font-weight: 600; margin-top: 10px; }
+.dg-rule { background-color: alpha(@ghost_ink, 0.06); min-height: 1px; margin-top: 10px; }
+.dg-row { padding: 6px 8px; border-radius: 16px; }
+.dg-name { color: @ghost_ink; font-size: 14px; font-weight: 600; }
+.dg-row.dg-idle .dg-name { color: @ghost_ink2; }
+.dg-status { color: @ghost_accentText; font-size: 12.5px; }
+.dg-row.dg-idle .dg-status { color: @ghost_ink3; }
+.dg-pct { color: @ghost_ink2; font-size: 12px; font-family: """ + G.MONO + """; }
+.dg-pct.dg-low { color: @ghost_amberText; }
+.dg-pct.dg-critical { color: @ghost_red; }
+button.dg-act, button.dg-btn, button.dg-seg, button.dg-item, menubutton.dg-more > button {
+                background-image: none; text-shadow: none; }
+button.dg-act { background-color: @ghost_accent; color: @ghost_onAccent; border: none; border-radius: 999px;
+                box-shadow: none; font-size: 13.5px; font-weight: 600; letter-spacing: 0; padding: 0 16px;
+                min-height: 34px; min-width: 0; }
+button.dg-act:hover, button.dg-act:focus-visible { background-color: mix(@ghost_accent, @ghost_ink, 0.15); }
+button.dg-act.dg-off { background-color: @ghost_s3; color: @ghost_ink; }
+button.dg-act:disabled { background-color: @ghost_s2; color: @ghost_ink3; }
+button.dg-btn, menubutton.dg-more > button { background-color: @ghost_s3; color: @ghost_ink; border: none;
+                border-radius: 999px; box-shadow: none; font-size: 13.5px; font-weight: 600; letter-spacing: 0;
+                padding: 0 14px; min-height: 34px; }
+button.dg-btn:hover, button.dg-btn:focus-visible, menubutton.dg-more > button:hover {
+                background-color: mix(@ghost_s3, @ghost_ink, 0.08); color: @ghost_ink; }
+button.dg-btn:disabled { background-color: @ghost_s2; color: @ghost_ink3; }
+button.dg-btn.dg-danger { background-color: @ghost_redTint; color: @ghost_redText; }
+button.dg-seg { background: transparent; color: @ghost_ink2; border: none; border-radius: 999px; box-shadow: none;
+                font-size: 12.5px; font-weight: 600; letter-spacing: 0; padding: 2px 12px; min-height: 26px; }
+button.dg-seg:checked { background-color: @ghost_s3; color: @ghost_ink; }
+button.dg-note { background: transparent; color: @ghost_amberText; border: none; box-shadow: none; padding: 0;
+                 font-size: 12px; font-weight: 600; letter-spacing: 0; min-height: 0; }
+switch { background-color: @ghost_s3; border: none; border-radius: 999px; }
+switch:checked { background-color: @ghost_accent; }
+switch slider { background-color: @ghost_ink; border-radius: 999px; min-width: 18px; min-height: 18px; border: none;
+                box-shadow: none; }
+switch:checked slider { background-color: @ghost_onAccent; }
+.dg-msg { color: @ghost_ink2; font-size: 12.5px; margin-top: 6px; }
+.dg-msg.dg-error { color: @ghost_red; }
+.dg-msg.dg-ok { color: @ghost_accentText; }
+.dg-empty { color: @ghost_ink3; font-size: 13px; padding: 6px 4px; }
+.dg-prompt { background-color: @ghost_amberTint; border: none; border-radius: 22px; padding: 14px; margin-top: 10px;
+             box-shadow: inset 0 0 0 1px alpha(@ghost_amber, 0.25); }
+.dg-prompt-title { color: @ghost_amberText; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; }
+.dg-prompt-text { color: @ghost_ink; font-size: 14px; margin-top: 4px; margin-bottom: 8px; }
+entry.dg-entry { background-color: @ghost_s2; color: @ghost_ink; border: none; border-radius: 14px; box-shadow: none;
+                 font-family: """ + G.MONO + """; font-size: 15px; letter-spacing: 3px; margin-bottom: 8px; }
+popover.background > contents, popover > contents { background-color: @ghost_s1; border: none; border-radius: 16px;
+                 padding: 6px; box-shadow: 0 8px 24px alpha(black, 0.4); }
+tooltip { background-color: @ghost_tipBg; color: @ghost_tipFg; border: none; border-radius: 10px; }
+tooltip label { color: @ghost_tipFg; font-family: """ + G.FAMILY + """; font-size: 13px; font-weight: 500; }
+scale.dg-scale trough { background-color: @ghost_s3; min-height: 4px; border: none; border-radius: 999px; }
+scale.dg-scale highlight { background-color: @ghost_accent; border: none; border-radius: 999px; }
+scale.dg-scale slider { background-color: @ghost_ink; min-width: 16px; min-height: 16px; margin: -6px 0;
+                        border: none; border-radius: 999px; box-shadow: none; }
+button.dg-item { background: transparent; border: none; border-radius: 16px; box-shadow: none; padding: 8px 10px;
+                 min-height: 0; }
+button.dg-item:hover, button.dg-item:focus-visible { background-color: alpha(@ghost_s1, 0.8); }
+.dg-item-label { color: @ghost_ink; font-size: 13.5px; }
+.dg-item-right { color: @ghost_ink3; font-size: 12px; font-weight: 600; letter-spacing: 0; font-family: """ + G.MONO + """; }
+"""
 
-    def __init__(self, Gtk, Gdk, GLib, LS, bz=None, now=time.monotonic, namespace="bromigos-popup"):
+
+class Shell:
+    """What every popup shares: GTK, the theme, the clock (and bluez, for Bluetooth's).
+    ghost=True: the Ghost UI's shapes and type (ghost_css), for the shift's surfaces."""
+
+    def __init__(self, Gtk, Gdk, GLib, LS, bz=None, now=time.monotonic, namespace="bromigos-popup", ghost=False):
         self.Gtk, self.Gdk, self.GLib, self.LS = Gtk, Gdk, GLib, LS
         self.namespace = namespace
+        self.ghost = ghost
         self.pal, self.hc = palette()
         self.still = motion() != "full"
         self.now = now
@@ -159,7 +242,7 @@ class Shell:
         if self._prov is not None:
             return
         prov = self.Gtk.CssProvider()
-        text = css(self.pal, self.hc)
+        text = ghost_css(self.pal, self.hc, self.still) if self.ghost else css(self.pal, self.hc)
         prov.load_from_string(text) if hasattr(prov, "load_from_string") else prov.load_from_data(text.encode())
         self.Gtk.StyleContext.add_provider_for_display(display, prov, self.Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
         self._prov = prov

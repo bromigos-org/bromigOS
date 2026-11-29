@@ -2,7 +2,8 @@
    Don't edit; updates replace it. Your ~/.config/waybar/style.css imports the theme's
    waybar.css first (its colour names and the icons, drawn in the theme's colours), then
    this, then adds your own rules.
-   1px rules, square corners, wide-tracked uppercase labels, glow only on live values.
+   1px rules, square corners, wide-tracked uppercase labels, glow only on live values. The
+   shift's island is the exception: the Ghost UI's pill (docs/DRIFTGLASS.md, "Shape and type").
    No scanlines: text stays crisp. The colours are the active theme's roles (void, panel,
    primary, soft, dim, warn, danger, muted, cyan, gold, …). */
 
@@ -163,12 +164,20 @@ window#waybar.empty #window {
 }
 #temperature.warning  { color: @warn; }
 
-/* the shift (bromigos shift): counts in their own colours (the text's spans); the cell stays
-   quiet, EMBER: no glow, no motion. A store that can't be read is a muted dash */
-#custom-shift              { color: @soft; font-weight: 700; letter-spacing: 0.08em; padding: 0 10px; }
-#custom-shift.need         { color: @warn; }
+/* the shift (bromigos shift): the Ghost UI's island (docs/DRIFTGLASS.md, "Shape and type"), a
+   dark pill of coloured dots and counts in Geist. EMBER: no running motion, one Spark when the
+   counts change (the "spark" class, for one read). A store that can't be read is a muted dash */
+#custom-shift              { font-family: "Geist", "Geist Mono", sans-serif; font-weight: 600; letter-spacing: 0;
+                             color: @white; background-color: alpha(@void, 0.92);
+                             border-radius: 999px; padding: 0 12px; margin: 5px 6px;
+                             box-shadow: inset 0 0 0 1px alpha(@soft, 0.10); }
+#custom-shift:hover        { background-color: mix(@void, @white, 0.08); }
+#custom-shift.need         { box-shadow: inset 0 0 0 1px alpha(@warn, 0.45); }
 #custom-shift.error,
 #custom-shift.stale        { color: @muted; }
+@keyframes shift-spark     { from { box-shadow: 0 0 0 0 alpha(@primary, 0.7), inset 0 0 0 1px alpha(@primary, 0.6); }
+                             to   { box-shadow: 0 0 0 10px alpha(@primary, 0), inset 0 0 0 1px alpha(@soft, 0.10); } }
+#custom-shift.spark        { animation: shift-spark 1.3s ease-out 1; }
 
 /* VECTOR pip (bromigos-holo): the iris in the state's colour; hidden while the daemon is off */
 #custom-vector             { color: @primary;

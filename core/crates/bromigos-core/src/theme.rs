@@ -414,9 +414,29 @@ fn hex_of(value: &str) -> Result<&str, minijinja::Error> {
     }
 }
 
+/// One colour with `amount` (0 to 1) of another, mixed in sRGB as GTK's `mix()` does:
+/// `#001300` with 0.05 of `#e8ffe0` is `#0c1f0b`.
+fn mix_hex(a: &str, b: &str, amount: f64) -> Result<String, minijinja::Error> {
+    let (a, b) = (hex_of(a)?, hex_of(b)?);
+    if !(0.0..=1.0).contains(&amount) {
+        return Err(minijinja::Error::new(
+            minijinja::ErrorKind::InvalidOperation,
+            format!("mix: {amount} is not between 0 and 1"),
+        ));
+    }
+    let c = |h: &str, i: usize| f64::from(u8::from_str_radix(&h[i..i + 2], 16).unwrap_or(0));
+    let mut out = String::from("#");
+    for i in [0, 2, 4] {
+        let v = c(a, i) + (c(b, i) - c(a, i)) * amount;
+        out.push_str(&format!("{:02x}", v.round().clamp(0.0, 255.0) as u8));
+    }
+    Ok(out)
+}
+
 /// The template environment: strict (an unknown name is an error, never empty), no
-/// escaping, and the colour filters `strip` (`39ff14`), `rgb` (`57,255,20`) and
-/// `kebab` (`warn_surface` to `warn-surface`).
+/// escaping, and the colour filters `strip` (`39ff14`), `rgb` (`57,255,20`), `kebab`
+/// (`warn_surface` to `warn-surface`) and `mix` (`{{ panel | mix(white, 0.05) }}`: the
+/// Ghost UI's surfaces, docs/DRIFTGLASS.md "Shape and type").
 fn environment() -> Environment<'static> {
     let mut env = Environment::new();
     env.set_undefined_behavior(UndefinedBehavior::Strict);
@@ -429,6 +449,9 @@ fn environment() -> Environment<'static> {
         Ok::<_, minijinja::Error>(format!("{},{},{}", c(0), c(2), c(4)))
     });
     env.add_filter("kebab", |v: String| v.replace('_', "-"));
+    env.add_filter("mix", |v: String, other: String, amount: f64| {
+        mix_hex(&v, &other, amount)
+    });
     env
 }
 

@@ -1,6 +1,7 @@
-# Bromigos notifications: panel background, 1px phosphor rule, square corners.
-# Title line = the sending app in uppercase, wide-tracked; then summary, then body.
-# Critical = danger red. Notices that arrive without their own icon (system and
+# Bromigos notifications in the Ghost UI's shapes (docs/DRIFTGLASS.md, "Shape and type"):
+# a rounded tonal card (s1) with a soft edge, Geist for reading, round icons. Header line =
+# the sending app, small and quiet; then the summary in bold, then the body. Critical =
+# danger red; a ghost's question (the shift's notices, below) is amber, not an alarm. Notices that arrive without their own icon (system and
 # script notices) carry the emblem's dial (the theme's: a world's post has its own) as a
 # small "transmission" mark.
 # bromigOS's notifications (package bromigos-desktop): /usr/share/bromigos/default/dunst/dunstrc.
@@ -13,33 +14,34 @@
     follow = mouse
     origin = top-right
     offset = (16, 16)
-    width = (300, 440)
+    width = (320, 440)
     height = (0, 300)
     notification_limit = 6
-    gap_size = 6
-    padding = 12
-    horizontal_padding = 14
-    text_icon_padding = 14
+    gap_size = 8
+    padding = 14
+    horizontal_padding = 16
+    text_icon_padding = 12
     frame_width = 1
     separator_color = frame
     separator_height = 1
-    corner_radius = 0
+    corner_radius = 20
     transparency = 0
     sort = yes
     idle_threshold = 120
     indicate_hidden = yes
     stack_duplicates = true
     hide_duplicate_count = false
-    show_indicators = yes
+    # no "(A)" before a notice with an action: its words say "click to …"
+    show_indicators = no
 
     progress_bar = true
     progress_bar_height = 6
     progress_bar_frame_width = 1
     progress_bar_min_width = 150
     progress_bar_max_width = 412
-    progress_bar_corner_radius = 0
+    progress_bar_corner_radius = 3
 
-    font = Geist Mono 11
+    font = Geist 11
     line_height = 2
     markup = full
     alignment = left
@@ -51,8 +53,9 @@
 
     icon_position = left
     min_icon_size = 32
-    max_icon_size = 48
-    icon_corner_radius = 0
+    max_icon_size = 44
+    # round: a ghost's face, as everywhere in the Ghost UI
+    icon_corner_radius = 22
     default_icon = ~/.local/state/bromigos/emblem/emblem-small-64.png
     enable_recursive_icon_lookup = true
 
@@ -68,7 +71,12 @@
     force_xinerama = false
     layer = overlay
 
-    mouse_left_click = close_current
+    # A left click does what the notice offers (its default action), then closes it: the
+    # shift's banners open their session, a screenshot's opens the annotator, a recording's
+    # stops it. A notice with no action just closes. (A left click used to only close, so
+    # "click to open" did nothing. dunst takes the mouse keys in [global] only, not in a
+    # rule: tested in the nested desktop, docs/shift.md "Notices".)
+    mouse_left_click = do_action, close_current
     mouse_middle_click = do_action, close_current
     mouse_right_click = close_all
 
@@ -96,3 +104,18 @@
     category = "capture.live"
     timeout = 0
 # ---- END BROMIGOS: capture notifications
+
+# ---- BROMIGOS: the shift's notices (bromigos shift notices; docs/shift.md "Notices")
+# The app name is "Shift · <company> · <ghost>"; the summary is the ghost's question, the
+# icon its face. Colours and formats are the theme's (dunst.conf.tpl); this sets the size.
+[bromigos_shift]
+    appname = "Shift*"
+    min_icon_size = 40
+    max_icon_size = 40
+    icon_corner_radius = 20
+    timeout = 12
+[bromigos_shift_request]
+    appname = "Shift*"
+    msg_urgency = critical
+    timeout = 0
+# ---- END BROMIGOS: the shift's notices

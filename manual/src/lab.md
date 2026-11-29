@@ -807,15 +807,21 @@ ghost that isn't on the public roster shows as `◇`.
 
 ### On the desktop
 
-The same shift is on the desktop, and every way in opens the same session:
+The same shift is on the desktop, and every way in opens the same session. Each ghost shows
+its face in a circle. Its ring shows its state: amber when it needs you, the theme's accent
+when it's at work, dimmed while it waits.
 
-- **The bar.** A SHIFT item beside VECTOR counts what needs you (●), what's being worked
-  on (◌) and what has news you haven't read (•). It stays hidden until a session store is
-  set up.
-- **Peek.** Click the SHIFT item. Peek shows the session that matters most, with its top
-  finding, before you open anything. **OPEN** shows it in the shift window. **ATTACH** opens
-  it where it lives.
-- **The shift window.** Right-click the SHIFT item, or run `bromigos shift`. Your sessions
+![The bar's island beside VECTOR, Peek open under it with a ghost's question at the top, and a ghost's notice with its face](images/shift-desk.webp)
+
+- **The bar.** A small dark pill beside VECTOR counts what needs you (amber dot), what's
+  being worked on (green) and what has news you haven't read (cyan). It says "all clear"
+  when nothing does, and stays hidden until a session store is set up. Hover over it for
+  the same in words. A screen reader reads that sentence too.
+- **Peek.** Click the pill. A ghost's question comes first, as a card with **Open** and
+  **Later**. Below it are faces, grouped **Needs you**, **Working** and **Unread**. Click one
+  to open it. With no question waiting, the card shows the session that matters most and
+  its latest finding, with **Attach** to open it where it lives.
+- **The shift window.** Right-click the pill, or run `bromigos shift`. Your sessions
   are on the left, with your ghosts' requests at the top of **Needs you**. On the right is
   the one you chose: a session's plan, its latest finding, what you can see of it, its
   transcript when one was kept, and its events; or a request's answer sheet, with its
@@ -823,7 +829,8 @@ The same shift is on the desktop, and every way in opens the same session:
   registered on this computer, **MAILBOX** turns its notes off, on preview or on. Under
   **PROOF SHELF**, each edition has **PREVIEW**, **SEAL** and **REVOKE**.
 - **Notices.** A banner when a ghost asks you something, when work you asked for finishes,
-  and when something fails. Each says why, and clicking it opens the request or session. It
+  and when something fails. It shows the ghost's face, its question and why. Click it to
+  open the request or session. It
   goes away by itself once it's answered or you've read it, here or on your phone. While
   your screen is locked it says only "A shift needs you". While you're at the desktop, your
   phone holds back what you'll see here.

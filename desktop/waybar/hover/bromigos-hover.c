@@ -21,6 +21,12 @@
 //     "command": "bromigos sound popup",        // starts it when it isn't running
 //     "open-delay": 350                         // ms
 //   }
+//
+// It can also give the target a screen reader name, with or without a popup:
+//   "accessible-name": "tooltip"   the target's accessible name is its tooltip's first line,
+//                                  kept up to date ("Bromigos: 1 needs you, 3 working"), so a
+//                                  screen reader says a sentence, not the cell's glyphs.
+//                                  "app" is then optional.
 #include <stdlib.h>
 #include <string.h>
 
@@ -42,8 +48,9 @@ typedef struct {
     GtkWidget *target;    // the watched module's event box
     char *target_name, *app, *path, *command;
     guint delay_ms, timer, finder;
-    gboolean opened;
-    gulong h_enter, h_leave;
+    gboolean opened, name_from_tip;
+    gulong h_enter, h_leave, h_tip;
+    GtkWidget *named;     // the widget waybar named (its label), whose tooltip names it
 } Hover;
 
 // a JSON string value ("\"pulseaudio\"") as plain text; a number or anything else as it is
@@ -203,6 +210,34 @@ static gboolean on_leave(GtkWidget *w, GdkEventCrossing *e, gpointer data) {
     return FALSE;
 }
 
+// the target's accessible name: its tooltip's first line, without markup
+static void name_it(Hover *h) {
+    if (!h->named) {
+        return;
+    }
+    gchar *tip = gtk_widget_get_tooltip_text(h->named);
+    if (!tip && h->target) {
+        tip = gtk_widget_get_tooltip_text(h->target);
+    }
+    if (!tip) {
+        return;
+    }
+    gchar *nl = strchr(tip, '\n');
+    if (nl) {
+        *nl = '\0';
+    }
+    SAY("accessible name: %s", tip);
+    atk_object_set_name(gtk_widget_get_accessible(h->named), tip);
+    if (h->target) {
+        atk_object_set_name(gtk_widget_get_accessible(h->target), tip);
+    }
+    g_free(tip);
+}
+
+static void on_tip(GObject *o, GParamSpec *ps, gpointer data) {
+    name_it(data);
+}
+
 static GtkWidget *find(GtkWidget *w, const char *name) {
     if (g_strcmp0(gtk_widget_get_name(w), name) == 0) {
         return w;
@@ -227,6 +262,7 @@ static gboolean look(gpointer data) {
     if (!t) {
         return G_SOURCE_CONTINUE;
     }
+    GtkWidget *named = t;
     // the events arrive at the module's event box (the label's parent)
     while (t && !GTK_IS_EVENT_BOX(t)) {
         t = gtk_widget_get_parent(t);
@@ -236,9 +272,16 @@ static gboolean look(gpointer data) {
     }
     h->target = t;
     SAY("watching %s", h->target_name);
-    gtk_widget_add_events(t, GDK_ENTER_NOTIFY_MASK | GDK_LEAVE_NOTIFY_MASK);
-    h->h_enter = g_signal_connect(t, "enter-notify-event", G_CALLBACK(on_enter), h);
-    h->h_leave = g_signal_connect(t, "leave-notify-event", G_CALLBACK(on_leave), h);
+    if (h->app) {
+        gtk_widget_add_events(t, GDK_ENTER_NOTIFY_MASK | GDK_LEAVE_NOTIFY_MASK);
+        h->h_enter = g_signal_connect(t, "enter-notify-event", G_CALLBACK(on_enter), h);
+        h->h_leave = g_signal_connect(t, "leave-notify-event", G_CALLBACK(on_leave), h);
+    }
+    if (h->name_from_tip) {
+        h->named = named;
+        h->h_tip = g_signal_connect(named, "notify::tooltip-text", G_CALLBACK(on_tip), h);
+        name_it(h);
+    }
     h->finder = 0;
     return G_SOURCE_REMOVE;
 }
@@ -255,6 +298,9 @@ void *wbcffi_init(const wbcffi_init_info *info, const wbcffi_config_entry *cfg, 
             h->app = v;
         } else if (!strcmp(cfg[i].key, "command")) {
             h->command = v;
+        } else if (!strcmp(cfg[i].key, "accessible-name")) {
+            h->name_from_tip = g_strcmp0(v, "tooltip") == 0;
+            g_free(v);
         } else if (!strcmp(cfg[i].key, "open-delay")) {
             h->delay_ms = (guint)CLAMP(atoi(v), 0, 5000);
             g_free(v);
@@ -262,14 +308,15 @@ void *wbcffi_init(const wbcffi_init_info *info, const wbcffi_config_entry *cfg, 
             g_free(v);
         }
     }
-    if (!h->target_name || !h->app || !g_application_id_is_valid(h->app)) {
+    gboolean popup = h->app && g_application_id_is_valid(h->app);
+    if (!h->target_name || (!popup && !h->name_from_tip) || (h->app && !popup)) {
         g_free(h->target_name);
         g_free(h->app);
         g_free(h->command);
         g_free(h);
         return NULL;
     }
-    h->path = object_path(h->app);
+    h->path = h->app ? object_path(h->app) : NULL;
     GtkContainer *root = info->get_root_widget(info->obj);
     h->root = GTK_WIDGET(root);
     gtk_widget_set_name(h->root, "bromigos-hover");
@@ -285,9 +332,12 @@ void wbcffi_deinit(void *instance) {
     if (h->finder) {
         g_source_remove(h->finder);
     }
-    if (h->target) {
+    if (h->target && h->h_enter) {
         g_signal_handler_disconnect(h->target, h->h_enter);
         g_signal_handler_disconnect(h->target, h->h_leave);
+    }
+    if (h->named && h->h_tip) {
+        g_signal_handler_disconnect(h->named, h->h_tip);
     }
     g_free(h->target_name);
     g_free(h->app);

@@ -328,7 +328,7 @@ class Box:
             "PYTHONDONTWRITEBYTECODE": "1", "NO_AT_BRIDGE": "1", "GSETTINGS_BACKEND": "memory",
         }
         for k in ("__GLX_VENDOR_LIBRARY_NAME", "__EGL_VENDOR_LIBRARY_FILENAMES", "CUDA_VISIBLE_DEVICES", "TZ",
-                  "BROMIGOS_WIDGETS_DEMO_LAB_SIZE"):
+                  "BROMIGOS_WIDGETS_DEMO_LAB_SIZE", "FONTCONFIG_FILE"):
             if k in os.environ:
                 env[k] = os.environ[k]
         env.update({k: str(v) for k, v in extra.items()})
@@ -519,6 +519,8 @@ def load_scene(scene=None):
                 terminal runs, which touches $PV_READY when it has drawn; default: the demo
                 session), "font_size": pt, "title": text}
       notes     FIELD NOTES' text, when it shows
+      env       {name: value} added to the session's environment: a picture's demo inputs,
+                such as BROMIGOS_SHIFT_DEMO (a shift fixture the bar's island reads)
     """
     where = None
     if isinstance(scene, str):
@@ -808,8 +810,10 @@ def _paths_for_nested():
             os.path.join(SRC.share, "default", "user", "hypr", "hyprland.lua"))
 
 
-def _demo_bar_files(box):
-    """The custom modules' demo output (the bar scripts' own formats, retinted), one file each."""
+def _demo_bar_files(box, scene=None):
+    """The custom modules' demo output (the bar scripts' own formats, retinted), one file each.
+    A scene with a shift fixture (env BROMIGOS_SHIFT_DEMO) keeps the real shift module, which
+    reads the fixture."""
     sys.path.insert(0, SRC.pylib)
     import bromigos_theme as T
     T.PATH = os.path.join(box.current, "palette.json")         # this theme, not the caller's
@@ -828,6 +832,8 @@ def _demo_bar_files(box):
                      ("custom/idle", {"text": " ", "class": ["normal"]}),
                      ("custom/bluetooth", {"text": "<span size='x-small' rise='4500'>1</span>",
                                            "class": ["connected", "c4"]})):
+        if mod == "custom/shift" and ((scene or {}).get("env") or {}).get("BROMIGOS_SHIFT_DEMO"):
+            continue
         p = os.path.join(d, mod.split("/")[1] + ".json")
         with open(p, "w") as f:
             f.write(T.retint(json.dumps(doc)) + "\n")
@@ -930,9 +936,13 @@ class Nested:
                 "swayosd-server": STUB, "notify-send": STUB, "bromigos-wallpaper": STUB, "xdg-open": STUB,
                 # the bar: a plain Waybar here, never the user's service (bromigos-bar)
                 "bromigos-bar": '#!/bin/sh\nexec waybar\n',
-                # the session's own commands stay in the sandbox; the rest is the real CLI
+                # the session's own commands stay in the sandbox; the rest is the real CLI, but
+                # a checkout's shift (the bar's island, Peek: tools/screenshots' shift-desk) is its own
                 "bromigos": f'#!/bin/sh\ncase "$1" in session|wallpaper|idle|live|vector) exit 0;; esac\n'
-                            f'exec "{bro}" "$@"\n',
+                            + (f'[ "$1" = shift ] && shift && exec {SYS_PY} '
+                               f'"{os.path.join(SRC.root, "desktop", "bin", "bromigos-shift")}" "$@"\n'
+                               if SRC.root else "")
+                            + f'exec "{bro}" "$@"\n',
                 "bromigos-widgets": f'#!/bin/sh\nBROMIGOS_WIDGETS_DEMO=1 exec {SYS_PY} '
                                     f'"{os.path.join(SRC.widgets, "bromigos-widgets")}" "$@"\n'}.items():
             p = os.path.join(stubs, name)
@@ -977,7 +987,7 @@ class Nested:
         os.makedirs(os.path.join(cfg, "waybar"), exist_ok=True)
         with open(os.path.join(cfg, "waybar", "config"), "w") as f:
             json.dump({"include": [os.path.join(SRC.waybar, "config.jsonc"),
-                                   os.path.join(box.current, "waybar-markup.jsonc")], **_demo_bar_files(box)}, f)
+                                   os.path.join(box.current, "waybar-markup.jsonc")], **_demo_bar_files(box, scene)}, f)
         with open(os.path.join(cfg, "waybar", "style.css"), "w") as f:
             f.write(f'@import url("file://{box.current}/waybar.css");\n'
                     f'@import url("file://{os.path.join(SRC.waybar, "style.css")}");\n')
@@ -1006,6 +1016,7 @@ class Nested:
             base.update(BROMIGOS_HOMELAB=homelab_dir(), BROMIGOS_WIDGETS_DEMO_LAB="1")
         if gtk:
             base["GTK_THEME"] = gtk
+        base.update({k: str(v) for k, v in (scene.get("env") or {}).items()})   # a scene's demo inputs
         self._start(["dbus-daemon", f"--config-file={dconf}", "--nofork", "--nopidfile"], base, "dbus")
         if not self._wait(lambda: os.path.exists(os.path.join(rt, "bus")), 5):
             raise RuntimeError("the nested desktop's D-Bus didn't start")

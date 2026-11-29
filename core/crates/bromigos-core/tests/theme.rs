@@ -102,6 +102,23 @@ fn renders_roles_references_tables_and_filters() {
 }
 
 #[test]
+fn mix_makes_the_ghost_ui_surfaces() {
+    let s = Sandbox::new();
+    s.system_theme("t", "colors.toml", COLORS);
+    s.template(
+        "m.tpl",
+        "{{ void | mix(primary, 0) }} {{ void | mix(primary, 1) }} {{ \"#001300\" | mix(\"#e8ffe0\", 0.05) }}",
+    );
+    let t = theme::load(&s.loc(), "t").unwrap();
+    let out = theme::render(&t, &theme::templates(&s.loc()).unwrap()).unwrap();
+    // the Wick's s1 as bromigos_ghostui.tokens() makes it
+    assert_eq!(out[0].1, "#000500 #39ff14 #0c1f0b");
+    s.template("m.tpl", "{{ void | mix(primary, 2) }}");
+    let e = theme::render(&t, &theme::templates(&s.loc()).unwrap()).unwrap_err();
+    assert!(matches!(e, ThemeError::Template { .. }), "{e}");
+}
+
+#[test]
 fn an_unknown_name_in_a_template_is_an_error() {
     let s = Sandbox::new();
     s.system_theme("t", "colors.toml", COLORS);
