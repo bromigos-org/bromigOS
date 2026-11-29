@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # bromigos:summary=The shift on the desktop: the window, the bar's Peek and the item's reading, all opening the same session routes
-# bromigos:args=[open [ROUTE | --ref REF]] | peek [pin|close] | bar | status [--json] | render window|peek OUT.png --demo FILE [--route ROUTE]
+# bromigos:args=[open [ROUTE | --ref REF]] | peek [pin|close] | bar | status [--json] | render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]]
 # bromigos:examples=bromigos shift; bromigos shift open /c/example-co/s/GS-226; bromigos shift open --ref example-co/app#211; bromigos shift peek; bromigos shift status --json
 """bromigos-shift (`bromigos shift`): what a company's ghosts are doing, on the desktop
 (docs/shift.md, "On the desktop"). Read-only, from the session store your
@@ -16,8 +16,9 @@
   bromigos shift bar                 the bar item's reading (waybar JSON); hidden when no
                                      store is set up or it's switched off in Settings
   bromigos shift status [--json]     the snapshot the bar, Peek and panels share
-  bromigos shift render window|peek OUT.png --demo FILE [--route ROUTE]
-                                     draw it from a fixture file, for docs and reviews
+  bromigos shift render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]]
+                                     draw it from a fixture file, for docs and reviews (--tour:
+                                     with the first-run tour over it, at STEP)
 
 Exit codes: 0 done, 2 bad input, 3 the shift's reader (bromigos-lab) isn't installed,
 4 the store can't be read (the snapshot says why).
@@ -73,7 +74,9 @@ def render(args):
     route = args[args.index("--route") + 1] if "--route" in args else None
     if what == "window":
         import bromigos_shiftwin as W
-        print(W.render(out, demo, route=route, tour="--tour" in args))
+        tour = args[args.index("--tour") + 1] if "--tour" in args and args.index("--tour") + 1 < len(args) \
+            and args[args.index("--tour") + 1].isdigit() else ("1" if "--tour" in args else "")
+        print(W.render(out, demo, route=route, tour=int(tour) if tour else 0))
     elif what == "peek":
         import bromigos_shiftpeek as P
         print(P.render(out, demo))

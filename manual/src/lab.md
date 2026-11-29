@@ -800,6 +800,10 @@ The same shift is on the desktop, and every way in opens the same session:
   store knows its pane.
 - **The Lab deck.** On the Tasks card, click a task to open its session.
 
+The first time the shift window opens, it offers a short tour of five steps. Each step
+compares how a task goes today with how it goes with the shift, and **TRY IT** opens the real
+thing. Skip it with <kbd>Esc</kbd>. The **?** in the window's header brings it back.
+
 Set it up in **Settings › Lab › Shift**: the session store's address, the company, and
 whether the bar shows the shift and its unread count. What each company's ghosts may do on
 their own is set in its [business manifest](business.md), not here.
