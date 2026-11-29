@@ -180,7 +180,9 @@ const until = (iso: string | null): string => {
 
 function RequestCard({ q }: { q: ShiftRequest }) {
   const session = q.session_route ? routeHash(q.session_route) : null;
-  const facts = [q.cost && `cost ${q.cost}`, q.audience && `reaches ${q.audience}`, q.expires_at && `expires ${until(q.expires_at)}`].filter(Boolean).join(" · ");
+  const left = until(q.expires_at);
+  const facts = [q.cost && `cost ${q.cost}`, q.audience && `reaches ${q.audience}`, left && (left === "expired" ? "expired: the work holds" : `expires ${left}`)]
+    .filter(Boolean).join(" · ");
   return (
     <li className={`rq-card${q.reserved ? " rq-reserved" : ""}`}>
       <span className="rm-top">
