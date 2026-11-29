@@ -54,7 +54,17 @@ ONLINE_MIRROR = "https://geo.mirror.pkgbuild.com/$repo/os/$arch"
 # there when it fits: /boot is 2 GiB for it), and Secure Boot's signing (bromigos-secureboot:
 # bromigos-iso-install sets it up), when the medium carries them
 OPTIONAL = ["bromigos-boot", "bromigos-fieldkit", "bromigos-secureboot"]
+# built only onto the medium, never published to a channel's repository: an online install
+# can't fetch it, so it goes in only when the medium carries it
+MEDIUM_ONLY = {"bromigos-fieldkit"}
 OFFLINE_REPO = os.environ.get("BROMIGOS_ISO_REPO_DIR", "/var/lib/bromigos/repo")
+
+
+def optional_packages(online, have=None):
+    """The OPTIONAL packages this install gets: from the medium when it carries them, or from
+    the repositories when online, except MEDIUM_ONLY ones, which no repository has."""
+    have = have or in_store
+    return [p for p in OPTIONAL if (online and p not in MEDIUM_ONLY) or have(p)]
 
 
 def in_store(name):
@@ -289,7 +299,7 @@ def main(argv=None):
         cfg["audio_config"] = {"audio": ed["audio"]} if ed.get("audio") else None
     else:
         cfg["packages"] = sorted(set(cfg.get("packages", [])) | {"os-prober", "ntfs-3g"})
-    extra = [p for p in OPTIONAL if a.online or in_store(p)]
+    extra = optional_packages(a.online)
     cfg["packages"] = sorted(set(cfg["packages"]) | set(extra))
     if a.screen_reader:                        # from the medium (it carries them), or the mirrors when online
         want = ["espeakup", "alsa-utils"] + (["orca"] if a.screen_reader == "desktop" else [])
