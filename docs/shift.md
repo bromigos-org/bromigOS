@@ -290,22 +290,63 @@ GApplication (`org.bromigos.Shift`), so a second call moves the open window to t
 route. With no route it opens the last shift you opened. A route can name a session by
 its short id (`GS-226`) or a native id. The window resolves it through the store.
 
+### The shift window
+
+`bromigos shift open` ([`desktop/lib/bromigos_shiftwin.py`](../desktop/lib/bromigos_shiftwin.py))
+has four parts, left to right, in the Ghost UI:
+
+![The shift window: the rail, the Shift column with face rows, REDLINE's session with its blocking finding, plan and folded work, and the proof pane](images/shift-window.webp)
+
+- **The rail.** Icons for the shift, the crew (every ghost on the shift by face), VECTOR, the
+  tour and reading the store again, with Settings › Lab › Shift at the foot.
+- **The Shift column.** The company as pills, then the lanes as face rows: **Needs you**,
+  with the ghosts' open questions first, **Working**, **Waiting** and **Done** (folded). A row
+  is a face, the ghost's callsign, a plain title, one changing line and the time; ids are
+  left out. Ctrl+F finds a session by its words or id. The account windows are one line at
+  the foot, above VECTOR's composer: what you type there goes to VECTOR with `bromigos
+  vector ask`, and he answers in his console.
+- **The session.** Its ghost's face, title, callsign, kind, company and where it came from,
+  then three actions:
+  - **Watch** follows its events in a terminal (`bromigos ghosts watch`). Watching never
+    takes control.
+  - **Take the wheel** opens the session's own place, such as its Herdr pane, BRODEC or
+    GitHub.
+  - **Stop** opens where the store says stopping happens, or says why it can't.
+
+  Below them come a ghost's open question as a decision card, the top finding (red when the
+  last attempt failed or a review blocks), the result card of finished work (Done, what was
+  delivered, its checks), the plan, and the work folded to one line a step under "Worked
+  45m": a verb, what it touched and when, with a failed step in red. Ctrl+O shows the raw
+  event stream instead. Its ids, attempts and engines, its links and what the store can show
+  of it are under **Details**. The composer at the foot leaves the session a note
+  (**Queue**). **Steer** and **Stop** open the place that owns them, as the store says.
+- **The proof pane.** What the session's shell can show: terminal, diff, screen and
+  transcript, each in the store's own words, with **Open** where it lives. Under it is
+  **Proof so far**: the checks as pills, from the system's own records (checked, not checked,
+  or a review that blocks; a ghost's own summary is shown as claimed), and the proof shelf.
+
+A ghost's face opens its profile: its face, callsign, state and its work on this shift. Esc
+closes it.
+
 ### Answering on the desktop
 
-Selecting a request in the window, or opening `/c/{company}/s/{session}/request/Q-n`, shows
-its answer sheet on the right: the request's fields, its options as a choice, a note, and
-**ANSWER**. The sheet says what the store said: "Answered Q-41: From support.", "Someone
+Selecting a question in the window, or opening `/c/{company}/s/{session}/request/Q-n`, shows
+it as an amber decision card: who asks, the question as the title, why, what it costs and
+whom it reaches, its options, a note, **Answer** and **Not now**. Its short id, request id,
+scope and expiry are under **Details**, and the session it's about is one click away in the
+proof pane. The card says what the store said: "Answered Q-41: From support.", "Someone
 answered first. Answered on the phone at 08:14: …", or, for a revised question, reads it
-again and shows it as it stands. A request you aren't eligible for shows no controls.
+again and shows it as it stands. A request you aren't eligible for shows no controls. A
+reserved one asks you to type its short id before **Answer** works.
 
 ### Mailboxes and the proof shelf on the desktop
 
-A session registered on this computer shows **MAILBOX** with three linked buttons, OFF,
-PREVIEW and ON, and what reaches it ("On preview: you see each note first. From ghost,
+A session registered on this computer shows a **Mailbox** card with three linked choices, Off,
+Preview and On, and what reaches it ("On preview: you see each note first. From ghost,
 vector. 1 waiting."). A change is sent at once and read back. A session whose pane moved on
-says to register again. **PROOF SHELF** lists the session's editions as cards, with
-**PREVIEW**, **SEAL** (only on a draft) and **REVOKE**, and under each card what the store
-said. A session with stored files and no edition says how to cut one.
+says to register again. Under **Proof so far**, each edition of the proof shelf shows its
+state, items and audience, with **Preview**, **Seal** (only on a draft) and **Revoke**, and
+under it what the store said. A session with stored files and no edition says how to cut one.
 
 ### Notices
 
