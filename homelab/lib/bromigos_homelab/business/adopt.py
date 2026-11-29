@@ -29,7 +29,8 @@ from dataclasses import dataclass, field
 
 from . import yamltext
 from .manifest import SCHEMA_ID
-from .render_github import DEFAULT_HIGH_RISK, LABELS, LIMIT_DEFAULTS, UNMANAGED_VARIABLES, normalize_business
+from .render_github import (DEFAULT_HIGH_RISK, LABELS, LIMIT_DEFAULTS, TRACKER_STATES, TRACKERS, UNMANAGED_VARIABLES,
+                            normalize_business)
 from .render_lab import LabSite, app_path, lane_path, memory_mi, format_memory, read_site
 from .. import fleet, secretstore
 
@@ -279,6 +280,40 @@ def _lab_part(live, notes, bid):
     return lab, ra
 
 
+def _tickets_part(biz, live, bid, notes):
+    """The manifest's `tickets` from business.yml's (the engine's keys) and, for Plane, the
+    broker entry's token field. What the control repository doesn't record (where Linear's key
+    is, what to provision) is guessed and noted."""
+    out = {}
+    mount = live.site.secret_mount if live.site else "secret"
+    for kind, holds in TRACKERS:
+        t = (biz.get("tickets") or {}).get(kind)
+        if not isinstance(t, dict):
+            continue
+        block = {k: t[k] for k in ("workspace", "url", "ready_label", "open_at_once", "per_tick") if k in t}
+        places = {}
+        for key, place in (t.get(holds) or {}).items():
+            place = place if isinstance(place, dict) else {}
+            entry = {"default_repo": place.get("default_repo", "")}
+            states = {k: v for k, v in (place.get("states") or {}).items() if TRACKER_STATES.get(k) != v}
+            if states:
+                entry["states"] = states
+            places[key] = entry
+        block[holds] = places
+        broker = (live.broker_entry or {}).get(kind) if kind == "plane" else None
+        if isinstance(broker, dict) and broker.get("vaultPath") and broker.get("property"):
+            block["token"] = f"vault:{mount}/{broker['vaultPath']}#{broker['property']}"
+        else:
+            block["token"] = f"vault:{mount}/lab/{kind}/{bid}#api_token"
+            notes.append(f"tickets.{kind}.token: the lab doesn't say where the broker reads it; "
+                         f"{block['token']} is a guess")
+        out[kind] = block
+    if "plane" in out:
+        notes.append("tickets.plane.provision: not read in this version (the lab's Plane chart has it); "
+                     "the bot is `ghosts` and no repo: labels until you fill them in")
+    return out
+
+
 def adopt(bid, live, engine_version="0.0.0"):
     """(manifest, notes). The manifest follows the schema's order; notes say what was guessed."""
     notes = list(live.notes)
@@ -302,6 +337,9 @@ def adopt(bid, live, engine_version="0.0.0"):
         m["models"] = models
         m["review"] = {"high_risk_paths": high, "ai_approvals": "allowed", "external_gates": []}
         m["limits"] = {"max_parallel_work": limits.get("max_parallel_work", 2), "tick_minutes": limits.get("tick_minutes", 10)}
+        tickets = _tickets_part(biz, live, bid, notes)
+        if tickets:
+            m["tickets"] = tickets
         policy = _yaml(live.policy_yml, "policy.yml") if live.policy_yml else {}
         m["policy"] = policy if isinstance(policy, dict) else {}
         if lab is None and _get(biz, "accounts", "source") == "broker":
@@ -331,6 +369,10 @@ def secret_refs(manifest, live):
         vp = live.broker_entry.get("vaultPath")
         if isinstance(vp, str):
             refs.append(("the account broker's sign-ins", f"vault:{live.site.secret_mount}/{vp}"))
+    for kind, block in sorted((manifest.get("tickets") or {}).items()):
+        if isinstance(block, dict) and isinstance(block.get("token"), str):
+            # The path's metadata; the field is inside the value, which is never read.
+            refs.append((f"tickets.{kind}.token", block["token"].split("#", 1)[0]))
     return refs
 
 

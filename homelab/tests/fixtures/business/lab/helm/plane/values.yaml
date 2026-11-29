@@ -1,0 +1,15 @@
+# The lab's Plane chart (trimmed to what bromigos business writes).
+nodeSelector:
+  kubernetes.io/hostname: worker-1
+
+vault:
+  path: lab/plane
+
+# The bot member the agent fleet comments as. Kept by hand until a manifest renders it.
+ghostsBot:
+  enabled: false
+  workspace: example
+  projects: []
+
+# Telemetry stays off.
+telemetryOff: true

@@ -16,6 +16,7 @@ App and control repository of an external engine) stay absent: absent means "non
 import copy
 import json
 import os
+import re
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -116,6 +117,13 @@ def _fill(schema, value):
                 value[key] = copy.deepcopy(sub_r["default"])
             if key in value:
                 _fill(sub_r, value[key])
+        rest = schema.get("additionalProperties")
+        if isinstance(rest, dict):
+            # A mapping of names the schema doesn't list (a tracker's projects): each value
+            # takes the defaults of the one shape they share.
+            for key in value:
+                if key not in schema.get("properties", {}):
+                    _fill(_resolve(rest), value[key])
     elif isinstance(value, list) and "items" in schema:
         for item in value:
             _fill(schema["items"], item)
@@ -178,6 +186,23 @@ def _semantic(doc):
                                                           "or set shared_lab_app: true"))
 
     lab = doc.get("lab")
+    tickets = doc.get("tickets") or {}
+    for kind in sorted(tickets):
+        if form != "engine":
+            out.append(p(("tickets", kind), "leave it out: engine.form is external, and only our engine reads tickets"))
+        elif not (lab and lab.get("broker")):
+            out.append(p(("tickets", kind), "needs lab.broker: true. The tracker's token is with the lab's account broker, "
+                                            "and without one the control repository reads no tickets"))
+        ref = tickets[kind]["token"]
+        if not re.match(r"^vault:[^/#\s]+/[^#\s]+#[A-Za-z0-9_.-]+$", ref):
+            out.append(p(("tickets", kind, "token"), "write vault:<mount>/<path>#<field>: the broker reads one field of one "
+                                                     "Vault path"))
+        holds = "projects" if kind == "plane" else "teams"
+        excluded = set(doc["repos"]["exclude"])
+        for key, place in tickets[kind][holds].items():
+            if place.get("default_repo") and place["default_repo"] in excluded:
+                out.append(p(("tickets", kind, holds, key, "default_repo"), f"{place['default_repo']} is in repos.exclude: "
+                                                                            "the agents never work there"))
     if lab is not None and lab["profile"] == "lab" and ra is None:
         out.append(p(("github", "runner_app"), "missing: a lab lane's runners register with this GitHub App"))
 

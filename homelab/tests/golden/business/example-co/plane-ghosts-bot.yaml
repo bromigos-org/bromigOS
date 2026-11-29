@@ -1,0 +1,11 @@
+# Provisioned by `bromigos business provision tickets`: change the business manifest, not this block.
+# Example Co's tracker in this lab's Plane (schema bromigos.business/v1, tickets.plane):
+# the bot member the fleet comments as, its projects and their labels.
+ghostsBot:
+  enabled: true
+  workspace: example
+  username: ghosts
+  displayName: ghosts
+  projects: [EXA, OPS]
+  readyLabel: ghost-ready
+  repoLabels: [app, site]

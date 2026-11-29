@@ -79,5 +79,28 @@ review:
 # Where a model's job gets its sign-in: the lab's account broker, or GitHub secrets.
 accounts:
   source: broker
+# Trackers a founder hands work to ghosts from (the label ghost-ready). The tracker's
+# token is with the lab's account broker, never here.
+tickets:
+  plane:
+    workspace: example
+    ready_label: ghost-ready
+    open_at_once: 3
+    per_tick: 2
+    projects:
+      EXA:
+        default_repo: ""
+      OPS:
+        default_repo: app
+        states:
+          review: In Review
+  linear:
+    workspace: example-co
+    ready_label: ghost-ready
+    open_at_once: 4
+    per_tick: 2
+    teams:
+      ENG:
+        default_repo: ""
 agent_model: ""
 timezone: America/Los_Angeles

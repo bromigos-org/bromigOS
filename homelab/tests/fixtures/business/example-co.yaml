@@ -39,6 +39,22 @@ review:
   ai_approvals: allowed
   external_gates: []
 limits: { max_parallel_work: 3, tick_minutes: 10 }
+tickets:
+  plane:
+    workspace: example
+    open_at_once: 3
+    projects:
+      EXA: { default_repo: "" }
+      OPS:
+        default_repo: app
+        states: { review: In Review }
+    token: "vault:secret/lab/plane#api_token"
+    provision: { bot: ghosts, repo_labels: [app, site] }
+  linear:
+    workspace: example-co
+    teams:
+      ENG: {}
+    token: "vault:secret/lab/linear/example-co#api_key"
 policy:
   deploys:
     production: owner-approval
