@@ -17,13 +17,15 @@ kept for the voice service, what's free) and the jobs, running, waiting and done
 
 Click a rack part, a node or a card on the right to drill into it: the side panel lists
 its items as `bromigos lab status --card ID` does, each with its hover hint. < ALL CARDS
-(or Backspace) goes back. Without VECTOR's renderer the rack is drawn as a wireframe, lit the same way.
+(or Backspace) goes back. On the Tasks card a task opens its session in the shift window
+(`bromigos shift open --ref repo#n`; docs/shift.md), the same route every entry point uses. Without VECTOR's renderer the rack is drawn as a wireframe, lit the same way.
 
 Polling (only while open): the console's cards every 10 s, the queue every 2 s.
 Verbs (VECTOR, `bromigos-live lab VERB`): focus <card or node>, clear; open, close; bare
 `bromigos-live lab` toggles it (the key).
 """
 import math
+import subprocess
 import threading
 import time
 
@@ -558,7 +560,10 @@ class LabDeck(Deck3D):
                        track=0.8)
                 vals = "  ".join(ascii_(_cell(it.get(k_)), 28) for k_ in cols if it.get(k_) not in (None, "", "-"))
                 b.text(vals.upper()[:84], x + 38 * s, yy + 16 * s, col("dim"), font="xs", track=0.4)
-                self.side_rows.append((yy - 16 * s, yy + 22 * s, "item", k, it.get("hint") or vals))
+                hint = it.get("hint") or vals
+                if _session_ref(c, it):
+                    hint = (hint + ". " if hint else "") + "Click to open its session in the shift window"
+                self.side_rows.append((yy - 16 * s, yy + 22 * s, "item", k, hint))
                 yy += 42 * s
                 if yy > y + h - 60 * s:
                     break
@@ -623,6 +628,18 @@ class LabDeck(Deck3D):
             self.drill = self.drill_node = None
         elif r[2] == "card":
             self.drill, self.drill_node = r[3], None
+        elif r[2] == "item":
+            c = self.card(self.drill) if self.drill else None
+            items = list((c or {}).get("items", []))
+            if self.drill_node:
+                items.sort(key=lambda i: i.get("name") != self.drill_node)
+            ref = _session_ref(c, items[r[3]]) if c and 0 <= r[3] < len(items) else None
+            if ref:
+                try:
+                    subprocess.Popen(["bromigos", "shift", "open", "--ref", ref], stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL, start_new_session=True)
+                except OSError:
+                    pass
         self.side_hover = None
         return True
 
@@ -732,4 +749,15 @@ def gadgets_box(b, c, sx, sy, sz, color, space=2, reveal=0.0):
 
 
 _ = gadgets
+
+
+def _session_ref(card, item):
+    """The native id a Tasks card's task resolves to in the session store (org/repo#n), or
+    None for anything else (a business's headline, "+N more")."""
+    if not card or card.get("id") != "tasks" or not isinstance(item, dict) or item.get("kind") != "task":
+        return None
+    ref = str(item.get("task") or "")
+    return ref if "#" in ref and "/" in ref and " " not in ref else None
+
+
 DECK = LabDeck

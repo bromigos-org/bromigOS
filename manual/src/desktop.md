@@ -71,6 +71,7 @@ From left to right:
 | Eye | What happens when you leave the computer. See [Idle and lock](idle.md). | Stay awake for an hour. Middle-click to stay awake until you stop it. Right-click for its settings. |
 | Power mark | VECTOR's [emergency switch](vector.md#the-emergency-switch). A red VECTOR OFF while he's off. | Switch VECTOR off at once. While he's off, click to switch him back on, after a YES. |
 | VECTOR | What [VECTOR](vector.md) is doing, and how many replies you haven't read. | Show him. Right-click to change his voice. Middle-click to mute his voice. |
+| SHIFT | Only with a [session store](lab.md#the-shift). How many of your company's sessions need you (●), are being worked on (◌) and have news you haven't read (•). | Peek at the top finding. Right-click for the shift window. Middle-click for its settings. |
 | Processor, memory, graphics | How busy each is. Amber means busy, red means very busy. | Open a task manager. |
 | Temperature | The processor's temperature. | |
 | Disk | How full your disk is. | Open your home folder. |

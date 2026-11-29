@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+# bromigos:summary=The shift on the desktop: the window, the bar's Peek and the item's reading, all opening the same session routes
+# bromigos:args=[open [ROUTE | --ref REF]] | peek [pin|close] | bar | status [--json] | render window|peek OUT.png --demo FILE [--route ROUTE]
+# bromigos:examples=bromigos shift; bromigos shift open /c/example-co/s/GS-226; bromigos shift open --ref example-co/app#211; bromigos shift peek; bromigos shift status --json
+"""bromigos-shift (`bromigos shift`): what a company's ghosts are doing, on the desktop
+(docs/shift.md, "On the desktop"). Read-only, from the session store your
+~/.config/bromigos/ghosts.toml names.
+
+  bromigos shift [open]              the shift window, at the last shift you opened
+  bromigos shift open ROUTE          the window at a session or one of its events:
+                                     /c/COMPANY/s/SESSION[/event/N], a bromigos-shift: link,
+                                     or COMPANY/GS-n. Every entry point opens one of these
+  bromigos shift open --ref REF      the session for a native id (GS-n, org/repo#n,
+                                     plane:PROJ-n), in the company you last opened
+  bromigos shift peek                the bar's Peek: the top finding before you open anything
+  bromigos shift bar                 the bar item's reading (waybar JSON); hidden when no
+                                     store is set up or it's switched off in Settings
+  bromigos shift status [--json]     the snapshot the bar, Peek and panels share
+  bromigos shift render window|peek OUT.png --demo FILE [--route ROUTE]
+                                     draw it from a fixture file, for docs and reviews
+
+Exit codes: 0 done, 2 bad input, 3 the shift's reader (bromigos-lab) isn't installed,
+4 the store can't be read (the snapshot says why).
+"""
+import json
+import os
+import sys
+
+sys.path.insert(0, "/usr/lib/bromigos/lib")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
+import bromigos_shiftdesk as D  # noqa: E402
+
+
+def usage(code=2):
+    print(__doc__.strip(), file=sys.stderr if code else sys.stdout)
+    return code
+
+
+def bar():
+    try:
+        snap = D.snapshot(max_age=25)
+        doc = D.bar(snap)
+    except Exception as e:                       # the bar never shows a traceback
+        doc = {"text": "", "tooltip": f"The shift: {e}", "class": "error"}
+    try:
+        import bromigos_theme as T
+        doc["text"] = T.retint(doc["text"])
+    except Exception:
+        pass
+    print(json.dumps(doc))
+    return 0
+
+
+def status(args):
+    snap = D.snapshot(max_age=0 if "--fresh" in args else 25)
+    if "--json" in args:
+        print(json.dumps(snap, indent=1))
+    else:
+        if snap.get("error"):
+            print(snap["error"])
+        if snap.get("tenant"):
+            print(f"{snap['tenant']}: {snap['headline']} (read {D.age_words(snap)})")
+            for r in snap["rows"]:
+                print(f"  {'•' if r['unread'] else ' '} {r['short']:<8} {r['title'][:52]:<52} {r['when']:>4}  {r['route']}")
+    return 0 if not snap.get("error") else (3 if snap.get("setup") and D.S is None else 4)
+
+
+def render(args):
+    if len(args) < 2 or "--demo" not in args:
+        return usage()
+    what, out = args[0], args[1]
+    demo = args[args.index("--demo") + 1]
+    route = args[args.index("--route") + 1] if "--route" in args else None
+    if what == "window":
+        import bromigos_shiftwin as W
+        print(W.render(out, demo, route=route, tour="--tour" in args))
+    elif what == "peek":
+        import bromigos_shiftpeek as P
+        print(P.render(out, demo))
+    else:
+        return usage()
+    return 0
+
+
+def main(argv):
+    if "--help" in argv or "-h" in argv:
+        return usage(0)
+    if not argv or argv[0] in ("open",) or argv[0].startswith(("/c/", "bromigos-shift:")):
+        if D.S is None:
+            print("The shift needs bromigos-lab, the session store's reader.", file=sys.stderr)
+            return 3
+        import bromigos_shiftwin as W
+        return W.main(argv if argv[:1] == ["open"] else ["open"] + argv)
+    cmd, rest = argv[0], argv[1:]
+    if cmd in ("-h", "--help", "help"):
+        return usage(0)
+    if cmd == "bar":
+        return bar()
+    if cmd == "status":
+        return status(rest)
+    if cmd == "peek":
+        import bromigos_shiftpeek as P
+        return P.main(rest or ["pin"])
+    if cmd == "render":
+        return render(rest)
+    return usage()
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except BrokenPipeError:
+        sys.exit(0)
+    except KeyboardInterrupt:
+        sys.exit(130)

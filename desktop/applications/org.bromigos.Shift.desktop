@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Shift
+GenericName=AI Work Sessions
+Comment=What your company's ghosts are doing: each session's finding, plan and events, from your session store
+Icon=bromigos-shift
+TryExec=/usr/lib/bromigos/bin/bromigos-shift
+Exec=/usr/lib/bromigos/bin/bromigos-shift open %u
+Terminal=false
+Categories=System;Monitor;
+Keywords=ghosts;crew;agents;sessions;fleet;tasks;work;
+MimeType=x-scheme-handler/bromigos-shift;
+StartupNotify=true
+StartupWMClass=org.bromigos.Shift
+X-Bromigos-Menu=-

@@ -34,6 +34,7 @@ choose them.
 | UPDATES | Updates waiting, and a button to install them. | none | no |
 | VECTOR | What VECTOR is doing, his emergency switch, what he did lately, and his pull requests. | none | no |
 | CI & PRS | Whether your projects' builds pass, and pull requests waiting for you. | none | no |
+| SHIFT | What your company's AI workers are doing, by who moves next. Click a row to open it. See [The shift](lab.md#the-shift). | none | no |
 | GITHUB | Your GitHub notifications, reviews, repositories and stars. | none | no |
 | GITLAB | Your GitLab merge requests, to-dos and pipelines. | none | no |
 | CALENDAR | Today's events and the days ahead, from your calendars. | none | no |

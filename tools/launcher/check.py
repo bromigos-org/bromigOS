@@ -56,6 +56,7 @@ NO_MENU_ITEM = {"org.bromigos.PowerMenu", "org.bromigos.FieldNotes", "org.bromig
 INSTALLED = {
     "/usr/lib/bromigos/desktop/rofi/power-menu": "desktop/rofi/scripts/power-menu",
     "/usr/lib/bromigos/bin/bromigos-lab": "homelab/bin/bromigos-lab",
+    "/usr/lib/bromigos/bin/bromigos-shift": "desktop/bin/bromigos-shift",
 }
 # the programs on PATH, as the packages install them
 PROGRAMS = {
@@ -95,6 +96,7 @@ EXPECT = {
     "org.bromigos.OpsTheater": ("live", "deck ops open"),
     "org.bromigos.NetworkMap": ("live", "deck netmap open"),
     "org.bromigos.Mind": ("live", "deck mind open"),
+    "org.bromigos.Shift": ("help", "bromigos shift"),
 }
 
 fails = []

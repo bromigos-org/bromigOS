@@ -824,6 +824,7 @@ def _demo_bar_files(box):
                                          "class": ""}),
                      ("custom/vector", {"text": "VECTOR", "class": "idle"}),
                      ("custom/vector-switch", {"text": "\uf011", "class": ["on"]}),
+                     ("custom/shift", {"text": "", "class": ["off"]}),
                      ("custom/idle", {"text": " ", "class": ["normal"]}),
                      ("custom/bluetooth", {"text": "<span size='x-small' rise='4500'>1</span>",
                                            "class": ["connected", "c4"]})):
@@ -1838,6 +1839,7 @@ def bar_modules(cur, waybar_dir):
         "custom/idle": (" ", ["normal"]),
         "custom/vector": ("VECTOR", []),
         "custom/vector-switch": ("\uf011", ["on"]),          # VECTOR's emergency switch, on
+        "custom/shift": ("", ["off"]),                       # the shift: hidden without a session store
         "custom/gpu": ("23% <span color='#7e927e'>51°</span>", []),
         "custom/storage": ("<span color='#7e927e'>/</span> <span color='#9cff8a'>38%</span>", []),
         "custom/bluetooth": ("<span size='x-small' rise='4500'>1</span>", ["connected", "c4"]),

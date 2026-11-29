@@ -49,6 +49,7 @@ depends=('qrencode' 'bromigos-core' 'bromigos-live' 'bromigos-widgets' 'bromigos
          # Hyprland, the "press the new shortcut" window, key names
          'lua' 'gtk4-layer-shell' 'libxkbcommon')
 optdepends=('starship: optional zsh prompt'
+            'bromigos-lab: the shift (bromigos shift, the bar item, Peek): the session store'"'"'s reader'
             'git: bromigos theme install <url>'
             'swappy: annotate a screenshot from its notification'
             'wf-recorder: screen recording (bromigos-rec)'
@@ -76,7 +77,7 @@ options=('!debug')
 _root="${startdir%/packaging/*}"
 # the small commands Settings drives (bromigos sound, …; desktop/bin/bromigos-<name>), installed
 # to /usr/lib/bromigos/bin where `bromigos <name>` finds them (docs/settings.md)
-_settings_cmds=(shell sound scene dictate display net bluetooth power clock notifications defaults startup panels memory about avatar welcome)
+_settings_cmds=(shell sound scene dictate display net bluetooth power clock notifications defaults startup panels memory about avatar welcome shift)
 _paths=(desktop peripherals packaging/bromigos-desktop LICENSE-MIT LICENSE-APACHE)
 
 # <workspace version>.r<commits touching the package>.g<last such commit> (as bromigos-core)
@@ -114,6 +115,7 @@ check() {
   python -m py_compile lib/bromigos_bluez.py lib/bromigos_btpanel.py lib/bromigos_driftglass.py waybar/scripts/bluetooth.py \
     lib/bromigos_popup.py lib/bromigos_vptr.py lib/bromigos_soundpopup.py lib/bromigos_btsession.py \
     lib/bromigos_gamepad.py
+  python -m py_compile lib/bromigos_shiftdesk.py lib/bromigos_shiftpeek.py lib/bromigos_shiftwin.py
   local c
   for c in "${_settings_cmds[@]}"; do python -m py_compile "bin/bromigos-$c"; done
   luac -p lib/bromigos_keys_eval.lua 2>/dev/null || lua -e "assert(loadfile('lib/bromigos_keys_eval.lua'))"
@@ -242,6 +244,9 @@ package() {
   # the DRIFTGLASS popups' shared parts (a click outside one handed on by bromigos_vptr), and
   # the bar's sound popup (bromigos sound popup)
   install -Dm0644 -t "$lib/lib/" lib/bromigos_popup.py lib/bromigos_vptr.py lib/bromigos_soundpopup.py
+  # the shift on the desktop (bromigos shift; docs/shift.md): what the bar, Peek, the window,
+  # the Shift panel and the decks share, Peek and the window (the reader is bromigos-lab's)
+  install -Dm0644 -t "$lib/lib/" lib/bromigos_shiftdesk.py lib/bromigos_shiftpeek.py lib/bromigos_shiftwin.py
   # bromigos bluetooth session (the TUI's bluez core), a controller's evdev input and rumble,
   # and its layout: SDL_GameControllerDB's Linux mappings (zlib licence)
   install -Dm0644 -t "$lib/lib/" lib/bromigos_btsession.py lib/bromigos_gamepad.py lib/gamecontrollerdb.txt
