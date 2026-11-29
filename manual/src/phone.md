@@ -5,9 +5,9 @@ The welcome tour's **Pair your phone** step sets it up, and you can do it again 
 
 ## Get BRODEC
 
-BRODEC for Android is in testing on Google Play (`org.bromigos.brodec`). The public
-listing opens at launch; until then, the QR code the tour shows opens it only for testers.
-BRODEC for iPhone is coming. On a bromigOS computer, BRODEC's desktop app is the optional
+BRODEC for Android is in testing (`org.bromigos.brodec`) and isn't publicly listed in a
+store yet. The QR code the tour shows opens [bromigos.org/brodec](https://bromigos.org/brodec#platforms),
+which says how to get it on each platform. BRODEC for iPhone is coming. On a bromigOS computer, BRODEC's desktop app is the optional
 `brodec-desktop` package ([What gets installed](packages.md)).
 
 ## Pair
@@ -27,7 +27,7 @@ BRODEC for iPhone is coming. On a bromigOS computer, BRODEC's desktop app is the
    asks for your password and shows the phone's key: compare it with the one on the
    phone, then **Allow**.
 
-![Pair your phone: Google Play as one row, then the pairing QR beside its steps, the code to type and the live status](images/welcome-tour-phone.webp)
+![Pair your phone: where to get BRODEC as one row, then the pairing QR beside its steps, the code to type and the live status](images/welcome-tour-phone.webp)
 
 If this computer runs your lab's VECTOR bridge (`brodec-lab`), the step offers to pair it
 too: **Pair it** asks for your password and shows the bridge's own code.

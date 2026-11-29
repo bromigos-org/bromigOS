@@ -207,7 +207,7 @@ Any string in the file can be a *reference* instead of a value. With references,
 
 A reference that doesn't resolve is empty, and its source stays off.
 
-Secrets only ever go in `auth_ref`, and in `write_auth_ref` for Gnosis. They're always
+Secrets only ever go in `auth_ref`, and in `write_auth_ref` for ECHOMANCER. They're always
 references, never the secret itself.
 
 ### The other settings
@@ -321,7 +321,7 @@ Two more capabilities serve the richer views:
 
 - `snapshot` is the whole lab in one dict. A `lab` source provides it, or bromigOS builds
   it from the capabilities above. `bromigos homelab snapshot` prints it.
-- `knowledge` is a Gnosis memory service.
+- `knowledge` is an ECHOMANCER memory service.
 
 ### Read capabilities from Python
 
@@ -374,7 +374,7 @@ bromigos homelab adapters
 | `github` | ci | your `gh` login. `orgs = [...]` for open pull requests, `repos = [...]` for the latest runs. |
 | `fleet` | tasks | your `gh` login. `repo = "my-org/agents"` names a fleet's control repository. |
 | `lab` | snapshot, hosts | a Lab API serving the snapshot at `GET /api/status`, with a bearer `auth_ref` |
-| `gnosis` | knowledge | a Gnosis gate. Options: `auth_ref`, `write_auth_ref`, `tenant`, `spaces`, `labels`, `orgs`, `roots`, `search_spaces`. |
+| `gnosis` | knowledge | an ECHOMANCER gate (the type keeps the memory service's old name, so existing files still work). Options: `auth_ref`, `write_auth_ref`, `tenant`, `spaces`, `labels`, `orgs`, `roots`, `search_spaces`. |
 | `bromigos-voice` | voice | a bromigOS voice server, such as `https://tts.example.org` |
 | `comfyui` | media | `http://host:8188`. `bromigos art` uses the same server. |
 | `proxmox` | hosts (nodes), workloads (VMs and containers) | `https://host:8006` with a read-only API token |
@@ -811,7 +811,7 @@ spark and label. It reads the snapshot, so it shows whatever your lab provides.
 | the drift map's relays, and the worlds' beacon, lurker, coral and storm | the snapshot's services and alerts |
 | the worlds' rain for model load | models with load: LiteLLM's or vLLM's metrics |
 | VECTOR's homelab tools | the snapshot, metrics, a Kubernetes source, deployments, secrets, a `gnosis` source |
-| VECTOR's memory in Gnosis | a `gnosis` source with both tokens |
+| VECTOR's memory in ECHOMANCER | a `gnosis` source with both tokens |
 | VECTOR's voice and hearing from the lab | a `voice` source, or `lab.url` in his `voice.json` |
 | ComfyUI's state on a declared panel | a `comfyui` source |
 | the den TV's Jellyfin and Plex channels, and the MEDIA panel | a `jellyfin` or `plex` source with a key ([Video libraries](#video-libraries)) |

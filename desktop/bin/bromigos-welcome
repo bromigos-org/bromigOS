@@ -969,7 +969,7 @@ button.bw-link:hover {{ color: {c.get('primary', '#39ff14')}; }}
             minis = Gtk.Box(spacing=10, homogeneous=True)
             for title, words, tip in ((("Sign in", "Your Bromigos account.", "One Bromigos account for everything"),
                                        ("Briefing", "We recommend a plan.", "What the lab runs, who uses it, where"),
-                                       ("Pay", "Card, or Google Play.", "Card on the website, Google Play on your phone"))
+                                       ("Pay", "Card, on bromigos.org.", "By card on bromigos.org. Nothing is paid in an app or app store"))
                                       if hosted else
                                       (("Sign in", "Your Bromigos account.", "One Bromigos account for everything"),
                                        ("Approve", "Check its name, then approve.",
@@ -1311,15 +1311,15 @@ button.bw-link:hover {{ color: {c.get('primary', '#39ff14')}; }}
 
         def build_phone(self, page):
             # laid out so the pairing QR, its code and the live status are all on screen without
-            # scrolling, down to 1024×600: the store as one compact row, the QR beside its steps
-            gp = Adw.ActionRow(title="Get BRODEC on your phone: Google Play",
-                               subtitle="Scan this with your phone's camera. iPhone: coming soon.")
+            # scrolling, down to 1024×600: where to get BRODEC as one compact row, the QR beside its steps
+            gp = Adw.ActionRow(title="Get BRODEC on your phone: bromigos.org/brodec",
+                               subtitle="Scan this with your phone's camera. Android is in testing; iPhone: coming soon.")
             gp.set_subtitle_lines(0)
             short = self.screen_h() < 760
-            pic = self.qr_picture(F.PLAY_STORE, 52 if short else 72)
+            pic = self.qr_picture(F.GET_BRODEC, 52 if short else 72)
             if pic:
                 gp.add_suffix(pic)
-            hint(gp, "Scan with your phone's camera to open BRODEC on Google Play (" + F.PLAY_STORE + ")")
+            hint(gp, "Scan with your phone's camera to see how to get BRODEC (" + F.GET_BRODEC + ")")
             store = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
             store.add_css_class("boxed-list")
             store.append(gp)

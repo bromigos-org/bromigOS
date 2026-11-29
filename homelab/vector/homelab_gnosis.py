@@ -1,23 +1,23 @@
-"""VECTOR's memory in a homelab's Gnosis (bromigos-homelab: docs/homelab.md; VECTOR's
+"""VECTOR's memory in a homelab's ECHOMANCER (bromigos-homelab: docs/homelab.md; VECTOR's
 docs/plugins.md). Registered as the store "gnosis" when homelab.toml has a gnosis source
 with both tokens; with vector.toml's [memory] backend = "auto" (the default) it is the
 one in force when it loads.
 
 Scope: the source's tenant, space vector, agent vector, user operator, private_user. All
-calls go through the gnosis-gate (a small proxy in front of Gnosis) with two narrow tokens,
-never Gnosis's own service token, both references in homelab.toml:
+calls go through the gnosis-gate (a small proxy in front of ECHOMANCER) with two narrow tokens,
+never ECHOMANCER's own service token, both references in homelab.toml:
   write_auth_ref   add/search/list/context/delete, own space only
   auth_ref         read own space (and the source's search_spaces)
 
 Recall has to be fast: it runs before the first model call, so it sits directly in front
-of the first word. Gnosis's /v1/memory/context takes ~6 s with its LLM legs and ~0.35 s
+of the first word. ECHOMANCER's /v1/memory/context takes ~6 s with its LLM legs and ~0.35 s
 without, so the hot path races two things and gives up at RECALL_BUDGET (0.2 s):
-  * a local mirror of VECTOR's own Gnosis space (listed from Gnosis at start, every
+  * a local mirror of VECTOR's own ECHOMANCER space (listed from ECHOMANCER at start, every
     ten minutes and after each write; embedded once with the homelab's local
     qwen3-embedding through the core's endpoint, llm.py), ranked by cosine: ~50 ms;
-  * Gnosis /v1/memory/context, LLM-free; used if it lands inside the budget.
-Gnosis stays the store; the mirror only follows it. Writes are async (fact extraction on,
-messages + infer=true): a note is in the mirror at once and in Gnosis a moment later.
+  * ECHOMANCER /v1/memory/context, LLM-free; used if it lands inside the budget.
+ECHOMANCER stays the store; the mirror only follows it. Writes are async (fact extraction on,
+messages + infer=true): a note is in the mirror at once and in ECHOMANCER a moment later.
 
 Every remember, forget, recall and search goes to the audit log with the text hashed and
 truncated, never in full (the core's memory.audit). This folder is protected: VECTOR
@@ -107,7 +107,7 @@ class GnosisMemory:
         os.replace(tmp, self.cache)
 
     def refresh(self):
-        """Mirror VECTOR's own Gnosis space (ids + content); embed only what's new."""
+        """Mirror VECTOR's own ECHOMANCER space (ids + content); embed only what's new."""
         rows, page = [], 1
         try:
             while page <= 10:                      # up to 2000 notes; VECTOR keeps them short
@@ -188,7 +188,7 @@ class GnosisMemory:
             if "gnosis" in box:
                 break
             if "local" in box:
-                break                     # the mirror is in (Gnosis is ~0.35 s even LLM-free)
+                break                     # the mirror is in (ECHOMANCER is ~0.35 s even LLM-free)
             time.sleep(0.005)
         src = "gnosis" if box.get("gnosis") else "mirror" if "local" in box else "none"
         lines = box.get("gnosis") or box.get("local") or []
@@ -204,7 +204,7 @@ class GnosisMemory:
 
     # ------------------------------------------------------------------ write / forget
     def remember(self, text, kind="note"):
-        """File a note. Returns at once; the write runs in the background with Gnosis's fact
+        """File a note. Returns at once; the write runs in the background with ECHOMANCER's fact
         extraction on (messages + infer=true), and the mirror holds the note immediately so
         the very next question can recall it."""
         text = " ".join(text.split())[:400]
@@ -230,7 +230,7 @@ class GnosisMemory:
                 audit("remember", content=digest(text), kind=kind, ids=ids[:4], extracted=max(0, len(ids) - 1))
             except Exception as e:
                 audit("remember", content=digest(text), kind=kind, ok=False, err=str(e)[:120])
-            self.refresh()                       # swap the pending note for what Gnosis stored
+            self.refresh()                       # swap the pending note for what ECHOMANCER stored
         threading.Thread(target=write, daemon=True, name="memory-write").start()
         from holo.vector import events
         events.emit("memory.file", space="vector", category=kind)
@@ -308,7 +308,7 @@ class GnosisMemory:
             self.refresh()
 
     def summarize(self, turns):
-        """End of a conversation: hand the turns to Gnosis with infer=true so it extracts the
+        """End of a conversation: hand the turns to ECHOMANCER with infer=true so it extracts the
         durable facts itself (its guidance for conversation memory). Background, small."""
         msgs = []
         for m in turns[-12:]:

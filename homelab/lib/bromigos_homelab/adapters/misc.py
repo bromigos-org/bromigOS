@@ -205,10 +205,10 @@ class LabAPI(Adapter):
                  "load1": n.get("load1"), "cores": n.get("cores")} for n in d.get("nodes") or []]
 
 
-# ------------------------------------------------------------------ Gnosis (memory + knowledge base)
+# ------------------------------------------------------------------ ECHOMANCER (memory + knowledge base)
 @register
 class Gnosis(Adapter):
-    """A Gnosis memory service behind its gate (narrow tokens): the Mind deck's spaces and
+    """An ECHOMANCER memory service behind its gate (narrow tokens): the Mind deck's spaces and
     VECTOR's memory store and knowledge_search. endpoint: the gate. auth_ref: the read
     token; write_auth_ref: the write token (VECTOR's own space only). Options: tenant,
     spaces = [...] (knowledge-base spaces), labels = {space = "what it is"}."""

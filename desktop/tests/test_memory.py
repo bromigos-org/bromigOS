@@ -164,7 +164,7 @@ class Gate(http.server.BaseHTTPRequestHandler):
 
 
 class GnosisMemoryTest(MemoryTest):
-    """VECTOR's notes in the homelab's Gnosis (homelab.toml's gnosis source with both
+    """VECTOR's notes in the homelab's ECHOMANCER (homelab.toml's gnosis source with both
     tokens, [memory] backend = "auto"): cleared there too, archived first, filed again by
     undo; nothing changes when the gate doesn't answer."""
 
@@ -196,12 +196,12 @@ class GnosisMemoryTest(MemoryTest):
     def test_status(self):
         m = self.cmd("memory")["memory"]
         self.assertEqual((m["backend"], m["store"], m["notes"], m["local"]), ("auto", "gnosis", 5, False))
-        self.assertIn("Gnosis", m["note"])
+        self.assertIn("ECHOMANCER", m["note"])
 
     def test_clear_all(self):
         d = self.cmd("memory", "clear", "all", "--yes")
         self.assertEqual(self.gate.notes, {})
-        self.assertIn("3 here, 5 in Gnosis", d["said"])
+        self.assertIn("3 here, 5 in ECHOMANCER", d["said"])
         self.assertEqual(self.held.execute("SELECT count(*) FROM notes").fetchone()[0], 0)
         archived = d["archived"]
         with open(os.path.join(archived, "gnosis-notes.json")) as f:
@@ -218,7 +218,7 @@ class GnosisMemoryTest(MemoryTest):
         self.assertEqual(len(dels), 5)
         self.assertTrue(all(c[2]["scope"]["space_id"] == "vector" for c in dels))
         d = self.cmd("memory", "undo")
-        self.assertIn("5 notes in Gnosis", d["said"])
+        self.assertIn("5 notes in ECHOMANCER", d["said"])
         self.assertEqual(sorted(t for t, _ in self.gate.notes.values()),
                          sorted(["the lab has 4 GPUs", "he prefers Mire", "the deck is called the Wick",
                                  "tea, not coffee", "his callsign"]))
@@ -233,7 +233,7 @@ class GnosisMemoryTest(MemoryTest):
         folder = self.cmd("memory", "export", out)["folder"]
         with open(os.path.join(folder, "vector-memory.json")) as f:
             doc = json.load(f)
-        self.assertEqual((doc["store"], len(doc["notes"])), ("gnosis", 8))       # this machine's 3, Gnosis's 5
+        self.assertEqual((doc["store"], len(doc["notes"])), ("gnosis", 8))       # this machine's 3, ECHOMANCER's 5
         self.assertEqual(stat.S_IMODE(os.stat(os.path.join(folder, "vector-memory.json")).st_mode), 0o600)
 
     def test_a_gate_that_doesnt_answer_changes_nothing(self):
