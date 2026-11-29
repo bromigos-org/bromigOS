@@ -78,7 +78,8 @@ class Shift(Base):
         self.assertTrue(room["headline"].startswith("1 needs you · 3 working"))
         self.assertEqual([lane["id"] for lane in room["lanes"]], ["needs_you", "working", "waiting", "finished"])
         work = {r["short"]: r for lane in room["lanes"] for r in lane["rows"]}
-        self.assertEqual(work["GS-226"]["finding"]["verb"], "Blocking finding")
+        self.assertEqual(work["GS-226"]["finding"]["verb"], "Blocking finding · risk high")
+        self.assertEqual(room["stopped"], ["gh-ledger stopped reporting 50m ago"])     # the fixture's stale writer
         self.assertEqual(work["GS-226"]["route"], "/c/example/s/ses_" + "b" * 26)
         # the proof shelf: finished work with evidence the store recorded, and who answered
         (shelf,) = room["shelf"]

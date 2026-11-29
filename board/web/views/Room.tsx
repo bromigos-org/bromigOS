@@ -389,6 +389,12 @@ export function Room({ route }: { route: Route }) {
                 {room.state !== "ok" ? " · the store didn't answer: this is the last it gave" : ""}
                 {doc && doc !== "error" && !doc.following ? " · the follower isn't running" : ""}
               </span>
+              {room.stopped.length > 0 && (
+                <span className="small warn" title="A writer that feeds the store stopped reporting, so some sessions may be old, though the store answered">
+                  {" "}
+                  · {room.stopped.join("; ")}
+                </span>
+              )}
             </p>
           )}
         </section>

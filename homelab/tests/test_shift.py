@@ -103,7 +103,7 @@ class ViewTest(unittest.TestCase):
         src = fixture()
         sid = src.resolve("example-co", "GS-226")
         f = S.top_finding(src.session("example-co", sid), src.events("example-co", sid)["events"])
-        self.assertEqual(f["verb"], "Blocking finding")
+        self.assertEqual(f["verb"], "Blocking finding · risk high")
         self.assertIn("never checked for expiry", f["text"])
         self.assertEqual(f["who"], "lynx")
         self.assertIsNone(S.top_finding({}, []))
@@ -141,7 +141,8 @@ class RoomTest(unittest.TestCase):
         d = S.room(fixture(), "example-co", now=NOW)
         self.assertEqual([lane["id"] for lane in d["lanes"]], ["needs_you", "working", "waiting", "finished"])
         self.assertEqual([r["short"] for r in d["shelf"]], ["GS-214"])
-        self.assertEqual(d["shelf"][0]["proof"][0]["label"], "merged #205")
+        self.assertEqual([p["label"] for p in d["shelf"][0]["proof"]],
+                         ["receipt · 2 checks passed", "merged #205", "review approved · lynx"])
         self.assertEqual((d["answered"][0]["who"], d["answered"][0]["what"]), ("cofounder", "Use the house track"))
         stuck = d["lanes"][0]["rows"][0]
         self.assertEqual(stuck["finding"]["verb"], "Last attempt failed")
@@ -154,6 +155,58 @@ class RoomTest(unittest.TestCase):
         self.assertEqual(S.proof_of(evs), [])
         self.assertEqual(S.answered_of([{"type": "decision.recorded", "actor": {"kind": "ghost", "id": "g"},
                                           "payload": {"summary": "y"}}]), [])
+
+
+class ContractTest(unittest.TestCase):
+    """The store's merged contract (bromigos-org/agents docs/sessions.md)."""
+
+    def test_control_is_read_and_steer_is_the_fallback(self):
+        src = fixture()
+        new = {c["name"]: c for c in S.capabilities(src.session("example-co", src.resolve("example-co", "GS-226")))}
+        self.assertEqual(new["control"]["say"], "Queue, steer and stop are GitHub labels: take agent-ready off to stop.")
+        old = {c["name"]: c for c in S.capabilities(src.session("example-co", src.resolve("example-co", "GS-233")))}
+        self.assertEqual(old["control"]["say"], "Stop it in BRODEC (signed).")
+        self.assertNotIn("steer", new)
+
+    def test_next_actor_and_its_wait(self):
+        self.assertEqual(S.next_words({"next_actor": "owner"}), "you")
+        self.assertEqual(S.next_words({"next_actor": "nobody"}), "")
+        self.assertTrue(S.next_words({"next_actor": "quota", "until": "2026-11-28T20:00:00Z"}).startswith("account reset at "))
+        self.assertEqual(S.next_words({}), "")
+
+    def test_a_stopped_source_is_named(self):
+        src = fixture()
+        src.sessions("example-co")
+        self.assertEqual(S.source_words(src.sources("example-co"), now=NOW), ["gh-ledger stopped reporting 50m ago"])
+
+    def test_verdict_words(self):
+        self.assertEqual(S.verdict_text({"verdict": "request_changes", "risk": "high", "coverage": {"checked": 2, "total": 3},
+                                         "note": "no expiry check"}),
+                         "request changes · risk high · coverage 2 of 3: no expiry check")
+        self.assertEqual(S.receipt_label({"verification": [{"outcome": "passed"}, {"outcome": "failed"}]}),
+                         "receipt · 1 check passed, 1 failed")
+
+    def test_the_session_list_is_under_sessions(self):
+        stand = StandIn({"/v1/t/example-co/sessions": {"schema": 1, "sessions": [{"session_id": "ses_1"}], "next": None,
+                                                        "sources": [{"adapter": "feed"}]}})
+        src = S.StoreSource("https://store.example.com", token="tok", opener=stand)
+        self.assertEqual(src.sessions("example-co"), [{"session_id": "ses_1"}])
+        self.assertEqual(src.sources("example-co"), [{"adapter": "feed"}])
+
+    @unittest.skipIf(S._ghosts() is None, "lib/bromigos_ghosts.py isn't on the path")
+    def test_the_store_is_read_through_bromigos_ghosts(self):
+        G = S._ghosts()
+        stand = StandIn({"/v1/me": {"schema": 1, "sub": "u", "tenants": [{"slug": "example-co", "role": "owner"}]},
+                         "/v1/t/example-co/sessions/ses_x": 404})
+        with mock.patch.object(G.urllib.request, "urlopen", stand):
+            src = S.StoreSource("https://store.example.com", token="tok")
+            self.assertIsNotNone(src._store)
+            self.assertEqual(S.company(src), "example-co")
+            with self.assertRaises(S.ShiftError) as e:
+                src.session("example-co", "ses_x")
+        self.assertEqual(e.exception.code, 3)
+        self.assertEqual(stand.asked[0].get_header("Authorization"), "Bearer tok")
+        self.assertIn("bromigos-ghosts", stand.asked[0].get_header("User-agent"))
 
 
 class RouteTest(unittest.TestCase):

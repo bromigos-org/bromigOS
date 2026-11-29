@@ -95,6 +95,7 @@ class ShiftTabTest(unittest.TestCase):
             seen["log"] = "\n".join(str(x) for x in app.query_one("#shift-log").lines)
         self.run_app(steps, shot="shift-wide.svg")
         self.assertIn("example-co · 1 needs you · 3 working", seen["top"])
+        self.assertIn("gh-ledger stopped reporting", seen["top"])      # the fixture's stale writer
         self.assertTrue(seen["focused"])
         self.assertTrue(seen["first"].startswith("ses_a"), "the cursor starts on the first session, not a heading")
         self.assertTrue(all(seen["hints"]), "every row has a hover hint")

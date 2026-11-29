@@ -38,6 +38,7 @@ one line without control characters or escape sequences, and no surface reads it
 import json
 import os
 import re
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -60,7 +61,12 @@ _LANE_OF = {"needs_you": "needs_you", "needs you": "needs_you", "proposed": "nee
 # capabilities, in the order a session pane lists them, with a short label and an icon name
 CAPS = (("events", "Events", "list"), ("transcript", "Transcript", "comms"), ("diff", "Diff", "diff"),
         ("receipt", "Receipt", "check"), ("terminal", "Terminal", "term"), ("screen", "Screen", "screen"),
-        ("steer", "Queue, steer, stop", "steer"), ("message", "Message", "note"))
+        ("control", "Queue, steer, stop", "steer"), ("message", "Message", "note"))
+# an older writer's name for a capability, read when the store's own name is absent
+CAP_FALLBACK = {"control": "steer"}
+# who moves next (the store's closed set, snapshot.next_actor), as a screen says it
+NEXT_WORDS = {"owner": "you", "ghost": "the ghost", "reviewer": "a reviewer", "planner": "the planner",
+              "schedule": "the schedule", "quota": "an account's reset", "nobody": ""}
 CAP_STATES = ("available", "elsewhere", "unavailable", "not_enabled")
 # one glyph per capability state, readable without colour
 CAP_GLYPH = {"available": "●", "elsewhere": "↗", "unavailable": "○", "not_enabled": "·"}
@@ -281,6 +287,12 @@ class Source:
     def resolve(self, tenant, ref):
         raise NotImplementedError
 
+    last_sources = None
+
+    def sources(self, tenant):
+        """The writers' freshness from the last session list read ([] when unknown)."""
+        return list(self.last_sources or [])
+
     def usage(self, tenant):
         """The company's account windows and schedules from its fleet feed, as
         fleet.view() makes them ({"accounts", "schedules", "age", "age_s", "state"}), or None
@@ -288,15 +300,52 @@ class Source:
         return None
 
 
+def _ghosts():
+    """lib/bromigos_ghosts.py (bromigos-core's `bromigos ghosts`): the store's one client, or
+    None on a lab console without bromigos-core (then StoreSource speaks HTTP itself)."""
+    try:
+        import bromigos_ghosts as G
+    except ImportError:
+        here = os.path.dirname(os.path.realpath(__file__))
+        for p in ("/usr/lib/bromigos/lib", os.path.normpath(os.path.join(here, "..", "..", "..", "lib"))):
+            if os.path.exists(os.path.join(p, "bromigos_ghosts.py")) and p not in sys.path:
+                sys.path.append(p)
+        try:
+            import bromigos_ghosts as G
+        except ImportError:
+            return None
+    return G if hasattr(G, "Store") and hasattr(G, "Problem") else None
+
+
+class _NoCache:
+    """bromigos_ghosts.Store's cache, switched off: each surface keeps its own last answer and
+    says how old it is, so a stale answer never passes for a fresh one here."""
+
+    def get(self, path):
+        return None
+
+    def put(self, path, body, at):
+        pass
+
+
 class StoreSource(Source):
-    """The session store over HTTP, with the Bromigos account's token from `bromigos login`.
-    When lib/bromigos_ghosts.py's client is installed, prefer it (source() does)."""
+    """The session store over HTTP, through bromigos_ghosts.Store (the `bromigos ghosts`
+    client: its token, its refresh on 401, its error words) when bromigos-core is installed;
+    with its own small HTTP reader otherwise (a lab console on plain Arch Linux). `token`
+    replaces the account's (the Lab board's follower reads one from a file)."""
 
     def __init__(self, url, token=None, opener=None):
         self.url = url.rstrip("/")
         self.label = urllib.parse.urlparse(self.url).hostname or "store"
         self._token = token
         self._open = opener or urllib.request.urlopen
+        G = None if opener else _ghosts()
+        self._g = G
+        self._store = None
+        if G is not None:
+            self._store = G.Store(self.url, token=(lambda: token) if token is not None else None, cache=_NoCache(),
+                                  timeout=TIMEOUT)
+            self._store.offline_ok = False
 
     def _tok(self):
         if self._token is not None:
@@ -308,6 +357,8 @@ class StoreSource(Source):
             return os.environ.get("BROMIGOS_TOKEN") or None
 
     def _get(self, path, **query):
+        if self._store is not None:
+            return self._get_ghosts(path, query)
         q = {k: v for k, v in query.items() if v not in (None, "")}
         url = self.url + path + ("?" + urllib.parse.urlencode(q) if q else "")
         req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "bromigos-shift"})
@@ -337,14 +388,36 @@ class StoreSource(Source):
             raise ShiftError("The session store speaks a schema this bromigOS doesn't know.", 4)
         return data
 
+    def _get_ghosts(self, path, query):
+        G = self._g
+        try:
+            data = self._store.get(path, {k: v for k, v in query.items() if v not in (None, "")}, cached=False)
+        except G.NotFound:
+            raise ShiftError("Not found, or not a company you belong to.", 3) from None
+        except G.Problem as e:
+            words = clean(e.words, 200)
+            raise ShiftError(words[:1].upper() + words[1:] if words else "The session store didn't answer.",
+                             e.code if e.code in (2, 3, 4) else 4) from None
+        if data.get("schema") not in (None, SCHEMA):
+            raise ShiftError("The session store speaks a schema this bromigOS doesn't know.", 4)
+        return data
+
     def me(self):
         return self._get("/v1/me")
 
     def sessions(self, tenant, lane=None, kind=None, q=None, limit=50):
-        return list(self._get(f"/v1/t/{_t(tenant)}/sessions", lane=lane, kind=kind, q=q, limit=limit).get("rows") or [])
+        page = self._get(f"/v1/t/{_t(tenant)}/sessions", lane=lane, kind=kind, q=q, limit=limit)
+        self.last_sources = page.get("sources") if isinstance(page.get("sources"), list) else []
+        rows = page.get("sessions") if isinstance(page.get("sessions"), list) else page.get("rows")
+        return [r for r in rows or [] if isinstance(r, dict)]
 
     def session(self, tenant, session_id):
-        return self._get(f"/v1/t/{_t(tenant)}/sessions/{urllib.parse.quote(session_id, safe='')}")
+        d = self._get(f"/v1/t/{_t(tenant)}/sessions/{urllib.parse.quote(session_id, safe='')}")
+        s = dict(d.get("session") if isinstance(d.get("session"), dict) else d)     # the store sends it flat
+        for key in ("work", "attempts", "provider_refs", "capabilities"):
+            if s.get(key) is None and d.get(key) is not None:
+                s[key] = d[key]
+        return s
 
     def events(self, tenant, session_id, after=0, limit=200):
         return self._get(f"/v1/t/{_t(tenant)}/sessions/{urllib.parse.quote(session_id, safe='')}/events",
@@ -381,6 +454,7 @@ class FixtureSource(Source):
 
     def sessions(self, tenant, lane=None, kind=None, q=None, limit=50):
         rows = []
+        self.last_sources = self._tenant(tenant).get("sources") or []
         for s in self._tenant(tenant).get("sessions", []):
             if lane and lane_of(s) != lane:
                 continue
@@ -500,7 +574,7 @@ def row(s, now=None, seen=None):
     seen_at = (seen or {}).get(s.get("session_id"))
     return {"id": str(s.get("session_id") or ""), "short": clean(s.get("short_id"), 16),
             "title": clean(s.get("title"), 120) or "(untitled)", "lane": lane_of(s),
-            "phrase": clean(snap.get("phrase"), 80), "next": clean(snap.get("next_actor"), 40),
+            "phrase": clean(snap.get("phrase"), 80), "next": next_words(snap),
             "ghost": clean(ghost.get("id"), 24).upper(), "kind": clean(s.get("kind"), 20),
             "when": ago(updated, now), "updated_at": updated, "last_seq": last,
             "unread": bool(last and (seen_at is None or seen_at < last))}
@@ -554,6 +628,8 @@ def capabilities(session):
     out = []
     for name, label, icon in CAPS:
         c = caps.get(name) if isinstance(caps.get(name), dict) else None
+        if c is None and isinstance(caps.get(CAP_FALLBACK.get(name)), dict):
+            c = caps[CAP_FALLBACK[name]]
         if c is None:
             out.append({"name": name, "label": label, "icon": icon, "state": "not_enabled",
                         "say": "The store doesn't say.", "open": ""})
@@ -614,7 +690,10 @@ def event_line(e, now=None):
     if p.get("expired"):
         text = "(expired under the company's retention)"
     else:
-        for k in ("phrase", "summary", "verdict", "outcome", "title", "quote", "display", "words", "reason"):
+        if typ == "review.verdict":
+            text = verdict_text(p)
+        for k in () if text else ("phrase", "summary", "note", "what", "delivered", "line", "outcome", "title",
+                                  "quote", "display", "why", "reason"):
             if p.get(k):
                 text = clean(p[k], 160)
                 break
@@ -637,6 +716,61 @@ def raw_line(e):
     return json.dumps(scrub(e), separators=(",", ":"), ensure_ascii=False)
 
 
+BLOCKING = ("request_changes", "changes_requested", "blocking")   # the store's word first
+APPROVED = ("approve", "approved")
+
+
+def verdict_text(p):
+    """A review.verdict as one line: the verdict, its risk, coverage, and the reviewer's note."""
+    v = clean(p.get("verdict"), 30).replace("_", " ")
+    bits = [v or "verdict"]
+    risk = clean(p.get("risk"), 10)
+    if risk and risk != "unknown":
+        bits.append(f"risk {risk}")
+    cov = p.get("coverage") if isinstance(p.get("coverage"), dict) else {}
+    if _int(cov.get("checked")) is not None and _int(cov.get("total")) is not None:
+        bits.append(f"coverage {cov['checked']} of {cov['total']}")
+    note = clean(p.get("note") or p.get("reasons") or p.get("summary"), 160)
+    return " · ".join(bits) + (f": {note}" if note else "")
+
+
+def receipt_label(p):
+    """A receipt's proof line, from the system's own verification records, never the agent's words."""
+    ver = [v for v in p.get("verification") or [] if isinstance(v, dict)]
+    passed = sum(1 for v in ver if v.get("outcome") == "passed")
+    failed = sum(1 for v in ver if v.get("outcome") == "failed")
+    if ver:
+        return f"receipt · {passed} check{'s' if passed != 1 else ''} passed" + (f", {failed} failed" if failed else "")
+    return "receipt"
+
+
+def next_words(snap):
+    """Who moves next, from snapshot.next_actor (and `until` for a timed wait); "" when unknown."""
+    nxt = str((snap or {}).get("next_actor") or "")
+    if nxt not in NEXT_WORDS:
+        return clean(nxt, 40)
+    until = moment((snap or {}).get("until"))
+    if nxt in ("quota", "schedule") and until:
+        return ("account reset at " if nxt == "quota" else "next run at ") + until.astimezone().strftime("%a %H:%M")
+    return NEXT_WORDS[nxt]
+
+
+def source_words(sources, now=None):
+    """The writers' freshness (the session list's `sources`): words for each that stopped, so a
+    screen can tell "the feed stopped" from "a read failed". [] when every one is current."""
+    now = now or datetime.now(timezone.utc)
+    out = []
+    for src in sources or []:
+        if not isinstance(src, dict):
+            continue
+        stale = moment(src.get("stale_after"))
+        if stale and now > stale:
+            last = moment(src.get("last_ok_at"))
+            out.append(f"{clean(src.get('adapter'), 20) or 'a source'} stopped reporting"
+                       + (f" {ago(last, now)} ago" if last else ""))
+    return out
+
+
 def plan(session):
     """The plan steps a session carries ([{"text", "state": done|current|todo}]), or []."""
     out = []
@@ -655,10 +789,12 @@ def top_finding(session, events):
     for e in reversed(evs):
         if e.get("type") == "review.verdict":
             p = e.get("payload") if isinstance(e.get("payload"), dict) else {}
-            if str(p.get("verdict", "")).lower() in ("blocking", "changes_requested", "request_changes", "fail"):
+            if str(p.get("verdict", "")).lower() in BLOCKING:
                 ln = event_line(e)
-                return {"verb": "Blocking finding", "text": clean(p.get("summary") or p.get("finding") or ln["text"], 200),
-                        "who": ln["who"], "seq": ln["seq"]}
+                risk = clean(p.get("risk"), 10).lower()
+                return {"verb": "Blocking finding" + (f" · risk {risk}" if risk and risk != "unknown" else ""),
+                        "text": clean(p.get("note") or p.get("reasons") or p.get("summary"), 200) or ln["text"],
+                        "who": clean(p.get("reviewer"), 24) or ln["who"], "seq": ln["seq"]}
     for e in reversed(evs):                      # then what the last attempt, review or receipt said
         if e.get("type") in ("attempt.finished", "review.verdict", "receipt.published"):
             ln = event_line(e)
@@ -741,13 +877,14 @@ def proof_of(events):
         ln = event_line(e)
         if t == "review.verdict":
             v = str(p.get("verdict") or "").lower()
-            if v not in ("approved", "pass", "passed", "ok"):
+            if v not in APPROVED:
                 continue
-            label = f"review approved{' · ' + ln['who'] if ln['who'] else ''}"
+            who = clean(p.get("reviewer"), 24) or ln["who"]
+            label = f"review approved{' · ' + who if who else ''}"
         elif t == "pr.merged":
             label = f"merged {clean(p.get('display'), 20)}".strip()
         elif t == "receipt.published":
-            label = clean(p.get("summary") or "receipt", 60)
+            label = receipt_label(p)
         else:
             if str(p.get("outcome") or "").lower() not in ("finished", "succeeded", "ok", "merged"):
                 continue
@@ -769,7 +906,7 @@ def answered_of(events):
         if actor.get("kind") != "person":
             continue
         p = e.get("payload") if isinstance(e.get("payload"), dict) else {}
-        out.append({"who": clean(actor.get("id"), 40) or "a person", "what": clean(p.get("summary") or p.get("words"), 120),
+        out.append({"who": clean(actor.get("id"), 40) or "a person", "what": clean(p.get("what") or p.get("summary"), 120),
                     "at": e.get("occurred_at") if moment(e.get("occurred_at")) else None, "seq": _int(e.get("seq"))})
     return out
 
@@ -816,6 +953,6 @@ def room(src, tenant, detail=30, now=None):
                 answered.append(dict(a, short=r["short"], title=r["title"], route=row["route"]))
         lanes.append({"id": lane["id"], "title": lane["title"], "rows": rows})
     answered.sort(key=lambda a: a.get("at") or "", reverse=True)
-    return {"tenant": tenant, "headline": view["headline"], "counts": {k: v for k, v in view["counts"].items()
+    return {"tenant": tenant, "headline": view["headline"], "stopped": source_words(src.sources(tenant), now), "counts": {k: v for k, v in view["counts"].items()
                                                                       if k != "unread"},
             "lanes": lanes, "shelf": shelf[:12], "answered": answered[:12]}
