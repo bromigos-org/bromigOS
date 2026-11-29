@@ -1,0 +1,5 @@
+example-co: 2 open requests
+  Q-42   Money          Buy a licence for the music bed?
+         GS-13 · $24 · expires 17:00 · reserved
+  Q-41   Direction      Which track goes under the demo video?
+         GS-13 · expires 17:00

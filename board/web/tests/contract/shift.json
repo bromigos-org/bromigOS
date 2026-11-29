@@ -246,7 +246,7 @@
        "lane": "waiting",
        "phrase": "Queued · next run 02:00",
        "next": "next run at Sat 16:52",
-       "ghost": "LIN-YAO",
+       "ghost": "LIN YAO",
        "kind": "schedule",
        "last_seq": 3,
        "updated_at": "2026-11-28T02:52:00Z",
@@ -448,6 +448,107 @@
      "short": "GS-214",
      "title": "Keep captions inside the portrait cut",
      "route": "/c/example-co/s/ses_ffffffffffffffffffffffffff"
+    }
+   ],
+   "requests": [
+    {
+     "short": "Q-42",
+     "word": "Money",
+     "reserved": true,
+     "question": "A music licence for the router-upgrade demo video",
+     "scope": "One-time purchase of a music licence, standard web use",
+     "cost": "$24",
+     "audience": "2 people: the founders",
+     "asked_by": "DEEPWIRE on GS-231",
+     "short_session": "GS-231",
+     "expires_at": "2026-11-28T20:52:00Z",
+     "options": [
+      "I'll buy it myself",
+      "Use a free track",
+      "No music"
+     ],
+     "route": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaaaa/request/Q-42",
+     "answer": "Answer on phone or CLI"
+    },
+    {
+     "short": "Q-41",
+     "word": "Direction",
+     "reserved": false,
+     "question": "Send the fixed confirm email from the support address or the no-reply one?",
+     "scope": "The From address of the signup confirm email",
+     "cost": "",
+     "audience": "1,200 people: people who sign up",
+     "asked_by": "DEEPWIRE on GS-231",
+     "short_session": "GS-231",
+     "expires_at": "2026-11-29T07:52:00Z",
+     "options": [
+      "From support",
+      "From no-reply"
+     ],
+     "route": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaaaa/request/Q-41",
+     "answer": "Answer on phone or CLI"
+    }
+   ],
+   "ghosts": [
+    {
+     "callsign": "DEEPWIRE",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-231"
+     ],
+     "lanes": {
+      "needs_you": 1
+     },
+     "now": "Stuck · the same check failed twice"
+    },
+    {
+     "callsign": "CHIMERA",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-233"
+     ],
+     "lanes": {
+      "working": 1
+     },
+     "now": "7 of 12 sorted"
+    },
+    {
+     "callsign": "REDLINE",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-226"
+     ],
+     "lanes": {
+      "working": 1
+     },
+     "now": "Checks running"
+    },
+    {
+     "callsign": "LIN YAO",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-219"
+     ],
+     "lanes": {
+      "waiting": 1
+     },
+     "now": "Queued · next run 02:00"
+    },
+    {
+     "callsign": "DYNAMO",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-214"
+     ],
+     "lanes": {
+      "finished": 1
+     },
+     "now": ""
     }
    ],
    "source": "example-co",

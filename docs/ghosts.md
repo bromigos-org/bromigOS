@@ -1,20 +1,22 @@
 # bromigos ghosts
 
-`bromigos ghosts` is a read-only client for a lab's *session store*, plus a local view of
-work that never leaves the owner's devices. A *ghost* is an AI coding agent. A *session*
-is one piece of its work, from the request to the merge, with an append-only log of
-events numbered 1, 2, 3, … The user's guide is the manual's
-[Your ghosts](../manual/src/ghosts.md) page.
+`bromigos ghosts` is a client for a lab's *session store*, plus a local view of work that
+never leaves the owner's devices. A *ghost* is an AI coding agent. A *session* is one piece
+of its work, from the request to the merge, with an append-only log of events numbered 1,
+2, 3, … A *request* (`Q-n`) is a ghost asking a person to decide something. The client
+reads, and writes only a person's own things: an answer, a read place, presence and
+notification settings. The user's guide is the manual's [Your ghosts](../manual/src/ghosts.md) page.
 
 | File | What it does |
 |---|---|
 | `bin/bromigos-ghosts` | The command line: options, exit codes, `--json`. `bromigos ghosts` runs it through the `bromigos <group>` dispatch. |
-| `lib/bromigos_ghosts.py` | The store client, the cache, the text views, `watch`, and the local readers for brodecd and Claude Code. |
+| `lib/bromigos_ghosts.py` | The store client, the cache, the text views, `watch`, requests and answers, the inbox, read places, notices, and the local readers for brodecd and Claude Code. |
+| `lib/bromigos_ghostwords.py` | What every ghost surface shares: the public roster (faces), request category words, cost, audience and resolution words. The standard library only; the lab console ships its own copy as `bromigos_homelab/ghostwords.py`. |
 | `tests/ghosts/` | Tests against a stand-in store and a stand-in brodecd (`fake.py`), golden texts (`golden/`) and the public hygiene check (`test_hygiene.py`). |
 
 The lab console's Shift tab ([shift.md](shift.md)) reads the same store, from the same
 `ghosts.toml`, through `homelab/lib/bromigos_homelab/shift.py`. Both use the same
-capability keys.
+capability keys, faces and request words.
 
 The store itself is not part of bromigOS. It is a private service of the fleet. bromigOS
 carries only this client and the API contract it codes against. No address, company name
@@ -141,12 +143,65 @@ carry on later. While watching, the cache is never used, so a
 stale page can't hide a gap. Without `--after`, `watch` starts 10 events before
 `last_seq`.
 
+## Requests
+
+A ghost (or the company's lead) can ask a person to decide something. The store keeps the
+request, and the first answer it takes is the answer. Reading needs `lab:read`; answering,
+`seen`, presence and notification settings need `ghosts:answer`. `bromigos login` asks for
+both. A personal access token never has `ghosts:answer`, so a script never answers a
+decision.
+
+| Route | Used by | What the client reads or sends |
+|---|---|---|
+| `GET /v1/t/{tenant}/requests?state=&limit=&cursor=` | `requests` | `requests[]`: `request_id`, `short_id`, `session_id`, `short_session`, `category`, `question`, `cost`, `audience`, `recommendation`, `expires_at`, `state`, `version`, `eligible_me`; `next` |
+| `GET /v1/t/{tenant}/requests/{Q-n or req_…}` | `requests show`, `answer` | the full record: the list fields plus `requester {kind, id}`, `detail`, `scope`, `options[] {id, label, effect, kind}`, `why`, `continue`, and once answered `resolution` and `sig` |
+| `POST /v1/t/{tenant}/requests/{id}/answer` | `answer` | `{"schema": 1, "version", "choice", "note", "answer_key": <32 hex>, "device": {"id", "surface": "cli"}}` |
+| `GET /v1/t/{tenant}/inbox` | `inbox` | `requests[]` (open, yours to answer) and `unread[] {session_id, short_id, title, ghost, last_seq, seen_seq, because}` |
+| `PUT /v1/t/{tenant}/sessions/{id}/seen` | `seen` | `{"seq", "device"}` → `seen_seq`. The store only ever moves it forward |
+| `GET /v1/me/notices?after=&wait=25` | `notices` | `notices[] {notice_seq, tenant, collapse_key, action: show\|update\|retract, priority, deliver: banner\|card\|held, because, open, lock_text}`, `next` |
+| `POST /v1/me/presence`, `GET`/`PUT /v1/me/notify` | the desktop | presence and notification settings, through the same functions |
+
+**Answering.** `answer` reads the request and prints it whole before anything is sent:
+the category (fixed words: Money, Arming, Funds, Legal terms, A secret, Sending as you,
+Direction, …, else Decision), who asked on what session, the question as text, the exact
+operation (`scope`), the cost and audience in their own fields, every option and the
+expiry. Then:
+
+- A request that isn't open, a choice that isn't an option, or a request that says you
+  aren't eligible stops before sending (exits 4, 2 and 3).
+- *Reserved* categories (`money`, `arming`, `funds`, `legal`, `secret`, `send_as_person`)
+  need both ends of a terminal and the request's short id typed back. Without a TTY it
+  exits 2: a piped `yes` counts for nothing. The client never sends an option of kind
+  `choose` on a reserved request (the store refuses to offer one; the client refuses too).
+- The answer key is made once. A send the store doesn't confirm (a timeout, a dropped
+  link, 503) is sent again with the same key, up to three times, and the store returns the
+  first receipt (`duplicate`).
+
+| Store answer | Client |
+|---|---|
+| `200 applied` or `duplicate` | prints the choice and the signature's start; exit 0 |
+| `409 already_answered` | "Someone answered first. Answered on the phone at 08:14: House track." from `resolution` (`label` or the option's label, `via`, `answered_at`); exit 4 |
+| `409 stale_version` | reads the request again and prints it as it stands; exit 4 |
+| `409 expired`, `409 withdrawn` | says so; exit 4 |
+| `403 not_eligible`, `403 scope_missing` | "isn't yours to answer", or sign in again; exit 3 |
+| `404` | no such request that you can see; exit 3 |
+
+The fields of a 409 (`resolution`, `current_version`) are read beside `error` or inside it.
+
+**Faces.** A session's `ghost` is `{id, roster, …}`. The client shows a callsign only for
+an id in the public roster in `bromigos_ghostwords.py` (the ghosts the public website
+lists) with roster `public` or none. Any other id is shown as the plain mark `◇`, and the
+id itself is never printed. A requester is "DEEPWIRE on GS-214", "the lead on GS-3" or "a
+ghost on GS-9".
+
 ## The cache
 
 Every answer from the store is kept in `~/.cache/bromigos/ghosts/` (or under
 `$XDG_CACHE_HOME`), one file per request, mode 0600, with the time it came. When the store
-doesn't answer, `ghosts`, `show` and `watch` show the kept answers under a `STALE:` line
-with their age, and exit 4. With nothing kept, they say so and exit 4.
+doesn't answer, `ghosts`, `show`, `requests` and `inbox` show the kept answers under a
+`STALE:` line with their age, and exit 4. With nothing kept, they say so and exit 4.
+`answer` prints the kept request with its age and sends nothing; `seen` and `notices` never
+use the cache. Writes are never cached.
 
 ## This computer: `ghosts local`
 

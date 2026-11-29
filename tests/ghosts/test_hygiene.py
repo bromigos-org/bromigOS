@@ -33,10 +33,17 @@ SHAPES = [
     ("an account id", re.compile(r"(?i)\b(?:account|acct)[_ ]?id\b\W{0,3}[0-9a-f]{12,}")),
     ("a company other than example-co", re.compile(r"/v1/t/(?!example-co\b|other-co\b|\{)[a-z0-9-]+")),
 ]
+# sha256(private_words.SALT + two neighbouring words run together) -> why: a name of two words,
+# spelled with a space, a dash or none
+PAIRS = {
+    "22ef9e15347e580283979926a8e3c8a0eb7650fc32e2d972a596a79686eee0f8":
+        "the fleet product's working name (not public until its trademark check)",
+}
 
 
 def files():
-    out = [REPO / "bin" / "bromigos-ghosts", REPO / "lib" / "bromigos_ghosts.py", REPO / "docs" / "ghosts.md",
+    out = [REPO / "bin" / "bromigos-ghosts", REPO / "lib" / "bromigos_ghosts.py", REPO / "lib" / "bromigos_ghostwords.py",
+           REPO / "docs" / "ghosts.md",
            REPO / "manual" / "src" / "ghosts.md", REPO / ".github" / "workflows" / "ghosts-tests.yml"]
     here = REPO / "tests" / "ghosts"
     out += sorted(p for p in here.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
@@ -53,8 +60,13 @@ def findings(text, rules, finder):
                 bad.append((n, label))
         for why in finder.reasons(line):
             bad.append((n, why))
-        for word in re.findall(r"[a-z0-9]+", line.lower()):
-            why = MORE.get(private_words.digest(word))
+        words = re.findall(r"[a-z0-9]+", line.lower())
+        for word in words:
+            why = MORE.get(private_words.digest(word)) or PAIRS.get(private_words.digest(word))
+            if why:
+                bad.append((n, why))
+        for a, b in zip(words, words[1:]):
+            why = PAIRS.get(private_words.digest(a + b))
             if why:
                 bad.append((n, why))
     return bad
@@ -83,6 +95,11 @@ class Hygiene(unittest.TestCase):
                      "the 10.0.4.2 address"]:                                       # privacy: allow
             self.assertTrue(findings(line, rules, finder), line)
         self.assertEqual(findings("GET /v1/t/example-co/sessions from sessions.example.org", rules, finder), [])
+        # the two-word name, built here from its halves so this file never spells it
+        halves = ("gh" + "ost", "sh" + "ift")
+        for joined in (" ".join(halves).title(), "-".join(halves), "".join(halves).upper()):
+            self.assertTrue(findings(f"the {joined} app", rules, finder), "the hashed pair is caught")
+        self.assertEqual(findings("a ghost on the night shift", rules, finder), [])
 
 
 if __name__ == "__main__":

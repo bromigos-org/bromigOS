@@ -172,6 +172,14 @@ Settings you keep encrypted alongside your dotfiles, such as addresses or keys.
 packages. bromigOS decrypts them when you sign in, and again whenever the encrypted file
 changes, such as after you pull your dotfiles. Without your age key, nothing happens.
 
+## Request
+
+A [ghost](#ghost) asking you to decide something, with a short id like `Q-41`. You answer
+it on your phone, at the desktop, in the lab console or with `bromigos ghosts answer`. The
+first answer counts. Money, legal terms, secrets and anything sent in your name are
+*reserved*: only the company's owner answers them, and never by approving them. See
+[Answer what they ask](ghosts.md#answer-what-they-ask).
+
 ## Scanner
 
 A drawing of your machine's hardware that the background can show, with live readings.
