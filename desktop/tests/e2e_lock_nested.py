@@ -17,7 +17,12 @@ It checks, for Rime (a world with [lock] over in theme.toml and a lock plate):
 
 and for the Wick (no [lock]):
 
-  - the lock screen is the same as before: nothing is drawn where the overlay sits.
+  - the lock screen is the same as before: nothing is drawn where the overlay sits;
+
+and Rime again on an ultrawide screen (3440x1440):
+
+  - the plate fills it cropped, not stretched (gtklock's own CSS stretches its background:
+    desktop/gtklock/style.css sets cover).
 
 Not part of `unittest discover` (it needs kwin_wayland, Hyprland, gtklock, grim and a GPU):
 
@@ -55,6 +60,11 @@ def brighter(early, late, box):
     """The share of a box that came in brighter, in every channel, between two frames: frost."""
     x0, y0, x1, y1 = box
     return float(((late - early)[y0:y1, x0:x1].min(axis=2) > 40).mean())
+
+
+def corr(a, b):
+    a, b = a - a.mean(), b - b.mean()
+    return float((a * b).sum() / np.sqrt((a * a).sum() * (b * b).sum()))
 
 
 def prepare(n, theme, bromigos):
@@ -157,6 +167,32 @@ def main():
             run.check(f"{theme}: ran", False, str(e))
         finally:
             n.stop()
+    class Wide(Nest):
+        SIZE = (3440, 1440)
+    n = Wide(keep=a.keep, shots=a.shots)
+    try:
+        from PIL import Image
+        n.start()
+        cfg = prepare(n, "rime", a.bromigos)
+        p = lock(n, cfg)
+        time.sleep(6)
+        img = grab(n, "rime-ultrawide").mean(axis=2)
+        W, H = Wide.SIZE
+        plate = Image.open(os.path.join(n.base["XDG_STATE_HOME"], "bromigos", "wallpaper", "lock.jpg")).convert("L")
+        s = max(W / plate.width, H / plate.height)
+        big = plate.resize((round(plate.width * s), round(plate.height * s)))
+        x0, y0 = (big.width - W) // 2, (big.height - H) // 2
+        cover = np.asarray(big.crop((x0, y0, x0 + W, y0 + H)), dtype=np.float32)
+        stretched = np.asarray(plate.resize((W, H)), dtype=np.float32)
+        edge = (slice(0, H), slice(0, W // 8))           # the frost at the left, clear of the clock
+        c, st = corr(img[edge], cover[edge]), corr(img[edge], stretched[edge])
+        run.check("rime, ultrawide: the plate is cropped, not stretched", c > 0.95 and c > st + 0.1,
+                  f"cover {c:.3f}, stretched {st:.3f}")
+        end(p)
+    except Exception as e:                             # noqa: BLE001
+        run.check("rime, ultrawide: ran", False, str(e))
+    finally:
+        n.stop()
     fails = [r for r in run.results if not r[1]]
     print("PASS" if not fails else f"{len(fails)} failed")
     sys.exit(1 if fails else 0)

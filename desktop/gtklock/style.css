@@ -4,6 +4,9 @@
    soft, dim, warn, danger, rendered by `bromigos theme set`), then this, then your own. */
 
 window { background-color: @background; }
+/* gtklock draws its background stretched to the screen (background-size: 100% 100%), which
+   pulls a 16:9 lock image wide on an ultrawide: fill the screen and crop instead, centred */
+window { background-size: cover; background-position: center; }
 * { font-family: "Geist Mono", monospace; }
 
 /* the burn-in: the ring turns once every 36 s (same direction as the desktop's);
