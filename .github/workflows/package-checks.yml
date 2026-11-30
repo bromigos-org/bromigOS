@@ -1,0 +1,83 @@
+name: package checks
+# The packages' own check() (packaging/<package>/PKGBUILD), on every PR that touches what
+# they test. Before this, some ran only in packages.yml on main, so a PR could merge green
+# and stop a release: v0.1.7-rc1's packages run failed in bromigos-widgets' check() on a
+# change to lib/bromigos_account.py (#211) that no PR check ran (the widgets package
+# rebuilds only when widgets/ or the version changes). packaging/check.sh runs the
+# function itself, so the suite here is the build's, never a copy that drifts.
+#
+# Only packages whose check() needs nothing build() makes; the others have their own PR
+# workflows (desktop-tests, homelab-tests, board-tests, live-tests, ghosts-tests, ...).
+on:
+  pull_request:
+    paths:
+      - "packaging/check.sh"
+      - ".github/workflows/package-checks.yml"
+      # bromigos-widgets: its panels, and the shared helpers its tests import
+      - "widgets/**"
+      - "packaging/bromigos-widgets/**"
+      - "lib/**"
+      - "homelab/lib/**"
+      - "tools/launcher/**"
+      # bromigos-server, bromigos-lab-catalog, bromigos-mascot-art, bromigos-apps-terminal
+      - "server/**"
+      - "packaging/bromigos-server/**"
+      - "homelab/share/lab/models.toml"
+      - "packaging/bromigos-lab-catalog/**"
+      - "mascot/**"
+      - "packaging/bromigos-mascot-art/**"
+      - "apps/**"
+      - "packaging/bromigos-apps-terminal/**"
+      # bromigos-boot, bromigos-settings: the boot menu, console, splash and sign-in themes
+      - "settings/**"
+      - "themes/**"
+      - "desktop/wallpaper/**"
+      - "packaging/bromigos-boot/**"
+      - "packaging/bromigos-settings/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check() of ${{ matrix.package }}
+    # GitHub's runner, never the lab's: this repo is public (forks' PRs run here)
+    runs-on: ubuntu-latest
+    container: archlinux:base
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [bromigos-widgets, bromigos-server, bromigos-lab-catalog, bromigos-mascot-art, bromigos-apps-terminal, bromigos-boot, bromigos-settings]
+    steps:
+      - name: git
+        run: pacman -Syu --noconfirm --needed git >/dev/null
+      - uses: actions/checkout@v5
+        with:
+          # pkgver() and some checks read history
+          fetch-depth: 0
+      - name: the package's depends, makedepends and checkdepends (as makepkg -s installs them)
+        shell: bash
+        env:
+          PKG: ${{ matrix.package }}
+        run: |
+          deps=$(cd "packaging/$PKG" && startdir=$PWD bash -c 'source ./PKGBUILD >/dev/null; printf "%s\n" "${depends[@]}" "${makedepends[@]}" "${checkdepends[@]}"')
+          # our own packages (bromigos-*, herdr, mehshell) and the AUR's (a font) aren't in Arch's
+          # repositories: what the repositories don't have is left out, and said
+          want=() missing=()
+          while read -r p; do
+            [[ -n $p ]] || continue
+            if pacman -Si "$p" >/dev/null 2>&1; then want+=("$p"); else missing+=("$p"); fi
+          done < <(sed 's/[<>=].*//' <<<"$deps" | sort -u)
+          echo "installing: ${want[*]}"
+          [[ ${#missing[@]} -eq 0 ]] || echo "not in Arch's repositories, left out: ${missing[*]}"
+          [[ ${#want[@]} -eq 0 ]] || pacman -S --noconfirm --needed "${want[@]}" >/dev/null
+      - name: check()
+        # as a normal user, like makepkg: root ignores the read-only dirs some tests rely on
+        env:
+          PKG: ${{ matrix.package }}
+        run: |
+          useradd -m builder
+          chown -R builder "$GITHUB_WORKSPACE"
+          su builder -c "cd '$GITHUB_WORKSPACE' && packaging/check.sh '$PKG'"

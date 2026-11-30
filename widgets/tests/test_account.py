@@ -177,7 +177,7 @@ class GitHubThroughGh(Base):
         A._gh.update(t=time.monotonic(), token="gho_fromgh")
         with mock.patch.object(A, "_gh_login", lambda: "octo"):
             s = A.status("github")
-            self.assertEqual((s["signed_in"], s["who"], s["via"]), (True, "octo", "gh"))
+            self.assertEqual((s["signed_in"], s["who"], s["via"], s["expired"]), (True, "octo", "gh", False))
             self.assertEqual(A.token("github"), "gho_fromgh")
             self.assertEqual(A.needs("github"), [])
 
@@ -427,7 +427,8 @@ class CommandLine(Base):
         code, out, _ = self.run_cli("status", "gitlab", "--as", "work")
         self.assertTrue(json.loads(out)["signed_in"])
         code, out, _ = self.run_cli("status", "gitlab")                     # the default, as before
-        self.assertEqual(json.loads(out), {"signed_in": False, "who": None, "needs": [], "via": None})
+        # every answer says whether the sign-in expired (#211: an ended one says "Sign in again")
+        self.assertEqual(json.loads(out), {"signed_in": False, "who": None, "needs": [], "via": None, "expired": False})
         # remove asks first; with no terminal to ask on, it wants --yes
         code, _, err = self.run_cli("remove", "gitlab", "work")
         self.assertEqual(code, 1)
