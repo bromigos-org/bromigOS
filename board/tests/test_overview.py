@@ -198,10 +198,16 @@ class Overview(Base):
         self.assertNotIn("words", rows["example-co"])
         text = self.c.get("/api/metrics").text
         self.assertIn('bromigos_board_store_read_ok{company="example-co"} 1', text)
+        self.assertIn('bromigos_board_store_down{company="example-co"} 0', text)
         self.assertIn(f'bromigos_board_store_last_read_seconds{{company="example-labs"}} {NOW // 1000}', text)
         # the page says it too, signed in, with the reason
         self.sign_in()
         self.assertEqual({h["company"]: h["state"] for h in self.overview()["health"]}, {"example-co": "ok", "example-labs": "ok"})
+
+    def test_a_board_nobody_looked_at_is_not_down(self):
+        rows = {x["company"]: x for x in self.c.get("/api/health").json()["stores"]}
+        self.assertTrue(all(not x["failing"] for x in rows.values()), rows)
+        self.assertNotIn(" 1", "\n".join(line for line in self.c.get("/api/metrics").text.splitlines() if line.startswith("bromigos_board_store_down")))
 
     def test_a_store_never_read_says_never(self):
         with mock.patch.object(L, "overview_read", lambda O, src, now: ("down", "the token file can't be read")):
@@ -211,6 +217,9 @@ class Overview(Base):
                          {"example-co": ("never", False, None), "example-labs": ("never", False, None)})
         text = self.c.get("/api/metrics").text
         self.assertIn('bromigos_board_store_ever_read{company="example-co"} 0', text)
+        # tried and failed, not "nobody looked yet": what the lab's alert fires on
+        self.assertIn('bromigos_board_store_down{company="example-co"} 1', text)
+        self.assertTrue(all(x["failing"] for x in rows.values()))
         self.assertNotIn("bromigos_board_store_last_read_seconds{", text)
         self.sign_in()
         doc = self.overview()
