@@ -109,14 +109,16 @@ class ShiftTabTest(unittest.TestCase):
             async with app.run_test(size=size) as pilot:
                 pane = app.query_one("#shiftpane", shifttab.ShiftPane)
                 pane.opener = lambda place, _app: self.opened.append(place["open"]) or ""
-                await settle(app, pilot, lambda: pane.read_at is not None)   # the first read is shown
-                await steps(app, pilot, pane)
-                if shot and os.environ.get("SHIFT_SHOTS"):
-                    with open(os.path.join(os.environ["SHIFT_SHOTS"], shot), "w") as f:
-                        f.write(app.export_screenshot())
-                for t in timers:                            # nothing new starts while it closes
-                    t.stop()
-                await settle(app, pilot)                    # nor lands after: drain what's pending
+                try:
+                    await settle(app, pilot, lambda: pane.read_at is not None)   # the first read is shown
+                    await steps(app, pilot, pane)
+                    if shot and os.environ.get("SHIFT_SHOTS"):
+                        with open(os.path.join(os.environ["SHIFT_SHOTS"], shot), "w") as f:
+                            f.write(app.export_screenshot())
+                finally:                                    # also when a step failed, so its error shows
+                    for t in timers:                        # nothing new starts while it closes
+                        t.stop()
+                    await settle(app, pilot)                # nor lands after: drain what's pending
         asyncio.run(go())
         return app
 
@@ -362,8 +364,10 @@ class ShiftTabTest(unittest.TestCase):
         seen = {}
 
         async def steps(app, pilot, pane):
+            before = dict(getattr(pane.src, "marks", {}))
             await pilot.press("j")
-            await settle(app, pilot, lambda: getattr(pane.src, "marks", None))   # the read place moved
+            await settle(app, pilot, lambda: any(                                # the read place moved
+                k[0] == "example-co" and v > before.get(k, 0) for k, v in getattr(pane.src, "marks", {}).items()))
             seen["marks"] = dict(getattr(pane.src, "marks", {}))
         self.run_app(steps)
         self.assertTrue(any(k[0] == "example-co" and v > 0 for k, v in seen["marks"].items()), seen["marks"])
