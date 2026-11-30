@@ -154,7 +154,7 @@ function Card({ r, co, deep, isNew, canAct }: { r: ShiftRow; co: string; deep: b
         </span>
       </span>
       {line && <p className={`rm-phrase gx-tone-${tone}`} title="Where it stands">{line}</p>}
-      {r.ask && <Choices ask={r.ask} canAct={canAct} onChoose={(c, note) => sendChoice({ company: co, session: r.id }, c, note)} />}
+      {r.ask && <Choices ask={r.ask} canAct={canAct} chose={r.choice} onChoose={(c, note) => sendChoice({ company: co, session: r.id }, c, note)} />}
       {r.answered && (
         <span className="rm-answered" title="Who answered this session's decision: the same for everyone who looks">
           <Icon id="i-person" size={16} /> answered by {r.answered.who}{r.answered.what ? `: ${r.answered.what}` : ""}
@@ -246,9 +246,9 @@ function RequestCard({ q, co, canAct }: { q: ShiftRequest; co: string; canAct: b
         onChoose={(c, note) => sendChoice({ company: co, request: q.short }, c, note)} />
         : q.options.length > 0 && <span className="small muted" title="The options the ghost offered">options: {q.options.join(" · ")}</span>}
       {answerChoices(q.short, q.options) ? (
-        <span className="rq-answer" title={canAct ? `Your pick is sent to VECTOR as your answer to ${q.short}` : `Pick an answer: the card gives you the words to send VECTOR. BRODEC on your phone answers ${q.short} too`}>
+        <span className="rq-answer" title={canAct ? `Your pick is sent to the store as your answer to ${q.short}, under your own sign-in` : `Pick an answer: the card gives you the words to send VECTOR. BRODEC on your phone answers ${q.short} too`}>
           <Icon id="i-voice" size={16} />
-          {canAct ? "Your pick goes to VECTOR" : "Pick one: the card gives you the words for VECTOR"}
+          {canAct ? "Your pick is sent as your answer" : "Pick one: the card gives you the words for VECTOR"}
         </span>
       ) : (
         <span className="rq-answer" title={`Answer ${q.short} in BRODEC on your phone, or with: bromigos ghosts answer ${q.short} --choice ID`}>

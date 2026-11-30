@@ -1527,14 +1527,24 @@ A card that needs you has its choices as buttons: **Try again, narrower**, **Han
 coordinator**, **Drop it…** on a stuck ticket, a ghost's own options on its question. When
 you're the lab's owner, signed in with your Bromigos account, a choice is sent as you:
 
+- A stuck ticket whose question the shift asked itself gets your choice: **Try again**,
+  **Try again, narrower** (with what to narrow it to), **Hand to the coordinator** or
+  **Drop it** (`POST /v1/t/{company}/sessions/{id}/decide`, the store's one route for a
+  card's choice). The card says "Your choice is in: the shift carries it out and says here
+  what came of it." While it does, the card says so instead of its buttons; then it shows
+  the shift's own line ("Started again, narrower: REDLINE is on it.", "Refused: no
+  coordinator is set up for this company.").
 - A ghost's question gets your answer (`POST /v1/t/{company}/requests/{id}/answer`).
-- Anything else goes to VECTOR as a direction in plain words, the card's own words plus
-  anything you typed (`POST /v1/t/{company}/direction`). The card says "Sent to VECTOR:
-  he'll do it and tell you here."
+- Anything no route takes yet (a failed job's **Run it again**, a proposal's **Accept**, a
+  question the board put together itself) goes to VECTOR as a direction in plain words, the
+  card's own words plus anything you typed (`POST /v1/t/{company}/direction`). The card
+  says "Sent to VECTOR: he'll do it and tell you here."
 
-The store writes each one under your name, like an answer from your phone. An answer shows
-in the ticket's timeline at the next read; a direction shows in VECTOR's session. Until the
-store takes a choice itself, every other choice is a direction.
+The store writes each one under your name, like an answer from your phone. A choice and an
+answer show in the ticket's timeline at the next read ("You chose: Try again.", then the
+shift's line); a direction shows in VECTOR's session. The store takes only a choice the card
+offers now, and one at a time: otherwise the card says "That choice isn't on this card any
+more" or "A choice on this card is still being carried out".
 
 Otherwise a choice shows the exact words to tell VECTOR, with a copy button and why the board
 can't send them: a member, a browser signed in with a one-time code, no key, or a refresh the
@@ -1551,7 +1561,8 @@ How a choice gets there:
    {status: queued, id}`.
 3. The lab follower takes each file once (it has the network, the API doesn't), opens the
    token with the same key, and sends the choice to the store at the `[[shift]]` table's
-   `act_url`, the store's people's API. An action more than two minutes old isn't sent.
+   `act_url`, the store's people's API, with the action's id as its key, so a repeat is one
+   choice. An action more than two minutes old isn't sent.
 4. It leaves a receipt, `/run/bromigos-labjobs/acts/<id>.json`, with what the store said and
    never the token. `GET /api/shift/act/<id>` reads it back, and the card says it.
 

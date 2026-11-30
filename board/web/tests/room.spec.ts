@@ -318,7 +318,7 @@ test("with an acting sign-in a ghost's question is answered from its card", asyn
   const posted = await answerActs(page, { status: "sent", words: "Answered Q-42: Use a free track." });
   await open(page, "shift-act", "c/example-co");
   const money = page.locator("section.rq .rq-card", { hasText: "music licence" });
-  await expect(money.locator(".rq-answer")).toHaveText("Your pick goes to VECTOR");
+  await expect(money.locator(".rq-answer")).toHaveText("Your pick is sent as your answer");
   await money.locator(".ch-pill", { hasText: "Use a free track" }).click();
   await expect(money.locator(".ch-out")).toHaveText("Answered Q-42: Use a free track.");
   expect(posted).toEqual([{ company: "example-co", request: "Q-42", choice: "option-1", words: "" }]);
@@ -351,10 +351,68 @@ test("with an acting sign-in a Command Center card's choice is sent as the card 
   await open(page, "shift-act", "room");
   const ov = page.locator("section.ov");
   await ov.locator(".gx-col", { hasText: "Needs you" }).locator(".gx-more").click();
-  await expect(ov.locator(".ov-need", { hasText: "Which track for the trailer?" }).locator(".rq-answer")).toHaveText("Your pick goes to VECTOR");
+  await expect(ov.locator(".ov-need", { hasText: "Which track for the trailer?" }).locator(".rq-answer")).toHaveText("Your pick is sent as your answer");
   const failed = ov.locator(".ov-need", { hasText: "Failed run" });
   await failed.locator(".ch-pill", { hasText: "Run it again" }).click();
   await expect(failed.locator(".ch-out")).toHaveText("Sent to VECTOR: he'll do it and tell you here.");
   expect(posted).toHaveLength(1);
   expect(posted).toEqual([{ company: "example-co", need: { kind: "failed_run", ref: "GS-12" }, choice: "run_again", words: "" }]);
+});
+
+// The store's decide route (docs/board.md, "Acting from the board"): on a card the tick asked, a choice
+// goes to the store as a choice, not as words for VECTOR, and the card shows the store's own line.
+test("on a card the tick asked, a choice goes to the store and the card says what it said", async ({ page }) => {
+  const posted = await answerActs(page, { status: "sent", words: "Your choice is in: the shift carries it out and says here what came of it." });
+  await open(page, "shift-decide", "c/example-co");
+  await page.locator("section.rq .gx-more").click();
+  const card = page.locator(".rm-card.rm-needs_you", { hasText: "lock screen" });
+  await card.locator(".ch-pill", { hasText: "Hand to the coordinator" }).click();
+  await expect(card.locator(".ch-out")).toHaveText("Your choice is in: the shift carries it out and says here what came of it.");
+  // "Try again, narrower" needs its words before it can go
+  await card.locator(".ch-pill", { hasText: "Try again, narrower" }).click();
+  const send = card.getByRole("button", { name: "Send" });
+  await expect(send).toBeDisabled();
+  await card.getByLabel("The narrower task, in your words").fill("Only the $ path");
+  await send.click();
+  await expect(card.locator(".ch-out")).toContainText("Your choice is in");
+  // dropping asks once, then goes
+  await card.locator(".ch-pill", { hasText: "Drop it" }).click();
+  await card.locator(".ch-confirm").getByRole("button", { name: "Drop it" }).click();
+  await expect(card.locator(".ch-out")).toContainText("Your choice is in");
+  expect(posted.map((p) => p.choice)).toEqual(["handoff", "retry_narrow", "drop"]);
+  expect(posted[1]).toEqual({ company: "example-co", session: "ses_" + "s".repeat(26), choice: "retry_narrow", words: "Only the $ path" });
+});
+
+test("a choice the store refused says so in its words, with no words for VECTOR", async ({ page }) => {
+  await answerActs(page, { status: "failed", words: "A choice on this card is still being carried out. Its outcome shows here when it's done." });
+  await open(page, "shift-decide", "c/example-co");
+  await page.locator("section.rq .gx-more").click();
+  const card = page.locator(".rm-card.rm-needs_you", { hasText: "lock screen" });
+  await card.locator(".ch-pill", { hasText: "Try again" }).first().click();
+  await expect(card.locator(".ch-out")).toHaveText("A choice on this card is still being carried out. Its outcome shows here when it's done.");
+  await expect(card.locator(".ch-out")).not.toContainText("VECTOR");
+});
+
+test("a choice the shift is carrying out shows instead of the buttons; a refused one shows its line", async ({ page }) => {
+  await open(page, "shift-chosen", "c/example-co");
+  await page.locator("section.rq .gx-more").click();
+  let card = page.locator(".rm-card.rm-needs_you", { hasText: "lock screen" });
+  await expect(card.locator(".ch-chosen")).toHaveText("You chose Try again, narrower: the shift is carrying it out. What came of it shows here.");
+  await expect(card.locator(".ch-pill")).toHaveCount(0);
+  await open(page, "shift-refused", "c/example-co");
+  await page.locator("section.rq .gx-more").click();
+  card = page.locator(".rm-card.rm-needs_you", { hasText: "lock screen" });
+  await expect(card.locator(".ch-chosen")).toHaveText("Refused: no coordinator is set up for this company.");
+  await expect(card.locator(".ch-pill")).toHaveCount(4);
+});
+
+test("on the Command Center, a stuck card the tick asked sends its choice to the store", async ({ page }) => {
+  const posted = await answerActs(page, { status: "sent", words: "Your choice is in: the shift carries it out and says here what came of it." });
+  await open(page, "shift-decide", "room");
+  const ov = page.locator("section.ov");
+  await ov.locator(".gx-col", { hasText: "Needs you" }).locator(".gx-more").click();
+  const stuck = ov.locator(".ov-need", { hasText: "Stuck" });
+  await stuck.locator(".ch-pill", { hasText: "Hand to the coordinator" }).click();
+  await expect(stuck.locator(".ch-out")).toHaveText("Your choice is in: the shift carries it out and says here what came of it.");
+  expect(posted).toEqual([{ company: "example-co", need: { kind: "stuck", ref: "GS-199" }, choice: "handoff", words: "" }]);
 });

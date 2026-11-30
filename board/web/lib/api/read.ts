@@ -11,7 +11,7 @@ import type {
   Hardware, JobRecord, JobState, JobStep, Machine, MachineKind, MachineReadings, NeedsYou, Part, Reading, SeriesName, Session, Shape,
   StepState, Tile, TileState, UpdatesStatus, Vitals, VitalsRange,
   Channel, Check, Notify, LabInfo, LabMedia, LabStatus,
-  ActReceipt, ChoiceKind, ShiftAsk, ShiftChoice, ShiftDoc, ShiftGhost, ShiftLane, ShiftRef, ShiftRequest, ShiftRoom, ShiftRow,
+  ActReceipt, ChoiceKind, ShiftAsk, ShiftChoiceState, ShiftChoice, ShiftDoc, ShiftGhost, ShiftLane, ShiftRef, ShiftRequest, ShiftRoom, ShiftRow,
   OverviewDoc, OvCalItem, OvCompany, OvCrew, OvDone, OvDraft, OvHealth, OvNeed, OvNow, OvProject, OvRequest, OvSchedule,
 } from "./types";
 import { CHOICE_KINDS, JOB_STATES, MODEL_TIERS, OV_CAL_KINDS, OV_DONE_KINDS, OV_NEED_KINDS, SHIFT_LANES, STEP_STATES } from "./types";
@@ -531,7 +531,14 @@ function askOf(v: unknown): ShiftAsk | null {
   if (!a) return null;
   const choices = each(a.choices, (x): ShiftChoice | null => (str(x.label) && CHOICE_KINDS.includes(x.kind as ChoiceKind)
     ? { id: str(x.id, str(x.kind)), kind: x.kind as ChoiceKind, label: str(x.label), does: str(x.does), direction: str(x.direction) } : null)).slice(0, 4);
-  return choices.length >= 2 ? { question: str(a.question), choices } : null;
+  return choices.length >= 2 ? { question: str(a.question), choices, ...(a.by === "tick" ? { by: "tick" as const } : {}) } : null;
+}
+
+function choiceOf(v: unknown): ShiftChoiceState | null {
+  const c = obj(v);
+  if (!c) return null;
+  return { kind: CHOICE_KINDS.includes(c.kind as ChoiceKind) ? (c.kind as ChoiceKind) : null, state: oneOf(c.state, ["queued", "done", "refused"] as const, "queued"),
+    line: str(c.line).slice(0, 200), at: strOrNull(c.at) };
 }
 
 /** The person-facing reading: text only, back-ticks never trusted to mean anything. */
@@ -541,6 +548,7 @@ function story(o: Obj) {
   return {
     plain_title: str(o.plain_title), plain: str(o.plain), what: str(o.what), why: str(o.why),
     ask: ask && ask.question ? ask : null,
+    choice: choiceOf(o.choice),
     counts: { tries: num(c.tries) ?? 0, reviews: num(c.reviews) ?? 0, turned_down: num(c.turned_down) ?? 0, sent_back: num(c.sent_back) ?? 0 },
     points: each(o.points, (x) => (str(x.text) ? { status: oneOf(x.status, POINT_STATUS, "open"), text: str(x.text), where: str(x.where) } : null)).slice(0, 6),
     verdict: v && str(v.word) ? { round: num(v.round), word: str(v.word), url: webUrl(v.url) } : null,

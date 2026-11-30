@@ -6,7 +6,7 @@
 // button and why the board can't send them (ActWhy), and never sends him to another site.
 import { createContext, useContext, useState } from "react";
 import { Icon } from "@/components/ui";
-import type { ShiftAsk, ShiftChoice } from "@/lib/api/types";
+import { DECIDE_KINDS, type ShiftAsk, type ShiftChoice, type ShiftChoiceState } from "@/lib/api/types";
 
 const ICON: Record<ShiftChoice["kind"], string> = {
   retry: "i-restart", retry_narrow: "i-restart", handoff: "i-person", drop: "i-remove", accept: "i-add", decline: "i-cancel",
@@ -17,8 +17,10 @@ const TONE = (i: number, c: ShiftChoice) => (c.kind === "drop" || c.kind === "de
 /** Why the board can't send a choice for this person ("Sign in again to act."), from act_why. */
 export const ActWhy = createContext("");
 
-export function Choices({ ask, canAct, big = false, onChoose }: {
+export function Choices({ ask, canAct, big = false, onChoose, chose = null }: {
   ask: ShiftAsk;
+  /** The latest choice made on this card and what came of it (the store's), when there is one. */
+  chose?: ShiftChoiceState | null;
   canAct: boolean;
   /** The ticket page: the question larger and each choice's sentence beside it. */
   big?: boolean;
@@ -26,6 +28,8 @@ export function Choices({ ask, canAct, big = false, onChoose }: {
   onChoose?: (c: ShiftChoice, note: string) => Promise<string | void>;
 }) {
   const why = useContext(ActWhy);
+  // a choice the store's decide route takes (a card the tick asked): the store's outcome, never words for VECTOR
+  const decides = (c: ShiftChoice | null) => !!c && ask.by === "tick" && DECIDE_KINDS.includes(c.kind) && canAct && !!onChoose;
   const [picked, setPicked] = useState<ShiftChoice | null>(null);
   const [confirming, setConfirming] = useState<ShiftChoice | null>(null);
   const [note, setNote] = useState("");
@@ -69,8 +73,22 @@ export function Choices({ ask, canAct, big = false, onChoose }: {
     }
   };
 
+  const chosenLabel = chose ? ask.choices.find((c) => c.kind === chose.kind)?.label ?? "your choice" : "";
+  if (chose?.state === "queued" && !sent)
+    return (
+      <div className={`ch${big ? " ch-big" : ""}`}>
+        <p className="ch-out ch-chosen" role="status" title="The store has your choice; the shift carries it out and says here what came of it">
+          <Icon id="i-voice" size={16} /> You chose {chosenLabel}: the shift is carrying it out. What came of it shows here.
+        </p>
+      </div>
+    );
   return (
     <div className={`ch${big ? " ch-big" : ""}`}>
+      {chose && chose.state !== "queued" && chose.line && (
+        <p className={`ch-chosen small${chose.state === "refused" ? " warn" : ""}`} role="status" title={`What came of your last choice on this card (${chosenLabel})`}>
+          {chose.line}
+        </p>
+      )}
       {ask.question && <p className="ch-q">{ask.question}</p>}
       <div className={big ? "ch-rows" : "ch-pills"}>
         {ask.choices.map((c, i) => (
@@ -99,10 +117,12 @@ export function Choices({ ask, canAct, big = false, onChoose }: {
       )}
       {picked?.kind === "retry_narrow" && !sent && (
         <span className="ch-narrow">
-          <input className="ch-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Narrow it to… (optional)"
+          <input className="ch-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300}
+            placeholder={decides(picked) ? "Narrow it to…" : "Narrow it to… (optional)"}
             aria-label="The narrower task, in your words" title="The narrower task, in your words: it goes with the direction. Optional" />
           {canAct && onChoose && (
-            <button type="button" className="ch-pill ch-amb" onClick={() => void send(picked)} title={`Send: ${picked.does}`}>
+            <button type="button" className="ch-pill ch-amb" onClick={() => void send(picked)} title={`Send: ${picked.does}`}
+              disabled={decides(picked) && !note.trim()}>
               <Icon id="i-voice" size={16} />
               Send
             </button>
@@ -113,7 +133,8 @@ export function Choices({ ask, canAct, big = false, onChoose }: {
         <div className="ch-out" role="status">
           {canAct && onChoose ? (
             sent === "sent" ? <span><Icon id="i-voice" size={16} /> {said || "Sent to VECTOR: he'll do it and tell you here."}</span>
-              : sent === "failed" ? <span className="warn">{said ? `${said} ` : "It wasn't sent. "}Try again, or tell VECTOR: “{words}”</span>
+              : sent === "failed" ? (decides(picked) ? <span className="warn">{said || "The store didn't take that choice."}</span>
+                : <span className="warn">{said ? `${said} ` : "It wasn't sent. "}Try again, or tell VECTOR: “{words}”</span>)
               : <span>Sending…</span>
           ) : (
             <>

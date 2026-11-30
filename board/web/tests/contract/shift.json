@@ -77,6 +77,7 @@
        "plain_title": "Tests fail on main after the router upgrade",
        "plain": "Stuck: the same check failed twice.",
        "ask": null,
+       "choice": null,
        "counts": {
         "tries": 2,
         "reviews": 0,
@@ -205,6 +206,7 @@
          }
         ]
        },
+       "choice": null,
        "counts": {
         "tries": 3,
         "reviews": 4,
@@ -349,6 +351,7 @@
        "plain_title": "Tidy the widget docs",
        "plain": "Editing",
        "ask": null,
+       "choice": null,
        "counts": {
         "tries": 0,
         "reviews": 0,
@@ -453,6 +456,7 @@
        "plain_title": "Fix the signup confirm link",
        "plain": "Checks are running on the change.",
        "ask": null,
+       "choice": null,
        "counts": {
         "tries": 2,
         "reviews": 1,
@@ -564,6 +568,7 @@
        "plain_title": "Sort the new tracker tickets",
        "plain": "7 of 12 sorted",
        "ask": null,
+       "choice": null,
        "counts": {
         "tries": 0,
         "reviews": 0,
@@ -677,6 +682,7 @@
        "plain_title": "Keep captions inside the portrait cut",
        "plain": "Merged as #205.",
        "ask": null,
+       "choice": null,
        "counts": {
         "tries": 1,
         "reviews": 1,
@@ -839,6 +845,7 @@
      "plain_title": "Keep captions inside the portrait cut",
      "plain": "Merged as #205.",
      "ask": null,
+     "choice": null,
      "counts": {
       "tries": 1,
       "reviews": 1,

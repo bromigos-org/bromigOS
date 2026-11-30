@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import sys
+import unittest
 from unittest import mock
 
 from common import REPO, mock_env
@@ -30,6 +31,9 @@ import bromigos_activity as A  # noqa: E402
 import bromigos_labjobs as L  # noqa: E402
 from bromigos_board import account, acting, api, auth  # noqa: E402
 from bromigos_homelab import shift as S  # noqa: E402
+
+REAL = S.StoreSource
+REFUSED = S.StoreSource.DECIDE_REFUSED     # (the real class's; the tests stand a recorder in its place)
 
 ACCESS = "at-SEALED-access-7f3a91c2"
 REFRESH = "rt-SEALED-refresh-b84d02e6"
@@ -68,7 +72,7 @@ class Store:
     """The session store's writer, as the follower reaches it: who sent what, with which token."""
 
     def __init__(self, fixture):
-        self.fixture, self.sent = fixture, []
+        self.fixture, self.sent, self.refuse = fixture, [], None
 
     def __call__(self, url, token=None, opener=None, person=False):
         store = self
@@ -80,6 +84,12 @@ class Store:
             def direct(self, tenant, text, surface="desktop", voice=False, key=None, device=None):
                 store.sent.append(("direction", url, token, tenant, text, key, device))
                 return {"status": "queued", "direction_id": "dir_0001"}
+
+            def decide(self, tenant, session_id, choice, brief=None, surface="board", key=None, device=None):
+                store.sent.append(("decide", url, token, tenant, session_id, choice, brief, key, surface))
+                if store.refuse:
+                    raise S.ShiftError(REFUSED[store.refuse], 3)
+                return {"status": "queued", "choice_id": "cho_" + "c" * 26}
 
             def answer(self, tenant, rec, choice, note=None, surface="desktop", key=None, device=None):
                 store.sent.append(("answer", url, token, tenant, rec.get("short_id"), choice, note, key))
@@ -503,3 +513,147 @@ class Health(Acting):
         self.assertEqual(self.metric("bromigos_board_acts_total"), {'bromigos_board_acts_total{result="sent"}': "2",
                                                                     'bromigos_board_acts_total{result="refused"}': "0",
                                                                     'bromigos_board_acts_total{result="failed"}': "1"})
+
+
+TICK_ASK = {"question": "Try once more, or stop here?", "choices": [
+    {"id": "retry", "kind": "retry", "label": "Try again", "does": "A fresh try."},
+    {"id": "retry_narrow", "kind": "retry_narrow", "label": "Try again, narrower", "does": "One more try, narrower."},
+    {"id": "handoff", "kind": "handoff", "label": "Hand to the coordinator", "does": "The coordinator finishes it."},
+    {"id": "drop", "kind": "drop", "label": "Drop it", "does": "Closes the ticket."}]}
+
+
+class Decide(Acting):
+    """A card the tick asked (its snapshot.ask): each choice goes to the store's decide route, under
+    the owner's token, with the action's id as the key; a choice no route takes stays a direction."""
+
+    def setUp(self):
+        super().setUp()
+        store = json.loads(self.store.read_text())
+        for s in store["tenants"]["example"]["sessions"]:
+            if s.get("short_id") == "GS-240":
+                s["snapshot"] = dict(s["snapshot"], ask=TICK_ASK)
+        self.store.write_text(json.dumps(store))
+
+    def card(self):
+        row = self.stuck()
+        self.assertEqual(row["short"], "GS-240")
+        self.assertEqual(row["ask"]["by"], "tick")
+        return row
+
+    def choose(self, choice, words=""):
+        r = self.act(company="example", session=self.card()["id"], choice=choice, words=words)
+        self.assertEqual(r.status_code, 202, r.text)
+        self.follow()
+        return r.json()["id"], json.loads((self.root / "run/bromigos-labjobs/acts" / f"{r.json()['id']}.json").read_text())
+
+    def test_each_choice_goes_to_the_decide_route_with_the_owners_token(self):
+        self.follow()
+        self.sign_in_account()
+        sid = self.card()["id"]
+        for choice, words, brief in (("retry", "", None), ("retry_narrow", "Only the $ path", "Only the $ path"),
+                                     ("handoff", "ignored for a handoff", None), ("drop", "", None)):
+            aid, got = self.choose(choice, words)
+            self.assertEqual((got["status"], got["words"]), ("sent", L.ACT_CHOSEN), got)
+            sent = [s for s in self.store_src.sent if s[0] == "decide"][-1]
+            self.assertEqual(sent, ("decide", "https://people.store.example.com", ACCESS, "example", sid, choice, brief, aid, "board"))
+            for secret in SECRETS:
+                self.assertNotIn(secret, json.dumps(got))
+        self.assertEqual([s for s in self.store_src.sent if s[0] == "direction"], [])
+
+    def test_narrower_needs_its_words(self):
+        self.follow()
+        self.sign_in_account()
+        r = self.act(company="example", session=self.card()["id"], choice="retry_narrow")
+        self.assertEqual((r.status_code, r.json()["error"]["code"]), (400, "brief-needed"))
+        self.assertEqual(list((self.root / "run/bromigos-board-acts").iterdir()), [])
+
+    def test_the_stores_refusals_in_plain_words(self):
+        self.follow()
+        self.sign_in_account()
+        for reason in ("choice_not_offered", "choice_pending"):
+            self.store_src.refuse = reason
+            aid, got = self.choose("retry")
+            self.assertEqual((got["status"], got["words"]), ("failed", REFUSED[reason]))
+            r = self.c.get(f"/api/shift/act/{aid}").json()
+            self.assertEqual((r["status"], r["words"]), ("failed", REFUSED[reason]))
+
+    def test_a_card_the_board_made_itself_stays_a_direction(self):
+        """No snapshot.ask from the tick: the store wouldn't take the choice, so VECTOR is told."""
+        store = json.loads(self.store.read_text())
+        for s in store["tenants"]["example"]["sessions"]:
+            if s.get("short_id") == "GS-240":
+                s["snapshot"].pop("ask")
+        self.store.write_text(json.dumps(store))
+        self.follow()
+        self.sign_in_account()
+        row = self.stuck()
+        self.assertNotIn("by", row["ask"])
+        r = self.act(company="example", session=row["id"], choice="handoff")
+        self.assertEqual(r.status_code, 202)
+        self.follow()
+        self.assertEqual([s[0] for s in self.store_src.sent if s[0] in ("decide", "direction")], ["direction"])
+
+    def test_the_cards_outcome_line_comes_from_the_store(self):
+        store = json.loads(self.store.read_text())
+        t = store["tenants"]["example"]
+        sid = next(s["session_id"] for s in t["sessions"] if s.get("short_id") == "GS-240")
+        ev = lambda seq, typ, payload: {"seq": seq, "event_id": f"evt_cccc{seq:06d}", "type": typ, "occurred_at": "-2m", "recorded_at": "-2m",
+                                        "actor": {"kind": "person", "id": "x"}, "payload": payload, "source": {"adapter": "store", "key": str(seq)},
+                                        "class": "work"}
+        t["events"][sid] += [ev(13, "choice.made", {"choice_id": "cho_" + "c" * 26, "choice": "retry_narrow", "surface": "board"}),
+                             ev(14, "choice.outcome", {"choice_id": "cho_" + "c" * 26, "state": "done",
+                                                       "line": "Started again, narrower: REDLINE is on it."})]
+        self.store.write_text(json.dumps(store))
+        self.follow()
+        self.sign_in_account()
+        row = self.card()
+        self.assertEqual(row["choice"], {"kind": "retry_narrow", "state": "done", "line": "Started again, narrower: REDLINE is on it.",
+                                         "at": row["choice"]["at"]})
+        texts = [x["text"] for x in row["timeline"]]
+        self.assertIn("You chose: Try again, narrower.", texts)
+        self.assertIn("Started again, narrower: REDLINE is on it.", texts)
+
+
+class DecideBody(unittest.TestCase):
+    """StoreSource.decide's request as the store's route takes it (docs/sessions.md, "Choices"),
+    and its refusals in the card's words."""
+
+    def setUp(self):
+        import bromigos_ghosts as G
+        self.G = G
+        self.src = REAL("https://people.store.example.com", token=ACCESS, person=True)
+        self.calls = []
+
+    def send(self, refuse=None):
+        def send(method, path, body, params=None):
+            self.calls.append((method, path, body))
+            if refuse:
+                raise refuse
+            return {"schema": 1, "status": "queued", "choice_id": "cho_" + "d" * 26, "at": "2026-11-30T12:00:00Z"}
+        self.src._store.send = send
+
+    def test_the_body(self):
+        self.send()
+        sid = "ses_" + "s" * 26
+        got = self.src.decide("example", sid, "drop", None, key="a" * 32, device="dev_" + "1" * 32)
+        self.assertEqual(got, {"status": "queued", "choice_id": "cho_" + "d" * 26})
+        self.assertEqual(self.calls, [("POST", f"/v1/t/example/sessions/{sid}/decide",
+                                       {"schema": 1, "key": "a" * 32, "choice": "drop", "confirm": True,
+                                        "device": {"id": "dev_" + "1" * 32, "surface": "board"}})])
+        self.src.decide("example", sid, "retry_narrow", "Only the $ path", key="b" * 32, device="dev_" + "1" * 32)
+        self.assertEqual(self.calls[-1][2]["brief"], "Only the $ path")
+        self.assertNotIn("confirm", self.calls[-1][2])
+        self.assertTrue(self.src.person and not self.src.service)
+
+    def test_refusals(self):
+        G = self.G
+        for status, cls, code in ((409, G.Conflict, "choice_not_offered"), (409, G.Conflict, "choice_pending"),
+                                  (400, G.Bad, "brief_needed")):
+            self.send(cls("refused", status, {"error": {"code": code, "message": "x"}}))
+            with self.assertRaises(S.ShiftError) as e:
+                self.src.decide("example", "ses_" + "s" * 26, "retry", key="a" * 32, device="dev_" + "1" * 32)
+            self.assertEqual(str(e.exception), REFUSED[code])
+        self.send(G.Denied("no", 403, {"error": {"code": "forbidden"}}))
+        with self.assertRaises(S.ShiftError) as e:
+            self.src.decide("example", "ses_" + "s" * 26, "retry", key="a" * 32, device="dev_" + "1" * 32)
+        self.assertEqual(str(e.exception), "Only an owner of the company can do that.")

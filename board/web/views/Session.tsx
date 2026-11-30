@@ -96,7 +96,7 @@ export function SessionPage({ room, row, canAct, seq }: { room: ShiftRoom; row: 
           </Section>
           {row.ask && (
             <section className="gx-card gx-decision tp-ask" aria-label="Your decision">
-              <Choices ask={row.ask} canAct={canAct} big onChoose={(c, note) => sendChoice({ company: room.tenant, session: row.id }, c, note)} />
+              <Choices ask={row.ask} canAct={canAct} big chose={row.choice} onChoose={(c, note) => sendChoice({ company: room.tenant, session: row.id }, c, note)} />
             </section>
           )}
           {row.files.some((f) => f.kind === "render" || f.kind === "screenshot") && (

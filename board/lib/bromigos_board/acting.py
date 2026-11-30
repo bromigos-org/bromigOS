@@ -54,6 +54,11 @@ COMPANY = re.compile(r"[a-z0-9][a-z0-9-]{0,62}\Z")
 SHORT = re.compile(r"[A-Za-z]{1,8}-[0-9]{1,9}\Z")
 CHOICE = re.compile(r"[A-Za-z0-9_.:-]{1,40}\Z")
 SESSION = re.compile(r"(ses_[a-z0-9]{8,40}|[A-Z]{1,8}-[0-9]{1,9})\Z")
+SESSION_ID = re.compile(r"ses_[0-9a-z]{26}\Z")
+OPEN_SESSION = re.compile(r"/c/[a-z0-9][a-z0-9-]{0,62}/s/(ses_[0-9a-z]{26})(?:/|\Z)")
+# what the store's decide route takes (POST /v1/t/{t}/sessions/{id}/decide), on a card the tick
+# asked (its ask is `by: "tick"`); bromigos_homelab.shift.DECIDE_KINDS
+DECIDE_KINDS = ("retry", "retry_narrow", "handoff", "drop")
 
 NO_KEY = "This board has no key to keep a sign-in that can act (/etc/bromigos/board/act.key), so it can't act for you."
 BAD_KEY = ("This board's key for acting can't be used: /etc/bromigos/board/act.key must be root's, group "
@@ -316,9 +321,11 @@ NOT_A_CHOICE = (409, "not-a-choice", "That isn't one of the card's choices now. 
 
 def what(body, shift_doc, overview_doc):
     """What the page asked for, checked against the card as the follower last read it:
-    {company, kind: direction | answer, text | request, option, label, note}. The words sent are
-    the card's own, never the page's: only the person's note is theirs (300 characters).
-    Raises Refused."""
+    {company, kind: decide | direction | answer, …}. A choice the store's decide route takes (a
+    card the tick asked, a kind in DECIDE_KINDS) is `decide` {session, choice, brief}; a ghost's
+    question is `answer`; any other choice, no route takes yet, is a `direction` in the card's
+    own words. Never the page's words: only the person's note is theirs (300 characters), the
+    brief of "Try again, narrower" or the note with a direction. Raises Refused."""
     company = body.get("company")
     if not isinstance(company, str) or not COMPANY.match(company):
         raise Refused(400, "bad-request", "Say which company.")
@@ -336,7 +343,7 @@ def what(body, shift_doc, overview_doc):
         raise Refused(400, "bad-request", "Say which card.")
     room = next((c for c in shift_doc.get("companies") or [] if isinstance(c, dict) and c.get("tenant") == company), None)
     needs = [n for n in (overview_doc or {}).get("needs_you") or [] if isinstance(n, dict) and n.get("company") == company]
-    ask, short = None, None
+    ask, short, session_id = None, None, None
     if targets[0] == "session":
         sid = body["session"]
         if not isinstance(sid, str) or not SESSION.match(sid) or room is None:
@@ -346,6 +353,7 @@ def what(body, shift_doc, overview_doc):
         if row is None:
             raise Refused(*NOT_THERE)
         ask = row.get("ask")
+        session_id = row.get("id")
     elif targets[0] == "request":
         short = body["request"]
         if not isinstance(short, str) or not SHORT.match(short):
@@ -369,12 +377,21 @@ def what(body, shift_doc, overview_doc):
         ask = need_ask(n)
         if isinstance(n.get("request"), dict):
             short = str(n["request"].get("short_id") or "")
+        m = OPEN_SESSION.match(str(n.get("open") or ""))
+        session_id = m.group(1) if m else None
     picked = next((c for c in (ask or {}).get("choices") or [] if isinstance(c, dict) and c.get("id") == choice), None)
     if picked is None:
         raise Refused(*NOT_A_CHOICE)
     if "option" in picked and short:
         return {"company": company, "kind": "answer", "request": short, "option": picked["option"],
                 "label": clean(picked.get("label"), 200), "note": note}
+    if (ask or {}).get("by") == "tick" and picked.get("kind") in DECIDE_KINDS and isinstance(session_id, str) \
+            and SESSION_ID.match(session_id):
+        if picked["kind"] == "retry_narrow" and not note:
+            raise Refused(400, "brief-needed", "Say what to narrow it to: it goes to the ghost with the new try.")
+        # (`card`: the ticket's session in the store; `session` is the board's own, the one who asked)
+        return {"company": company, "kind": "decide", "card": session_id, "choice": picked["kind"],
+                "brief": note if picked["kind"] == "retry_narrow" else None}
     text = clean(picked.get("direction") or picked.get("label"), 200)
     if not text:
         raise Refused(*NOT_A_CHOICE)

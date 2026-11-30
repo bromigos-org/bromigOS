@@ -124,6 +124,10 @@ ACT_MAX_AGE_MS = 120_000                # an action from the board older than th
 ACT_MAX_BYTES = 8192
 ACT_KEEP_S = 600                        # a receipt is kept this long for the page to read
 ACT_SENT = "Sent to VECTOR: he'll do it and tell you here."
+# a choice the store took: the tick carries it out, and its own line shows on the card when it has
+ACT_CHOSEN = "Your choice is in: the shift carries it out and says here what came of it."
+ACT_SESSION = re.compile(r"ses_[0-9a-z]{26}\Z")
+ACT_DECIDE_KINDS = ("retry", "retry_narrow", "handoff", "drop")
 FLEET_KEEP_MS = 24 * 3600_000           # a report this long past its `stale_after` shows no tasks any more
 FLEET_SOURCES = 8           # [[fleet]] tables read at most
 
@@ -2188,7 +2192,8 @@ def _ws_connect(connect, url):
 # follower takes each file once, opens the token, sends the action to the company's store under
 # that token (POST …/direction, or …/requests/<id>/answer) and leaves a receipt in its own state
 # folder (acts/<id>.json) with no token in it. The token is never logged and never written.
-# `kind` is "direction" or "answer"; the store's decide routes will be a third.
+# `kind` is "decide" (a card's choice, POST …/sessions/<id>/decide), "answer" or "direction"
+# (for a choice no route takes yet).
 
 def _act_key(where):
     """The board's 32-byte key (bromigos_board.acting.parse_key's rules), or None."""
@@ -2244,7 +2249,7 @@ def send_act(where, aid, doc, now):
     the token, in the receipt or anywhere else."""
     def failed(words, result="failed"):
         return {"status": "failed", "result": result, "words": words}
-    if not isinstance(doc, dict) or doc.get("id") != aid or doc.get("kind") not in ("direction", "answer"):
+    if not isinstance(doc, dict) or doc.get("id") != aid or doc.get("kind") not in ("decide", "direction", "answer"):
         return failed("That wasn't an action the board makes, so nothing was sent.")
     at = doc.get("at")
     if not isinstance(at, int) or isinstance(at, bool) or not 0 <= now - at <= ACT_MAX_AGE_MS:
@@ -2263,6 +2268,13 @@ def send_act(where, aid, doc, now):
     device = doc.get("device") if isinstance(doc.get("device"), str) and ACT_DEVICE.match(doc["device"]) else None
     try:
         person = S.StoreSource(src["act_url"], token=token, person=True)
+        if doc["kind"] == "decide":
+            sid, choice, brief = doc.get("card"), doc.get("choice"), doc.get("brief")
+            if not isinstance(sid, str) or not ACT_SESSION.match(sid) or choice not in ACT_DECIDE_KINDS \
+                    or not (brief is None or (isinstance(brief, str) and 0 < len(brief) <= 300)):
+                return failed("That choice can't be sent.")
+            got = person.decide(company, sid, choice, brief, surface="board", key=aid, device=device)
+            return {"status": "sent", "result": "sent", "words": ACT_CHOSEN, "choice_id": _cut((got or {}).get("choice_id"), 40)}
         if doc["kind"] == "direction":
             text = doc.get("text")
             if not isinstance(text, str) or not 0 < len(text) <= 500:
