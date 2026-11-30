@@ -1528,8 +1528,9 @@ def chip_text(c, width=13):
     return f"[{cut(c['name'], width - 3)}]".ljust(width)
 
 
-def render_command(doc, t, narrowed=False):
-    """`bromigos ghosts`: the Command Center summary, every company, a company chip a line."""
+def render_command(doc, t, narrowed=False, week=None):
+    """`bromigos ghosts`: the Command Center summary, every company, a company chip a line.
+    `week`: the calendar of the 7 days from today, for the week strip (else what's upcoming)."""
     cos = W.companies_of(doc)
     names = ", ".join(c["name"] for c in cos.values()) or "none"
     counts = doc.get("counts") if isinstance(doc.get("counts"), dict) else {}
@@ -1586,7 +1587,8 @@ def render_command(doc, t, narrowed=False):
                        + (f" · {v['ghost']}" if v["ghost"] else "") + extra, WIDTH))
     if len(todays) > 12:
         out.append(f"  … and {len(todays) - 12} more: bromigos ghosts calendar --day")
-    out.append(week_strip(ups, t))
+    week_items = [W.calendar_view(i, cos) for i in (week or {}).get("items") or [] if isinstance(i, dict)] if week else ups
+    out.append(week_strip(week_items, t))
     out += ["", f"Done since you last looked ({len(dones)})"]
     if not dones:
         out.append("  You're up to date.")
@@ -1606,15 +1608,20 @@ def render_command(doc, t, narrowed=False):
 
 
 def week_strip(items, t):
-    """"This week  Mon 30: 9 · Tue 1: 12 · …": runs and deadlines per day, from today."""
+    """"This week: Sat 28 ▇5 · Sun 29 ▂2 · …": the 7 days from today, each with its own date and
+    its scheduled jobs (an hourly job counts once), today marked with *."""
     start, _end, _ = calendar_window("week", t)
+    bars = " ▁▂▃▄▅▆▇█"
     days = []
     for n in range(7):
         lt = time.localtime(start + n * 86400 + 3600 * 3)
         key = time.strftime("%Y-%m-%d", lt)
-        k = sum((v["count"] or 1) for v in items if v["at"] and W.day_key(v["at"]) == key)
-        days.append(f"{time.strftime('%a', lt)} {k}")
-    return cut("  This week: " + " · ".join(days), WIDTH)
+        k = sum(1 for v in items if v["at"] and W.day_key(v["at"]) == key and v["kind"] != "deadline")
+        days.append((time.strftime("%a", lt), lt.tm_mday, k, key == W.day_key(t)))
+    top = max([1] + [k for _, _, k, _ in days])
+    cells = [f"{d} {date}{'*' if on else ''} {bars[max(1, round(8 * k / top))] if k else ' '}{k}"
+             for d, date, k, on in days]
+    return "  This week (jobs a day, * today)\n" + cut("  " + "  ".join(cells), WIDTH)
 
 
 def stale_companies(doc, t):

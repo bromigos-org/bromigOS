@@ -16,11 +16,19 @@ class CommandCenter(Base):
         code, out, err = self.run_cli()
         self.assertEqual((code, err), (0, ""))
         self.golden("command.txt", out)
-        for section in ("Needs you (4)", "Going on now (2)", "Coming up today", "This week:", "Done since you last looked (3)",
+        for section in ("Needs you (4)", "Going on now (2)", "Coming up today", "This week", "Done since you last looked (3)",
                         "Tell VECTOR"):
             self.assertIn(section, out)
         self.assertIn("[Other Co]", out)                     # every company, each line with its chip
         self.assertIn("Not reporting: Other Co", out)        # a company whose tick went quiet says so
+
+    def test_the_week_strip_dates_each_day(self):
+        _, out, _ = self.run_cli()
+        lines = out.splitlines()
+        strip = lines[next(n for n, ln in enumerate(lines) if "This week" in ln) + 1]
+        self.assertIn("Sat 28*", strip)                       # today, marked
+        for day in ("Sun 29", "Mon 30", "Tue 1", "Fri 4"):
+            self.assertIn(day, strip)
 
     def test_it_asks_for_every_company(self):
         self.run_cli()

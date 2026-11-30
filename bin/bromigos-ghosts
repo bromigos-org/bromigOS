@@ -1189,6 +1189,11 @@ def cmd_command(args):
         say(e.words + " Here are the sessions instead.")
         return cmd_list([a for a in args if a != "--days"] if "--days" not in got else
                         [a for a in args if a not in ("--days", got["--days"])])
+    try:                                        # the week strip counts today's earlier runs too
+        start, end, _ = G.calendar_window("week", G.now())
+        week = G.calendar(store, start, end, narrow(got.get("--company")))
+    except G.Problem:
+        week = None
     stale_head = store.stale is not None
     if "--json" in got:
         dump(dict({"kind": "ghosts.command", **{k: doc.get(k) for k in ("generated_at", "companies", "needs_you", "now",
@@ -1197,7 +1202,7 @@ def cmd_command(args):
     else:
         if stale_head:
             print(G.stale_head(store, G.now()))
-        print(G.render_command(doc, G.now(), narrowed=bool(got.get("--company"))))
+        print(G.render_command(doc, G.now(), narrowed=bool(got.get("--company")), week=week))
     return G.UNREACHABLE if stale_head else G.OK
 
 

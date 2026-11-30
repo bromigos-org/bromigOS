@@ -140,7 +140,7 @@ tab and the Lab board show the same sections from the same routes ([shift.md](sh
 |---|---|---|
 | Needs you | `needs_you[]` | urgency (`!!` a request due within a day or reserved, `!` a request, a drafted job or a failed job), the company chip, `Q-n` or `GS-n`, the title, when it's due; then its category or why, and for a request the exact `answer` command |
 | Going on now | `now[]` | the chip, `GS-n`, the title and how long it has been going; then its phrase and its ghost |
-| Coming up today | `upcoming[]` | the local time, the chip, the job; hourly jobs fold into one line with their count. Then a strip of the week: runs a day |
+| Coming up today | `upcoming[]` | the local time, the chip, the job; hourly jobs fold into one line with their count. Then the 7 days from today, each with its date and its jobs (an hourly job counts once; `*` is today), from `GET /v1/calendar` |
 | Done since you last looked | `done[]` | a glyph (`✓` merged, `×` closed, `▤` digest, `◎` finding, `!` failed), the chip, `GS-n`, the kind, the title, `+1`/`-1` for your own feedback, how long ago |
 
 A company whose `feed` source is past its `stale_after` is named under the sections ("Not

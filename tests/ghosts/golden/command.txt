@@ -23,7 +23,8 @@ Coming up today (3)
   12:20  [Example Co] Shift doctor · FAILSAFE · every :20 (12 more today)
   16:00  [Other Co]   Weekly recap · NIXIE
   18:00  [Example Co] Agent summary · SIBYL
-  This week: Sat 14 · Sun 2 · Mon 2 · Tue 0 · Wed 1 · Thu 0 · Fri 1
+  This week (jobs a day, * today)
+  Sat 28* █5  Sun 29 ▂1  Mon 30 ▃2  Tue 1  0  Wed 2 ▂1  Thu 3  0  Fri 4 ▂1
 
 Done since you last looked (3)
   ✓  [Example Co] GS-12  merged   Fix the theme switcher's preview on w… 2 h ago

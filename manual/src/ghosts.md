@@ -67,7 +67,8 @@ Going on now (2)
 Coming up today (3)
   12:20  [Example Co] Shift doctor · FAILSAFE · every :20 (12 more today)
   16:00  [Other Co]   Weekly recap · NIXIE
-  This week: Sat 14 · Sun 2 · Mon 2 · Tue 0 · Wed 1 · Thu 0 · Fri 1
+  This week (jobs a day, * today)
+  Sat 28* █5  Sun 29 ▂1  Mon 30 ▃2  Tue 1  0  Wed 2 ▂1  Thu 3  0  Fri 4 ▂1
 
 Done since you last looked (3)
   ✓  [Example Co] GS-12  merged   Fix the theme switcher's preview on w… 2 h ago
@@ -77,7 +78,8 @@ Done since you last looked (3)
   approve, scheduled jobs that failed, stuck work and proposals, most urgent first. A
   question shows the exact command that answers it.
 - **Going on now**: what's running, who has it and for how long.
-- **Coming up today**, and a strip of the week: the scheduled jobs and deadlines.
+- **Coming up today**, and the week from today: each day's date and how many scheduled jobs
+  it has (`*` is today).
 - **Done since you last looked**: merges, digests and findings you haven't read yet.
   `bromigos ghosts seen GS-12` clears one on every device.
 
