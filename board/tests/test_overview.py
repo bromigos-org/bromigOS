@@ -22,6 +22,7 @@ import bromigos_labjobs as L  # noqa: E402
 from bromigos_homelab import overview as O  # noqa: E402
 from bromigos_homelab import shift as S  # noqa: E402
 
+REAL_STORE_SOURCE = S.StoreSource       # the setUp patches it to the fixture source
 FIXTURE = json.loads((REPO / "homelab/tests/fixtures/shift/overview.json").read_text())
 NOW = int(datetime(2026, 11, 30, 18, 0, tzinfo=timezone.utc).timestamp() * 1000)
 # what the service port never sends and the board never shows, wherever it hides
@@ -138,6 +139,22 @@ class Overview(Base):
         (words,) = doc["errors"].values()
         self.assertIn("refused", words)
         self.assertIn("last it gave", words)
+
+    def test_the_real_store_source_reads_the_calendar(self):
+        """The follower reads the store with shift.StoreSource, not the fixture: the calendar's
+        window goes as the store's UTC times. (The board in the lab read nothing: a TypeError
+        from a datetime where seconds were expected, which the fixture source never saw.)"""
+        asked = []
+
+        def across(path, companies, **params):
+            asked.append((path, params))
+            return FIXTURE[path.rsplit("/", 1)[-1]]
+        src = REAL_STORE_SOURCE("http://store.example.com:8094", token="a-token")
+        with mock.patch.object(src, "_across", across):
+            got = O.read(src, ["example-co", "example-labs"], datetime(2026, 11, 30, 18, 0, tzinfo=timezone.utc))
+        self.assertIsNotNone(got["calendar"])
+        cal = next(p for path, p in asked if path.endswith("/calendar"))
+        self.assertEqual((cal["from"], cal["to"]), ("2026-11-23T18:00:00Z", "2026-12-08T18:00:00Z"))
 
     def test_health_says_whether_each_company_was_read(self):
         """The board says, without a sign-in and without any words a store said, whether it reads
