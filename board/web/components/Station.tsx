@@ -185,20 +185,15 @@ export function Station({ only, cos }: { only: Set<string>; cos: Map<string, OvC
     // the read failed: every deck keeps what it last showed and stands still, and says so
     return feed.failed ? { ...d, decks: d.decks.map((k) => ({ ...k, state: k.state === "never" ? k.state : "down", words: k.words || "the board couldn't read the stores" })) } : d;
   }, [art, feed.doc, feed.failed]);
-  const shown = replay && typeof replay === "object" ? replay.at(t) : live;
+  const shown = useMemo(() => (replay && typeof replay === "object" ? replay.at(t) : live), [replay, t, live]);
   const decks = (shown?.decks ?? []).filter((d) => !only.size || only.has(d.slug));
 
-  // play the replay: the day in REPLAY_MS
+  // play the replay: the day in REPLAY_MS, a step every quarter of a second (the decks walk between the steps themselves)
   useEffect(() => {
     if (!playing || !replay || typeof replay !== "object") return;
-    let raf = 0, last = performance.now();
-    const step = (now: number) => {
-      const dt = now - last; last = now;
-      setT((x) => { const next = Math.min(replay.to, x + ((replay.to - replay.from) / REPLAY_MS) * dt); if (next >= replay.to) setPlaying(false); return next; });
-      raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
+    const STEP = 250, by = ((replay.to - replay.from) / REPLAY_MS) * STEP;
+    const timer = window.setInterval(() => setT((x) => { const next = Math.min(replay.to, x + by); if (next >= replay.to) setPlaying(false); return next; }), STEP);
+    return () => window.clearInterval(timer);
   }, [playing, replay]);
 
   const showToday = () => {

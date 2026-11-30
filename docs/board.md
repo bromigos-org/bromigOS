@@ -124,7 +124,7 @@ places to it; the chip in the top bar lets go.
 | `#people`, `#people/ways` | People: Household (planned), Ways in |
 | `#activity` | Activity › Now (History and Reports are planned). `#job/ID` opens one job over it |
 | `#settings`, `#settings/lab`, `#settings/mascot` | Settings: Notifications, Lab, Mascot (Power, Recovery and About are planned) |
-| `#room`, `#room/calendar`, `#room/crew`, `#room/connections` | Shift: every company at once, the Command Center, the week, the crew and what each company's ghosts are connected to ([shift.md](shift.md#the-command-center-on-the-lab-board)). On a store older than these, each company's room |
+| `#room`, `#room/calendar`, `#room/crew`, `#room/connections`, `#room/station` | Shift: every company at once, the Command Center, the week, the crew, what each company's ghosts are connected to ([shift.md](shift.md#the-command-center-on-the-lab-board)), and the station: every company's ghosts drawn at their work, live, with today played back ([shift.md](shift.md#the-station)). On a store older than these, each company's room |
 | `#c/COMPANY` (or `#room/COMPANY`) | Shift: a company's room ([shift.md](shift.md#on-the-lab-board)) |
 | `#c/COMPANY/s/SESSION`, `…/event/N` | One ticket's page, in place of its company's room (Esc goes back): the address every bromigOS surface uses for it ([shift.md](shift.md#on-the-lab-board)) |
 | `#signin` | The sign-in sheet over the door, when signed out. Signed in, it is Home |
