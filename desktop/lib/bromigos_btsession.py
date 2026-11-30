@@ -256,14 +256,7 @@ class Session:
         self.send({"t": "cancel"})
 
     def reset(self, back):
-        def done(ok, err):
-            # bluez's "Powered" change is already in the cache, but its state line waits
-            # for an idle turn: send it now, so the reply never comes before the state
-            # it changed
-            if ok:
-                self.changed()
-            back(ok, err, "The adapter was switched off and on again" if ok else None)
-        self.bz.reset(done)
+        self.bz.reset(lambda ok, err: back(ok, err, "The adapter was switched off and on again" if ok else None))
 
     # -- a controller's input and rumble
     def input(self, mac, back):
