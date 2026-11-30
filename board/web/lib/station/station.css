@@ -17,7 +17,7 @@
 .post.st .act.flip .badge img { transform: none; }
 .post.st .act .badge.plain { font-size: clamp(7px, 1cqw, 12px); }
 /* VECTOR is a hologram of its own: its figure is light, not a body */
-.post.st .act.holo > img, .post.st .act.holo > canvas { filter: sepia(1) hue-rotate(120deg) saturate(3) brightness(1.25) drop-shadow(0 0 6px #4fe3cb); opacity: .78;
+.post.st .act.vholo > img, .post.st .act.vholo > canvas { filter: sepia(1) hue-rotate(120deg) saturate(3) brightness(1.25) drop-shadow(0 0 6px #4fe3cb); opacity: .78;
   animation: st-holo 2.4s steps(1) infinite; }
 @keyframes st-holo { 0%, 100% { opacity: .78; } 47% { opacity: .55; } 49% { opacity: .85; } }
 /* its name, while the pointer or the keyboard is on it */
@@ -71,7 +71,7 @@
 .stn-view.zoom .post.st .station { width: 100%; }
 .stn-frozen { position: absolute; inset: auto 0 0 0; z-index: 50000; margin: 0; padding: 8px 12px; font-size: 13px; font-weight: 600; color: var(--white, #fff);
   background: color-mix(in srgb, var(--danger) 70%, #000); }
-.stn-sampletag { position: absolute; top: 8px; left: 8px; z-index: 50000; }
+.stn-sampletag { position: absolute; top: 8px; right: 8px; z-index: 50000; }
 /* the strip under a deck: every ghost, its face, its name and where it is, in words */
 .stn-strip { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
 .stn-strip li { min-width: 0; }

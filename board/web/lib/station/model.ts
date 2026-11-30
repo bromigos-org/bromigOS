@@ -134,13 +134,22 @@ export class DeckModel {
     const unk = [0.18, 0.34, 0.5, 0.66].map((t, i) => this.add(`u${i}`, [j[0] + (p0[0] - j[0]) * t, j[1] + (p0[1] - j[1]) * t], "j"));
     spots.unknown = { place: "unknown", room: null, machine: null, stops: unk, face: 1, at: this.stops.get(unk[0])!.p };
     this.spots = spots;
-    // where ghosts rest: the quarters' own spots, then more of its floor, then the galley's
+    // where ghosts rest: the quarters' own spots, then more of its floor, then the galley's: spread out over the open floor,
+    // clear of the room's own fittings and its machines, each a few steps from the next
     for (const type of ["a", "f"]) {
       const R = roomOf(type);
       if (!R) continue;
       R.rest.forEach((_, n) => this.homes.push(stopId.rest(R.id, n)));
-      const spread = type === "a" ? [[0.32, 0.5], [0.62, 0.5], [0.42, 0.66], [0.72, 0.66], [0.52, 0.82], [0.3, 0.8]] : [[0.38, 0.62], [0.62, 0.62], [0.5, 0.8], [0.3, 0.78], [0.7, 0.78]];
-      spread.forEach(([u, v], n) => this.homes.push(this.add(`h:${R.id}:${n}`, this.floor(R, u, v), stopId.inside(R.id))));
+      const busy: Pt[] = [R.spot, ...R.machines.map((m) => m.stand), ...R.rest, ...(type === "f" ? [this.spots.booth?.at ?? R.spot] : [])];
+      const grid: Pt[] = [];
+      for (let u = 0.22; u <= 0.8; u += 0.1) for (let v = 0.22; v <= 0.8; v += 0.1) grid.push(this.floor(R, u, v));
+      const far = (p: Pt, q: Pt) => Math.hypot(p[0] - q[0], (p[1] - q[1]) * 2);
+      const picked: Pt[] = [];
+      for (const p of grid.sort((a, b) => Math.min(...busy.map((q) => far(b, q))) - Math.min(...busy.map((q) => far(a, q))))) {
+        if (picked.length >= (type === "a" ? 6 : 5)) break;
+        if ([...busy, ...picked].every((q) => far(p, q) > 40)) picked.push(p);
+      }
+      picked.forEach((p, n) => this.homes.push(this.add(`h:${R.id}:${n}`, p, stopId.inside(R.id))));
     }
     if (!this.homes.length) P.rest.forEach((_, n) => this.homes.push(stopId.padRest(n)));
     this.ship.home = P.ship; this.ship.at = [...P.ship] as Pt;
@@ -338,7 +347,8 @@ export class DeckModel {
   machineLook(p: PlaceId): "run" | "done" | "idle" {
     const l = this.looks((q) => q === p);
     if (l.has("stuck")) return "idle";
-    if (l.has("run") || l.has("stand") || l.has("machine")) return "run";
+    // the comms booth's amber lamp is "needs you": it runs while a ghost waits there
+    if (l.has("run") || l.has("stand") || l.has("machine") || (p === "booth" && l.has("ask"))) return "run";
     return this.ends.some((e) => e.how === "ok" && e.place === p) ? "done" : "idle";
   }
 

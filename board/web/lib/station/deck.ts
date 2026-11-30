@@ -257,7 +257,7 @@ export class DeckView {
     let v = this.figViews.get(f.ghost);
     if (v) return v;
     // VECTOR, the lead, is a hologram: its body is drawn as one (station.css)
-    const H = this.size[1], node = el("div", `act${f.ghost === "vector" ? " holo" : ""}`), ring = svg("svg", "ring"), track = svg("ellipse", "track"), fill = svg("ellipse", "fill");
+    const H = this.size[1], node = el("div", `act${f.ghost === "vector" ? " vholo" : ""}`), ring = svg("svg", "ring"), track = svg("ellipse", "track"), fill = svg("ellipse", "fill");
     node.setAttribute("aria-hidden", "true");
     ring.setAttribute("viewBox", "-36 -18 72 36"); ring.setAttribute("hidden", "");
     css(ring, { height: `${(36 / (f.body.tall * H)) * 100}%` });
