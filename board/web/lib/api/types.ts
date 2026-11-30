@@ -544,6 +544,7 @@ export interface ShiftRow {
   what: string;
   why: string;
   ask: ShiftAsk | null;
+  choice: ShiftChoiceState | null;
   counts: { tries: number; reviews: number; turned_down: number; sent_back: number };
   points: ShiftPoint[];
   verdict: { round: number | null; word: string; url: string | null } | null;
@@ -574,6 +575,21 @@ export interface ShiftChoice {
 export interface ShiftAsk {
   question: string;
   choices: ShiftChoice[];
+  /** "tick": the tick asked it (its snapshot.ask), so the store's decide route takes its choices
+   *  (DECIDE_KINDS); otherwise the board made it, and a choice goes to VECTOR as words. */
+  by?: "tick";
+}
+
+/** The choice kinds the store's decide route takes (POST /v1/t/{t}/sessions/{id}/decide). */
+export const DECIDE_KINDS: readonly ChoiceKind[] = ["retry", "retry_narrow", "handoff", "drop"];
+
+/** The latest choice made on a card, and what came of it (the store's choice.made and the tick's
+ *  choice.outcome): queued until the tick carries it out; then its own plain line. */
+export interface ShiftChoiceState {
+  kind: ChoiceKind | null;
+  state: "queued" | "done" | "refused";
+  line: string;
+  at: string | null;
 }
 
 export interface ShiftPoint {

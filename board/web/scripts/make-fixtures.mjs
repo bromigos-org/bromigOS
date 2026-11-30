@@ -17,6 +17,14 @@ const real = JSON.parse(readFileSync(new URL("../tests/contract/service.json", i
 // GET /api/shift, made by the service's own code from placeholder data (scripts/make-shift-contract.py)
 const shiftDoc = JSON.parse(readFileSync(new URL("../tests/contract/shift.json", import.meta.url), "utf8"));
 // the same room when the session store stopped answering: the follower keeps its last one and says why
+// the tick's own question on every card that asks (its snapshot.ask, `by: "tick"`): the store's decide route takes these
+const TICK_ASK = { question: "Try once more, or stop here?", by: "tick", choices: [
+  { id: "retry", kind: "retry", label: "Try again", does: "A ghost starts a fresh try.", direction: "Try again: this ticket." },
+  { id: "retry_narrow", kind: "retry_narrow", label: "Try again, narrower", does: "One more try with a narrower brief. Say what to narrow it to.", direction: "Try again, narrower: this ticket." },
+  { id: "handoff", kind: "handoff", label: "Hand to the coordinator", does: "The coordinator decides how to finish it and tells you.", direction: "Hand to the coordinator: this ticket." },
+  { id: "drop", kind: "drop", label: "Drop it", does: "Closes the ticket and its pull request. You can reopen it later.", direction: "Drop it: this ticket." }] };
+const tickAsks = (doc, chose = () => null) => ({ ...doc, companies: doc.companies.map((c) => ({ ...c, lanes: c.lanes.map((l) => ({ ...l,
+  rows: l.rows.map((r) => (r.ask ? { ...r, ask: TICK_ASK, choice: chose(r) } : r)) })) })) });
 const shiftDown = { ...shiftDoc, companies: shiftDoc.companies.map((c) => ({ ...c, state: "down", words: "Can't reach the session store (refused)." })),
   errors: { "example-co": "Can't reach the session store (refused).: this is the last it gave" } };
 // a room whose service sent what the page must not trust: a ghost card that claims a name for an
@@ -258,6 +266,19 @@ const F = {
     door: doorOf(healthy), session: session(), board: healthy, activity: jobsOf("activity_healthy"),
     shift: { ...shiftDoc, can_act: true, act_why: "", act_companies: ["example-co"] },
     overview: { ...overviewDoc, can_act: true, act_why: "", act_companies: ["example-co"] } },
+  "shift-decide": { about: "Signed in as the owner, which the board keeps to act; the tick asked the stuck tickets' questions itself, so a choice goes to the store's decide route and the card shows the store's outcome.",
+    door: doorOf(healthy), session: session(), board: healthy, activity: jobsOf("activity_healthy"),
+    shift: { ...tickAsks(shiftDoc), can_act: true, act_why: "", act_companies: ["example-co"] },
+    overview: { ...overviewDoc, can_act: true, act_why: "", act_companies: ["example-co"],
+      needs_you: overviewDoc.needs_you.map((n) => (n.kind === "stuck" ? { ...n, ask: TICK_ASK } : n)) } },
+  "shift-chosen": { about: "Signed in as the owner; the stuck ticket's choice is with the shift, which hasn't carried it out yet.",
+    door: doorOf(healthy), session: session(), board: healthy, activity: jobsOf("activity_healthy"),
+    shift: { ...tickAsks(shiftDoc, () => ({ kind: "retry_narrow", state: "queued", line: "", at: "2026-11-28T11:50:00Z" })),
+      can_act: true, act_why: "", act_companies: ["example-co"] } },
+  "shift-refused": { about: "Signed in as the owner; the tick refused the stuck ticket's last choice, in its own words, and the card asks again.",
+    door: doorOf(healthy), session: session(), board: healthy, activity: jobsOf("activity_healthy"),
+    shift: { ...tickAsks(shiftDoc, () => ({ kind: "handoff", state: "refused", line: "Refused: no coordinator is set up for this company.", at: "2026-11-28T11:40:00Z" })),
+      can_act: true, act_why: "", act_companies: ["example-co"] } },
   "shift-sign-in-again": { about: "Signed in as the owner, but the account system refused the board's refresh: the page shows the words to tell VECTOR and says to sign in again to act.",
     door: doorOf(healthy), session: session(), board: healthy, activity: jobsOf("activity_healthy"),
     shift: { ...shiftDoc, can_act: false, act_why: "Sign in again to act.", act_companies: [] } },

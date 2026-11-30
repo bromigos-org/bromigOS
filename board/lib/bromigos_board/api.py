@@ -649,7 +649,8 @@ async def post_shift_act(request):
     finally:
         token = None                        # (only the queued file holds it now, sealed)
     return JSONResponse({"schema": SCHEMA, "status": "queued", "id": aid,
-                         "words": "Sending to VECTOR…" if what["kind"] == "direction" else f"Sending your answer to {what['request']}…"},
+                         "words": {"direction": "Sending to VECTOR…", "decide": "Sending your choice…"}.get(
+                             what["kind"]) or f"Sending your answer to {what['request']}…"},
                         status_code=202)
 
 

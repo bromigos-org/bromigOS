@@ -440,6 +440,11 @@ class Source:
     def direct(self, tenant, text, surface="desktop", voice=False, key=None, device=None):
         raise ShiftError("Telling VECTOR needs bromigos-core and a signed-in store: bromigos ghosts direct.", 4)
 
+    def decide(self, tenant, session_id, choice, brief=None, surface="board", key=None, device=None):
+        """An owner's choice on a card (POST /v1/t/{t}/sessions/{id}/decide): {"status": queued |
+        duplicate, "choice_id"}. Raises ShiftError with plain words when the store refuses it."""
+        raise ShiftError("Choosing on a card needs bromigos-core and a signed-in store.", 4)
+
 
 def _ghosts():
     """lib/bromigos_ghosts.py (bromigos-core's `bromigos ghosts`): the store's one client, or
@@ -807,6 +812,39 @@ class StoreSource(Source):
             "schema": 1, "key": key or secrets.token_hex(16), "text": text, "voice": bool(voice),
             "device": {"id": device or self._g.device_id(), "surface": surface}})
 
+    # the store's refusals of a choice, in the card's words (docs/sessions.md, "Choices")
+    DECIDE_REFUSED = {
+        "choice_not_offered": "That choice isn't on this card any more: it moved on. Look at it again.",
+        "choice_pending": "A choice on this card is still being carried out. Its outcome shows here when it's done.",
+        "confirm_needed": "Dropping a ticket needs a yes first.",
+        "brief_needed": "Say what to narrow it to.",
+        "conflict": "That choice was already made with other words.",
+    }
+
+    def decide(self, tenant, session_id, choice, brief=None, surface="board", key=None, device=None):
+        import secrets
+        store, G = self._writer(), self._g
+        body = {"schema": 1, "key": key or secrets.token_hex(16), "choice": choice,
+                "device": {"id": device or G.device_id(), "surface": surface}}
+        if brief:
+            body["brief"] = brief
+        if choice == "drop":
+            body["confirm"] = True              # the board asked once already
+        try:
+            got = store.send("POST", f"/v1/t/{_t(tenant)}/sessions/{urllib.parse.quote(session_id, safe='')}/decide", body)
+        except G.NotFound:
+            raise ShiftError("That ticket isn't in the store any more.", 3) from None
+        except (G.Conflict, G.Bad) as e:
+            raise ShiftError(self.DECIDE_REFUSED.get(e.reason) or "The store didn't take that choice.", 3) from None
+        except G.Denied as e:
+            if e.status == 403 and e.reason != "scope_missing":
+                raise ShiftError("Only an owner of the company can do that.", 3) from None
+            raise self._problem(e) from None
+        except G.Problem as e:
+            raise self._problem(e) from None
+        return {"status": got.get("status") if got.get("status") in ("queued", "duplicate") else "queued",
+                "choice_id": clean(got.get("choice_id"), 40)}
+
     def _edition_write(self, tenant, edition_id, verb):
         M = self._mail()
         if M is None:
@@ -1069,6 +1107,10 @@ class FixtureSource(Source):
     def direct(self, tenant, text, surface="desktop", voice=False, key=None, device=None):
         self.__dict__.setdefault("directions", []).append((tenant, text))
         return {"status": "queued", "direction_id": "dir_demo"}
+
+    def decide(self, tenant, session_id, choice, brief=None, surface="board", key=None, device=None):
+        self.__dict__.setdefault("choices", []).append((tenant, session_id, choice, brief))
+        return {"status": "queued", "choice_id": "cho_demo"}
 
 
 _REL = re.compile(r"^([-+])(\d+)([smhd])$")
@@ -1842,15 +1884,39 @@ def ask_of(r, counts, short, points):
 
 def own_ask(a, ref=""):
     """The writer's own question and choices (the tick's snapshot.ask, a Command Center card's ask:
-    each choice {id, label, does, kind}), or None. Until the store's decide routes take a choice,
-    its `direction` is the words VECTOR is told: the label and the ticket it's about."""
+    each choice {id, label, does, kind}), or None, marked `by: "tick"`: the store's decide route
+    takes exactly these (DECIDE_KINDS). A choice no route takes keeps its `direction`, the words
+    VECTOR is told: the label and the ticket it's about."""
     if not isinstance(a, dict) or not clean(a.get("question")):
         return None
     choices = [{"id": clean(c.get("id"), 40) or clean(c.get("kind"), 20), "kind": c.get("kind") if c.get("kind") in CHOICE_KINDS else "answer",
                 "label": clean(c.get("label"), 40), "does": clean(c.get("does"), 160),
                 "direction": clean(c.get("direction"), 200) or f"{clean(c.get('label'), 40)}: {ref or 'this ticket'}."}
                for c in (a.get("choices") or [])[:4] if isinstance(c, dict) and clean(c.get("label"))]
-    return {"question": clean(a.get("question"), 120), "choices": choices} if len(choices) >= 2 else None
+    return {"question": clean(a.get("question"), 120), "choices": choices, "by": "tick"} if len(choices) >= 2 else None
+
+
+# The kinds of choice the store's decide route takes (POST /v1/t/{t}/sessions/{id}/decide): only
+# on a card the tick asked (its snapshot.ask), which the store checks again
+DECIDE_KINDS = ("retry", "retry_narrow", "handoff", "drop")
+CHOICE_WORDS = {"retry": "Try again", "retry_narrow": "Try again, narrower", "handoff": "Hand to the coordinator", "drop": "Drop it",
+                "accept": "Accept", "decline": "Decline", "run_again": "Run it again", "pause_job": "Pause the job"}
+
+
+def choice_of(evs):
+    """The latest choice a person made on this card, and what came of it (the store's choice.made
+    and the tick's choice.outcome): {"kind", "state": queued | done | refused, "line", "at"}, or None."""
+    made = next((e for e in reversed(evs) if e.get("type") == "choice.made"), None)
+    if made is None:
+        return None
+    p = made.get("payload") if isinstance(made.get("payload"), dict) else {}
+    cid = p.get("choice_id")
+    out = next((e.get("payload") for e in reversed(evs) if e.get("type") == "choice.outcome"
+                and isinstance(e.get("payload"), dict) and e["payload"].get("choice_id") == cid), None)
+    state = out.get("state") if out and out.get("state") in ("done", "refused") else "queued"
+    kind = p.get("choice") if p.get("choice") in CHOICE_WORDS else None
+    return {"kind": kind, "state": state, "line": sentence(out.get("line"), 200) if out else "",
+            "at": made.get("occurred_at") if moment(made.get("occurred_at")) else None}
 
 
 _WAITING_ON = {"free_slot": "Waiting for a free work slot.", "reviewer": "Waiting for the reviewer.",
@@ -1897,7 +1963,7 @@ def state_line(r, full, evs, counts, points):
 
 _TL_KEEP = ("session.opened", "attempt.started", "attempt.finished", "attempt.cancelled", "review.verdict", "pr.opened", "pr.merged",
             "pr.closed", "ticket.filed", "request.opened", "request.answered", "decision.recorded", "receipt.published",
-            "artifact.recorded", "state.changed")
+            "artifact.recorded", "state.changed", "choice.made", "choice.outcome")
 
 
 def timeline(full, evs, now=None, limit=14):
@@ -1964,6 +2030,12 @@ def timeline(full, evs, now=None, limit=14):
             add(e, "wait", "The ghost asked a question.")
         elif t == "request.answered":
             add(e, "ok", "The question was answered.")
+        elif t == "choice.made":
+            word = CHOICE_WORDS.get(p.get("choice"))
+            add(e, "", f"You chose: {word}." if word else "A choice was made on the card.")
+        elif t == "choice.outcome":
+            line = sentence(p.get("line"), 200)
+            add(e, "ok" if p.get("state") == "done" else "bad", line or ("Done." if p.get("state") == "done" else "Refused."))
         elif t == "decision.recorded" and actor.get("kind") == "person":
             add(e, "", f"{clean(actor.get('id'), 24) or 'Someone'} decided: {sentence(p.get('summary') or p.get('what'), 120)}")
         elif t == "receipt.published":
@@ -2011,6 +2083,7 @@ def story(r, full, evs, short=""):
     done_means = next((sentence(ln, 200) for ln in str(contract.get("text") or "").splitlines()
                        if ln.strip() and not ln.lstrip().startswith(("#", "-", "*"))), "")
     return {"plain_title": plain_title(full, r["title"]), "plain": state_line(r, full, evs, counts, points), "ask": ask,
+            "choice": choice_of(evs),
             "counts": counts, "points": points, "verdict": verdict, "timeline": timeline(full, evs),
             "change": {"pr": _ref(evs, "pr.merged") or _ref(evs, "pr.opened"), "issue": issue, "decisions": decisions,
                        "done_means": done_means},

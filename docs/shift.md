@@ -165,8 +165,8 @@ sentence saying where it stands in everyday words ("Reviewed 4 times and sent ba
 reviewer's points are still open"). A ticket the shift stopped (stuck after two turned-down tries,
 or a ghost that stopped without a change) carries its question and its choices as buttons: **Try
 again, narrower**, **Hand to the coordinator**, **Drop it…** (which asks once). Each button's hint
-says what it does. For the lab's owner, signed in with their account, a choice is sent as them
-and the card says "Sent to VECTOR: he'll do it and tell you here." ([board.md](board.md#acting-from-the-board)).
+says what it does. For the lab's owner, signed in with their account, a choice is sent as them,
+and the card shows what the store and the shift said ([board.md](board.md#acting-from-the-board)).
 For anyone else it shows the words to tell VECTOR ("Hand GS-240 to the coordinator to
 finish."), with a copy button and why the board can't send them. A finished ticket is one row
 with one mark, its merge. The card's title opens the ticket's own page, `#c/COMPANY/s/SESSION`.
@@ -298,7 +298,8 @@ every company back; nothing is hidden for good, and each company's room is a lin
 them.
 
 **Acting, like the room.** A decision's choices are buttons. For the lab's owner, signed in
-with their account, a choice is sent as them: an answer to a ghost's question, or a direction
+with their account, a choice is sent as them: a stuck ticket's choice to the store's decide
+route when the shift asked the question, an answer to a ghost's question, or else a direction
 to VECTOR ([board.md](board.md#acting-from-the-board)). For anyone else it gives the words to
 tell VECTOR, and still says where to answer ("Answer on phone or CLI", with `bromigos ghosts
 answer Q-n`).
