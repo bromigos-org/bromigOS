@@ -4,12 +4,12 @@
  "companies": [
   {
    "tenant": "example-co",
-   "headline": "1 needs you · 3 working · 5 unread",
+   "headline": "2 need you · 3 working · 6 unread",
    "stopped": [
     "gh-ledger stopped reporting 50m ago"
    ],
    "counts": {
-    "needs_you": 1,
+    "needs_you": 2,
     "working": 3,
     "waiting": 0,
     "finished": 1
@@ -74,6 +74,235 @@
          "open": "https://github.com/example-co/app/issues/230"
         }
        ],
+       "plain_title": "Tests fail on main after the router upgrade",
+       "plain": "Stuck: the same check failed twice.",
+       "ask": null,
+       "counts": {
+        "tries": 2,
+        "reviews": 0,
+        "turned_down": 0,
+        "sent_back": 0
+       },
+       "points": [],
+       "verdict": null,
+       "timeline": [
+        {
+         "at": "2026-11-28T08:52:00Z",
+         "tone": "",
+         "text": "The ticket was filed."
+        },
+        {
+         "at": "2026-11-28T08:52:00Z",
+         "tone": "",
+         "text": "Started."
+        },
+        {
+         "at": "2026-11-28T09:52:00Z",
+         "tone": "bad",
+         "text": "The try ended: failed."
+        },
+        {
+         "at": "2026-11-28T09:52:00Z",
+         "tone": "",
+         "text": "Try 2 started."
+        }
+       ],
+       "change": {
+        "pr": null,
+        "issue": {
+         "display": "app#230",
+         "url": "https://github.com/example-co/app/issues/230"
+        },
+        "decisions": [],
+        "done_means": ""
+       },
+       "checks": [],
+       "files": [],
+       "what": "",
+       "why": "",
+       "editions": []
+      },
+      {
+       "id": "ses_ssssssssssssssssssssssssss",
+       "short": "GS-240",
+       "title": "lock screen: `theme` colours follow the active world",
+       "lane": "needs_you",
+       "phrase": "Stuck · The reviewer has turned down 2 attempts at this issue since `agent-read…",
+       "next": "you",
+       "ghost": "REDLINE",
+       "kind": "fleet_task",
+       "last_seq": 12,
+       "updated_at": "2026-11-28T11:32:00Z",
+       "route": "/c/example-co/s/ses_ssssssssssssssssssssssssss",
+       "finding": {
+        "verb": "Blocking finding · risk medium",
+        "text": "- [ok] Brackets in the folder's path now work, with a test. - [new] `core/src/lock.rs` drops a theme whose folder path has a $ in it. - [new] Started by hand, the lock screen falls back to the defaul…",
+        "who": "gate",
+        "seq": 10
+       },
+       "last_event": {
+        "verb": "Now",
+        "text": "Stuck · the reviewer turned it down 2 times",
+        "who": "tick",
+        "seq": 12,
+        "at": "2026-11-28T11:32:00Z"
+       },
+       "proof": [],
+       "answered": null,
+       "attempts": [
+        {
+         "mode": "new",
+         "engine": "claude",
+         "outcome": "failed",
+         "started_at": "2026-11-28T08:52:00Z",
+         "ended_at": "2026-11-28T09:52:00Z"
+        },
+        {
+         "mode": "fix",
+         "engine": "claude",
+         "outcome": "failed",
+         "started_at": "2026-11-28T09:52:00Z",
+         "ended_at": "2026-11-28T11:38:00Z"
+        }
+       ],
+       "refs": [
+        {
+         "display": "example-co/app#250",
+         "url": "https://github.com/example-co/app/issues/250"
+        }
+       ],
+       "places": [
+        {
+         "label": "GitHub",
+         "open": "https://github.com/example-co/app/issues/250"
+        }
+       ],
+       "plain_title": "lock screen: theme colours follow the active world",
+       "plain": "Reviewed 4 times and sent back twice; 2 of the reviewer's points are still open.",
+       "ask": {
+        "question": "Try once more, or stop here?",
+        "choices": [
+         {
+          "id": "retry_narrow",
+          "kind": "retry_narrow",
+          "label": "Try again, narrower",
+          "does": "REDLINE gets one more try scoped to the 2 points the last review left open. You can edit the brief first.",
+          "direction": "Try GS-240 again with a narrower task: only what the last review left open."
+         },
+         {
+          "id": "handoff",
+          "kind": "handoff",
+          "label": "Hand to the coordinator",
+          "does": "The coordinator decides how to finish it and tells you.",
+          "direction": "Hand GS-240 to the coordinator to finish."
+         },
+         {
+          "id": "drop",
+          "kind": "drop",
+          "label": "Drop it",
+          "does": "Closes the ticket and its branch. Nothing merges; you can reopen it later.",
+          "direction": "Drop GS-240: close the ticket and its branch."
+         }
+        ]
+       },
+       "counts": {
+        "tries": 3,
+        "reviews": 4,
+        "turned_down": 2,
+        "sent_back": 3
+       },
+       "points": [
+        {
+         "status": "fixed",
+         "text": "Brackets in the folder's path now work, with a test.",
+         "where": ""
+        },
+        {
+         "status": "new",
+         "text": "lock.rs drops a theme whose folder path has a $ in it.",
+         "where": "core/src/lock.rs"
+        },
+        {
+         "status": "new",
+         "text": "Started by hand, the lock screen falls back to the default colours.",
+         "where": ""
+        }
+       ],
+       "verdict": {
+        "round": 4,
+        "word": "sent back",
+        "url": "https://github.com/example-co/agents/actions/runs/9504"
+       },
+       "timeline": [
+        {
+         "at": "2026-11-28T03:52:00Z",
+         "tone": "",
+         "text": "You asked for it."
+        },
+        {
+         "at": "2026-11-28T03:52:00Z",
+         "tone": "wait",
+         "text": "It waited for a free work slot."
+        },
+        {
+         "at": "2026-11-28T04:52:00Z",
+         "tone": "",
+         "text": "Started."
+        },
+        {
+         "at": "2026-11-28T04:52:00Z",
+         "tone": "wait",
+         "text": "Review 1 couldn't run (not a judgement on the change)."
+        },
+        {
+         "at": "2026-11-28T05:52:00Z",
+         "tone": "",
+         "text": "Try 2 started."
+        },
+        {
+         "at": "2026-11-28T05:52:00Z",
+         "tone": "bad",
+         "text": "Reviews 2 to 3 each sent it back."
+        },
+        {
+         "at": "2026-11-28T07:52:00Z",
+         "tone": "",
+         "text": "Try 3 started."
+        },
+        {
+         "at": "2026-11-28T08:52:00Z",
+         "tone": "bad",
+         "text": "Review 4 sent it back (3 points)."
+        },
+        {
+         "at": "2026-11-28T11:27:00Z",
+         "tone": "",
+         "text": "A follow-up was filed: Run the headless parser suite in desktop CI."
+        },
+        {
+         "at": "2026-11-28T11:32:00Z",
+         "tone": "wait",
+         "text": "Stopped: it needs your call."
+        }
+       ],
+       "change": {
+        "pr": null,
+        "issue": {
+         "display": "app#250",
+         "url": "https://github.com/example-co/app/issues/250"
+        },
+        "decisions": [
+         {
+          "what": "Read the colours the theme command writes, and keep the defaults when there are none",
+          "why": "The desktop already reads them there"
+         }
+        ],
+        "done_means": ""
+       },
+       "checks": [],
+       "files": [],
+       "what": "",
+       "why": "",
        "editions": []
       }
      ]
@@ -117,6 +346,34 @@
          "open": ""
         }
        ],
+       "plain_title": "Tidy the widget docs",
+       "plain": "Editing",
+       "ask": null,
+       "counts": {
+        "tries": 0,
+        "reviews": 0,
+        "turned_down": 0,
+        "sent_back": 0
+       },
+       "points": [],
+       "verdict": null,
+       "timeline": [
+        {
+         "at": "2026-11-28T10:52:00Z",
+         "tone": "",
+         "text": "The ticket was filed."
+        }
+       ],
+       "change": {
+        "pr": null,
+        "issue": null,
+        "decisions": [],
+        "done_means": ""
+       },
+       "checks": [],
+       "files": [],
+       "what": "",
+       "why": "",
        "editions": []
       },
       {
@@ -193,6 +450,75 @@
          "open": "https://plane.example.com/example-co/projects/ex/issues/142"
         }
        ],
+       "plain_title": "Fix the signup confirm link",
+       "plain": "Checks are running on the change.",
+       "ask": null,
+       "counts": {
+        "tries": 2,
+        "reviews": 1,
+        "turned_down": 1,
+        "sent_back": 1
+       },
+       "points": [
+        {
+         "status": "open",
+         "text": "The confirm token is never checked for expiry, so an old link still signs people in.",
+         "where": ""
+        }
+       ],
+       "verdict": {
+        "round": 1,
+        "word": "sent back",
+        "url": ""
+       },
+       "timeline": [
+        {
+         "at": "2026-11-28T11:07:00Z",
+         "tone": "",
+         "text": "The ticket was filed."
+        },
+        {
+         "at": "2026-11-28T11:07:00Z",
+         "tone": "",
+         "text": "Started."
+        },
+        {
+         "at": "2026-11-28T11:24:00Z",
+         "tone": "",
+         "text": "Pull request #212 opened."
+        },
+        {
+         "at": "2026-11-28T11:27:00Z",
+         "tone": "ok",
+         "text": "The try ended: finished."
+        },
+        {
+         "at": "2026-11-28T11:31:00Z",
+         "tone": "bad",
+         "text": "Review 1 sent it back (1 point)."
+        },
+        {
+         "at": "2026-11-28T11:34:00Z",
+         "tone": "",
+         "text": "Try 2 started."
+        }
+       ],
+       "change": {
+        "pr": {
+         "display": "#212",
+         "url": ""
+        },
+        "issue": {
+         "display": "EX-142",
+         "url": "https://plane.example.com/example-co/projects/ex/issues/142"
+        },
+        "decisions": [],
+        "done_means": ""
+       },
+       "checks": [],
+       "files": [],
+       "what": "",
+       "why": "",
        "editions": []
       },
       {
@@ -235,6 +561,34 @@
          "open": ""
         }
        ],
+       "plain_title": "Sort the new tracker tickets",
+       "plain": "7 of 12 sorted",
+       "ask": null,
+       "counts": {
+        "tries": 0,
+        "reviews": 0,
+        "turned_down": 0,
+        "sent_back": 0
+       },
+       "points": [],
+       "verdict": null,
+       "timeline": [
+        {
+         "at": "2026-11-28T11:22:00Z",
+         "tone": "",
+         "text": "The ticket was filed."
+        }
+       ],
+       "change": {
+        "pr": null,
+        "issue": null,
+        "decisions": [],
+        "done_means": ""
+       },
+       "checks": [],
+       "files": [],
+       "what": "",
+       "why": "",
        "editions": []
       }
      ]
@@ -320,6 +674,81 @@
          "open": "https://github.com/example-co/app/pull/205"
         }
        ],
+       "plain_title": "Keep captions inside the portrait cut",
+       "plain": "Merged as #205.",
+       "ask": null,
+       "counts": {
+        "tries": 1,
+        "reviews": 1,
+        "turned_down": 0,
+        "sent_back": 0
+       },
+       "points": [
+        {
+         "status": "open",
+         "text": "Bounds checked at both sizes.",
+         "where": ""
+        }
+       ],
+       "verdict": {
+        "round": 1,
+        "word": "approved",
+        "url": ""
+       },
+       "timeline": [
+        {
+         "at": "2026-11-27T11:52:00Z",
+         "tone": "",
+         "text": "Started."
+        },
+        {
+         "at": "2026-11-28T06:52:00Z",
+         "tone": "",
+         "text": "Pull request #205 opened."
+        },
+        {
+         "at": "2026-11-28T07:52:00Z",
+         "tone": "ok",
+         "text": "Review 1 approved it."
+        },
+        {
+         "at": "2026-11-28T08:52:00Z",
+         "tone": "",
+         "text": "cofounder decided: Use the house track"
+        },
+        {
+         "at": "2026-11-28T09:52:00Z",
+         "tone": "ok",
+         "text": "Merged as #205."
+        },
+        {
+         "at": "2026-11-28T09:52:00Z",
+         "tone": "ok",
+         "text": "Receipt · 2 checks passed."
+        }
+       ],
+       "change": {
+        "pr": {
+         "display": "#205",
+         "url": ""
+        },
+        "issue": null,
+        "decisions": [],
+        "done_means": ""
+       },
+       "checks": [
+        {
+         "name": "",
+         "ok": true
+        },
+        {
+         "name": "",
+         "ok": true
+        }
+       ],
+       "files": [],
+       "what": "",
+       "why": "",
        "editions": [
         {
          "number": 1,
@@ -407,6 +836,81 @@
        "open": "https://github.com/example-co/app/pull/205"
       }
      ],
+     "plain_title": "Keep captions inside the portrait cut",
+     "plain": "Merged as #205.",
+     "ask": null,
+     "counts": {
+      "tries": 1,
+      "reviews": 1,
+      "turned_down": 0,
+      "sent_back": 0
+     },
+     "points": [
+      {
+       "status": "open",
+       "text": "Bounds checked at both sizes.",
+       "where": ""
+      }
+     ],
+     "verdict": {
+      "round": 1,
+      "word": "approved",
+      "url": ""
+     },
+     "timeline": [
+      {
+       "at": "2026-11-27T11:52:00Z",
+       "tone": "",
+       "text": "Started."
+      },
+      {
+       "at": "2026-11-28T06:52:00Z",
+       "tone": "",
+       "text": "Pull request #205 opened."
+      },
+      {
+       "at": "2026-11-28T07:52:00Z",
+       "tone": "ok",
+       "text": "Review 1 approved it."
+      },
+      {
+       "at": "2026-11-28T08:52:00Z",
+       "tone": "",
+       "text": "cofounder decided: Use the house track"
+      },
+      {
+       "at": "2026-11-28T09:52:00Z",
+       "tone": "ok",
+       "text": "Merged as #205."
+      },
+      {
+       "at": "2026-11-28T09:52:00Z",
+       "tone": "ok",
+       "text": "Receipt · 2 checks passed."
+      }
+     ],
+     "change": {
+      "pr": {
+       "display": "#205",
+       "url": ""
+      },
+      "issue": null,
+      "decisions": [],
+      "done_means": ""
+     },
+     "checks": [
+      {
+       "name": "",
+       "ok": true
+      },
+      {
+       "name": "",
+       "ok": true
+      }
+     ],
+     "files": [],
+     "what": "",
+     "why": "",
      "editions": [
       {
        "number": 1,
@@ -483,6 +987,20 @@
      "now": "Stuck · the same check failed twice"
     },
     {
+     "callsign": "REDLINE",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-240",
+      "GS-226"
+     ],
+     "lanes": {
+      "needs_you": 1,
+      "working": 1
+     },
+     "now": "Stuck · The reviewer has turned down 2 attempts at this issue since `agent-read…"
+    },
+    {
      "callsign": "CHIMERA",
      "mark": "",
      "known": true,
@@ -493,18 +1011,6 @@
       "working": 1
      },
      "now": "7 of 12 sorted"
-    },
-    {
-     "callsign": "REDLINE",
-     "mark": "",
-     "known": true,
-     "sessions": [
-      "GS-226"
-     ],
-     "lanes": {
-      "working": 1
-     },
-     "now": "Checks running"
     },
     {
      "callsign": "DYNAMO",

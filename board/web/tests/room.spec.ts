@@ -12,12 +12,18 @@ test("the room: the crew, four columns, schedules, accounts and now", async ({ p
   const room = page.locator("section.room");
   await expect(room.locator(".gx-title")).toHaveText("example-co · the room");
   await expect(room.locator(".gx-col")).toHaveCount(4);
+  // three at once: the ghosts' two questions and the first stuck ticket; the next a click away
   await expect(room.locator(".rm-card.rm-needs_you")).toHaveCount(1);
-  await expect(room.locator(".rm-card", { hasText: "Fix the signup confirm link" })).toContainText("Blocking finding");
+  await room.locator("section.rq .gx-more").click();
+  await expect(room.locator(".rm-card.rm-needs_you")).toHaveCount(2);
+  // the card says where it stands in plain words; the reviewer's raw notes are behind Details and on its page
+  await expect(room.locator(".rm-card", { hasText: "Fix the signup confirm link" })).not.toContainText("Blocking finding");
   // a writer that stopped reporting is named, so old rows aren't taken for fresh ones
   await expect(room.locator(".rm-head")).toContainText("gh-ledger stopped reporting");
-  const shelf = room.locator(".gx-col", { hasText: "Proof shelf" });
-  await expect(shelf).toContainText("merged #205");
+  const shelf = room.locator(".gx-col", { hasText: "Finished" });
+  // one mark per finished item: the merge, with the rest of its proof in the mark's hint
+  await expect(shelf.locator(".rm-mark")).toHaveText(["✓ merged #205"]);
+  await expect(shelf.locator(".rm-mark")).toHaveAttribute("title", /receipt · 2 checks passed/);
   // a sealed edition: what it is, never its items, audience or link (the draft isn't on the board)
   await expect(shelf.locator(".rm-editions li")).toHaveCount(1);
   await expect(shelf.locator(".rm-editions")).toContainText("Edition 1 3 items");
@@ -40,20 +46,25 @@ test("the room: the crew, four columns, schedules, accounts and now", async ({ p
   expect(await o.csp()).toEqual([]);
 });
 
-test("a card opens the session at its address, and Details adds its id and attempts", async ({ page }) => {
+test("a card's title opens the ticket's page at its address, and Details adds its id and attempts", async ({ page }) => {
   await open(page, "shift", "room");
   const card = page.locator(".rm-card", { hasText: "Fix the signup confirm link" });
   await expect(card.locator(".rm-deep")).toHaveCount(0);
   await page.getByRole("button", { name: "Detail: each session's attempts and links" }).click();
   await expect(card.locator(".rm-deep")).toContainText("attempt 1");
   await expect(card.locator(".rm-deep")).toContainText("GS-226");
-  await card.click();
+  await card.locator("a.rm-open").click();
   await expect(page).toHaveURL(/#c\/example-co\/s\/ses_b+$/);
-  const sheet = page.getByRole("dialog");
-  await expect(sheet).toContainText("The confirm token is never checked for expiry");
-  await expect(sheet).toContainText("bromigos shift open /c/example-co/s/ses_");
-  await sheet.getByRole("link", { name: "Close" }).click();
+  // the page replaces the room: nothing of the room is behind it
+  await expect(page.locator("section.room.tp")).toBeVisible();
+  await expect(page.locator(".rm-lanes")).toHaveCount(0);
+  const tp = page.locator("section.tp");
+  await expect(tp.locator(".tp-title")).toHaveText("Fix the signup confirm link");
+  await tp.locator("details.tp-details > summary").click();
+  await expect(tp.locator("details.tp-details")).toContainText("bromigos shift open /c/example-co/s/ses_");
+  await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/#c\/example-co$/);
+  await expect(page.locator(".rm-lanes")).toBeVisible();
 });
 
 test("a store that stopped answering: the last room, and why", async ({ page }) => {
@@ -88,7 +99,7 @@ test("open requests: decision cards in Needs you, who asked, scope and cost, whe
   await expect(money).toContainText("bromigos ghosts answer Q-42");
   await expect(money.locator(".gx-face img")).toHaveAttribute("src", "/ghosts/deepwire-128.webp");
   // the board has no person: no form, no button, no field among the requests
-  await expect(asked.locator(".rq-list").locator("form, button, input, select, textarea")).toHaveCount(0);
+  await expect(asked.locator(".rq-card").locator("form, button, input, select, textarea")).toHaveCount(0);
   await expect(asked.locator("h1, h2, h4", { hasText: "music licence" })).toHaveCount(0);
   for (const el of await asked.locator(".rq-list a, .rq-word, .rq-badge, .rq-answer").all()) expect(await el.getAttribute("title")).toBeTruthy();
   // "asked by" opens the session it was asked on
@@ -148,11 +159,11 @@ test("the room shows work: scheduled jobs between runs, a tracker's index and un
   await expect(wait.locator(".rm-card")).toBeHidden();
   await wait.locator("summary").click();
   await expect(wait.locator(".rm-card")).toHaveCount(1);
-  await expect(wait.locator(".rm-card")).toContainText("next: a reviewer");
+  await expect(wait.locator(".rm-card")).toContainText("Waiting for a reviewer.");
   await expect(room.locator(".rm-aside")).toHaveText("22 scheduled jobs idle until their next run: see Schedules");
   await expect(room.locator(".rm-aside")).toHaveAttribute("title", /idle until its next run/);
   // the counts and headline are the work's, not the schedules'
-  await expect(room.locator(".rm-head")).toContainText("1 needs you · 6 working · 1 waiting");
+  await expect(room.locator(".rm-head")).toContainText("2 need you · 6 working · 1 waiting");
   await expect(room.locator(".gh-card", { hasText: "LIN YAO" })).toHaveCount(0);
   expect(o.errors).toEqual([]);
 });
@@ -170,16 +181,17 @@ test("each column shows its first few, then Show N more, which scrolls inside th
   await expect(working.locator(":scope > .rm-list > li")).toHaveCount(6);
   await expect(working.locator(":scope > .rm-list")).toHaveClass(/gx-scroll/);
   await expect(more).toHaveText("Show fewer");
-  // the proof shelf: four, and each change's proof once: three passed reviews are one mark, the merge first
-  const shelf = page.locator(".gx-col", { hasText: "Proof shelf" });
+  // finished: four, and each change carries one mark, the merge; its other proof is in the hint
+  const shelf = page.locator(".gx-col", { hasText: "Finished" });
   await expect(shelf.locator(":scope > .rm-list > li")).toHaveCount(4);
   await expect(shelf.locator(":scope > .gx-more")).toHaveText("Show 2 more");
   // the fleet report's 22 schedules: four, then the rest a click away
   const schedules = page.locator(".gx-panel", { hasText: "Schedules" });
   await expect(schedules.locator(".rm-line")).toHaveCount(4);
   await expect(schedules.locator(".gx-more")).toHaveText("Show 18 more");
-  const chips = shelf.locator(".rm-list > li").first().locator(".chips .chip");
-  await expect(chips).toHaveText(["✓ merged #205", "✓ receipt · 2 checks passed", "✓ review approved · lynx"]);
+  const mark = shelf.locator(".rm-list > li").first().locator(".rm-mark");
+  await expect(mark).toHaveText("✓ merged #205");
+  expect((await mark.getAttribute("title"))!.match(/review approved · lynx/g)).toHaveLength(1);
 });
 
 test("the busy room fits the owner's screen without the page scrolling", async ({ page }) => {
@@ -193,4 +205,74 @@ test("the busy room fits the owner's screen without the page scrolling", async (
   });
   expect(client).toBeGreaterThan(0);
   expect(scroll).toBeLessThanOrEqual(0);
+});
+
+test("a stuck ticket's card: a plain sentence, the question and its choices, and what each does", async ({ page }) => {
+  await open(page, "shift", "room");
+  await page.locator("section.rq .gx-more").click();
+  const card = page.locator(".rm-card.rm-needs_you", { hasText: "lock screen" });
+  await expect(card).toHaveClass(/gx-decision/);
+  await expect(card.locator("a.rm-open")).toHaveText("lock screen: theme colours follow the active world");
+  await expect(card.locator(".rm-phrase")).toHaveText("Reviewed 4 times and sent back twice; 2 of the reviewer's points are still open.");
+  await expect(card).not.toContainText(/`|agent-ready|\[new\]|Blocking finding/);
+  await expect(card.locator(".ch-q")).toHaveText("Try once more, or stop here?");
+  const pills = card.locator(".ch-pill");
+  await expect(pills).toHaveText(["Try again, narrower", "Hand to the coordinator", "Drop it…"]);
+  await expect(pills.first()).toHaveAttribute("title", /REDLINE gets one more try scoped to the 2 points the last review left open/);
+  for (const p of await pills.all()) expect(await p.getAttribute("title")).toMatch(/: .+/);
+  // the board can't act yet: a choice shows the words to tell VECTOR, and never links elsewhere
+  await pills.nth(1).click();
+  await expect(card.locator(".ch-out")).toContainText("Tell VECTOR:");
+  await expect(card.locator(".ch-out q")).toHaveText(/^Hand GS-240 to the coordinator to finish\.$/);
+  await expect(card.locator(".ch-out a")).toHaveCount(0);
+  // dropping asks once
+  await pills.nth(2).click();
+  const confirm = card.locator(".ch-confirm");
+  await expect(confirm).toContainText("Drop it? Closes the ticket");
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirm).toHaveCount(0);
+});
+
+test("the ticket's page: summary first, the decision, the change, checks, the reviewer's points, what happened", async ({ page }) => {
+  const o = await open(page, "shift", "c/example-co/s/GS-240");
+  const tp = page.locator("section.tp");
+  await expect(tp.locator(".tp-title")).toHaveText("lock screen: theme colours follow the active world");
+  const heads = await tp.locator(".tp-main > section").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+  expect(heads.slice(0, 2)).toEqual(["Summary", "Your decision"]);
+  expect(heads).toEqual(expect.arrayContaining(["The change", "Checks", "What happened"]));
+  await expect(tp.locator(".tp-sum")).toContainText("Where it stands");
+  await expect(tp.locator(".tp-ask .ch-does")).toHaveCount(3);
+  // the change: what the ghost decided, and the ticket; no pull request yet
+  await expect(tp.locator("[aria-label='The change']")).toContainText("Read the colours the theme command writes");
+  await expect(tp.locator("[aria-label='The change']")).toContainText("No pull request yet");
+  // the reviewer's points: still open first, each with its status, the file as data
+  const pts = tp.locator(".tp-points li");
+  await expect(pts.locator(".tp-sev")).toHaveText(["New", "New", "Fixed"]);
+  await expect(pts.first()).toContainText("lock.rs drops a theme whose folder path has a $ in it.");
+  await expect(pts.first().locator(".tp-where")).toHaveText(/core\/src\/lock\.rs/);
+  await expect(tp.getByRole("link", { name: "The reviewer's own words ↗" })).toHaveAttribute("href", "https://github.com/example-co/agents/actions/runs/9504");
+  // what happened, in plain lines, rounds folded
+  await expect(tp.locator(".tp-tl li")).toHaveCount(10);
+  await expect(tp.locator(".tp-tl")).toContainText("Review 1 couldn't run (not a judgement on the change).");
+  await expect(tp.locator(".tp-tl")).toContainText("Reviews 2 to 3 each sent it back.");
+  // the side: the ghost, attachments, facts; the raw record folded
+  for (const h of ["Attachments", "Facts"]) await expect(tp.locator(".tp-side", { hasText: h })).toBeVisible();
+  await expect(tp.locator("details.tp-details")).not.toHaveAttribute("open", "");
+  // nothing raw on the plain page: no back-ticked label, no reviewer bullet, no "(untitled)"
+  const text = await tp.locator(".tp-main").innerText();
+  expect(text).not.toMatch(/`|- \[(ok|new|prior)\]|\(untitled\)/);
+  for (const el of await tp.locator("a, button, summary").all()) expect(await el.getAttribute("title")).toBeTruthy();
+  expect(o.errors).toEqual([]);
+});
+
+test("the ticket's page at phone width, and a phone at 200%: one column, nothing wider than the screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, "shift", "c/example-co/s/GS-240");
+  await expect(page.locator("section.tp .tp-title")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // 200%: the same phone with everything twice the size (a 195 px layout); nothing pokes out
+  await page.evaluate(() => { document.documentElement.style.zoom = "2"; });
+  const out = await page.locator("section.tp *").evaluateAll((els) =>
+    els.filter((e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > window.innerWidth + 1).map((e) => e.className || e.tagName));
+  expect(out).toEqual([]);
 });

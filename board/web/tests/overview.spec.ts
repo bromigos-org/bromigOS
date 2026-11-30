@@ -16,8 +16,8 @@ test("the Command Center: every company, four columns, the crew by face", async 
   for (const h of ["Needs you", "Going on now", "Coming up", "Done"]) await expect(ov.locator(".gx-colhead", { hasText: h })).toBeVisible();
   // both companies, each item with its chip
   const needs = ov.locator(".ov-need");
-  // three at once, so the page fits one screen; the rest a click away
-  await expect(needs).toHaveCount(3);
+  // two at once, so the page fits one screen; the rest a click away
+  await expect(needs).toHaveCount(2);
   await ov.locator(".gx-col", { hasText: "Needs you" }).locator(".gx-more").click();
   await expect(needs).toHaveCount(6);
   await expect(needs.first()).toContainText("Decision");
@@ -83,8 +83,8 @@ test("the company chips narrow the view and never gate it", async ({ page }) => 
   for (const card of await ov.locator(".ov-need, .ov-now, .ov-done").all()) await expect(card).toContainText("Example Labs");
   await ov.getByRole("button", { name: "All" }).click();
   await expect(ov.locator(".gx-title")).toHaveText("All companies");
-  await expect(ov.locator(".ov-need")).toHaveCount(3);
-  await expect(ov.locator(".gx-col", { hasText: "Needs you" }).locator(".gx-more")).toHaveText("Show 3 more");
+  await expect(ov.locator(".ov-need")).toHaveCount(2);
+  await expect(ov.locator(".gx-col", { hasText: "Needs you" }).locator(".gx-more")).toHaveText("Show 4 more");
 });
 
 test("the week: seven days, every company's runs and deadlines, today's now line", async ({ page }) => {
@@ -156,8 +156,8 @@ test("what the service sends is not trusted", async ({ page }) => {
 test("a store that stopped answering: the last answers, and why", async ({ page }) => {
   await open(page, "command-down", "room");
   await expect(page.locator("section.ov .warn[role='status']")).toContainText("this is the last it gave");
-  await expect(page.locator("section.ov .ov-need")).toHaveCount(3);
-  await expect(page.locator("section.ov .gx-col", { hasText: "Needs you" }).locator(".gx-more")).toHaveText("Show 3 more");
+  await expect(page.locator("section.ov .ov-need")).toHaveCount(2);
+  await expect(page.locator("section.ov .gx-col", { hasText: "Needs you" }).locator(".gx-more")).toHaveText("Show 4 more");
 });
 
 test("a store the board never read: a plain banner above each company's room", async ({ page }) => {
@@ -205,4 +205,23 @@ test("Done on a busy week: failures and merges first, a job's digests one line a
   const pageScroll = await page.evaluate(() => document.scrollingElement!.scrollHeight - document.scrollingElement!.clientHeight);
   expect(pageScroll).toBeLessThanOrEqual(0);
   expect(o.errors).toEqual([]);
+});
+
+test("every Command Center card that needs you can be acted on from the card: a stuck ticket, a failed job, a proposal", async ({ page }) => {
+  await open(page, "command", "room");
+  const ov = page.locator("section.ov");
+  await ov.locator(".gx-col", { hasText: "Needs you" }).locator(".gx-more").click();
+  const failed = ov.locator(".ov-need", { hasText: "Failed run" });
+  await expect(failed.locator(".ch-pill")).toHaveText(["Run it again", "Pause the job"]);
+  const intake = ov.locator(".ov-need", { hasText: "Proposal in intake" });
+  await expect(intake.locator(".ch-pill")).toHaveText(["Accept", "Decline…"]);
+  // declining asks once, with a reason box, then gives the words for VECTOR
+  await intake.locator(".ch-pill", { hasText: "Decline" }).click();
+  await intake.getByLabel(/Why: a reason/).fill("Not this quarter");
+  await intake.locator(".ch-confirm").getByRole("button", { name: "Decline" }).click();
+  await expect(intake.locator(".ch-out q")).toHaveText("Decline EX-40. Not this quarter");
+  const stuck = ov.locator(".ov-need", { hasText: "Stuck" });
+  await expect(stuck.locator(".ch-pill")).toHaveText(["Try again, narrower", "Hand to the coordinator", "Drop it…"]);
+  // the stuck card's why is in plain words, not the ledger's
+  await expect(stuck).not.toContainText("Stuck ·");
 });

@@ -537,6 +537,49 @@ export interface ShiftRow {
   refs: { display: string; url: string | null }[];
   places: { label: string; open: string | null }[];
   editions: ShiftEdition[];
+  /** The person-facing reading (shift.story): the ticket's own words when its writer sent them,
+   *  else derived by the follower in fixed words. Never the ledger's phrase or raw reviewer notes. */
+  plain_title: string;
+  plain: string;
+  what: string;
+  why: string;
+  ask: ShiftAsk | null;
+  counts: { tries: number; reviews: number; turned_down: number; sent_back: number };
+  points: ShiftPoint[];
+  verdict: { round: number | null; word: string; url: string | null } | null;
+  timeline: { at: string | null; tone: "ok" | "bad" | "wait" | ""; text: string }[];
+  change: { pr: ShiftRef | null; issue: ShiftRef | null; decisions: { what: string; why: string }[]; done_means: string };
+  checks: { name: string; ok: boolean }[];
+  files: { name: string; kind: string; bytes: number | null }[];
+}
+
+export interface ShiftRef {
+  display: string;
+  url: string | null;
+}
+
+export type ChoiceKind = "retry" | "retry_narrow" | "handoff" | "drop" | "accept" | "decline" | "run_again" | "pause_job" | "answer";
+export const CHOICE_KINDS: readonly ChoiceKind[] = ["retry", "retry_narrow", "handoff", "drop", "accept", "decline", "run_again", "pause_job", "answer"];
+
+/** One way forward on a card that needs a person: `does` is the sentence the button's hint and
+ *  the page say; `direction` is what VECTOR is told while the store can't take the choice itself. */
+export interface ShiftChoice {
+  id: string;
+  kind: ChoiceKind;
+  label: string;
+  does: string;
+  direction: string;
+}
+
+export interface ShiftAsk {
+  question: string;
+  choices: ShiftChoice[];
+}
+
+export interface ShiftPoint {
+  status: "fixed" | "new" | "still_open" | "open";
+  text: string;
+  where: string;
 }
 
 export interface ShiftAccount {
@@ -611,6 +654,9 @@ export interface ShiftRoom {
 export interface ShiftDoc {
   configured: boolean;
   following: boolean;
+  /** Whether the board may act for the signed-in person (send a choice). False until the board
+   *  holds an acting sign-in: then a choice shows the words to tell VECTOR instead. */
+  can_act: boolean;
   companies: ShiftRoom[];
   errors: Record<string, string>;
 }
