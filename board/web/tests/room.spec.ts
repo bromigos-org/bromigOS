@@ -394,8 +394,9 @@ test("every card wears a face, an age and the company: work, finished rows, answ
   await expect(ans).toHaveAttribute("title", "Ada Example: who answered");
   // every Finished row says what changed, in one line, never empty
   for (const what of await room.locator(".rm-done .rm-what").allInnerTexts()) expect(what.trim()).not.toEqual("");
-  await expect(room.locator(".rm-done", { hasText: "Keep captions inside the portrait cut" }).locator(".rm-what"))
-    .toHaveText("Captions now wrap inside the portrait frame at both sizes, so none spill past the cut.");
+  const captions = room.locator(".rm-done", { hasText: "Keep captions inside the portrait cut" }).locator(".rm-what");
+  await expect(captions).toHaveText(/^Captions now wrap inside the portrait frame at both sizes, so none\b.*\w…$/);
+  await expect(captions).toHaveAttribute("title", "What changed: Captions now wrap inside the portrait frame at both sizes, so none spill past the cut.");
 });
 
 test("a passed point on the ticket's page: its own status, and no severity (a pass is no finding)", async ({ page }) => {

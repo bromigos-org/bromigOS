@@ -440,7 +440,7 @@ function Shelf({ room }: { room: ShiftRoom }) {
                     <CoChip co={room.tenant} />
                     {repo && <span title="The repository the work is in">{repo}</span>}
                   </span>
-                  <span className="rm-what" title={`What changed: ${what}`}>{wordCut(what, 110)}</span>
+                  <span className="rm-what" title={`What changed: ${what}`}>{wordCut(what, 72)}</span>
                 </span>
                 <span className="rm-end">
                   {mark && (mark.url ? (
