@@ -11,7 +11,7 @@ cp "$root/packaging/aur/bromigos-keyring/"* "$work/keyring/"
 cp "$root/packaging/aur/bromigos-mirrorlist/"* "$work/mirrorlist/"
 chown -R builder:builder "$work"
 for package in mirrorlist keyring; do
-  runuser -u builder -- env PKGDEST="$work/out" bash -ec "cd '$work/$package'; makepkg --nodeps --noconfirm; makepkg --printsrcinfo > .SRCINFO"
+  runuser -u builder -- env PKGDEST="$work/out" MAKEPKG_CONF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/makepkg-ci.conf" bash -ec "cd '$work/$package'; makepkg --nodeps --noconfirm; makepkg --printsrcinfo > .SRCINFO"
 done
 pacman-key --init >/dev/null 2>&1
 pacman-key --populate archlinux >/dev/null 2>&1

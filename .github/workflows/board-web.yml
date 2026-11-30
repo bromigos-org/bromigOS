@@ -61,10 +61,17 @@ jobs:
           cp -r out "$RUNNER_TEMP/out-first"
           npm run build
           diff -r "$RUNNER_TEMP/out-first" out
+      # The pinned release, fetched once and kept by its checksum (tools/ci/fetch-pinned.sh retries
+      # with backoff and checks it either way): a page test never waits on one try at GitHub's
+      # release downloads (2026-11-30, #258: the font step failed before any test ran).
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/pinned
+          key: pinned-${{ env.GEIST_SHA256 }}
       - name: Geist Mono and Geist, as ttf-geist-mono and ttf-geist install them
         run: |
-          curl -fsSL -o /tmp/geist.zip "https://github.com/vercel/geist-font/releases/download/v${GEIST_VERSION}/geist-font-v${GEIST_VERSION}.zip"
-          echo "${GEIST_SHA256}  /tmp/geist.zip" | sha256sum -c -
+          PINNED_CACHE=$HOME/.cache/pinned "$GITHUB_WORKSPACE/tools/ci/fetch-pinned.sh" \
+            "https://github.com/vercel/geist-font/releases/download/v${GEIST_VERSION}/geist-font-v${GEIST_VERSION}.zip" "${GEIST_SHA256}" /tmp/geist.zip
           unzip -q -o /tmp/geist.zip -d /tmp/geist
           mkdir -p /tmp/fonts && cp /tmp/geist/geist-font/GeistMono/ttf/GeistMono-*.ttf /tmp/geist/geist-font/Geist/ttf/Geist-*.ttf /tmp/fonts/
       - name: the fixture build

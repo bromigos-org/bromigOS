@@ -17,7 +17,7 @@ cp "$root/packaging/aur/bromigos-lab/PKGBUILD" "$work/recipe/"
 # A local source cache is used only before the immutable release tag is pushed.
 if [[ -n ${2:-} ]]; then cp "$2/"*.tar.gz "$work/cache/"; fi
 chown -R builder:builder "$work"
-runuser -u builder -- env PKGDEST="$work/out" SRCDEST="$work/cache" bash -ec "cd '$work/recipe'; makepkg --noconfirm; makepkg --printsrcinfo > .SRCINFO"
+runuser -u builder -- env PKGDEST="$work/out" SRCDEST="$work/cache" MAKEPKG_CONF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/makepkg-ci.conf" bash -ec "cd '$work/recipe'; makepkg --noconfirm; makepkg --printsrcinfo > .SRCINFO"
 pacman -U --noconfirm "$work/out/"*.pkg.tar.zst
 # Only the standalone package is allowed. Optional desktop dependencies stay absent.
 [[ $(pacman -Qq | grep '^bromigos') == bromigos-lab ]]

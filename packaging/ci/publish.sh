@@ -377,6 +377,10 @@ else
 fi
 
 export PKGDEST="$work/out"
+# Downloads that survive a bad moment at the remote server, checksums checked as ever
+# (packaging/ci/makepkg-ci.conf); on a homelab runner prepare-container.sh keeps the
+# sources by name in the node's cache (SRCDEST), so a pinned source is fetched once.
+export MAKEPKG_CONF="$here/makepkg-ci.conf"
 built=()
 for name in "${dirs[@]}"; do
   # The public bucket never carries what may not be redistributed (public_skip, above).
