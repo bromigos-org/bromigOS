@@ -97,6 +97,12 @@ needs = ["weston"]
 `{out}` is the job's folder, `{ids}` the requested names, comma separated, and `{root}`
 the repository. The same values are in the environment as `MEDIA_OUT` and `MEDIA_IDS`.
 
+`heavy = true` makes the job wait for `MEDIA_HEAVY_LOCK`. `shell = true` says the job runs
+in a ghost's shell: it needs only Python, ffmpeg, Textual or headless Chrome, no compositor
+and no GPU. The lab's weekly media doctor hands a stale picture whose job says so to a ghost,
+which runs `media run --only ID` and opens the pull request. Other stale pictures become a
+ticket for a person.
+
 ## Adding a picture
 
 1. Make it with a command, not by hand, if you can. Put the command in a job.
