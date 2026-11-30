@@ -25,6 +25,114 @@ when it's cut.
 
 <!-- releases: tools/release/release.py adds each release below this line, newest first -->
 
+## [0.1.7] - 2026-11-30
+<!-- release: 0.1.7-rc1 -->
+
+Release candidate v0.1.7-rc1.
+
+Since v0.1.6. In plain words: the manual's What's new (manual/src/whats-new.md).
+
+### Fixed
+
+- An online Server install no longer asks the repositories for bromigos-fieldkit (#181) ([bbc13f1](https://github.com/bromigos-org/bromigOS/commit/bbc13f1c801c647ee1f69973c7ed3ecaf7ac825e))
+
+### Desktop
+
+- desktop: the shift on the bar, in Peek, a window, a panel and the decks, all opening one route (#183) ([01c8652](https://github.com/bromigos-org/bromigOS/commit/01c8652b5b55f11f79c059964def85abf9f0d314))
+
+### Live layer
+
+- live: a sample-data mode for the offscreen renderer, and Den TV as a short loop (#238) ([a73c754](https://github.com/bromigos-org/bromigOS/commit/a73c75472a3d93e25792f2345d2141604fc60218))
+
+### Boot and the ISO
+
+- iso test: a new vault is up when Vaultwarden answers, not when its database file has bytes (#188) ([fa68efd](https://github.com/bromigos-org/bromigOS/commit/fa68efdcf209f9c3489edd84bf3186d0674530ab))
+
+### Themes and art
+
+- theme: a Ghostty theme from the active world, linked by the apps hook (#226) ([94c8d04](https://github.com/bromigos-org/bromigOS/commit/94c8d04641350474affab43794269364f5fa8f5b))
+- theme: an Alacritty theme from the active world, linked by the apps hook (#228) ([8c0a118](https://github.com/bromigos-org/bromigOS/commit/8c0a1186cb964a6e4e43a56ee1cb0371c13081cc))
+- theme: each world's lock-screen colours, as hyprlock variables (hyprlock.conf.tpl) (#248) ([a738521](https://github.com/bromigos-org/bromigOS/commit/a7385212d8066534b92738868eadd3f2f12b09fe))
+
+### Homelab
+
+- lab console: a SHIFT tab, what a company's ghosts are doing (#182) ([947d91c](https://github.com/bromigos-org/bromigOS/commit/947d91c34cb2ed281389e725b4b560354021cb59))
+- lab console: a muted status line, and the SHIFT tab's one key line from the design (#204) ([874eb45](https://github.com/bromigos-org/bromigOS/commit/874eb45d96bb929467b331c2cf137d466d7b8141))
+- lab console: ShiftTabTest waits for the app to settle, not for guessed delays (#234) ([07b0c70](https://github.com/bromigos-org/bromigOS/commit/07b0c7054ce4fc044b20b9ed628cace5bcfa18b1))
+
+### Docs
+
+- docs: the manual's shift words in the glossary, the ghosts files, and plain rows for bromigos shift and tv guide (#195) ([26f9b00](https://github.com/bromigos-org/bromigOS/commit/26f9b00cd530f3d79c2803f68053606282ffaf55))
+- docs: Your ghosts points to the shift window's MAILBOX and PROOF SHELF, and the lab console's m, b and e (#196) ([a1ee68d](https://github.com/bromigos-org/bromigOS/commit/a1ee68d955251639406300b6fd57d587ea01d3b6))
+- docs: the Bromigos account service is live; the Lab board signs in with the same issuer and client (#210) ([b71c26c](https://github.com/bromigos-org/bromigOS/commit/b71c26c8411adc2cefe072b2546840812b612705))
+- docs: four architecture diagrams, drawn from text and rendered to SVG (#215) ([bcb135f](https://github.com/bromigos-org/bromigOS/commit/bcb135f116a1496a48d18c1e84a101c6acaafd38))
+- docs: the company's tracker on the Lab board's big screen, in board.md (#235) ([ef34e7e](https://github.com/bromigos-org/bromigOS/commit/ef34e7e16516286dc2fea7084f67c43cd95952de))
+
+### Packaging and CI
+
+- packaging: mehshell 0.2.7 (#227) ([01ab42d](https://github.com/bromigos-org/bromigOS/commit/01ab42dde3137e1a3b1f22452a410be6ad8f89b6))
+
+### Other
+
+- bromigos business: tickets (Plane, Linear) and `provision tickets` (#184) ([2bd5a39](https://github.com/bromigos-org/bromigOS/commit/2bd5a39c2871071bfe452ba70faee02a5ad2a654))
+- Welcome tour pays on bromigos.org, PLAN.md as of 2026-11-28, ECHOMANCER's public name (#179) ([53e37d0](https://github.com/bromigos-org/bromigOS/commit/53e37d07abfb52b9559d4924655447a55e85d346))
+- ghosts: bromigos ghosts, the session store's client and the local view (#180) ([306269c](https://github.com/bromigos-org/bromigOS/commit/306269cac869b9a552a0b1c4478945e00d52d256))
+- board: the company room, a company's shift with its proof shelf, answers, schedules and accounts (#186) ([0b16c86](https://github.com/bromigos-org/bromigOS/commit/0b16c86bd6315210afeac9eafe694c9f86cfdd24))
+- shift window: the optional first-run tour, five steps with Today and Proposed (#185) ([b552a0f](https://github.com/bromigos-org/bromigOS/commit/b552a0f97a15c54470d4dc8cf5c024625b751536))
+- shift: the store's merged contract, read through bromigos ghosts's client (#187) ([0d5555b](https://github.com/bromigos-org/bromigOS/commit/0d5555bb686e6f67fdd27ba877b8ff6281337783))
+- ghosts: answer your ghosts' requests from the command line; faces from the public roster (#189) ([7dff6f9](https://github.com/bromigos-org/bromigOS/commit/7dff6f9ab1d20b61968b3cb746475e85232b3d7a))
+- shift: land #190 and #191 on main (#192) ([f187735](https://github.com/bromigos-org/bromigOS/commit/f187735a9813e43f4dc6d63236ca78c8e78bd1dc))
+- shift: mailboxes for your own sessions, a note from the lab console, and the proof shelf on desktop, TUI and board (#194) ([5fba79b](https://github.com/bromigos-org/bromigOS/commit/5fba79ba96a6e8da5dfa5ec4f5e0df9e2b1e6e11))
+- ghost ui: the bar's island, Peek as face rows and a decision card, and notices that open on a click (#198) ([d286a0b](https://github.com/bromigos-org/bromigOS/commit/d286a0b9d3ca16350a195c98605c488f35df0cd1))
+- ghost ui: the shift window rebuilt to the approved dive-fold layout (#199) ([99f5f0e](https://github.com/bromigos-org/bromigOS/commit/99f5f0e5300be9a818a5093ea804b2de8f5cbb30))
+- ghost ui: the Shift panel, all of Settings, the tour, rounded Ghost UI windows and the ghosts' roles (#200) ([f6649eb](https://github.com/bromigos-org/bromigOS/commit/f6649eb2c795bf0f6c47696f6f16d11a958c941c))
+- ghost ui: theme cards in the Ghost UI's shapes, keeping each world's preview (#201) ([d93729e](https://github.com/bromigos-org/bromigOS/commit/d93729ee9d2057cf0e6874ebd4ea1fc12b0e94e9))
+- ghost ui: the Lab board's company room rebuilt to the board design, with tokens for all eleven worlds (#202) ([22a44b0](https://github.com/bromigos-org/bromigOS/commit/22a44b0718a23676868fe95235b174463fa8cd7e))
+- ghost ui: the lab console's SHIFT tab borderless with presence glyphs, and the welcome tour's Your ghosts step (#203) ([bfef388](https://github.com/bromigos-org/bromigOS/commit/bfef38861d257fb936e1e18983a486ec88e83140))
+- board: sign in with your Bromigos account, the right code command for a cluster, and the door and shell in the Ghost UI (#206) ([228fde9](https://github.com/bromigos-org/bromigOS/commit/228fde9a745bb053aad20efb796e20b37fca8510))
+- ghosts: the Command Center across every company, calendar, crew, feedback and direction (#207) ([0d34a4e](https://github.com/bromigos-org/bromigOS/commit/0d34a4ecef842fe8a760639445ea73ae332d5116))
+- shift: the window opens on the Command Center, with every company's calendar and crew (#209) ([ae51412](https://github.com/bromigos-org/bromigOS/commit/ae514121a95b46f91b3cc48037f5967d60a23339))
+- board: every company at once, the Command Center, the week and the crew on the big screen (#208) ([aa0f89f](https://github.com/bromigos-org/bromigOS/commit/aa0f89f20ca1bb45fe52a4998bcf97d6ed8ab7a7))
+- account: a refreshed sign-in survives programs renewing at once, and an ended one says "Sign in again" (#211) ([1a2e886](https://github.com/bromigos-org/bromigOS/commit/1a2e886f590c437797e87fc12e3e185e739514ba))
+- board: the overview fixture's drafted job is on plan tokens, as the lead sends it today (#212) ([e5234c8](https://github.com/bromigos-org/bromigOS/commit/e5234c8944f087c6ec964865e94a51d3995dc8d0))
+- ghosts: the company's tracker on every screen: `bromigos ghosts tracker`, your tickets, due dates, cycles and plates (#213) ([41edeea](https://github.com/bromigos-org/bromigOS/commit/41edeeadb042f41ac720a59c061de4b73f093176))
+- board: the company's tracker on the big screen: due dates and cycles in the calendar, intake proposals, each ghost's plate (#217) ([cb6cf90](https://github.com/bromigos-org/bromigOS/commit/cb6cf9084f8c3e7c79a44e18e33d5829c4eaed63))
+- worlds: the playbook for building a world, and every new world's art made on the lab (#214) ([f18eaa0](https://github.com/bromigos-org/bromigOS/commit/f18eaa0cb55da9e5b1436d8629e0e591a645bf16))
+- worlds: a TV in the scene; Den TV on Mire's porch set and Tidewell's drowned monitor (#218) ([055e726](https://github.com/bromigos-org/bromigOS/commit/055e72621a5e5a08ad9c01f3a51870d7196f76fb))
+- board: say whether it reads each company's session store, in /api/health, /api/metrics and a plain banner (#219) ([4d21a7d](https://github.com/bromigos-org/bromigOS/commit/4d21a7ddff7fe433d753a43a2006a0e380ac4491))
+- board and ghosts: a day's folded due dates and the "any ghost" tickets, on the big screen and in the terminal (#220) ([bae8e10](https://github.com/bromigos-org/bromigOS/commit/bae8e10a8dd7707c5f5337b49844b47401fbcec0))
+- media: every picture listed with the command that makes it; the manual's and README's stale pictures re-shot (#216) ([4edd21e](https://github.com/bromigos-org/bromigOS/commit/4edd21e738d72ffa178b7be359079e68463b63db))
+- board: the Projects strip on the Command Center, each active project's CI, open bugs, days since its release and docs gaps (#224) ([940b82b](https://github.com/bromigos-org/bromigOS/commit/940b82bf663d39d5f3f937190390b07711d0c142))
+- worlds: Rime, the first world built on the lab, and the lab's layer split (#229) ([8e437f8](https://github.com/bromigos-org/bromigOS/commit/8e437f8c52e24b6471fe4882cd4045a4c0a66687))
+- board: /api/metrics says when a try to read a company's store failed (bromigos_board_store_down), apart from an idle board (#233) ([1b21584](https://github.com/bromigos-org/bromigOS/commit/1b215847bb9d052e394dfe5634a46e18b3ec77a7))
+- Den TV guide: in a world, the set by its name, not the den's three screens (#232) ([6a74f9e](https://github.com/bromigos-org/bromigOS/commit/6a74f9e0adfede4da6f5f7431d0ecf6f14426eba))
+- ASSETS: Rime's art ships (#230) ([c4eedda](https://github.com/bromigos-org/bromigOS/commit/c4eeddac702cb5854bd26bc95d4255b0927bbf1e))
+- manual: the Lab board's session-store banner, /api/health and /api/metrics (#241) ([77a90ce](https://github.com/bromigos-org/bromigOS/commit/77a90ce58d8c9cd4ea673b33df969cf616b60850))
+- Rime comes alive: loops, craft overhead, sounds and its own lock screen (#240) ([d8e65a6](https://github.com/bromigos-org/bromigOS/commit/d8e65a611f55e79664ccb4e5eedaae4baa8f68dd))
+- board: the signed-in person's own tickets apart and red, from the store's members' marks; everyone else's in the day's fold (#236) ([acc225b](https://github.com/bromigos-org/bromigOS/commit/acc225b741e1cd6496aa82bc41c8e4ed4762bd5f))
+- main watch: skip a workflow that only runs when another calls it (#250) ([cc23986](https://github.com/bromigos-org/bromigOS/commit/cc23986856df1448b0d4f0f79fde8a416a4c4499))
+- board tests: the systemd check waits for the reader's path unit to watch again before the door asks, and says what it saw (#247) ([cec6297](https://github.com/bromigos-org/bromigOS/commit/cec62976cb5a9318a25a0de5d552191eb2b4115d))
+- board: the room shows work only, and every column fits the screen (#245) ([ace454f](https://github.com/bromigos-org/bromigOS/commit/ace454faa2513fe35f319b91ac2c0ffcb8cf3329))
+- Lock screen: the background fills the screen cropped, not stretched (#249) ([0203f7d](https://github.com/bromigos-org/bromigOS/commit/0203f7d106d37c9987dee13aac7429e896e53f4f))
+- board: every ticket a readable card, and its own page (#251) ([cc7168c](https://github.com/bromigos-org/bromigOS/commit/cc7168cf196550ac51e043420f88472c4bb7bc0b))
+
+### VECTOR (bromigos-vector)
+
+#### Added
+
+- VECTOR runs the shift: what the ghosts are doing, controls by voice and chat, the lead once, "did you call X?" from the log (#18) ([007ac7b](https://github.com/bromigos-org/vector/commit/007ac7b8731ee643e612fe1686c3039a386fe10a))
+- VECTOR reads the ghosts' requests aloud; reserved ones go to your phone, and he never answers (#19) ([9868dd0](https://github.com/bromigos-org/vector/commit/9868dd08ff880812410afb1e3c1f37bda6acb1d0))
+
+#### Docs
+
+- docs: three diagrams of how VECTOR fits together, drawn from text (#20) ([e74ca96](https://github.com/bromigos-org/vector/commit/e74ca9674d9daf666946dd7772241d273a345c7e))
+- docs: the README names the current release, v0.1.6-rc1 (#22) ([4febf22](https://github.com/bromigos-org/vector/commit/4febf2224d1779ff7cac81c26de57faaad2c3a71))
+
+#### Other
+
+- media: VECTOR's README picture re-drawn, and a media list (#23) ([c3d9ec3](https://github.com/bromigos-org/vector/commit/c3d9ec36247b346776f6ededf05514caf4521517))
+- main watch: skip a workflow that only runs when another calls it (#25) ([22a5ef6](https://github.com/bromigos-org/vector/commit/22a5ef656b1ead35ee5f28d35931e7be0eca8f4e))
+
 ## [0.1.6] - 2026-11-28
 <!-- release: 0.1.6-rc1 -->
 
