@@ -306,7 +306,7 @@ The helper's functions are listed at the top of `lib/bromigos_account.py`. Each 
 
 | Function | What it does |
 |---|---|
-| `status(provider)` | `{signed_in, who, needs, via}`, with no network |
+| `status(provider)` | `{signed_in, who, needs, via, expired}`, with no network. `expired` is true when the sign-in ended and needs a new one (then `signed_in` is false and `expired_at` says when) |
 | `sign_in(provider, on_prompt=None)` | Signs in and waits until it's done. `on_prompt` gets the code to show, or the page to open. |
 | `sign_out(provider)` | Forgets the token |
 | `token(provider)` | A token to send, refreshed if it expired, or `None` |

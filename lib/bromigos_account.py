@@ -8,7 +8,7 @@ Every function takes account="default": a service can have several named account
 as gitlab.com and your company's own GitLab ("work"). The one you had before named
 accounts existed is "default", and nothing about it changed.
 
-    A.status(provider)                 -> {"signed_in", "who", "needs", "via"}; no network
+    A.status(provider)                 -> {"signed_in", "who", "needs", "via", "expired"}; no network
     A.sign_in(provider, on_prompt=None, cancelled=None)
                                        blocks until signed in; returns status(provider).
                                          cancelled: a callable or threading.Event to stop it.
@@ -941,9 +941,9 @@ def set_token(provider, tok, who=None, account=DEFAULT):
 def status(provider, account=DEFAULT):
     p = _check(provider, account)
     if _gh_covers(provider, account):
-        return {"signed_in": True, "who": _gh_login(), "needs": [], "via": "gh"}
+        return {"signed_in": True, "who": _gh_login(), "needs": [], "via": "gh", "expired": False}
     if _env_token(provider, account):
-        return {"signed_in": True, "who": None, "needs": [], "via": "env", "how": "env"}
+        return {"signed_in": True, "who": None, "needs": [], "via": "env", "how": "env", "expired": False}
     rec = _load(provider, account=account)
     over = expired(rec)
     out = {"signed_in": bool(rec) and not over, "who": (rec or {}).get("who"),
