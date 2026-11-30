@@ -143,6 +143,8 @@ def _gap_ticks(st=None):
         return _gap_song(st)
     if st["gap"] == "frost":
         return _gap_frost(st)
+    if st["gap"] == "helio":
+        return _gap_helio(st)
     out = []
     for i in range(11):
         a = -GAP_DEG / 2 + GAP_DEG * (i + 0.5) / 11
@@ -277,6 +279,30 @@ def _gap_frost(st):
     return f'<g stroke="{st['ring']}" stroke-linecap="round">' + "".join(out) + "</g>"
 
 
+def _gap_helio(st):
+    """Sunder: a heliograph's flashes, short and long, along the band; the centre the mirror
+    on its tripod, turned toward you."""
+    out = []
+    long_ = (False, True, False, False, True, None, True, False, True, False, False)
+    for i, a in enumerate(_gap_angles()):
+        ar = math.radians(a)
+        cx, cy = C + R_BAND * math.sin(ar), C - R_BAND * math.cos(ar)
+        if long_[i] is None:                              # the mirror: a disc on a short tripod
+            out.append(f'<g transform="rotate({a:.3f} {C} {C})" fill="none">'
+                       f'<circle cx="{C}" cy="{C - R_BAND - 6:.1f}" r="17" stroke-width="6"/>'
+                       f'<line x1="{C}" y1="{C - R_BAND + 11:.1f}" x2="{C}" y2="{C - R_BAND + 34:.1f}" stroke-width="5"/>'
+                       f'<line x1="{C}" y1="{C - R_BAND + 22:.1f}" x2="{C - 12}" y2="{C - R_BAND + 38:.1f}" stroke-width="4"/>'
+                       f'<line x1="{C}" y1="{C - R_BAND + 22:.1f}" x2="{C + 12}" y2="{C - R_BAND + 38:.1f}" stroke-width="4"/></g>')
+        elif long_[i]:                                    # a long flash: a dash along the band
+            half = 2.0
+            x1, y1 = C + R_BAND * math.sin(ar - math.radians(half)), C - R_BAND * math.cos(ar - math.radians(half))
+            x2, y2 = C + R_BAND * math.sin(ar + math.radians(half)), C - R_BAND * math.cos(ar + math.radians(half))
+            out.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke-width="11"/>')
+        else:                                             # a short one: a dot
+            out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="6.5" fill="{st['ring']}" stroke="none"/>')
+    return f'<g stroke="{st['ring']}" stroke-linecap="round">' + "".join(out) + "</g>"
+
+
 # What stands round the flame at a post. The flame and its mast never change: every post
 # carries the burn-in (LORE.md, "Worlds of the Drift"); the post adds where it stands.
 WATERLINE = 748.0                                   # the flood line / the swell, across the flame's base
@@ -369,7 +395,24 @@ def _drift(st, small):
     return "".join(out)
 
 
-SIGILS = {"flood": _flood, "swell": _swell, "drift": _drift}
+def _weld(st, small):
+    """Sunder: the flame welded onto hull plate. The plate's seam runs under it as a weld bead
+    (a row of overlapping ripples), and the dune line lies below, wind-shaped."""
+    w = st.get("water", st["hairline"])
+    y = WATERLINE
+    out = []
+    if not small:
+        bead = "".join(f'<path d="M{x:.1f} {y + 4:.1f} q9 -12 18 0" />' for x in range(318, 682, 15))
+        out.append(f'<g fill="none" stroke="{w}" stroke-width="4" stroke-linecap="round">{bead}</g>')
+    sw1, sw2 = (7, 5) if not small else (20, 16)
+    out.append(f'<g fill="none" stroke="{w}" stroke-linecap="round">'
+               f'<path d="M270 {y + 46:.1f} Q380 {y + 20:.1f} 470 {y + 40:.1f} T730 {y + 34:.1f}" stroke-width="{sw1}"/>'
+               f'<path d="M330 {y + (78 if not small else 96):.1f} Q450 {y + 58:.1f} 560 {y + 74:.1f} T680 {y + 70:.1f}" '
+               f'stroke-width="{sw2}"/></g>')
+    return "".join(out)
+
+
+SIGILS = {"flood": _flood, "swell": _swell, "drift": _drift, "weld": _weld}
 
 
 def sigil_svg(st, small=False):
@@ -420,7 +463,36 @@ def _frost(st):
             f'<g stroke="{ink}" stroke-linecap="round" fill="none" opacity="0.85">{"".join(out)}</g></svg>')
 
 
-OVERS = {"frost": _frost}
+def _sand(st):
+    """Sunder: sand drifting over the burn-in on the lock screen. Dunes heaped up from the
+    bottom over the ring and the flame's foot, their crests ridged by the wind, and grains
+    blowing across. Drawn on the lock layers' 560 px canvas, where the emblem is 400 px."""
+    import random
+    r = random.Random(11)                                 # the same drift every build
+    ink = st.get("sand", st.get("water", "#ffd978"))
+    out = []
+    for base, amp, k, op in ((520, 70, 1.0, 0.85), (470, 46, 1.7, 0.6), (430, 26, 2.6, 0.35)):
+        pts = []
+        for i in range(0, 561, 20):
+            yy = base - amp * (0.55 + 0.45 * math.sin(i / 560 * math.pi * k + base)) * math.sin(i / 560 * math.pi)
+            pts.append(f"{i},{yy:.1f}")
+        out.append(f'<polygon points="0,560 {" ".join(pts)} 560,560" fill="{ink}" opacity="{op * 0.35:.2f}"/>')
+        out.append(f'<polyline points="{" ".join(pts)}" fill="none" stroke="{ink}" stroke-width="2" opacity="{op:.2f}"/>')
+    for _ in range(90):                                   # grains on the wind, thicker low
+        y = 560 - 300 * r.random() ** 1.6
+        x = r.uniform(0, 560)
+        ln = r.uniform(3, 12)
+        out.append(f'<line x1="{x:.1f}" y1="{y:.1f}" x2="{x + ln:.1f}" y2="{y - ln * 0.08:.1f}" '
+                   f'stroke="{ink}" stroke-width="1.2" opacity="{r.uniform(0.3, 0.8):.2f}"/>')
+    # it fades out before the overlay's square edge: a drift round the mark, not a box of sand
+    fade = ('<defs><radialGradient id="sf" cx="280" cy="300" r="280" gradientUnits="userSpaceOnUse">'
+            '<stop offset="0.72" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient>'
+            '<mask id="sm"><rect width="560" height="560" fill="url(#sf)"/></mask></defs>')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="560" height="560" viewBox="0 0 560 560">{fade}'
+            f'<g stroke-linecap="round" mask="url(#sm)">{"".join(out)}</g></svg>')
+
+
+OVERS = {"frost": _frost, "sand": _sand}
 
 
 def lock_over_svg(st):

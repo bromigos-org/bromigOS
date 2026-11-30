@@ -1,0 +1,15 @@
+# Sunder's mark: the burn-in as Tamsin Rook's post carries it (docs/theming.md, "Build the
+# emblem kit"). bromigos-emblem build --theme themes/sunder draws the kit beside this file from
+# it. Colours may name a role in ../colors.toml.
+# The motto is the working one, provisional until the world bible's owner settles it.
+motto = "ONE WRECK'S END · ANOTHER POST'S PART ·"
+gap = "helio"            # the tuning gap: a heliograph's flashes, short and long, the mirror at twelve
+sigil = "weld"           # the flame welded on hull plate: the seam's weld bead under it, the dune line below
+lock_over = "sand"       # on the lock screen, sand drifts over the burn-in (lock/over.png)
+
+[colors]
+ring = "primary"         # the white sun off hull plate
+hairline = "dim"
+water = "soft"           # the weld bead and the dunes
+sand = "gold"
+flame = "#000000"        # the flame gives no light, at every post

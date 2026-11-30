@@ -1,0 +1,310 @@
+# Sunder, a salvage desert at night: the world the live layer draws for this theme.
+# Format: docs/theming.md ("`live/world.toml`"). Paths are relative to the theme directory;
+# positions and sizes are plate pixels (2560x1440, origin top left). Every moving thing
+# is a real signal; the comments say which. Every asset was made on the lab (art.toml).
+format = 1
+name = "Sunder"
+
+[camera]
+parallax = "cursor"          # the layers sway with the pointer while you work; still when idle
+sway = [12, 5]
+
+[clock]                      # the real local clock; the art is painted at night, the suns just set
+dawn = [6.0, 8.0]
+dusk = [17.0, 19.5]
+night = [0.9, 0.92, 1.0]
+day = [1.12, 1.08, 1.0]
+dawn_tint = [1.08, 0.92, 0.88]
+dusk_tint = [1.12, 0.86, 0.78]
+twilight = [0.6, 0.48, 0.8]
+day_lift = [0.08, 0.06, 0.04]
+
+[view]
+focus = [1000, 760]          # the Spine, its mast and Tamsin, on screens that aren't 16:9
+
+# No water: a dry world.
+
+# ---------------------------------------------------------------- the layers, far to near
+[[layers]]
+id = "sky"
+file = "backgrounds/layers/00-sky.webp"
+depth = 0
+parallax = 0.02
+sky = true
+
+[[layers]]
+id = "glow"                  # the lab's health: the Debtor's afterglow, clear, then hazy orange, then red
+file = "backgrounds/layers/05-glow.webp"
+depth = 5
+parallax = 0.03
+glow = { signal = "health", min = 0.55, max = 1.05, ease = 6.0 }
+
+[[layers]]
+id = "land"                  # the dunes, the far wrecks (Drift craft, fallen) and the sand
+file = "backgrounds/layers/20-land.webp"
+depth = 20
+parallax = 0.14
+
+[[layers]]
+id = "contact"               # the Spine's shadow on the sand: moves with the Spine
+file = "backgrounds/layers/35-contact.webp"
+depth = 35
+parallax = 0.35
+
+[[layers]]
+id = "spine"                 # the Spine: the fallen hull, the relay mast and Tamsin
+file = "backgrounds/layers/40-spine.webp"
+depth = 40
+parallax = 0.35
+
+# ---------------------------------------------------------------- effects
+[[effects]]
+type = "stars"               # brightest in deep night, gone by day
+brightness = 0.5
+density = 0.32
+horizon = 560
+fade = 200
+
+[[effects]]
+type = "rain"                # the sandstorm is the CPU: still air, then blowing grains, then a brownout
+style = "sand"
+signal = "cpu"
+from = 0.2
+full = 0.92
+onset = 4
+tail = 40
+
+# ---------------------------------------------------------------- the keeper
+[[actors]]
+id = "tamsin"
+kind = "keeper"              # Tamsin sorting salvage while you work, legs dangling when idle, asleep under a tarp when locked
+sprite = "live/actors/tamsin-working.webp"
+at = [850, 940]
+height = 520
+depth = 40.5
+parallax = 0.35
+lamp = { at = [975, 665], color = [1.0, 0.66, 0.32], radius = 26, depth = 40.6 }
+[actors.states]
+working = { motion = "still", rect = [600, 460, 500, 520], lamp = 1.0 }       # as painted: sorting salvage (an empty patch)
+dozing = { motion = "still", sprite = "live/actors/tamsin-dozing.webp", rect = [600, 460, 500, 520], lamp = 0.3 }
+asleep = { motion = "still", sprite = "live/actors/tamsin-asleep.webp", rect = [600, 460, 500, 520], lamp = 0.2 }
+
+# ---------------------------------------------------------------- the agents: salvage rovers (a working name)
+[[actors]]
+id = "rovers"
+kind = "agents"              # one rover per agent on the sand, work lamps sweeping
+sprite = "live/actors/rover.webp"
+front_sprite = "live/actors/rover-front.webp"
+height = 110
+depth = 30
+parallax = 0.2
+zones = [[1950, 640, 2400, 680, 22], [380, 620, 900, 660, 22], [1960, 960, 2420, 1180, 38]]   # far, behind the Spine, near
+max = 8
+far_scale = 0.5
+far_bright = 0.8
+lights = [{ at = [0.88, 0.3], front_at = [0.5, 0.35], radius = 5, color = [1.0, 0.72, 0.35], spill = 0.1 }]   # the work lamp: a point, not a bloom
+light_color = [1.0, 0.72, 0.35]
+signal_color = [1.0, 0.85, 0.5]          # it flashes its lamp at the Spine when it needs you
+error_color = [1.0, 0.25, 0.25]
+[actors.states]
+working = { motion = "wander", speed = 8, bob = 0.5, light = 0.8, pulse = 0.1 }
+needs_you = { motion = "hold", turn = true, signal = true, light = 1.0 }    # turns to the Spine and flashes its lamp
+finished = { motion = "still", light = 0.0 }                               # parks; its lamp goes out
+gone = { motion = "still", light = 0.0, fade = 6 }
+
+# ---------------------------------------------------------------- the network: a night caravan
+[[actors]]
+id = "caravan"
+kind = "traffic"             # armoured pack-beasts on the far track, more of them with more traffic
+signal = "net"
+sprite = "live/actors/beast.webp"
+height = 120                 # far off: they pass behind the Spine's far end and come out beyond it
+depth = 30
+lanes = 5                    # a beast a lane, walking in one column: the caravan grows with the traffic
+convoy = 10.0                # seconds between them: room for each one's sledge
+band = [728, 732]
+speed = [22, 32]
+dir = -1
+base = 0.06
+gain = 0.94
+span = [-300, 2860]
+lights = [{ at = [0.62, 0.55], radius = 8, color = [1.0, 0.7, 0.35] }]   # each beast's lantern on its harness
+tow = { sprite = "live/actors/sledge.webp", at = [0.06, 0.82], pivot = [1.0, 0.75], height = 0.5, sway = 1.2, rate = 0.35 }   # its laden sledge
+
+# ---------------------------------------------------------------- the lab: a red storm-wall when it's down
+[[actors]]
+id = "stormwall"
+kind = "signal"
+signal = "health"            # 0 nothing; 1 a haze on the horizon; 2 a red storm-wall rolling in
+requires = "lab"
+sprite = "live/actors/stormwall.webp"
+blend = "add"
+at = [1500, 560]
+height = 420
+depth = 6
+parallax = 0.04
+[actors.states]
+"0" = { hidden = true }
+"1" = { motion = "drift", amp = 40, rate = 0.01, tint = [1.0, 0.7, 0.45, 0.0], alpha = 0.35 }
+"2" = { motion = "drift", amp = 80, rate = 0.02, height = 520, tint = [1.0, 0.35, 0.3, 0.2] }
+
+# ---------------------------------------------------------------- notifications: a heliograph from another wreck
+[[actors]]
+id = "heliograph"
+kind = "event"
+sprite = "live/actors/helio.webp"
+blend = "add"
+height = 110
+depth = 21
+[[actors.on]]
+event = "notify"             # a clan signaller's mirror on the far long-hauler: three quick flashes
+motion = "glide"
+from = [[240, 525, 240, 525]]
+to = [[240, 525]]
+count = 3
+stagger = 0.5
+seconds = 0.38
+fade_in = 0.05
+fade_out = 0.28
+light = { at = [0.5, 0.5], radius = 12, color = [1.0, 0.92, 0.7] }
+[[actors.on]]
+event = "notify"             # and the ore hauler answers: one long flash
+motion = "glide"
+from = [[2290, 500, 2290, 500]]
+to = [[2290, 500]]
+count = 1
+stagger = 0.0
+seconds = 1.1
+fade_in = 0.06
+fade_out = 0.5
+scale = 0.8
+light = { at = [0.5, 0.5], radius = 10, color = [1.0, 0.92, 0.7] }
+[[actors.on]]
+event = "critical"           # a critical one: red, all three wrecks, flashing fast
+motion = "glide"
+from = [[240, 525, 240, 525], [2290, 500, 2290, 500], [1905, 595, 1905, 595]]
+to = [[240, 525], [2290, 500], [1905, 595]]
+distinct = true
+count = 6
+stagger = 0.25
+seconds = 0.3
+fade_in = 0.04
+fade_out = 0.2
+scale = 1.3
+light = { at = [0.5, 0.5], radius = 14, color = [1.0, 0.3, 0.25] }
+
+# ---------------------------------------------------------------- VECTOR: a scout drone off the Spine
+[[actors]]
+id = "drone"
+kind = "signal"
+signal = "vector"            # off, idle, thinking, speaking, listening, error
+sprite = "live/actors/drone.webp"
+at = [1420, 470]            # off the Spine, over the sand, clear of the mast's lamp
+height = 56
+depth = 41
+parallax = 0.36
+lights = [{ at = [0.64, 0.52], radius = 5, color = [1.0, 0.7, 0.3] }]
+[actors.states]
+off = { hidden = true, light = 0.0 }
+idle = { motion = "hover", amp = 4, light = 0.5 }
+thinking = { motion = "circle", amp = 26, rate = 0.22, light = 0.9, color = [1.0, 0.78, 0.35] }
+speaking = { motion = "hold", turn = true, light = 1.0, pulse = 2.2 }
+listening = { motion = "hold", turn = true, light = 1.0, color = [0.6, 0.9, 1.0] }
+error = { motion = "hover", amp = 2, light = 0.8, color = [1.0, 0.35, 0.3], flicker = true }
+
+# ---------------------------------------------------------------- your activity: scrap lizards on the plating
+[[actors]]
+id = "lizards"
+kind = "crowd"               # they sun on the warm hull while you work, and hide when you're idle
+sprite = "live/actors/lizard.webp"
+height = 46
+depth = 41
+parallax = 0.36
+spots = [[1330, 690], [1480, 672], [1600, 665]]
+sizes = [0.9, 1.05, 0.8]
+[actors.states]
+working = { motion = "roam", range = [60, 4], top = 660, speed = 10, rate = 0.3, bob = 0 }
+dozing = { hidden = true }
+asleep = { hidden = true }
+
+# ---------------------------------------------------------------- craft overhead: network traffic
+[[actors]]
+id = "flybys"
+kind = "flyby"
+switch = "ships"
+signal = "net"
+every = [180, 480]           # seconds between passes on a quiet network
+gain = 2.0                   # at full traffic time runs 3x faster toward the next
+first = [40, 120]
+max = 1
+depth = 4                    # in the sky, behind the dunes and the Spine
+haze = [0.06, 0.06, 0.12, 0.4]
+rim = [1.0, 0.55, 0.4, 0.35]  # the afterglow's red on their top edges
+[[actors.craft]]
+id = "longhauler"            # a Drift long-hauler: high, far and slow
+sprite = "live/actors/craft-longhauler.webp"
+faces = "left"               # painted bridge-left, engines-right
+weight = 1
+distance = [0.5, 1.0]
+height = [130, 80]
+speed = [30, 18]
+y = [90, 200]
+bob = 1.0
+bank = 0.3
+climb = 10
+haze = 0.3
+bright = 0.85
+lights = [
+  { at = [0.975, 0.36], color = [0.6, 0.8, 1.0], radius = 6, gain = 0.6 },     # the engine bells
+  { at = [0.975, 0.66], color = [0.6, 0.8, 1.0], radius = 6, gain = 0.6 },
+  { at = [0.9, 0.36], color = [0.6, 0.8, 1.0], radius = 5, gain = 0.5 },
+  { at = [0.9, 0.66], color = [0.6, 0.8, 1.0], radius = 5, gain = 0.5 },
+  { at = [0.15, 0.36], color = [1.0, 0.72, 0.35], radius = 3, gain = 0.5 },    # the bridge
+  { at = [0.165, 0.03], color = [1.0, 1.0, 1.0], radius = 3, blink = "strobe", period = 2.2 },
+]
+trails = [{ at = [1.0, 0.52], color = [0.55, 0.75, 1.0], radius = 9, life = 7, every = 0.3, gain = 0.07, spread = 3, sink = 2 }]
+[[actors.craft]]
+id = "petrel"                # Pip Arro's courier, in on a parts run
+sprite = "live/actors/craft-petrel.webp"
+weight = 2
+distance = [0.0, 0.8]
+height = [70, 34]
+speed = [220, 110]
+y = [120, 330]
+bob = 4
+bank = 3.0
+climb = 60
+haze = 0.1
+bright = 0.95
+lights = [
+  { at = [0.8, 0.43], color = [1.0, 0.7, 0.35], radius = 3, gain = 0.4 },      # the lit cockpit
+  { at = [0.17, 0.04], color = [1.0, 1.0, 1.0], radius = 3, blink = "strobe", period = 1.3 },
+]
+[[actors.craft]]
+id = "lifter"                # a wildcat crew's ore hauler, low over the dunes
+sprite = "live/actors/craft-lifter.webp"
+weight = 2
+distance = [0.1, 0.9]
+height = [80, 40]
+speed = [90, 50]
+y = [260, 420]
+bob = 5
+bank = 2.0
+climb = 20
+haze = 0.15
+bright = 0.9
+lights = [
+  { at = [0.83, 0.1], color = [1.0, 0.95, 0.85], radius = 5, gain = 1.0 },     # the floodlights
+  { at = [0.16, 0.6], color = [1.0, 0.55, 0.25], radius = 5, gain = 0.8 },     # the thrusters, under it
+  { at = [0.33, 0.62], color = [1.0, 0.55, 0.25], radius = 5, gain = 0.8 },
+  { at = [0.74, 0.62], color = [1.0, 0.55, 0.25], radius = 4, gain = 0.6 },
+]
+
+# ---------------------------------------------------------------- sounds
+[sounds]                     # synthesised in code (theme/tools/synth.py) until the lab has a sound model
+ambient = [
+  { file = "live/sounds/sandwind.wav", every = [20, 45], gain = 0.45 },   # the wind over the sand
+  { file = "live/sounds/cloth.wav", every = [30, 80], gain = 0.3 },       # an awning's sailcloth snapping
+  { file = "live/sounds/tick.wav", every = [40, 110], gain = 0.35 },      # the hull ticking as it cools
+  { file = "live/sounds/creak.wav", every = [90, 200], gain = 0.25 },     # a crane cable creaking, far off
+]

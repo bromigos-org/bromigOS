@@ -5,9 +5,9 @@ something real: your AI coding agents at work, your network traffic, your notifi
 your homelab's health, and whether you're at the keyboard. The *live layer*, the program
 that draws the animated background, draws it behind your windows.
 
-bromigOS ships three worlds: Mire, Tidewell and Rime. The default theme, the Wick, has the den
-instead: a painted radio room with live screens. This page says what each thing in them
-shows, describes the worlds planned next, and is the playbook for building one.
+bromigOS ships four worlds: Mire, Tidewell, Rime and Sunder. The default theme, the Wick,
+has the den instead: a painted radio room with live screens. This page says what each thing
+in them shows, describes the worlds planned next, and is the playbook for building one.
 
 - To build a world, start with [Building a world](#building-a-world) below. The format
   is in [theming.md, "Make a world"](theming.md#make-a-world), and the art tooling in
@@ -282,6 +282,46 @@ Every asset of Rime was made on the lab ([Lab only](#lab-only)). Its recipes are
 > **Planned for Rime.** A drill rig for a personal plugin's fills. Loops for the crawlers
 > and the foxes, which need a matte the lab's video model doesn't make yet.
 
+<!-- site:world:sunder -->
+## Sunder
+
+![Sunder: the Spine at night, a relay mast welded on a fallen cruiser half sunk in the dunes,
+Tamsin sorting salvage under it, and fallen Drift craft with their clans' lamps](images/world-sunder.webp)
+
+A salvage desert of wrecks and clans: hot, bright and resourceful. Ochre dunes, the hulls
+of fallen dreadnoughts, a white sun and a small red one, and patched sailcloth.
+
+**Scene.** The Spine at night: the relay mast welded to a fallen cruiser's spine, half sunk
+in the dunes, its flame a weld bead worn bright. Beyond it lie other wrecks, a Drift
+long-hauler and an ore hauler come down long ago, with the clans' lamps in their hulls,
+and the small red sun's last glow on the horizon.
+
+**Keeper.** Tamsin Rook, sorting salvage on the Spine with her toolbag and lantern. She works
+while you work, rests against the mast when you're idle, and sleeps under a tarp when the
+screen locks.
+
+- **Agents:** salvage rovers (a working name), small tracked machines crawling the dunes.
+  One that needs you turns toward the Spine and flashes its lamp. A finished one parks in the
+  Spine's lee.
+- **Network:** night caravans of armoured cargo-beasts, longer with more traffic.
+- **Notifications:** a heliograph flash from another wreck.
+- **CPU:** a sandstorm, from clear air to a full storm.
+- **Lab health:** the sky, from clear to hazy orange to a red storm-wall.
+- **VECTOR:** a scout drone with a wind-vane, hovering off the spine.
+- **Activity:** scrap lizards sun on the plating while you work, and hide when you're
+  idle.
+- **Craft overhead:** the Drift fleet that crosses Rime's sky passes here too, for network
+  traffic.
+- **Clock:** the scene's light follows the real time.
+- **Sound:** wind over sand, sailcloth snapping, metal ticking as it heats and cools,
+  crane cable creaking.
+- **Lock screen:** its own plate, the scene through a wreck's sand-pitted cockpit window, and
+  sand that drifts over the burn-in after the screen locks.
+
+> **Planned for Sunder.** A salvage crane for a personal plugin's fills: it lifts a hull plate
+> cleanly for a win, or drops it for a loss. The twin suns in the sky, following the real
+> time. The agents' name, salvage rovers, is a working one: the world bible's owner settles it.
+
 <!-- site:world:wick -->
 ## The Wick's den
 
@@ -512,40 +552,12 @@ Two outside practices shaped this page:
 
 ## Planned worlds
 
-> **Planned.** None of these worlds is built. Sunder, Cinder, Lowtown, Highwind and
-> Deepvein ship today as colour themes, with the den behind them. Cradle has no theme yet.
-> The order of work is Sunder first, then Cinder, Lowtown, Highwind, Deepvein and Cradle.
-> Rime was the first to be built ([above](#rime)).
+> **Planned.** None of these worlds is built. Cinder, Lowtown, Highwind and Deepvein ship
+> today as colour themes, with the den behind them. Cradle has no theme yet. The order of
+> work is Cinder, then Lowtown, Highwind, Deepvein and Cradle. Rime and Sunder were the
+> first to be built ([above](#rime)).
 
 Each design below follows the same data mapping, so you can compare them.
-
-<!-- site:world:sunder -->
-### Sunder
-
-A salvage desert of wrecks and clans: hot, bright and resourceful. Ochre dunes, the hulls
-of fallen dreadnoughts, a white sun and a small red one, and patched sailcloth.
-
-**Scene.** From the Spine, the relay welded to a fallen cruiser's spine, looking over the
-dunes toward other wrecks. Salvage cranes stand on the nearest hulls.
-
-**Keeper.** Tamsin Rook, working on the relay with a toolbag. She works while you work,
-sits on the spine with her legs dangling when you're idle, and sleeps under a tarp when
-the screen locks.
-
-- **Agents:** sand-skiffs sailing the dunes. One that needs you turns toward the Spine and
-  flashes its sail. A finished one furls its sail and beaches.
-- **Network:** night caravans of armoured cargo-beasts, longer with more traffic.
-- **Notifications:** a heliograph flash from another wreck.
-- **CPU:** a sandstorm, from clear air to a full storm.
-- **Lab health:** the sky, from clear to hazy orange to a red storm-wall.
-- **Fills:** a salvage crane lifts a hull plate cleanly for a win, or drops it for a loss.
-- **VECTOR:** a scout drone with a wind-vane, hovering off the spine.
-- **Activity:** scrap lizards sun on the plating while you work, and hide when you're
-  idle.
-- **Clock:** the twin suns follow the real time.
-- **Sound:** wind over sand, sailcloth snapping, metal ticking as it heats and cools,
-  crane cable creaking.
-- **Lock screen:** sand drifts over the emblem.
 
 <!-- site:world:cinder -->
 ### Cinder

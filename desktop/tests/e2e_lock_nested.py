@@ -8,12 +8,11 @@ with `bromigos theme set THEME --no-reload` (no hooks run), the lock screen's fi
 from desktop/gtklock/*.in as the migration makes them, and gtklock runs on them in preview
 mode. grim takes the nested screen. gtklock is then ended inside the nest.
 
-It checks, for Rime (a world with [lock] over in theme.toml and a lock plate):
+It checks, for Rime and Sunder (worlds with [lock] over in theme.toml and a lock plate):
 
-  - the lock screen is up, on the world's own plate (its frosted window, not the darkened
-    painting);
-  - the frost over the burn-in comes in: a share of the emblem is clearly brighter once the
-    overlay's fade is done than a moment after the lock;
+  - the lock screen is up, on the world's own plate (not the darkened painting);
+  - its overlay (Rime's frost, Sunder's sand) comes over the burn-in: a share of the emblem is
+    clearly brighter once the overlay's fade is done than a moment after the lock;
 
 and for the Wick (no [lock]):
 
@@ -139,7 +138,10 @@ def main():
     W, H = Nest.SIZE
     # the emblem: centred, near the top of the lock screen's column (its 560 px box, at this size)
     mid = (W // 2 - 220, 50, W // 2 + 220, 430)
-    for theme in ("rime", "wick"):
+    worlds = {"rime": "the frost", "sunder": "the sand"}      # a world's own lock: its overlay, its plate
+    # where each overlay comes in: frost over the whole mark, sand heaped up over its lower half
+    where = {"rime": mid, "sunder": (mid[0], (mid[1] + mid[3]) // 2, mid[2], mid[3])}
+    for theme in ("rime", "sunder", "wick"):
         n = Nest(keep=a.keep, shots=a.shots)
         try:
             n.start()
@@ -149,19 +151,24 @@ def main():
             up = wait_for(lambda: p.poll() is None and np.abs(grab(n, f"{theme}-probe") - before).mean() > 4, 15)
             run.check(f"{theme}: the lock screen is up", up)
             early = grab(n, f"{theme}-lock-early")
-            if theme == "rime":
-                time.sleep(47)                     # the overlay's fade: 2 s wait, then 40 s (theme.toml [lock])
-                late = grab(n, f"{theme}-lock-late")
-                b = brighter(early, late, mid)
-                run.check("rime: the frost comes over the burn-in", b > 0.03, f"{b:.3f} of the emblem came in")
-                plate_rgb = early[H - 80:H - 20, 20:80].mean(axis=(0, 1))
-                run.check("rime: on its own frosted plate (the corner is frost, not night)",
-                          plate_rgb.min() > 60, f"{plate_rgb}")
+            time.sleep(47)                         # the overlay's fade: 2 s wait, then 40 s (theme.toml [lock])
+            late = grab(n, f"{theme}-lock-late")
+            b = brighter(early, late, where.get(theme, mid))
+            if theme in worlds:
+                run.check(f"{theme}: {worlds[theme]} comes over the burn-in", b > 0.03, f"{b:.3f} of the emblem came in")
+                from PIL import Image
+                plate = Image.open(os.path.join(REPO, "themes", theme, "lock", "plate.webp")).convert("L")
+                seen = late.mean(axis=2)                           # settled: the first frame may still fade in
+                c = 0.0
+                for z in (1.0, 1.05, 1.1, 1.15, 1.2, 1.25):       # the nest's small screen shows it a little zoomed
+                    s_ = max(W / plate.width, H / plate.height) * z
+                    big = plate.resize((round(plate.width * s_), round(plate.height * s_)))
+                    x0, y0 = (big.width - W) // 2, (big.height - H) // 2
+                    ref = np.asarray(big.crop((x0, y0, x0 + W, y0 + H)), dtype=np.float32)
+                    c = max(c, corr(seen[:, : W // 8], ref[:, : W // 8]))   # the left edge, clear of the clock
+                run.check(f"{theme}: on its own plate", c > 0.5, f"best correlation {c:.3f}")
             else:
-                time.sleep(47)                     # as long as Rime's fade: its ring turns, nothing comes over it
-                late = grab(n, f"{theme}-lock-late")
-                b = brighter(early, late, mid)
-                run.check("wick: nothing comes over the burn-in", b < 0.005, f"{b:.3f} of the emblem came in")
+                run.check(f"{theme}: nothing comes over the burn-in", b < 0.005, f"{b:.3f} of the emblem came in")
             end(p)
         except Exception as e:                         # noqa: BLE001
             run.check(f"{theme}: ran", False, str(e))

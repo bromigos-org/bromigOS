@@ -7,3 +7,8 @@ Sunder has two suns, the white one and the small red one the clans call the Debt
 cartels' dreadnoughts came down over the dunes one by one when nobody paid to keep them \
 up, and the clans live inside the wrecks now, flashing heliographs between them by day. \
 Tamsin Rook keeps the Spine. These are hot metal and sand, with the Debtor for an alarm."""
+
+[lock]                       # Sunder's own lock screen (theme/templates/gtklock.css.tpl): sand
+over = "sand"                # drifts over the burn-in after the screen locks (emblem/lock/over.png)
+seconds = 40
+opacity = 0.85

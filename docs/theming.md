@@ -1063,7 +1063,9 @@ Their parameters:
 - **`mist`**: `signal`, `band` (y0, y1), `base`, `gain`, `full`, `color`.
 - **`rain`**: `signal`, `from` (where it starts) and `full` (a downpour). With
   `style = "snow"` it falls as a blizzard instead: flakes on three planes, drifting with
-  a wind that rises with the signal, and a whiteout at the top. Or `mix`, a list
+  a wind that rises with the signal, and a whiteout at the top. With `style = "sand"` it
+  blows as a sandstorm: grains streaking sideways on three planes, low over the ground and
+  climbing as it grows, in the theme's gold, and a brownout at the top. Or `mix`, a list
   of terms `{signal, from, full, floor, max}`. Each term is 0 at or below `from`, then
   rises from `floor` to `max` at `full`. The terms combine like layers of cloud:
   1 − Π(1 − term). `onset` and `tail`, in seconds, ease the rain in and out so it never
@@ -1117,7 +1119,10 @@ More about each kind:
   spread keeps a school together. `croak` with `hop_every` makes frogs hop between spots, and
   `sound` plays at each croak.
 - **`traffic`**: craft cross on `lanes` in a `band`. Whether a crossing carries a craft is
-  decided off-screen, from `base + gain × signal`, so nothing pops into view.
+  decided off-screen, from `base + gain × signal`, so nothing pops into view. With
+  `convoy = SECONDS` they walk as one column at one pace, that many seconds apart, and the
+  column is as long as the traffic: the first `(base + gain × signal) × lanes` walk
+  (Sunder's caravan).
 - **`event`**: each `[[actors.on]]` variant takes `event`, `motion`, `sprite`, `count`,
   `stagger`, `seconds`, `depth`, `tint`, `light`, `from`, `to`, `fade_in`, `fade_out`,
   `scale` (a number or a `[lo, hi]` range), `bright`, `distinct` (each creature its own

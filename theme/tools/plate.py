@@ -9,7 +9,34 @@ whole chain from board to layers is logged. Paths are relative to the theme fold
   plate.py mask W H OUT [R] -- X,Y X,Y ...  an edit mask W x H: transparent inside the polygon
                                             (corners rounded by R px), so the edit may paint there;
                                             more polygons after another --
-  plate.py paste BASE EDIT MASK X Y OUT [--feather PX] [--scale S]
+  plate.py erase IN X Y R OUT                a small thing gone (a sun disc, a light): the circle of
+                                            radius R at X,Y filled row by row from what's either side
+  plate.py erase IN OUT X,Y,R ...           the same for several (stones on the sand)
+  plate.py sprite IN OUT H [--sharpen]      (--sharpen: crisp edges once small, for machines)
+  plate.py glint GLOW OUT H                 a heliograph flash: a glow sprite with a short lens beam
+  plate.py grounded CUT OUT                 a cut-out given a soft contact shadow under its feet (an
+                                            actor has none of its own): then `sprite` it
+  plate.py prefer EDIT BASE ALPHA Y OUT      EDIT where ALPHA covers it or from row Y down, BASE
+                                            elsewhere (a pose over a background filled in code)
+  plate.py tone EDIT BASE MASK OUT           an edit's tone drift taken out (paste --match's), on its own:
+                                            the edit as it would be pasted, before a patch is cut from it
+  plate.py grow MASK OUT PX [--above Y]     MASK grown by PX all round (a margin well past an outline);
+                                            --above Y: nothing below row Y (an edit tints its box's edge)
+  plate.py contact MASK LAND OUT [--below Y] a thing's soft contact shadow on the ground, from its mask
+                                            (shifted down, blurred, only on LAND and below row Y)
+  plate.py smear IN MASK OUT                 what MASK covers filled row by row from the ground either
+                                            side of it: an edit that fills there then sees no ghost
+  plate.py wreck BASE CUT X Y WIDTH ANGLE BURY OUT ALPHA [--cover X,Y,W,H]...
+                                            kitbash: CUT (a cut-out, such as a craft painted for
+                                            another world) laid on BASE as a wreck: WIDTH px wide,
+                                            turned ANGLE degrees, its centre at X,Y, the bottom BURY
+                                            of it sunk in the ground, darkened to the scene's light.
+                                            ALPHA is where it lies, with each --cover box (what it
+                                            replaces; or --cover-mask M, a full-size mask of its
+                                            outline, such as a Lucida cut-out `place`d): `hole`
+                                            makes the edit's mask from it. --ground Y adds the
+                                            ground under it, from Y down: where sand drifts
+  plate.py paste BASE EDIT MASK X Y OUT [--feather PX] [--scale S] [--match] [--inset PX]
                                             EDIT (made from `box` at X,Y) back into BASE, only where
                                             MASK let it paint, feathered: the next plate
   plate.py split OUT_DIR NAME:PLATE[:MASK] ... [--feather PX]
@@ -41,7 +68,7 @@ whole chain from board to layers is logged. Paths are relative to the theme fold
                                             what shows is the plate as painted, and a fill only
                                             behind the nearer layer that hides it
   plate.py union OUT MASK...                the masks together (each pixel the most covered)
-  plate.py floor MASK OUT [RUN] [--close PX] [--except MASK]  the ground doesn't float: each column, from the first run of
+  plate.py floor MASK OUT [RUN] [--close PX] [--except MASK] [--flat K] [--bridge X0,X1]  the ground doesn't float: each column, from the first run of
                                             RUN white pixels down to the bottom, is ground; holes closed
   plate.py skyfrom PLATE LAND OUT_AURORA OUT_SKY [--except MASK]
                                             inside the sky (not LAND): the aurora's alpha (light over
@@ -94,13 +121,55 @@ def _may(mask_path, size):
     return ImageChops.invert(Image.open(mask_path).convert("RGBA").getchannel("A").resize(size, Image.LANCZOS))
 
 
-def paste(base, edit, mask_path, x, y, out, feather=6, s=1.0):
-    """The mask was drawn at the edit's input size (box's W*S x H*S): the box in the base is that over S."""
+def _blur(a, r):
+    """A Gaussian-like blur of a float array (three box blurs), edges held."""
+    for axis in (0, 1):
+        for _ in range(3):
+            pad = [(0, 0)] * a.ndim
+            pad[axis] = (r + 1, r)
+            c = np.cumsum(np.pad(a, pad, mode="edge"), axis=axis)
+            n = a.shape[axis]
+            a = (np.take(c, range(2 * r + 1, 2 * r + 1 + n), axis=axis)
+                 - np.take(c, range(0, n), axis=axis)) / (2 * r + 1)
+    return a
+
+
+def _match(edit, patch, keep, r=None):
+    """The edit's slow tone drift taken out: the difference from the base, measured where the edit
+    wasn't to paint (keep), spread smoothly into the mask and added back. What the edit painted,
+    its detail, stays; only the drift that showed as a halo goes."""
+    if keep.mean() < 0.02:
+        return edit
+    r = r or max(8, min(keep.shape) // 10)
+    ea = np.asarray(edit, dtype=np.float32)
+    pa = np.asarray(patch, dtype=np.float32)
+    w = keep.astype(np.float32)
+    wb = _blur(w, r)
+    out = ea.copy()
+    for c in range(3):
+        d = _blur((pa[..., c] - ea[..., c]) * w, r)
+        out[..., c] = ea[..., c] + d / np.maximum(wb, 1e-3) * np.clip(wb / 0.02, 0, 1)
+    # far from any kept pixel the spread runs thin: there, the mean drift over all of them
+    far = np.clip(1 - wb / 0.02, 0, 1)[..., None]
+    mean = np.array([(pa[..., c] - ea[..., c])[keep].mean() for c in range(3)])
+    out = out * (1 - far) + (ea + mean) * far
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+
+
+def paste(base, edit, mask_path, x, y, out, feather=6, s=1.0, match=False, inset=0):
+    """The mask was drawn at the edit's input size (box's W*S x H*S): the box in the base is that over S.
+    match: the edit's tone matched to the base's (an edit model shifts the picture's tone, and the
+    shift shows at the mask's edge as a halo): see _match."""
     b = Image.open(base).convert("RGB")
     m = Image.open(mask_path).convert("RGBA")
     bw, bh = round(m.width / s), round(m.height / s)
     e = Image.open(edit).convert("RGB").resize((bw, bh), Image.LANCZOS)
     may = _may(mask_path, (bw, bh))
+    if match:
+        e = _match(e, b.crop((x, y, x + bw, y + bh)), np.asarray(may, dtype=np.float32) < 8)
+    if inset:                                            # an edit can step at its mask's edge (its own
+        for _ in range(max(1, inset // 4)):              # repaint against what it left): blend inside it
+            may = may.filter(ImageFilter.MinFilter(9))
     if feather:
         may = may.filter(ImageFilter.GaussianBlur(feather))
     patch = b.crop((x, y, x + bw, y + bh))
@@ -137,18 +206,38 @@ def split(out_dir, specs, feather=3):
         print(f"split: {name} covers {cov:.1%}")
 
 
-def _save(im, out, height):
+def _save(im, out, height, sharpen=False):
     bbox = im.getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox()
     if bbox:
         im = im.crop(bbox)
     im = im.resize((max(1, round(im.width * height / im.height)), height), Image.LANCZOS)
+    if sharpen:                                         # small on a wallpaper: crisp edges read as a machine
+        a = im.getchannel("A")
+        im = im.convert("RGB").filter(ImageFilter.UnsharpMask(radius=1.2, percent=140, threshold=2))
+        im.putalpha(a.point(lambda v: 0 if v < 40 else min(255, int((v - 40) * 255 / 160))))
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     im.save(out, quality=92, method=6)
     print(f"sprite: {out} {im.width}x{im.height}")
 
 
-def sprite(src, out, height):
-    _save(Image.open(src).convert("RGBA"), out, height)
+def sprite(src, out, height, sharpen=False):
+    _save(Image.open(src).convert("RGBA"), out, height, sharpen)
+
+
+def glint(src, out, height):
+    """A heliograph's flash: the painted star with a short lens beam across it, toward the viewer."""
+    im = Image.open(src).convert("RGBA")
+    w, h = im.size
+    beam = np.zeros((h, w), np.float32)
+    ys, xs = np.mgrid[0:h, 0:w]
+    cx, cy = w / 2.0, h / 2.0
+    beam += np.exp(-((ys - cy) / (h * 0.012)) ** 2) * np.exp(-np.abs(xs - cx) / (w * 0.22))       # the beam
+    beam += 0.5 * np.exp(-((xs - cx) / (w * 0.01)) ** 2) * np.exp(-np.abs(ys - cy) / (h * 0.08))  # a short cross
+    b = Image.fromarray((np.clip(beam, 0, 1) * 255).astype(np.uint8))
+    rgb = Image.new("RGBA", im.size, (255, 244, 214, 0))
+    rgb.putalpha(b)
+    out_im = Image.alpha_composite(im, rgb)
+    _save(out_im, out, height)
 
 
 def shadow(src, out, height, rgb=(8, 18, 34), blur=3.0):
@@ -175,6 +264,138 @@ def place(cut, x, y, s, out):
     m.paste(a, (x, y))
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     m.save(out)
+
+
+def erase(src, x, y, r, out, more=()):
+    a = np.asarray(Image.open(src).convert("RGB"), dtype=np.float32)
+    for (x2, y2, r2) in more:
+        a = _erase(a, x2, y2, r2)
+    a = _erase(a, x, y, r)
+    img = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+    img.save(out)
+
+
+def _erase(a, x, y, r):
+    f = a.copy()
+    pad = 6
+    y0, y1 = max(0, y - r - 3 * pad), min(a.shape[0], y + r + 3 * pad + 1)
+    x0, x1 = max(0, x - r - 3 * pad), min(a.shape[1], x + r + 3 * pad + 1)
+    soft = a.copy()
+    soft[y0:y1, x0:x1] = _blur(a[y0:y1, x0:x1], max(2, r // 3))   # endpoints off the grain: no ladder
+    for yy in range(max(0, y - r - pad), min(a.shape[0], y + r + pad + 1)):
+        xa, xb = max(0, x - r - pad), min(a.shape[1] - 1, x + r + pad)
+        t = np.linspace(0, 1, xb - xa + 1)[:, None]
+        f[yy, xa:xb + 1] = soft[yy, xa] * (1 - t) + soft[yy, xb] * t
+    # the fill is smooth: give it the grain of the ground beside it (its fine detail, borrowed
+    # from as far again to the side, where nothing stands)
+    sx = x + int(2.4 * r) if x + int(3.5 * r) < a.shape[1] else x - int(2.4 * r)
+    y0, y1 = max(0, y - r - pad), min(a.shape[0], y + r + pad + 1)
+    x0, x1 = max(0, x - r - pad), min(a.shape[1], x + r + pad + 1)
+    src = a[y0:y1, x0 + sx - x:x1 + sx - x]
+    if src.shape == f[y0:y1, x0:x1].shape:
+        f[y0:y1, x0:x1] += src - _blur(src, max(2, r // 4))
+    yy, xx = np.mgrid[0:a.shape[0], 0:a.shape[1]]
+    w = np.clip((r + pad - np.hypot(xx - x, yy - y)) / pad, 0, 1)[..., None]
+    return a * (1 - w) + f * w
+
+
+def grow(src, out, px, above=None):
+    m = Image.open(src).convert("L").resize((W, H)).point(lambda v: 255 if v > 64 else 0)
+    k = 4                                               # grown at a quarter size: a wide margin is cheap
+    small = m.resize((W // k, H // k), Image.BILINEAR).point(lambda v: 255 if v > 0 else 0)
+    steps = max(1, round(px / k / 4))
+    for _ in range(steps):
+        small = small.filter(ImageFilter.MaxFilter(9))
+    g = small.resize((W, H), Image.BILINEAR).point(lambda v: 255 if v > 127 else 0)
+    g = ImageChops.lighter(g, m)
+    if above is not None:
+        g.paste(0, (0, above, W, H))
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+    g.save(out)
+
+
+def contact(mask, land, out, below=0, dy=22, blur=26, opacity=0.62, rgb=(18, 10, 6)):
+    m = Image.open(mask).convert("L").resize((W, H))
+    sh = Image.new("L", (W, H), 0)
+    sh.paste(m, (0, dy))
+    sh = sh.filter(ImageFilter.GaussianBlur(blur))
+    a = np.asarray(sh, dtype=np.float32) / 255 * opacity
+    a *= np.asarray(Image.open(land).convert("L").resize((W, H)), dtype=np.float32) / 255
+    a[:below] = 0
+    ramp = np.clip((np.arange(H) - below) / 60.0, 0, 1)[:, None]   # fades in under the line
+    a *= ramp
+    im = Image.new("RGBA", (W, H), tuple(rgb) + (0,))
+    im.putalpha(Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)))
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+    im.save(out, quality=92, method=6)
+
+
+def smear(src, mask, out):
+    a = np.asarray(Image.open(src).convert("RGB").resize((W, H)), dtype=np.float32)
+    m = np.asarray(Image.open(mask).convert("L").resize((W, H))) > 127
+    soft = _blur(a, 12)
+    f = a.copy()
+    for y in range(H):
+        row = m[y]
+        if not row.any():
+            continue
+        x = 0
+        while x < W:
+            if not row[x]:
+                x += 1
+                continue
+            x0 = x
+            while x < W and row[x]:
+                x += 1
+            x1 = x - 1
+            left = soft[y, x0 - 1] if x0 > 0 else None
+            right = soft[y, x1 + 1] if x1 < W - 1 else None
+            if left is None and right is None:
+                continue
+            left = right if left is None else left
+            right = left if right is None else right
+            t = np.linspace(0, 1, x1 - x0 + 1)[:, None]
+            f[y, x0:x1 + 1] = left * (1 - t) + right * t
+    f = np.where(m[..., None], _blur(f, 6), a)          # rows joined smoothly, top to bottom too
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+    Image.fromarray(np.clip(f, 0, 255).astype(np.uint8)).save(out)
+
+
+def wreck(base, cut, x, y, width, angle, bury, out, out_alpha, covers, cover_masks=(), ground=None):
+    b = Image.open(base).convert("RGB")
+    c = Image.open(cut).convert("RGBA")
+    c = c.crop(c.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox())
+    c = c.resize((width, round(c.height * width / c.width)), Image.LANCZOS)
+    c = c.rotate(-angle, resample=Image.BICUBIC, expand=True)
+    w, h = c.size
+    x0, y0 = x - w // 2, y - h // 2
+    # its light: the scene's, around where it lies (a wreck painted in daylight on grey, made night)
+    near = np.asarray(b.crop((max(0, x0), max(0, y0), min(W, x0 + w), min(H, y0 + h))), dtype=np.float32) / 255
+    tone = near.reshape(-1, 3).mean(axis=0)
+    rgb = np.asarray(c.convert("RGB"), dtype=np.float32) / 255
+    lum = (0.3 * rgb[..., 0] + 0.59 * rgb[..., 1] + 0.11 * rgb[..., 2])[..., None]
+    lit = (0.55 * rgb + 0.45 * lum) * (tone / max(tone.mean(), 1e-3)) * min(1.0, tone.mean() * 2.2)
+    a = np.asarray(c.getchannel("A"), dtype=np.float32) / 255
+    # sunk: the bottom BURY of it fades into the ground over a tenth of its height
+    rows = np.arange(h, dtype=np.float32)[:, None]
+    line, soft = h * (1 - bury), max(4.0, h * 0.1)
+    a = a * np.clip((line - rows) / soft + 0.5, 0, 1)
+    sprite = Image.fromarray((np.dstack([np.clip(lit, 0, 1), a]) * 255).astype(np.uint8), "RGBA")
+    canvas = b.convert("RGBA")
+    canvas.alpha_composite(sprite, (max(0, x0), max(0, y0)),
+                           (max(0, -x0), max(0, -y0), w, h))
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+    canvas.convert("RGB").save(out)
+    m = Image.new("L", (W, H), 0)
+    m.paste(Image.fromarray((a > 0.1).astype(np.uint8) * 255, "L"), (x0, y0))
+    for cx, cy, cw, ch in covers:
+        m.paste(255, (cx, cy, cx + cw, cy + ch))
+    if ground is not None:                                  # the ground it lies in, under it: where sand drifts
+        m.paste(255, (max(0, x0), ground, min(W, x0 + w), min(H, y0 + h + 30)))
+    for cm in cover_masks:                                  # what it replaces, by its own outline
+        m = ImageChops.lighter(m, Image.open(cm).convert("L").resize((W, H)).point(lambda v: 255 if v > 24 else 0))
+    m.save(out_alpha)
 
 
 def hole(alpha, x, y, w, h, s, grow, out):
@@ -290,7 +511,7 @@ def union(out, masks):
     m.save(out)
 
 
-def floor(src, out, run=40, close=0, exclude=None):
+def floor(src, out, run=40, close=0, exclude=None, flat=0, bridges=()):
     m = np.asarray(Image.open(src).convert("L").resize((W, H)), dtype=np.uint8) > 128
     c = np.cumsum(m, axis=0)
     solid = np.zeros_like(m)
@@ -304,12 +525,16 @@ def floor(src, out, run=40, close=0, exclude=None):
         xs = np.arange(W)
         if (~cover).any():
             first = np.where(cover, np.interp(xs, xs[~cover], first[~cover]), first).astype(int)
+    for x0, x1 in bridges:                              # a thing standing up there (a mast): the skyline
+        first[x0:x1 + 1] = np.linspace(first[x0], first[x1], x1 - x0 + 1).astype(int)   # runs on behind it
     from statistics import median
-    k = 15
+    k = flat or 15
     sm = [int(median(first[max(0, x - k):x + k + 1])) for x in range(W)]
+    if flat:                                            # a smooth skyline only: things standing up from it
+        sm = np.convolve(np.pad(sm, k, mode="edge"), np.ones(k) / k, mode="same")[k:-k].astype(int)
     g = np.zeros((H, W), np.uint8)
     for x in range(W):
-        g[max(0, min(first[x], sm[x] + 6)):, x] = 255
+        g[max(0, sm[x] + 4 if flat else min(first[x], sm[x] + 6)):, x] = 255   # (wrecks) come from their own masks
     im = Image.fromarray(g)
     if close:
         im = im.filter(ImageFilter.MaxFilter(close | 1)).filter(ImageFilter.MinFilter(close | 1))
@@ -415,9 +640,73 @@ def main(a):
             i = rest.index("--scale")
             s = float(rest[i + 1])
             rest = rest[:i] + rest[i + 2:]
-        paste(rest[0], rest[1], rest[2], int(rest[3]), int(rest[4]), rest[5], feather, s or 1.0)
+        match = "--match" in rest
+        if match:
+            rest.remove("--match")
+        inset = 0
+        if "--inset" in rest:
+            i = rest.index("--inset")
+            inset = int(rest[i + 1])
+            rest = rest[:i] + rest[i + 2:]
+        paste(rest[0], rest[1], rest[2], int(rest[3]), int(rest[4]), rest[5], feather, s or 1.0, match, inset)
     elif verb == "place" and len(rest) == 5:
         place(rest[0], int(rest[1]), int(rest[2]), float(rest[3]), rest[4])
+    elif verb == "erase" and len(rest) == 5 and "," not in rest[2]:
+        erase(rest[0], int(rest[1]), int(rest[2]), int(rest[3]), rest[4])
+    elif verb == "erase" and len(rest) >= 3:
+        circles = [tuple(int(v) for v in c.split(",")) for c in rest[2:]]
+        erase(rest[0], *circles[0], rest[1], circles[1:])
+    elif verb == "grounded" and len(rest) == 2:
+        c = Image.open(rest[0]).convert("RGBA")
+        a = np.asarray(c.getchannel("A"), dtype=np.float32) / 255
+        rows = np.where(a.max(axis=1) > 0.3)[0]
+        cols = np.where(a.max(axis=0) > 0.3)[0]
+        y1, x0, x1 = int(rows.max()), int(cols.min()), int(cols.max())
+        pad = max(4, (y1 - int(rows.min())) // 14)
+        out = Image.new("RGBA", (c.width, c.height + pad), (0, 0, 0, 0))
+        sh = Image.new("L", out.size, 0)
+        ImageDraw.Draw(sh).ellipse((x0 + (x1 - x0) * 0.04, y1 - pad, x1 - (x1 - x0) * 0.04, y1 + pad), fill=140)
+        sh = sh.filter(ImageFilter.GaussianBlur(pad * 0.8))
+        out.paste(Image.new("RGBA", out.size, (14, 9, 6, 255)), (0, 0), sh)
+        out.alpha_composite(c)
+        out.save(rest[1])
+    elif verb == "prefer" and len(rest) == 5:
+        e = Image.open(rest[0]).convert("RGB")
+        b = Image.open(rest[1]).convert("RGB").resize(e.size, Image.LANCZOS)
+        a = Image.open(rest[2]).convert("RGBA").getchannel("A").resize(e.size, Image.LANCZOS)
+        below = Image.new("L", e.size, 0)
+        below.paste(255, (0, int(rest[3]), e.width, e.height))
+        a = ImageChops.lighter(a, below.filter(ImageFilter.GaussianBlur(10)))
+        Image.composite(e, b, a).save(rest[4])
+    elif verb == "tone" and len(rest) == 4:
+        b = Image.open(rest[1]).convert("RGB")
+        e = Image.open(rest[0]).convert("RGB").resize(b.size, Image.LANCZOS)
+        keep = np.asarray(_may(rest[2], b.size), dtype=np.float32) < 8
+        _match(e, b, keep).save(rest[3])
+    elif verb == "grow" and len(rest) in (3, 5):
+        ab = int(rest[rest.index("--above") + 1]) if "--above" in rest else None
+        grow(rest[0], rest[1], int(rest[2]), ab)
+    elif verb == "contact" and len(rest) in (3, 5):
+        bl = int(rest[rest.index("--below") + 1]) if "--below" in rest else 0
+        contact(rest[0], rest[1], rest[2], bl)
+    elif verb == "smear" and len(rest) == 3:
+        smear(rest[0], rest[1], rest[2])
+    elif verb == "wreck" and len(rest) >= 9:
+        covers, cover_masks, ground = [], [], None
+        if "--ground" in rest:
+            i = rest.index("--ground")
+            ground = int(rest[i + 1])
+            rest = rest[:i] + rest[i + 2:]
+        while "--cover-mask" in rest:
+            i = rest.index("--cover-mask")
+            cover_masks.append(rest[i + 1])
+            rest = rest[:i] + rest[i + 2:]
+        while "--cover" in rest:
+            i = rest.index("--cover")
+            covers.append(tuple(int(v) for v in rest[i + 1].split(",")))
+            rest = rest[:i] + rest[i + 2:]
+        wreck(rest[0], rest[1], int(rest[2]), int(rest[3]), int(rest[4]), float(rest[5]), float(rest[6]),
+              rest[7], rest[8], covers, cover_masks, ground)
     elif verb == "hole" and len(rest) == 8:
         hole(rest[0], *map(int, rest[1:5]), float(rest[5]), int(rest[6]), rest[7])
     elif verb == "sky" and len(rest) == 5:
@@ -443,7 +732,17 @@ def main(a):
             i = rest.index("--except")
             ex = rest[i + 1]
             rest = rest[:i] + rest[i + 2:]
-        floor(rest[0], rest[1], int(rest[2]) if len(rest) > 2 else 40, cl, ex)
+        br = []
+        while "--bridge" in rest:
+            i = rest.index("--bridge")
+            br.append(tuple(int(v) for v in rest[i + 1].split(",")))
+            rest = rest[:i] + rest[i + 2:]
+        fl = 0
+        if "--flat" in rest:
+            i = rest.index("--flat")
+            fl = int(rest[i + 1])
+            rest = rest[:i] + rest[i + 2:]
+        floor(rest[0], rest[1], int(rest[2]) if len(rest) > 2 else 40, cl, ex, fl, br)
     elif verb == "skyfrom" and len(rest) in (4, 6):
         ex = None
         if "--except" in rest:
@@ -473,8 +772,10 @@ def main(a):
         alphamask(rest[0], rest[1], int(rest[2]), int(rest[3]))
     elif verb == "onblack" and len(rest) == 2:
         onblack(*rest)
-    elif verb == "sprite" and len(rest) == 3:
-        sprite(rest[0], rest[1], int(rest[2]))
+    elif verb == "sprite" and len(rest) in (3, 4):
+        sprite(rest[0], rest[1], int(rest[2]), "--sharpen" in rest[3:])
+    elif verb == "glint" and len(rest) == 3:
+        glint(rest[0], rest[1], int(rest[2]))
     elif verb == "shadow" and len(rest) in (3, 4, 5):
         shadow(rest[0], rest[1], int(rest[2]), tuple(int(v) for v in rest[3].split(",")) if len(rest) >= 4 else (8, 18, 34),
                float(rest[4]) if len(rest) == 5 else 3.0)

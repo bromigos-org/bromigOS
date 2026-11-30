@@ -98,7 +98,7 @@ bromigOS comes with eleven themes.
 | Mire | world | A night bayou: black water, moss, fireflies and a lantern on a stilt shack. |
 | Tidewell | world | The sea at night, split at the waterline: a lighthouse above, glowing creatures below. |
 | Rime | world | An ice moon at night: Station Nine, the aurora and clear ice. |
-| Sunder | colour | Sun-gold on scorched metal. |
+| Sunder | world | A salvage desert at night: the Spine, its keeper and the fallen Drift craft. |
 | Cinder | colour | Ember orange on soot. |
 | Lowtown | colour | Neon on wet asphalt. |
 | Highwind | colour | Lantern gold on a dusk sky. |
@@ -170,7 +170,24 @@ An ice moon at night: Station Nine, a radio hut on a glacier.
 | A shadow under the clear ice | Something is wrong in your homelab. |
 | The monitor on the bench | Den TV: your channels, when you turn one on. |
 
-Craft cross the sky now and then in Mire and Tidewell.
+### Sunder
+
+A salvage desert at night: the Spine, a relay mast welded on a fallen cruiser half sunk in the dunes.
+
+![The desktop in Sunder: the Spine with its relay mast and Tamsin, fallen ships with their clans' lamps, and the dunes](images/world-sunder.webp)
+
+| You see | It shows |
+|---|---|
+| Tamsin sorting salvage on the Spine | You're working. She rests against the mast when you're idle. |
+| Salvage rovers on the sand | Your coding agents. One turns to the Spine and flashes its lamp when it needs you. |
+| A caravan of pack-beasts and their sledges on the far track | Your network traffic: the busier, the longer. |
+| A heliograph flashing from a far wreck | A notification. |
+| The sandstorm | How hard the processor is working. |
+| The red glow on the horizon, and a red storm-wall | Something is wrong in your homelab. |
+| A scout drone off the Spine | VECTOR. |
+| Scrap lizards on the plating | You're working. They hide when you're idle. |
+
+Craft cross the sky now and then in Mire, Tidewell, Rime and Sunder.
 
 ### Make it calmer
 

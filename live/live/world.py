@@ -228,6 +228,8 @@ class Effects:
                 d.append(flag)
         if self.by.get("rain", {}).get("style") == "snow":
             d.append("FX_SNOW")                   # the rain falls as a blizzard (Rime)
+        if self.by.get("rain", {}).get("style") == "sand":
+            d.append("FX_SAND")                   # the rain blows as a sandstorm (Sunder)
         return d
 
 

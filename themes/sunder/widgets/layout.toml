@@ -1,0 +1,63 @@
+# Sunder and the desktop's widgets (docs/widgets.md, "Layouts"; the format is in
+# widgets/layouts.py). [[clear]]: the scene's focal points, as fractions of the 2560x1440
+# picture (x, y, width, height), from live/world.toml: the Spine with its mast and Tamsin, the
+# far track where the caravan walks, the sand where the rovers work.
+
+scene_title = "Sunder"
+
+[[clear]]
+name = "the Spine, its mast and Tamsin"
+rect = [0.02, 0.0, 0.72, 0.94]
+
+[[clear]]
+name = "the far track, where the caravan walks"
+rect = [0.0, 0.4, 0.75, 0.12]
+soft = true
+
+[[clear]]
+name = "the sand, where the rovers work"
+rect = [0.76, 0.64, 0.2, 0.2]
+soft = true
+
+# The layout made for Sunder: a column on the right over the open sand and the night sky, the
+# music low on the right, clear of the Spine.
+title = "Made for Sunder"
+description = "A column over the open sand: the Spine, its mast and Tamsin clear"
+archetype = "theme"
+
+[[widget]]
+name = "system"
+size = "standard"
+small = "compact"
+big = "large"
+side = "right"
+priority = 1
+
+[[widget]]
+name = "network"
+size = "standard"
+small = "compact"
+side = "right"
+priority = 2
+
+[[widget]]
+name = "storage"
+size = "standard"
+small = "compact"
+side = "right"
+priority = 3
+
+[[widget]]
+name = "workbench"
+size = "standard"
+small = "compact"
+side = "right"
+lane = 2
+priority = 4
+
+[[widget]]
+name = "nowplaying"
+size = "compact"
+side = "bottom"
+from = "right"
+priority = 3

@@ -205,6 +205,9 @@ shot("world-tidewell", "Tidewell, a world theme",
 shot("world-rime", "Rime, a world theme",
      "Rime: Station Nine on the glacier, Juno at the radio bench in the lit window, ice-crawlers for working "
      "agents, the aurora for traffic, behind the bar, the panels and a terminal.")(_world("rime"))
+shot("world-sunder", "Sunder, a world theme",
+     "Sunder: the Spine at night, Tamsin sorting salvage under the relay mast, salvage rovers for agents, a "
+     "caravan for traffic and a heliograph's flash, behind the bar, the panels and a terminal.")(_world("sunder"))
 
 
 def _colour(theme):
