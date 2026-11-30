@@ -68,6 +68,9 @@ a.ov-cal:hover, a.ov-cal:focus-visible { background: var(--s2); outline: none; }
 .ov-st-paused { background: var(--s2); color: var(--ink3); }
 /* the company's tracker: a ticket's due date and a cycle's start and end, all day */
 .ov-st-overdue { background: var(--red-tint); color: var(--red-text); }
+/* the signed-in person's own ticket: red while it is due, as in `bromigos ghosts` */
+.ov-cal.ov-yours { box-shadow: inset 3px 0 0 var(--red-text); }
+.ov-cal.ov-yours .ov-st-due { background: var(--red-tint); color: var(--red-text); }
 .ov-k-due .ov-cal-title, .ov-k-cycle_end .ov-cal-title { font-weight: 600; }
 .ov-k-cycle_start .ov-cal-title, .ov-k-cycle_end .ov-cal-title { color: var(--info); }
 .ov-plate { color: var(--ink2); }

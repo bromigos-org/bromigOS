@@ -393,6 +393,22 @@ def _labjobs():
     return bromigos_labjobs
 
 
+class _NoViewer:
+    @staticmethod
+    def for_viewer(doc, sub):
+        return doc
+
+
+def _overview():
+    """bromigos_homelab.overview (bromigos-lab), for the signed-in person's view; where this
+    server's bromigos-lab is older, the document as it is."""
+    try:
+        from bromigos_homelab import overview
+        return overview if hasattr(overview, "for_viewer") else _NoViewer
+    except Exception:
+        return _NoViewer
+
+
 def lab_where():
     """The machine's lab follower's folders (docs/activity.md, "Lab jobs"): its jobs.json, never
     a ComfyUI (the API has no network) and never a feed's own file (its paths are the server's)."""
@@ -583,14 +599,18 @@ def overview_now():
 async def get_overview(request):
     """The Command Center for the big screen, every company at once: {"schema", "configured",
     "available", "companies", "needs_you", "now", "upcoming", "done", "calendar", "schedules",
-    "crew", "sources", "generated_at", "read_at", "errors", "following"}. Read-only: the board
-    has no person, so nothing here answers, gives feedback or sends direction. Every text was
+    "crew", "sources", "generated_at", "read_at", "errors", "following"}. Read-only: nothing
+    here answers, gives feedback or sends direction. The signed-in account's own due tickets are
+    `yours` (the store marks each member's with `for`; the rest fold back into the day's line). Every text was
     cleaned where it was read (bromigos_homelab.overview); it is text all the same, never markup."""
     rec = session_of(request)
     if not rec:
         return error(401, SIGNED_OUT_())
     touch_wanted()
     doc = await run_in_threadpool(overview_now)
+    # The person signed in (their Bromigos account, verified at the device sign-in): their own
+    # tickets apart and red, everyone else's in the day's fold (bromigos_homelab.overview.for_viewer).
+    doc = _overview().for_viewer(doc, (rec.get("account") or {}).get("sub") if rec.get("via") == "account" else None)
     state, _ = await run_in_threadpool(lab_state)
     return JSONResponse(dict(doc, following=state is not None))
 

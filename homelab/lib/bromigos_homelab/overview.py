@@ -44,6 +44,7 @@ _OPEN = re.compile(r"/c/[a-z0-9][a-z0-9-]{0,62}/s/ses_[0-9a-z]{26}(?:/event/[0-9
 _WORD = re.compile(r"[a-z][a-z0-9_-]{0,30}")
 _REF = re.compile(r"[A-Z0-9]{1,12}-[0-9]{1,9}")        # a tracker item's reference (BROMI-12)
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_SUB = re.compile(r"[A-Za-z0-9._:|@-]{1,128}")         # an account's subject (the store's member `sub`)
 
 # The company's tracker adds `tracker_due` (a ticket of the person's due soon or overdue) and
 # `intake` (a proposal waiting in the tracker's intake); the board has no person, so on its
@@ -249,7 +250,52 @@ def _cal_item(o, known):
             "open": _re(o.get("open"), _OPEN), "all_day": o.get("all_day") is True, "date": _re(o.get("date"), _DATE),
             "ref": _re(o.get("ref"), _REF), "done": _int(o.get("done"), 0, 100000), "total": _int(o.get("total"), 0, 100000),
             "folded": o.get("folded") is True, "yours": o.get("yours") is True,
-            "refs": [r for r in (_re(x, _REF) for x in (o.get("refs") if isinstance(o.get("refs"), list) else [])[:5]) if r]}
+            "refs": [r for r in (_re(x, _REF) for x in (o.get("refs") if isinstance(o.get("refs"), list) else [])[:5]) if r],
+            # the service port's members' own tickets: whose they are, by sub (for_viewer picks the one looking)
+            "for": [x for x in (_re(v, _SUB) for v in (o.get("for") if isinstance(o.get("for"), list) else [])[:10]) if x]}
+
+
+def for_viewer(doc, sub):
+    """The overview as one signed-in person sees it. The service port has no person: it gives each
+    member's own due tickets apart, with `for` (their subs). A line for this `sub` becomes theirs
+    (`yours`, apart and red when due, as in `bromigos ghosts`); anyone else's goes back into its
+    company's folded line for that day (its count and first references), so nobody sees whose a
+    ticket is beyond what the fold says. `for` itself never reaches the browser."""
+    if not isinstance(doc, dict):
+        return doc
+    out = dict(doc)
+    for key in ("calendar", "upcoming"):
+        items = doc.get(key)
+        if not isinstance(items, list):
+            continue
+        kept, folds = [], {}
+        for i in items:
+            if isinstance(i, dict) and i.get("kind") == "due" and i.get("folded"):
+                i = dict(i, refs=list(i.get("refs") or []))
+                folds[(i.get("company"), i.get("date"))] = i
+            kept.append(i)
+        mine = []
+        for i in kept:
+            if not isinstance(i, dict) or not i.get("for"):
+                mine.append(i)                                              # a fold here is the one counted into below
+                continue
+            if sub and sub in i["for"]:
+                mine.append(dict(i, yours=True))
+            elif i.get("state") == "overdue":
+                mine.append(i)                                              # overdue stays apart for everyone
+            else:
+                fold = folds.get((i.get("company"), i.get("date")))
+                if fold is None:
+                    fold = {k: v for k, v in i.items() if k != "for"}
+                    fold.update(folded=True, count=0, refs=[], ref=None, url=None, yours=False, short_id=None)
+                    folds[(i.get("company"), i.get("date"))] = fold
+                    mine.append(fold)
+                fold["count"] = (fold.get("count") or 0) + 1
+                fold["title"] = f"{fold['count']} ticket{'' if fold['count'] == 1 else 's'} due"
+                if i.get("ref") and len(fold["refs"]) < 5:
+                    fold["refs"] = sorted(fold["refs"] + [i["ref"]])
+        out[key] = [{k: v for k, v in i.items() if k != "for"} if isinstance(i, dict) else i for i in mine]
+    return out
 
 
 def clean_calendar(doc):

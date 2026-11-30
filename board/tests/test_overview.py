@@ -110,8 +110,13 @@ class Overview(Base):
         self.assertEqual((cycle["done"], cycle["total"]), (5, 12))
         intake = next(n for n in doc["needs_you"] if n["kind"] == "intake")
         self.assertEqual((intake["ref"], intake["ghost"], intake["urgency"]), ("EX-40", "fandroid", 0))
-        fold = next(i for i in doc["calendar"] if i["kind"] == "due" and i["folded"])
+        fold = next(i for i in doc["calendar"] if i["kind"] == "due" and i["folded"] and i["count"] > 1)
         self.assertEqual((fold["count"], fold["refs"][:2], fold["title"]), (23, ["EX-20", "EX-21"], "23 tickets due"))
+        # a member's own ticket (the store's `for`): this browser is not signed in with that account,
+        # so it goes back into its day's fold, and whose it is never shows
+        back = next(i for i in doc["calendar"] if i["kind"] == "due" and i["folded"] and "EX-13" in i["refs"])
+        self.assertEqual((back["count"], back["yours"]), (1, False))
+        self.assertNotIn("EX-13", [i.get("ref") for i in doc["calendar"] if not i["folded"]])
         self.assertEqual([(p["company"], p["open"]) for p in doc["any_ghost"]], [("example-co", 15)])
         plate = next(g for g in doc["crew"] if g["company"] == "example-co" and g["ghost"] == "fandroid")["plate"]
         self.assertEqual((plate["open"], plate["started"], plate["due_soon"], [i["ref"] for i in plate["items"]]), (2, 1, 1, ["EX-12", "EX-14"]))
@@ -203,6 +208,8 @@ class Overview(Base):
         # the page says it too, signed in, with the reason
         self.sign_in()
         self.assertEqual({h["company"]: h["state"] for h in self.overview()["health"]}, {"example-co": "ok", "example-labs": "ok"})
+        # whose a ticket is (the store's `for`, members' subs) never reaches the browser
+        self.assertNotIn('"for"', json.dumps(self.overview()))
 
     def test_a_board_nobody_looked_at_is_not_down(self):
         rows = {x["company"]: x for x in self.c.get("/api/health").json()["stores"]}

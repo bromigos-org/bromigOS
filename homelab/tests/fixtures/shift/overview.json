@@ -169,7 +169,7 @@
     "kind": "stuck",
     "urgency": 1,
     "title": "Board: lamplight sprites flicker on resize",
-    "why": "Stuck · fix rounds used up: two failing checks",
+    "why": "Stuck \u00b7 fix rounds used up: two failing checks",
     "at": "2026-11-30T13:00:00Z",
     "due_at": null,
     "session_id": "ses_aaaaaaaaaaaaaaaaaaaaaaab99",
@@ -257,7 +257,7 @@
      "identity_version": "91a5f1aecd434b4f59f59415db0c94fe5296f009"
     },
     "lane": "working",
-    "phrase": "Reviewing · gate",
+    "phrase": "Reviewing \u00b7 gate",
     "next_actor": "reviewer",
     "since": "2026-11-30T17:12:00Z",
     "attempt": {
@@ -2263,6 +2263,30 @@
     "url": "https://tracker.example.com/example-co/browse/EX-12/",
     "session_id": "ses_aaaaaaaaaaaaaaaaaaaaaaa1t1",
     "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa1t1"
+   },
+   {
+    "company": "example-co",
+    "kind": "due",
+    "at": "2026-12-02T08:00:00Z",
+    "all_day": true,
+    "date": "2026-12-02",
+    "title": "Sign the hosting contract",
+    "ref": "EX-13",
+    "state": "due",
+    "schedule_id": null,
+    "short_id": "EX-13",
+    "ghost": null,
+    "url": "https://tracker.example.com/example-co/browse/EX-13/",
+    "session_id": "ses_aaaaaaaaaaaaaaaaaaaaaaa1t1",
+    "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa1t1",
+    "yours": true,
+    "folded": false,
+    "refs": [
+     "EX-13"
+    ],
+    "for": [
+     "owner-sub-example"
+    ]
    },
    {
     "company": "example-co",

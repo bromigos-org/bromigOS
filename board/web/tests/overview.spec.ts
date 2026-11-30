@@ -98,6 +98,12 @@ test("the week: seven days, every company's runs and deadlines, today's now line
   await expect(ov.locator(".ov-cal.ov-k-cycle_end").first()).toContainText("5 of 12 done (42%)");
   // anyone else's due dates on a day are one line, with the first references
   await expect(ov.locator(".ov-cal.ov-k-due", { hasText: "23 tickets due" }).first()).toContainText("EX-20, EX-21, EX-22, EX-23, EX-24, …");
+  // the signed-in person's own ticket: apart from the fold, said in words, and red while due
+  const mine = ov.locator(".ov-cal.ov-yours").first();
+  await expect(mine).toContainText("Yours: EX-13 due: Sign the hosting contract");
+  const red = await mine.locator(".ov-state").evaluate((e) => getComputedStyle(e).color);
+  const plain = await ov.locator(".ov-cal.ov-k-due:not(.ov-yours) .ov-st-due").first().evaluate((e) => getComputedStyle(e).color);
+  expect(red).not.toEqual(plain);
   // an hourly job is one line a day, not 24
   await expect(ov.locator(".ov-wday.today .ov-cal", { hasText: "Shift doctor" })).toHaveCount(1);
   // what a run did says so in words, not colour alone
