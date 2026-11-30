@@ -100,7 +100,17 @@ class Overview(Base):
         self.assertTrue(all(i["at"] >= "2026-11-30T18:00:00Z" for i in doc["upcoming"]))
         self.assertEqual(doc["done"], sorted(doc["done"], key=lambda i: i["at"], reverse=True))   # newest first
         self.assertEqual({d["kind"] for d in doc["done"]}, {"merged", "digest", "finding"})
-        self.assertEqual({i["kind"] for i in doc["calendar"]}, {"run", "ran", "deadline"})
+        self.assertEqual({i["kind"] for i in doc["calendar"]}, {"run", "ran", "deadline", "due", "cycle_end"})
+        # the company's tracker: a ticket's due date and a cycle's end, all day; a proposal in
+        # intake under Needs you; each ghost's plate
+        due = next(i for i in doc["calendar"] if i["kind"] == "due")
+        self.assertEqual((due["ref"], due["all_day"], due["date"], due["state"]), ("EX-12", True, "2026-12-02", "due"))
+        cycle = next(i for i in doc["calendar"] if i["kind"] == "cycle_end")
+        self.assertEqual((cycle["done"], cycle["total"]), (5, 12))
+        intake = next(n for n in doc["needs_you"] if n["kind"] == "intake")
+        self.assertEqual((intake["ref"], intake["ghost"], intake["urgency"]), ("EX-40", "fandroid", 0))
+        plate = next(g for g in doc["crew"] if g["company"] == "example-co" and g["ghost"] == "fandroid")["plate"]
+        self.assertEqual((plate["open"], plate["started"], plate["due_soon"], [i["ref"] for i in plate["items"]]), (2, 1, 1, ["EX-12", "EX-14"]))
         hourly = [i for i in doc["calendar"] if i["every"]]
         self.assertTrue(hourly and all(i["count"] for i in hourly))      # an hourly job folded to a line a day
         self.assertEqual(len(doc["schedules"]), 14)

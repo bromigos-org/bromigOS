@@ -210,7 +210,7 @@ all-companies routes, through `shift.py`:
 | Source method | Store route | Gives |
 |---|---|---|
 | `command(companies, days)` | `GET /v1/command` | `companies` (slug, name, role, `color` index), `needs_you`, `now`, `upcoming`, `done`, `counts`, `sources` |
-| `calendar(start, end, companies)` | `GET /v1/calendar?from&to` | planned runs, runs that happened, deadlines (`kind`: `run`, `ran`, `deadline`) |
+| `calendar(start, end, companies)` | `GET /v1/calendar?from&to` | planned runs, runs that happened, deadlines, and the company's tracker: a ticket's due date and a cycle's start and end, all day (`kind`: `run`, `ran`, `deadline`, `due`, `cycle_start`, `cycle_end`; `all_day`, `date`, `ref`, `done`, `total`) |
 | `crew(companies, days)` | `GET /v1/crew` | each company's ghosts: roles, owned jobs, this week's work, success rate, cost tier |
 | `feedback(tenant, kind, ref, rating, comment)` | `POST /v1/t/{t}/feedback` | the owner's thumbs up or down (and a few words) on a session, a job or a ghost |
 | `direct(tenant, text)` | `POST /v1/t/{t}/direction` | the owner's words to VECTOR, read by the company's lead like the BRODEC chat |
@@ -243,9 +243,9 @@ screen. Three views, as tabs:
 
 | View | Address | What it shows |
 |---|---|---|
-| Command Center | `#room` | The crew by face (each with its company's dot), then four columns. **Needs you**: decisions, jobs VECTOR drafted (when it runs, what it reads, what it may write, its model, and its pull request), stuck work, failed runs and proposals, the most urgent first. **Going on now**: who is at work, on what, for how long. **Coming up**: the rest of today, then a line a day for the week. **Done**: what merged, the digests filed and the doctor's findings, newest first |
-| Calendar | `#room/calendar` | The week, Monday to Sunday, a column a day: every company's scheduled jobs (an hourly job is one line a day), the runs that happened with what they did, and deadlines (a request's expiry). A line marks now. Below it, every job: when, next run, last run, what it reads, what it may write and its model (local, frontier or plan tokens) |
-| Crew | `#room/crew` | Each company's ghosts: role, the jobs each owns, this week's work, success rate (and what it counts), cost tier, and whether it is at work now |
+| Command Center | `#room` | The crew by face (each with its company's dot), then four columns. **Needs you**: decisions, jobs VECTOR drafted (when it runs, what it reads, what it may write, its model, and its pull request), stuck work, failed runs, proposals, and proposals waiting in the company's tracker intake, the most urgent first. **Going on now**: who is at work, on what, for how long. **Coming up**: the rest of today, then a line a day for the week. **Done**: what merged, the digests filed and the doctor's findings, newest first |
+| Calendar | `#room/calendar` | The week, Monday to Sunday, a column a day: every company's scheduled jobs (an hourly job is one line a day), the runs that happened with what they did, and deadlines (a request's expiry), and from the company's tracker each open ticket's due date ("EX-12 due: …", all day, `overdue` in red once passed) and each cycle's start and end with its progress ("5 of 12 done (42%)"). A line marks now. Below it, every job: when, next run, last run, what it reads, what it may write and its model (local, frontier or plan tokens) |
+| Crew | `#room/crew` | Each company's ghosts: role, the jobs each owns, this week's work, success rate (and what it counts), cost tier, whether it is at work now, and what is on its plate in the company's tracker (open tickets, started, due soon, the first references) |
 
 Every item wears its company's chip: a dot in the company's colour and its name. The colour
 is the store's index for the company, mapped onto the same eight hues as every other surface

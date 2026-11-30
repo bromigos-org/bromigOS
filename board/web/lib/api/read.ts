@@ -14,7 +14,7 @@ import type {
   ShiftDoc, ShiftGhost, ShiftLane, ShiftRequest, ShiftRoom, ShiftRow,
   OverviewDoc, OvCalItem, OvCompany, OvCrew, OvDone, OvDraft, OvNeed, OvNow, OvRequest, OvSchedule,
 } from "./types";
-import { JOB_STATES, MODEL_TIERS, OV_DONE_KINDS, OV_NEED_KINDS, SHIFT_LANES, STEP_STATES } from "./types";
+import { JOB_STATES, MODEL_TIERS, OV_CAL_KINDS, OV_DONE_KINDS, OV_NEED_KINDS, SHIFT_LANES, STEP_STATES } from "./types";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : null);
@@ -576,6 +576,9 @@ const ghostId = (v: unknown): string | null => (typeof v === "string" && GHOST_I
 const open = (v: unknown): string | null => (typeof v === "string" && OPEN.test(v) ? v : null);
 const tier = (v: unknown) => ((MODEL_TIERS as readonly unknown[]).includes(v) ? (v as OvCalItem["model_tier"]) : null);
 const count = (v: unknown): number => Math.max(0, Math.floor(num(v) ?? 0));
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const REF = /^[A-Z0-9]{1,12}-\d{1,9}$/;
+const ref = (v: unknown): string | null => (typeof v === "string" && REF.test(v) ? v : null);
 
 function ovRequest(v: unknown): OvRequest | null {
   const o = obj(v);
@@ -595,7 +598,7 @@ function ovDraft(v: unknown): OvDraft | null {
 function ovNeed(o: Obj): OvNeed | null {
   if (!SLUG.test(str(o.company)) || !(OV_NEED_KINDS as readonly unknown[]).includes(o.kind)) return null;
   return { company: str(o.company), kind: o.kind as OvNeed["kind"], urgency: Math.min(3, count(o.urgency)), title: str(o.title, "(untitled)"),
-    why: str(o.why), at: time(o.at), due_at: time(o.due_at), short_id: str(o.short_id), ghost: ghostId(o.ghost),
+    why: str(o.why), at: time(o.at), due_at: time(o.due_at), short_id: str(o.short_id), ref: ref(o.ref), url: webUrl(o.url), ghost: ghostId(o.ghost),
     request: ovRequest(o.request), schedule: ovDraft(o.schedule), open: open(o.open) };
 }
 
@@ -615,10 +618,11 @@ function ovDone(o: Obj): OvDone | null {
 
 function ovCal(o: Obj): OvCalItem | null {
   const at = time(o.at);
-  if (!SLUG.test(str(o.company)) || !at || !["run", "ran", "deadline"].includes(str(o.kind))) return null;
+  if (!SLUG.test(str(o.company)) || !at || !(OV_CAL_KINDS as readonly unknown[]).includes(o.kind)) return null;
   return { company: str(o.company), kind: o.kind as OvCalItem["kind"], at, title: str(o.title, "(untitled)"), schedule_id: strOrNull(o.schedule_id),
     state: str(o.state), count: num(o.count), every: str(o.every), ghost: ghostId(o.ghost), model_tier: tier(o.model_tier), tools: strs(o.tools),
-    may_file: num(o.may_file), short_id: str(o.short_id), url: webUrl(o.url), open: open(o.open) };
+    may_file: num(o.may_file), short_id: str(o.short_id), url: webUrl(o.url), open: open(o.open), all_day: bool(o.all_day),
+    date: typeof o.date === "string" && DAY.test(o.date) ? o.date : null, ref: ref(o.ref), done: num(o.done), total: num(o.total) };
 }
 
 function ovSchedule(o: Obj): OvSchedule | null {
@@ -639,7 +643,13 @@ function ovCrew(o: Obj): OvCrew | null {
     week: { sessions: count(w.sessions), attempts: count(w.attempts), merged: count(w.merged), closed: count(w.closed), reviews: count(w.reviews),
       runs: count(w.runs), runs_failed: count(w.runs_failed) },
     success_rate: rate !== null && rate >= 0 && rate <= 1 ? rate : null, success_basis: str(o.success_basis), cost_tier: tier(o.cost_tier),
-    last_seen_at: time(o.last_seen_at), now: count(o.now) };
+    last_seen_at: time(o.last_seen_at), now: count(o.now), plate: plate(o.plate) };
+}
+
+function plate(v: unknown): OvCrew["plate"] {
+  const p = obj(v) ?? {};
+  return { open: count(p.open), started: count(p.started), due_soon: count(p.due_soon),
+    items: each(p.items, (i) => (ref(i.ref) ? { ref: ref(i.ref)!, title: str(i.title, "(untitled)"), due: typeof i.due === "string" && DAY.test(i.due) ? i.due : null } : null)).slice(0, 5) };
 }
 
 export function readOverview(doc: unknown): OverviewDoc {

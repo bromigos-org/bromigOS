@@ -626,8 +626,10 @@ export interface OvCompany {
   color: number;
 }
 
-export type OvNeedKind = "request" | "schedule_draft" | "stuck" | "proposal" | "failed_run" | "feedback_change";
-export const OV_NEED_KINDS: readonly OvNeedKind[] = ["request", "schedule_draft", "stuck", "proposal", "failed_run", "feedback_change"];
+// tracker_due: a ticket of the person's due soon or overdue (never on the board, which has no
+// person); intake: a proposal waiting in the company's tracker intake.
+export type OvNeedKind = "request" | "schedule_draft" | "stuck" | "proposal" | "failed_run" | "feedback_change" | "tracker_due" | "intake";
+export const OV_NEED_KINDS: readonly OvNeedKind[] = ["request", "schedule_draft", "stuck", "proposal", "failed_run", "feedback_change", "tracker_due", "intake"];
 
 export interface OvRequest {
   short_id: string;
@@ -660,6 +662,9 @@ export interface OvNeed {
   at: string | null;
   due_at: string | null;
   short_id: string;
+  /** A tracker item's reference (EX-12), for tracker_due and intake. */
+  ref: string | null;
+  url: string | null;
   ghost: string | null;
   request: OvRequest | null;
   schedule: OvDraft | null;
@@ -694,7 +699,9 @@ export interface OvDone {
   open: string | null;
 }
 
-export type OvCalKind = "run" | "ran" | "deadline";
+// due, cycle_start, cycle_end: the company's tracker, all-day items.
+export type OvCalKind = "run" | "ran" | "deadline" | "due" | "cycle_start" | "cycle_end";
+export const OV_CAL_KINDS: readonly OvCalKind[] = ["run", "ran", "deadline", "due", "cycle_start", "cycle_end"];
 export interface OvCalItem {
   company: string;
   kind: OvCalKind;
@@ -711,6 +718,13 @@ export interface OvCalItem {
   short_id: string;
   url: string | null;
   open: string | null;
+  /** The tracker's items are all day: `date` is the day, `at` its start in the company's zone. */
+  all_day: boolean;
+  date: string | null;
+  ref: string | null;
+  /** A cycle's progress. */
+  done: number | null;
+  total: number | null;
 }
 
 export interface OvSchedule {
@@ -740,6 +754,8 @@ export interface OvCrew {
   cost_tier: ModelTier | null;
   last_seen_at: string | null;
   now: number;
+  /** Its open tickets in the company's tracker: how many, started, due soon, the first few. */
+  plate: { open: number; started: number; due_soon: number; items: { ref: string; title: string; due: string | null }[] };
 }
 
 export interface OverviewDoc {

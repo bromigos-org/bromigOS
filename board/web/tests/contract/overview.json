@@ -23,6 +23,8 @@
    "at": "2026-11-30T16:40:00Z",
    "due_at": "2026-12-01T17:00:00Z",
    "short_id": "GS-214",
+   "ref": null,
+   "url": "",
    "ghost": "deepwire",
    "request": {
     "short_id": "Q-41",
@@ -49,6 +51,8 @@
    "at": "2026-11-30T17:48:00Z",
    "due_at": "2026-12-02T21:00:00Z",
    "short_id": "GS-33",
+   "ref": null,
+   "url": "",
    "ghost": "vector",
    "request": {
     "short_id": "Q-7",
@@ -89,6 +93,8 @@
    "at": "2026-11-30T11:00:00Z",
    "due_at": null,
    "short_id": "GS-12",
+   "ref": null,
+   "url": "",
    "ghost": "sable",
    "request": null,
    "schedule": null,
@@ -104,6 +110,8 @@
    "at": "2026-11-30T13:00:00Z",
    "due_at": null,
    "short_id": "GS-199",
+   "ref": null,
+   "url": "",
    "ghost": "redline",
    "request": null,
    "schedule": null,
@@ -119,11 +127,30 @@
    "at": "2026-11-29T16:00:00Z",
    "due_at": null,
    "short_id": "GS-29",
+   "ref": null,
+   "url": "",
    "ghost": null,
    "request": null,
    "schedule": null,
    "schedule_id": null,
    "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa29"
+  },
+  {
+   "company": "example-co",
+   "kind": "intake",
+   "urgency": 0,
+   "title": "Proposal: cache the tracker index",
+   "why": "EX-40 waits in intake",
+   "at": null,
+   "due_at": null,
+   "short_id": null,
+   "ref": "EX-40",
+   "url": "https://tracker.example.com/example-co/browse/EX-40/",
+   "ghost": "fandroid",
+   "request": null,
+   "schedule": null,
+   "schedule_id": null,
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa1t1"
   }
  ],
  "now": [
@@ -195,7 +222,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -215,7 +247,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -236,7 +273,12 @@
    "may_file": 4,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -256,7 +298,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -276,7 +323,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -296,7 +348,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -316,7 +373,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -336,7 +398,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabb3"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabb3",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -354,7 +421,12 @@
    "may_file": null,
    "short_id": "Q-41",
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa2b4/request/req_cccccccccccccccccccccccccc"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa2b4/request/req_cccccccccccccccccccccccccc",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -374,7 +446,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -394,7 +471,35 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
+  },
+  {
+   "company": "example-co",
+   "kind": "due",
+   "at": "2026-12-02T08:00:00Z",
+   "title": "Ship the settings page",
+   "schedule_id": null,
+   "state": "due",
+   "count": null,
+   "every": "",
+   "ghost": null,
+   "ghost_role": null,
+   "model_tier": null,
+   "tools": [],
+   "may_file": null,
+   "short_id": null,
+   "url": "https://tracker.example.com/example-co/browse/EX-12/",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa1t1",
+   "all_day": true,
+   "date": "2026-12-02",
+   "ref": "EX-12",
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -415,7 +520,12 @@
    "may_file": 4,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -435,7 +545,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -455,7 +570,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -475,7 +595,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -495,7 +620,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -515,7 +645,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba4"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba4",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -535,7 +670,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -553,7 +693,12 @@
    "may_file": null,
    "short_id": "Q-7",
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa33/request/req_dddddddddddddddddddddddddd"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa33/request/req_dddddddddddddddddddddddddd",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -573,7 +718,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -594,7 +744,12 @@
    "may_file": 4,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -614,7 +769,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -634,7 +794,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -654,7 +819,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -674,7 +844,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -694,7 +869,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -714,7 +894,35 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
+  },
+  {
+   "company": "example-co",
+   "kind": "cycle_end",
+   "at": "2026-12-04T08:00:00Z",
+   "title": "Week of 2026-11-30 ends",
+   "schedule_id": null,
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": null,
+   "ghost_role": null,
+   "model_tier": null,
+   "tools": [],
+   "may_file": null,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa1t1",
+   "all_day": true,
+   "date": "2026-12-04",
+   "ref": null,
+   "done": 5,
+   "total": 12
   },
   {
    "company": "example-co",
@@ -735,7 +943,12 @@
    "may_file": 4,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -755,7 +968,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -775,7 +993,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -795,7 +1018,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -815,7 +1043,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -835,7 +1068,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -855,7 +1093,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba5"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba5",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -875,7 +1118,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabb2"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabb2",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -895,7 +1143,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -916,7 +1169,12 @@
    "may_file": 4,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -936,7 +1194,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -956,7 +1219,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -976,7 +1244,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -997,7 +1270,12 @@
    "may_file": 4,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1017,7 +1295,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1037,7 +1320,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1057,7 +1345,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   }
  ],
  "done": [
@@ -1137,7 +1430,12 @@
    "may_file": 4,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1157,7 +1455,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "https://github.com/example-org/agents/actions/runs/901",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1177,7 +1480,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "https://github.com/example-org/agents/actions/runs/902",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1197,7 +1505,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "https://github.com/example-org/agents/actions/runs/900",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -1217,7 +1530,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "https://github.com/example-org/agents/actions/runs/908",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba8"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba8",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -1237,7 +1555,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "https://github.com/example-org/agents/actions/runs/911",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1257,7 +1580,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "https://github.com/example-org/agents/actions/runs/903",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba3"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba3",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -1277,7 +1605,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "https://github.com/example-org/agents/actions/runs/910",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabba"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabba",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -1297,7 +1630,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1317,7 +1655,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1338,7 +1681,12 @@
    "may_file": 4,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1358,7 +1706,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1378,7 +1731,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1398,7 +1756,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -1418,7 +1781,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -1438,7 +1806,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabb3"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabb3",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1456,7 +1829,12 @@
    "may_file": null,
    "short_id": "Q-41",
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa2b4/request/req_cccccccccccccccccccccccccc"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa2b4/request/req_cccccccccccccccccccccccccc",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -1476,7 +1854,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1496,7 +1879,35 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
+  },
+  {
+   "company": "example-co",
+   "kind": "due",
+   "at": "2026-12-02T08:00:00Z",
+   "title": "Ship the settings page",
+   "schedule_id": null,
+   "state": "due",
+   "count": null,
+   "every": "",
+   "ghost": null,
+   "ghost_role": null,
+   "model_tier": null,
+   "tools": [],
+   "may_file": null,
+   "short_id": null,
+   "url": "https://tracker.example.com/example-co/browse/EX-12/",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa1t1",
+   "all_day": true,
+   "date": "2026-12-02",
+   "ref": "EX-12",
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1517,7 +1928,12 @@
    "may_file": 4,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1537,7 +1953,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1557,7 +1978,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1577,7 +2003,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -1597,7 +2028,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1617,7 +2053,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba4"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba4",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -1637,7 +2078,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -1655,7 +2101,12 @@
    "may_file": null,
    "short_id": "Q-7",
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa33/request/req_dddddddddddddddddddddddddd"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa33/request/req_dddddddddddddddddddddddddd",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1675,7 +2126,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1696,7 +2152,12 @@
    "may_file": 4,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1716,7 +2177,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1736,7 +2202,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1756,7 +2227,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -1776,7 +2252,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -1796,7 +2277,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1816,7 +2302,35 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
+  },
+  {
+   "company": "example-co",
+   "kind": "cycle_end",
+   "at": "2026-12-04T08:00:00Z",
+   "title": "Week of 2026-11-30 ends",
+   "schedule_id": null,
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": null,
+   "ghost_role": null,
+   "model_tier": null,
+   "tools": [],
+   "may_file": null,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa1t1",
+   "all_day": true,
+   "date": "2026-12-04",
+   "ref": null,
+   "done": 5,
+   "total": 12
   },
   {
    "company": "example-co",
@@ -1837,7 +2351,12 @@
    "may_file": 4,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1857,7 +2376,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1877,7 +2401,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1897,7 +2426,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -1917,7 +2451,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -1937,7 +2476,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1957,7 +2501,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba5"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba5",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-labs",
@@ -1977,7 +2526,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabb2"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabb2",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -1997,7 +2551,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -2018,7 +2577,12 @@
    "may_file": 4,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -2038,7 +2602,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -2058,7 +2627,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -2078,7 +2652,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -2099,7 +2678,12 @@
    "may_file": 4,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -2119,7 +2703,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -2139,7 +2728,12 @@
    "may_file": 3,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   },
   {
    "company": "example-co",
@@ -2159,7 +2753,12 @@
    "may_file": 0,
    "short_id": null,
    "url": "",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null
   }
  ],
  "schedules": [
@@ -2508,7 +3107,13 @@
    "success_basis": "",
    "cost_tier": "frontier",
    "last_seen_at": "2026-11-30T17:48:00Z",
-   "now": 0
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
   },
   {
    "company": "example-co",
@@ -2530,7 +3135,24 @@
    "success_basis": "4 of 5 pull requests merged, last 30 days",
    "cost_tier": "subscription",
    "last_seen_at": "2026-11-30T17:12:00Z",
-   "now": 1
+   "now": 1,
+   "plate": {
+    "open": 2,
+    "started": 1,
+    "due_soon": 1,
+    "items": [
+     {
+      "ref": "EX-12",
+      "title": "Ship the settings page",
+      "due": "2026-12-02"
+     },
+     {
+      "ref": "EX-14",
+      "title": "Write the release notes",
+      "due": null
+     }
+    ]
+   }
   },
   {
    "company": "example-co",
@@ -2552,7 +3174,13 @@
    "success_basis": "1 of 2 pull requests merged, last 30 days",
    "cost_tier": "subscription",
    "last_seen_at": "2026-11-30T13:00:00Z",
-   "now": 0
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
   },
   {
    "company": "example-co",
@@ -2574,7 +3202,13 @@
    "success_basis": "",
    "cost_tier": "frontier",
    "last_seen_at": "2026-11-30T17:10:00Z",
-   "now": 0
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
   },
   {
    "company": "example-co",
@@ -2600,7 +3234,13 @@
    "success_basis": "181 of 182 runs filed, last 30 days",
    "cost_tier": "subscription",
    "last_seen_at": "2026-11-30T17:57:00Z",
-   "now": 1
+   "now": 1,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
   },
   {
    "company": "example-co",
@@ -2625,7 +3265,13 @@
    "success_basis": "12 of 12 runs filed, last 30 days",
    "cost_tier": "subscription",
    "last_seen_at": "2026-11-30T15:00:00Z",
-   "now": 0
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
   },
   {
    "company": "example-co",
@@ -2649,7 +3295,13 @@
    "success_basis": "1 of 2 runs filed, last 30 days",
    "cost_tier": "subscription",
    "last_seen_at": "2026-11-30T11:00:00Z",
-   "now": 0
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
   },
   {
    "company": "example-labs",
@@ -2671,7 +3323,13 @@
    "success_basis": "1 of 1 pull requests merged, last 30 days",
    "cost_tier": "subscription",
    "last_seen_at": "2026-11-30T17:38:00Z",
-   "now": 1
+   "now": 1,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
   },
   {
    "company": "example-labs",
@@ -2693,7 +3351,13 @@
    "success_basis": "2 of 2 pull requests merged, last 30 days",
    "cost_tier": "subscription",
    "last_seen_at": "2026-11-30T12:00:00Z",
-   "now": 0
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
   },
   {
    "company": "example-labs",
@@ -2718,7 +3382,13 @@
    "success_basis": "10 of 10 runs filed, last 30 days",
    "cost_tier": "subscription",
    "last_seen_at": "2026-11-30T14:00:00Z",
-   "now": 0
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
   },
   {
    "company": "example-labs",
@@ -2742,7 +3412,13 @@
    "success_basis": "1 of 1 runs filed, last 30 days",
    "cost_tier": "subscription",
    "last_seen_at": "2026-11-30T07:00:00Z",
-   "now": 0
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
   },
   {
    "company": "example-labs",
@@ -2768,7 +3444,13 @@
    "success_basis": "3 of 3 runs filed, last 30 days",
    "cost_tier": "subscription",
    "last_seen_at": "2026-11-30T09:00:00Z",
-   "now": 0
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
   }
  ],
  "sources": {

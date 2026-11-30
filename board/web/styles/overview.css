@@ -66,6 +66,11 @@ a.ov-cal:hover, a.ov-cal:focus-visible { background: var(--s2); outline: none; }
 .ov-st-running { background: var(--accent-tint); color: var(--accent); }
 .ov-st-due { background: var(--amber-tint); color: var(--amber-text); }
 .ov-st-paused { background: var(--s2); color: var(--ink3); }
+/* the company's tracker: a ticket's due date and a cycle's start and end, all day */
+.ov-st-overdue { background: var(--red-tint); color: var(--red-text); }
+.ov-k-due .ov-cal-title, .ov-k-cycle_end .ov-cal-title { font-weight: 600; }
+.ov-k-cycle_start .ov-cal-title, .ov-k-cycle_end .ov-cal-title { color: var(--info); }
+.ov-plate { color: var(--ink2); }
 /* a job's model: a small shape as well as a colour */
 .ov-tier { display: inline-block; width: 8px; height: 8px; vertical-align: middle; }
 .ov-t-local { border-radius: 50%; background: var(--done); }

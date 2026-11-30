@@ -42,11 +42,17 @@ _SHORT = re.compile(r"GS-[1-9][0-9]{0,15}")
 _Q = re.compile(r"Q-[1-9][0-9]{0,15}")
 _OPEN = re.compile(r"/c/[a-z0-9][a-z0-9-]{0,62}/s/ses_[0-9a-z]{26}(?:/event/[0-9]{1,12}|/request/(?:req_[0-9a-z]{26}|Q-[0-9]{1,9}))?")
 _WORD = re.compile(r"[a-z][a-z0-9_-]{0,30}")
+_REF = re.compile(r"[A-Z0-9]{1,12}-[0-9]{1,9}")        # a tracker item's reference (BROMI-12)
+_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
-NEED_KINDS = ("request", "schedule_draft", "stuck", "proposal", "failed_run", "feedback_change")
+# The company's tracker adds `tracker_due` (a ticket of the person's due soon or overdue) and
+# `intake` (a proposal waiting in the tracker's intake); the board has no person, so on its
+# service port only `intake` comes.
+NEED_KINDS = ("request", "schedule_draft", "stuck", "proposal", "failed_run", "feedback_change", "tracker_due", "intake")
 DONE_KINDS = ("merged", "closed", "digest", "finding", "failed")
-CAL_KINDS = ("run", "ran", "deadline")
-CAL_STATES = ("planned", "paused", "running", "filed", "failed", "missed", "due")
+# The tracker's all-day items: an open ticket's due date and a cycle's start and end.
+CAL_KINDS = ("run", "ran", "deadline", "due", "cycle_start", "cycle_end")
+CAL_STATES = ("planned", "paused", "running", "filed", "failed", "missed", "due", "overdue")
 RESULTS = ("running", "filed", "failed", "missed")
 TIERS = ("local", "frontier", "subscription")
 TOOLS = ("github-read", "web", "lab-read", "tracker-read")
@@ -187,7 +193,8 @@ def clean_command(doc):
             continue
         needs.append({"company": n["company"], "kind": kind, "urgency": _int(n.get("urgency"), 0, 3) or 0,
                       "title": _text(n.get("title"), 160), "why": _text(n.get("why"), 200), "at": _time(n.get("at")),
-                      "due_at": _time(n.get("due_at")), "short_id": _re(n.get("short_id"), _SHORT), "ghost": _ghost(n.get("ghost")),
+                      "due_at": _time(n.get("due_at")), "short_id": _re(n.get("short_id"), _SHORT), "ref": _re(n.get("ref"), _REF),
+                      "url": S.link(n.get("url")), "ghost": _ghost(n.get("ghost")),
                       "request": _request(n.get("request")), "schedule": _draft(n.get("schedule")),
                       "schedule_id": _re(n.get("schedule_id"), _JOB), "open": _re(n.get("open"), _OPEN)})
     now = []
@@ -230,7 +237,8 @@ def _cal_item(o, known):
             "count": _int(o.get("count"), 1, 1000), "every": _text(o.get("every"), 30), "ghost": _ghost(o.get("ghost")),
             "ghost_role": _re(o.get("ghost_role"), _WORD), "model_tier": _one(o.get("model_tier"), TIERS), "tools": _tools(o.get("tools")),
             "may_file": _int(o.get("may_file"), 0, 50), "short_id": _re(o.get("short_id"), _Q), "url": S.link(o.get("url")),
-            "open": _re(o.get("open"), _OPEN)}
+            "open": _re(o.get("open"), _OPEN), "all_day": o.get("all_day") is True, "date": _re(o.get("date"), _DATE),
+            "ref": _re(o.get("ref"), _REF), "done": _int(o.get("done"), 0, 100000), "total": _int(o.get("total"), 0, 100000)}
 
 
 def clean_calendar(doc):
@@ -264,6 +272,16 @@ def clean_schedules(doc):
     return {"companies": companies, "schedules": out}
 
 
+def _plate(p):
+    """A ghost's plate in the company's tracker: its open tickets, how many are started and due
+    soon, and the first few (reference, title, due date)."""
+    p = p if isinstance(p, dict) else {}
+    items = [{"ref": _re(i.get("ref"), _REF), "title": _text(i.get("title"), 120), "due": _re(i.get("due"), _DATE)}
+             for i in _list(p.get("items"), 5)]
+    return {"open": _int(p.get("open"), 0, 10000) or 0, "started": _int(p.get("started"), 0, 10000) or 0,
+            "due_soon": _int(p.get("due_soon"), 0, 10000) or 0, "items": items}
+
+
 def clean_crew(doc):
     if not isinstance(doc, dict):
         return None
@@ -280,7 +298,8 @@ def clean_crew(doc):
                     "schedules": [j for j in (_re(x, _JOB) for x in (g.get("schedules") if isinstance(g.get("schedules"), list) else [])[:20]) if j],
                     "week": {k: _int(week.get(k)) or 0 for k in ("sessions", "attempts", "merged", "closed", "reviews", "runs", "runs_failed")},
                     "success_rate": _rate(g.get("success_rate")), "success_basis": _text(g.get("success_basis"), 80),
-                    "cost_tier": _one(g.get("cost_tier"), TIERS), "last_seen_at": _time(g.get("last_seen_at")), "now": _int(g.get("now"), 0, 99) or 0})
+                    "cost_tier": _one(g.get("cost_tier"), TIERS), "last_seen_at": _time(g.get("last_seen_at")), "now": _int(g.get("now"), 0, 99) or 0,
+                    "plate": _plate(g.get("plate"))})
     return {"companies": companies, "since": _time(doc.get("since")), "crew": out}
 
 
