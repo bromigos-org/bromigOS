@@ -361,7 +361,7 @@ class CommandCenterTest(unittest.TestCase):
         self.assertTrue(v["needs"][0]["request"]["reserved"], "the money request heads Needs you")
         draft = next(n for n in v["needs"] if n["kind"] == "schedule_draft")
         self.assertEqual((draft["schedule"]["reads"], draft["schedule"]["writes"], draft["schedule"]["tier"]),
-                         ("the tracker", "digest only", "Local model"))
+                         ("the tracker", "digest only", "Plan tokens"))
         self.assertEqual(len(v["now"]), 4)
         self.assertEqual(S.command_headline(v), "All companies · 6 need you · 4 running")
         self.assertEqual(v["stale"], [])
@@ -387,6 +387,10 @@ class CommandCenterTest(unittest.TestCase):
         mstart, mend, first = S.cal_window("month", NOW.timestamp())
         self.assertEqual(round((mend - mstart) / 86400), 42)
         self.assertLessEqual(mstart, first)
+
+    def test_tier_words_for_every_tier(self):
+        self.assertEqual([S.W.tier_words(t) for t in ("local", "frontier", "subscription")],
+                         ["Local model", "Frontier model", "Plan tokens"])
 
     def test_crew(self):
         rows = [S.W.crew_view(m) for m in fixture().crew()["crew"]]
