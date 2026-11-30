@@ -78,7 +78,8 @@ class DoorTests(Base):
         self.assertEqual(d["server"], {"name": "myserver"})
         self.assertEqual(d["world"], "wick")
         self.assertTrue(d["door"])
-        self.assertEqual(d["signin"], {"code": True, "phone": False, "account": False})
+        self.assertEqual(d["signin"], {"code": True, "phone": False, "account": False, "deployment": "server",
+                                       "code_command": "sudo bromigos server board code", "code_where": "at the server"})
         for t in d["tiles"]:
             self.assertEqual(tuple(t), door.TILE_KEYS)
             self.assertEqual(tuple(t["open"]), door.OPEN_KEYS)
@@ -343,7 +344,8 @@ class SignedOutTests(Base):
             r = self.c.delete(path, headers=PAGE)
             self.assertEqual(r.status_code, 401, path)
         self.assertEqual(self.c.get("/api/session").json(),
-                         {"schema": 1, "signed_in": False, "role": None, "browser": None, "expires_at": None, "browsers": []})
+                         {"schema": 1, "signed_in": False, "role": None, "via": None, "account": None, "browser": None,
+                          "expires_at": None, "browsers": []})
 
     def test_a_made_up_or_forged_cookie_is_no_session(self):
         self.snapshot()
@@ -372,7 +374,9 @@ class SignInTests(Base):
         d = r.json()
         self.assertEqual((d["signed_in"], d["role"], d["browser"]["name"]), (True, "owner", "A browser"))
         self.assertEqual(d["browsers"][0]["current"], True)
-        self.assertEqual(set(d["browsers"][0]), {"id", "name", "signed_in_at", "last_seen_at", "expires_at", "current"})
+        self.assertEqual((d["via"], d["account"]), ("code", None))
+        self.assertEqual(set(d["browsers"][0]), {"id", "name", "signed_in_at", "last_seen_at", "expires_at", "current", "via", "role",
+                                                 "account"})
         self.assertEqual(self.c.get("/api/session").json(), d)
         # the server keeps the token's hash, never the token
         f = self.path(f"{paths.SESSIONS}/{d['browser']['id']}.json")

@@ -123,7 +123,9 @@ class UnitTests(unittest.TestCase):
         self.assertEqual(svc["ExecStart"], "/usr/lib/bromigos/board/bromigos-board serve")
         self.assertEqual(svc["NoNewPrivileges"], "yes")
         self.assertEqual(svc["CapabilityBoundingSet"], "")
-        self.assertEqual(svc["RestrictAddressFamilies"], "AF_UNIX AF_NETLINK")     # netlink: the lab interface's addresses
+        # netlink: the lab interface's addresses; inet: out to the Bromigos account system, while someone signs in with it
+        self.assertEqual(svc["RestrictAddressFamilies"], "AF_UNIX AF_NETLINK AF_INET AF_INET6")
+        self.assertNotIn("ListenStream", svc)
         self.assertEqual(svc["ProtectSystem"], "strict")
 
     def test_the_api_writes_only_its_own_folder_and_the_two_files_it_marks(self):
@@ -140,7 +142,7 @@ class UnitTests(unittest.TestCase):
     def test_the_api_is_bounded_and_cant_see_other_processes(self):
         svc = unit("bromigos-board.service")
         for key, want in (("MemoryMax", "256M"), ("TasksMax", "128"), ("ProtectProc", "invisible"), ("RemoveIPC", "yes"),
-                          ("MemoryDenyWriteExecute", "yes"), ("IPAddressDeny", "any"), ("PrivateDevices", "yes"),
+                          ("MemoryDenyWriteExecute", "yes"), ("PrivateDevices", "yes"),
                           ("ProtectHome", "yes"), ("PrivateTmp", "yes"), ("LockPersonality", "yes"),
                           ("SystemCallArchitectures", "native"), ("RestrictSUIDSGID", "yes")):
             self.assertEqual(svc.get(key), want, key)

@@ -93,7 +93,7 @@ test("the tabs not built stay planned, and aren't links", async ({ page }) => {
   await open(page, "healthy", "settings");
   await expect(page.locator(".sh-tabs .sh-tab.off")).toHaveCount(3);
   await expect(page.locator(".sh-tabs .sh-tab.off .pl")).toHaveCount(3);
-  await expect(page.locator(".sh-tabs a.sh-tab")).toHaveText(["Lab", "Notifications", "Mascot"]);
+  await expect(page.locator(".sh-tabs a.sh-tab")).toHaveText(["Lab", "Notifications", "Mascot", "Sign-in"]);
 });
 
 test.describe("the real client, the service's real answers", () => {

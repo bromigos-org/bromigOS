@@ -43,14 +43,38 @@ that opens it. Nothing else shows there.
 
 ![The door: the ways to sign in, and the household's apps to open](images/lab-board-door.webp)
 
-To see everything else, make a one-time code at the server, at its console or over SSH:
+There are two ways in. Neither types a password into the page.
+
+**With your Bromigos account.** Press **Sign in with Bromigos**. The page shows a short code,
+the account page's address and a QR code. Scan it with your phone's camera, or open the
+address on any computer where you're signed in to your account, check the code and approve.
+The page signs in by itself. It's the same account as `bromigos login` and BRODEC.
+
+This works once the server's owner lists who may sign in, in `/etc/bromigos/server.toml`:
+
+```toml
+[board]
+members = [
+  { sub = "<your account id>", role = "owner" },
+  { sub = "<another account id>", role = "member" },
+]
+```
+
+An owner sees and changes everything; a member sees the board and changes nothing. Anyone
+else is told the lab isn't shared with their account. Take an account off the list and it's
+signed out straight away.
+
+**With a one-time code**, which works with no internet. Make one at the server, at its
+console or over SSH:
 
 ```bash
 sudo bromigos server board code
 ```
 
-Press the sign-in button on the page and type the code. A code works once, for ten
-minutes. The browser then stays signed in for 30 days.
+Press **Type a code** on the page and type it. A code works once, for ten minutes. The
+browser then stays signed in for 30 days. When the board runs in a Kubernetes cluster, the
+door shows the command for that instead, such as
+`kubectl -n board exec deploy/board -- bromigos-board code`.
 
 To see which browsers are signed in, and sign one out:
 
@@ -60,7 +84,9 @@ sudo bromigos server board sessions --end ID    # sign one out
 sudo bromigos server board sessions --end-all   # sign every browser out
 ```
 
-**People › Ways in** on the page lists the same browsers, with a sign-out for each.
+**People › Ways in** and **Settings › Sign-in** on the page list the same browsers, with
+the account each signed in with, its role and a sign-out for each. A member sees only their
+own.
 
 ## What it shows
 

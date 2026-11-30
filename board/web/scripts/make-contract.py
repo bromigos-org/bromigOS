@@ -466,6 +466,58 @@ def exchange(r, body=None):
     return out
 
 
+def account_case(root, snap, home_address, origin, page):
+    """Signing in with a Bromigos account on a cluster's board (board/lib/bromigos_board/account.py),
+    against the service's tests' stand-in account system: the door, a code to approve, waiting, a
+    member signed in and what they may not do, an account the lab isn't shared with, a declined
+    sign-in and a code that ran out."""
+    from starlette.testclient import TestClient
+    from bromigos_board import account, api, auth
+    from test_account import AccountSystem, MEMBER, STRANGER, TOML
+
+    class Clock:
+        t = 1000.0
+
+        def __call__(self):
+            return self.t
+    issuer, clock = AccountSystem(), Clock()
+    app = api.make_app(tries=auth.Tries(), flows=account.Flows(ask=issuer, clock=clock))
+    c = TestClient(app, base_url=origin, headers={"x-forwarded-for": home_address,
+                                                  "user-agent": "Mozilla/5.0 (Linux; Android 16; Pixel) Chrome/140.0 Mobile Safari/537.36"})
+    (root / "etc/bromigos/server.toml").write_text(TOML + 'deployment = "cluster"\nnamespace = "board"\n')
+    snap()
+    out = {"door_cluster_account": exchange(c.get("/api/door"))}
+
+    def start(key):
+        out[key] = exchange(c.post("/api/session/account", json={}, headers=page), {})
+        return out[key]["body"]["flow"]
+
+    def poll(key, flow):
+        clock.t += 6
+        out[key] = exchange(c.post("/api/session/account/poll", json={"flow": flow}, headers=page), {"flow": "<the flow>"})
+    flow = start("account_start")
+    poll("account_pending", flow)
+    issuer.answer, issuer.who = "ok", MEMBER
+    poll("account_approved", flow)
+    out["session_member"] = exchange(c.get("/api/session"))
+    out["actions_member"] = exchange(c.post("/api/actions", json={"verb": "restart", "app": "photos"}, headers=page),
+                                     {"verb": "restart", "app": "photos"})
+    out["signed_out_cluster"] = exchange(TestClient(app, base_url=origin, headers={"x-forwarded-for": home_address}).get("/api/board"))
+    issuer.who = STRANGER
+    poll("account_not_shared", start("account_start_2"))
+    issuer.answer = "access_denied"
+    poll("account_denied", start("account_start_3"))
+    issuer.answer = "expired_token"
+    poll("account_expired", start("account_start_4"))
+    issuer.down = True
+    out["account_unreachable"] = exchange(c.post("/api/session/account", json={}, headers=page), {})
+    for k in ("account_start_2", "account_start_3", "account_start_4"):
+        del out[k]
+    c.delete("/api/session", headers=page)
+    (root / "etc/bromigos/server.toml").unlink()
+    return out
+
+
 def build(args):
     with contextlib.ExitStack() as stack:
         base, said = service_lib(args, stack)
@@ -601,11 +653,14 @@ def build(args):
         snap()
         doors["off"] = c.get("/api/door").json()
         (root / "etc/bromigos/server.toml").unlink()
+        http.update(account_case(root, snap, home_address, origin, page))
+        snap()
         http["signout"] = exchange(c.delete("/api/session", headers=page))
         doc = {"about": "What the board's service answers, made by board/web/scripts/make-contract.py from the service's "
                         "own code and the commands' own libraries. Don't edit it: run the script.",
                "service": said.split(" (")[0] if args.ref or not (REPO / "board/lib/bromigos_board").is_dir() else said,
                "now": NOW, "http": http, "boards": boards, "doors": doors}
+        doors["cluster_account"] = http.pop("door_cluster_account")["body"]
         text = two_levels(doc)
         text = text.replace(str(root), "").replace(str(fix), "")
         # the browser id and session times are made fresh each run: fixed ones, so the file only changes with the shapes
@@ -615,6 +670,7 @@ def build(args):
         text = re.sub(r'("(?:signed_in_at|last_seen_at|created_at)": ?)\d{13}', rf"\g<1>{NOW}", text)
         text = re.sub(r'("expires_at": ?)\d{13}', rf"\g<1>{NOW + 30 * DAY}", text)
         text = re.sub(r'("request": ?")[0-9a-f]{16}"', r'\g<1>00000000000000a1"', text)      # a request's id is random too
+        text = re.sub(r'("flow": ?")[A-Za-z0-9_-]{32}"', r'\g<1>flow-0000000000000000000000000001"', text)   # and an account sign-in's
         # a job's id ends in four random characters, and its record carries this machine's boot id
         text = re.sub(r"(\d{8}-\d{4}-[a-z.-]+-[a-z0-9]+-)[0-9a-f]{4}\b",
                       lambda m: m.group(1) + hashlib.sha1(m.group(1).encode()).hexdigest()[:4], text)

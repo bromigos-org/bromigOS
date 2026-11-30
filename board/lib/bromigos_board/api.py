@@ -5,9 +5,15 @@ client: it serves the page's files and passes /api here.
   GET    /api/door            anyone on the home network: the server's name and app tiles
   GET    /api/local           204 for an address the board answers (Caddy asks, for the lab's network)
   GET    /api/session         whether this browser is signed in, and the browsers that are
-  POST   /api/session         sign in with a code from `sudo bromigos server board code`
+  POST   /api/session         sign in with a code from `sudo bromigos server board code` (in a
+                              cluster: `kubectl exec deploy/board -- bromigos-board code`)
+  POST   /api/session/account          start signing in with a Bromigos account: a user code to
+                                       approve on any signed-in device (account.py)
+  POST   /api/session/account/poll     {flow}: was it approved? Signs the browser in when it was,
+                                       and the account is the lab's owner or a member
+  DELETE /api/session/account          {flow}: stop waiting
   DELETE /api/session         sign this browser out
-  DELETE /api/session/{id}    sign another browser out
+  DELETE /api/session/{id}    sign another browser out (the owner's; a member, only their own)
   GET    /api/board           everything the board shows (signed in)
   GET    /api/activity        the jobs, live, as server-sent events (signed in): this server's and
                               the lab's (ComfyUI generations, job feeds and a fleet's tasks: the lab
@@ -40,7 +46,7 @@ from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
-from . import SCHEMA, actions, auth, board, door, net, paths
+from . import SCHEMA, account, actions, auth, board, door, net, paths
 
 READ_METHODS = ("GET", "HEAD", "OPTIONS")
 DIGITS = re.compile(r"[0-9]{1,12}\Z")      # a length in ASCII digits ("²".isdigit() is true, and int() refuses it)
@@ -55,11 +61,31 @@ API_HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
                "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'"}
 
 NOT_LOCAL = ("not-local", "The Lab board answers only the home network and the lab's private network.")
-SIGNED_OUT = ("signed-out", "Sign in first: run sudo bromigos server board code at the server, and type the code here.")
 CSRF = ("csrf", "This request didn't come from the board's own page, so it was refused.")
-BAD_CODE = ("bad-code", "That code isn't right, or it was used already. "
-                        "Run sudo bromigos server board code at the server for a new one.")
-EXPIRED = ("expired", "That code is older than 10 minutes. Run sudo bromigos server board code at the server for a new one.")
+OWNER_ONLY = ("owner-only", "Only the lab's owner can do that. You're signed in as a member.")
+NOT_SHARED = "This lab isn't shared with this account"
+
+
+def _how():
+    """The command that makes a sign-in code where this board runs, and where it's run: words
+    for the answers below (paths.code_command). The server's own when the reader hasn't read."""
+    settings = (read_snapshot() or {}).get("settings")
+    return paths.code_command(settings), paths.code_where(settings)
+
+
+def SIGNED_OUT_():
+    cmd, where = _how()
+    return ("signed-out", f"Sign in first: run {cmd} {where}, and type the code here.")
+
+
+def BAD_CODE_():
+    cmd, where = _how()
+    return ("bad-code", f"That code isn't right, or it was used already. Run {cmd} {where} for a new one.")
+
+
+def EXPIRED_():
+    cmd, where = _how()
+    return ("expired", f"That code is older than 10 minutes. Run {cmd} {where} for a new one.")
 
 
 def error(status, what, headers=None):
@@ -139,7 +165,34 @@ def read_snapshot():
 
 
 def session_of(request):
-    return auth.session_for(request.cookies.get(auth.COOKIE))
+    """This browser's session, or None. One made with a Bromigos account holds only while root's
+    [board] members still list the account: its role is the one they give it now, and an account
+    taken off the list is signed out at its next request. (Before the reader's first reading
+    there's no list to go by, and the session keeps the role it was made with.)"""
+    rec = auth.session_for(request.cookies.get(auth.COOKIE))
+    if not rec or rec.get("via") != "account":
+        return rec
+    snap = read_snapshot()
+    if snap is None:
+        return rec
+    role = paths.role_of(snap.get("settings"), (rec.get("account") or {}).get("sub"))
+    if role is None:
+        auth.end_session(rec["id"])
+        return None
+    return dict(rec, role=role)
+
+
+def is_owner(rec):
+    return rec.get("role", "owner") == "owner"
+
+
+def mine(rec, other):
+    """Whether `other` (a session in the list) is one the person signed in as `rec` may see and
+    end: the owner, every one; a member, their own account's."""
+    if is_owner(rec):
+        return True
+    a, b = rec.get("account") or {}, other.get("account") or {}
+    return bool(a.get("sub")) and a.get("sub") == b.get("sub")
 
 
 def source_of(request):
@@ -227,16 +280,26 @@ def set_session_cookie(response, value):
                         samesite="strict")
 
 
-SIGNED_OUT_DOC = {"schema": SCHEMA, "signed_in": False, "role": None, "browser": None, "expires_at": None, "browsers": []}
+SIGNED_OUT_DOC = {"schema": SCHEMA, "signed_in": False, "role": None, "via": None, "account": None, "browser": None,
+                  "expires_at": None, "browsers": []}
+
+
+def _person(acct):
+    """An account as the page shows it: its callsign and name, never its id."""
+    return {"callsign": acct.get("callsign") or "", "name": acct.get("name") or ""} if acct else None
 
 
 def session_doc(rec):
-    """This browser's session and every browser signed in (People › Ways in)."""
-    return {"schema": SCHEMA, "signed_in": True, "role": "owner",
+    """This browser's session and the browsers signed in that it may see (People › Ways in): the
+    owner sees every one, a member their own account's."""
+    pub = auth.public(rec)
+    role = rec.get("role") if rec.get("role") in paths.ROLES else "owner"
+    return {"schema": SCHEMA, "signed_in": True, "role": role, "via": pub["via"] or "code", "account": _person(pub["account"]),
             "browser": {"id": rec["id"], "name": rec["browser"]}, "expires_at": rec["expires_at"],
             "browsers": [{"id": s["id"], "name": s["browser"], "signed_in_at": s["created_at"],
-                          "last_seen_at": s["last_seen_at"], "expires_at": s["expires_at"], "current": s["id"] == rec["id"]}
-                         for s in auth.sessions()]}
+                          "last_seen_at": s["last_seen_at"], "expires_at": s["expires_at"], "current": s["id"] == rec["id"],
+                          "via": s["via"] or "code", "role": s["role"], "account": _person(s["account"])}
+                         for s in auth.sessions() if mine(dict(rec, account=pub["account"]), s)]}
 
 
 # ---------------------------------------------------------------- endpoints
@@ -268,7 +331,7 @@ async def post_session(request):
     if refused:
         return refused
     if result is not True:
-        return error(401, EXPIRED if result == "expired" else BAD_CODE)
+        return error(401, EXPIRED_() if result == "expired" else BAD_CODE_())
     value, rec = await run_in_threadpool(auth.new_session, request.headers.get("user-agent", ""))
     r = JSONResponse(session_doc(rec))
     set_session_cookie(r, value)
@@ -278,7 +341,7 @@ async def post_session(request):
 async def delete_session(request):
     rec = session_of(request)
     if not rec:
-        return error(401, SIGNED_OUT)
+        return error(401, SIGNED_OUT_())
     if not csrf_ok(request):
         return error(403, CSRF)
     auth.end_session(rec["id"])
@@ -291,13 +354,16 @@ async def delete_session_id(request):
     """Sign another browser out (or this one: then it's signed out, as DELETE /api/session)."""
     rec = session_of(request)
     if not rec:
-        return error(401, SIGNED_OUT)
+        return error(401, SIGNED_OUT_())
     if not csrf_ok(request):
         return error(403, CSRF)
     sid = request.path_params["sid"]
     if sid == rec["id"]:
         return await delete_session(request)
-    if not auth.end_session(sid):
+    other = next((s for s in auth.sessions() if s["id"] == sid), None)
+    if other is not None and not mine(rec, other):
+        return error(403, OWNER_ONLY)
+    if other is None or not auth.end_session(sid):
         return error(404, ("no-session", "No browser is signed in with that id."))
     return JSONResponse(session_doc(rec))
 
@@ -305,7 +371,7 @@ async def delete_session_id(request):
 async def get_board(request):
     rec = session_of(request)
     if not rec:
-        return error(401, SIGNED_OUT)
+        return error(401, SIGNED_OUT_())
     touch_wanted()
     snap = read_snapshot()
     if snap is None:
@@ -382,7 +448,7 @@ async def activity_events(request, cookie, poll=1.0, limit_s=None):
         if now - last_touch >= TOUCH_EVERY_S:
             last_touch = now
             if not auth.session_for(cookie):
-                yield sse("signed-out", {"words": SIGNED_OUT[1]})
+                yield sse("signed-out", {"words": SIGNED_OUT_()[1]})
                 return
             touch_wanted()
         if now - last_alive >= KEEP_ALIVE_S:
@@ -403,7 +469,7 @@ async def activity_events(request, cookie, poll=1.0, limit_s=None):
 async def get_activity(request):
     rec = session_of(request)
     if not rec:
-        return error(401, SIGNED_OUT)
+        return error(401, SIGNED_OUT_())
     st = request.app.state
     gen = activity_events(request, request.cookies.get(auth.COOKIE), poll=st.poll, limit_s=st.stream_s)
     return StreamingResponse(gen, media_type="text/event-stream", headers={"X-Accel-Buffering": "no"})
@@ -430,7 +496,7 @@ async def get_lab(request):
     false while the follower hasn't written for 15 seconds (it starts with the reader)."""
     rec = session_of(request)
     if not rec:
-        return error(401, SIGNED_OUT)
+        return error(401, SIGNED_OUT_())
     touch_wanted()
     doc, _ = await run_in_threadpool(lab_state)
     insts = []
@@ -465,7 +531,7 @@ async def get_fleet(request):
     the follower hasn't written for 15 seconds: the report is then the last one it kept."""
     rec = session_of(request)
     if not rec:
-        return error(401, SIGNED_OUT)
+        return error(401, SIGNED_OUT_())
     touch_wanted()
     doc = await run_in_threadpool(fleet_now)
     state, _ = await run_in_threadpool(lab_state)
@@ -493,7 +559,7 @@ async def get_shift(request):
     was cleaned where it was read (bromigos_homelab.shift); it is text all the same, never markup."""
     rec = session_of(request)
     if not rec:
-        return error(401, SIGNED_OUT)
+        return error(401, SIGNED_OUT_())
     touch_wanted()
     doc = await run_in_threadpool(shift_now)
     state, _ = await run_in_threadpool(lab_state)
@@ -505,7 +571,7 @@ async def get_lab_media(request):
     of-, fm- and 16 hex digits, and its type): any other name is 404, as is a link."""
     rec = session_of(request)
     if not rec:
-        return error(401, SIGNED_OUT)
+        return error(401, SIGNED_OUT_())
     name = request.path_params["name"]
     _, folder = await run_in_threadpool(lab_state)
     L = _labjobs()
@@ -546,9 +612,11 @@ async def post_actions(request):
     answer in root's folder, which the API reads back."""
     rec = session_of(request)
     if not rec:
-        return error(401, SIGNED_OUT)
+        return error(401, SIGNED_OUT_())
     if not csrf_ok(request):
         return error(403, CSRF)
+    if not is_owner(rec):
+        return error(403, OWNER_ONLY)
     doc, bad = await json_body(request)
     if bad:
         return bad
@@ -595,9 +663,11 @@ async def post_job_action(request):
     records, checks that its state allows the action, and passes it to `bromigos activity`."""
     rec = session_of(request)
     if not rec:
-        return error(401, SIGNED_OUT)
+        return error(401, SIGNED_OUT_())
     if not csrf_ok(request):
         return error(403, CSRF)
+    if not is_owner(rec):
+        return error(403, OWNER_ONLY)
     doc, bad = await json_body(request)
     if bad:
         return bad
@@ -634,12 +704,81 @@ async def post_job_action(request):
                         status_code=202)
 
 
+# ---------------------------------------------------------------- a Bromigos account
+ACCOUNT_STATUS = {"account-off": 404, "too-many": 429, "busy": 503, "unreachable": 502, "refused": 502}
+
+
+async def post_account(request):
+    """Start signing in with a Bromigos account: the account system's user code, its page and
+    the page with the code filled in (the door draws that as a QR code)."""
+    if not csrf_ok(request):
+        return error(403, CSRF)
+    _, bad = await json_body(request)
+    if bad:
+        return bad
+    settings = (read_snapshot() or {}).get("settings")
+    try:
+        got = await run_in_threadpool(request.app.state.flows.start, settings, auth.source_key(source_of(request)))
+    except account.Trouble as e:
+        return error(ACCOUNT_STATUS.get(e.code, 502), (e.code, e.words))
+    return JSONResponse({"schema": SCHEMA, **got})
+
+
+async def post_account_poll(request):
+    """Whether the code was approved. When it was, and the account is one of root's [board]
+    members, this browser is signed in as that account, with its role."""
+    if not csrf_ok(request):
+        return error(403, CSRF)
+    doc, bad = await json_body(request)
+    if bad:
+        return bad
+    got = await run_in_threadpool(request.app.state.flows.poll, doc.get("flow"))
+    state = got[0]
+    if state == "pending":
+        return JSONResponse({"schema": SCHEMA, "state": "pending", "wait_s": got[1],
+                             "words": ("The Bromigos account system isn't answering; the board keeps asking."
+                                       if got[2] == "unreachable" else "Waiting for you to approve the code.")})
+    if state == "denied":
+        return error(403, ("denied", "The sign-in was declined on your account. Start again to try once more."))
+    if state == "expired":
+        return error(410, ("expired", "The code ran out before it was approved. Start again for a new one."))
+    if state == "gone":
+        return error(404, ("no-flow", "This board isn't waiting for that sign-in any more. Start again."))
+    if state == "refused":
+        return error(502, ("refused", "The Bromigos account system didn't say who approved. Start again, or use a one-time code."))
+    who = got[1]
+    snap = read_snapshot() or {}
+    role = paths.role_of(snap.get("settings"), who["sub"])
+    if role is None:
+        name = who["callsign"] or who["name"]
+        return error(403, ("not-shared", f"{NOT_SHARED}{f' ({name})' if name else ''}. Ask the lab's owner to add it, "
+                                         "or sign in with a one-time code."))
+    value, rec = await run_in_threadpool(lambda: auth.new_session(request.headers.get("user-agent", ""), via="account",
+                                                                  role=role, account=who))
+    r = JSONResponse({**session_doc(rec), "state": "approved"})
+    set_session_cookie(r, value)
+    return r
+
+
+async def delete_account(request):
+    if not csrf_ok(request):
+        return error(403, CSRF)
+    doc, bad = await json_body(request)
+    if bad:
+        return bad
+    request.app.state.flows.cancel(doc.get("flow"))
+    return JSONResponse({"schema": SCHEMA, "state": "cancelled"})
+
+
 ROUTES = [
     Route("/api/door", get_door, methods=["GET"]),
     Route("/api/local", get_local, methods=["GET"]),
     Route("/api/session", get_session, methods=["GET"]),
     Route("/api/session", post_session, methods=["POST"]),
     Route("/api/session", delete_session, methods=["DELETE"]),
+    Route("/api/session/account", post_account, methods=["POST"]),
+    Route("/api/session/account/poll", post_account_poll, methods=["POST"]),
+    Route("/api/session/account", delete_account, methods=["DELETE"]),
     Route("/api/session/{sid}", delete_session_id, methods=["DELETE"]),
     Route("/api/board", get_board, methods=["GET"]),
     Route("/api/activity", get_activity, methods=["GET"]),
@@ -653,11 +792,12 @@ ROUTES = [
 
 
 def make_app(tries=None, poll=1.0, stream_s=None, sleep=asyncio.sleep, after_ask=None,
-             action_wait_s=actions.RESULT_WAIT_S):
+             action_wait_s=actions.RESULT_WAIT_S, flows=None):
     """The app. `stream_s` ends an activity stream after that many seconds (tests); None: never.
     `sleep` is how a wrong code's answer waits (tests: a stand-in). `after_ask` is called with a
     request's id once it's written (tests: a stand-in for root's helper; on a server systemd's
-    path unit starts the helper, and the API calls nothing)."""
+    path unit starts the helper, and the API calls nothing). `flows`: the Bromigos account sign-ins
+    (account.Flows; tests: one with a stand-in account system)."""
     app = Starlette(routes=list(ROUTES))
     app.state.after_ask = after_ask
     app.state.action_wait_s = action_wait_s
@@ -667,4 +807,5 @@ def make_app(tries=None, poll=1.0, stream_s=None, sleep=asyncio.sleep, after_ask
     app.state.door_asked = None
     app.state.poll = poll
     app.state.stream_s = stream_s
+    app.state.flows = flows or account.Flows()
     return LocalOnly(app)

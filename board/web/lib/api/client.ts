@@ -9,8 +9,8 @@
 
 import { ApiError, cleanCode } from "./errors";
 import { fixtureApi, fixtureName } from "./fixtures";
-import { readAction, readBoard, readDoor, readEvent, readLabStatus, readSession, readShift, readVitals } from "./read";
-import type { ActionAnswer, ActivityEvent, Board, Door, JobBody, JobRecord, JobVerb, LabStatus, Session, ShiftDoc, Vitals, VitalsRange } from "./types";
+import { readAccountFlow, readAccountPoll, readAction, readBoard, readDoor, readEvent, readLabStatus, readSession, readShift, readVitals } from "./read";
+import type { AccountFlow, AccountPoll, ActionAnswer, ActivityEvent, Board, Door, JobBody, JobRecord, JobVerb, LabStatus, Session, ShiftDoc, Vitals, VitalsRange } from "./types";
 
 export { ApiError, cleanCode } from "./errors";
 
@@ -24,6 +24,11 @@ export interface Api {
   door(): Promise<Door>;
   session(): Promise<Session>;
   signIn(code: string): Promise<Session>;
+  /** Start signing in with a Bromigos account: a code to approve on any signed-in device. */
+  accountStart(): Promise<AccountFlow>;
+  /** Whether it was approved; signed in when it was. Declined, ran out, not shared: ApiError. */
+  accountPoll(flow: string): Promise<AccountPoll>;
+  accountCancel(flow: string): Promise<void>;
   signOut(): Promise<Session>;
   signOutBrowser(id: string): Promise<Session>;
   board(): Promise<Board>;
@@ -93,6 +98,11 @@ const realApi: Api = {
   door: async () => readDoor(await call("/api/door")),
   session: async () => readSession(await call("/api/session")),
   signIn: async (code) => readSession(await send("POST", "/api/session", { code: cleanCode(code) })),
+  accountStart: async () => readAccountFlow(await send("POST", "/api/session/account")),
+  accountPoll: async (flow) => readAccountPoll(await send("POST", "/api/session/account/poll", { flow })),
+  accountCancel: async (flow) => {
+    await send("DELETE", "/api/session/account", { flow });
+  },
   signOut: async () => readSession(await send("DELETE", "/api/session")),
   signOutBrowser: async (id) => readSession(await send("DELETE", `/api/session/${encodeURIComponent(id)}`)),
   board: async () => readBoard(await call("/api/board")),

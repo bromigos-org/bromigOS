@@ -5,7 +5,8 @@
 #
 # It runs IMAGE with an address of the lab's own, as behind an ingress, and checks: the page and
 # the post's art are served; the door says where the board lives; a code from inside the
-# container signs a browser in at that address and at no other; the signed-in board, its jobs
+# container signs a browser in at that address and at no other, and the door says to make it with
+# kubectl; the signed-in board, its jobs
 # and the lab follower answer; the follower reads a ComfyUI named in labjobs.toml (a stand-in
 # that answers /queue and /history, inside the container) and a fleet's status mirror (a stand-in
 # that answers /v1/feed, inside the container too), whose tasks then show on the board; and the
@@ -29,7 +30,7 @@ if [ "${2:-}" = --checkout ]; then
            -v "$repo/bin/bromigos-activity:/usr/lib/bromigos/bin/bromigos-activity:ro"
            -v "$repo/homelab/lib/bromigos_homelab/fleet.py:/usr/lib/bromigos/lib/bromigos_homelab/fleet.py:ro")
 fi
-docker run -d --name "$name" -e BOARD_ADDRESS="$addr" -e PYTHONDONTWRITEBYTECODE=1 -p 127.0.0.1::8080 "${mounts[@]}" "$image" >/dev/null
+docker run -d --name "$name" -e BOARD_ADDRESS="$addr" -e BOARD_NAMESPACE=board -e PYTHONDONTWRITEBYTECODE=1 -p 127.0.0.1::8080 "${mounts[@]}" "$image" >/dev/null
 port=$(docker port "$name" 8080/tcp | sed -n '1s/.*://p'); url="http://127.0.0.1:$port"
 # a ComfyUI that is idle: an empty queue and no history
 docker exec -d "$name" python3 -I -c '
@@ -63,6 +64,12 @@ json() { python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1])); prin
 for _ in $(seq 60); do [ "$(get /api/door)" = 200 ] && break; sleep 1; done
 [ "$(get /api/door)" = 200 ] || fail "the door never answered"
 [ "$(json 'd["lab"]["address"]')" = "https://$addr" ] || fail "the door doesn't say the board lives at https://$addr: $(cat "$work/body")"
+# a cluster's door says to make the code inside the pod, with kubectl, in the board's namespace
+# (the checkout's board: the package published before it may not say so yet)
+if [ "${2:-}" = --checkout ]; then
+  [ "$(json 'd["signin"]["code_command"]')" = "kubectl -n board exec deploy/board -- bromigos-board code" ] \
+    || fail "the door doesn't say to make a code with kubectl: $(cat "$work/body")"
+fi
 { [ "$(get /)" = 200 ] && grep -q '<html' "$work/body"; } || fail "the page isn't served"
 [ "$(get /post/post.json)" = 200 ] && [ "$(json 'sorted(d)')" = "['crew', 'map', 'ship']" ] || fail "the post's drawing isn't served"
 [ "$(get /post/frame.webp)" = 200 ] || fail "the post's art isn't served"

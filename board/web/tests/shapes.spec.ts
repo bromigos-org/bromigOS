@@ -62,7 +62,7 @@ const jobsOf = (text: string) => JSON.parse(text.split("\n").find((l) => l.start
 const SHAPES = {
   board: Object.values(real.boards).reduce(learn, blank()),
   door: Object.values(real.doors).reduce(learn, blank()),
-  session: [real.http.session_signed_in.body, real.http.session_signed_out.body, real.http.signin.body].reduce(learn, blank()),
+  session: [real.http.session_signed_in.body, real.http.session_signed_out.body, real.http.signin.body, real.http.session_member.body].reduce(learn, blank()),
   job: Object.keys(real.http).filter((k) => /^activity_(?!signed_out)/.test(k)).flatMap((k) => jobsOf(real.http[k].body)).reduce(learn, blank()),
 };
 

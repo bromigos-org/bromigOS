@@ -19,7 +19,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, byNewest } from "./api/client";
 import { ApiError } from "./api/errors";
-import type { ActionAnswer, ActivityEvent, Board, Door, JobRecord, LabStatus, Session , JobBody, JobVerb } from "./api/types";
+import type { AccountFlow, AccountPoll, ActionAnswer, ActivityEvent, Board, Door, JobRecord, LabStatus, Session , JobBody, JobVerb } from "./api/types";
 import { parse, type Route } from "./routes";
 import { wearWorld } from "./world";
 
@@ -50,6 +50,10 @@ export interface Lab {
   scope: string | null;
   clearScope(): void;
   signIn(code: string): Promise<void>;
+  /** The Bromigos account sign-in: start it, ask how it went (signed in once approved), stop it. */
+  accountStart(): Promise<AccountFlow>;
+  accountPoll(flow: string): Promise<AccountPoll>;
+  accountCancel(flow: string): void;
   signOut(): Promise<void>;
   signOutBrowser(id: string): Promise<void>;
   /** Read the session again: the signed-in browsers are the server's list, and it changes elsewhere. */
@@ -283,6 +287,19 @@ export function LabProvider({ children }: { children: ReactNode }) {
       if (!a) return;
       const s = await a.signIn(code);
       setSession({ state: "ok", doc: s });
+    },
+    async accountStart() {
+      if (!a) throw new ApiError(0, "unreachable", "The server isn't answering.");
+      return a.accountStart();
+    },
+    async accountPoll(flow) {
+      if (!a) throw new ApiError(0, "unreachable", "The server isn't answering.");
+      const got = await a.accountPoll(flow);
+      if (got.state === "approved") setSession({ state: "ok", doc: got.session });
+      return got;
+    },
+    accountCancel(flow) {
+      a?.accountCancel(flow).catch(() => {});
     },
     async signOut() {
       if (!a) return;

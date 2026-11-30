@@ -47,7 +47,7 @@ export function Rail() {
   const { route, board, door, scope } = useLab();
   const b = board.state === "ok" ? board.doc : null;
   // the lab's own name, as the server gives it; never a made-up one
-  const labName = (b?.lab.name ?? (door.state === "ok" ? door.doc.lab.name : "")).toUpperCase() || "LAB";
+  const labName = b?.lab.name ?? (door.state === "ok" ? door.doc.lab.name : "") ?? "";
   const on = (place: Place) => route.place === place || (place === "supply" && route.place === "app");
   const cur = (yes: boolean) => (yes ? { "aria-current": "page" as const } : {});
   return (
@@ -55,9 +55,10 @@ export function Rail() {
       <a
         className="sh-lab"
         href="#settings/lab"
-        title={`Your lab: ${labName}.${b?.lab.address ? ` Its own address is ${b.lab.address}, and every server also serves this page at its own name.` : ""} Opens the lab's settings.`}
+        title={`Your lab: ${labName || "this lab"}.${b?.lab.address ? ` Its own address is ${b.lab.address}, and every server also serves this page at its own name.` : ""} Opens the lab's settings.`}
+        aria-label={`Your lab: ${labName || "this lab"}`}
       >
-        {labName}
+        <span className="sh-lab-em" aria-hidden="true">{(labName || "L")[0].toUpperCase()}</span>
       </a>
       <a className={`sh-i${route.place === "home" ? " on" : ""}`} href="#home" title="Home: is the lab all right, and what do I do first?" aria-label="Home" {...cur(route.place === "home")}>
         <Icon id="i-home" />

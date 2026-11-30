@@ -15,6 +15,10 @@
 # Settings: /etc/bromigos/server.toml when it is there (mount it). Otherwise one is written from
 #   BOARD_ADDRESS   the name the board answers at behind the ingress (board.mylab.example)
 #   BOARD_WORLD     the world the page wears (wick when unset)
+#   BOARD_NAMESPACE the Kubernetes namespace the board runs in: the door's sign-in code is made with
+#                   `kubectl -n <it> exec deploy/board -- bromigos-board code`
+# Either way the door says to make a code with kubectl (deployment = "cluster"), unless the
+# mounted file says otherwise. Signing in with a Bromigos account needs [board] members: mount it.
 # If any part ends, the container ends, and whatever runs it starts it again.
 set -u
 
@@ -29,6 +33,8 @@ if [ ! -e /etc/bromigos/server.toml ]; then
     printf '# Written by bromigos-board-container at start. Mount your own to replace it.\n[board]\nactions = []\n'
     [ -n "${BOARD_ADDRESS:-}" ] && printf 'address = "%s"\n' "${BOARD_ADDRESS//[^A-Za-z0-9.-]/}"
     [ -n "${BOARD_WORLD:-}" ] && printf 'world = "%s"\n' "${BOARD_WORLD//[^a-z-]/}"
+    printf 'deployment = "cluster"\n'
+    [ -n "${BOARD_NAMESPACE:-}" ] && printf 'namespace = "%s"\n' "${BOARD_NAMESPACE//[^a-z0-9-]/}"
   } > /etc/bromigos/server.toml
 fi
 

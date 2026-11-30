@@ -25,7 +25,9 @@ class GatherTests(Root):
             self.assertTrue(doc["sources"][name]["ok"], name)
             self.assertIsNotNone(doc[name], name)
         self.assertEqual(doc["host"], "myserver")
-        self.assertEqual(doc["settings"], {"door": True, "world": "wick", "address": None})
+        self.assertEqual(doc["settings"], {"door": True, "world": "wick", "address": None, "deployment": "server", "namespace": None,
+                                           "account": True, "account_issuer": "https://auth.bromigos.org",
+                                           "account_client_id": "bromigos-cli", "members": []})
         self.assertNotIn("door_fallback", doc)
         self.assertEqual(doc["sources"]["alerts"]["rc"], 1)
 

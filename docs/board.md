@@ -29,8 +29,12 @@ gathers the readings, the Caddy site, and what the page never shows.
   see [The lab's jobs](#the-labs-jobs). So do the tasks of a fleet of coding agents: see
   [A fleet's tasks](#a-fleets-tasks).
 - **The door and signing in.** Signed out, every address shows the door: the ways in and
-  the apps to open, nothing else. **Sign in** takes the one-time code that
-  `sudo bromigos server board code` prints at the server.
+  the apps to open, nothing else. **Sign in with Bromigos** shows a short code, the account
+  site's address and a QR code to approve on any device where you're signed in to your
+  Bromigos account; the lab's owner lists which accounts may ([Signing in](#signing-in)).
+  **Type a code** takes the one-time code that `sudo bromigos server board code` prints at
+  the server (in a cluster, `kubectl exec deploy/board -- bromigos-board code`): the way in
+  that works with no internet.
 - **Home.** The hero is [Lamplight](#lamplight-the-station): the lab as a living station,
   with the lab's one status line. Under it, what needs you (each item with its machine and
   a link to where it is fixed), what fixed itself (each job by its own title, with its
@@ -438,8 +442,16 @@ the page doesn't know falls back to the Wick. The parts are DRIFTGLASS's
 ([DRIFTGLASS.md](DRIFTGLASS.md)), taken from the Lab board's mock-ups so a page reads like
 its design. With reduced motion turned on in the browser or the system, nothing moves.
 
-The company room (Shift) wears the Ghost UI, DRIFTGLASS's rounded look
-([DRIFTGLASS.md](DRIFTGLASS.md#shape-and-type)). Its colours are the GHOST UI block of
+The shell (the rail, the top bar and its crumb, a place's tabs, sheets, drawers and the
+strip), the door, People › Ways in and the company room (Shift) wear the Ghost UI,
+DRIFTGLASS's rounded look ([DRIFTGLASS.md](DRIFTGLASS.md#shape-and-type)): rounded cards,
+round icon tiles, pill buttons and chips, Geist for reading and Geist Mono only for data and
+commands, sentence case. Every panel on the other pages is a rounded card in the same shell,
+its heading a section caption; their insides keep DRIFTGLASS's parts until each page moves.
+The planned mark is a dashed pill that never takes a state's colour. `styles/ghost.css`
+restyles the shell's parts in place, and `components/ghost.tsx` holds the pill, the round
+icon tile, the chip, the copy button, a person's face and the QR code
+(`qrcode-generator`, MIT). The colours are the GHOST UI block of
 `styles/tokens.css`: each world's Ghost UI tokens under their spec names (`--s1`, `--ink2`,
 `--accent-text`, …), made by `tools/board/ghost-tokens.py` from `themes/<name>/colors.toml`
 with the desktop's recipe. Run it after changing a world's colours. `--check` says when the
@@ -719,8 +731,13 @@ What to give it:
 Signing in is the same code, asked for inside the container:
 
 ```sh
-kubectl exec deploy/board -- bromigos-board code
+kubectl -n board exec deploy/board -- bromigos-board code
 ```
+
+The door says so itself: the start script writes `deployment = "cluster"` into the settings
+it makes, and `BOARD_NAMESPACE` names the namespace (`namespace = "board"`). A mounted
+`server.toml` says the same with those two keys. With a Bromigos account the lab lists
+(`[board] members`, [Signing in](#signing-in)), nobody needs kubectl to sign in at all.
 
 **What it shows.** Activity and the post are whole: they are drawn from job records, and
 the follower reads those from the lab's ComfyUIs and from a fleet's status mirror. The
@@ -819,8 +836,43 @@ On a server, root's reader runs `/usr/bin/bromigos` by its whole path.
 
 ### Signing in
 
-Signing in needs no account and no password. Run this at the server, at its console or over
-SSH:
+Two ways, and no password is ever typed into the page.
+
+**With your Bromigos account.** The same account and the same device flow as
+`bromigos login` ([bromigos-account.md](bromigos-account.md)): the account system's issuer,
+bromigOS's public client `bromigos-cli`, RFC 8628. **Sign in with Bromigos** at the door
+shows a short code, the account site's address and a QR code of the page with the code
+filled in. Approve it on any device where you're signed in: a phone (its camera opens the
+page), a desktop, a browser. The board asks the account system whether it was approved, at
+the interval it was given; every request goes out from the board, and nothing new answers
+from outside. Then it asks who approved (`sub`, the callsign, the name), drops the token
+(it asks only for `openid profile`, and never keeps one), and lets the account in when root
+lists it:
+
+```toml
+# /etc/bromigos/server.toml, as root
+[board]
+members = [
+  { sub = "<account id>", role = "owner" },
+  { sub = "<account id>", role = "member" },
+]
+```
+
+`sub` is the account's id, as its tokens carry it: the same id the session store lists for
+the lab's company. These are the same people, with the same roles. The
+owner sees and changes everything the board offers; a member sees the board, changes
+nothing (an action, a job's answer, signing someone else out: 403 `owner-only`), and sees
+only their own browsers in the list. Anyone else is told "This lab isn't shared with this
+account". The list is read again at every request: an account taken off it is signed out at
+its next one, and a new role counts at once. `account = false` turns the account way off;
+with no members it isn't offered. `account_issuer` and `account_client_id` point it at a
+test account system.
+
+The service reaches the account system itself, so its unit allows `AF_INET` and `AF_INET6`
+(out only: it listens on the socket systemd hands it and nothing else).
+
+**With a one-time code**, the way in that works with no internet and no account. Run this at
+the server, at its console or over SSH:
 
 ```bash
 sudo bromigos server board code
@@ -834,9 +886,16 @@ It works once, until 2026-11-10 14:32 (10 minutes). Another code doesn't cancel 
 ```
 
 Type the code on the board's page. The code works once and for ten minutes. A browser that
-signs in stays signed in for 30 days.
+signs in stays signed in for 30 days, as the lab's owner: the code proves you can work at
+the server. In a cluster the code is made inside the board's pod, and the door shows that
+command instead (`deployment` and `namespace` in `[board]`):
 
-To see the browsers signed in, and sign one out:
+```sh
+kubectl -n board exec deploy/board -- bromigos-board code
+```
+
+People › Ways in and Settings › Sign-in list the browsers signed in, each with the account
+it signed in with (or the code) and its role, and sign one out. At the server:
 
 ```bash
 sudo bromigos server board sessions
@@ -1024,20 +1083,37 @@ The status codes:
             "open": {"url": "https://photos-myserver.local"}},
            {"id": "uptime", "job": "Uptime", "app": "Uptime Kuma", "holo": "uptime", "group": "home",
             "open": {"url": "http://myserver.local:3001/dashboard"}}],
- "signin": {"code": true, "phone": false, "account": false}}
+ "signin": {"code": true, "phone": false, "account": false, "deployment": "server",
+            "code_command": "sudo bromigos server board code", "code_where": "at the server"}}
 ```
 
 A single server is its own lab, so `lab` names the server. `signin` says which ways in this
-server offers: only the console code, for now.
+board offers: the code, always, with the command that makes one where the board runs and
+where that is run; a Bromigos account when root listed members; the phone, not yet. Who the
+members are never reaches the door.
+
+`POST /api/session/account` (no body but `{}`) starts an account sign-in:
+`{"flow", "user_code", "verification_uri", "verification_uri_complete", "expires_in",
+"interval"}`. `POST /api/session/account/poll` with `{"flow"}` answers `{"state":
+"pending", "wait_s", "words"}` until it was approved, then the session (as `GET
+/api/session`) with `"state": "approved"` and the cookie. Refusals: 403 `denied`, 403
+`not-shared`, 410 `expired`, 404 `no-flow` (the board forgot it: a restart, or its ten
+minutes are over), 502 `unreachable` or `refused` from the account system, 404
+`account-off`, 429 `too-many` (five starts a minute from one device). The token endpoint
+is asked at most once per interval, whatever the page does. `DELETE /api/session/account`
+with `{"flow"}` stops waiting.
 
 `GET /api/session`, before and after sign-in:
 
 ```json
-{"schema": 1, "signed_in": false, "role": null, "browser": null, "expires_at": null, "browsers": []}
-{"schema": 1, "signed_in": true, "role": "owner",
- "browser": {"id": "3f9a0c1d2e4b5a67", "name": "Firefox on Linux"}, "expires_at": 1796882000000,
- "browsers": [{"id": "3f9a0c1d2e4b5a67", "name": "Firefox on Linux", "signed_in_at": 1794290000000,
-               "last_seen_at": 1794290000000, "expires_at": 1796882000000, "current": true}]}
+{"schema": 1, "signed_in": false, "role": null, "via": null, "account": null, "browser": null,
+ "expires_at": null, "browsers": []}
+{"schema": 1, "signed_in": true, "role": "member", "via": "account",
+ "account": {"callsign": "SPARROW", "name": "A person"},
+ "browser": {"id": "3f9a0c1d2e4b5a67", "name": "Chrome on Android"}, "expires_at": 1796882000000,
+ "browsers": [{"id": "3f9a0c1d2e4b5a67", "name": "Chrome on Android", "signed_in_at": 1794290000000,
+               "last_seen_at": 1794290000000, "expires_at": 1796882000000, "current": true,
+               "via": "account", "role": "member", "account": {"callsign": "SPARROW", "name": "A person"}}]}
 ```
 
 `GET /api/board` passes the cards' commands through unchanged, and works out what the page
@@ -1595,6 +1671,6 @@ the board's user made deletes nothing. Never run it on a computer you use.
   ask it yet, and shows each task as a job ([A fleet's tasks](#a-fleets-tasks)).
 
 - Updating an app or putting its last version back: `bromigos lab apps` doesn't do those yet.
-- Signing in from the phone, or with a Bromigos account.
+- Approving a browser from BRODEC on the phone (its camera and the account page work today).
 - The lab's own address, and the lab's other machines on one server's page.
 - Moving servers that run the start page onto the board.

@@ -167,6 +167,84 @@ def write_json(path, doc, mode=0o600, group=None):
         os.close(dfd)
 
 
+# Where the board runs ([board] deployment): on a bromigOS Server (systemd, `sudo bromigos server
+# board code` at its console), or as a cluster's workload (the container image: the code is made
+# inside the pod, with kubectl). The door says the one that works here.
+DEPLOYMENTS = ("server", "cluster")
+# a Kubernetes namespace: one DNS label
+NAMESPACE = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\Z")
+# who may sign in with a Bromigos account ([board] members): the account's id (`sub`, as the
+# account system's tokens carry it) and a role. The same list as the session store's for the lab's
+# company, so one account is the owner, or a member, everywhere
+ROLES = ("owner", "member")
+SUB = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}\Z")
+MEMBERS_MAX = 64
+# the Bromigos account system (docs/bromigos-account.md): its OpenID Connect issuer and bromigOS's
+# public client, the same `bromigos login` uses
+ISSUER = "https://auth.bromigos.org"
+CLIENT_ID = "bromigos-cli"
+URL = re.compile(r"https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?(/[A-Za-z0-9._~-]+)*/?\Z")
+CLIENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\Z")
+
+
+def deployment_of(settings):
+    d = settings.get("deployment") if isinstance(settings, dict) else None
+    return d if d in DEPLOYMENTS else "server"
+
+
+def namespace_of(settings):
+    n = settings.get("namespace") if isinstance(settings, dict) else None
+    return n if isinstance(n, str) and NAMESPACE.match(n) else None
+
+
+def code_command(settings):
+    """The command that makes a sign-in code where this board runs: at a server's console, or
+    inside the board's pod in a cluster (its namespace when root named one)."""
+    if deployment_of(settings) == "cluster":
+        ns = namespace_of(settings)
+        return f"kubectl{f' -n {ns}' if ns else ''} exec deploy/board -- bromigos-board code"
+    return "sudo bromigos server board code"
+
+
+def code_where(settings):
+    """Where that command is run, in a few words: "at the server", "with kubectl"."""
+    return "on a computer that manages the cluster" if deployment_of(settings) == "cluster" else "at the server"
+
+
+def members_of(settings):
+    """[{sub, role}]: each account that may sign in, once, in the order root wrote them. Anything
+    that isn't an id and a role of the two is left out."""
+    raw = settings.get("members") if isinstance(settings, dict) else None
+    out, seen = [], set()
+    for m in raw if isinstance(raw, list) else []:
+        if not isinstance(m, dict):
+            continue
+        sub, role = m.get("sub"), m.get("role", "member")
+        if isinstance(sub, str) and SUB.match(sub) and role in ROLES and sub not in seen:
+            seen.add(sub)
+            out.append({"sub": sub, "role": role})
+        if len(out) >= MEMBERS_MAX:
+            break
+    return out
+
+
+def role_of(settings, sub):
+    """The role this account has on the lab: "owner", "member", or None (it isn't shared with it)."""
+    return next((m["role"] for m in members_of(settings) if m["sub"] == sub), None) if isinstance(sub, str) else None
+
+
+def account_of(settings):
+    """How the board signs in with a Bromigos account: {on, issuer, client_id}. It is on unless
+    root turned it off ([board] account = false), and it can let someone in only when root listed
+    the lab's members."""
+    s = settings if isinstance(settings, dict) else {}
+    issuer = s.get("account_issuer")
+    issuer = issuer.rstrip("/") if isinstance(issuer, str) and URL.match(issuer) else ISSUER
+    client = s.get("account_client_id")
+    client = client if isinstance(client, str) and CLIENT.match(client) else CLIENT_ID
+    return {"on": s.get("account", True) is not False, "issuer": issuer, "client_id": client}
+
+
 def board_settings():
     """Root's [board] table in /etc/bromigos/server.toml, with its defaults. Read by root (the
     snapshot and the action helper), never by the service."""
@@ -178,4 +256,7 @@ def board_settings():
         doc = {}
     b = doc.get("board") if isinstance(doc.get("board"), dict) else {}
     world = b.get("world")
-    return {"door": b.get("door", True) is not False, "world": world if world in WORLDS else "wick", "address": address_of(b)}
+    acct = account_of(b)
+    return {"door": b.get("door", True) is not False, "world": world if world in WORLDS else "wick", "address": address_of(b),
+            "deployment": deployment_of(b), "namespace": namespace_of(b), "account": acct["on"],
+            "account_issuer": acct["issuer"], "account_client_id": acct["client_id"], "members": members_of(b)}

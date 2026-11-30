@@ -8,6 +8,8 @@
 //   { "about": "…",
 //     "door": <GET /api/door>, "session": <GET /api/session>, "board": <GET /api/board>,
 //     "signin": { "code": "…", "session": <the session after it> } | absent,
+//     "account": { "start": <POST /api/session/account>, "polls": [<POST …/poll answers, in turn>] } | absent,
+//                  (window.__boardAccount = "not-shared" | "denied" picks that ending instead, for a test)
 //     "activity": [<job record>…],                  the stream's first snapshot
 //     "stream": [ { "after_ms": 600, "event": "job" | "gone", "data": … } ],  replayed after it
 //     "vitals": { "myserver/24h": <GET /api/vitals> },
@@ -19,7 +21,7 @@
 
 import type { Api } from "./client";
 import { ApiError, cleanCode } from "./errors";
-import { readAction, readBoard, readDoor, readEvent, readLabStatus, readSession, readShift, readVitals } from "./read";
+import { readAccountFlow, readAccountPoll, readAction, readBoard, readDoor, readEvent, readLabStatus, readSession, readShift, readVitals } from "./read";
 import type { Session } from "./types";
 
 type Err = { $status: number; $error?: { code: string; words: string } };
@@ -29,6 +31,7 @@ interface Fixture {
   session: unknown;
   board: unknown;
   signin?: { code: string; session: unknown };
+  account?: { start: unknown; polls: unknown[]; endings?: Record<string, unknown> };
   activity: unknown[];
   stream?: { after_ms: number; event: string; data: unknown }[];
   vitals?: Record<string, unknown>;
@@ -52,6 +55,7 @@ export function fixtureApi(name: string): Api {
       return r.json() as Promise<Fixture>;
     }));
   let session: Session | null = null;
+  let polls = 0;
 
   const answer = (d: unknown): unknown => {
     if (d && typeof d === "object" && "$status" in (d as object)) {
@@ -73,6 +77,23 @@ export function fixtureApi(name: string): Api {
         throw new ApiError(401, "bad-code", "That code isn't right, or it was used already. Run sudo bromigos server board code at the server for a new one.");
       return (session = readSession(f.signin.session));
     },
+    async accountStart() {
+      const a = (await load()).account;
+      if (!a) throw new ApiError(404, "account-off", "Signing in with a Bromigos account isn't set up on this lab. Use a one-time code.");
+      polls = 0;
+      return readAccountFlow(answer(a.start));
+    },
+    async accountPoll() {
+      const a = (await load()).account;
+      if (!a) throw new ApiError(404, "no-flow", "This board isn't waiting for that sign-in any more. Start again.");
+      const ending = (window as { __boardAccount?: string }).__boardAccount;
+      const list = ending && a.endings?.[ending] ? [a.polls[0], a.endings[ending]] : a.polls;
+      const doc = answer(list[Math.min(polls++, list.length - 1)]);
+      const got = readAccountPoll(doc);
+      if (got.state === "approved") session = got.session;
+      return got;
+    },
+    accountCancel: async () => undefined,
     signOut: async () => (session = SIGNED_OUT),
     async signOutBrowser(id) {
       const s = session ?? readSession(answer((await load()).session));
