@@ -148,6 +148,43 @@ class RoomTest(unittest.TestCase):
         self.assertEqual(stuck["finding"]["verb"], "Last attempt failed")
         self.assertEqual([a["outcome"] for a in stuck["attempts"]], ["failed", "failed"])
 
+    def test_the_room_shows_work_only(self):
+        """A scheduled job between runs, a tracker's index, VECTOR's own session and an untitled one
+        hold no work: the room leaves them out and counts them, so its Waiting is work."""
+        class Src:
+            def sessions(self, tenant, limit=50):
+                self.limit = limit
+                mk = lambda n, kind, title, lane="waiting": {"session_id": f"ses_{n:026d}", "short_id": f"GS-{n}", "kind": kind,
+                                                             "title": title, "snapshot": {"lane": lane}}
+                return [mk(1, "fleet_task", "Fix the parser", "working"), mk(2, "fleet_task", "Docs: release notes"),
+                        mk(3, "schedule", "CI doctor"), mk(4, "schedule", "Mission Control"), mk(5, "tracker", "Tracker: EX"),
+                        mk(6, "assistant", "VECTOR"), mk(7, "interactive", ""), mk(8, "interactive", "  ​ ")]
+
+            def session(self, tenant, sid):
+                return {}
+
+            def events(self, tenant, sid):
+                return {"events": []}
+
+            def requests(self, tenant, state):
+                return []
+
+            def sources(self, tenant):
+                return []
+
+        src = Src()
+        d = S.room(src, "example-co", now=NOW)
+        rows = [r["title"] for lane in d["lanes"] for r in lane["rows"]]
+        self.assertEqual(rows, ["Fix the parser", "Docs: release notes"])
+        self.assertEqual(d["counts"]["waiting"], 1)
+        self.assertEqual(d["set_aside"], {"schedules": 2, "other": 4})
+        self.assertNotIn("(untitled)", json.dumps(d))
+        self.assertGreaterEqual(src.limit, 100)                # set-aside sessions don't crowd work out of the read
+
+    def test_a_merge_keeps_its_number(self):
+        evs = [{"seq": 1, "type": "pr.merged", "payload": {"display": "example-org/a-rather-long-repository-name#235"}}]
+        self.assertEqual(S.proof_of(evs)[0]["label"], "merged a-rather-long-repository-name#235")
+
     def test_proof_is_only_what_the_store_recorded(self):
         evs = [{"seq": 1, "type": "review.verdict", "payload": {"verdict": "blocking", "summary": "no"}},
                {"seq": 2, "type": "attempt.finished", "payload": {"outcome": "failed", "summary": "x"}},

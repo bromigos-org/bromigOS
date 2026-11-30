@@ -16,6 +16,9 @@ test("the Command Center: every company, four columns, the crew by face", async 
   for (const h of ["Needs you", "Going on now", "Coming up", "Done"]) await expect(ov.locator(".gx-colhead", { hasText: h })).toBeVisible();
   // both companies, each item with its chip
   const needs = ov.locator(".ov-need");
+  // three at once, so the page fits one screen; the rest a click away
+  await expect(needs).toHaveCount(3);
+  await ov.locator(".gx-col", { hasText: "Needs you" }).locator(".gx-more").click();
   await expect(needs).toHaveCount(6);
   await expect(needs.first()).toContainText("Decision");
   await expect(needs.first()).toContainText("Example Co");
@@ -34,7 +37,9 @@ test("the Command Center: every company, four columns, the crew by face", async 
   await expect(ov.locator("form, input, textarea, button", { hasText: /approve|answer|yes|send|feedback/i })).toHaveCount(0);
   await expect(ov.locator(".ov-now")).toHaveCount(3);
   await expect(ov.locator(".ov-done")).toHaveCount(5);
-  await expect(ov.locator(".ov-done").first()).toContainText("Finding");
+  // the most important first: merged changes, then the doctor's finding, then the digests
+  await expect(ov.locator(".ov-done").first()).toContainText("Merged");
+  await expect(ov.locator(".ov-done").nth(2)).toContainText("Finding");
   // the crew strip: faces of the public roster, served by the board itself
   await expect(ov.locator(".gx-crew .gh-card").first().locator("img")).toHaveAttribute("src", /^\/ghosts\/[a-z_]+-128\.webp$/);
   // each company's room is one tap away
@@ -78,7 +83,8 @@ test("the company chips narrow the view and never gate it", async ({ page }) => 
   for (const card of await ov.locator(".ov-need, .ov-now, .ov-done").all()) await expect(card).toContainText("Example Labs");
   await ov.getByRole("button", { name: "All" }).click();
   await expect(ov.locator(".gx-title")).toHaveText("All companies");
-  await expect(ov.locator(".ov-need")).toHaveCount(6);
+  await expect(ov.locator(".ov-need")).toHaveCount(3);
+  await expect(ov.locator(".gx-col", { hasText: "Needs you" }).locator(".gx-more")).toHaveText("Show 3 more");
 });
 
 test("the week: seven days, every company's runs and deadlines, today's now line", async ({ page }) => {
@@ -150,7 +156,8 @@ test("what the service sends is not trusted", async ({ page }) => {
 test("a store that stopped answering: the last answers, and why", async ({ page }) => {
   await open(page, "command-down", "room");
   await expect(page.locator("section.ov .warn[role='status']")).toContainText("this is the last it gave");
-  await expect(page.locator("section.ov .ov-need")).toHaveCount(6);
+  await expect(page.locator("section.ov .ov-need")).toHaveCount(3);
+  await expect(page.locator("section.ov .gx-col", { hasText: "Needs you" }).locator(".gx-more")).toHaveText("Show 3 more");
 });
 
 test("a store the board never read: a plain banner above each company's room", async ({ page }) => {
@@ -172,4 +179,30 @@ test("a company's room links back to every company", async ({ page }) => {
   await expect(page.locator("section.room .gx-title")).toHaveText("example-co · the room");
   await page.locator("section.room a[href='#room']", { hasText: "All companies" }).click();
   await expect(page.locator("section.ov .gx-title")).toHaveText("All companies");
+});
+
+test("Done on a busy week: failures and merges first, a job's digests one line a day, five at once and the rest inside the column", async ({ page }) => {
+  await page.setViewportSize({ width: 2000, height: 1125 });
+  const o = await open(page, "command-busy", "room");
+  const done = page.locator("section.ov .gx-col", { hasText: "Done" });
+  const cards = done.locator(".ov-done");
+  await expect(cards).toHaveCount(5);
+  await expect(cards.first()).toContainText("Model watch: the run failed");
+  // its two failed runs today are one line
+  await expect(cards.first()).toContainText("Failed 2 times today");
+  await expect(cards.nth(1)).toContainText("Merged");
+  const more = done.locator(".gx-more");
+  await expect(more).toHaveText(/^Show \d+ more$/);
+  await more.click();
+  // ten CI doctor runs today are one line
+  const ci = cards.filter({ hasText: "CI doctor" });
+  await expect(ci).toHaveCount(1);
+  await expect(ci).toContainText("10 digests filed today");
+  await expect(ci).toHaveAttribute("title", /ran 10 times, a digest each time, today/);
+  await expect(cards.last()).toContainText("Digest filed");
+  await expect(done.locator(".rm-list")).toHaveClass(/gx-scroll/);
+  // the column scrolls inside itself; the page doesn't
+  const pageScroll = await page.evaluate(() => document.scrollingElement!.scrollHeight - document.scrollingElement!.clientHeight);
+  expect(pageScroll).toBeLessThanOrEqual(0);
+  expect(o.errors).toEqual([]);
 });

@@ -157,8 +157,12 @@ On a bromigOS Server the Lab board's **Shift** place opens on every company at o
 ([below](#the-command-center-on-the-lab-board)); each company's room (`#c/COMPANY`,
 `board/web/views/Room.tsx`) is a tap from there, in the Ghost UI: the crew by face, callsign and role, then four
 columns (**Needs you**, with the ghosts' questions first as decision cards, **Working** with
-**Waiting** under it, **Proof shelf** and **Answered**), then **Schedules**, **Accounts** and
-**Now**. Ids, attempts and links are behind **Details**. On a phone it's one column. The board's follower reads the session store, because the
+**Waiting** folded under it, **Proof shelf** and **Answered**), then **Schedules**, **Accounts** and
+**Now**. The room shows work only: a scheduled job between runs isn't waiting on anyone, so it is
+under **Schedules** with its next run (the room says how many are idle), and a tracker project's
+index, VECTOR's own session and a session with no title aren't shown. Each column shows its first
+few and **Show N more**; opened, a list scrolls inside its column, so the page fits one screen.
+Each piece of proof shows once. Ids, attempts and links are behind **Details**. On a phone it's one column. The board's follower reads the session store, because the
 board's own service has no network. Name the store in `/etc/bromigos/labjobs.toml`, one
 table per company:
 
@@ -185,7 +189,7 @@ The follower reads each store once a minute at most. It writes the room to
 
 | Part of the room | Where it comes from |
 |---|---|
-| Sessions by who moves next | The store's sessions, with each one's top finding and last event |
+| Sessions by who moves next | The store's work sessions, with each one's top finding and last event. Standing sessions (kind `schedule`, `tracker`, `assistant`) and untitled ones are left out and counted in `set_aside` (`schedules`, `other`) |
 | Needs you | The company's open requests (`GET /v1/t/{company}/requests?state=open`): the category in fixed words, a *reserved* badge when only the owner answers, the question as plain text, the exact operation (scope), cost, audience, who asked on which session, and when it expires. Never a request's `detail` |
 | The crew | One face per ghost: its callsign and role from the public roster, and what it's doing now. A ghost that isn't on the public roster is a plain mark (◇), never a name |
 | The proof shelf | Finished sessions with evidence the store recorded: a passed review, a merge, a receipt, a finished attempt's summary. Nothing a worker only claimed. Each one's sealed, unexpired editions, metadata only (`GET /v1/t/{company}/sessions/{id}/editions` on the readers' port): number, item count, note, when sealed, expiry, and whether a read-only copy is out. Never an item, an audience, a link or a draft |
@@ -248,7 +252,7 @@ screen. Three views, as tabs:
 
 | View | Address | What it shows |
 |---|---|---|
-| Command Center | `#room` | The crew by face (each with its company's dot), then **Projects** (below), then four columns. **Needs you**: decisions, jobs VECTOR drafted (when it runs, what it reads, what it may write, its model, and its pull request), stuck work, failed runs, proposals, and proposals waiting in the company's tracker intake, the most urgent first. **Going on now**: who is at work, on what, for how long. **Coming up**: the rest of today, then a line a day for the week. **Done**: what merged, the digests filed and the doctor's findings, newest first |
+| Command Center | `#room` | The crew by face (each with its company's dot), then **Projects** (below), then four columns. **Needs you**: decisions, jobs VECTOR drafted (when it runs, what it reads, what it may write, its model, and its pull request), stuck work, failed runs, proposals, and proposals waiting in the company's tracker intake, the most urgent first. **Going on now**: who is at work, on what, for how long. **Coming up**: the rest of today, then a line a day for the week. **Done**: failures and merged changes first, then the doctor's findings, then the digests filed (a job's digests are one line a day, "10 digests filed today"), newest first within each. Each column shows its first few and **Show N more**, which scrolls inside the column, so the page fits one screen |
 | Calendar | `#room/calendar` | The week, Monday to Sunday, a column a day: every company's scheduled jobs (an hourly job is one line a day), the runs that happened with what they did, and deadlines (a request's expiry), and from the company's tracker each overdue ticket's due date ("EX-12 due: …", all day, in red), your own tickets apart ("Yours: EX-13 due: …", red while due; the board knows you by your Bromigos sign-in, and the store marks each member's tickets for it without ever learning who is looking), the rest of a day's due dates, anyone else's included, as one line ("23 tickets due · EX-20, …") and each cycle's start and end with its progress ("5 of 12 done (42%)"). A line marks now. Below it, every job: when, next run, last run, what it reads, what it may write and its model (local, frontier or plan tokens) |
 | Crew | `#room/crew` | Each company's ghosts: role, the jobs each owns, this week's work, success rate (and what it counts), cost tier, whether it is at work now, and what is on its plate in the company's tracker (open tickets, started, due soon, the first references); an "Any ghost" card per company for the tickets on the shared account, assigned to no one ghost yet |
 
