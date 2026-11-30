@@ -243,11 +243,18 @@ function RequestCard({ q, canAct }: { q: ShiftRequest; canAct: boolean }) {
       {facts && <span className="small muted">{facts}</span>}
       {answerChoices(q.short, q.options) ? <Choices ask={answerChoices(q.short, q.options)!} canAct={canAct} />
         : q.options.length > 0 && <span className="small muted" title="The options the ghost offered">options: {q.options.join(" · ")}</span>}
-      <span className="rq-answer" title={`Or answer ${q.short} in BRODEC on your phone, or with: bromigos ghosts answer ${q.short} --choice ID`}>
-        <Icon id="i-phone" size={16} />
-        {q.answer}
-        <code className="small">bromigos ghosts answer {q.short}</code>
-      </span>
+      {answerChoices(q.short, q.options) ? (
+        <span className="rq-answer" title={canAct ? `Your pick is sent to VECTOR as your answer to ${q.short}` : `Pick an answer: the card gives you the words to send VECTOR. BRODEC on your phone answers ${q.short} too`}>
+          <Icon id="i-voice" size={16} />
+          {canAct ? "Your pick goes to VECTOR" : "Pick one: the card gives you the words for VECTOR"}
+        </span>
+      ) : (
+        <span className="rq-answer" title={`Answer ${q.short} in BRODEC on your phone, or with: bromigos ghosts answer ${q.short} --choice ID`}>
+          <Icon id="i-phone" size={16} />
+          {q.answer}
+          <code className="small">bromigos ghosts answer {q.short}</code>
+        </span>
+      )}
     </li>
   );
 }

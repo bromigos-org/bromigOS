@@ -95,8 +95,8 @@ test("open requests: decision cards in Needs you, who asked, scope and cost, whe
   await expect(money).toContainText("One-time purchase of a music licence, standard web use");
   await expect(money).toContainText("cost $24");
   await expect(money).toContainText("DEEPWIRE on GS-231");
-  await expect(money).toContainText("Answer on phone or CLI");
-  await expect(money).toContainText("bromigos ghosts answer Q-42");
+  await expect(money.locator(".rq-answer")).toHaveText("Pick one: the card gives you the words for VECTOR");
+  await expect(money).not.toContainText(/bromigos ghosts answer|Answer on phone or CLI/);
   await expect(money.locator(".gx-face img")).toHaveAttribute("src", "/ghosts/deepwire-128.webp");
   // the ghost's options are its card's choices; a choice gives the words for VECTOR and writes nothing
   await expect(money.locator(".ch-pill")).toHaveText(["I'll buy it myself", "Use a free track", "No music"]);
