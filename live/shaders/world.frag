@@ -169,7 +169,7 @@ vec3 rain(vec2 px) {
         float a = smoothstep(len, 0.0, abs(fx)) * smoothstep(0.45, 0.05, abs(fy));
         // blown sand stays low: thick over the dunes, thinning upward, climbing as the storm grows
         float low = smoothstep(0.32 - 0.22 * u_rain.x, 0.66, px.y / u_res.y);
-        acc += dust * a * low * (L == 0 ? 0.26 : (L == 1 ? 0.18 : 0.11));
+        acc += dust * a * low * (L == 0 ? 0.2 : (L == 1 ? 0.14 : 0.09));
     }
     return acc * u_grade.rgb;
 #endif
@@ -363,7 +363,16 @@ void main() {
     c = mix(c, THEME_SOFT * u_grade.rgb * 0.6, u_rain.x * u_rain.x * 0.45);   // whiteout: the blizzard swallows the view
 #endif
 #ifdef FX_SAND
-    c = mix(c, THEME_WARN_SURFACE * 1.6 * u_grade.rgb, u_rain.x * u_rain.x * 0.55);   // brownout: the storm swallows the view
+    {
+        // brownout: clouds of dust rolling through on the wind, thicker low, swallowing the view
+        float wind = 0.04 + 0.3 * u_rain.x;
+        vec2 q = vec2(px.x / (420.0 * u_scale) - u_time * wind, px.y / (170.0 * u_scale) + 0.15 * sin(u_time * 0.21));
+        float n = w_fbm(q) * 0.65 + w_fbm(q * 2.3 + vec2(-u_time * wind * 1.7, 3.1)) * 0.35;
+        float low = 0.55 + 0.45 * smoothstep(0.2, 0.8, px.y / u_res.y);
+        float k = u_rain.x * u_rain.x * 0.55 * low * (0.35 + 1.1 * n);
+        c = mix(c, THEME_WARN_SURFACE * 1.6 * u_grade.rgb, clamp(k, 0.0, 0.75));
+        c += THEME_GOLD * 0.12 * u_grade.rgb * max(n - 0.55, 0.0) * u_rain.x * u_rain.x;   // lit billows
+    }
 #endif
 #endif
     c += THEME_WHITE * u_flash * 0.12;

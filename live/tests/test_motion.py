@@ -121,6 +121,22 @@ class LightsTest(unittest.TestCase):
         self.assertEqual(ups, sorted(ups))                   # only ever brighter
         self.assertEqual(ups[-1], 1.0)
 
+    def test_a_convoy_walks_in_one_column_as_long_as_the_traffic(self):
+        d = A.Def({"id": "caravan", "kind": "traffic", "sprite": "s", "signal": "net", "lanes": 4,
+                   "convoy": 4.0, "speed": [20, 40], "span": [0, 3000], "dir": -1, "base": 0.0, "gain": 1.0},
+                  {"s": A.Sprite([(0.0, 0.0, 1.0, 1.0, 1.0)])}, None)
+        acts = A.Actors([d])
+        acts._sync_traffic(d, 100.0, {"net": 0.5})
+        insts = [acts.insts[("caravan", k)] for k in range(4)]
+        self.assertEqual(len({i.path[1] for i in insts}), 1)          # one pace
+        starts = [i.path[0] for i in insts]
+        gaps = sorted(round((b - a) % insts[0].path[1], 3) for a, b in zip(starts, starts[1:]))
+        self.assertEqual(gaps, [4.0, 4.0, 4.0])                       # a lane's gap apart, in order
+        self.assertEqual([i.busy for i in insts], [True, True, False, False])   # half the traffic: half the column
+        quiet = A.Actors([d])
+        quiet._sync_traffic(d, 100.0, {"net": 0.0})
+        self.assertFalse(any(quiet.insts[("caravan", k)].busy for k in range(4)))
+
     def test_still_spawns_no_one_off_creatures(self):
         d = A.Def({"id": "ev", "kind": "event", "sprite": "s", "on": [{"event": "notify", "count": 2}]},
                   {"s": A.Sprite([(0.0, 0.0, 1.0, 1.0, 1.0)])}, None)

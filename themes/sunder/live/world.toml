@@ -86,7 +86,7 @@ parallax = 0.35
 lamp = { at = [975, 665], color = [1.0, 0.66, 0.32], radius = 26, depth = 40.6 }
 [actors.states]
 working = { motion = "still", rect = [600, 460, 500, 520], lamp = 1.0 }       # as painted: sorting salvage (an empty patch)
-dozing = { motion = "still", sprite = "live/actors/tamsin-dozing.webp", rect = [600, 460, 500, 520], lamp = 0.6 }
+dozing = { motion = "still", sprite = "live/actors/tamsin-dozing.webp", rect = [600, 460, 500, 520], lamp = 0.3 }
 asleep = { motion = "still", sprite = "live/actors/tamsin-asleep.webp", rect = [600, 460, 500, 520], lamp = 0.2 }
 
 # ---------------------------------------------------------------- the agents: salvage rovers (a working name)
@@ -102,7 +102,7 @@ zones = [[1950, 640, 2400, 680, 22], [380, 620, 900, 660, 22], [1960, 960, 2420,
 max = 8
 far_scale = 0.5
 far_bright = 0.8
-lights = [{ at = [0.88, 0.3], front_at = [0.5, 0.35], radius = 8, color = [1.0, 0.72, 0.35], spill = 0.15 }]
+lights = [{ at = [0.88, 0.3], front_at = [0.5, 0.35], radius = 14, color = [1.0, 0.72, 0.35], spill = 0.4 }]   # the work lamp, lighting the sand
 light_color = [1.0, 0.72, 0.35]
 signal_color = [1.0, 0.85, 0.5]          # it flashes its lamp at the Spine when it needs you
 error_color = [1.0, 0.25, 0.25]
@@ -115,19 +115,20 @@ gone = { motion = "still", light = 0.0, fade = 6 }
 # ---------------------------------------------------------------- the network: a night caravan
 [[actors]]
 id = "caravan"
-kind = "traffic"             # armoured pack-beasts along the track, more of them with more traffic
+kind = "traffic"             # armoured pack-beasts on the far track, more of them with more traffic
 signal = "net"
 sprite = "live/actors/beast.webp"
-height = 190
-depth = 36                   # behind the Spine: they pass behind the hull and come out past it
-lanes = 4                    # a beast a lane: the caravan grows with the traffic
-band = [1070, 1110]
-speed = [30, 45]
+height = 92                  # far off: they pass behind the Spine's far end and come out beyond it
+depth = 30
+lanes = 5                    # a beast a lane, walking in one column: the caravan grows with the traffic
+convoy = 6.0                 # seconds between them
+band = [728, 732]
+speed = [22, 32]
 dir = -1
 base = 0.06
 gain = 0.94
 span = [-300, 2860]
-lights = [{ at = [0.62, 0.55], radius = 5, color = [1.0, 0.7, 0.35] }]
+lights = [{ at = [0.62, 0.55], radius = 8, color = [1.0, 0.7, 0.35] }]   # each beast's lantern on its harness
 
 # ---------------------------------------------------------------- the lab: a red storm-wall when it's down
 [[actors]]

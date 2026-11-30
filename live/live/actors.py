@@ -355,15 +355,26 @@ class Actors:
                 band = d.t.get("band", (d.at[1], d.at[1]))
                 inst.y = band[0] + (band[1] - band[0]) * r.random()
                 sp = d.t.get("speed", (20, 40))
-                v = sp[0] + (sp[1] - sp[0]) * r.random()
+                convoy = d.t.get("convoy")              # seconds between them: one column at one pace
+                v = (sp[0] + sp[1]) / 2.0 if convoy else sp[0] + (sp[1] - sp[0]) * r.random()
                 direction = float(d.t.get("dir", 1)) or (1.0 if r.random() < 0.5 else -1.0)
                 x0, x1 = d.t.get("span", (-300, 2860))
                 length = x1 - x0
                 dur = length / v
-                t0 = t - (dur * r.random() if first else 0.0)
+                if convoy:
+                    # the column keeps its order and spacing: each walks a lane's gap behind the
+                    # one ahead, and the column is as long as the traffic (the first `share` walk)
+                    lead = _rng(d.id, "convoy").random()
+                    t0 = t - (dur * lead - k * float(convoy) if first else 0.0)
+                    if first and t0 > t:
+                        t0 -= dur
+                    share = float(d.t.get("base", 0.1)) + float(d.t.get("gain", 0.9)) * lv
+                    inst.busy = k < max(1, round(share * n)) if share > 0.02 else False
+                else:
+                    t0 = t - (dur * r.random() if first else 0.0)
+                    inst.busy = r.random() < float(d.t.get("base", 0.1)) + float(d.t.get("gain", 0.9)) * lv
                 inst.path = (t0, dur, x0, x1, direction)
                 inst.face = direction
-                inst.busy = r.random() < float(d.t.get("base", 0.1)) + float(d.t.get("gain", 0.9)) * lv
                 inst.state = "crossing"
                 self.insts[(d.id, k)] = inst
 

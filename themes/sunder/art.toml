@@ -753,7 +753,7 @@ outs = ["art/keeper/keeper-box.png"]
 [[assets]]
 id = "keeper-mask"
 kind = "command"
-run = ["python3", "../../theme/tools/plate.py", "mask", "750", "780", "{out}", "16", "--", "45,330", "240,330", "240,45", "562,45", "562,450", "690,450", "690,740", "315,740", "315,580", "45,580"]
+run = ["python3", "../../theme/tools/plate.py", "mask", "750", "780", "{out}", "16", "--", "45,330", "240,330", "240,45", "562,45", "562,225", "630,225", "630,415", "562,415", "562,450", "690,450", "690,740", "315,740", "315,580", "45,580"]
 inputs = []
 outs = ["art/keeper/keeper-mask.png"]
 
@@ -781,7 +781,7 @@ outs = ["art/keeper/keeper-box-asleep.png"]
 [[assets]]
 id = "keeper-mask-asleep"        # lower in the sky: the tarp needs little height, and an edit repaints sky as day
 kind = "command"
-run = ["python3", "../../theme/tools/plate.py", "mask", "750", "780", "{out}", "16", "--", "45,330", "240,330", "240,150", "562,150", "562,450", "690,450", "690,740", "315,740", "315,580", "45,580"]
+run = ["python3", "../../theme/tools/plate.py", "mask", "750", "780", "{out}", "16", "--", "45,330", "240,330", "240,150", "562,150", "562,225", "630,225", "630,415", "562,415", "562,450", "690,450", "690,740", "315,740", "315,580", "45,580"]
 inputs = []
 outs = ["art/keeper/keeper-mask-asleep.png"]
 
@@ -791,7 +791,7 @@ kind = "edit"
 model = "homelab:qwen-image-edit-2511"
 input = "@keeper-box"
 mask = "@keeper-mask"
-prompt = '''The same young woman mechanic, same goggles and work clothes, now resting: sitting on the hull plating with her back against the foot of the mast, knees drawn up, hands loose in her lap, head tipped back, eyes half closed, her lantern turned low beside her, her toolbag closed. Keep the hull plating exactly the same shape, the light and the dunes behind exactly the same; the mast stays exactly as it is.'''
+prompt = '''The same young woman mechanic, same goggles and work clothes, now resting: sitting on the hull plating with her back against the foot of the mast, knees drawn up, hands loose in her lap, head tipped back, eyes half closed, her lantern turned low beside her, her toolbag closed. Keep the hull plating exactly the same shape, the light and the dunes behind exactly the same; the mast stays exactly as it is, and the lantern that hung by the mast is gone (she has it with her).'''
 out = "art/keeper/tamsin-dozing.png"
 
 [[assets]]
@@ -800,7 +800,7 @@ kind = "edit"
 model = "homelab:qwen-image-edit-2511"
 input = "@keeper-box-asleep"
 mask = "@keeper-mask-asleep"
-prompt = '''The same young woman, now asleep at night: curled up on her side on the hull plating under a patched, faded canvas tarp, her toolbag as a pillow, her lantern turned down to a tiny glow beside her. Keep the hull plating, the dark night sky and the dark dunes behind exactly the same; the mast stays exactly as it is.'''
+prompt = '''The same young woman, now asleep at night: curled up on her side on the hull plating under a patched, faded canvas tarp, her toolbag as a pillow, her lantern turned down to a tiny glow beside her. Keep the hull plating, the dark night sky and the dark dunes behind exactly the same; the mast stays exactly as it is, and the lantern that hung by the mast is gone (she has it with her).'''
 out = "art/keeper/tamsin-asleep.png"
 
 [[assets]]
