@@ -1,0 +1,88 @@
+# The recipes for this world's art (docs/art.md; the stages are in docs/worlds.md).
+format = 1
+
+# Every asset is made on the lab's own models, through its ComfyUI. A cloud model is
+# refused here; if the lab can't make something well, that's a lab ticket.
+lab_only = true
+
+# The three concept boards: genuinely different takes on the same post.
+# [[assets]]
+# id = "board-a"
+# kind = "image"
+# model = "homelab:qwen-image-2512"
+# prompt_file = "art/prompts/board-a.txt"
+# aspect = "16:9"
+# out = "art/boards/board-a.png"
+#
+# The scene, painted over the chosen board and the blockout (masked edits).
+# [[assets]]
+# id = "comp-v1"
+# kind = "edit"
+# model = "homelab:qwen-image-edit-2511"
+# input = "@board-a"
+# prompt_file = "art/prompts/comp.txt"
+# out = "art/comps/comp-v1.png"
+#
+# A creature or the keeper: a still on a plain ground, cut out, then a loop.
+# [[assets]]
+# id = "keeper"
+# kind = "edit"
+# model = "homelab:qwen-image-edit-2511"
+# input = "@comp-v1"
+# prompt_file = "art/prompts/keeper.txt"
+# out = "art/actors/keeper.png"
+# [[assets]]
+# id = "keeper-cut"
+# kind = "cutout"
+# model = "homelab:lucida"
+# input = "@keeper"
+# out = "art/actors/keeper-cut.png"
+# [[assets]]
+# id = "keeper-working"
+# kind = "video"
+# model = "homelab:wan2.2-i2v-a14b"
+# start = "@keeper"
+# loop = true
+# duration = 5
+# prompt_file = "art/prompts/keeper-working.txt"
+# out = "art/clips/keeper-working-raw.mp4"
+#
+# Local steps (layer split, looping, sizing) cost nothing and run anywhere.
+# [[assets]]
+# id = "layers"
+# kind = "command"
+# run = ["python3", "../../theme/tools/layer-split.py", "{in}", "{outs}"]
+# inputs = ["@comp-v1"]
+# outs = ["backgrounds/layers/00-sky.webp", "backgrounds/layers/40-near.webp"]
+
+# ---------------------------------------------------------------- the concept boards
+# Three genuinely different takes on Station Nine (docs/worlds.md, "Stages" 2): a night
+# interior, a clear night from a ridge, and blue hour over the dead colony. Made on the lab
+# with Qwen-Image-2512 (Apache-2.0). The pick is noted here once it's made.
+# Judged 2026-11-29 by Qwen3.8-Flash-Next on the lab: B 52, C 51, A 41; its pick B.
+# Proposed: B, with the crawlers as kitbashed walkers (not construction machines), the
+# Frostback's shadow under the ice (not on the snow), and a lit window where Juno and the
+# bench's TV show. The pick itself is a person's or a lead's (docs/worlds.md, "Who decides").
+[[assets]]
+id = "board-a"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "16:9"
+prompt = '''Interior of a cramped arctic radio relay hut at night on an abandoned mining moon, seen from just inside the door. Along the left wall a long workbench of kitbashed radio gear: old valve receivers with glowing amber dial lamps, a big hand-crank wheel that turns the dish on the roof, a desk microphone, headphones, a small battered CRT monitor switched off, patched cables, a steaming tin mug. A woman in a padded miner's parka with a fur-lined hood sits at the bench, side-on, one hand on the crank wheel, talking into the microphone. A cast-iron stove glows orange in the corner; a bunk with a pile of coats against the back wall; ration crates, faded mining-company stencils, frost feathering the inside of the corrugated steel walls. A big frosted window on the right looks out over a glacier at night: stark white ice and black sky, a green and cyan aurora, the amber floodlights of tracked walking machines far out on the ice. Warm orange inside against the hard white and black outside. Lived-in used future, kitbashed, richly detailed digital matte painting, cinematic lighting, wide 16:9 composition.'''
+out = "art/boards/board-a.png"
+
+[[assets]]
+id = "board-b"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "16:9"
+prompt = '''A vast glacier on an abandoned mining moon on a clear night, seen from a low ridge. In the middle distance, a small Quonset hut of corrugated steel half-buried in the ice, a large dish antenna on its roof, a lattice mast and a stove pipe, its steel door lit warm from inside with a black flame shape cut into the door. A huge green and cyan aurora fills the black sky over jagged white peaks. Far out on the ice, tracked floodlit walking machines sweep amber searchlights across the snow. In the foreground, a broken slab of clear blue glacier ice, and deep beneath it the long dark shadow of something colossal, seen only as a shadow. Two ice foxes play in the lee of the hut. Stark white snow, black rock and black sky, sharp brittle crystalline ice, high contrast, a few small warm orange lights. Lived-in used future, kitbashed, richly detailed digital matte painting, cinematic wide shot, 16:9.'''
+out = "art/boards/board-b.png"
+
+[[assets]]
+id = "board-c"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "16:9"
+prompt = '''Blue hour on an abandoned mining moon, seen from the snowy roof platform of a small relay hut. In the foreground a big weathered dish antenna on a rusted mount, a lattice mast hung with icicles, a stove pipe trailing smoke, a woman in a padded miner's parka standing on the platform with a flashlight. Below, a dead mining colony buried in snow: tall mine headframes, conveyor gantries, prefab barracks with dark windows, a frozen ore train. The small amber floodlights of tracked walking machines move between the old workings. Light snow falling, the first faint ribbon of aurora over a deep violet-blue sky, snowfields glowing pale. Cold blues, violet and white with warm amber points. Lived-in used future, kitbashed, richly detailed digital matte painting, cinematic, wide 16:9 composition.'''
+out = "art/boards/board-c.png"
