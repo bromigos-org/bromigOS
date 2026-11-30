@@ -707,25 +707,114 @@ def gh_api(path):
 
 IGNORED_WORKFLOWS = {"release", "release-prepare", "release-promote"}
 GREEN = {"success", "neutral", "skipped"}
+# While waiting: the full line when what's pending changes, else this often.
+WAIT_SAY_EVERY = 300
+
+# What a failed job's log says failed, for a refusal anyone can read without
+# opening logs: the test (Python's unittest, pytest, cargo), the assertion,
+# makepkg's failing function, else the job's first error line.
+_FAILED_TEST = re.compile(r"^(?:(?:FAIL|ERROR): (test\S* \([^)]*\))|FAILED (\S+::\S+)(?: - .*)?|test (\S+) \.\.\. FAILED)\s*$")
+_ASSERTION = re.compile(r"^(\w*(?:Error|Exception)\b: .+)$")
+_MAKEPKG = re.compile(r"==> ERROR: (A failure occurred in \w+\(\))")
+_ERROR_LINE = re.compile(r"##\[error\](.+)$")
+_PACKAGE = re.compile(r"==> Making package: (\S+)")
+
+
+def failures_in(log):
+    """(failed tests, the first assertion, the first error, the package being built when
+    it failed) a job's log names, each trimmed; the log's lines may carry `gh run view
+    --log` columns and timestamps."""
+    tests, assertion, error, package, building = [], "", "", "", ""
+    for raw in (log or "").splitlines():
+        line = re.sub(r"^(?:[^\t]*\t){0,2}(?:\d{4}-\d\d-\d\dT[\d:.]+Z )?", "", raw).rstrip()
+        if (m := _PACKAGE.search(line)):
+            building = m.group(1).split()[0]
+            continue
+        m = _FAILED_TEST.match(line)
+        if m:
+            package = package or building
+            name = next(g for g in m.groups() if g)
+            if name not in tests:
+                tests.append(name)
+            continue
+        if not assertion and (m := _ASSERTION.match(line)) and not line.startswith(("FAIL", "ERROR")):
+            assertion = m.group(1)[:240]
+        if not error and ((m := _MAKEPKG.search(line)) or (m := _ERROR_LINE.search(line))):
+            error = m.group(1).strip()[:240]
+            package = package or building
+    return tests[:5], assertion, error, package
+
+
+def run_failures(repo, wf):
+    """Lines that say which jobs of a failed run failed, in which step, on which tests."""
+    jobs = gh_api(f"repos/{repo}/actions/runs/{wf['id']}/jobs?filter=latest&per_page=100")["jobs"]
+    out = []
+    for job in [j for j in jobs if j.get("conclusion") in ("failure", "timed_out")][:3]:
+        step = next((s["name"] for s in job.get("steps") or [] if s.get("conclusion") == "failure"), "")
+        try:
+            log = run(["gh", "run", "view", "--job", str(job["id"]), "-R", repo, "--log-failed"], check=False)
+        except Exception:  # noqa: BLE001 - the refusal stands without the details
+            log = ""
+        tests, assertion, error, package = failures_in(log)
+        line = (f"{wf['name']}: job `{job['name']}`" + (f", step `{step}`" if step else "") + (f", package `{package}`" if package else "")
+                + f" ({job.get('html_url')})")
+        if tests:
+            line += ": " + ", ".join(f"`{t}`" for t in tests)
+        if assertion:
+            line += f": {assertion}"
+        elif error and not tests:
+            line += f": {error}"
+        out.append(line)
+    return out or [f"{wf['name']}: {wf['conclusion']} ({wf['html_url']})"]
+
+
+def summarise(title, lines):
+    """The refusal in the run's summary too, readable without opening a log."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a") as f:
+            f.write(f"### {title}\n\n" + "".join(f"- {line}\n" for line in lines) + "\n")
+
+
+def waiting_line(sha, runs, now):
+    """What the wait is for: each pending run with how long it has run and its link."""
+    parts = []
+    for r in sorted(runs, key=lambda r: r["name"]):
+        started = r.get("run_started_at") or r.get("created_at") or ""
+        try:
+            mins = int((now - datetime.datetime.fromisoformat(started.replace("Z", "+00:00")).timestamp()) // 60)
+            since = f", {mins} min"
+        except ValueError:
+            since = ""
+        parts.append(f"{r['name']} ({r['status']}{since}: {r['html_url']})")
+    return f"release: waiting on {sha[:7]} for " + "; ".join(parts)
 
 
 def ci_green_cmd(a):
     repo, me = a.repo, os.environ.get("GITHUB_RUN_ID")
     if a.wait_sha:
         deadline = time.time() + a.timeout * 60
+        said, said_at = None, 0.0
         while True:
             runs = gh_api(f"repos/{repo}/actions/runs?head_sha={a.wait_sha}&per_page=100")["workflow_runs"]
             runs = [r for r in runs if r["name"] not in IGNORED_WORKFLOWS and str(r["id"]) != me]
-            pending = [r["name"] for r in runs if r["status"] != "completed"]
+            pending = [r for r in runs if r["status"] != "completed"]
             if not pending:
                 break
             if time.time() > deadline:
-                die(f"{repo}: still running after {a.timeout} min on {a.wait_sha[:7]}: {', '.join(pending)}")
-            print(f"release: waiting for {', '.join(sorted(set(pending)))} on {a.wait_sha[:7]}", file=sys.stderr)
+                line = waiting_line(a.wait_sha, pending, time.time())
+                summarise(f"Not released: {repo}'s CI was still running after {a.timeout} min", [line.split(" for ", 1)[-1]])
+                die(f"{repo}: still running after {a.timeout} min: {line}")
+            names = sorted({r["name"] for r in pending})
+            if names != said or time.time() - said_at >= WAIT_SAY_EVERY:
+                print(waiting_line(a.wait_sha, pending, time.time()), file=sys.stderr)
+                said, said_at = names, time.time()
             time.sleep(30)
-        red = [f"{r['name']} ({r['conclusion']})" for r in runs if r["conclusion"] not in GREEN | {"cancelled"}]
+        red = [r for r in runs if r["conclusion"] not in GREEN | {"cancelled"}]
         if red:
-            die(f"{repo}: {a.wait_sha[:7]}'s CI failed: {', '.join(red)}")
+            lines = [line for r in red for line in run_failures(repo, r)]
+            summarise(f"Not released: {repo}'s CI failed on {a.wait_sha[:7]}", lines)
+            die(f"{repo}: {a.wait_sha[:7]}'s CI failed: " + "; ".join(lines))
     wfs = gh_api(f"repos/{repo}/actions/workflows?per_page=100")["workflows"]
     red, rows = [], []
     for w in wfs:
@@ -738,11 +827,13 @@ def ci_green_cmd(a):
             continue
         rows.append(f"  {w['name']:<16} {last['conclusion']:<10} {last['head_sha'][:7]}")
         if last["conclusion"] not in GREEN:
-            red.append(f"{w['name']} ({last['conclusion']} on {last['head_sha'][:7]}: {last['html_url']})")
+            red.append(last)
     print(f"release: {repo}: main's CI, each workflow's newest finished run:", file=sys.stderr)
     print("\n".join(rows), file=sys.stderr)
     if red:
-        die(f"{repo}: main's CI is red: {'; '.join(red)}. Fix main first; no release is cut from a red main.")
+        lines = [line for r in red for line in run_failures(repo, r)]
+        summarise(f"Not released: {repo}'s main CI is red", lines)
+        die(f"{repo}: main's CI is red: {'; '.join(lines)}. Fix main first; no release is cut from a red main.")
     print(f"release: {repo}: main's CI is green")
 
 
