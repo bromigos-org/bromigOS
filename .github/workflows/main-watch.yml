@@ -1,6 +1,11 @@
 # Keeps one issue, labelled main-broken, open while any workflow's latest run on the default
 # branch has failed, and closes it when they all pass again. A failed package build publishes
 # nothing and says nothing: this is where it shows.
+#
+# A workflow that only runs when another calls it (`workflow_call`, perhaps also by hand) is
+# skipped: its results are jobs inside the calling run, which this watches already, and its own
+# run list keeps whatever ran back when it had triggers of its own (brodec's "Phone engine"
+# showed a 2026-10-27 failure for a month after it became part of CI).
 name: main watch
 
 on:
@@ -31,8 +36,35 @@ jobs:
           set -euo pipefail
           branch=$(gh api "repos/$REPO" -q .default_branch)
           broken=""
-          while IFS=$'\t' read -r id name; do
+          # Only `workflow_call` (and `workflow_dispatch`) under `on:`: a workflow another calls.
+          called_only() {
+            gh api "repos/$REPO/contents/$1?ref=$branch" -q .content 2>/dev/null | base64 -d 2>/dev/null | python3 -c '
+          import re, sys
+          t = sys.stdin.read()
+          m = re.search(r"(?m)^(?:on|\"on\"|\x27on\x27):[ \t]*(.*)$", t)
+          if not m:
+              sys.exit(1)
+          inline = m.group(1).split("#")[0].strip()
+          if inline:
+              keys = re.findall(r"[a-z_]+", inline)
+          else:
+              keys, indent = [], None
+              for line in t[m.end():].splitlines():
+                  if not line.strip() or line.lstrip().startswith("#"):
+                      continue
+                  lead = len(line) - len(line.lstrip())
+                  if lead == 0:
+                      break
+                  indent = lead if indent is None else indent
+                  k = re.match(r"^\s*([a-z_]+):", line)
+                  if lead == indent and k:
+                      keys.append(k.group(1))
+          sys.exit(0 if "workflow_call" in keys and set(keys) <= {"workflow_call", "workflow_dispatch"} else 1)
+          '
+          }
+          while IFS=$'\t' read -r id name path; do
             [ "$name" = "$SELF" ] && continue
+            called_only "$path" && continue
             line=$(gh api "repos/$REPO/actions/workflows/$id/runs?branch=$branch&status=completed&per_page=1" \
               -q '.workflow_runs[0] | select(. != null) | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "startup_failure") | "\(.created_at)\t\(.html_url)"' || true)
             [ -z "$line" ] && continue
@@ -40,7 +72,7 @@ jobs:
             since=$(gh api "repos/$REPO/actions/workflows/$id/runs?branch=$branch&status=success&per_page=1" \
               -q '.workflow_runs[0].created_at // "never"' || echo unknown)
             broken+="- **$name**: failed $when ([run]($url)); last passed: $since"$'\n'
-          done < <(gh api --paginate "repos/$REPO/actions/workflows" -q '.workflows[] | select(.state == "active") | "\(.id)\t\(.name)"')
+          done < <(gh api --paginate "repos/$REPO/actions/workflows" -q '.workflows[] | select(.state == "active") | "\(.id)\t\(.name)\t\(.path)"')
 
           gh label create main-broken --repo "$REPO" --color B60205 \
             --description "A workflow's latest run on the default branch failed" --force >/dev/null
