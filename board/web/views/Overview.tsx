@@ -128,6 +128,7 @@ function Co({ c }: { c: OvCompany | undefined }) {
 
 const NEED_WORD: Record<OvNeed["kind"], string> = {
   request: "Decision", schedule_draft: "New job", stuck: "Stuck", proposal: "Proposal", failed_run: "Failed run", feedback_change: "Change from your feedback",
+  tracker_due: "Your ticket is due", intake: "Proposal in intake",
 };
 const TIER_WORD: Record<string, string> = { local: "local model", frontier: "frontier model", subscription: "plan tokens" };
 const TIER_HINT: Record<string, string> = {
@@ -227,20 +228,29 @@ function NowLine({ n, co, now }: { n: OvNow; co: OvCompany | undefined; now: num
   return link ? <a className="gx-card ov-now" href={link} title={hint}>{body}</a> : <div className="gx-card ov-now" title={hint}>{body}</div>;
 }
 
-const CAL_STATE: Record<string, string> = { planned: "", paused: "paused", running: "running", filed: "filed", failed: "failed", missed: "missed", due: "due" };
+const CAL_STATE: Record<string, string> = { planned: "", paused: "paused", running: "running", filed: "filed", failed: "failed", missed: "missed", due: "due",
+  overdue: "overdue" };
+/** The company's tracker in the calendar: a ticket's due date, a cycle's start and end. */
+const TRACKED = (i: OvCalItem) => i.kind === "due" || i.kind === "cycle_start" || i.kind === "cycle_end";
+const progress = (i: OvCalItem) => (i.total ? `${i.done ?? 0} of ${i.total} done (${Math.round((100 * (i.done ?? 0)) / i.total)}%)` : "");
 
 function CalLine({ i, co, compact }: { i: OvCalItem; co: OvCompany | undefined; compact?: boolean }) {
   const link = i.open ? routeHash(i.open) : null;
-  const state = CAL_STATE[i.state] ?? i.state;
-  const hint = `${co?.name ?? i.company} · ${i.title} · ${new Date(i.at).toLocaleString()}${i.every ? ` · ${i.every}${i.count ? `, ${i.count} runs that day` : ""}` : ""}` +
-    `${state ? ` · ${state}` : ""}${i.kind !== "deadline" ? ` · reads ${reads(i.tools)} · ${writes(i.may_file, false)}${i.model_tier ? ` · ${TIER_WORD[i.model_tier]}` : ""}` : ""}`;
+  const tracked = TRACKED(i);
+  const state = i.kind === "cycle_start" || i.kind === "cycle_end" ? "" : (CAL_STATE[i.state] ?? i.state);
+  const title = i.kind === "due" && i.ref ? `${i.ref} due: ${i.title}` : i.title;
+  const when = tracked ? `${i.date ?? new Date(i.at).toLocaleDateString()}, all day` : new Date(i.at).toLocaleString();
+  const hint = `${co?.name ?? i.company} · ${title} · ${when}${i.every ? ` · ${i.every}${i.count ? `, ${i.count} runs that day` : ""}` : ""}` +
+    `${state ? ` · ${state}` : ""}${progress(i) ? ` · ${progress(i)}` : ""}` +
+    `${!tracked && i.kind !== "deadline" ? ` · reads ${reads(i.tools)} · ${writes(i.may_file, false)}${i.model_tier ? ` · ${TIER_WORD[i.model_tier]}` : ""}` : ""}` +
+    `${tracked ? " · from the company's tracker" : ""}`;
   const inner = (
     <>
-      <span className="ov-cal-time mono">{i.every ? "hourly" : clock(i.at)}</span>
+      <span className="ov-cal-time mono">{tracked || i.all_day ? "all day" : i.every ? "hourly" : clock(i.at)}</span>
       <span className="ov-co-dot" style={{ ["--co" as string]: `var(--co-${co?.color ?? 0})` }} aria-hidden="true" />
-      <span className="ov-cal-title">{i.title}{i.count && i.every ? <span className="muted"> ×{i.count}</span> : null}</span>
+      <span className="ov-cal-title">{title}{i.count && i.every ? <span className="muted"> ×{i.count}</span> : null}{progress(i) ? <span className="muted"> · {progress(i)}</span> : null}</span>
       {state && <span className={`ov-state ov-st-${i.state}`}>{state}</span>}
-      {!compact && i.model_tier && i.kind !== "deadline" && <span className={`ov-tier ov-t-${i.model_tier}`} title={TIER_HINT[i.model_tier]} aria-label={TIER_WORD[i.model_tier]} />}
+      {!compact && i.model_tier && i.kind !== "deadline" && !tracked && <span className={`ov-tier ov-t-${i.model_tier}`} title={TIER_HINT[i.model_tier]} aria-label={TIER_WORD[i.model_tier]} />}
     </>
   );
   const cls = `ov-cal ov-k-${i.kind}${i.kind === "ran" ? " past" : ""}`;
@@ -431,6 +441,12 @@ function CrewCard({ g, co, jobs }: { g: OvCrew; co: OvCompany | undefined; jobs:
       </span>
       {g.success_basis && <span className="small muted">{g.success_basis}</span>}
       {g.cost_tier && <span className="small" title={TIER_HINT[g.cost_tier]}><span className={`ov-tier ov-t-${g.cost_tier}`} aria-hidden="true" /> {TIER_WORD[g.cost_tier]}</span>}
+      {g.plate.open > 0 && (
+        <span className="small ov-plate" title={`On ${name ?? "this ghost"}'s plate in the company's tracker: ${g.plate.items.map((p) => `${p.ref} ${p.title}${p.due ? ` (due ${p.due})` : ""}`).join("; ")}`}>
+          on its plate: {g.plate.open} ticket{g.plate.open === 1 ? "" : "s"}{g.plate.started ? `, ${g.plate.started} started` : ""}{g.plate.due_soon ? `, ${g.plate.due_soon} due soon` : ""}
+          {g.plate.items.length > 0 && <span className="muted"> · {g.plate.items.slice(0, 3).map((p) => p.ref).join(", ")}</span>}
+        </span>
+      )}
     </li>
   );
 }

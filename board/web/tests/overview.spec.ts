@@ -15,13 +15,15 @@ test("the Command Center: every company, four columns, the crew by face", async 
   for (const h of ["Needs you", "Going on now", "Coming up", "Done"]) await expect(ov.locator(".gx-colhead", { hasText: h })).toBeVisible();
   // both companies, each item with its chip
   const needs = ov.locator(".ov-need");
-  await expect(needs).toHaveCount(5);
+  await expect(needs).toHaveCount(6);
   await expect(needs.first()).toContainText("Decision");
   await expect(needs.first()).toContainText("Example Co");
   await expect(ov.locator(".ov-need", { hasText: "Example Labs" }).first()).toBeVisible();
   // the most urgent first: the decision that expires within a day, then the drafts and failures, a proposal last
   await expect(needs.first()).toHaveClass(/ov-u3/);
   await expect(needs.last()).toHaveClass(/ov-u0/);
+  // a proposal waiting in the company's tracker intake
+  await expect(ov.locator(".ov-need", { hasText: "Proposal in intake" })).toContainText("Proposal: cache the tracker index");
   // the job VECTOR drafted: when, what it reads, what it may write and its model, before the yes
   const draft = ov.locator(".ov-need", { hasText: "New job" });
   await expect(draft.locator(".ov-draft")).toContainText("mon 09:00");
@@ -51,7 +53,7 @@ test("the company chips narrow the view and never gate it", async ({ page }) => 
   for (const card of await ov.locator(".ov-need, .ov-now, .ov-done").all()) await expect(card).toContainText("Example Labs");
   await ov.getByRole("button", { name: "All" }).click();
   await expect(ov.locator(".gx-title")).toHaveText("All companies");
-  await expect(ov.locator(".ov-need")).toHaveCount(5);
+  await expect(ov.locator(".ov-need")).toHaveCount(6);
 });
 
 test("the week: seven days, every company's runs and deadlines, today's now line", async ({ page }) => {
@@ -65,6 +67,10 @@ test("the week: seven days, every company's runs and deadlines, today's now line
   await expect(ov.locator(".ov-cal.ov-k-run").first()).toBeVisible();
   await expect(ov.locator(".ov-cal.ov-k-deadline").first()).toContainText("Q-41 expires");
   await expect(ov.locator(".ov-cal .ov-co-dot").first()).toBeVisible();
+  // the company's tracker: a ticket's due date and a cycle's end, all day, with its progress
+  await expect(ov.locator(".ov-cal.ov-k-due").first()).toContainText("EX-12 due: Ship the settings page");
+  await expect(ov.locator(".ov-cal.ov-k-due").first()).toContainText("all day");
+  await expect(ov.locator(".ov-cal.ov-k-cycle_end").first()).toContainText("5 of 12 done (42%)");
   // an hourly job is one line a day, not 24
   await expect(ov.locator(".ov-wday.today .ov-cal", { hasText: "Shift doctor" })).toHaveCount(1);
   // what a run did says so in words, not colour alone
@@ -87,6 +93,8 @@ test("the crew: by company, role, owned jobs, the week's work, success and cost 
   await expect(doc).toContainText("owns CI doctor, CI doctor (public), Shift doctor");
   await expect(doc).toContainText("99%");
   await expect(doc).toContainText("plan tokens");
+  // each ghost's plate in the company's tracker
+  await expect(ov.locator(".ov-crew", { hasText: "FANDROID" }).first().locator(".ov-plate")).toContainText("on its plate: 2 tickets, 1 started, 1 due soon · EX-12, EX-14");
 });
 
 test("what the service sends is not trusted", async ({ page }) => {
@@ -106,7 +114,7 @@ test("what the service sends is not trusted", async ({ page }) => {
 test("a store that stopped answering: the last answers, and why", async ({ page }) => {
   await open(page, "command-down", "room");
   await expect(page.locator("section.ov .warn[role='status']")).toContainText("this is the last it gave");
-  await expect(page.locator("section.ov .ov-need")).toHaveCount(5);
+  await expect(page.locator("section.ov .ov-need")).toHaveCount(6);
 });
 
 test("an older store: the Shift place stays on each company's room", async ({ page }) => {
