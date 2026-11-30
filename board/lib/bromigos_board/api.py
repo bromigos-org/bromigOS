@@ -606,7 +606,7 @@ def act_doc(rec, shift_doc):
     elif not is_owner(rec):
         why = OWNER_ACTS
     else:
-        why = acting.key_trouble() or ("" if rec.get("acts") else acting.SIGN_IN_AGAIN)
+        why = acting.key_trouble() or ("" if rec.get("acts") and acting.opens(rec["id"]) else acting.SIGN_IN_AGAIN)
         if not why and not companies:
             why = NO_ACT_URL
     return {"can_act": not why, "act_why": why, "act_companies": companies if not why else []}

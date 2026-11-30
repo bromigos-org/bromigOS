@@ -193,6 +193,22 @@ def sealer(tokens, token_endpoint, client_id, now):
 _refreshing = threading.Lock()      # one refresh at a time: a refresh token is good once
 
 
+def opens(sid):
+    """Whether session sid's acting sign-in opens with the key as it is now. One sealed under a
+    key that was changed since is of no use: it's dropped, so the page says "Sign in again to
+    act" before a click, not after. Nothing is refreshed here (access_token does that)."""
+    sealed = auth.read_act(sid)
+    if not sealed:
+        return False
+    try:
+        ok = unseal(read_key(), sealed, session_aad(sid)) is not None
+    except NoKey:
+        return False                        # (no key: key_trouble says so, and the sign-in waits for it)
+    if not ok:
+        auth.set_act(sid, None)
+    return ok
+
+
 def access_token(sid, ask, now=None):
     """(access token, device id) of session `sid`, refreshed first when it ends within five
     minutes. Raises Trouble. A refused refresh drops the acting sign-in for good."""

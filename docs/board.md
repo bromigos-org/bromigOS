@@ -890,6 +890,7 @@ board](#acting-from-the-board)):
 - Within five minutes of its end, the access token is refreshed at the account system. If
   the account system refuses (you removed the device, or the refresh token ran out), the
   board drops them. You stay signed in to read, and the cards say **Sign in again to act**.
+- A new key drops them too: they no longer open, and the cards say so at the next look.
 - Signing out drops them with the session, and so does ending the session at the server.
 - A member's tokens are dropped at sign-in, as before: a member never acts.
 

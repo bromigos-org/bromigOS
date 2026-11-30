@@ -296,6 +296,25 @@ class Sealed(Acting):
         os.chmod(self.key, 0o640)
         self.assertEqual(self.c.get("/api/shift").json()["act_why"], "Sign in again to act.")
 
+    def test_a_key_changed_under_a_live_session_says_sign_in_again_up_front(self):
+        self.follow()
+        self.sign_in_account()
+        self.assertTrue(self.c.get("/api/shift").json()["can_act"])
+        self.key.write_text(base64.b64encode(bytes(reversed(KEY))).decode() + "\n")       # rotated
+        doc = self.c.get("/api/shift").json()
+        self.assertEqual((doc["can_act"], doc["act_why"], doc["act_companies"]), (False, "Sign in again to act.", []))
+        self.assertEqual(self.c.get("/api/overview").json()["act_why"], "Sign in again to act.")
+        _, rec = self.record()
+        self.assertNotIn("act", rec)                    # dropped: of no use under the new key
+        row = self.stuck()
+        r = self.act(company="example", session=row["id"], choice=row["ask"]["choices"][1]["id"])
+        self.assertEqual((r.status_code, r.json()["error"]["code"]), (409, "cant-act"))
+        self.assertEqual(list((self.root / "run/bromigos-board-acts").iterdir()), [])
+        # still signed in to read
+        me = self.c.get("/api/session")
+        self.assertEqual((me.status_code, me.json()["signed_in"]), (200, True))
+        self.assertEqual(self.c.get("/api/shift").status_code, 200)
+
     def test_only_the_cards_own_choices_and_words_are_sent(self):
         self.follow()
         self.sign_in_account()
