@@ -191,6 +191,9 @@ starts it again, or stops when no Wayland session is left.
   `Background.rebuild()` leaves the relay map off the big monitor while a channel plays
   there.
 - **Config:** `[tv]` and `[[tv.channel]]` ([../README.md](../README.md#the-den-tv)).
+- **In a world:** a world with `[tv]` in its `world.toml` plays Den TV on a set in its scene,
+  as the big monitor (`live/worldtv.py`, `shaders/world_tv.frag`;
+  [theming.md, "A world's TV"](../../docs/theming.md#a-worlds-tv)).
 - **Cost:** see [../README.md](../README.md#the-den-tv). Nothing is decoded while a
   screen isn't in view, or while a window covers a muted one.
 

@@ -137,6 +137,7 @@ A night bayou.
 | Rain | Your agents and your homelab's AI models at work. A downpour when the processor is busy. |
 | Fireflies and passing ships | Your network traffic. |
 | The heron taking off | A notification. |
+| The tube set on the porch | Den TV: your channels, when you turn one on. |
 
 ### Tidewell
 
@@ -151,6 +152,7 @@ The sea at night, under a lighthouse called Greywater Light.
 | Trawlers coming and going | Your network traffic, in and out. |
 | The lighthouse beam and the reef on the rock | Your homelab's health. |
 | A storm | A machine or service in your homelab is down. |
+| The monitor on the rock shelf | Den TV: your channels, when you turn one on. |
 
 Craft cross the sky now and then in both worlds.
 
@@ -337,8 +339,13 @@ end-to-end encrypted like your messages. For power users: `bromigos-live tv link
 
 ### The worlds
 
-The den TV is the den's: the Wick and the colour themes have it. Mire and Tidewell have no
-screens, so they don't.
+A world can have a TV of its own, in its scene. Mire has a battered tube set on Hollis's
+porch, and Tidewell a salvaged monitor wedged on a rock shelf among the kelp. Each plays
+Den TV with the same channels, hover menu, remote and guide as the den's big monitor.
+Switched off, the set is just part of the painting.
+
+In Mire, Hollis hosts the guide instead of STATIC. In Tidewell, STATIC hosts, as in the
+den. A world without a TV, or a colour theme's den, keeps the den TV as it is.
 
 ## Turn parts of the background on and off
 

@@ -414,3 +414,36 @@ out = "art/emblem/mire-emblem-concept-b.png"
 prompt = '''
 Image 1 is the network's emblem, "the burn-in": a thin double ring with a motto in wide-tracked uppercase monospace running clockwise in the band, an eleven-tick tuning-dial gap at twelve o'clock, and at the centre one solid black flame (one main tongue, two small side tongues, leaning slightly right) outlined by a thin hairline, with a relay mast cut through it in negative space. Image 2 is only a palette and mood reference for the world.
 Design a sibling emblem in exactly the same flat vector graphic style, same ring geometry and proportions, for Mire, a night bayou post: a stilt shack with a porch lantern, a keeper who remembers how to fix everything, war machines asleep standing in the water. Ring lines and ring text in firefly yellow-green #b8e05a on near-black #05090a. The motto in the ring band reads exactly: NOTHING HERE IS FORGOTTEN · ONLY SLEEPING ·  The tuning gap at twelve o'clock is eleven thin vertical reeds, the centre one a taller cattail. Centre sigil: the black flame with its relay-mast cut-out, rising from a single round lily pad that floats on a flat waterline; below the waterline the flame's reflection is a thin moss-green #5d7a4b outline only; one small warm amber #e8a040 lantern spark hangs at the tip of the mast cut-out; three tiny firefly dots in yellow-green drift around the flame. Flat vector emblem, crisp clean shapes, no gradients except a faint glow, perfectly centred, symmetrical ring, plain near-black background, no extra text.'''
+
+# ---------------------------------------------------------------- the porch set (Den TV)
+# A battered tube set on the wire crate by the door, for Den TV (live/world.toml [tv]).
+# Made on the lab (docs/worlds.md, "Lab only"): the plate cropped, a masked edit with
+# Qwen-Image-Edit-2511, and the edit cut back out as its own sprite.
+[[assets]]
+id = "tv-crop"
+kind = "command"
+run = ["python3", "../../theme/tools/set-patch.py", "crop", ".", "1530", "580", "460", "320", "{out}", "2"]
+inputs = ["backgrounds/layers/40-near.webp"]
+outs = ["art/tv/porch-crop.png"]
+
+[[assets]]
+id = "tv-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/set-patch.py", "mask", "920", "640", "450", "250", "250", "214", "{out}", "16"]
+outs = ["art/tv/porch-mask.png"]
+
+[[assets]]
+id = "tv-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@tv-crop"
+mask = "@tv-mask"
+prompt = '''Add a small, old, grimy portable tube television set standing on top of the wire crate on the porch, beside the door. A 1970s portable TV, no bigger than the crate's top, its dark brown wood-grain case dented, scuffed and patched with tape, two dull chrome knobs on its right side, a bent rabbit-ear antenna, a frayed cable hanging down the crate. It faces the viewer almost straight on. The screen is switched off: dark curved glass, nearly black. The set is mostly in night shadow; only its left edge catches the lantern's warm light. Dust, moss and damp on it like everything else on the porch. Keep the same dark, painterly, weathered style and the same low light as the rest of the porch.'''
+out = "art/tv/porch-paint.png"
+
+[[assets]]
+id = "tv-set"
+kind = "command"
+run = ["python3", "../../theme/tools/set-patch.py", "cut", "{in}", "art/tv/porch-paint.png", "art/tv/porch-mask.png", "{out}", "--feather", "5", "--match", "0.55", "--soften", "0.7"]
+inputs = ["@tv-crop", "@tv-paint", "@tv-mask"]
+outs = ["live/actors/tv-set.webp"]

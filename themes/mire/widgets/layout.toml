@@ -30,6 +30,10 @@ name = "the mast"
 rect = [0.58, 0.0, 0.12, 0.3]
 soft = true
 
+[[clear]]
+name = "the porch set"                  # Den TV's screen (live/world.toml [tv])
+rect = [0.69, 0.49, 0.045, 0.065]
+
 # The layout made for Mire: the panels in the misty sky over the trees, what's playing on
 # the water by the boat.
 title = "Made for Mire"

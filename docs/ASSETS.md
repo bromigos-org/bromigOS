@@ -54,6 +54,7 @@ names, in backticks, with an explicit decision: **yes** (who, date) or **no**
 | Mire loops and clips | Generated with nolgia, looped locally. The Sleeper's clips upscaled with SeedVR2 7B on the lab | **yes** (operator, 2026-10-08) | On bromigos.org |
 | Tidewell art: comp, plates and layers | Generated with nolgia; each job in `themes/tidewell/art.log.jsonl` | **yes** (operator, 2026-10-08) | On bromigos.org |
 | Tidewell actors and loops | Generated with nolgia, matted locally | **yes** (operator, 2026-10-08) | The Choir is an original creature |
+| The worlds' TV sets: Mire's porch set and Tidewell's drowned monitor (`themes/{mire,tidewell}/live/actors/tv-set.webp`) | Painted on the lab into a crop of each world's plate with Qwen-Image-Edit-2511 (Apache-2.0); Tidewell's cut out with Lucida (MIT); finished locally by `theme/tools/set-patch.py` | **pending**: the coordinator's look at the renders in the pull request | Apache-2.0 and MIT models only, made on the lab for 0 credits. Each job is in the world's `art.log.jsonl` (`tv-paint`, `tv-cutout`), with its recipe in `art.toml`. Original designs, no brand or likeness |
 | Craft overhead in Mire and Tidewell | Generated with nolgia, cut locally | **yes** (operator, 2026-10-08) | Original designs |
 | 3D holograms: the workstation and the Wick | nolgia concepts, image-to-3D | **yes** (operator, 2026-10-08) | On bromigos.org, without live readings. The rack made the same way (2026-10-04) was replaced by the remake below |
 | The Lab board's workstation and station (`board/web/public/holo/`: `workstation.bin` with its part list, and the lighter bakes `lite/workstation.bin` and `lite/wick-cut.bin`, the station) | The same workstation and Wick as bromigos.org, in its `bromigos-holo-web/1` format. The lighter bakes are the same meshes with fewer faces. `wick-cut` is the Wick's mesh with the hull's front cut open and three deck trays added in code: on the board it is a relay station of the Wick's class, never the Wick itself | yes | Lit by the server's own readings. The manifest of what the board may draw is `board/web/lib/lamplight-assets.ts` |
@@ -383,6 +384,9 @@ resized to WebP for the repository.
     four pictures in a two-by-two sheet), 1600 wide
   - `den-tv.webp`: the den TV playing a test pattern that ffmpeg generates, with its hint
     (`live/tools/offscreen.py bg` with `OFF_TV`, cropped)
+  - `world-tvs.webp`: Den TV on Mire's porch set and Tidewell's drowned monitor, each
+    playing STATIC's `late-night` bump (`live/tools/offscreen.py world` with `OFF_TV`, at
+    22:00, cropped and set side by side), 1600 wide
   - `den-tv-guide.webp`: The standalone Den TV app, the channel guide, with made-up channels and
     generated stripe posters from a stand-in Jellyfin (`desktop/tests/test_den_tv_guide.py`
     with `BROMIGOS_TEST_SHOTS`, cropped)

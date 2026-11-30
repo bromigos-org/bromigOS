@@ -1210,6 +1210,43 @@ The events are `notify` and `critical` (notifications), `fill`, `fill_win`, `fil
 and `fill_open` (a personal plugin's fills), `lab_alert`, and `login` (the roll call).
 `flyby` or `flyby:<craft id>` sends a craft over now, for testing.
 
+### A world's TV
+
+A world can host Den TV, the den's television, on a screen that belongs in its scene.
+`[tv]` in `live/world.toml` turns it on. Without it, the world has no TV.
+
+```toml
+[tv]
+set = "live/actors/tv-set.webp"       # optional: the set, cut out, drawn at rect
+rect = [1530, 580, 460, 320]          # where the set's art sits (plate px)
+glass = [[1782, 732.5], [1849, 732.5], [1849, 784], [1782, 784]]   # top-left, top-right, bottom-right, bottom-left
+depth = 41                            # where it sits among the layers, and moves with them
+kind = "crt"                          # "crt": a tube's curve and scanlines; "flat": a panel
+name = "the porch set"                # what the hover menu and the CLI call it
+host = "keeper"                       # who hosts the guide: "static" (the default) or "keeper"
+host_name = "Hollis"
+host_art = { next = "live/actors/hollis-fishing.webp", empty = "…", asleep = "…", error = "…", loading = "…" }
+tint = 0.18                           # how far the picture leans to light
+light = [1.0, 0.78, 0.45]             # the world's light (default: the theme's primary)
+spill = 0.4                           # the light the playing glass throws round it
+fog = 0.12                            # under a split world's surface: how much fog reaches it
+```
+
+- **The glass** is four corners, so a set seen at an angle shows its picture in
+  perspective (a homography, `live/live/worldtv.py`). The picture is fitted, never
+  stretched.
+- **Its own channel draws nothing.** Channel 1 is the set as painted, named "OFF".
+- **It's Den TV's big monitor.** The same channels, state, hover menu, remote, CLI and
+  guide (`live/live/tv.py`). The den's other two screens play nothing in a world, and keep
+  their tuning for the den.
+- **The host.** With `host = "keeper"`, the guide's Tonight card shows the keeper's still
+  for its state, by `host_art`'s keys, instead of STATIC.
+- **The set** is a still with alpha. `theme/tools/set-patch.py` makes one from the plate:
+  a crop, a mask, a masked edit on the lab, then the edit cut back out, colour-matched to
+  the plate around it. Each step is an asset in the world's `art.toml`.
+- **Panels.** Give the set a keep-clear area in `widgets/layout.toml`.
+- Under reduced motion the glass keeps its picture but throws no light.
+
 ### Try it on the running desktop
 
 ```bash

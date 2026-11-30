@@ -546,3 +546,50 @@ audio = false
 out = "art/clips/jelly-pink-centre-raw.mp4"
 prompt = '''
 The jellyfish pulses gently in place, its two bright cyan oral arms hanging down the centre and swaying softly among the rose-pink arms around them, its glow brightening softly with each pulse. Its colours and where they are stay exactly as they are: the cyan arms stay in the centre. It stays centred in the same position and size. Static camera, pure black background, nothing else appears. Seamless loop.'''
+
+# ---------------------------------------------------------------- the drowned set (Den TV)
+# A salvaged bridge monitor wedged on the kelp shelf, cabled up to the light, for Den TV
+# (live/world.toml [tv]). Made on the lab (docs/worlds.md, "Lab only"): the plate cropped,
+# a masked edit with Qwen-Image-Edit-2511, and the edit cut back out as its own sprite.
+[[assets]]
+id = "tv-crop"
+kind = "command"
+run = ["python3", "../../theme/tools/set-patch.py", "crop", ".", "1200", "680", "480", "330", "{out}", "2"]
+inputs = ["backgrounds/layers/30-kelp-mid.webp"]
+outs = ["art/tv/shelf-crop.png"]
+
+[[assets]]
+id = "tv-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/set-patch.py", "mask", "960", "660", "320", "160", "380", "320", "{out}", "40"]
+outs = ["art/tv/shelf-mask.png"]
+
+[[assets]]
+id = "tv-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@tv-crop"
+mask = "@tv-mask"
+prompt = '''Add a small old salvaged ship's monitor resting on the dark rock ledge in the middle of the picture, deep underwater among the kelp at night, with dark rock and murky water all round it. A boxy steel-cased CRT monitor, rusted and dull, with rivets, small barnacles and a strand of kelp across one corner, and a thick armoured cable running from its back up the rock toward the surface. It faces the viewer almost straight on. Its screen is intact and switched off: dark glass with a faint cyan sheen. Everything is dim, blue-green and soft with the water's haze, lit only faintly from above. Keep the same dark painterly underwater style as the rest of the scene.'''
+out = "art/tv/shelf-paint.png"
+
+[[assets]]
+id = "tv-box"
+kind = "command"
+run = ["python3", "../../theme/tools/set-patch.py", "box", "{in}", "960", "660", "320", "160", "380", "320", "{out}"]
+inputs = ["@tv-paint"]
+outs = ["art/tv/shelf-box.png"]
+
+[[assets]]
+id = "tv-cutout"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@tv-box"
+out = "art/tv/shelf-cut.png"
+
+[[assets]]
+id = "tv-set"
+kind = "command"
+run = ["python3", "../../theme/tools/set-patch.py", "cut", "{in}", "art/tv/shelf-paint.png", "art/tv/shelf-mask.png", "{out}", "--feather", "5", "--match", "0.6", "--soften", "0.8", "--alpha", "art/tv/shelf-cut.png@320,160", "--shadow", "8"]
+inputs = ["@tv-crop", "@tv-paint", "@tv-mask", "@tv-cutout"]
+outs = ["live/actors/tv-set.webp"]

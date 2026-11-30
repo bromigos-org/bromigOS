@@ -400,7 +400,7 @@ class App:
     # ------------------------------------------------------------------ the den TV (live/tv.py)
     def den_tv(self):
         r = self.bg.renderer if self.bg and not self.bg.dead else None
-        return getattr(r, "tv", None) if r is not None and not getattr(r, "is_world", False) else None
+        return getattr(r, "tv", None) if r is not None else None      # the den's, or a world's set
 
     def _tv_events(self, win):
         """The pointer over the den's screens: the background window's input region is
@@ -1106,7 +1106,7 @@ class App:
         if c == "tv":                               # bromigos-live tv …: the den TV (live/tv.py)
             t = self.den_tv()
             if t is None:
-                return "no den TV: the den isn't drawn (a world, or the background is off)"
+                return "no den TV: this world has no TV, or the background is off"
             out = t.command(arg.strip())
             self._tv_redraw()
             return out

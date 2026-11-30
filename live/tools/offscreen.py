@@ -15,8 +15,8 @@ verb), event, key, part, notes, scan, pin, radial, and for the zoomable maps
 wheel X Y DY, dclick X Y, drag X0 Y0 X1 Y1 [shift|right], hover X Y (2560x1440 coords).
 OFF_MOTION=full|reduced|still renders under that motion setting (docs/accessibility.md)
 instead of the user's; `w still` (worlds) draws a new still frame.
-OFF_TV=clip.mp4 (bg, bench bg): the den TV plays that file as a channel on OFF_TV_SCREEN
-(big, wave or emblem; default big), through libmpv like the daemon; OFF_TV_HINT=1 shows
+OFF_TV=clip.mp4 (bg, world, bench bg): the den TV plays that file as a channel on OFF_TV_SCREEN
+(big, wave or emblem; default big; a world's set is big), through libmpv like the daemon; OFF_TV_HINT=1 shows
 its hover hint, OFF_TV_SOUND=1 its speaker. Point XDG_CACHE_HOME and XDG_STATE_HOME at a
 scratch folder: the channel's list is cached there.
 For worlds: w <verb> <args> runs a world verb (live/world.py World.command), e.g.
@@ -106,9 +106,12 @@ def tv_tune(r):
         tv.screens[screens[0] if snd == "1" else snd]["sound"] = True
     tv.lineup = lambda s, _tv=tv: [TVL.own_channel(s)] + ([by[s]] if s in by else [])
     if os.environ.get("OFF_TV_HINT"):
-        from live.scene import DEN
         inner = getattr(r, "inner", r)
-        tv.layout(inner.w, inner.h, {k: inner._px(DEN[k]) for k in ("big", "wave", "emblem")}, inner.view, 1)
+        if getattr(inner, "tvprop", None) is not None:          # a world's set (live/worldtv.py)
+            tv.layout(inner.w, inner.h, {"big": inner.tvprop.bbox_px()}, inner.view, 1)
+        else:
+            from live.scene import DEN
+            tv.layout(inner.w, inner.h, {k: inner._px(DEN[k]) for k in ("big", "wave", "emblem")}, inner.view, 1)
         h = os.environ["OFF_TV_HINT"]
         if h != "0":
             tv.hover = screens[0] if h == "1" else h
@@ -184,7 +187,7 @@ def main():
         while time.time() < t_end and not r.ready():
             time.sleep(0.5)
     tgt = glkit.Target(W, H)
-    tv = tv_tune(r) if kind == "bg" else None
+    tv = tv_tune(r) if kind in ("bg", "world") else None
     if tv is not None:
         print("tv: picture" if tv_warm(r, tv, lambda: r.render(tgt.fbo, 30)) else "tv: no picture yet", file=sys.stderr)
     clock = {"t": 0.0}
@@ -295,6 +298,8 @@ def main():
                 time.sleep(0.0)
         ff.stdin.close()
         ff.wait()
+    if tv is not None:
+        tv.close()                             # mpv's threads stop before Python does (else a crash at exit)
     data.stop.set()
 
 

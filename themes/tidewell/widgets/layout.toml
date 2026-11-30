@@ -24,6 +24,10 @@ name = "the Choir's far band, behind the kelp"
 rect = [0.2, 0.29, 0.58, 0.1]
 soft = true
 
+[[clear]]
+name = "the drowned set"                  # Den TV's screen (live/world.toml [tv])
+rect = [0.545, 0.52, 0.035, 0.06]
+
 # The layout made for Tidewell: a column on the dark cliff, one widget in the open water
 # above the Choir, and a row in the abyss along the bottom.
 title = "Made for Tidewell"
