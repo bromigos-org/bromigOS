@@ -11,7 +11,7 @@ import type {
   Hardware, JobRecord, JobState, JobStep, Machine, MachineKind, MachineReadings, NeedsYou, Part, Reading, SeriesName, Session, Shape,
   StepState, Tile, TileState, UpdatesStatus, Vitals, VitalsRange,
   Channel, Check, Notify, LabInfo, LabMedia, LabStatus,
-  ChoiceKind, ShiftAsk, ShiftChoice, ShiftDoc, ShiftGhost, ShiftLane, ShiftRef, ShiftRequest, ShiftRoom, ShiftRow,
+  ActReceipt, ChoiceKind, ShiftAsk, ShiftChoice, ShiftDoc, ShiftGhost, ShiftLane, ShiftRef, ShiftRequest, ShiftRoom, ShiftRow,
   OverviewDoc, OvCalItem, OvCompany, OvCrew, OvDone, OvDraft, OvHealth, OvNeed, OvNow, OvProject, OvRequest, OvSchedule,
 } from "./types";
 import { CHOICE_KINDS, JOB_STATES, MODEL_TIERS, OV_CAL_KINDS, OV_DONE_KINDS, OV_NEED_KINDS, SHIFT_LANES, STEP_STATES } from "./types";
@@ -606,7 +606,7 @@ function shiftRoom(o: Obj): ShiftRoom | null {
   const headline = [n ? `${n} need${n === 1 ? "s" : ""} you` : "Nothing needs you", counts.working ? `${counts.working} working` : "",
     counts.waiting ? `${counts.waiting} waiting` : ""].filter(Boolean).join(" · ");
   return {
-    tenant, headline, stopped: strs(o.stopped), counts, lanes, set_aside,
+    tenant, acts: o.acts === true, headline, stopped: strs(o.stopped), counts, lanes, set_aside,
     shelf: each(o.shelf, shiftRow).filter((r) => !STANDING_KINDS.includes(r.kind)),
     answered: each(o.answered, (x) => (str(x.who) && ROUTE.test(str(x.route))
       ? { who: str(x.who), what: str(x.what), at: strOrNull(x.at), short: str(x.short), title: str(x.title), route: str(x.route) } : null)),
@@ -624,7 +624,24 @@ export function readShift(doc: unknown): ShiftDoc {
   const d = obj(doc) ?? {};
   const errors: Record<string, string> = {};
   for (const [k, v] of Object.entries(obj(d.errors) ?? {})) if (typeof v === "string") errors[k] = v;
-  return { configured: bool(d.configured), following: bool(d.following), can_act: d.can_act === true, companies: each(d.companies, shiftRoom), errors };
+  const companies = each(d.companies, shiftRoom);
+  return { configured: bool(d.configured), following: bool(d.following), companies, errors, ...readActing(d) };
+}
+
+/** can_act, act_why and act_companies, as GET /api/shift and /api/overview send them: acting only
+ *  when the service says so in so many words. */
+function readActing(d: Obj): { can_act: boolean; act_why: string; act_companies: string[] } {
+  const can = d.can_act === true;
+  return { can_act: can, act_why: str(d.act_why).slice(0, 300), act_companies: can ? strs(d.act_companies).filter((c) => SLUG.test(c)) : [] };
+}
+
+const ACT_ID = /^[0-9a-f]{32}$/;
+const ACT_STATUS = ["queued", "sent", "failed"] as const;
+
+export function readActReceipt(doc: unknown): ActReceipt {
+  const d = obj(doc) ?? {};
+  const status = (ACT_STATUS as readonly unknown[]).includes(d.status) ? (d.status as ActReceipt["status"]) : "failed";
+  return { id: ACT_ID.test(str(d.id)) ? str(d.id) : "", status, words: str(d.words).slice(0, 300) };
 }
 
 // ---------------------------------------------------------------- every company at once (GET /api/overview)
@@ -761,6 +778,7 @@ export function readOverview(doc: unknown): OverviewDoc {
     if (late.length) stale[k] = late;
   }
   return {
+    ...readActing(d),
     configured: bool(d.configured), available: bool(d.available) && companies.length > 0, following: bool(d.following),
     generated_at: at, read_at: num(d.read_at), companies,
     needs_you: each(d.needs_you, ovNeed).filter(known), now: each(d.now, ovNow).filter(known), upcoming: each(d.upcoming, ovCal).filter(known),

@@ -343,7 +343,7 @@ class RootWritesItsAnswerInItsOwnFolder(Base):
         self.assertEqual(svc["ExecStart"], ["/usr/lib/bromigos/board/bromigos-board act"])
         self.assertEqual(svc["ExecStartPre"], ["+/usr/lib/bromigos/board/bromigos-board activity-folder"])
         api_writes = " ".join(unit("bromigos-board.service")["ReadWritePaths"]).split()
-        self.assertEqual(set(api_writes), {paths.STATE, paths.WANTED, paths.DOOR, actions.REQUESTS})
+        self.assertEqual(set(api_writes), {paths.STATE, paths.WANTED, paths.DOOR, actions.REQUESTS, "/run/bromigos-board-acts"})
         self.assertNotIn(actions.RESULTS, api_writes)
 
 

@@ -9,8 +9,10 @@ against the lab's members on every request.
 
 Files, in /var/lib/bromigos-board (the board's user's own, 0700):
   codes/<sha256 of the code>.json      {made_at, expires_at}; used up by deleting it
-  sessions/<id>.json                    {id, hash, browser, created_at, expires_at, via, role, account};
-                                        the file's own time is when the session was last used
+  sessions/<id>.json                    {id, hash, browser, created_at, expires_at, via, role, account,
+                                        act}; the file's own time is when the session was last used.
+                                        `act` is an owner's acting sign-in, sealed (acting.py): it
+                                        goes with the file when the session ends
 
 A session made with a code is the owner's: the code proves the person can work at the server
 (or in the cluster). One made with a Bromigos account (account.py) is that account's, with the
@@ -183,8 +185,9 @@ def _seen(dfd, name, now):
     os.utime(name, (now / 1000, now / 1000), dir_fd=dfd, follow_symlinks=False)
 
 
-def new_session(user_agent="", via="code", now=None, role="owner", account=None):
-    """(cookie value, session record)."""
+def new_session(user_agent="", via="code", now=None, role="owner", account=None, act=None):
+    """(cookie value, session record). `act`: called with the new session's id, the sealed
+    acting sign-in to keep in the record (acting.sealer), or None."""
     now = paths.now_ms() if now is None else now
     sid, token = secrets.token_hex(8), secrets.token_urlsafe(32)
     rec = {"id": sid, "hash": _sha(token), "browser": browser_name(user_agent),
@@ -192,10 +195,64 @@ def new_session(user_agent="", via="code", now=None, role="owner", account=None)
            "role": role if role in paths.ROLES else "member"}
     if account:
         rec["account"] = {k: str(account.get(k) or "") for k in ("sub", "callsign", "name")}
+    sealed = act(sid) if act else None
+    if sealed:
+        rec["act"] = sealed
     with folder(paths.SESSIONS) as dfd:
         paths.write_at(dfd, sid + ".json", paths.dump(rec), 0o600, replace=False)
         _seen(dfd, sid + ".json", now)
-    return f"{sid}.{token}", dict(rec, last_seen_at=now)
+    return f"{sid}.{token}", _without_act(dict(rec, last_seen_at=now))
+
+
+def _without_act(rec):
+    """A session as the API works with it: whether it holds an acting sign-in (`acts`), never
+    the sealed sign-in itself (acting.py reads that by the session's id)."""
+    out = {k: v for k, v in rec.items() if k != "act"}
+    out["acts"] = isinstance(rec.get("act"), dict)
+    return out
+
+
+_rewriting = threading.Lock()       # a record rewritten, or ended, one at a time in this service
+
+
+def read_act(sid):
+    """The sealed acting sign-in of session `sid`, or None."""
+    if not SESSION_ID.match(str(sid)):
+        return None
+    try:
+        with folder(paths.SESSIONS, make=False) as dfd:
+            rec = _read(dfd, sid + ".json")
+    except OSError:
+        return None
+    act = (rec or {}).get("act")
+    return act if isinstance(act, dict) else None
+
+
+def set_act(sid, act):
+    """Keep `act` (a new sealed sign-in) in session sid's record, or drop it (None). Only a
+    session that is still there: an ended one stays ended. The file keeps its own time (the
+    session's last use). Whether the session was there."""
+    if not SESSION_ID.match(str(sid)):
+        return False
+    name = sid + ".json"
+    with _rewriting:
+        try:
+            with folder(paths.SESSIONS, make=False) as dfd:
+                rec = _read(dfd, name)
+                if not rec:
+                    return False
+                st = os.stat(name, dir_fd=dfd, follow_symlinks=False)
+                if act is None:
+                    if "act" not in rec:
+                        return True
+                    rec.pop("act")
+                else:
+                    rec["act"] = act
+                paths.write_at(dfd, name, paths.dump(rec), 0o600)
+                os.utime(name, ns=(st.st_atime_ns, st.st_mtime_ns), dir_fd=dfd, follow_symlinks=False)
+                return True
+        except OSError:
+            return False
 
 
 def ends_at(rec, last_seen):
@@ -237,7 +294,7 @@ def session_for(cookie, now=None):
                 seen = now
     except OSError:
         return None
-    return dict(rec, last_seen_at=seen, expires_at=ends_at(rec, seen))
+    return _without_act(dict(rec, last_seen_at=seen, expires_at=ends_at(rec, seen)))
 
 
 def public(rec):
@@ -267,11 +324,12 @@ def end_session(sid):
     """True when a session with that id was there and is gone now."""
     if not SESSION_ID.match(str(sid)):
         return False
-    try:
-        with folder(paths.SESSIONS, make=False) as dfd:
-            return _drop(dfd, sid + ".json")
-    except OSError:
-        return False
+    with _rewriting:                # (the record goes whole: its acting sign-in with it)
+        try:
+            with folder(paths.SESSIONS, make=False) as dfd:
+                return _drop(dfd, sid + ".json")
+        except OSError:
+            return False
 
 
 def end_all():

@@ -84,7 +84,7 @@ def build():
     view = F.view(mirror["feeds"][0]["feed"], NOW)
     ms = int(NOW.timestamp() * 1000)
     company = L.shift_company(S, S.room(src, "example-co", now=NOW), view, source="example-co", state="ok", words="",
-                              read_at=ms)
+                              read_at=ms, acts=True)
     return {"schema": L.SCHEMA, "configured": True, "companies": [company], "errors": {}, "following": True}
 
 

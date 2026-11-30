@@ -74,6 +74,10 @@ SYSTEM_FEED = "/var/lib/bromigos/activity/feed"
 SYSTEM_STATE = "/run/bromigos-labjobs"          # the follower's (bromigos-board-lab.service): jobs.json, answers/
 SYSTEM_MEDIA = "/var/cache/bromigos-labjobs"    # its media: previews, thumbnails, outputs
 SYSTEM_ASKS = "/run/bromigos-labjobs-asks"      # root's: what root asks the follower to do (cancel)
+SYSTEM_ACTS = "/run/bromigos-board-acts"        # the board's API's: a card's choice to send (docs/board.md, "Acting from the board")
+ACT_KEY = "/etc/bromigos/board/act.key"         # root's, group bromigos-board: what seals the owner's sign-in
+ACT_CREDENTIAL = "act-key"                      # the key as systemd hands it to the follower (LoadCredential=)
+BOARD_USER = "bromigos-board"                   # the API's user: the only one whose actions are taken
 LOCAL_URL = "http://127.0.0.1:8188"
 WATCH_PREFIX = "bromigos-watch-"                # the relay node copies progress to these clients (with its token)
 FOLLOWER_USER = "bromigos-labjobs"              # the machine's follower's user: its files are the only ones trusted
@@ -87,6 +91,9 @@ RUN_OK = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}\Z")
 PROMPT_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z")
 MEDIA_NAME = re.compile(r"(pv|th|of|fm)-[0-9a-f]{16}\.(png|jpg|webp|gif|mp4|webm|glb)\Z")
 ASK_ID = re.compile(r"[0-9a-f]{16}\Z")
+ACT_FILE = re.compile(r"([0-9a-f]{32})\.json\Z")
+ACT_SHORT = re.compile(r"[A-Za-z]{1,8}-[0-9]{1,9}\Z")
+ACT_DEVICE = re.compile(r"dev_[0-9a-f]{32}\Z")
 
 HISTORY_ITEMS = 20          # ended prompts asked for, per ComfyUI
 FEED_KEEP_MS = 7 * 86400_000            # a feed run that ended this long ago isn't listed
@@ -113,6 +120,10 @@ FLEET_MAX = 2 * 1024 * 1024             # bytes of one answer of a status mirror
 SHIFT_SOURCES = 4                       # [[shift]] tables read at most (one company each)
 SHIFT_POLL_MS = 60_000                  # a session store is read this often at most
 SHIFT_MAX = 4 * 1024 * 1024             # bytes of shift.json
+ACT_MAX_AGE_MS = 120_000                # an action from the board older than this isn't sent: the page has given up
+ACT_MAX_BYTES = 8192
+ACT_KEEP_S = 600                        # a receipt is kept this long for the page to read
+ACT_SENT = "Sent to VECTOR: he'll do it and tell you here."
 FLEET_KEEP_MS = 24 * 3600_000           # a report this long past its `stale_after` shows no tasks any more
 FLEET_SOURCES = 8           # [[fleet]] tables read at most
 
@@ -299,6 +310,15 @@ class Where:
     def asks_dir(self):
         return self.env.environ.get("BROMIGOS_LABJOBS_ASKS") or self.path(SYSTEM_ASKS)
 
+    def acts_dir(self):
+        return self.env.environ.get("BROMIGOS_BOARD_ACTS") or self.path(SYSTEM_ACTS)
+
+    def act_key_files(self):
+        """Where the key is read: systemd's copy for this unit (LoadCredential=, in the drop-in
+        bromigos-board-lab-start.service writes), else the file itself."""
+        creds = self.env.environ.get("CREDENTIALS_DIRECTORY")
+        return ([os.path.join(creds, ACT_CREDENTIAL)] if creds else []) + [self.path(ACT_KEY)]
+
     def state_dirs(self):
         """The followers' state folders a reader may use, its own first."""
         out = [(self.state_dir(), self.media_dir())]
@@ -367,7 +387,7 @@ def _toml(path):
 def config(where):
     """{"comfyui": [{"name", "url", "from"}], "feed_dirs": [...], "media_roots": [...],
     "fleet": [{"name", "url" | "file", "business", "from"}],
-     "shift": [{"name", "url", "company", "token_file", "projects_url", "from"}]}.
+     "shift": [{"name", "url", "company", "token_file", "projects_url", "act_url", "from"}]}.
 
     The ComfyUIs: labjobs.toml's [[comfyui]] (name, url), then for a person their creation
     settings: create.toml's [comfyui.<name>] endpoints, BROMIGOS_COMFYUI_URL (as "homelab")
@@ -421,8 +441,13 @@ def config(where):
             # optional: where a person sees this company's projects in its tracker (a saved view),
             # what the board's Projects strip opens
             projects_url = resolve(c.get("projects_url") or "", env).strip() if isinstance(c.get("projects_url"), str) else ""
+            # optional: the store's people's API (its port for a person's own token), where the
+            # board sends an owner's choice under their sign-in (docs/board.md, "Acting from the
+            # board"). Without it the board doesn't act for this company
+            act_url = resolve(c.get("act_url") or "", env).strip().rstrip("/") if isinstance(c.get("act_url"), str) else ""
             shift.append({"name": name, "url": url, "company": company, "token_file": token, "from": path,
-                          "projects_url": projects_url if _url_ok(projects_url) else ""})
+                          "projects_url": projects_url if _url_ok(projects_url) else "",
+                          "act_url": act_url if _url_ok(act_url) else ""})
         feed = doc.get("feed") if isinstance(doc.get("feed"), dict) else {}
         feed_dirs += [expand(d) for d in feed.get("dirs") or [] if isinstance(d, str)]
         media_roots += [expand(d) for d in feed.get("media") or [] if isinstance(d, str)]
@@ -467,7 +492,8 @@ def allow_addresses(where, resolve_host=None):
     instance names it."""
     resolve_host = resolve_host or (lambda host: {a[4][0] for a in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)})
     out = set()
-    for inst in instances(where) + [f for f in fleets(where) if f["url"]] + shifts(where):
+    acts = [{"url": s["act_url"]} for s in shifts(where) if s.get("act_url")]
+    for inst in instances(where) + [f for f in fleets(where) if f["url"]] + shifts(where) + acts:
         host = urllib.parse.urlsplit(inst["url"]).hostname
         if not host:
             continue
@@ -488,6 +514,11 @@ def allow_dropin(where, resolve_host=None):
              "[Service]", "IPAddressAllow="]
     if addrs:
         lines.append("IPAddressAllow=" + " ".join(addrs))
+    # the board's key, as this unit's own copy: the follower opens an owner's sealed sign-in with it
+    # to send their choice (docs/board.md, "Acting from the board"). Only when the key is there: a
+    # credential that can't be loaded would stop the unit
+    if os.path.isfile(where.path(ACT_KEY)):
+        lines.append(f"LoadCredential={ACT_CREDENTIAL}:{ACT_KEY}")
     return "\n".join(lines) + "\n"
 
 
@@ -1619,7 +1650,8 @@ def shift_document(where, now=None):
         if not room:
             continue
         companies.append(shift_company(S, room, fleet_views.get(str(s.get("company") or "").lower()), source=s["name"],
-                                       state=state, words=_cut(s.get("words"), 300), read_at=s.get("read_at")))
+                                       state=state, words=_cut(s.get("words"), 300), read_at=s.get("read_at"),
+                                       acts=s.get("acts") is True))
     return {"schema": SCHEMA, "configured": configured, "companies": companies, "errors": errors}
 
 
@@ -1748,11 +1780,12 @@ def store_health(where, now=None):
     return out
 
 
-def shift_company(S, room, fleet_view, source, state, words, read_at):
+def shift_company(S, room, fleet_view, source, state, words, read_at, acts=False):
     """One company of GET /api/shift: its room, with the account windows and schedules of its
-    fleet report (fleet_view: bromigos_homelab.fleet.view's, or None)."""
+    fleet report (fleet_view: bromigos_homelab.fleet.view's, or None). `acts`: the board may send
+    an owner's choice to this company's store (its [[shift]] table names act_url)."""
     fv = fleet_view
-    return dict(room, source=source, state=state, words=words, read_at=read_at,
+    return dict(room, source=source, state=state, words=words, read_at=read_at, acts=acts,
                 accounts=S.usage_lines(fv) if fv else [], schedules=S.schedule_lines(fv) if fv else [],
                 report_age=fv.get("age") if fv else None)
 
@@ -2148,6 +2181,164 @@ def _ws_connect(connect, url):
         return connect(url, **kw)
 
 
+# ------------------------------------------------------------------ acting from the board
+# An owner's choice on a Lab board card (docs/board.md, "Acting from the board"). The board's API
+# has no network to the session store: it leaves one file per action in /run/bromigos-board-acts,
+# with the owner's access token sealed (AES-GCM, the board's key, bound to the action's id). The
+# follower takes each file once, opens the token, sends the action to the company's store under
+# that token (POST …/direction, or …/requests/<id>/answer) and leaves a receipt in its own state
+# folder (acts/<id>.json) with no token in it. The token is never logged and never written.
+# `kind` is "direction" or "answer"; the store's decide routes will be a third.
+
+def _act_key(where):
+    """The board's 32-byte key (bromigos_board.acting.parse_key's rules), or None."""
+    for path in where.act_key_files():
+        data = read_regular(path, 256)
+        if data is None:
+            continue
+        if len(data) == 32:
+            return data
+        text = data.strip()
+        if re.fullmatch(rb"[0-9a-fA-F]{64}", text):
+            return bytes.fromhex(text.decode())
+        for decode in (lambda t: base64.b64decode(t, validate=True), lambda t: base64.urlsafe_b64decode(t + b"=" * (-len(t) % 4))):
+            try:
+                key = decode(text)
+            except ValueError:
+                continue
+            if len(key) == 32:
+                return key
+        return None
+    return None
+
+
+def _act_token(key, sealed, aid):
+    """The access token sealed in an action, or None."""
+    try:
+        from cryptography.exceptions import InvalidTag
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    except ImportError:
+        return None
+    try:
+        plain = AESGCM(key).decrypt(base64.b64decode(sealed["nonce"], validate=True), base64.b64decode(sealed["blob"], validate=True),
+                                    f"bromigos-board act {aid}".encode())
+        doc = json.loads(plain)
+    except (InvalidTag, KeyError, TypeError, ValueError):
+        return None
+    tok = doc.get("access_token") if isinstance(doc, dict) else None
+    return tok if isinstance(tok, str) and tok.strip() else None
+
+
+def board_owners(where):
+    """Whose action files are taken: the board's API's user's only. None in a stand-in root."""
+    if where.env.stand_in:
+        return None
+    try:
+        return {pwd.getpwnam(BOARD_USER).pw_uid}
+    except KeyError:
+        return set()
+
+
+def send_act(where, aid, doc, now):
+    """One action, checked and sent: its receipt {"status": sent | failed, "words", …}. Never
+    the token, in the receipt or anywhere else."""
+    def failed(words, result="failed"):
+        return {"status": "failed", "result": result, "words": words}
+    if not isinstance(doc, dict) or doc.get("id") != aid or doc.get("kind") not in ("direction", "answer"):
+        return failed("That wasn't an action the board makes, so nothing was sent.")
+    at = doc.get("at")
+    if not isinstance(at, int) or isinstance(at, bool) or not 0 <= now - at <= ACT_MAX_AGE_MS:
+        return failed("It waited too long to be sent, so it wasn't. Choose again.")
+    company = doc.get("company")
+    src = next((s for s in shifts(where) if s["company"] == company and s.get("act_url")), None)
+    if src is None:
+        return failed("The board isn't set up to send to this company's store (act_url in its [[shift]] table).")
+    S = _shift()
+    if S is None:
+        return failed(NO_SHIFT)
+    key = _act_key(where)
+    token = _act_token(key, doc.get("token"), aid) if key else None
+    if token is None:
+        return failed("The lab's follower couldn't open your sign-in with the board's key, so nothing was sent. Sign in again to act.")
+    device = doc.get("device") if isinstance(doc.get("device"), str) and ACT_DEVICE.match(doc["device"]) else None
+    try:
+        person = S.StoreSource(src["act_url"], token=token, person=True)
+        if doc["kind"] == "direction":
+            text = doc.get("text")
+            if not isinstance(text, str) or not 0 < len(text) <= 500:
+                return failed("Those words can't be sent.")
+            got = person.direct(company, text, surface="desktop", key=aid, device=device)
+            return {"status": "sent", "result": "sent", "words": ACT_SENT, "direction_id": _cut((got or {}).get("direction_id"), 40)}
+        # an answer: the request as the store has it now, read with the board's reader token, so
+        # the option is the one the card showed, and the version is the current one
+        short, i, label = doc.get("request"), doc.get("option"), doc.get("label")
+        note = doc.get("note") if isinstance(doc.get("note"), str) else ""
+        if not isinstance(short, str) or not ACT_SHORT.match(short) or not isinstance(i, int) or isinstance(i, bool) \
+                or not isinstance(label, str) or len(note) > 300:
+            return failed("That answer can't be sent.")
+        data = read_regular(src["token_file"], 16 * 1024, feed_owners(src["token_file"])) if src.get("token_file") else None
+        if data is None:
+            return failed("The board's reader token can't be read, so the question couldn't be looked up.")
+        reader = S.StoreSource(src["url"], token=data.decode("utf-8", "replace").strip())
+        rec = next((r for r in reader.requests(company, "open") if r.get("short_id") == short), None)
+        if rec is None:
+            return failed(f"{short} isn't open any more: it was answered, withdrawn or it expired.")
+        opts = S.W.request_view(rec)["options"]
+        if not 0 <= i < len(opts) or " ".join(opts[i]["label"].split()) != " ".join(label.split()):
+            return failed(f"{short} changed since you read it, so your answer wasn't sent. Read it again.")
+        got = person.answer(company, rec, opts[i]["id"], note or None, surface="desktop", key=aid, device=device)
+        took = got.get("outcome") in ("applied", "duplicate")
+        return {"status": "sent" if took else "failed", "result": "sent" if took else "refused", "words": _cut(got.get("words"), 300)}
+    except S.ShiftError as e:                       # the store said no (or didn't answer): its words
+        return failed(_cut(str(e), 300) or "The store didn't take it.", "refused")
+    except Exception as e:                          # never the exception's own words: they could quote a request
+        return failed(f"It couldn't be sent ({type(e).__name__}).")
+
+
+ACT_RESULTS = ("sent", "refused", "failed")
+
+
+def act_counts(where, owners=None):
+    """How many of the board's actions the follower took since this machine started, by result:
+    {"sent", "refused" (the store said no), "failed" (never sent)}. All 0 when it has taken none."""
+    out = dict.fromkeys(ACT_RESULTS, 0)
+    for state, _media in where.state_dirs():
+        data = read_regular(os.path.join(state, "acts-counts.json"), 4096, owners if owners is not None else state_owners(where, state))
+        with contextlib.suppress(ValueError, TypeError):
+            doc = json.loads(data) if data else None
+            if isinstance(doc, dict):
+                for k in ACT_RESULTS:
+                    if isinstance(doc.get(k), int) and not isinstance(doc[k], bool) and doc[k] >= 0:
+                        out[k] = doc[k]
+                return out
+    return out
+
+
+def follower_act_key(where, owners=None):
+    """Whether the follower could read the board's key the last time it ran (its jobs.json, however
+    old), or None when it hasn't said."""
+    for state, _media in where.state_dirs():
+        data = read_regular(os.path.join(state, "jobs.json"), JSON_MAX * 2, owners if owners is not None else state_owners(where, state))
+        with contextlib.suppress(ValueError, TypeError, RecursionError):
+            doc = json.loads(data) if data else None
+            if isinstance(doc, dict) and isinstance(doc.get("act_key"), bool):
+                return doc["act_key"]
+    return None
+
+
+def act_receipt(where, aid, owners=None):
+    """The receipt of action `aid` from the follower's state folder, or None."""
+    if not re.fullmatch(r"[0-9a-f]{32}", str(aid)):
+        return None
+    for state, _media in where.state_dirs():
+        data = read_regular(os.path.join(state, "acts", aid + ".json"), 64 * 1024, owners)
+        with contextlib.suppress(ValueError, TypeError):
+            doc = json.loads(data) if data else None
+            if isinstance(doc, dict) and doc.get("id") == aid:
+                return doc
+    return None
+
+
 class Follower:
     """Follows every configured ComfyUI and feed folder and keeps <state>/jobs.json and the media
     folder, for readers without the network (the board's API) or that want previews (the start
@@ -2424,7 +2615,7 @@ class Follower:
             for s in (read_shift(self.where) or {}).get("sources") or [] if srcs else []:
                 if isinstance(s, dict) and isinstance(s.get("name"), str):
                     self.shift[s["name"]] = {k: s.get(k) for k in ("target", "company", "state", "words", "room",
-                                                                   "checked_at", "read_at")}
+                                                                   "checked_at", "read_at", "acts")}
         if not srcs and not self.shift:
             return
         wrote = False
@@ -2437,6 +2628,8 @@ class Follower:
             if st.get("target") != target:
                 st.clear()
                 st.update(target=target, company=src["company"])
+            if st.get("acts") != bool(src.get("act_url")):
+                st["acts"], wrote = bool(src.get("act_url")), True
             if isinstance(st.get("checked_at"), int) and 0 <= now - st["checked_at"] < SHIFT_POLL_MS:
                 continue
             what, got = shift_read(src)
@@ -2453,7 +2646,7 @@ class Follower:
             _activity().write_json(os.path.join(self.state, "shift.json"), {
                 "schema": SCHEMA, "at": now,
                 "sources": [{"name": n, **{k: st.get(k) for k in ("target", "company", "state", "words", "checked_at",
-                                                                    "read_at", "room")}}
+                                                                    "read_at", "room", "acts")}}
                             for n, st in self.shift.items()]}, 0o640)
 
     def _overview_pass(self, now):
@@ -2578,6 +2771,12 @@ class Follower:
         except Exception as e:                      # a fleet that can't be read never hides the lab's jobs
             self.log(f"bromigos activity follow: the fleet's tasks couldn't be read ({type(e).__name__}: {e})")
         try:
+            self.handle_acts(now)                   # (before the shift is read: a company acted on is read again now)
+        except OSError:
+            raise
+        except Exception as e:                      # an action that can't be sent never hides the rest
+            self.log(f"bromigos activity follow: the board's actions couldn't be taken ({type(e).__name__})")
+        try:
             self._shift_pass(now)
         except OSError:
             raise
@@ -2599,7 +2798,9 @@ class Follower:
                     keep.update(x for x in (m.get("media"), m.get("thumb")) if x)
         self.media.keep = keep
         self.media.prune(keep)
-        self.write({"schema": SCHEMA, "at": now, "instances": notes, "jobs": records})
+        # whether this follower can open an owner's sealed sign-in (the board's key, its own copy):
+        # /api/health says it, so it can be checked without signing in
+        self.write({"schema": SCHEMA, "at": now, "instances": notes, "jobs": records, "act_key": _act_key(self.where) is not None})
         return records
 
     def write(self, doc):
@@ -2624,6 +2825,68 @@ class Follower:
         if getattr(self, "_written", None) is not None:
             self._written["at"] = self.where.env.now_ms()
             _activity().write_json(os.path.join(self.state, "jobs.json"), self._written, 0o640)
+
+    def acts_waiting(self):
+        try:
+            return any(ACT_FILE.match(n) for n in os.listdir(self.where.acts_dir()))
+        except OSError:
+            return False
+
+    def handle_acts(self, now=None):
+        """The board's actions (send_act): each file taken once (read through a descriptor, never
+        a link, then deleted), sent, and answered in the state folder's acts/. A company that was
+        acted on is read again at once, so the page shows what changed. How many were taken."""
+        folder = self.where.acts_dir()
+        try:
+            names = sorted(os.listdir(folder))
+        except OSError:
+            return 0
+        now = self.where.env.now_ms() if now is None else now
+        A = _activity()
+        out_dir = os.path.join(self.state, "acts")
+        owners = board_owners(self.where)
+        taken = 0
+        for n in names:
+            path = os.path.join(folder, n)
+            m = ACT_FILE.match(n)
+            if not m:
+                # the API's half-written files have dotted names; one left a minute is swept
+                with contextlib.suppress(OSError):
+                    if n.startswith(".") and time.time() - os.lstat(path).st_mtime > 60:
+                        os.unlink(path)
+                continue
+            aid = m.group(1)
+            data = read_regular(path, ACT_MAX_BYTES, owners)
+            with contextlib.suppress(OSError):
+                os.unlink(path)
+            doc = None
+            with contextlib.suppress(ValueError, TypeError, RecursionError):
+                doc = json.loads(data) if data else None
+            got = send_act(self.where, aid, doc, now)
+            taken += 1
+            company = doc.get("company") if isinstance(doc, dict) else None
+            if got["status"] == "sent":
+                for st in (self.shift or {}).values():
+                    if st.get("company") == company:
+                        st["checked_at"] = None
+                for st in (self.overview or {}).values():
+                    if company in (st.get("companies") or []):
+                        st["checked_at"] = None
+            else:
+                self.log(f"bromigos activity follow: an action from the board wasn't sent: {got['words']}")
+            receipt = dict(got, id=aid, at=now, kind=doc.get("kind") if isinstance(doc, dict) else None,
+                           session=doc.get("session") if isinstance(doc, dict) and isinstance(doc.get("session"), str) else None)
+            os.makedirs(out_dir, mode=0o750, exist_ok=True)
+            A.write_json(os.path.join(out_dir, aid + ".json"), receipt, 0o640)
+            counts = act_counts(self.where)
+            counts[got.get("result") if got.get("result") in ACT_RESULTS else "failed"] += 1
+            A.write_json(os.path.join(self.state, "acts-counts.json"), counts, 0o640)
+        with contextlib.suppress(OSError):
+            for n in os.listdir(out_dir):
+                p = os.path.join(out_dir, n)
+                if time.time() - os.path.getmtime(p) > ACT_KEEP_S:
+                    os.unlink(p)
+        return taken
 
     def handle_asks(self):
         """Root's requests to stop a prompt (cancel's hand-off): each answered once, in the state
@@ -2700,7 +2963,7 @@ class Follower:
                 while waited < every - (time.monotonic() - t0) and not self.stop.is_set():
                     sleep(min(self.poll_s, max(0.2, every - (time.monotonic() - t0))))
                     waited += self.poll_s
-                    if any(self.live.values()):
+                    if any(self.live.values()) or self.acts_waiting():      # an owner's choice goes at once
                         break
                     if time.monotonic() - stamped >= STATE_FRESH_MS / 2000:      # well inside the readers' 15 s
                         try:

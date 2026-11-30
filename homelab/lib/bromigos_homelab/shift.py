@@ -361,7 +361,7 @@ class Source:
         """{"requests": open ones you may answer, "unread": [...]}."""
         return {"requests": [r for r in self.requests(tenant) if r.get("eligible_me") is not False], "unread": []}
 
-    def answer(self, tenant, rec, choice, note=None, surface="desktop"):
+    def answer(self, tenant, rec, choice, note=None, surface="desktop", key=None, device=None):
         """Answer a request: {"outcome": applied|duplicate|already_answered|stale_version|expired|
         withdrawn, "words", "resolution", "current_version"}. Raises ShiftError for a refusal."""
         raise ShiftError("Answering needs bromigos-core (`bromigos ghosts answer`), or answer on your phone.", 4)
@@ -437,7 +437,7 @@ class Source:
     def feedback(self, tenant, kind, ref, rating, comment=None, surface="desktop"):
         raise ShiftError("Feedback needs bromigos-core and a signed-in store: bromigos ghosts feedback.", 4)
 
-    def direct(self, tenant, text, surface="desktop", voice=False):
+    def direct(self, tenant, text, surface="desktop", voice=False, key=None, device=None):
         raise ShiftError("Telling VECTOR needs bromigos-core and a signed-in store: bromigos ghosts direct.", 4)
 
 
@@ -473,24 +473,31 @@ class StoreSource(Source):
     """The session store over HTTP, through bromigos_ghosts.Store (the `bromigos ghosts`
     client: its token, its refresh on 401, its error words) when bromigos-core is installed;
     with its own small HTTP reader otherwise (a lab console on plain Arch Linux). `token`
-    replaces the account's (the Lab board's follower reads one from a file)."""
+    replaces the account's (the Lab board's follower reads one from a file). With `person`,
+    `token` is a person's own access token instead (the Lab board's acting sign-in, handed to its
+    follower for one answer or one direction, docs/board.md "Acting from the board"): it may
+    write, is never refreshed here and is never logged."""
 
-    def __init__(self, url, token=None, opener=None):
+    def __init__(self, url, token=None, opener=None, person=False):
         self.url = url.rstrip("/")
         self.label = urllib.parse.urlparse(self.url).hostname or "store"
         self._token = token
         self._open = opener or urllib.request.urlopen
         # a token given here is a service reader's (the Lab board's, from its token_file): an
         # opaque string sent as it is, never parsed, and never swapped for a person's sign-in
-        self.service = token is not None
-        if self.service and not str(token).strip():
-            raise ShiftError("The store's token file is empty: put the reader token the store gave you in it.", 3)
+        self.person = bool(person) and token is not None
+        self.service = token is not None and not self.person
+        if token is not None and not str(token).strip():
+            raise ShiftError("The store's token file is empty: put the reader token the store gave you in it."
+                             if self.service else "There is no sign-in to send this with.", 3)
         G = None if opener else _ghosts()
         self._g = G
         self._store = None
         if G is not None:
+            # (a token given here is never refreshed: a reader's doesn't expire, and the board
+            # refreshes a person's itself before it hands it over)
             self._store = G.Store(self.url, token=(lambda: token) if token is not None else None,
-                                  refresh=(lambda: None) if self.service else None, cache=_NoCache(), timeout=TIMEOUT)
+                                  refresh=(lambda: None) if token is not None else None, cache=_NoCache(), timeout=TIMEOUT)
             self._store.offline_ok = False
 
     def _tok(self):
@@ -535,6 +542,8 @@ class StoreSource(Source):
         return data
 
     def _refused_words(self):
+        if self.person:
+            return "The store refused your sign-in. Sign in to the board again to act."
         if self.service:
             return "The store refused this reader's token: check token_file holds the current one."
         return "Not signed in, or the sign-in expired. Run `bromigos login`."
@@ -618,10 +627,10 @@ class StoreSource(Source):
         return ShiftError(words[:1].upper() + words[1:] if words else "The session store didn't answer.",
                           e.code if e.code in (2, 3, 4) else 4)
 
-    def answer(self, tenant, rec, choice, note=None, surface="desktop"):
+    def answer(self, tenant, rec, choice, note=None, surface="desktop", key=None, device=None):
         G, store = self._g, self._writer()
         try:
-            res = G.answer(store, _t(tenant), rec, choice, note, surface=surface)
+            res = G.answer(store, _t(tenant), rec, choice, note, key=key, device=device, surface=surface)
         except G.Conflict as e:
             c = G.conflict_view(e)
             reason = "already_answered" if c["resolution"] else (c["reason"] or "conflict")
@@ -789,11 +798,14 @@ class StoreSource(Source):
             "schema": 1, "key": secrets.token_hex(16), "target": {"kind": kind, "ref": ref}, "rating": rating,
             "comment": comment or None, "device": {"id": self._g.device_id(), "surface": surface}})
 
-    def direct(self, tenant, text, surface="desktop", voice=False):
+    def direct(self, tenant, text, surface="desktop", voice=False, key=None, device=None):
+        """`key`: the same key again is the same direction (the store answers `duplicate`);
+        `device`: the device id to give, else this computer's."""
         import secrets
+        self._writer()
         return self._post(f"/v1/t/{_t(tenant)}/direction", {
-            "schema": 1, "key": secrets.token_hex(16), "text": text, "voice": bool(voice),
-            "device": {"id": self._g.device_id(), "surface": surface}})
+            "schema": 1, "key": key or secrets.token_hex(16), "text": text, "voice": bool(voice),
+            "device": {"id": device or self._g.device_id(), "surface": surface}})
 
     def _edition_write(self, tenant, edition_id, verb):
         M = self._mail()
@@ -918,7 +930,7 @@ class FixtureSource(Source):
         return {"requests": [r for r in self.requests(tenant) if r.get("eligible_me") is not False],
                 "unread": list(t.get("unread") or [])}
 
-    def answer(self, tenant, rec, choice, note=None, surface="desktop"):
+    def answer(self, tenant, rec, choice, note=None, surface="desktop", key=None, device=None):
         """A demo answer: kept in memory only, never written anywhere."""
         live = self.request(tenant, rec.get("request_id") or rec.get("short_id"))
         if live.get("state", "open") != "open":
@@ -1054,7 +1066,7 @@ class FixtureSource(Source):
         self.__dict__.setdefault("feedback_given", []).append((tenant, kind, ref, rating, comment))
         return {"status": "recorded", "feedback_id": "fbk_demo"}
 
-    def direct(self, tenant, text, surface="desktop", voice=False):
+    def direct(self, tenant, text, surface="desktop", voice=False, key=None, device=None):
         self.__dict__.setdefault("directions", []).append((tenant, text))
         return {"status": "queued", "direction_id": "dir_demo"}
 

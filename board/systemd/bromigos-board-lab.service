@@ -27,6 +27,10 @@ BindReadOnlyPaths=/run/bromigos-board/wanted:/run/bromigos-labjobs-wanted
 ProtectSystem=strict
 ReadOnlyPaths=/run
 ReadWritePaths=/run/bromigos-labjobs /var/cache/bromigos-labjobs
+# the board's API's choices to send, which it takes out (docs/board.md, "Acting from the board");
+# the key that opens the owner's sealed sign-in comes as this unit's own credential (LoadCredential=,
+# in the drop-in bromigos-board-lab-start.service writes when /etc/bromigos/board/act.key is there)
+ReadWritePaths=/run/bromigos-board-acts
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

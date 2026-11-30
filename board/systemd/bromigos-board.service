@@ -27,6 +27,8 @@ ProtectSystem=strict
 ReadOnlyPaths=/run
 ReadWritePaths=/var/lib/bromigos-board /run/bromigos-board/wanted /run/bromigos-board/door
 ReadWritePaths=/run/bromigos-board/requests
+# an owner's choices for the lab follower to send (docs/board.md, "Acting from the board")
+ReadWritePaths=/run/bromigos-board-acts
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

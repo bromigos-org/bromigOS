@@ -11,6 +11,10 @@ f /run/bromigos-board/door 0660 root bromigos-board -
 # leaves its answer in `results`, root's. Each side writes one folder and only reads the other.
 d /run/bromigos-board/requests 0750 bromigos-board bromigos-board -
 d /run/bromigos-board/results 0750 root bromigos-board -
+# Acting from the board (docs/board.md, "Acting from the board"): the API leaves an owner's choice
+# here, one file each with their sign-in sealed, and the lab follower takes it out and sends it
+# (it has the network; the API doesn't). setgid: each file is the follower's group's to read.
+d /run/bromigos-board-acts 2770 bromigos-board bromigos-labjobs -
 # /var/lib/bromigos-board is the board's user's own: sessions and sign-in codes. Root works in
 # it only after it has become that user (bromigos server board code, sessions).
 d /var/lib/bromigos-board 0700 bromigos-board bromigos-board -

@@ -247,3 +247,5 @@ article.rm-card { position: relative; }
 @media (max-width: 1100px) { .tp-layout { grid-template-columns: minmax(0, 1fr); } }
 @container proto (max-width: 640px) { .tp-sum { grid-template-columns: minmax(0, 1fr); gap: 2px; } .tp-sum dd { margin-bottom: 8px; } .ch-rows .ch-opt { grid-template-columns: minmax(0, 1fr); gap: 4px; } .tp-title { font-size: 21px; } }
 @media (max-width: 640px) { .tp-sum { grid-template-columns: minmax(0, 1fr); gap: 2px; } .tp-sum dd { margin-bottom: 8px; } .ch-rows .ch-opt { grid-template-columns: minmax(0, 1fr); gap: 4px; } .tp-title { font-size: 21px; } }
+.ch-why { flex-basis: 100%; }
+.ch-narrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

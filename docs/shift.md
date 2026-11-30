@@ -165,8 +165,10 @@ sentence saying where it stands in everyday words ("Reviewed 4 times and sent ba
 reviewer's points are still open"). A ticket the shift stopped (stuck after two turned-down tries,
 or a ghost that stopped without a change) carries its question and its choices as buttons: **Try
 again, narrower**, **Hand to the coordinator**, **Drop it…** (which asks once). Each button's hint
-says what it does. The board can't act for you yet, so a choice shows the words to tell VECTOR
-("Hand GS-240 to the coordinator to finish."), with a copy button. A finished ticket is one row
+says what it does. For the lab's owner, signed in with their account, a choice is sent as them
+and the card says "Sent to VECTOR: he'll do it and tell you here." ([board.md](board.md#acting-from-the-board)).
+For anyone else it shows the words to tell VECTOR ("Hand GS-240 to the coordinator to
+finish."), with a copy button and why the board can't send them. A finished ticket is one row
 with one mark, its merge. The card's title opens the ticket's own page, `#c/COMPANY/s/SESSION`.
 The page replaces the room rather than sitting over it, so it can be linked, reloaded and shared,
 and **Esc** goes back. It shows, in order: the summary (what this is, where it stands, what we need,
@@ -201,6 +203,7 @@ token_file = "/etc/bromigos/shift-token"
 | `token_file` | A file holding the reader token your store gives the Lab board. It is a plain string, not a person's sign-in: the follower sends it as it is, never refreshes it, and never uses anyone's account in its place. The file is read again on every read, so a new token counts at once with no restart. It must be a regular file (not a link) owned by root or by its folder's owner, and it is never logged. |
 | `name` | The table's name. Give each its own. |
 | `projects_url` | Optional: the company's projects view in its tracker (for example a saved view grouped by each project's label). The Command Center's **Projects** strip opens it when a project's chip is clicked. Without it the chips have no link. |
+| `act_url` | Optional: the store's people's API, where the board sends the owner's answers and directions under the owner's own sign-in ([board.md](board.md#acting-from-the-board)). Without it the board doesn't act for this company. |
 
 A table with no `token_file`, a file that can't be read, an empty file, or a token the store
 refuses each leaves the room down, with the reason in `errors`.
@@ -294,9 +297,11 @@ is the store's index for the company, mapped onto the same eight hues as every o
 every company back; nothing is hidden for good, and each company's room is a link beside
 them.
 
-**Read-only, like the room.** The board has no person: a decision says where to answer it
-("Answer on phone or CLI", with `bromigos ghosts answer Q-n`), and there is no answer,
-feedback or direction control. The phone, the desktop and `bromigos ghosts` give those.
+**Acting, like the room.** A decision's choices are buttons. For the lab's owner, signed in
+with their account, a choice is sent as them: an answer to a ghost's question, or a direction
+to VECTOR ([board.md](board.md#acting-from-the-board)). For anyone else it gives the words to
+tell VECTOR, and still says where to answer ("Answer on phone or CLI", with `bromigos ghosts
+answer Q-n`).
 
 **Where it comes from.** The follower reads each session store once for all of its
 companies, with the same reader token as the room, once a minute at most, on the store's

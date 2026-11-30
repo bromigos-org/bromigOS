@@ -176,7 +176,7 @@ class FollowerUnit(unittest.TestCase):
         self.assertEqual(svc["SocketBindDeny"], "any")
         self.assertEqual(svc["RestrictAddressFamilies"], "AF_UNIX AF_INET AF_INET6")
         self.assertEqual(set(" ".join(unit_lines("bromigos-board-lab.service", "ReadWritePaths")).split()),
-                         {"/run/bromigos-labjobs", "/var/cache/bromigos-labjobs"})
+                         {"/run/bromigos-labjobs", "/var/cache/bromigos-labjobs", "/run/bromigos-board-acts"})
         for key, want in (("ProtectSystem", "strict"), ("ProtectHome", "yes"), ("NoNewPrivileges", "yes"),
                           ("CapabilityBoundingSet", ""), ("PrivateDevices", "yes"), ("ReadOnlyPaths", "/run")):
             self.assertEqual(svc.get(key), want, key)

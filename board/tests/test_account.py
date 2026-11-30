@@ -128,9 +128,9 @@ class AccountSignIn(AccountBase):
         self.assertEqual(f["user_code"], "KPGGZFVT")
         self.assertEqual(f["verification_uri"], "https://account.example.test/device")
         self.assertTrue(f["verification_uri_complete"].endswith("user_code=KPGGZFVT"))
-        # it asked for the same client as `bromigos login`, and for nothing that acts as the person
+        # it asked for the same client as `bromigos login`, and for what acting needs and nothing wider
         url, data, _ = next(c for c in self.issuer.calls if c[0].endswith("/device/auth"))
-        self.assertEqual(data, {"client_id": "bromigos-cli", "scope": "openid profile"})
+        self.assertEqual(data, {"client_id": "bromigos-cli", "scope": "openid profile offline_access ghosts:answer"})
         r = self.poll(f["flow"])
         self.assertEqual(r.json()["state"], "pending")
         self.issuer.answer = "ok"

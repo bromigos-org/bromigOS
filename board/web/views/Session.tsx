@@ -7,6 +7,7 @@
 // Every text is the follower's person-facing reading (shift.story); none is the ledger's phrase.
 import { useState } from "react";
 import { Choices } from "@/components/Choices";
+import { sendChoice } from "@/lib/act";
 import { Icon } from "@/components/ui";
 import type { ShiftRoom, ShiftRow } from "@/lib/api/types";
 import { Face, roleOf } from "./Room";
@@ -95,7 +96,7 @@ export function SessionPage({ room, row, canAct, seq }: { room: ShiftRoom; row: 
           </Section>
           {row.ask && (
             <section className="gx-card gx-decision tp-ask" aria-label="Your decision">
-              <Choices ask={row.ask} canAct={canAct} big />
+              <Choices ask={row.ask} canAct={canAct} big onChoose={(c, note) => sendChoice({ company: room.tenant, session: row.id }, c, note)} />
             </section>
           )}
           {row.files.some((f) => f.kind === "render" || f.kind === "screenshot") && (

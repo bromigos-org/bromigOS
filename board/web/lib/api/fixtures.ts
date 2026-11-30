@@ -49,7 +49,8 @@ export function fixtureName(): string | null {
 
 const SIGNED_OUT = readSession(null);
 
-export function fixtureApi(name: string): Api {
+/** Every call but sending a card's choice, which goes to the network in a fixture build too (client.ts). */
+export function fixtureApi(name: string): Omit<Api, "shiftAct" | "actReceipt"> {
   let fx: Promise<Fixture> | null = null;
   const load = () =>
     (fx ??= fetch(`/fixtures/${name}.json`, { cache: "no-store" }).then((r) => {

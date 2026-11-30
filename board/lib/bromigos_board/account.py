@@ -8,10 +8,15 @@ a desktop, a browser. Meanwhile the board asks the token endpoint, at the interv
 whether it was approved. Every request goes out from the board; nothing new answers from outside.
 
 Once approved, the board asks the issuer who the account is (`sub`, the callsign as
-`preferred_username`, the name) and drops the token: it never keeps one, and it asks only for
-`openid profile`, nothing that could act as the person. The account gets in when root's [board]
-members list it (paths.role_of), as owner or member: the same members the session store keeps
-for the lab's company. Anyone else is told the lab isn't shared with that account.
+`preferred_username`, the name). The account gets in when root's [board] members list it
+(paths.role_of), as owner or member: the same members the session store keeps for the lab's
+company. Anyone else is told the lab isn't shared with that account.
+
+It asks for `openid profile`, and for what acting from the board needs and nothing wider:
+`ghosts:answer` (answering a ghost's request, and giving VECTOR a direction, which the store
+lets owners only do) and `offline_access` (a refresh token, so the sign-in lasts until a manual
+sign-out). For an owner the API keeps those tokens sealed in the session's own record
+(acting.py); a member's are dropped, as everyone's were before.
 
 A flow lives in the service's memory only, under a random id handed to the browser that started
 it, for as long as its code lives (ten minutes at most). A restart forgets it: the person starts
@@ -28,7 +33,7 @@ import urllib.request
 
 from . import paths
 
-SCOPES = "openid profile"
+SCOPES = "openid profile offline_access ghosts:answer"
 GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 # the issuer's endpoints when its discovery document can't be read (docs/bromigos-account.md)
 FALLBACK = {"device_authorization_endpoint": "/oauth2/device/auth", "token_endpoint": "/oauth2/token",
@@ -185,10 +190,13 @@ class Flows:
             return self.flows.pop(str(fid), None) is not None
 
     def poll(self, fid):
-        """What became of a flow: ("pending", seconds to wait, note), ("approved", who), ("denied",),
+        """What became of a flow: ("pending", seconds to wait, note), ("approved", who, tokens),
+        ("denied",),
         ("expired",), ("refused",) for any other answer, or ("gone",) for one this board doesn't
         know (or forgot). The note is "unreachable" while the account system doesn't answer. The
-        token endpoint is asked at most once per interval, whatever the page does."""
+        token endpoint is asked at most once per interval, whatever the page does. `tokens`:
+        {access_token, refresh_token, expires_in, scope, token_endpoint, client_id}, for the API
+        to keep sealed or drop (acting.sealer); never logged."""
         fid = str(fid)
         with self.lock:
             now = self.clock()
@@ -209,7 +217,9 @@ class Flows:
             if status == 200 and isinstance(tok.get("access_token"), str):
                 account = who(tok, rec["eps"], rec["issuer"], rec["client_id"], self.ask)
                 self.cancel(fid)
-                return ("approved", account) if account else ("refused",)
+                tokens = {k: tok.get(k) for k in ("access_token", "refresh_token", "expires_in", "scope")}
+                tokens.update(token_endpoint=rec["eps"]["token_endpoint"], client_id=rec["client_id"])
+                return ("approved", account, tokens) if account else ("refused",)
             if err == "slow_down":
                 rec["interval"] += 5
             if err in ("authorization_pending", "slow_down", "unreachable"):

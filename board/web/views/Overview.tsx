@@ -5,12 +5,13 @@
 //   #room/calendar  the week: every company's scheduled jobs, the runs that happened and deadlines
 //   #room/crew      each company's ghosts: role, owned jobs, this week's work, success rate, cost tier
 // Each item wears its company's chip (the store's `color`, an index into --co-0..7). The company
-// chips narrow the view and never gate it. Read-only, like the room: the board has no person, so a
-// decision says where to answer it, and there is no feedback or direction here. A store older than
+// chips narrow the view and never gate it. Like the room's, a card's choice is sent as the owner
+// when the board may act (lib/act.ts), and otherwise gives the words to tell VECTOR. A store older than
 // these routes (`available` false) leaves the Shift place on each company's room (views/Room.tsx).
 import { useEffect, useMemo, useState } from "react";
 import { Command as Cmd, PillLink } from "@/components/ghost";
-import { Choices } from "@/components/Choices";
+import { ActWhy, Choices } from "@/components/Choices";
+import { sendChoice } from "@/lib/act";
 import { Capped } from "@/components/More";
 import { needChoices } from "@/lib/choices";
 import { Icon } from "@/components/ui";
@@ -197,12 +198,13 @@ function NeedCard({ n, co, now, canAct }: { n: OvNeed; co: OvCompany | undefined
           {d.pr_url && <a className="small" href={d.pr_url} target="_blank" rel="noreferrer noopener" title="The pull request with the job's file: open it on GitHub">the pull request ↗</a>}
         </span>
       )}
-      {needChoices(n) && <Choices ask={needChoices(n)!} canAct={canAct} />}
+      {needChoices(n) && <Choices ask={needChoices(n)!} canAct={canAct}
+        onChoose={(c, note) => sendChoice(q ? { company: n.company, request: q.short_id } : { company: n.company, need: { kind: n.kind, ref: n.ref || n.short_id } }, c, note)} />}
       {q && q.options.length > 0 && !needChoices(n) && <span className="small muted" title="The options offered">options: {q.options.join(" · ")}</span>}
       {q && needChoices(n) && (
-        <span className="rq-answer" title={`Pick an answer: the card gives you the words to send VECTOR. BRODEC on your phone answers ${q.short_id} too`}>
+        <span className="rq-answer" title={canAct ? `Your pick is sent to VECTOR as your answer to ${q.short_id}` : `Pick an answer: the card gives you the words to send VECTOR. BRODEC on your phone answers ${q.short_id} too`}>
           <Icon id="i-voice" size={16} />
-          Pick one: the card gives you the words for VECTOR
+          {canAct ? "Your pick goes to VECTOR" : "Pick one: the card gives you the words for VECTOR"}
         </span>
       )}
       {q && !needChoices(n) && (
@@ -368,11 +370,12 @@ const CAP = { needs: 2, now: 5, done: 5 };
 function Command({ doc, view, cos, now }: { doc: OverviewDoc; view: Narrowed; cos: Map<string, OvCompany>; now: number }) {
   const done = doneLines(view.done);
   return (
+    <ActWhy.Provider value={doc.act_why}>
     <div className="ov-cols gx-cols">
-      <section className="gx-col rq" aria-label="Needs you" title="Needs you: decisions, stuck work, failed jobs and proposals, every company, the most urgent first. Read-only here: answer on your phone or with bromigos ghosts answer">
+      <section className="gx-col rq" aria-label="Needs you" title="Needs you: decisions, stuck work, failed jobs and proposals, every company, the most urgent first. A choice is sent from here when you're the owner, signed in with your account; otherwise it gives the words to tell VECTOR">
         <ColHead icon="i-ask" tone="amber" title="Needs you" count={view.needs.length} hint="What only a person can move on, the most urgent first" />
         {view.needs.length === 0 ? <p className="small muted gx-empty">Nothing needs you.</p> : (
-          <Capped className="rq-list" cap={CAP.needs} what="things that need you" items={view.needs.map((n, k) => <NeedCard key={k} n={n} co={cos.get(n.company)} now={now} canAct={false} />)} />
+          <Capped className="rq-list" cap={CAP.needs} what="things that need you" items={view.needs.map((n, k) => <NeedCard key={k} n={n} co={cos.get(n.company)} now={now} canAct={doc.can_act && doc.act_companies.includes(n.company)} />)} />
         )}
       </section>
       <section className="gx-col" aria-label="Going on now" title="Going on now: the ghosts at work and the jobs running, one line each">
@@ -389,6 +392,7 @@ function Command({ doc, view, cos, now }: { doc: OverviewDoc; view: Narrowed; co
         )}
       </section>
     </div>
+    </ActWhy.Provider>
   );
 }
 
