@@ -63,9 +63,15 @@ jobs:
           PKG: ${{ matrix.package }}
         run: |
           deps=$(cd "packaging/$PKG" && startdir=$PWD bash -c 'source ./PKGBUILD >/dev/null; printf "%s\n" "${depends[@]}" "${makedepends[@]}" "${checkdepends[@]}"')
-          # our own packages aren't in Arch's repositories; the checks don't need them
-          mapfile -t want < <(grep -v '^bromigos-' <<<"$deps" | sed 's/[<>=].*//' | grep . | sort -u)
+          # our own packages (bromigos-*, herdr, mehshell) and the AUR's (a font) aren't in Arch's
+          # repositories: what the repositories don't have is left out, and said
+          want=() missing=()
+          while read -r p; do
+            [[ -n $p ]] || continue
+            if pacman -Si "$p" >/dev/null 2>&1; then want+=("$p"); else missing+=("$p"); fi
+          done < <(sed 's/[<>=].*//' <<<"$deps" | sort -u)
           echo "installing: ${want[*]}"
+          [[ ${#missing[@]} -eq 0 ]] || echo "not in Arch's repositories, left out: ${missing[*]}"
           [[ ${#want[@]} -eq 0 ]] || pacman -S --noconfirm --needed "${want[@]}" >/dev/null
       - name: check()
         # as a normal user, like makepkg: root ignores the read-only dirs some tests rely on
