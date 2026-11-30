@@ -3,7 +3,6 @@
 background = {{ terminal.background }}
 foreground = {{ terminal.foreground }}
 cursor-color = {{ primary }}
-cursor-text = {{ background }}
 selection-background = {{ primary }}
 selection-foreground = {{ background }}
 {% for i in range(16) -%}

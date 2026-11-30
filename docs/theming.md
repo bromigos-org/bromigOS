@@ -337,8 +337,11 @@ An app's config reads its colours from `current/` and keeps everything else of i
 ```text
 /* rofi */  @import "~/.local/state/bromigos/theme/current/rofi.rasi"
 # kitty     include ~/.local/state/bromigos/theme/current/kitty.conf
-# Ghostty   theme = bromigos   (the apps hook links themes/bromigos to current/ghostty.theme)
+# Ghostty   theme = bromigos
 ```
+
+For Ghostty, the `apps` hook links `~/.config/ghostty/themes/bromigos` to
+`current/ghostty.theme`, so the line above is all its config needs.
 
 ```lua
 -- Hyprland
