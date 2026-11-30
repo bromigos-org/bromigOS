@@ -38,6 +38,29 @@ class Source(test_lab_tui.Fixture if textual else object):
         return S.FixtureSource(self.shift_file)
 
 
+def _busy(app):
+    """What the app still has to do: a worker running, or a message or callback waiting anywhere."""
+    if any(not w.is_finished for w in app.workers):
+        return True
+    pumps = [app]
+    for screen in app.screen_stack:
+        pumps += list(screen.walk_children(with_self=True))
+    return any(p.message_queue_size or getattr(p, "_next_callbacks", None) for p in pumps)
+
+
+async def settle(app, pilot, until=lambda: True, tries=500):
+    """Wait, without a guessed delay, until `until()` holds and the app has nothing left to do.
+    Each try is one pilot.pause(): a turn of the event loop until the process is idle."""
+    calm = 0
+    for _ in range(tries):
+        await pilot.pause()
+        await pilot.wait_for_scheduled_animations()
+        calm = calm + 1 if until() and not _busy(app) else 0
+        if calm >= 2:                                       # twice in a row: nothing was about to start
+            return
+    raise AssertionError(f"the app didn't settle in {tries} tries")
+
+
 @unittest.skipIf(textual is None, "python-textual isn't installed")
 class ShiftTabTest(unittest.TestCase):
     @classmethod
@@ -74,16 +97,35 @@ class ShiftTabTest(unittest.TestCase):
 
     def run_app(self, steps, size=(150, 46), shot=None):
         app = tui.LabApp(source=self.fx, interval=3600, initial="shift", shift_seen=self.seen)
+        timers = []                                         # the app's intervals (the jobs reload every 2 s)
+        set_interval = app.set_interval
+
+        def keep(*a, **k):
+            timers.append(set_interval(*a, **k))
+            return timers[-1]
+        app.set_interval = keep
 
         async def go():
             async with app.run_test(size=size) as pilot:
                 pane = app.query_one("#shiftpane", shifttab.ShiftPane)
                 pane.opener = lambda place, _app: self.opened.append(place["open"]) or ""
-                await pilot.pause(0.8)
-                await steps(app, pilot, pane)
-                if shot and os.environ.get("SHIFT_SHOTS"):
-                    with open(os.path.join(os.environ["SHIFT_SHOTS"], shot), "w") as f:
-                        f.write(app.export_screenshot())
+                async def close():
+                    for t in timers:                        # nothing new starts while it closes
+                        t.stop()
+                    await settle(app, pilot)                # nor lands after: drain what's pending
+                try:
+                    await settle(app, pilot, lambda: pane.read_at is not None)   # the first read is shown
+                    await steps(app, pilot, pane)
+                    if shot and os.environ.get("SHIFT_SHOTS"):
+                        with open(os.path.join(os.environ["SHIFT_SHOTS"], shot), "w") as f:
+                            f.write(app.export_screenshot())
+                except BaseException:                       # a step failed: close anyway, and show the
+                    try:                                    # step's error, not one from the close after it
+                        await close()
+                    except Exception:
+                        pass
+                    raise
+                await close()                               # the steps passed: a failed close fails the test
         asyncio.run(go())
         return app
 
@@ -97,7 +139,7 @@ class ShiftTabTest(unittest.TestCase):
             seen["first"] = lst.selected()
             seen["hints"] = [h for h, i in zip(lst.hints, lst.ids) if i]
             await pilot.press("j", "j")
-            await pilot.pause(0.5)
+            await settle(app, pilot)
             seen["head"] = str(app.query_one("#shift-head").render())
             seen["caps"] = str(app.query_one("#shift-caps").render())
             seen["usage"] = str(app.query_one("#shift-usage").render())
@@ -125,7 +167,7 @@ class ShiftTabTest(unittest.TestCase):
             seen["band"] = str(app.query_one("#shift-cc").render())
             seen["shown"] = not app.query_one("#shift-cc").has_class("-none")
             await pilot.press("c")
-            await pilot.pause(0.3)
+            await settle(app, pilot)
             seen["open"] = str(app.query_one("#shift-cc").render())
         self.run_app(steps, size=(160, 50), shot="shift-command-center.svg")
         self.assertTrue(seen["shown"])
@@ -147,10 +189,10 @@ class ShiftTabTest(unittest.TestCase):
 
         async def steps(app, pilot, pane):
             await pilot.press("tab")
-            await pilot.pause(0.2)
+            await settle(app, pilot)
             seen["raw"] = "\n".join(str(x) for x in app.query_one("#shift-log").lines)
             await pilot.press("tab")
-            await pilot.pause(0.2)
+            await settle(app, pilot)
             seen["events"] = "\n".join(str(x) for x in app.query_one("#shift-log").lines)
         self.run_app(steps)
         self.assertIn('"type":"session.opened"', seen["raw"])
@@ -163,7 +205,7 @@ class ShiftTabTest(unittest.TestCase):
             lst = app.query_one("#shift-list", shifttab.ShiftList)
             first = lst.selected()
             await pilot.press("n")
-            await pilot.pause(0.4)
+            await settle(app, pilot)
             seen["moved"] = lst.selected() != first
             seen["marked"] = self.seen.all("example-co")
         self.run_app(steps)
@@ -179,11 +221,11 @@ class ShiftTabTest(unittest.TestCase):
             right = app.query_one("#shift-right")
             seen["right_before"] = right.display and right.region.width > 0
             await pilot.press("j", "j", "space")           # space peeks: the session takes the screen
-            await pilot.pause(0.5)
+            await settle(app, pilot)
             seen["left_after"] = app.query_one("#shift-left").region.width
             seen["head"] = str(app.query_one("#shift-head").render())
             await pilot.press("escape")
-            await pilot.pause(0.2)
+            await settle(app, pilot)
             seen["back"] = app.query_one("#shift-list").has_focus
             seen["detail"] = pane.has_class("-detail")
         self.run_app(steps, size=(80, 24), shot="shift-narrow.svg")
@@ -197,16 +239,16 @@ class ShiftTabTest(unittest.TestCase):
     def test_attach_opens_the_native_place(self):
         async def steps(app, pilot, pane):
             await pilot.press("j", "j")                    # GS-226: GitHub and Plane
-            await pilot.pause(0.4)
+            await settle(app, pilot)
             await pilot.press("a")
-            await pilot.pause(0.2)
+            await settle(app, pilot)
             self.assertIsInstance(app.screen, shifttab.Attach)
             await pilot.press("enter")
-            await pilot.pause(0.2)
+            await settle(app, pilot)
             await pilot.press("k")                          # GS-235: one place, a Herdr pane
-            await pilot.pause(0.4)
+            await settle(app, pilot)
             await pilot.press("a")
-            await pilot.pause(0.2)
+            await settle(app, pilot)
         self.run_app(steps)
         self.assertEqual(self.opened[0], "https://github.com/example-co/app/issues/211")
         self.assertEqual(self.opened[1], "herdr:pane/3")
@@ -216,9 +258,9 @@ class ShiftTabTest(unittest.TestCase):
 
         async def steps(app, pilot, pane):
             await pilot.press("slash")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             await pilot.press(*"signup", "enter")
-            await pilot.pause(0.2)
+            await settle(app, pilot)
             seen["ids"] = [i for i in app.query_one("#shift-list").ids if i]
         self.run_app(steps)
         self.assertEqual(len(seen["ids"]), 1)
@@ -269,7 +311,7 @@ class ShiftTabTest(unittest.TestCase):
             seen["ids"] = [i for i in lst.ids if i]
             seen["hints"] = dict(zip(lst.ids, lst.hints))
             seen["top"] = str(app.query_one("#shift-top").render())
-            await pilot.pause(0.4)
+            await settle(app, pilot)
             seen["head"] = str(app.query_one("#shift-head").render())
             seen["caps"] = str(app.query_one("#shift-caps").render())
         self.run_app(steps, shot="shift-requests.svg")
@@ -289,12 +331,12 @@ class ShiftTabTest(unittest.TestCase):
 
         async def steps(app, pilot, pane):
             await pilot.press("j")                          # Q-41: a direction question
-            await pilot.pause(0.4)
+            await settle(app, pilot)
             await pilot.press("a")
-            await pilot.pause(0.4)
+            await settle(app, pilot)
             seen["dialog"] = type(app.screen).__name__
             await pilot.click("#opt-0")                     # From support (recommended)
-            await pilot.pause(0.6)
+            await settle(app, pilot)
             seen["answered"] = list(getattr(pane.src, "answered", []))
             seen["first"] = app.query_one("#shift-list", shifttab.ShiftList).selected()
         self.run_app(steps)
@@ -308,17 +350,17 @@ class ShiftTabTest(unittest.TestCase):
 
         async def steps(app, pilot, pane):
             await pilot.press("a")                          # Q-42: money, reserved
-            await pilot.pause(0.4)
+            await settle(app, pilot)
             if os.environ.get("SHIFT_SHOTS"):
                 with open(os.path.join(os.environ["SHIFT_SHOTS"], "shift-answer-dialog.svg"), "w") as f:
                     f.write(app.export_screenshot())
             await pilot.click("#opt-1")                     # Use a free track, without typing Q-42
-            await pilot.pause(0.3)
+            await settle(app, pilot)
             seen["still"] = type(app.screen).__name__
             seen["before"] = list(getattr(pane.src, "answered", []))
             app.screen.query_one("#answer-confirm").value = "q-42"
             await pilot.click("#opt-1")
-            await pilot.pause(0.6)
+            await settle(app, pilot)
             seen["after"] = list(getattr(pane.src, "answered", []))
         self.run_app(steps, shot="shift-answer.svg")
         self.assertEqual(seen["still"], "Answer")
@@ -329,8 +371,10 @@ class ShiftTabTest(unittest.TestCase):
         seen = {}
 
         async def steps(app, pilot, pane):
+            before = dict(getattr(pane.src, "marks", {}))
             await pilot.press("j")
-            await pilot.pause(0.6)
+            await settle(app, pilot, lambda: any(                                # the read place moved
+                k[0] == "example-co" and v > before.get(k, 0) for k, v in getattr(pane.src, "marks", {}).items()))
             seen["marks"] = dict(getattr(pane.src, "marks", {}))
         self.run_app(steps)
         self.assertTrue(any(k[0] == "example-co" and v > 0 for k, v in seen["marks"].items()), seen["marks"])
@@ -340,16 +384,16 @@ class ShiftTabTest(unittest.TestCase):
 
         async def steps(app, pilot, pane):
             await pilot.press("j")                          # GS-235: an interactive session registered here
-            await pilot.pause(0.6)
+            await settle(app, pilot)
             seen["head"] = str(app.query_one("#shift-head").render())
             await pilot.press("b")
-            await pilot.pause(0.4)
+            await settle(app, pilot)
             seen["dialog"] = type(app.screen).__name__
             if os.environ.get("SHIFT_SHOTS"):
                 with open(os.path.join(os.environ["SHIFT_SHOTS"], "shift-mailbox-dialog.svg"), "w") as f:
                     f.write(app.export_screenshot())
             await pilot.click("#mail-on")
-            await pilot.pause(0.8)
+            await settle(app, pilot)
             seen["box"] = pane.src.mailbox("example-co", "ses_dddddddddddddddddddddddddd")
             seen["after"] = str(app.query_one("#shift-head").render())
         self.run_app(steps, shot="shift-mailbox.svg")
@@ -363,10 +407,10 @@ class ShiftTabTest(unittest.TestCase):
 
         async def steps(app, pilot, pane):
             await pilot.press("j", "j")                     # GS-226: a fleet task
-            await pilot.pause(0.6)
+            await settle(app, pilot)
             seen["head"] = str(app.query_one("#shift-head").render())
             await pilot.press("b")
-            await pilot.pause(0.3)
+            await settle(app, pilot)
             seen["screen"] = type(app.screen).__name__
         self.run_app(steps)
         self.assertNotIn("MAILBOX", seen["head"])
@@ -377,16 +421,16 @@ class ShiftTabTest(unittest.TestCase):
 
         async def steps(app, pilot, pane):
             await pilot.press("j", "j")                     # GS-226
-            await pilot.pause(0.6)
+            await settle(app, pilot)
             await pilot.press("q")
-            await pilot.pause(0.4)
+            await settle(app, pilot)
             seen["dialog"] = type(app.screen).__name__
             app.screen.query_one("#note-text").value = "The staging database was reset at noon."
             if os.environ.get("SHIFT_SHOTS"):
                 with open(os.path.join(os.environ["SHIFT_SHOTS"], "shift-note-dialog.svg"), "w") as f:
                     f.write(app.export_screenshot())
             await pilot.click("#note-send")
-            await pilot.pause(0.6)
+            await settle(app, pilot)
             seen["sent"] = list(getattr(pane.src, "sent", []))
         self.run_app(steps)
         self.assertEqual(seen["dialog"], "Note")
@@ -399,26 +443,26 @@ class ShiftTabTest(unittest.TestCase):
         async def steps(app, pilot, pane):
             lst = app.query_one("#shift-list", shifttab.ShiftList)
             lst.select_id("ses_ffffffffffffffffffffffffff")   # GS-214, finished, with two editions
-            await pilot.pause(0.8)
+            await settle(app, pilot)
             seen["head"] = str(app.query_one("#shift-head").render())
             await pilot.press("e")
-            await pilot.pause(0.4)
+            await settle(app, pilot)
             seen["dialog"] = type(app.screen).__name__
             seen["seal_disabled"] = app.screen.query_one("#ed-seal-0").disabled
             if os.environ.get("SHIFT_SHOTS"):
                 with open(os.path.join(os.environ["SHIFT_SHOTS"], "shift-proof-shelf.svg"), "w") as f:
                     f.write(app.export_screenshot())
             await pilot.click("#ed-seal-1")                 # the draft, before a preview: the store says preview first
-            await pilot.pause(0.6)
+            await settle(app, pilot)
             seen["unsealed"] = pane.src.edition("example-co", "edn_bbbbbbbbbbbbbbbbbbbbbbbbbb")["state"]
             await pilot.press("e")
-            await pilot.pause(0.4)
+            await settle(app, pilot)
             await pilot.click("#ed-preview-1")
-            await pilot.pause(0.6)
+            await settle(app, pilot)
             await pilot.press("e")
-            await pilot.pause(0.4)
+            await settle(app, pilot)
             await pilot.click("#ed-seal-1")
-            await pilot.pause(0.6)
+            await settle(app, pilot)
             seen["sealed"] = pane.src.edition("example-co", "edn_bbbbbbbbbbbbbbbbbbbbbbbbbb")["state"]
         self.run_app(steps)
         self.assertIn("PROOF  Edition 1 · sealed · 3 items", seen["head"])
@@ -437,15 +481,15 @@ class ShiftTabTest(unittest.TestCase):
             shown = [b.description for b in pane.BINDINGS if b.show]
             seen["keys"] = shown
             await pilot.press("j", "j")                     # GS-226: control lives on GitHub
-            await pilot.pause(0.6)
+            await settle(app, pilot)
             await pilot.press("s")
-            await pilot.pause(0.2)
+            await settle(app, pilot)
             await pilot.press("p")
-            await pilot.pause(0.4)
+            await settle(app, pilot)
             seen["profile"] = type(app.screen).__name__
             seen["profile_text"] = " ".join(str(w.render()) for w in app.screen.query("Static, Label"))
             await pilot.press("escape")
-            await pilot.pause(0.2)
+            await settle(app, pilot)
         self.run_app(steps)
         self.assertEqual(seen["keys"], ["Peek", "Attach", "Steer", "Queue", "Answer", "Mail", "Profile", "Next unseen"])
         self.assertTrue(opened and opened[0].startswith("https://github.com/example-co/"), opened)
