@@ -164,6 +164,7 @@ fn the_repository_themes_render_with_every_template() {
         "chromium.theme",
         "userChrome.css",
         "ghostty.theme",
+        "alacritty.toml",
     ] {
         assert!(templates.contains_key(name), "no template for {name}");
     }
@@ -191,6 +192,7 @@ fn wick_renders_the_values_the_desktop_had() {
     assert!(out["hyprland.lua"].contains("inactive_border = \"rgba(003b00ee)\""));
     assert!(out["kitty.conf"].contains("color11 #f0d36a"));
     assert!(out["ghostty.theme"].contains("palette = 11=#f0d36a"));
+    assert!(out["alacritty.toml"].contains("yellow = \"#f0d36a\""));
     assert!(out["dunst.conf"].contains("background = \"#1a0503\""));
     assert!(out["kde.colors"].contains("BackgroundNormal=0,9,0"));
     // the apps past the desktop

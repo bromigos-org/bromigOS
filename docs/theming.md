@@ -273,6 +273,7 @@ and nothing is written.
 | `rofi.rasi.tpl` | rofi's variables and the launcher's layers | the launcher's theme, by `@import` |
 | `kitty.conf.tpl` | The terminal palette | `kitty.conf`, by `include` |
 | `ghostty.theme.tpl` | The terminal palette, as a Ghostty theme | `~/.config/ghostty/themes/bromigos`, a link the `apps` hook makes |
+| `alacritty.toml.tpl` | The terminal palette, in Alacritty's TOML | `~/.config/alacritty/bromigos.toml`, a link the `apps` hook makes; `alacritty.toml` imports it |
 | `dunst.conf.tpl` | Notification colours | a drop-in in `~/.config/dunst/dunstrc.d/` |
 | `hyprland.lua.tpl` | Border and shadow colours, and a table of every colour | `hyprland.lua`, by `dofile` |
 | `kde.colors.tpl` | The Qt colour scheme, named `Bromigos` | `~/.local/share/color-schemes/Bromigos.colors` |
@@ -338,10 +339,14 @@ An app's config reads its colours from `current/` and keeps everything else of i
 /* rofi */  @import "~/.local/state/bromigos/theme/current/rofi.rasi"
 # kitty     include ~/.local/state/bromigos/theme/current/kitty.conf
 # Ghostty   theme = bromigos
+# Alacritty [general] import = ["~/.config/alacritty/bromigos.toml"]
 ```
 
 For Ghostty, the `apps` hook links `~/.config/ghostty/themes/bromigos` to
-`current/ghostty.theme`, so the line above is all its config needs.
+`current/ghostty.theme`, so the line above is all its config needs. For Alacritty, it
+links `~/.config/alacritty/bromigos.toml` to `current/alacritty.toml`, when Alacritty is
+installed and nothing is at that path yet. Alacritty reloads its imported files by itself
+(its `live_config_reload` option); the hook never starts or signals it.
 
 ```lua
 -- Hyprland
