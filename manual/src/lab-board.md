@@ -127,6 +127,12 @@ own.
   it. On a phone it's one column. It needs your lab's session store, set up as
   [The shift](lab.md#the-shift) describes, and the reader token your store gives the board
   in the `[[shift]]` table's `token_file`.
+
+  If the board has never read a company's session store, Shift doesn't just look empty. A
+  plain banner above the rooms says so: "The board has never read the session store for
+  example-co, so nothing of it can show here." It adds the reason the board got, such as a
+  token file it can't read. [Is the board reading the store?](#is-the-board-reading-the-store)
+  says how to check it from outside the page.
 - **Settings.** How the server is set, read-only: the lab's name, the world the page
   wears, where alerts go and what the page may do. Each setting names the file or
   command that changes it.
@@ -153,6 +159,40 @@ the board runs as a container behind your cluster's own ingress, from the image
 post work in full. The pages about one server's drives and apps stay empty there for now.
 [In a container](https://github.com/bromigos-org/bromigOS/blob/main/docs/board.md#in-a-container)
 has the steps.
+
+## Is the board reading the store?
+
+Shift shows only what the board reads from each company's session store. Two addresses
+tell you whether those reads work. Both need no sign-in. Like the rest of the board, they
+answer only your home network and your lab's private network.
+
+- `https://<server>.local/api/health` answers in JSON. For each company it gives a state,
+  whether the board has ever read its store, and when it last read it. Times are in
+  milliseconds. It never holds an error's words or a store's address.
+- `https://<server>.local/api/metrics` says the same as Prometheus text, for your lab's
+  monitoring to collect.
+
+The states:
+
+| State | Means |
+|---|---|
+| `ok` | The last read worked |
+| `down` | The last try to read the store failed |
+| `absent` | The store answered, but doesn't offer what the board reads |
+| `never` | The board has not once read this company's store |
+
+The metrics, one of each per company:
+
+| Metric | Says |
+|---|---|
+| `bromigos_board_store_read_ok` | 1 when the last read worked |
+| `bromigos_board_store_ever_read` | 0 until the first read |
+| `bromigos_board_store_last_read_seconds` | When it last read the store, in Unix seconds |
+| `bromigos_board_store_down` | 1 when the last try failed, even for a store it never could read |
+
+The board reads the stores only while a signed-in browser is looking. So an old last read
+usually means nobody has opened the board, not that something broke. To be told when
+something did break, alert on `bromigos_board_store_down`.
 
 ## For power users
 
