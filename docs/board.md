@@ -126,7 +126,7 @@ places to it; the chip in the top bar lets go.
 | `#settings`, `#settings/lab`, `#settings/mascot` | Settings: Notifications, Lab, Mascot (Power, Recovery and About are planned) |
 | `#room`, `#room/calendar`, `#room/crew` | Shift: every company at once, the Command Center, the week and the crew ([shift.md](shift.md#the-command-center-on-the-lab-board)). On a store older than these, each company's room |
 | `#c/COMPANY` (or `#room/COMPANY`) | Shift: a company's room ([shift.md](shift.md#on-the-lab-board)) |
-| `#c/COMPANY/s/SESSION`, `…/event/N` | One session over its company's room: the address every bromigOS surface uses for it |
+| `#c/COMPANY/s/SESSION`, `…/event/N` | One ticket's page, in place of its company's room (Esc goes back): the address every bromigOS surface uses for it ([shift.md](shift.md#on-the-lab-board)) |
 | `#signin` | The sign-in sheet over the door, when signed out. Signed in, it is Home |
 
 An address the page doesn't know opens Home. So does one that isn't an address at all, such

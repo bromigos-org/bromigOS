@@ -75,7 +75,8 @@ class Shift(Base):
         doc = self.shift()
         # (the follower reads the same store for the Command Center too: test_overview.py)
         self.assertEqual(set(self.tokens), {("https://store.example.com", "a-token")})
-        self.assertEqual(set(doc), {"schema", "configured", "companies", "errors", "following"})
+        self.assertEqual(set(doc), {"schema", "configured", "companies", "errors", "following", "can_act"})
+        self.assertIs(doc["can_act"], False)            # the board keeps no sign-in that can act yet
         self.assertEqual(doc["errors"], {})
         (room,) = doc["companies"]
         self.assertEqual((room["tenant"], room["state"], room["read_at"]), ("example", "ok", NOW))

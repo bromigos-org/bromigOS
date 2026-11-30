@@ -11,14 +11,16 @@
 // no person, so it never answers. Ghost cards show who is on the shift, by callsign; a ghost that isn't
 // on the public roster is a plain mark.
 import { useCallback, useEffect, useState } from "react";
+import { Choices } from "@/components/Choices";
 import { Capped } from "@/components/More";
+import { answerChoices } from "@/lib/choices";
 import { Icon } from "@/components/ui";
 import roster from "@/lib/ghost-roster.gen.json";
 import { api } from "@/lib/api/client";
 import type { ShiftDoc, ShiftGhost, ShiftLane, ShiftRequest, ShiftRoom, ShiftRow } from "@/lib/api/types";
 import { useLab } from "@/lib/lab";
 import { routeHash, type Route } from "@/lib/routes";
-import { Sheet } from "@/shell/Shell";
+import { SessionPage } from "./Session";
 
 const POLL_MS = 30_000;
 const SEEN_KEY = "board.shift.seen";
@@ -104,7 +106,7 @@ const ago = (iso: string | null): string => {
 const FACE_ID: Record<string, { id: string; role: string }> = Object.fromEntries(
   (roster.ghosts as { id: string; callsign: string; role: string }[]).map((g) => [g.callsign, { id: g.id, role: g.role }]),
 );
-const roleOf = (callsign: string | null | undefined): string => {
+export const roleOf = (callsign: string | null | undefined): string => {
   const r = callsign ? FACE_ID[callsign]?.role ?? "" : "";
   return r === "ci_doctor" ? "CI doctor" : r.replace(/_/g, " ");
 };
@@ -112,7 +114,7 @@ const LANE_TONE: Record<ShiftLane, string> = { needs_you: "amber", working: "acc
 
 /** A ghost's round face, its ring and corner dot in its state's tone (GHOST_UI.md, "Ghost avatar"):
  *  the public roster's portrait, or the plain mark for any other ghost, or a person for no ghost. */
-function Face({ ghost, lane, size = 36 }: { ghost: string | null | undefined; lane: ShiftLane | "idle"; size?: number }) {
+export function Face({ ghost, lane, size = 36 }: { ghost: string | null | undefined; lane: ShiftLane | "idle"; size?: number }) {
   const known = ghost ? FACE_ID[ghost] : undefined;
   const tone = lane === "idle" ? "idle" : LANE_TONE[lane];
   return (
@@ -123,39 +125,42 @@ function Face({ ghost, lane, size = 36 }: { ghost: string | null | undefined; la
   );
 }
 
-function Card({ r, co, deep, isNew }: { r: ShiftRow; co: string; deep: boolean; isNew: boolean }) {
+/** A ticket's card (the approved direction A): its face, plain title, who · company · repository,
+ *  how long, one sentence saying where it stands in everyday words, and, in Needs you, the
+ *  question with its choices. The title opens the ticket's page. No reviewer notes, no ids. */
+function Card({ r, co, deep, isNew, canAct }: { r: ShiftRow; co: string; deep: boolean; isNew: boolean; canAct: boolean }) {
   const link = routeHash(r.route) ?? "#room";
   const tone = LANE_TONE[r.lane];
+  const title = r.plain_title || r.title;
+  const line = r.plain || r.phrase;
+  const ref = (r.change.issue ?? r.change.pr)?.display ?? "";
+  const repo = ref.includes("#") ? ref.split("#")[0] : "";
   return (
-    <a className={`rm-card gx-card rm-${r.lane}`} href={link}
-      title={`${r.ghost || "Your session"}: ${r.title}. ${r.phrase}${r.next ? ` · next: ${r.next}` : ""}${isNew ? " · news you haven't read here" : ""}. Opens the session.`}>
+    <article className={`rm-card gx-card rm-${r.lane}${r.ask ? " gx-decision" : ""}`} aria-label={title}>
       <span className="gx-row">
         <Face ghost={r.ghost} lane={r.lane} />
         <span className="gx-text">
-          <span className="rm-title">{r.title}</span>
-          <span className={`rm-phrase gx-tone-${tone}`}>
-            {r.phrase}
-            {r.next && <span className="muted"> · next: {r.next}</span>}
+          <a className="rm-title rm-open" href={link} title={`${title}: open its page${isNew ? " (news you haven't read here)" : ""}`}>{title}</a>
+          <span className="rm-meta small muted">
+            <span title={r.ghost ? `${r.ghost}${roleOf(r.ghost) ? `, ${roleOf(r.ghost)}` : ""}` : "Your own session"}>{r.ghost || "Your session"}</span>
+            <span className="ov-co" title={`The company ${co}`}><span className="ov-co-dot" aria-hidden="true" />{co}</span>
+            {repo && <span title="The repository the work is in">{repo}</span>}
           </span>
         </span>
-        <span className="rm-when">
+        <span className="rm-when" title={r.updated_at ? `Last change ${new Date(r.updated_at).toLocaleString()}` : ""}>
           {ago(r.updated_at)}
-          {isNew && <span className="rm-dot" aria-label="unread" />}
+          {isNew && <span className="rm-dot" role="img" aria-label="unread" />}
         </span>
       </span>
-      {r.finding && r.finding.verb !== "Now" && (
-        <span className={`rm-finding${/^(Blocking|Last attempt failed)/.test(r.finding.verb) ? " bad" : ""}`} title="The top finding, from the session's evidence">
-          <b>{r.finding.verb}</b>
-          {r.finding.who && <span className="muted"> · {r.finding.who}</span>}: {r.finding.text}
-        </span>
-      )}
+      {line && <p className={`rm-phrase gx-tone-${tone}`} title="Where it stands">{line}</p>}
+      {r.ask && <Choices ask={r.ask} canAct={canAct} />}
       {r.answered && (
         <span className="rm-answered" title="Who answered this session's decision: the same for everyone who looks">
           <Icon id="i-person" size={16} /> answered by {r.answered.who}{r.answered.what ? `: ${r.answered.what}` : ""}
         </span>
       )}
       {deep && <Deep r={r} />}
-    </a>
+    </article>
   );
 }
 
@@ -163,6 +168,12 @@ function Deep({ r }: { r: ShiftRow }) {
   return (
     <span className="rm-deep" title="Depth: the session's id, attempts, last event and links, as the store has them">
       <span className="small muted mono">{r.short}</span>
+      {r.finding && (
+        <span className="small">
+          {r.finding.verb}
+          {r.finding.who ? ` · ${r.finding.who}` : ""}: {r.finding.text}
+        </span>
+      )}
       {r.last_event && (
         <span className="small">
           last event: {r.last_event.verb}
@@ -196,8 +207,8 @@ const askerOf = (q: ShiftRequest): string | null => {
 };
 
 /** A ghost's open question, as the design's decision card: the question as the title, why in a line,
- *  and where to answer it. Read-only: the board has no person, so it never answers. */
-function RequestCard({ q }: { q: ShiftRequest }) {
+ *  and its options as choices: until the board may act, a choice shows the words to tell VECTOR. */
+function RequestCard({ q, canAct }: { q: ShiftRequest; canAct: boolean }) {
   const session = q.session_route ? routeHash(q.session_route) : null;
   const left = until(q.expires_at);
   const facts = [q.cost && `cost ${q.cost}`, q.audience && `reaches ${q.audience}`, left && (left === "expired" ? "expired: the work holds" : `expires ${left}`)]
@@ -230,8 +241,9 @@ function RequestCard({ q }: { q: ShiftRequest }) {
         </span>
       )}
       {facts && <span className="small muted">{facts}</span>}
-      {q.options.length > 0 && <span className="small muted" title="The options the ghost offered">options: {q.options.join(" · ")}</span>}
-      <span className="rq-answer" title={`The board has no person, so it never answers. Answer ${q.short} in BRODEC on your phone, or with: bromigos ghosts answer ${q.short} --choice ID`}>
+      {answerChoices(q.short, q.options) ? <Choices ask={answerChoices(q.short, q.options)!} canAct={canAct} />
+        : q.options.length > 0 && <span className="small muted" title="The options the ghost offered">options: {q.options.join(" · ")}</span>}
+      <span className="rq-answer" title={`Or answer ${q.short} in BRODEC on your phone, or with: bromigos ghosts answer ${q.short} --choice ID`}>
         <Icon id="i-phone" size={16} />
         {q.answer}
         <code className="small">bromigos ghosts answer {q.short}</code>
@@ -251,19 +263,19 @@ function ColHead({ icon, tone, title, count, hint }: { icon: string; tone: strin
 }
 
 // How many cards a column shows before "Show N more", so the room fits one screen
-const CAP = { needs: 3, working: 4, shelf: 4, answered: 4, schedules: 4 };
+const CAP = { needs: 2, working: 4, shelf: 4, answered: 4, schedules: 4 };
 
-const cards = (rows: ShiftRow[], co: string, deep: boolean, unread: (r: ShiftRow, co: string) => boolean) =>
+const cards = (rows: ShiftRow[], co: string, deep: boolean, unread: (r: ShiftRow, co: string) => boolean, canAct: boolean) =>
   rows.map((r) => (
     <li key={r.id}>
-      <Card r={r} co={co} deep={deep} isNew={unread(r, co)} />
+      <Card r={r} co={co} deep={deep} isNew={unread(r, co)} canAct={canAct} />
     </li>
   ));
 
 /** One Needs you column: the ghosts' open questions first, then the sessions only a person can move on. */
-function NeedsYou({ room, deep, unread }: { room: ShiftRoom; deep: boolean; unread: (r: ShiftRow, co: string) => boolean }) {
+function NeedsYou({ room, deep, unread, canAct }: { room: ShiftRoom; deep: boolean; unread: (r: ShiftRow, co: string) => boolean; canAct: boolean }) {
   const rows = room.lanes.find((l) => l.id === "needs_you")?.rows ?? [];
-  const items = [...room.requests.map((q) => <RequestCard key={q.short} q={q} />), ...cards(rows, room.tenant, deep, unread)];
+  const items = [...room.requests.map((q) => <RequestCard key={q.short} q={q} canAct={canAct} />), ...cards(rows, room.tenant, deep, unread, canAct)];
   return (
     <section className="rm-lane gx-col rq" aria-label="Needs you" title={`${LANE_HINT.needs_you}. Open requests are read-only here: answer on your phone or with bromigos ghosts answer`}>
       <ColHead icon="i-ask" tone="amber" title="Needs you" count={items.length} hint={LANE_HINT.needs_you} />
@@ -272,14 +284,14 @@ function NeedsYou({ room, deep, unread }: { room: ShiftRoom; deep: boolean; unre
   );
 }
 
-function Working({ room, deep, unread }: { room: ShiftRoom; deep: boolean; unread: (r: ShiftRow, co: string) => boolean }) {
+function Working({ room, deep, unread, canAct }: { room: ShiftRoom; deep: boolean; unread: (r: ShiftRow, co: string) => boolean; canAct: boolean }) {
   const working = room.lanes.find((l) => l.id === "working")?.rows ?? [];
   const waiting = room.lanes.find((l) => l.id === "waiting")?.rows ?? [];
   return (
     <section className="rm-lane gx-col" aria-label="Working" title={LANE_HINT.working}>
       <ColHead icon="i-ghost" tone="accent" title="Working" count={working.length} hint={LANE_HINT.working} />
       {working.length === 0 ? <p className="small muted gx-empty">No ghost is at work.</p> :
-        <Capped items={cards(working, room.tenant, deep, unread)} cap={CAP.working} what="sessions at work" />}
+        <Capped items={cards(working, room.tenant, deep, unread, canAct)} cap={CAP.working} what="sessions at work" />}
       {/* folded by default: what's waiting, and on what, a click away; never the page's weight */}
       {waiting.length > 0 && (
         <details className="rm-wait">
@@ -291,7 +303,7 @@ function Working({ room, deep, unread }: { room: ShiftRoom; deep: boolean; unrea
           <ul className="rm-list gx-scroll">
             {waiting.map((r) => (
               <li key={r.id}>
-                <Card r={r} co={room.tenant} deep={deep} isNew={unread(r, room.tenant)} />
+                <Card r={r} co={room.tenant} deep={deep} isNew={unread(r, room.tenant)} canAct={canAct} />
               </li>
             ))}
           </ul>
@@ -333,31 +345,34 @@ function Crew({ room }: { room: ShiftRoom }) {
   );
 }
 
+/** Finished: one row each, its title, one line of what changed when the ghost recorded it, and one
+ *  mark: the merge (or, without one, the strongest proof). The other proof is in the mark's hint. */
 function Shelf({ room }: { room: ShiftRoom }) {
   return (
-    <section className="gx-col" aria-label="Proof shelf" title="The proof shelf: finished work with the evidence the store recorded for it (a passed review, a merge, a receipt), and its sealed editions. Nothing a worker only claimed">
-      <ColHead icon="i-shares" tone="done" title="Proof shelf" count={room.shelf.length} hint="Finished work and the evidence the store recorded for it" />
+    <section className="gx-col" aria-label="Finished" title="Finished: work with the evidence the store recorded for it (a merge, a passed review, a receipt), newest first, and its sealed editions. Nothing a worker only claimed">
+      <ColHead icon="i-shares" tone="done" title="Finished" count={room.shelf.length} hint="Finished work, each with one mark of its proof" />
       {room.shelf.length === 0 ? (
         <p className="small muted gx-empty">No finished work with recorded proof yet.</p>
       ) : (
-        <Capped what="finished items" cap={CAP.shelf} items={room.shelf.map((r) => (
-            <li key={r.id} className="gx-card">
-              <a className="gx-row" href={routeHash(r.route) ?? "#room"} title={`${r.ghost || "Your session"}: ${r.title}. Open the session`}>
+        <Capped what="finished items" cap={CAP.shelf} items={room.shelf.map((r) => {
+          const proof = proofOnce(r.proof);
+          const mark = proof[0];
+          const label = mark ? (mark.kind === "pr" ? `merged ${mark.label.replace(/^merged\s+/, "").replace(/^[^#]*(?=#)/, "")}` : mark.label) : "";
+          const hint = proof.map((p) => `${p.label}${p.who ? ` (${p.who})` : ""}`).join(" · ");
+          const what = r.change.decisions[0]?.what ?? "";
+          return (
+            <li key={r.id} className="gx-card rm-done">
+              <span className="gx-row">
                 <Face ghost={r.ghost} lane="finished" size={28} />
-                <b className="rm-title">{r.title}</b>
-              </a>
-              <span className="chips">
-                {proofOnce(r.proof).map((p, i) =>
-                  p.url ? (
-                    <a key={i} className="chip gx-ok" href={p.url} target="_blank" rel="noreferrer noopener" title={`${p.label}${p.who ? ` (${p.who})` : ""}: open its source`}>
-                      ✓ {p.label}
-                    </a>
-                  ) : (
-                    <span key={i} className="chip gx-ok" title={`${p.label}${p.who ? ` (${p.who})` : ""}`}>
-                      ✓ {p.label}
-                    </span>
-                  ),
-                )}
+                <span className="gx-text">
+                  <a className="rm-title rm-open" href={routeHash(r.route) ?? "#room"} title={`${r.plain_title || r.title}: open its page`}>{r.plain_title || r.title}</a>
+                  {what && <span className="small muted" title="What changed, as the ghost recorded it">{what}</span>}
+                </span>
+                {mark && (mark.url ? (
+                  <a className="chip gx-ok rm-mark" href={mark.url} target="_blank" rel="noreferrer noopener" title={`${hint}: open its source`}>✓ {label}</a>
+                ) : (
+                  <span className="chip gx-ok rm-mark" title={hint}>✓ {label}</span>
+                ))}
               </span>
               {r.editions.length > 0 && (
                 <ul className="rm-editions">
@@ -373,7 +388,8 @@ function Shelf({ room }: { room: ShiftRoom }) {
                 </ul>
               )}
             </li>
-          ))} />
+          );
+        })} />
       )}
     </section>
   );
@@ -452,65 +468,15 @@ function Strip({ room }: { room: ShiftRoom }) {
   );
 }
 
-function SessionSheet({ room, sid, seq }: { room: ShiftRoom | null; sid: string; seq: string }) {
-  const row = room?.lanes.flatMap((l) => l.rows).find((r) => r.id === sid || r.short === sid) ?? null;
-  const close = room ? `#c/${room.tenant}` : "#room";
+/** A ticket's address with no ticket behind it now (closed long ago, another company's, or not read yet). */
+function NoTicket({ room, read }: { room: ShiftRoom | null; read: boolean }) {
   return (
-    <Sheet title={row ? row.title : "A session"} close={close} closeHint="Close: back to the company room">
-      {row ? (
-        <div className="pg">
-          <div className="body stack">
-            <p className="small muted">
-              {row.short} · {row.ghost || row.kind} · {row.route}
-              {seq ? ` · event ${seq}` : ""}
-            </p>
-            <p className={`rm-phrase rm-${row.lane}`}>
-              {row.phrase}
-              {row.next ? ` · next: ${row.next}` : ""}
-            </p>
-            {row.finding && (
-              <section className="panel is-warn" title="The top finding, from the session's evidence">
-                <h3>
-                  <span>{row.finding.verb}</span>
-                  {row.finding.who && <span className="tags small">{row.finding.who}</span>}
-                </h3>
-                <p>{row.finding.text}</p>
-              </section>
-            )}
-            {row.answered && (
-              <p title="Who answered: the same for everyone who looks">
-                Answered by <b>{row.answered.who}</b>
-                {row.answered.what ? `: ${row.answered.what}` : ""}
-              </p>
-            )}
-            {row.proof.length > 0 && (
-              <p className="chips" title="The evidence the store recorded">
-                {row.proof.map((p, i) => (
-                  <span key={i} className="chip">
-                    {p.label}
-                  </span>
-                ))}
-              </p>
-            )}
-            <Deep r={row} />
-            <p className="chips" title="Where this session lives: steer, stop or read it there">
-              {row.places.filter((p) => p.open).map((p) => (
-                <a key={p.label} className="chip" href={p.open!} target="_blank" rel="noreferrer noopener" title={`Open it in ${p.label}`}>
-                  {p.label} ↗
-                </a>
-              ))}
-            </p>
-            <p className="small muted">
-              Read-only here. On a desktop: <code>bromigos shift open {row.route}{seq ? `/event/${seq}` : ""}</code>
-            </p>
-          </div>
-        </div>
-      ) : (
-        <p className="muted" role="status">
-          {room ? "This company's shift has no session with that id now." : "The shift hasn't been read yet."}
-        </p>
-      )}
-    </Sheet>
+    <section className="page room gx tp" aria-label="A ticket">
+      <nav className="tp-crumbs">
+        <a href={room ? `#c/${room.tenant}` : "#room"} title="Back to the room (Esc)">← {room ? `${room.tenant} · the room` : "The room"}</a>
+      </nav>
+      <p className="muted" role="status">{read ? "This company's shift has no ticket with that id now." : "Reading the ticket…"}</p>
+    </section>
   );
 }
 
@@ -525,9 +491,20 @@ export function Room({ route }: { route: Route }) {
     if (sheetRow && room) mark(sheetRow, room.tenant);
   }, [sheetRow, room, mark]);
   const under = route.sheet === "session";
+  const canAct = doc && doc !== "error" ? doc.can_act : false;
+  // the ticket's page replaces the room: Esc goes back to it
+  useEffect(() => {
+    if (!under) return;
+    const back = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !(e.target instanceof HTMLInputElement)) location.hash = room ? `#c/${room.tenant}` : "#room";
+    };
+    window.addEventListener("keydown", back);
+    return () => window.removeEventListener("keydown", back);
+  }, [under, room]);
+  if (under) return sheetRow && room ? <SessionPage room={room} row={sheetRow} canAct={canAct} seq={route.tab} /> : <NoTicket room={room} read={doc !== null} />;
   return (
     <>
-      <section className={`page room gx${under ? " sh-under" : ""}`} aria-label="Shift" inert={under || undefined}>
+      <section className="page room gx" aria-label="Shift">
         <header className="gx-head" title="The company room: what each company's ghosts are doing, read from its session store by the lab's follower (docs/shift.md)">
           <h2 className="gx-title">{room ? `${room.tenant} · the room` : "The room"}</h2>
           <span className="gx-pills">
@@ -581,8 +558,8 @@ export function Room({ route }: { route: Route }) {
           <>
             <Crew room={room} />
             <div className="rm-lanes gx-cols">
-              <NeedsYou room={room} deep={deep} unread={unread} />
-              <Working room={room} deep={deep} unread={unread} />
+              <NeedsYou room={room} deep={deep} unread={unread} canAct={canAct} />
+              <Working room={room} deep={deep} unread={unread} canAct={canAct} />
               <Shelf room={room} />
               <Answered room={room} />
             </div>
@@ -590,7 +567,6 @@ export function Room({ route }: { route: Route }) {
           </>
         )}
       </section>
-      {under && route.sheetId && <SessionSheet room={room} sid={route.sheetId} seq={route.tab} />}
     </>
   );
 }

@@ -33,17 +33,18 @@ const shiftBusy = { ...shiftDoc, companies: shiftDoc.companies.map((c) => {
   const lane = (id) => c.lanes.find((l) => l.id === id);
   const base = lane("working").rows[1];
   const sid = (n) => `ses_${String(n).padStart(26, "0")}`;
-  const row = (n, kind, title, laneId, extra = {}) => ({ ...base, id: sid(n), short: `GS-${n}`, kind, title, lane: laneId, route: `/c/${c.tenant}/s/${sid(n)}`,
-    finding: null, answered: null, ...extra });
+  const row = (n, kind, title, laneId, extra = {}) => ({ ...base, id: sid(n), short: `GS-${n}`, kind, title, plain_title: title, lane: laneId,
+    route: `/c/${c.tenant}/s/${sid(n)}`, finding: null, answered: null, ...extra });
   const jobs = ["Mission Control", "Shift doctor", "Roadmap planner", "Model release check", "Model watch", "CI doctor", "CI doctor public", "Nightly notes",
     "Docs audit", "Dependency watch", "Security digest", "Release notes draft", "Backlog groomer", "Uptime digest", "Weekly brief", "Cost watch", "Lab doctor",
     "Tracker sync", "Changelog keeper", "Design review", "Asset check", "Link checker"];
   const waiting = [...jobs.map((t, i) => row(900 + i, "schedule", t, "waiting", { ghost: "LIN YAO", phrase: "Queued · next run 02:00" })),
     row(950, "tracker", "Tracker: EX", "waiting"), row(951, "interactive", "(untitled)", "waiting"),
-    row(952, "fleet_task", "Docs: the release notes for the next version", "waiting", { next: "a reviewer", phrase: "Queued" })];
+    row(952, "fleet_task", "Docs: the release notes for the next version", "waiting", { next: "a reviewer", phrase: "Queued",
+      plain_title: "Docs: the release notes for the next version", plain: "Waiting for a reviewer.", ask: null })];
   const working = [...lane("working").rows, ...[1, 2, 3].map((k) => row(960 + k, "fleet_task", `Docs: page ${k} of the manual`, "working"))];
   const shelfRow = { ...c.shelf[0], proof: [...c.shelf[0].proof, c.shelf[0].proof[2], c.shelf[0].proof[2]] };
-  const shelf = [shelfRow, ...[1, 2, 3, 4, 5].map((k) => ({ ...shelfRow, id: sid(970 + k), short: `GS-${970 + k}`, title: `Theme ${k}: the world's colours everywhere`,
+  const shelf = [shelfRow, ...[1, 2, 3, 4, 5].map((k) => ({ ...shelfRow, id: sid(970 + k), short: `GS-${970 + k}`, title: `Theme ${k}: the world's colours everywhere`, plain_title: `Theme ${k}: the world's colours everywhere`,
     route: `/c/${c.tenant}/s/${sid(970 + k)}`, editions: [] }))];
   return { ...c, set_aside: undefined, schedules: jobs.map((name) => ({ ...c.schedules[0], name })),
     lanes: c.lanes.map((l) => (l.id === "waiting" ? { ...l, rows: waiting } : l.id === "working" ? { ...l, rows: working } : l)),

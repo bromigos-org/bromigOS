@@ -202,11 +202,15 @@ def clean_command(doc):
         if not mine(n) or not kind:
             continue
         needs.append({"company": n["company"], "kind": kind, "urgency": _int(n.get("urgency"), 0, 3) or 0,
-                      "title": _text(n.get("title"), 160), "why": _text(n.get("why"), 200), "at": _time(n.get("at")),
+                      "title": _text(n.get("title"), 160),
+                      # the ledger's words for a stuck ticket, as a person says them (shift.plain_why)
+                      "why": S.plain_why(n.get("why")) if kind in ("stuck", "failed_run") else _text(n.get("why"), 200), "at": _time(n.get("at")),
                       "due_at": _time(n.get("due_at")), "short_id": _re(n.get("short_id"), _SHORT), "ref": _re(n.get("ref"), _REF),
                       "url": S.link(n.get("url")), "ghost": _ghost(n.get("ghost")),
                       "request": _request(n.get("request")), "schedule": _draft(n.get("schedule")),
-                      "schedule_id": _re(n.get("schedule_id"), _JOB), "open": _re(n.get("open"), _OPEN)})
+                      "schedule_id": _re(n.get("schedule_id"), _JOB), "open": _re(n.get("open"), _OPEN),
+                      # the tick's own words and choices for the card, when the store carries them (agents #228)
+                      "plain": _text(n.get("plain"), 200), "ask": S.own_ask(n.get("ask"), n.get("ref") or n.get("short_id") or "")})
     now = []
     for n in _list(doc.get("now"), MAX_ITEMS["now"]):
         if not mine(n):
@@ -214,7 +218,7 @@ def clean_command(doc):
         att = n.get("attempt") if isinstance(n.get("attempt"), dict) else None
         now.append({"company": n["company"], "short_id": _re(n.get("short_id"), _SHORT), "kind": _text(n.get("kind"), 20),
                     "title": _text(n.get("title"), 160), "ghost": _ghost(n.get("ghost")), "lane": _re(n.get("lane"), _WORD),
-                    "phrase": _text(n.get("phrase"), 120), "next_actor": _one(n.get("next_actor"), NEXT), "since": _time(n.get("since")),
+                    "phrase": S.plain_phrase(n.get("phrase")) if _text(n.get("phrase"), 120) else "", "next_actor": _one(n.get("next_actor"), NEXT), "since": _time(n.get("since")),
                     "attempt": {"number": _int(att.get("number"), 1, 999), "mode": _re(att.get("mode"), _WORD)} if att else None,
                     "schedule_id": _re(n.get("schedule_id"), _JOB), "open": _re(n.get("open"), _OPEN)})
     done = []

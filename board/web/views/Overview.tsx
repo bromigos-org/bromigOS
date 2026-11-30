@@ -10,7 +10,9 @@
 // these routes (`available` false) leaves the Shift place on each company's room (views/Room.tsx).
 import { useEffect, useMemo, useState } from "react";
 import { Command as Cmd, PillLink } from "@/components/ghost";
+import { Choices } from "@/components/Choices";
 import { Capped } from "@/components/More";
+import { needChoices } from "@/lib/choices";
 import { Icon } from "@/components/ui";
 import roster from "@/lib/ghost-roster.gen.json";
 import { api } from "@/lib/api/client";
@@ -154,12 +156,12 @@ function ColHead({ icon, tone, title, count, hint }: { icon: string; tone: strin
 
 // ---------------------------------------------------------------- the Command Center's columns
 
-function NeedCard({ n, co, now }: { n: OvNeed; co: OvCompany | undefined; now: number }) {
+function NeedCard({ n, co, now, canAct }: { n: OvNeed; co: OvCompany | undefined; now: number; canAct: boolean }) {
   const link = n.open ? routeHash(n.open) : null;
   const due = n.due_at ? ahead(n.due_at, now) : "";
   const q = n.request;
   const d = n.schedule;
-  const decision = n.kind === "request" || n.kind === "schedule_draft" || n.kind === "feedback_change";
+  const decision = n.kind === "request" || n.kind === "schedule_draft" || n.kind === "feedback_change" || needChoices(n) !== null;
   // never "(untitled)": a need with no title is named by what it is
   const title = n.title || `${NEED_WORD[n.kind]}${n.ref || n.short_id ? ` ${n.ref || n.short_id}` : ""}`;
   const where = q ? `Answer ${q.short_id} in BRODEC on your phone, or with: bromigos ghosts answer ${q.short_id} --choice ID` : "";
@@ -187,7 +189,7 @@ function NeedCard({ n, co, now }: { n: OvNeed; co: OvCompany | undefined; now: n
       ) : (
         <span className="rq-question">{title}</span>
       )}
-      {n.why && <span className="small gx-why">{n.why}</span>}
+      {(n.plain || n.why) && <span className="small gx-why">{n.plain || n.why}</span>}
       {d && (
         <span className="ov-draft" title="The job VECTOR drafted: when it runs, what it reads, what it may write and which model, before anyone says yes">
           <span><b>{d.title || "A new job"}</b> · {d.when}{d.next_run ? ` · first run ${dayName(Date.parse(d.next_run))} ${clock(d.next_run)}` : ""}</span>
@@ -195,10 +197,11 @@ function NeedCard({ n, co, now }: { n: OvNeed; co: OvCompany | undefined; now: n
           {d.pr_url && <a className="small" href={d.pr_url} target="_blank" rel="noreferrer noopener" title="The pull request with the job's file: open it on GitHub">the pull request ↗</a>}
         </span>
       )}
-      {q && q.options.length > 0 && <span className="small muted" title="The options offered">options: {q.options.join(" · ")}</span>}
+      {needChoices(n) && <Choices ask={needChoices(n)!} canAct={canAct} />}
+      {q && q.options.length > 0 && !needChoices(n) && <span className="small muted" title="The options offered">options: {q.options.join(" · ")}</span>}
       {q && (
         <>
-          <span className="rq-answer" title={`The board has no person, so it never answers. ${where}`}>
+          <span className="rq-answer" title={`Or: ${where}`}>
             <Icon id="i-phone" size={16} />
             Answer on phone or CLI
           </span>
@@ -354,7 +357,7 @@ function ComingUp({ doc, items, cos, now }: { doc: OverviewDoc; items: OvCalItem
 }
 
 // How many a column shows before "Show N more", so the Command Center fits one screen
-const CAP = { needs: 3, now: 5, done: 5 };
+const CAP = { needs: 2, now: 5, done: 5 };
 
 function Command({ doc, view, cos, now }: { doc: OverviewDoc; view: Narrowed; cos: Map<string, OvCompany>; now: number }) {
   const done = doneLines(view.done);
@@ -363,7 +366,7 @@ function Command({ doc, view, cos, now }: { doc: OverviewDoc; view: Narrowed; co
       <section className="gx-col rq" aria-label="Needs you" title="Needs you: decisions, stuck work, failed jobs and proposals, every company, the most urgent first. Read-only here: answer on your phone or with bromigos ghosts answer">
         <ColHead icon="i-ask" tone="amber" title="Needs you" count={view.needs.length} hint="What only a person can move on, the most urgent first" />
         {view.needs.length === 0 ? <p className="small muted gx-empty">Nothing needs you.</p> : (
-          <Capped className="rq-list" cap={CAP.needs} what="things that need you" items={view.needs.map((n, k) => <NeedCard key={k} n={n} co={cos.get(n.company)} now={now} />)} />
+          <Capped className="rq-list" cap={CAP.needs} what="things that need you" items={view.needs.map((n, k) => <NeedCard key={k} n={n} co={cos.get(n.company)} now={now} canAct={false} />)} />
         )}
       </section>
       <section className="gx-col" aria-label="Going on now" title="Going on now: the ghosts at work and the jobs running, one line each">

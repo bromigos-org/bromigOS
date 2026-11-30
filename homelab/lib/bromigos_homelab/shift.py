@@ -1633,6 +1633,378 @@ def is_work(s):
     return isinstance(s, dict) and str(s.get("kind") or "") not in STANDING_KINDS and bool(clean(s.get("title"), 120))
 
 
+# ------------------------------------------------------------------ a ticket in plain words
+# The person-facing reading of a session (the board's card and ticket page; FIELDS.md in the
+# readable-board notes). The ticket's own fields win when the writer sent them (work.plain_title,
+# work.what, work.why, snapshot.plain, snapshot.ask, review.verdict.points); until then each is
+# derived here from what the store holds, in fixed words: never a model, never the ledger's raw
+# phrase, never a label or rule name.
+
+_TICK = re.compile(r"`([^`]{0,200})`")
+_LEAD_PATH = re.compile(r"^(?:in|at)\s+[^\s,]*[/.][^\s,]*,\s*", re.I)
+_PATH = re.compile(r"`?([A-Za-z0-9_.~-]+(?:/[A-Za-z0-9_.-]+)+(?::\d+)?)`?")
+_TAG = re.compile(r"^\[(ok|new|prior)\]\s*", re.I)
+POINT_STATUS = {"ok": "fixed", "new": "new", "prior": "still_open"}
+CHOICE_KINDS = ("retry", "retry_narrow", "handoff", "drop", "accept", "decline", "run_again", "pause_job", "answer")
+# the ledger's working phrases, as a person says them
+_PLAIN_PHRASE = (
+    (re.compile(r"^queued · no free work slot", re.I), "Waiting for a free work slot."),
+    (re.compile(r"^checking the change · fix round (\d+) of (\d+)", re.I), r"Checking the fix for what the review found (round \1 of \2)."),
+    (re.compile(r"^writing · fix round (\d+) of (\d+)", re.I), r"Fixing what the review found (round \1 of \2)."),
+    (re.compile(r"^writing", re.I), "Writing the change."),
+    (re.compile(r"^reviewing", re.I), "The reviewer is checking it."),
+    (re.compile(r"^starting", re.I), "Starting."),
+    (re.compile(r"^opening the pull request", re.I), "Opening the pull request."),
+    (re.compile(r"^checks running", re.I), "Checks are running on the change."),
+    (re.compile(r"^merging", re.I), "Approved; merging now."),
+    (re.compile(r"^merged", re.I), "Merged."),
+    (re.compile(r"^not merged · (.+)", re.I), r"Closed without merging: \1."),
+    (re.compile(r"^queued", re.I), "Queued."),
+)
+
+
+def untick(text):
+    """Back-ticked words as plain words: `agent-ready` → agent-ready."""
+    return _TICK.sub(r"\1", text or "")
+
+
+def sentence(text, limit=200):
+    """Text cut at a sentence or clause end inside `limit`, never mid-word, never with a dangling
+    "…" after a back-tick."""
+    t = " ".join(untick(clean(text, 4 * limit)).split())
+    if len(t) <= limit:
+        return t
+    cut = t[:limit]
+    for mark in (". ", "; ", ": ", ", "):
+        i = cut.rfind(mark)
+        if i > limit // 3:
+            return cut[:i].rstrip(",;: ") + "."
+    return cut[:cut.rfind(" ")].rstrip(",;: ") + "…"
+
+
+def plain_title(session, title):
+    w = session.get("work") if isinstance(session.get("work"), dict) else {}
+    own = clean(w.get("plain_title"), 80)
+    return own or sentence(title, 120).rstrip(".")
+
+
+def plain_phrase(phrase):
+    """The ledger's phrase in a person's words, for a lane that isn't Needs you."""
+    p = untick(clean(phrase, 300))
+    for rx, words in _PLAIN_PHRASE:
+        m = rx.match(p)
+        if m:
+            return m.expand(words).rstrip(".") + "."
+    return sentence(p, 120)
+
+
+_PLAIN_WHY = (
+    (re.compile(r"^stuck\s*·\s*the reviewer (?:has )?turned (?:it )?down (\d+) (?:attempts|times)", re.I), r"The reviewer turned down \1 tries."),
+    (re.compile(r"^stuck\s*·\s*no pull request", re.I), "The ghost stopped without making a change."),
+    (re.compile(r"^stuck\s*·\s*", re.I), "Stuck: "),
+)
+
+
+def plain_why(text):
+    """Why something needs a person, from the ledger's words: "Stuck · The reviewer has turned down
+    2 attempts at this issue since `agent-ready` went on; …" → "The reviewer turned down 2 tries."."""
+    t = untick(clean(text, 400))
+    for rx, words in _PLAIN_WHY:
+        m = rx.match(t)
+        if m:
+            if words.endswith(": "):
+                out = sentence(words + t[m.end():], 160)
+            else:
+                return m.expand(words)
+            break
+    else:
+        out = sentence(t, 160)
+    return out if not out or out[-1] in ".?!…" else out + "."
+
+
+def verdict_points(p, limit=6):
+    """A review's notes as readable points: [{"status": fixed|new|still_open|open, "text", "where"}].
+    The gate's own `points` when it sent them; else its Markdown `reasons` split on bullets."""
+    own = p.get("points") if isinstance(p.get("points"), list) else None
+    if own:
+        return [{"status": x.get("status") if x.get("status") in ("fixed", "new", "still_open") else "open",
+                 "text": clean(x.get("plain"), 240), "where": clean(x.get("where"), 120)}
+                for x in own[:limit] if isinstance(x, dict) and clean(x.get("plain"))]
+    raw = p.get("reasons") or p.get("note") or p.get("summary") or ""
+    if not isinstance(raw, str):
+        return []
+    out = []
+    for part in re.split(r"(?:^|\n)\s*[-*]\s+", raw):
+        part = " ".join(part.split())
+        if not part:
+            continue
+        m = _TAG.match(part)
+        status = POINT_STATUS[m.group(1).lower()] if m else "open"
+        part = _TAG.sub("", part)
+        where = ""
+        pm = _PATH.search(part)
+        if pm:
+            where = clean(pm.group(1), 120)
+        text = _LEAD_PATH.sub("", untick(part))
+        lead = _PATH.match(text)
+        if lead:                                   # a point that opens on a path names the file only
+            text = lead.group(1).rsplit("/", 1)[-1].split(":")[0] + text[lead.end():]
+        else:
+            text = text[:1].upper() + text[1:]
+        text = sentence(text, 240)
+        if text:
+            out.append({"status": status, "text": text, "where": where})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _attempt_spans(evs):
+    """Each attempt's events: [(attempt number, [events])], in order. Events before the first
+    attempt belong to none."""
+    spans, cur = [], None
+    for e in evs:
+        if e.get("type") == "attempt.started":
+            cur = (len(spans) + 1, [])
+            spans.append(cur)
+        elif cur:
+            cur[1].append(e)
+    return spans
+
+
+def story_counts(full, evs):
+    verdicts = [e.get("payload") or {} for e in evs if e.get("type") == "review.verdict"]
+    turned = sum(1 for _, span in _attempt_spans(evs)
+                 if any(e.get("type") == "review.verdict" and str((e.get("payload") or {}).get("verdict", "")).lower() in BLOCKING
+                        for e in span))
+    return {"tries": max(len(full.get("attempts") or []), sum(1 for e in evs if e.get("type") == "attempt.started")),
+            "reviews": len(verdicts), "turned_down": turned,
+            "sent_back": sum(1 for v in verdicts if str(v.get("verdict", "")).lower() in BLOCKING)}
+
+
+def _latest_verdict(evs):
+    for e in reversed(evs):
+        if e.get("type") == "review.verdict":
+            return e.get("payload") if isinstance(e.get("payload"), dict) else {}
+    return None
+
+
+def _ref(evs, typ):
+    for e in reversed(evs):
+        if e.get("type") == typ:
+            p = e.get("payload") or {}
+            if p.get("display") or p.get("url"):
+                return {"display": clean(str(p.get("display") or "").rsplit("/", 1)[-1], 40), "url": link(p.get("url"))}
+    return None
+
+
+def ask_of(r, counts, short, points):
+    """The question and the choices for a session in Needs you that the tick stopped. Each choice:
+    {"id", "kind", "label", "does", "direction"}: `direction` is the plain sentence sent to VECTOR
+    until the store takes the choice itself."""
+    who = r.get("ghost") or "the ghost"
+    who = who if who != W.PLAIN_MARK else "the ghost"
+    ref = short or "it"
+    open_points = [p for p in points if p["status"] in ("new", "still_open", "open")]
+    if counts["turned_down"]:
+        scope = (" scoped to the " + ("point" if len(open_points) == 1 else f"{len(open_points)} points")
+                 + " the last review left open") if open_points else ", with a narrower brief"
+        return {"question": "Try once more, or stop here?", "choices": [
+            {"id": "retry_narrow", "kind": "retry_narrow", "label": "Try again, narrower",
+             "does": f"{who} gets one more try{scope}. You can edit the brief first.",
+             "direction": f"Try {ref} again with a narrower task{': only what the last review left open' if open_points else ''}."},
+            {"id": "handoff", "kind": "handoff", "label": "Hand to the coordinator",
+             "does": "The coordinator decides how to finish it and tells you.",
+             "direction": f"Hand {ref} to the coordinator to finish."},
+            {"id": "drop", "kind": "drop", "label": "Drop it",
+             "does": "Closes the ticket and its branch. Nothing merges; you can reopen it later.",
+             "direction": f"Drop {ref}: close the ticket and its branch."}]}
+    return {"question": "Try again, or stop here?", "choices": [
+        {"id": "retry", "kind": "retry", "label": "Try again", "does": f"{who} starts a fresh try.",
+         "direction": f"Try {ref} again."},
+        {"id": "handoff", "kind": "handoff", "label": "Hand to the coordinator",
+         "does": "The coordinator decides how to finish it and tells you.", "direction": f"Hand {ref} to the coordinator to finish."},
+        {"id": "drop", "kind": "drop", "label": "Drop it", "does": "Closes the ticket. Nothing merges; you can reopen it later.",
+         "direction": f"Drop {ref}: close the ticket."}]}
+
+
+def own_ask(a, ref=""):
+    """The writer's own question and choices (the tick's snapshot.ask, a Command Center card's ask:
+    each choice {id, label, does, kind}), or None. Until the store's decide routes take a choice,
+    its `direction` is the words VECTOR is told: the label and the ticket it's about."""
+    if not isinstance(a, dict) or not clean(a.get("question")):
+        return None
+    choices = [{"id": clean(c.get("id"), 40) or clean(c.get("kind"), 20), "kind": c.get("kind") if c.get("kind") in CHOICE_KINDS else "answer",
+                "label": clean(c.get("label"), 40), "does": clean(c.get("does"), 160),
+                "direction": clean(c.get("direction"), 200) or f"{clean(c.get('label'), 40)}: {ref or 'this ticket'}."}
+               for c in (a.get("choices") or [])[:4] if isinstance(c, dict) and clean(c.get("label"))]
+    return {"question": clean(a.get("question"), 120), "choices": choices} if len(choices) >= 2 else None
+
+
+_WAITING_ON = {"free_slot": "Waiting for a free work slot.", "reviewer": "Waiting for the reviewer.",
+               "account_reset": "Waiting for an account's reset.", "owner": "Waiting for you.", "ghost": "Waiting for the ghost.",
+               "schedule": "Waiting for its scheduled run."}
+
+
+def state_line(r, full, evs, counts, points):
+    """Where it stands, in one everyday sentence."""
+    snap = full.get("snapshot") if isinstance(full.get("snapshot"), dict) else {}
+    own = clean(snap.get("plain"), 200)
+    if own:
+        return own
+    lane, phrase = r["lane"], r.get("phrase") or ""
+    if lane == "needs_you":
+        if counts["turned_down"]:
+            open_points = [p for p in points if p["status"] in ("new", "still_open", "open")]
+            head = (f"Reviewed {counts['reviews']} time{'s' if counts['reviews'] != 1 else ''} and sent back "
+                    f"{'twice' if counts['turned_down'] == 2 else str(counts['turned_down']) + ' times' if counts['turned_down'] != 1 else 'once'}")
+            if open_points and len(open_points[0]["text"]) <= 140 and not open_points[0]["where"]:
+                first = open_points[0]["text"].rstrip(".")
+                return f"{head}: {first[:1].lower() + first[1:]}."
+            if open_points:
+                n = len(open_points)
+                return f"{head}; {n} of the reviewer's point{'s are' if n != 1 else ' is'} still open."
+            return head + "."
+        if re.search(r"no pull request", phrase, re.I):
+            return f"Stopped without a change after {counts['tries']} tr{'ies' if counts['tries'] != 1 else 'y'}."
+        return plain_why(phrase)
+    if lane == "finished":
+        pr = _ref(evs, "pr.merged")
+        if pr and re.match(r"merged", phrase, re.I):
+            return f"Merged as {pr['display']}."
+    if lane == "waiting":
+        nxt = r.get("next") or ""
+        if snap.get("waiting_on") in _WAITING_ON:
+            return _WAITING_ON[snap["waiting_on"]]
+        if re.search(r"no free work slot", phrase, re.I):
+            return "Waiting for a free work slot."
+        if nxt:
+            return f"Waiting for {nxt}."
+    return plain_phrase(phrase) if phrase else ""
+
+
+_TL_KEEP = ("session.opened", "attempt.started", "attempt.finished", "attempt.cancelled", "review.verdict", "pr.opened", "pr.merged",
+            "pr.closed", "ticket.filed", "request.opened", "request.answered", "decision.recorded", "receipt.published",
+            "artifact.recorded", "state.changed")
+
+
+def timeline(full, evs, now=None, limit=14):
+    """What happened, in plain lines: [{"at", "tone": ok|bad|wait|"", "text"}], oldest first.
+    Review rounds in a row that each sent it back fold into one line."""
+    w = full.get("work") if isinstance(full.get("work"), dict) else {}
+    out = []
+
+    def add(e, tone, text, kind=""):
+        out.append({"at": e.get("occurred_at") if moment(e.get("occurred_at")) else None, "tone": tone, "text": text, "kind": kind,
+                    "round": _int((e.get("payload") or {}).get("round"))})
+
+    tries = 0
+    for e in evs:
+        t, p = e.get("type"), (e.get("payload") if isinstance(e.get("payload"), dict) else {})
+        actor = (e.get("actor") or {}) if isinstance(e.get("actor"), dict) else {}
+        if t not in _TL_KEEP:
+            continue
+        if t == "session.opened":
+            add(e, "", "You asked for it." if w.get("origin") == "owner" else "The ticket was filed.")
+        elif t == "state.changed":
+            ph = str(p.get("phrase") or "")
+            if re.search(r"no free work slot", ph, re.I):
+                add(e, "wait", "It waited for a free work slot.")
+            elif p.get("lane") == "needs_you" and not (out and out[-1]["kind"] == "stopped"):
+                add(e, "wait", "Stopped: it needs your call.", "stopped")
+        elif t == "attempt.started":
+            tries += 1
+            add(e, "", "Started." if tries == 1 else f"Try {tries} started.")
+        elif t in ("attempt.finished", "attempt.cancelled"):
+            oc = str(p.get("outcome") or "").lower().replace("_", " ")
+            if oc:
+                add(e, "ok" if oc in ("finished", "succeeded", "ok", "merged") else "bad", f"The try ended: {oc}.")
+        elif t == "review.verdict":
+            v = str(p.get("verdict") or "").lower()
+            rnd = _int(p.get("round"))
+            name = f"Review {rnd}" if rnd else "A review"
+            if v in BLOCKING:
+                n = len(verdict_points(p))
+                prev = out[-1] if out else None
+                if prev and prev["kind"] == "blocked" and rnd and prev["round"] is not None:
+                    first = prev.get("first") or prev["round"]
+                    prev.update(text=f"Reviews {first} to {rnd} each sent it back.", round=rnd, first=first, at=prev["at"])
+                    continue
+                add(e, "bad", f"{name} sent it back{f' ({n} point' + ('s' if n != 1 else '') + ')' if n else ''}.", "blocked")
+            elif v in APPROVED:
+                add(e, "ok", f"{name} approved it.")
+            elif v == "unavailable" or p.get("error"):
+                add(e, "wait", f"{name} couldn't run (not a judgement on the change).")
+            else:
+                add(e, "", f"{name}: {clean(v, 30).replace('_', ' ')}.")
+        elif t == "pr.opened":
+            pr = clean(str(p.get("display") or "").rsplit("/", 1)[-1], 40)
+            add(e, "", f"Pull request {pr} opened." if pr else "A pull request opened.")
+        elif t == "pr.merged":
+            pr = clean(str(p.get("display") or "").rsplit("/", 1)[-1], 40)
+            add(e, "ok", f"Merged as {pr}." if pr else "Merged.")
+        elif t == "pr.closed":
+            add(e, "bad", "The pull request was closed without merging.")
+        elif t == "ticket.filed":
+            title = sentence(p.get("title"), 100)
+            add(e, "", f"A follow-up was filed: {title}" + ("" if title.endswith(".") else ".") if title else "A follow-up ticket was filed.")
+        elif t == "request.opened":
+            add(e, "wait", "The ghost asked a question.")
+        elif t == "request.answered":
+            add(e, "ok", "The question was answered.")
+        elif t == "decision.recorded" and actor.get("kind") == "person":
+            add(e, "", f"{clean(actor.get('id'), 24) or 'Someone'} decided: {sentence(p.get('summary') or p.get('what'), 120)}")
+        elif t == "receipt.published":
+            add(e, "ok", receipt_label(p).capitalize() + ".")
+        elif t == "artifact.recorded":
+            add(e, "", f"Attached {clean(p.get('name'), 60) or 'a file'}.")
+    for x in out:
+        x.pop("first", None)
+    return [{"at": x["at"], "tone": x["tone"], "text": x["text"]} for x in out][-limit:]
+
+
+def story(r, full, evs, short=""):
+    """The person-facing reading of one room row: {"plain_title", "plain", "ask", "counts",
+    "points", "verdict", "timeline", "change", "checks", "files", "what", "why"}."""
+    full = full or {}
+    evs = [e for e in evs or [] if isinstance(e, dict)]
+    counts = story_counts(full, evs)
+    last = _latest_verdict(evs)
+    points = verdict_points(last) if last else []
+    w = full.get("work") if isinstance(full.get("work"), dict) else {}
+    snap = full.get("snapshot") if isinstance(full.get("snapshot"), dict) else {}
+    ask = None
+    if r["lane"] == "needs_you" and not _int(r.get("open_requests")):
+        ask = own_ask(snap.get("ask"), short) or ask_of(r, counts, short, points)
+    verdict = None
+    if last:
+        v = str(last.get("verdict") or "").lower()
+        verdict = {"round": _int(last.get("round")), "word": "sent back" if v in BLOCKING else "approved" if v in APPROVED
+                   else "couldn't run" if v == "unavailable" or last.get("error") else clean(v, 30).replace("_", " "),
+                   "url": link(last.get("url"))}
+    receipt = next((e.get("payload") or {} for e in reversed(evs) if e.get("type") == "receipt.published"), None)
+    checks = [{"name": sentence(v.get("name") or v.get("check") or v.get("what"), 80), "ok": v.get("outcome") == "passed"}
+              for v in ((receipt or {}).get("verification") or [])[:12]
+              if isinstance(v, dict) and v.get("outcome") in ("passed", "failed")]
+    checks.sort(key=lambda c: c["ok"])
+    decisions = [{"what": sentence(p.get("what"), 160), "why": sentence(p.get("why"), 160)}
+                 for p in (e.get("payload") or {} for e in evs if e.get("type") == "decision.recorded"
+                           and ((e.get("actor") or {}).get("kind") != "person"))
+                 if isinstance(p, dict) and clean(p.get("what"))][-4:]
+    issue = next(({"display": clean(x.get("display"), 60).rsplit("/", 1)[-1], "url": link(x.get("url"))}
+                  for x in full.get("provider_refs") or [] if isinstance(x, dict) and "/issues/" in str(x.get("url") or "")), None)
+    files = [{"name": clean(p.get("name"), 80), "kind": clean(p.get("kind"), 20), "bytes": _int(p.get("bytes"))}
+             for p in (e.get("payload") or {} for e in evs if e.get("type") == "artifact.recorded") if isinstance(p, dict)][-12:]
+    contract = next((e.get("payload") or {} for e in reversed(evs) if e.get("type") == "contract.recorded"), {})
+    done_means = next((sentence(ln, 200) for ln in str(contract.get("text") or "").splitlines()
+                       if ln.strip() and not ln.lstrip().startswith(("#", "-", "*"))), "")
+    return {"plain_title": plain_title(full, r["title"]), "plain": state_line(r, full, evs, counts, points), "ask": ask,
+            "counts": counts, "points": points, "verdict": verdict, "timeline": timeline(full, evs),
+            "change": {"pr": _ref(evs, "pr.merged") or _ref(evs, "pr.opened"), "issue": issue, "decisions": decisions,
+                       "done_means": done_means},
+            "checks": checks, "files": files, "what": clean(w.get("what"), 300), "why": clean(w.get("why"), 300)}
+
+
 def room(src, tenant, detail=30, now=None):
     """One company's room for the Lab board: its work sessions by who moves next, each with its
     last event, top finding, proof, who answered it and (for Depth) its attempts and links; the
@@ -1672,6 +2044,7 @@ def room(src, tenant, detail=30, now=None):
                              for x in (full.get("provider_refs") or [])[:6] if isinstance(x, dict)],
                        places=[{"label": p["label"], "open": p["open"] if p["open"].startswith("http") else ""}
                                for p in places(full)] if full else [])
+            row.update(story(r, full, evs, r["short"]))
             # the proof shelf's sealed editions: metadata only (the board's reader never gets an
             # item, an audience or a link)
             eds = []

@@ -40,7 +40,9 @@
    },
    "schedule": null,
    "schedule_id": null,
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa2b4/request/req_cccccccccccccccccccccccccc"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa2b4/request/req_cccccccccccccccccccccccccc",
+   "plain": "",
+   "ask": null
   },
   {
    "company": "example-labs",
@@ -82,14 +84,16 @@
     "because": "asked"
    },
    "schedule_id": null,
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa33/request/req_dddddddddddddddddddddddddd"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa33/request/req_dddddddddddddddddddddddddd",
+   "plain": "",
+   "ask": null
   },
   {
    "company": "example-co",
    "kind": "failed_run",
    "urgency": 2,
    "title": "Competitor watch failed",
-   "why": "Its last run failed; it tries once more inside its window",
+   "why": "Its last run failed; it tries once more inside its window.",
    "at": "2026-11-30T11:00:00Z",
    "due_at": null,
    "short_id": "GS-12",
@@ -99,14 +103,16 @@
    "request": null,
    "schedule": null,
    "schedule_id": "competitor-watch",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba4"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba4",
+   "plain": "",
+   "ask": null
   },
   {
    "company": "example-co",
    "kind": "stuck",
    "urgency": 1,
    "title": "Board: lamplight sprites flicker on resize",
-   "why": "Stuck · fix rounds used up: two failing checks",
+   "why": "Stuck: fix rounds used up: two failing checks.",
    "at": "2026-11-30T13:00:00Z",
    "due_at": null,
    "short_id": "GS-199",
@@ -116,7 +122,9 @@
    "request": null,
    "schedule": null,
    "schedule_id": null,
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaab99"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaab99",
+   "plain": "",
+   "ask": null
   },
   {
    "company": "example-labs",
@@ -133,7 +141,9 @@
    "request": null,
    "schedule": null,
    "schedule_id": null,
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa29"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa29",
+   "plain": "",
+   "ask": null
   },
   {
    "company": "example-co",
@@ -150,7 +160,9 @@
    "request": null,
    "schedule": null,
    "schedule_id": null,
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa1t1"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa1t1",
+   "plain": "",
+   "ask": null
   }
  ],
  "now": [
@@ -175,7 +187,7 @@
    "title": "Fix the checkout redirect",
    "ghost": "redline",
    "lane": "working",
-   "phrase": "Checks running",
+   "phrase": "Checks are running on the change.",
    "next_actor": "ghost",
    "since": "2026-11-30T17:38:00Z",
    "attempt": {
@@ -192,7 +204,7 @@
    "title": "Shift window: week calendar",
    "ghost": "fandroid",
    "lane": "working",
-   "phrase": "Reviewing · gate",
+   "phrase": "The reviewer is checking it.",
    "next_actor": "reviewer",
    "since": "2026-11-30T17:12:00Z",
    "attempt": {

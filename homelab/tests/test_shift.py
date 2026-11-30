@@ -194,6 +194,83 @@ class RoomTest(unittest.TestCase):
                                           "payload": {"summary": "y"}}]), [])
 
 
+class StoryTest(unittest.TestCase):
+    """A ticket in plain words (the board's card and page): derived in fixed words from what the
+    store holds, never the ledger's phrase or the reviewer's raw notes."""
+
+    EVS = [{"seq": 1, "type": "session.opened", "occurred_at": "2026-11-30T07:20:00Z"},
+           {"seq": 2, "type": "state.changed", "occurred_at": "2026-11-30T07:20:01Z", "payload": {"phrase": "Queued · no free work slot"}},
+           {"seq": 3, "type": "attempt.started", "occurred_at": "2026-11-30T08:20:00Z", "payload": {"number": 1}},
+           {"seq": 4, "type": "review.verdict", "occurred_at": "2026-11-30T08:33:00Z",
+            "payload": {"verdict": "unavailable", "error": "engine", "round": 1, "reasons": "- no gate model could serve"}},
+           {"seq": 5, "type": "attempt.started", "occurred_at": "2026-11-30T08:41:00Z", "payload": {"number": 2}},
+           {"seq": 6, "type": "review.verdict", "occurred_at": "2026-11-30T08:52:00Z", "payload": {"verdict": "request_changes", "round": 2,
+            "reasons": "- In `desktop/hypr/lock.conf:27`, the path is fixed.\n- Revert the edit to `docs/a.md`."}},
+           {"seq": 7, "type": "review.verdict", "occurred_at": "2026-11-30T09:02:00Z", "payload": {"verdict": "request_changes", "round": 3,
+            "reasons": "- [prior] Still fixed."}},
+           {"seq": 8, "type": "attempt.started", "occurred_at": "2026-11-30T09:22:00Z", "payload": {"number": 3}},
+           {"seq": 9, "type": "review.verdict", "occurred_at": "2026-11-30T10:07:00Z", "payload": {"verdict": "request_changes", "round": 4,
+            "url": "https://github.com/example-org/agents/actions/runs/1",
+            "reasons": "- [ok] Brackets in the path now work.\n- [new] `core/src/lock.rs` drops a render whose path has a $ in it.\n"
+                       "- [new] A direct launch falls back to the default colours."}},
+           {"seq": 10, "type": "ticket.filed", "occurred_at": "2026-11-30T14:54:00Z", "payload": {"title": "Run the parser suite in CI"}},
+           {"seq": 11, "type": "state.changed", "occurred_at": "2026-11-30T14:54:30Z", "payload": {"lane": "needs_you",
+            "phrase": "Stuck · The reviewer has turned down 2 attempts at this issue since `agent-ready` went on; a fix gets one more review, not more."}}]
+
+    def test_a_stuck_ticket(self):
+        r = {"lane": "needs_you", "title": "lock: `hyprlock` follows the world", "phrase": self.EVS[-1]["payload"]["phrase"],
+             "ghost": "REDLINE", "open_requests": 0, "next": "you"}
+        st = S.story(r, {"work": {"origin": "owner"}, "attempts": [{}, {}, {}]}, self.EVS, "GS-33")
+        self.assertEqual(st["plain_title"], "lock: hyprlock follows the world")
+        self.assertEqual(st["counts"], {"tries": 3, "reviews": 4, "turned_down": 2, "sent_back": 3})
+        self.assertEqual(st["plain"], "Reviewed 4 times and sent back twice; 2 of the reviewer's points are still open.")
+        self.assertNotIn("`", json.dumps(st))
+        self.assertNotIn("agent-ready", json.dumps(st))
+        self.assertEqual([p["status"] for p in st["points"]], ["fixed", "new", "new"])
+        self.assertEqual(st["points"][1], {"status": "new", "text": "lock.rs drops a render whose path has a $ in it.", "where": "core/src/lock.rs"})
+        self.assertEqual(st["verdict"], {"round": 4, "word": "sent back", "url": "https://github.com/example-org/agents/actions/runs/1"})
+        self.assertEqual(st["ask"]["question"], "Try once more, or stop here?")
+        self.assertEqual([c["kind"] for c in st["ask"]["choices"]], ["retry_narrow", "handoff", "drop"])
+        self.assertIn("REDLINE gets one more try scoped to the 2 points", st["ask"]["choices"][0]["does"])
+        self.assertTrue(st["ask"]["choices"][0]["direction"].startswith("Try GS-33 again with a narrower task"))
+        self.assertEqual([t["text"] for t in st["timeline"]], [
+            "You asked for it.", "It waited for a free work slot.", "Started.", "Review 1 couldn't run (not a judgement on the change).",
+            "Try 2 started.", "Reviews 2 to 3 each sent it back.", "Try 3 started.", "Review 4 sent it back (3 points).",
+            "A follow-up was filed: Run the parser suite in CI.", "Stopped: it needs your call."])
+
+    def test_the_tickets_own_words_win(self):
+        r = {"lane": "needs_you", "title": "x", "phrase": "Stuck", "ghost": "", "open_requests": 0}
+        full = {"work": {"plain_title": "The lock screen follows the world's colours", "what": "What it is.", "why": "Why."},
+                "snapshot": {"plain": "Nearly there.", "ask": {"question": "Ship it?", "choices": [
+                    {"id": "a", "kind": "accept", "label": "Accept", "does": "Merges it."},
+                    {"id": "d", "kind": "decline", "label": "Decline", "does": "Closes it."}]}}}
+        st = S.story(r, full, [], "GS-1")
+        self.assertEqual((st["plain_title"], st["plain"], st["what"], st["why"]), ("The lock screen follows the world's colours", "Nearly there.", "What it is.", "Why."))
+        self.assertEqual([c["kind"] for c in st["ask"]["choices"]], ["accept", "decline"])
+        # the tick's choices carry no words for VECTOR: they're made from the label and the ticket
+        self.assertEqual(st["ask"]["choices"][0]["direction"], "Accept: GS-1.")
+        waiting = S.story({"lane": "waiting", "title": "t", "phrase": "Queued", "next": "", "ghost": "", "open_requests": 0},
+                          {"snapshot": {"waiting_on": "reviewer"}}, [], "")
+        self.assertEqual(waiting["plain"], "Waiting for the reviewer.")
+
+    def test_other_lanes_in_plain_words(self):
+        mk = lambda lane, phrase, nxt="": S.story({"lane": lane, "title": "t", "phrase": phrase, "next": nxt, "ghost": "", "open_requests": 0}, {}, [], "")
+        self.assertEqual(mk("working", "Checking the change · fix round 1 of 2")["plain"], "Checking the fix for what the review found (round 1 of 2).")
+        self.assertEqual(mk("working", "Reviewing")["plain"], "The reviewer is checking it.")
+        self.assertEqual(mk("waiting", "Queued · no free work slot")["plain"], "Waiting for a free work slot.")
+        self.assertEqual(mk("waiting", "Queued", "a reviewer")["plain"], "Waiting for a reviewer.")
+        self.assertEqual(mk("finished", "Not merged · the reviewer asked for changes")["plain"], "Closed without merging: the reviewer asked for changes.")
+        self.assertIsNone(mk("working", "Writing")["ask"])
+        # a ghost's open question is its own card: no derived choices on top
+        self.assertIsNone(S.story({"lane": "needs_you", "title": "t", "phrase": "", "ghost": "", "open_requests": 1}, {}, [], "")["ask"])
+
+    def test_sentences_end_cleanly(self):
+        long = "The reviewer has turned down 2 attempts at this issue since `agent-ready` went on; a fix gets one more review, not more."
+        self.assertEqual(S.sentence(long, 90), "The reviewer has turned down 2 attempts at this issue since agent-ready went on.")
+        self.assertNotIn("…", S.sentence(long, 90))
+        self.assertTrue(S.sentence(long, 40).endswith("…") and "`" not in S.sentence(long, 40))
+
+
 class ContractTest(unittest.TestCase):
     """The store's merged contract (bromigos-org/agents docs/sessions.md)."""
 

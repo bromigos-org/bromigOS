@@ -579,7 +579,9 @@ async def get_shift(request):
     touch_wanted()
     doc = await run_in_threadpool(shift_now)
     state, _ = await run_in_threadpool(lab_state)
-    return JSONResponse(dict(doc, following=state is not None))
+    # can_act: whether a choice on a card can be sent from here. The board keeps no sign-in that
+    # can act yet (account.py drops the token), so the page shows the words to tell VECTOR instead
+    return JSONResponse(dict(doc, following=state is not None, can_act=False))
 
 
 def overview_now():

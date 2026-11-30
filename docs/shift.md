@@ -157,8 +157,29 @@ On a bromigOS Server the Lab board's **Shift** place opens on every company at o
 ([below](#the-command-center-on-the-lab-board)); each company's room (`#c/COMPANY`,
 `board/web/views/Room.tsx`) is a tap from there, in the Ghost UI: the crew by face, callsign and role, then four
 columns (**Needs you**, with the ghosts' questions first as decision cards, **Working** with
-**Waiting** folded under it, **Proof shelf** and **Answered**), then **Schedules**, **Accounts** and
-**Now**. The room shows work only: a scheduled job between runs isn't waiting on anyone, so it is
+**Waiting** folded under it, **Finished** and **Answered**), then **Schedules**, **Accounts** and
+**Now**.
+
+Each ticket is a card: its face, a plain title, who · company · repository, how long, and one
+sentence saying where it stands in everyday words ("Reviewed 4 times and sent back twice; 2 of the
+reviewer's points are still open"). A ticket the shift stopped (stuck after two turned-down tries,
+or a ghost that stopped without a change) carries its question and its choices as buttons: **Try
+again, narrower**, **Hand to the coordinator**, **Drop it…** (which asks once). Each button's hint
+says what it does. The board can't act for you yet, so a choice shows the words to tell VECTOR
+("Hand GS-240 to the coordinator to finish."), with a copy button. A finished ticket is one row
+with one mark, its merge. The card's title opens the ticket's own page, `#c/COMPANY/s/SESSION`.
+The page replaces the room rather than sitting over it, so it can be linked, reloaded and shared,
+and **Esc** goes back. It shows, in order: the summary (what this is, where it stands, what we need,
+done means); the decision with each choice's sentence; what it looks like (when the run stored
+renders); the change (what the ghost decided, the pull request, the ticket); the checks; the
+reviewer's last notes as points marked **New**, **Still open** or **Fixed**, with the reviewer's own
+words a link away; and what happened, in plain lines. Beside them: the ghost, the attachments, the
+facts, and **Details** with the store's raw record.
+
+The words are the follower's (`shift.story()`). The ticket's own fields win when its writer sent
+them (`work.plain_title`, `what`, `why`, `snapshot.plain`, `snapshot.ask`, the gate's
+`review.verdict.points`). Until then they are made from what the store holds, in fixed words: never
+a model, never the ledger's phrase or the reviewer's Markdown. The room shows work only: a scheduled job between runs isn't waiting on anyone, so it is
 under **Schedules** with its next run (the room says how many are idle), and a tracker project's
 index, VECTOR's own session and a session with no title aren't shown. Each column shows its first
 few and **Show N more**; opened, a list scrolls inside its column, so the page fits one screen.
@@ -189,6 +210,7 @@ The follower reads each store once a minute at most. It writes the room to
 
 | Part of the room | Where it comes from |
 |---|---|
+| A ticket in plain words | `shift.story()`: the plain title, the state sentence, the question and choices, the reviewer's points, the timeline, the change (decisions, pull request, ticket), the checks from the receipt, and the files the runs stored |
 | Sessions by who moves next | The store's work sessions, with each one's top finding and last event. Standing sessions (kind `schedule`, `tracker`, `assistant`) and untitled ones are left out and counted in `set_aside` (`schedules`, `other`) |
 | Needs you | The company's open requests (`GET /v1/t/{company}/requests?state=open`): the category in fixed words, a *reserved* badge when only the owner answers, the question as plain text, the exact operation (scope), cost, audience, who asked on which session, and when it expires. Never a request's `detail` |
 | The crew | One face per ghost: its callsign and role from the public roster, and what it's doing now. A ghost that isn't on the public roster is a plain mark (◇), never a name |
