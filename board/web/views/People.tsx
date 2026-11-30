@@ -76,14 +76,14 @@ function Browsers({ s, now, cmd }: { s: Session; now: number; cmd: string }) {
   const cluster = cmd.startsWith("kubectl");
   const at = cluster ? cmd.replace(/ code$/, " sessions") : "sudo bromigos server board sessions";
   return (
-    <section className="gcard pp-list" title={owner ? "Every browser signed in to this board. Each stays signed in for 30 days; an account's, only while the lab still lists the account" : "Your own browsers signed in to this board. A member sees only their own"}>
+    <section className="gcard pp-list" title={owner ? "Every browser signed in to this board. A code's stays 30 days from its sign-in; an account's stays while it's used at least every 30 days, and only while the lab still lists the account" : "Your own browsers signed in to this board. A member sees only their own"}>
       <header className="gcard-head">
         <span className="gt" aria-hidden="true"><Icon id="i-browser" size={20} /></span>
         <span className="gcard-tt">
           <h2>Signed-in browsers <span className="gcount mono">{list.length}</span></h2>
           <span className="gsub">{owner ? "Everyone signed in to this lab's board." : "Your own browsers. The owner sees everyone's."}</span>
         </span>
-        <Chip icon="i-snooze" hint="A browser stays signed in for 30 days from its sign-in. One signed in with an account is signed out as soon as the lab stops listing the account">30 days</Chip>
+        <Chip icon="i-snooze" hint="Signed in with a code: 30 days from the sign-in. With an account: 30 days from the last use, so a screen in use stays signed in; it is signed out as soon as the lab stops listing the account">30 days</Chip>
       </header>
       {list.length ? (
         <ul className="rows wide pp-browsers">
@@ -174,7 +174,7 @@ export function Ways({ place = "people" }: { place?: Place }) {
                 <span title="What this browser may do: the owner sees and changes everything; a member sees the board and changes nothing">
                   <State shape="ok" word={s.role === "member" ? "Member" : "Owner"} />
                 </span>
-                <span className="small muted" title="When this browser's sign-in ends by itself: 30 days after it signed in">
+                <span className="small muted" title={s.via === "account" ? "When this browser's sign-in ends by itself if it isn't used: 30 days after its last use" : "When this browser's sign-in ends by itself: 30 days after it signed in"}>
                   until <span className="mono">{s.expires_at !== null ? day(s.expires_at) : "·"}</span>
                 </span>
               </span>

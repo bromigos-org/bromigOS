@@ -343,6 +343,34 @@ class SourceTest(unittest.TestCase):
         with self.assertRaises(S.ShiftError):
             src.me()
 
+    def test_your_own_sign_in_expired_is_sign_in_needed(self):
+        """Read through bromigos ghosts with your own `bromigos login`: an expired sign-in, or the
+        store's 401 to it, is SignInNeeded, so every screen can say "Sign in again"."""
+        src = S.StoreSource("https://store.example.com")
+        if src._g is None:
+            self.skipTest("bromigos_ghosts isn't on the path")
+        G = src._g
+
+        class Store:
+            def __init__(self, err):
+                self.err = err
+
+            def get(self, *a, **k):
+                raise self.err
+        for err in (G.SignedOut(G.SIGN_IN_EXPIRED), G.Denied("refused", 401)):
+            src._store = Store(err)
+            with self.assertRaises(S.SignInNeeded) as e:
+                src.me()
+            self.assertTrue(e.exception.signin)
+            self.assertEqual(e.exception.code, 3)
+            self.assertIn("bromigos login", str(e.exception))
+        # a reader's token refused is the token file's problem, not a sign-in
+        reader = S.StoreSource("https://store.example.com", token="tok")
+        reader._store = Store(G.Denied("refused", 401))
+        with self.assertRaises(S.ShiftError) as e:
+            reader.me()
+        self.assertFalse(getattr(e.exception, "signin", False))
+
     def test_not_a_member_is_not_found(self):
         with self.assertRaises(S.ShiftError) as e:
             fixture().sessions("other-co")

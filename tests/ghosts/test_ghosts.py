@@ -167,16 +167,37 @@ class Refusals(Base):
         self.assertIn("bromigos login", err)
         self.assertEqual(self.store.requests, [])  # nothing sent without a token
 
+    def test_an_expired_sign_in_says_so_and_sends_nothing(self):
+        """The refresh was refused for good (bromigos_account marked it): the words say the
+        sign-in expired and how to sign in again, never a blank screen."""
+        import bromigos_account
+        with mock.patch.object(G, "_default_token", lambda: None), \
+                mock.patch.object(bromigos_account, "status", lambda *a, **k: {"signed_in": False, "expired": True}):
+            code, _, err = self.run_cli("list")
+        self.assertEqual(code, 3)
+        self.assertIn("sign-in expired", err)
+        self.assertIn("bromigos login", err)
+        self.assertEqual(self.store.requests, [])
+
+    def test_a_401_passes_the_token_it_used_to_the_refresh(self):
+        """So a program holding an old copy takes the newer token instead of rotating again."""
+        self.store.accept = {"fresh-token"}
+        seen = []
+        with mock.patch.object(G, "_default_token", lambda: "old-copy"), \
+                mock.patch.object(G, "_default_refresh", lambda used=None: seen.append(used) or "fresh-token"):
+            code, _, _ = self.run_cli("list")
+        self.assertEqual((code, seen), (0, ["old-copy"]))
+
     def test_refused_twice_is_3(self):
         self.store.accept = set()
-        with mock.patch.object(G, "_default_refresh", lambda: "still-wrong"):
+        with mock.patch.object(G, "_default_refresh", lambda used=None: "still-wrong"):
             code, _, err = self.run_cli("list")
         self.assertEqual(code, 3)
         self.assertIn("refused your sign-in", err)
 
     def test_an_expired_token_is_refreshed_once(self):
         self.store.accept = {"fresh-token"}
-        with mock.patch.object(G, "_default_refresh", lambda: "fresh-token"):
+        with mock.patch.object(G, "_default_refresh", lambda used=None: "fresh-token"):
             code, out, _ = self.run_cli("list")
         self.assertEqual(code, 0)
         self.assertIn("GS-12", out)

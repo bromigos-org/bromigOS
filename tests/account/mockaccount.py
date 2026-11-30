@@ -28,6 +28,9 @@ class Account:
         self.refresh = None           # the one current refresh token
         self.used_refresh = []        # refresh tokens traded in, in order
         self.reused = []              # an old refresh token offered again
+        self.traded_at = {}           # refresh token -> when it was traded in (time.time())
+        self.revoke_on_reuse = False  # as the real issuer: a reuse outside the grace period ends the sign-in
+        self.grace = 0.0              # seconds an old refresh token still trades in (Hydra's rotation_grace_period)
         self.revoked = []
         self.keys = []                # the account's SSH keys: [{"public_key", "title", ...}]
         self.extra_keys = []          # rows ssh-keys returns as they are (bad ones, for the checks)
@@ -118,10 +121,15 @@ class Handler(BaseHTTPRequestHandler):
                 if body.get("grant_type") == "refresh_token":
                     r = body.get("refresh_token")
                     if r != a.refresh:
+                        if r in a.used_refresh and a.grace and time.time() - a.traded_at.get(r, 0) < a.grace:
+                            return self._send(200, self._tokens("openid offline_access"))
                         if r in a.used_refresh:
                             a.reused.append(r)
-                        return self._send(400, {"error": "invalid_grant"})
+                            if a.revoke_on_reuse:
+                                a.refresh = None          # every token of the sign-in is revoked
+                        return self._send(400, {"error": "invalid_grant", "error_description": "The refresh token can not be found."})
                     a.used_refresh.append(r)
+                    a.traded_at[r] = time.time()
                     return self._send(200, self._tokens("openid offline_access"))
                 return self._send(400, {"error": "unsupported_grant_type"})
             if path == "/auth/revoke":

@@ -1,0 +1,237 @@
+"""Staying signed in while refresh tokens rotate (lib/bromigos_account.py), against the stand-in
+issuer (mockaccount.py) set up as the real one: each refresh returns a new refresh token, the old
+one stops working, and reusing an old one revokes the whole sign-in.
+
+- a week of renewals (every 15 minutes) from three programs at once never loses the sign-in,
+  and rotates once per renewal, not once per program;
+- a program that kept an old access token gets the newer one after a 401, rotating nothing;
+- a refresh refused for good (the sign-in revoked, signed out elsewhere, off too long) is said
+  once and kept: status says the sign-in expired, and nothing asks the issuer again;
+- two programs that couldn't see each other's lock keep the sign-in, with the issuer's grace
+  period; and one that read the keyring just before the winner saved takes the winner's token;
+- a refresh the network ate isn't an expired sign-in.
+
+The keyring is a file each program reads and writes, as the login keyring is shared.
+
+    PYTHONPATH=lib python -m unittest discover -s tests/account
+"""
+import fcntl
+import json
+import multiprocessing
+import os
+import shutil
+import sys
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(ROOT, "lib"))
+sys.path.insert(0, HERE)
+import bromigos_account as A  # noqa: E402
+import mockaccount  # noqa: E402
+
+CLEAN = ("BROMIGOS_TOKEN", "BROMIGOS_AUTH_URL", "BROMIGOS_ACCOUNT_URL", "BROMIGOS_CLIENT_ID", "BROMIGOS_SCOPES")
+WEEK = 7 * 24 * 4            # renewals in a week, one each 15 minutes
+
+
+class FileKeyring:
+    """The login keyring as several programs see it: one store, read and written by each."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def _all(self):
+        try:
+            with open(self.path) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    def _write(self, doc):
+        with open(self.path + ".lock", "a") as lk:
+            fcntl.flock(lk, fcntl.LOCK_EX)
+            tmp = f"{self.path}.{os.getpid()}.tmp"
+            with open(tmp, "w") as f:
+                json.dump(doc, f)
+            os.replace(tmp, self.path)
+
+    def get(self, service, account):
+        return self._all().get(f"{service}/{account}")
+
+    def set(self, service, account, label, value):
+        doc = self._all()
+        doc[f"{service}/{account}"] = value
+        self._write(doc)
+
+    def delete(self, service, account):
+        doc = self._all()
+        doc.pop(f"{service}/{account}", None)
+        self._write(doc)
+
+
+def expire_now():
+    """Make the stored access token due for renewal, as 15 minutes passing would."""
+    rec = A._load("bromigos", fresh=True)
+    rec["expires_at"] = time.time() - 1
+    A._save("bromigos", rec)
+
+
+def program(n, ring, start, done, rounds, results, nolock):
+    """One bromigOS program: the bar, the notices follower, a hook. Each round it needs a token,
+    as each does: by its expiry (token), or after the store answered 401 to the token it kept
+    (refresh with the one it used)."""
+    A.KEYRING = FileKeyring(ring)
+    A._cache.clear()
+    if nolock:
+        A._refresh_lock = lambda *a, **k: __import__("contextlib").nullcontext()
+    kept = None
+    ok = 0
+    for _ in range(rounds):
+        start.wait()
+        A._cache.clear()                     # a new round is minutes later: the 30 s cache is gone
+        if n % 2:
+            got = A.refresh("bromigos", used=kept) if kept else A.token("bromigos")
+        else:
+            got = A.token("bromigos")
+        if got:
+            ok += 1
+            kept = got
+        done.wait()
+    results.put((n, ok))
+
+
+class Rotation(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="bromigos-rotation-test-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.srv = mockaccount.Server().__enter__()
+        self.addCleanup(self.srv.__exit__, None, None, None)
+        self.acct = self.srv.account
+        self.acct.revoke_on_reuse = True
+        self.acct.access_ttl = 900
+        env = {k: v for k, v in os.environ.items() if k not in CLEAN}
+        env.update(HOME=self.tmp, XDG_CONFIG_HOME=os.path.join(self.tmp, "config"), XDG_RUNTIME_DIR=os.path.join(self.tmp, "run"),
+                   BROMIGOS_AUTH_URL=self.srv.issuer, BROMIGOS_ACCOUNT_URL=self.srv.base)
+        patcher = mock.patch.dict(os.environ, env, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.ring = os.path.join(self.tmp, "keyring.json")
+        self.saved = A.KEYRING
+        A.KEYRING = FileKeyring(self.ring)
+        self.addCleanup(setattr, A, "KEYRING", self.saved)
+        A._cache.clear()
+        self.addCleanup(A._cache.clear)
+        # signed in, as `bromigos login` leaves it
+        self.acct.refresh = "ref-0"
+        rec = A._record("bromigos", {"access_token": "acc-0", "refresh_token": "ref-0", "expires_in": 900}, who="tester")
+        rec["how"] = "device"
+        A._save("bromigos", rec)
+
+    def week(self, programs=3, rounds=WEEK, nolock=False):
+        ctx = multiprocessing.get_context("fork")
+        start, done, results = ctx.Barrier(programs + 1), ctx.Barrier(programs + 1), ctx.Queue()
+        procs = [ctx.Process(target=program, args=(n, self.ring, start, done, rounds, results, nolock)) for n in range(programs)]
+        for p in procs:
+            p.start()
+        try:
+            for _ in range(rounds):
+                expire_now()
+                start.wait(timeout=30)
+                done.wait(timeout=30)
+            out = dict(results.get(timeout=30) for _ in procs)
+        finally:
+            for p in procs:
+                p.join(timeout=30)
+        return out
+
+    def test_a_week_of_renewals_from_three_programs_keeps_the_sign_in(self):
+        ok = self.week()
+        self.assertEqual(self.acct.reused, [], "a refresh token was traded in twice")
+        self.assertEqual(ok, {0: WEEK, 1: WEEK, 2: WEEK}, "every program had a token every time")
+        # one rotation per renewal: a program that kept an old token took the newer one instead
+        self.assertEqual(len(self.acct.used_refresh), WEEK)
+        A._cache.clear()
+        self.assertTrue(A.status("bromigos")["signed_in"])
+        self.assertIsNotNone(A.token("bromigos"))
+
+    def test_a_program_that_lost_the_race_without_the_lock_takes_the_winners_token(self):
+        """Two programs that can't see each other's lock (a sandbox, another runtime folder):
+        the issuer's grace period (rotation_grace_period) lets the loser trade the old token in
+        once more. This is the case that ended the sign-in when the grace period was 0 s."""
+        self.acct.grace = 60
+        ok = self.week(programs=2, rounds=50, nolock=True)
+        self.assertEqual(self.acct.reused, [])
+        self.assertEqual(ok, {0: 50, 1: 50})
+        A._cache.clear()
+        self.assertTrue(A.status("bromigos")["signed_in"])
+
+    def test_a_kept_old_token_after_a_401_gets_the_newer_one_and_rotates_nothing(self):
+        expire_now()
+        first = A.token("bromigos")
+        self.assertEqual(len(self.acct.used_refresh), 1)
+        self.assertEqual(A.refresh("bromigos", used="acc-0"), first)
+        self.assertEqual(len(self.acct.used_refresh), 1, "an old copy's 401 rotated the token again")
+        # the stored one itself refused: then it is renewed
+        self.assertNotEqual(A.refresh("bromigos", used=first), first)
+        self.assertEqual(len(self.acct.used_refresh), 2)
+
+    def test_a_refresh_refused_for_good_is_an_expired_sign_in_said_once(self):
+        self.acct.refresh = None                      # revoked: signed out elsewhere, the device removed
+        expire_now()
+        self.assertIsNone(A.token("bromigos"))
+        st = A.status("bromigos")
+        self.assertEqual((st["signed_in"], st["expired"], st["who"]), (False, True, "tester"))
+        asked = len(self.acct.requests)
+        for _ in range(5):
+            A._cache.clear()
+            self.assertIsNone(A.token("bromigos"))
+            self.assertIsNone(A.refresh("bromigos", used="acc-0"))
+        self.assertEqual(len(self.acct.requests), asked, "an expired sign-in kept asking the issuer")
+        with self.assertRaises(A.SignInError):
+            A.authed_json("bromigos", self.srv.base + "/api/me/ssh-keys")
+        # a new sign-in clears it
+        rec = A._record("bromigos", {"access_token": "acc-n", "refresh_token": "ref-n", "expires_in": 900}, who="tester")
+        A._save("bromigos", rec)
+        self.assertEqual(A.status("bromigos")["expired"], False)
+        self.assertTrue(A.status("bromigos")["signed_in"])
+
+    def test_a_refresh_the_network_ate_is_not_an_expired_sign_in(self):
+        expire_now()
+        with mock.patch.object(A, "http_json", side_effect=OSError("no route to host")):
+            self.assertIsNone(A.token("bromigos"))
+        self.assertFalse(A.status("bromigos")["expired"])
+        A._cache.clear()
+        self.assertIsNotNone(A.token("bromigos"))     # back online: renewed
+
+    def test_without_a_grace_period_a_race_ends_the_sign_in_and_says_so(self):
+        """The issuer as it was configured (rotation_grace_period 0 s): two programs without a
+        shared lock trade the same refresh token in, the issuer revokes the sign-in, and every
+        program then says it expired instead of quietly showing nothing."""
+        self.week(programs=2, rounds=20, nolock=True)
+        if self.acct.reused:                              # the race happened (it nearly always does)
+            A._cache.clear()
+            self.assertTrue(A.status("bromigos")["expired"])
+
+    def test_a_lost_race_takes_the_newer_token_from_the_keyring(self):
+        """The refresh token this program held was traded in by another a moment ago, with no
+        grace period: the issuer refuses it, and the keyring already holds the winner's."""
+        expire_now()
+        stale = A._load("bromigos", fresh=True)
+        winner = A.token("bromigos")                  # another program renews first
+        A._cache.clear()
+        with mock.patch.object(A, "_load", side_effect=[stale, A._load("bromigos", fresh=True)]):
+            got = A._refresh("bromigos", stale)       # this one read the keyring before the winner saved
+        self.assertEqual(got["access_token"], winner)
+        self.assertFalse(A.status("bromigos")["expired"])
+
+    def test_logout_revokes_the_refresh_token_at_the_issuer(self):
+        A.sign_out("bromigos", revoke=True)
+        self.assertEqual(self.acct.revoked, ["ref-0"])
+        self.assertIsNone(A.KEYRING.get(A._service("bromigos"), "default"))
+
+
+if __name__ == "__main__":
+    unittest.main()

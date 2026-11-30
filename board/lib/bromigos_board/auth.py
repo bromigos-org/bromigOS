@@ -3,7 +3,9 @@
 A one-time code, printed at the server (`sudo bromigos server board code`), becomes a session: a
 random 256-bit token in a cookie, kept on the server only as its SHA-256. A code is good for ten
 minutes and one use. A session lasts 30 days, names the browser it was made in, and ends when its
-file is deleted (`bromigos server board sessions --end ID`).
+file is deleted (`bromigos server board sessions --end ID`). A code's session ends 30 days after
+its sign-in; an account's 30 days after its last use (rolling), since the account is checked
+against the lab's members on every request.
 
 Files, in /var/lib/bromigos-board (the board's user's own, 0700):
   codes/<sha256 of the code>.json      {made_at, expires_at}; used up by deleting it
@@ -196,6 +198,17 @@ def new_session(user_agent="", via="code", now=None, role="owner", account=None)
     return f"{sid}.{token}", dict(rec, last_seen_at=now)
 
 
+def ends_at(rec, last_seen):
+    """When a session ends: 30 days after its sign-in for a code's; for an account's, 30 days
+    after its last use (rolling), since the account is checked against the lab's members on
+    every request. The last use is the file's own time, so rolling never rewrites the record
+    (and can't bring back one that was ended)."""
+    end = rec.get("expires_at", 0)
+    if rec.get("via") == "account" and isinstance(last_seen, int):
+        end = max(end, last_seen + SESSION_MS)
+    return end
+
+
 def _last_seen(dfd, name, rec):
     try:
         return int(os.stat(name, dir_fd=dfd, follow_symlinks=False).st_mtime * 1000)
@@ -215,16 +228,16 @@ def session_for(cookie, now=None):
             rec = _read(dfd, name)
             if not rec or not hmac.compare_digest(str(rec.get("hash", "")), _sha(token)):
                 return None
-            if now >= rec.get("expires_at", 0):
+            seen = _last_seen(dfd, name, rec)
+            if now >= ends_at(rec, seen):
                 _drop(dfd, name)
                 return None
-            seen = _last_seen(dfd, name, rec)
             if now - seen > SEEN_EVERY_MS:
                 _seen(dfd, name, now)             # raises when it was ended just now: then it is ended
                 seen = now
     except OSError:
         return None
-    return dict(rec, last_seen_at=seen)
+    return dict(rec, last_seen_at=seen, expires_at=ends_at(rec, seen))
 
 
 def public(rec):
@@ -243,9 +256,10 @@ def sessions(now=None):
         with folder(paths.SESSIONS, make=False) as dfd:
             for name in _records(dfd):
                 rec = _read(dfd, name)
-                if rec and SESSION_ID.match(str(rec.get("id"))) and rec["id"] + ".json" == name \
-                        and rec.get("expires_at", 0) > now:
-                    out.append(public(dict(rec, last_seen_at=_last_seen(dfd, name, rec))))
+                if rec and SESSION_ID.match(str(rec.get("id"))) and rec["id"] + ".json" == name:
+                    seen = _last_seen(dfd, name, rec)
+                    if ends_at(rec, seen) > now:
+                        out.append(public(dict(rec, last_seen_at=seen, expires_at=ends_at(rec, seen))))
     return sorted(out, key=lambda r: -r.get("last_seen_at", 0))
 
 
@@ -277,7 +291,7 @@ def prune(now=None):
                 for name in os.listdir(dfd):
                     if RECORD.match(name):
                         doc = _read(dfd, name)
-                        if not doc or not isinstance(doc.get("expires_at"), int) or doc["expires_at"] <= now:
+                        if not doc or not isinstance(doc.get("expires_at"), int) or ends_at(doc, _last_seen(dfd, name, doc)) <= now:
                             _drop(dfd, name)
                     elif name.startswith(".") and name.endswith(".tmp"):
                         with contextlib.suppress(OSError):

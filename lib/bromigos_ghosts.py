@@ -112,6 +112,26 @@ class NotFound(Denied):
     pass
 
 
+class SignedOut(Denied):
+    """No usable sign-in on this computer: never signed in, signed out, or the sign-in expired
+    (its refresh was refused for good). A screen says "Sign in again"; only `bromigos login`
+    mends it."""
+
+
+SIGNED_OUT = "you're not signed in. Run `bromigos login` first."
+SIGN_IN_EXPIRED = "your Bromigos sign-in expired. Run `bromigos login` to sign in again."
+
+
+def _signed_out_words():
+    try:
+        import bromigos_account
+        if bromigos_account.status("bromigos").get("expired"):
+            return SIGN_IN_EXPIRED
+    except Exception:
+        pass
+    return SIGNED_OUT
+
+
 class Unreachable(Problem):
     code = UNREACHABLE
 
@@ -295,10 +315,10 @@ def _default_token():
     return bromigos_login.token()
 
 
-def _default_refresh():
+def _default_refresh(used=None):
     try:
         import bromigos_account
-        return bromigos_account.refresh("bromigos")
+        return bromigos_account.refresh("bromigos", used=used)
     except Exception:                              # a refresh that fails is a sign-in to do again
         return None
 
@@ -344,7 +364,8 @@ class Store:
     def __init__(self, url, token=None, refresh=None, cache=None, timeout=TIMEOUT_S):
         self.url = url
         self._token_fn = token or (lambda: _default_token())
-        self._refresh_fn = refresh or (lambda: _default_refresh())
+        self._refresh_fn = refresh or (lambda used=None: _default_refresh(used))
+        self._own_sign_in = refresh is None       # the person's own `bromigos login`, not a service token
         self.cache = cache if cache is not None else Cache(cache_dir(), url)
         self.timeout = timeout
         self._token = None
@@ -360,7 +381,7 @@ class Store:
         if self._token is None:
             t = self._token_fn()
             if not t:
-                raise Denied("you're not signed in. Run `bromigos login` first.")
+                raise SignedOut(_signed_out_words())
             self._token = t
         return self._token
 
@@ -380,10 +401,13 @@ class Store:
                 e.close()
                 said = _error_words(raw)
                 if e.code == 401 and attempt == 0:
-                    fresh = self._refresh_fn()
+                    used, self._token = self._token, None
+                    fresh = self._refresh_fn(used) if self._own_sign_in else self._refresh_fn()
                     if fresh:
                         self._token = fresh
                         continue
+                    if self._own_sign_in and _signed_out_words() == SIGN_IN_EXPIRED:
+                        raise SignedOut(SIGN_IN_EXPIRED, 401, {})
                 raise _refusal(e.code, said, raw, e.headers)
             except (urllib.error.URLError, OSError, ValueError) as e:
                 reason = getattr(e, "reason", None) or e
