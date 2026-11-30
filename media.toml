@@ -60,7 +60,8 @@ heavy = true
 needs = ["Hyprland (nested, headless)"]
 
 [jobs.board]
-run = "cd board/web && npm ci --no-audit --no-fund && SHOTS={out} SHOTS_STATES=lab,post npx playwright test shots --project=desktop --workers=2"
+# Its own fixture build and its own port, so it never reuses another checkout's test server.
+run = "cd board/web && npm ci --no-audit --no-fund && npm run build:fixtures && PORT=${BOARD_SHOTS_PORT:-$((40000 + RANDOM % 20000))} SHOTS={out} SHOTS_STATES=lab,post npx playwright test shots --project=desktop --workers=2"
 heavy = true
 needs = ["node 22", "playwright chromium"]
 
@@ -591,13 +592,13 @@ post = ["crop 0 0 1280 840", "quality 86"]
 sources = ["board/web/components/", "board/web/views/", "board/web/pages/", "board/web/styles/", "board/web/shell/", "board/web/lib/", "board/web/tests/", "board/web/scripts/make-fixtures.mjs"]
 
 [[assets]]
-id = "lab-board-command"
-out = ["manual/src/images/lab-board-command.webp"]
-shows = "The Lab board's command page from its test copy and fixtures"
+id = "lab-board-room"
+out = ["manual/src/images/lab-board-room.webp"]
+shows = "The Lab board's room page from its test copy and fixtures"
 shown_in = ["manual/src/lab-board.md"]
 how = "test"
 job = "board"
-make = "command"
+make = "room"
 pick = "desktop/shift-room.png"
 post = ["crop 0 0 1280 840", "quality 86"]
 sources = ["board/web/components/", "board/web/views/", "board/web/pages/", "board/web/styles/", "board/web/shell/", "board/web/lib/", "board/web/tests/", "board/web/scripts/make-fixtures.mjs"]

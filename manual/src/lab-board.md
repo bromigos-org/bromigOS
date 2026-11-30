@@ -131,6 +131,10 @@ own.
   wears, where alerts go and what the page may do. Each setting names the file or
   command that changes it.
 
+![Shift: a company's room, with the crew across the top and Needs you, Working, Proof shelf and Answered under it](images/lab-board-room.webp)
+
+![The Shift place's week: every company's scheduled jobs by day](images/lab-board-calendar.webp)
+
 ![Activity: the post, with a crew member at work in each room that has a job, and the counts under it](images/lab-board-activity.webp)
 
 ![A machine's page: the server pulled out of the station, its groups of apps, and its storage, backups and updates](images/lab-board-machine.webp)

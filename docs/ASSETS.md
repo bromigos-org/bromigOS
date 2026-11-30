@@ -446,10 +446,10 @@ no likeness and no lab hosts.
   readings (`tools/screenshots/render.py`, `holodeck`); a made-up lab.
 - **`hologram-gallery.webp`**, on the Holograms page. The hologram gallery on Mire's stilt
   shack, rendered offscreen; the lab's name in its corner painted out.
-- **`lab-board-door.webp`**, **`lab-board-home.webp`**, **`lab-board-activity.webp`** and
-  **`lab-board-machine.webp`**, on The Lab board page. The board's page in headless
+- **`lab-board-door.webp`**, **`lab-board-home.webp`**, **`lab-board-activity.webp`**,
+  **`lab-board-machine.webp`**, **`lab-board-room.webp`** and **`lab-board-calendar.webp`**, on The Lab board page. The board's page in headless
   Chromium, from its test copy and fixtures (`SHOTS=DIR SHOTS_STATES=lab,post npx
-  playwright test shots --project=desktop` in `board/web/`), cropped to 1280 wide. The
+  playwright test shots --project=desktop` in `board/web/`, after `npm run build:fixtures`), cropped to 1280 wide. The
   example server and its machines (`myserver`, `vault`, `node3`, `mydesk`) and every job
   are made up.
 - **`lab-console.webp`** and **`lab-job-cancel.webp`**, on The lab console and Your media pages.
