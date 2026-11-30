@@ -43,6 +43,15 @@ wait_for() {    # wait_for SECONDS COMMAND…
     for _ in $(seq $((n * 5))); do "$@" >/dev/null 2>&1 && return 0; sleep 0.2; done
     return 1
 }
+reader_state() {    # what root's reader was doing, for the log when a reading check fails
+    systemctl show bromigos-board-snapshot.path bromigos-board-snapshot.service -p Id -p ActiveState -p SubState \
+        -p ActiveEnterTimestamp -p InactiveEnterTimestamp --no-pager || true
+    ls -la --time-style=+%T.%N /run/bromigos-board || true
+    journalctl -u bromigos-board-snapshot.path -u bromigos-board-snapshot.service --no-pager -n 40 -o short-precise || true
+}
+path_waiting() {    # the path unit is watching again (after the reading it started has ended)
+    [[ $(systemctl show -P SubState bromigos-board-snapshot.path) == waiting ]]
+}
 echo "::group::install"
 
 # ---------------------------------------------------------------- what the package installs
@@ -109,8 +118,14 @@ as_board ls /run/bromigos-board >/dev/null || fail "the board's user can't read 
 # ... and it can mark the two files it may mark (the door's: one reading)
 as_board touch -c /run/bromigos-board/door || fail "the board's user can't mark door"
 as_board test -w /run/bromigos-board/wanted || fail "the board's user can't mark wanted"
-wait_for 30 test -s /run/bromigos-board/board.json || { journalctl -u bromigos-board-snapshot.service --no-pager -n 40; fail "marking door started no reading"; }
+wait_for 30 test -s /run/bromigos-board/board.json || { reader_state; fail "marking door started no reading"; }
 wait_for 30 bash -c '! systemctl is-active -q bromigos-board-snapshot.service' || fail "one reading was asked for, and the reader went on"
+# The next section's GET /api/door marks `door` again, and the check below expects that reading.
+# A mark made while the path unit is still "running" from the reading that just ended is not seen
+# by systemd (PathModified has no level to re-check), so wait until it is watching again: once,
+# the door was asked a moment after the reader stopped, no reading came, and the check below
+# failed with board.json missing although the reader had written one just before (16:05:02).
+wait_for 30 path_waiting || { reader_state; fail "after one reading, the reader's path unit isn't watching again"; }
 rm -f /run/bromigos-board/board.json
 
 section "the API: on its socket, as its own user, inside its sandbox"
@@ -149,7 +164,7 @@ runuser -u caddy -- curl -sS -o /dev/null --unix-socket "$sock" -H "Host: $host.
 
 section "the door asks root's reader for one reading"
 # (the door was asked just above, with no reading there: the API marked `door` for it)
-wait_for 30 test -s /run/bromigos-board/board.json || { journalctl -u bromigos-board-snapshot.service --no-pager -n 40; fail "the reader wrote no board.json"; }
+wait_for 30 test -s /run/bromigos-board/board.json || { reader_state; fail "the door's reading wrote no board.json within 30 s (above: the reader's units, the folder, its log)"; }
 [[ $(owner /run/bromigos-board/board.json) == "root:$board 640" ]] || fail "board.json is $(owner /run/bromigos-board/board.json)"
 [[ -z $(find /run/bromigos-board -name '*.tmp') ]] || fail "a temporary file was left: $(ls -a /run/bromigos-board)"
 grep -q '^0 server status --json$' /var/lib/bromigos-board-test/calls.log || fail "the reader's commands didn't run as root: $(cat /var/lib/bromigos-board-test/calls.log)"
