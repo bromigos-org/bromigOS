@@ -12,6 +12,8 @@ whole chain from board to layers is logged. Paths are relative to the theme fold
   plate.py erase IN X Y R OUT                a small thing gone (a sun disc, a light): the circle of
                                             radius R at X,Y filled row by row from what's either side
   plate.py erase IN OUT X,Y,R ...           the same for several (stones on the sand)
+  plate.py grounded CUT OUT                 a cut-out given a soft contact shadow under its feet (an
+                                            actor has none of its own): then `sprite` it
   plate.py tone EDIT BASE MASK OUT           an edit's tone drift taken out (paste --match's), on its own:
                                             the edit as it would be pasted, before a patch is cut from it
   plate.py grow MASK OUT PX [--above Y]     MASK grown by PX all round (a margin well past an outline);
@@ -630,6 +632,20 @@ def main(a):
     elif verb == "erase" and len(rest) >= 3:
         circles = [tuple(int(v) for v in c.split(",")) for c in rest[2:]]
         erase(rest[0], *circles[0], rest[1], circles[1:])
+    elif verb == "grounded" and len(rest) == 2:
+        c = Image.open(rest[0]).convert("RGBA")
+        a = np.asarray(c.getchannel("A"), dtype=np.float32) / 255
+        rows = np.where(a.max(axis=1) > 0.3)[0]
+        cols = np.where(a.max(axis=0) > 0.3)[0]
+        y1, x0, x1 = int(rows.max()), int(cols.min()), int(cols.max())
+        pad = max(4, (y1 - int(rows.min())) // 14)
+        out = Image.new("RGBA", (c.width, c.height + pad), (0, 0, 0, 0))
+        sh = Image.new("L", out.size, 0)
+        ImageDraw.Draw(sh).ellipse((x0 + (x1 - x0) * 0.04, y1 - pad, x1 - (x1 - x0) * 0.04, y1 + pad), fill=140)
+        sh = sh.filter(ImageFilter.GaussianBlur(pad * 0.8))
+        out.paste(Image.new("RGBA", out.size, (14, 9, 6, 255)), (0, 0), sh)
+        out.alpha_composite(c)
+        out.save(rest[1])
     elif verb == "tone" and len(rest) == 4:
         b = Image.open(rest[1]).convert("RGB")
         e = Image.open(rest[0]).convert("RGB").resize(b.size, Image.LANCZOS)

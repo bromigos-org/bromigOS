@@ -619,10 +619,17 @@ input = "@rover"
 out = "art/actors/rover-cut.png"
 
 [[assets]]
+id = "rover-grounded"              # a soft contact shadow under it, so it stands on the sand
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "grounded", "{in}", "{out}"]
+inputs = ["@rover-cut"]
+outs = ["art/actors/rover-grounded.png"]
+
+[[assets]]
 id = "sprite-rover"
 kind = "command"
-run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "110"]
-inputs = ["@rover-cut"]
+run = ["python3", "../../theme/tools/plate.py", "sprite", "art/actors/rover-grounded.png", "{out}", "110"]
+inputs = ["@rover-grounded"]
 outs = ["live/actors/rover.webp"]
 
 [[assets]]
@@ -641,10 +648,17 @@ input = "@beast"
 out = "art/actors/beast-cut.png"
 
 [[assets]]
+id = "beast-grounded"              # a soft contact shadow under it, so it stands on the sand
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "grounded", "{in}", "{out}"]
+inputs = ["@beast-cut"]
+outs = ["art/actors/beast-grounded.png"]
+
+[[assets]]
 id = "sprite-beast"
 kind = "command"
-run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "190"]
-inputs = ["@beast-cut"]
+run = ["python3", "../../theme/tools/plate.py", "sprite", "art/actors/beast-grounded.png", "{out}", "190"]
+inputs = ["@beast-grounded"]
 outs = ["live/actors/beast.webp"]
 
 [[assets]]
@@ -707,10 +721,17 @@ input = "@rover-front"
 out = "art/actors/rover-front-cut.png"
 
 [[assets]]
+id = "rover-front-grounded"              # a soft contact shadow under it, so it stands on the sand
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "grounded", "{in}", "{out}"]
+inputs = ["@rover-front-cut"]
+outs = ["art/actors/rover-front-grounded.png"]
+
+[[assets]]
 id = "sprite-rover-front"
 kind = "command"
-run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "110"]
-inputs = ["@rover-front-cut"]
+run = ["python3", "../../theme/tools/plate.py", "sprite", "art/actors/rover-front-grounded.png", "{out}", "110"]
+inputs = ["@rover-front-grounded"]
 outs = ["live/actors/rover-front.webp"]
 
 [[assets]]
@@ -813,7 +834,7 @@ outs = ["art/keeper/tamsin-dozing-toned.png"]
 [[assets]]
 id = "tamsin-dozing"
 kind = "command"
-run = ["python3", "../../theme/tools/set-patch.py", "cut", "{in}", "art/keeper/tamsin-dozing-toned.png", "art/keeper/keeper-mask.png", "{out}", "--feather", "40", "--match", "0.5"]
+run = ["python3", "../../theme/tools/set-patch.py", "cut", "{in}", "art/keeper/tamsin-dozing-toned.png", "art/keeper/keeper-mask.png", "{out}", "--feather", "40", "--match", "0.9", "--soften", "0.8"]
 inputs = ["@keeper-box", "@keeper-mask", "@tamsin-dozing-toned"]
 outs = ["live/actors/tamsin-dozing.webp"]
 
@@ -827,7 +848,7 @@ outs = ["art/keeper/tamsin-asleep-toned.png"]
 [[assets]]
 id = "tamsin-asleep"
 kind = "command"
-run = ["python3", "../../theme/tools/set-patch.py", "cut", "{in}", "art/keeper/tamsin-asleep-toned.png", "art/keeper/keeper-mask.png", "{out}", "--feather", "40", "--match", "0.5"]
+run = ["python3", "../../theme/tools/set-patch.py", "cut", "{in}", "art/keeper/tamsin-asleep-toned.png", "art/keeper/keeper-mask.png", "{out}", "--feather", "40", "--match", "0.9", "--soften", "0.8"]
 inputs = ["@keeper-box", "@keeper-mask", "@tamsin-asleep-toned"]
 outs = ["live/actors/tamsin-asleep.webp"]
 

@@ -369,7 +369,7 @@ void main() {
         vec2 q = vec2(px.x / (420.0 * u_scale) - u_time * wind, px.y / (170.0 * u_scale) + 0.15 * sin(u_time * 0.21));
         float n = w_fbm(q) * 0.65 + w_fbm(q * 2.3 + vec2(-u_time * wind * 1.7, 3.1)) * 0.35;
         float low = 0.55 + 0.45 * smoothstep(0.2, 0.8, px.y / u_res.y);
-        float k = u_rain.x * u_rain.x * 0.55 * low * (0.35 + 1.1 * n);
+        float k = u_rain.x * u_rain.x * 0.6 * low * (0.65 + 0.7 * n);   // a brownout over all, the clouds rolling through it
         c = mix(c, THEME_WARN_SURFACE * 1.6 * u_grade.rgb, clamp(k, 0.0, 0.75));
         c += THEME_GOLD * 0.12 * u_grade.rgb * max(n - 0.55, 0.0) * u_rain.x * u_rain.x;   // lit billows
     }
