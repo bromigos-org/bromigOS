@@ -149,6 +149,26 @@ test("the crew: by company, role, owned jobs, the week's work, success and cost 
   await expect(ov.locator(".ov-anyghost")).toContainText("15 tickets, 2 started, 3 due soon · EX-30");
 });
 
+test("connections: every company's rows, connected or not, and what each takes", async ({ page }) => {
+  const o = await open(page, "command", "room/connections");
+  const ov = page.locator("section.ov");
+  await expect(ov.locator(".cn-company")).toHaveCount(2);
+  const co = ov.locator(".cn-company", { hasText: "Example Co" });
+  await expect(co.locator(".cn-card", { hasText: "Google Workspace" })).toContainText("As agents@example.com");
+  await expect(co.locator(".cn-card", { hasText: "Claude account 1" })).toContainText("Benched · back in");
+  await expect(co.locator(".cn-card", { hasText: "Budget: studio" })).toContainText("140 of 500 credits this week");
+  const labs = ov.locator(".cn-company", { hasText: "Example Labs" });
+  await expect(labs.locator(".cn-needs_signin")).toContainText("Needs signing in again");
+  await expect(labs.locator(".cn-card", { hasText: "Claude account 1" })).toContainText("Borrowed from Example Co");
+  await expect(labs.locator(".cn-card", { hasText: "GitHub" })).toContainText("Install the business's GitHub App");
+  await expect(labs).toContainText("needs you");
+  // every card explains itself on hover
+  for (const card of await ov.locator(".cn-card").all()) expect(await card.getAttribute("title")).toBeTruthy();
+  const axe = await new AxeBuilder({ page }).analyze();
+  expect(axe.violations.map((v) => v.id)).toEqual([]);
+  expect(o.errors).toEqual([]);
+});
+
 test("what the service sends is not trusted", async ({ page }) => {
   const o = await open(page, "command-odd", "room");
   const ov = page.locator("section.ov");

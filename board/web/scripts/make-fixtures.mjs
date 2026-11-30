@@ -85,7 +85,7 @@ const overviewDoc = JSON.parse(readFileSync(new URL("../tests/contract/overview.
 const overviewDown = { ...overviewDoc, errors: { "https://sessions.example.com (example-co, example-labs)": "Can't reach the session store (refused).: this is the last it gave" } };
 // the board has never read the store (its token file couldn't be read): nothing to show, and it says so
 const overviewNever = { schema: overviewDoc.schema, configured: true, available: false, companies: [], needs_you: [], now: [], upcoming: [], done: [],
-  calendar: [], schedules: [], crew: [], sources: {}, generated_at: null, calendar_from: null, calendar_to: null, truncated: false, read_at: null,
+  calendar: [], schedules: [], crew: [], connections: [], sources: {}, generated_at: null, calendar_from: null, calendar_to: null, truncated: false, read_at: null,
   errors: { "https://sessions.example.com (example-co, example-labs)": "the token file can't be read: it must be a regular file (not a link)" }, following: true,
   health: ["example-co", "example-labs"].map((company) => ({ company, state: "never", ever_read: false, last_ok_at: null, checked_at: overviewDoc.read_at,
     words: "the token file can't be read: it must be a regular file (not a link)" })) };

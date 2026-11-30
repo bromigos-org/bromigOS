@@ -1712,8 +1712,8 @@ def overview_document(where, now=None):
     """What the Lab board's GET /api/overview answers, from the follower's overview.json and
     nothing else (no network): every company at once, read-only. {"schema", "configured",
     "available", "companies", "needs_you", "now", "upcoming", "done", "calendar",
-    "calendar_from", "calendar_to", "schedules", "crew", "sources", "generated_at", "read_at",
-    "errors"}. `available` is false when no store has these routes (an older store) or none
+    "calendar_from", "calendar_to", "schedules", "crew", "connections", "sources", "generated_at",
+    "read_at", "errors"}. `available` is false when no store has these routes (an older store) or none
     has answered yet: the board then shows each company's room."""
     O = _overview()
     doc = read_overview(where) or {}
@@ -1734,7 +1734,7 @@ def overview_document(where, now=None):
             if isinstance(s.get("read_at"), int):
                 read_at = s["read_at"] if read_at is None else min(read_at, s["read_at"])
     empty = {"companies": [], "needs_you": [], "now": [], "upcoming": [], "done": [], "calendar": [], "schedules": [],
-             "crew": [], "any_ghost": [], "projects": [], "sources": {}, "generated_at": None, "calendar_from": None, "calendar_to": None, "truncated": False}
+             "crew": [], "any_ghost": [], "projects": [], "connections": [], "sources": {}, "generated_at": None, "calendar_from": None, "calendar_to": None, "truncated": False}
     merged = O.merge(usable) if O is not None and usable else empty
     # the Projects strip opens each company's projects view in its tracker, when its [[shift]] names one
     try:

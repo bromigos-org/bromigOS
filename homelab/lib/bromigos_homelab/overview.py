@@ -11,6 +11,8 @@ The four routes (GET, JSON with "schema": 1; the store's API note has every fiel
     GET /v1/svc/calendar?companies=a,b&from=<UTC>&to=<UTC>
     GET /v1/svc/schedules?companies=a,b
     GET /v1/svc/crew?companies=a,b&days=7
+    GET /v1/svc/connections?companies=a,b   each company's connections for its agents, and how
+                                            each stands (the engine's docs/connections.md)
 
 The service port has no person: no read place, no `eligible_me`, no feedback, never a comment
 or a request's detail. What comes back is still other people's words, so everything is
@@ -27,7 +29,7 @@ from datetime import datetime, timedelta, timezone
 
 from . import shift as S
 
-KINDS = ("command", "calendar", "schedules", "crew")
+KINDS = ("command", "calendar", "schedules", "crew", "connections")
 DAYS_AHEAD = 7
 CALENDAR_BEFORE = timedelta(days=7)     # a week view of any week around now: a week back, eight on
 CALENDAR_AFTER = timedelta(days=8)
@@ -94,10 +96,11 @@ def read(src, companies, now=None):
         command = clean_command(src.command(names, days=DAYS_AHEAD))
     except S.NoCommandCenter:
         raise Absent("/v1/svc/command") from None
-    out = {"command": command, "calendar": None, "schedules": None, "crew": None}
+    out = {"command": command, "calendar": None, "schedules": None, "crew": None, "connections": None}
     for key, call in (("calendar", lambda: clean_calendar(src.calendar(now - CALENDAR_BEFORE, now + CALENDAR_AFTER, names))),
                       ("schedules", lambda: clean_schedules(src._across("/v1/svc/schedules", names))),
-                      ("crew", lambda: clean_crew(src.crew(names, days=DAYS_AHEAD)))):
+                      ("crew", lambda: clean_crew(src.crew(names, days=DAYS_AHEAD))),
+                      ("connections", lambda: clean_connections(src._across("/v1/svc/connections", names)))):
         try:
             out[key] = call()
         except S.NoCommandCenter:
@@ -391,6 +394,62 @@ def clean_crew(doc):
     return {"companies": companies, "since": _time(doc.get("since")), "crew": out, "any_ghost": shared}
 
 
+# ------------------------------------------------------------------ connections
+# What each company has connected for its agents (the engine's docs/connections.md): one row per
+# thing the agents can use, connected or not, with how it stands. Never a value: the store has no
+# field for one, and every text here is cleaned again.
+CONN_GROUPS = ("workspace", "mail", "tracker", "code", "models", "tools", "budgets", "social")
+CONN_STATES = ("connected", "not_connected", "needs_signin", "refused", "expiring", "not_available", "on", "off", "stopped", "benched")
+CONN_HOW = ("oauth", "token", "settings", "lab", "later")
+CONN_MAY = ("read", "write", "act")
+_CONN_ID = re.compile(r"[a-z][a-z0-9_.-]{0,59}")
+_HOST = re.compile(r"[A-Za-z0-9.-]{1,120}")
+_AMOUNT = re.compile(r"-?[0-9]{1,12}(?:\.[0-9]{1,2})?")
+_ACCOUNT = re.compile(r"[0-9a-z][0-9a-z_-]{0,19}")
+
+
+def _conn_entry(e):
+    cid = _re(e.get("id"), _CONN_ID)
+    group, state = _one(e.get("group"), CONN_GROUPS), _one(e.get("state"), CONN_STATES)
+    if not cid or not group or not state:
+        return None
+    b = e.get("budget") if isinstance(e.get("budget"), dict) else None
+    sw = e.get("switches") if isinstance(e.get("switches"), dict) else None
+    u = e.get("usage") if isinstance(e.get("usage"), dict) else None
+    return {"id": cid, "group": group, "state": state, "name": _text(e.get("name"), 80) or cid, "provider": _re(e.get("provider"), _WORD),
+            "as_whom": _text(e.get("as_whom"), 120), "since": _time(e.get("since")),
+            "may": [m for m in CONN_MAY if m in (e.get("may") if isinstance(e.get("may"), list) else [])], "outward": e.get("outward") is True,
+            "last_ok": _time(e.get("last_ok")), "last_refused": _time(e.get("last_refused")), "refused_reason": _re(e.get("refused_reason"), _WORD),
+            "expires_at": _time(e.get("expires_at")), "about": _text(e.get("detail"), 300), "needs": _text(e.get("needs"), 300),
+            "connect": _one(e.get("connect"), CONN_HOW) or "lab", "host": _re(e.get("host"), _HOST), "account": _re(e.get("account"), _ACCOUNT),
+            "borrowed_from": _re(e.get("borrowed_from"), _SLUG), "customer_data": _one(e.get("customer_data"), ("marked", "not_marked")),
+            "acts": _int(e.get("acts"), 0, 1000), "queries": _int(e.get("queries"), 0, 1000),
+            "budget": None if b is None else {
+                "unit": _re(b.get("unit"), _WORD), "period": _one(b.get("period"), ("day", "week", "month")), "period_end": _time(b.get("period_end")),
+                **{k: _re(b.get(k), _AMOUNT) for k in ("budget", "spent", "reserved", "left", "per_act", "per_run")},
+                **{k: _int(b.get(k), 0, 10 ** 6) for k in ("acts", "unknown", "refused_24h", "held")}},
+            "switches": None if sw is None else {"acts": _one(sw.get("acts"), ("on", "off")) or "off",
+                                                 "outward": _one(sw.get("outward"), ("on", "off")) or "off", "stop": sw.get("stop") is True},
+            "usage": None if u is None else {"state": _one(u.get("state"), ("available", "resting")), "used_pct": _int(u.get("used_pct"), 0, 1000),
+                                              "window": _re(u.get("window"), _WORD), "resets_at": _time(u.get("resets_at")),
+                                              "until": _time(u.get("until")), "as_of": _time(u.get("as_of"))}}
+
+
+def clean_connections(doc):
+    if not isinstance(doc, dict):
+        return None
+    companies = clean_companies(doc.get("companies"))
+    known = {c["slug"] for c in companies}
+    out = []
+    for c in _list(doc.get("connections"), 32):
+        if _company(c) not in known:
+            continue
+        rows = [r for r in (_conn_entry(e) for e in _list(c.get("entries"), 60)) if r]
+        out.append({"company": c["company"], "synced_at": _time(c.get("synced_at")), "heard_at": _time(c.get("heard_at")),
+                    "stale": c.get("stale") is True, "says": _text(c.get("says"), 200), "entries": rows})
+    return {"companies": companies, "connections": out}
+
+
 # ------------------------------------------------------------------ several stores, one page
 def merge(stores):
     """The board's one page from each store's last answers ([{"state", "words", "got", …}]):
@@ -404,7 +463,7 @@ def merge(stores):
                 owner[c["slug"]] = i
                 companies.append(dict(c, color=c["color"] if c["color"] is not None else len(companies) % 8))
     out = {"companies": companies, "needs_you": [], "now": [], "upcoming": [], "done": [], "calendar": [], "schedules": [],
-           "crew": [], "any_ghost": [], "projects": [], "sources": {}, "generated_at": None, "calendar_from": None, "calendar_to": None, "truncated": False}
+           "crew": [], "any_ghost": [], "projects": [], "connections": [], "sources": {}, "generated_at": None, "calendar_from": None, "calendar_to": None, "truncated": False}
     for i, st in enumerate(stores):
         got = st.get("got") or {}
         cmd = got.get("command") or {}
@@ -425,6 +484,7 @@ def merge(stores):
         out["schedules"] += keep((got.get("schedules") or {}).get("schedules"))
         out["crew"] += keep((got.get("crew") or {}).get("crew"))
         out["any_ghost"] += keep((got.get("crew") or {}).get("any_ghost"))
+        out["connections"] += keep((got.get("connections") or {}).get("connections"))
     # urgency first, then the soonest due (none last), then the newest: stable sorts, last key first
     out["needs_you"].sort(key=lambda n: n["at"] or "", reverse=True)
     out["needs_you"].sort(key=lambda n: n["due_at"] or "9999")
@@ -468,3 +528,6 @@ class FixtureSource:
 
     def crew(self, companies=None, days=7):
         return self._across("/v1/svc/crew", companies)
+
+    def connections(self, companies=None):
+        return self._across("/v1/svc/connections", companies)

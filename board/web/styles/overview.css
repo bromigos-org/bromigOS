@@ -148,3 +148,19 @@ a.ov-proj:hover, a.ov-proj:focus-visible, span.ov-proj:focus-visible { outline: 
 .ov-ci-green { color: var(--done); }
 .ov-ci-red { color: var(--red-text); }
 .ov-ci-none, .ov-ci-running { color: var(--ink3); }
+
+/* connections: a card for everything a company's agents can use, connected or not */
+.cn { display: grid; gap: 18px; }
+.cn-co { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; }
+.cn-card { gap: 6px; align-content: start; }
+.cn-head { align-items: center; gap: 8px; }
+.cn-icon { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-pill); background: var(--s2); color: var(--ink2); flex: none; }
+.cn-name { flex: 1; min-width: 0; font-size: 13px; }
+.cn-head .chip { display: inline-flex; align-items: center; gap: 4px; }
+.cn-may { display: flex; flex-wrap: wrap; gap: 4px; }
+.cn-tag { font-size: 11px; padding: 1px 7px; border-radius: var(--r-pill); background: var(--s2); color: var(--ink2); }
+.cn-tag.amber { background: var(--amber-tint); color: var(--amber-text); }
+.cn-not_connected, .cn-not_available { opacity: .86; }
+.cn-not_connected .cn-icon, .cn-not_available .cn-icon { background: transparent; box-shadow: inset 0 0 0 1px var(--ring); }
+.cn-needs_signin, .cn-refused, .cn-stopped { box-shadow: inset 0 0 0 1px var(--red-text); }
+.cn-needs { line-height: 1.4; }

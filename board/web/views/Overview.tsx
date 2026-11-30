@@ -4,6 +4,7 @@
 //   #room           the Command Center: Needs you, Going on now, Coming up, Done; the crew by face
 //   #room/calendar  the week: every company's scheduled jobs, the runs that happened and deadlines
 //   #room/crew      each company's ghosts: role, owned jobs, this week's work, success rate, cost tier
+//   #room/connections  what each company has connected for its agents, and how each stands
 // Each item wears its company's chip (the store's `color`, an index into --co-0..7). The company
 // chips narrow the view and never gate it. Like the room's, a card's choice is sent as the owner
 // when the board may act (lib/act.ts), and otherwise gives the words to tell VECTOR. A store older than
@@ -22,6 +23,7 @@ import type { OverviewDoc, OvCalItem, OvCompany, OvCrew, OvDone, OvNeed, OvNow, 
 import { useLab } from "@/lib/lab";
 import { routeHash, type Route } from "@/lib/routes";
 import { Room, same, wordCut } from "./Room";
+import { Connections } from "./Connections";
 
 const POLL_MS = 30_000;
 const FILTER_KEY = "board.overview.companies";
@@ -687,12 +689,14 @@ interface Narrowed {
   crew: OvCrew[];
   anyGhost: OverviewDoc["any_ghost"];
   projects: OvProject[];
+  connections: NonNullable<OverviewDoc["connections"]>;
 }
 
 const TABS = [
   { id: "", label: "Command Center", hint: "Command Center: what needs you, what's going on, what's coming up and what's done, every company" },
   { id: "calendar", label: "Calendar", hint: "Calendar: every company's week, its scheduled jobs, the runs that happened and deadlines" },
   { id: "crew", label: "Crew", hint: "Crew: each company's ghosts, their role, owned jobs, this week's work, success rate and cost tier" },
+  { id: "connections", label: "Connections", hint: "Connections: what each company's agents are connected to (Google, the tracker, GitHub, the model accounts, its own tools, budgets), and what isn't connected yet" },
 ];
 
 export function Overview({ route }: { route: Route }) {
@@ -704,7 +708,7 @@ export function Overview({ route }: { route: Route }) {
     const keep = <T extends { company: string }>(rows: T[]) => (only.size ? rows.filter((r) => only.has(r.company)) : rows);
     return { needs: keep(ok?.needs_you ?? []), now: keep(ok?.now ?? []), done: keep(ok?.done ?? []), calendar: keep(ok?.calendar ?? []),
       schedules: keep(ok?.schedules ?? []), crew: keep(ok?.crew ?? []), anyGhost: keep(ok?.any_ghost ?? []),
-      projects: keep(ok?.projects ?? []) };
+      projects: keep(ok?.projects ?? []), connections: keep(ok?.connections ?? []) };
   }, [ok, only]);
   // no store with a Command Center (an older store, none set up, none answered yet): each company's room
   if (doc && doc !== "error" && !doc.available) return <>{<NeverRead doc={doc} />}<Room route={route} /></>;
@@ -715,7 +719,7 @@ export function Overview({ route }: { route: Route }) {
     <section className="page room gx ov" aria-label="Shift">
       <header className="gx-head" title="Every company at once: what each company's ghosts are doing, read from its session store by the lab's follower (docs/shift.md)">
         <h2 className="gx-title">{only.size === 1 ? `${cos.get([...only][0])?.name ?? [...only][0]}` : only.size ? "Some companies" : "All companies"}</h2>
-        <nav className="sh-tabs ov-tabs" aria-label="Command Center, Calendar, Crew">
+        <nav className="sh-tabs ov-tabs" aria-label="Command Center, Calendar, Crew, Connections">
           {TABS.map((t) => (
             <a key={t.id} className={`sh-tab${tab === t.id ? " on" : ""}`} href={t.id ? `#room/${t.id}` : "#room"} title={t.hint} aria-current={tab === t.id ? "page" : undefined}>{t.label}</a>
           ))}
@@ -766,6 +770,7 @@ export function Overview({ route }: { route: Route }) {
       )}
       {ok && tab === "calendar" && <Week doc={ok} view={view} cos={cos} now={now} />}
       {ok && tab === "crew" && <Crew view={view} cos={cos} />}
+      {ok && tab === "connections" && <Connections rows={view.connections} cos={cos} now={now} />}
     </section>
   );
 }
