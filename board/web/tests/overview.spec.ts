@@ -25,7 +25,7 @@ test("the Command Center: every company, four columns, the crew by face", async 
   // the job VECTOR drafted: when, what it reads, what it may write and its model, before the yes
   const draft = ov.locator(".ov-need", { hasText: "New job" });
   await expect(draft.locator(".ov-draft")).toContainText("mon 09:00");
-  await expect(draft.locator(".ov-draft")).toContainText("reads the tracker · digest only · local model");
+  await expect(draft.locator(".ov-draft")).toContainText("reads the tracker · digest only · plan tokens");
   // read-only: where to answer, never a control that answers
   await expect(needs.first().locator(".rq-answer")).toContainText("Answer on phone or CLI");
   await expect(ov.locator("form, input, textarea, button", { hasText: /approve|answer|yes|send|feedback/i })).toHaveCount(0);
