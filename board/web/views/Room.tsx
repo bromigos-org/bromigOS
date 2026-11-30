@@ -13,6 +13,7 @@
 // terminal) are folded behind the card's Details. Ghost cards show who is on the shift, by callsign; a
 // ghost that isn't on the public roster is a plain mark, and a person's own session a person.
 import { useCallback, useEffect, useState } from "react";
+import { CardParts, PurposeLine } from "@/components/AskCard";
 import { ActWhy, Choices } from "@/components/Choices";
 import { sendChoice } from "@/lib/act";
 import { Capped } from "@/components/More";
@@ -160,13 +161,17 @@ function Age({ at, what }: { at: string | null; what: string }) {
 }
 
 /** A ticket's card (the approved direction A): its face, plain title, who · company · repository,
- *  how long, one sentence saying where it stands in everyday words, and, in Needs you, the
- *  question with its choices. The title opens the ticket's page. No reviewer notes, no ids. */
+ *  how long, its purpose line (goal and state, when the store words them), one sentence saying where
+ *  it stands in everyday words, and, in Needs you, the question with its choices. With the store's
+ *  card, Needs you says what it is, why you, what was checked and the ghost's pick, in that order,
+ *  then the choices, the pick's marked. The title opens the ticket's page. No reviewer notes, no ids. */
 function Card({ r, co, deep, isNew, canAct }: { r: ShiftRow; co: string; deep: boolean; isNew: boolean; canAct: boolean }) {
   const link = routeHash(r.route) ?? "#room";
   const tone = LANE_TONE[r.lane];
   const title = r.plain_title || r.title;
   const line = r.plain || r.phrase;
+  // the sentence says more than the purpose's state, or it isn't said twice
+  const said = line && !(r.purpose?.state && same(line, r.purpose.state));
   const repo = repoOf(r);
   return (
     <article className={`rm-card gx-card rm-${r.lane}${r.ask ? " gx-decision" : ""}`} aria-label={title}>
@@ -185,8 +190,11 @@ function Card({ r, co, deep, isNew, canAct }: { r: ShiftRow; co: string; deep: b
           {isNew && <span className="rm-dot" role="img" aria-label="unread" />}
         </span>
       </span>
-      {line && <p className={`rm-phrase gx-tone-${tone}`} title="Where it stands">{line}</p>}
-      {r.ask && <Choices ask={r.ask} canAct={canAct} chose={r.choice} onChoose={(c, note) => sendChoice({ company: co, session: r.id }, c, note)} />}
+      {r.purpose && <PurposeLine p={r.purpose} title={title} />}
+      {r.card ? <CardParts card={r.card} />
+        : said && <p className={`rm-phrase gx-tone-${tone}`} title="Where it stands">{line}</p>}
+      {r.ask && <Choices ask={r.ask} canAct={canAct} chose={r.choice} pick={r.card?.pick?.choice} question={!r.card}
+        onChoose={(c, note) => sendChoice({ company: co, session: r.id }, c, note)} />}
       {r.answered && (
         <span className="rm-answered" title="Who answered this session's decision: the same for everyone who looks">
           <Icon id="i-person" size={16} /> answered by {r.answered.who}{r.answered.what ? `: ${r.answered.what}` : ""}
@@ -196,6 +204,10 @@ function Card({ r, co, deep, isNew, canAct }: { r: ShiftRow; co: string; deep: b
     </article>
   );
 }
+
+const plainWords = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+/** Two sentences that say the same words. */
+export const same = (a: string, b: string): boolean => plainWords(a) === plainWords(b);
 
 function Deep({ r }: { r: ShiftRow }) {
   return (
@@ -285,11 +297,12 @@ function RequestCard({ q, co, repo, canAct }: { q: ShiftRequest; co: string; rep
         </span>
         <Age at={q.asked_at} what={`${q.short} was asked`} />
       </span>
-      {q.scope && (
-        <span className="small gx-why" title="The exact operation the answer is about">
-          {q.scope}
-        </span>
-      )}
+      {q.card ? <CardParts card={q.card} what={!same(q.card.what, q.question)} />
+        : q.scope && (
+          <span className="small gx-why" title="The exact operation the answer is about">
+            {q.scope}
+          </span>
+        )}
       {facts(q) && <span className="small gx-why rq-facts" title="What it costs and who it reaches">{facts(q)}</span>}
       <span className="rq-foot">
         <span className="small rq-hold" title={`What holds on the answer${q.expires_at ? `; it expires ${new Date(q.expires_at).toLocaleString()}, and expiring only ever holds` : ""}`}>
@@ -315,7 +328,7 @@ function RequestCard({ q, co, repo, canAct }: { q: ShiftRequest; co: string; rep
           </span>
         </details>
       </span>
-      {ask ? <Choices ask={ask} canAct={canAct} onChoose={(c, note) => sendChoice({ company: co, request: q.short }, c, note)} />
+      {ask ? <Choices ask={ask} canAct={canAct} pick={q.card?.pick?.choice} onChoose={(c, note) => sendChoice({ company: co, request: q.short }, c, note)} />
         : q.options.length > 0 && <span className="small gx-why" title="The options the ghost offered">options: {q.options.join(" · ")}</span>}
     </li>
   );

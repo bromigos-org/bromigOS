@@ -43,7 +43,7 @@ const shiftBusy = { ...shiftDoc, companies: shiftDoc.companies.map((c) => {
   const sid = (n) => `ses_${String(n).padStart(26, "0")}`;
   // each made-up row gets its own neutral story: never the base card's sentence, review points,
   // verdict, timeline or change (a busy room once showed the sign-up card's finding on every docs card)
-  const story = { plain: "Writing the change.", phrase: "Writing", ask: null, choice: null, points: [], verdict: null, timeline: [], said: "", checks: [], files: [],
+  const story = { plain: "Writing the change.", phrase: "Writing", ask: null, card: null, purpose: null, choice: null, points: [], verdict: null, timeline: [], said: "", checks: [], files: [],
     counts: { tries: 1, reviews: 0, turned_down: 0, sent_back: 0 }, what: "", why: "", attempts: [], refs: [], places: [], proof: [], editions: [],
     change: { pr: null, branch: null, issue: null, decisions: [], done_means: "", what: "", why: "" } };
   const row = (n, kind, title, laneId, extra = {}) => ({ ...base, ...story, id: sid(n), short: `GS-${n}`, kind, title, plain_title: title, lane: laneId,
@@ -64,7 +64,7 @@ const shiftBusy = { ...shiftDoc, companies: shiftDoc.companies.map((c) => {
   const shelf = [shelfRow, ...themes.map(([app, what], i) => {
     const n = 206 + i, k = 971 + i, title = `${app} takes the world's colours`;
     const pr = { display: `#${n}`, url: `https://github.com/example-co/app/pull/${n}` };
-    return { ...shelfRow, id: sid(k), short: `GS-${k}`, title, plain_title: title, route: `/c/${c.tenant}/s/${sid(k)}`, editions: [],
+    return { ...shelfRow, id: sid(k), short: `GS-${k}`, title, plain_title: title, route: `/c/${c.tenant}/s/${sid(k)}`, editions: [], purpose: null,
       plain: `Merged as #${n}.`, what: "", why: "", answered: null,
       proof: [{ kind: "pr", label: `merged #${n}`, url: pr.url, who: "tick" }, { kind: "review", label: "review approved · lynx", url: "", who: "lynx" }],
       change: { ...shelfRow.change, pr, decisions: [{ what, why: "" }], what, why: "", done_means: "" } };
@@ -73,6 +73,11 @@ const shiftBusy = { ...shiftDoc, companies: shiftDoc.companies.map((c) => {
     lanes: c.lanes.map((l) => (l.id === "waiting" ? { ...l, rows: waiting } : l.id === "working" ? { ...l, rows: working } : l)),
     shelf, ghosts: [...c.ghosts, { callsign: "LIN YAO", mark: "", known: true, sessions: jobs.map((_, i) => `GS-${900 + i}`), lanes: { waiting: jobs.length }, now: "Queued" }] };
 }) };
+// a store from before the card shape and the purpose line (agents #280): no `card`, no `purpose`
+// anywhere, so every card keeps the board's own words
+const older = (o) => { const { card: _c, purpose: _p, ...rest } = o; return rest; };
+const shiftOlder = { ...shiftDoc, companies: shiftDoc.companies.map((c) => ({ ...c, requests: c.requests.map(older),
+  lanes: c.lanes.map((l) => ({ ...l, rows: l.rows.map(older) })), shelf: c.shelf.map(older) })) };
 // GET /api/overview, every company at once, made by the service's own code from placeholder data
 // (scripts/make-overview-contract.py): two example companies' Command Center, week, jobs and crew
 const overviewDoc = JSON.parse(readFileSync(new URL("../tests/contract/overview.json", import.meta.url), "utf8"));
@@ -277,6 +282,9 @@ const F = {
     board: healthy, activity: jobsOf("activity_healthy"), vitals: VITALS },
   shift: { about: "Signed in; one company's shift from its session store: who moves next, the proof shelf, who answered, schedules and accounts.", door: doorOf(healthy), session: session(),
     board: healthy, activity: jobsOf("activity_healthy"), shift: shiftDoc },
+  "shift-older": { about: "Signed in; a session store from before the card shape and the purpose line: each card keeps the board's own words (the question, the sentence, no pick).",
+    door: doorOf(healthy), session: session(), board: healthy, activity: jobsOf("activity_healthy"), shift: shiftOlder,
+    overview: { ...overviewDoc, needs_you: overviewDoc.needs_you.map(older) } },
   "shift-act": { about: "Signed in as the owner with their account, which the board keeps to act: a card's choice is sent to VECTOR (POST /api/shift/act), and the card says so.",
     door: doorOf(healthy), session: session(), board: healthy, activity: jobsOf("activity_healthy"),
     shift: { ...shiftDoc, can_act: true, act_why: "", act_companies: ["example-co"] },

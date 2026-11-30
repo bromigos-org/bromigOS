@@ -199,6 +199,24 @@ card, "Reviewed 4 times and sent back 3 times", both from one count; the proof; 
 editions), and **Details** with the store's raw record. **Copy link** is an icon button with its
 hint.
 
+**The store's card and purpose line.** A store that serves them (the session store's "Cards" and
+"Purpose") gives every card that asks something one shape, and the board draws it as it comes, in
+the room, on the Command Center and on a ticket's page: **What it is**, **Why you**, **What was
+checked**, **My pick** (the ghost's recommended choice, its label and why), then the choices as
+buttons. The pick is marked on its own button, a **My pick** chip, and that button is the amber
+one; it is never a separate action, and the choice goes the same way as any other. A ghost's
+question reads the same: its scope as what it is, why it's yours ("Only you decide money: nobody
+else may answer this."), what the ghost checked, and the option it recommends. What it is is left
+out where it would say the card's title again, and a card drawn from the store's shape says why
+it's yours instead of repeating the question. Each piece of work also carries a purpose line: its
+goal and its state, at most six words each ("The lock screen follows the world. · Sent back;
+waiting for your call."). The card shows it under the title (the goal only when it says more than
+the title, and the state sentence below it only when it says more than the state), and the ticket
+page starts its summary with a **Purpose** line and its stage, a short bar with its words (asked,
+planned, being built, built, approved and waiting to merge, merged; never past what happened). A
+store from before them sends neither, and every card keeps the board's own words: the sentence,
+the question, no pick.
+
 The words are the follower's (`shift.story()`). The ticket's own fields win when its writer sent
 them (`work.plain_title`, `what`, `why`, `snapshot.plain`, `snapshot.ask`, the gate's
 `review.verdict.points`). Until then they are made from what the store holds, in fixed words: never
@@ -238,6 +256,7 @@ The follower reads each store once a minute at most. It writes the room to
 | Part of the room | Where it comes from |
 |---|---|
 | A ticket in plain words | `shift.story()`: the plain title, the state sentence, the question and choices, the reviews in words (`said`, from `story_counts`), the reviewer's points with status and severity, the timeline, the change (decisions; what changed and why, from the pull request's `plain_summary` or the ghost's last decision; the pull request, its address from the session's refs when its event had none; the branch as a compare page when there is no pull request; the ticket), the checks from the receipt, and the files the runs stored |
+| The card and the purpose line | The store's `card` on a stopped session (its list row or detail) and on each open request's full record (`GET /v1/t/{company}/requests/{id}`, read once per open request: a list row has none), and each session's `purpose`, cleaned by `shift.card_of()` and `shift.purpose_of()`: text only and cut at a sentence; a session's choices only of the kinds the board knows; a request's options as the board's answers by their place (`option-0`…), so the pick names the button it marks, and a pick only when it is one of the choices; a goal or state only when it is six words and 40 characters or fewer with no id, path, link or code, and a stage only one of the six. The Command Center's needs-you items get the same (`overview.clean_command`) |
 | Sessions by who moves next | The store's work sessions, with each one's top finding and last event. Standing sessions (kind `schedule`, `tracker`, `assistant`) and untitled ones are left out and counted in `set_aside` (`schedules`, `other`) |
 | Needs you | The company's open requests (`GET /v1/t/{company}/requests?state=open`): the category in fixed words, a *reserved* badge when only the owner answers, the question as plain text, the exact operation (scope), cost, audience, who asked on which session, when it was asked (the record's `created_at`, else its `request.opened` event) and when it expires. Never a request's `detail` |
 | The crew | One face per ghost: its callsign and role from the public roster, and what it's doing now. A ghost that isn't on the public roster is a plain mark (◇), never a name |

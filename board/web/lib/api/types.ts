@@ -544,6 +544,9 @@ export interface ShiftRow {
   what: string;
   why: string;
   ask: ShiftAsk | null;
+  /** The store's card for the ask (null: the board's own words) and the work's purpose line. */
+  card: ShiftCard | null;
+  purpose: ShiftPurpose | null;
   choice: ShiftChoiceState | null;
   counts: { tries: number; reviews: number; turned_down: number; sent_back: number };
   /** How the reviews went, in the one wording the card and the page's facts share
@@ -563,6 +566,27 @@ export interface ShiftRow {
 export interface ShiftRef {
   display: string;
   url: string | null;
+}
+
+/** The store's one card shape (agents docs/sessions.md, "Cards"), as the follower cleaned it: what it
+ *  is, why it's yours, what was checked, and the ghost's pick among the choices with why. Drawn in that
+ *  order, then the choices as buttons, the pick's marked. Null from an older store: the board keeps its
+ *  own words then. `pick.choice` is the id of the button it marks. */
+export interface ShiftCard {
+  what: string;
+  why_you: string;
+  checked: string;
+  pick: { choice: string; label: string; why: string } | null;
+}
+
+/** A piece of work's purpose line (agents docs/sessions.md, "Purpose"): its goal and state in at most
+ *  six words each, and how far it got, a stage the facts cap (10 asked … 100 merged). */
+export interface ShiftPurpose {
+  goal: string;
+  state: string;
+  stage: 10 | 25 | 50 | 75 | 90 | 100 | null;
+  /** The stage in words: "being built", "merged". */
+  stage_words: string;
 }
 
 export type ChoiceKind = "retry" | "retry_narrow" | "handoff" | "drop" | "accept" | "decline" | "run_again" | "pause_job" | "answer";
@@ -642,6 +666,8 @@ export interface ShiftRequest {
   options: string[];
   /** The session it was asked on (/c/<company>/s/<session>), or null. */
   session_route: string | null;
+  /** The store's card for the question; its pick names one of the options' buttons (option-N). */
+  card: ShiftCard | null;
   /** Where to answer it: "Answer on phone or CLI". */
   answer: string;
 }
@@ -758,6 +784,9 @@ export interface OvNeed {
   /** The tick's own sentence and choices for the card (agents #228), when the store carries them. */
   plain: string;
   ask: ShiftAsk | null;
+  /** The store's card (agents #280) and, for a session, its purpose line; null from an older store. */
+  card: ShiftCard | null;
+  purpose: ShiftPurpose | null;
 }
 
 export interface OvNow {

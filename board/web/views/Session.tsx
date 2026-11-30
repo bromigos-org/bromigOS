@@ -1,11 +1,14 @@
 // One ticket's page (the approved direction A): its own address, #c/<company>/s/<session>, that every
 // bromigOS surface uses for it. It replaces the room instead of sitting over it, so nothing busy
 // is behind it, and it can be linked, reloaded and shared. In order: the summary (what this is, what
-// changed, why it matters, where it stands, what we need), the decision with its choices, what it looks like
+// changed, why it matters, where it stands, what we need; first its purpose line with the stage, when the
+// store words it), the decision with its choices (the store's card: why you, what was checked and
+// the ghost's pick, marked on its button), what it looks like
 // (renders, when the run stored any), the change, the checks, the reviewer's notes rewritten as
 // points, what happened; beside them the ghost, the attachments, the facts and the raw details.
 // Every text is the follower's person-facing reading (shift.story); none is the ledger's phrase.
 import { Fragment, useState } from "react";
+import { CardParts, PurposeFull } from "@/components/AskCard";
 import { Choices } from "@/components/Choices";
 import { sendChoice } from "@/lib/act";
 import { Icon } from "@/components/ui";
@@ -96,6 +99,7 @@ export function SessionPage({ room, row, canAct, seq }: { room: ShiftRoom; row: 
         <div className="tp-main">
           <Section title="Summary" label="Summary" hint="What this is, what changed, why it matters, where it stands and what's needed, in plain words">
             <dl className="tp-sum">
+              {row.purpose && (<><dt title="What it's for, where it is and how far it got, in the store's few words">Purpose</dt><dd><PurposeFull p={row.purpose} /></dd></>)}
               {row.what && (<><dt>What this is</dt><dd>{row.what}</dd></>)}
               {changed && (<><dt>What changed</dt><dd>{changed}</dd></>)}
               {row.why && (<><dt>Why it matters</dt><dd>{row.why}</dd></>)}
@@ -109,7 +113,11 @@ export function SessionPage({ room, row, canAct, seq }: { room: ShiftRoom; row: 
           </Section>
           {row.ask && (
             <section className="gx-card gx-decision tp-ask" aria-label="Your decision">
-              <Choices ask={row.ask} canAct={canAct} big chose={row.choice} onChoose={(c, note) => sendChoice({ company: room.tenant, session: row.id }, c, note)} />
+              {/* the store's card under the question: Where it stands above already says what it is */}
+              {row.card && row.ask.question && <p className="ch-q tp-q">{row.ask.question}</p>}
+              {row.card && <CardParts card={row.card} what={false} />}
+              <Choices ask={row.ask} canAct={canAct} big chose={row.choice} pick={row.card?.pick?.choice} question={!row.card}
+                onChoose={(c, note) => sendChoice({ company: room.tenant, session: row.id }, c, note)} />
             </section>
           )}
           {row.files.some((f) => f.kind === "render" || f.kind === "screenshot") && (

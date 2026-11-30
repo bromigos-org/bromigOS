@@ -235,6 +235,30 @@ article.rm-card { position: relative; }
 .ch-note { flex: 1 1 220px; min-height: 36px; border: none; border-radius: var(--r-md); padding: 6px 12px; background: var(--s2); color: var(--ink);
   font: 13px var(--sans); }
 .ch-note:focus-visible { outline: 2px solid var(--accent-text); }
+/* the pick, marked on its own button (the store's card, agents #280): a small chip inside the pill */
+.ch-mine { margin-left: 2px; padding: 1px 7px; border-radius: var(--r-pill); font: 600 11px var(--sans); letter-spacing: .02em;
+  background: var(--amber-tint); color: var(--amber-text); }
+.ch-amb .ch-mine { background: color-mix(in srgb, var(--on-amber) 16%, transparent); color: var(--on-amber); }
+
+/* the store's card (components/AskCard.tsx): what it is, why you, what was checked, my pick. A caption
+   (small caps, ink3) beside each part, the words in ink2, the pick's choice in amber */
+.cd { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 13px; line-height: 1.45; }
+.cd-part { display: contents; }
+.cd dt { color: var(--ink3); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding-top: 2px; }
+.cd dd { margin: 0; color: var(--ink2); overflow-wrap: anywhere; }
+.cd-what dd { color: var(--ink); }
+.cd-pick dd b { color: var(--amber-text); font-weight: 600; }
+@media (max-width: 480px) { .cd { grid-template-columns: minmax(0, 1fr); gap: 0; } .cd dd { margin-bottom: 6px; } }
+/* the purpose line under a card's title: its goal and its state, a dot between, one quiet line */
+.rm-purpose { margin: 0; font-size: 12.5px; color: var(--ink2); overflow-wrap: anywhere; }
+.pp-goal { color: var(--ink); font-weight: 600; }
+.pp-goal + .pp-state::before { content: " · "; color: var(--ink3); }
+/* the ticket page's Purpose: the goal, the state, and the stage as a short bar with its words */
+.pp-full { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 0; }
+.pp-stage { display: inline-flex; align-items: center; gap: 8px; margin-left: 12px; color: var(--ink2); }
+.pp-bar { display: inline-block; width: 72px; height: 6px; border-radius: var(--r-pill); background: var(--s3); overflow: hidden; }
+.pp-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent-text); }
+.tp-q { font-size: 18px; }
 
 /* the ticket's page (views/Session.tsx) */
 .tp { gap: 16px; padding-bottom: 72px; }   /* the last card clears the activity strip that sits over the page's foot */

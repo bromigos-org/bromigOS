@@ -245,6 +245,103 @@ class StoryTest(unittest.TestCase):
             "Try 2 started.", "Reviews 2 to 3 each sent it back.", "Try 3 started.", "Review 4 sent it back (3 points).",
             "A follow-up was filed: Run the parser suite in CI.", "Stopped: it needs your call."])
 
+    # The store's card (agents #280, docs/sessions.md "Cards"), as card_for_session builds it
+    STORE_CARD = {"what": "Reviewed and sent back 2 times, so it stopped for a decision.",
+                  "why_you": "Whether to spend more tries on it, hand it over or drop it is your call.",
+                  "checked": "A ghost tried once; the reviewer sent it back 2 times.",
+                  "pick": {"choice": "retry_narrow", "label": "Try again, narrower",
+                           "why": "The reviewer keeps finding problems in the whole change; a smaller one usually passes."},
+                  "choices": [{"id": "retry_narrow", "label": "Try again, narrower", "does": "One more try.", "kind": "retry_narrow"},
+                              {"id": "handoff", "label": "Hand to the coordinator", "does": "The coordinator decides.", "kind": "handoff"},
+                              {"id": "rm", "label": "Run `rm -rf`", "does": "Not a kind the board knows.", "kind": "shell"},
+                              {"id": "drop", "label": "Drop it", "does": "Closes it.", "kind": "drop"}]}
+
+    def test_the_stores_card_and_purpose(self):
+        """The store's card on a stopped session: its four parts in plain words, its pick only when
+        it is one of the choices, and choices only of the kinds the board knows. The purpose line
+        is the goal and state in at most six words, and a stage of the six."""
+        r = {"lane": "needs_you", "title": "x", "phrase": "Stuck", "ghost": "", "open_requests": 0}
+        full = {"snapshot": {"plain": "Nearly there.", "ask": {"question": "Try once more?", "choices": self.STORE_CARD["choices"]}},
+                "card": self.STORE_CARD,
+                "purpose": {"goal": "Fixing the empty input crash.", "state": "A fix is being written.", "stage": 50, "by": "model",
+                            "updated_at": "2026-11-30T16:20:00Z"}}
+        st = S.story(r, full, [], "GS-1")
+        card = st["card"]
+        self.assertEqual((card["what"], card["why_you"], card["checked"]), (self.STORE_CARD["what"], self.STORE_CARD["why_you"],
+                                                                         self.STORE_CARD["checked"]))
+        self.assertEqual(card["pick"], {"choice": "retry_narrow", "label": "Try again, narrower",
+                                        "why": "The reviewer keeps finding problems in the whole change; a smaller one usually passes."})
+        self.assertEqual([c["id"] for c in card["choices"]], ["retry_narrow", "handoff", "drop"])
+        self.assertNotIn("`", json.dumps(card))
+        self.assertEqual(st["purpose"], {"goal": "Fixing the empty input crash.", "state": "A fix is being written.", "stage": 50,
+                                         "stage_words": "being built", "by": "model"})
+        # a pick that names no choice is no pick; a card with no words is none
+        odd = dict(self.STORE_CARD, pick={"choice": "rm", "label": "Run it", "why": "Because."})
+        self.assertIsNone(S.card_of(odd)["pick"])
+        self.assertIsNone(S.card_of({"what": "", "why_you": "", "choices": []}))
+        self.assertIsNone(S.card_of("Reviewed."))
+        # the session's list row carries them when the detail wasn't read
+        listed = S.story(r, {"snapshot": full["snapshot"]}, [], "GS-1", {"card": self.STORE_CARD, "purpose": full["purpose"]})
+        self.assertEqual((listed["card"], listed["purpose"]), (card, st["purpose"]))
+        # a working session asks nothing: no card, though its purpose line shows
+        working = S.story(dict(r, lane="working"), full, [], "GS-1")
+        self.assertEqual((working["card"], working["purpose"]["state"]), (None, "A fix is being written."))
+
+    def test_an_older_store_keeps_the_boards_words(self):
+        """No `card` and no `purpose` (a store from before agents #280): the board's own words, as today."""
+        r = {"lane": "needs_you", "title": "lock: `hyprlock` follows the world", "phrase": self.EVS[-1]["payload"]["phrase"],
+             "ghost": "REDLINE", "open_requests": 0, "next": "you"}
+        st = S.story(r, {"work": {"origin": "owner"}, "attempts": [{}, {}, {}]}, self.EVS, "GS-33")
+        self.assertEqual((st["card"], st["purpose"]), (None, None))
+        self.assertEqual(st["ask"]["question"], "Try once more, or stop here?")
+
+    def test_purpose_words_are_short_and_plain(self):
+        P = S.purpose_of
+        self.assertIsNone(P(None))
+        self.assertIsNone(P({"goal": "", "state": ""}))
+        # more than six words, an id, a path, code or a link is not shown
+        for bad in ("One two three four five six seven.", "Fixing GS-240 now.", "Editing core/src/lock.rs.", "Run `make`.",
+                    "See https://example.com", "A" * 41):
+            self.assertEqual(P({"goal": bad, "state": "Merged."})["goal"], "", bad)
+        # a stage the store never sends is none
+        self.assertIsNone(P({"goal": "Fixing it.", "state": "Merged.", "stage": 60})["stage"])
+        self.assertIsNone(P({"goal": "Fixing it.", "state": "Merged.", "stage": True})["stage"])
+        self.assertEqual(P({"goal": "Fixing it.", "state": "Merged.", "stage": 100, "by": "who"})["by"], "facts")
+
+    def test_a_requests_card_answers_by_place(self):
+        """A request's card (card_for_request): its options become the board's answers by their
+        place, so its pick marks the button the acting path takes (option-N)."""
+        c = {"what": "One-time purchase of a music licence", "why_you": "Only you decide money: nobody else may answer this.",
+             "checked": "Two free tracks fit the video's length.", "pick": {"choice": "free", "label": "Use a free track", "why": "Enough for a demo."},
+             "choices": [{"id": "owner", "label": "I'll buy it myself", "does": "You buy it", "kind": "owner_does_it"},
+                         {"id": "free", "label": "Use a free track", "does": "No purchase", "kind": "alternative"}]}
+        card = S.card_of(c, request=["owner", "free"])
+        self.assertEqual([(x["id"], x["kind"]) for x in card["choices"]], [("option-0", "answer"), ("option-1", "answer")])
+        self.assertEqual(card["pick"]["choice"], "option-1")
+        # a list row has no card: the room reads the request's full record for it
+        class Src:
+            def __init__(self):
+                self.asked = []
+
+            def sessions(self, tenant, limit=50):
+                return []
+
+            def requests(self, tenant, state):
+                return [{"short_id": "Q-42", "state": "open", "question": "A music licence", "category": "money",
+                         "options": [{"id": "owner", "label": "I'll buy it myself"}, {"id": "free", "label": "Use a free track"}]}]
+
+            def request(self, tenant, ref):
+                self.asked.append(ref)
+                return {"short_id": ref, "card": c}
+
+            def sources(self, tenant):
+                return []
+
+        src = Src()
+        d = S.room(src, "example-co", now=NOW)
+        self.assertEqual(src.asked, ["Q-42"])
+        self.assertEqual(d["requests"][0]["card"]["pick"], {"choice": "option-1", "label": "Use a free track", "why": "Enough for a demo."})
+
     def test_the_tickets_own_words_win(self):
         r = {"lane": "needs_you", "title": "x", "phrase": "Stuck", "ghost": "", "open_requests": 0}
         full = {"work": {"plain_title": "The lock screen follows the world's colours", "what": "What it is.", "why": "Why."},
