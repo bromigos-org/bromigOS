@@ -46,6 +46,12 @@ depth = 20
 parallax = 0.14
 
 [[layers]]
+id = "contact"               # the Spine's shadow on the sand: moves with the Spine
+file = "backgrounds/layers/35-contact.webp"
+depth = 35
+parallax = 0.35
+
+[[layers]]
 id = "spine"                 # the Spine: the fallen hull, the relay mast and Tamsin
 file = "backgrounds/layers/40-spine.webp"
 depth = 40

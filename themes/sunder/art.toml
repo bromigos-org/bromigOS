@@ -413,17 +413,80 @@ inputs = ["@mask-skyline", "@plate-wreck-left-kit", "@plate-wreck-right-kit"]
 outs = ["art/split/mask-land.png"]
 
 [[assets]]
+id = "beasts-cutbox"             # the caravan's beasts by their outline (Lucida), for the land's own fill
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "1740", "660", "820", "780", "{out}", "1.0"]
+inputs = ["@plate-6"]
+outs = ["art/split/beasts-cutbox.png"]
+
+[[assets]]
+id = "beasts-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@beasts-cutbox"
+out = "art/split/beasts-cut.png"
+
+[[assets]]
+id = "mask-beasts"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "place", "{in}", "1740", "660", "1.0", "{out}"]
+inputs = ["@beasts-cut"]
+outs = ["art/split/mask-beasts.png"]
+
+[[assets]]
+id = "spine-g40"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "grow", "{in}", "{out}", "40"]
+inputs = ["@mask-spine"]
+outs = ["art/split/spine-g40.png"]
+
+[[assets]]
+id = "spine-g140"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "grow", "{in}", "{out}", "140", "--above", "1400"]
+inputs = ["@mask-spine"]
+outs = ["art/split/spine-g140.png"]
+
+[[assets]]
+id = "beasts-g40"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "grow", "{in}", "{out}", "40"]
+inputs = ["@mask-beasts"]
+outs = ["art/split/beasts-g40.png"]
+
+[[assets]]
+id = "beasts-g100"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "grow", "{in}", "{out}", "100"]
+inputs = ["@mask-beasts"]
+outs = ["art/split/beasts-g100.png"]
+
+[[assets]]
+id = "mask-hide"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "union", "{out}", "art/split/spine-g40.png", "art/split/beasts-g40.png"]
+inputs = ["@spine-g40", "@beasts-g40"]
+outs = ["art/split/mask-hide.png"]
+
+[[assets]]
+id = "land-smear"                # the Spine and the beasts smeared out in code first, from the sand either
+kind = "command"                 # side: the fill then sees no hull to print a ghost of
+run = ["python3", "../../theme/tools/plate.py", "smear", "{in}", "art/split/mask-hide.png", "{out}"]
+inputs = ["@plate-6", "@mask-hide"]
+outs = ["art/split/land-smear.png"]
+
+[[assets]]
 id = "fill-spine-box"
 kind = "command"
-run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "60", "0", "1880", "1380", "{out}", "0.7"]
-inputs = ["@plate-7"]
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "0", "380", "2300", "1060", "{out}", "0.56"]
+inputs = ["@land-smear"]
 outs = ["art/split/fill-spine-box.png"]
 
 [[assets]]
 id = "fill-spine-hole"
 kind = "command"
-run = ["python3", "../../theme/tools/plate.py", "hole", "{in}", "60", "0", "1880", "1380", "0.7", "28", "{out}"]
-inputs = ["@mask-spine"]
+run = ["python3", "../../theme/tools/plate.py", "hole", "{in}", "0", "380", "2300", "1060", "0.56", "0", "{out}"]
+inputs = ["@spine-g140"]
 outs = ["art/split/fill-spine-hole.png"]
 
 [[assets]]
@@ -432,21 +495,44 @@ kind = "edit"
 model = "homelab:qwen-image-edit-2511"
 input = "@fill-spine-box"
 mask = "@fill-spine-hole"
-prompt = '''Erase the big wrecked hull, its tall mast with the dishes and lamp, and the woman sitting on it, completely: nothing of them may remain. In their place paint only what lies behind them: the rippled night sand of the desert floor, the dark dunes beyond, and above the dunes the deep blue night sky, continuing everything around the masked area. Change nothing outside the masked area.'''
+prompt = '''Fill the masked area with plain, continuous night desert: open rippled sand with fine wind ripples running the same way as the ripples around it, rising gently to the dark far dunes at the horizon. The warm orange lantern light falls softly on the sand, brightest toward the middle and fading outward, as around it. No objects, no wreck, no mound or ridge, no outline, no shadow of anything, no glowing line or streak. Change nothing outside the masked area.'''
 out = "art/split/fill-spine-paint.png"
 
 [[assets]]
-id = "under-spine"
+id = "land-a"
 kind = "command"
-run = ["python3", "../../theme/tools/plate.py", "paste", "{in}", "art/split/fill-spine-paint.png", "art/split/fill-spine-hole.png", "60", "0", "{out}", "--scale", "0.7", "--feather", "4", "--match"]
-inputs = ["@plate-7", "@fill-spine-paint", "@fill-spine-hole"]
-outs = ["art/split/under-spine.png"]
+run = ["python3", "../../theme/tools/plate.py", "paste", "{in}", "art/split/fill-spine-paint.png", "art/split/fill-spine-hole.png", "0", "380", "{out}", "--scale", "0.56", "--feather", "32", "--match", "--inset", "48"]
+inputs = ["@land-smear", "@fill-spine-paint", "@fill-spine-hole"]
+outs = ["art/split/land-a.png"]
+
+[[assets]]
+id = "fill-beasts-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "1560", "560", "1000", "880", "{out}", "1.0"]
+inputs = ["@land-a"]
+outs = ["art/split/fill-beasts-box.png"]
+
+[[assets]]
+id = "fill-beasts-hole"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "hole", "{in}", "1560", "560", "1000", "880", "1.0", "0", "{out}"]
+inputs = ["@beasts-g100"]
+outs = ["art/split/fill-beasts-hole.png"]
+
+[[assets]]
+id = "fill-beasts-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@fill-beasts-box"
+mask = "@fill-beasts-hole"
+prompt = '''Fill the masked area with plain, open desert sand at night: only fine wind ripples running the same way as the ripples around it, and the same dim warm light. No tracks, no ruts, no footprints, no marks of any kind, no animals, no objects, no shadows of anything. Change nothing outside the masked area.'''
+out = "art/split/fill-beasts-paint.png"
 
 [[assets]]
 id = "land-colour"
 kind = "command"
-run = ["python3", "../../theme/tools/plate.py", "compose", "{in}", "art/split/under-spine.png", "{out}", "art/split/mask-spine.png", "--grow", "-5"]
-inputs = ["@plate-7", "@under-spine", "@mask-spine"]
+run = ["python3", "../../theme/tools/plate.py", "paste", "{in}", "art/split/fill-beasts-paint.png", "art/split/fill-beasts-hole.png", "1560", "560", "{out}", "--scale", "1.0", "--feather", "32", "--match", "--inset", "40"]
+inputs = ["@land-a", "@fill-beasts-paint", "@fill-beasts-hole"]
 outs = ["art/split/land-colour.png"]
 
 [[assets]]
@@ -505,3 +591,10 @@ kind = "command"
 run = ["python3", "-c", "import sys; from PIL import Image; b = Image.open(sys.argv[1]).convert('L').resize((2560, 400)); m = Image.new('L', (2560, 1440), 0); m.paste(255, (0, 780, 2560, 1440)); m.paste(b, (0, 380)); m.save(sys.argv[2])", "{in}", "{out}"]
 inputs = ["@seg-horizon-mask"]
 outs = ["art/split/seg-land-fine.png"]
+
+[[assets]]
+id = "layer-contact"             # the Spine's soft shadow on the sand, which went with the fill: it moves
+kind = "command"                 # with the Spine, so the hull sits in the ground at every sway
+run = ["python3", "../../theme/tools/plate.py", "contact", "art/split/mask-spine.png", "art/split/mask-land.png", "{out}", "--below", "760"]
+inputs = ["@mask-spine", "@mask-land"]
+outs = ["backgrounds/layers/35-contact.webp"]

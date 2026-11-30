@@ -12,6 +12,12 @@ whole chain from board to layers is logged. Paths are relative to the theme fold
   plate.py erase IN X Y R OUT                a small thing gone (a sun disc, a light): the circle of
                                             radius R at X,Y filled row by row from what's either side
   plate.py erase IN OUT X,Y,R ...           the same for several (stones on the sand)
+  plate.py grow MASK OUT PX [--above Y]     MASK grown by PX all round (a margin well past an outline);
+                                            --above Y: nothing below row Y (an edit tints its box's edge)
+  plate.py contact MASK LAND OUT [--below Y] a thing's soft contact shadow on the ground, from its mask
+                                            (shifted down, blurred, only on LAND and below row Y)
+  plate.py smear IN MASK OUT                 what MASK covers filled row by row from the ground either
+                                            side of it: an edit that fills there then sees no ghost
   plate.py wreck BASE CUT X Y WIDTH ANGLE BURY OUT ALPHA [--cover X,Y,W,H]...
                                             kitbash: CUT (a cut-out, such as a craft painted for
                                             another world) laid on BASE as a wreck: WIDTH px wide,
@@ -22,7 +28,7 @@ whole chain from board to layers is logged. Paths are relative to the theme fold
                                             outline, such as a Lucida cut-out `place`d): `hole`
                                             makes the edit's mask from it. --ground Y adds the
                                             ground under it, from Y down: where sand drifts
-  plate.py paste BASE EDIT MASK X Y OUT [--feather PX] [--scale S] [--match]
+  plate.py paste BASE EDIT MASK X Y OUT [--feather PX] [--scale S] [--match] [--inset PX]
                                             EDIT (made from `box` at X,Y) back into BASE, only where
                                             MASK let it paint, feathered: the next plate
   plate.py split OUT_DIR NAME:PLATE[:MASK] ... [--feather PX]
@@ -142,7 +148,7 @@ def _match(edit, patch, keep, r=None):
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
 
 
-def paste(base, edit, mask_path, x, y, out, feather=6, s=1.0, match=False):
+def paste(base, edit, mask_path, x, y, out, feather=6, s=1.0, match=False, inset=0):
     """The mask was drawn at the edit's input size (box's W*S x H*S): the box in the base is that over S.
     match: the edit's tone matched to the base's (an edit model shifts the picture's tone, and the
     shift shows at the mask's edge as a halo): see _match."""
@@ -153,6 +159,9 @@ def paste(base, edit, mask_path, x, y, out, feather=6, s=1.0, match=False):
     may = _may(mask_path, (bw, bh))
     if match:
         e = _match(e, b.crop((x, y, x + bw, y + bh)), np.asarray(may, dtype=np.float32) < 8)
+    if inset:                                            # an edit can step at its mask's edge (its own
+        for _ in range(max(1, inset // 4)):              # repaint against what it left): blend inside it
+            may = may.filter(ImageFilter.MinFilter(9))
     if feather:
         may = may.filter(ImageFilter.GaussianBlur(feather))
     patch = b.crop((x, y, x + bw, y + bh))
@@ -261,6 +270,68 @@ def _erase(a, x, y, r):
     yy, xx = np.mgrid[0:a.shape[0], 0:a.shape[1]]
     w = np.clip((r + pad - np.hypot(xx - x, yy - y)) / pad, 0, 1)[..., None]
     return a * (1 - w) + f * w
+
+
+def grow(src, out, px, above=None):
+    m = Image.open(src).convert("L").resize((W, H)).point(lambda v: 255 if v > 64 else 0)
+    k = 4                                               # grown at a quarter size: a wide margin is cheap
+    small = m.resize((W // k, H // k), Image.BILINEAR).point(lambda v: 255 if v > 0 else 0)
+    steps = max(1, round(px / k / 4))
+    for _ in range(steps):
+        small = small.filter(ImageFilter.MaxFilter(9))
+    g = small.resize((W, H), Image.BILINEAR).point(lambda v: 255 if v > 127 else 0)
+    g = ImageChops.lighter(g, m)
+    if above is not None:
+        g.paste(0, (0, above, W, H))
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+    g.save(out)
+
+
+def contact(mask, land, out, below=0, dy=22, blur=26, opacity=0.62, rgb=(18, 10, 6)):
+    m = Image.open(mask).convert("L").resize((W, H))
+    sh = Image.new("L", (W, H), 0)
+    sh.paste(m, (0, dy))
+    sh = sh.filter(ImageFilter.GaussianBlur(blur))
+    a = np.asarray(sh, dtype=np.float32) / 255 * opacity
+    a *= np.asarray(Image.open(land).convert("L").resize((W, H)), dtype=np.float32) / 255
+    a[:below] = 0
+    ramp = np.clip((np.arange(H) - below) / 60.0, 0, 1)[:, None]   # fades in under the line
+    a *= ramp
+    im = Image.new("RGBA", (W, H), tuple(rgb) + (0,))
+    im.putalpha(Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)))
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+    im.save(out, quality=92, method=6)
+
+
+def smear(src, mask, out):
+    a = np.asarray(Image.open(src).convert("RGB").resize((W, H)), dtype=np.float32)
+    m = np.asarray(Image.open(mask).convert("L").resize((W, H))) > 127
+    soft = _blur(a, 12)
+    f = a.copy()
+    for y in range(H):
+        row = m[y]
+        if not row.any():
+            continue
+        x = 0
+        while x < W:
+            if not row[x]:
+                x += 1
+                continue
+            x0 = x
+            while x < W and row[x]:
+                x += 1
+            x1 = x - 1
+            left = soft[y, x0 - 1] if x0 > 0 else None
+            right = soft[y, x1 + 1] if x1 < W - 1 else None
+            if left is None and right is None:
+                continue
+            left = right if left is None else left
+            right = left if right is None else right
+            t = np.linspace(0, 1, x1 - x0 + 1)[:, None]
+            f[y, x0:x1 + 1] = left * (1 - t) + right * t
+    f = np.where(m[..., None], _blur(f, 6), a)          # rows joined smoothly, top to bottom too
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+    Image.fromarray(np.clip(f, 0, 255).astype(np.uint8)).save(out)
 
 
 def wreck(base, cut, x, y, width, angle, bury, out, out_alpha, covers, cover_masks=(), ground=None):
@@ -544,7 +615,12 @@ def main(a):
         match = "--match" in rest
         if match:
             rest.remove("--match")
-        paste(rest[0], rest[1], rest[2], int(rest[3]), int(rest[4]), rest[5], feather, s or 1.0, match)
+        inset = 0
+        if "--inset" in rest:
+            i = rest.index("--inset")
+            inset = int(rest[i + 1])
+            rest = rest[:i] + rest[i + 2:]
+        paste(rest[0], rest[1], rest[2], int(rest[3]), int(rest[4]), rest[5], feather, s or 1.0, match, inset)
     elif verb == "place" and len(rest) == 5:
         place(rest[0], int(rest[1]), int(rest[2]), float(rest[3]), rest[4])
     elif verb == "erase" and len(rest) == 5 and "," not in rest[2]:
@@ -552,6 +628,14 @@ def main(a):
     elif verb == "erase" and len(rest) >= 3:
         circles = [tuple(int(v) for v in c.split(",")) for c in rest[2:]]
         erase(rest[0], *circles[0], rest[1], circles[1:])
+    elif verb == "grow" and len(rest) in (3, 5):
+        ab = int(rest[rest.index("--above") + 1]) if "--above" in rest else None
+        grow(rest[0], rest[1], int(rest[2]), ab)
+    elif verb == "contact" and len(rest) in (3, 5):
+        bl = int(rest[rest.index("--below") + 1]) if "--below" in rest else 0
+        contact(rest[0], rest[1], rest[2], bl)
+    elif verb == "smear" and len(rest) == 3:
+        smear(rest[0], rest[1], rest[2])
     elif verb == "wreck" and len(rest) >= 9:
         covers, cover_masks, ground = [], [], None
         if "--ground" in rest:
