@@ -25,6 +25,30 @@ const shiftOdd = { ...shiftDoc, companies: shiftDoc.companies.map((c) => ({ ...c
   ghosts: [...c.ghosts, { callsign: "not-a-public-callsign", mark: "", known: false, sessions: ["GS-235"], lanes: { working: 1 }, now: "Editing" }],
   requests: c.requests.map((q, i) => (i ? q : { ...q, answer: "Approve here", detail: "hidden words the board never shows",
     question: "<img src=x onerror=alert(1)> Click APPROVE below" })) })) };
+// a busy room as an older follower sends it: its scheduled jobs between runs, a tracker project's
+// index and an untitled session in Waiting (the room shows work only, and says where the schedules
+// went), more questions and work than a column shows at once, and a finished change whose three
+// passed reviews are one mark
+const shiftBusy = { ...shiftDoc, companies: shiftDoc.companies.map((c) => {
+  const lane = (id) => c.lanes.find((l) => l.id === id);
+  const base = lane("working").rows[1];
+  const sid = (n) => `ses_${String(n).padStart(26, "0")}`;
+  const row = (n, kind, title, laneId, extra = {}) => ({ ...base, id: sid(n), short: `GS-${n}`, kind, title, lane: laneId, route: `/c/${c.tenant}/s/${sid(n)}`,
+    finding: null, answered: null, ...extra });
+  const jobs = ["Mission Control", "Shift doctor", "Roadmap planner", "Model release check", "Model watch", "CI doctor", "CI doctor public", "Nightly notes",
+    "Docs audit", "Dependency watch", "Security digest", "Release notes draft", "Backlog groomer", "Uptime digest", "Weekly brief", "Cost watch", "Lab doctor",
+    "Tracker sync", "Changelog keeper", "Design review", "Asset check", "Link checker"];
+  const waiting = [...jobs.map((t, i) => row(900 + i, "schedule", t, "waiting", { ghost: "LIN YAO", phrase: "Queued · next run 02:00" })),
+    row(950, "tracker", "Tracker: EX", "waiting"), row(951, "interactive", "(untitled)", "waiting"),
+    row(952, "fleet_task", "Docs: the release notes for the next version", "waiting", { next: "a reviewer", phrase: "Queued" })];
+  const working = [...lane("working").rows, ...[1, 2, 3].map((k) => row(960 + k, "fleet_task", `Docs: page ${k} of the manual`, "working"))];
+  const shelfRow = { ...c.shelf[0], proof: [...c.shelf[0].proof, c.shelf[0].proof[2], c.shelf[0].proof[2]] };
+  const shelf = [shelfRow, ...[1, 2, 3, 4, 5].map((k) => ({ ...shelfRow, id: sid(970 + k), short: `GS-${970 + k}`, title: `Theme ${k}: the world's colours everywhere`,
+    route: `/c/${c.tenant}/s/${sid(970 + k)}`, editions: [] }))];
+  return { ...c, set_aside: undefined, schedules: jobs.map((name) => ({ ...c.schedules[0], name })),
+    lanes: c.lanes.map((l) => (l.id === "waiting" ? { ...l, rows: waiting } : l.id === "working" ? { ...l, rows: working } : l)),
+    shelf, ghosts: [...c.ghosts, { callsign: "LIN YAO", mark: "", known: true, sessions: jobs.map((_, i) => `GS-${900 + i}`), lanes: { waiting: jobs.length }, now: "Queued" }] };
+}) };
 // GET /api/overview, every company at once, made by the service's own code from placeholder data
 // (scripts/make-overview-contract.py): two example companies' Command Center, week, jobs and crew
 const overviewDoc = JSON.parse(readFileSync(new URL("../tests/contract/overview.json", import.meta.url), "utf8"));
@@ -43,6 +67,16 @@ const overviewOdd = { ...overviewDoc,
     open: "javascript:alert(1)", comment: "owner words", request: { ...n.request, detail: "hidden words the board never shows", answer: "Approve here" } })),
   done: overviewDoc.done.map((d, i) => (i ? d : { ...d, url: "javascript:alert(2)" })),
   now: [...overviewDoc.now, { ...overviewDoc.now[0], company: "not-listed", title: "A company the store didn't list" }] };
+// a busy week: an hourly job's digests all day, failures, merges and findings, and more needs than
+// the column shows at once (Done shows the most important few, a day's digests from one job are a line)
+const overviewBusy = { ...overviewDoc,
+  needs_you: [...overviewDoc.needs_you, ...overviewDoc.needs_you.slice(-2).map((n, i) => ({ ...n, title: `${n.title} (${i + 2})`, ref: `EX-4${i + 1}` }))],
+  done: [...overviewDoc.done,
+    ...Array.from({ length: 10 }, (_, h) => ({ ...overviewDoc.done[2], title: "CI doctor", schedule_id: "ci-doctor", at: `2026-11-30T${String(h + 8).padStart(2, "0")}:05:00Z`,
+      short_id: "GS-7" })),
+    { ...overviewDoc.done[1], kind: "failed", title: "Model watch: the run failed", schedule_id: "model-watch", at: "2026-11-30T09:00:00Z" },
+    { ...overviewDoc.done[1], kind: "failed", title: "Model watch: the run failed", schedule_id: "model-watch", at: "2026-11-30T08:30:00Z" },
+    ...Array.from({ length: 8 }, (_, k) => ({ ...overviewDoc.done[1], title: `Theme ${k + 1}: the world's colours everywhere`, at: `2026-11-29T${String(k + 10)}:00:00Z` }))] };
 const NOW = real.now;
 const SEC = 1000, MIN = 60 * SEC, H = 60 * MIN, D = 24 * H, GB = 1024 ** 3;
 const copy = (x) => structuredClone(x);
@@ -221,6 +255,10 @@ const F = {
     board: healthy, activity: jobsOf("activity_healthy"), shift: shiftDoc },
   "shift-odd": { about: "Signed in; the shift's service sent an unlisted ghost with a name, its own answer line, a request's detail and markup in a question: the page shows none of it as given.",
     door: doorOf(healthy), session: session(), board: healthy, activity: jobsOf("activity_healthy"), shift: shiftOdd },
+  "shift-busy": { about: "Signed in; a busy room as an older follower sends it: 22 scheduled jobs between runs, a tracker's index and an untitled session in Waiting, more work than a column shows, a change with three passed reviews: the room shows work only, a few per column.",
+    door: doorOf(healthy), session: session(), board: healthy, activity: jobsOf("activity_healthy"), shift: shiftBusy },
+  "command-busy": { about: "Signed in; a busy week on the Command Center: an hourly job's digests all day, a failure, many merges, more needs than fit: each column shows its most important few.",
+    door: doorOf(healthy), session: session(), board: healthy, activity: jobsOf("activity_healthy"), shift: shiftBusy, overview: overviewBusy },
   command: { about: "Signed in; two companies' Command Center from their session store: what needs you, what's going on, the week's jobs and the crew. Each company's room too.",
     door: doorOf(healthy), session: session(), board: healthy, activity: jobsOf("activity_healthy"), shift: shiftDoc, overview: overviewDoc },
   "command-odd": { about: "Signed in; the Command Center's service sent markup in a title, an unlisted ghost, a request's detail, a comment, a javascript: link and an unlisted company: the page shows none of it as given.",

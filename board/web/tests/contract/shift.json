@@ -4,14 +4,14 @@
  "companies": [
   {
    "tenant": "example-co",
-   "headline": "1 needs you · 3 working · 1 waiting · 6 unread",
+   "headline": "1 needs you · 3 working · 5 unread",
    "stopped": [
     "gh-ledger stopped reporting 50m ago"
    ],
    "counts": {
     "needs_you": 1,
     "working": 3,
-    "waiting": 1,
+    "waiting": 0,
     "finished": 1
    },
    "lanes": [
@@ -242,52 +242,7 @@
     {
      "id": "waiting",
      "title": "Waiting",
-     "rows": [
-      {
-       "id": "ses_eeeeeeeeeeeeeeeeeeeeeeeeee",
-       "short": "GS-219",
-       "title": "Nightly notes",
-       "lane": "waiting",
-       "phrase": "Queued · next run 02:00",
-       "next": "next run at Sat 16:52",
-       "ghost": "LIN YAO",
-       "kind": "schedule",
-       "last_seq": 3,
-       "updated_at": "2026-11-28T02:52:00Z",
-       "route": "/c/example-co/s/ses_eeeeeeeeeeeeeeeeeeeeeeeeee",
-       "finding": {
-        "verb": "Finished",
-        "text": "3 notes filed",
-        "who": "lin-yao",
-        "seq": 2
-       },
-       "last_event": {
-        "verb": "Now",
-        "text": "Queued · next run 02:00",
-        "who": "tick",
-        "seq": 3,
-        "at": "2026-11-28T02:52:00Z"
-       },
-       "proof": [
-        {
-         "kind": "attempt",
-         "label": "3 notes filed",
-         "url": "",
-         "who": "lin-yao"
-        }
-       ],
-       "answered": null,
-       "attempts": [],
-       "refs": [],
-       "places": [
-        {
-         "label": "GitHub",
-         "open": "https://github.com/example-co/agents/actions/runs/9001"
-        }
-       ],
-       "editions": []
-      }
-     ]
+     "rows": []
     },
     {
      "id": "finished",
@@ -552,18 +507,6 @@
      "now": "Checks running"
     },
     {
-     "callsign": "LIN YAO",
-     "mark": "",
-     "known": true,
-     "sessions": [
-      "GS-219"
-     ],
-     "lanes": {
-      "waiting": 1
-     },
-     "now": "Queued · next run 02:00"
-    },
-    {
      "callsign": "DYNAMO",
      "mark": "",
      "known": true,
@@ -576,6 +519,10 @@
      "now": ""
     }
    ],
+   "set_aside": {
+    "schedules": 1,
+    "other": 0
+   },
    "source": "example-co",
    "state": "ok",
    "words": "",

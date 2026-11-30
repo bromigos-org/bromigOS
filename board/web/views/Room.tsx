@@ -11,6 +11,7 @@
 // no person, so it never answers. Ghost cards show who is on the shift, by callsign; a ghost that isn't
 // on the public roster is a plain mark.
 import { useCallback, useEffect, useState } from "react";
+import { Capped } from "@/components/More";
 import { Icon } from "@/components/ui";
 import roster from "@/lib/ghost-roster.gen.json";
 import { api } from "@/lib/api/client";
@@ -25,7 +26,7 @@ const DEPTH_KEY = "board.shift.depth";
 const LANE_HINT: Record<ShiftLane, string> = {
   needs_you: "Needs you: sessions only a person can move on",
   working: "Working: a ghost is on it",
-  waiting: "Waiting: queued, scheduled, or waiting on something outside",
+  waiting: "Waiting: work queued for a free slot, a reviewer or an account's reset. Scheduled jobs between runs aren't here: they're under Schedules",
   finished: "Finished: done, newest first",
 };
 
@@ -249,21 +250,24 @@ function ColHead({ icon, tone, title, count, hint }: { icon: string; tone: strin
   );
 }
 
+// How many cards a column shows before "Show N more", so the room fits one screen
+const CAP = { needs: 3, working: 4, shelf: 4, answered: 4, schedules: 4 };
+
+const cards = (rows: ShiftRow[], co: string, deep: boolean, unread: (r: ShiftRow, co: string) => boolean) =>
+  rows.map((r) => (
+    <li key={r.id}>
+      <Card r={r} co={co} deep={deep} isNew={unread(r, co)} />
+    </li>
+  ));
+
 /** One Needs you column: the ghosts' open questions first, then the sessions only a person can move on. */
 function NeedsYou({ room, deep, unread }: { room: ShiftRoom; deep: boolean; unread: (r: ShiftRow, co: string) => boolean }) {
   const rows = room.lanes.find((l) => l.id === "needs_you")?.rows ?? [];
+  const items = [...room.requests.map((q) => <RequestCard key={q.short} q={q} />), ...cards(rows, room.tenant, deep, unread)];
   return (
     <section className="rm-lane gx-col rq" aria-label="Needs you" title={`${LANE_HINT.needs_you}. Open requests are read-only here: answer on your phone or with bromigos ghosts answer`}>
-      <ColHead icon="i-ask" tone="amber" title="Needs you" count={room.requests.length + rows.length} hint={LANE_HINT.needs_you} />
-      {room.requests.length > 0 && (
-        <ul className="rq-list">
-          {room.requests.map((q) => (
-            <RequestCard key={q.short} q={q} />
-          ))}
-        </ul>
-      )}
-      {rows.map((r) => <Card key={r.id} r={r} co={room.tenant} deep={deep} isNew={unread(r, room.tenant)} />)}
-      {room.requests.length + rows.length === 0 && <p className="small muted gx-empty">Nothing needs you.</p>}
+      <ColHead icon="i-ask" tone="amber" title="Needs you" count={items.length} hint={LANE_HINT.needs_you} />
+      {items.length === 0 ? <p className="small muted gx-empty">Nothing needs you.</p> : <Capped items={items} cap={CAP.needs} what="things that need you" className="rq-list" />}
     </section>
   );
 }
@@ -275,12 +279,28 @@ function Working({ room, deep, unread }: { room: ShiftRoom; deep: boolean; unrea
     <section className="rm-lane gx-col" aria-label="Working" title={LANE_HINT.working}>
       <ColHead icon="i-ghost" tone="accent" title="Working" count={working.length} hint={LANE_HINT.working} />
       {working.length === 0 ? <p className="small muted gx-empty">No ghost is at work.</p> :
-        working.map((r) => <Card key={r.id} r={r} co={room.tenant} deep={deep} isNew={unread(r, room.tenant)} />)}
+        <Capped items={cards(working, room.tenant, deep, unread)} cap={CAP.working} what="sessions at work" />}
+      {/* folded by default: what's waiting, and on what, a click away; never the page's weight */}
       {waiting.length > 0 && (
-        <>
-          <ColHead icon="i-snooze" tone="idle" title="Waiting" count={waiting.length} hint={LANE_HINT.waiting} />
-          {waiting.map((r) => <Card key={r.id} r={r} co={room.tenant} deep={deep} isNew={unread(r, room.tenant)} />)}
-        </>
+        <details className="rm-wait">
+          <summary title={`${LANE_HINT.waiting}. Click to show or fold them`}>
+            <span className="gx-colicon" aria-hidden="true"><Icon id="i-snooze" size={16} /></span>
+            <span className="gx-coltitle">Waiting</span>
+            <span className="gx-count">{waiting.length}</span>
+          </summary>
+          <ul className="rm-list gx-scroll">
+            {waiting.map((r) => (
+              <li key={r.id}>
+                <Card r={r} co={room.tenant} deep={deep} isNew={unread(r, room.tenant)} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {room.set_aside.schedules > 0 && (
+        <p className="small muted rm-aside" title="Scheduled jobs aren't work waiting on anyone: each is idle until its next run. Their times and last runs are under Schedules, and on the Command Center's Coming up">
+          {room.set_aside.schedules} scheduled job{room.set_aside.schedules === 1 ? "" : "s"} idle until {room.set_aside.schedules === 1 ? "its" : "their"} next run: see Schedules
+        </p>
       )}
     </section>
   );
@@ -320,15 +340,14 @@ function Shelf({ room }: { room: ShiftRoom }) {
       {room.shelf.length === 0 ? (
         <p className="small muted gx-empty">No finished work with recorded proof yet.</p>
       ) : (
-        <ul className="rm-list">
-          {room.shelf.map((r) => (
+        <Capped what="finished items" cap={CAP.shelf} items={room.shelf.map((r) => (
             <li key={r.id} className="gx-card">
               <a className="gx-row" href={routeHash(r.route) ?? "#room"} title={`${r.ghost || "Your session"}: ${r.title}. Open the session`}>
                 <Face ghost={r.ghost} lane="finished" size={28} />
                 <b className="rm-title">{r.title}</b>
               </a>
               <span className="chips">
-                {r.proof.map((p, i) =>
+                {proofOnce(r.proof).map((p, i) =>
                   p.url ? (
                     <a key={i} className="chip gx-ok" href={p.url} target="_blank" rel="noreferrer noopener" title={`${p.label}${p.who ? ` (${p.who})` : ""}: open its source`}>
                       ✓ {p.label}
@@ -354,12 +373,18 @@ function Shelf({ room }: { room: ShiftRoom }) {
                 </ul>
               )}
             </li>
-          ))}
-        </ul>
+          ))} />
       )}
     </section>
   );
 }
+
+/** Each piece of proof once, the merge first: three reviews that passed are one mark, not three. */
+const proofOnce = (proof: ShiftRow["proof"]): ShiftRow["proof"] => {
+  const seen = new Set<string>();
+  const once = proof.filter((p) => !seen.has(p.label) && seen.add(p.label));
+  return [...once.filter((p) => p.kind === "pr"), ...once.filter((p) => p.kind !== "pr")];
+};
 
 function Answered({ room }: { room: ShiftRoom }) {
   return (
@@ -368,8 +393,7 @@ function Answered({ room }: { room: ShiftRoom }) {
       {room.answered.length === 0 ? (
         <p className="small muted gx-empty">No decision answered yet.</p>
       ) : (
-        <ul className="rm-list">
-          {room.answered.map((a, i) => (
+        <Capped what="answered decisions" cap={CAP.answered} items={room.answered.map((a, i) => (
             <li key={i} className="gx-card">
               <a href={routeHash(a.route) ?? "#room"} title={`${a.title}: open the session`}>
                 <b className="rm-title">{a.what || "answered"}</b>
@@ -379,8 +403,7 @@ function Answered({ room }: { room: ShiftRoom }) {
                 {a.at ? ` · ${ago(a.at)} ago` : ""}
               </span>
             </li>
-          ))}
-        </ul>
+          ))} />
       )}
     </section>
   );
@@ -395,15 +418,15 @@ function Strip({ room }: { room: ShiftRoom }) {
         {room.schedules.length === 0 ? (
           <p className="small muted">No schedules in the company's fleet report.</p>
         ) : (
-          room.schedules.map((s) => (
-            <p key={s.name} className="rm-line gx-line" title={`${s.name} (${s.when}): last ${s.last || "never"}, next ${s.next || "not reported"}`}>
+          <Capped className="rm-plain" cap={CAP.schedules} what="schedules" items={room.schedules.map((s) => (
+            <li key={s.name} className="rm-line gx-line" title={`${s.name} (${s.when}): last ${s.last || "never"}, next ${s.next || "not reported"}`}>
               <span><b>{s.name}</b><span className="muted"> · {s.when}</span></span>
               <span className="small">
                 last: {s.url ? <a href={s.url} target="_blank" rel="noreferrer noopener" title={`What the last run of ${s.name} did: open its run`}>{s.outcome}</a> : s.outcome}
                 {s.next ? ` · next ${s.next}` : ""}
               </span>
-            </p>
-          ))
+            </li>
+          ))} />
         )}
       </section>
       <section className="gx-card gx-panel" title="Account windows from the company's fleet report: available, resting until its reset, or unknown with how old the report is. Never a made-up percentage">

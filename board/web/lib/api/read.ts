@@ -486,13 +486,20 @@ export function readAction(doc: unknown): ActionAnswer {
 // ---------------------------------------------------------------- the company room (GET /api/shift)
 
 const ROUTE = /^\/c\/[a-z0-9][a-z0-9-]{0,62}\/s\/[A-Za-z0-9_.:#/-]{1,120}$/;
+/** A title a person can read, or "": an older service's "(untitled)" stand-in is no title. Nothing
+ *  titled "(untitled)" is ever shown: an item without a title is left out or named by its kind. */
+const titled = (v: unknown): string => (str(v) === "(untitled)" ? "" : str(v));
+/** Standing sessions hold no work of their own (docs/shift.md, "On the Lab board"): a scheduled
+ *  job's lives on Schedules and Coming up with its next run, a tracker project's index and VECTOR's
+ *  own conversation nowhere in the room. An older follower still sends them; the room leaves them out. */
+const STANDING_KINDS = ["schedule", "tracker", "assistant"];
 
 function shiftRow(o: Obj): ShiftRow | null {
   const id = str(o.id), route = str(o.route);
-  if (!id || !ROUTE.test(route)) return null;
+  if (!id || !ROUTE.test(route) || !titled(o.title)) return null;
   const ev = obj(o.last_event), f = obj(o.finding), a = obj(o.answered);
   return {
-    id, route, short: str(o.short), title: str(o.title, "(untitled)"), lane: oneOf(o.lane, SHIFT_LANES, "waiting"),
+    id, route, short: str(o.short), title: titled(o.title), lane: oneOf(o.lane, SHIFT_LANES, "waiting"),
     phrase: str(o.phrase), next: str(o.next), ghost: str(o.ghost), kind: str(o.kind), last_seq: num(o.last_seq) ?? 0,
     updated_at: strOrNull(o.updated_at),
     finding: f && str(f.text) ? { verb: str(f.verb), text: str(f.text), who: str(f.who) } : null,
@@ -539,17 +546,37 @@ function shiftGhost(o: Obj): ShiftGhost | null {
 function shiftRoom(o: Obj): ShiftRoom | null {
   const tenant = str(o.tenant);
   if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(tenant)) return null;
+  // the room shows work: standing sessions an older follower sent are set aside and counted, and
+  // the counts, headline and crew are made again from what is left
+  const aside = obj(o.set_aside) ?? {};
+  const set_aside = { schedules: num(aside.schedules) ?? 0, other: num(aside.other) ?? 0 };
+  let untitled = 0;
+  const work = (l: Obj): ShiftRow[] => {
+    const all = Array.isArray(l.rows) ? l.rows.length : 0;
+    const rows = each(l.rows, shiftRow);
+    untitled += all - rows.length;
+    return rows.filter((r) => {
+      if (!STANDING_KINDS.includes(r.kind)) return true;
+      if (r.kind === "schedule") set_aside.schedules++;
+      else set_aside.other++;
+      return false;
+    });
+  };
+  const lanes = each(o.lanes, (l) => (SHIFT_LANES.includes(l.id as ShiftLane) ? { id: l.id as ShiftLane, title: str(l.title), rows: work(l) } : null));
+  set_aside.other += untitled;
   const counts: Partial<Record<ShiftLane, number>> = {};
-  const c = obj(o.counts) ?? {};
-  for (const l of SHIFT_LANES) if (num(c[l]) !== null) counts[l] = num(c[l])!;
+  for (const l of lanes) counts[l.id] = (counts[l.id] ?? 0) + l.rows.length;
+  const shown = new Set(lanes.flatMap((l) => l.rows.map((r) => r.short)));
+  const n = counts.needs_you ?? 0;
+  const headline = [n ? `${n} need${n === 1 ? "s" : ""} you` : "Nothing needs you", counts.working ? `${counts.working} working` : "",
+    counts.waiting ? `${counts.waiting} waiting` : ""].filter(Boolean).join(" · ");
   return {
-    tenant, headline: str(o.headline), stopped: strs(o.stopped), counts,
-    lanes: each(o.lanes, (l) => (SHIFT_LANES.includes(l.id as ShiftLane) ? { id: l.id as ShiftLane, title: str(l.title), rows: each(l.rows, shiftRow) } : null)),
-    shelf: each(o.shelf, shiftRow),
+    tenant, headline, stopped: strs(o.stopped), counts, lanes, set_aside,
+    shelf: each(o.shelf, shiftRow).filter((r) => !STANDING_KINDS.includes(r.kind)),
     answered: each(o.answered, (x) => (str(x.who) && ROUTE.test(str(x.route))
       ? { who: str(x.who), what: str(x.what), at: strOrNull(x.at), short: str(x.short), title: str(x.title), route: str(x.route) } : null)),
     requests: each(o.requests, shiftRequest),
-    ghosts: each(o.ghosts, shiftGhost),
+    ghosts: each(o.ghosts, shiftGhost).filter((g) => g.sessions.length === 0 || g.sessions.some((x) => shown.has(x))),
     // a window the report doesn't know is "unknown" with the report's age: never a number made up here
     accounts: each(o.accounts, (x) => (str(x.label) ? { label: str(x.label), words: str(x.words), state: oneOf(x.state, ["available", "resting", "unknown"] as const, "unknown") } : null)),
     schedules: each(o.schedules, (x) => (str(x.name) ? { name: str(x.name), when: str(x.when), next: str(x.next), last: str(x.last),
@@ -597,29 +624,29 @@ function ovDraft(v: unknown): OvDraft | null {
 
 function ovNeed(o: Obj): OvNeed | null {
   if (!SLUG.test(str(o.company)) || !(OV_NEED_KINDS as readonly unknown[]).includes(o.kind)) return null;
-  return { company: str(o.company), kind: o.kind as OvNeed["kind"], urgency: Math.min(3, count(o.urgency)), title: str(o.title, "(untitled)"),
+  return { company: str(o.company), kind: o.kind as OvNeed["kind"], urgency: Math.min(3, count(o.urgency)), title: titled(o.title),
     why: str(o.why), at: time(o.at), due_at: time(o.due_at), short_id: str(o.short_id), ref: ref(o.ref), url: webUrl(o.url), ghost: ghostId(o.ghost),
     request: ovRequest(o.request), schedule: ovDraft(o.schedule), open: open(o.open) };
 }
 
 function ovNow(o: Obj): OvNow | null {
-  if (!SLUG.test(str(o.company))) return null;
+  if (!SLUG.test(str(o.company)) || !titled(o.title)) return null;
   const a = obj(o.attempt);
-  return { company: str(o.company), short_id: str(o.short_id), kind: str(o.kind), title: str(o.title, "(untitled)"), ghost: ghostId(o.ghost),
+  return { company: str(o.company), short_id: str(o.short_id), kind: str(o.kind), title: titled(o.title), ghost: ghostId(o.ghost),
     lane: str(o.lane), phrase: str(o.phrase), since: time(o.since), attempt: a ? { number: num(a.number), mode: str(a.mode) } : null,
     schedule_id: strOrNull(o.schedule_id), open: open(o.open) };
 }
 
 function ovDone(o: Obj): OvDone | null {
-  if (!SLUG.test(str(o.company)) || !(OV_DONE_KINDS as readonly unknown[]).includes(o.kind)) return null;
-  return { company: str(o.company), kind: o.kind as OvDone["kind"], title: str(o.title, "(untitled)"), at: time(o.at), short_id: str(o.short_id),
-    ghost: ghostId(o.ghost), url: webUrl(o.url), open: open(o.open) };
+  if (!SLUG.test(str(o.company)) || !(OV_DONE_KINDS as readonly unknown[]).includes(o.kind) || !titled(o.title)) return null;
+  return { company: str(o.company), kind: o.kind as OvDone["kind"], title: titled(o.title), at: time(o.at), short_id: str(o.short_id),
+    ghost: ghostId(o.ghost), url: webUrl(o.url), schedule_id: strOrNull(o.schedule_id), open: open(o.open) };
 }
 
 function ovCal(o: Obj): OvCalItem | null {
   const at = time(o.at);
-  if (!SLUG.test(str(o.company)) || !at || !(OV_CAL_KINDS as readonly unknown[]).includes(o.kind)) return null;
-  return { company: str(o.company), kind: o.kind as OvCalItem["kind"], at, title: str(o.title, "(untitled)"), schedule_id: strOrNull(o.schedule_id),
+  if (!SLUG.test(str(o.company)) || !at || !(OV_CAL_KINDS as readonly unknown[]).includes(o.kind) || !titled(o.title)) return null;
+  return { company: str(o.company), kind: o.kind as OvCalItem["kind"], at, title: titled(o.title), schedule_id: strOrNull(o.schedule_id),
     state: str(o.state), count: num(o.count), every: str(o.every), ghost: ghostId(o.ghost), model_tier: tier(o.model_tier), tools: strs(o.tools),
     may_file: num(o.may_file), short_id: str(o.short_id), url: webUrl(o.url), open: open(o.open), all_day: bool(o.all_day),
     date: typeof o.date === "string" && DAY.test(o.date) ? o.date : null, ref: ref(o.ref), done: num(o.done), total: num(o.total),
@@ -650,7 +677,7 @@ function ovCrew(o: Obj): OvCrew | null {
 function plate(v: unknown): OvCrew["plate"] {
   const p = obj(v) ?? {};
   return { open: count(p.open), started: count(p.started), due_soon: count(p.due_soon),
-    items: each(p.items, (i) => (ref(i.ref) ? { ref: ref(i.ref)!, title: str(i.title, "(untitled)"), due: typeof i.due === "string" && DAY.test(i.due) ? i.due : null } : null)).slice(0, 5) };
+    items: each(p.items, (i) => (ref(i.ref) ? { ref: ref(i.ref)!, title: titled(i.title) || ref(i.ref)!, due: typeof i.due === "string" && DAY.test(i.due) ? i.due : null } : null)).slice(0, 5) };
 }
 
 const PROJECT = /^[A-Za-z0-9._-]{1,100}$/;

@@ -3,7 +3,7 @@
    state, Geist for reading and Geist Mono for data, green only for the accent and a state. The colours
    are tokens.css's GHOST UI block, made for each world. Colour is never alone: each lane has its word,
    each face its dot's shape. */
-.room.gx { font-family: var(--sans); color: var(--ink); gap: 16px; }
+.room.gx { font-family: var(--sans); color: var(--ink); gap: 12px; }
 .room.gx .mono, .room.gx code { font-family: var(--mono); }
 .room.gx .muted { color: var(--ink3); }
 .room.gx .small { font-size: 12.5px; }
@@ -143,3 +143,21 @@ a.rm-when:hover { color: var(--ink); }
 /* nothing in the room may widen the page: the crew scrolls inside its own strip */
 .room.gx > *, .gx-crew, .gx-crew .gh-list { min-width: 0; max-width: 100%; }
 .rq-answer code, .rm-when { overflow-wrap: anywhere; }
+
+/* a column capped to fit the screen (components/More.tsx): "Show N more" opens it, and an open list
+   scrolls inside its column, never the page */
+.gx-more { justify-self: start; border: none; border-radius: var(--r-pill); padding: 5px 12px; background: var(--s1); color: var(--ink2);
+  font: 600 12.5px var(--sans); cursor: pointer; box-shadow: inset 0 0 0 1px var(--ring); }
+.gx-more:hover, .gx-more:focus-visible { background: var(--s2); color: var(--ink); }
+.gx-more:focus-visible, .rm-wait > summary:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.gx-scroll { max-height: min(60vh, 640px); overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; }
+
+/* Waiting, folded by default: its count, and its rows a click away */
+.rm-wait { display: grid; gap: 10px; }
+.rm-wait > summary { display: flex; align-items: center; gap: 8px; margin: 4px 2px 0; font-size: 14px; font-weight: 600; color: var(--ink2);
+  cursor: pointer; list-style: none; border-radius: var(--r-md); }
+.rm-wait > summary::-webkit-details-marker { display: none; }
+.rm-wait > summary::after { content: "▸"; color: var(--ink3); font-size: 12px; }
+.rm-wait[open] > summary::after { content: "▾"; }
+.rm-aside { padding: 0 2px; }
+.rm-plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }

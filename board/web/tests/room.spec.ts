@@ -100,9 +100,10 @@ test("open requests: decision cards in Needs you, who asked, scope and cost, whe
 test("the crew: faces, callsigns and roles from the public roster", async ({ page }) => {
   await open(page, "shift", "room");
   const crew = page.locator(".gx-crew");
-  await expect(crew.locator(".gh-card")).toHaveCount(5);
+  // a scheduled job's ghost between runs isn't on the shift: the room's crew is who is at work
+  await expect(crew.locator(".gh-card")).toHaveCount(4);
   await expect(crew.locator(".gh-card", { hasText: "REDLINE" })).toContainText(/coder/i);
-  await expect(crew.locator(".gh-card", { hasText: "LIN YAO" })).toContainText("waiting");
+  await expect(crew.locator(".gh-card", { hasText: "LIN YAO" })).toHaveCount(0);
   await expect(crew.locator(".gh-card", { hasText: "DEEPWIRE" }).locator("img")).toHaveAttribute("src", "/ghosts/deepwire-128.webp");
   for (const el of await crew.locator(".gh-card").all()) expect(await el.getAttribute("title")).toBeTruthy();
 });
@@ -131,4 +132,65 @@ test("what the page doesn't trust: an unlisted ghost is a plain mark, the answer
   for (const src of await asked.locator("img").evaluateAll((els) => els.map((e) => e.getAttribute("src"))))
     expect(src).toMatch(/^\/ghosts\/[a-z0-9_]+-128\.webp$/);
   expect(o.errors).toEqual([]);
+});
+
+test("the room shows work: scheduled jobs between runs, a tracker's index and untitled sessions are left out, and it says where the schedules went", async ({ page }) => {
+  const o = await open(page, "shift-busy", "room");
+  const room = page.locator("section.room");
+  await expect(room.locator(".rm-card").first()).toBeVisible();
+  // the work columns hold work (the jobs themselves are under Schedules, with their next run)
+  expect(await room.innerText()).not.toMatch(/\(untitled\)|Tracker: EX/);
+  expect(await room.locator(".rm-lanes").innerText()).not.toMatch(/Mission Control|CI doctor public|Nightly notes/);
+  // Waiting is folded, with its count: one piece of work, waiting for a reviewer
+  const wait = room.locator("details.rm-wait");
+  await expect(wait).not.toHaveAttribute("open", "");
+  await expect(wait.locator("summary")).toContainText("Waiting1");
+  await expect(wait.locator(".rm-card")).toBeHidden();
+  await wait.locator("summary").click();
+  await expect(wait.locator(".rm-card")).toHaveCount(1);
+  await expect(wait.locator(".rm-card")).toContainText("next: a reviewer");
+  await expect(room.locator(".rm-aside")).toHaveText("22 scheduled jobs idle until their next run: see Schedules");
+  await expect(room.locator(".rm-aside")).toHaveAttribute("title", /idle until its next run/);
+  // the counts and headline are the work's, not the schedules'
+  await expect(room.locator(".rm-head")).toContainText("1 needs you · 6 working · 1 waiting");
+  await expect(room.locator(".gh-card", { hasText: "LIN YAO" })).toHaveCount(0);
+  expect(o.errors).toEqual([]);
+});
+
+test("each column shows its first few, then Show N more, which scrolls inside the column", async ({ page }) => {
+  await page.setViewportSize({ width: 2000, height: 1125 });
+  await open(page, "shift-busy", "room");
+  const working = page.locator(".gx-col", { hasText: "Working" }).first();
+  await expect(working.locator(":scope > .rm-list > li")).toHaveCount(4);
+  const more = working.locator(":scope > .gx-more");
+  await expect(more).toHaveText("Show 2 more");
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await expect(more).toHaveAttribute("title", /Show the other 2 sessions at work/);
+  await more.click();
+  await expect(working.locator(":scope > .rm-list > li")).toHaveCount(6);
+  await expect(working.locator(":scope > .rm-list")).toHaveClass(/gx-scroll/);
+  await expect(more).toHaveText("Show fewer");
+  // the proof shelf: four, and each change's proof once: three passed reviews are one mark, the merge first
+  const shelf = page.locator(".gx-col", { hasText: "Proof shelf" });
+  await expect(shelf.locator(":scope > .rm-list > li")).toHaveCount(4);
+  await expect(shelf.locator(":scope > .gx-more")).toHaveText("Show 2 more");
+  // the fleet report's 22 schedules: four, then the rest a click away
+  const schedules = page.locator(".gx-panel", { hasText: "Schedules" });
+  await expect(schedules.locator(".rm-line")).toHaveCount(4);
+  await expect(schedules.locator(".gx-more")).toHaveText("Show 18 more");
+  const chips = shelf.locator(".rm-list > li").first().locator(".chips .chip");
+  await expect(chips).toHaveText(["✓ merged #205", "✓ receipt · 2 checks passed", "✓ review approved · lynx"]);
+});
+
+test("the busy room fits the owner's screen without the page scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 2000, height: 1125 });
+  await open(page, "shift-busy", "room");
+  await expect(page.locator(".rm-card").first()).toBeVisible();
+  const { scroll, client } = await page.evaluate(() => {
+    const el = document.scrollingElement!;
+    const inner = [...document.querySelectorAll<HTMLElement>("main, .stage, .page")].map((e) => e.scrollHeight - e.clientHeight);
+    return { scroll: Math.max(el.scrollHeight - el.clientHeight, ...inner), client: el.clientHeight };
+  });
+  expect(client).toBeGreaterThan(0);
+  expect(scroll).toBeLessThanOrEqual(0);
 });

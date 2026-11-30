@@ -1591,7 +1591,9 @@ def proof_of(events):
             who = clean(p.get("reviewer"), 24) or ln["who"]
             label = f"review approved{' · ' + who if who else ''}"
         elif t == "pr.merged":
-            label = f"merged {clean(p.get('display'), 20)}".strip()
+            # "bromigos-org/bromigOS#235" reads "merged bromigOS#235": the owner is the same on
+            # every chip, and a cut never takes the number
+            label = f"merged {clean(str(p.get('display') or '').rsplit('/', 1)[-1], 40)}".strip()
         elif t == "receipt.published":
             label = receipt_label(p)
         else:
@@ -1620,13 +1622,28 @@ def answered_of(events):
     return out
 
 
+# standing sessions hold no work of their own: a scheduled job's (it lives on Schedules and the
+# calendar, with its next run), a tracker project's index and VECTOR's own conversation. The room
+# shows work only.
+STANDING_KINDS = ("schedule", "tracker", "assistant")
+
+
+def is_work(s):
+    """A session the room shows: not a standing one, and with a title a person can read."""
+    return isinstance(s, dict) and str(s.get("kind") or "") not in STANDING_KINDS and bool(clean(s.get("title"), 120))
+
+
 def room(src, tenant, detail=30, now=None):
-    """One company's room for the Lab board: its sessions by who moves next, each with its last
-    event, top finding, proof, who answered it and (for Depth) its attempts and links; the proof
-    shelf; and every answered decision with its attribution. Reads the store's sessions, then
-    the newest `detail` sessions' events."""
+    """One company's room for the Lab board: its work sessions by who moves next, each with its
+    last event, top finding, proof, who answered it and (for Depth) its attempts and links; the
+    proof shelf; and every answered decision with its attribution. Standing sessions (a scheduled
+    job's, a tracker's, VECTOR's) and untitled ones are left out and counted in `set_aside`.
+    Reads the store's sessions, then the newest `detail` work sessions' events."""
     now = now or datetime.now(timezone.utc)
-    sessions = src.sessions(tenant, limit=50)
+    every = [s for s in src.sessions(tenant, limit=100) if isinstance(s, dict) and s.get("session_id")]
+    sessions = [s for s in every if is_work(s)]
+    scheduled = sum(1 for s in every if s.get("kind") == "schedule")
+    set_aside = {"schedules": scheduled, "other": len(every) - len(sessions) - scheduled}
     view = shift_view(sessions, now=now)
     full_of = {}
     for r in view["rows"][:detail]:
@@ -1692,7 +1709,7 @@ def room(src, tenant, detail=30, now=None):
     return {"tenant": tenant, "headline": view["headline"], "stopped": source_words(src.sources(tenant), now),
             "counts": {k: v for k, v in view["counts"].items() if k != "unread"},
             "lanes": lanes, "shelf": shelf[:12], "answered": answered[:12], "requests": requests,
-            "ghosts": ghost_cards(view["rows"])}
+            "ghosts": ghost_cards(view["rows"]), "set_aside": set_aside}
 
 
 # ------------------------------------------------------------------ the Command Center's picture

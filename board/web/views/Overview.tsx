@@ -10,6 +10,7 @@
 // these routes (`available` false) leaves the Shift place on each company's room (views/Room.tsx).
 import { useEffect, useMemo, useState } from "react";
 import { Command as Cmd, PillLink } from "@/components/ghost";
+import { Capped } from "@/components/More";
 import { Icon } from "@/components/ui";
 import roster from "@/lib/ghost-roster.gen.json";
 import { api } from "@/lib/api/client";
@@ -159,10 +160,12 @@ function NeedCard({ n, co, now }: { n: OvNeed; co: OvCompany | undefined; now: n
   const q = n.request;
   const d = n.schedule;
   const decision = n.kind === "request" || n.kind === "schedule_draft" || n.kind === "feedback_change";
+  // never "(untitled)": a need with no title is named by what it is
+  const title = n.title || `${NEED_WORD[n.kind]}${n.ref || n.short_id ? ` ${n.ref || n.short_id}` : ""}`;
   const where = q ? `Answer ${q.short_id} in BRODEC on your phone, or with: bromigos ghosts answer ${q.short_id} --choice ID` : "";
   return (
     <li className={`gx-card ov-need ov-u${n.urgency}${decision ? " gx-decision" : ""}${q?.reserved ? " rq-reserved" : ""}`}
-      title={`${co?.name ?? n.company} · ${NEED_WORD[n.kind]}: ${n.title}${n.why ? `. ${n.why}` : ""}`}>
+      title={`${co?.name ?? n.company} · ${NEED_WORD[n.kind]}: ${title}${n.why ? `. ${n.why}` : ""}`}>
       <span className="gx-row gx-top">
         <Face ghost={n.ghost} tone={decision ? "amber" : n.kind === "stuck" || n.kind === "failed_run" ? "amber" : "idle"} size={28} />
         <span className="rq-word">{NEED_WORD[n.kind]}</span>
@@ -180,9 +183,9 @@ function NeedCard({ n, co, now }: { n: OvNeed; co: OvCompany | undefined; now: n
         )}
       </span>
       {link ? (
-        <a className="rq-question ov-link" href={link} title={`${n.title}: open it in its company's room`}>{n.title}</a>
+        <a className="rq-question ov-link" href={link} title={`${title}: open it in its company's room`}>{title}</a>
       ) : (
-        <span className="rq-question">{n.title}</span>
+        <span className="rq-question">{title}</span>
       )}
       {n.why && <span className="small gx-why">{n.why}</span>}
       {d && (
@@ -259,11 +262,44 @@ function CalLine({ i, co, compact }: { i: OvCalItem; co: OvCompany | undefined; 
   return link ? <a className={cls} href={link} title={`${hint}. Opens it in its company's room`}>{inner}</a> : <span className={cls} title={hint}>{inner}</span>;
 }
 
-function DoneCard({ d, co, now }: { d: OvDone; co: OvCompany | undefined; now: number }) {
-  const word = { merged: "Merged", closed: "Closed", digest: "Digest filed", finding: "Finding", failed: "Failed" }[d.kind];
+/** Done, most important first: failures and merged changes before findings, routine digests last;
+ *  newest first within each. A scheduled job's digests, and its failed runs, fold into one line per
+ *  job per day, so an hourly job is a line, not twenty-four. */
+const DONE_RANK: Record<OvDone["kind"], number> = { failed: 0, merged: 1, closed: 2, finding: 3, digest: 4 };
+type DoneLine = OvDone & { runs: number };
+export function doneLines(done: OvDone[]): DoneLine[] {
+  const lines: DoneLine[] = [];
+  const folded = new Map<string, DoneLine>();
+  for (const d of done) {
+    if ((d.kind === "digest" || d.kind === "failed") && d.schedule_id && d.at) {
+      const key = `${d.kind}/${d.company}/${d.schedule_id}/${new Date(d.at).toDateString()}`;
+      const had = folded.get(key);
+      if (had) {
+        had.runs++;
+        if (Date.parse(d.at) > Date.parse(had.at ?? "")) Object.assign(had, d, { runs: had.runs });
+        continue;
+      }
+      const line = { ...d, runs: 1 };
+      folded.set(key, line);
+      lines.push(line);
+    } else lines.push({ ...d, runs: 1 });
+  }
+  return lines.sort((a, b) => DONE_RANK[a.kind] - DONE_RANK[b.kind] || Date.parse(b.at ?? "") - Date.parse(a.at ?? ""));
+}
+
+const dayWord = (iso: string | null, now: number): string => {
+  if (!iso) return "";
+  const days = Math.round((dayStart(now) - dayStart(Date.parse(iso))) / 86_400_000);
+  return days <= 0 ? "today" : days === 1 ? "yesterday" : new Date(iso).toLocaleDateString([], { weekday: "long" });
+};
+
+function DoneCard({ d, co, now }: { d: DoneLine; co: OvCompany | undefined; now: number }) {
+  const word = d.kind === "digest" && d.runs > 1 ? `${d.runs} digests filed ${dayWord(d.at, now)}`
+    : d.kind === "failed" && d.runs > 1 ? `Failed ${d.runs} times ${dayWord(d.at, now)}`
+    : { merged: "Merged", closed: "Closed", digest: "Digest filed", finding: "Finding", failed: "Failed" }[d.kind];
   const link = d.open ? routeHash(d.open) : null;
   return (
-    <li className={`gx-card ov-done ov-d-${d.kind}`}>
+    <li className={`gx-card ov-done ov-d-${d.kind}`} title={d.runs > 1 ? `${d.title}: ${d.kind === "failed" ? `failed ${d.runs} times` : `ran ${d.runs} times, a digest each time,`} ${dayWord(d.at, now)}. The newest opens` : undefined}>
       <span className="gx-row">
         <Face ghost={d.ghost} tone={d.kind === "failed" ? "amber" : "done"} size={28} />
         <span className="gx-text">
@@ -317,24 +353,30 @@ function ComingUp({ doc, items, cos, now }: { doc: OverviewDoc; items: OvCalItem
   );
 }
 
+// How many a column shows before "Show N more", so the Command Center fits one screen
+const CAP = { needs: 3, now: 5, done: 5 };
+
 function Command({ doc, view, cos, now }: { doc: OverviewDoc; view: Narrowed; cos: Map<string, OvCompany>; now: number }) {
+  const done = doneLines(view.done);
   return (
     <div className="ov-cols gx-cols">
       <section className="gx-col rq" aria-label="Needs you" title="Needs you: decisions, stuck work, failed jobs and proposals, every company, the most urgent first. Read-only here: answer on your phone or with bromigos ghosts answer">
         <ColHead icon="i-ask" tone="amber" title="Needs you" count={view.needs.length} hint="What only a person can move on, the most urgent first" />
         {view.needs.length === 0 ? <p className="small muted gx-empty">Nothing needs you.</p> : (
-          <ul className="rq-list">{view.needs.map((n, k) => <NeedCard key={k} n={n} co={cos.get(n.company)} now={now} />)}</ul>
+          <Capped className="rq-list" cap={CAP.needs} what="things that need you" items={view.needs.map((n, k) => <NeedCard key={k} n={n} co={cos.get(n.company)} now={now} />)} />
         )}
       </section>
       <section className="gx-col" aria-label="Going on now" title="Going on now: the ghosts at work and the jobs running, one line each">
         <ColHead icon="i-ghost" tone="accent" title="Going on now" count={view.now.length} hint="Who is at work, on what, for how long" />
-        {view.now.length === 0 ? <p className="small muted gx-empty">No ghost is at work.</p> : view.now.map((n, k) => <NowLine key={k} n={n} co={cos.get(n.company)} now={now} />)}
+        {view.now.length === 0 ? <p className="small muted gx-empty">No ghost is at work.</p> : (
+          <Capped cap={CAP.now} what="ghosts and jobs at work" items={view.now.map((n, k) => <li key={k}><NowLine n={n} co={cos.get(n.company)} now={now} /></li>)} />
+        )}
       </section>
       <ComingUp doc={doc} items={view.calendar.filter((i) => i.kind !== "ran")} cos={cos} now={now} />
-      <section className="gx-col" aria-label="Done" title="Done: what merged, the digests filed and the doctor's findings, newest first. The board has no person, so it has no read place: the last seven days">
-        <ColHead icon="i-shares" tone="done" title="Done" count={view.done.length} hint="Merged, digests and findings, newest first" />
-        {view.done.length === 0 ? <p className="small muted gx-empty">Nothing finished lately.</p> : (
-          <ul className="rm-list">{view.done.map((d, k) => <DoneCard key={k} d={d} co={cos.get(d.company)} now={now} />)}</ul>
+      <section className="gx-col" aria-label="Done" title="Done: failures and merged changes first, then findings, then the scheduled digests, one line per job a day. The board has no person, so it has no read place: the last seven days">
+        <ColHead icon="i-shares" tone="done" title="Done" count={done.length} hint="Failures and merges first, then findings and digests (one line per job a day)" />
+        {done.length === 0 ? <p className="small muted gx-empty">Nothing finished lately.</p> : (
+          <Capped cap={CAP.done} what="finished items" items={done.map((d, k) => <DoneCard key={k} d={d} co={cos.get(d.company)} now={now} />)} />
         )}
       </section>
     </div>

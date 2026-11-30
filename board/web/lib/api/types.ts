@@ -593,6 +593,9 @@ export interface ShiftRoom {
   stopped: string[];
   counts: Partial<Record<ShiftLane, number>>;
   lanes: { id: ShiftLane; title: string; rows: ShiftRow[] }[];
+  /** Sessions the room leaves out: scheduled jobs between runs (they're on Schedules), and the
+   *  other standing or untitled ones. Counted so the page can say where they went. */
+  set_aside: { schedules: number; other: number };
   shelf: ShiftRow[];
   answered: (ShiftAnswer & { short: string; title: string; route: string })[];
   requests: ShiftRequest[];
@@ -696,6 +699,8 @@ export interface OvDone {
   short_id: string;
   ghost: string | null;
   url: string | null;
+  /** The scheduled job that filed it (a digest or a finding), so a day's runs fold into a line. */
+  schedule_id: string | null;
   open: string | null;
 }
 
