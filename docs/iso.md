@@ -196,8 +196,10 @@ There are three ways in, and they all lead to the same installer:
 The graphical installer (GTK 4 and libadwaita, in the Settings window's style) and the text
 installer (Textual) show the same steps, with the same words and the same checks. Both
 follow [DRIFTGLASS](DRIFTGLASS.md): GLOW panels and steps, the emblem as the one FLARE on
-the first step, and no motion when motion is reduced. Every control has a hover hint, and
-in the text installer the hint line at the bottom says what the focused control does.
+the first step, and no motion when motion is reduced. The graphical installer has the Ghost
+UI's rounded shapes and sans type ([Shape and type](DRIFTGLASS.md#shape-and-type)), from the
+same tokens as the desktop's welcome (`bromigos-welcome`). Every control has a hover hint,
+and in the text installer the hint line at the bottom says what the focused control does.
 Nothing on any disk changes until **Install** is pressed on the summary.
 
 The **Before you start** step (`common.checks`; the plain prompts print the same lines)
@@ -757,8 +759,8 @@ and it's maintained alongside Arch. `bromigos install` already does everything b
 needs. So the medium only joins the two, and asks its questions in plain words. Its code
 is `/usr/local/lib/bromigos-iso/bromigos_installer/`: `common.py` (the steps, words and
 checks both installers share), `disks.py` (the disks and making room), `backend.py` (running
-the install), `gui.py`, `tui.py`, `plain.py`, `welcome.py` (the live desktop's card),
-`copyroot.py` (the copy) and `progress.py`. archinstall has no copy of its own; its plugin
+the install), `gui.py` (and `look.py`, its Ghost UI stylesheet), `tui.py`, `plain.py`,
+`welcome.py` (the live desktop's card), `copyroot.py` (the copy) and `progress.py`. archinstall has no copy of its own; its plugin
 hook for package steps (`on_pacstrap`) is where `archinstall_copy.py` copies the live
 system, so the rest of archinstall's install runs as it always has. The text installer's DRIFTGLASS look is bromigos-core's
 `lib/bromigos_textual.py` (the theme's palette in truecolour, a 16-colour mapping on a bare

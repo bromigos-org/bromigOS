@@ -1,9 +1,10 @@
 """The graphical installer (docs/iso.md, "Installing from it"): full screen on the live
 desktop, opened by the boot menu's "Install bromigOS" and the live desktop's welcome card.
 GTK 4 and libadwaita in the Settings window's style (its CSS, the theme's colours), in
-DRIFTGLASS: GLOW panels, one FLARE (the emblem on the first step, turning slowly unless
-motion is reduced), and a hover hint on every control. The steps, words and checks are
-common.py's, the same as the text installer's; the work is backend.py's.
+DRIFTGLASS with the Ghost UI's rounded shapes (look.py): GLOW panels, one FLARE (the emblem
+on the first step, turning slowly unless motion is reduced), and a hover hint on every
+control. The steps, words and checks are common.py's, the same as the text installer's; the
+work is backend.py's.
 
   python3 -m bromigos_installer.gui [--windowed] [--fake] [--script PLAN.json]
                                     [--render DIR [--size WxH]]
@@ -39,6 +40,8 @@ try:                          # VECTOR's lines and his voice (docs/voice-guide.m
 except ImportError:           # an older bromigos-core: no captions, no voice
     guide = None
 from .disks import GiB, plain_size  # noqa: E402
+from . import look  # noqa: E402  (the Ghost UI stylesheet, without GTK)
+from .look import installer_css  # noqa: E402,F401
 from . import server, server_gui  # noqa: E402  (bromigOS Server's steps)
 
 
@@ -58,47 +61,7 @@ def settings_css(c):
         from bromigos_settings import style
         return style.css(c)
     except Exception:
-        return f"""* {{ font-family: "Geist Mono", monospace; }}
-window, window.background {{ background-color: {c['background']}; color: {c['text']}; }}
-button, entry, row, list {{ border-radius: 0; }}
-button.suggested-action {{ background-color: {c['primary']}; color: {c['void']}; }}
-"""
-
-
-def installer_css(c, high_contrast=False):
-    def a(h, al):
-        h = h.lstrip("#")
-        return f"rgba({int(h[0:2], 16)},{int(h[2:4], 16)},{int(h[4:6], 16)},{al})"
-    hc = high_contrast
-    return f"""
-.bi-rail {{ background-color: {c['panel']}; border-right: 1px solid {a(c['dim'], .55)}; padding: 18px 0; min-width: 210px; }}
-.bi-rail-title {{ color: {c['dim']}; font-size: 0.78em; font-weight: 700; letter-spacing: 0.2em; margin: 6px 22px 14px 22px; }}
-.bi-step {{ padding: 7px 22px; color: {c['faint'] if not hc else c['text']}; letter-spacing: 0.08em; }}
-.bi-step.done {{ color: {c['soft']}; }}
-.bi-step.now {{ color: {c['primary']}; font-weight: 700; background-color: {a(c['primary'], .13)};
-  box-shadow: inset 3px 0 {c['primary']}; }}
-.bi-heading {{ font-size: 1.9em; font-weight: 700; letter-spacing: 0.14em; color: {c['primary']};
-  text-shadow: 0 0 8px {a(c['primary'], .25 if not hc else 0)}; }}
-.bi-intro {{ color: {c['muted'] if not hc else c['text']}; font-size: 1.05em; }}
-.bi-bar {{ border-top: 1px solid {a(c['dim'], .45)}; padding: 12px 24px; background-color: {a(c['panel'], .7)}; }}
-.bi-error {{ color: {c['danger']}; font-weight: 600; }}
-.bi-warn {{ color: {c['warn']}; }}
-.bi-danger {{ color: {c['danger']}; }}
-.bi-card {{ border: 1px solid {a(c['dim'], .55 if not hc else 1)}; background-color: {a(c['panel'], .85)}; padding: 14px 18px; }}
-.bi-status {{ font-size: 1.15em; color: {c['soft']}; }}
-.bi-big {{ font-size: 1.15em; padding: 10px 26px; letter-spacing: 0.08em; }}
-.bi-split {{ font-weight: 700; letter-spacing: 0.06em; }}
-.bi-split.them {{ color: {c.get('cyan', c['soft'])}; }}
-.bi-split.us {{ color: {c['primary']}; }}
-.bi-limit {{ font-size: 0.85em; }}
-.bi-limit.them {{ color: {c.get('cyan', c['soft'])}; }}
-.bi-limit.us {{ color: {c['primary']}; }}
-.bi-splitbar:focus-visible {{ outline: 2px solid {c['primary']}; outline-offset: 2px; }}
-progressbar > trough {{ min-height: 10px; background-color: {a(c['dim'], .3)}; border-radius: 0; }}
-progressbar > trough > progress {{ min-height: 10px; background-color: {c['primary']}; border-radius: 0;
-  box-shadow: 0 0 8px {a(c['primary'], .45 if not hc else 0)}; }}
-textview, textview text {{ background-color: {c['void']}; color: {c['muted']}; font-size: 0.85em; }}
-"""
+        return look.fallback_css(c)
 
 
 class SplitBar(Gtk.DrawingArea):
@@ -413,7 +376,8 @@ class Window(server_gui.ServerPages, Adw.ApplicationWindow):
         if hc:
             c = dict(c, muted=c["text"], faint=c["soft"], dim=c["primary"])
         self.c = c
-        self._css.load_from_string(settings_css(c) + installer_css(c, hc) + glass.css(c, hc))
+        # the installer's Ghost UI shapes last, over DRIFTGLASS's square ones (as bromigos-welcome does)
+        self._css.load_from_string(settings_css(c) + glass.css(c, hc) + installer_css(c, hc))
 
     def on_key(self, ctl, keyval, code, state):
         ctrl_alt = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK
@@ -591,7 +555,7 @@ class Window(server_gui.ServerPages, Adw.ApplicationWindow):
 
     def heading(self, page, sid):
         _, _, head, intro = common.STEP[sid]
-        page.append(label(head.upper(), ("bi-heading",)))
+        page.append(label(head, ("bi-heading",)))
         page.append(label(intro, ("bi-intro",)))
 
 
@@ -1836,7 +1800,7 @@ class Window(server_gui.ServerPages, Adw.ApplicationWindow):
             hint(mark, "The install stopped before the end")
             hero.append(mark)
             col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, valign=Gtk.Align.CENTER, hexpand=True)
-            col.append(label("THE INSTALL DIDN'T FINISH", ("bi-heading", "bi-danger")))
+            col.append(label("The install didn't finish", ("bi-heading", "bi-danger")))
             col.append(label("Go back to the summary, change something if you like, and press Install to try again. A "
                              "problem report helps whoever you ask for help.", ("bi-intro",)))
             hero.append(col)
