@@ -9,6 +9,7 @@ import { open } from "./helpers";
 
 test("the Command Center: every company, four columns, the crew by face", async ({ page }) => {
   const o = await open(page, "command", "room");
+  await expect(page.locator(".ov-never")).toHaveCount(0);
   const ov = page.locator("section.ov");
   await expect(ov.locator(".gx-title")).toHaveText("All companies");
   await expect(ov.locator(".ov-cols > .gx-col")).toHaveCount(4);
@@ -115,6 +116,14 @@ test("a store that stopped answering: the last answers, and why", async ({ page 
   await open(page, "command-down", "room");
   await expect(page.locator("section.ov .warn[role='status']")).toContainText("this is the last it gave");
   await expect(page.locator("section.ov .ov-need")).toHaveCount(6);
+});
+
+test("a store the board never read: a plain banner above each company's room", async ({ page }) => {
+  await open(page, "command-never", "room");
+  const banner = page.locator(".ov-never");
+  await expect(banner).toContainText("The board has never read the session store for example-co, example-labs");
+  await expect(banner).toContainText("the token file can't be read");
+  await expect(page.locator("section.room").first()).toBeVisible();
 });
 
 test("an older store: the Shift place stays on each company's room", async ({ page }) => {

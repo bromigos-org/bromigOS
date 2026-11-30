@@ -139,6 +139,39 @@ class Overview(Base):
         self.assertIn("refused", words)
         self.assertIn("last it gave", words)
 
+    def test_health_says_whether_each_company_was_read(self):
+        """The board says, without a sign-in and without any words a store said, whether it reads
+        each company's store, so a board that never read one cannot hide (/api/health,
+        /api/metrics for the lab's scraper and the shift doctor)."""
+        self.follow()
+        r = self.c.get("/api/health")
+        self.assertEqual(r.status_code, 200)
+        rows = {x["company"]: x for x in r.json()["stores"]}
+        self.assertEqual(set(rows), {"example-co", "example-labs"})
+        self.assertEqual((rows["example-co"]["state"], rows["example-co"]["ever_read"], rows["example-co"]["last_ok_at"]), ("ok", True, NOW))
+        self.assertNotIn("words", rows["example-co"])
+        text = self.c.get("/api/metrics").text
+        self.assertIn('bromigos_board_store_read_ok{company="example-co"} 1', text)
+        self.assertIn(f'bromigos_board_store_last_read_seconds{{company="example-labs"}} {NOW // 1000}', text)
+        # the page says it too, signed in, with the reason
+        self.sign_in()
+        self.assertEqual({h["company"]: h["state"] for h in self.overview()["health"]}, {"example-co": "ok", "example-labs": "ok"})
+
+    def test_a_store_never_read_says_never(self):
+        with mock.patch.object(L, "overview_read", lambda O, src, now: ("down", "the token file can't be read")):
+            self.follow()
+        rows = {x["company"]: x for x in self.c.get("/api/health").json()["stores"]}
+        self.assertEqual({k: (v["state"], v["ever_read"], v["last_ok_at"]) for k, v in rows.items()},
+                         {"example-co": ("never", False, None), "example-labs": ("never", False, None)})
+        text = self.c.get("/api/metrics").text
+        self.assertIn('bromigos_board_store_ever_read{company="example-co"} 0', text)
+        self.assertNotIn("bromigos_board_store_last_read_seconds{", text)
+        self.sign_in()
+        doc = self.overview()
+        self.assertFalse(doc["available"])
+        self.assertEqual({h["company"]: (h["state"], h["words"]) for h in doc["health"]},
+                         {"example-co": ("never", "the token file can't be read"), "example-labs": ("never", "the token file can't be read")})
+
     def test_no_store_set_up(self):
         self.config.write_text('[[comfyui]]\nname = "studio"\nurl = "http://127.0.0.1:8188"\n')
         self.follow()

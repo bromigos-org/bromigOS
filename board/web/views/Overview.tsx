@@ -493,6 +493,23 @@ function CrewStrip({ view, cos }: { view: Narrowed; cos: Map<string, OvCompany> 
   );
 }
 
+// ---------------------------------------------------------------- the store, never read
+
+/** A plain banner when the board has never read a company's session store: nothing of that
+ * company can show, and the board says so in words rather than looking calm and empty. */
+function NeverRead({ doc }: { doc: OverviewDoc }) {
+  const never = doc.health.filter((h) => !h.ever_read && h.state !== "absent");
+  if (!never.length) return null;
+  const names = never.map((h) => h.company).join(", ");
+  const why = never.find((h) => h.words)?.words ?? "";
+  return (
+    <p className="warn ov-never" role="alert" title="The board reads each company's session store through the lab's follower. Its health is at /api/health">
+      The board has never read the session store for {names}, so nothing of {never.length === 1 ? "it" : "them"} can show here.
+      {why ? ` The follower says: ${why}.` : ""}
+    </p>
+  );
+}
+
 // ---------------------------------------------------------------- the place
 
 interface Narrowed {
@@ -521,7 +538,7 @@ export function Overview({ route }: { route: Route }) {
       schedules: keep(ok?.schedules ?? []), crew: keep(ok?.crew ?? []) };
   }, [ok, only]);
   // no store with a Command Center (an older store, none set up, none answered yet): each company's room
-  if (doc && doc !== "error" && !doc.available) return <Room route={route} />;
+  if (doc && doc !== "error" && !doc.available) return <>{<NeverRead doc={doc} />}<Room route={route} /></>;
   const now = ok?.generated_at ? Date.parse(ok.generated_at) : ok?.read_at ?? Date.now();
   const tab = TABS.some((t) => t.id === route.tab) ? route.tab : "";
   const needsOf = (slug: string) => (ok?.needs_you ?? []).filter((n) => n.company === slug).length;
@@ -567,6 +584,7 @@ export function Overview({ route }: { route: Route }) {
       </header>
       {doc === null && <p className="muted">Reading every company…</p>}
       {doc === "error" && <p className="muted">The board couldn&apos;t read the Command Center this time. It tries again every 30 seconds.</p>}
+      {ok && <NeverRead doc={ok} />}
       {doc && doc !== "error" && Object.entries(doc.errors).map(([k, v]) => (
         <p key={k} className="small warn" role="status">{k}: {v}</p>
       ))}

@@ -124,3 +124,6 @@ a.ov-cal:hover, a.ov-cal:focus-visible { background: var(--s2); outline: none; }
   .ov-legend { margin-left: 0; }
 }
 .ov > *, .ov-week, .ov-jobs { min-width: 0; max-width: 100%; }
+
+/* the board has never read a company's session store: said in words, plainly */
+.ov-never { margin: 8px 0 12px; padding: 8px 12px; border-radius: var(--r-xs); background: var(--amber-tint); color: var(--amber-text); font-weight: 600; }

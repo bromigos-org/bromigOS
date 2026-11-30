@@ -3488,5 +3488,23 @@
  "available": true,
  "read_at": 1796061600000,
  "errors": {},
- "following": true
+ "following": true,
+ "health": [
+  {
+   "company": "example-co",
+   "state": "ok",
+   "ever_read": true,
+   "last_ok_at": 1796061600000,
+   "checked_at": 1796061600000,
+   "words": ""
+  },
+  {
+   "company": "example-labs",
+   "state": "ok",
+   "ever_read": true,
+   "last_ok_at": 1796061600000,
+   "checked_at": 1796061600000,
+   "words": ""
+  }
+ ]
 }
