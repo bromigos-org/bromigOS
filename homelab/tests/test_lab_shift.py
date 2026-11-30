@@ -109,16 +109,23 @@ class ShiftTabTest(unittest.TestCase):
             async with app.run_test(size=size) as pilot:
                 pane = app.query_one("#shiftpane", shifttab.ShiftPane)
                 pane.opener = lambda place, _app: self.opened.append(place["open"]) or ""
+                async def close():
+                    for t in timers:                        # nothing new starts while it closes
+                        t.stop()
+                    await settle(app, pilot)                # nor lands after: drain what's pending
                 try:
                     await settle(app, pilot, lambda: pane.read_at is not None)   # the first read is shown
                     await steps(app, pilot, pane)
                     if shot and os.environ.get("SHIFT_SHOTS"):
                         with open(os.path.join(os.environ["SHIFT_SHOTS"], shot), "w") as f:
                             f.write(app.export_screenshot())
-                finally:                                    # also when a step failed, so its error shows
-                    for t in timers:                        # nothing new starts while it closes
-                        t.stop()
-                    await settle(app, pilot)                # nor lands after: drain what's pending
+                except BaseException:                       # a step failed: close anyway, and show the
+                    try:                                    # step's error, not one from the close after it
+                        await close()
+                    except Exception:
+                        pass
+                    raise
+                await close()                               # the steps passed: a failed close fails the test
         asyncio.run(go())
         return app
 
