@@ -58,6 +58,15 @@ TIERS = ("local", "frontier", "subscription")
 TOOLS = ("github-read", "web", "lab-read", "tracker-read")
 NEXT = ("owner", "ghost", "reviewer", "planner", "schedule", "quota", "nobody")
 CATEGORIES = ("direction", "clarify", "priority", "design", "money", "arming", "funds", "legal", "secret", "send_as_person")
+# The project keeper's health per project, on its job's record (the store's `projects`): numbers
+# and states only (the engine's docs/schedules.md, "The project keeper").
+HEALTH = ("healthy", "attention", "unknown")
+HEALTH_CI = ("green", "red", "none", "running")
+HEALTH_CHECKS = ("ci_green", "bugs_triaged", "deps_current", "docs_match", "release_cadence")
+HEALTH_STATES = ("ok", "attention", "unknown")
+PROJECT_STATUSES = ("active", "maintained")
+_PROJECT = re.compile(r"[A-Za-z0-9._-]{1,100}")
+MAX_PROJECTS = 40
 
 
 class Absent(Exception):
@@ -270,8 +279,22 @@ def clean_schedules(doc):
                     "model_tier": _one(s.get("model_tier"), TIERS), "enabled": s.get("enabled") is not False,
                     "next_run": _time(s.get("next_run")),
                     "last": {"at": _time(last.get("at")), "result": _one(last.get("result"), RESULTS), "words": _text(last.get("words"), 80),
-                             "url": S.link(last.get("url"))}})
+                             "url": S.link(last.get("url"))},
+                    "projects": [p for p in (_project(x) for x in _list(s.get("projects"), MAX_PROJECTS)) if p]})
     return {"companies": companies, "schedules": out}
+
+
+def _project(p):
+    """One project's health from the project keeper's record, or None."""
+    name, at = _re(p.get("project"), _PROJECT), _time(p.get("checked_at"))
+    if not name or not at or p.get("status") not in PROJECT_STATUSES:
+        return None
+    checks = p.get("checks") if isinstance(p.get("checks"), dict) else {}
+    return {"project": name, "status": p["status"], "overall": _one(p.get("overall"), HEALTH) or "unknown", "ci": _one(p.get("ci"), HEALTH_CI),
+            "open_bugs": _int(p.get("open_bugs")), "untriaged_bugs": _int(p.get("untriaged_bugs")),
+            "days_since_release": _int(p.get("days_since_release")), "unreleased_commits": _int(p.get("unreleased_commits")),
+            "docs_gaps": _int(p.get("docs_gaps")) or 0, "checked_at": at,
+            "checks": {k: checks[k] for k in HEALTH_CHECKS if checks.get(k) in HEALTH_STATES}}
 
 
 def _plate(p):
@@ -319,7 +342,7 @@ def merge(stores):
                 owner[c["slug"]] = i
                 companies.append(dict(c, color=c["color"] if c["color"] is not None else len(companies) % 8))
     out = {"companies": companies, "needs_you": [], "now": [], "upcoming": [], "done": [], "calendar": [], "schedules": [],
-           "crew": [], "any_ghost": [], "sources": {}, "generated_at": None, "calendar_from": None, "calendar_to": None, "truncated": False}
+           "crew": [], "any_ghost": [], "projects": [], "sources": {}, "generated_at": None, "calendar_from": None, "calendar_to": None, "truncated": False}
     for i, st in enumerate(stores):
         got = st.get("got") or {}
         cmd = got.get("command") or {}
@@ -348,6 +371,14 @@ def merge(stores):
     out["upcoming"].sort(key=lambda n: n["at"])
     out["done"].sort(key=lambda n: n["at"] or "", reverse=True)
     out["calendar"].sort(key=lambda n: n["at"])
+    # each company's projects once, from its jobs' health (the newest check wins), by name
+    best = {}
+    for s in out["schedules"]:
+        for p in s.get("projects") or []:
+            key = (s["company"], p["project"].lower())
+            if key not in best or p["checked_at"] > best[key]["checked_at"]:
+                best[key] = dict(p, company=s["company"], url="")
+    out["projects"] = sorted(best.values(), key=lambda p: (p["company"], p["project"].lower()))
     return out
 
 

@@ -771,6 +771,25 @@ export interface OvHealth {
   words: string;
 }
 
+/** One project's health, as the company's project keeper computed it (numbers and states only). */
+export interface OvProject {
+  company: string;
+  project: string;
+  status: "active" | "maintained";
+  overall: "healthy" | "attention" | "unknown";
+  ci: "green" | "red" | "none" | "running" | null;
+  open_bugs: number | null;
+  untriaged_bugs: number | null;
+  days_since_release: number | null;
+  unreleased_commits: number | null;
+  docs_gaps: number;
+  checked_at: string;
+  /** Each check the project's registry names: ok, attention or unknown. */
+  checks: Partial<Record<"ci_green" | "bugs_triaged" | "deps_current" | "docs_match" | "release_cadence", "ok" | "attention" | "unknown">>;
+  /** The company's projects view in its tracker, when the board was told one; "" otherwise. */
+  url: string | null;
+}
+
 export interface OverviewDoc {
   configured: boolean;
   /** False: no store has these routes (an older store) or none answered yet: the rooms are shown. */
@@ -791,6 +810,8 @@ export interface OverviewDoc {
   truncated: boolean;
   schedules: OvSchedule[];
   crew: OvCrew[];
+  /** Every company's active projects and their health (the project keeper's). */
+  projects: OvProject[];
   /** Per company: the writers whose report is past its time (a tick that stopped). */
   stale: Record<string, string[]>;
   errors: Record<string, string>;

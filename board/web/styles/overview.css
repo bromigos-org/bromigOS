@@ -127,3 +127,21 @@ a.ov-cal:hover, a.ov-cal:focus-visible { background: var(--s2); outline: none; }
 
 /* the board has never read a company's session store: said in words, plainly */
 .ov-never { margin: 8px 0 12px; padding: 8px 12px; border-radius: var(--r-xs); background: var(--amber-tint); color: var(--amber-text); font-weight: 600; }
+
+/* the Projects strip: one chip per active project (CI, open bugs, days since the release, docs gaps) */
+.ov-projects { margin: 0 0 12px; }
+.ov-proj-head { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 0.95rem; }
+.ov-proj-list { display: flex; gap: 8px; margin: 0; padding: 0 0 4px; list-style: none; overflow-x: auto; scroll-snap-type: x proximity; }
+.ov-proj-list > li { flex: 0 0 auto; scroll-snap-align: start; }
+.ov-proj { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; color: inherit; text-decoration: none; white-space: nowrap;
+  border-left: 3px solid var(--done); }
+.ov-proj-attention { border-left-color: var(--amber); }
+.ov-proj-unknown { border-left-color: var(--ink3); }
+a.ov-proj:hover, a.ov-proj:focus-visible, span.ov-proj:focus-visible { outline: 1px solid var(--accent-text); }
+.ov-proj-name { font-weight: 600; }
+.ov-proj-n { display: inline-flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
+.ov-proj-n.warn { color: var(--amber-text); }
+.ov-proj-ci { display: inline-flex; }
+.ov-ci-green { color: var(--done); }
+.ov-ci-red { color: var(--red-text); }
+.ov-ci-none, .ov-ci-running { color: var(--ink3); }

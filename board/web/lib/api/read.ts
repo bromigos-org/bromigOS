@@ -12,7 +12,7 @@ import type {
   StepState, Tile, TileState, UpdatesStatus, Vitals, VitalsRange,
   Channel, Check, Notify, LabInfo, LabMedia, LabStatus,
   ShiftDoc, ShiftGhost, ShiftLane, ShiftRequest, ShiftRoom, ShiftRow,
-  OverviewDoc, OvCalItem, OvCompany, OvCrew, OvDone, OvDraft, OvHealth, OvNeed, OvNow, OvRequest, OvSchedule,
+  OverviewDoc, OvCalItem, OvCompany, OvCrew, OvDone, OvDraft, OvHealth, OvNeed, OvNow, OvProject, OvRequest, OvSchedule,
 } from "./types";
 import { JOB_STATES, MODEL_TIERS, OV_CAL_KINDS, OV_DONE_KINDS, OV_NEED_KINDS, SHIFT_LANES, STEP_STATES } from "./types";
 
@@ -653,6 +653,30 @@ function plate(v: unknown): OvCrew["plate"] {
     items: each(p.items, (i) => (ref(i.ref) ? { ref: ref(i.ref)!, title: str(i.title, "(untitled)"), due: typeof i.due === "string" && DAY.test(i.due) ? i.due : null } : null)).slice(0, 5) };
 }
 
+const PROJECT = /^[A-Za-z0-9._-]{1,100}$/;
+const HEALTH_CHECKS = ["ci_green", "bugs_triaged", "deps_current", "docs_match", "release_cadence"] as const;
+const maybe = <T extends string>(v: unknown, allowed: readonly T[]): T | null => ((allowed as readonly unknown[]).includes(v) ? (v as T) : null);
+const whole = (v: unknown): number | null => {
+  const n = num(v);
+  return n !== null && n >= 0 ? Math.floor(n) : null;
+};
+
+function ovProject(o: Obj): OvProject | null {
+  const at = time(o.checked_at);
+  const status = maybe(o.status, ["active", "maintained"] as const);
+  if (!SLUG.test(str(o.company)) || !PROJECT.test(str(o.project)) || !at || !status) return null;
+  const c = obj(o.checks) ?? {};
+  const checks: OvProject["checks"] = {};
+  for (const k of HEALTH_CHECKS) {
+    const v = maybe(c[k], ["ok", "attention", "unknown"] as const);
+    if (v) checks[k] = v;
+  }
+  return { company: str(o.company), project: str(o.project), status, overall: maybe(o.overall, ["healthy", "attention", "unknown"] as const) ?? "unknown",
+    ci: maybe(o.ci, ["green", "red", "none", "running"] as const), open_bugs: whole(o.open_bugs), untriaged_bugs: whole(o.untriaged_bugs),
+    days_since_release: whole(o.days_since_release), unreleased_commits: whole(o.unreleased_commits), docs_gaps: count(o.docs_gaps),
+    checked_at: at, checks, url: webUrl(o.url) };
+}
+
 export function readOverview(doc: unknown): OverviewDoc {
   const d = obj(doc) ?? {};
   const errors: Record<string, string> = {};
@@ -681,7 +705,8 @@ export function readOverview(doc: unknown): OverviewDoc {
     done: each(d.done, ovDone).filter(known), calendar: each(d.calendar, ovCal).filter(known),
     any_ghost: each(d.any_ghost, (p) => (SLUG.test(str(p.company)) ? { company: str(p.company), ...plate(p) } : null)).filter(known),
     calendar_from: time(d.calendar_from), calendar_to: time(d.calendar_to), truncated: bool(d.truncated),
-    schedules: each(d.schedules, ovSchedule).filter(known), crew: each(d.crew, ovCrew).filter(known), stale, errors,
+    schedules: each(d.schedules, ovSchedule).filter(known), crew: each(d.crew, ovCrew).filter(known),
+    projects: each(d.projects, ovProject).filter(known).filter((p) => p.status === "active"), stale, errors,
     health: each(d.health, (h): OvHealth | null => (SLUG.test(str(h.company)) ? { company: str(h.company),
       state: (["ok", "down", "absent", "never"] as const).find((x) => x === h.state) ?? "down", ever_read: bool(h.ever_read), last_ok_at: num(h.last_ok_at),
       words: str(h.words) } : null)),
