@@ -1059,7 +1059,7 @@ Every answer is JSON with `Cache-Control: no-store`. An error is
 | `GET /api/door` | anyone it lets in | The door |
 | `GET /api/local` | anyone it lets in | 204, and nothing else. Caddy asks it for the lab network's addresses |
 | `GET /api/health` | anyone it lets in | Whether the board reads each company's session store: `{"schema", "stores": [{"company", "state": ok\|down\|absent\|never, "ever_read", "last_ok_at", "checked_at"}]}` (milliseconds). Never a reason's words or an address. `never`: the follower has not once read that company's store |
-| `GET /api/metrics` | anyone it lets in | The same as Prometheus text, for the lab's scraper and the shift doctor: `bromigos_board_store_read_ok{company}`, `bromigos_board_store_ever_read{company}`, `bromigos_board_store_last_read_seconds{company}` (Unix seconds) |
+| `GET /api/metrics` | anyone it lets in | The same as Prometheus text, for the lab's scraper and the shift doctor: `bromigos_board_store_read_ok{company}`, `bromigos_board_store_ever_read{company}`, `bromigos_board_store_last_read_seconds{company}` (Unix seconds), `bromigos_board_store_down{company}` (1 when its last try failed, even for a store it never could read). The follower reads only while a signed-in browser looks, so an old last read is an idle board, not a fault: alert on `down` |
 | `GET /api/session` | anyone it lets in | Whether this browser is signed in, and the browsers that are |
 | `POST /api/session` `{"code": "K7QM-3XPD"}` | anyone it lets in | Signs in, sets the cookie |
 | `DELETE /api/session` | signed in | Signs this browser out |

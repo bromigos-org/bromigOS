@@ -603,13 +603,13 @@ def health_now():
         rows = L.store_health(lab_where()) if hasattr(L, "store_health") else []
     except Exception:
         rows = []
-    return [{k: r.get(k) for k in ("company", "state", "ever_read", "last_ok_at", "checked_at")} for r in rows]
+    return [{**{k: r.get(k) for k in ("company", "state", "ever_read", "last_ok_at", "checked_at")}, "failing": bool(r.get("failing"))} for r in rows]
 
 
 async def get_health(request):
     """GET /api/health, no sign-in (the board answers only the lab's private network): whether
     the board reads each company's session store, {"schema", "stores": [{"company", "state":
-    ok | down | absent | never, "ever_read", "last_ok_at", "checked_at"}]}. Never a reason's
+    ok | down | absent | never, "ever_read", "last_ok_at", "checked_at", "failing"}]}. Never a reason's
     words, an address or anything a store said."""
     rows = await run_in_threadpool(health_now)
     return JSONResponse({"schema": SCHEMA, "stores": rows})
@@ -620,14 +620,19 @@ async def get_metrics(request):
     shift doctor's check "the board can't read the store":
         bromigos_board_store_read_ok{company}             1 when the last read worked
         bromigos_board_store_ever_read{company}           0 until the first read
-        bromigos_board_store_last_read_seconds{company}   when it last read (Unix seconds)"""
+        bromigos_board_store_last_read_seconds{company}   when it last read (Unix seconds)
+        bromigos_board_store_down{company}                1 when its last try failed (down or absent)
+    The follower runs only while a signed-in browser looks: an old last read is an idle board, and
+    `down` is what says a try failed (also for a store it never could read)."""
     rows = await run_in_threadpool(health_now)
     lines = ["# HELP bromigos_board_store_read_ok Whether the Lab board's last read of the company's session store worked.",
              "# TYPE bromigos_board_store_read_ok gauge",
              "# HELP bromigos_board_store_ever_read Whether the Lab board has ever read the company's session store.",
              "# TYPE bromigos_board_store_ever_read gauge",
              "# HELP bromigos_board_store_last_read_seconds When the Lab board last read the company's session store.",
-             "# TYPE bromigos_board_store_last_read_seconds gauge"]
+             "# TYPE bromigos_board_store_last_read_seconds gauge",
+             "# HELP bromigos_board_store_down Whether the Lab board's last try to read the company's session store failed.",
+             "# TYPE bromigos_board_store_down gauge"]
     for r in rows:
         name = str(r.get("company") or "")
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", name):
@@ -635,6 +640,7 @@ async def get_metrics(request):
         label = f'{{company="{name}"}}'
         lines.append(f"bromigos_board_store_read_ok{label} {1 if r.get('state') == 'ok' else 0}")
         lines.append(f"bromigos_board_store_ever_read{label} {1 if r.get('ever_read') else 0}")
+        lines.append(f"bromigos_board_store_down{label} {1 if r.get('failing') else 0}")
         if isinstance(r.get("last_ok_at"), int):
             lines.append(f"bromigos_board_store_last_read_seconds{label} {r['last_ok_at'] // 1000}")
     return Response("\n".join(lines) + "\n", media_type="text/plain; version=0.0.4")

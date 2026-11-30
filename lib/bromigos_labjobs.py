@@ -1716,7 +1716,7 @@ def overview_document(where, now=None):
 def store_health(where, now=None):
     """Whether the board reads each company's session store: per company of the [[shift]]
     tables, [{"company", "state": ok | down | absent | never, "ever_read", "last_ok_at",
-    "checked_at", "words"}], from the follower's overview.json (no network). `never`: the
+    "checked_at", "failing", "words"}], from the follower's overview.json (no network). `never`: the
     follower has not once read that company's store, so the board has nothing of it to show.
     Times are milliseconds."""
     doc = read_overview(where) or {}
@@ -1740,6 +1740,10 @@ def store_health(where, now=None):
         state = s.get("state") if s.get("state") in ("ok", "down", "absent") else None
         out.append({"company": name, "state": state if read_at or state == "absent" else "never", "ever_read": read_at is not None,
                     "last_ok_at": read_at, "checked_at": s.get("checked_at") if isinstance(s.get("checked_at"), int) else None,
+                    # the follower's last try failed (down or absent), whether or not it ever read: what
+                    # an alert can tell apart from "nobody has looked yet" (the follower runs only while
+                    # a signed-in browser looks)
+                    "failing": state in ("down", "absent") and isinstance(s.get("checked_at"), int),
                     "words": _cut(s.get("words"), 300) if state != "ok" else ""})
     return out
 
