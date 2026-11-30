@@ -1,0 +1,60 @@
+# Sunder, a salvage desert at night: the world the live layer draws for this theme.
+# Format: docs/theming.md ("`live/world.toml`"). Paths are relative to the theme directory;
+# positions and sizes are plate pixels (2560x1440, origin top left). Every moving thing
+# is a real signal; the comments say which. Every asset was made on the lab (art.toml).
+# The layers only, so far: the actors, the keeper and the sounds are the next stages.
+format = 1
+name = "Sunder"
+
+[camera]
+parallax = "cursor"          # the layers sway with the pointer while you work; still when idle
+sway = [12, 5]
+
+[clock]                      # the real local clock; the art is painted at night, the suns just set
+dawn = [6.0, 8.0]
+dusk = [17.0, 19.5]
+night = [0.9, 0.92, 1.0]
+day = [1.12, 1.08, 1.0]
+dawn_tint = [1.08, 0.92, 0.88]
+dusk_tint = [1.12, 0.86, 0.78]
+twilight = [0.6, 0.48, 0.8]
+day_lift = [0.08, 0.06, 0.04]
+
+[view]
+focus = [1000, 760]          # the Spine, its mast and Tamsin, on screens that aren't 16:9
+
+# No water: a dry world.
+
+# ---------------------------------------------------------------- the layers, far to near
+[[layers]]
+id = "sky"
+file = "backgrounds/layers/00-sky.webp"
+depth = 0
+parallax = 0.02
+sky = true
+
+[[layers]]
+id = "glow"                  # the small red sun's afterglow along the horizon
+file = "backgrounds/layers/05-glow.webp"
+depth = 5
+parallax = 0.03
+
+[[layers]]
+id = "land"                  # the dunes, the far wrecks (Drift craft, fallen) and the sand
+file = "backgrounds/layers/20-land.webp"
+depth = 20
+parallax = 0.14
+
+[[layers]]
+id = "spine"                 # the Spine: the fallen hull, the relay mast and Tamsin
+file = "backgrounds/layers/40-spine.webp"
+depth = 40
+parallax = 0.35
+
+# ---------------------------------------------------------------- effects
+[[effects]]
+type = "stars"               # brightest in deep night, gone by day
+brightness = 0.5
+density = 0.32
+horizon = 560
+fade = 200

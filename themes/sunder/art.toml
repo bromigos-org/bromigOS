@@ -1,0 +1,507 @@
+# The recipes for this world's art (docs/art.md; the stages are in docs/worlds.md).
+format = 1
+
+# Every asset is made on the lab's own models, through its ComfyUI. A cloud model is
+# refused here; if the lab can't make something well, that's a lab ticket.
+lab_only = true
+
+# The three concept boards: genuinely different takes on the same post.
+# [[assets]]
+# id = "board-a"
+# kind = "image"
+# model = "homelab:qwen-image-2512"
+# prompt_file = "art/prompts/board-a.txt"
+# aspect = "16:9"
+# out = "art/boards/board-a.png"
+#
+# The scene, painted over the chosen board and the blockout (masked edits).
+# [[assets]]
+# id = "comp-v1"
+# kind = "edit"
+# model = "homelab:qwen-image-edit-2511"
+# input = "@board-a"
+# prompt_file = "art/prompts/comp.txt"
+# out = "art/comps/comp-v1.png"
+#
+# A creature or the keeper: a still on a plain ground, cut out, then a loop.
+# [[assets]]
+# id = "keeper"
+# kind = "edit"
+# model = "homelab:qwen-image-edit-2511"
+# input = "@comp-v1"
+# prompt_file = "art/prompts/keeper.txt"
+# out = "art/actors/keeper.png"
+# [[assets]]
+# id = "keeper-cut"
+# kind = "cutout"
+# model = "homelab:lucida"
+# input = "@keeper"
+# out = "art/actors/keeper-cut.png"
+# [[assets]]
+# id = "keeper-working"
+# kind = "video"
+# model = "homelab:wan2.2-i2v-a14b"
+# start = "@keeper"
+# loop = true
+# duration = 5
+# prompt_file = "art/prompts/keeper-working.txt"
+# out = "art/clips/keeper-working-raw.mp4"
+#
+# Local steps (layer split, looping, sizing) cost nothing and run anywhere.
+# [[assets]]
+# id = "layers"
+# kind = "command"
+# run = ["python3", "../../theme/tools/layer-split.py", "{in}", "{outs}"]
+# inputs = ["@comp-v1"]
+# outs = ["backgrounds/layers/00-sky.webp", "backgrounds/layers/40-near.webp"]
+
+# ---------------------------------------------------------------- the concept boards
+# Three genuinely different takes on the Spine (docs/worlds.md, "Stages" 2), made on the lab
+# with Qwen-Image-2512 (Apache-2.0): dusk at the Spine at ground level, a salvager's hold
+# inside a wreck, and night from a high wreck's bridge. The vision judge picks.
+[[assets]]
+id = "board-a"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "16:9"
+prompt = '''A salvage desert at dusk on an alien world. In the foreground, the spine of a fallen warship lies along the dunes like the backbone of a huge animal, its rusted ribbed plating half-buried in ochre sand, a tall patched relay mast welded onto it with a dish and cables, a small flame shape welded in bead on the plating and worn bright. A young mechanic in sun-faded work clothes and goggles sorts salvaged parts at the foot of the mast, her toolbag open. A caravan track runs in the sand right beside the spine. Beyond, the broken hulls of other fallen dreadnoughts across the dunes with salvage cranes on them, heat haze shimmering, a small red sun low on the horizon and the glow where a white sun has just set. Gritty, rust, oil, sun-bleached sailcloth, used future, richly detailed digital matte painting, cinematic, wide 16:9.'''
+out = "art/boards/board-a.png"
+
+[[assets]]
+id = "board-b"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "16:9"
+prompt = '''Inside the hold of a fallen warship's wreck on a desert world, late afternoon. Deep shade, racks of salvaged parts, cables and crates, a salvager's workbench with tools, a lamp and a small salvaged bridge screen sitting on it switched off. Through a vast jagged tear in the hull plating, a bright view of golden dunes, a long fallen spine of another wreck with a relay mast welded on it in the distance, and patched wind-sailed land yachts with faded sails on the sand. Small lizards with scaly metallic skins sunning on the warm plating at the edge of the tear. Strong light and shadow, dust in the light shafts, rust and grime, used future, richly detailed digital matte painting, cinematic, wide 16:9.'''
+out = "art/boards/board-b.png"
+
+[[assets]]
+id = "board-c"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "16:9"
+prompt = '''Night on a salvage desert, seen from the broken bridge of a fallen warship high on a dune. In the foreground, a battered signal mirror on a tripod, a clan signaller's heliograph, and the torn edge of the bridge. Below, a wide valley of dark dunes with the hulks of fallen dreadnoughts, warm lamps glowing in holes in their hulls where scavenger clans live, and an armoured caravan of big plated pack-beasts with lanterns crossing the sand toward a small relay mast light on a long wreck's spine. A sky full of stars, a faint red glow on the horizon where a small red sun has set. Deep blues and violets with warm amber lights, used future, richly detailed digital matte painting, cinematic, wide 16:9.'''
+out = "art/boards/board-c.png"
+
+# The vision judge picked board C, with changes (worlds-review: board-judge): starship hulls, not
+# sea battleships; the Spine as the focal point, with its relay, weld-bead flame and keeper; the
+# foreground cleared for panels. And original pack-beasts, not Earth animals.
+[[assets]]
+id = "board-c2"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "16:9"
+prompt = '''Night on an alien salvage desert. Across the middle ground, the long low spine of a fallen starship lies half-buried along the dunes: a science-fiction hull of segmented armour plates and exposed ribbed framing, broken engine housings at one end, no gun turrets and no ship's bridge tower. A tall patched relay mast with a small dish and a warm lamp is welded onto the top of the spine. On the plating near its foot, a flame shape welded in raised bead glows faintly orange. A young woman mechanic in goggles and sun-faded work clothes sits on the plating under the mast with a lantern, sorting salvaged parts from an open toolbag. A sandy caravan track runs right alongside the spine. Along it comes a caravan of big armoured six-legged pack-beasts, original alien creatures with plated chitin backs carrying cargo, lanterns swinging from their harnesses. Far off across the dark dunes, other fallen starship hulls with warm clan lamps glowing in holes in their sides, and on one a tiny bright heliograph flash. A deep starry sky over the upper half of the picture, calm and open; a small red sun's last glow on the horizon. Deep blues and violets with warm amber lights, rust and grit, used future, richly detailed digital matte painting, cinematic, wide 16:9.'''
+out = "art/boards/board-c2.png"
+
+# ---------------------------------------------------------------- the plate, from board C2
+[[assets]]
+id = "plate-0"
+kind = "upscale"
+model = "homelab:seedvr2-7b"
+input = "@board-c2"
+extra = { scale = 1.25 }
+out = "art/plate/plate-0.png"
+
+# The judge's four edits on C2 (board-c2-judge), and the far wrecks made our own Drift craft:
+# Rime's long-hauler and ore hauler (themes/rime/art/craft, painted on the lab), kitbashed in
+# with `plate.py wreck`, then weathered into the sand by a masked edit. One fleet, one universe.
+
+[[assets]]
+id = "plate-1"               # the small red sun already set: its disc gone, its afterglow kept (an
+kind = "command"             # edit painted the sky over it as a dark square; this is code, not a model)
+run = ["python3", "../../theme/tools/plate.py", "erase", "{in}", "2089", "502", "34", "{out}"]
+inputs = ["@plate-0"]
+outs = ["art/plate/plate-1.png"]
+
+[[assets]]
+id = "plate-wreck-left-old-box"      # the board's own wreck here, which the Drift craft replaces
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "0", "480", "760", "240", "{out}", "2.0"]
+inputs = ["@plate-0"]
+outs = ["art/plate/wreck-left-old-box.png"]
+
+[[assets]]
+id = "plate-wreck-left-old-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@plate-wreck-left-old-box"
+out = "art/plate/wreck-left-old-cut.png"
+
+[[assets]]
+id = "plate-wreck-left-old-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "place", "{in}", "0", "480", "2.0", "{out}"]
+inputs = ["@plate-wreck-left-old-cut"]
+outs = ["art/plate/wreck-left-old-mask.png"]
+
+[[assets]]
+id = "plate-wreck-left-kit"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "wreck", "{in}", "../rime/art/craft/longhauler-cut.png", "380", "600", "760", "-5", "0.35", "art/plate/wreck-left-kit.png", "art/plate/wreck-left-alpha.png", "--cover-mask", "art/plate/wreck-left-old-mask.png"]
+inputs = ["@plate-1", "@plate-wreck-left-old-mask"]
+outs = ["art/plate/wreck-left-kit.png", "art/plate/wreck-left-alpha.png"]
+
+[[assets]]
+id = "plate-wreck-left-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "art/plate/wreck-left-kit.png", "0", "450", "800", "300", "{out}", "1.6"]
+inputs = ["@plate-wreck-left-kit"]
+outs = ["art/plate/wreck-left-box.png"]
+
+[[assets]]
+id = "plate-wreck-left-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "hole", "art/plate/wreck-left-alpha.png", "0", "450", "800", "300", "1.6", "16", "{out}"]
+inputs = ["@plate-wreck-left-kit"]
+outs = ["art/plate/wreck-left-mask.png"]
+
+[[assets]]
+id = "plate-wreck-left-keep"     # the paste's mask, tight to the wreck: the edit repaints the sky in its margin
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "hole", "art/plate/wreck-left-alpha.png", "0", "450", "800", "300", "1.6", "3", "{out}"]
+inputs = ["@plate-wreck-left-kit"]
+outs = ["art/plate/wreck-left-keep.png"]
+
+[[assets]]
+id = "plate-wreck-left-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@plate-wreck-left-box"
+mask = "@plate-wreck-left-mask"
+prompt = '''This long patched freighter is a wreck that crashed here long ago: half-buried in the dune at night, sand drifted over its lower hull and between its broken cargo frames, dents and torn plates, its engine bells cold and full of sand. Warm orange clan lamps glow in two or three holes cut in its side, and a tiny bright mirror flash shines from its top. Keep its shape: the stacked cargo frames, the small bridge and the engine bells. Deep blue night light matching the desert around it; nothing else there but sand and dunes.'''
+out = "art/plate/wreck-left-paint.png"
+
+[[assets]]
+id = "plate-2"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "paste", "art/plate/wreck-left-kit.png", "art/plate/wreck-left-paint.png", "art/plate/wreck-left-keep.png", "0", "450", "{out}", "--scale", "1.6", "--feather", "16", "--match"]
+inputs = ["@plate-wreck-left-kit", "@plate-wreck-left-paint", "@plate-wreck-left-keep"]
+outs = ["art/plate/plate-2.png"]
+
+[[assets]]
+id = "plate-wreck-right-old-box"      # the board's own wreck here, which the Drift craft replaces
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "2020", "480", "540", "220", "{out}", "2.0"]
+inputs = ["@plate-0"]
+outs = ["art/plate/wreck-right-old-box.png"]
+
+[[assets]]
+id = "plate-wreck-right-old-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@plate-wreck-right-old-box"
+out = "art/plate/wreck-right-old-cut.png"
+
+[[assets]]
+id = "plate-wreck-right-old-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "place", "{in}", "2020", "480", "2.0", "{out}"]
+inputs = ["@plate-wreck-right-old-cut"]
+outs = ["art/plate/wreck-right-old-mask.png"]
+
+[[assets]]
+id = "plate-wreck-right-kit"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "wreck", "{in}", "../rime/art/craft/lifter-cut.png", "2290", "610", "520", "14", "0.4", "art/plate/wreck-right-kit.png", "art/plate/wreck-right-alpha.png", "--cover-mask", "art/plate/wreck-right-old-mask.png"]
+inputs = ["@plate-2", "@plate-wreck-right-old-mask"]
+outs = ["art/plate/wreck-right-kit.png", "art/plate/wreck-right-alpha.png"]
+
+[[assets]]
+id = "plate-wreck-right-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "art/plate/wreck-right-kit.png", "2020", "440", "540", "300", "{out}", "2.0"]
+inputs = ["@plate-wreck-right-kit"]
+outs = ["art/plate/wreck-right-box.png"]
+
+[[assets]]
+id = "plate-wreck-right-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "hole", "art/plate/wreck-right-alpha.png", "2020", "440", "540", "300", "2.0", "16", "{out}"]
+inputs = ["@plate-wreck-right-kit"]
+outs = ["art/plate/wreck-right-mask.png"]
+
+[[assets]]
+id = "plate-wreck-right-keep"     # the paste's mask, tight to the wreck: the edit repaints the sky in its margin
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "hole", "art/plate/wreck-right-alpha.png", "2020", "440", "540", "300", "2.0", "3", "{out}"]
+inputs = ["@plate-wreck-right-kit"]
+outs = ["art/plate/wreck-right-keep.png"]
+
+[[assets]]
+id = "plate-wreck-right-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@plate-wreck-right-box"
+mask = "@plate-wreck-right-mask"
+prompt = '''Keep this crashed yellow-grey cargo jet exactly where it is, in exactly the same pose, angle and outline: do not move, turn or redraw it. Only weather it into the desert at night: sand drifted over its nose and belly and heaped against its engine pods, rust streaks and a few torn plates, and warm orange clan lamps glowing in two holes in its hull. Match the deep blue night light and the faint red afterglow behind the dunes; where the old grey wreck showed around it, only sand and dunes.'''
+out = "art/plate/wreck-right-paint.png"
+
+[[assets]]
+id = "plate-3"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "paste", "art/plate/wreck-right-kit.png", "art/plate/wreck-right-paint.png", "art/plate/wreck-right-keep.png", "2020", "440", "{out}", "--scale", "2.0", "--feather", "16", "--match"]
+inputs = ["@plate-wreck-right-kit", "@plate-wreck-right-paint", "@plate-wreck-right-keep"]
+outs = ["art/plate/plate-3.png"]
+
+[[assets]]
+id = "plate-flame-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "966", "820", "260", "220", "{out}", "3.0"]
+inputs = ["@plate-3"]
+outs = ["art/plate/flame-box.png"]
+
+[[assets]]
+id = "plate-flame-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "mask", "780", "660", "{out}", "40", "--", "180,60", "600,60", "600,600", "180,600"]
+outs = ["art/plate/flame-mask.png"]
+
+[[assets]]
+id = "plate-flame-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@plate-flame-box"
+mask = "@plate-flame-mask"
+prompt = '''Replace the glowing orange flame picture with a flame shape made of raised steel weld beads on the hull plate: ridged silver-grey metal beads standing up from the plating, worn bright and polished where hands touch it, catching the warm lantern light, not glowing by itself. Keep the plating, rivets and shadows around it the same.'''
+out = "art/plate/flame-paint.png"
+
+[[assets]]
+id = "plate-4"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "paste", "{in}", "art/plate/flame-paint.png", "art/plate/flame-mask.png", "966", "820", "{out}", "--scale", "3.0", "--feather", "16", "--match"]
+inputs = ["@plate-3", "@plate-flame-paint", "@plate-flame-mask"]
+outs = ["art/plate/plate-4.png"]
+
+[[assets]]
+id = "plate-mast-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "910", "0", "400", "740", "{out}", "1.2"]
+inputs = ["@plate-4"]
+outs = ["art/plate/mast-box.png"]
+
+[[assets]]
+id = "plate-mast-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "mask", "480", "888", "{out}", "12", "--", "12,0", "396,0", "396,744", "216,744", "216,852", "120,852", "120,744", "12,744"]
+outs = ["art/plate/mast-mask.png"]
+
+[[assets]]
+id = "plate-mast-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@plate-mast-box"
+mask = "@plate-mast-mask"
+prompt = '''Rebuild the relay mast as a tower cobbled together from salvage: a mismatched stack of pipes, girder offcuts and welded brackets, cables lashed along it, two or three different scavenged dishes at odd angles, a warm lantern hanging from a bracket. The same height and place, standing on the hull. Night, the starry sky behind it the same.'''
+out = "art/plate/mast-paint.png"
+
+[[assets]]
+id = "plate-5"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "paste", "{in}", "art/plate/mast-paint.png", "art/plate/mast-mask.png", "910", "0", "{out}", "--scale", "1.2", "--feather", "16", "--match"]
+inputs = ["@plate-4", "@plate-mast-paint", "@plate-mast-mask"]
+outs = ["art/plate/plate-5.png"]
+
+[[assets]]
+id = "plate-6"               # clean sand in front: its three stones gone (an edit repainted the whole
+kind = "command"             # strip as another dune, with an edge; this is code, not a model)
+run = ["python3", "../../theme/tools/plate.py", "erase", "{in}", "{out}", "1035,1285,62", "1230,1205,36", "640,1360,52"]
+inputs = ["@plate-5"]
+outs = ["art/plate/plate-6.png"]
+
+
+# ---------------------------------------------------------------- the empty plate, for the live layer
+# plate-6 is the scene the judge passed (70/80). What lives comes out of the plate, as in Rime: the
+# caravan (network traffic). Tamsin stays: her three poses are full patches over her place (an
+# edit that took her out painted the sky behind her as a flat block). plate-7 is the empty plate.
+[[assets]]
+id = "plate-caravan-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "1560", "560", "1000", "880", "{out}", "1.0"]
+inputs = ["@plate-6"]
+outs = ["art/plate/caravan-box.png"]
+
+[[assets]]
+id = "plate-caravan-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "mask", "1000", "880", "{out}", "40", "--", "180,100", "1000,100", "1000,880", "180,880"]
+inputs = []
+outs = ["art/plate/caravan-mask.png"]
+
+[[assets]]
+id = "plate-caravan-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@plate-caravan-box"
+mask = "@plate-caravan-mask"
+prompt = '''Remove the armoured pack-beasts, their packs, harnesses and lanterns completely. Continue the empty sand of the caravan track at night, with faint old tracks and footprints, its ripples and the dim warm light, matching the sand around it.'''
+out = "art/plate/caravan-paint.png"
+
+[[assets]]
+id = "plate-7"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "paste", "{in}", "art/plate/caravan-paint.png", "art/plate/caravan-mask.png", "1560", "560", "{out}", "--scale", "1.0", "--feather", "32", "--match"]
+inputs = ["@plate-6", "@plate-caravan-paint", "@plate-caravan-mask"]
+outs = ["art/plate/plate-7.png"]
+
+# ---------------------------------------------------------------- the layers, from the empty plate
+# (docs/art.md, "Split a plate into layers"): the Spine (the hull, its mast and Tamsin) cut out
+# with Lucida; the land told from the sky by a segmentation Qwen-Image-Edit-2511 paints; what
+# the Spine hides filled by a masked edit; the afterglow split from the bare sky by its light.
+[[assets]]
+id = "spine-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "60", "0", "1880", "1380", "{out}", "1"]
+inputs = ["@plate-7"]
+outs = ["art/split/spine-box.png"]
+
+[[assets]]
+id = "spine-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@spine-box"
+out = "art/split/spine-cut.png"
+
+[[assets]]
+id = "spine-mask-raw"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "place", "{in}", "60", "0", "1", "{out}"]
+inputs = ["@spine-cut"]
+outs = ["art/split/spine-mask-raw.png"]
+
+[[assets]]
+id = "seg-land-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "0", "0", "2560", "1440", "{out}", "0.6"]
+inputs = ["@plate-7"]
+outs = ["art/split/seg-land-box.png"]
+
+[[assets]]
+id = "seg-land-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@seg-land-box"
+prompt = '''Turn this picture into a black and white segmentation mask. Paint the whole night sky pure black, including the stars and the red glow along the horizon. Paint everything that is ground or lies on it pure white: the dunes near and far, the sand, every wreck, the mast and its dishes. Keep the exact outlines of the dune ridges against the sky. Only pure black and pure white, no grey.'''
+out = "art/split/seg-land-paint.png"
+
+[[assets]]
+id = "seg-land-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "binarize", "{in}", "{out}"]
+inputs = ["@seg-land-paint"]
+outs = ["art/split/seg-land-mask.png"]
+
+[[assets]]
+id = "mask-spine"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "binarize", "{in}", "{out}", "--fill"]
+inputs = ["@spine-mask-raw"]
+outs = ["art/split/mask-spine.png"]
+
+[[assets]]
+id = "mask-skyline"          # the dunes' skyline, from the finer segmentation of the horizon band
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "floor", "{in}", "{out}", "12", "--except", "art/split/mask-spine.png", "--bridge", "810,1150"]
+inputs = ["@seg-land-fine", "@mask-spine"]
+outs = ["art/split/mask-skyline.png"]
+
+[[assets]]
+id = "mask-land"             # and the far wrecks standing up from it, by their own outlines (the kitbash's)
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "union", "{out}", "art/split/mask-skyline.png", "art/plate/wreck-left-alpha.png", "art/plate/wreck-right-alpha.png"]
+inputs = ["@mask-skyline", "@plate-wreck-left-kit", "@plate-wreck-right-kit"]
+outs = ["art/split/mask-land.png"]
+
+[[assets]]
+id = "fill-spine-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "60", "0", "1880", "1380", "{out}", "0.7"]
+inputs = ["@plate-7"]
+outs = ["art/split/fill-spine-box.png"]
+
+[[assets]]
+id = "fill-spine-hole"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "hole", "{in}", "60", "0", "1880", "1380", "0.7", "28", "{out}"]
+inputs = ["@mask-spine"]
+outs = ["art/split/fill-spine-hole.png"]
+
+[[assets]]
+id = "fill-spine-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@fill-spine-box"
+mask = "@fill-spine-hole"
+prompt = '''Erase the big wrecked hull, its tall mast with the dishes and lamp, and the woman sitting on it, completely: nothing of them may remain. In their place paint only what lies behind them: the rippled night sand of the desert floor, the dark dunes beyond, and above the dunes the deep blue night sky, continuing everything around the masked area. Change nothing outside the masked area.'''
+out = "art/split/fill-spine-paint.png"
+
+[[assets]]
+id = "under-spine"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "paste", "{in}", "art/split/fill-spine-paint.png", "art/split/fill-spine-hole.png", "60", "0", "{out}", "--scale", "0.7", "--feather", "4", "--match"]
+inputs = ["@plate-7", "@fill-spine-paint", "@fill-spine-hole"]
+outs = ["art/split/under-spine.png"]
+
+[[assets]]
+id = "land-colour"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "compose", "{in}", "art/split/under-spine.png", "{out}", "art/split/mask-spine.png", "--grow", "-5"]
+inputs = ["@plate-7", "@under-spine", "@mask-spine"]
+outs = ["art/split/land-colour.png"]
+
+[[assets]]
+id = "sky-split"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "skyfrom", "{in}", "art/split/mask-land.png", "backgrounds/layers/05-glow.webp", "backgrounds/layers/00-sky.webp", "--except", "art/split/mask-spine.png"]
+inputs = ["@plate-7", "@mask-land", "@mask-spine"]
+outs = ["backgrounds/layers/05-glow.webp", "backgrounds/layers/00-sky.webp"]
+
+[[assets]]
+id = "layer-land"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "layer", "{in}", "art/split/mask-land.png", "{out}"]
+inputs = ["@land-colour", "@mask-land"]
+outs = ["backgrounds/layers/20-land.webp"]
+
+[[assets]]
+id = "layer-spine"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "layer", "{in}", "art/split/mask-spine.png", "{out}"]
+inputs = ["@plate-7", "@mask-spine"]
+outs = ["backgrounds/layers/40-spine.webp"]
+
+[[assets]]
+id = "comp"
+kind = "command"
+run = ["python3", "-c", "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2], quality=90)", "{in}", "{out}"]
+inputs = ["@plate-6"]
+outs = ["backgrounds/comp.webp"]
+
+[[assets]]
+id = "seg-horizon-box"           # the horizon band alone, finer: the far dunes against the sky
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "0", "380", "2560", "400", "{out}", "0.75"]
+inputs = ["@plate-7"]
+outs = ["art/split/seg-horizon-box.png"]
+
+[[assets]]
+id = "seg-horizon-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@seg-horizon-box"
+prompt = '''Turn this picture into a black and white segmentation mask. Paint the night sky pure black, including the red glow along the horizon. Paint every dune pure white, near and far, right up to its ridge line against the sky, and every wreck, mast and machine on the ground pure white too. Follow the dune ridges exactly. Only pure black and pure white, no grey.'''
+out = "art/split/seg-horizon-paint.png"
+
+[[assets]]
+id = "seg-horizon-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "binarize", "{in}", "{out}"]
+inputs = ["@seg-horizon-paint"]
+outs = ["art/split/seg-horizon-mask.png"]
+
+[[assets]]
+id = "seg-land-fine"             # the band back in the frame: above it sky, below it ground
+kind = "command"
+run = ["python3", "-c", "import sys; from PIL import Image; b = Image.open(sys.argv[1]).convert('L').resize((2560, 400)); m = Image.new('L', (2560, 1440), 0); m.paste(255, (0, 780, 2560, 1440)); m.paste(b, (0, 380)); m.save(sys.argv[2])", "{in}", "{out}"]
+inputs = ["@seg-horizon-mask"]
+outs = ["art/split/seg-land-fine.png"]

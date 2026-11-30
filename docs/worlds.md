@@ -512,10 +512,11 @@ Two outside practices shaped this page:
 
 ## Planned worlds
 
-> **Planned.** None of these worlds is built. Sunder, Cinder, Lowtown, Highwind and
+> **Planned.** None of these worlds is finished. Sunder, Cinder, Lowtown, Highwind and
 > Deepvein ship today as colour themes, with the den behind them. Cradle has no theme yet.
 > The order of work is Sunder first, then Cinder, Lowtown, Highwind, Deepvein and Cradle.
-> Rime was the first to be built ([above](#rime)).
+> Rime was the first to be built ([above](#rime)). Sunder is under way: its scene is
+> painted on the lab and split into layers; its living parts come next.
 
 Each design below follows the same data mapping, so you can compare them.
 
@@ -532,8 +533,9 @@ dunes toward other wrecks. Salvage cranes stand on the nearest hulls.
 sits on the spine with her legs dangling when you're idle, and sleeps under a tarp when
 the screen locks.
 
-- **Agents:** sand-skiffs sailing the dunes. One that needs you turns toward the Spine and
-  flashes its sail. A finished one furls its sail and beaches.
+- **Agents:** salvage rovers (a working name), small tracked machines crawling the dunes.
+  One that needs you turns toward the Spine and flashes its lamp. A finished one parks in the
+  Spine's lee.
 - **Network:** night caravans of armoured cargo-beasts, longer with more traffic.
 - **Notifications:** a heliograph flash from another wreck.
 - **CPU:** a sandstorm, from clear air to a full storm.
