@@ -92,7 +92,7 @@ class Overview(Base):
         self.assertEqual(doc["needs_you"][0]["kind"], "request")
         self.assertEqual({n["company"] for n in doc["needs_you"]}, {"example-co", "example-labs"})
         draft = next(n for n in doc["needs_you"] if n["kind"] == "schedule_draft")
-        self.assertEqual((draft["schedule"]["when"], draft["schedule"]["model_tier"], draft["schedule"]["may_file"]), ("mon 09:00", "local", 0))
+        self.assertEqual((draft["schedule"]["when"], draft["schedule"]["model_tier"], draft["schedule"]["may_file"]), ("mon 09:00", "subscription", 0))
         self.assertEqual(draft["request"]["options"], ["Add it", "Not now"])
         # Going on now, Coming up, Done; the calendar's week; the catalog; the crew
         self.assertEqual(len(doc["now"]), 3)
