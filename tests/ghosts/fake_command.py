@@ -1,0 +1,205 @@
+"""The stand-in store's Command Center routes (fake.py mixes them in): GET /v1/command,
+/v1/calendar, /v1/crew and /v1/schedules across every company the account belongs to, and
+POST /v1/t/{company}/feedback and /direction, written to the store's documented contract
+(docs/ghosts.md "The Command Center"). Every name is made up: two companies, example-co and
+other-co; the accounts are fake.py's. The time is the tests' NOW, Saturday 2026-11-28 12:00 UTC."""
+import json
+import urllib.parse
+
+ROLES = {"test-token": {"example-co": "owner", "other-co": "owner"}, "member-token": {"example-co": "member"}}
+COMPANIES = [{"slug": "example-co", "name": "Example Co", "color": 0}, {"slug": "other-co", "name": "Other Co", "color": 1}]
+A = "ses_0k2m4n6p8q0r2s4t6v8w0x2y4z"
+B = "ses_1a3b5c7d9e1f3g5h7j9k1m3n5p"
+C = "ses_2b4c6d8e0f2g4h6j8k0m2n4p6q"
+JOBS = "ses_7h9j1k3m5n7p9q1r3s5t7v9w1x"
+REQ = "req_3c5d7e9f1g3h5j7k9m1n3p5q7r"
+DRAFT = "req_6f8g0h2j4k6m8n0p2q4r6s8t0v"
+
+
+def ghost(gid):
+    return {"id": gid, "roster": "public", "assigned_by": "role", "identity_version": "public-2026-11-28"}
+
+
+def request_row(rid, short, question, category="direction", options=None, recommendation=None, expires="2026-11-29T09:00:00Z"):
+    return {"request_id": rid, "short_id": short, "session_id": A, "short_session": "GS-13", "category": category,
+            "reserved": category == "money", "question": question, "cost": None, "audience": None,
+            "recommendation": recommendation, "expires_at": expires, "state": "open", "version": 1, "eligible_me": True,
+            "options": options or []}
+
+
+NEEDS = [
+    {"company": "example-co", "kind": "request", "urgency": 3, "title": "Which track goes under the demo video?",
+     "why": "Q-41 needs you: a direction question", "at": "2026-11-28T10:40:00Z", "due_at": "2026-11-29T09:00:00Z",
+     "session_id": A, "short_id": "GS-13", "ghost": ghost("deepwire"), "schedule_id": None,
+     "request": request_row(REQ, "Q-41", "Which track goes under the demo video?", recommendation="house",
+                            options=[{"id": "house", "label": "House track", "effect": "Uses the bundled loop", "kind": "choose"},
+                                     {"id": "none", "label": "No music", "effect": "Silent video", "kind": "alternative"}]),
+     "open": f"/c/example-co/s/{A}/request/{REQ}"},
+    {"company": "other-co", "kind": "schedule_draft", "urgency": 2, "title": "Add the job Stale tickets?",
+     "why": "VECTOR drafted a job", "at": "2026-11-28T11:48:00Z", "due_at": "2026-11-30T15:00:00Z", "session_id": B,
+     "short_id": "GS-33", "ghost": ghost("vector"), "schedule_id": None,
+     "request": request_row(DRAFT, "Q-7", "Add the job Stale tickets?", recommendation="add", expires="2026-11-30T15:00:00Z",
+                            options=[{"id": "add", "label": "Add it", "effect": "Merge the job file", "kind": "choose"},
+                                     {"id": "not_now", "label": "Not now", "effect": "Close the pull request", "kind": "decline"}]),
+     "schedule": {"action": "add", "company": "other-co", "id": "stale-tickets", "title": "Stale tickets", "when": "mon 09:00",
+                  "cron": "0 9 * * 1", "timezone": "America/Los_Angeles", "next_run": "2026-11-30T17:00:00Z",
+                  "tools": ["tracker-read"], "may_file": 0, "auto_start": False, "model_tier": "local", "ghost_role": "scribe",
+                  "pr": {"repo": "agents", "number": 12, "url": "https://github.com/other-co/agents/pull/12"}, "because": "asked"},
+     "open": f"/c/other-co/s/{B}/request/{DRAFT}"},
+    {"company": "example-co", "kind": "failed_run", "urgency": 2, "title": "Competitor watch failed",
+     "why": "Its last run failed; it tries once more inside its window", "at": "2026-11-28T08:05:00Z", "due_at": None,
+     "session_id": JOBS, "short_id": "GS-4", "ghost": ghost("sable"), "schedule_id": "competitor-watch", "request": None,
+     "open": f"/c/example-co/s/{JOBS}"},
+    {"company": "example-co", "kind": "stuck", "urgency": 1, "title": "Board: sprites flicker on resize",
+     "why": "Stuck · fix rounds used up", "at": "2026-11-28T07:00:00Z", "due_at": None, "session_id": C, "short_id": "GS-11",
+     "ghost": ghost("redline"), "schedule_id": None, "request": None, "open": f"/c/example-co/s/{C}"},
+]
+NOW_ITEMS = [
+    {"company": "other-co", "session_id": B, "short_id": "GS-31", "kind": "fleet_task", "title": "Fix the checkout redirect",
+     "ghost": ghost("redline"), "lane": "working", "phrase": "Checks running", "next_actor": "ghost",
+     "since": "2026-11-28T11:38:00Z", "attempt": {"number": 1, "mode": "new", "started_at": "2026-11-28T11:38:00Z"},
+     "schedule_id": None, "open": f"/c/other-co/s/{B}"},
+    {"company": "example-co", "session_id": A, "short_id": "GS-13", "kind": "fleet_task",
+     "title": "Add a dark mode switch to the settings page", "ghost": ghost("fandroid"), "lane": "working",
+     "phrase": "Reviewing · gate", "next_actor": "reviewer", "since": "2026-11-28T11:12:00Z", "attempt": None,
+     "schedule_id": None, "open": f"/c/example-co/s/{A}"},
+]
+
+
+def run(company, at, title, sid, state="planned", kind="run", ghost_id="sibyl", **kw):
+    return dict({"company": company, "kind": kind, "at": at, "title": title, "schedule_id": sid, "state": state,
+                 "ghost": ghost_id, "ghost_role": "analyst", "model_tier": "subscription", "tools": ["github-read"],
+                 "may_file": 0, "url": None, "session_id": JOBS, "open": f"/c/{company}/s/{JOBS}"}, **kw)
+
+
+CALENDAR = [
+    run("example-co", "2026-11-28T08:02:00Z", "Competitor watch", "competitor-watch", "failed", "ran", "sable",
+        url="https://github.com/example-co/agents/actions/runs/901"),
+    run("example-co", "2026-11-28T00:20:00Z", "Shift doctor", "shift-doctor", ghost_id="failsafe", count=11, every="hourly :20"),
+    run("example-co", "2026-11-28T12:20:00Z", "Shift doctor", "shift-doctor", ghost_id="failsafe", count=12, every="hourly :20"),
+    run("other-co", "2026-11-28T16:00:00Z", "Weekly recap", "weekly-recap", ghost_id="nixie"),
+    run("example-co", "2026-11-28T18:00:00Z", "Agent summary", "agent-summary"),
+    run("example-co", "2026-11-29T18:00:00Z", "Agent summary", "agent-summary"),
+    {"company": "example-co", "kind": "deadline", "at": "2026-11-29T09:00:00Z", "title": "Q-41 expires",
+     "state": "due", "request_id": REQ, "short_id": "Q-41", "schedule_id": None, "session_id": A,
+     "open": f"/c/example-co/s/{A}/request/{REQ}"},
+    run("other-co", "2026-11-30T15:00:00Z", "Market research", "market-research", ghost_id="sable"),
+    run("example-co", "2026-11-30T15:00:00Z", "Mission Control", "mission-control"),
+    run("other-co", "2026-12-02T19:00:00Z", "Founders brief", "founders-brief", "paused"),
+    run("example-co", "2026-12-04T00:00:00Z", "Weekly recap", "weekly-recap", ghost_id="nixie"),
+]
+DONE = [
+    {"company": "example-co", "kind": "merged", "title": "Fix the theme switcher's preview on wide screens",
+     "at": "2026-11-28T10:00:00Z", "session_id": A, "short_id": "GS-12", "seq": 11, "seen_seq": 9, "ghost": ghost("fandroid"),
+     "url": "https://github.com/example-co/widgets/pull/35", "schedule_id": None, "feedback": None},
+    {"company": "other-co", "kind": "digest", "title": "Founders brief", "at": "2026-11-28T08:58:00Z", "session_id": JOBS,
+     "short_id": "GS-8", "seq": 40, "seen_seq": 36, "ghost": ghost("sibyl"), "url": "https://github.com/other-co/agents/issues/89",
+     "schedule_id": "founders-brief", "feedback": {"rating": "up", "at": "2026-11-28T11:00:00Z"}},
+    {"company": "example-co", "kind": "finding", "title": "Shift doctor: a lane waited 31 minutes for a runner",
+     "at": "2026-11-28T10:20:00Z", "session_id": JOBS, "short_id": "GS-5", "seq": 120, "seen_seq": 117,
+     "ghost": ghost("failsafe"), "url": None, "schedule_id": "shift-doctor", "feedback": None},
+]
+CREW = [
+    {"company": "example-co", "ghost": "fandroid", "roles": ["coder"], "schedules": [],
+     "week": {"sessions": 6, "attempts": 9, "merged": 4, "closed": 1, "reviews": 0, "runs": 0, "runs_failed": 0},
+     "success_rate": 0.8, "success_basis": "4 of 5 pull requests merged, last 30 days", "cost_tier": "subscription",
+     "last_seen_at": "2026-11-28T11:12:00Z", "now": 1},
+    {"company": "example-co", "ghost": "failsafe", "roles": ["ci_doctor"], "schedules": ["ci-doctor", "shift-doctor"],
+     "week": {"sessions": 0, "attempts": 0, "merged": 0, "closed": 0, "reviews": 0, "runs": 182, "runs_failed": 1},
+     "success_rate": 0.99, "success_basis": "181 of 182 runs filed, last 30 days", "cost_tier": "subscription",
+     "last_seen_at": "2026-11-28T11:20:00Z", "now": 0},
+    {"company": "example-co", "ghost": "not_on_the_roster", "roles": ["reviewer"], "schedules": [],
+     "week": {"sessions": 0, "attempts": 0, "merged": 0, "closed": 0, "reviews": 11, "runs": 0, "runs_failed": 0},
+     "success_rate": None, "success_basis": None, "cost_tier": "frontier", "last_seen_at": None, "now": 0},
+    {"company": "other-co", "ghost": "nixie", "roles": ["scribe"], "schedules": ["weekly-recap", "content-calendar"],
+     "week": {"sessions": 0, "attempts": 0, "merged": 0, "closed": 0, "reviews": 0, "runs": 3, "runs_failed": 0},
+     "success_rate": 1.0, "success_basis": "3 of 3 runs filed, last 30 days", "cost_tier": "local",
+     "last_seen_at": "2026-11-28T09:00:00Z", "now": 0},
+]
+SOURCES = {"example-co": [{"adapter": "feed", "last_ok_at": "2026-11-28T11:56:00Z", "last_event_at": "2026-11-28T11:56:00Z",
+                           "stale_after": "2026-11-28T12:26:00Z"}],
+           "other-co": [{"adapter": "feed", "last_ok_at": "2026-11-28T09:00:00Z", "last_event_at": "2026-11-28T09:00:00Z",
+                         "stale_after": "2026-11-28T09:30:00Z"}]}
+
+
+class Command:
+    """The Command Center's state. Tests change it directly."""
+
+    def __init__(self):
+        self.enabled = True           # False: a store from before these routes (404)
+        self.feedback = []            # bodies of every feedback taken
+        self.directions = []          # bodies of every direction taken
+        self.keys = {}
+
+
+class CommandRoutes:
+    """Mixed into fake.Handler. Each returns True when it answered."""
+
+    def _co_roles(self):
+        return ROLES.get(self.headers.get("Authorization", "").removeprefix("Bearer "), {})
+
+    def _companies(self, qs):
+        roles = self._co_roles()
+        wanted = [s for s in (qs.get("companies") or "").split(",") if s] or None
+        return [dict(c, role=roles[c["slug"]]) for c in COMPANIES if c["slug"] in roles and (wanted is None or c["slug"] in wanted)]
+
+    def command_get(self, parts, qs):
+        st = self.store.command
+        if parts[:1] != ["v1"] or len(parts) != 2 or parts[1] not in ("command", "calendar", "crew", "schedules"):
+            return False
+        if not st.enabled:
+            self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+            return True
+        cos = self._companies(qs)
+        mine = {c["slug"] for c in cos}
+        pick = lambda rows: [r for r in rows if r["company"] in mine]  # noqa: E731
+        if parts[1] == "command":
+            needs = pick(NEEDS)
+            body = {"schema": 1, "generated_at": "2026-11-28T12:00:00Z", "companies": cos, "needs_you": needs,
+                    "now": pick(NOW_ITEMS), "upcoming": [i for i in pick(CALENDAR) if i["at"] >= "2026-11-28T12:00:00Z"],
+                    "done": pick(DONE), "counts": {"needs_you": len(needs), "now": len(pick(NOW_ITEMS)), "upcoming_today": 4,
+                                                   "done": len(pick(DONE))},
+                    "sources": {s: SOURCES[s] for s in mine}}
+        elif parts[1] == "calendar":
+            if not qs.get("from") or not qs.get("to"):
+                self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "from and to"}})
+                return True
+            items = [i for i in pick(CALENDAR) if qs["from"] <= i["at"] < qs["to"]]
+            body = {"schema": 1, "companies": cos, "from": qs["from"], "to": qs["to"], "items": items, "truncated": False}
+        elif parts[1] == "crew":
+            body = {"schema": 1, "companies": cos, "since": "2026-11-21T12:00:00Z", "crew": pick(CREW)}
+        else:
+            body = {"schema": 1, "companies": cos, "schedules": []}
+        self.send_json(200, body)
+        return True
+
+    def command_write(self, rest, body):
+        st = self.store.command
+        if rest[2:] not in (["feedback"], ["direction"]) or rest[:1] != ["t"]:
+            return False
+        slug = rest[1]
+        role = self._co_roles().get(slug)
+        if not st.enabled or role is None:
+            self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+            return True
+        if role != "owner":
+            self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "owners only"}})
+            return True
+        which = rest[2]
+        dup = body.get("key") in st.keys
+        st.keys.setdefault(body.get("key"), which)
+        (st.feedback if which == "feedback" else st.directions).append(dict(body, company=slug))
+        if which == "feedback":
+            self.send_json(200, {"schema": 1, "status": "duplicate" if dup else "recorded", "feedback_id": "fbk_" + "1" * 26,
+                                 "at": "2026-11-28T12:00:00Z", "event": {"session_id": A, "seq": 14}})
+        else:
+            self.send_json(202, {"schema": 1, "status": "duplicate" if dup else "queued", "direction_id": "dir_" + "2" * 26,
+                                 "at": "2026-11-28T12:00:00Z"})
+        return True
+
+
+def parts_of(path):
+    return [urllib.parse.unquote(p) for p in urllib.parse.urlsplit(path).path.split("/") if p]
+
+
+__all__ = ["Command", "CommandRoutes", "COMPANIES", "json"]

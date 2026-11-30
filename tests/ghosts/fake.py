@@ -8,6 +8,7 @@ import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from fake_command import Command, CommandRoutes
 from fake_mail import Mail, MailRoutes
 
 TOKEN = "test-token"
@@ -194,13 +195,14 @@ class Store:
         self.presence = []
         self.events_written = 0       # request.answered events the store wrote
         self.mail = Mail()            # slice 2b: own sessions, mailboxes, messages, editions
+        self.command = Command()      # the Command Center, calendar, crew, feedback and direction
 
     def log(self, path, headers):
         with self.lock:
             self.requests.append((path, {k.lower(): v for k, v in headers.items()}))
 
 
-class Handler(MailRoutes, BaseHTTPRequestHandler):
+class Handler(CommandRoutes, MailRoutes, BaseHTTPRequestHandler):
     store = None
 
     def log_message(self, *a):
@@ -230,6 +232,8 @@ class Handler(MailRoutes, BaseHTTPRequestHandler):
         u = urllib.parse.urlsplit(self.path)
         qs = dict(urllib.parse.parse_qsl(u.query))
         parts = [urllib.parse.unquote(p) for p in u.path.split("/") if p]
+        if self.command_get(parts, qs):
+            return
         if parts == ["v1", "me"]:
             return self.send_json(200, {"schema": 1, "sub": "user-1", "tenants": [{"slug": COMPANY, "role": "owner"}]})
         if parts == ["v1", "me", "notices"]:
@@ -320,6 +324,8 @@ class Handler(MailRoutes, BaseHTTPRequestHandler):
         if not isinstance(body, dict):
             return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "not JSON"}})
         parts = [urllib.parse.unquote(p) for p in urllib.parse.urlsplit(self.path).path.split("/") if p]
+        if self.command_write(parts[1:], body):
+            return
         if parts == ["v1", "me", "presence"] and self.command == "POST":
             st.presence.append(body)
             return self.send_json(200, {"schema": 1, "active_until": "2026-11-28T12:02:00Z"})

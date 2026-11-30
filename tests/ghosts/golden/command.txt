@@ -1,0 +1,37 @@
+Command Center · all companies: Example Co, Other Co
+4 things need you.
+
+Needs you (4)
+  !! [Example Co] Q-41   Which track goes under the demo video?      due in 21 h
+       Direction · DEEPWIRE · GS-13
+       bromigos ghosts answer Q-41 --choice house --company example-co
+  !  [Other Co]   Q-7    Add the job Stale tickets?                due in 2 days
+       mon 09:00 Los Angeles · reads the tracker · digest only · Local model ·…
+       bromigos ghosts answer Q-7 --choice add --company other-co
+  !  [Example Co] GS-4   Competitor watch failed
+       a job failed · Its last run failed; it tries once more inside its window…
+     [Example Co] GS-11  Board: sprites flicker on resize
+       stuck · Stuck · fix rounds used up · REDLINE
+
+Going on now (2)
+     [Other Co]   GS-31  Fix the checkout redirect                        22 min
+       Checks running · REDLINE
+     [Example Co] GS-13  Add a dark mode switch to the settings page      48 min
+       Reviewing · gate · FANDROID
+
+Coming up today (3)
+  12:20  [Example Co] Shift doctor · FAILSAFE · every :20 (12 more today)
+  16:00  [Other Co]   Weekly recap · NIXIE
+  18:00  [Example Co] Agent summary · SIBYL
+  This week: Sat 14 · Sun 2 · Mon 2 · Tue 0 · Wed 1 · Thu 0 · Fri 1
+
+Done since you last looked (3)
+  ✓  [Example Co] GS-12  merged   Fix the theme switcher's preview on w… 2 h ago
+  ▤  [Other Co]   GS-8   digest   Founders brief                      +1 3 h ago
+  ◎  [Example Co] GS-5   finding  Shift doctor: a lane waited 31 minute… 1 h ago
+
+  Not reporting: Other Co (its tick has gone quiet, so what it shows may be out
+  of date).
+
+Tell VECTOR: bromigos ghosts direct "pause the research job" --company NAME
+Rate a result: bromigos ghosts feedback GS-n up|down [--comment TEXT]

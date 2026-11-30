@@ -15,8 +15,8 @@ ghosts](../manual/src/ghosts.md) page.
 | `lib/bromigos_ghosts.py` | The store client, the cache, the text views, `watch`, requests and answers, the inbox, read places, notices, and the local readers for brodecd and Claude Code. |
 | `lib/bromigos_ghostmail.py` | Slice 2b: registering an engine session, the local registrations, the Claude Code hook (install, remove, one turn), notes and mailboxes, editions, and the MCP server's tools. |
 | `bin/bromigos-ghosts-mcp` | The MCP server (stdio, the `mcp` SDK's `MCPServer`): `send`, `ask`, `inbox`. `bromigos ghosts mcp` runs it through the router. |
-| `lib/bromigos_ghostwords.py` | What every ghost surface shares: the public roster (faces), request category words, cost, audience and resolution words. The standard library only; the lab console ships its own copy as `bromigos_homelab/ghostwords.py`. |
-| `tests/ghosts/` | Tests against a stand-in store and a stand-in brodecd (`fake.py`, with the slice-2b routes in `fake_mail.py`), golden texts (`golden/`) and the public hygiene check (`test_hygiene.py`). |
+| `lib/bromigos_ghostwords.py` | What every ghost surface shares: the public roster (faces), request category words, cost, audience and resolution words, and the Command Center's words (company chips, what needs you, calendar items, crew rows, cost tiers). The standard library only; the lab console ships its own copy as `bromigos_homelab/ghostwords.py`. |
+| `tests/ghosts/` | Tests against a stand-in store and a stand-in brodecd (`fake.py`, with the slice-2b routes in `fake_mail.py` and the Command Center's in `fake_command.py`, two companies: `example-co` and `other-co`), golden texts (`golden/`) and the public hygiene check (`test_hygiene.py`). |
 
 The lab console's Shift tab ([shift.md](shift.md)) reads the same store, from the same
 `ghosts.toml`, through `homelab/lib/bromigos_homelab/shift.py`. Both use the same
@@ -48,7 +48,7 @@ answering, with a message to update bromigOS.
 | Route | Used by | What the client reads |
 |---|---|---|
 | `GET /v1/me` | every command without a company | `tenants[].slug` |
-| `GET /v1/t/{tenant}/sessions?limit=&cursor=` | `ghosts` | `sessions[]`: `short_id`, `session_id`, `title`, `kind`, `snapshot.phrase`, `snapshot.lane`, `ghost.id`, `updated_at`. `next` is the cursor for the next page, or null |
+| `GET /v1/t/{tenant}/sessions?limit=&cursor=` | `ghosts list` (and `ghosts` against a store with no Command Center) | `sessions[]`: `short_id`, `session_id`, `title`, `kind`, `snapshot.phrase`, `snapshot.lane`, `ghost.id`, `updated_at`. `next` is the cursor for the next page, or null |
 | `GET /v1/t/{tenant}/resolve?ref=` | `show`, `watch` | `session_id`. `404` means no such session |
 | `GET /v1/t/{tenant}/sessions/{id}` | `show`, `watch` | the session, with `work`, `attempts`, `provider_refs` and `capabilities`, either inside `session` or beside it. `last_seq` and `closed_at` end a watch |
 | `GET /v1/t/{tenant}/sessions/{id}/events?after=&limit=200` | `show`, `watch` | `events[]` in `seq` order; `next` null on the last page |
@@ -127,6 +127,45 @@ number still counts for `watch`'s gap check.
 
 All text from the store is someone else's words. The client strips escape sequences,
 control and invisible characters, and cuts it to length before printing (`clean()`).
+
+## The Command Center
+
+`bromigos ghosts` with no command opens on the *Command Center*: one answer across every
+company the account is a member of, never one company at a time. `--company` narrows it
+(a comma list is fine); `ghosts.toml`'s `company` does not apply here, so a default company
+never hides another company's request. The desktop's shift window, the lab console's SHIFT
+tab and the Lab board show the same sections from the same routes ([shift.md](shift.md)).
+
+| Section | From | What a line says |
+|---|---|---|
+| Needs you | `needs_you[]` | urgency (`!!` a request due within a day or reserved, `!` a request, a drafted job or a failed job), the company chip, `Q-n` or `GS-n`, the title, when it's due; then its category or why, and for a request the exact `answer` command |
+| Going on now | `now[]` | the chip, `GS-n`, the title and how long it has been going; then its phrase and its ghost |
+| Coming up today | `upcoming[]` | the local time, the chip, the job; hourly jobs fold into one line with their count. Then a strip of the week: runs a day |
+| Done since you last looked | `done[]` | a glyph (`✓` merged, `×` closed, `▤` digest, `◎` finding, `!` failed), the chip, `GS-n`, the kind, the title, `+1`/`-1` for your own feedback, how long ago |
+
+A company whose `feed` source is past its `stale_after` is named under the sections ("Not
+reporting"), so a quiet list isn't mistaken for a calm one. A store from before these routes
+answers `404`: the client says so on stderr and prints the per-company list instead.
+
+`calendar` reads `GET /v1/calendar?from=&to=` for a day, the 7 days from today, or the six
+weeks that hold this month, on this computer's clock. `crew` reads `GET /v1/crew`.
+`feedback` and `direct` are the only writes: `POST /v1/t/{tenant}/feedback` and
+`POST /v1/t/{tenant}/direction`, each with a random 32-hex `key` so a retry is the same
+record, both owners only, both needing the sign-in's `ghosts:answer` (a personal access
+token never has it). Feedback changes nothing by itself; direction reaches the company's
+lead the way the owner's BRODEC chat does, and the tick decides what starts.
+
+| Route | Used by | What the client reads |
+|---|---|---|
+| `GET /v1/command?companies=&days=` | `ghosts` | `companies[] {slug, name, role, color}`, `needs_you[]`, `now[]`, `upcoming[]`, `done[]`, `counts.needs_you`, `sources{slug: [{adapter, stale_after}]}` |
+| `GET /v1/calendar?from=&to=&companies=` | `calendar` | `items[] {company, kind: run\|ran\|deadline, at, title, state, ghost, count, every}` |
+| `GET /v1/crew?companies=&days=` | `crew` | `crew[] {company, ghost, roles, schedules, week, success_rate, success_basis, cost_tier, now}` |
+| `POST /v1/t/{tenant}/feedback` | `feedback` | `{schema, key, target {kind: session\|schedule\|ghost, ref}, rating: up\|down\|null, comment, device}` → `status` (`recorded`, `duplicate`) |
+| `POST /v1/t/{tenant}/direction` | `direct` | `{schema, key, text, voice: false, device}` → `status` (`queued`, `duplicate`), `direction_id` |
+
+Ghost ids are drawn only through the public roster (an unlisted id is `◇`), company names
+and titles are cleaned like every other text of the store's, and `color` is an index into
+the surface's own palette.
 
 ## watch
 
@@ -401,7 +440,12 @@ Every `--json` output is an object with `"schema": 1` and a `kind`:
 
 | Command | `kind` | Fields |
 |---|---|---|
-| `ghosts --json` | `ghosts.list` | `companies[]`: `{company, sessions, more}`, then `stale`, `cached_age_s`, `unreachable` |
+| `ghosts --json` | `ghosts.command` | `generated_at`, `companies`, `needs_you`, `now`, `upcoming`, `done`, `counts`, `sources` (the store's answer), then `stale`, `cached_age_s`, `unreachable` |
+| `list --json` | `ghosts.list` | `companies[]`: `{company, sessions, more}`, then `stale`, `cached_age_s`, `unreachable` |
+| `calendar --json` | `ghosts.calendar` | `view` (`day`, `week`, `month`), `companies`, `from`, `to`, `items`, `truncated`, and the three stale fields |
+| `crew --json` | `ghosts.crew` | `companies`, `since`, `crew`, and the three stale fields |
+| `feedback --json` | `ghosts.feedback` | `company`, `target`, `status`, `feedback_id`, `at` |
+| `direct --json` | `ghosts.direction` | `company`, `status`, `direction_id`, `at` |
 | `show REF --json` | `ghosts.show` | `company`, `session` (the store's record with `work`, `attempts`, `provider_refs`, `capabilities`), `events`, and the three stale fields |
 | `show brodec:<job> --json` (from brodecd) | `ghosts.local_job` | `job` |
 | `watch REF --json` | `ghosts.event` | one object a line: `company`, `session_id`, `event` |
@@ -435,4 +479,4 @@ package's `check()` runs them on every build. `test_hygiene.py` reads every file
 client, its docs and its tests for anything private: private addresses, internal host
 names, tokens, Vault paths, account ids, a company other than the fixtures' `example-co`,
 and the private words the repository refuses (`tools/privacy/private_words.py`). Fixtures
-use `example-co`, `example.org` and made-up ids only.
+use `example-co`, `other-co`, `example.org` and made-up ids only.

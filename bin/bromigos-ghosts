@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# bromigos:summary=What your ghosts (AI coding agents) are doing and asking: their sessions from your lab's session store, one in full, one live, their requests and your answers, and the BRODEC jobs and Claude Code sessions on this computer
-# bromigos:args=[list] [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish
-# bromigos:examples=bromigos ghosts; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json; bromigos ghosts requests; bromigos ghosts requests show Q-41; bromigos ghosts answer Q-41 --choice house; bromigos ghosts inbox; bromigos ghosts seen GS-12; bromigos ghosts notices --follow; bromigos ghosts register; bromigos ghosts mailbox accept preview; bromigos ghosts send GS-214 "the API moved to v2"; bromigos ghosts edition new GS-214 --to owner,member
+# bromigos:summary=What your ghosts (AI coding agents) are doing and asking, across every company: the Command Center (what needs you, what's running, what's coming up, what finished), the calendar of scheduled jobs, the crew, their sessions from your lab's session store, one in full, one live, their requests and your answers, and the BRODEC jobs and Claude Code sessions on this computer
+# bromigos:args=[--company NAME] [--json] | calendar [--day|--week|--month] [--company NAME] [--json] | crew [--company NAME] [--json] | feedback REF|--schedule ID|--ghost ID up|down|none [--comment TEXT] | direct TEXT [--company NAME] | list [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish
+# bromigos:examples=bromigos ghosts; bromigos ghosts calendar; bromigos ghosts calendar --month --company example-co; bromigos ghosts crew; bromigos ghosts feedback GS-12 down --comment "too long"; bromigos ghosts direct "pause the research job" --company example-co; bromigos ghosts list; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json; bromigos ghosts requests; bromigos ghosts requests show Q-41; bromigos ghosts answer Q-41 --choice house; bromigos ghosts inbox; bromigos ghosts seen GS-12; bromigos ghosts notices --follow; bromigos ghosts register; bromigos ghosts mailbox accept preview; bromigos ghosts send GS-214 "the API moved to v2"; bromigos ghosts edition new GS-214 --to owner,member
 """bromigos-ghosts (`bromigos ghosts`): what your ghosts are doing (docs/ghosts.md).
 
 A ghost is an AI coding agent that works for you. Each piece of its work is a session, kept
@@ -9,7 +9,42 @@ by your lab's session store with everything that happened to it. A ghost can als
 decide something: a request, Q-n. The client writes only your own things: an answer, your
 read place, your own coding sessions, your notes, your mailboxes and your editions.
 
-  bromigos ghosts [list]              each company's sessions, the newest change first: the
+  bromigos ghosts                     the Command Center, across every company your account is
+                                      a member of: what needs you (requests, a job VECTOR
+                                      drafted, failed jobs, stuck work, proposals), what's
+                                      going on now, what's coming up today and this week, and
+                                      what finished since you last looked. Each line carries
+                                      its company
+      --company NAME[,NAME]           narrow it to these companies (ghosts.toml's `company`
+                                      doesn't apply: it always opens on every company)
+      --days N                        how far "coming up" looks ahead: 1 to 31 (default 7)
+      --json                          the Command Center as JSON
+  bromigos ghosts calendar            every company's scheduled jobs: the runs coming up, the
+                                      runs that happened (filed, failed, missed) and
+                                      deadlines, this week by day, on this computer's clock
+      --day, --week, --month          today, the 7 days from today (the default), or this
+                                      month as a grid
+      --company NAME[,NAME], --json   as above
+  bromigos ghosts crew                each company's ghosts: role, the jobs each owns, this
+                                      week's work, success rate and cost tier (plan tokens,
+                                      a local model, or a metered frontier model)
+      --company NAME[,NAME], --json   as above
+  bromigos ghosts feedback REF up|down
+                                      thumbs up or down on a result (REF: GS-12 or ses_…).
+                                      Owners only. It changes nothing by itself: when feedback
+                                      on a job or a ghost repeats, VECTOR drafts a change and
+                                      asks you first
+      --schedule ID, --ghost ID       on a scheduled job, or a ghost, instead of a session
+      --comment TEXT                  a few words (at most 500); with `none` as the rating,
+                                      a comment alone
+      --company NAME                  as for list
+  bromigos ghosts direct TEXT         tell VECTOR something (TEXT, or - for stdin): "pause the
+                                      research job", "tell GS-12 to skip the docs". Owners
+                                      only. The company's lead reads it as it reads your
+                                      BRODEC chat: two readings, the same policy; what starts
+                                      is the tick's decision
+      --company NAME                  which company (asked when you're in more than one)
+  bromigos ghosts list                each company's sessions, the newest change first: the
                                       session's short id, title and what's happening now
       --company NAME                  one company (default: ghosts.toml's `company`, else
                                       every company your account is a member of)
@@ -133,7 +168,7 @@ The store's address is yours to set, in ~/.config/bromigos/ghosts.toml:
 
 Reading the store needs your Bromigos account: run `bromigos login` first. Answering also
 needs the sign-in's `ghosts:answer`, which `bromigos login` asks for and a personal access
-token never has: a script doesn't answer a decision. Registering, notes and mailboxes need
+token never has: a script doesn't answer a decision, give feedback or give VECTOR direction. Registering, notes and mailboxes need
 `ghosts:send` (a personal access token may carry it); editions need `ghosts:share` (never a
 token's). `bromigos login` asks for all three.
 
@@ -1127,10 +1162,172 @@ def edition_publish(args):
     return G.OK
 
 
+# ------------------------------------------------------------------ the Command Center
+
+def narrow(given):
+    """--company narrows the all-companies views; it never gates them (ghosts.toml's default
+    company doesn't apply here: the Command Center always opens on every company)."""
+    if not given:
+        return None
+    names = [n.strip() for n in given.split(",") if n.strip()]
+    for n in names:
+        if not G._SLUG.fullmatch(n):
+            raise G.Bad(f"{G.clean(n, 40)!r} isn't a company's short name (lower case, digits and dashes)")
+    return names
+
+
+def cmd_command(args):
+    got, rest = options(args, ("--json",), ("--company", "--days"))
+    if rest:
+        raise G.Bad(f"`bromigos ghosts` takes no {G.clean(rest[0], 30)!r}. `bromigos ghosts --help` lists the commands.")
+    days = number(got, "--days", 1, 31, 7)
+    cfg = G.load_config()
+    store = store_for(cfg)
+    try:
+        doc = G.command_center(store, narrow(got.get("--company")), days)
+    except G.NoCommandCenter as e:
+        say(e.words + " Here are the sessions instead.")
+        return cmd_list([a for a in args if a != "--days"] if "--days" not in got else
+                        [a for a in args if a not in ("--days", got["--days"])])
+    stale_head = store.stale is not None
+    if "--json" in got:
+        dump(dict({"kind": "ghosts.command", **{k: doc.get(k) for k in ("generated_at", "companies", "needs_you", "now",
+                                                                        "upcoming", "done", "counts", "sources")}},
+                  **stale_fields(store)))
+    else:
+        if stale_head:
+            print(G.stale_head(store, G.now()))
+        print(G.render_command(doc, G.now(), narrowed=bool(got.get("--company"))))
+    return G.UNREACHABLE if stale_head else G.OK
+
+
+def cmd_calendar(args):
+    got, rest = options(args, ("--json", "--day", "--week", "--month"), ("--company",))
+    if rest:
+        raise G.Bad(f"calendar takes no {G.clean(rest[0], 30)!r}")
+    views = [v for v in ("--day", "--week", "--month") if v in got]
+    if len(views) > 1:
+        raise G.Bad("give one of --day, --week or --month")
+    view = views[0][2:] if views else "week"
+    cfg = G.load_config()
+    store = store_for(cfg)
+    t = G.now()
+    start, end, _first = G.calendar_window(view, t)
+    doc = G.calendar(store, start, end, narrow(got.get("--company")))
+    stale_head = store.stale is not None
+    if "--json" in got:
+        dump(dict({"kind": "ghosts.calendar", "view": view, **{k: doc.get(k) for k in ("companies", "from", "to", "items",
+                                                                                       "truncated")}},
+                  **stale_fields(store)))
+    else:
+        if stale_head:
+            print(G.stale_head(store, t))
+        print(G.render_calendar(doc, view, t))
+    return G.UNREACHABLE if stale_head else G.OK
+
+
+def cmd_crew(args):
+    got, rest = options(args, ("--json",), ("--company", "--days"))
+    if rest:
+        raise G.Bad(f"crew takes no {G.clean(rest[0], 30)!r}")
+    days = number(got, "--days", 1, 30, 7)
+    cfg = G.load_config()
+    store = store_for(cfg)
+    doc = G.crew(store, narrow(got.get("--company")), days)
+    stale_head = store.stale is not None
+    if "--json" in got:
+        dump(dict({"kind": "ghosts.crew", **{k: doc.get(k) for k in ("companies", "since", "crew")}}, **stale_fields(store)))
+    else:
+        if stale_head:
+            print(G.stale_head(store, G.now()))
+        print(G.render_crew(doc, G.now()))
+    return G.UNREACHABLE if stale_head else G.OK
+
+
+_GHOST_ID = __import__("re").compile(r"[a-z][a-z0-9_]{0,40}")
+_JOB_ID = __import__("re").compile(r"[a-z0-9][a-z0-9-]{0,62}")
+
+
+def cmd_feedback(args):
+    got, rest = options(args, ("--json",), ("--company", "--comment", "--schedule", "--ghost"))
+    targets = [k for k in ("--schedule", "--ghost") if k in got]
+    if len(targets) > 1:
+        raise G.Bad("give one of REF, --schedule ID or --ghost ID")
+    if targets:
+        kind, ref = targets[0][2:], got[targets[0]]
+        if len(rest) != 1:
+            raise G.Bad(f"feedback {targets[0]} ID takes up or down")
+        rating = rest[0]
+        if not (_JOB_ID if kind == "schedule" else _GHOST_ID).fullmatch(ref):
+            raise G.Bad(f"{G.clean(ref, 40)!r} isn't a {'job' if kind == 'schedule' else 'ghost'} id")
+    else:
+        if len(rest) != 2:
+            raise G.Bad("feedback takes REF and up or down: bromigos ghosts feedback GS-12 up")
+        kind, ref, rating = "session", rest[0], rest[1]
+        if not (G._GS.fullmatch(ref) or G._SES.fullmatch(ref)):
+            raise G.Bad(f"{G.clean(ref, 40)!r} isn't a session: give its short id (GS-12) or its ses_ id")
+        if G._GS.fullmatch(ref):
+            ref = f"GS-{int(G._GS.fullmatch(ref).group(1))}"
+    if rating not in ("up", "down", "none"):
+        raise G.Bad("the rating is up, down or none (with --comment)")
+    comment = got.get("--comment")
+    if comment is not None and not 1 <= len(comment.strip()) <= 500:
+        raise G.Bad("--comment takes 1 to 500 characters")
+    if rating == "none" and not comment:
+        raise G.Bad("a rating of none needs --comment")
+    cfg = G.load_config()
+    store = store_for(cfg)
+    slug = one_company(store, cfg, got.get("--company"))
+    try:
+        res = G.feedback(store, slug, kind, ref, None if rating == "none" else rating, comment)
+    except G.Denied as e:
+        if e.status == 403 and e.reason == "scope_missing":
+            raise scope_words(e, "ghosts:answer", "give feedback")
+        if e.status == 403:
+            raise G.Denied("only an owner of the company gives feedback.")
+        raise
+    if "--json" in got:
+        dump({"kind": "ghosts.feedback", "company": slug, "target": {"kind": kind, "ref": ref},
+              "status": res.get("status"), "feedback_id": res.get("feedback_id"), "at": res.get("at")})
+    else:
+        what = {"session": ref, "schedule": f"the job {ref}", "ghost": f"the ghost {W.ghost_name(ref) or ref}"}[kind]
+        said = {"up": "thumbs up", "down": "thumbs down", "none": "a comment"}[rating]
+        print(f"Kept: {said} on {what} ({slug})" + (" · already given" if res.get("status") == "duplicate" else "") + ".")
+        print("It changes nothing by itself. When feedback repeats, VECTOR drafts a change and asks you first.")
+    return G.OK
+
+
+def cmd_direct(args):
+    got, rest = options(args, ("--json",), ("--company",))
+    text = message_text(rest) if rest else ""
+    if not text or len(text) > 2000:
+        raise G.Bad("direct takes your words for VECTOR (1 to 2000 characters), or - to read them from stdin")
+    cfg = G.load_config()
+    store = store_for(cfg)
+    slug = one_company(store, cfg, got.get("--company"))
+    try:
+        res = G.direct(store, slug, text)
+    except G.Denied as e:
+        if e.status == 403 and e.reason == "scope_missing":
+            raise scope_words(e, "ghosts:answer", "give VECTOR direction")
+        if e.status == 403:
+            raise G.Denied("only an owner of the company gives VECTOR direction from here.")
+        raise
+    if "--json" in got:
+        dump({"kind": "ghosts.direction", "company": slug, "status": res.get("status"),
+              "direction_id": res.get("direction_id"), "at": res.get("at")})
+    else:
+        print(f"Sent to VECTOR for {slug}" + (" (already sent)" if res.get("status") == "duplicate" else "") + ".")
+        print("The lead reads it the way it reads your BRODEC chat: what starts is the tick's decision.")
+        print("VECTOR answers in your BRODEC chat; what starts shows in the Command Center (bromigos ghosts).")
+    return G.OK
+
+
 VERBS = {"list": cmd_list, "show": cmd_show, "watch": cmd_watch, "local": cmd_local, "requests": cmd_requests,
          "answer": cmd_answer, "inbox": cmd_inbox, "seen": cmd_seen, "notices": cmd_notices,
          "register": cmd_register, "hook": cmd_hook, "send": cmd_send, "ask": cmd_ask, "messages": cmd_messages,
-         "mailbox": cmd_mailbox, "edition": cmd_edition}
+         "mailbox": cmd_mailbox, "edition": cmd_edition, "command": cmd_command, "calendar": cmd_calendar,
+         "crew": cmd_crew, "feedback": cmd_feedback, "direct": cmd_direct}
 
 
 def main(argv):
@@ -1138,7 +1335,10 @@ def main(argv):
     if args and args[0] in ("help", "-h", "--help") or any(a in ("-h", "--help") for a in args):
         print(USAGE)
         return G.OK
-    verb = args.pop(0) if args and not args[0].startswith("-") else "list"
+    if args and not args[0].startswith("-"):
+        verb = args.pop(0)
+    else:                                       # no command: the Command Center (the list's own options: the list)
+        verb = "list" if any(a in ("--limit", "--all") for a in args) else "command"
     if verb not in VERBS:
         say(f"no such command: {G.clean(verb, 30)}. `bromigos ghosts --help` lists them.")
         return G.BAD

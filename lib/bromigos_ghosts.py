@@ -1442,3 +1442,271 @@ def notice_line(n):
     words = clean(n.get("because"), 160) or W.LOCK_TEXT
     held = " (held for quiet hours)" if n.get("deliver") == "held" else ""
     return cut(f"{seq:>5}  {clean(n.get('tenant'), 24)}  " + (f"[{act}] " if act else "") + words + held, WIDTH)
+
+
+# ------------------------------------------------------------------ the Command Center (all companies)
+#
+# GET /v1/command, /v1/calendar, /v1/crew, /v1/schedules: one answer across every company the
+# account is a member of (docs/ghosts.md "The Command Center"). `--company` narrows; it never
+# gates. A store from before these routes answers 404: the caller says so and shows the list.
+
+class NoCommandCenter(Problem):
+    code = 3
+
+    def __init__(self, words="the session store has no Command Center yet (it's older than this bromigos)."):
+        super().__init__(words, 404)
+
+
+def _across(store, path, params, slugs):
+    p = dict(params or {})
+    if slugs:
+        p["companies"] = ",".join(slugs)
+    try:
+        return store.get(path, p)
+    except NotFound:
+        raise NoCommandCenter()
+
+
+def command_center(store, slugs=None, days=7, done_limit=30):
+    """The Command Center: {"companies", "needs_you", "now", "upcoming", "done", "counts", "sources"}."""
+    return _across(store, "/v1/command", {"days": days, "done_limit": done_limit}, slugs)
+
+
+def calendar(store, start, end, slugs=None):
+    """Every company's calendar items between two times (seconds): planned runs, runs that
+    happened, deadlines."""
+    iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))  # noqa: E731
+    return _across(store, "/v1/calendar", {"from": iso(start), "to": iso(end)}, slugs)
+
+
+def crew(store, slugs=None, days=7):
+    return _across(store, "/v1/crew", {"days": days}, slugs)
+
+
+def schedules(store, slugs=None):
+    return _across(store, "/v1/schedules", None, slugs)
+
+
+def calendar_window(view, t):
+    """(start, end, first day) in seconds for a day, week or month view, on this computer's clock.
+    A week starts today; a month view covers the weeks that hold this month (Monday first)."""
+    lt = time.localtime(t)
+    midnight = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
+    if view == "day":
+        return midnight, time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday + 1, 0, 0, 0, 0, 0, -1)), midnight
+    if view == "month":
+        first = time.mktime((lt.tm_year, lt.tm_mon, 1, 0, 0, 0, 0, 0, -1))
+        wd = time.localtime(first).tm_wday
+        start = time.mktime((lt.tm_year, lt.tm_mon, 1 - wd, 0, 0, 0, 0, 0, -1))
+        return start, time.mktime((lt.tm_year, lt.tm_mon, 1 - wd + 42, 0, 0, 0, 0, 0, -1)), first
+    return midnight, time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday + 7, 0, 0, 0, 0, 0, -1)), midnight
+
+
+def feedback(store, slug, target_kind, ref, rating, comment=None, key=None, device=None):
+    """Thumbs up or down (and a few words) on a session, a job or a ghost. Owners only; it
+    changes nothing by itself."""
+    body = {"schema": 1, "key": key or secrets.token_hex(16), "target": {"kind": target_kind, "ref": ref},
+            "rating": rating, "comment": comment or None, "device": {"id": device or device_id(), "surface": "cli"}}
+    try:
+        return store.send("POST", f"/v1/t/{q(slug)}/feedback", body)
+    except NotFound:
+        raise NotFound(f"nothing to give feedback on there, or the store at {store.host} takes no feedback yet.")
+
+
+def direct(store, slug, text, key=None, device=None):
+    """The owner's words to VECTOR, through the company's lead, as from the BRODEC chat."""
+    body = {"schema": 1, "key": key or secrets.token_hex(16), "text": text, "voice": False,
+            "device": {"id": device or device_id(), "surface": "cli"}}
+    try:
+        return store.send("POST", f"/v1/t/{q(slug)}/direction", body)
+    except NotFound:
+        raise NotFound(f"no company {slug} that you can see, or the store at {store.host} takes no direction yet.")
+
+
+def chip_text(c, width=13):
+    """A company's chip in a terminal: "[Example Co] ", the same width on every line."""
+    return f"[{cut(c['name'], width - 3)}]".ljust(width)
+
+
+def render_command(doc, t, narrowed=False):
+    """`bromigos ghosts`: the Command Center summary, every company, a company chip a line."""
+    cos = W.companies_of(doc)
+    names = ", ".join(c["name"] for c in cos.values()) or "none"
+    counts = doc.get("counts") if isinstance(doc.get("counts"), dict) else {}
+    needs = [W.need_view(i, cos, t) for i in doc.get("needs_you") or [] if isinstance(i, dict)]
+    nows = [W.now_view(i, cos, t) for i in doc.get("now") or [] if isinstance(i, dict)]
+    ups = [W.calendar_view(i, cos) for i in doc.get("upcoming") or [] if isinstance(i, dict)]
+    dones = [W.done_view(i, cos, t) for i in doc.get("done") or [] if isinstance(i, dict)]
+    n_need = counts.get("needs_you") if isinstance(counts.get("needs_you"), int) else len(needs)
+    out = [f"Command Center · {'' if narrowed else 'all companies: '}{names}",
+           ("Nothing needs you." if not n_need else f"{n_need} thing{'' if n_need == 1 else 's'} need{'s' if n_need == 1 else ''} you."), ""]
+    out.append(f"Needs you ({n_need})")
+    if not needs:
+        out.append("  You're clear.")
+    for v in needs:
+        mark = "!!" if v["urgency"] >= 3 else ("! " if v["urgency"] == 2 else "  ")
+        ref = (v["request"]["short"] if v["request"] else v["short_id"]) or ""
+        right = v["due"] and f"due {v['due']}"
+        room = WIDTH - 2 - 3 - 13 - 7 - len(right) - 1
+        out.append(f"  {mark} {chip_text(v['company'])}{ref:<7}{cut(v['title'], room):<{room}} {right}".rstrip())
+        bits = [v["word"]]
+        if v["request"]:
+            r = v["request"]
+            bits = [r["word"]] + ([r["cost"]] if r["cost"] else []) + (["reserved: only the owner"] if r["reserved"] else [])
+        elif v["why"]:
+            bits.append(v["why"])
+        if v["schedule"]:
+            s = v["schedule"]
+            zone = s["timezone"].rsplit("/", 1)[-1].replace("_", " ") if s["timezone"] else ""
+            bits = [f"{s['when']} {zone}".strip(), f"reads {s['reads']}", s["writes"], s["tier"]]
+        if v["ghost"]:
+            bits.append(v["ghost"])
+        if v["short_id"] and v["request"]:
+            bits.append(v["short_id"])
+        out.append(cut(" " * 7 + " · ".join(b for b in bits if b), WIDTH))
+        if v["request"] and v["request"]["eligible_me"] is not False and not v["request"]["reserved"]:
+            choice = v["request"]["recommendation"] or (v["request"]["options"][0]["id"] if v["request"]["options"] else "ID")
+            out.append(" " * 7 + f"bromigos ghosts answer {v['request']['short']} --choice {choice} --company {v['company']['slug']}")
+    out += ["", f"Going on now ({len(nows)})"]
+    if not nows:
+        out.append("  Nothing running right now.")
+    for v in nows:
+        right = v["for"]
+        room = WIDTH - 5 - 13 - 7 - len(right) - 1
+        out.append(f"     {chip_text(v['company'])}{v['short_id']:<7}{cut(v['title'], room):<{room}} {right}".rstrip())
+        out.append(cut(" " * 7 + " · ".join(b for b in (v["phrase"], v["ghost"]) if b), WIDTH))
+    today = W.day_key(t)
+    todays = [v for v in ups if v["at"] and W.day_key(v["at"]) == today]
+    out += ["", f"Coming up today ({len(todays)})"]
+    if not todays:
+        out.append("  Nothing else today.")
+    for v in todays[:12]:
+        extra = f" · every {v['every'].removeprefix('hourly ')} ({v['count']} more today)" if v["count"] else ""
+        out.append(cut(f"  {W.clock(v['at'], t, with_day=''):<6} {chip_text(v['company'])}{v['title']}"
+                       + (f" · {v['ghost']}" if v["ghost"] else "") + extra, WIDTH))
+    if len(todays) > 12:
+        out.append(f"  … and {len(todays) - 12} more: bromigos ghosts calendar --day")
+    out.append(week_strip(ups, t))
+    out += ["", f"Done since you last looked ({len(dones)})"]
+    if not dones:
+        out.append("  You're up to date.")
+    for v in dones:
+        right = ago(t - v["at"]) if v["at"] else ""
+        tag = {"up": " +1", "down": " -1"}.get(v["rating"], "")
+        glyph = v["glyph"]
+        room = WIDTH - 5 - 13 - 7 - 9 - len(right) - len(tag) - 1
+        out.append(cut(f"  {glyph}  {chip_text(v['company'])}{v['short_id']:<7}{v['word']:<9}{cut(v['title'], room):<{room}}{tag} {right}", WIDTH).rstrip())
+    stale = stale_companies(doc, t)
+    if stale:
+        out += [""] + wrap("Not reporting: " + ", ".join(W.chip(cos, s)["name"] for s in stale)
+                           + " (its tick has gone quiet, so what it shows may be out of date).", "  ")
+    out += ["", "Tell VECTOR: bromigos ghosts direct \"pause the research job\" --company NAME",
+            "Rate a result: bromigos ghosts feedback GS-n up|down [--comment TEXT]"]
+    return "\n".join(out).rstrip()
+
+
+def week_strip(items, t):
+    """"This week  Mon 30: 9 · Tue 1: 12 · …": runs and deadlines per day, from today."""
+    start, _end, _ = calendar_window("week", t)
+    days = []
+    for n in range(7):
+        lt = time.localtime(start + n * 86400 + 3600 * 3)
+        key = time.strftime("%Y-%m-%d", lt)
+        k = sum((v["count"] or 1) for v in items if v["at"] and W.day_key(v["at"]) == key)
+        days.append(f"{time.strftime('%a', lt)} {k}")
+    return cut("  This week: " + " · ".join(days), WIDTH)
+
+
+def stale_companies(doc, t):
+    out = []
+    src = doc.get("sources") if isinstance(doc.get("sources"), dict) else {}
+    for slug, rows in src.items():
+        for s in rows if isinstance(rows, list) else []:
+            if isinstance(s, dict) and s.get("adapter") == "feed":
+                after = moment(s.get("stale_after"))
+                if after and after < t:
+                    out.append(slug)
+    return out
+
+
+def render_calendar(doc, view, t):
+    """`bromigos ghosts calendar`: a day or a week as lines by day, or a month as a grid."""
+    cos = W.companies_of(doc)
+    items = sorted((W.calendar_view(i, cos) for i in doc.get("items") or [] if isinstance(i, dict)),
+                   key=lambda v: v["at"] or 0)
+    start, end, first = calendar_window(view, t)
+    names = ", ".join(c["name"] for c in cos.values()) or "none"
+    if view == "month":
+        return render_month(items, start, first, t, names)
+    head = time.strftime("%A %d %B", time.localtime(start)) if view == "day" else \
+        f"Week of {time.strftime('%a %d %b', time.localtime(start))}"
+    out = [f"{head} · {names}", ""]
+    days = (end - start) // 86400 if view != "day" else 1
+    for n in range(int(round(days))):
+        lt = time.localtime(start + n * 86400 + 3600 * 3)
+        key = time.strftime("%Y-%m-%d", lt)
+        todays = [v for v in items if v["at"] and W.day_key(v["at"]) == key]
+        out.append(time.strftime("%a %d %b", lt) + (" · today" if key == W.day_key(t) else ""))
+        if not todays:
+            out.append("  Nothing.")
+        for v in todays:
+            when = W.clock(v["at"], t, with_day="")
+            if v["kind"] == "deadline":
+                line = f"  {when:<6} {chip_text(v['company'])}due  {v['title']}"
+            else:
+                tag = {"ran": v["word"], "run": "" if v["state"] == "planned" else v["word"]}[v["kind"]]
+                line = f"  {when:<6} {chip_text(v['company'])}{v['title']}"
+                bits = [b for b in (f"every {v['every'].removeprefix('hourly ')}, {v['count']} runs" if v["count"] else "",
+                                    v["ghost"], tag) if b]
+                line += (" · " + " · ".join(bits)) if bits else ""
+            out.append(cut(line, WIDTH))
+        out.append("")
+    out.append("Times are this computer's. --day, --week or --month; --company narrows.")
+    return "\n".join(out).rstrip()
+
+
+def render_month(items, start, first, t, names):
+    month = time.localtime(first).tm_mon
+    out = [f"{time.strftime('%B %Y', time.localtime(first))} · {names}", "",
+           "  " + "".join(f"{d:<10}" for d in ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")).rstrip()]
+    for week in range(6):
+        cells = []
+        for d in range(7):
+            lt = time.localtime(start + (week * 7 + d) * 86400 + 3600 * 3)
+            key = time.strftime("%Y-%m-%d", lt)
+            todays = [v for v in items if v["at"] and W.day_key(v["at"]) == key]
+            runs = sum((v["count"] or 1) for v in todays if v["kind"] != "deadline")
+            due = sum(1 for v in todays if v["kind"] == "deadline")
+            failed = any(v["state"] in ("failed", "missed") for v in todays)
+            day = f"{lt.tm_mday:>2}" if lt.tm_mon == month else "  "
+            mark = ("*" if key == W.day_key(t) else " ")
+            cell = f"{day}{mark}" + (f"{runs:>3}" if runs and lt.tm_mon == month else "") + ("!" if failed and lt.tm_mon == month else "") + (f"⧗{due}" if due and lt.tm_mon == month else "")
+            cells.append(f"{cell:<10}")
+        out.append("  " + "".join(cells).rstrip())
+    out += ["", "A day: its date, the runs planned or done, ! a failed run, ⧗ deadlines, * today."]
+    return "\n".join(out)
+
+
+def render_crew(doc, t):
+    """`bromigos ghosts crew`: each company's ghosts, what they own and how this week went."""
+    cos = W.companies_of(doc)
+    rows = [W.crew_view(m, cos) for m in doc.get("crew") or [] if isinstance(m, dict)]
+    out = []
+    for slug, c in cos.items():
+        mine = [r for r in rows if r["company"]["slug"] == slug]
+        out.append(f"{c['name']}: {len(mine)} ghost{'' if len(mine) == 1 else 's'} on the shift")
+        if not mine:
+            out += ["  No ghost has worked here in the last 30 days.", ""]
+            continue
+        for r in mine:
+            role = ", ".join(r["roles"]) or "Ghost"
+            live = " · on it now" if r["now"] else ""
+            out.append(cut(f"  {r['ghost']:<18}{role:<14}{r['rate_words']:>5} success · {r['tier']}{live}", WIDTH))
+            bits = [W.week_words(r["week"])]
+            if r["schedules"]:
+                bits.append("owns " + ", ".join(r["schedules"]))
+            out.append(cut("    " + " · ".join(bits), WIDTH))
+            if r["basis"]:
+                out.append(cut("    " + r["basis"], WIDTH))
+        out.append("")
+    return "\n".join(out).rstrip()
