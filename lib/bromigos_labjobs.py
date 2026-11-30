@@ -2242,8 +2242,8 @@ def board_owners(where):
 def send_act(where, aid, doc, now):
     """One action, checked and sent: its receipt {"status": sent | failed, "words", …}. Never
     the token, in the receipt or anywhere else."""
-    def failed(words):
-        return {"status": "failed", "words": words}
+    def failed(words, result="failed"):
+        return {"status": "failed", "result": result, "words": words}
     if not isinstance(doc, dict) or doc.get("id") != aid or doc.get("kind") not in ("direction", "answer"):
         return failed("That wasn't an action the board makes, so nothing was sent.")
     at = doc.get("at")
@@ -2268,7 +2268,7 @@ def send_act(where, aid, doc, now):
             if not isinstance(text, str) or not 0 < len(text) <= 500:
                 return failed("Those words can't be sent.")
             got = person.direct(company, text, surface="desktop", key=aid, device=device)
-            return {"status": "sent", "words": ACT_SENT, "direction_id": _cut((got or {}).get("direction_id"), 40)}
+            return {"status": "sent", "result": "sent", "words": ACT_SENT, "direction_id": _cut((got or {}).get("direction_id"), 40)}
         # an answer: the request as the store has it now, read with the board's reader token, so
         # the option is the one the card showed, and the version is the current one
         short, i, label = doc.get("request"), doc.get("option"), doc.get("label")
@@ -2287,11 +2287,43 @@ def send_act(where, aid, doc, now):
         if not 0 <= i < len(opts) or " ".join(opts[i]["label"].split()) != " ".join(label.split()):
             return failed(f"{short} changed since you read it, so your answer wasn't sent. Read it again.")
         got = person.answer(company, rec, opts[i]["id"], note or None, surface="desktop", key=aid, device=device)
-        return {"status": "sent" if got.get("outcome") in ("applied", "duplicate") else "failed", "words": _cut(got.get("words"), 300)}
-    except S.ShiftError as e:
-        return failed(_cut(str(e), 300) or "The store didn't take it.")
+        took = got.get("outcome") in ("applied", "duplicate")
+        return {"status": "sent" if took else "failed", "result": "sent" if took else "refused", "words": _cut(got.get("words"), 300)}
+    except S.ShiftError as e:                       # the store said no (or didn't answer): its words
+        return failed(_cut(str(e), 300) or "The store didn't take it.", "refused")
     except Exception as e:                          # never the exception's own words: they could quote a request
         return failed(f"It couldn't be sent ({type(e).__name__}).")
+
+
+ACT_RESULTS = ("sent", "refused", "failed")
+
+
+def act_counts(where, owners=None):
+    """How many of the board's actions the follower took since this machine started, by result:
+    {"sent", "refused" (the store said no), "failed" (never sent)}. All 0 when it has taken none."""
+    out = dict.fromkeys(ACT_RESULTS, 0)
+    for state, _media in where.state_dirs():
+        data = read_regular(os.path.join(state, "acts-counts.json"), 4096, owners if owners is not None else state_owners(where, state))
+        with contextlib.suppress(ValueError, TypeError):
+            doc = json.loads(data) if data else None
+            if isinstance(doc, dict):
+                for k in ACT_RESULTS:
+                    if isinstance(doc.get(k), int) and not isinstance(doc[k], bool) and doc[k] >= 0:
+                        out[k] = doc[k]
+                return out
+    return out
+
+
+def follower_act_key(where, owners=None):
+    """Whether the follower could read the board's key the last time it ran (its jobs.json, however
+    old), or None when it hasn't said."""
+    for state, _media in where.state_dirs():
+        data = read_regular(os.path.join(state, "jobs.json"), JSON_MAX * 2, owners if owners is not None else state_owners(where, state))
+        with contextlib.suppress(ValueError, TypeError, RecursionError):
+            doc = json.loads(data) if data else None
+            if isinstance(doc, dict) and isinstance(doc.get("act_key"), bool):
+                return doc["act_key"]
+    return None
 
 
 def act_receipt(where, aid, owners=None):
@@ -2766,7 +2798,9 @@ class Follower:
                     keep.update(x for x in (m.get("media"), m.get("thumb")) if x)
         self.media.keep = keep
         self.media.prune(keep)
-        self.write({"schema": SCHEMA, "at": now, "instances": notes, "jobs": records})
+        # whether this follower can open an owner's sealed sign-in (the board's key, its own copy):
+        # /api/health says it, so it can be checked without signing in
+        self.write({"schema": SCHEMA, "at": now, "instances": notes, "jobs": records, "act_key": _act_key(self.where) is not None})
         return records
 
     def write(self, doc):
@@ -2844,6 +2878,9 @@ class Follower:
                            session=doc.get("session") if isinstance(doc, dict) and isinstance(doc.get("session"), str) else None)
             os.makedirs(out_dir, mode=0o750, exist_ok=True)
             A.write_json(os.path.join(out_dir, aid + ".json"), receipt, 0o640)
+            counts = act_counts(self.where)
+            counts[got.get("result") if got.get("result") in ACT_RESULTS else "failed"] += 1
+            A.write_json(os.path.join(self.state, "acts-counts.json"), counts, 0o640)
         with contextlib.suppress(OSError):
             for n in os.listdir(out_dir):
                 p = os.path.join(out_dir, n)

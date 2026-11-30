@@ -1075,8 +1075,8 @@ Every answer is JSON with `Cache-Control: no-store`. An error is
 |---|---|---|
 | `GET /api/door` | anyone it lets in | The door |
 | `GET /api/local` | anyone it lets in | 204, and nothing else. Caddy asks it for the lab network's addresses |
-| `GET /api/health` | anyone it lets in | Whether the board reads each company's session store: `{"schema", "stores": [{"company", "state": ok\|down\|absent\|never, "ever_read", "last_ok_at", "checked_at"}]}` (milliseconds). Never a reason's words or an address. `never`: the follower has not once read that company's store |
-| `GET /api/metrics` | anyone it lets in | The same as Prometheus text, for the lab's scraper and the shift doctor: `bromigos_board_store_read_ok{company}`, `bromigos_board_store_ever_read{company}`, `bromigos_board_store_last_read_seconds{company}` (Unix seconds), `bromigos_board_store_down{company}` (1 when its last try failed, even for a store it never could read). The follower reads only while a signed-in browser looks, so an old last read is an idle board, not a fault: alert on `down` |
+| `GET /api/health` | anyone it lets in | Whether the board reads each company's session store: `{"schema", "stores": [{"company", "state": ok\|down\|absent\|never, "ever_read", "last_ok_at", "checked_at"}]}` (milliseconds). Never a reason's words or an address. `never`: the follower has not once read that company's store. And `acting`: whether the board could act for a signed-in owner, `{"key": ok\|missing\|bad, "lib", "companies", "follower_key", "ready"}` (`follower_key` null until the follower has run), so it can be checked without signing in; never a byte of the key, a token or a seal |
+| `GET /api/metrics` | anyone it lets in | The same as Prometheus text, for the lab's scraper and the shift doctor: `bromigos_board_store_read_ok{company}`, `bromigos_board_store_ever_read{company}`, `bromigos_board_store_last_read_seconds{company}` (Unix seconds), `bromigos_board_store_down{company}` (1 when its last try failed, even for a store it never could read). The follower reads only while a signed-in browser looks, so an old last read is an idle board, not a fault: alert on `down`. Acting: `bromigos_board_act_ready{company}` (1 when a signed-in owner's choice could be sent there) and `bromigos_board_acts_total{result}` (the choices the follower took since the machine started: `sent`, `refused` by the store, `failed` before it) |
 | `GET /api/session` | anyone it lets in | Whether this browser is signed in, and the browsers that are |
 | `POST /api/session` `{"code": "K7QM-3XPD"}` | anyone it lets in | Signs in, sets the cookie |
 | `DELETE /api/session` | signed in | Signs this browser out |
@@ -1579,7 +1579,9 @@ It must be a regular file, root's, group `bromigos-board`, with no write for the
 nothing for others; it's read on each use. The follower gets its own copy as a systemd
 credential (`LoadCredential=`, in the drop-in `bromigos-board-lab-start.service` writes when
 the key is there). In a container, mount it at `/run/secrets/board-act/act.key`
-(`BOARD_ACT_KEY_FILE`); the start script installs it the same way. A new key drops every
+(`BOARD_ACT_KEY_FILE`); the start script installs it the same way, and says in one line of
+the container's log where it put the key and its copy, with their owners and modes (or that
+none was mounted). A new key drops every
 acting sign-in: each owner signs in again.
 
 #### The company's tracker on the big screen

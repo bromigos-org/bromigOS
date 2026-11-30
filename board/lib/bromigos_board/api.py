@@ -727,13 +727,44 @@ def health_now():
     return [{**{k: r.get(k) for k in ("company", "state", "ever_read", "last_ok_at", "checked_at")}, "failing": bool(r.get("failing"))} for r in rows]
 
 
+def acting_now():
+    """Whether the board could act for a signed-in owner, for /api/health and /api/metrics: {"key":
+    ok | missing | bad, "lib": python-cryptography is there, "companies": those whose store it may
+    send to (act_url), "follower_key": the follower has its copy of the key (None: it hasn't said
+    since it last ran), "ready"}. Words and flags only: never a byte of the key, a token or a seal."""
+    try:
+        companies = [c["tenant"] for c in shift_now().get("companies") or [] if isinstance(c, dict) and c.get("acts")
+                     and isinstance(c.get("tenant"), str)]
+    except Exception:
+        companies = []
+    follower = True if os.path.lexists(paths.at(acting.FOLLOWER_KEY_COPY)) else None
+    if follower is None:
+        try:
+            L = _labjobs()
+            follower = L.follower_act_key(lab_where(), media_owners()) if hasattr(L, "follower_act_key") else None
+        except Exception:
+            follower = None
+    key, lib = acting.key_word(), acting.lib_ok()
+    return {"key": key, "lib": lib, "companies": companies, "follower_key": follower,
+            "ready": key == "ok" and lib and follower is True}
+
+
+def act_counts():
+    try:
+        L = _labjobs()
+        return L.act_counts(lab_where(), media_owners()) if hasattr(L, "act_counts") else {}
+    except Exception:
+        return {}
+
+
 async def get_health(request):
     """GET /api/health, no sign-in (the board answers only the lab's private network): whether
     the board reads each company's session store, {"schema", "stores": [{"company", "state":
-    ok | down | absent | never, "ever_read", "last_ok_at", "checked_at", "failing"}]}. Never a reason's
-    words, an address or anything a store said."""
+    ok | down | absent | never, "ever_read", "last_ok_at", "checked_at", "failing"}], "acting"}.
+    Never a reason's words, an address or anything a store said. `acting` (acting_now): whether
+    the board could act for a signed-in owner, checkable without signing in."""
     rows = await run_in_threadpool(health_now)
-    return JSONResponse({"schema": SCHEMA, "stores": rows})
+    return JSONResponse({"schema": SCHEMA, "stores": rows, "acting": await run_in_threadpool(acting_now)})
 
 
 async def get_metrics(request):
@@ -743,6 +774,9 @@ async def get_metrics(request):
         bromigos_board_store_ever_read{company}           0 until the first read
         bromigos_board_store_last_read_seconds{company}   when it last read (Unix seconds)
         bromigos_board_store_down{company}                1 when its last try failed (down or absent)
+        bromigos_board_act_ready{company}                 1 when a signed-in owner's choice could be sent there
+        bromigos_board_acts_total{result}                 the owners' choices the follower took: sent,
+                                                          refused (the store said no), failed (never sent)
     The follower runs only while a signed-in browser looks: an old last read is an idle board, and
     `down` is what says a try failed (also for a store it never could read)."""
     rows = await run_in_threadpool(health_now)
@@ -753,7 +787,11 @@ async def get_metrics(request):
              "# HELP bromigos_board_store_last_read_seconds When the Lab board last read the company's session store.",
              "# TYPE bromigos_board_store_last_read_seconds gauge",
              "# HELP bromigos_board_store_down Whether the Lab board's last try to read the company's session store failed.",
-             "# TYPE bromigos_board_store_down gauge"]
+             "# TYPE bromigos_board_store_down gauge",
+             "# HELP bromigos_board_act_ready Whether the Lab board could send a signed-in owner's choice to the company's store.",
+             "# TYPE bromigos_board_act_ready gauge",
+             "# HELP bromigos_board_acts_total The owners' choices the lab follower took since the machine started, by result.",
+             "# TYPE bromigos_board_acts_total counter"]
     for r in rows:
         name = str(r.get("company") or "")
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", name):
@@ -764,6 +802,13 @@ async def get_metrics(request):
         lines.append(f"bromigos_board_store_down{label} {1 if r.get('failing') else 0}")
         if isinstance(r.get("last_ok_at"), int):
             lines.append(f"bromigos_board_store_last_read_seconds{label} {r['last_ok_at'] // 1000}")
+    act = await run_in_threadpool(acting_now)
+    for name in dict.fromkeys([r.get("company") for r in rows] + act["companies"]):
+        if isinstance(name, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", name):
+            lines.append(f'bromigos_board_act_ready{{company="{name}"}} {1 if act["ready"] and name in act["companies"] else 0}')
+    counts = await run_in_threadpool(act_counts)
+    for result in ("sent", "refused", "failed"):
+        lines.append(f'bromigos_board_acts_total{{result="{result}"}} {int(counts.get(result) or 0)}')
     return Response("\n".join(lines) + "\n", media_type="text/plain; version=0.0.4")
 
 

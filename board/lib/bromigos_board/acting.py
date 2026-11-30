@@ -37,6 +37,10 @@ import threading
 from . import auth, paths
 
 KEY_FILE = "/etc/bromigos/board/act.key"
+# the follower's own copy of the key in a container (bromigos-board-container), which the API may
+# see is there (its folder lets others pass, not list) but never read. On a server systemd keeps
+# the follower's copy where only the follower sees it, so the follower says it in jobs.json
+FOLLOWER_KEY_COPY = "/run/credentials/bromigos-board-lab/act-key"
 ACTS = "/run/bromigos-board-acts"           # the API's, setgid bromigos-labjobs: actions waiting for the follower
 SCOPE = "ghosts:answer"
 REFRESH_BEFORE_MS = 5 * 60_000
@@ -118,6 +122,23 @@ def _aes(key):
     except ImportError:
         raise NoKey(NO_LIB) from None
     return AESGCM(key)
+
+
+def key_word():
+    """The key as a word for /api/health: ok, missing or bad. Never a byte of it."""
+    try:
+        read_key()
+    except NoKey as e:
+        return "missing" if e.words == NO_KEY else "bad"
+    return "ok"
+
+
+def lib_ok():
+    try:
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM  # noqa: F401
+    except ImportError:
+        return False
+    return True
 
 
 def key_trouble():

@@ -200,6 +200,12 @@ class Sealed(Acting):
             answers.append(self.c.get(f"/api/shift/act/{r.json()['id']}"))
             self.assertEqual(answers[-1].json()["status"], "sent")
             self.assertEqual(answers[-1].json()["words"], "Sent to VECTOR: he'll do it and tell you here.")
+            # nor any seal: the record's and the queued action's nonces and blobs are in no answer
+            seals = [rec["act"]["nonce"], rec["act"]["blob"]]
+            answers += [self.c.get("/api/health"), self.c.get("/api/metrics")]
+            for a in answers:
+                for seal in seals:
+                    self.assertNotIn(seal, a.text)
             answers.append(self.c.delete("/api/session", headers=PAGE))
         self.logs += out.getvalue().splitlines() + err.getvalue().splitlines()
         self.no_secret_anywhere(*answers)
@@ -437,3 +443,63 @@ class Keys(Acting):
         self.key.unlink()
         self.key.symlink_to(real)
         self.assertEqual(acting.key_trouble(), acting.BAD_KEY)
+
+
+class Health(Acting):
+    """Whether the board could act, from /api/health and /api/metrics, without signing in, and
+    never a byte of the key, a token or a seal."""
+
+    def acting(self):
+        r = self.c.get("/api/health")
+        self.assertEqual(r.status_code, 200)
+        return r.json()["acting"]
+
+    def metric(self, name):
+        text = self.c.get("/api/metrics").text
+        return {ln.split(" ")[0]: ln.split(" ")[1] for ln in text.splitlines() if ln.startswith(name)}
+
+    def test_ready_with_the_key_the_library_a_company_and_the_followers_copy(self):
+        self.follow()                                   # the follower says it read its copy of the key
+        self.assertEqual(self.acting(), {"key": "ok", "lib": True, "companies": ["example"], "follower_key": True, "ready": True})
+        self.assertEqual(self.metric("bromigos_board_act_ready"), {'bromigos_board_act_ready{company="example"}': "1"})
+        self.assertEqual(self.metric("bromigos_board_acts_total"), {f'bromigos_board_acts_total{{result="{r}"}}': "0"
+                                                                    for r in ("sent", "refused", "failed")})
+        for text in (self.c.get("/api/health").text, self.c.get("/api/metrics").text):
+            self.assertNotIn(base64.b64encode(KEY).decode(), text)
+            self.assertNotIn(KEY.hex(), text)
+
+    def test_what_is_missing_is_said(self):
+        self.key.unlink()
+        self.follow()
+        got = self.acting()
+        self.assertEqual((got["key"], got["follower_key"], got["ready"]), ("missing", False, False))
+        self.assertEqual(self.metric("bromigos_board_act_ready"), {'bromigos_board_act_ready{company="example"}': "0"})
+        self.key.write_bytes(KEY)
+        os.chmod(self.key, 0o644)                       # anyone may read it: not used
+        self.assertEqual((self.acting()["key"], self.acting()["ready"]), ("bad", False))
+        os.chmod(self.key, 0o640)
+        self.assertEqual(self.acting()["follower_key"], False)        # as the follower last said, until it runs again
+        self.follow()
+        self.assertTrue(self.acting()["ready"])
+
+    def test_the_followers_copy_in_a_container(self):
+        self.assertIsNone(self.acting()["follower_key"])               # the follower hasn't run: it hasn't said
+        copy = self.root / "run/credentials/bromigos-board-lab"
+        copy.mkdir(parents=True)
+        (copy / "act-key").write_bytes(KEY)
+        self.assertTrue(self.acting()["follower_key"])
+
+    def test_the_acts_are_counted_by_result(self):
+        self.follow()
+        self.sign_in_account()
+        row = self.stuck()
+        for _ in range(2):
+            self.assertEqual(self.act(company="example", session=row["id"], choice=row["ask"]["choices"][1]["id"]).status_code, 202)
+        self.follow()
+        aid = self.act(company="example", session=row["id"], choice=row["ask"]["choices"][1]["id"]).json()["id"]
+        os.environ["BROMIGOS_ACTIVITY_NOW_MS"] = str(NOW + L.ACT_MAX_AGE_MS + 1)
+        L.Follower(L.Where(A.Env(), system=True), websocket=False, log=self.logs.append).pass_once()
+        self.assertEqual(json.loads((self.root / "run/bromigos-labjobs/acts" / f"{aid}.json").read_text())["result"], "failed")
+        self.assertEqual(self.metric("bromigos_board_acts_total"), {'bromigos_board_acts_total{result="sent"}': "2",
+                                                                    'bromigos_board_acts_total{result="refused"}': "0",
+                                                                    'bromigos_board_acts_total{result="failed"}': "1"})

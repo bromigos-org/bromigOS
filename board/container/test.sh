@@ -20,8 +20,10 @@ name=board-test-$$; work=$(mktemp -d); addr=board.mylab.example
 fail() { echo "FAIL: $*" >&2; echo "--- the container said:" >&2; docker logs "$name" 2>&1 | tail -30 >&2; exit 1; }
 trap 'docker rm -f "$name" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 
+# the key for acting, mounted where the cluster mounts it (helm/board `actKey`)
+act_key=$(head -c 32 /dev/urandom | base64); printf '%s\n' "$act_key" > "$work/act.key"; chmod 0644 "$work/act.key"
 printf '[[comfyui]]\nname = "standin"\nurl = "http://127.0.0.1:8188"\n\n[[fleet]]\nname = "tasks"\nurl = "http://127.0.0.1:8082/v1/feed"\n' > "$work/labjobs.toml"; chmod 0644 "$work/labjobs.toml"
-mounts=(-v "$work/labjobs.toml:/etc/bromigos/labjobs.toml:ro")
+mounts=(-v "$work/labjobs.toml:/etc/bromigos/labjobs.toml:ro" -v "$work/act.key:/run/secrets/board-act/act.key:ro")
 if [ "${2:-}" = --checkout ]; then
   mounts+=(-v "$repo/board/lib/bromigos_board:/usr/lib/bromigos/lib/bromigos_board:ro" -v "$repo/board/caddy/site.caddy:/usr/share/bromigos-board/caddy/site.caddy:ro"
            -v "$here/bromigos-board-container:/usr/local/bin/bromigos-board-container:ro" -v "$here/Caddyfile:/etc/bromigos-board-container/Caddyfile:ro"
@@ -118,6 +120,19 @@ done
 [ -n "$ok" ] || fail "the task that needs you isn't on Home: $(json 'd["needs_you"]')"
 wait=3 get /api/activity "${cookie[@]}" >/dev/null
 { grep -q '"task\.example\.app\.57"' "$work/body" && grep -q '"task\.example\.app\.41"' "$work/body" && grep -q '"kind":"agent\.task"' "$work/body"; } || fail "the fleet's tasks aren't on the jobs' stream: $(head -c 400 "$work/body")"
+
+# acting: the key installed for the API and its copy for the follower, said in one line of the log
+# with their real owners and modes, and checkable without signing in (/api/health); never its bytes
+docker logs "$name" 2>&1 | grep -qF "acting: the key is installed at /etc/bromigos/board/act.key, root:bromigos-board 640; the follower has its 440 copy" \
+  || fail "the log doesn't say the key for acting was installed"
+if docker logs "$name" 2>&1 | grep -qF "$act_key"; then fail "the key's bytes are in the log"; fi
+[ "$(get /api/health)" = 200 ] || fail "/api/health didn't answer"
+[ "$(json '(d["acting"]["key"], d["acting"]["lib"], d["acting"]["follower_key"], d["acting"]["companies"])')" = "('ok', True, True, [])" ] \
+  || fail "/api/health doesn't say the board has its key and the follower its copy: $(cat "$work/body")"
+if grep -qF "$act_key" "$work/body"; then fail "/api/health shows the key"; fi
+[ "$(get /api/metrics)" = 200 ] || fail "/api/metrics didn't answer"
+grep -q '^bromigos_board_acts_total{result="sent"} 0$' "$work/body" || fail "/api/metrics doesn't count the acts: $(cat "$work/body")"
+if grep -qF "$act_key" "$work/body"; then fail "/api/metrics shows the key"; fi
 
 # each part as its own user, and none of them root but the reader
 who=$(docker exec "$name" ps -eo user:20,args --no-headers)

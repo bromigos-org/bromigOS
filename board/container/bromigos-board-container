@@ -50,17 +50,24 @@ chown bromigos-board:bromigos-board /var/lib/bromigos-board 2>/dev/null || true
 : > /run/bromigos-labjobs-wanted; chmod 0644 /run/bromigos-labjobs-wanted
 install -d -o caddy -g caddy -m 0700 /var/lib/caddy/data /var/lib/caddy/config
 
-# acting from the board: the key as a server keeps it, and the follower's own copy of it
+# acting from the board: the key as a server keeps it, and the follower's own copy of it. One line
+# in the log says which, with the files' real owners and modes; never a byte of the key. (The
+# copy's folder lets others pass but not list, so the API can see the copy is there for
+# /api/health, and read nothing.)
 key_src=${BOARD_ACT_KEY_FILE:-/run/secrets/board-act/act.key}
 creds=
 if [ -f "$key_src" ] && [ -s "$key_src" ]; then
-  install -d -m 0755 /etc/bromigos/board
-  install -m 0640 -o root -g bromigos-board "$key_src" /etc/bromigos/board/act.key || log "the key for acting couldn't be installed: the board won't act"
-fi
-if [ -f /etc/bromigos/board/act.key ]; then
-  creds=/run/credentials/bromigos-board-lab
-  install -d -m 0750 -o root -g bromigos-labjobs "$creds" \
-    && install -m 0440 -o root -g bromigos-labjobs /etc/bromigos/board/act.key "$creds/act-key" || creds=
+  if install -d -m 0755 /etc/bromigos/board && install -m 0640 -o root -g bromigos-board "$key_src" /etc/bromigos/board/act.key \
+     && install -d -m 0751 -o root -g bromigos-labjobs /run/credentials/bromigos-board-lab \
+     && install -m 0440 -o root -g bromigos-labjobs /etc/bromigos/board/act.key /run/credentials/bromigos-board-lab/act-key; then
+    creds=/run/credentials/bromigos-board-lab
+    log "acting: the key is installed at /etc/bromigos/board/act.key, $(stat -c '%U:%G %a' /etc/bromigos/board/act.key); the follower has its $(stat -c '%a' "$creds/act-key") copy"
+  else
+    rm -f /etc/bromigos/board/act.key /run/credentials/bromigos-board-lab/act-key
+    log "acting: the key at $key_src couldn't be installed: the board won't act"
+  fi
+else
+  log "acting: no key mounted at $key_src: the board won't act"
 fi
 
 pids=()
