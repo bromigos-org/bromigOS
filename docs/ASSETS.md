@@ -420,6 +420,10 @@ resized to WebP for the repository.
   - `world-tvs.webp`: Den TV on Mire's porch set and Tidewell's drowned monitor, each
     playing STATIC's `late-night` bump (`live/tools/offscreen.py world` with `OFF_TV`, at
     22:00, cropped and set side by side), 1600 wide
+  - `den-tv-loop.webp`: the den's big monitor playing STATIC's `crew` bump, a three-second
+    animated WebP cut from `live/tools/offscreen.py bg` with `OFF_DEMO=1` (sample readings from
+    `live/live/demo.py`: a made-up machine, never the one drawing) and `OFF_TV`, by
+    `tools/media/den-tv-clip.sh`; 840 wide, under 2 MB
   - `den-tv-guide.webp`: The standalone Den TV app, the channel guide, with made-up channels and
     generated stripe posters from a stand-in Jellyfin (`desktop/tests/test_den_tv_guide.py`
     with `BROMIGOS_TEST_SHOTS`, cropped)

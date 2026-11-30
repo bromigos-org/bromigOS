@@ -43,6 +43,16 @@
   },
   "sources": "8e5f4d9b6e4a9b47c27113c6ddd00fc067976812e279e0fcbb044eef7cf3457a"
  },
+ "clip-den-tv": {
+  "by": "locked by hand",
+  "commit": "c4eeddac702cb5854bd26bc95d4255b0927bbf1e",
+  "files": 5,
+  "made": "2026-11-30T06:57:12-08:00",
+  "outs": {
+   "docs/images/den-tv-loop.webp": "16bf51ca502ae1e3bb772f432e407711b092c375"
+  },
+  "sources": "3c3f25ec9b6c6dc8a695f19af342bf3a7f486d5f67e65824201402af86e7beef"
+ },
  "clip-desktop-tour": {
   "by": "media run",
   "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",

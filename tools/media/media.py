@@ -371,6 +371,9 @@ def post_process(src: Path, dst: Path, steps):
             quality = int(val[0])
         elif op == "lossless":
             lossless = True
+        elif op == "rgb":
+            # no alpha channel: stores (Google Play) refuse a PNG with one
+            im = im.convert("RGB")
         else:
             raise SystemExit(f"media: unknown post step {step!r}")
     if animated and not steps:
@@ -393,7 +396,7 @@ def same_picture(a: Path, b: Path, tol=1.0) -> bool:
         from PIL import Image, ImageChops, ImageStat  # noqa: PLC0415
 
         with Image.open(a) as x, Image.open(b) as y:
-            if x.size != y.size or getattr(x, "n_frames", 1) != getattr(y, "n_frames", 1):
+            if x.size != y.size or x.mode != y.mode or getattr(x, "n_frames", 1) != getattr(y, "n_frames", 1):
                 return False
             if getattr(x, "n_frames", 1) > 1:
                 return False
@@ -429,7 +432,7 @@ def run_job(m: Manifest, name, assets, dry, keep):
     prefix = ["nice", "-n", "19", "ionice", "-c3"]
     lock = os.environ.get("MEDIA_HEAVY_LOCK")
     if job.get("heavy") and lock:
-        prefix = ["flock", lock, *prefix]
+        prefix = ["flock", "-o", lock, *prefix]   # -o: the lock is not handed to the job's children
     print(f"media: {name}: {cmd}" + (f"  (heavy, lock {lock})" if job.get("heavy") and lock else ""), flush=True)
     if dry:
         return work, True
