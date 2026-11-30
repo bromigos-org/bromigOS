@@ -54,7 +54,7 @@ class CommandCenter(Base):
 
     def test_a_drafted_job_shows_its_preview(self):
         _, out, _ = self.run_cli()
-        self.assertIn("mon 09:00 Los Angeles · reads the tracker · digest only · Local model", out)
+        self.assertIn("mon 09:00 Los Angeles · reads the tracker · digest only · Plan tokens", out)
 
     def test_json(self):
         code, out, _ = self.run_cli("--json")
@@ -182,6 +182,11 @@ class Words(unittest.TestCase):
         self.assertEqual(W.writes_words(0), "digest only")
         self.assertEqual(W.writes_words(1), "up to 1 ticket")
         self.assertEqual(W.writes_words(3, True), "up to 3 tickets, starts ghosts")
+
+    def test_tier_words(self):
+        W = G.W
+        self.assertEqual([W.tier_words(t) for t in ("local", "frontier", "subscription", None)],
+                         ["Local model", "Frontier model", "Plan tokens", "Plan tokens"])
 
     def test_a_company_the_answer_did_not_list_is_still_drawn(self):
         self.assertEqual(G.W.chip({}, "acme")["name"], "acme")

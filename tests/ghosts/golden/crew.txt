@@ -9,6 +9,6 @@ Example Co: 3 ghosts on the shift
     11 reviews
 
 Other Co: 1 ghost on the shift
-  NIXIE             Scribe         100% success · Local model
+  NIXIE             Scribe         100% success · Plan tokens
     3 runs · owns weekly-recap, content-calendar
     3 of 3 runs filed, last 30 days

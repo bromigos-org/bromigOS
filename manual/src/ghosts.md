@@ -58,7 +58,7 @@ Needs you (4)
        Direction · DEEPWIRE · GS-13
        bromigos ghosts answer Q-41 --choice house --company example-co
   !  [Other Co]   Q-7    Add the job Stale tickets?                due in 2 days
-       mon 09:00 Los Angeles · reads the tracker · digest only · Local model
+       mon 09:00 Los Angeles · reads the tracker · digest only · Plan tokens
 
 Going on now (2)
      [Other Co]   GS-31  Fix the checkout redirect                        22 min

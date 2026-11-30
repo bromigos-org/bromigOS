@@ -43,7 +43,7 @@ NEEDS = [
                                      {"id": "not_now", "label": "Not now", "effect": "Close the pull request", "kind": "decline"}]),
      "schedule": {"action": "add", "company": "other-co", "id": "stale-tickets", "title": "Stale tickets", "when": "mon 09:00",
                   "cron": "0 9 * * 1", "timezone": "America/Los_Angeles", "next_run": "2026-11-30T17:00:00Z",
-                  "tools": ["tracker-read"], "may_file": 0, "auto_start": False, "model_tier": "local", "ghost_role": "scribe",
+                  "tools": ["tracker-read"], "may_file": 0, "auto_start": False, "model_tier": "subscription", "ghost_role": "scribe",
                   "pr": {"repo": "agents", "number": 12, "url": "https://github.com/other-co/agents/pull/12"}, "because": "asked"},
      "open": f"/c/other-co/s/{B}/request/{DRAFT}"},
     {"company": "example-co", "kind": "failed_run", "urgency": 2, "title": "Competitor watch failed",
@@ -113,7 +113,7 @@ CREW = [
      "success_rate": None, "success_basis": None, "cost_tier": "frontier", "last_seen_at": None, "now": 0},
     {"company": "other-co", "ghost": "nixie", "roles": ["scribe"], "schedules": ["weekly-recap", "content-calendar"],
      "week": {"sessions": 0, "attempts": 0, "merged": 0, "closed": 0, "reviews": 0, "runs": 3, "runs_failed": 0},
-     "success_rate": 1.0, "success_basis": "3 of 3 runs filed, last 30 days", "cost_tier": "local",
+     "success_rate": 1.0, "success_basis": "3 of 3 runs filed, last 30 days", "cost_tier": "subscription",
      "last_seen_at": "2026-11-28T09:00:00Z", "now": 0},
 ]
 SOURCES = {"example-co": [{"adapter": "feed", "last_ok_at": "2026-11-28T11:56:00Z", "last_event_at": "2026-11-28T11:56:00Z",
