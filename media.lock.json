@@ -1106,6 +1106,17 @@
   },
   "sources": "3b0bcb1c774fa25bb50ddc0c391dcd0ded6afb77cf00066c56e6ef335b6f5187"
  },
+ "world-rime": {
+  "by": "media run",
+  "commit": "92cc6a31a486030ac005ee95262e6578f42b8680",
+  "files": 469,
+  "made": "2026-11-30T09:04Z",
+  "outs": {
+   "docs/images/world-rime.webp": "0f6d88ea4612e98643149c4835bb4acdcec555fe",
+   "manual/src/images/world-rime.webp": "0f6d88ea4612e98643149c4835bb4acdcec555fe"
+  },
+  "sources": "9d5799fdcc95ee5af5b77da50d4dce98407cd40ebed11f8d44f332165483e13b"
+ },
  "world-tidewell": {
   "by": "media run",
   "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",

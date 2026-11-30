@@ -371,9 +371,8 @@ resized to WebP for the repository.
   renders of the live layer and the panels (widgets), with demo data.
   - `world-tidewell.webp`, from `world-tidewell`
   - `world-mire.webp`, from `world-mire`
-  - `world-rime.webp`: not from the site. The desktop in Rime, drawn in the nested desktop
-    with demo readings (`bromigos theme previews --dir themes/rime --size 2560x1440 --out`),
-    1600 wide
+  - `world-rime.webp`: not from the site. The desktop in Rime, rendered offscreen with demo
+    readings (`tools/screenshots/render.py`, `world-rime`), 1600 wide
   - `timeline.webp`, from `deck-timeline`
   - `drift-map.webp`, from `map-drift`
   - `screensaver.webp`, from `overlay-screensaver`
@@ -536,9 +535,8 @@ no likeness and no lab hosts.
   offscreen with demo readings (`tools/screenshots/render.py`, `world-mire`).
 - **`world-tidewell.webp`**, on the Themes and worlds page. The desktop in Tidewell,
   rendered offscreen with demo readings (`tools/screenshots/render.py`, `world-tidewell`).
-- **`world-rime.webp`**, on the Themes and worlds page. The desktop in Rime, drawn in the
-  nested desktop with demo readings (`bromigos theme previews --dir themes/rime --size
-  2560x1440 --out`).
+- **`world-rime.webp`**, on the Themes and worlds page. The desktop in Rime, rendered
+  offscreen with demo readings (`tools/screenshots/render.py`, `world-rime`).
 - **The installer's pictures** (`installer-*.webp`), on the Install and The installer
   pages. These, the `server-*.webp` pictures and Field Kit's Home, Repair and VECTOR are
   made together by `tools/screenshots/install-pictures.sh`. The graphical installer's steps, drawn offscreen in a headless weston on the

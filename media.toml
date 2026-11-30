@@ -133,6 +133,16 @@ pick = "world-tidewell-1600.webp"
 sources = ["desktop/waybar/", "desktop/hypr/hyprland.lua", "widgets/", "theme/", "live/live/", "desktop/lib/bromigos_previews.py", "themes/tidewell/", "tools/screenshots/render.py", "tools/screenshots/scenes/world.json"]
 
 [[assets]]
+id = "world-rime"
+out = ["docs/images/world-rime.webp", "manual/src/images/world-rime.webp"]
+shows = "The desktop in Rime, a world theme"
+shown_in = ["docs/worlds.md", "manual/src/themes-and-worlds.md"]
+how = "render"
+job = "render"
+pick = "world-rime-1600.webp"
+sources = ["desktop/waybar/", "desktop/hypr/hyprland.lua", "widgets/", "theme/", "live/live/", "desktop/lib/bromigos_previews.py", "themes/rime/", "tools/screenshots/render.py", "tools/screenshots/scenes/world.json"]
+
+[[assets]]
 id = "theme-cinder"
 out = ["docs/images/cinder-desktop.webp", "manual/src/images/theme-cinder.webp"]
 shows = "The desktop in Cinder, a colour theme"
