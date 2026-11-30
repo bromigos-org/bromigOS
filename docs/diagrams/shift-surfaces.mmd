@@ -1,0 +1,18 @@
+%% Render: npx -y @mermaid-js/mermaid-cli@12.2.0 -c docs/diagrams/mermaid.config.json -p docs/diagrams/puppeteer.json -b '#0b100d' --no-font-embed -i docs/diagrams/shift-surfaces.mmd -o docs/diagrams/shift-surfaces.svg (or docs/diagrams/render.sh)
+%% Every surface reads the shift through one module. docs/shift.md "What reads the shift"
+flowchart LR
+  store[(Session store<br/>read API, schema 1)]
+  client[bromigos ghosts<br/>client and token<br/>lib/bromigos_ghosts.py]
+  shiftpy[homelab shift.py<br/>one set of lanes,<br/>words and links]
+  store <--> client --> shiftpy
+  shiftpy --> bar[The bar's SHIFT item]
+  shiftpy --> peek[Peek]
+  shiftpy --> win[The shift window<br/>Command Center, Calendar, Crew]
+  shiftpy --> panel[The Shift panel]
+  shiftpy --> tab[SHIFT tab<br/>bromigos lab]
+  shiftpy --> decks[Swarm and Lab decks]
+  store -->|notices, long poll| notices[Desktop notices]
+  store -->|service reader| board[Lab board]
+  client -->|--json| vector[VECTOR<br/>answers aloud, cites ids]
+  win -->|your answer, ghosts:answer| store
+  tab -->|your answer| store

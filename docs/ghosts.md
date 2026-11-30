@@ -9,6 +9,10 @@ notification settings, and since slice 2b their own coding sessions, their notes
 sessions' mailboxes and their proof editions. The user's guide is the manual's [Your
 ghosts](../manual/src/ghosts.md) page.
 
+![A ghost's ticket, end to end, and where you see it](diagrams/ticket-path.svg)
+
+([diagrams/ticket-path.mmd](diagrams/ticket-path.mmd))
+
 | File | What it does |
 |---|---|
 | `bin/bromigos-ghosts` | The command line: options, exit codes, `--json`. `bromigos ghosts` runs it through the `bromigos <group>` dispatch. |

@@ -16,6 +16,10 @@ Three workflows do it, all started from GitHub Actions; nothing is tagged by han
 The channels themselves (stable, rc, edge, dev) are in [update.md](update.md): every push to
 main is on edge; a `vX.Y.Z-rcN` tag publishes the rc channel; a `vX.Y.Z` tag the stable one.
 
+![How a change reaches a machine: the channels, the ISO and rollback](diagrams/release-channels.svg)
+
+([diagrams/release-channels.mmd](diagrams/release-channels.mmd))
+
 ## Cutting a release candidate
 
 1. Make sure main is green (the release refuses otherwise).

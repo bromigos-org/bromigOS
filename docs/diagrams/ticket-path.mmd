@@ -1,0 +1,32 @@
+%% Render: npx -y @mermaid-js/mermaid-cli@12.2.0 -c docs/diagrams/mermaid.config.json -p docs/diagrams/puppeteer.json -b '#0b100d' --no-font-embed -i docs/diagrams/ticket-path.mmd -o docs/diagrams/ticket-path.svg (or docs/diagrams/render.sh)
+%% A ghost's ticket, end to end, and where you see it. docs/ghosts.md, docs/shift.md
+sequenceDiagram
+  autonumber
+  actor You
+  participant T as A ticket or VECTOR
+  participant L as Your fleet's lead
+  participant K as The tick (policy)
+  participant G as A ghost's shell
+  participant R as Checks and gate review
+  participant H as Pull request
+  participant S as Session store
+  participant D as SHIFT: bar, Peek, window,<br/>lab console, Lab board, phone
+  You->>T: ask for work, or label a ticket ready
+  T->>L: the request
+  L->>K: a start request
+  K->>K: start, propose or never
+  K->>G: start a run in a sandboxed shell
+  G->>G: what "done" means, then the change
+  G-->>S: a question for you (optional)
+  S-->>D: a notice, a card in Needs you
+  D-->>S: your answer
+  G->>R: the change
+  R->>R: build, tests, scope, then a reviewer from another model family
+  alt changes requested
+    R-->>G: the findings, at most two rounds
+  else approved
+    R->>H: open the pull request with its receipt
+  end
+  H->>H: merge when every check is green
+  K->>S: what happened, step by step
+  S->>D: Done since you last looked

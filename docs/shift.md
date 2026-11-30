@@ -23,6 +23,10 @@ using it.
 | Notices | `desktop/lib/bromigos_shiftnotices.py` (`bromigos shift notices`, `bromigos-shift-notices.service`) | The store's notices as desktop banners, one per session or request; presence from logind |
 | Settings › Notifications › Ghosts | `desktop/settings/pages/shift.py` (`bromigos shift notify`) | Quiet hours, finished work, the digest, requests in quiet hours |
 
+![Every surface reads the shift through one module](diagrams/shift-surfaces.svg)
+
+([diagrams/shift-surfaces.mmd](diagrams/shift-surfaces.mmd))
+
 Every surface reads through one module,
 [`homelab/lib/bromigos_homelab/shift.py`](../homelab/lib/bromigos_homelab/shift.py), so they
 all use the same lanes, words and links. It ships with `bromigos-lab`, so a lab console on

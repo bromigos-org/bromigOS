@@ -92,6 +92,7 @@ names, in backticks, with an explicit decision: **yes** (who, date) or **no**
 | mehshell theme colour files and test fixtures | Generated from bromigOS theme colours by `lib/bromigos_prompt.py` | yes | Text only; no personal data |
 | Docs images from bromigos.org (six files) | The site's published stills | yes | Offscreen renders with demo data. [List](#docs-and-readme-images) |
 | Docs images rendered offscreen (twelve files) | bromigOS's own test tools | yes | No faces, no real hostnames. [List](#docs-and-readme-images) |
+| Architecture diagrams (`docs/diagrams/`: each `NAME.mmd` and its `NAME.svg`) | Written as Mermaid text for bromigOS and rendered by Mermaid CLI 12.2.0 (MIT) with `docs/diagrams/render.sh` | yes | `MIT OR Apache-2.0`. Text only, no art. Sample names only (rig-a, denbox, sessions.example.com): no hostnames, addresses or lab names |
 
 ## How each was made
 

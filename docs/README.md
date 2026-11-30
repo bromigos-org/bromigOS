@@ -9,6 +9,23 @@ contributors, and for anyone writing a theme, a panel, a deck or a homelab adapt
 - To **write or edit these pages**, follow [WRITING.md](WRITING.md).
 - The [manual coverage audit](manual-audit.md) lists checked commands, keys and fixed gaps.
 
+## The pictures
+
+Four diagrams show how the parts fit together. Each is drawn from a text file in
+[diagrams/](diagrams/). To change one, edit its `.mmd` file and run
+`docs/diagrams/render.sh`. It redraws the SVG beside the file.
+
+- [bromigOS at a glance](diagrams/system-map.svg): your desktop, your lab and what they
+  reach ([source](diagrams/system-map.mmd)).
+- [A ghost's ticket, end to end](diagrams/ticket-path.svg): from your words to the merge,
+  and where you see it ([source](diagrams/ticket-path.mmd)).
+- [Every surface of the shift](diagrams/shift-surfaces.svg): one module feeds the bar,
+  Peek, the window, the panel and the lab console ([source](diagrams/shift-surfaces.mmd)).
+- [How a change reaches a machine](diagrams/release-channels.svg): the channels, the ISO
+  and rollback ([source](diagrams/release-channels.mmd)).
+
+![bromigOS at a glance: the desktop, the lab, the package repository, the session store and the phone](diagrams/system-map.svg)
+
 ## Where files live
 
 bromigOS keeps files in three places. Knowing which is which explains most of how it
