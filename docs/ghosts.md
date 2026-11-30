@@ -155,7 +155,10 @@ answers `404`: the client says so on stderr and prints the per-company list inst
 `calendar` reads `GET /v1/calendar?from=&to=` for a day, the 7 days from today, or the six
 weeks that hold this month, on this computer's clock; the company's tracker adds all-day
 items, a ticket's due date (`due`, `overdue`) and a cycle's start and end with its progress.
-`crew` reads `GET /v1/crew`, and prints each ghost's `plate` (its open tickets in the tracker).
+`crew` reads `GET /v1/crew`, and prints each ghost's `plate` (its open tickets in the tracker), and
+per company an "Any ghost" line for the tickets on the shared account (`any_ghost`). In the calendar,
+anyone else's due dates on a day are one line ("23 tickets due · EX-20, …"); yours and overdue ones
+stay a line each.
 `tracker` reads `GET /v1/tracker`: each company's cycles and modules with their progress,
 then its open tickets with who has each, its cycle and when it's due; `--mine` asks for
 `assignee=me` (the store matches your names in the tracker), `--ghost ID` for `ghost:<id>`,

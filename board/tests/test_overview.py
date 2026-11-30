@@ -110,6 +110,9 @@ class Overview(Base):
         self.assertEqual((cycle["done"], cycle["total"]), (5, 12))
         intake = next(n for n in doc["needs_you"] if n["kind"] == "intake")
         self.assertEqual((intake["ref"], intake["ghost"], intake["urgency"]), ("EX-40", "fandroid", 0))
+        fold = next(i for i in doc["calendar"] if i["kind"] == "due" and i["folded"])
+        self.assertEqual((fold["count"], fold["refs"][:2], fold["title"]), (23, ["EX-20", "EX-21"], "23 tickets due"))
+        self.assertEqual([(p["company"], p["open"]) for p in doc["any_ghost"]], [("example-co", 15)])
         plate = next(g for g in doc["crew"] if g["company"] == "example-co" and g["ghost"] == "fandroid")["plate"]
         self.assertEqual((plate["open"], plate["started"], plate["due_soon"], [i["ref"] for i in plate["items"]]), (2, 1, 1, ["EX-12", "EX-14"]))
         hourly = [i for i in doc["calendar"] if i["every"]]

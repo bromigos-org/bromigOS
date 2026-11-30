@@ -238,7 +238,9 @@ def _cal_item(o, known):
             "ghost_role": _re(o.get("ghost_role"), _WORD), "model_tier": _one(o.get("model_tier"), TIERS), "tools": _tools(o.get("tools")),
             "may_file": _int(o.get("may_file"), 0, 50), "short_id": _re(o.get("short_id"), _Q), "url": S.link(o.get("url")),
             "open": _re(o.get("open"), _OPEN), "all_day": o.get("all_day") is True, "date": _re(o.get("date"), _DATE),
-            "ref": _re(o.get("ref"), _REF), "done": _int(o.get("done"), 0, 100000), "total": _int(o.get("total"), 0, 100000)}
+            "ref": _re(o.get("ref"), _REF), "done": _int(o.get("done"), 0, 100000), "total": _int(o.get("total"), 0, 100000),
+            "folded": o.get("folded") is True, "yours": o.get("yours") is True,
+            "refs": [r for r in (_re(x, _REF) for x in (o.get("refs") if isinstance(o.get("refs"), list) else [])[:5]) if r]}
 
 
 def clean_calendar(doc):
@@ -300,7 +302,8 @@ def clean_crew(doc):
                     "success_rate": _rate(g.get("success_rate")), "success_basis": _text(g.get("success_basis"), 80),
                     "cost_tier": _one(g.get("cost_tier"), TIERS), "last_seen_at": _time(g.get("last_seen_at")), "now": _int(g.get("now"), 0, 99) or 0,
                     "plate": _plate(g.get("plate"))})
-    return {"companies": companies, "since": _time(doc.get("since")), "crew": out}
+    shared = [dict(_plate(p), company=p["company"]) for p in _list(doc.get("any_ghost"), 20) if _company(p) in known]
+    return {"companies": companies, "since": _time(doc.get("since")), "crew": out, "any_ghost": shared}
 
 
 # ------------------------------------------------------------------ several stores, one page
@@ -316,7 +319,7 @@ def merge(stores):
                 owner[c["slug"]] = i
                 companies.append(dict(c, color=c["color"] if c["color"] is not None else len(companies) % 8))
     out = {"companies": companies, "needs_you": [], "now": [], "upcoming": [], "done": [], "calendar": [], "schedules": [],
-           "crew": [], "sources": {}, "generated_at": None, "calendar_from": None, "calendar_to": None, "truncated": False}
+           "crew": [], "any_ghost": [], "sources": {}, "generated_at": None, "calendar_from": None, "calendar_to": None, "truncated": False}
     for i, st in enumerate(stores):
         got = st.get("got") or {}
         cmd = got.get("command") or {}
@@ -336,6 +339,7 @@ def merge(stores):
                 out[key] = cal[name]
         out["schedules"] += keep((got.get("schedules") or {}).get("schedules"))
         out["crew"] += keep((got.get("crew") or {}).get("crew"))
+        out["any_ghost"] += keep((got.get("crew") or {}).get("any_ghost"))
     # urgency first, then the soonest due (none last), then the newest: stable sorts, last key first
     out["needs_you"].sort(key=lambda n: n["at"] or "", reverse=True)
     out["needs_you"].sort(key=lambda n: n["due_at"] or "9999")
