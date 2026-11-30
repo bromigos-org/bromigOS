@@ -127,18 +127,19 @@ export function Face({ ghost, lane, size = 36, who }: { ghost: string | null | u
     <span className={`gx-face gx-${tone}`} style={{ width: size, height: size }} aria-hidden="true" title={!ghost && who ? `${who}: who answered` : undefined}>
       {known ? <img src={`/ghosts/${known.id}-128.webp`} alt="" width={size} height={size} />
         : ghost ? <span className="gx-mark">◇</span>
-        : who ? <span className="gx-initials">{initials(who)}</span>
+        : who && initials(who) ? <span className="gx-initials">{initials(who)}</span>
         : <span className="gx-mark gx-person"><Icon id="i-person" size={size >= 40 ? 20 : 16} /></span>}
       {size >= 24 && <span className="gx-dot" />}
     </span>
   );
 }
 
-/** A person's initials for their badge: the first letters of their first two words, or the first two
- *  letters of a one-word name ("cofounder" → "CO"). The board has no photos of people. */
+/** A person's initials for their badge: the first letters of their first two names ("Ada Example" →
+ *  "AE"). The board has no photos of people. */
 export const initials = (name: string): string => {
   const words = name.replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").filter(Boolean);
-  return (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "?").slice(0, 2)).toUpperCase();
+  // a one-word id ("cofounder", a handle) is no name: no initials are made from it, the badge stays a person
+  return words.length > 1 ? (words[0][0] + words[1][0]).toUpperCase() : "";
 };
 
 /** The repository a session's work is in, from its ticket or pull request ("app#250" → "app"). */
@@ -241,9 +242,11 @@ const askerOf = (q: ShiftRequest): string | null => {
 /** What holds on a ghost's question, in one line under it: its cost, the work that waits for the
  *  answer, and when it expires (an expired question only ever holds: nothing runs). */
 const holding = (q: ShiftRequest, left: string): string =>
-  [q.cost && `cost ${q.cost}`, q.audience && `reaches ${q.audience}`,
-    left === "expired" ? `expired: ${q.short_session || "the work"} holds, and nothing runs` : `${q.short_session || "The work"} waits for your answer`,
-    left && left !== "expired" && `expires ${left}`].filter(Boolean).join(" · ");
+  left === "expired" ? `${q.short_session || "The work"} holds: it expired, and nothing runs`
+    : `${q.short_session || "The work"} waits on you${left ? ` · expires ${left}` : ""}`;
+
+/** A question's facts, in their own quiet line: what it costs and who it reaches. */
+const facts = (q: ShiftRequest): string => [q.cost && `cost ${q.cost}`, q.audience && `reaches ${q.audience}`].filter(Boolean).join(" · ");
 
 /** A ghost's open question, as the design's decision card: who asked, the company and how long ago;
  *  the question as the title, the exact operation, what holds on it in one line, and its options as
@@ -287,6 +290,7 @@ function RequestCard({ q, co, repo, canAct }: { q: ShiftRequest; co: string; rep
           {q.scope}
         </span>
       )}
+      {facts(q) && <span className="small gx-why rq-facts" title="What it costs and who it reaches">{facts(q)}</span>}
       <span className="rq-foot">
         <span className="small rq-hold" title={`What holds on the answer${q.expires_at ? `; it expires ${new Date(q.expires_at).toLocaleString()}, and expiring only ever holds` : ""}`}>
           {holding(q, left)}
@@ -435,8 +439,8 @@ function Shelf({ room }: { room: ShiftRoom }) {
                   <span className="rm-meta small">
                     <CoChip co={room.tenant} />
                     {repo && <span title="The repository the work is in">{repo}</span>}
-                    <span className="rm-what" title={`What changed: ${what}`}>{what}</span>
                   </span>
+                  <span className="rm-what" title={`What changed: ${what}`}>{wordCut(what, 110)}</span>
                 </span>
                 <span className="rm-end">
                   {mark && (mark.url ? (
@@ -455,11 +459,19 @@ function Shelf({ room }: { room: ShiftRoom }) {
   );
 }
 
-/** A finished row's one line of what changed, never empty: what the ghost decided, else the
+/** A finished row's line of what changed (two lines at most on the card), never empty: what the ghost decided, else the
  *  ticket's own "what this is", else what done means, else, for a merge, "Merged as #205: <title>". */
 export const changedLine = (r: ShiftRow, merged: string): string =>
-  r.change.decisions[0]?.what || r.what || r.change.done_means
-  || (merged ? `Merged as ${merged}: ${r.plain_title || r.title}` : r.plain || r.plain_title || r.title);
+  r.change.decisions[0]?.what || r.change.what || r.what || r.change.done_means
+    || (merged ? `Merged as ${merged}: ${r.plain_title || r.title}` : r.plain || r.plain_title || r.title);
+
+/** Text at most `n` characters, cut at a word's end with "…", never mid-word. */
+export const wordCut = (t: string, n: number): string => {
+  if (t.length <= n) return t;
+  const cut = t.slice(0, n + 1);
+  const end = cut.lastIndexOf(" ");
+  return `${(end > n / 2 ? cut.slice(0, end) : t.slice(0, n)).replace(/[\s,;:.]+$/, "")}…`;
+};
 
 /** Each piece of proof once, the merge first: three reviews that passed are one mark, not three. */
 export const proofOnce = (proof: ShiftRow["proof"]): ShiftRow["proof"] => {

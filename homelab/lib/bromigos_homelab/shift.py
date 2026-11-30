@@ -1671,7 +1671,8 @@ def answered_of(events):
         if actor.get("kind") != "person":
             continue
         p = e.get("payload") if isinstance(e.get("payload"), dict) else {}
-        out.append({"who": clean(actor.get("id"), 40) or "a person", "what": clean(p.get("what") or p.get("summary"), 120),
+        # a person's own name when the store carries one, else their id
+        out.append({"who": clean(actor.get("name"), 40) or clean(actor.get("id"), 40) or "a person", "what": clean(p.get("what") or p.get("summary"), 120),
                     "at": e.get("occurred_at") if moment(e.get("occurred_at")) else None, "seq": _int(e.get("seq"))})
     return out
 
@@ -2094,7 +2095,7 @@ def timeline(full, evs, now=None, limit=14):
             line = sentence(p.get("line"), 200)
             add(e, "ok" if p.get("state") == "done" else "bad", line or ("Done." if p.get("state") == "done" else "Refused."))
         elif t == "decision.recorded" and actor.get("kind") == "person":
-            add(e, "", f"{clean(actor.get('id'), 24) or 'Someone'} decided: {sentence(p.get('summary') or p.get('what'), 120)}")
+            add(e, "", f"{clean(actor.get('name'), 24) or clean(actor.get('id'), 24) or 'Someone'} decided: {sentence(p.get('summary') or p.get('what'), 120)}")
         elif t == "receipt.published":
             add(e, "ok", receipt_label(p).capitalize() + ".")
         elif t == "artifact.recorded":

@@ -684,7 +684,7 @@
         }
        ],
        "answered": {
-        "who": "cofounder",
+        "who": "Ada Example",
         "what": "Use the house track",
         "at": "2026-11-28T08:52:00Z",
         "seq": 5
@@ -759,7 +759,7 @@
         {
          "at": "2026-11-28T08:52:00Z",
          "tone": "",
-         "text": "cofounder decided: Use the house track"
+         "text": "Ada Example decided: Use the house track"
         },
         {
          "at": "2026-11-28T09:52:00Z",
@@ -781,7 +781,7 @@
         "issue": null,
         "decisions": [],
         "done_means": "",
-        "what": "",
+        "what": "Captions now wrap inside the portrait frame at both sizes, so none spill past the cut.",
         "why": ""
        },
        "checks": [
@@ -858,7 +858,7 @@
       }
      ],
      "answered": {
-      "who": "cofounder",
+      "who": "Ada Example",
       "what": "Use the house track",
       "at": "2026-11-28T08:52:00Z",
       "seq": 5
@@ -933,7 +933,7 @@
       {
        "at": "2026-11-28T08:52:00Z",
        "tone": "",
-       "text": "cofounder decided: Use the house track"
+       "text": "Ada Example decided: Use the house track"
       },
       {
        "at": "2026-11-28T09:52:00Z",
@@ -955,7 +955,7 @@
       "issue": null,
       "decisions": [],
       "done_means": "",
-      "what": "",
+      "what": "Captions now wrap inside the portrait frame at both sizes, so none spill past the cut.",
       "why": ""
      },
      "checks": [
@@ -985,7 +985,7 @@
    ],
    "answered": [
     {
-     "who": "cofounder",
+     "who": "Ada Example",
      "what": "Use the house track",
      "at": "2026-11-28T08:52:00Z",
      "seq": 5,

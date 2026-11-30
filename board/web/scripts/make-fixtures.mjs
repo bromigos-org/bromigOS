@@ -57,8 +57,18 @@ const shiftBusy = { ...shiftDoc, companies: shiftDoc.companies.map((c) => {
       plain_title: "Docs: the release notes for the next version", plain: "Waiting for a reviewer.", ask: null })];
   const working = [...lane("working").rows, ...[1, 2, 3].map((k) => row(960 + k, "fleet_task", `Docs: page ${k} of the manual`, "working"))];
   const shelfRow = { ...c.shelf[0], proof: [...c.shelf[0].proof, c.shelf[0].proof[2], c.shelf[0].proof[2]] };
-  const shelf = [shelfRow, ...[1, 2, 3, 4, 5].map((k) => ({ ...shelfRow, id: sid(970 + k), short: `GS-${970 + k}`, title: `Theme ${k}: the world's colours everywhere`, plain_title: `Theme ${k}: the world's colours everywhere`,
-    route: `/c/${c.tenant}/s/${sid(970 + k)}`, editions: [] }))];
+  // each finished change its own pull request and its own line of what changed (never the first one's)
+  const themes = [["Alacritty", "One new theme file the terminal reads"], ["Ghostty", "Its colours follow the world you pick"],
+    ["The lock screen", "Its clock and ring take the world's accent"], ["Waybar", "The bar's chips read the world's palette"],
+    ["Mako", "Notices take the world's surface and ink"]];
+  const shelf = [shelfRow, ...themes.map(([app, what], i) => {
+    const n = 206 + i, k = 971 + i, title = `${app} takes the world's colours`;
+    const pr = { display: `#${n}`, url: `https://github.com/example-co/app/pull/${n}` };
+    return { ...shelfRow, id: sid(k), short: `GS-${k}`, title, plain_title: title, route: `/c/${c.tenant}/s/${sid(k)}`, editions: [],
+      plain: `Merged as #${n}.`, what: "", why: "", answered: null,
+      proof: [{ kind: "pr", label: `merged #${n}`, url: pr.url, who: "tick" }, { kind: "review", label: "review approved · lynx", url: "", who: "lynx" }],
+      change: { ...shelfRow.change, pr, decisions: [{ what, why: "" }], what, why: "", done_means: "" } };
+  })];
   return { ...c, set_aside: undefined, schedules: jobs.map((name) => ({ ...c.schedules[0], name })),
     lanes: c.lanes.map((l) => (l.id === "waiting" ? { ...l, rows: waiting } : l.id === "working" ? { ...l, rows: working } : l)),
     shelf, ghosts: [...c.ghosts, { callsign: "LIN YAO", mark: "", known: true, sessions: jobs.map((_, i) => `GS-${900 + i}`), lanes: { waiting: jobs.length }, now: "Queued" }] };

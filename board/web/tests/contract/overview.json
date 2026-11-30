@@ -32,7 +32,7 @@
     "reserved": false,
     "question": "Which track for the trailer?",
     "expires_at": "2026-12-01T17:00:00Z",
-    "scope": "The trailer's music for the router-upgrade demo",
+    "scope": "The trailer's music",
     "why": "The demo goes out Friday, and the trailer has no music yet.",
     "short_session": "GS-214",
     "options": [

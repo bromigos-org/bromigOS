@@ -34,7 +34,7 @@ test("the room: the crew, four columns, schedules, accounts and now", async ({ p
   // one row: the edition's details are on its page, not wrapped under the mark
   await expect(shelf.locator(".rm-editions")).toHaveCount(0);
   expect(await shelf.innerText()).not.toMatch(/captions-before-after|user-9|edn_/);
-  await expect(room.locator(".gx-col", { hasText: "Answered" })).toContainText("cofounder");
+  await expect(room.locator(".gx-col", { hasText: "Answered" })).toContainText("Ada Example");
   await expect(room.locator(".gx-panel", { hasText: "Schedules" })).toContainText("last: filed a digest and 1 ticket");
   const accounts = room.locator(".gx-panel", { hasText: "Accounts" });
   await expect(accounts).toContainText("available");
@@ -108,11 +108,13 @@ test("open requests: decision cards in Needs you, who asked, scope and cost, whe
   await expect(money.locator(".rm-when")).toHaveText("2h");
   await expect(money.locator(".ov-co")).toHaveText("example-co");
   // what holds on it, in one line apart from the choices
-  await expect(money.locator(".rq-hold")).toHaveText("cost $24 · reaches 2 people: the founders · GS-231 waits for your answer · expires in 9h");
+  // what waits on it and until when, in one short line; its cost and reach on their own quiet line
+  await expect(money.locator(".rq-hold")).toHaveText("GS-231 waits on you · expires in 9h");
+  await expect(money.locator(".rq-facts")).toHaveText("cost $24 · reaches 2 people: the founders");
   // the repository of the work it was asked on, like every card's metadata
   await expect(money.locator(".rm-meta")).toContainText("app");
   // the email decision keeps its reach in the same quiet line
-  await expect(asked.locator(".rq-card", { hasText: "confirm email" }).locator(".rq-hold")).toContainText("reaches 1,200 people: people who sign up");
+  await expect(asked.locator(".rq-card", { hasText: "confirm email" }).locator(".rq-facts")).toContainText("reaches 1,200 people: people who sign up");
   // the phone and command-line ways to answer are folded behind the card's Details, an icon with its name
   const fold = money.locator("details.rq-more");
   await expect(fold).not.toHaveAttribute("open", "");
@@ -149,6 +151,21 @@ test("the crew: faces, callsigns and roles from the public roster", async ({ pag
 test("the phone: one column, nothing wider than the screen", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, "shift", "room");
+  // the room's own styles apply at phone width (a broken media or container block would drop them)
+  const styles = await page.evaluate(() => {
+    const cs = (sel: string) => getComputedStyle(document.querySelector(sel)!);
+    const pill = document.querySelector<HTMLElement>("section.room .ch-pill")!;
+    const ua = document.createElement("button");
+    document.body.append(ua);
+    const plain = getComputedStyle(ua).backgroundColor;
+    ua.remove();
+    return { card: cs("section.room .gx-card").borderRadius, list: cs("section.room .rm-list, section.room .rq-list").listStyleType,
+      face: cs("section.room .gx-face").borderRadius, pill: getComputedStyle(pill).backgroundColor, plain };
+  });
+  expect(styles.card).not.toBe("0px");
+  expect(styles.list).toBe("none");
+  expect(styles.face).toBe("50%");
+  expect(styles.pill).not.toBe(styles.plain);
   await expect(page.locator(".gx-col").first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   const lefts = await page.locator(".gx-col").evaluateAll((els) => els.slice(0, 2).map((e) => Math.round(e.getBoundingClientRect().left)));
@@ -230,7 +247,8 @@ test("each column shows its first few, then Show N more, which scrolls inside th
     // the mark sits beside the title, never wrapped under the row
     expect(mark!.x).toBeGreaterThanOrEqual(title!.x + title!.width - 1);
     expect(mark!.y).toBeLessThan(title!.y + title!.height);
-    expect(what!.height).toBeLessThan(24);
+    // two lines at most, never cut mid-word
+    expect(what!.height).toBeLessThan(40);
     expect(await row.locator(".rm-editions, ul").count()).toBe(0);
   }
   const mark = shelf.locator(".rm-list > li").first().locator(".rm-mark");
@@ -340,6 +358,19 @@ test("a working card keeps the last review's warning, in plain words, with the f
   await expect(tp.locator(".tp-points li").first().locator(".tp-sev")).toHaveText("Blocking");
 });
 
+test("a finished row's line of what changed is cut at a word's end, never mid-word", async ({ page }) => {
+  await open(page, "shift-busy", "room");
+  for (const what of await page.locator(".rm-done .rm-what").allInnerTexts()) {
+    expect(what.trim()).not.toEqual("");
+    if (what.endsWith("…")) expect(what).toMatch(/\w…$/);
+  }
+  // each finished change its own pull request and its own line
+  const marks = await page.locator(".rm-done .rm-mark").allInnerTexts();
+  expect(new Set(marks).size).toBe(marks.length);
+  const whats = await page.locator(".rm-done .rm-what").allInnerTexts();
+  expect(new Set(whats).size).toBe(whats.length);
+});
+
 test("every card wears a face, an age and the company: work, finished rows, answered items and questions", async ({ page }) => {
   await page.clock.setFixedTime(CONTRACT_NOW);
   await open(page, "shift", "room");
@@ -359,12 +390,12 @@ test("every card wears a face, an age and the company: work, finished rows, answ
   await expect(own.locator(".rm-phrase")).toHaveText("You are editing.");
   // who answered wears their initials on a round badge, their name in its hint
   const ans = room.locator(".rm-ans .gx-face");
-  await expect(ans.locator(".gx-initials")).toHaveText("CO");
-  await expect(ans).toHaveAttribute("title", "cofounder: who answered");
+  await expect(ans.locator(".gx-initials")).toHaveText("AE");
+  await expect(ans).toHaveAttribute("title", "Ada Example: who answered");
   // every Finished row says what changed, in one line, never empty
   for (const what of await room.locator(".rm-done .rm-what").allInnerTexts()) expect(what.trim()).not.toEqual("");
   await expect(room.locator(".rm-done", { hasText: "Keep captions inside the portrait cut" }).locator(".rm-what"))
-    .toHaveText("Merged as #205: Keep captions inside the portrait cut");
+    .toHaveText("Captions now wrap inside the portrait frame at both sizes, so none spill past the cut.");
 });
 
 test("a passed point on the ticket's page: its own status, and no severity (a pass is no finding)", async ({ page }) => {

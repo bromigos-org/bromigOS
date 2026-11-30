@@ -79,6 +79,13 @@ def add_stuck(t):
         for r in t.get("requests") or []:
             if r.get("short_id") == q:
                 r["created_at"] = at
+    # the finished change: who answered is a person with a name (never initials made from a role word),
+    # and its pull request says in plain words what changed in the product
+    for e in t["events"].get("ses_" + "f" * 26, []):
+        if e.get("type") == "decision.recorded" and (e.get("actor") or {}).get("kind") == "person":
+            e["actor"] = dict(e["actor"], name="Ada Example")
+        if e.get("type") == "pr.opened":
+            e["payload"] = dict(e["payload"], plain_summary="Captions now wrap inside the portrait frame at both sizes, so none spill past the cut.")
     # the finished change's review as the gate writes it now (agents #228): structured points, a pass among them
     for e in t["events"].get("ses_" + "f" * 26, []):
         if e.get("type") == "review.verdict":

@@ -35,7 +35,7 @@ test("the Command Center: every company, four columns, the crew by face", async 
   // read-only: where to answer, never a control that answers
   // the card never sends the owner away: its options are its choices, and it says the words go to VECTOR
   // the quiet line under the question says what waits on the answer
-  await expect(needs.first().locator(".ov-waits")).toHaveText("Waiting on your answer: the trailer's music for the router-upgrade demo · GS-214 holds until you pick");
+  await expect(needs.first().locator(".ov-waits")).toHaveText(/^The trailer's music waits on you( · expires (now|in \d+[mhd]))?$/);
   // the phone and command-line ways to answer are folded behind the card's Details (an icon with its name)
   const fold = needs.first().locator("details.rq-more");
   await expect(fold.locator(".rq-fold")).toBeHidden();
@@ -234,4 +234,17 @@ test("every Command Center card that needs you can be acted on from the card: a 
   await expect(stuck.locator(".ch-pill")).toHaveText(["Try again, narrower", "Hand to the coordinator", "Drop it…"]);
   // the stuck card's why is in plain words, not the ledger's
   await expect(stuck).not.toContainText("Stuck ·");
+});
+
+test("the line under a question is one short line at the owner's screen: what waits, and until when", async ({ page }) => {
+  await page.setViewportSize({ width: 2000, height: 1125 });
+  await page.clock.setFixedTime(new Date("2026-11-30T18:00:00Z"));   // scripts/make-overview-contract.py NOW
+  await open(page, "command", "room");
+  const line = page.locator("section.ov .ov-need").first().locator(".ov-waits");
+  await expect(line).toHaveText("The trailer's music waits on you · expires in 23h");
+  // a single line box: its height is one line, and nothing is cut
+  const { h, lh, cut } = await line.evaluate((el) => ({ h: el.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(el).lineHeight) || 18,
+    cut: el.scrollWidth > el.clientWidth }));
+  expect(h).toBeLessThan(lh * 1.5);
+  expect(cut).toBe(false);
 });
