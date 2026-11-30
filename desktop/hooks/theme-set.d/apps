@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # theme-set hook (bromigos-desktop): the apps the theme reaches past the desktop pick the
 # new colours up. `bromigos theme set` renders btop.theme, tmux.conf, nvim.lua,
-# chromium.theme, userChrome.css and ghostty.theme into the current theme (docs/theming.md, "Templates");
+# chromium.theme, userChrome.css, ghostty.theme and alacritty.toml into the current theme
+# (docs/theming.md, "Templates");
 # this makes the running apps read them. Every step is skipped where its app isn't there.
 #
 #   btop      ~/.config/btop/themes/bromigos.theme -> the rendered theme (btop.conf:
@@ -9,6 +10,10 @@
 #   Ghostty   ~/.config/ghostty/themes/bromigos -> the rendered theme, made only where
 #             nothing is there yet (ghostty's config: theme = bromigos; never reloaded,
 #             Ghostty reads it when it starts or reloads its config)
+#   Alacritty ~/.config/alacritty/bromigos.toml -> the rendered colours, made only where
+#             nothing is there yet (alacritty.toml, in its [general] section:
+#             import = ["~/.config/alacritty/bromigos.toml"]; never started or
+#             signalled, Alacritty reloads an imported file by itself)
 #   tmux      a running server re-sources the rendered colours
 #   neovim    nothing to do: bromigos-apps' colors/bromigos.lua watches the file
 #   Chromium  a running Chromium/Chrome takes the frame colour (--set-theme-color,
@@ -35,6 +40,15 @@ if [ -f "$dir/ghostty.theme" ] && command -v ghostty >/dev/null; then
     if [ ! -e "$target" ] && [ ! -L "$target" ]; then
         mkdir -p "$cfg/ghostty/themes"
         ln -s "$dir/ghostty.theme" "$target"
+    fi
+fi
+
+# Alacritty: the same kind of link, for alacritty.toml to import
+if [ -f "$dir/alacritty.toml" ] && command -v alacritty >/dev/null; then
+    target="$cfg/alacritty/bromigos.toml"
+    if [ ! -e "$target" ] && [ ! -L "$target" ]; then
+        mkdir -p "$cfg/alacritty"
+        ln -s "$dir/alacritty.toml" "$target"
     fi
 fi
 
