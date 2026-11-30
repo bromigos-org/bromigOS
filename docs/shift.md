@@ -265,7 +265,8 @@ The footer is one line, as in the design: **space** peek, **↵** attach, **s** 
 | Esc | Back to the list. |
 
 Above the list, the **Command Center's band** (when the store has one): a line for each of
-Needs you, Now, Coming up (the week as bars, and the next run) and Done, every company's
+Needs you, Now, Coming up (the 7 days from today with their dates and a bar of jobs each, and
+the next run) and Done, every company's
 items with their company's colour and name. **c** opens it to a few items a section and the
 rest of today's runs, and closes it again. A store without a Command Center leaves the band
 out.
@@ -369,8 +370,9 @@ first three icons switch between:
   its company's time and the next run in yours; what it reads; what it may write; the model
   tier; its role; the pull request) and the request's own options, a failed job, stuck work and
   proposals with **Open**. On the right, **Going on now** (a face, the company, the title, its
-  phrase and how long), **Coming up** (today's runs and deadlines, and the week as bars that
-  open the Calendar) and **Done since you last looked**: each with 👍, 👎 and 💬 for a few
+  phrase and how long), **Coming up** (today's runs and deadlines, and the 7 days from today,
+  each with its own date and a bar of its jobs, today in the accent, read from the week's
+  calendar on this computer's clock; it opens the Calendar) and **Done since you last looked**: each with 👍, 👎 and 💬 for a few
   words (owners only), which never change anything by themselves; opening one moves the read
   place on every device. The **direction bar** runs along the foot: a pill for the company it
   goes to (it asks when you own more than one), and what you type goes to VECTOR through that

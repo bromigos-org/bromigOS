@@ -1761,7 +1761,17 @@ def by_day(items):
 
 
 def week_counts(items, start):
-    """[(short day name, runs and deadlines that day)] for the 7 days from `start`."""
+    """[{"day": "Mon", "date": 30, "key": "2026-11-30", "runs": n, "jobs": n, "failed": n,
+    "deadlines": n}] for the 7 days from `start`, on this computer's clock: `runs` counts an
+    hourly job's every run, `jobs` counts it once."""
     days = by_day(items)
-    return [(time.strftime("%a", time.localtime(t)), sum((v["count"] or 1) for v in days.get(k, [])))
-            for k, t in cal_days(start, 7)]
+    out = []
+    for k, t in cal_days(start, 7):
+        todays = days.get(k, [])
+        lt = time.localtime(t)
+        out.append({"day": time.strftime("%a", lt), "date": lt.tm_mday, "key": k,
+                    "runs": sum((v["count"] or 1) for v in todays if v["kind"] != "deadline"),
+                    "jobs": sum(1 for v in todays if v["kind"] != "deadline"),
+                    "failed": sum(1 for v in todays if v["state"] in ("failed", "missed")),
+                    "deadlines": sum(1 for v in todays if v["kind"] == "deadline")})
+    return out

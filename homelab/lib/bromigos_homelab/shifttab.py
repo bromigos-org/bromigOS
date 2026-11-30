@@ -514,6 +514,7 @@ class ShiftPane(Vertical):
         self.box = None                  # the session's mailbox, when it's registered on this computer
         self.shelf = []                  # its editions (proof shelf), in full when this reader may see them
         self.cc = None                   # the Command Center's answer (every company), or None
+        self.cc_week = None              # the 7 days from today, for the week strip
         self.cc_full = False             # the band opened (c): a few items a section and the week strip
 
     def compose(self):
@@ -557,6 +558,11 @@ class ShiftPane(Vertical):
             src = self.src or self.src_factory()
             try:                                # every company at once; an older store has none
                 cc = src.command(days=7)
+                try:
+                    wstart, wend, _ = S.cal_window("week", self.clock())
+                    self.cc_week = src.calendar(wstart, wend)
+                except Exception:
+                    self.cc_week = None
             except Exception:
                 cc = None
             self.app.call_from_thread(self._show_cc, cc)
@@ -761,12 +767,15 @@ class ShiftPane(Vertical):
         out.append("\n")
         out.append(f"{'COMING UP':<10} ", style="bold cyan")
         start, _end, _ = S.cal_window("week", now)
-        counts = S.week_counts(v["upcoming"], start)
-        top = max([1] + [k for _, k in counts])
-        for i, (day, k) in enumerate(counts):
-            out.append(f"{day} ", style="bold" if i == 0 else "")
-            out.append(BARS[min(8, round(8 * k / top))] if k else " ", style="green" if i == 0 else "cyan")
-            out.append(f" {k}  ", style="dim")
+        items = S.cal_items(self.cc_week)[0] if self.cc_week else v["upcoming"]
+        days = S.week_counts(items, start)
+        top = max([1] + [d["jobs"] for d in days])
+        today = S.W.day_key(now)
+        for d in days:
+            on = d["key"] == today
+            out.append(f"{d['day']} {d['date']:>2} ", style="bold green" if on else "")
+            out.append(BARS[min(8, max(1, round(8 * d["jobs"] / top)))] if d["jobs"] else " ", style="green" if on else "cyan")
+            out.append(f"{d['jobs']:<3} ", style="dim")
         nxt = next((c for c in v["upcoming"] if c["at"] and c["at"] >= now), None)
         if nxt:
             out.append(" next ", style="dim")

@@ -99,6 +99,7 @@ class Pages:
         self.cal_view = "week"
         self.cal_offset = 0          # days, weeks or months away from now
         self.crew_doc = None
+        self.week = None             # the calendar of the 7 days from today, for the week strip
         self.only = None             # the company pills' filter: a slug, or None for all
         self.picked = {}             # request id -> the option picked, before Answer
         self.said = {}               # item key -> (words, ok) after an answer, feedback or a direction
@@ -235,18 +236,20 @@ class Pages:
         S.NoCommandCenter for a store from before these routes."""
         doc = src.command()
         start, end = self._cal_range()
+        wstart, wend, _ = S.cal_window("week", self.w.clock())
         try:
             cal = src.calendar(start, end)
+            week = cal if (start, end) == (wstart, wend) else src.calendar(wstart, wend)
         except S.NoCommandCenter:
-            cal = None
+            cal = week = None
         try:
             crew = src.crew()
         except S.NoCommandCenter:
             crew = None
-        return doc, cal, crew
+        return doc, cal, crew, week
 
-    def show(self, doc, cal, crew):
-        self.doc, self.cal, self.crew_doc = doc, cal, crew
+    def show(self, doc, cal, crew, week=None):
+        self.doc, self.cal, self.crew_doc, self.week = doc, cal, crew, week
         self.view = S.command_view(doc, self.w.clock())
         self.read_at = self.w.clock()
         self.error = None
@@ -464,32 +467,49 @@ class Pages:
         return row
 
     def _week_strip(self, ups, now):
-        """Runs a day for the 7 days from today, as bars; a click opens the calendar."""
+        """The 7 days from today, each with its own date: a bar of its jobs, the count over it,
+        today in the accent. A click opens the calendar."""
         Gtk = self.Gtk
         start, _end, _ = S.cal_window("week", now)
-        counts = S.week_counts(ups, start)
+        items = ups
+        if self.week is not None:                       # the whole week's calendar, today's past runs too
+            items, _cos = S.cal_items(self.week)
+        items = [i for i in items if self._keep(i["company"]["slug"])]
+        days = S.week_counts(items, start)
+        today = W.day_key(now)
         b = Gtk.Button()
         b.add_css_class("ghost-row")
         box = self._box(spacing=6)
         box.append(self._label("This week", "cc-day"))
         bars = self._box(False, 10)
-        top = max([1] + [k for _, k in counts])
-        for i, (day, k) in enumerate(counts):
+        top = max([1] + [d["jobs"] for d in days])
+        for d in days:
+            on = d["key"] == today
             col = self._box(spacing=3)
             col.set_valign(Gtk.Align.END)
+            col.append(self._label(str(d["jobs"]), "cc-mono", xalign=0.5))
             bar = Gtk.Box()
             bar.add_css_class("cc-bar")
-            if i == 0:
+            if on:
                 bar.add_css_class("today")
-            bar.set_size_request(26, max(4, int(46 * k / top)))
+            bar.set_size_request(26, max(4, int(40 * d["jobs"] / top)))
             bar.set_halign(Gtk.Align.CENTER)
             col.append(bar)
-            col.append(self._label(f"{day}", "cc-day" + (" today" if i == 0 else ""), xalign=0.5))
-            col.append(self._label(str(k), "cc-mono", xalign=0.5))
+            col.append(self._label(d["day"], "cc-day" + (" today" if on else ""), xalign=0.5))
+            col.append(self._label(str(d["date"]), "cc-day" + (" today" if on else ""), xalign=0.5))
+            bits = [f"{d['jobs']} job{'' if d['jobs'] == 1 else 's'}"]
+            if d["runs"] != d["jobs"]:
+                bits.append(f"{d['runs']} runs with the hourly ones")
+            if d["failed"]:
+                bits.append(f"{d['failed']} failed")
+            if d["deadlines"]:
+                bits.append(f"{d['deadlines']} deadline{'' if d['deadlines'] == 1 else 's'}")
+            col.set_tooltip_text(time.strftime("%A %d %B", time.localtime(start + (days.index(d)) * 86400 + 3 * 3600))
+                                 + ("  (today)" if on else "") + ": " + ", ".join(bits))
             bars.append(col)
         box.append(bars)
         b.set_child(box)
-        b.set_tooltip_text("Runs and deadlines each day this week. Click for the calendar")
+        b.set_tooltip_text("Each day's scheduled jobs this week (an hourly job counts once). Click for the calendar")
         b.connect("clicked", lambda *_: self.w.show_page("calendar"))
         return b
 
