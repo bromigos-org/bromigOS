@@ -82,8 +82,9 @@ jobs:
               || { echo "Field Kit: no '$l' entry"; exit 1; }
           done
           # the fonts the theme needs: Geist Mono, as ttf-geist-mono ships it
-          curl -fsSL -o /tmp/geist.zip https://github.com/vercel/geist-font/releases/download/v1.7.2/geist-font-v1.7.2.zip
-          echo "7fc800d2ac6b92844895196e5041aca55d814c15db70c44f79b3b83ab82b04e2  /tmp/geist.zip" | sha256sum -c
+          # retried with backoff and checked (tools/ci/fetch-pinned.sh)
+          tools/ci/fetch-pinned.sh https://github.com/vercel/geist-font/releases/download/v1.7.2/geist-font-v1.7.2.zip \
+            7fc800d2ac6b92844895196e5041aca55d814c15db70c44f79b3b83ab82b04e2 /tmp/geist.zip
           pacman -S --noconfirm --needed unzip >/dev/null && unzip -q -o /tmp/geist.zip -d /tmp/geist
           python settings/grub/build-grub-theme.py --theme-dir themes/wick --medium \
             --font-dir /tmp/geist/geist-font/GeistMono/ttf --out /tmp/medium

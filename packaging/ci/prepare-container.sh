@@ -38,4 +38,15 @@ if [[ -d /ci-cache && -n "${GITHUB_ENV:-}" ]]; then
     echo "BROMIGOS_CARGO_TARGET_DIR=$cache/target/bromigos-core"
   } >> "$GITHUB_ENV"
   echo "prepare: cargo cache at $cache ($(du -sh "$cache" 2>/dev/null | cut -f1))"
+  # makepkg's downloaded sources (SRCDEST): a pinned release file is fetched once and kept.
+  # makepkg checks every source against the PKGBUILD's checksums whether it was just
+  # downloaded or found here, so a stale or broken file fails the check, never the build's
+  # integrity. Past 2 GiB it starts over.
+  src=/ci-cache/makepkg-src
+  mkdir -p "$src"
+  if (( $(du -sk "$src" 2>/dev/null | cut -f1 || echo 0) > 2 * 1024 * 1024 )); then
+    find "$src" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+  fi
+  chown builder:builder "$src"
+  echo "SRCDEST=$src" >> "$GITHUB_ENV"
 fi

@@ -35,7 +35,7 @@ fi
 if ! grep -q '^\[bromigos\]' /etc/pacman.conf; then
     printf '\n[bromigos]\nSigLevel = Required DatabaseOptional\nServer = %s/$repo%s/$arch\n' "$repo" "$sub" >> /etc/pacman.conf
 fi
-curl -fsSL -o /tmp/bromigos.asc "$repo/bromigos/bromigos.asc"
+curl -fsSL --retry 6 --retry-all-errors --retry-delay 5 --connect-timeout 30 -o /tmp/bromigos.asc "$repo/bromigos/bromigos.asc"
 want=$(gpg --batch --with-colons --import-options show-only --import /src/packaging/keys/bromigos.asc 2>/dev/null | awk -F: '/^fpr:/ { print $10; exit }')
 have=$(gpg --batch --with-colons --import-options show-only --import /tmp/bromigos.asc 2>/dev/null | awk -F: '/^fpr:/ { print $10; exit }')
 [[ -n $want && $have == "$want" ]] || { echo "the repository's key isn't packaging/keys/bromigos.asc ($have vs $want)" >&2; exit 1; }

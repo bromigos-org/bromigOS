@@ -85,7 +85,7 @@ case "${1:-}" in
     cp -r "$root/packaging/prebuilt/brodec-lab" "$build"
     cp "$dir/brodec-lab" "$build/brodec-lab.bin"
     sed -i "s/^pkgver=.*/pkgver=$version/" "$build/PKGBUILD"
-    (cd "$build" && PKGDEST="$dest" makepkg --noconfirm --cleanbuild --force --nodeps)
+    (cd "$build" && PKGDEST="$dest" MAKEPKG_CONF="$here/makepkg-ci.conf" makepkg --noconfirm --cleanbuild --force --nodeps)
     ls -l "$dest"
     exit 0 ;;
 esac
