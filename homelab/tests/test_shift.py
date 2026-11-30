@@ -349,6 +349,66 @@ class SourceTest(unittest.TestCase):
         self.assertEqual(e.exception.code, 3)
 
 
+class CommandCenterTest(unittest.TestCase):
+    """The Command Center (every company at once), from the fixture's example-co.command.json."""
+
+    def test_every_company_and_its_sections(self):
+        v = S.command_view(fixture().command(), NOW.timestamp())
+        self.assertEqual([c["slug"] for c in v["companies"]], ["example-co", "other-co"])
+        self.assertEqual([c["color"] for c in v["companies"]], [0, 1])
+        self.assertEqual(v["count"], 6)
+        self.assertEqual(v["needs"][0]["kind"], "request")
+        self.assertTrue(v["needs"][0]["request"]["reserved"], "the money request heads Needs you")
+        draft = next(n for n in v["needs"] if n["kind"] == "schedule_draft")
+        self.assertEqual((draft["schedule"]["reads"], draft["schedule"]["writes"], draft["schedule"]["tier"]),
+                         ("the tracker", "digest only", "Local model"))
+        self.assertEqual(len(v["now"]), 4)
+        self.assertEqual(S.command_headline(v), "All companies · 6 need you · 4 running")
+        self.assertEqual(v["stale"], [])
+
+    def test_the_filter_narrows(self):
+        doc = fixture().command(["other-co"])
+        self.assertEqual([c["slug"] for c in doc["companies"]], ["other-co"])
+        self.assertTrue(all(i["company"] == "other-co" for i in doc["needs_you"] + doc["now"] + doc["done"]))
+
+    def test_calendar_windows_and_items(self):
+        src = fixture()
+        start, end, _ = S.cal_window("week", NOW.timestamp())
+        self.assertEqual(round((end - start) / 86400), 7)
+        items, cos = S.cal_items(src.calendar(start, end))
+        self.assertTrue(items and all(start <= i["at"] < end for i in items))
+        self.assertIn("other-co", {i["company"]["slug"] for i in items})
+        self.assertEqual(len(S.week_counts(items, start)), 7)
+        mstart, mend, first = S.cal_window("month", NOW.timestamp())
+        self.assertEqual(round((mend - mstart) / 86400), 42)
+        self.assertLessEqual(mstart, first)
+
+    def test_crew(self):
+        rows = [S.W.crew_view(m) for m in fixture().crew()["crew"]]
+        self.assertIn("REDLINE", [r["ghost"] for r in rows])
+
+    def test_a_store_without_it(self):
+        src = S.StoreSource("https://store.example.com", token="tok", opener=StandIn({"/v1/svc/command": 404}))
+        with self.assertRaises(S.NoCommandCenter):
+            src.command()
+        stand = StandIn({"/v1/svc/command": {"schema": 1, "companies": [], "needs_you": []}})
+        src = S.StoreSource("https://store.example.com", token="tok", opener=stand)
+        src.command(["example-co"])
+        self.assertIn("companies=example-co", stand.asked[0].full_url)
+
+    def test_a_fixture_without_it(self):
+        import json as _json
+        with tempfile.TemporaryDirectory() as d:
+            with open(FIXTURE) as f:
+                doc = _json.load(f)
+            doc.pop("command", None)
+            p = os.path.join(d, "x.json")
+            with open(p, "w") as f:
+                _json.dump(doc, f)
+            with self.assertRaises(S.NoCommandCenter):
+                S.FixtureSource(p, now=NOW).command()
+
+
 class SeenTest(unittest.TestCase):
     def test_marks_last_and_tour(self):
         with tempfile.TemporaryDirectory() as d:

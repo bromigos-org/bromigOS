@@ -124,6 +124,14 @@ class ShiftError(Exception):
         self.code = code
 
 
+class NoCommandCenter(ShiftError):
+    """The store has no Command Center routes yet (it's older than this bromigOS): a screen
+    shows the one-company shift instead."""
+
+    def __init__(self, words="The session store has no Command Center yet, so here is the shift."):
+        super().__init__(words, 3)
+
+
 class NotSetUp(ShiftError):
     """No store address in the config: the shift has no source yet."""
 
@@ -403,6 +411,24 @@ class Source:
 
     def set_notify_prefs(self, tenants):
         raise ShiftError("Notification settings need bromigos-core and a signed-in store.", 4)
+
+    # the Command Center (every company at once): GET /v1/command, /v1/calendar, /v1/crew, and
+    # the owner's feedback and direction. A source without them raises NoCommandCenter, and a
+    # screen falls back to the one-company shift.
+    def command(self, companies=None, days=7):
+        raise NoCommandCenter()
+
+    def calendar(self, start, end, companies=None):
+        raise NoCommandCenter()
+
+    def crew(self, companies=None, days=7):
+        raise NoCommandCenter()
+
+    def feedback(self, tenant, kind, ref, rating, comment=None, surface="desktop"):
+        raise ShiftError("Feedback needs bromigos-core and a signed-in store: bromigos ghosts feedback.", 4)
+
+    def direct(self, tenant, text, surface="desktop", voice=False):
+        raise ShiftError("Telling VECTOR needs bromigos-core and a signed-in store: bromigos ghosts direct.", 4)
 
 
 def _ghosts():
@@ -709,6 +735,52 @@ class StoreSource(Source):
     def revoke_edition(self, tenant, edition_id):
         return self._edition_write(tenant, edition_id, "revoke")
 
+    # the Command Center
+    def _across(self, path, companies, **query):
+        if companies:
+            query["companies"] = ",".join(_t(c) for c in companies)
+        try:
+            return self._get(path, **query)
+        except ShiftError as e:
+            if e.code == 3 and str(e).startswith("Not found"):     # a store from before these routes
+                raise NoCommandCenter() from None
+            raise
+
+    def command(self, companies=None, days=7):
+        return self._across("/v1/svc/command" if self.service else "/v1/command", companies, days=days)
+
+    def calendar(self, start, end, companies=None):
+        return self._across("/v1/svc/calendar" if self.service else "/v1/calendar", companies, **{"from": iso_z(start), "to": iso_z(end)})
+
+    def crew(self, companies=None, days=7):
+        return self._across("/v1/svc/crew" if self.service else "/v1/crew", companies, days=days)
+
+    def _post(self, path, body):
+        store = self._writer()
+        G = self._g
+        try:
+            return store.send("POST", path, body)
+        except G.NotFound:
+            raise NoCommandCenter("Not there, or the store takes none of these yet.") from None
+        except G.Denied as e:
+            if e.status == 403 and e.reason != "scope_missing":
+                raise ShiftError("Only an owner of the company can do that.", 3) from None
+            raise self._problem(e) from None
+        except G.Problem as e:
+            raise self._problem(e) from None
+
+    def feedback(self, tenant, kind, ref, rating, comment=None, surface="desktop"):
+        import secrets
+        return self._post(f"/v1/t/{_t(tenant)}/feedback", {
+            "schema": 1, "key": secrets.token_hex(16), "target": {"kind": kind, "ref": ref}, "rating": rating,
+            "comment": comment or None, "device": {"id": self._g.device_id(), "surface": surface}})
+
+    def direct(self, tenant, text, surface="desktop", voice=False):
+        import secrets
+        return self._post(f"/v1/t/{_t(tenant)}/direction", {
+            "schema": 1, "key": secrets.token_hex(16), "text": text, "voice": bool(voice),
+            "device": {"id": self._g.device_id(), "surface": surface}})
+
     def _edition_write(self, tenant, edition_id, verb):
         M = self._mail()
         if M is None:
@@ -748,7 +820,10 @@ class FixtureSource(Source):
     are relative ("-5m") so the demo reads the same whenever it runs:
 
       {"me": {...}, "tenants": {"example-co": {"sessions": [full session, …],
-        "events": {"ses_…": [event, …]}, "usage": {...}}}}
+        "events": {"ses_…": [event, …]}, "usage": {...}}},
+       "command": {"command": {...}, "calendar": {...}, "crew": {...}}}
+
+    "command" may instead name a file beside this one that holds that object.
     """
 
     def __init__(self, path, now=None):
@@ -756,6 +831,14 @@ class FixtureSource(Source):
         self.label = "demo"
         with open(path, encoding="utf-8") as f:
             raw = json.load(f)
+        cc = raw.get("command")
+        if isinstance(cc, str) and re.fullmatch(r"[A-Za-z0-9._-]{1,80}\.json", cc):
+            # the Command Center's answers, in a file beside this one (example-co.command.json)
+            try:
+                with open(os.path.join(os.path.dirname(os.path.abspath(path)), cc), encoding="utf-8") as f:
+                    raw["command"] = json.load(f)
+            except (OSError, ValueError):
+                raw["command"] = None
         self.data = _relative(raw, now or datetime.now(timezone.utc))
 
     def _tenant(self, tenant):
@@ -923,6 +1006,44 @@ class FixtureSource(Source):
         self._live_edition(tenant, edition_id)["state"] = "revoked"
         return {"status": "applied", "edition_id": edition_id, "state": "revoked"}
 
+    # the Command Center: the fixture's "command" part ({"command", "calendar", "crew"});
+    # feedback and direction are kept in memory only, never written anywhere
+    def _cc(self, part):
+        cc = self.data.get("command")
+        if not isinstance(cc, dict) or not isinstance(cc.get(part), dict):
+            raise NoCommandCenter()
+        return cc[part]
+
+    @staticmethod
+    def _narrow(doc, key, companies):
+        out = dict(doc)
+        if companies:
+            out["companies"] = [c for c in doc.get("companies") or [] if c.get("slug") in companies]
+            for k in key:
+                if isinstance(doc.get(k), list):
+                    out[k] = [i for i in doc[k] if i.get("company") in companies]
+        return out
+
+    def command(self, companies=None, days=7):
+        return self._narrow(self._cc("command"), ("needs_you", "now", "upcoming", "done"), companies)
+
+    def calendar(self, start, end, companies=None):
+        doc = self._narrow(self._cc("calendar"), ("items",), companies)
+        doc["items"] = [i for i in doc.get("items") or [] if start <= (W.moment(i.get("at")) or 0) < end]
+        doc["from"], doc["to"] = iso_z(start), iso_z(end)
+        return doc
+
+    def crew(self, companies=None, days=7):
+        return self._narrow(self._cc("crew"), ("crew",), companies)
+
+    def feedback(self, tenant, kind, ref, rating, comment=None, surface="desktop"):
+        self.__dict__.setdefault("feedback_given", []).append((tenant, kind, ref, rating, comment))
+        return {"status": "recorded", "feedback_id": "fbk_demo"}
+
+    def direct(self, tenant, text, surface="desktop", voice=False):
+        self.__dict__.setdefault("directions", []).append((tenant, text))
+        return {"status": "queued", "direction_id": "dir_demo"}
+
 
 _REL = re.compile(r"^([-+])(\d+)([smhd])$")
 
@@ -939,6 +1060,11 @@ def _relative(v, now):
             secs = int(m[2]) * {"s": 1, "m": 60, "h": 3600, "d": 86400}[m[3]] * (-1 if m[1] == "-" else 1)
             return datetime.fromtimestamp(now.timestamp() + secs, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     return v
+
+
+def iso_z(t):
+    """Seconds since the epoch as the store's UTC time: 2026-11-30T15:00:00Z."""
+    return datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _t(tenant):
@@ -1551,3 +1677,91 @@ def room(src, tenant, detail=30, now=None):
             "counts": {k: v for k, v in view["counts"].items() if k != "unread"},
             "lanes": lanes, "shelf": shelf[:12], "answered": answered[:12], "requests": requests,
             "ghosts": ghost_cards(view["rows"])}
+
+
+# ------------------------------------------------------------------ the Command Center's picture
+CC_SECTIONS = (("needs_you", "Needs you", "Requests, a job VECTOR drafted, failed jobs, stuck work and proposals: "
+                                         "only you can move these on"),
+               ("now", "Going on now", "Ghosts at work right now, and how long each has been at it"),
+               ("upcoming", "Coming up", "Scheduled jobs and deadlines, today and this week"),
+               ("done", "Done since you last looked", "Merges, digests and findings you haven't read yet"))
+CC_VIEWS = ("command", "calendar", "crew")
+CAL_VIEWS = ("day", "week", "month")
+
+
+def command_view(doc, now=None):
+    """A Command Center answer as every screen shows it: {companies (in order), needs, now,
+    upcoming, today, done, counts, stale}: the items as bromigos_ghostwords' views."""
+    now = time.time() if now is None else now
+    cos = W.companies_of(doc)
+    needs = [W.need_view(i, cos, now) for i in doc.get("needs_you") or [] if isinstance(i, dict)]
+    ups = [W.calendar_view(i, cos) for i in doc.get("upcoming") or [] if isinstance(i, dict)]
+    today = W.day_key(now)
+    counts = doc.get("counts") if isinstance(doc.get("counts"), dict) else {}
+    stale = []
+    for slug, rows in (doc.get("sources") or {}).items() if isinstance(doc.get("sources"), dict) else ():
+        for src in rows if isinstance(rows, list) else []:
+            if isinstance(src, dict) and src.get("adapter") == "feed" and (W.moment(src.get("stale_after")) or now + 1) < now:
+                stale.append(slug)
+    return {"companies": list(cos.values()), "by_slug": cos, "needs": needs,
+            "now": [W.now_view(i, cos, now) for i in doc.get("now") or [] if isinstance(i, dict)],
+            "upcoming": ups, "today": [v for v in ups if v["at"] and W.day_key(v["at"]) == today],
+            "done": [W.done_view(i, cos, now) for i in doc.get("done") or [] if isinstance(i, dict)],
+            "count": _int(counts.get("needs_you")) if _int(counts.get("needs_you")) is not None else len(needs),
+            "stale": stale}
+
+
+def command_headline(view, narrowed=False):
+    """"All companies · 4 need you · 2 running"."""
+    n, r = view["count"], len(view["now"])
+    where = "All companies" if not narrowed else ", ".join(c["name"] for c in view["companies"]) or "No company"
+    bits = [where, "nothing needs you" if not n else f"{n} need{'s' if n == 1 else ''} you"]
+    if r:
+        bits.append(f"{r} running")
+    return " · ".join(bits)
+
+
+def cal_window(view, now=None):
+    """(start, end, first day of the month) on this computer's clock: today; the 7 days from
+    today; or the six weeks that hold this month, Monday first."""
+    now = time.time() if now is None else now
+    lt = time.localtime(now)
+    day = lambda d, m=lt.tm_mon: time.mktime((lt.tm_year, m, d, 0, 0, 0, 0, 0, -1))  # noqa: E731
+    if view == "day":
+        return day(lt.tm_mday), day(lt.tm_mday + 1), day(1)
+    if view == "month":
+        first = day(1)
+        wd = time.localtime(first).tm_wday
+        return day(1 - wd), day(1 - wd + 42), first
+    return day(lt.tm_mday), day(lt.tm_mday + 7), day(1)
+
+
+def cal_days(start, n):
+    """n local days from `start`: [(key "2026-11-30", the day's midnight)]."""
+    out = []
+    lt = time.localtime(start)
+    for k in range(n):
+        t = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday + k, 0, 0, 0, 0, 0, -1))
+        out.append((W.day_key(t), t))
+    return out
+
+
+def cal_items(doc):
+    cos = W.companies_of(doc)
+    return sorted((W.calendar_view(i, cos) for i in doc.get("items") or [] if isinstance(i, dict)),
+                  key=lambda v: v["at"] or 0), cos
+
+
+def by_day(items):
+    out = {}
+    for v in items:
+        if v["at"]:
+            out.setdefault(W.day_key(v["at"]), []).append(v)
+    return out
+
+
+def week_counts(items, start):
+    """[(short day name, runs and deadlines that day)] for the 7 days from `start`."""
+    days = by_day(items)
+    return [(time.strftime("%a", time.localtime(t)), sum((v["count"] or 1) for v in days.get(k, [])))
+            for k, t in cal_days(start, 7)]

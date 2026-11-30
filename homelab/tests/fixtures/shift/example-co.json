@@ -1471,5 +1471,6 @@
    "critical_through_quiet": false,
    "digest_at": "08:00"
   }
- }
+ },
+ "command": "example-co.command.json"
 }

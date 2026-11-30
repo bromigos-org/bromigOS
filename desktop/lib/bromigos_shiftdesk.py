@@ -188,7 +188,27 @@ def fetch(src=None, demo=None, now=None):
             herdr[pane] = S.route(tenant, s["session_id"])
     return {"schema": SCHEMA, "tenant": tenant, "tenants": tenants, "read_at": time.time(), "headline": view["headline"],
             "counts": view["counts"], "rows": rows, "usage": S.usage_lines(usage), "schedules": S.schedule_lines(usage),
-            "herdr": herdr, "error": None, "code": 0, "setup": False, "label": getattr(src, "label", "")}
+            "herdr": herdr, "error": None, "code": 0, "setup": False, "label": getattr(src, "label", ""),
+            "all": every_company(src)}
+
+
+def every_company(src, now=None):
+    """What needs you in every company (the store's Command Center), for the bar and Peek:
+    {"needs_you", "running", "companies": [{slug, name, color, needs}], "top": {company, name,
+    color, kind, title, why, open}}, or None when the store has no Command Center yet."""
+    try:
+        v = S.command_view(src.command(days=1), now)
+    except Exception:                                    # an older store, or a read that failed
+        return None
+    per = {c["slug"]: 0 for c in v["companies"]}
+    for n in v["needs"]:
+        per[n["company"]["slug"]] = per.get(n["company"]["slug"], 0) + 1
+    top = v["needs"][0] if v["needs"] else None
+    return {"needs_you": v["count"], "running": len(v["now"]),
+            "companies": [{"slug": c["slug"], "name": c["name"], "color": c["color"], "needs": per.get(c["slug"], 0)}
+                          for c in v["companies"]],
+            "top": {"company": top["company"]["slug"], "name": top["company"]["name"], "color": top["company"]["color"],
+                    "kind": top["kind"], "title": top["title"], "why": top["why"], "open": top["open"]} if top else None}
 
 
 def read_cache():
@@ -263,19 +283,34 @@ def _plural(n, one, many):
     return one if n == 1 else many
 
 
+def counts_of(snap):
+    """The bar's counts: what needs you across every company when the store has a Command
+    Center (snap["all"]), else the one company's."""
+    c = dict(snap.get("counts") or {})
+    every = snap.get("all")
+    if isinstance(every, dict):
+        c["needs_you"] = every.get("needs_you") or 0
+        c["working"] = max(c.get("working") or 0, every.get("running") or 0)
+    return c
+
+
 def sentence(snap, pref=None):
     """The island's words, for its tooltip's first line and a screen reader's name:
-    "example-co: 1 needs you, 3 working, 6 unread", or "example-co: all clear"."""
+    "example-co: 1 needs you, 3 working, 6 unread", or "example-co: all clear"; across
+    companies, "All companies: 6 need you (Example Co 4, Other Co 2), 4 working"."""
     pref = pref or {"unread": True}
-    c = snap.get("counts") or {}
+    c = counts_of(snap)
+    every = snap.get("all") if isinstance(snap.get("all"), dict) else None
     bits = []
     if c.get("needs_you"):
-        bits.append(f"{c['needs_you']} {_plural(c['needs_you'], 'needs', 'need')} you")
+        per = ", ".join(f"{x['name']} {x['needs']}" for x in (every or {}).get("companies") or [] if x.get("needs"))
+        bits.append(f"{c['needs_you']} {_plural(c['needs_you'], 'needs', 'need')} you" + (f" ({per})" if every and per else ""))
     if c.get("working"):
         bits.append(f"{c['working']} working")
     if pref.get("unread", True) and c.get("unread"):
-        bits.append(f"{c['unread']} unread")
-    return f"{snap.get('tenant') or 'The shift'}: " + (", ".join(bits) if bits else "all clear")
+        bits.append(f"{c['unread']} unread" + (f" in {snap.get('tenant')}" if every and snap.get("tenant") else ""))
+    who = "All companies" if every else (snap.get("tenant") or "The shift")
+    return f"{who}: " + (", ".join(bits) if bits else "all clear")
 
 
 def _spark(c, motion=None):
@@ -315,8 +350,8 @@ def bar(snap, pref=None, motion=None):
     pref = pref or prefs()
     if not pref["bar"] or snap.get("setup"):
         return {"text": "", "tooltip": "", "class": "off"}
-    c = snap.get("counts") or {}
-    if snap.get("error") and not snap.get("rows"):
+    c = counts_of(snap)
+    if snap.get("error") and not snap.get("rows") and not snap.get("all"):
         return {"text": f"<span color='{MUTED}'>–</span>", "class": "error",
                 "tooltip": f"The shift can't be read: {snap['error']}\n{TIP_KEYS}"}
     bits = []
@@ -328,8 +363,11 @@ def bar(snap, pref=None, motion=None):
         bits.append(f"<span color='{UNREAD}' size='small'>●</span> {c['unread']}")
     text = "  ".join(bits) if bits else f"<span color='{MUTED}'>●</span> all clear"
     tip = sentence(snap, pref)
+    every_top = (snap.get("all") or {}).get("top") if isinstance(snap.get("all"), dict) else None
     top = next((r for r in snap.get("rows") or [] if r["lane"] == "needs_you"), None)
-    if top:
+    if every_top:
+        tip += f"\nNeeds you: {every_top['name']} · {every_top['title']}"
+    elif top:
         tip += f"\nNeeds you: {(top['ghost'] + ' · ') if top.get('ghost') else ''}{top['title']}"
     tip += f"\nRead {age_words(snap)}" + (f" · {snap['error']}" if snap.get("error") else "")
     tip += "\nAmber: needs you · green: working · cyan: unread\n" + TIP_KEYS

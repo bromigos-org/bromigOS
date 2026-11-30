@@ -12,10 +12,10 @@ using it.
 
 | Surface | Where | What it shows |
 |---|---|---|
-| The SHIFT tab of `bromigos lab` | `homelab/lib/bromigos_homelab/shifttab.py` | Sessions grouped by who moves next, the selected session's plan, capabilities, events and raw stream, and the company's account windows |
-| The bar's SHIFT item | `desktop/waybar/config.jsonc` (`custom/shift`), `bromigos shift bar` | Needs you, working and unread counts, at EMBER level |
+| The SHIFT tab of `bromigos lab` | `homelab/lib/bromigos_homelab/shifttab.py` | The Command Center's band (every company, a line a section, with the week's calendar strip), sessions grouped by who moves next, the selected session's plan, capabilities, events and raw stream, and the company's account windows |
+| The bar's SHIFT item | `desktop/waybar/config.jsonc` (`custom/shift`), `bromigos shift bar` | Needs you (across every company, with a Command Center), working and unread counts, at EMBER level |
 | Peek | `desktop/lib/bromigos_shiftpeek.py` (`bromigos shift peek`) | The session that matters most, with its top finding, and the next few |
-| The shift window | `desktop/lib/bromigos_shiftwin.py` (`bromigos shift open`) | Sessions on the left; one session's plan, finding, places, capabilities, transcript and events on the right |
+| The shift window | `desktop/lib/bromigos_shiftwin.py` (`bromigos shift open`), its landing pages in `desktop/lib/bromigos_shiftcc.py` | Opens on the Command Center (every company): Needs you, Going on now, Coming up, Done since you last looked and the direction bar; the Calendar and the Crew; one company's sessions, one in depth |
 | The Shift panel | `widgets/plugins/shift.py` | Faces by who moves next, and the account windows; one line at its smallest |
 | The Swarm deck | `live/live/swarm_deck.py` | OPEN SESSION on a selected ship whose Herdr pane the store knows |
 | The Lab deck | `homelab/live/lab_deck.py` | A task on the Tasks card opens its session |
@@ -200,6 +200,41 @@ The page's fixtures come from `board/web/tests/contract/shift.json`.
 `board/web/scripts/make-shift-contract.py` makes that file with the service's own code, and
 `board/tests/test_shift.py` checks it is current.
 
+## The Command Center
+
+Every surface opens on the *Command Center*: what needs the person and what's going on, in
+**every company** they belong to at once, never one company at a time. It reads the store's
+all-companies routes, through `shift.py`:
+
+| Source method | Store route | Gives |
+|---|---|---|
+| `command(companies, days)` | `GET /v1/command` | `companies` (slug, name, role, `color` index), `needs_you`, `now`, `upcoming`, `done`, `counts`, `sources` |
+| `calendar(start, end, companies)` | `GET /v1/calendar?from&to` | planned runs, runs that happened, deadlines (`kind`: `run`, `ran`, `deadline`) |
+| `crew(companies, days)` | `GET /v1/crew` | each company's ghosts: roles, owned jobs, this week's work, success rate, cost tier |
+| `feedback(tenant, kind, ref, rating, comment)` | `POST /v1/t/{t}/feedback` | the owner's thumbs up or down (and a few words) on a session, a job or a ghost |
+| `direct(tenant, text)` | `POST /v1/t/{t}/direction` | the owner's words to VECTOR, read by the company's lead like the BRODEC chat |
+
+A service reader (the board's token) reads `/v1/svc/command`, `/v1/svc/calendar` and
+`/v1/svc/crew` instead, with no person in them. A store from before these routes answers 404:
+`shift.py` raises `NoCommandCenter`, and every surface shows the one-company shift as before.
+`command_view()` turns an answer into the items every screen draws (the words come from
+`lib/bromigos_ghostwords.py`: company chips, what each need is, calendar items, crew rows and
+cost tiers), and `cal_window()`, `cal_days()`, `by_day()` and `week_counts()` lay out a day,
+the 7 days from today, or the six weeks that hold a month, on the computer's own clock.
+
+**Company colours.** The store sends an index (`color`, 0 to 7), never a colour: the
+company's place in the lab's configuration. Each surface maps it onto its own hues, chosen
+clear of the states' colours (amber needs you, green working, red failed):
+`#3fe0c5`, `#b48cff`, `#ff8fb1`, `#7ab8ff`, `#c6f06a`, `#ffa05c`, `#4fd1d9`, `#e6d29a`. Every
+item carries its company's chip: the name on a tint of its colour.
+
+**The filter narrows; it never gates.** The company pills (All companies, then each company)
+only hide the others; nothing asks for a company before showing anything. `ghosts.toml`'s
+`company` sets the default for the one-company shift, never for the Command Center.
+
+![The shift window's Command Center: Needs you with an inline answer, a drafted job's preview and a failed job; Going on now; Coming up with the week; Done since you last looked with feedback; the direction bar](images/shift-command-center.webp)
+
+
 ## The SHIFT tab
 
 The tab sits beside JOBS. Its keys are its own, and the footer lists the ones that apply.
@@ -228,6 +263,12 @@ The footer is one line, as in the design: **space** peek, **↵** attach, **s** 
 | / | Filter by title or id. |
 | r | Read the store again. |
 | Esc | Back to the list. |
+
+Above the list, the **Command Center's band** (when the store has one): a line for each of
+Needs you, Now, Coming up (the week as bars, and the next run) and Done, every company's
+items with their company's colour and name. **c** opens it to a few items a section and the
+rest of today's runs, and closes it again. A store without a Command Center leaves the band
+out.
 
 The lab's status line at the top is muted: its words are amber when cards want a look, and
 red only when something doesn't answer or failed.
@@ -264,6 +305,10 @@ each lane that has something. Amber is "needs you", the accent is "working" and 
 clear". A store that can't be read is a muted dash. It's EMBER: nothing moves, except one
 Spark round the pill when the counts change (none under reduced motion).
 
+With a Command Center in the store, the amber count is what needs you in **every** company,
+and the hint names each one: "All companies: 6 need you (Example Co 4, Other Co 2), 4
+working, 6 unread in example-co". Without one, it's the one company's.
+
 Its hover hint starts with a sentence, "example-co: 1 needs you, 3 working, 6 unread", then
 the first thing that needs you and when the store was read. That sentence is also the
 item's name for a screen reader: `cffi/shift-name`, a waybar module that draws nothing,
@@ -286,6 +331,9 @@ dropdown under the island:
   the ghost's face, the title and the time. Its hint says who, what it's doing and whether
   it's unread. A click opens it in the shift window.
 - **Open the shift** at the foot, and the gear for Settings › Lab › Shift.
+- **Every company.** With a Command Center, the head says "All companies · 6 need you" with a
+  chip a company and its count, and the card is the most urgent thing in any company (with
+  **Open**, **Command Center** and **Later**) when it isn't the shown company's own.
 
 ### One route for every entry point
 
@@ -303,18 +351,50 @@ Every desktop entry point opens it the same way: `bromigos shift open ROUTE`.
 
 `org.bromigos.Shift.desktop` registers the `bromigos-shift:` scheme. The window is one
 GApplication (`org.bromigos.Shift`), so a second call moves the open window to the new
-route. With no route it opens the last shift you opened. A route can name a session by
+route. With no route it opens on the Command Center (a store without one: the last shift you
+opened); `bromigos shift open command`, `calendar` (`calendar/day`, `calendar/month`) and
+`crew` open those pages. A route can name a session by
 its short id (`GS-226`) or a native id. The window resolves it through the store.
 
 ### The shift window
 
-`bromigos shift open` ([`desktop/lib/bromigos_shiftwin.py`](../desktop/lib/bromigos_shiftwin.py))
-has four parts, left to right, in the Ghost UI:
+The window opens on its landing pages
+([`desktop/lib/bromigos_shiftcc.py`](../desktop/lib/bromigos_shiftcc.py)), which the rail's
+first three icons switch between:
+
+- **Command Center.** The company pills at the top right (All companies first). On the left,
+  **Needs you**, most urgent first: a ghost's question answered in place (its options as pills,
+  the recommended one picked, then **Answer**, signed by the store; a reserved one has **Answer
+  in its card**, where its short id is typed), a job VECTOR drafted with its preview (when, in
+  its company's time and the next run in yours; what it reads; what it may write; the model
+  tier; its role; the pull request) and the request's own options, a failed job, stuck work and
+  proposals with **Open**. On the right, **Going on now** (a face, the company, the title, its
+  phrase and how long), **Coming up** (today's runs and deadlines, and the week as bars that
+  open the Calendar) and **Done since you last looked**: each with 👍, 👎 and 💬 for a few
+  words (owners only), which never change anything by themselves; opening one moves the read
+  place on every device. The **direction bar** runs along the foot: a pill for the company it
+  goes to (it asks when you own more than one), and what you type goes to VECTOR through that
+  company's lead, the same as your BRODEC chat.
+- **Calendar.** A week from today (the default), a day or a month, with back, Today and on.
+  An event is a card edged in its company's colour: its time, runs folded for an hourly job
+  (×24), its title, and its state as an icon (planned, running, filed, failed or missed, paused,
+  a deadline); past runs are dimmed, failed ones red, deadlines amber. Its hint says the
+  company, what it reads and may write, the model tier and the ghost that wears it. A month
+  cell has the day, its runs, a warning for a failure and the first three jobs.
+- **Crew.** Each company's ghosts as cards: the face, the callsign, the roles, "at work" when
+  it is, the share of its work that lands (merged pull requests, or job runs that filed) with
+  its basis in the hint, this week's work, the jobs it owns and its cost tier.
+
+Opening anything from them (a card, a row, an event) goes to the sessions page at that route.
+
+![The calendar's week: every company's jobs by day, each edged in its company's colour](images/shift-calendar.webp)
+
+**The sessions page** (the rail's fourth icon) has four parts, left to right, in the Ghost UI:
 
 ![The shift window: the rail, the Shift column with face rows, REDLINE's session with its blocking finding, plan and folded work, and the proof pane](images/shift-window.webp)
 
-- **The rail.** Icons for the shift, the crew (every ghost on the shift by face), VECTOR, the
-  tour and reading the store again, with Settings › Lab › Shift at the foot.
+- **The rail.** Icons for the Command Center, the Calendar, the Crew and the sessions, then
+  VECTOR, the tour and reading the store again, with Settings › Lab › Shift at the foot.
 - **The Shift column.** The company as pills, then the lanes as face rows: **Needs you**,
   with the ghosts' open questions first, **Working**, **Waiting** and **Done** (folded). A row
   is a face, the ghost's callsign, a plain title, one changing line and the time; ids are
@@ -457,7 +537,10 @@ the nested desktop: no config errors, 14 for those three classes and 0 for any o
 
 The fixture [example-co.json](../homelab/tests/fixtures/shift/example-co.json) holds one made-up
 company, `example-co`, shaped like the store's answers, with two open requests (one
-reserved), an unread session, notices and notification settings. Its times are relative
+reserved), an unread session, notices and notification settings. Its `"command"` names
+[example-co.command.json](../homelab/tests/fixtures/shift/example-co.command.json), the
+Command Center, calendar and crew answers for two made-up companies, `example-co` and
+`other-co`. Its times are relative
 (`"-5m"`), so it reads the same whenever it runs. A demo answer is kept in memory only.
 
 Only tests and the demo flag read it. `bromigos lab shift --demo FILE` and
@@ -465,7 +548,8 @@ Only tests and the demo flag read it. `bromigos lab shift --demo FILE` and
 the shared snapshot. Without the flag, a surface shows real data or says why it has none.
 
 `bromigos shift render window|peek OUT.png --demo FILE [--route ROUTE]` draws the window or
-Peek from a fixture. It needs a display, such as a headless weston of its own.
+Peek from a fixture; `--route` also takes `command`, `calendar`, `calendar/day`,
+`calendar/month` and `crew` (with none, the Command Center). It needs a display, such as a headless weston of its own.
 
 ## Tests
 
