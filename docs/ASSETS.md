@@ -56,6 +56,7 @@ names, in backticks, with an explicit decision: **yes** (who, date) or **no**
 | Tidewell actors and loops | Generated with nolgia, matted locally | **yes** (operator, 2026-10-08) | The Choir is an original creature |
 | The worlds' TV sets: Mire's porch set and Tidewell's drowned monitor (`themes/{mire,tidewell}/live/actors/tv-set.webp`) | Painted on the lab into a crop of each world's plate with Qwen-Image-Edit-2511 (Apache-2.0); Tidewell's cut out with Lucida (MIT); finished locally by `theme/tools/set-patch.py` | **yes** (the coordinator, 2026-11-29, from the renders in bromigOS#218) | Apache-2.0 and MIT models only, made on the lab for 0 credits. Each job is in the world's `art.log.jsonl` (`tv-paint`, `tv-cutout`), with its recipe in `art.toml`. Original designs, no brand or likeness |
 | Rime: board B, the plate, its layers, the keeper and the creatures (`themes/rime/backgrounds/`, `live/actors/`, `emblem/`) | Painted on the lab: board B with Qwen-Image-2512, picked by the vision judge; upscaled with SeedVR2 7B; every change, fill and keeper pose a masked edit with Qwen-Image-Edit-2511; cut-outs with Lucida; layers split by `theme/tools/plate.py` (the lab's layer split). The emblem kit is drawn in code from `emblem.toml` | **yes** (the coordinator, 2026-11-30, from the renders in bromigOS#229) | Apache-2.0 and MIT models only, 0 credits; every job is in `themes/rime/art.log.jsonl`, with its recipe in `art.toml` (`lab_only = true`). The vision judge (Qwen3.8-Flash-Next on the lab) picked the board and passed the plate. Original designs, no brand or likeness |
+| Rime: the loops, the craft, the lock plate and the sounds (`themes/rime/live/loops/`, `live/actors/craft-*`, `lock/plate.webp`, `live/sounds/`) | Made on the lab: Juno's, the aurora's and the flare's loops with Wan2.2 I2V A14B from their stills, matted in code (`plate.py alphamask`, a luma key, `glow-loop.py`); the craft painted with Qwen-Image-2512 and cut out with Lucida; the lock plate a masked edit of the plate with Qwen-Image-Edit-2511. The sounds are synthesised in code (`theme/tools/synth.py`): the lab has no sound-effects model yet (BROMI-297) | **pending**: the coordinator's look at the renders in the pull request | Apache-2.0 models only, 0 credits; every job in `themes/rime/art.log.jsonl`. The craft are original designs, no brand or likeness |
 | Craft overhead in Mire and Tidewell | Generated with nolgia, cut locally | **yes** (operator, 2026-10-08) | Original designs |
 | 3D holograms: the workstation and the Wick | nolgia concepts, image-to-3D | **yes** (operator, 2026-10-08) | On bromigos.org, without live readings. The rack made the same way (2026-10-04) was replaced by the remake below |
 | The Lab board's workstation and station (`board/web/public/holo/`: `workstation.bin` with its part list, and the lighter bakes `lite/workstation.bin` and `lite/wick-cut.bin`, the station) | The same workstation and Wick as bromigos.org, in its `bromigos-holo-web/1` format. The lighter bakes are the same meshes with fewer faces. `wick-cut` is the Wick's mesh with the hull's front cut open and three deck trays added in code: on the board it is a relay station of the Wick's class, never the Wick itself | yes | Lit by the server's own readings. The manifest of what the board may draw is `board/web/lib/lamplight-assets.ts` |
@@ -174,6 +175,17 @@ credits. Every job is in `themes/rime/art.log.jsonl`, and every recipe in
   plate and cut out by difference. The crawler, the foxes, the drone, the Frostback's
   shadow and the flare are Qwen-Image-2512 stills, each with a Qwen-Image-Edit-2511
   sibling pose where it has one. Lucida cut them out.
+- **The loops, the craft and the lock screen.** Wan2.2 I2V A14B (Apache-2.0) made the loops
+  from their stills, start and end on the same frame. Juno's are matted by her still's alpha,
+  the aurora's by its light, and the flare's glow by its brightness. The
+  flare's still came with a rod above it, painted out with Qwen-Image-Edit-2511. The three craft are
+  Qwen-Image-2512 paintings, cut out with Lucida. The lock plate is a masked edit of the
+  plate with Qwen-Image-Edit-2511: the scene through a frozen window pane. The frost over the
+  burn-in is drawn in code by the emblem builder.
+- **The sounds.** The lab has no sound-effects model yet, so Rime's five sounds are
+  synthesised in code from noise, filters and envelopes (`theme/tools/synth.py`). Their
+  levels were checked offline (`synth.py check`) and they were never played on the machine
+  that made them.
 
 ### Craft overhead
 

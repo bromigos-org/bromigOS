@@ -493,7 +493,7 @@ fn context_0_1(theme: &Theme) -> BTreeMap<String, minijinja::Value> {
     if let Some(t) = theme.meta_doc.get("lock").and_then(|i| i.as_table()) {
         ctx.insert(
             "lock".to_owned(),
-            minijinja::Value::from_serialize(&table_values(t)),
+            minijinja::Value::from_serialize(table_values(t)),
         );
     }
     ctx
