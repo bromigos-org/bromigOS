@@ -16,6 +16,8 @@ whole chain from board to layers is logged. Paths are relative to the theme fold
   plate.py glint GLOW OUT H                 a heliograph flash: a glow sprite with a short lens beam
   plate.py grounded CUT OUT                 a cut-out given a soft contact shadow under its feet (an
                                             actor has none of its own): then `sprite` it
+  plate.py prefer EDIT BASE ALPHA Y OUT      EDIT where ALPHA covers it or from row Y down, BASE
+                                            elsewhere (a pose over a background filled in code)
   plate.py tone EDIT BASE MASK OUT           an edit's tone drift taken out (paste --match's), on its own:
                                             the edit as it would be pasted, before a patch is cut from it
   plate.py grow MASK OUT PX [--above Y]     MASK grown by PX all round (a margin well past an outline);
@@ -668,6 +670,14 @@ def main(a):
         out.paste(Image.new("RGBA", out.size, (14, 9, 6, 255)), (0, 0), sh)
         out.alpha_composite(c)
         out.save(rest[1])
+    elif verb == "prefer" and len(rest) == 5:
+        e = Image.open(rest[0]).convert("RGB")
+        b = Image.open(rest[1]).convert("RGB").resize(e.size, Image.LANCZOS)
+        a = Image.open(rest[2]).convert("RGBA").getchannel("A").resize(e.size, Image.LANCZOS)
+        below = Image.new("L", e.size, 0)
+        below.paste(255, (0, int(rest[3]), e.width, e.height))
+        a = ImageChops.lighter(a, below.filter(ImageFilter.GaussianBlur(10)))
+        Image.composite(e, b, a).save(rest[4])
     elif verb == "tone" and len(rest) == 4:
         b = Image.open(rest[1]).convert("RGB")
         e = Image.open(rest[0]).convert("RGB").resize(b.size, Image.LANCZOS)
