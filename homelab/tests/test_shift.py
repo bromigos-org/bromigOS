@@ -10,6 +10,7 @@ import tempfile
 import unittest
 import urllib.error
 from datetime import datetime, timezone
+from pathlib import Path
 from unittest import mock
 
 from bromigos_homelab import shift as S
@@ -224,8 +225,8 @@ class StoryTest(unittest.TestCase):
         self.assertEqual(st["plain_title"], "lock: hyprlock follows the world")
         self.assertEqual(st["counts"], {"tries": 3, "reviews": 4, "turned_down": 2, "sent_back": 3})
         # one count, one wording: the card's sentence and the page's facts both say "sent back 3 times"
-        self.assertEqual(st["plain"], "Reviewed 4 times and sent back 3 times. The last one found: lock.rs drops a render whose path has "
-                                      "a $ in it (1 more point is still open).")
+        self.assertEqual(st["plain"], "Reviewed 4 times and sent back 3 times. The last one found: a direct launch falls back to the "
+                                      "default colours (1 more point is still open).")
         self.assertEqual(st["said"], "Reviewed 4 times and sent back 3 times")
         self.assertNotIn("`", json.dumps(st))
         self.assertNotIn("agent-ready", json.dumps(st))
@@ -276,10 +277,12 @@ class StoryTest(unittest.TestCase):
         evs = self.EVS[:-1]
         r = {"lane": "working", "title": "t", "phrase": "Checks running", "next": "", "ghost": "REDLINE", "open_requests": 0}
         self.assertEqual(S.story(r, {}, evs, "GS-33")["plain"],
-                         "The last review sent it back: lock.rs drops a render whose path has a $ in it (1 more point is still open). "
+                         "The last review sent it back: a direct launch falls back to the default colours (1 more point is still open). "
                          "Checks are running on the change.")
         waiting = dict(r, lane="waiting", phrase="Queued · no free work slot")
-        self.assertTrue(S.story(waiting, {}, evs, "")["plain"].startswith("The last review sent it back: lock.rs"))
+        self.assertTrue(S.story(waiting, {}, evs, "")["plain"].startswith("The last review sent it back: a direct launch"))
+        # the problem in plain words, never led by a source file's name
+        self.assertNotIn("lock.rs", S.story(waiting, {}, evs, "")["plain"])
         self.assertTrue(S.story(waiting, {}, evs, "")["plain"].endswith("Waiting for a free work slot."))
         # untagged notes are open points too; the tick's own sentence follows the warning
         one = [{"seq": 1, "type": "review.verdict", "payload": {"verdict": "request_changes", "reasons": "- The confirm token never expires."}}]
@@ -306,6 +309,24 @@ class StoryTest(unittest.TestCase):
         others = [x for sid, x in rows.items() if sid != signup["id"]]
         for x in others:
             self.assertNotIn(signup["points"][0]["text"], json.dumps(x))
+
+    def test_each_answer_sits_over_its_own_ticket(self):
+        """Two people's answers on two tickets: room()["answered"] puts each over the ticket whose session
+        recorded it, never another's."""
+        raw = json.loads((Path(__file__).parent / "fixtures/shift/example-co.json").read_text())
+        t = raw["tenants"]["example-co"]
+        evs = t["events"]["ses_" + "b" * 26]
+        evs.append({"seq": 10, "type": "decision.recorded", "occurred_at": "-2m", "actor": {"kind": "person", "id": "member", "name": "Sam Example"},
+                    "payload": {"what": "Check the link's age on the server"}})
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump(raw, f)
+        try:
+            r = S.room(S.FixtureSource(f.name, now=NOW), "example-co", now=NOW)
+        finally:
+            os.unlink(f.name)
+        got = {a["what"]: (a["who"], a["title"]) for a in r["answered"]}
+        self.assertEqual(got["Check the link's age on the server"], ("Sam Example", "Fix the signup confirm link"))
+        self.assertEqual(got["Use the house track"], ("cofounder", "Keep captions inside the portrait cut"))
 
     def test_editing_names_who(self):
         mk = lambda ghost: S.story({"lane": "working", "title": "t", "phrase": "Editing", "next": "", "ghost": ghost, "open_requests": 0}, {}, [], "")["plain"]

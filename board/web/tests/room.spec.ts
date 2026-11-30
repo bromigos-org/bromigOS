@@ -34,7 +34,13 @@ test("the room: the crew, four columns, schedules, accounts and now", async ({ p
   // one row: the edition's details are on its page, not wrapped under the mark
   await expect(shelf.locator(".rm-editions")).toHaveCount(0);
   expect(await shelf.innerText()).not.toMatch(/captions-before-after|user-9|edn_/);
-  await expect(room.locator(".gx-col", { hasText: "Answered" })).toContainText("Ada Example");
+  // each answer sits over its own ticket: two people, two tickets
+  const answered = room.locator(".gx-col", { hasText: "Answered" }).locator(".rm-ans");
+  await expect(answered).toHaveCount(2);
+  await expect(answered.filter({ hasText: "Check the link's age on the server" })).toContainText("Fix the signup confirm link");
+  await expect(answered.filter({ hasText: "Check the link's age on the server" })).not.toContainText("Keep captions");
+  await expect(answered.filter({ hasText: "Wrap long captions rather than shrink them" })).toContainText("Keep captions inside the portrait cut");
+  await expect(answered.filter({ hasText: "Wrap long captions" })).toContainText("Ada Example");
   await expect(room.locator(".gx-panel", { hasText: "Schedules" })).toContainText("last: filed a digest and 1 ticket");
   const accounts = room.locator(".gx-panel", { hasText: "Accounts" });
   await expect(accounts).toContainText("available");
@@ -275,7 +281,8 @@ test("a stuck ticket's card: a plain sentence, the question and its choices, and
   const card = page.locator(".rm-card.rm-needs_you", { hasText: "lock screen" });
   await expect(card).toHaveClass(/gx-decision/);
   await expect(card.locator("a.rm-open")).toHaveText("lock screen: theme colours follow the active world");
-  await expect(card.locator(".rm-phrase")).toHaveText("Reviewed 4 times and sent back 3 times. The last one found: lock.rs drops a theme whose folder path has a $ in it (1 more point is still open).");
+  // the problem in plain words, not the source file's name (the file is in the reviewer's notes)
+  await expect(card.locator(".rm-phrase")).toHaveText("Reviewed 4 times and sent back 3 times. The last one found: started by hand, the lock screen falls back to the default colours (1 more point is still open).");
   await expect(card).not.toContainText(/`|agent-ready|\[new\]|Blocking finding/);
   await expect(card.locator(".ch-q")).toHaveText("Try once more, or stop here?");
   const pills = card.locator(".ch-pill");
@@ -309,6 +316,7 @@ test("the ticket's page: summary first, the decision, the change, checks, the re
   await expect(tp.locator(".tp-sum")).toContainText("Read the colours the theme command writes, and keep the defaults when there are none. The desktop already reads them there.");
   // the review counts agree: one count, one wording, on the summary and in the facts
   await expect(tp.locator(".tp-sum")).toContainText("Reviewed 4 times and sent back 3 times.");
+  await expect(tp.locator(".tp-sum")).not.toContainText("lock.rs");
   await expect(tp.locator(".tp-facts")).toContainText("Reviewed 4 times and sent back 3 times");
   expect(await tp.innerText()).not.toMatch(/sent back twice|3 sent back/);
   await expect(tp.locator(".tp-ask .ch-does")).toHaveCount(3);
@@ -389,13 +397,14 @@ test("every card wears a face, an age and the company: work, finished rows, answ
   await expect(own.locator(".gx-face .gx-person svg")).toHaveCount(1);
   await expect(own.locator(".rm-phrase")).toHaveText("You are editing.");
   // who answered wears their initials on a round badge, their name in its hint
-  const ans = room.locator(".rm-ans .gx-face");
+  const ans = room.locator(".rm-ans", { hasText: "Ada Example" }).locator(".gx-face");
   await expect(ans.locator(".gx-initials")).toHaveText("AE");
   await expect(ans).toHaveAttribute("title", "Ada Example: who answered");
   // every Finished row says what changed, in one line, never empty
   for (const what of await room.locator(".rm-done .rm-what").allInnerTexts()) expect(what.trim()).not.toEqual("");
   const captions = room.locator(".rm-done", { hasText: "Keep captions inside the portrait cut" }).locator(".rm-what");
-  await expect(captions).toHaveText(/^Captions now wrap inside the portrait frame at both sizes, so none\b.*\w…$/);
+  // a sentence too long for two lines ends at its last clause, so the line still makes sense on its own
+  await expect(captions).toHaveText("Captions now wrap inside the portrait frame at both sizes.");
   await expect(captions).toHaveAttribute("title", "What changed: Captions now wrap inside the portrait frame at both sizes, so none spill past the cut.");
 });
 

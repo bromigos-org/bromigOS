@@ -81,11 +81,26 @@ def add_stuck(t):
                 r["created_at"] = at
     # the finished change: who answered is a person with a name (never initials made from a role word),
     # and its pull request says in plain words what changed in the product
+    # (the shared fixture records the cofounder's "Use the house track", a trailer's answer, on the
+    # captions ticket's session: answered_of() joins per session, so the board showed it over the
+    # captions ticket. Here it is an answer that belongs to that ticket.)
     for e in t["events"].get("ses_" + "f" * 26, []):
         if e.get("type") == "decision.recorded" and (e.get("actor") or {}).get("kind") == "person":
             e["actor"] = dict(e["actor"], name="Ada Example")
+            e["payload"] = dict(e["payload"], what="Wrap long captions rather than shrink them",
+                                why="Small captions are hard to read on a phone.")
         if e.get("type") == "pr.opened":
             e["payload"] = dict(e["payload"], plain_summary="Captions now wrap inside the portrait frame at both sizes, so none spill past the cut.")
+    # a second person's answer, on another ticket (the sign-up fix): each answer sits over its own ticket
+    signup = "ses_" + "b" * 26
+    evs = t["events"][signup]
+    evs.append(dict(evs[-1], seq=evs[-1]["seq"] + 1, event_id=f"evt_bbbbbb{evs[-1]['seq'] + 1:04d}", type="decision.recorded",
+                    occurred_at="-2m", recorded_at="-2m", actor={"kind": "person", "id": "member", "name": "Sam Example"},
+                    payload={"what": "Check the link's age on the server", "why": "A link in an old email must stop working."},
+                    source={"adapter": "gh-ledger", "key": str(evs[-1]["seq"] + 1), "url": None}))
+    for x in t["sessions"]:
+        if x["session_id"] == signup:
+            x["last_seq"] = evs[-1]["seq"]
     # the finished change's review as the gate writes it now (agents #228): structured points, a pass among them
     for e in t["events"].get("ses_" + "f" * 26, []):
         if e.get("type") == "review.verdict":

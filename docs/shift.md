@@ -180,7 +180,8 @@ finish."), with a copy button and why the board can't send them. A ghost's quest
 it costs and who it reaches on one quiet line ("cost $24 · reaches 2 people: the founders") and
 what waits on it, and until when, on one more ("GS-231 waits on you · expires in 9h"); the phone and terminal ways to answer are folded behind the card's
 **Details**, a phone icon. A finished ticket is one row: its face, title, company, what changed in the
-product in two lines at most, cut at a word's end (what the ghost decided, else the pull request's
+product in two lines at most, ending at its last clause so it still reads on its own, else at a
+word's end (what the ghost decided, else the pull request's
 plain summary, else the ticket's own "what this is", else what done means, and only last "Merged as
 #205: <title>"; never empty; the whole of it in its hint), its age and one mark, its merge; the rest of its proof and its sealed editions are on its page. The card's title opens the ticket's own page, `#c/COMPANY/s/SESSION`.
 The page replaces the room rather than sitting over it, so it can be linked, reloaded and shared,

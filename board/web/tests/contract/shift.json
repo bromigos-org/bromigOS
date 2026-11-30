@@ -187,7 +187,7 @@
         }
        ],
        "plain_title": "lock screen: theme colours follow the active world",
-       "plain": "Reviewed 4 times and sent back 3 times. The last one found: lock.rs drops a theme whose folder path has a $ in it (1 more point is still open).",
+       "plain": "Reviewed 4 times and sent back 3 times. The last one found: started by hand, the lock screen falls back to the default colours (1 more point is still open).",
        "ask": {
         "question": "Try once more, or stop here?",
         "choices": [
@@ -410,7 +410,7 @@
        "next": "the ghost",
        "ghost": "REDLINE",
        "kind": "fleet_task",
-       "last_seq": 9,
+       "last_seq": 10,
        "updated_at": "2026-11-28T11:49:00Z",
        "route": "/c/example-co/s/ses_bbbbbbbbbbbbbbbbbbbbbbbbbb",
        "finding": {
@@ -420,11 +420,11 @@
         "seq": 6
        },
        "last_event": {
-        "verb": "Now",
-        "text": "Checks running",
-        "who": "tick",
-        "seq": 9,
-        "at": "2026-11-28T11:49:00Z"
+        "verb": "Decided",
+        "text": "Check the link's age on the server",
+        "who": "member",
+        "seq": 10,
+        "at": "2026-11-28T11:50:00Z"
        },
        "proof": [
         {
@@ -434,7 +434,12 @@
          "who": "tick"
         }
        ],
-       "answered": null,
+       "answered": {
+        "who": "Sam Example",
+        "what": "Check the link's age on the server",
+        "at": "2026-11-28T11:50:00Z",
+        "seq": 10
+       },
        "attempts": [
         {
          "mode": "new",
@@ -529,6 +534,11 @@
          "at": "2026-11-28T11:34:00Z",
          "tone": "",
          "text": "Try 2 started."
+        },
+        {
+         "at": "2026-11-28T11:50:00Z",
+         "tone": "",
+         "text": "Sam Example decided: Check the link's age on the server"
         }
        ],
        "change": {
@@ -685,7 +695,7 @@
        ],
        "answered": {
         "who": "Ada Example",
-        "what": "Use the house track",
+        "what": "Wrap long captions rather than shrink them",
         "at": "2026-11-28T08:52:00Z",
         "seq": 5
        },
@@ -759,7 +769,7 @@
         {
          "at": "2026-11-28T08:52:00Z",
          "tone": "",
-         "text": "Ada Example decided: Use the house track"
+         "text": "Ada Example decided: Wrap long captions rather than shrink them"
         },
         {
          "at": "2026-11-28T09:52:00Z",
@@ -859,7 +869,7 @@
      ],
      "answered": {
       "who": "Ada Example",
-      "what": "Use the house track",
+      "what": "Wrap long captions rather than shrink them",
       "at": "2026-11-28T08:52:00Z",
       "seq": 5
      },
@@ -933,7 +943,7 @@
       {
        "at": "2026-11-28T08:52:00Z",
        "tone": "",
-       "text": "Ada Example decided: Use the house track"
+       "text": "Ada Example decided: Wrap long captions rather than shrink them"
       },
       {
        "at": "2026-11-28T09:52:00Z",
@@ -985,8 +995,17 @@
    ],
    "answered": [
     {
+     "who": "Sam Example",
+     "what": "Check the link's age on the server",
+     "at": "2026-11-28T11:50:00Z",
+     "seq": 10,
+     "short": "GS-226",
+     "title": "Fix the signup confirm link",
+     "route": "/c/example-co/s/ses_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
      "who": "Ada Example",
-     "what": "Use the house track",
+     "what": "Wrap long captions rather than shrink them",
      "at": "2026-11-28T08:52:00Z",
      "seq": 5,
      "short": "GS-214",

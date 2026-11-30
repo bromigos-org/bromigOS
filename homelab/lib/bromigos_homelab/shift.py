@@ -1869,8 +1869,13 @@ def sent_back_line(last, points, lead="The last review sent it back"):
     open_points = [p for p in points if p["status"] in OPEN_POINT]
     if not open_points:
         return ""
+    # the problem in plain words first: a point that opens on a source file's name ("lock.rs drops…")
+    # goes after one that says it as a person would; the file is on the ticket page's notes
+    names_file = lambda p: bool(p["where"]) and p["text"].split(" ", 1)[0] == p["where"].rsplit("/", 1)[-1].split(":")[0]
+    open_points.sort(key=names_file)
     first = sentence(open_points[0]["text"], 140).rstrip(".…")
-    if first[1:2].islower():
+    word = first.split(" ", 1)[0]
+    if word == "A" or (word != "I" and word[1:].islower()):       # "The confirm…" → "the confirm…"; "REDLINE" stays
         first = first[:1].lower() + first[1:]
     more = len(open_points) - 1
     return f"{lead}: {first}" + (f" ({more} more point{' is' if more == 1 else 's are'} still open)." if more else ".")

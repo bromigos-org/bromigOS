@@ -440,7 +440,7 @@ function Shelf({ room }: { room: ShiftRoom }) {
                     <CoChip co={room.tenant} />
                     {repo && <span title="The repository the work is in">{repo}</span>}
                   </span>
-                  <span className="rm-what" title={`What changed: ${what}`}>{wordCut(what, 72)}</span>
+                  <span className="rm-what" title={`What changed: ${what}`}>{clauseCut(what, 72)}</span>
                 </span>
                 <span className="rm-end">
                   {mark && (mark.url ? (
@@ -471,6 +471,16 @@ export const wordCut = (t: string, n: number): string => {
   const cut = t.slice(0, n + 1);
   const end = cut.lastIndexOf(" ");
   return `${(end > n / 2 ? cut.slice(0, end) : t.slice(0, n)).replace(/[\s,;:.]+$/, "")}…`;
+};
+
+/** Text at most `n` characters that still makes sense on its own: a sentence that doesn't fit is cut
+ *  at its last clause mark inside the limit (, ; : —) and ends there with a full stop; with no
+ *  clause to end on, at a word's end with "…". */
+export const clauseCut = (t: string, n: number): string => {
+  if (t.length <= n) return t;
+  const cut = t.slice(0, n);
+  const at = Math.max(...[", ", "; ", ": ", " — "].map((m) => cut.lastIndexOf(m)));
+  return at > n / 3 ? `${cut.slice(0, at).replace(/[\s,;:.—]+$/, "")}.` : wordCut(t, n);
 };
 
 /** Each piece of proof once, the merge first: three reviews that passed are one mark, not three. */
