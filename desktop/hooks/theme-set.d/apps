@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # theme-set hook (bromigos-desktop): the apps the theme reaches past the desktop pick the
 # new colours up. `bromigos theme set` renders btop.theme, tmux.conf, nvim.lua,
-# chromium.theme and userChrome.css into the current theme (docs/theming.md, "Templates");
+# chromium.theme, userChrome.css and ghostty.theme into the current theme (docs/theming.md, "Templates");
 # this makes the running apps read them. Every step is skipped where its app isn't there.
 #
 #   btop      ~/.config/btop/themes/bromigos.theme -> the rendered theme (btop.conf:
 #             color_theme = "bromigos"; btop reads it when it starts)
+#   Ghostty   ~/.config/ghostty/themes/bromigos -> the rendered theme, made only where
+#             nothing is there yet (ghostty's config: theme = bromigos; never reloaded,
+#             Ghostty reads it when it starts or reloads its config)
 #   tmux      a running server re-sources the rendered colours
 #   neovim    nothing to do: bromigos-apps' colors/bromigos.lua watches the file
 #   Chromium  a running Chromium/Chrome takes the frame colour (--set-theme-color,
@@ -23,6 +26,16 @@ cfg=${XDG_CONFIG_HOME:-$HOME/.config}
 if [ -f "$dir/btop.theme" ]; then
     mkdir -p "$cfg/btop/themes"
     ln -sfn "$dir/btop.theme" "$cfg/btop/themes/bromigos.theme"
+fi
+
+# Ghostty: a link to the stable current/ path, made only when the destination is absent,
+# so a file or link of the user's own is never replaced (ours never needs rewriting)
+if [ -f "$dir/ghostty.theme" ] && command -v ghostty >/dev/null; then
+    target="$cfg/ghostty/themes/bromigos"
+    if [ ! -e "$target" ] && [ ! -L "$target" ]; then
+        mkdir -p "$cfg/ghostty/themes"
+        ln -s "$dir/ghostty.theme" "$target"
+    fi
 fi
 
 # tmux: only a server that's already running (never start one)

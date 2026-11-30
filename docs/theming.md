@@ -272,6 +272,7 @@ and nothing is written.
 | `gtklock.css.tpl` | The same, for the lock screen | gtklock's `style.css`, by `@import` |
 | `rofi.rasi.tpl` | rofi's variables and the launcher's layers | the launcher's theme, by `@import` |
 | `kitty.conf.tpl` | The terminal palette | `kitty.conf`, by `include` |
+| `ghostty.theme.tpl` | The terminal palette, as a Ghostty theme | `~/.config/ghostty/themes/bromigos`, a link the `apps` hook makes |
 | `dunst.conf.tpl` | Notification colours | a drop-in in `~/.config/dunst/dunstrc.d/` |
 | `hyprland.lua.tpl` | Border and shadow colours, and a table of every colour | `hyprland.lua`, by `dofile` |
 | `kde.colors.tpl` | The Qt colour scheme, named `Bromigos` | `~/.local/share/color-schemes/Bromigos.colors` |
@@ -336,7 +337,11 @@ An app's config reads its colours from `current/` and keeps everything else of i
 ```text
 /* rofi */  @import "~/.local/state/bromigos/theme/current/rofi.rasi"
 # kitty     include ~/.local/state/bromigos/theme/current/kitty.conf
+# Ghostty   theme = bromigos
 ```
+
+For Ghostty, the `apps` hook links `~/.config/ghostty/themes/bromigos` to
+`current/ghostty.theme`, so the line above is all its config needs.
 
 ```lua
 -- Hyprland
