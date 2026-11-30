@@ -598,3 +598,273 @@ kind = "command"                 # with the Spine, so the hull sits in the groun
 run = ["python3", "../../theme/tools/plate.py", "contact", "art/split/mask-spine.png", "art/split/mask-land.png", "{out}", "--below", "760"]
 inputs = ["@mask-spine", "@mask-land"]
 outs = ["backgrounds/layers/35-contact.webp"]
+
+# ---------------------------------------------------------------- the living parts (stage 4)
+# Painted on the lab on a plain grey ground, cut out with Lucida, made sprites; the keeper's poses are
+# masked edits of her place on the plate, cut as patches (theme/tools/set-patch.py).
+
+[[assets]]
+id = "rover"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "1:1"
+prompt = '''A small salvage rover of a desert scavenger clan, full body, side view facing right: a boxy patched chassis of mismatched hull plates on two short rubber tracks, a stubby folded crane arm on top, a whip antenna with a rag pennant, one sodium work lamp on its nose, a basket of scrap on its back, dusty ochre and rust. No sail, no mast. Painterly used-future concept art, even soft light, on a plain flat mid-grey background, the whole machine in frame.'''
+out = "art/actors/rover.png"
+
+[[assets]]
+id = "rover-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@rover"
+out = "art/actors/rover-cut.png"
+
+[[assets]]
+id = "sprite-rover"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "110"]
+inputs = ["@rover-cut"]
+outs = ["live/actors/rover.webp"]
+
+[[assets]]
+id = "beast"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "1:1"
+prompt = '''An armoured six-legged desert pack-beast, an original alien creature, full body, side view facing right, walking: a broad back of overlapping grey-brown chitin plates, a heavy low head with two curved horns, six thick jointed legs, cargo packs strapped across its back, a small lantern hanging from its harness. Painterly used-future concept art, even soft light, on a plain flat mid-grey background, the whole animal in frame.'''
+out = "art/actors/beast.png"
+
+[[assets]]
+id = "beast-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@beast"
+out = "art/actors/beast-cut.png"
+
+[[assets]]
+id = "sprite-beast"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "190"]
+inputs = ["@beast-cut"]
+outs = ["live/actors/beast.webp"]
+
+[[assets]]
+id = "drone"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "1:1"
+prompt = '''A small scout drone of a desert salvage clan, hovering, side view facing right: a scuffed round body made from a salvaged fuel tank, two shrouded rotors, one round camera eye glowing amber, and on a short mast on top a little tin wind-vane, dust on its edges. Painterly used-future concept art, even soft light, on a plain flat mid-grey background, the whole drone in frame.'''
+out = "art/actors/drone.png"
+
+[[assets]]
+id = "drone-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@drone"
+out = "art/actors/drone-cut.png"
+
+[[assets]]
+id = "sprite-drone"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "56"]
+inputs = ["@drone-cut"]
+outs = ["live/actors/drone.webp"]
+
+[[assets]]
+id = "lizard"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "1:1"
+prompt = '''A scrap lizard of a desert world, full body, side view facing right, basking with its head raised: a small lizard whose scales look like riveted bronze and teal scrap metal, a long thin tail. Painterly used-future concept art, even soft light, on a plain flat mid-grey background, the whole animal in frame.'''
+out = "art/actors/lizard.png"
+
+[[assets]]
+id = "lizard-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@lizard"
+out = "art/actors/lizard-cut.png"
+
+[[assets]]
+id = "sprite-lizard"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "34"]
+inputs = ["@lizard-cut"]
+outs = ["live/actors/lizard.webp"]
+
+[[assets]]
+id = "rover-front"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@rover"
+prompt = '''The same salvage rover, now turned to face the viewer head-on: its work lamp and the front of its tracks pointing straight out of the picture. Keep its design, plates, colours and the plain mid-grey background exactly the same.'''
+out = "art/actors/rover-front.png"
+
+[[assets]]
+id = "rover-front-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@rover-front"
+out = "art/actors/rover-front-cut.png"
+
+[[assets]]
+id = "sprite-rover-front"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "110"]
+inputs = ["@rover-front-cut"]
+outs = ["live/actors/rover-front.webp"]
+
+[[assets]]
+id = "helio"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "1:1"
+prompt = '''A single bright heliograph mirror flash seen far away at night: a small white-gold star of light with four long thin rays and a soft round glow. Nothing else, on a pure black background.'''
+out = "art/actors/helio.png"
+
+[[assets]]
+id = "sprite-helio"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "glow", "{in}", "{out}", "90"]
+inputs = ["@helio"]
+outs = ["live/actors/helio.webp"]
+
+[[assets]]
+id = "stormwall"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "16:9"
+prompt = '''A towering wall of red-brown dust storm rolling across a desert horizon at night, seen from far away, wide and low, billowing, faintly lit red from within. Nothing else, on a pure black background.'''
+out = "art/actors/stormwall.png"
+
+[[assets]]
+id = "sprite-stormwall"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "glow", "{in}", "{out}", "420"]
+inputs = ["@stormwall"]
+outs = ["live/actors/stormwall.webp"]
+
+[[assets]]
+id = "keeper-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "600", "460", "500", "520", "{out}", "1.5"]
+inputs = ["@plate-7"]
+outs = ["art/keeper/keeper-box.png"]
+
+[[assets]]
+id = "keeper-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "mask", "750", "780", "{out}", "16", "--", "45,330", "240,330", "240,45", "562,45", "562,450", "690,450", "690,740", "315,740", "315,580", "45,580"]
+inputs = []
+outs = ["art/keeper/keeper-mask.png"]
+
+[[assets]]
+id = "keeper-head-mask"          # Tamsin's head against the sky, where the asleep pose's tarp doesn't reach
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "rectmask", "2560", "1440", "818", "488", "150", "84", "8", "{out}"]
+inputs = []
+outs = ["art/keeper/keeper-head-mask.png"]
+
+[[assets]]
+id = "plate-nohead"              # smeared out in code: the asleep edit then starts from plain night sky
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "smear", "{in}", "art/keeper/keeper-head-mask.png", "{out}"]
+inputs = ["@plate-7", "@keeper-head-mask"]
+outs = ["art/keeper/plate-nohead.png"]
+
+[[assets]]
+id = "keeper-box-asleep"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "600", "460", "500", "520", "{out}", "1.5"]
+inputs = ["@plate-nohead"]
+outs = ["art/keeper/keeper-box-asleep.png"]
+
+[[assets]]
+id = "keeper-mask-asleep"        # lower in the sky: the tarp needs little height, and an edit repaints sky as day
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "mask", "750", "780", "{out}", "16", "--", "45,330", "240,330", "240,150", "562,150", "562,450", "690,450", "690,740", "315,740", "315,580", "45,580"]
+inputs = []
+outs = ["art/keeper/keeper-mask-asleep.png"]
+
+[[assets]]
+id = "tamsin-dozing-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@keeper-box"
+mask = "@keeper-mask"
+prompt = '''The same young woman mechanic, same goggles and work clothes, now resting: sitting on the hull plating with her back against the foot of the mast, knees drawn up, hands loose in her lap, head tipped back, eyes half closed, her lantern turned low beside her, her toolbag closed. Keep the hull plating exactly the same shape, the light and the dunes behind exactly the same; the mast stays exactly as it is.'''
+out = "art/keeper/tamsin-dozing.png"
+
+[[assets]]
+id = "tamsin-asleep-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@keeper-box-asleep"
+mask = "@keeper-mask-asleep"
+prompt = '''The same young woman, now asleep at night: curled up on her side on the hull plating under a patched, faded canvas tarp, her toolbag as a pillow, her lantern turned down to a tiny glow beside her. Keep the hull plating, the dark night sky and the dark dunes behind exactly the same; the mast stays exactly as it is.'''
+out = "art/keeper/tamsin-asleep.png"
+
+[[assets]]
+id = "tamsin-dozing-toned"         # the edit's sky drift out first, or the patch carries its box into the sky
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "tone", "art/keeper/tamsin-dozing.png", "{in}", "art/keeper/keeper-mask.png", "{out}"]
+inputs = ["@keeper-box", "@tamsin-dozing-paint", "@keeper-mask"]
+outs = ["art/keeper/tamsin-dozing-toned.png"]
+
+[[assets]]
+id = "tamsin-dozing"
+kind = "command"
+run = ["python3", "../../theme/tools/set-patch.py", "cut", "{in}", "art/keeper/tamsin-dozing-toned.png", "art/keeper/keeper-mask.png", "{out}", "--feather", "40", "--match", "0.5"]
+inputs = ["@keeper-box", "@keeper-mask", "@tamsin-dozing-toned"]
+outs = ["live/actors/tamsin-dozing.webp"]
+
+[[assets]]
+id = "tamsin-asleep-toned"         # the edit's sky drift out first, or the patch carries its box into the sky
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "tone", "art/keeper/tamsin-asleep.png", "{in}", "art/keeper/keeper-mask-asleep.png", "{out}"]
+inputs = ["@keeper-box-asleep", "@tamsin-asleep-paint", "@keeper-mask-asleep"]
+outs = ["art/keeper/tamsin-asleep-toned.png"]
+
+[[assets]]
+id = "tamsin-asleep"
+kind = "command"
+run = ["python3", "../../theme/tools/set-patch.py", "cut", "{in}", "art/keeper/tamsin-asleep-toned.png", "art/keeper/keeper-mask.png", "{out}", "--feather", "40", "--match", "0.5"]
+inputs = ["@keeper-box", "@keeper-mask", "@tamsin-asleep-toned"]
+outs = ["live/actors/tamsin-asleep.webp"]
+
+[[assets]]
+id = "craft"                   # the same Drift fleet as Rime's sky: its sprites, copied
+kind = "command"
+run = ["sh", "-c", "mkdir -p live/actors && cp ../rime/live/actors/craft-longhauler.webp ../rime/live/actors/craft-petrel.webp ../rime/live/actors/craft-lifter.webp live/actors/"]
+inputs = []
+outs = ["live/actors/craft-longhauler.webp", "live/actors/craft-petrel.webp", "live/actors/craft-lifter.webp"]
+
+[[assets]]
+id = "sound-sandwind"
+kind = "command"
+run = ["python3", "../../theme/tools/synth.py", "sandwind", "{out}"]
+outs = ["live/sounds/sandwind.wav"]
+
+[[assets]]
+id = "sound-cloth"
+kind = "command"
+run = ["python3", "../../theme/tools/synth.py", "cloth", "{out}"]
+outs = ["live/sounds/cloth.wav"]
+
+[[assets]]
+id = "sound-tick"
+kind = "command"
+run = ["python3", "../../theme/tools/synth.py", "tick", "{out}"]
+outs = ["live/sounds/tick.wav"]
+
+[[assets]]
+id = "sound-creak"
+kind = "command"
+run = ["python3", "../../theme/tools/synth.py", "creak", "{out}"]
+outs = ["live/sounds/creak.wav"]
+
+[[assets]]
+id = "tamsin-working"            # nothing: while you work she is the plate's own Tamsin, sorting salvage
+kind = "command"
+run = ["python3", "-c", "import sys; from PIL import Image; Image.new('RGBA', (750, 780), (0, 0, 0, 0)).save(sys.argv[1])", "{out}"]
+inputs = []
+outs = ["live/actors/tamsin-working.webp"]

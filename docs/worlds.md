@@ -526,12 +526,14 @@ Each design below follows the same data mapping, so you can compare them.
 A salvage desert of wrecks and clans: hot, bright and resourceful. Ochre dunes, the hulls
 of fallen dreadnoughts, a white sun and a small red one, and patched sailcloth.
 
-**Scene.** From the Spine, the relay welded to a fallen cruiser's spine, looking over the
-dunes toward other wrecks. Salvage cranes stand on the nearest hulls.
+**Scene.** The Spine at night: the relay mast welded to a fallen cruiser's spine, half sunk
+in the dunes, its flame a weld bead worn bright. Beyond it lie other wrecks, a Drift
+long-hauler and an ore hauler come down long ago, with the clans' lamps in their hulls,
+and the small red sun's last glow on the horizon.
 
-**Keeper.** Tamsin Rook, working on the relay with a toolbag. She works while you work,
-sits on the spine with her legs dangling when you're idle, and sleeps under a tarp when
-the screen locks.
+**Keeper.** Tamsin Rook, sorting salvage on the Spine with her toolbag and lantern. She works
+while you work, rests against the mast when you're idle, and sleeps under a tarp when the
+screen locks.
 
 - **Agents:** salvage rovers (a working name), small tracked machines crawling the dunes.
   One that needs you turns toward the Spine and flashes its lamp. A finished one parks in the
@@ -540,14 +542,17 @@ the screen locks.
 - **Notifications:** a heliograph flash from another wreck.
 - **CPU:** a sandstorm, from clear air to a full storm.
 - **Lab health:** the sky, from clear to hazy orange to a red storm-wall.
-- **Fills:** a salvage crane lifts a hull plate cleanly for a win, or drops it for a loss.
+- **Fills (planned):** a salvage crane lifts a hull plate cleanly for a win, or drops it for
+  a loss.
 - **VECTOR:** a scout drone with a wind-vane, hovering off the spine.
 - **Activity:** scrap lizards sun on the plating while you work, and hide when you're
   idle.
-- **Clock:** the twin suns follow the real time.
+- **Craft overhead:** the Drift fleet that crosses Rime's sky passes here too, for network
+  traffic.
+- **Clock:** the scene's light follows the real time. The twin suns in the sky are planned.
 - **Sound:** wind over sand, sailcloth snapping, metal ticking as it heats and cools,
   crane cable creaking.
-- **Lock screen:** sand drifts over the emblem.
+- **Lock screen (planned):** sand drifts over the emblem.
 
 <!-- site:world:cinder -->
 ### Cinder

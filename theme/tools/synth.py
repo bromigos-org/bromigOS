@@ -6,7 +6,9 @@ rendered to WAV and checked, never played (docs/worlds.md, "Sounds").
   synth.py check WAV...        peak and loudness of each, and whether a loop's seam is clean
 
 SOUND is one of: wind (gusting wind over ice), motor (a dish's slew motor), radio (a radio's
-hiss and squelch), grind (tracked feet on ice, far off), crack (ice settling).
+hiss and squelch), grind (tracked feet on ice, far off), crack (ice settling); and for Sunder:
+sandwind (wind over sand, its grains hissing), cloth (an awning's sailcloth snapping), tick
+(hull metal ticking as it cools), creak (a crane cable creaking under load).
 The lab has no sound-effects model yet; these stand until it does.
 """
 import argparse
@@ -119,8 +121,52 @@ def crack(seconds, rng):
     return x
 
 
+def sandwind(seconds, rng):
+    n = int(seconds * RATE)
+    t = np.arange(n) / RATE
+    base = lp_fast(rng.standard_normal(n), 380)
+    gust = 0.5 + 0.5 * np.sin(2 * np.pi * t / seconds * 2 + 0.4) * np.sin(2 * np.pi * t / seconds * 3 + 1.1)
+    grains = hp_fast(rng.standard_normal(n), 3000) * 0.5 * gust ** 2          # the hiss rides the gusts
+    return loop_fade((base + grains) * (0.4 + 0.6 * gust))
+
+
+def cloth(seconds, rng):
+    n = int(seconds * RATE)
+    x = np.zeros(n)
+    for at in (0.1, 0.42, 0.58):                            # a gust, then two snaps
+        i, m = int(at * RATE), int(0.07 * RATE)
+        if i + m < n:
+            x[i:i + m] += lp_fast(rng.standard_normal(m), 2400) * np.exp(-np.linspace(0, 7, m)) * 1.6
+    x += lp_fast(rng.standard_normal(n), 600) * 0.12 * env(n, 0.05, 0.3)
+    return x
+
+
+def tick(seconds, rng):
+    n = int(seconds * RATE)
+    x = np.zeros(n)
+    at = 0.05
+    while at < seconds - 0.2:                               # metal cooling: uneven ticks
+        i, m = int(at * RATE), int(0.03 * RATE)
+        t = np.arange(m) / RATE
+        f = rng.uniform(1800, 3200)
+        x[i:i + m] += np.sin(2 * np.pi * f * t) * np.exp(-t * 160) * rng.uniform(0.5, 1.0)
+        at += rng.uniform(0.25, 0.9)
+    return x
+
+
+def creak(seconds, rng):
+    n = int(seconds * RATE)
+    t = np.arange(n) / RATE
+    f = 140 + 60 * np.sin(2 * np.pi * t / seconds * 0.9) + 12 * rng.standard_normal(n).cumsum() / np.sqrt(n)
+    phase = 2 * np.pi * np.cumsum(f) / RATE
+    stick = (np.sin(phase) > 0.3).astype(float)              # stick-slip: a rough, rasping tone
+    tone = lp_fast(stick - stick.mean(), 1600)
+    return tone * env(n, 0.2, 0.5) * (0.6 + 0.4 * np.sin(2 * np.pi * t * 1.3))
+
+
 SOUNDS = {"wind": (wind, 12.0), "motor": (motor, 3.2), "radio": (radio, 6.0), "grind": (grind, 4.0),
-          "crack": (crack, 2.4)}
+          "crack": (crack, 2.4), "sandwind": (sandwind, 12.0), "cloth": (cloth, 1.2), "tick": (tick, 4.0),
+          "creak": (creak, 2.6)}
 
 
 def write(x, out, peak_db=-6.0):

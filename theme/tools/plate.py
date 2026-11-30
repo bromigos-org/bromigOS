@@ -12,6 +12,8 @@ whole chain from board to layers is logged. Paths are relative to the theme fold
   plate.py erase IN X Y R OUT                a small thing gone (a sun disc, a light): the circle of
                                             radius R at X,Y filled row by row from what's either side
   plate.py erase IN OUT X,Y,R ...           the same for several (stones on the sand)
+  plate.py tone EDIT BASE MASK OUT           an edit's tone drift taken out (paste --match's), on its own:
+                                            the edit as it would be pasted, before a patch is cut from it
   plate.py grow MASK OUT PX [--above Y]     MASK grown by PX all round (a margin well past an outline);
                                             --above Y: nothing below row Y (an edit tints its box's edge)
   plate.py contact MASK LAND OUT [--below Y] a thing's soft contact shadow on the ground, from its mask
@@ -628,6 +630,11 @@ def main(a):
     elif verb == "erase" and len(rest) >= 3:
         circles = [tuple(int(v) for v in c.split(",")) for c in rest[2:]]
         erase(rest[0], *circles[0], rest[1], circles[1:])
+    elif verb == "tone" and len(rest) == 4:
+        b = Image.open(rest[1]).convert("RGB")
+        e = Image.open(rest[0]).convert("RGB").resize(b.size, Image.LANCZOS)
+        keep = np.asarray(_may(rest[2], b.size), dtype=np.float32) < 8
+        _match(e, b, keep).save(rest[3])
     elif verb == "grow" and len(rest) in (3, 5):
         ab = int(rest[rest.index("--above") + 1]) if "--above" in rest else None
         grow(rest[0], rest[1], int(rest[2]), ab)

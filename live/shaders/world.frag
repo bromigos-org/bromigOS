@@ -3,7 +3,8 @@
 // (u_back: every layer and actor shallower than the water plane) and writes the frame
 // up to the water: the water itself (a mirror with ripples, or a split view into the
 // deep), then the effects the world declares, each compiled in only when used:
-//   FX_RAIN       rain streaks and rings on the water (its signal: CPU in Mire)
+//   FX_RAIN       rain streaks and rings on the water (its signal: CPU in Mire); as snow
+//                 (FX_SNOW, Rime's blizzard) or blown sand (FX_SAND, Sunder's sandstorm)
 //   FX_MIST       low mist over the water
 //   FX_LINE       a fishing line from a rod tip, slack or taut (paper fills in Mire)
 //   FX_BEAM       a lighthouse beam turning (lab health in Tidewell)
@@ -146,6 +147,32 @@ vec3 water(vec2 px, vec3 c) {
 vec3 rain(vec2 px) {
     if (u_rain.x <= 0.01) return vec3(0.0);
     vec3 acc = vec3(0.0);
+#ifdef FX_SAND
+    // a sandstorm (Sunder): grains streaking sideways on three planes, gusting, the wind and the
+    // grains rising with the signal. Each row of grains its own offset and speed, so their ends
+    // never line up into columns; short soft streaks, nearest fastest, the colour of the dust
+    vec3 dust = THEME_GOLD * 0.8;
+    for (int L = 0; L < 3; L++) {
+        float sc = (L == 0 ? 1.0 : (L == 1 ? 0.6 : 0.36)) * u_scale;
+        vec2 cell = vec2(70.0, 7.0) * sc;
+        float row = floor((px.y + px.x * 0.04) / cell.y);
+        float rh = w_hash1(row * 1.37 + float(L) * 19.0);
+        float wind = (3.0 + 14.0 * u_rain.x) * (0.7 + 0.6 * rh);
+        float gust = 0.75 + 0.25 * sin(u_time * 0.7 + rh * 6.0);
+        float qx = px.x / cell.x + rh * 17.0 - u_time * wind * gust * (L == 0 ? 1.0 : 0.65);
+        vec2 id = vec2(floor(qx), row);
+        float h = w_hash2(id + float(L) * 71.0);
+        if (h > u_rain.x * (L == 0 ? 0.28 : 0.55)) continue;
+        float fx = fract(qx) - 0.5 + (w_hash1(h * 11.0) - 0.5) * 0.5;
+        float fy = fract((px.y + px.x * 0.04) / cell.y) - 0.5;
+        float len = 0.12 + 0.16 * w_hash1(h * 13.0);
+        float a = smoothstep(len, 0.0, abs(fx)) * smoothstep(0.45, 0.05, abs(fy));
+        // blown sand stays low: thick over the dunes, thinning upward, climbing as the storm grows
+        float low = smoothstep(0.32 - 0.22 * u_rain.x, 0.66, px.y / u_res.y);
+        acc += dust * a * low * (L == 0 ? 0.26 : (L == 1 ? 0.18 : 0.11));
+    }
+    return acc * u_grade.rgb;
+#endif
 #ifdef FX_SNOW
     // a blizzard (Rime): flakes on three planes, drifting with the wind, the wind rising
     // with the signal; the nearest plane largest and fastest
@@ -334,6 +361,9 @@ void main() {
 #endif
 #ifdef FX_SNOW
     c = mix(c, THEME_SOFT * u_grade.rgb * 0.6, u_rain.x * u_rain.x * 0.45);   // whiteout: the blizzard swallows the view
+#endif
+#ifdef FX_SAND
+    c = mix(c, THEME_WARN_SURFACE * 1.6 * u_grade.rgb, u_rain.x * u_rain.x * 0.55);   // brownout: the storm swallows the view
 #endif
 #endif
     c += THEME_WHITE * u_flash * 0.12;

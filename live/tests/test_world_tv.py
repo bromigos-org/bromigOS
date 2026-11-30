@@ -114,6 +114,12 @@ class DryAndSnowy(unittest.TestCase):
         self.assertIn("FX_SNOW", Effects(None, [{"type": "rain", "style": "snow"}]).defines())
         self.assertNotIn("FX_SNOW", Effects(None, [{"type": "rain"}]).defines())
 
+    def test_sand_is_the_rain_effect_in_another_style(self):
+        from live.world import Effects
+        d = Effects(None, [{"type": "rain", "style": "sand"}]).defines()
+        self.assertIn("FX_SAND", d)
+        self.assertNotIn("FX_SNOW", d)
+
     def test_rime_is_dry_and_its_aurora_glows_with_the_network(self):
         with open(os.path.join(REPO, "themes", "rime", "live", "world.toml"), "rb") as f:
             spec = tomllib.load(f)
