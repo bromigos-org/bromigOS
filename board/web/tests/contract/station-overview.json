@@ -1,0 +1,1418 @@
+{
+ "companies": [
+  {
+   "slug": "example-co",
+   "name": "Example Co",
+   "role": null,
+   "color": 0
+  },
+  {
+   "slug": "night-block",
+   "name": "Night Block",
+   "role": null,
+   "color": 3
+  }
+ ],
+ "needs_you": [
+  {
+   "company": "example-co",
+   "kind": "request",
+   "urgency": 2,
+   "title": "Which words for the release note?",
+   "why": "Q-12 needs you: a decision",
+   "at": "2026-11-30T16:05:00Z",
+   "due_at": null,
+   "short_id": "GS-297",
+   "ref": null,
+   "url": "",
+   "ghost": "tsarina",
+   "request": {
+    "short_id": "Q-12",
+    "category": "direction",
+    "reserved": false,
+    "question": "Which words for the release note?",
+    "expires_at": null,
+    "scope": "",
+    "why": "",
+    "short_session": "GS-297",
+    "options": [
+     "Yes",
+     "Not now"
+    ]
+   },
+   "schedule": null,
+   "schedule_id": null,
+   "open": "/c/example-co/s/ses_e0000000000000000000000129",
+   "plain": "",
+   "ask": null
+  },
+  {
+   "company": "example-co",
+   "kind": "stuck",
+   "urgency": 2,
+   "title": "Search: index the archive",
+   "why": "The reviewer turned down 2 tries.",
+   "at": "2026-11-30T15:40:00Z",
+   "due_at": null,
+   "short_id": "GS-292",
+   "ref": null,
+   "url": "",
+   "ghost": "sable",
+   "request": null,
+   "schedule": null,
+   "schedule_id": null,
+   "open": "/c/example-co/s/ses_e0000000000000000000000124",
+   "plain": "",
+   "ask": null
+  },
+  {
+   "company": "night-block",
+   "kind": "request",
+   "urgency": 2,
+   "title": "Send the December menu to the printer?",
+   "why": "Q-3 needs you: a decision",
+   "at": "2026-11-30T15:15:00Z",
+   "due_at": null,
+   "short_id": "GS-42",
+   "ref": null,
+   "url": "",
+   "ghost": "nixie",
+   "request": {
+    "short_id": "Q-3",
+    "category": "direction",
+    "reserved": false,
+    "question": "Send the December menu to the printer?",
+    "expires_at": null,
+    "scope": "",
+    "why": "",
+    "short_session": "GS-42",
+    "options": [
+     "Yes",
+     "Not now"
+    ]
+   },
+   "schedule": null,
+   "schedule_id": null,
+   "open": "/c/night-block/s/ses_n000000000000000000000002a",
+   "plain": "",
+   "ask": null
+  },
+  {
+   "company": "example-co",
+   "kind": "failed_run",
+   "urgency": 1,
+   "title": "Competitor watch failed",
+   "why": "Its last run failed.",
+   "at": "2026-11-30T16:00:00Z",
+   "due_at": null,
+   "short_id": null,
+   "ref": null,
+   "url": "",
+   "ghost": "sable",
+   "request": null,
+   "schedule": null,
+   "schedule_id": "competitor-watch",
+   "open": "/c/example-co/s/ses_e0000000000000000000000fa2",
+   "plain": "",
+   "ask": null
+  }
+ ],
+ "now": [
+  {
+   "company": "example-co",
+   "short_id": null,
+   "kind": "schedule",
+   "phase": "scheduled",
+   "waiting_on": null,
+   "title": "CI doctor",
+   "ghost": "failsafe",
+   "lane": "working",
+   "phrase": "Running",
+   "next_actor": "schedule",
+   "since": "2026-11-30T17:58:00Z",
+   "attempt": null,
+   "schedule_id": "ci-doctor",
+   "open": "/c/example-co/s/ses_e0000000000000000000000fa0"
+  },
+  {
+   "company": "night-block",
+   "short_id": "GS-44",
+   "kind": "fleet_task",
+   "phase": "preparing",
+   "waiting_on": null,
+   "title": "Hours: the holiday opening times",
+   "ghost": "tsarina",
+   "lane": "working",
+   "phrase": "Starting.",
+   "next_actor": "ghost",
+   "since": "2026-11-30T17:50:00Z",
+   "attempt": {
+    "number": 1,
+    "mode": "new"
+   },
+   "schedule_id": null,
+   "open": "/c/night-block/s/ses_n000000000000000000000002c"
+  },
+  {
+   "company": "example-co",
+   "short_id": "GS-302",
+   "kind": "fleet_task",
+   "phase": "waiting",
+   "waiting_on": null,
+   "title": "Weekly numbers: add the churn line",
+   "ghost": "sibyl",
+   "lane": "waiting",
+   "phrase": "Waiting for a free work slot.",
+   "next_actor": "planner",
+   "since": "2026-11-30T17:30:00Z",
+   "attempt": null,
+   "schedule_id": null,
+   "open": "/c/example-co/s/ses_e000000000000000000000012e"
+  },
+  {
+   "company": "example-co",
+   "short_id": "GS-1",
+   "kind": "assistant",
+   "phase": "lead",
+   "waiting_on": null,
+   "title": "Plan this week's work",
+   "ghost": "vector",
+   "lane": "working",
+   "phrase": "Planning",
+   "next_actor": "ghost",
+   "since": "2026-11-30T17:30:00Z",
+   "attempt": null,
+   "schedule_id": null,
+   "open": "/c/example-co/s/ses_e0000000000000000000000001"
+  },
+  {
+   "company": "night-block",
+   "short_id": "GS-41",
+   "kind": "fleet_task",
+   "phase": "fixing",
+   "waiting_on": null,
+   "title": "Menu: allergen tags on every dish",
+   "ghost": "koschei",
+   "lane": "working",
+   "phrase": "Fixing what the review found (round 1 of 2).",
+   "next_actor": "ghost",
+   "since": "2026-11-30T16:50:00Z",
+   "attempt": {
+    "number": 1,
+    "mode": "fix"
+   },
+   "schedule_id": null,
+   "open": "/c/night-block/s/ses_n0000000000000000000000029"
+  },
+  {
+   "company": "example-co",
+   "short_id": "GS-301",
+   "kind": "fleet_task",
+   "phase": "writing",
+   "waiting_on": null,
+   "title": "Calendar: drag a job to another day",
+   "ghost": "koschei",
+   "lane": "working",
+   "phrase": "Writing the change.",
+   "next_actor": "ghost",
+   "since": "2026-11-30T16:40:00Z",
+   "attempt": {
+    "number": 1,
+    "mode": "new"
+   },
+   "schedule_id": null,
+   "open": "/c/example-co/s/ses_e000000000000000000000012d"
+  },
+  {
+   "company": "night-block",
+   "short_id": "GS-43",
+   "kind": "fleet_task",
+   "phase": "checks",
+   "waiting_on": null,
+   "title": "Gift cards: the balance page",
+   "ghost": "nightshade",
+   "lane": "working",
+   "phrase": "Checks are running on the change.",
+   "next_actor": "ghost",
+   "since": "2026-11-30T16:10:00Z",
+   "attempt": {
+    "number": 1,
+    "mode": "new"
+   },
+   "schedule_id": null,
+   "open": "/c/night-block/s/ses_n000000000000000000000002b"
+  },
+  {
+   "company": "example-co",
+   "short_id": "GS-294",
+   "kind": "fleet_task",
+   "phase": "fixing",
+   "waiting_on": null,
+   "title": "Board: sprites flicker on resize",
+   "ghost": "professor_arc",
+   "lane": "working",
+   "phrase": "Fixing what the review found (round 1 of 2).",
+   "next_actor": "ghost",
+   "since": "2026-11-30T15:50:00Z",
+   "attempt": {
+    "number": 1,
+    "mode": "fix"
+   },
+   "schedule_id": null,
+   "open": "/c/example-co/s/ses_e0000000000000000000000126"
+  },
+  {
+   "company": "example-co",
+   "short_id": "GS-299",
+   "kind": "fleet_task",
+   "phase": "unknown",
+   "waiting_on": null,
+   "title": "Upgrade the image library",
+   "ghost": "deepwire",
+   "lane": "working",
+   "phrase": "Calibrating · step 3 of 5",
+   "next_actor": "ghost",
+   "since": "2026-11-30T15:10:00Z",
+   "attempt": {
+    "number": 1,
+    "mode": "new"
+   },
+   "schedule_id": null,
+   "open": "/c/example-co/s/ses_e000000000000000000000012b"
+  },
+  {
+   "company": "example-co",
+   "short_id": "GS-296",
+   "kind": "fleet_task",
+   "phase": "review",
+   "waiting_on": null,
+   "title": "Shift window: the week calendar",
+   "ghost": "fandroid",
+   "lane": "working",
+   "phrase": "The reviewer is checking it.",
+   "next_actor": "reviewer",
+   "since": "2026-11-30T14:20:00Z",
+   "attempt": {
+    "number": 1,
+    "mode": "fix"
+   },
+   "schedule_id": null,
+   "open": "/c/example-co/s/ses_e0000000000000000000000128"
+  },
+  {
+   "company": "example-co",
+   "short_id": "GS-298",
+   "kind": "fleet_task",
+   "phase": "checks",
+   "waiting_on": null,
+   "title": "Checkout: the redirect after paying",
+   "ghost": "redline",
+   "lane": "working",
+   "phrase": "Checks are running on the change.",
+   "next_actor": "ghost",
+   "since": "2026-11-30T14:05:00Z",
+   "attempt": {
+    "number": 1,
+    "mode": "new"
+   },
+   "schedule_id": null,
+   "open": "/c/example-co/s/ses_e000000000000000000000012a"
+  },
+  {
+   "company": "example-co",
+   "short_id": "GS-290",
+   "kind": "fleet_task",
+   "phase": "merging",
+   "waiting_on": null,
+   "title": "Docs: what each room on the station is for",
+   "ghost": "nightshade",
+   "lane": "working",
+   "phrase": "Approved; merging now.",
+   "next_actor": "ghost",
+   "since": "2026-11-30T09:00:00Z",
+   "attempt": {
+    "number": 1,
+    "mode": "new"
+   },
+   "schedule_id": null,
+   "open": "/c/example-co/s/ses_e0000000000000000000000122"
+  }
+ ],
+ "upcoming": [],
+ "done": [
+  {
+   "company": "night-block",
+   "kind": "merged",
+   "title": "Bookings: a table for eight",
+   "at": "2026-11-30T15:40:00Z",
+   "short_id": "GS-39",
+   "ghost": "redline",
+   "url": "https://github.com/night-block/app/pull/39",
+   "schedule_id": null,
+   "open": "/c/night-block/s/ses_n0000000000000000000000027"
+  },
+  {
+   "company": "example-co",
+   "kind": "finding",
+   "title": "CI doctor",
+   "at": "2026-11-30T15:05:00Z",
+   "short_id": null,
+   "ghost": "failsafe",
+   "url": "",
+   "schedule_id": "ci-doctor",
+   "open": "/c/example-co/s/ses_e0000000000000000000000fa0"
+  },
+  {
+   "company": "example-co",
+   "kind": "digest",
+   "title": "Mission Control",
+   "at": "2026-11-30T15:00:00Z",
+   "short_id": null,
+   "ghost": "sibyl",
+   "url": "",
+   "schedule_id": "mission-control",
+   "open": "/c/example-co/s/ses_e0000000000000000000000fa1"
+  },
+  {
+   "company": "night-block",
+   "kind": "digest",
+   "title": "Founders' brief",
+   "at": "2026-11-30T14:00:00Z",
+   "short_id": null,
+   "ghost": "sibyl",
+   "url": "",
+   "schedule_id": "founders-brief",
+   "open": "/c/night-block/s/ses_n0000000000000000000000fa4"
+  },
+  {
+   "company": "example-co",
+   "kind": "merged",
+   "title": "Settings: the theme picker remembers",
+   "at": "2026-11-30T13:25:00Z",
+   "short_id": "GS-286",
+   "ghost": "redline",
+   "url": "https://github.com/example-co/app/pull/286",
+   "schedule_id": null,
+   "open": "/c/example-co/s/ses_e000000000000000000000011e"
+  },
+  {
+   "company": "example-co",
+   "kind": "finding",
+   "title": "CI doctor",
+   "at": "2026-11-30T13:05:00Z",
+   "short_id": null,
+   "ghost": "failsafe",
+   "url": "",
+   "schedule_id": "ci-doctor",
+   "open": "/c/example-co/s/ses_e0000000000000000000000fa0"
+  },
+  {
+   "company": "example-co",
+   "kind": "finding",
+   "title": "CI doctor",
+   "at": "2026-11-30T11:05:00Z",
+   "short_id": null,
+   "ghost": "failsafe",
+   "url": "",
+   "schedule_id": "ci-doctor",
+   "open": "/c/example-co/s/ses_e0000000000000000000000fa0"
+  },
+  {
+   "company": "example-co",
+   "kind": "merged",
+   "title": "Parser: empty input no longer crashes",
+   "at": "2026-11-30T10:40:00Z",
+   "short_id": "GS-288",
+   "ghost": "fandroid",
+   "url": "https://github.com/example-co/app/pull/288",
+   "schedule_id": null,
+   "open": "/c/example-co/s/ses_e0000000000000000000000120"
+  },
+  {
+   "company": "night-block",
+   "kind": "finding",
+   "title": "Nightly backup check",
+   "at": "2026-11-30T10:00:00Z",
+   "short_id": null,
+   "ghost": "failsafe",
+   "url": "",
+   "schedule_id": "nightly-backup-check",
+   "open": "/c/night-block/s/ses_n0000000000000000000000fa3"
+  },
+  {
+   "company": "example-co",
+   "kind": "finding",
+   "title": "CI doctor",
+   "at": "2026-11-30T09:05:00Z",
+   "short_id": null,
+   "ghost": "failsafe",
+   "url": "",
+   "schedule_id": "ci-doctor",
+   "open": "/c/example-co/s/ses_e0000000000000000000000fa0"
+  }
+ ],
+ "calendar": [
+  {
+   "company": "example-co",
+   "kind": "ran",
+   "at": "2026-11-30T09:05:00Z",
+   "title": "CI doctor",
+   "schedule_id": "ci-doctor",
+   "state": "filed",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 2,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_e0000000000000000000000fa0",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null,
+   "folded": false,
+   "yours": false,
+   "refs": [],
+   "for": []
+  },
+  {
+   "company": "night-block",
+   "kind": "ran",
+   "at": "2026-11-30T10:00:00Z",
+   "title": "Nightly backup check",
+   "schedule_id": "nightly-backup-check",
+   "state": "filed",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 2,
+   "short_id": null,
+   "url": "",
+   "open": "/c/night-block/s/ses_n0000000000000000000000fa3",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null,
+   "folded": false,
+   "yours": false,
+   "refs": [],
+   "for": []
+  },
+  {
+   "company": "example-co",
+   "kind": "ran",
+   "at": "2026-11-30T11:05:00Z",
+   "title": "CI doctor",
+   "schedule_id": "ci-doctor",
+   "state": "filed",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 2,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_e0000000000000000000000fa0",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null,
+   "folded": false,
+   "yours": false,
+   "refs": [],
+   "for": []
+  },
+  {
+   "company": "example-co",
+   "kind": "ran",
+   "at": "2026-11-30T13:05:00Z",
+   "title": "CI doctor",
+   "schedule_id": "ci-doctor",
+   "state": "filed",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 2,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_e0000000000000000000000fa0",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null,
+   "folded": false,
+   "yours": false,
+   "refs": [],
+   "for": []
+  },
+  {
+   "company": "night-block",
+   "kind": "ran",
+   "at": "2026-11-30T14:00:00Z",
+   "title": "Founders' brief",
+   "schedule_id": "founders-brief",
+   "state": "filed",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 2,
+   "short_id": null,
+   "url": "",
+   "open": "/c/night-block/s/ses_n0000000000000000000000fa4",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null,
+   "folded": false,
+   "yours": false,
+   "refs": [],
+   "for": []
+  },
+  {
+   "company": "example-co",
+   "kind": "ran",
+   "at": "2026-11-30T15:00:00Z",
+   "title": "Mission Control",
+   "schedule_id": "mission-control",
+   "state": "filed",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 2,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_e0000000000000000000000fa1",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null,
+   "folded": false,
+   "yours": false,
+   "refs": [],
+   "for": []
+  },
+  {
+   "company": "example-co",
+   "kind": "ran",
+   "at": "2026-11-30T15:05:00Z",
+   "title": "CI doctor",
+   "schedule_id": "ci-doctor",
+   "state": "filed",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 2,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_e0000000000000000000000fa0",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null,
+   "folded": false,
+   "yours": false,
+   "refs": [],
+   "for": []
+  },
+  {
+   "company": "example-co",
+   "kind": "ran",
+   "at": "2026-11-30T16:00:00Z",
+   "title": "Competitor watch",
+   "schedule_id": "competitor-watch",
+   "state": "failed",
+   "count": null,
+   "every": "",
+   "ghost": "sable",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 2,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_e0000000000000000000000fa2",
+   "all_day": false,
+   "date": null,
+   "ref": null,
+   "done": null,
+   "total": null,
+   "folded": false,
+   "yours": false,
+   "refs": [],
+   "for": []
+  }
+ ],
+ "schedules": [
+  {
+   "company": "example-co",
+   "id": "ci-doctor",
+   "title": "CI doctor",
+   "when": "every two hours",
+   "timezone": "America/Los_Angeles",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 2,
+   "auto_start": false,
+   "model_tier": "subscription",
+   "enabled": true,
+   "next_run": "2026-11-30T19:05:00Z",
+   "last": {
+    "at": "2026-11-30T17:58:00Z",
+    "result": "running",
+    "words": "",
+    "url": ""
+   },
+   "projects": []
+  },
+  {
+   "company": "example-co",
+   "id": "mission-control",
+   "title": "Mission Control",
+   "when": "weekdays 07:00",
+   "timezone": "America/Los_Angeles",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 2,
+   "auto_start": false,
+   "model_tier": "subscription",
+   "enabled": true,
+   "next_run": "2026-12-01T15:00:00Z",
+   "last": {
+    "at": "2026-11-30T15:00:00Z",
+    "result": "filed",
+    "words": "",
+    "url": ""
+   },
+   "projects": []
+  },
+  {
+   "company": "example-co",
+   "id": "competitor-watch",
+   "title": "Competitor watch",
+   "when": "weekdays 07:00",
+   "timezone": "America/Los_Angeles",
+   "ghost": "sable",
+   "ghost_role": "analyst",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 2,
+   "auto_start": false,
+   "model_tier": "subscription",
+   "enabled": true,
+   "next_run": "2026-12-01T15:00:00Z",
+   "last": {
+    "at": "2026-11-30T16:00:00Z",
+    "result": "failed",
+    "words": "",
+    "url": ""
+   },
+   "projects": []
+  },
+  {
+   "company": "night-block",
+   "id": "nightly-backup-check",
+   "title": "Nightly backup check",
+   "when": "weekdays 07:00",
+   "timezone": "America/Los_Angeles",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 2,
+   "auto_start": false,
+   "model_tier": "subscription",
+   "enabled": true,
+   "next_run": "2026-12-01T15:00:00Z",
+   "last": {
+    "at": "2026-11-30T10:00:00Z",
+    "result": "filed",
+    "words": "",
+    "url": ""
+   },
+   "projects": []
+  },
+  {
+   "company": "night-block",
+   "id": "founders-brief",
+   "title": "Founders' brief",
+   "when": "weekdays 07:00",
+   "timezone": "America/Los_Angeles",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 2,
+   "auto_start": false,
+   "model_tier": "subscription",
+   "enabled": true,
+   "next_run": "2026-12-01T15:00:00Z",
+   "last": {
+    "at": "2026-11-30T14:00:00Z",
+    "result": "filed",
+    "words": "",
+    "url": ""
+   },
+   "projects": []
+  }
+ ],
+ "crew": [
+  {
+   "company": "example-co",
+   "ghost": "vector",
+   "roles": [
+    "lead"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": null,
+   "success_basis": "",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T18:00:00Z",
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
+  },
+  {
+   "company": "example-co",
+   "ghost": "koschei",
+   "roles": [
+    "coder"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": null,
+   "success_basis": "",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T18:00:00Z",
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
+  },
+  {
+   "company": "example-co",
+   "ghost": "redline",
+   "roles": [
+    "coder"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": null,
+   "success_basis": "",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T18:00:00Z",
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
+  },
+  {
+   "company": "example-co",
+   "ghost": "fandroid",
+   "roles": [
+    "coder"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": null,
+   "success_basis": "",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T18:00:00Z",
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
+  },
+  {
+   "company": "example-co",
+   "ghost": "professor_arc",
+   "roles": [
+    "coder"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": null,
+   "success_basis": "",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T18:00:00Z",
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
+  },
+  {
+   "company": "example-co",
+   "ghost": "nightshade",
+   "roles": [
+    "coder"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": null,
+   "success_basis": "",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T18:00:00Z",
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
+  },
+  {
+   "company": "example-co",
+   "ghost": "revolver_lynx",
+   "roles": [
+    "reviewer"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": null,
+   "success_basis": "",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T18:00:00Z",
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
+  },
+  {
+   "company": "example-co",
+   "ghost": "tsarina",
+   "roles": [
+    "reviewer"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": null,
+   "success_basis": "",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T18:00:00Z",
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
+  },
+  {
+   "company": "example-co",
+   "ghost": "failsafe",
+   "roles": [
+    "ci_doctor"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": null,
+   "success_basis": "",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T18:00:00Z",
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
+  },
+  {
+   "company": "example-co",
+   "ghost": "sibyl",
+   "roles": [
+    "analyst"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": null,
+   "success_basis": "",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T18:00:00Z",
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
+  },
+  {
+   "company": "example-co",
+   "ghost": "sable",
+   "roles": [
+    "scout"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": null,
+   "success_basis": "",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T18:00:00Z",
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
+  },
+  {
+   "company": "example-co",
+   "ghost": "deepwire",
+   "roles": [
+    "security"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": null,
+   "success_basis": "",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T18:00:00Z",
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
+  },
+  {
+   "company": "night-block",
+   "ghost": "vector",
+   "roles": [
+    "lead"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": null,
+   "success_basis": "",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T18:00:00Z",
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
+  },
+  {
+   "company": "night-block",
+   "ghost": "koschei",
+   "roles": [
+    "coder"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": null,
+   "success_basis": "",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T18:00:00Z",
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
+  },
+  {
+   "company": "night-block",
+   "ghost": "redline",
+   "roles": [
+    "coder"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": null,
+   "success_basis": "",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T18:00:00Z",
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
+  },
+  {
+   "company": "night-block",
+   "ghost": "nightshade",
+   "roles": [
+    "coder"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": null,
+   "success_basis": "",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T18:00:00Z",
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
+  },
+  {
+   "company": "night-block",
+   "ghost": "tsarina",
+   "roles": [
+    "reviewer"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": null,
+   "success_basis": "",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T18:00:00Z",
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
+  },
+  {
+   "company": "night-block",
+   "ghost": "failsafe",
+   "roles": [
+    "ci_doctor"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": null,
+   "success_basis": "",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T18:00:00Z",
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
+  },
+  {
+   "company": "night-block",
+   "ghost": "nixie",
+   "roles": [
+    "scribe"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": null,
+   "success_basis": "",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T18:00:00Z",
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
+  },
+  {
+   "company": "night-block",
+   "ghost": "sibyl",
+   "roles": [
+    "analyst"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": null,
+   "success_basis": "",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T18:00:00Z",
+   "now": 0,
+   "plate": {
+    "open": 0,
+    "started": 0,
+    "due_soon": 0,
+    "items": []
+   }
+  }
+ ],
+ "any_ghost": [],
+ "projects": [],
+ "sources": {
+  "example-co": [
+   {
+    "adapter": "feed",
+    "last_ok_at": "2026-11-30T17:56:00Z",
+    "stale_after": "2026-11-30T18:26:00Z"
+   }
+  ],
+  "night-block": [
+   {
+    "adapter": "feed",
+    "last_ok_at": "2026-11-30T17:56:00Z",
+    "stale_after": "2026-11-30T18:26:00Z"
+   }
+  ]
+ },
+ "generated_at": "2026-11-30T18:00:00Z",
+ "calendar_from": "2026-11-30T08:00:00Z",
+ "calendar_to": "2026-12-01T08:00:00Z",
+ "truncated": false,
+ "schema": 1,
+ "configured": true,
+ "available": true,
+ "read_at": 1796061600000,
+ "errors": {},
+ "following": true,
+ "health": [
+  {
+   "company": "example-co",
+   "state": "ok",
+   "ever_read": true,
+   "last_ok_at": 1796061600000,
+   "checked_at": 1796061600000,
+   "words": ""
+  },
+  {
+   "company": "night-block",
+   "state": "ok",
+   "ever_read": true,
+   "last_ok_at": 1796061600000,
+   "checked_at": 1796061600000,
+   "words": ""
+  }
+ ]
+}

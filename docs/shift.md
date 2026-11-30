@@ -325,6 +325,7 @@ screen. Three views, as tabs:
 |---|---|---|
 | Command Center | `#room` | The crew by face (each with its company's dot), then **Projects** (below), then four columns. **Needs you**: decisions, jobs VECTOR drafted (when it runs, what it reads, what it may write, its model, and its pull request), stuck work, failed runs, proposals, and proposals waiting in the company's tracker intake, the most urgent first. **Going on now**: who is at work, on what, for how long. **Coming up**: the rest of today, then a line a day for the week. **Done**: failures and merged changes first, then the doctor's findings, then the digests filed (a job's digests are one line a day, "10 digests filed today"), newest first within each. Each column shows its first few and a round **Show more** button with the number left ("+4"), which scrolls inside the column, so the page fits one screen. A ghost's question says what waits on the answer, and until when, in one short line ("The trailer's music waits on you · expires in 23h", from the request's `scope`, else its session), and its phone and terminal ways to answer are folded behind its **Details** (a phone icon) |
 | Calendar | `#room/calendar` | The week, Monday to Sunday, a column a day: every company's scheduled jobs (an hourly job is one line a day), the runs that happened with what they did, and deadlines (a request's expiry), and from the company's tracker each overdue ticket's due date ("EX-12 due: …", all day, in red), your own tickets apart ("Yours: EX-13 due: …", red while due; the board knows you by your Bromigos sign-in, and the store marks each member's tickets for it without ever learning who is looking), each ticket's own line a link to the ticket in the company's tracker (Plane or Linear, a new tab), the rest of a day's due dates, anyone else's included, as one line ("23 tickets due · EX-20, …") and each cycle's start and end with its progress ("5 of 12 done (42%)"). A line marks now. Below it, every job: when, next run, last run, what it reads, what it may write and its model (local, frontier or plan tokens) |
+| Station | `#room/station` | The same answer drawn: every company's ghosts at their work on a deck of its own (below, "The station") |
 | Crew | `#room/crew` | Each company's ghosts: role, the jobs each owns, this week's work, success rate (and what it counts), cost tier, whether it is at work now, and what is on its plate in the company's tracker (open tickets, started, due soon, the first references); an "Any ghost" card per company for the tickets on the shared account, assigned to no one ghost yet |
 | Accounts | `#room/connections` | What each company has connected for its ghosts: a section a company, what needs you first, a card for everything they can use, connected or not, each saying the one useful fact (as whom, last used, "Back in 10 h · 100% used", "140 of 500 credits this week"). A Google card that needs you has **Connect** (or **Sign in again**): it asks which folders, drives or calendars hold customers' material (never read), the lab's connections receiver starts Google's sign-in under your own sign-in, and the card opens Google's page; Google sends you back to the lab, which keeps the sign-in. Email needs your decision first: its card asks what the agents may read from the company inbox (**Read everything**, **Only labels I pick**, **Not now**) and sends your choice to VECTOR as your direction, under your own sign-in; the card says "Recorded: …". Other cards that need you open what it takes. One rule for every card: a card that needs you is counted in its company's chip, comes first and is outlined. Each list shows 6 cards (one row on a wide screen), then **Show N more** |
 
@@ -375,6 +376,67 @@ The page's fixtures come from `board/web/tests/contract/overview.json`, which
 `board/web/scripts/make-overview-contract.py` makes with the follower's own code from
 `homelab/tests/fixtures/shift/overview.json`; `board/tests/test_overview.py` checks it is
 current.
+
+## The station
+
+`#room/station` (`board/web/components/Station.tsx`, drawn by `board/web/lib/station/`) is the
+Command Center's answer as a picture: one deck per company, each the station the Activity page's
+post is drawn on, its company's name and colour on the deck's plate. **All** shows every company's
+deck; a company chip narrows it to one. Every ghost the store lists for a company (its crew, and
+any ghost its work names) is on that company's deck, wearing its own portrait over its head; its
+name shows when the pointer or the keyboard is on it.
+
+**One table.** Where a ghost stands is `board/web/lib/station/phases.ts`, and nothing else. The
+service computes each session's **phase** from the store's raw fields before they are made plain
+(`bromigos_homelab.shift.phase_of`: the session's kind first, then its lane, then the ledger's
+phrase and the attempt's mode) and puts it on every `now` item of `GET /api/overview`:
+
+| Phase or card | Where | How |
+|---|---|---|
+| preparing ("Starting") | the terminal, greenhouse | at work |
+| writing ("Writing", "Opening the pull request") | the workshop bench | at work |
+| fixing ("Writing · fix round n", a fix attempt) | the workshop bench | at work; the change is carried back there |
+| checks ("Checks running", "Checking the change") | the server rack, control room | at work |
+| review ("Reviewing", "Second review") | the hologram table, control room | the change on the table, its ghost standing by |
+| merging ("Merging") | the landing pad | the change carried out to the shuttle; a merge sends it off |
+| scheduled (a job's run) | the press, print shop | the machine runs by itself; nobody is sent |
+| lead (VECTOR's own session) | the lead's console, control room | VECTOR, a hologram, at work |
+| asks (a request, a proposal, a drafted job) | the comms booth, galley | standing on an amber ring |
+| stuck ("Stuck ·", "Blocked ·") | where its ghost last worked, else the bench | stopped on a red ring, the room's light red |
+| failed run (a job) | the press | stopped, the print shop's light red |
+| waiting, done | the quarters | resting |
+| elsewhere (a person's own session, a machine job) | not on the deck | listed in the strip |
+| unknown (anything else) | the junction, in the corridor | on a grey ring, never in a room |
+
+A ghost with several things at once is drawn for what waits on you first, then what is stuck,
+then work; the others light their places. A ghost whose work moves on (to review, back for a
+fix, out to the pad) walks there carrying a crate. Each rule's sentence is the hover hint on the
+picture, and the strip under each deck says who is where in words (every ghost's face, name and
+place), which is also how a phone reads it; **Zoom** enlarges one deck to scroll.
+
+**From the picture to the work.** Pressing a ghost opens its session's own page
+(`#c/COMPANY/s/SESSION`), with its choices and the link to its change; pressing a room lists
+what is going on there (each opens its page) and, at the print shop, the jobs that run there with
+their next run. The station has no action of its own.
+
+**True or still.** It reads `GET /api/overview` every 15 seconds. A company whose store the
+follower can't read (`health`: down) keeps its last picture, greyed and still, with a red line
+saying why; a read the page can't make freezes every deck the same way. Nothing walks and no clip
+plays on a frozen deck. A store never read shows nobody.
+
+**Show me today.** The same decks played back through the day: every work session's phases come
+with the company's room (`GET /api/shift`, each row's `phases`, from its events:
+`shift.phase_steps`), the scheduled runs from the calendar's `ran` items. At any moment a session
+is in the last phase it entered, drawn by the same table. What it can't show: sessions beyond the
+newest 30 a room reads events for; how long a scheduled run lasted (the store keeps when it ran,
+so a run shows for four minutes); and the reviewer's own ghost (a review seat isn't a session's).
+
+**The ghosts' bodies.** A ghost with a body of its own (`board/web/public/post/station.json`,
+`g-ID-LOOP.webp`) walks and works in it; any other wears one of the shells' (LINEMAN, OWL, EXO)
+under its own portrait until it has one. The bodies are painted on the lab from the ghost's
+public portrait (docs/ASSETS.md). The sample day the page's tests and screenshots use
+(`board/web/scripts/make-station-contract.py`: Example Co and Night Block, made up) is labelled
+**Sample data** on the picture; the installed board never shows it.
 
 ## The SHIFT tab
 
