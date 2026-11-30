@@ -1,0 +1,17 @@
+{
+ "id": "clip-desktop-tour",
+ "size": [1600, 900],
+ "fps": 30,
+ "fade": 0.7,
+ "shots": [
+  {"still": "docs/images/hero-wick.webp", "seconds": 3.5, "zoom": 1.04, "focus": [0.5, 0.4]},
+  {"still": "docs/images/shift-desk.webp", "seconds": 3.0, "zoom": 1.12, "focus": [0.85, 0.1]},
+  {"still": "docs/images/shift-command-center.webp", "seconds": 3.0, "zoom": 1.04, "focus": [0.3, 0.3]},
+  {"still": "docs/images/theme-switcher.webp", "seconds": 3.0, "zoom": 1.04, "focus": [0.5, 0.5]},
+  {"still": "docs/images/world-tidewell.webp", "seconds": 3.5, "zoom": 1.05, "focus": [0.5, 0.5]}
+ ],
+ "outputs": ["webp", "mp4", "poster"],
+ "webp_fps": 10,
+ "crf": 28,
+ "budget_kb": 1950
+}

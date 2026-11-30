@@ -144,6 +144,7 @@ class Manifest:
             a = {**{k: v for k, v in self.defaults.items() if k not in ("format", "repo")}, **a}
             if isinstance(a.get("out"), str):
                 a["out"] = [a["out"]]
+            a.setdefault("out", [])
             a.setdefault("make", a["id"])
             a.setdefault("sources", [])
             a.setdefault("post", [])

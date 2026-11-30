@@ -846,6 +846,8 @@ when it's at work, dimmed while it waits.
   top show one company; **All companies** shows them all again.
 
   ![The Command Center: what needs you on the left, with an answer in place and a job to approve; what's going on, coming up and done on the right; the bar to tell VECTOR along the bottom](images/shift-command-center.webp)
+
+  ![A short loop: the Command Center, the calendar's week, the crew, then one session](images/command-center-tour.webp)
 - **The calendar and the crew.** The rail's calendar icon shows every company's scheduled
   jobs for the week (or a day, or a month): each a card edged in its company's colour, with
   what ran, what failed and what's next. The crew icon shows each company's ghosts: their

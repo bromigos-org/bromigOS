@@ -32,6 +32,17 @@
   },
   "sources": "65c5c5addefdf7d689dc49452eb46188b8147274d26905e3c8a4770383142bbe"
  },
+ "clip-command-center": {
+  "by": "media run",
+  "commit": "dd08d00a39f55353f61cddb3c467b8611320e1a7",
+  "files": 6,
+  "made": "2026-11-30T06:31Z",
+  "outs": {
+   "docs/images/command-center-tour.webp": "04e769808aefd8da92238ecaa806040826a024f7",
+   "manual/src/images/command-center-tour.webp": "04e769808aefd8da92238ecaa806040826a024f7"
+  },
+  "sources": "8e5f4d9b6e4a9b47c27113c6ddd00fc067976812e279e0fcbb044eef7cf3457a"
+ },
  "customize-widgets": {
   "by": "history",
   "commit": "cd105e1ad17b7a15e606ce9f337e26f8410455ec",
@@ -893,6 +904,16 @@
   "outs": {
    "docs/images/shift-command-center.webp": "51a846feef77a6a251a1c2f1c9a31401bc1c78ac",
    "manual/src/images/shift-command-center.webp": "51a846feef77a6a251a1c2f1c9a31401bc1c78ac"
+  },
+  "sources": "176e5c03a5e272bc0e12f6df48ef304b8d173a97ab218a8b8960b539713db6da"
+ },
+ "shift-crew": {
+  "by": "media run",
+  "commit": "dd08d00a39f55353f61cddb3c467b8611320e1a7",
+  "files": 67,
+  "made": "2026-11-30T06:31Z",
+  "outs": {
+   "docs/images/shift-crew.webp": "8c90e54a3b50ab5a45929fb99e56e460dd36fc79"
   },
   "sources": "176e5c03a5e272bc0e12f6df48ef304b8d173a97ab218a8b8960b539713db6da"
  },

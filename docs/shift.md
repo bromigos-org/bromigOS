@@ -442,6 +442,12 @@ Opening anything from them (a card, a row, an event) goes to the sessions page a
 
 ![The calendar's week: every company's jobs by day, each edged in its company's colour](images/shift-calendar.webp)
 
+![The crew: every company's ghosts as cards, with face, roles, work this week and cost tier](images/shift-crew.webp)
+
+The same three views as a short loop, made from the pictures above by `tools/media/clip.py`:
+
+![A short loop: the Command Center, the calendar's week, the crew, then one session](images/command-center-tour.webp)
+
 **The sessions page** (the rail's fourth icon) has four parts, left to right, in the Ghost UI:
 
 ![The shift window: the rail, the Shift column with face rows, REDLINE's session with its blocking finding, plan and folded work, and the proof pane](images/shift-window.webp)

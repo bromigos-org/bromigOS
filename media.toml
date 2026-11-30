@@ -34,6 +34,15 @@ needs = ["weston"]
 run = "tools/media/weston-run.sh --size 1400x900 -- python3 desktop/bin/bromigos-shift render window {out}/out.png --demo homelab/tests/fixtures/shift/example-co.json --route calendar"
 needs = ["weston"]
 
+[jobs.clips]
+# Tours cut from the committed stills (their own assets keep them fresh): one storyboard per clip.
+run = "for c in ${MEDIA_IDS//,/ }; do python3 tools/media/clip.py tools/media/clips/$c.json {out}; done"
+needs = ["ffmpeg with libx264 and libwebp"]
+
+[jobs.shift-crew]
+run = "tools/media/weston-run.sh --size 1400x900 -- python3 desktop/bin/bromigos-shift render window {out}/out.png --demo homelab/tests/fixtures/shift/example-co.json --route crew"
+needs = ["weston"]
+
 [jobs.settings]
 # One picture per page: {ids} is the pages.
 # tools/settings/render.sh: a private headless weston, a throwaway home, the made-up laptop's stand-ins.
@@ -305,6 +314,40 @@ pick = "out.png"
 post = ["width 1400", "quality 86"]
 sources = ["desktop/lib/bromigos_shiftwin.py", "desktop/lib/bromigos_ghostui.py", "desktop/lib/bromigos_shiftcc.py", "homelab/tests/fixtures/shift/", "desktop/art/ghosts/"]
 route = "calendar"
+
+[[assets]]
+id = "shift-crew"
+out = ["docs/images/shift-crew.webp"]
+shows = "The crew across every company"
+shown_in = ["docs/shift.md", "manual/src/lab.md"]
+how = "render"
+job = "shift-crew"
+pick = "out.png"
+post = ["width 1400", "quality 86"]
+sources = ["desktop/lib/bromigos_shiftwin.py", "desktop/lib/bromigos_ghostui.py", "desktop/lib/bromigos_shiftcc.py", "homelab/tests/fixtures/shift/", "desktop/art/ghosts/"]
+route = "crew"
+
+[[assets]]
+id = "clip-command-center"
+out = ["docs/images/command-center-tour.webp", "manual/src/images/command-center-tour.webp"]
+shows = "A 13-second tour of the Command Center: Needs you, the calendar, the crew, one session (animated WebP)"
+shown_in = ["docs/shift.md", "manual/src/lab.md"]
+how = "clip"
+job = "clips"
+pick = "clip-command-center.webp"
+sources = ["docs/images/shift-command-center.webp", "docs/images/shift-calendar.webp", "docs/images/shift-crew.webp", "docs/images/shift-window.webp", "tools/media/clips/clip-command-center.json", "tools/media/clip.py"]
+motion = "animated WebP under 2 MB for GitHub and the manual; the site takes the MP4"
+
+[[assets]]
+id = "clip-desktop-tour"
+out = ["docs/images/desktop-tour.webp"]
+shows = "A 16-second tour of the desktop: the Wick, the shift on the bar, the Command Center, the themes, Tidewell (animated WebP)"
+shown_in = ["README.md"]
+how = "clip"
+job = "clips"
+pick = "clip-desktop-tour.webp"
+sources = ["docs/images/hero-wick.webp", "docs/images/shift-desk.webp", "docs/images/shift-command-center.webp", "docs/images/theme-switcher.webp", "docs/images/world-tidewell.webp", "tools/media/clips/clip-desktop-tour.json", "tools/media/clip.py"]
+motion = "animated WebP under 2 MB for GitHub and the manual; the site takes the MP4"
 
 [[assets]]
 id = "settings-idle"

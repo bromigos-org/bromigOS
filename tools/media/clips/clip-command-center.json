@@ -1,0 +1,16 @@
+{
+ "id": "clip-command-center",
+ "size": [1400, 900],
+ "fps": 30,
+ "fade": 0.6,
+ "shots": [
+  {"still": "docs/images/shift-command-center.webp", "seconds": 4.0, "zoom": 1.05, "focus": [0.2, 0.25]},
+  {"still": "docs/images/shift-calendar.webp", "seconds": 3.0, "zoom": 1.04, "focus": [0.5, 0.3]},
+  {"still": "docs/images/shift-crew.webp", "seconds": 3.0, "zoom": 1.04, "focus": [0.4, 0.3]},
+  {"still": "docs/images/shift-window.webp", "seconds": 3.5, "zoom": 1.05, "focus": [0.6, 0.3]}
+ ],
+ "outputs": ["webp", "mp4", "poster"],
+ "webp_fps": 10,
+ "crf": 28,
+ "budget_kb": 1900
+}
