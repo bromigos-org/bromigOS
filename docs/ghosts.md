@@ -141,6 +141,7 @@ tab and the Lab board show the same sections from the same routes ([shift.md](sh
 | Needs you | `needs_you[]` | urgency (`!!` a request due within a day or reserved, `!` a request, a drafted job or a failed job), the company chip, `Q-n` or `GS-n`, the title, when it's due; then its category or why, and for a request the exact `answer` command |
 | Going on now | `now[]` | the chip, `GS-n`, the title and how long it has been going; then its phrase and its ghost |
 | Coming up today | `upcoming[]` | the local time, the chip, the job; hourly jobs fold into one line with their count. Then the 7 days from today, each with its date and its jobs (an hourly job counts once; `*` is today), from `GET /v1/calendar` |
+| Your tickets | `yours[]` (only when the store sends it) | the company's tracker: the chip, the ticket's reference, its title, when it's due; the first five, then `tracker --mine` |
 | Done since you last looked | `done[]` | a glyph (`✓` merged, `×` closed, `▤` digest, `◎` finding, `!` failed), the chip, `GS-n`, the kind, the title, `+1`/`-1` for your own feedback, how long ago |
 
 A company whose `feed` source is past its `stale_after` is named under the sections ("Not
@@ -148,7 +149,15 @@ reporting"), so a quiet list isn't mistaken for a calm one. A store from before 
 answers `404`: the client says so on stderr and prints the per-company list instead.
 
 `calendar` reads `GET /v1/calendar?from=&to=` for a day, the 7 days from today, or the six
-weeks that hold this month, on this computer's clock. `crew` reads `GET /v1/crew`.
+weeks that hold this month, on this computer's clock; the company's tracker adds all-day
+items, a ticket's due date (`due`, `overdue`) and a cycle's start and end with its progress.
+`crew` reads `GET /v1/crew`, and prints each ghost's `plate` (its open tickets in the tracker).
+`tracker` reads `GET /v1/tracker`: each company's cycles and modules with their progress,
+then its open tickets with who has each, its cycle and when it's due; `--mine` asks for
+`assignee=me` (the store matches your names in the tracker), `--ghost ID` for `ghost:<id>`,
+`--assignee NAME` for a person, `--all` for `open=false`. Needs you also carries
+`tracker_due` (a ticket of yours due within two days, or overdue) and `intake` (a proposal
+waiting in the tracker's intake).
 `feedback` and `direct` are the only writes: `POST /v1/t/{tenant}/feedback` and
 `POST /v1/t/{tenant}/direction`, each with a random 32-hex `key` so a retry is the same
 record, both owners only, both needing the sign-in's `ghosts:answer` (a personal access
@@ -158,8 +167,9 @@ lead the way the owner's BRODEC chat does, and the tick decides what starts.
 | Route | Used by | What the client reads |
 |---|---|---|
 | `GET /v1/command?companies=&days=` | `ghosts` | `companies[] {slug, name, role, color}`, `needs_you[]`, `now[]`, `upcoming[]`, `done[]`, `counts.needs_you`, `sources{slug: [{adapter, stale_after}]}` |
-| `GET /v1/calendar?from=&to=&companies=` | `calendar` | `items[] {company, kind: run\|ran\|deadline, at, title, state, ghost, count, every}` |
-| `GET /v1/crew?companies=&days=` | `crew` | `crew[] {company, ghost, roles, schedules, week, success_rate, success_basis, cost_tier, now}` |
+| `GET /v1/calendar?from=&to=&companies=` | `calendar` | `items[] {company, kind: run\|ran\|deadline\|due\|cycle_start\|cycle_end, at, title, state, ghost, count, every, all_day, ref, total, done}` |
+| `GET /v1/crew?companies=&days=` | `crew` | `crew[] {company, ghost, roles, schedules, week, success_rate, success_basis, cost_tier, now, plate {open, started, due_soon, items[]}}` |
+| `GET /v1/tracker?companies=&assignee=&open=` | `tracker` | `items[] {company, ref, title, state, group, due, cycle {name}, assignees[] {kind, ghost, name}, intake, url}`, `cycles[]` and `modules[]` `{company, name, end\|target, total, done, percent}`; a store without it answers `404` |
 | `POST /v1/t/{tenant}/feedback` | `feedback` | `{schema, key, target {kind: session\|schedule\|ghost, ref}, rating: up\|down\|null, comment, device}` → `status` (`recorded`, `duplicate`) |
 | `POST /v1/t/{tenant}/direction` | `direct` | `{schema, key, text, voice: false, device}` → `status` (`queued`, `duplicate`), `direction_id` |
 
@@ -444,6 +454,7 @@ Every `--json` output is an object with `"schema": 1` and a `kind`:
 | `list --json` | `ghosts.list` | `companies[]`: `{company, sessions, more}`, then `stale`, `cached_age_s`, `unreachable` |
 | `calendar --json` | `ghosts.calendar` | `view` (`day`, `week`, `month`), `companies`, `from`, `to`, `items`, `truncated`, and the three stale fields |
 | `crew --json` | `ghosts.crew` | `companies`, `since`, `crew`, and the three stale fields |
+| `tracker --json` | `ghosts.tracker` | `companies`, `items`, `cycles`, `modules`, `projects`, and the three stale fields |
 | `feedback --json` | `ghosts.feedback` | `company`, `target`, `status`, `feedback_id`, `at` |
 | `direct --json` | `ghosts.direction` | `company`, `status`, `direction_id`, `at` |
 | `show REF --json` | `ghosts.show` | `company`, `session` (the store's record with `work`, `attempts`, `provider_refs`, `capabilities`), `events`, and the three stale fields |

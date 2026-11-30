@@ -265,21 +265,25 @@ def state_words(v, now=None):
 # Center"). These are the words every surface says for its items, so the terminal, the desktop
 # and the lab console agree. Titles are other people's text: cleaned here, shown as text.
 
-NEED_KINDS = ("request", "schedule_draft", "feedback_change", "failed_run", "stuck", "proposal")
+NEED_KINDS = ("request", "schedule_draft", "feedback_change", "failed_run", "stuck", "proposal", "tracker_due", "intake")
 NEED_WORDS = {"request": "asks you", "schedule_draft": "a job to add", "feedback_change": "a change from your feedback",
-              "failed_run": "a job failed", "stuck": "stuck", "proposal": "proposed"}
+              "failed_run": "a job failed", "stuck": "stuck", "proposal": "proposed", "tracker_due": "your ticket is due",
+              "intake": "a proposal in intake"}
 # One glyph each, for screens that show icons over words (the hint says the word).
 NEED_GLYPHS = {"request": "?", "schedule_draft": "+", "feedback_change": "~", "failed_run": "!", "stuck": "■",
-               "proposal": "○"}
+               "proposal": "○", "tracker_due": "◷", "intake": "▿"}
+# The company's tracker in the calendar (the store's /v1/calendar): an open ticket's due date and
+# a cycle's start and end, all-day items.
+CALENDAR_KINDS = ("run", "ran", "deadline", "due", "cycle_start", "cycle_end")
 DONE_WORDS = {"merged": "merged", "closed": "closed", "digest": "digest", "finding": "finding", "failed": "failed"}
 DONE_GLYPHS = {"merged": "✓", "closed": "×", "digest": "▤", "finding": "◎", "failed": "!"}
 TIER_WORDS = {"local": "Local model", "frontier": "Frontier model", "subscription": "Plan tokens"}
 TIER_HINTS = {"local": "Runs on a lab model: free", "frontier": "A frontier model through the gateway: metered",
               "subscription": "Claude on the company's accounts: uses plan tokens"}
 TOOL_WORDS = {"github-read": "GitHub", "web": "the web", "lab-read": "the lab's numbers", "tracker-read": "the tracker"}
-RUN_STATES = ("planned", "paused", "running", "filed", "failed", "missed", "due")
+RUN_STATES = ("planned", "paused", "running", "filed", "failed", "missed", "due", "overdue")
 RUN_WORDS = {"planned": "planned", "paused": "paused", "running": "running", "filed": "filed", "failed": "failed",
-             "missed": "missed", "due": "due"}
+             "missed": "missed", "due": "due", "overdue": "overdue"}
 ROLE_WORDS = {"lead": "Lead", "coder": "Coder", "reviewer": "Reviewer", "ci_doctor": "CI doctor", "analyst": "Analyst",
               "scout": "Scout", "scribe": "Scribe"}
 DIRECTION_HINT = "Tell VECTOR: do X, pause a job, tell GS-12 something"
@@ -418,8 +422,8 @@ def done_view(item, companies=None, now=None):
 def calendar_view(item, companies=None):
     """A calendar item (a planned run, a run that happened, a deadline) as every surface shows it."""
     item = item if isinstance(item, dict) else {}
-    kind = item.get("kind") if item.get("kind") in ("run", "ran", "deadline") else "run"
-    state = item.get("state") if item.get("state") in RUN_STATES else ("due" if kind == "deadline" else "planned")
+    kind = item.get("kind") if item.get("kind") in CALENDAR_KINDS else "run"
+    state = item.get("state") if item.get("state") in RUN_STATES else ("due" if kind in ("deadline", "due") else "planned")
     count = _int(item.get("count"))
     return {"company": chip(companies, item.get("company")), "kind": kind, "state": state, "word": RUN_WORDS[state],
             "at": moment(item.get("at")), "title": clean(item.get("title"), 120) or "(no title)",
@@ -430,7 +434,58 @@ def calendar_view(item, companies=None):
             "writes": writes_words(item.get("may_file")) if item.get("may_file") is not None else "",
             "count": count if count and count > 1 else None, "every": clean(item.get("every"), 30),
             "short_id": clean(item.get("short_id"), 16), "url": link_of({"url": item.get("url")}),
-            "open": clean(item.get("open"), 300)}
+            "open": clean(item.get("open"), 300), "all_day": item.get("all_day") is True,
+            "ref": clean(item.get("ref"), 24), "progress": progress_words(item.get("done"), item.get("total"))}
+
+
+def progress_words(done, total):
+    """"5 of 12 done (42%)", or "" when the tracker gave no counts."""
+    d, t = _int(done), _int(total)
+    if d is None or not t or t <= 0:
+        return ""
+    return f"{d} of {t} done ({round(100 * d / t)}%)"
+
+
+def plate_view(plate):
+    """A ghost's plate in the tracker: its open tickets, how many are started and due soon, and
+    the first few (soonest due first)."""
+    p = plate if isinstance(plate, dict) else {}
+    items = []
+    for i in (p.get("items") if isinstance(p.get("items"), list) else [])[:5]:
+        if isinstance(i, dict):
+            items.append({"ref": clean(i.get("ref"), 24), "title": clean(i.get("title"), 120) or "(no title)",
+                          "due": clean(i.get("due"), 10), "state": clean(i.get("state"), 30), "url": link_of({"url": i.get("url")})})
+    return {"open": _int(p.get("open")) or 0, "started": _int(p.get("started")) or 0, "due_soon": _int(p.get("due_soon")) or 0, "items": items}
+
+
+def plate_words(plate):
+    """"3 tickets, 1 started, 1 due soon", or "" for an empty plate."""
+    if not plate or not plate["open"]:
+        return ""
+    bits = [f"{plate['open']} ticket{'' if plate['open'] == 1 else 's'}"]
+    if plate["started"]:
+        bits.append(f"{plate['started']} started")
+    if plate["due_soon"]:
+        bits.append(f"{plate['due_soon']} due soon")
+    return ", ".join(bits)
+
+
+def ticket_view(item, companies=None):
+    """A ticket of the company's tracker (the store's /v1/tracker and the Command Center's `yours`)."""
+    i = item if isinstance(item, dict) else {}
+    cycle = i.get("cycle") if isinstance(i.get("cycle"), dict) else None
+    people = []
+    for a in (i.get("assignees") if isinstance(i.get("assignees"), list) else [])[:10]:
+        if not isinstance(a, dict):
+            continue
+        if a.get("kind") == "ghost":
+            people.append(ghost_name({"id": a.get("ghost")}) if a.get("ghost") else "a ghost")
+        elif a.get("kind") == "person" and a.get("name"):
+            people.append(clean(a.get("name"), 40))
+    return {"company": chip(companies, i.get("company")), "ref": clean(i.get("ref"), 24), "title": clean(i.get("title"), 160) or "(no title)",
+            "state": clean(i.get("state"), 30), "group": clean(i.get("group"), 12), "priority": clean(i.get("priority"), 8),
+            "due": clean(i.get("due"), 10), "cycle": clean((cycle or {}).get("name"), 60), "who": [p for p in people if p],
+            "intake": clean(i.get("intake"), 12), "url": link_of({"url": i.get("url")}), "open": clean(i.get("open"), 300)}
 
 
 def day_key(t):
@@ -453,7 +508,7 @@ def crew_view(member, companies=None):
             "rate_words": f"{round(rate * 100)}%" if rate is not None and 0 <= rate <= 1 else "—",
             "basis": clean(m.get("success_basis"), 120), "tier": tier_words(m.get("cost_tier")),
             "tier_key": m.get("cost_tier") if m.get("cost_tier") in TIER_WORDS else "subscription",
-            "now": _int(m.get("now")) or 0, "last_seen": moment(m.get("last_seen_at"))}
+            "now": _int(m.get("now")) or 0, "last_seen": moment(m.get("last_seen_at")), "plate": plate_view(m.get("plate"))}
 
 
 def week_words(w):

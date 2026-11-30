@@ -1507,6 +1507,19 @@ def crew(store, slugs=None, days=7):
     return _across(store, "/v1/crew", {"days": days}, slugs)
 
 
+def tracker(store, slugs=None, assignee=None, open_only=True):
+    """The company's tracker as the store holds it (GET /v1/tracker): tickets with who has them,
+    due dates and cycles; cycles and modules with their progress. `assignee`: "me",
+    "ghost:<id>" or a person's display name."""
+    params = {"open": "true" if open_only else "false"}
+    if assignee:
+        params["assignee"] = assignee
+    try:
+        return _across(store, "/v1/tracker", params, slugs)
+    except NoCommandCenter:
+        raise NoCommandCenter("the session store has no tracker yet (it's older than this bromigos).")
+
+
 def schedules(store, slugs=None):
     return _across(store, "/v1/schedules", None, slugs)
 
@@ -1592,6 +1605,16 @@ def render_command(doc, t, narrowed=False, week=None):
         if v["request"] and v["request"]["eligible_me"] is not False and not v["request"]["reserved"]:
             choice = v["request"]["recommendation"] or (v["request"]["options"][0]["id"] if v["request"]["options"] else "ID")
             out.append(" " * 7 + f"bromigos ghosts answer {v['request']['short']} --choice {choice} --company {v['company']['slug']}")
+    yours = [W.ticket_view(i, cos) for i in doc.get("yours") or [] if isinstance(i, dict)]
+    if yours:
+        n_yours = counts.get("yours") if isinstance(counts.get("yours"), int) else len(yours)
+        out += ["", f"Your tickets ({n_yours})"]
+        for v in yours[:5]:
+            right = f"due {v['due']}" if v["due"] else ""
+            room = WIDTH - 5 - 13 - 10 - len(right) - 1
+            out.append(f"     {chip_text(v['company'])}{v['ref']:<10}{cut(v['title'], room):<{room}} {right}".rstrip())
+        if len(yours) > 5 or n_yours > 5:
+            out.append("     … all of them: bromigos ghosts tracker --mine")
     out += ["", f"Going on now ({len(nows)})"]
     if not nows:
         out.append("  Nothing running right now.")
@@ -1640,7 +1663,7 @@ def week_strip(items, t):
     for n in range(7):
         lt = time.localtime(start + n * 86400 + 3600 * 3)
         key = time.strftime("%Y-%m-%d", lt)
-        k = sum(1 for v in items if v["at"] and W.day_key(v["at"]) == key and v["kind"] != "deadline")
+        k = sum(1 for v in items if v["at"] and W.day_key(v["at"]) == key and v["kind"] in ("run", "ran"))
         days.append((time.strftime("%a", lt), lt.tm_mday, k, key == W.day_key(t)))
     top = max([1] + [k for _, _, k, _ in days])
     cells = [f"{d} {date}{'*' if on else ''} {bars[max(1, round(8 * k / top))] if k else ' '}{k}"
@@ -1684,6 +1707,10 @@ def render_calendar(doc, view, t):
             when = W.clock(v["at"], t, with_day="")
             if v["kind"] == "deadline":
                 line = f"  {when:<6} {chip_text(v['company'])}due  {v['title']}"
+            elif v["kind"] == "due":
+                line = f"  {'all day':<6} {chip_text(v['company'])}{v['ref'] or 'ticket'} {v['word']}: {v['title']}"
+            elif v["kind"] in ("cycle_start", "cycle_end"):
+                line = f"  {'all day':<6} {chip_text(v['company'])}{v['title']}" + (f" · {v['progress']}" if v["progress"] else "")
             else:
                 tag = {"ran": v["word"], "run": "" if v["state"] == "planned" else v["word"]}[v["kind"]]
                 line = f"  {when:<6} {chip_text(v['company'])}{v['title']}"
@@ -1706,8 +1733,8 @@ def render_month(items, start, first, t, names):
             lt = time.localtime(start + (week * 7 + d) * 86400 + 3600 * 3)
             key = time.strftime("%Y-%m-%d", lt)
             todays = [v for v in items if v["at"] and W.day_key(v["at"]) == key]
-            runs = sum((v["count"] or 1) for v in todays if v["kind"] != "deadline")
-            due = sum(1 for v in todays if v["kind"] == "deadline")
+            runs = sum((v["count"] or 1) for v in todays if v["kind"] in ("run", "ran"))
+            due = sum(1 for v in todays if v["kind"] in ("deadline", "due", "cycle_end"))
             failed = any(v["state"] in ("failed", "missed") for v in todays)
             day = f"{lt.tm_mday:>2}" if lt.tm_mon == month else "  "
             mark = ("*" if key == W.day_key(t) else " ")
@@ -1739,5 +1766,46 @@ def render_crew(doc, t):
             out.append(cut("    " + " · ".join(bits), WIDTH))
             if r["basis"]:
                 out.append(cut("    " + r["basis"], WIDTH))
+            plate = W.plate_words(r["plate"])
+            if plate:
+                firsts = ", ".join(i["ref"] for i in r["plate"]["items"][:3] if i["ref"])
+                out.append(cut(f"    on its plate: {plate}" + (f" ({firsts})" if firsts else ""), WIDTH))
         out.append("")
+    return "\n".join(out).rstrip()
+
+
+def render_tracker(doc, t, title="Tracker"):
+    """`bromigos ghosts tracker`: each company's modules and cycles with their progress, then its
+    open tickets with who has them and when they are due."""
+    cos = W.companies_of(doc)
+    tickets = [W.ticket_view(i, cos) for i in doc.get("items") or [] if isinstance(i, dict)]
+    out = []
+    for slug, c in cos.items():
+        mods = [m for m in doc.get("modules") or [] if isinstance(m, dict) and m.get("company") == slug]
+        cycles = [m for m in doc.get("cycles") or [] if isinstance(m, dict) and m.get("company") == slug]
+        mine = [v for v in tickets if v["company"]["slug"] == slug]
+        out.append(f"{c['name']}: {len(mine)} ticket{'' if len(mine) == 1 else 's'}")
+        if not (mods or cycles or mine):
+            out += ["  Nothing from its tracker yet.", ""]
+            continue
+        for cyc in cycles:
+            words = W.progress_words(cyc.get("done"), cyc.get("total"))
+            out.append(cut(f"  cycle  {W.clean(cyc.get('name'), 40):<30} ends {W.clean(cyc.get('end'), 10) or '?':<10} {words}".rstrip(), WIDTH))
+        for m in mods:
+            words = W.progress_words(m.get("done"), m.get("total"))
+            target = W.clean(m.get("target"), 10)
+            out.append(cut(f"  module {W.clean(m.get('name'), 40):<30} {('by ' + target) if target else '':<13} {words}".rstrip(), WIDTH))
+        if mods or cycles:
+            out.append("")
+        for v in mine:
+            right = f"due {v['due']}" if v["due"] else ""
+            room = WIDTH - 2 - 10 - 14 - len(right) - 1
+            out.append(f"  {v['ref']:<10}{cut(v['state'], 13):<14}{cut(v['title'], room):<{room}} {right}".rstrip())
+            who = ", ".join(v["who"]) or "nobody"
+            extra = [f"cycle {v['cycle']}"] if v["cycle"] else []
+            if v["intake"] == "pending":
+                extra.append("waiting in intake")
+            out.append(cut(" " * 12 + " · ".join([who] + extra), WIDTH))
+        out.append("")
+    out.append("--mine, --ghost ID or --assignee NAME narrows; --all adds what closed lately and proposals.")
     return "\n".join(out).rstrip()

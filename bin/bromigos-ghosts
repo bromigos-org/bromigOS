@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # bromigos:summary=What your ghosts (AI coding agents) are doing and asking, across every company: the Command Center (what needs you, what's running, what's coming up, what finished), the calendar of scheduled jobs, the crew, their sessions from your lab's session store, one in full, one live, their requests and your answers, and the BRODEC jobs and Claude Code sessions on this computer
-# bromigos:args=[--company NAME] [--json] | calendar [--day|--week|--month] [--company NAME] [--json] | crew [--company NAME] [--json] | feedback REF|--schedule ID|--ghost ID up|down|none [--comment TEXT] | direct TEXT [--company NAME] | list [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish
-# bromigos:examples=bromigos ghosts; bromigos ghosts calendar; bromigos ghosts calendar --month --company example-co; bromigos ghosts crew; bromigos ghosts feedback GS-12 down --comment "too long"; bromigos ghosts direct "pause the research job" --company example-co; bromigos ghosts list; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json; bromigos ghosts requests; bromigos ghosts requests show Q-41; bromigos ghosts answer Q-41 --choice house; bromigos ghosts inbox; bromigos ghosts seen GS-12; bromigos ghosts notices --follow; bromigos ghosts register; bromigos ghosts mailbox accept preview; bromigos ghosts send GS-214 "the API moved to v2"; bromigos ghosts edition new GS-214 --to owner,member
+# bromigos:args=[--company NAME] [--json] | calendar [--day|--week|--month] [--company NAME] [--json] | crew [--company NAME] [--json] | tracker [--mine|--ghost ID|--assignee NAME] [--all] [--company NAME] [--json] | feedback REF|--schedule ID|--ghost ID up|down|none [--comment TEXT] | direct TEXT [--company NAME] | list [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish
+# bromigos:examples=bromigos ghosts; bromigos ghosts calendar; bromigos ghosts calendar --month --company example-co; bromigos ghosts crew; bromigos ghosts tracker --mine; bromigos ghosts feedback GS-12 down --comment "too long"; bromigos ghosts direct "pause the research job" --company example-co; bromigos ghosts list; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json; bromigos ghosts requests; bromigos ghosts requests show Q-41; bromigos ghosts answer Q-41 --choice house; bromigos ghosts inbox; bromigos ghosts seen GS-12; bromigos ghosts notices --follow; bromigos ghosts register; bromigos ghosts mailbox accept preview; bromigos ghosts send GS-214 "the API moved to v2"; bromigos ghosts edition new GS-214 --to owner,member
 """bromigos-ghosts (`bromigos ghosts`): what your ghosts are doing (docs/ghosts.md).
 
 A ghost is an AI coding agent that works for you. Each piece of its work is a session, kept
@@ -27,7 +27,16 @@ read place, your own coding sessions, your notes, your mailboxes and your editio
       --company NAME[,NAME], --json   as above
   bromigos ghosts crew                each company's ghosts: role, the jobs each owns, this
                                       week's work, success rate and cost tier (plan tokens,
-                                      a local model, or a metered frontier model)
+                                      a local model, or a metered frontier model), and the
+                                      tickets on each one's plate in the company's tracker
+      --company NAME[,NAME], --json   as above
+  bromigos ghosts tracker             each company's tracker as your lab's session store holds
+                                      it: modules and cycles with their progress, then the
+                                      open tickets, who has each and when it is due
+      --mine                          only the tickets assigned to you
+      --ghost ID                      only those on one ghost's plate
+      --assignee NAME                 only a person's, by their name in the tracker
+      --all                           also what closed lately, and proposals in intake
       --company NAME[,NAME], --json   as above
   bromigos ghosts feedback REF up|down
                                       thumbs up or down on a result (REF: GS-12 or ses_…).
@@ -1197,7 +1206,7 @@ def cmd_command(args):
     stale_head = store.stale is not None
     if "--json" in got:
         dump(dict({"kind": "ghosts.command", **{k: doc.get(k) for k in ("generated_at", "companies", "needs_you", "now",
-                                                                        "upcoming", "done", "counts", "sources")}},
+                                                                        "upcoming", "done", "counts", "sources", "yours")}},
                   **stale_fields(store)))
     else:
         if stale_head:
@@ -1246,6 +1255,39 @@ def cmd_crew(args):
         if stale_head:
             print(G.stale_head(store, G.now()))
         print(G.render_crew(doc, G.now()))
+    return G.UNREACHABLE if stale_head else G.OK
+
+
+def cmd_tracker(args):
+    got, rest = options(args, ("--json", "--mine", "--all"), ("--company", "--ghost", "--assignee"))
+    if rest:
+        raise G.Bad(f"tracker takes no {G.clean(rest[0], 30)!r}")
+    picks = [k for k in ("--mine", "--ghost", "--assignee") if k in got]
+    if len(picks) > 1:
+        raise G.Bad("give one of --mine, --ghost ID or --assignee NAME")
+    assignee = None
+    if "--mine" in got:
+        assignee = "me"
+    elif "--ghost" in got:
+        if not _GHOST_ID.fullmatch(got["--ghost"]):
+            raise G.Bad("--ghost takes a ghost's id, like fandroid")
+        assignee = "ghost:" + got["--ghost"]
+    elif "--assignee" in got:
+        name = got["--assignee"]
+        if not name.strip() or len(name) > 80 or any(ord(ch) < 32 for ch in name):
+            raise G.Bad("--assignee takes a person's name as the tracker shows it")
+        assignee = name
+    cfg = G.load_config()
+    store = store_for(cfg)
+    doc = G.tracker(store, narrow(got.get("--company")), assignee, "--all" not in got)
+    stale_head = store.stale is not None
+    if "--json" in got:
+        dump(dict({"kind": "ghosts.tracker", **{k: doc.get(k) for k in ("companies", "items", "cycles", "modules", "projects")}},
+                  **stale_fields(store)))
+    else:
+        if stale_head:
+            print(G.stale_head(store, G.now()))
+        print(G.render_tracker(doc, G.now()))
     return G.UNREACHABLE if stale_head else G.OK
 
 
@@ -1332,7 +1374,7 @@ VERBS = {"list": cmd_list, "show": cmd_show, "watch": cmd_watch, "local": cmd_lo
          "answer": cmd_answer, "inbox": cmd_inbox, "seen": cmd_seen, "notices": cmd_notices,
          "register": cmd_register, "hook": cmd_hook, "send": cmd_send, "ask": cmd_ask, "messages": cmd_messages,
          "mailbox": cmd_mailbox, "edition": cmd_edition, "command": cmd_command, "calendar": cmd_calendar,
-         "crew": cmd_crew, "feedback": cmd_feedback, "direct": cmd_direct}
+         "crew": cmd_crew, "tracker": cmd_tracker, "feedback": cmd_feedback, "direct": cmd_direct}
 
 
 def main(argv):
