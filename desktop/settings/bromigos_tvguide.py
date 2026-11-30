@@ -267,6 +267,22 @@ class Static(Gtk.Picture):
         return True
 
 
+def world_tv(current=None):
+    """The world in force's TV, for the guide's words: None in the den or a colour theme,
+    {"world", "name"} for a world with a set ([tv] in live/world.toml; its screen is the big
+    monitor's), or {"world", "name": None} for a world without one."""
+    current = current or os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
+                                      "bromigos", "theme", "current")
+    try:
+        with open(os.path.join(current, "live", "world.toml"), "rb") as f:
+            spec = tomllib.load(f)
+    except (OSError, tomllib.TOMLDecodeError):
+        return None
+    tv = spec.get("tv") or {}
+    world = str(spec.get("name") or "this world")
+    return {"world": world, "name": str(tv.get("name") or "the set") if tv else None}
+
+
 def world_host(current=None):
     """The world in force's own host for the guide, when its TV says host = "keeper"
     (live/world.toml [tv]; docs/theming.md, "A world's TV"): {"name", "world", "art":
@@ -412,11 +428,27 @@ class Guide:
             return
         self.error = None                         # the channels file doesn't read: its message
         keeper = world_host()
+        self.wtv = world_tv()                     # a world's set: the guide names it, and only it
+        if self.wtv and self.wtv["name"]:
+            set_name = self.wtv["name"][0].upper() + self.wtv["name"][1:]
+            self.screens, self.names, self.short = [("big", set_name)], {"big": set_name}, {"big": "set"}
+        else:
+            self.screens, self.names, self.short = SCREENS, SCREEN_NAME, SHORT
         self.host = (Host(ctx, self.page, self.add_dialog, self.refresh, keeper=keeper)
                      if keeper or (STATIC is not None and STATIC.mode() != "off") else None)
-        playback = ctx.group(self.page, "The screens", "Play something now, or return to a channel. Only one screen has sound.", key="playback")
+        if self.wtv and self.wtv["name"]:
+            what = f"In {self.wtv['world']}, your channels play on {self.wtv['name']}."
+            self.page.set_intro(f"The channel guide: every channel on {self.wtv['name']} in {self.wtv['world']}, "
+                                "what's on now and next. Add one from your Jellyfin or Plex, shows you pick, YouTube "
+                                "or a folder. In the den, the same channels play on its three screens.")
+        elif self.wtv:
+            what = (f"{self.wtv['world']} has no TV: your channels play in the den, and in the colour themes. "
+                    "These are the den's screens.")
+        else:
+            what = "Play something now, or return to a channel. Only one screen has sound."
+        playback = ctx.group(self.page, "The screens", what, key="playback")
         self.screen_rows = {}
-        for screen, title in SCREEN_NAME.items():
+        for screen, title in self.names.items():
             self.screen_rows[screen] = ctx.row(playback, title, "", key="screen-" + screen,
                 hint="Choose an item to play now, from the start or where you left off",
                 buttons=[("Play…", lambda s=screen: self.play_dialog(s), "Shows, seasons, episodes, movies and YouTube"),
@@ -429,9 +461,13 @@ class Guide:
                      on_toggle=lambda v: ctx.change(["bromigos", "scene", "set", "tv.hover_hint", str(v).lower()], "TV hover hint updated")))
         top = ctx.group(self.page, "Channels", None, key="channels")
         self.top = top
-        self.status = ctx.row(top, "The den's three screens", "", key="status",
-                              hint="Each screen plays its own channel at once, and every channel can play on any "
-                                   "screen; channel 1 is each screen's own picture",
+        in_world = bool(self.wtv and self.wtv["name"])
+        self.status = ctx.row(top, f"{self.names['big']}, in {self.wtv['world']}" if in_world else "The den's three screens",
+                              "", key="status",
+                              hint=(f"The big monitor's channels play on {self.wtv['name']}; channel 1 is the set "
+                                    "switched off" if in_world else
+                                    "Each screen plays its own channel at once, and every channel can play on any "
+                                    "screen; channel 1 is each screen's own picture"),
                               buttons=[("Add channel…", self.add_dialog,
                                         "Makes a new channel: a library, shows you pick, YouTube or a folder"),
                                        ("Refresh", self.refresh, "Reads the channels and what's on again")],
@@ -445,8 +481,9 @@ class Guide:
         flow.set_max_children_per_line(5)
         flow.set_valign(Gtk.Align.START)
         flow.set_margin_top(6)
-        ctx.hint(flow, "Every channel: on a card, 1, 2 and 3 tune the big monitor, the scope and the small monitor; "
-                       "Delete removes, F2 renames, Alt and an arrow move it")
+        ctx.hint(flow, (f"Every channel: on a card, 1 tunes {self.wtv['name']}; " if in_world else
+                        "Every channel: on a card, 1, 2 and 3 tune the big monitor, the scope and the small monitor; ")
+                 + "Delete removes, F2 renames, Alt and an arrow move it")
         g.add(flow)
         self.flow = flow
         self.grid = g
@@ -495,7 +532,8 @@ class Guide:
         for s, row in self.screen_rows.items():
             state = ((self.live or {}).get("screens") or {}).get(s) or {}
             row.set_subtitle(("ON DEMAND · " if state.get("on_demand") else "") +
-                             str(state.get("now") or state.get("name") or "Its own picture"))
+                             str(state.get("now") or state.get("name") or
+                                 ("Switched off" if self.wtv and self.wtv["name"] else "Its own picture")))
         self._draw()
         self._fetch_missing()
 
@@ -528,13 +566,13 @@ class Guide:
                                  "The guide fills in as each channel's list is read.")
         at = time.strftime("%H:%M", time.localtime(slot.end)) if slot.end else "soon"
         self.host.set("next", TVL.label(slot.next),
-                      f"At {at} on {SCREEN_NAME[screen].lower()}, CH {num} {ch['name']}"
+                      f"At {at} on {self.names.get(screen, screen).lower()}, CH {num} {ch['name']}"
                       + (f" · now: {TVL.label(slot.item)}" if slot.item else ""))
 
     def _featured(self):
         """The channel worth hosting: the one with the sound, else the first screen on a channel."""
         snd = (self.live or {}).get("sound_from")
-        order = ([snd] if snd in SCREEN_NAME else []) + [s for s, _t in SCREENS if s != snd]
+        order = ([snd] if snd in self.names else []) + [s for s, _t in self.screens if s != snd]
         for s in order:
             for num, ch, _i in self.lineup(s):
                 if ch["key"] == self._tuned(s) and ch["key"] != "own" and ch.get("kind") != "own":
@@ -566,11 +604,11 @@ class Guide:
         n = sum(1 for _i, ch, _t in self.entries if ch)
         bad = sum(1 for _i, ch, _t in self.entries if ch is None)
         snd = (self.live or {}).get("sound_from")
-        tuned = {s: self._tuned(s) for s, _t in SCREENS}
+        tuned = {s: self._tuned(s) for s, _t in self.screens}
         on = []
-        for s, title in SCREENS:
+        for s, title in self.screens:
             ch = next((c for _num, c, _i in self.lineup(s) if c["key"] == tuned[s]), None) or TVL.own_channel(s)
-            on.append(f"{SHORT[s]}: {ch['name']}" + (" (sound)" if snd == s else ""))
+            on.append(f"{self.short[s]}: {ch['name']}" + (" (sound)" if snd == s else ""))
         self.status.set_subtitle(GLib.markup_escape_text(
             f"{n} channel{'s' if n != 1 else ''}" + (f" (and {bad} that can't play: no name or nothing to play)"
                                                      if bad else "") + " · " + " · ".join(on)
@@ -596,7 +634,7 @@ class Guide:
         child.set_focusable(True)
         child._index, child._ch = idx, ch
         key = "own" if own else ch["key"]
-        airing = [s for s, _t in SCREENS if tuned.get(s) == key]
+        airing = [s for s, _t in self.screens if tuned.get(s) == key]
         if airing:
             child.add_css_class("on-air")
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -620,12 +658,12 @@ class Guide:
             getattr(inner, f"set_margin_{side}")(8)
         inner.set_margin_bottom(8)
         head = Gtk.Box(spacing=6)
-        nums = {s: (1 if own else self._number(s, key)) for s, _t in SCREENS}
+        nums = {s: (1 if own else self._number(s, key)) for s, _t in self.screens}
         shown = sorted({v for v in nums.values() if v})
         lab = Gtk.Label(label="CH " + "/".join(map(str, shown)) if shown else "CH –", xalign=0)
         lab.add_css_class("tv-chnum")
-        ctx.hint(lab, "Its number: " + ", ".join(f"{SCREEN_NAME[s].lower()} {v}" if v else
-                                                 f"not on {SCREEN_NAME[s].lower()}" for s, v in nums.items()))
+        ctx.hint(lab, "Its number: " + ", ".join(f"{self.names[s].lower()} {v}" if v else
+                                                 f"not on {self.names[s].lower()}" for s, v in nums.items()))
         head.append(lab)
         name = Gtk.Label(label="Own picture" if own else ch["name"], xalign=0, hexpand=True,
                          ellipsize=Pango.EllipsizeMode.END, max_width_chars=14)
@@ -634,7 +672,7 @@ class Guide:
         if airing:
             badge = Gtk.Label(label="ON AIR")
             badge.add_css_class("tv-onair")
-            ctx.hint(badge, "On now on " + ", ".join(SCREEN_NAME[s].lower() for s in airing))
+            ctx.hint(badge, "On now on " + ", ".join(self.names[s].lower() for s in airing))
             head.append(badge)
         inner.append(head)
         if own:
@@ -702,8 +740,9 @@ class Guide:
         box.append(inner)
         child.set_child(box)
         ctx.hint(child, ("Channel 1, each screen's own picture" if own else ch["name"])
-                 + (f": on air on {', '.join(SHORT[s] for s in airing)}" if airing else "")
-                 + ". 1, 2, 3: tune the big monitor, the scope, the small monitor"
+                 + (f": on air on {', '.join(self.short[s] for s in airing)}" if airing else "")
+                 + (f". 1: tune {self.names['big'].lower()}" if len(self.screens) == 1 else
+                    ". 1, 2, 3: tune the big monitor, the scope, the small monitor")
                  + ("" if own else " · Delete: remove · F2: rename · Alt+←/→: move"))
         keys = Gtk.EventControllerKey()
         keys.connect("key-pressed", lambda _c, kv, _code, st, c=child: self._key(c, kv, st))
@@ -760,6 +799,9 @@ class Guide:
             head.add_css_class("tv-meta")
             head.set_margin_top(6)
             box.append(head)
+            if self.wtv and self.wtv["name"]:                      # the den's screens, saved for the den
+                ctx.hint(head, f"The den's screens. In {self.wtv['world']}, the big monitor's channels play on "
+                               f"{self.wtv['name']}")
             for x, title in SCREENS:
                 cb = Gtk.CheckButton(label=title, active=x in ch["screens"])
                 cb.connect("toggled", lambda w, x=x: (pop.popdown(), self.set_screen(idx, ch, x, w.get_active())))
@@ -778,7 +820,7 @@ class Guide:
     def _key(self, child, kv, state):
         idx, ch = child._index, child._ch
         alt = bool(state & Gdk.ModifierType.ALT_MASK)
-        for k, (s, _t) in zip((Gdk.KEY_1, Gdk.KEY_2, Gdk.KEY_3), SCREENS):
+        for k, (s, _t) in zip((Gdk.KEY_1, Gdk.KEY_2, Gdk.KEY_3), self.screens):
             if kv == k and child._nums.get(s):
                 self.tune(s, child._nums[s])
                 return True
@@ -1531,7 +1573,10 @@ class Window(Adw.ApplicationWindow):
         self.toasts = Adw.ToastOverlay()
         toolbar = Adw.ToolbarView()
         header = Adw.HeaderBar()
-        header.set_title_widget(Adw.WindowTitle(title="Den TV",subtitle="Your channels on the den's screens"))
+        wtv = world_tv()
+        header.set_title_widget(Adw.WindowTitle(
+            title="Den TV", subtitle=f"Your channels on {wtv['name']}, in {wtv['world']}" if wtv and wtv["name"]
+            else "Your channels on the den's screens"))
         toolbar.add_top_bar(header)
         self.ctx.building = PAGE
         page = build(self.ctx)

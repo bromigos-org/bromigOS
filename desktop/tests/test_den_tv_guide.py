@@ -151,6 +151,34 @@ class GuideRender(unittest.TestCase):
         finally:
             shutil.rmtree(os.path.join(self.home, ".local", "state", "bromigos"), ignore_errors=True)
 
+    def test_in_a_world_the_guide_names_its_set(self):
+        """In a world with a TV (Mire's porch set) the guide names the set and shows only its
+        screen, every control still hinted; in a world without one, it says so (BROMI-263)."""
+        state = os.path.join(self.home, ".local", "state")
+        current = os.path.join(state, "bromigos", "theme", "current")
+        probe = ("import sys, json; sys.path.insert(0, sys.argv[1]); import gi; gi.require_version('Gtk', '4.0'); "
+                 "gi.require_version('Adw', '1'); import bromigos_tvguide as A; print(json.dumps(A.world_tv(sys.argv[2])))")
+        try:
+            os.makedirs(os.path.join(current, "live"))
+            shutil.copy(os.path.join(REPO, "themes", "mire", "live", "world.toml"), os.path.join(current, "live"))
+            run = lambda: json.loads(subprocess.run(                                   # noqa: E731
+                [sys.executable, "-c", probe, os.path.join(DESKTOP, "settings"), current], env=self.env,
+                capture_output=True, text=True, timeout=60).stdout.strip().splitlines()[-1])
+            self.assertEqual(run(), {"world": "Mire", "name": "the porch set"})
+            r = subprocess.run([sys.executable, os.path.join(DESKTOP, "settings", "bromigos-tv-guide"), "--audit",
+                                "--page", "den-tv", "--size", "1180x980"], env=self.env, capture_output=True, text=True,
+                               timeout=120)
+            doc = json.loads(r.stdout.strip().splitlines()[-1])
+            self.assertEqual(doc["unhinted"], [], doc)
+            self.render("world-set")
+            with open(os.path.join(current, "live", "world.toml"), "w") as f:
+                f.write('format = 1\nname = "Rime"\n')                   # a world with no TV
+            self.assertEqual(run(), {"world": "Rime", "name": None})
+            shutil.rmtree(current)
+            self.assertIsNone(run())                                         # the den
+        finally:
+            shutil.rmtree(os.path.join(state, "bromigos"), ignore_errors=True)
+
     def test_rendered_art_replaces_the_placeholder(self):
         """An art folder's manifest (tests/mascot/artfixture.py: magenta frames) is what the
         host draws, at the height it asks for: Blender's renders drop in without code."""

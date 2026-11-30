@@ -364,6 +364,9 @@ Switched off, the set is just part of the painting.
 In Mire, Hollis hosts the guide instead of STATIC, and in Rime, Juno does. In Tidewell, STATIC hosts, as in the
 den. A world without a TV, or a colour theme's den, keeps the den TV as it is.
 
+In a world with a TV, the channel guide names the set, such as the porch set in Mire, and shows
+only its screen. In a world without one, it says the channels play in the den.
+
 ## Turn parts of the background on and off
 
 The background is made of many small animations: rain, stars, passing ships, the flash on
