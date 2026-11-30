@@ -114,7 +114,8 @@ function Face({ ghost, tone = "idle", size = 32 }: { ghost: string | null; tone?
   const known = ghost ? ROSTER[ghost] : undefined;
   return (
     <span className={`gx-face gx-${tone}`} style={{ width: size, height: size }} aria-hidden="true">
-      {known ? <img src={`/ghosts/${known.id}-128.webp`} alt="" width={size} height={size} /> : <span className="gx-mark">{ghost ? "◇" : "•"}</span>}
+      {known ? <img src={`/ghosts/${known.id}-128.webp`} alt="" width={size} height={size} />
+        : ghost ? <span className="gx-mark">◇</span> : <span className="gx-mark gx-person"><Icon id="i-person" size={16} /></span>}
       {size >= 24 && <span className="gx-dot" />}
     </span>
   );
@@ -201,21 +202,27 @@ function NeedCard({ n, co, now, canAct }: { n: OvNeed; co: OvCompany | undefined
       {needChoices(n) && <Choices ask={needChoices(n)!} canAct={canAct}
         onChoose={(c, note) => sendChoice(q ? { company: n.company, request: q.short_id } : { company: n.company, need: { kind: n.kind, ref: n.ref || n.short_id } }, c, note)} />}
       {q && q.options.length > 0 && !needChoices(n) && <span className="small muted" title="The options offered">options: {q.options.join(" · ")}</span>}
-      {q && needChoices(n) && (
-        <span className="rq-answer" title={canAct ? `Your pick is sent to the store as your answer to ${q.short_id}, under your own sign-in` : `Pick an answer: the card gives you the words to send VECTOR. BRODEC on your phone answers ${q.short_id} too`}>
-          <Icon id="i-voice" size={16} />
-          {canAct ? "Your pick is sent as your answer" : "Pick one: the card gives you the words for VECTOR"}
-        </span>
-      )}
-      {q && !needChoices(n) && (
-        <>
-          <span className="rq-answer" title={`Or: ${where}`}>
+      {/* the phone and command-line ways to answer: folded, so they never compete with the choices */}
+      {q && (
+        <details className="rq-more">
+          <summary className="gx-ib" aria-label={`Details: other ways to answer ${q.short_id}`} title={`Details: other ways to answer ${q.short_id} (BRODEC on your phone, or a terminal)`}>
             <Icon id="i-phone" size={16} />
-            Answer on phone or CLI
+          </summary>
+          <span className="rq-fold small">
+            {needChoices(n) && (
+              <span className="rq-answer" title={canAct ? `Your pick is sent to the store as your answer to ${q.short_id}, under your own sign-in` : `Pick an answer: the card gives you the words to send VECTOR. BRODEC on your phone answers ${q.short_id} too`}>
+                <Icon id="i-voice" size={16} />
+                {canAct ? "Your pick is sent as your answer" : "Pick one: the card gives you the words for VECTOR"}
+              </span>
+            )}
+            <span className="rq-answer" title={`Or: ${where}`}>
+              <Icon id="i-phone" size={16} />
+              Answer on phone or CLI
+            </span>
+            <Cmd text={`bromigos ghosts answer ${q.short_id}`} what={`the command that answers ${q.short_id}`}
+              hint={`Answer ${q.short_id} at a terminal with this, adding --choice ID; or in BRODEC on your phone`} />
           </span>
-          <Cmd text={`bromigos ghosts answer ${q.short_id}`} what={`the command that answers ${q.short_id}`}
-            hint={`Answer ${q.short_id} at a terminal with this, adding --choice ID; or in BRODEC on your phone`} />
-        </>
+        </details>
       )}
     </li>
   );

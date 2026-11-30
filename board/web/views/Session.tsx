@@ -1,24 +1,33 @@
 // One ticket's page (the approved direction A): its own address, #c/<company>/s/<session>, that every
 // bromigOS surface uses for it. It replaces the room instead of sitting over it, so nothing busy
-// is behind it, and it can be linked, reloaded and shared. In order: the summary (what this is, why
-// it matters, where it stands, what we need), the decision with its choices, what it looks like
+// is behind it, and it can be linked, reloaded and shared. In order: the summary (what this is, what
+// changed, why it matters, where it stands, what we need), the decision with its choices, what it looks like
 // (renders, when the run stored any), the change, the checks, the reviewer's notes rewritten as
 // points, what happened; beside them the ghost, the attachments, the facts and the raw details.
 // Every text is the follower's person-facing reading (shift.story); none is the ledger's phrase.
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Choices } from "@/components/Choices";
 import { sendChoice } from "@/lib/act";
 import { Icon } from "@/components/ui";
 import type { ShiftRoom, ShiftRow } from "@/lib/api/types";
-import { Face, roleOf } from "./Room";
+import { CoChip, Face, proofOnce, roleOf } from "./Room";
 
-const POINT_WORD: Record<ShiftRow["points"][number]["status"], string> = { fixed: "Fixed", new: "New", still_open: "Still open", open: "Open" };
-const POINT_HINT: Record<ShiftRow["points"][number]["status"], string> = {
+type Point = ShiftRow["points"][number];
+const POINT_WORD: Record<Point["status"], string> = { fixed: "Fixed", new: "New", still_open: "Still open", passed: "Passed", open: "Open" };
+const POINT_HINT: Record<Point["status"], string> = {
   fixed: "Fixed: the reviewer says this is now right",
   new: "New: found in this review, still to fix",
   still_open: "Still open: found in an earlier review and not fixed yet",
+  passed: "Passed: the reviewer checked this and it holds",
   open: "Open: the reviewer asks for this",
 };
+const SEV_WORD: Record<Exclude<Point["severity"], "">, string> = { blocking: "Blocking", should: "Should", nit: "Nit" };
+const SEV_HINT: Record<Exclude<Point["severity"], "">, string> = {
+  blocking: "Blocking: how serious it is. The change can't merge until this is fixed",
+  should: "Should: how serious it is. Worth fixing, but it doesn't hold the change back",
+  nit: "Nit: how serious it is. A small thing, take it or leave it",
+};
+const DONE_POINT: Point["status"][] = ["fixed", "passed"];
 const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : "");
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }) : "");
 const size = (b: number | null) => (b === null ? "" : b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`);
@@ -55,7 +64,8 @@ export function SessionPage({ room, row, canAct, seq }: { room: ShiftRoom; row: 
       setCopied(false);
     }
   };
-  const openPoints = row.points.filter((p) => p.status !== "fixed");
+  const openPoints = row.points.filter((p) => !DONE_POINT.includes(p.status));
+  const changed = row.change.what ? `${row.change.what.replace(/\.$/, "")}.${row.change.why ? ` ${row.change.why.replace(/\.$/, "")}.` : ""}` : "";
   return (
     <section className="page room gx tp" aria-label={title}>
       <nav className="tp-crumbs">
@@ -63,9 +73,11 @@ export function SessionPage({ room, row, canAct, seq }: { room: ShiftRoom; row: 
           ← {room.tenant} · the room
         </a>
         <span className="mono muted" title="This ticket's address: the same on every bromigOS surface">{address.slice(1)}{seq ? `/event/${seq}` : ""}</span>
-        <button type="button" className="chip tp-copy" onClick={() => void copy()} title="Copy this page's address, to send it to someone on the lab's network">
-          <Icon id="i-copy" size={16} /> {copied ? "Copied" : "Copy link"}
+        <button type="button" className={`gx-ib tp-copy${copied ? " on" : ""}`} onClick={() => void copy()} aria-label={copied ? "Link copied" : "Copy link"}
+          title={copied ? "Copied: this page's address is on your clipboard" : "Copy link: this page's address, to send it to someone on the lab's network"}>
+          <Icon id="i-copy" size={16} />
         </button>
+        {copied && <span className="small tp-copied" role="status">Copied</span>}
       </nav>
       <header className="tp-hero">
         <Face ghost={row.ghost} lane={row.lane} size={56} />
@@ -73,7 +85,7 @@ export function SessionPage({ room, row, canAct, seq }: { room: ShiftRoom; row: 
           <h2 className="tp-title">{title}</h2>
           <p className="small muted tp-meta">
             {row.ghost ? <span title={roleOf(row.ghost) ? `${row.ghost}, ${roleOf(row.ghost)}` : row.ghost}>{row.ghost}{roleOf(row.ghost) ? `, ${roleOf(row.ghost)}` : ""}</span> : <span>Your session</span>}
-            <span className="ov-co" title={`The company ${room.tenant}`}><span className="ov-co-dot" aria-hidden="true" />{room.tenant}</span>
+            <CoChip co={room.tenant} />
             {repo && <span title="The repository the work is in">{repo}</span>}
             {asked && <span title={new Date(asked).toLocaleString()}>asked {when(asked)}</span>}
             <span className={`tp-chip tp-${tone}`} title={`Where it is: ${chip}`}>{chip}</span>
@@ -82,9 +94,10 @@ export function SessionPage({ room, row, canAct, seq }: { room: ShiftRoom; row: 
       </header>
       <div className="tp-layout">
         <div className="tp-main">
-          <Section title="Summary" label="Summary" hint="What this is, why it matters, where it stands and what's needed, in plain words">
+          <Section title="Summary" label="Summary" hint="What this is, what changed, why it matters, where it stands and what's needed, in plain words">
             <dl className="tp-sum">
               {row.what && (<><dt>What this is</dt><dd>{row.what}</dd></>)}
+              {changed && (<><dt>What changed</dt><dd>{changed}</dd></>)}
               {row.why && (<><dt>Why it matters</dt><dd>{row.why}</dd></>)}
               <dt>Where it stands</dt>
               <dd>{row.plain || row.phrase || "No word yet."}</dd>
@@ -92,7 +105,7 @@ export function SessionPage({ room, row, canAct, seq }: { room: ShiftRoom; row: 
               <dd>{row.ask ? "Your call on how to go on: the choices are below." : row.lane === "needs_you" ? "An answer to the ghost's question." : "Nothing from you."}</dd>
               {row.change.done_means && (<><dt>Done means</dt><dd>{row.change.done_means}</dd></>)}
             </dl>
-            {!row.what && <p className="small muted">This ticket has no “what this is” of its own yet: the title says it.</p>}
+            {!row.what && !changed && <p className="small muted">This ticket has no “what this is” of its own yet: the title says it.</p>}
           </Section>
           {row.ask && (
             <section className="gx-card gx-decision tp-ask" aria-label="Your decision">
@@ -110,7 +123,7 @@ export function SessionPage({ room, row, canAct, seq }: { room: ShiftRoom; row: 
               </ul>
             </Section>
           )}
-          <Section title="The change" hint="What changed, in plain words, with its pull request">
+          <Section title="The change" hint="What changed, in plain words, with a link to the change itself: its pull request, or its branch until one opens">
             {row.change.decisions.length > 0 ? (
               <ul className="tp-list">
                 {row.change.decisions.map((d, i) => (
@@ -127,7 +140,14 @@ export function SessionPage({ room, row, canAct, seq }: { room: ShiftRoom; row: 
                 row.change.pr.url ? <a href={row.change.pr.url} target="_blank" rel="noreferrer noopener" title={`The pull request ${row.change.pr.display}: open it`}>Pull request {row.change.pr.display} ↗</a>
                   : <span>Pull request {row.change.pr.display}</span>
               ) : (
-                <span className="muted">No pull request yet: it opens once a review passes.</span>
+                <>
+                  {row.change.branch?.url && (
+                    <a href={row.change.branch.url} target="_blank" rel="noreferrer noopener" title={`The change on its branch ${row.change.branch.display}: compare it with the main line`}>
+                      The change on its branch ↗
+                    </a>
+                  )}
+                  <span className="muted">No pull request yet: it opens once a review passes.</span>
+                </>
               )}
               {row.change.issue?.url && <a href={row.change.issue.url} target="_blank" rel="noreferrer noopener" title={`The ticket ${row.change.issue.display}: open it`}>Ticket {row.change.issue.display} ↗</a>}
             </p>
@@ -151,9 +171,12 @@ export function SessionPage({ room, row, canAct, seq }: { room: ShiftRoom; row: 
             <Section title="The reviewer's notes" count={row.verdict ? `review ${row.verdict.round ?? ""} · ${row.verdict.word}` : undefined}
               hint="The last review's points, rewritten from the reviewer's notes: still open first">
               <ul className="tp-points">
-                {[...openPoints, ...row.points.filter((p) => p.status === "fixed")].map((p, i) => (
+                {[...openPoints, ...row.points.filter((p) => DONE_POINT.includes(p.status))].map((p, i) => (
                   <li key={i}>
-                    <span className={`tp-sev tp-${p.status}`} title={POINT_HINT[p.status]}>{POINT_WORD[p.status]}</span>
+                    <span className="tp-chips">
+                      <span className={`tp-st tp-${p.status}`} title={POINT_HINT[p.status]}>{POINT_WORD[p.status]}</span>
+                      {p.severity && <span className={`tp-sev tp-sev-${p.severity}`} title={SEV_HINT[p.severity]}>{SEV_WORD[p.severity]}</span>}
+                    </span>
                     <span>{p.text}{p.where && <span className="mono muted tp-where" title="Where in the change"> {p.where}</span>}</span>
                   </li>
                 ))}
@@ -210,7 +233,17 @@ export function SessionPage({ room, row, canAct, seq }: { room: ShiftRoom; row: 
             <dl className="tp-facts small">
               {row.change.issue && (<><dt>Ticket</dt><dd>{row.change.issue.display}</dd></>)}
               <dt>Tries</dt><dd>{c.tries}</dd>
-              <dt>Reviews</dt><dd>{c.reviews}{c.sent_back ? `, ${c.sent_back} sent back` : ""}</dd>
+              <dt>Reviews</dt><dd title="The same count, in the same words, as the card and the summary">{row.said || "None yet"}</dd>
+              {proofOnce(row.proof).length > 0 && (<><dt>Proof</dt><dd>{proofOnce(row.proof).map((p) => p.label).join(" · ")}</dd></>)}
+              {row.editions.map((e, i) => (
+                <Fragment key={i}>
+                  <dt>{i === 0 ? "Editions" : ""}</dt>
+                  <dd title="A sealed proof edition: its items go only to the people it was cut for. The board sees what it is, never its items, its audience or a link">
+                    Edition {e.number ?? "?"} · {e.items} item{e.items === 1 ? "" : "s"}{e.sealed_at ? ` · sealed ${when(e.sealed_at)}` : ""}
+                    {e.published ? " · a read-only copy is out" : ""}{e.note ? ` · ${e.note}` : ""}
+                  </dd>
+                </Fragment>
+              ))}
               <dt>Id</dt><dd className="mono">{row.short}</dd>
             </dl>
           </Section>

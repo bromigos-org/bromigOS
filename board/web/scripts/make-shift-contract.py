@@ -23,6 +23,12 @@ for p in (REPO / "lib", REPO / "homelab" / "lib"):
 SID = "ses_" + "s" * 26
 
 
+# the store names the work's branch among the session's refs (no pull request yet): "The change" links to its compare page
+BRANCH_REF = {"provider": "github", "native_kind": "branch", "native_id": "redline/gs-240-lock-colours",
+              "display": "example-co/app@redline/gs-240-lock-colours",
+              "url": "https://github.com/example-co/app/tree/redline/gs-240-lock-colours"}
+
+
 def add_stuck(t):
     """The board's room also shows a ticket the reviewer turned down twice (placeholder data, added
     here and not to the shared fixture, which other suites count): three tries, four reviews, the
@@ -40,8 +46,12 @@ def add_stuck(t):
                               ghost={"id": "redline", "roster": "public", "assigned_by": "role", "identity_version": "public-2026-11-28"},
                               open_requests=0, last_seq=12, updated_at="-20m", opened_at="-8h",
                               provider_refs=[{"provider": "github", "display": "example-co/app#250",
-                                              "url": "https://github.com/example-co/app/issues/250"}],
-                              work={"work_id": "wrk_s", "title": "lock screen: `theme` colours follow the active world", "origin": "owner"}))
+                                              "url": "https://github.com/example-co/app/issues/250"}, BRANCH_REF],
+                              work={"work_id": "wrk_s", "title": "lock screen: `theme` colours follow the active world", "origin": "owner",
+                                    # the ticket's own person-facing fields (FIELDS.md §1), as the filer writes them
+                                    "what": "When you change worlds, the lock screen keeps the default colours. This makes it use the "
+                                            "active world's colours, like the desktop already does.",
+                                    "why": "Locking the screen is the one place a world change visibly doesn't apply."}))
     review = lambda rnd, verdict, reasons, at: ev(rnd + 100, "review.verdict", at, {"verdict": verdict, "round": rnd, "risk": "medium",
                                                                                      "reviewer": "gate", "reasons": reasons,
                                                                                      "url": f"https://github.com/example-co/agents/actions/runs/95{rnd:02d}"},
@@ -64,6 +74,18 @@ def add_stuck(t):
         ev(11, "ticket.filed", "-25m", {"title": "Run the headless parser suite in desktop CI"}, ("ghost", "lynx")),
         ev(12, "state.changed", "-20m", {"lane": "needs_you", "phrase": "Stuck · the reviewer turned it down 2 times"}, ("planner", "tick")),
     ]
+    # when each open request was asked (the full record's created_at), so its card shows its age
+    for q, at in (("Q-41", "-50m"), ("Q-42", "-2h")):
+        for r in t.get("requests") or []:
+            if r.get("short_id") == q:
+                r["created_at"] = at
+    # the finished change's review as the gate writes it now (agents #228): structured points, a pass among them
+    for e in t["events"].get("ses_" + "f" * 26, []):
+        if e.get("type") == "review.verdict":
+            e["payload"] = dict(e["payload"], points=[
+                {"status": "passed", "plain": "Captions stay inside the portrait cut at both sizes."},
+                {"status": "fixed", "severity": "nit", "plain": "The caption's padding now matches the portrait frame.",
+                 "where": "app/captions.css:14"}])
 
 
 def build():

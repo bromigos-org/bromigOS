@@ -161,31 +161,49 @@ columns (**Needs you**, with the ghosts' questions first as decision cards, **Wo
 **Now**.
 
 Each ticket is a card: its face, a plain title, who · company · repository, how long, and one
-sentence saying where it stands in everyday words ("Reviewed 4 times and sent back twice; 2 of the
-reviewer's points are still open"). A ticket the shift stopped (stuck after two turned-down tries,
+sentence saying where it stands in everyday words ("Reviewed 4 times and sent back 3 times. The last
+one found: the lock screen drops a theme whose folder path has a $ in it"). Every card wears a face,
+an age and the company, the finished rows and the answered items too; a person's own session wears a
+person, and says who is at it ("You are editing", "REDLINE is editing"). When the newest review
+sent a change back and left a point open, the card says so first in every lane, Working and Waiting
+too: "The last review sent it back: the confirm token is never checked for expiry", then what the
+ghost is doing now. The full review is one step away, in the ticket page's reviewer's notes. A ticket the shift stopped (stuck after two turned-down tries,
 or a ghost that stopped without a change) carries its question and its choices as buttons: **Try
 again, narrower**, **Hand to the coordinator**, **Drop it…** (which asks once). Each button's hint
 says what it does. For the lab's owner, signed in with their account, a choice is sent as them,
 and the card shows what the store and the shift said ([board.md](board.md#acting-from-the-board)).
 For anyone else it shows the words to tell VECTOR ("Hand GS-240 to the coordinator to
-finish."), with a copy button and why the board can't send them. A finished ticket is one row
-with one mark, its merge. The card's title opens the ticket's own page, `#c/COMPANY/s/SESSION`.
+finish."), with a copy button and why the board can't send them. A ghost's question says what
+holds on it in one quiet line ("cost $24 · GS-231 waits for your answer · expires in 9h"); who it
+reaches and the phone and terminal ways to answer are folded behind the card's **Details**, a
+phone icon. A finished ticket is one row: its face, title, company, what changed, its age and one
+mark, its merge; the rest of its proof and its sealed editions are on its page. The card's title opens the ticket's own page, `#c/COMPANY/s/SESSION`.
 The page replaces the room rather than sitting over it, so it can be linked, reloaded and shared,
-and **Esc** goes back. It shows, in order: the summary (what this is, where it stands, what we need,
-done means); the decision with each choice's sentence; what it looks like (when the run stored
-renders); the change (what the ghost decided, the pull request, the ticket); the checks; the
-reviewer's last notes as points marked **New**, **Still open** or **Fixed**, with the reviewer's own
-words a link away; and what happened, in plain lines. Beside them: the ghost, the attachments, the
-facts, and **Details** with the store's raw record.
+and **Esc** goes back. It shows, in order: the summary (what this is, what changed and why, why it
+matters, where it stands, what we need, done means), so what changed comes before the decision; the
+decision with each choice's sentence; what it looks like (when the run stored renders); the change
+(what the ghost decided, and a link to the change itself: its pull request, or, until one opens, its
+branch as a compare page when the store names the branch; then the ticket); the checks; the
+reviewer's last notes as points, each with its status (**New**, **Still open**, **Fixed** or
+**Passed**) and, apart from it, its severity (**Blocking**, **Should** or **Nit**: the gate's own,
+else blocking for a point still open in a review that sent the change back, and should for the
+rest; a pass has none), with the reviewer's own words a link away; and what happened, in plain
+lines. Beside them: the ghost, the attachments, the facts (the reviews in the same words as the
+card, "Reviewed 4 times and sent back 3 times", both from one count; the proof; the sealed
+editions), and **Details** with the store's raw record. **Copy link** is an icon button with its
+hint.
 
 The words are the follower's (`shift.story()`). The ticket's own fields win when its writer sent
 them (`work.plain_title`, `what`, `why`, `snapshot.plain`, `snapshot.ask`, the gate's
 `review.verdict.points`). Until then they are made from what the store holds, in fixed words: never
 a model, never the ledger's phrase or the reviewer's Markdown. The room shows work only: a scheduled job between runs isn't waiting on anyone, so it is
-under **Schedules** with its next run (the room says how many are idle), and a tracker project's
+under **Schedules** with its next run (the Schedules panel says how many are idle), and a tracker project's
 index, VECTOR's own session and a session with no title aren't shown. Each column shows its first
-few and **Show N more**; opened, a list scrolls inside its column, so the page fits one screen.
-Each piece of proof shows once. Ids, attempts and links are behind **Details**. On a phone it's one column. The board's follower reads the session store, because the
+few and a round **Show more** button with the number left ("+3"); opened, a list scrolls inside its
+column, so the page fits one screen. Each piece of proof shows once. Ids, attempts and links are
+behind **Details**, an icon button at the top. The routine controls are icons with a name and a
+hover hint; the decision choices keep their words. Small text is at least the Ghost UI's `ink3`,
+which clears 4.5:1 on its card in every world (a test checks each world). On a phone it's one column. The board's follower reads the session store, because the
 board's own service has no network. Name the store in `/etc/bromigos/labjobs.toml`, one
 table per company:
 
@@ -213,9 +231,9 @@ The follower reads each store once a minute at most. It writes the room to
 
 | Part of the room | Where it comes from |
 |---|---|
-| A ticket in plain words | `shift.story()`: the plain title, the state sentence, the question and choices, the reviewer's points, the timeline, the change (decisions, pull request, ticket), the checks from the receipt, and the files the runs stored |
+| A ticket in plain words | `shift.story()`: the plain title, the state sentence, the question and choices, the reviews in words (`said`, from `story_counts`), the reviewer's points with status and severity, the timeline, the change (decisions; what changed and why, from the pull request's `plain_summary` or the ghost's last decision; the pull request, its address from the session's refs when its event had none; the branch as a compare page when there is no pull request; the ticket), the checks from the receipt, and the files the runs stored |
 | Sessions by who moves next | The store's work sessions, with each one's top finding and last event. Standing sessions (kind `schedule`, `tracker`, `assistant`) and untitled ones are left out and counted in `set_aside` (`schedules`, `other`) |
-| Needs you | The company's open requests (`GET /v1/t/{company}/requests?state=open`): the category in fixed words, a *reserved* badge when only the owner answers, the question as plain text, the exact operation (scope), cost, audience, who asked on which session, and when it expires. Never a request's `detail` |
+| Needs you | The company's open requests (`GET /v1/t/{company}/requests?state=open`): the category in fixed words, a *reserved* badge when only the owner answers, the question as plain text, the exact operation (scope), cost, audience, who asked on which session, when it was asked (the record's `created_at`, else its `request.opened` event) and when it expires. Never a request's `detail` |
 | The crew | One face per ghost: its callsign and role from the public roster, and what it's doing now. A ghost that isn't on the public roster is a plain mark (◇), never a name |
 | The proof shelf | Finished sessions with evidence the store recorded: a passed review, a merge, a receipt, a finished attempt's summary. Nothing a worker only claimed. Each one's sealed, unexpired editions, metadata only (`GET /v1/t/{company}/sessions/{id}/editions` on the readers' port): number, item count, note, when sealed, expiry, and whether a read-only copy is out. Never an item, an audience, a link or a draft |
 | Answered | `decision.recorded` events a person made, with who. Everyone in the company sees the same attribution |
@@ -223,8 +241,8 @@ The follower reads each store once a minute at most. It writes the room to
 | Schedules and accounts | The company's fleet report (`[[fleet]]`), matched by business name. A window the report doesn't know says how old the report is |
 
 **The board never answers.** It has no person, and its reader token can't write. Each open
-request says "Answer on phone or CLI" with the command (`bromigos ghosts answer Q-n`); the
-page has no form or button for it, and its tests check there is none and that nothing on the
+request's **Details** fold says how to answer on the phone or with the command (`bromigos ghosts
+answer Q-n`); the page has no form or button for it, and its tests check there is none and that nothing on the
 page sends anything but a read.
 
 `GET /api/shift` answers from `shift.json` and `fleet.json`. When a store stops answering,
@@ -277,7 +295,7 @@ screen. Three views, as tabs:
 
 | View | Address | What it shows |
 |---|---|---|
-| Command Center | `#room` | The crew by face (each with its company's dot), then **Projects** (below), then four columns. **Needs you**: decisions, jobs VECTOR drafted (when it runs, what it reads, what it may write, its model, and its pull request), stuck work, failed runs, proposals, and proposals waiting in the company's tracker intake, the most urgent first. **Going on now**: who is at work, on what, for how long. **Coming up**: the rest of today, then a line a day for the week. **Done**: failures and merged changes first, then the doctor's findings, then the digests filed (a job's digests are one line a day, "10 digests filed today"), newest first within each. Each column shows its first few and **Show N more**, which scrolls inside the column, so the page fits one screen |
+| Command Center | `#room` | The crew by face (each with its company's dot), then **Projects** (below), then four columns. **Needs you**: decisions, jobs VECTOR drafted (when it runs, what it reads, what it may write, its model, and its pull request), stuck work, failed runs, proposals, and proposals waiting in the company's tracker intake, the most urgent first. **Going on now**: who is at work, on what, for how long. **Coming up**: the rest of today, then a line a day for the week. **Done**: failures and merged changes first, then the doctor's findings, then the digests filed (a job's digests are one line a day, "10 digests filed today"), newest first within each. Each column shows its first few and a round **Show more** button with the number left ("+4"), which scrolls inside the column, so the page fits one screen. A decision's phone and terminal ways to answer are folded behind its **Details** (a phone icon) |
 | Calendar | `#room/calendar` | The week, Monday to Sunday, a column a day: every company's scheduled jobs (an hourly job is one line a day), the runs that happened with what they did, and deadlines (a request's expiry), and from the company's tracker each overdue ticket's due date ("EX-12 due: …", all day, in red), your own tickets apart ("Yours: EX-13 due: …", red while due; the board knows you by your Bromigos sign-in, and the store marks each member's tickets for it without ever learning who is looking), the rest of a day's due dates, anyone else's included, as one line ("23 tickets due · EX-20, …") and each cycle's start and end with its progress ("5 of 12 done (42%)"). A line marks now. Below it, every job: when, next run, last run, what it reads, what it may write and its model (local, frontier or plan tokens) |
 | Crew | `#room/crew` | Each company's ghosts: role, the jobs each owns, this week's work, success rate (and what it counts), cost tier, whether it is at work now, and what is on its plate in the company's tracker (open tickets, started, due soon, the first references); an "Any ghost" card per company for the tickets on the shared account, assigned to no one ghost yet |
 

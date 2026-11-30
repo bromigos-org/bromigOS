@@ -84,6 +84,7 @@
         "turned_down": 0,
         "sent_back": 0
        },
+       "said": "",
        "points": [],
        "verdict": null,
        "timeline": [
@@ -110,12 +111,15 @@
        ],
        "change": {
         "pr": null,
+        "branch": null,
         "issue": {
          "display": "app#230",
          "url": "https://github.com/example-co/app/issues/230"
         },
         "decisions": [],
-        "done_means": ""
+        "done_means": "",
+        "what": "",
+        "why": ""
        },
        "checks": [],
        "files": [],
@@ -170,6 +174,10 @@
         {
          "display": "example-co/app#250",
          "url": "https://github.com/example-co/app/issues/250"
+        },
+        {
+         "display": "example-co/app@redline/gs-240-lock-colours",
+         "url": "https://github.com/example-co/app/tree/redline/gs-240-lock-colours"
         }
        ],
        "places": [
@@ -179,7 +187,7 @@
         }
        ],
        "plain_title": "lock screen: theme colours follow the active world",
-       "plain": "Reviewed 4 times and sent back twice; 2 of the reviewer's points are still open.",
+       "plain": "Reviewed 4 times and sent back 3 times. The last one found: lock.rs drops a theme whose folder path has a $ in it (1 more point on its page).",
        "ask": {
         "question": "Try once more, or stop here?",
         "choices": [
@@ -213,19 +221,23 @@
         "turned_down": 2,
         "sent_back": 3
        },
+       "said": "Reviewed 4 times and sent back 3 times",
        "points": [
         {
          "status": "fixed",
+         "severity": "should",
          "text": "Brackets in the folder's path now work, with a test.",
          "where": ""
         },
         {
          "status": "new",
+         "severity": "blocking",
          "text": "lock.rs drops a theme whose folder path has a $ in it.",
          "where": "core/src/lock.rs"
         },
         {
          "status": "new",
+         "severity": "blocking",
          "text": "Started by hand, the lock screen falls back to the default colours.",
          "where": ""
         }
@@ -289,6 +301,10 @@
        ],
        "change": {
         "pr": null,
+        "branch": {
+         "display": "redline/gs-240-lock-colours",
+         "url": "https://github.com/example-co/app/compare/redline/gs-240-lock-colours"
+        },
         "issue": {
          "display": "app#250",
          "url": "https://github.com/example-co/app/issues/250"
@@ -299,12 +315,14 @@
           "why": "The desktop already reads them there"
          }
         ],
-        "done_means": ""
+        "done_means": "",
+        "what": "Read the colours the theme command writes, and keep the defaults when there are none",
+        "why": "The desktop already reads them there"
        },
        "checks": [],
        "files": [],
-       "what": "",
-       "why": "",
+       "what": "When you change worlds, the lock screen keeps the default colours. This makes it use the active world's colours, like the desktop already does.",
+       "why": "Locking the screen is the one place a world change visibly doesn't apply.",
        "editions": []
       }
      ]
@@ -349,7 +367,7 @@
         }
        ],
        "plain_title": "Tidy the widget docs",
-       "plain": "Editing",
+       "plain": "You are editing.",
        "ask": null,
        "choice": null,
        "counts": {
@@ -358,6 +376,7 @@
         "turned_down": 0,
         "sent_back": 0
        },
+       "said": "",
        "points": [],
        "verdict": null,
        "timeline": [
@@ -369,9 +388,12 @@
        ],
        "change": {
         "pr": null,
+        "branch": null,
         "issue": null,
         "decisions": [],
-        "done_means": ""
+        "done_means": "",
+        "what": "",
+        "why": ""
        },
        "checks": [],
        "files": [],
@@ -454,7 +476,7 @@
         }
        ],
        "plain_title": "Fix the signup confirm link",
-       "plain": "Checks are running on the change.",
+       "plain": "The last review sent it back: the confirm token is never checked for expiry, so an old link still signs people in. Checks are running on the change.",
        "ask": null,
        "choice": null,
        "counts": {
@@ -463,9 +485,11 @@
         "turned_down": 1,
         "sent_back": 1
        },
+       "said": "Reviewed once and sent back once",
        "points": [
         {
          "status": "open",
+         "severity": "blocking",
          "text": "The confirm token is never checked for expiry, so an old link still signs people in.",
          "where": ""
         }
@@ -510,14 +534,17 @@
        "change": {
         "pr": {
          "display": "#212",
-         "url": ""
+         "url": "https://github.com/example-co/app/pull/212"
         },
+        "branch": null,
         "issue": {
          "display": "EX-142",
          "url": "https://plane.example.com/example-co/projects/ex/issues/142"
         },
         "decisions": [],
-        "done_means": ""
+        "done_means": "",
+        "what": "",
+        "why": ""
        },
        "checks": [],
        "files": [],
@@ -575,6 +602,7 @@
         "turned_down": 0,
         "sent_back": 0
        },
+       "said": "",
        "points": [],
        "verdict": null,
        "timeline": [
@@ -586,9 +614,12 @@
        ],
        "change": {
         "pr": null,
+        "branch": null,
         "issue": null,
         "decisions": [],
-        "done_means": ""
+        "done_means": "",
+        "what": "",
+        "why": ""
        },
        "checks": [],
        "files": [],
@@ -689,11 +720,19 @@
         "turned_down": 0,
         "sent_back": 0
        },
+       "said": "Reviewed once",
        "points": [
         {
-         "status": "open",
-         "text": "Bounds checked at both sizes.",
+         "status": "passed",
+         "severity": "",
+         "text": "Captions stay inside the portrait cut at both sizes.",
          "where": ""
+        },
+        {
+         "status": "fixed",
+         "severity": "nit",
+         "text": "The caption's padding now matches the portrait frame.",
+         "where": "app/captions.css:14"
         }
        ],
        "verdict": {
@@ -736,11 +775,14 @@
        "change": {
         "pr": {
          "display": "#205",
-         "url": ""
+         "url": "https://github.com/example-co/app/pull/205"
         },
+        "branch": null,
         "issue": null,
         "decisions": [],
-        "done_means": ""
+        "done_means": "",
+        "what": "",
+        "why": ""
        },
        "checks": [
         {
@@ -852,11 +894,19 @@
       "turned_down": 0,
       "sent_back": 0
      },
+     "said": "Reviewed once",
      "points": [
       {
-       "status": "open",
-       "text": "Bounds checked at both sizes.",
+       "status": "passed",
+       "severity": "",
+       "text": "Captions stay inside the portrait cut at both sizes.",
        "where": ""
+      },
+      {
+       "status": "fixed",
+       "severity": "nit",
+       "text": "The caption's padding now matches the portrait frame.",
+       "where": "app/captions.css:14"
       }
      ],
      "verdict": {
@@ -899,11 +949,14 @@
      "change": {
       "pr": {
        "display": "#205",
-       "url": ""
+       "url": "https://github.com/example-co/app/pull/205"
       },
+      "branch": null,
       "issue": null,
       "decisions": [],
-      "done_means": ""
+      "done_means": "",
+      "what": "",
+      "why": ""
      },
      "checks": [
       {
@@ -947,6 +1000,7 @@
      "word": "Money",
      "reserved": true,
      "question": "A music licence for the router-upgrade demo video",
+     "asked_at": "2026-11-28T09:52:00Z",
      "scope": "One-time purchase of a music licence, standard web use",
      "cost": "$24",
      "audience": "2 people: the founders",
@@ -966,6 +1020,7 @@
      "word": "Direction",
      "reserved": false,
      "question": "Send the fixed confirm email from the support address or the no-reply one?",
+     "asked_at": "2026-11-28T11:02:00Z",
      "scope": "The From address of the signup confirm email",
      "cost": "",
      "audience": "1,200 people: people who sign up",

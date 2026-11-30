@@ -34,8 +34,14 @@ test("the Command Center: every company, four columns, the crew by face", async 
   await expect(draft.locator(".ov-draft")).toContainText("reads the tracker · digest only · plan tokens");
   // read-only: where to answer, never a control that answers
   // the card never sends the owner away: its options are its choices, and it says the words go to VECTOR
-  await expect(needs.first().locator(".rq-answer")).toHaveText("Pick one: the card gives you the words for VECTOR");
-  await expect(needs.first()).not.toContainText("bromigos ghosts answer");
+  // the phone and command-line ways to answer are folded behind the card's Details (an icon with its name)
+  const fold = needs.first().locator("details.rq-more");
+  await expect(fold.locator(".rq-fold")).toBeHidden();
+  await expect(fold.locator("summary")).toHaveAttribute("aria-label", /^Details: other ways to answer Q-\d+$/);
+  await fold.locator("summary").click();
+  await expect(fold.locator(".rq-answer").first()).toHaveText("Pick one: the card gives you the words for VECTOR");
+  await expect(fold).toContainText("bromigos ghosts answer");
+  await fold.locator("summary").click();
   await expect(ov.locator("form, input, textarea, button", { hasText: /approve|answer|yes|send|feedback/i })).toHaveCount(0);
   await expect(ov.locator(".ov-now")).toHaveCount(3);
   await expect(ov.locator(".ov-done")).toHaveCount(5);
@@ -86,7 +92,7 @@ test("the company chips narrow the view and never gate it", async ({ page }) => 
   await ov.getByRole("button", { name: "All" }).click();
   await expect(ov.locator(".gx-title")).toHaveText("All companies");
   await expect(ov.locator(".ov-need")).toHaveCount(2);
-  await expect(ov.locator(".gx-col", { hasText: "Needs you" }).locator(".gx-more")).toHaveText("Show 4 more");
+  await expect(ov.locator(".gx-col", { hasText: "Needs you" }).locator(".gx-more")).toHaveAttribute("aria-label", "Show 4 more things that need you");
 });
 
 test("the week: seven days, every company's runs and deadlines, today's now line", async ({ page }) => {
@@ -159,7 +165,7 @@ test("a store that stopped answering: the last answers, and why", async ({ page 
   await open(page, "command-down", "room");
   await expect(page.locator("section.ov .warn[role='status']")).toContainText("this is the last it gave");
   await expect(page.locator("section.ov .ov-need")).toHaveCount(2);
-  await expect(page.locator("section.ov .gx-col", { hasText: "Needs you" }).locator(".gx-more")).toHaveText("Show 4 more");
+  await expect(page.locator("section.ov .gx-col", { hasText: "Needs you" }).locator(".gx-more")).toHaveAttribute("aria-label", "Show 4 more things that need you");
 });
 
 test("a store the board never read: a plain banner above each company's room", async ({ page }) => {
@@ -194,7 +200,7 @@ test("Done on a busy week: failures and merges first, a job's digests one line a
   await expect(cards.first()).toContainText("Failed 2 times today");
   await expect(cards.nth(1)).toContainText("Merged");
   const more = done.locator(".gx-more");
-  await expect(more).toHaveText(/^Show \d+ more$/);
+  await expect(more).toHaveAttribute("aria-label", /^Show \d+ more finished items$/);
   await more.click();
   // ten CI doctor runs today are one line
   const ci = cards.filter({ hasText: "CI doctor" });

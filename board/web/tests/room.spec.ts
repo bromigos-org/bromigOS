@@ -7,6 +7,9 @@
 import { expect, test } from "@playwright/test";
 import { open } from "./helpers";
 
+/** The moment the shift contract was made (scripts/make-shift-contract.py NOW): ages and expiries read from it. */
+const CONTRACT_NOW = new Date("2026-11-28T11:52:00Z");
+
 test("the room: the crew, four columns, schedules, accounts and now", async ({ page }) => {
   const o = await open(page, "shift", "room");
   const room = page.locator("section.room");
@@ -18,16 +21,18 @@ test("the room: the crew, four columns, schedules, accounts and now", async ({ p
   await expect(room.locator(".rm-card.rm-needs_you")).toHaveCount(2);
   // the card says where it stands in plain words; the reviewer's raw notes are behind Details and on its page
   await expect(room.locator(".rm-card", { hasText: "Fix the signup confirm link" })).not.toContainText("Blocking finding");
+  // Details is an icon button with its name and hint, not a word
+  const detail = room.getByRole("button", { name: "Detail: each session's attempts and links" });
+  await expect(detail).toHaveClass(/gx-ib/);
+  await expect(detail).toHaveText("");
   // a writer that stopped reporting is named, so old rows aren't taken for fresh ones
   await expect(room.locator(".rm-head")).toContainText("gh-ledger stopped reporting");
   const shelf = room.locator(".gx-col", { hasText: "Finished" });
-  // one mark per finished item: the merge, with the rest of its proof in the mark's hint
+  // one mark per finished item: the merge, with the rest of its proof (and its editions) in the mark's hint
   await expect(shelf.locator(".rm-mark")).toHaveText(["✓ merged #205"]);
-  await expect(shelf.locator(".rm-mark")).toHaveAttribute("title", /receipt · 2 checks passed/);
-  // a sealed edition: what it is, never its items, audience or link (the draft isn't on the board)
-  await expect(shelf.locator(".rm-editions li")).toHaveCount(1);
-  await expect(shelf.locator(".rm-editions")).toContainText("Edition 1 3 items");
-  await expect(shelf.locator(".rm-editions")).toContainText("a read-only copy is out");
+  await expect(shelf.locator(".rm-mark")).toHaveAttribute("title", /receipt · 2 checks passed.* · 1 sealed edition/);
+  // one row: the edition's details are on its page, not wrapped under the mark
+  await expect(shelf.locator(".rm-editions")).toHaveCount(0);
   expect(await shelf.innerText()).not.toMatch(/captions-before-after|user-9|edn_/);
   await expect(room.locator(".gx-col", { hasText: "Answered" })).toContainText("cofounder");
   await expect(room.locator(".gx-panel", { hasText: "Schedules" })).toContainText("last: filed a digest and 1 ticket");
@@ -55,6 +60,9 @@ test("a card's title opens the ticket's page at its address, and Details adds it
   await expect(card.locator(".rm-deep")).toContainText("GS-226");
   await card.locator("a.rm-open").click();
   await expect(page).toHaveURL(/#c\/example-co\/s\/ses_b+$/);
+  // the change links to itself: its pull request, from the session's refs
+  await expect(page.locator("[aria-label='The change']").getByRole("link", { name: "Pull request #212 ↗" }))
+    .toHaveAttribute("href", "https://github.com/example-co/app/pull/212");
   // the page replaces the room: nothing of the room is behind it
   await expect(page.locator("section.room.tp")).toBeVisible();
   await expect(page.locator(".rm-lanes")).toHaveCount(0);
@@ -83,6 +91,7 @@ test("no session store set up: says how, shows nothing made up", async ({ page }
 test("open requests: decision cards in Needs you, who asked, scope and cost, where to answer, and nothing that answers", async ({ page }) => {
   const writes: string[] = [];
   page.on("request", (r) => r.method() !== "GET" && writes.push(`${r.method()} ${r.url()}`));
+  await page.clock.setFixedTime(CONTRACT_NOW);
   await open(page, "shift", "room");
   const asked = page.locator("section.rq");
   await expect(asked.locator(".gx-colhead")).toContainText("Needs you");
@@ -93,18 +102,30 @@ test("open requests: decision cards in Needs you, who asked, scope and cost, whe
   await expect(money.locator(".rq-badge")).toContainText("owner only");
   await expect(money).toContainText("A music licence for the router-upgrade demo video");
   await expect(money).toContainText("One-time purchase of a music licence, standard web use");
-  await expect(money).toContainText("cost $24");
   await expect(money).toContainText("DEEPWIRE on GS-231");
-  await expect(money.locator(".rq-answer")).toHaveText("Pick one: the card gives you the words for VECTOR");
-  await expect(money).not.toContainText(/bromigos ghosts answer|Answer on phone or CLI/);
+  // a face, an age and the company, like every card
   await expect(money.locator(".gx-face img")).toHaveAttribute("src", "/ghosts/deepwire-128.webp");
+  await expect(money.locator(".rm-when")).toHaveText("2h");
+  await expect(money.locator(".ov-co")).toHaveText("example-co");
+  // what holds on it, in one line apart from the choices
+  await expect(money.locator(".rq-hold")).toHaveText("cost $24 · GS-231 waits for your answer · expires in 9h");
+  // the phone and command-line ways to answer are folded behind the card's Details, an icon with its name
+  const fold = money.locator("details.rq-more");
+  await expect(fold).not.toHaveAttribute("open", "");
+  await expect(fold.locator(".rq-fold")).toBeHidden();
+  await expect(money.locator("code")).toBeHidden();
+  await fold.locator("summary").click();
+  await expect(fold.locator(".rq-fold")).toContainText("Reaches 2 people: the founders.");
+  await expect(fold.locator(".rq-answer").first()).toHaveText("Pick one: the card gives you the words for VECTOR");
+  await expect(fold.locator("code")).toHaveText("bromigos ghosts answer Q-42");
   // the ghost's options are its card's choices; a choice gives the words for VECTOR and writes nothing
   await expect(money.locator(".ch-pill")).toHaveText(["I'll buy it myself", "Use a free track", "No music"]);
   await money.locator(".ch-pill", { hasText: "Use a free track" }).click();
   await expect(money.locator(".ch-out q")).toHaveText("Answer Q-42: Use a free track.");
   await expect(asked.locator(".rq-card").locator("form, input, select, textarea")).toHaveCount(0);
   await expect(asked.locator("h1, h2, h4", { hasText: "music licence" })).toHaveCount(0);
-  for (const el of await asked.locator(".rq-list a, .rq-word, .rq-badge, .rq-answer").all()) expect(await el.getAttribute("title")).toBeTruthy();
+  for (const el of await asked.locator(".rq-list a, .rq-word, .rq-badge, .rq-answer, .rq-hold, summary").all()) expect(await el.getAttribute("title")).toBeTruthy();
+  for (const el of await asked.locator("summary").all()) expect(await el.getAttribute("aria-label")).toMatch(/^Details: /);
   // "asked by" opens the session it was asked on
   await money.getByRole("link", { name: "DEEPWIRE on GS-231" }).click();
   await expect(page).toHaveURL(/#c\/example-co\/s\/ses_a+$/);
@@ -163,8 +184,12 @@ test("the room shows work: scheduled jobs between runs, a tracker's index and un
   await wait.locator("summary").click();
   await expect(wait.locator(".rm-card")).toHaveCount(1);
   await expect(wait.locator(".rm-card")).toContainText("Waiting for a reviewer.");
-  await expect(room.locator(".rm-aside")).toHaveText("22 scheduled jobs idle until their next run: see Schedules");
-  await expect(room.locator(".rm-aside")).toHaveAttribute("title", /idle until its next run/);
+  // the scheduled jobs' note is with the Schedules, never under Waiting, where it would read as waiting work
+  const schedules = room.locator(".gx-panel", { hasText: "Schedules" });
+  await expect(schedules.locator(".rm-aside")).toHaveText("22 scheduled jobs are idle until their next run.");
+  await expect(schedules.locator(".rm-aside")).toHaveAttribute("title", /idle until its next run/);
+  await expect(room.locator(".rm-aside")).toHaveCount(1);
+  await expect(room.locator(".rm-lanes .rm-aside")).toHaveCount(0);
   // the counts and headline are the work's, not the schedules'
   await expect(room.locator(".rm-head")).toContainText("2 need you · 6 working · 1 waiting");
   await expect(room.locator(".gh-card", { hasText: "LIN YAO" })).toHaveCount(0);
@@ -176,22 +201,27 @@ test("each column shows its first few, then Show N more, which scrolls inside th
   await open(page, "shift-busy", "room");
   const working = page.locator(".gx-col", { hasText: "Working" }).first();
   await expect(working.locator(":scope > .rm-list > li")).toHaveCount(4);
+  // Show more is an icon button: the count left, its name and its hover hint
   const more = working.locator(":scope > .gx-more");
-  await expect(more).toHaveText("Show 2 more");
+  await expect(more).toHaveText("+2");
+  await expect(more).toHaveAttribute("aria-label", "Show 2 more sessions at work");
   await expect(more).toHaveAttribute("aria-expanded", "false");
   await expect(more).toHaveAttribute("title", /Show the other 2 sessions at work/);
+  await expect(more.locator("svg.i")).toHaveCount(1);
   await more.click();
   await expect(working.locator(":scope > .rm-list > li")).toHaveCount(6);
   await expect(working.locator(":scope > .rm-list")).toHaveClass(/gx-scroll/);
-  await expect(more).toHaveText("Show fewer");
+  await expect(more).toHaveAttribute("aria-label", "Show fewer sessions at work");
   // finished: four, and each change carries one mark, the merge; its other proof is in the hint
   const shelf = page.locator(".gx-col", { hasText: "Finished" });
   await expect(shelf.locator(":scope > .rm-list > li")).toHaveCount(4);
-  await expect(shelf.locator(":scope > .gx-more")).toHaveText("Show 2 more");
+  await expect(shelf.locator(":scope > .gx-more")).toHaveAttribute("aria-label", "Show 2 more finished items");
   // the fleet report's 22 schedules: four, then the rest a click away
   const schedules = page.locator(".gx-panel", { hasText: "Schedules" });
   await expect(schedules.locator(".rm-line")).toHaveCount(4);
-  await expect(schedules.locator(".gx-more")).toHaveText("Show 18 more");
+  await expect(schedules.locator(".gx-more")).toHaveAttribute("aria-label", "Show 18 more schedules");
+  // finished work is one row at the owner's screen: title and mark on one line, the company under it
+  for (const row of await shelf.locator(".rm-list > li").all()) expect((await row.boundingBox())!.height).toBeLessThan(80);
   const mark = shelf.locator(".rm-list > li").first().locator(".rm-mark");
   await expect(mark).toHaveText("✓ merged #205");
   expect((await mark.getAttribute("title"))!.match(/review approved · lynx/g)).toHaveLength(1);
@@ -216,7 +246,7 @@ test("a stuck ticket's card: a plain sentence, the question and its choices, and
   const card = page.locator(".rm-card.rm-needs_you", { hasText: "lock screen" });
   await expect(card).toHaveClass(/gx-decision/);
   await expect(card.locator("a.rm-open")).toHaveText("lock screen: theme colours follow the active world");
-  await expect(card.locator(".rm-phrase")).toHaveText("Reviewed 4 times and sent back twice; 2 of the reviewer's points are still open.");
+  await expect(card.locator(".rm-phrase")).toHaveText("Reviewed 4 times and sent back 3 times. The last one found: lock.rs drops a theme whose folder path has a $ in it (1 more point on its page).");
   await expect(card).not.toContainText(/`|agent-ready|\[new\]|Blocking finding/);
   await expect(card.locator(".ch-q")).toHaveText("Try once more, or stop here?");
   const pills = card.locator(".ch-pill");
@@ -244,13 +274,27 @@ test("the ticket's page: summary first, the decision, the change, checks, the re
   expect(heads.slice(0, 2)).toEqual(["Summary", "Your decision"]);
   expect(heads).toEqual(expect.arrayContaining(["The change", "Checks", "What happened"]));
   await expect(tp.locator(".tp-sum")).toContainText("Where it stands");
+  // the summary carries what this is, what changed and why it matters, before the decision
+  const sum = await tp.locator(".tp-sum dt").allInnerTexts();
+  expect(sum.slice(0, 3)).toEqual(["What this is", "What changed", "Why it matters"]);
+  await expect(tp.locator(".tp-sum")).toContainText("Read the colours the theme command writes, and keep the defaults when there are none. The desktop already reads them there.");
+  // the review counts agree: one count, one wording, on the summary and in the facts
+  await expect(tp.locator(".tp-sum")).toContainText("Reviewed 4 times and sent back 3 times.");
+  await expect(tp.locator(".tp-facts")).toContainText("Reviewed 4 times and sent back 3 times");
+  expect(await tp.innerText()).not.toMatch(/sent back twice|3 sent back/);
   await expect(tp.locator(".tp-ask .ch-does")).toHaveCount(3);
   // the change: what the ghost decided, and the ticket; no pull request yet
   await expect(tp.locator("[aria-label='The change']")).toContainText("Read the colours the theme command writes");
   await expect(tp.locator("[aria-label='The change']")).toContainText("No pull request yet");
+  // ...and it links to the change itself: the branch the store names, as a compare page
+  await expect(tp.getByRole("link", { name: "The change on its branch ↗" }))
+    .toHaveAttribute("href", "https://github.com/example-co/app/compare/redline/gs-240-lock-colours");
   // the reviewer's points: still open first, each with its status, the file as data
   const pts = tp.locator(".tp-points li");
-  await expect(pts.locator(".tp-sev")).toHaveText(["New", "New", "Fixed"]);
+  await expect(pts.locator(".tp-st")).toHaveText(["New", "New", "Fixed"]);
+  // each with a severity, apart from its status: an unfixed point of a turned-down review blocks
+  await expect(pts.locator(".tp-sev")).toHaveText(["Blocking", "Blocking", "Should"]);
+  for (const el of await pts.locator(".tp-st, .tp-sev").all()) expect(await el.getAttribute("title")).toMatch(/^(Blocking|Should|Nit|New|Fixed|Still open|Passed|Open): /);
   await expect(pts.first()).toContainText("lock.rs drops a theme whose folder path has a $ in it.");
   await expect(pts.first().locator(".tp-where")).toHaveText(/core\/src\/lock\.rs/);
   await expect(tp.getByRole("link", { name: "The reviewer's own words ↗" })).toHaveAttribute("href", "https://github.com/example-co/agents/actions/runs/9504");
@@ -265,8 +309,110 @@ test("the ticket's page: summary first, the decision, the change, checks, the re
   const text = await tp.locator(".tp-main").innerText();
   expect(text).not.toMatch(/`|- \[(ok|new|prior)\]|\(untitled\)/);
   for (const el of await tp.locator("a, button, summary").all()) expect(await el.getAttribute("title")).toBeTruthy();
+  // Copy link is an icon button: its name, its hint, no word on it
+  const copy = tp.getByRole("button", { name: "Copy link" });
+  await expect(copy).toHaveClass(/gx-ib/);
+  await expect(copy).toHaveText("");
+  await expect(copy).toHaveAttribute("title", /^Copy link: /);
+  await expect(copy.locator("svg.i")).toHaveCount(1);
   expect(o.errors).toEqual([]);
 });
+
+test("a working card keeps the last review's warning, in plain words, with the full review one step away", async ({ page }) => {
+  await open(page, "shift", "room");
+  const card = page.locator(".rm-card", { hasText: "Fix the signup confirm link" });
+  await expect(card.locator(".rm-phrase")).toHaveText("The last review sent it back: the confirm token is never checked for expiry, so an old link "
+    + "still signs people in. Checks are running on the change.");
+  await card.locator("a.rm-open").click();
+  const tp = page.locator("section.tp");
+  await expect(tp.locator(".tp-points li").first()).toContainText("The confirm token is never checked for expiry");
+  await expect(tp.locator(".tp-points li").first().locator(".tp-sev")).toHaveText("Blocking");
+});
+
+test("every card wears a face, an age and the company: work, finished rows, answered items and questions", async ({ page }) => {
+  await page.clock.setFixedTime(CONTRACT_NOW);
+  await open(page, "shift", "room");
+  const room = page.locator("section.room");
+  await room.locator("section.rq .gx-more").click();
+  const cards = room.locator(".rm-lanes .gx-card");
+  expect(await cards.count()).toBeGreaterThan(5);
+  for (const card of await cards.all()) {
+    const what = (await card.innerText()).split("\n")[0];
+    await expect(card.locator(".gx-face").first(), `${what}: a face`).toBeVisible();
+    await expect(card.locator(".rm-when").first(), `${what}: an age`).toHaveText(/^(now|\d+[mhd])$/);
+    await expect(card.locator(".ov-co").first(), `${what}: the company`).toHaveText("example-co");
+  }
+  // your own session wears a person, never a bare dot, and says who is editing
+  const own = room.locator(".rm-card", { hasText: "Tidy the widget docs" });
+  await expect(own.locator(".gx-face .gx-person svg")).toHaveCount(1);
+  await expect(own.locator(".rm-phrase")).toHaveText("You are editing.");
+  // who answered is a person's face too
+  await expect(room.locator(".rm-ans .gx-face .gx-person")).toHaveCount(1);
+});
+
+test("a passed point on the ticket's page: its own status, and no severity (a pass is no finding)", async ({ page }) => {
+  await open(page, "shift", "c/example-co/s/GS-214");
+  const pts = page.locator("section.tp .tp-points li");
+  await expect(pts.locator(".tp-st")).toHaveText(["Passed", "Fixed"]);
+  await expect(pts.nth(0).locator(".tp-sev")).toHaveCount(0);
+  await expect(pts.nth(1).locator(".tp-sev")).toHaveText("Nit");
+  // the finished row's proof and edition, one click from its row
+  await expect(page.locator("section.tp .tp-facts")).toContainText("Edition 1 · 3 items");
+  await expect(page.locator("section.tp .tp-facts")).toContainText("merged #205");
+});
+
+test("small text clears 4.5:1 on its surface in every world: the room, a ticket's page and the Command Center", async ({ page }) => {
+  await page.setViewportSize({ width: 2000, height: 1125 });
+  const worlds = ["wick", "mire", "tidewell", "rime", "sunder", "cinder", "lowtown", "highwind", "deepvein"];
+  for (const [fixture, hash] of [["shift", "c/example-co"], ["shift", "c/example-co/s/GS-240"], ["command", "room"]]) {
+    await open(page, fixture, hash);
+    await expect(page.locator("section.room .gx-card").first()).toBeVisible();
+    for (const w of worlds) {
+      await page.evaluate((w) => { document.documentElement.dataset.world = w; }, w);
+      const low = await page.evaluate(contrastFailures);
+      expect(low, `${fixture} #${hash} in ${w}`).toEqual([]);
+    }
+  }
+});
+
+/** Every visible text in the room's cards whose colour is under 4.5:1 on the surface behind it. */
+function contrastFailures(): string[] {
+  const canvas = document.createElement("canvas").getContext("2d")!;
+  const rgba = (c: string): number[] => {
+    canvas.clearRect(0, 0, 1, 1);
+    canvas.fillStyle = "#000";
+    canvas.fillStyle = c;
+    canvas.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = canvas.getImageData(0, 0, 1, 1).data;
+    return [r, g, b, a / 255];
+  };
+  const over = (top: number[], under: number[]) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
+  const lum = (c: number[]) => {
+    const [r, g, b] = c.slice(0, 3).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const surface = (el: Element | null): number[] => {
+    const layers: number[][] = [];
+    for (let e = el; e; e = e.parentElement) {
+      const c = rgba(getComputedStyle(e).backgroundColor);
+      if (c[3] > 0) layers.push(c);
+      if (c[3] >= 1) break;
+    }
+    return layers.reverse().reduce((acc, l) => over(l, acc), rgba(getComputedStyle(document.body).backgroundColor));
+  };
+  const out: string[] = [];
+  for (const el of document.querySelectorAll<HTMLElement>("section.room .gx-card *, section.room .gx-colhead *, section.room .tp-crumbs *, section.room .tp-meta *")) {
+    const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
+    const box = el.getBoundingClientRect();
+    if (!own || box.width === 0 || getComputedStyle(el).visibility === "hidden") continue;
+    const bg = surface(el);
+    const fg = over(rgba(getComputedStyle(el).color), bg);
+    const [a, b] = [lum(fg), lum(bg)];
+    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    if (ratio < 4.5) out.push(`${el.className || el.tagName} "${el.innerText.slice(0, 40)}" ${ratio.toFixed(2)}`);
+  }
+  return out;
+}
 
 test("the ticket's page at phone width, and a phone at 200%: one column, nothing wider than the screen", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
