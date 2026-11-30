@@ -12,8 +12,8 @@ test("the room: the crew, four columns, schedules, accounts and now", async ({ p
   const room = page.locator("section.room");
   await expect(room.locator(".gx-title")).toHaveText("example-co · the room");
   await expect(room.locator(".gx-col")).toHaveCount(4);
-  // three at once: the ghosts' two questions and the first stuck ticket; the next a click away
-  await expect(room.locator(".rm-card.rm-needs_you")).toHaveCount(1);
+  // two at once (each with its choices): the ghosts' two questions; the stuck tickets a click away
+  await expect(room.locator(".rm-card.rm-needs_you")).toHaveCount(0);
   await room.locator("section.rq .gx-more").click();
   await expect(room.locator(".rm-card.rm-needs_you")).toHaveCount(2);
   // the card says where it stands in plain words; the reviewer's raw notes are behind Details and on its page
@@ -98,8 +98,11 @@ test("open requests: decision cards in Needs you, who asked, scope and cost, whe
   await expect(money).toContainText("Answer on phone or CLI");
   await expect(money).toContainText("bromigos ghosts answer Q-42");
   await expect(money.locator(".gx-face img")).toHaveAttribute("src", "/ghosts/deepwire-128.webp");
-  // the board has no person: no form, no button, no field among the requests
-  await expect(asked.locator(".rq-card").locator("form, button, input, select, textarea")).toHaveCount(0);
+  // the ghost's options are its card's choices; a choice gives the words for VECTOR and writes nothing
+  await expect(money.locator(".ch-pill")).toHaveText(["I'll buy it myself", "Use a free track", "No music"]);
+  await money.locator(".ch-pill", { hasText: "Use a free track" }).click();
+  await expect(money.locator(".ch-out q")).toHaveText("Answer Q-42: Use a free track.");
+  await expect(asked.locator(".rq-card").locator("form, input, select, textarea")).toHaveCount(0);
   await expect(asked.locator("h1, h2, h4", { hasText: "music licence" })).toHaveCount(0);
   for (const el of await asked.locator(".rq-list a, .rq-word, .rq-badge, .rq-answer").all()) expect(await el.getAttribute("title")).toBeTruthy();
   // "asked by" opens the session it was asked on

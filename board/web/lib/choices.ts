@@ -5,7 +5,17 @@
 // answered where they live.
 import type { OvNeed, ShiftAsk } from "@/lib/api/types";
 
+/** A ghost's question answered from its card: one pill per option the ghost offered. The question
+ *  is the card's own title, so the choices carry none. A reserved question's options never approve
+ *  anything (the store refuses an approving option for it), so they are pills too. */
+export function answerChoices(short: string, options: string[]): ShiftAsk | null {
+  if (options.length < 2) return null;
+  return { question: "", choices: options.slice(0, 4).map((o, i) => ({ id: `option-${i}`, kind: "answer", label: o,
+    does: `Answers ${short}: ${o}.`, direction: `Answer ${short}: ${o}.` })) };
+}
+
 export function needChoices(n: OvNeed): ShiftAsk | null {
+  if (n.request) return answerChoices(n.request.short_id, n.request.options);
   const ref = n.ref || n.short_id || "it";
   const job = n.title.replace(/ failed$/i, "");
   switch (n.kind) {

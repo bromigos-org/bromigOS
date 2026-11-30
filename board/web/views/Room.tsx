@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Choices } from "@/components/Choices";
 import { Capped } from "@/components/More";
+import { answerChoices } from "@/lib/choices";
 import { Icon } from "@/components/ui";
 import roster from "@/lib/ghost-roster.gen.json";
 import { api } from "@/lib/api/client";
@@ -206,8 +207,8 @@ const askerOf = (q: ShiftRequest): string | null => {
 };
 
 /** A ghost's open question, as the design's decision card: the question as the title, why in a line,
- *  and where to answer it. Read-only: the board has no person, so it never answers. */
-function RequestCard({ q }: { q: ShiftRequest }) {
+ *  and its options as choices: until the board may act, a choice shows the words to tell VECTOR. */
+function RequestCard({ q, canAct }: { q: ShiftRequest; canAct: boolean }) {
   const session = q.session_route ? routeHash(q.session_route) : null;
   const left = until(q.expires_at);
   const facts = [q.cost && `cost ${q.cost}`, q.audience && `reaches ${q.audience}`, left && (left === "expired" ? "expired: the work holds" : `expires ${left}`)]
@@ -240,8 +241,9 @@ function RequestCard({ q }: { q: ShiftRequest }) {
         </span>
       )}
       {facts && <span className="small muted">{facts}</span>}
-      {q.options.length > 0 && <span className="small muted" title="The options the ghost offered">options: {q.options.join(" · ")}</span>}
-      <span className="rq-answer" title={`The board has no person, so it never answers. Answer ${q.short} in BRODEC on your phone, or with: bromigos ghosts answer ${q.short} --choice ID`}>
+      {answerChoices(q.short, q.options) ? <Choices ask={answerChoices(q.short, q.options)!} canAct={canAct} />
+        : q.options.length > 0 && <span className="small muted" title="The options the ghost offered">options: {q.options.join(" · ")}</span>}
+      <span className="rq-answer" title={`Or answer ${q.short} in BRODEC on your phone, or with: bromigos ghosts answer ${q.short} --choice ID`}>
         <Icon id="i-phone" size={16} />
         {q.answer}
         <code className="small">bromigos ghosts answer {q.short}</code>
@@ -261,7 +263,7 @@ function ColHead({ icon, tone, title, count, hint }: { icon: string; tone: strin
 }
 
 // How many cards a column shows before "Show N more", so the room fits one screen
-const CAP = { needs: 3, working: 4, shelf: 4, answered: 4, schedules: 4 };
+const CAP = { needs: 2, working: 4, shelf: 4, answered: 4, schedules: 4 };
 
 const cards = (rows: ShiftRow[], co: string, deep: boolean, unread: (r: ShiftRow, co: string) => boolean, canAct: boolean) =>
   rows.map((r) => (
@@ -273,7 +275,7 @@ const cards = (rows: ShiftRow[], co: string, deep: boolean, unread: (r: ShiftRow
 /** One Needs you column: the ghosts' open questions first, then the sessions only a person can move on. */
 function NeedsYou({ room, deep, unread, canAct }: { room: ShiftRoom; deep: boolean; unread: (r: ShiftRow, co: string) => boolean; canAct: boolean }) {
   const rows = room.lanes.find((l) => l.id === "needs_you")?.rows ?? [];
-  const items = [...room.requests.map((q) => <RequestCard key={q.short} q={q} />), ...cards(rows, room.tenant, deep, unread, canAct)];
+  const items = [...room.requests.map((q) => <RequestCard key={q.short} q={q} canAct={canAct} />), ...cards(rows, room.tenant, deep, unread, canAct)];
   return (
     <section className="rm-lane gx-col rq" aria-label="Needs you" title={`${LANE_HINT.needs_you}. Open requests are read-only here: answer on your phone or with bromigos ghosts answer`}>
       <ColHead icon="i-ask" tone="amber" title="Needs you" count={items.length} hint={LANE_HINT.needs_you} />

@@ -198,10 +198,10 @@ function NeedCard({ n, co, now, canAct }: { n: OvNeed; co: OvCompany | undefined
         </span>
       )}
       {needChoices(n) && <Choices ask={needChoices(n)!} canAct={canAct} />}
-      {q && q.options.length > 0 && <span className="small muted" title="The options offered">options: {q.options.join(" · ")}</span>}
+      {q && q.options.length > 0 && !needChoices(n) && <span className="small muted" title="The options offered">options: {q.options.join(" · ")}</span>}
       {q && (
         <>
-          <span className="rq-answer" title={`The board has no person, so it never answers. ${where}`}>
+          <span className="rq-answer" title={`Or: ${where}`}>
             <Icon id="i-phone" size={16} />
             Answer on phone or CLI
           </span>

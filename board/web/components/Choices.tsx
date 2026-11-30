@@ -56,7 +56,7 @@ export function Choices({ ask, canAct, big = false, onChoose }: {
 
   return (
     <div className={`ch${big ? " ch-big" : ""}`}>
-      <p className="ch-q">{ask.question}</p>
+      {ask.question && <p className="ch-q">{ask.question}</p>}
       <div className={big ? "ch-rows" : "ch-pills"}>
         {ask.choices.map((c, i) => (
           <span key={c.id} className="ch-opt">
