@@ -151,9 +151,13 @@ class Manifest:
         self.by_id = {a["id"]: a for a in self.assets}
         self.lock_path = root / "media.lock.json"
         self.lock = json.loads(self.lock_path.read_text()) if self.lock_path.is_file() else {}
+        self.touched = set()
 
     def save_lock(self):
-        self.lock = {k: self.lock[k] for k in sorted(self.lock) if k in self.by_id}
+        # Merge into what is on disk now: another media run may have locked other assets meanwhile.
+        disk = json.loads(self.lock_path.read_text()) if self.lock_path.is_file() else {}
+        disk.update({k: self.lock[k] for k in self.touched})
+        self.lock = {k: disk[k] for k in sorted(disk) if k in self.by_id}
         self.lock_path.write_text(json.dumps(self.lock, indent=1, sort_keys=True) + "\n")
 
     def selected(self, only):
@@ -492,6 +496,7 @@ def lock_assets(m, tree, assets, by, commit=None):
     head = commit or git(m.root, "rev-parse", "HEAD").strip()
     for a in assets:
         digest, n = sources_digest(tree, a["sources"])
+        m.touched.add(a["id"])
         m.lock[a["id"]] = {"sources": digest, "files": n, "outs": outs_digest(tree, a), "commit": head,
                            "made": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ") if by == "media run" else
                            git(m.root, "log", "-1", "--format=%cI", head).strip(), "by": by}

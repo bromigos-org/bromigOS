@@ -793,108 +793,108 @@
   "sources": "10851348c266486380610f3fec5d0227593c9b8e03866dbcc3bf3386100594bc"
  },
  "settings-accessibility": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 32,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "a554a915175c9b722ed117b359a80f070ee3114b",
+  "files": 39,
+  "made": "2026-11-30T06:23Z",
   "outs": {
-   "docs/images/settings-accessibility.webp": "ceae62346c27e16d1a46a3b6d85e636541f4c1cd",
-   "manual/src/images/settings-accessibility.webp": "f7263af8dec49e9d1faf2ce22ebb4de7bec36368"
+   "docs/images/settings-accessibility.webp": "f487cdeff71109711b46aede82a63318e0186dbe",
+   "manual/src/images/settings-accessibility.webp": "f487cdeff71109711b46aede82a63318e0186dbe"
   },
-  "sources": "96d9c1f48d88af49cbc194a68c1c850da6bb3cddd2412606ed4c1ac3af957090"
+  "sources": "4062ebdb407c1ceeddac1642d4c91e9a79ba1de8e88fbe6ce5ab3cae8357a343"
  },
  "settings-extensions": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 32,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "a554a915175c9b722ed117b359a80f070ee3114b",
+  "files": 39,
+  "made": "2026-11-30T06:23Z",
   "outs": {
-   "manual/src/images/settings-extensions.webp": "60e61e3aeec7726fae50a8d86b57abc98251bdc4"
+   "manual/src/images/settings-extensions.webp": "75a08340161ed206eb7763f7754c3580f97c579d"
   },
-  "sources": "96d9c1f48d88af49cbc194a68c1c850da6bb3cddd2412606ed4c1ac3af957090"
+  "sources": "4062ebdb407c1ceeddac1642d4c91e9a79ba1de8e88fbe6ce5ab3cae8357a343"
  },
  "settings-idle": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 32,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "a554a915175c9b722ed117b359a80f070ee3114b",
+  "files": 39,
+  "made": "2026-11-30T06:24Z",
   "outs": {
-   "docs/images/settings-idle.webp": "b4123ba3a2300dcb18441ea1924e1aad10a6ee2f",
-   "manual/src/images/settings-idle.webp": "2bb12af6eb752807daf974e7824930152bf88eab"
+   "docs/images/settings-idle.webp": "dfbb12fda290b30b2fa92827dc990b507715d761",
+   "manual/src/images/settings-idle.webp": "dfbb12fda290b30b2fa92827dc990b507715d761"
   },
-  "sources": "96d9c1f48d88af49cbc194a68c1c850da6bb3cddd2412606ed4c1ac3af957090"
+  "sources": "4062ebdb407c1ceeddac1642d4c91e9a79ba1de8e88fbe6ce5ab3cae8357a343"
  },
  "settings-peripherals": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 32,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "a554a915175c9b722ed117b359a80f070ee3114b",
+  "files": 39,
+  "made": "2026-11-30T06:23Z",
   "outs": {
-   "manual/src/images/settings-peripherals.webp": "343d336cc4469fe66fe8f77b5f72f49fa6ad50d9"
+   "manual/src/images/settings-peripherals.webp": "80674e3ac5b716a1e0bb4052cd9a94a6ee7c9d7e"
   },
-  "sources": "96d9c1f48d88af49cbc194a68c1c850da6bb3cddd2412606ed4c1ac3af957090"
+  "sources": "4062ebdb407c1ceeddac1642d4c91e9a79ba1de8e88fbe6ce5ab3cae8357a343"
  },
  "settings-search": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 32,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "a554a915175c9b722ed117b359a80f070ee3114b",
+  "files": 39,
+  "made": "2026-11-30T06:24Z",
   "outs": {
-   "manual/src/images/settings-search.webp": "8c663f2fc78d204bd3c94292c43f0bcfafaed1df"
+   "manual/src/images/settings-search.webp": "c7e52a0a38877909181569dbe601d50d8a909163"
   },
-  "sources": "96d9c1f48d88af49cbc194a68c1c850da6bb3cddd2412606ed4c1ac3af957090"
+  "sources": "4062ebdb407c1ceeddac1642d4c91e9a79ba1de8e88fbe6ce5ab3cae8357a343"
  },
  "settings-shortcuts": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 32,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "a554a915175c9b722ed117b359a80f070ee3114b",
+  "files": 39,
+  "made": "2026-11-30T06:23Z",
   "outs": {
-   "manual/src/images/settings-shortcuts.webp": "b2ddb31fe158ac2175301d10b54f3b4bda05b5d7"
+   "manual/src/images/settings-shortcuts.webp": "ac98873d46fbf2a69ed57e17037f638ceeae0d24"
   },
-  "sources": "96d9c1f48d88af49cbc194a68c1c850da6bb3cddd2412606ed4c1ac3af957090"
+  "sources": "4062ebdb407c1ceeddac1642d4c91e9a79ba1de8e88fbe6ce5ab3cae8357a343"
  },
  "settings-targets": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 32,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "a554a915175c9b722ed117b359a80f070ee3114b",
+  "files": 39,
+  "made": "2026-11-30T06:23Z",
   "outs": {
-   "manual/src/images/settings-targets.webp": "26e49f73ed913b6df3c52cbe0b247a4f7f68f22a"
+   "manual/src/images/settings-targets.webp": "5cce9449a515712a81f446986a4cebb00a4e8eaf"
   },
-  "sources": "96d9c1f48d88af49cbc194a68c1c850da6bb3cddd2412606ed4c1ac3af957090"
+  "sources": "4062ebdb407c1ceeddac1642d4c91e9a79ba1de8e88fbe6ce5ab3cae8357a343"
  },
  "settings-updates": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 32,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "a554a915175c9b722ed117b359a80f070ee3114b",
+  "files": 39,
+  "made": "2026-11-30T06:23Z",
   "outs": {
-   "docs/images/settings-updates.webp": "2eb20d4650495a5686cff3a8268a7958c10da9b6",
-   "manual/src/images/settings-updates.webp": "fc7ac22798470bbd0a0b356b0df54a3ec0f447fe"
+   "docs/images/settings-updates.webp": "5ed0d0a9462fa32669ffd2c072b46a95a5383840",
+   "manual/src/images/settings-updates.webp": "5ed0d0a9462fa32669ffd2c072b46a95a5383840"
   },
-  "sources": "96d9c1f48d88af49cbc194a68c1c850da6bb3cddd2412606ed4c1ac3af957090"
+  "sources": "4062ebdb407c1ceeddac1642d4c91e9a79ba1de8e88fbe6ce5ab3cae8357a343"
  },
  "shift-calendar": {
-  "by": "history",
-  "commit": "ae514121a95b46f91b3cc48037f5967d60a23339",
-  "files": 66,
-  "made": "2026-11-29T19:29:46-08:00",
+  "by": "media run",
+  "commit": "a554a915175c9b722ed117b359a80f070ee3114b",
+  "files": 67,
+  "made": "2026-11-30T06:23Z",
   "outs": {
-   "docs/images/shift-calendar.webp": "34c264eb4e01e3607fa89efbe319b0cfde2d900e"
+   "docs/images/shift-calendar.webp": "1f4400a87f5777c434d51af0bf687b16c96c9a1f"
   },
-  "sources": "29a35b0d8956e21819423f26b327dfdd776672dd1fa2bd5ba038797857c4f9e8"
+  "sources": "176e5c03a5e272bc0e12f6df48ef304b8d173a97ab218a8b8960b539713db6da"
  },
  "shift-command-center": {
-  "by": "history",
-  "commit": "ae514121a95b46f91b3cc48037f5967d60a23339",
-  "files": 66,
-  "made": "2026-11-29T19:29:46-08:00",
+  "by": "media run",
+  "commit": "a554a915175c9b722ed117b359a80f070ee3114b",
+  "files": 67,
+  "made": "2026-11-30T06:23Z",
   "outs": {
-   "docs/images/shift-command-center.webp": "c0fa034310207714d5f61122c4a0cdf301d18ba6",
-   "manual/src/images/shift-command-center.webp": "c0fa034310207714d5f61122c4a0cdf301d18ba6"
+   "docs/images/shift-command-center.webp": "51a846feef77a6a251a1c2f1c9a31401bc1c78ac",
+   "manual/src/images/shift-command-center.webp": "51a846feef77a6a251a1c2f1c9a31401bc1c78ac"
   },
-  "sources": "29a35b0d8956e21819423f26b327dfdd776672dd1fa2bd5ba038797857c4f9e8"
+  "sources": "176e5c03a5e272bc0e12f6df48ef304b8d173a97ab218a8b8960b539713db6da"
  },
  "shift-desk": {
   "by": "history",
@@ -908,15 +908,15 @@
   "sources": "38e076c5565ad692df66ec2ad21bf4c4711c133aa7e92aae67f6c65591713bac"
  },
  "shift-window": {
-  "by": "history",
-  "commit": "99f5f0e5300be9a818a5093ea804b2de8f5cbb30",
-  "files": 63,
-  "made": "2026-11-29T10:37:38-08:00",
+  "by": "media run",
+  "commit": "a554a915175c9b722ed117b359a80f070ee3114b",
+  "files": 67,
+  "made": "2026-11-30T06:23Z",
   "outs": {
-   "docs/images/shift-window.webp": "f63844e8889b9197a5361ea66f03e5e058a1b1bf",
-   "manual/src/images/shift-window.webp": "f63844e8889b9197a5361ea66f03e5e058a1b1bf"
+   "docs/images/shift-window.webp": "9356582611a3422e45bde6de10822cc56be6a956",
+   "manual/src/images/shift-window.webp": "9356582611a3422e45bde6de10822cc56be6a956"
   },
-  "sources": "790b0e2d78734fe116063c1ff24874c3bbcd8bad749f94c4412009e7d536b51a"
+  "sources": "176e5c03a5e272bc0e12f6df48ef304b8d173a97ab218a8b8960b539713db6da"
  },
  "theme-cinder": {
   "by": "history",

@@ -18,7 +18,7 @@ run = "python3 tools/media/privacy_check.py {files}"
 
 [jobs.render]
 # The README's and the manual's desktop pictures: a nested desktop in a headless kwin, the live layer by EGL.
-run = "tools/screenshots/render.py {out} --only {ids}"
+run = "tools/screenshots/render.py {out} --only {ids} --catalog live/lore/catalog.json"
 heavy = true
 needs = ["kwin_wayland", "Hyprland", "waybar", "grim", "kitty", "weston", "qemu + OVMF (boot-menu)", "a GPU with EGL", "tesseract"]
 
