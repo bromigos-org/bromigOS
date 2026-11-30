@@ -7,8 +7,13 @@ file is deleted (`bromigos server board sessions --end ID`).
 
 Files, in /var/lib/bromigos-board (the board's user's own, 0700):
   codes/<sha256 of the code>.json      {made_at, expires_at}; used up by deleting it
-  sessions/<id>.json                    {id, hash, browser, created_at, expires_at, via}; the file's
-                                        own time is when the session was last used
+  sessions/<id>.json                    {id, hash, browser, created_at, expires_at, via, role, account};
+                                        the file's own time is when the session was last used
+
+A session made with a code is the owner's: the code proves the person can work at the server
+(or in the cluster). One made with a Bromigos account (account.py) is that account's, with the
+role root's [board] members give it, and `account` {sub, callsign, name}; the API checks the
+account is still a member on every request (api.session_of).
 
 Only the board's user works in these folders. `bromigos server board code` and `sessions` are
 run by root, and become that user first (cli.become_board_user): root never follows a path the
@@ -176,12 +181,15 @@ def _seen(dfd, name, now):
     os.utime(name, (now / 1000, now / 1000), dir_fd=dfd, follow_symlinks=False)
 
 
-def new_session(user_agent="", via="code", now=None):
+def new_session(user_agent="", via="code", now=None, role="owner", account=None):
     """(cookie value, session record)."""
     now = paths.now_ms() if now is None else now
     sid, token = secrets.token_hex(8), secrets.token_urlsafe(32)
     rec = {"id": sid, "hash": _sha(token), "browser": browser_name(user_agent),
-           "via": via, "created_at": now, "expires_at": now + SESSION_MS}
+           "via": via, "created_at": now, "expires_at": now + SESSION_MS,
+           "role": role if role in paths.ROLES else "member"}
+    if account:
+        rec["account"] = {k: str(account.get(k) or "") for k in ("sub", "callsign", "name")}
     with folder(paths.SESSIONS) as dfd:
         paths.write_at(dfd, sid + ".json", paths.dump(rec), 0o600, replace=False)
         _seen(dfd, sid + ".json", now)
@@ -221,7 +229,11 @@ def session_for(cookie, now=None):
 
 def public(rec):
     """A session as the lists show it: never its hash."""
-    return {k: rec.get(k) for k in ("id", "browser", "via", "created_at", "expires_at", "last_seen_at")}
+    out = {k: rec.get(k) for k in ("id", "browser", "via", "created_at", "expires_at", "last_seen_at")}
+    out["role"] = rec.get("role") if rec.get("role") in paths.ROLES else "owner"
+    acct = rec.get("account") if isinstance(rec.get("account"), dict) else None
+    out["account"] = {k: str(acct.get(k) or "") for k in ("sub", "callsign", "name")} if acct else None
+    return out
 
 
 def sessions(now=None):

@@ -160,6 +160,12 @@ export function Pages() {
         </Page>
       );
     case "settings": // read-only: how the server is set, and the file or command that changes it
+      if (route.tab === "signin")
+        return (
+          <Page label="Settings › Sign-in">
+            <Ways place="settings" />
+          </Page>
+        );
       if (!SETTINGS_BUILT.includes(route.tab)) return <Placeholder place="settings" />;
       return (
         <Page label={`Settings › ${TABS.settings?.find((t) => t.id === route.tab)?.label ?? ""}`}>

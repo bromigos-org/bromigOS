@@ -51,7 +51,9 @@ SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
 SystemCallErrorNumber=EPERM
 CapabilityBoundingSet=
-# the socket comes from systemd; it opens none of its own
+# the socket comes from systemd; it listens on none of its own
 # AF_NETLINK: to read the lab interface's addresses (rtnetlink's RTM_GETADDR, read-only)
-RestrictAddressFamilies=AF_UNIX AF_NETLINK
-IPAddressDeny=any
+# AF_INET, AF_INET6: out to the Bromigos account system only, while someone signs in with their
+# account (account.py: the device flow's requests, to the issuer root's [board] names). Nothing
+# listens on them
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6

@@ -61,6 +61,13 @@ export class Service {
   browsers: { id: string; current: boolean }[] | null = null;
   /** Sign-in's next answers before the code is checked (the service's 503 `busy`, say), one each. */
   signinFirst: Answer[] = [];
+  /** A Bromigos account sign-in's poll answers, in turn, by the names of the service's real
+   *  samples (account_pending, account_approved, account_not_shared, …); the last repeats. */
+  accountPolls: string[] = ["account_pending", "account_approved"];
+  /** POST /api/session/account's answer, by its sample's name. */
+  accountStart = "account_start";
+  /** Signed in with the account: GET /api/session is the member's session. */
+  member = false;
   /** Milliseconds /api/session waits before answering. */
   sessionDelay = 0;
   seen: Seen[] = [];
@@ -103,8 +110,20 @@ export class Service {
     const q = route.request(), url = new URL(q.url()), path = url.pathname, method = q.method();
     this.seen.push({ method, path, headers: q.headers(), body: q.postData() });
     if (path === "/api/door") return this.send(route, this.door);
+    if (path === "/api/session/account" || path === "/api/session/account/poll") {
+      if (q.headers()["x-bromigos-board"] !== "1") return this.real(route, "signin_no_header");
+      if (method === "DELETE") return this.send(route, { schema: 1, state: "cancelled" });
+      if (path === "/api/session/account") return this.real(route, this.accountStart);
+      const name = this.accountPolls.length > 1 ? this.accountPolls.shift()! : this.accountPolls[0];
+      if (name === "account_approved") {
+        this.signedIn = true;
+        this.member = true;
+      }
+      return this.real(route, name);
+    }
     if (path === "/api/session" || path.startsWith("/api/session/")) {
       if (method === "GET") {
+        if (this.signedIn && this.member) return this.real(route, "session_member");
         if (this.sessionDelay) await new Promise((r) => setTimeout(r, this.sessionDelay));
         if (this.signedIn && this.browsers) return this.send(route, { ...copy(real.http.session_signed_in.body), browsers: this.browsers });
         return this.real(route, this.signedIn ? "session_signed_in" : "session_signed_out");

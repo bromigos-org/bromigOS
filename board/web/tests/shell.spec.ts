@@ -7,8 +7,8 @@ import { open } from "./helpers";
 test("the door shows the apps and nothing else", async ({ page }) => {
   await open(page, "door");
   await expect(page.locator(".sh-crumb")).toHaveText(/The door$/);
-  await expect(page.locator(".door-tiles .tile")).toHaveCount(6);
-  await expect(page.locator(".door-tiles .tile").first()).toHaveAttribute("href", "https://photos-myserver.local");
+  await expect(page.locator(".door-tiles .gtile")).toHaveCount(6);
+  await expect(page.locator(".door-tiles .gtile").first()).toHaveAttribute("href", "https://photos-myserver.local");
   for (const gone of [".sh-rail", ".sh-strip", ".sh-search", ".menu.um"]) await expect(page.locator(gone)).toHaveCount(0);
   await expect(page.locator("#view")).not.toContainText(/v3\.3\.5|Running|GB|%/);
 });
@@ -20,7 +20,7 @@ test("the door with nothing installed says so", async ({ page }) => {
 
 test("signing in with the one-time code, and out again", async ({ page }) => {
   await open(page, "door");
-  await page.getByRole("link", { name: "Sign in with a code" }).click();
+  await page.getByRole("link", { name: "Type a code" }).click();
   await expect(page.getByRole("dialog", { name: "Sign in" })).toBeVisible();
   const field = page.getByRole("textbox", { name: "One-time code" });
   await expect(field).toBeFocused();

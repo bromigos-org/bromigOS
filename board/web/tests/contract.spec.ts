@@ -19,8 +19,8 @@ test("the door: the real door document, and only the door's two requests", async
   s.signedIn = false;
   const w = await openReal(page, s);
   await expect(page.locator(".sh-crumb")).toHaveText(/The door$/);
-  await expect(page.locator(".door-tiles .tile")).toHaveCount(real.doors.healthy.tiles.length);
-  await expect(page.locator(".door-tiles .tile").first()).toHaveAttribute("href", real.doors.healthy.tiles[0].open.url);
+  await expect(page.locator(".door-tiles .gtile")).toHaveCount(real.doors.healthy.tiles.length);
+  await expect(page.locator(".door-tiles .gtile").first()).toHaveAttribute("href", real.doors.healthy.tiles[0].open.url);
   expect([...new Set(s.seen.map((x) => `${x.method} ${x.path}`))].sort()).toEqual(["GET /api/door", "GET /api/session"]);
   expect(w.errors).toEqual([]);
   expect(await w.csp()).toEqual([]);
@@ -344,8 +344,8 @@ test("an address the server gives becomes a link only when it is http or https",
   // the door: only the one address that is a web address is a tile
   s.signedIn = false;
   await page.reload();
-  await expect(page.locator(".door-tiles .tile")).toHaveCount(1);
-  await expect(page.locator(".door-tiles .tile")).toHaveAttribute("href", "https://ok.example");
+  await expect(page.locator(".door-tiles .gtile")).toHaveCount(1);
+  await expect(page.locator(".door-tiles .gtile")).toHaveAttribute("href", "https://ok.example");
 });
 
 // ---------------------------------------------------------------- when the server stops answering
@@ -410,7 +410,7 @@ test("the door when the server isn't there: said, and asked again", async ({ pag
   await expect(page.locator(".unreach")).toContainText("isn't answering");
   s.door = real.doors.healthy;
   await pass(page, 11_000);
-  await expect(page.locator(".door-tiles .tile")).toHaveCount(real.doors.healthy.tiles.length);
+  await expect(page.locator(".door-tiles .gtile")).toHaveCount(real.doors.healthy.tiles.length);
 });
 
 test("the session ends elsewhere (401 mid-session): back to the door", async ({ page }) => {
@@ -422,7 +422,7 @@ test("the session ends elsewhere (401 mid-session): back to the door", async ({ 
   await pass(page, 16_000);
   await expect(page.locator(".sh-crumb")).toHaveText(/The door$/);
   await expect(page.locator(".sh-rail")).toHaveCount(0);
-  await expect(page.locator(".door-tiles .tile").first()).toBeVisible();
+  await expect(page.locator(".door-tiles .gtile").first()).toBeVisible();
 });
 
 test("the stream says signed-out: the page asks, and goes back to the door", async ({ page }) => {

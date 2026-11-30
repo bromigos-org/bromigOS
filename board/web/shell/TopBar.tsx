@@ -6,6 +6,7 @@ import { useLab } from "@/lib/lab";
 import { href, PLACE_NAME, TABS, type Place } from "@/lib/routes";
 import { KIND_ICON } from "./Rail";
 import { holoIcon } from "@/lib/icons";
+import { Chip, Face } from "@/components/ghost";
 
 function crumb(place: Place, tab: string, id: string | null, sheet: string | null, app: string | null): string {
   if (place === "machine") return (TABS.machine ?? []).find((t) => t.id === tab)?.label ?? (tab === "setup" ? "Set-up" : "Overview");
@@ -101,21 +102,25 @@ function You() {
     return () => document.removeEventListener("pointerdown", away);
   }, []);
   const close = () => ref.current && (ref.current.open = false);
+  const role = s?.role ?? "owner";
+  const who = s?.account ? s.account.callsign || s.account.name : null;
+  const how = s?.via === "account" ? `with the Bromigos account ${who}` : "with a one-time code";
   return (
     <details className="menu end um" ref={ref}>
-      <summary title={`You: signed in on this browser${s?.browser ? ` (${s.browser.name})` : ""} as this lab's owner. Press for your signed-in browsers and sign out.`} aria-label="You">
-        <Icon id="i-user" move="beat" />
+      <summary title={`You: ${who ?? "this browser"}, signed in ${how} as the lab's ${role}. Press for your signed-in browsers and sign out.`} aria-label="You">
+        <Face person={s?.account ?? null} size={32} role={role} />
+        {who && <span className="um-cs">{who}</span>}
       </summary>
       <div className="menu-list">
-        <a href="#people/ways" onClick={close} title="This browser: signed in as the lab's owner with a one-time code from the server. Opens People › Ways in.">
-          <span className="face" aria-hidden="true">
-            <Icon id="i-user" size={16} />
+        <a href="#people/ways" onClick={close} title={`You: signed in ${how}${s?.browser ? ` on ${s.browser.name}` : ""}, as the lab's ${role}. Opens People › Ways in.`}>
+          <Face person={s?.account ?? null} size={40} role={role} />
+          <span className="um-who">
+            <b>{who ?? "This browser"}</b>
+            <span className="small muted">{s?.account?.name && s.account.name !== who ? `${s.account.name} · ` : ""}{s?.browser?.name ?? "this browser"}</span>
           </span>
-          <span>{s?.browser?.name ?? "This browser"}</span>
-          <span className="st ok">
-            <Icon id="s-ok" size={16} />
-            OWNER
-          </span>
+          <Chip tone={role === "owner" ? "ok" : "info"} hint={role === "owner" ? "The lab's owner: sees and changes everything the board offers" : "A member of the lab: sees the board, and doesn't change anything on it"}>
+            {role === "owner" ? "Owner" : "Member"}
+          </Chip>
         </a>
         <a href="#people/ways" onClick={close} title={`Your signed-in browsers: ${others}, each with a sign-out (People › Ways in)`}>
           <Icon id="i-browser" size={20} />
@@ -145,7 +150,8 @@ export function TopBar({ signedIn }: { signedIn: boolean }) {
   const machinePage = route.place === "machine";
   const scoped = signedIn && !!scope && !machinePage && route.place !== "home" && !!TABS[route.place];
   const { door } = useLab();
-  const labName = (board.state === "ok" ? board.doc.lab.name : door.state === "ok" ? door.doc.lab.name : "").toUpperCase() || "LAB";
+  // the lab's own name, as the server gives it (sentence case: the Ghost UI keeps capitals for callsigns)
+  const labName = (board.state === "ok" ? board.doc.lab.name : door.state === "ok" ? door.doc.lab.name : "") || "Lab";
   const app = route.place === "app" && board.state === "ok" ? (board.doc.apps?.find((t) => t.id === route.id)?.job ?? null) : null;
   const page = signedIn ? crumb(route.place, route.tab, route.id, route.sheet, app) : route.place === "signin" ? "Sign in" : "The door";
   return (

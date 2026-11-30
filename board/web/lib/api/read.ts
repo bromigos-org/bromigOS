@@ -6,6 +6,7 @@
 // costs its own panel a "couldn't be read", never the page.
 import { webUrl } from "../url";
 import type {
+  AccountFlow, AccountPoll, Person,
   ActionAnswer, ActivityEvent, BackupsStatus, Board, Browser, CarriedDrive, Door, DoorTile, Drive, DriveHealth, DriveVerdict, Fixed,
   Hardware, JobRecord, JobState, JobStep, Machine, MachineKind, MachineReadings, NeedsYou, Part, Reading, SeriesName, Session, Shape,
   StepState, Tile, TileState, UpdatesStatus, Vitals, VitalsRange,
@@ -48,14 +49,45 @@ export function readDoor(doc: unknown): Door {
     world: str(d.world, "wick"),
     door: bool(d.door, true),
     tiles: each(d.tiles, doorTile),
-    signin: { code: bool(signin.code), phone: bool(signin.phone), account: bool(signin.account) },
+    signin: {
+      code: bool(signin.code),
+      phone: bool(signin.phone),
+      account: bool(signin.account),
+      // an older service says neither: it is a server's, at its console
+      code_command: str(signin.code_command, "sudo bromigos server board code"),
+      code_where: str(signin.code_where, "at the server"),
+      deployment: oneOf(signin.deployment, ["server", "cluster"] as const, "server"),
+    },
   };
+}
+
+function person(v: unknown): Person | null {
+  const o = obj(v);
+  if (!o) return null;
+  const callsign = str(o.callsign).slice(0, 40), name = str(o.name).slice(0, 40);
+  return callsign || name ? { callsign, name } : null;
+}
+
+export function readAccountFlow(doc: unknown): AccountFlow {
+  const d = obj(doc) ?? {};
+  const uri = webUrl(d.verification_uri), complete = webUrl(d.verification_uri_complete) ?? uri;
+  const code = str(d.user_code);
+  if (!str(d.flow) || !code || !uri || !complete) throw new Error("not a flow");
+  return { flow: str(d.flow), user_code: code, verification_uri: uri, verification_uri_complete: complete,
+    expires_in: num(d.expires_in) ?? 600, interval: Math.max(1, num(d.interval) ?? 5) };
+}
+
+export function readAccountPoll(doc: unknown): AccountPoll {
+  const d = obj(doc) ?? {};
+  if (d.state === "approved") return { state: "approved", session: readSession(d) };
+  return { state: "pending", wait_s: Math.max(1, Math.min(60, num(d.wait_s) ?? 5)), words: str(d.words, "Waiting for you to approve the code.") };
 }
 
 function browser(o: Obj): Browser | null {
   const id = str(o.id);
   if (!id) return null;
-  return { id, name: str(o.name, "A browser"), signed_in_at: num(o.signed_in_at), last_seen_at: num(o.last_seen_at), expires_at: num(o.expires_at), current: bool(o.current) };
+  return { id, name: str(o.name, "A browser"), signed_in_at: num(o.signed_in_at), last_seen_at: num(o.last_seen_at), expires_at: num(o.expires_at), current: bool(o.current),
+    via: oneOf(o.via, ["code", "account"] as const, "code"), role: oneOf(o.role, ["owner", "member"] as const, "owner"), account: person(o.account) };
 }
 
 export function readSession(doc: unknown): Session {
@@ -64,7 +96,9 @@ export function readSession(doc: unknown): Session {
   const signed = d.signed_in === true;
   return {
     signed_in: signed,
-    role: signed ? oneOf(d.role, ["owner", "viewer"] as const, "owner") : null,
+    role: signed ? oneOf(d.role, ["owner", "member"] as const, "member") : null,
+    via: signed ? oneOf(d.via, ["code", "account"] as const, "code") : null,
+    account: signed ? person(d.account) : null,
     browser: signed && b && str(b.id) ? { id: str(b.id), name: str(b.name, "This browser") } : null,
     expires_at: num(d.expires_at),
     browsers: signed ? each(d.browsers, browser) : [],

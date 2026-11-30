@@ -1,0 +1,302 @@
+/* The board's shell and door in the Ghost UI (brodec docs/GHOST_UI.md; the approved board design,
+   which the company room already wears: styles/room.css). Rounded cards on the world's floor, round
+   icon tiles, pill buttons and chips, Geist for reading and Geist Mono only for data and commands,
+   sentence case (capitals stay for callsigns and section captions). The colours are tokens.css's
+   GHOST UI block, made for each world. Loaded after base.css and shell.css: it restyles their parts
+   in place, so every page sits in the same shell. */
+
+body { background: var(--canvas); }
+
+/* ---- the rail ---- */
+.sh-rail { background: var(--side); border-right: 0; box-shadow: inset -1px 0 0 var(--ring); gap: 6px; padding: 14px 0; font-family: var(--sans); }
+.sh-lab { padding: 0 0 6px; text-shadow: none; max-width: none; cursor: pointer; }
+.sh-lab-em { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent-tint); color: var(--accent-text);
+  font: 700 16px/1 var(--sans); letter-spacing: 0; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent); }
+.sh-lab:hover .sh-lab-em, .sh-lab:focus-visible .sh-lab-em { background: var(--s3); color: var(--ink); }
+.sh-sep { width: 28px; background: var(--ring); }
+.sh-i { width: 44px; height: 44px; border: 0; border-radius: 50%; color: var(--ink3); background: transparent; }
+.sh-i:hover, .sh-i:focus-visible { color: var(--ink); background: var(--s2); border: 0; }
+.sh-i.on { color: var(--accent-text); background: var(--s3); border: 0; box-shadow: none; }
+.sh-i.on::before { content: ""; position: absolute; left: -16px; top: 50%; width: 4px; height: 20px; margin-top: -10px; border-radius: var(--r-pill); background: var(--accent); }
+.sh-i.sh-m { width: 56px; height: 60px; padding-bottom: 14px; border-radius: var(--r-row); }
+.sh-i.sh-m.on::before { left: -10px; }
+.sh-i .sh-rl { font: 600 10px/1 var(--sans); letter-spacing: 0; color: var(--ink3); bottom: 5px; }
+.sh-i.sh-m.on .sh-rl { color: var(--accent-text); }
+.sh-i .sh-sd, .sh-i .sh-up { background: var(--side); }
+.sh-i.on .sh-sd, .sh-i.on .sh-up, .sh-i:hover .sh-sd, .sh-i:hover .sh-up { background: transparent; }
+.sh-i .sh-sd.ok { color: var(--done); }
+@container proto (max-width: 860px) {
+  .sh-rail { box-shadow: inset 0 1px 0 var(--ring); border-top: 0; padding: 4px 2px; }
+  .sh-i { width: 44px; height: 44px; }
+  .sh-i.on::before { left: 50%; top: auto; bottom: -6px; width: 20px; height: 3px; margin: 0 0 0 -10px; }
+}
+
+/* ---- the top bar and the crumb ---- */
+.sh-top { background: color-mix(in srgb, var(--canvas) 90%, transparent); border-bottom: 0; box-shadow: 0 1px 0 var(--ring); font-family: var(--sans); padding: 10px 24px; }
+h1.sh-crumb { font: 600 15px/1.3 var(--sans); letter-spacing: 0; color: var(--ink); gap: 6px; cursor: default; }
+.sh-crumb a { color: var(--ink2); font-weight: 500; text-decoration: none; border-radius: var(--r-pill); padding: 4px 8px; margin-left: -8px; }
+.sh-crumb a:hover, .sh-crumb a:focus-visible { color: var(--ink); background: var(--s1); }
+.sh-crumb .sh-csep { color: var(--ink3); font-weight: 400; }
+.sh-crumb span:last-child { color: var(--ink); }
+.sh-search { border: 0; border-radius: var(--r-pill); background: var(--s1); box-shadow: inset 0 0 0 1px var(--ring); height: 40px; padding: 0 14px; color: var(--ink3); }
+.sh-search input { font: 14px var(--sans); color: var(--ink); }
+.sh-search input::placeholder { color: var(--ink3); }
+.sh-search:focus-within { outline: 2px solid var(--accent-text); outline-offset: 2px; border-radius: var(--r-pill); }
+.sh-found { border: 0; border-radius: var(--r-row); background: var(--s1); box-shadow: inset 0 0 0 1px var(--ring), 0 24px 60px -24px #000; padding: 6px; }
+.sh-found a { border-radius: 12px; font: 13px var(--sans); letter-spacing: 0; color: var(--ink); }
+.sh-found a:hover, .sh-found a:focus-visible { color: var(--ink); background: var(--s2); }
+.sh-found li.none { font: 13px var(--sans); color: var(--ink2); }
+.sh-top .ib, .sh-sheethead .ib { width: 40px; height: 40px; }
+.sh-depth.has { border: 0; color: var(--ink2); }
+.sh-scope { border: 0; border-radius: var(--r-pill); background: var(--s1); box-shadow: inset 0 0 0 1px var(--ring); color: var(--ink2); font: 600 12.5px var(--sans); height: 34px; }
+.sh-scope b { color: var(--ink); }
+.sh-lost { border: 0; border-radius: var(--r-pill); background: var(--amber-tint); color: var(--amber-text); font: 600 12.5px var(--sans); height: 34px; padding: 0 12px; }
+.sh-view { padding: 22px 24px 28px; }
+@container proto (max-width: 860px) { .sh-top { padding: 8px 12px; } h1.sh-crumb { font-size: 14px; } .sh-view { padding: 14px 12px 18px; } }
+
+/* You: the account's face and callsign, or a person's mark for a one-time code */
+.menu.um > summary { width: auto; height: 40px; padding: 4px; gap: 8px; border: 0; border-radius: var(--r-pill); background: var(--s1); color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ring); font: 600 12px var(--sans); letter-spacing: .07em; }
+.menu.um > summary:has(.um-cs) { padding-right: 14px; }
+.menu.um > summary:hover, .menu.um[open] > summary { background: var(--s2); color: var(--ink); }
+.um-cs { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-list { border: 0; border-radius: var(--r-row); background: var(--s1); box-shadow: inset 0 0 0 1px var(--ring), 0 24px 60px -24px #000; padding: 6px; font-family: var(--sans); }
+.menu-list a { border: 0; border-radius: 12px; font: 13px var(--sans); letter-spacing: 0; color: var(--ink); }
+.menu-list a:hover, .menu-list a:focus-visible { color: var(--ink); background: var(--s2); box-shadow: none; }
+.menu.um .menu-list { min-width: 300px; }
+.menu.um .menu-list a:first-child { grid-template-columns: 40px minmax(0, 1fr) auto; padding: 8px; }
+.um-who { display: grid; gap: 1px; min-width: 0; }
+.um-who b { color: var(--ink); font-weight: 600; letter-spacing: .04em; }
+@container proto (max-width: 860px) { .um-cs { display: none; } .menu.um > summary:has(.um-cs) { padding-right: 4px; } }
+
+/* ---- a place's tabs: the pill track (GhostSegmented) ---- */
+.sh-tabs { display: inline-flex; width: fit-content; max-width: 100%; gap: 4px; padding: 4px; margin-bottom: 4px; border-bottom: 0; border-radius: var(--r-pill);
+  background: var(--s1); box-shadow: inset 0 0 0 1px var(--ring); }
+.sh-tab { border: 0; border-radius: var(--r-pill); margin: 0; padding: 7px 14px; min-height: 34px; font: 600 13.5px var(--sans); letter-spacing: 0; text-transform: none; color: var(--ink2); }
+a.sh-tab:hover, a.sh-tab:focus-visible { color: var(--ink); background: var(--s2); }
+.sh-tab.on { color: var(--ink); background: var(--s3); border: 0; box-shadow: none; }
+.sh-tab.off, .sh-tab.off:hover { color: var(--ink3); }
+.sh-tab .pl { font-size: 11px; line-height: 16px; padding: 0 6px; }
+
+/* ---- the planned mark: a dashed pill that never takes a state's colour (IA.md §4) ---- */
+.pl { border: 1px dashed var(--line-soft); border-radius: var(--r-pill); color: var(--ink3); background: transparent; font: 600 11.5px/18px var(--sans);
+  letter-spacing: 0; text-transform: capitalize; padding: 0 8px; }
+.ex, .approx { border-radius: var(--r-pill); font-family: var(--sans); letter-spacing: 0; }
+
+/* ---- panels: rounded cards on the floor, no corner brackets (EMBER) ---- */
+.panel { background: var(--s1); border: 0; border-radius: var(--r-card); box-shadow: inset 0 0 0 1px var(--ring); }
+.panel::before, .panel::after { display: none; }
+.panel.quiet { background: transparent; }
+.panel.is-warn { background: var(--amber-tint); background-image: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 25%, transparent); }
+/* a panel's heading is a section caption (GHOST_UI.md, "caption"): the older pages keep their capitals as captions */
+.panel > h3, .panel > h2.ph, h2.ph { font: 600 12px/1.3 var(--sans); letter-spacing: .04em; color: var(--ink2); }
+.panel.is-warn > h3, .panel.is-warn > h2.ph { color: var(--amber-text); }
+h2.ph.muted { color: var(--ink3); }
+.panel pre, .sh-drawer pre { background: var(--canvas); border: 0; border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--ring); color: var(--ink2); }
+
+/* round icon buttons, pill chips and rounded fields everywhere in the shell */
+.ib { border: 0; border-radius: 50%; background: var(--s2); color: var(--ink2); }
+.ib:hover, .ib:focus-visible { color: var(--ink); background: var(--s3); }
+.ib.on { color: var(--accent-text); background: var(--s3); border: 0; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent); }
+.ib.big { background: var(--accent); color: var(--on-accent); border: 0; }
+.ib.big:hover, .ib.big:focus-visible { background: var(--accent-text); color: var(--on-accent); }
+.ib.danger { background: var(--red-tint); color: var(--red-text); border: 0; }
+.ib.danger:hover { background: color-mix(in srgb, var(--red) 25%, var(--red-tint)); color: var(--red-text); }
+.ib.off, .ib.off:hover { background: var(--s2); color: var(--ink3); border: 0; opacity: .7; }
+.chip { border: 0; border-radius: var(--r-pill); background: var(--s2); color: var(--ink2); padding: 3px 10px; font: 600 11.5px/1.4 var(--sans); letter-spacing: .04em; }
+.chip.lit { background: var(--accent-tint); color: var(--accent-text); }
+.chip.amber { background: var(--amber-tint); color: var(--amber-text); }
+.chip.red { background: var(--red-tint); color: var(--red-text); }
+.field { border: 0; border-radius: var(--r-md); background: var(--s2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--ring); }
+.field:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
+.rows li { border-top-color: var(--ring); }
+
+/* ---- sheets and drawers ---- */
+.page.sh-sheet, .sh-view > .page.sh-sheet { border: 0; border-radius: var(--r-sheet); background: var(--side); padding: 6px 20px 20px;
+  box-shadow: inset 0 0 0 1px var(--ring), 0 30px 80px -20px #000, 0 0 0 100vmax color-mix(in srgb, var(--canvas) 55%, transparent); }
+.sh-sheethead { border-bottom: 0; padding: 12px 0 8px; margin-bottom: 8px; }
+.sh-sheethead h2, .sh-sheethead b { font: 600 18px/1.3 var(--sans); letter-spacing: 0; text-transform: none; color: var(--ink); }
+.sh-sheethead > a.ib { border-radius: 50%; }
+.sh-drawer { border: 0; background: var(--side); box-shadow: inset 0 0 0 1px var(--ring), 0 0 60px -10px #000; }
+.sh-dright { border-radius: var(--r-sheet) 0 0 var(--r-sheet); }
+.sh-dbottom { border-radius: var(--r-sheet) var(--r-sheet) 0 0; }
+.dp-item > h3 { font: 600 12px/1.3 var(--sans); letter-spacing: .04em; color: var(--ink2); }
+.page.sh-under { opacity: .35; }
+
+/* ---- the activity strip along the bottom ---- */
+.strip { border-top: 0; background: var(--side); box-shadow: 0 -1px 0 var(--ring); font-family: var(--sans); }
+.strip.run { box-shadow: 0 -1px 0 color-mix(in srgb, var(--accent) 35%, transparent); }
+.strip.ask { background: var(--amber-tint); box-shadow: 0 -1px 0 color-mix(in srgb, var(--amber) 35%, transparent); }
+.strip.fail { background: var(--red-tint); box-shadow: 0 -1px 0 color-mix(in srgb, var(--red) 35%, transparent); }
+.strip .what b { color: var(--ink); font-weight: 600; }
+.strip .what > span { color: var(--ink2); }
+
+/* ================================================================ the Ghost UI's parts */
+.gsub { color: var(--ink2); font: 13px/1.45 var(--sans); }
+.gdisplay { margin: 0; font: 700 26px/1.15 var(--sans); letter-spacing: -0.01em; color: var(--ink); text-transform: none; text-shadow: none; }
+
+/* a card (GhostCard): EMBER, padded 14-16, 20 or 22 round */
+.gcard { display: grid; gap: 12px; align-content: start; padding: 16px; border-radius: var(--r-card); background: var(--s1); box-shadow: inset 0 0 0 1px var(--ring);
+  font-family: var(--sans); color: var(--ink); min-width: 0; }
+.gcard-lg { border-radius: var(--r-card-large); padding: 18px; }
+.gcard-head { display: flex; gap: 12px; align-items: flex-start; min-width: 0; }
+.gcard-head > .gc { margin-left: auto; flex: none; }
+.gcard-tt { display: grid; gap: 3px; min-width: 0; flex: 1; }
+.gcard h2, .gcard h3 { margin: 0; display: block; min-height: 0; font: 600 18px/1.3 var(--sans); letter-spacing: 0; color: var(--ink); text-transform: none; }
+.gcard h3, .gcard h2.gcard-h3 { font-size: 16px; }
+
+/* a round icon tile */
+.gt { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--s2); color: var(--ink2); }
+.gt-48 { width: 48px; height: 48px; }
+.gt-accent { background: var(--accent-tint); color: var(--accent-text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent); }
+.gt-amber { background: var(--amber-tint); color: var(--amber-text); }
+.gt-info { background: var(--s2); color: var(--info); }
+
+/* a pill button (GhostPillButton): 44 tall, icon then word */
+.gp { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 0; border-radius: var(--r-pill);
+  font: 600 13.5px/1.2 var(--sans); letter-spacing: 0; text-decoration: none; cursor: pointer; white-space: nowrap; background: var(--s3); color: var(--ink); }
+.gp svg { flex: none; }
+.gp:hover, .gp:focus-visible { background: color-mix(in srgb, var(--ink) 14%, var(--s3)); }
+.gp:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.gp-primary { background: var(--accent); color: var(--on-accent); }
+.gp-primary:hover, .gp-primary:focus-visible { background: var(--accent-text); color: var(--on-accent); }
+.gp-line { background: transparent; box-shadow: inset 0 0 0 1.5px var(--line-soft); }
+.gp-quiet { background: transparent; color: var(--ink2); padding: 0 12px; }
+.gp-quiet:hover, .gp-quiet:focus-visible { background: var(--s2); color: var(--ink); }
+.gp-danger { background: var(--red-tint); color: var(--red-text); }
+.gp[disabled], .gp[aria-disabled="true"] { background: var(--s2); color: var(--ink3); cursor: not-allowed; }
+.gp-sm { min-height: 34px; padding: 0 14px; font-size: 13px; }
+.gacts { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+.gchips { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+
+/* a chip (GhostChip) */
+.gc { display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px; border-radius: var(--r-pill); background: var(--s2); color: var(--ink2);
+  font: 600 12.5px/1.25 var(--sans); letter-spacing: 0; white-space: nowrap; cursor: help; }
+.gc svg { flex: none; }
+.gc-ok { background: var(--accent-tint); color: var(--accent-text); }
+.gc-amber { background: var(--amber-tint); color: var(--amber-text); }
+.gc-red { background: var(--red-tint); color: var(--red-text); }
+.gc-info { color: var(--info); }
+.gc-planned { background: transparent; color: var(--ink3); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.gc-planned:not(:has(svg)) { border: 1px dashed var(--line-soft); box-shadow: none; padding: 3px 10px; }
+
+/* a round icon button (GhostPillButton.icon) and a command with its copy button */
+.gi { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--s2); color: var(--ink2); cursor: pointer; }
+.gi:hover, .gi:focus-visible { background: var(--s3); color: var(--ink); }
+.gi:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.gi-done { color: var(--accent-text); }
+.gcmd { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 6px 6px 14px; border-radius: var(--r-md); background: var(--canvas); box-shadow: inset 0 0 0 1px var(--ring); }
+.gcmd code { flex: 1; min-width: 0; font: 13px/1.45 var(--mono); color: var(--ink); overflow-wrap: anywhere; }
+
+/* a person's face: their callsign's letter in a ring, on the stage */
+.gf { display: inline-grid; place-items: center; flex: none; border-radius: 50%; background: radial-gradient(circle at 50% 40%, var(--accent-tint), var(--stage) 75%);
+  color: var(--accent-text); font: 700 14px/1 var(--sans); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+.gf-24 { width: 24px; height: 24px; font-size: 11px; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
+.gf-32 { width: 32px; height: 32px; }
+.gf-40 { width: 40px; height: 40px; font-size: 16px; }
+.gf-56 { width: 56px; height: 56px; font-size: 22px; }
+.gf-member { box-shadow: 0 0 0 2px color-mix(in srgb, var(--info) 60%, transparent); color: var(--ink); }
+
+/* a section header (v2's .glane): an icon, the title in plain words, the count in mono at the edge */
+.gsec { display: grid; gap: 10px; min-width: 0; }
+.glane { display: flex; align-items: center; gap: 8px; margin: 4px 2px 0; min-height: 0; font: 600 14px/1.3 var(--sans); letter-spacing: 0; color: var(--ink); text-transform: none; }
+.glane > svg { color: var(--ink2); }
+.glock { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--ink3); cursor: help; }
+.glock:hover { background: var(--s2); color: var(--ink); }
+.gcount { margin-left: auto; color: var(--ink3); font: 12px var(--mono); }
+.gempty { display: flex; gap: 12px; align-items: center; margin: 0; padding: 14px 16px; border-radius: var(--r-card); background: var(--s1); box-shadow: inset 0 0 0 1px var(--ring);
+  font: 14px/1.45 var(--sans); color: var(--ink); max-width: none; }
+.gnum { display: inline-grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--s3); color: var(--ink); font: 600 12px/1 var(--mono); }
+.gpulse { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
+@media (prefers-reduced-motion: no-preference) { .gpulse { animation: g-pulse 2.2s ease-in-out infinite; } }
+@keyframes g-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 70% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 0%, transparent); }
+  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); } }
+.gqr { display: block; border-radius: var(--r-sm); background: #fff; padding: 0; }
+
+/* ================================================================ the door */
+.page.door { gap: 20px; font-family: var(--sans); max-width: 1180px; }
+.door-head { display: grid; gap: 6px; }
+.door-head .gsub { font-size: 14px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 0; max-width: none; }
+.door-addr { padding: 2px 10px; border-radius: var(--r-pill); background: var(--s1); box-shadow: inset 0 0 0 1px var(--ring); color: var(--ink2); font-size: 12px; }
+.door-ways { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.door-side { display: grid; gap: 14px; min-width: 0; }
+.gacct.acct-on { background: linear-gradient(180deg, color-mix(in srgb, var(--accent-tint) 70%, var(--s1)), var(--s1) 70%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent); }
+.gacct .gsub { max-width: 52ch; }
+.door-side .gacct { border-radius: var(--r-card); padding: 16px; }
+.door-side .gacct h2 { font-size: 16px; }
+.acct-why { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: var(--r-md); background: var(--amber-tint); color: var(--amber-text); font: 600 13px/1.45 var(--sans); max-width: none; }
+.acct-why svg { margin-top: 2px; flex: none; }
+.acct-why.acct-no { background: var(--red-tint); color: var(--red-text); }
+.acct-wait { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
+.acct-body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px; align-items: center; }
+.acct-qr { display: grid; gap: 6px; justify-items: center; padding: 10px; border-radius: var(--r-md); background: var(--canvas); box-shadow: inset 0 0 0 1px var(--ring); }
+.acct-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; font: 14px/1.45 var(--sans); color: var(--ink); }
+.acct-steps li { display: flex; gap: 10px; align-items: flex-start; }
+.acct-steps li > span:last-child { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; min-width: 0; padding-top: 2px; }
+.acct-steps .mono { font-family: var(--mono); font-weight: 400; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
+.acct-steps .gi { width: 32px; height: 32px; }
+.acct-steps .acct-code { flex-basis: 100%; display: inline-block; width: fit-content; padding: 8px 16px; border-radius: var(--r-md); background: var(--canvas); box-shadow: inset 0 0 0 1px var(--ring);
+  font: 600 28px/1.1 var(--mono); letter-spacing: .12em; color: var(--accent-text); }
+.acct-status { display: flex; gap: 8px; align-items: center; margin: 0; font: 13px var(--sans); color: var(--ink2); max-width: none; }
+.acct-status .mono { margin-left: auto; font: 12px var(--mono); }
+.code-way .gacts, .gacct .gacts { justify-content: space-between; }
+.phone-way { padding: 14px 16px; }
+.door-tiles { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); margin: 0; }
+.gtile { display: flex; gap: 12px; align-items: center; min-height: 64px; padding: 8px 14px 8px 8px; border-radius: var(--r-row); background: var(--s1); box-shadow: inset 0 0 0 1px var(--ring);
+  color: var(--ink); text-decoration: none; min-width: 0; }
+.gtile:hover, .gtile:focus-visible { background: var(--s2); }
+.gtile:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.gtile-t { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.gtile-t b { font: 600 14px/1.3 var(--sans); color: var(--ink); }
+.gtile-t span { font: 12.5px/1.35 var(--sans); color: var(--ink3); }
+.gtile-go { color: var(--ink3); }
+.gtile:hover .gtile-go { color: var(--ink); }
+
+/* the sign-in sheet: the steps, the field and the pill */
+.gflow { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; font-family: var(--sans); }
+.gflow li { display: flex; gap: 12px; align-items: flex-start; }
+.gflow-t { display: grid; gap: 6px; min-width: 0; flex: 1; }
+.gflow-t b { font: 600 14px/1.3 var(--sans); color: var(--ink); }
+.sh-sheet .signin-form { margin-top: 4px; }
+.signin-form .fld .k { font: 600 12px/1.3 var(--sans); letter-spacing: .04em; color: var(--ink2); text-transform: none; }
+.signin-form .field { font: 600 22px var(--mono); letter-spacing: .2em; }
+.signin-err { color: var(--red-text); font-family: var(--sans); }
+
+@container view (max-width: 860px) {
+  .door-ways { grid-template-columns: minmax(0, 1fr); }
+  .acct-body { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  .acct-qr { justify-self: center; }
+  .acct-steps .acct-code { font-size: 24px; }
+  .gdisplay { font-size: 22px; }
+}
+@container view (max-width: 480px) {
+  .code-way .gacts, .gacct .gacts { justify-content: flex-start; }
+  .gcard-head { flex-wrap: wrap; }
+  .gcard-head > .gc { margin-left: 52px; }
+}
+
+/* ================================================================ People › Ways in, Settings › Sign-in */
+.pp-me-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.pp-me-row .gcard-tt h2 { letter-spacing: .04em; }
+.pp-me-facts { margin-left: auto; display: grid; gap: 4px; justify-items: end; font-family: var(--sans); }
+.pp-me-facts .st { font-family: var(--sans); letter-spacing: 0; }
+.gcard h2 .gcount { margin-left: 6px; font-size: 13px; }
+.pp-list .rows { margin: 0; gap: 6px; }
+.pp-list .rows li.pp-b { grid-template-columns: 32px minmax(0, 1fr) auto; gap: 12px; padding: 8px; border-top: 0; border-radius: var(--r-row); font: 13px/1.4 var(--sans); }
+.pp-list .rows li.pp-b.here { background: var(--s2); }
+.pp-list .rows li.pp-b b { color: var(--ink); font-weight: 600; letter-spacing: .02em; }
+.pp-list .rows li.pp-b .grow { display: grid; gap: 4px; }
+.pp-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.pp-tags .gc { padding: 2px 9px; font-size: 12px; }
+.pp-ic { width: 32px; height: 32px; }
+.pp-list .ib { width: 36px; height: 36px; }
+.pp-new .gflow { gap: 14px; }
+@container view (max-width: 640px) { .pp-me-facts { margin-left: 0; justify-items: start; } }
+
+/* app tiles (Supply, Browse): rounded cards; the pick and the installed one in the accent's tint */
+.tile { border-radius: var(--r-card); border-color: var(--ring); background-color: var(--s1); background-image: none; }
+.tile:hover { border-color: color-mix(in srgb, var(--accent) 35%, transparent); background-color: var(--s2); box-shadow: none; }
+.tile.in, .tile.pick { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background-color: var(--accent-tint); background-image: none; }
+.tile.pick { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.um-who > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

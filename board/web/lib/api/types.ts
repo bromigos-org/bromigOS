@@ -41,7 +41,37 @@ export interface Door {
   /** false: the owner turned the door's app list off ([board] door in server.toml). */
   door: boolean;
   tiles: DoorTile[];
-  signin: { code: boolean; phone: boolean; account: boolean };
+  signin: {
+    code: boolean;
+    phone: boolean;
+    /** Signing in with a Bromigos account works here: the owner listed the lab's members. */
+    account: boolean;
+    /** The command that makes a one-time code where this board runs, and where it is run. */
+    code_command: string;
+    code_where: string;
+    deployment: "server" | "cluster";
+  };
+}
+
+/** A Bromigos account sign-in the board started (POST /api/session/account): the code to approve. */
+export interface AccountFlow {
+  flow: string;
+  user_code: string;
+  verification_uri: string;
+  /** The account site's page with the code filled in: the QR code's link. */
+  verification_uri_complete: string;
+  expires_in: number;
+  interval: number;
+}
+
+/** What became of it (POST /api/session/account/poll): still waiting, or signed in. Anything
+ *  else is an ApiError (denied, expired, not-shared, no-flow, refused). */
+export type AccountPoll = { state: "pending"; wait_s: number; words: string } | { state: "approved"; session: Session };
+
+/** A Bromigos account as the board shows it: the callsign and the name, never its id. */
+export interface Person {
+  callsign: string;
+  name: string;
 }
 
 // ---------------------------------------------------------------- the session
@@ -54,11 +84,18 @@ export interface Browser {
   /** When its sign-in ends by itself. */
   expires_at: number | null;
   current: boolean;
+  /** How it signed in: a one-time code, or a Bromigos account (then `account`). */
+  via: "code" | "account";
+  role: "owner" | "member";
+  account: Person | null;
 }
 
 export interface Session {
   signed_in: boolean;
-  role: "owner" | "viewer" | null;
+  role: "owner" | "member" | null;
+  via: "code" | "account" | null;
+  /** The account this browser signed in with; null for a one-time code. */
+  account: Person | null;
   browser: { id: string; name: string } | null;
   expires_at: number | null;
   browsers: Browser[];

@@ -1,15 +1,19 @@
 // People (IA.md §2). Ways in: "Where am I signed in, and how does another browser get in?"
-// The signed-in browsers are the service's own list (GET /api/session), and ending one is its
-// DELETE /api/session/ID. Signing a browser in is the one-time code, printed at the server.
-// Household stays planned: the board has one role today, the lab's owner.
+// The signed-in browsers are the service's own list (GET /api/session): each with the Bromigos
+// account it signed in with, or the one-time code, and its role. The owner sees and can end every
+// one; a member, their own account's. Ending one is the service's DELETE /api/session/ID. A browser
+// gets in with a Bromigos account the owner listed, or a one-time code (made at the server, or in a
+// cluster with kubectl: the door's own words for it). Settings › Sign-in shows the same.
 import { useEffect, useState } from "react";
-import { Icon, IconButton, Planned, State } from "@/components/ui";
+import { Chip, Command, Face } from "@/components/ghost";
+import { Icon, IconButton, State } from "@/components/ui";
 import { ApiError } from "@/lib/api/errors";
 import type { Browser, Session } from "@/lib/api/types";
 import { useLab } from "@/lib/lab";
 import { ago, when } from "@/lib/time";
 import { shownUrl } from "@/lib/url";
 import { Tabs } from "@/shell/Shell";
+import type { Place } from "@/lib/routes";
 
 const day = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
@@ -22,19 +26,28 @@ function BrowserRow({ b, now, onSaid }: { b: Browser; now: number; onSaid: (word
     !b.current && b.last_seen_at !== null ? `last used ${ago(b.last_seen_at, now)}` : null,
     b.expires_at !== null ? `until ${day(b.expires_at)}` : null,
   ].filter(Boolean);
+  const who = b.account ? b.account.callsign || b.account.name : null;
+  const how = b.via === "account" ? `with the Bromigos account ${who}` : "with a one-time code";
   return (
-    <li className={b.current ? "here" : ""} title={`${b.name}${b.current ? ": the browser you are using" : ""}. ${facts.join(", ")}`}>
-      <Icon id="i-browser" size={20} />
+    <li className={`pp-b${b.current ? " here" : ""}`} title={`${b.name}${b.current ? ": the browser you are using" : ""}, signed in ${how} as the lab's ${b.role}. ${facts.join(", ")}`}>
+      {b.account ? <Face person={b.account} size={32} role={b.role} /> : <span className="gt pp-ic" aria-hidden="true"><Icon id="i-browser" size={16} /></span>}
       <span className="grow">
-        <b>{b.name}</b>
-        <br />
-        <span className="small muted">{facts.join(" · ")}</span>
+        <b>{who ?? b.name}</b>
+        <span className="pp-tags">
+          <Chip tone={b.role === "owner" ? "ok" : "info"} hint={b.role === "owner" ? "The lab's owner: sees and changes everything" : "A member: sees the board, changes nothing"}>
+            {b.role === "owner" ? "Owner" : "Member"}
+          </Chip>
+          <Chip icon={b.via === "account" ? "i-person" : "i-rack"} hint={b.via === "account" ? "Signed in with a Bromigos account" : "Signed in with a one-time code"}>
+            {b.via === "account" ? "Account" : "Code"}
+          </Chip>
+        </span>
+        <span className="small muted">{[who ? b.name : null, ...facts].filter(Boolean).join(" · ")}</span>
       </span>
       <IconButton
         icon="i-signout"
         move="slide"
         label={b.current ? "Sign this browser out" : `Sign out ${b.name}`}
-        hint={b.current ? "Sign this browser out: it goes back to the door, and needs a new code to come in again" : `Sign out ${b.name}: it goes back to the door at its next request, and needs a new code to come in again`}
+        hint={b.current ? "Sign this browser out: it goes back to the door, and signs in again with the account or a new code" : `Sign out ${b.name}: it goes back to the door at its next request, and signs in again with the account or a new code`}
         aria-disabled={busy}
         onClick={() => {
           if (busy) return;
@@ -56,25 +69,22 @@ function BrowserRow({ b, now, onSaid }: { b: Browser; now: number; onSaid: (word
   );
 }
 
-function Browsers({ s, now }: { s: Session; now: number }) {
+function Browsers({ s, now, cmd }: { s: Session; now: number; cmd: string }) {
   const [said, setSaid] = useState<{ words: string; bad: boolean } | null>(null);
   const list = [...s.browsers].sort((a, b) => Number(b.current) - Number(a.current) || (b.last_seen_at ?? 0) - (a.last_seen_at ?? 0));
+  const owner = s.role === "owner";
+  const cluster = cmd.startsWith("kubectl");
+  const at = cluster ? cmd.replace(/ code$/, " sessions") : "sudo bromigos server board sessions";
   return (
-    <section className="panel" title="The browsers signed in to this board as the lab's owner. Each stays signed in for 30 days, and any of them can sign another out">
-      <h2 className="ph">
-        <span>
-          <Icon id="i-browser" size={16} />
-          SIGNED-IN BROWSERS · {list.length}
+    <section className="gcard pp-list" title={owner ? "Every browser signed in to this board. Each stays signed in for 30 days; an account's, only while the lab still lists the account" : "Your own browsers signed in to this board. A member sees only their own"}>
+      <header className="gcard-head">
+        <span className="gt" aria-hidden="true"><Icon id="i-browser" size={20} /></span>
+        <span className="gcard-tt">
+          <h2>Signed-in browsers <span className="gcount mono">{list.length}</span></h2>
+          <span className="gsub">{owner ? "Everyone signed in to this lab's board." : "Your own browsers. The owner sees everyone's."}</span>
         </span>
-        <span className="tags">
-          <span className="chip" title="A browser stays signed in for 30 days from its sign-in, then needs a new code">
-            30 DAYS
-          </span>
-          <span className="chip" title="Everyone signed in today is the lab's owner: the board has no other role yet">
-            OWNER
-          </span>
-        </span>
-      </h2>
+        <Chip icon="i-snooze" hint="A browser stays signed in for 30 days from its sign-in. One signed in with an account is signed out as soon as the lab stops listing the account">30 days</Chip>
+      </header>
       {list.length ? (
         <ul className="rows wide pp-browsers">
           {list.map((b) => (
@@ -89,113 +99,90 @@ function Browsers({ s, now }: { s: Session; now: number }) {
           {said.words}
         </p>
       )}
-      <pre className="pp-cmd">{`# the same list, at the server\nsudo bromigos server board sessions\n# sign every browser out at once\nsudo bromigos server board sessions --end-all`}</pre>
+      {owner && <Command text={at} what="the command that lists them" hint={cluster ? "The same list, from the cluster; add --end-all to sign every browser out at once" : "The same list, at the server; add --end-all to sign every browser out at once"} />}
     </section>
   );
 }
 
-function NewCode({ address }: { address: string | null }) {
+function NewCode({ address, account, cmd, where }: { address: string | null; account: boolean; cmd: string; where: string }) {
   return (
-    <section className="panel" title="How another browser gets in: a one-time code, printed at the server, typed at the door. No password is ever typed into this page">
-      <h2 className="ph">
-        <span>
-          <Icon id="i-signin" size={16} />
-          SIGN ANOTHER BROWSER IN
+    <section className="gcard pp-new" title="How another browser gets in: with a Bromigos account the lab lists, or a one-time code. No password is ever typed into this page">
+      <header className="gcard-head">
+        <span className="gt" aria-hidden="true"><Icon id="i-signin" size={20} /></span>
+        <span className="gcard-tt">
+          <h2>Sign another browser in</h2>
+          <span className="gsub">Open the lab there{address ? <> (<span className="mono">{shownUrl(address)}</span>)</> : null}, then pick a way in.</span>
         </span>
-        <span className="tags">
-          <span className="chip lit" title="The code works with no internet and with Bromigos unreachable">
-            WORKS OFFLINE
+      </header>
+      <ol className="gflow">
+        <li title={account ? "With a Bromigos account the lab lists: the door shows a code and a QR code; approve it on any device where you're signed in" : "Signing in with a Bromigos account isn't set up on this lab: its owner lists who may ([board] members)"}>
+          <span className="gnum">1</span>
+          <span className="gflow-t">
+            <b>With your Bromigos account</b>
+            <span className="gsub">{account ? "Press Sign in with Bromigos at the door, and approve on your phone or any signed-in browser." : "Not set up here: the lab's owner lists the accounts that may sign in ([board] members)."}</span>
           </span>
-          <span className="chip" title="No way in types a password into this page">
-            NO PASSWORD
-          </span>
-        </span>
-      </h2>
-      <ol className="flow pp-steps">
-        <li title="Step 1, at the server's console or over SSH: it prints a code. The code is good for ten minutes and for one use.">
-          <span>
-            <span className="num">1</span>
-            <Icon id="i-rack" size={20} />
-          </span>
-          Make a code at the server<code>sudo bromigos server board code</code>
         </li>
-        <li title={`Step 2, on the other browser: open the lab's address${address ? ` (${address})` : ""}. It shows the door.`}>
-          <span>
-            <span className="num">2</span>
-            <Icon id="i-browser" size={20} />
+        <li title={`With a one-time code: made ${where}, good for ten minutes and one use. It works with no internet`}>
+          <span className="gnum">2</span>
+          <span className="gflow-t">
+            <b>With a one-time code</b>
+            <span className="gsub">Make one {where}, then press Type a code at the door.</span>
+            <Command text={cmd} what="the command" hint={`Run this ${where}: it prints a one-time code`} />
           </span>
-          Open the lab there{address && <code>{shownUrl(address)}</code>}
-        </li>
-        <li title="Step 3: press Sign in at the door and type the code. That browser is then in this list.">
-          <span>
-            <span className="num">3</span>
-            <Icon id="i-signin" size={20} />
-          </span>
-          Type the code at the door
         </li>
       </ol>
-      <ul className="icol tight pp-facts">
-        <li title="A code that nobody used stops working ten minutes after it was printed">
-          <Icon id="i-snooze" size={20} />
-          10 minutes
-        </li>
-        <li title="A code signs one browser in, once. A used code is worth nothing">
-          <Icon id="s-done" size={20} />
-          One use
-        </li>
-      </ul>
-      <p className="small muted" title="Two more ways in are drawn in the design and not built">
-        With your phone (BRODEC) and with a Bromigos account <Planned hint="Planned: approving a browser from BRODEC, and signing in with a Bromigos account, aren't built yet. The code at the server stays, so an account is never the only way in" />
-      </p>
+      <span className="gchips">
+        <Chip tone="ok" icon="i-offline" hint="The code works with no internet and with the account system unreachable">Code works offline</Chip>
+        <Chip icon="i-phone" tone="planned" hint="Planned: approving a browser from BRODEC isn't built yet. Scanning the account sign-in's QR code with the phone's camera works today">Approve in BRODEC: planned</Chip>
+      </span>
     </section>
   );
 }
 
-/** People › Ways in. */
-export function Ways() {
-  const { session, board, now: clock, rereadSession } = useLab();
+/** People › Ways in, and Settings › Sign-in: the same sessions, the same ways in. */
+export function Ways({ place = "people" }: { place?: Place }) {
+  const { session, board, door, now: clock, rereadSession } = useLab();
   const now = clock();
   // the list is the server's: read it again whenever this tab is opened
   useEffect(() => rereadSession(), [rereadSession]);
   const s = session.state === "ok" ? session.doc : null;
   const address = board.state === "ok" ? board.doc.lab.address : null;
+  const d = door.state === "ok" ? door.doc : null;
+  const cmd = d?.signin.code_command ?? "sudo bromigos server board code";
+  const where = d?.signin.code_where ?? "at the server";
+  const who = s?.account ? s.account.callsign || s.account.name : null;
   return (
     <>
-      <Tabs place="people" label="People" />
+      <Tabs place={place} label={place === "settings" ? "Settings" : "People"} />
       {!s ? (
         <p className="small muted" role="status">
           {session.state === "error" ? "The signed-in browsers couldn't be read: the server isn't answering." : "Reading the signed-in browsers…"}
         </p>
       ) : (
         <div className="stack">
-          <section className="panel" title="How you are signed in here">
-            <div className="rdrow pp-rd">
-              <div className="rd" title="How many browsers are signed in to this board">
-                <span className="k">Signed in</span>
-                <span className="v">
-                  {s.browsers.length}
-                  <small>{s.browsers.length === 1 ? "browser" : "browsers"}</small>
+          <section className="gcard pp-me" title="How you are signed in here">
+            <div className="pp-me-row">
+              <Face person={s.account} size={56} role={s.role} />
+              <span className="gcard-tt">
+                <h2>{who ?? "This browser"}</h2>
+                <span className="gsub">
+                  {s.via === "account" ? `Signed in with your Bromigos account${s.account?.name && s.account.name !== who ? ` (${s.account.name})` : ""}` : "Signed in with a one-time code"}
+                  {s.browser ? ` on ${s.browser.name}` : ""}.
                 </span>
-              </div>
-              <div className="rd" title="The browser you are using, as the server named it when it signed in">
-                <span className="k">This browser</span>
-                <span className="v m">{s.browser?.name ?? "·"}</span>
-              </div>
-              <div className="rd" title="When this browser's sign-in ends by itself: 30 days after it signed in">
-                <span className="k">Signed in until</span>
-                <span className={`v m${s.expires_at === null ? " q" : ""}`}>{s.expires_at !== null ? day(s.expires_at) : "·"}</span>
-              </div>
-              <div className="rd" title="What this browser may do: the owner sees and changes everything the board offers">
-                <span className="k">As</span>
-                <span className="v m">
-                  <State shape="ok" word={s.role ?? "owner"} />
+              </span>
+              <span className="pp-me-facts">
+                <span title="What this browser may do: the owner sees and changes everything; a member sees the board and changes nothing">
+                  <State shape="ok" word={s.role === "member" ? "Member" : "Owner"} />
                 </span>
-              </div>
+                <span className="small muted" title="When this browser's sign-in ends by itself: 30 days after it signed in">
+                  until <span className="mono">{s.expires_at !== null ? day(s.expires_at) : "·"}</span>
+                </span>
+              </span>
             </div>
           </section>
           <div className="two">
-            <Browsers s={s} now={now} />
-            <NewCode address={address} />
+            <Browsers s={s} now={now} cmd={cmd} />
+            <NewCode address={address} account={!!d?.signin.account} cmd={cmd} where={where} />
           </div>
         </div>
       )}

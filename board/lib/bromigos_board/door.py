@@ -13,9 +13,11 @@ from . import SCHEMA, paths
 DOOR_KEYS = ("schema", "lab", "server", "world", "door", "tiles", "signin")
 TILE_KEYS = ("id", "job", "app", "holo", "group", "open")
 OPEN_KEYS = ("url",)
-# the ways in this server offers now: the console code. Approving on the phone and signing in
-# with a Bromigos account come later (docs/board.md, "Not built yet")
-SIGNIN = {"code": True, "phone": False, "account": False}
+# the ways in: the one-time code always (it works with no internet and no account), a Bromigos
+# account when root listed the lab's members and didn't turn it off, and approving on the phone
+# from BRODEC later (docs/board.md, "Not built yet"). `code_command` is the command that makes a
+# code where this board runs, `code_where` where it is run (paths.code_command)
+SIGNIN_KEYS = ("code", "phone", "account", "code_command", "code_where", "deployment")
 # (\Z, not $: $ also matches before a newline at the end)
 ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}\Z")
 HOST = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,62}\Z")
@@ -94,8 +96,18 @@ def door(snapshot):
             seen.add(t["id"])
             tiles.append(t)
     doc = {"schema": SCHEMA, "lab": lab(host, paths.address_of(settings)), "server": {"name": host}, "world": world, "door": on, "tiles": tiles,
-           "signin": dict(SIGNIN)}
+           "signin": signin(settings)}
     return {k: doc[k] for k in DOOR_KEYS}
+
+
+def signin(settings):
+    """The ways in this board offers, key by key. Who the members are never reaches the door:
+    only whether signing in with an account can let anyone in."""
+    s = {"code": True, "phone": False,
+         "account": bool(paths.account_of(settings)["on"] and paths.members_of(settings)),
+         "code_command": paths.code_command(settings), "code_where": paths.code_where(settings),
+         "deployment": paths.deployment_of(settings)}
+    return {k: s[k] for k in SIGNIN_KEYS}
 
 
 def lab(host, address=None):

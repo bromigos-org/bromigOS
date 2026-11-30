@@ -38,6 +38,7 @@ export const ROUTES: { hash: string; crumb: RegExp; fixture?: string }[] = [
   { hash: "settings/lab", crumb: /Settings › Lab$/ },
   { hash: "settings", crumb: /Settings › Notifications$/ },
   { hash: "settings/mascot", crumb: /Settings › Mascot$/ },
+  { hash: "settings/signin", crumb: /Settings › Sign-in$/ },
 ];
 
 /** The page states every route is checked in. */

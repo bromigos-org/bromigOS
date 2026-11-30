@@ -8,7 +8,7 @@
 //   #supply/add[/<id>]  #supply/stacks   sheets over Browse  #app/<id>[/remove]  one app
 //   #data[/backups|/shares|/move]    #network[/adblock|/away]   #people[/ways]
 //   #activity[/history|/reports]     #job/<id>  a job's sheet over Activity
-//   #settings[/lab|/notifications|/mascot|/power|/recovery|/about]
+//   #settings[/lab|/notifications|/mascot|/signin|/power|/recovery|/about]
 //   #signin                     the sign-in sheet over the door (signed out only)
 //   #room[/<company>]           a company's room: its shift, proof shelf, answers, schedules, accounts
 //   #c/<company>/s/<session>[/event/<n>]   one session over its company's room: the address every
@@ -78,6 +78,7 @@ export const TABS: Partial<Record<Place, Tab[]>> = {
     { id: "lab", label: "Lab", hint: "Lab: its name and address, the door, the world, and what this page may do" },
     { id: "", label: "Notifications", hint: "Notifications: where alerts go, quiet hours, and what raises them" },
     { id: "mascot", label: "Mascot", hint: "Mascot: STATIC on, quiet or off, and the command that sets him" },
+    { id: "signin", label: "Sign-in", hint: "Sign-in: the browsers signed in, signing one out, and the ways a browser gets in" },
     { id: "power", label: "Power", hint: "Power: the battery backup and the shutdown order, price per kWh, sleep and quiet hours. Planned.", planned: true },
     { id: "recovery", label: "Recovery", hint: "Recovery: the rebuild kit and the recovery sheet. Planned.", planned: true },
     { id: "about", label: "About", hint: "About: versions, licences, what stays free. Planned.", planned: true },
