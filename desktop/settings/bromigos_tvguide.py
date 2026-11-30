@@ -267,6 +267,53 @@ class Static(Gtk.Picture):
         return True
 
 
+def world_host(current=None):
+    """The world in force's own host for the guide, when its TV says host = "keeper"
+    (live/world.toml [tv]; docs/theming.md, "A world's TV"): {"name", "world", "art":
+    {state: picture}}. None: STATIC hosts, as in the den."""
+    current = current or os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
+                                      "bromigos", "theme", "current")
+    try:
+        with open(os.path.join(current, "live", "world.toml"), "rb") as f:
+            spec = tomllib.load(f)
+    except (OSError, tomllib.TOMLDecodeError):
+        return None
+    tv = spec.get("tv") or {}
+    if tv.get("host") != "keeper" or not tv.get("host_name"):
+        return None
+    art = {k: os.path.join(current, v) for k, v in (tv.get("host_art") or {}).items()
+           if isinstance(v, str) and os.path.isfile(os.path.join(current, v))}
+    if not art:
+        return None
+    return {"name": str(tv["host_name"]), "world": str(spec.get("name") or ""), "art": art}
+
+
+class KeeperHost(Gtk.Picture):
+    """A world's keeper hosting the guide in STATIC's place: a still of them for each state."""
+
+    def __init__(self, ctx, host, height):
+        super().__init__(can_shrink=True, content_fit=Gtk.ContentFit.CONTAIN, hexpand=False, vexpand=False)
+        self.ctx, self.host, self.height, self.shown = ctx, host, height, None
+        self.add_css_class("tv-static")
+        self.set_valign(Gtk.Align.END)
+        self.set_accessible_role(Gtk.AccessibleRole.PRESENTATION)
+
+    def set_pose(self, state, face=None, hint=None):
+        if hint:
+            self.ctx.hint(self, hint)
+        path = self.host["art"].get(state) or next(iter(self.host["art"].values()))
+        if path == self.shown:
+            return
+        try:
+            tex = Gdk.Texture.new_from_filename(path)
+        except GLib.Error:
+            self.set_visible(False)
+            return
+        self.shown = path
+        self.set_paintable(tex)
+        self.set_size_request(round(tex.get_width() * self.height / max(1, tex.get_height())), self.height)
+
+
 class Host:
     """The guide's host card: STATIC and one line of what's happening. Coming up next (at his
     little desk, ON AIR), tuning in while the channels are read (snow), nothing on yet (the
@@ -279,15 +326,21 @@ class Host:
         "error": ("whack", None, "TROUBLE ON THE LINE", True),
     }
 
-    def __init__(self, ctx, page, on_add, on_refresh):
+    def __init__(self, ctx, page, on_add, on_refresh, keeper=None):
         self.ctx = ctx
+        self.keeper = keeper                       # a world's keeper hosts instead (world_host)
+        self.who = keeper["name"] if keeper else "STATIC"
         g = ctx.group(page, "Tonight", None, key="tonight",
-                      hint="STATIC hosts the guide: what comes on next, or what's wrong")
+                      hint=f"{self.who} hosts the guide: what comes on next, or what's wrong")
         box = Gtk.Box(spacing=16)
         box.add_css_class("tv-host")
         if _theme("high_contrast", False):
             box.add_css_class("hc")
-        self.sprite = Static(ctx, "snow", 168, hint="STATIC, the den's host: he shows what the guide is doing")
+        if keeper:
+            self.sprite = KeeperHost(ctx, keeper, 168)
+            ctx.hint(self.sprite, f"{self.who}, {keeper['world']}'s keeper, hosts the guide in this world")
+        else:
+            self.sprite = Static(ctx, "snow", 168, hint="STATIC, the den's host: he shows what the guide is doing")
         box.append(self.sprite)
         col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, valign=Gtk.Align.CENTER, hexpand=True)
         self.eyebrow = Gtk.Label(xalign=0)
@@ -313,12 +366,18 @@ class Host:
     def set(self, state, title, sub="", hint=None):
         pose, face, eyebrow, warn = self.STATES[state]
         self.state = state
-        self.sprite.set_pose(pose, face, hint=hint or {
+        hint = hint or {
             "loading": "STATIC tunes in while the channels are read",
             "next": "STATIC, on air: what comes on next",
             "empty": "STATIC searches for a signal: there's nothing on yet",
             "asleep": "STATIC has powered down: the den's live layer isn't running",
-            "error": "STATIC is fixing it: something can't be read"}[state])
+            "error": "STATIC is fixing it: something can't be read"}[state]
+        if self.keeper:                            # the keeper's stills are named by state, not pose
+            pose = state
+            hint, title, sub = (x.replace("STATIC", self.who).replace("the den's", "the world's")
+                                for x in (hint, title, sub))
+            eyebrow = eyebrow.replace("THE DEN'S", "THE WORLD'S")
+        self.sprite.set_pose(pose, face, hint=hint)
         self.eyebrow.set_label(eyebrow)
         (self.eyebrow.add_css_class if warn else self.eyebrow.remove_css_class)("warn")
         self.title.set_label(title)
@@ -352,8 +411,9 @@ class Guide:
                                                      "newer).")
             return
         self.error = None                         # the channels file doesn't read: its message
-        self.host = (Host(ctx, self.page, self.add_dialog, self.refresh)
-                     if STATIC is not None and STATIC.mode() != "off" else None)
+        keeper = world_host()
+        self.host = (Host(ctx, self.page, self.add_dialog, self.refresh, keeper=keeper)
+                     if keeper or (STATIC is not None and STATIC.mode() != "off") else None)
         playback = ctx.group(self.page, "The screens", "Play something now, or return to a channel. Only one screen has sound.", key="playback")
         self.screen_rows = {}
         for screen, title in SCREEN_NAME.items():

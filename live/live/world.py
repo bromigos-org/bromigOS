@@ -322,6 +322,14 @@ class World:
         self.still_at = None
         self.still_seen = None
         self.keeper = next((d for d in self.defs if d.kind == "keeper"), None)
+        # a TV in the scene, playing Den TV (live/worldtv.py), when the world has [tv]
+        self.view, self.sf = (0, 0), 1            # cover.py and the app set these: Den TV's pointer
+        self.tvprop = None
+        self.tv = None
+        self._tvu = None
+        if sp.get("tv"):
+            from .worldtv import Prop
+            self.tvprop = Prop(self, sp["tv"])
         self.fireflies = None
         if self.fx.has("fireflies"):
             from .fireflies import Fireflies
@@ -341,6 +349,8 @@ class World:
         self.t0 = time.monotonic()
         self.t_last = None
         self.cam = [0.0, 0.0]
+        sw = sp.get("camera", {}).get("sway", (20, 8))
+        self.sway = (float(sw[0]), float(sw[1]))  # _simulate keeps it current; the TV's place needs it first
         self.sig = {}
         self.smooth = {}
         self.forced = {}
@@ -384,7 +394,19 @@ class World:
     def scan_hold(self, on):
         pass
 
+    def den_tv(self):
+        """Den TV on this world's screen, made with the first frame; None without [tv]."""
+        if self.tv is None and self.tvprop is not None:
+            from .tv import TV
+            from .worldtv import SCREEN
+            self.tv = TV(self.cfg, log=lambda *a: print("bromigos-live:", *a, flush=True), present={SCREEN},
+                         own={SCREEN: ("OFF", f"{self.tvprop.name}, switched off")})
+        return self.tv
+
     def close(self):
+        if self.tv is not None:
+            self.tv.close()
+            self.tv = None
         for v in self.videos:
             v.close()
         self.feed.halt()
@@ -668,7 +690,14 @@ class World:
         dt = 0.0 if self.t_last is None else max(0.0, min(t - self.t_last, 0.1))
         self.t_last = t
         sprites, glows, wakes, sig = self._simulate(t, dt, d)
+        tv = self.den_tv() if self.tvprop is not None else None
+        if tv is not None:
+            from .worldtv import SCREEN
+            tv.layout(self.w, self.h, {SCREEN: self.tvprop.bbox_px()}, self.view, self.sf)
+            self._tvu = tv.gl()
         self._draw(fbo, t, sig, sprites, glows, wakes)
+        if tv is not None:
+            self.tvprop.draw_hint(fbo, tv)
 
     def _simulate(self, t, dt, d, settling=False):
         """Everything but drawing: the signals, the weather, the actors, the loops, the light.
@@ -785,6 +814,8 @@ class World:
                 gl = self._beacon(e)
                 if gl:
                     by.setdefault(float(e.get("depth", 20.5)), [[], [], []])[2].append(gl)
+        if self.tvprop is not None:                # the TV sits among the layers at its depth
+            by.setdefault(self.tvprop.depth, [[], [], []])[0].append(self.tvprop)
         return sorted(((k,) + tuple(v) for k, v in by.items()), key=lambda it: it[0])
 
     def _par(self, depth, par=None):
@@ -822,7 +853,10 @@ class World:
         gi = si = 0
         for depth, layers, sprs, glows in items:
             for L in layers:
-                self._draw_layer(L, t, sig)
+                if getattr(L, "is_tv", False):
+                    L.draw(t, self._tvu)
+                else:
+                    self._draw_layer(L, t, sig)
             if sprs:
                 self._draw_sprites(si, sprs, depth, t)
                 si += 1

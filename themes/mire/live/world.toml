@@ -457,3 +457,21 @@ ambient = [
 [rollcall]                   # at login: the Sleepers' eyes light one by one, Hollis's lantern flares
 sequence = "lights"
 sound = ""                   # reserved: a short cue per world
+
+# ---------------------------------------------------------------- the porch set
+# Den TV on the battered tube set by the door (docs/theming.md, "A world's TV"). Its channels,
+# remote and guide are Den TV's; Hollis hosts the guide here. Switched off, the set is as
+# painted.
+[tv]
+set = "live/actors/tv-set.webp"           # cut from a lab edit of the plate (art.toml: tv-set)
+rect = [1530, 580, 460, 320]
+glass = [[1782, 732.5], [1849, 732.5], [1849, 784], [1782, 784]]
+depth = 41                                # on the porch, in front of the shack
+kind = "crt"
+name = "the porch set"
+host = "keeper"
+host_name = "Hollis"
+host_art = { next = "live/actors/hollis-fishing.webp", empty = "live/actors/hollis-dozing.webp", asleep = "live/actors/hollis-dozing.webp", error = "live/actors/hollis-catch.webp", loading = "live/actors/hollis-fishing.webp" }
+tint = 0.18
+light = [1.0, 0.78, 0.45]                 # the lantern's warm light
+spill = 0.4

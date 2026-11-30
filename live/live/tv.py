@@ -151,9 +151,14 @@ class Deck:
 
 
 class TV(Controls, Bumps, Hold, Tracks, Links):
-    def __init__(self, cfg, log=print):
+    def __init__(self, cfg, log=print, present=None, own=None):
         self.cfg = cfg
         self.log = log
+        # the screens the scene has: the den has all three; a world has one, the big monitor's
+        # (live/worldtv.py), and the others play nothing there (their tuning is kept for the den).
+        # Set before the worker starts, so no lineup is ever read without it.
+        self.present = set(present or TVL.SCREENS)
+        self.own = dict(own or {})         # screen -> (label, what): a world's name for its set at rest
         st = TVL.state()
         conf = self.conf()
         self.screens = {s: TVL.screen_state(st, s, int(conf.get("volume", TVL.DEFAULT_VOLUME))) for s in TVL.SCREENS}
@@ -247,7 +252,13 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
         hit = self._lineups.get(screen)
         if hit and now - hit[0] < 2.0 and hit[2] == len(self.live):
             return hit[1]
-        lu = TVL.lineup(self.cfg, screen, self.live) if self.enabled() else [TVL.own_channel(screen)]
+        if screen not in self.present:
+            lu = [TVL.own_channel(screen)]
+        else:
+            lu = TVL.lineup(self.cfg, screen, self.live) if self.enabled() else [TVL.own_channel(screen)]
+            if screen in self.own:
+                label, what = self.own[screen]
+                lu = [dict(lu[0], name=label, what=what)] + lu[1:]
         self._lineups[screen] = (now, lu, len(self.live))
         return lu
 

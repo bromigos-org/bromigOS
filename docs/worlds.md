@@ -113,6 +113,7 @@ designs are all original.
 | Two eyes, then a long shape by the stilts | Trouble in your homelab |
 | A small drone by the porch lantern | VECTOR |
 | Hollis's fishing line | A personal plugin's fills |
+| The tube set on the porch | Den TV, when a channel is on. Hollis hosts its guide. |
 
 How they behave:
 
@@ -178,6 +179,7 @@ glide.
 | Resident jellyfish | Nothing: they're the water's own life |
 | A lamp-drone circling the gallery rail | VECTOR |
 | Veilwings and burrs | A personal plugin's fills |
+| A salvaged monitor on the kelp shelf | Den TV, when a channel is on. STATIC hosts its guide. |
 
 How they behave:
 
@@ -329,8 +331,9 @@ Build a world in this order. Each stage ends with something you can look at.
    each bound to a real signal. Try every state on a desktop with
    `bromigos-live world set` and `bromigos-live world event`. Write the rendered states to
    a folder for review.
-7. **The TV.** If the world has one, paint the set into the scene and give its glass to
-   `[tv]`. Not every world needs a TV.
+7. **The TV.** If the world has one, paint the set into the scene on the lab, cut it out,
+   and give its glass to `[tv]` ([A world's TV](#a-worlds-tv)). Not every world needs a
+   TV.
 8. **Panels and the emblem.** Mark the focal points as keep-clear areas, and make the
    layout for the scene. Write `emblem/emblem.toml` and build the kit. A new gap or sigil
    needs drawing code in the emblem builder first.
@@ -382,8 +385,26 @@ Den TV is the den's television: your own videos as channels, on the clock. A wor
 host it on a screen that belongs in its scene, such as a tube set on a porch or a salvaged
 monitor on a dock. The screen is optional, per world.
 
-> **Planned.** The `[tv]` table that puts Den TV in a world is being built, with Mire
-> and Tidewell first. Until then, Den TV plays only in the den.
+![Den TV on Mire's porch set and Tidewell's drowned monitor, each playing one of STATIC's
+bumps](images/world-tvs.webp)
+
+How a world hosts it:
+
+- **The set belongs to the scene.** It's painted into the plate on the lab, with a masked
+  edit, and cut back out as its own sprite (`theme/tools/set-patch.py`). It sits among the
+  layers at its depth, lit by the hour like them.
+- **The glass is a quad.** Its four corners, in plate pixels, are where the live layer
+  maps the picture, in perspective, through a tube's curve or a flat panel.
+- **It's Den TV's big monitor.** The same channels, controller, hover menu, remote, CLI
+  and guide. The den's two small screens play nothing in a world, and keep their tuning
+  for when you're back in the den.
+- **It has a host.** STATIC hosts the guide, as in the den, or the world's keeper does,
+  with a still of the keeper for each state.
+- **Switched off, it's the painting.** On its own channel, nothing is drawn on the glass.
+- **It's optional.** A world without `[tv]` has no TV. A TV should fit the post, so not
+  every world gets one.
+
+The format is in [theming.md, "A world's TV"](theming.md#a-worlds-tv).
 
 ### The checks
 
@@ -395,7 +416,8 @@ monitor on a dock. The screen is optional, per world.
 | `bromigos theme previews <world> --force` | The world draws in the real desktop, headless |
 | `tools/theme-switcher/render.sh <outdir> --theme <world>` | Its switcher card draws offscreen |
 | `tools/theme-switcher/check.py --previews <dir>` | Its preview exists, isn't blank, differs from the others, and every part of the switcher has a hover hint |
-| `python -m unittest discover -s live/tests` | The live layer still loads every world |
+| `python -m unittest discover -s live/tests` | The live layer still loads every world, and its TV is whole |
+| `python3 live/tests/offscreen_world_tv.py` | Its TV plays a test pattern, shows nothing when off, and leaves the rest of the scene alone (by hand, on a GPU) |
 | `bromigos accessibility check <world>` | Its colours meet the contrast targets, normal and high |
 
 Every render is headless. Nothing opens a window on a screen, reads the screen or plays

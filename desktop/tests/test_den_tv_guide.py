@@ -132,6 +132,25 @@ class GuideRender(unittest.TestCase):
         im, _r = self.render("host-loading", env={"BROMIGOS_DEN_TV_HOST": "loading"})
         self.assertGreater(self._host_pixels(im), 60)
 
+    def test_a_worlds_keeper_hosts_the_guide(self):
+        """A world whose TV says host = "keeper" (Mire: Hollis) hosts the guide with the
+        keeper's stills in STATIC's place (docs/theming.md, "A world's TV")."""
+        current = os.path.join(self.home, ".local", "state", "bromigos", "theme", "current")
+        mire = os.path.join(REPO, "themes", "mire")
+        try:
+            os.makedirs(os.path.join(current, "live", "actors"))
+            shutil.copy(os.path.join(mire, "live", "world.toml"), os.path.join(current, "live", "world.toml"))
+            for f in ("hollis-fishing", "hollis-dozing", "hollis-catch"):
+                shutil.copy(os.path.join(mire, "live", "actors", f + ".webp"), os.path.join(current, "live", "actors"))
+            im, _r = self.render("host-keeper")
+            px = im.load()
+            warm = sum(1 for x in range(100, 300, 2) for y in range(200, 420, 2)
+                       if px[x, y][0] > px[x, y][2] + 25 and px[x, y][0] > 60)
+            self.assertGreater(warm, 60, "Hollis isn't drawn in the host card")
+            self.assertLess(self._host_pixels(im), 60, "STATIC still hosts in a world whose keeper does")
+        finally:
+            shutil.rmtree(os.path.join(self.home, ".local", "state", "bromigos"), ignore_errors=True)
+
     def test_rendered_art_replaces_the_placeholder(self):
         """An art folder's manifest (tests/mascot/artfixture.py: magenta frames) is what the
         host draws, at the height it asks for: Blender's renders drop in without code."""
