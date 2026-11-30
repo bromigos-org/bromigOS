@@ -166,7 +166,9 @@ def fetch(src=None, demo=None, now=None):
     except S.NotSetUp as e:
         return _empty(str(e), e.code, setup=True)
     except S.ShiftError as e:
-        return _empty(str(e), e.code)
+        out = _empty(str(e), e.code)
+        out["signin"] = bool(getattr(e, "signin", False))     # say "Sign in again", not a dash
+        return out
     except Exception as e:                               # a store that answers nonsense
         return _empty(f"Couldn't read the shift: {S.clean(e, 120)}", 4)
     view = S.shift_view(sessions, seen=seen.all(tenant))
@@ -257,7 +259,7 @@ def snapshot(max_age=30, demo=None, fetcher=None):
         elif snap.get("error"):
             old = read_cache()                            # keep the last good rows, say they're old
             if old and not old.get("error"):
-                old = dict(old, error=snap["error"], code=snap.get("code"), stale=True)
+                old = dict(old, error=snap["error"], code=snap.get("code"), stale=True, signin=snap.get("signin", False))
                 write_cache(old)
                 return old
             write_cache(snap)
@@ -351,6 +353,10 @@ def bar(snap, pref=None, motion=None):
     if not pref["bar"] or snap.get("setup"):
         return {"text": "", "tooltip": "", "class": "off"}
     c = counts_of(snap)
+    if snap.get("signin"):
+        return {"text": f"<span color='{NEED}'>Sign in again</span>", "class": "error signin",
+                "tooltip": f"Your Bromigos sign-in expired, so the shift can't be read.\nRun bromigos login in a terminal "
+                           f"to sign in again: once, and it stays signed in.\n{TIP_KEYS}"}
     if snap.get("error") and not snap.get("rows") and not snap.get("all"):
         return {"text": f"<span color='{MUTED}'>–</span>", "class": "error",
                 "tooltip": f"The shift can't be read: {snap['error']}\n{TIP_KEYS}"}

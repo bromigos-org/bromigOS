@@ -867,7 +867,13 @@ owner sees and changes everything the board offers; a member sees the board, cha
 nothing (an action, a job's answer, signing someone else out: 403 `owner-only`), and sees
 only their own browsers in the list. Anyone else is told "This lab isn't shared with this
 account". The list is read again at every request: an account taken off it is signed out at
-its next one, and a new role counts at once. `account = false` turns the account way off;
+its next one, and a new role counts at once. An account's session rolls: it lasts 30 days
+from its last use, not from its sign-in, so a shared screen in use stays signed in and one
+left alone for 30 days signs out. The last use is the session file's own time, so rolling
+never rewrites the record. A code's session keeps its fixed 30 days: nothing checks it again
+after the code. Signing out, People › Ways in or Settings › Sign-in, and taking the account
+off the list end one early; the board keeps no account token, so removing a device on the
+account page doesn't reach it. `account = false` turns the account way off;
 with no members it isn't offered. `account_issuer` and `account_client_id` point it at a
 test account system.
 
@@ -889,7 +895,7 @@ It works once, until 2026-11-10 14:32 (10 minutes). Another code doesn't cancel 
 ```
 
 Type the code on the board's page. The code works once and for ten minutes. A browser that
-signs in stays signed in for 30 days, as the lab's owner: the code proves you can work at
+signs in with a code stays signed in for 30 days from its sign-in, as the lab's owner: the code proves you can work at
 the server. In a cluster the code is made inside the board's pod, and the door shows that
 command instead (`deployment` and `namespace` in `[board]`):
 

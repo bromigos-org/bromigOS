@@ -111,9 +111,14 @@ keys and its tokens stay as they are. If `BROMIGOS_TOKEN` is set, unset it too.
 
 ## Staying signed in
 
-A sign-in lasts until you sign out. bromigOS renews it in the background when it's used, so
-you don't sign in again each day. If you end the sign-in on the website, the next thing
-that uses your account says so. Run `bromigos login` again.
+A sign-in lasts until you sign out, or remove this computer on the website. bromigOS renews
+it in the background, each renewal good for the full time again, so you don't sign in again
+each day, and a computer left off for weeks still renews when you turn it on.
+
+If a sign-in does end (you signed out on the website, removed this computer, or left it off
+for longer than a year), bromigOS says so instead of going quiet: `bromigos whoami` says
+your sign-in expired, and the shift's item on the bar says **Sign in again**. Run
+`bromigos login` once, and it stays signed in.
 
 ## Your keyring
 

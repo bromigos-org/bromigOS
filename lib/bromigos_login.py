@@ -546,10 +546,14 @@ def logout(args, say=print):
 def whoami(args, say=print):
     st = A.status(PROVIDER)
     if args.json:
-        print(json.dumps({"signed_in": st["signed_in"], "who": st.get("who"), "email": st.get("email"),
+        print(json.dumps({"signed_in": st["signed_in"], "expired": bool(st.get("expired")), "who": st.get("who"), "email": st.get("email"),
                           "via": st.get("via"), "how": st.get("how"), "ssh_key": st.get("ssh_key"),
                           "site": site()}))
         return 0
+    if st.get("expired"):
+        say("Your Bromigos sign-in expired (it was signed out on another device, removed from your account, or "
+            "this computer was off too long). To sign in again, run: bromigos login")
+        return 1
     if not st["signed_in"]:
         say("Not signed in to a Bromigos account. To sign in, run: bromigos login")
         return 1

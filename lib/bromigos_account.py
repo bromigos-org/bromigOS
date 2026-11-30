@@ -626,17 +626,35 @@ def sign_out(provider, account=DEFAULT, revoke=False):
     _cache[(provider, account)] = (time.monotonic(), None)
 
 
+def _lock_dirs():
+    """Where the refresh lock may live, first choice first. Every process of the user must pick
+    the same file: XDG_RUNTIME_DIR, and when a process starts without it (a cron job, a hook, a
+    unit started early) the folder it would have named, /run/user/<uid>, rather than another
+    place; the home's cache only when neither is there."""
+    uid_run = f"/run/user/{os.getuid()}"
+    out = []
+    for base in (os.environ.get("XDG_RUNTIME_DIR"), uid_run if os.path.isdir(uid_run) else None,
+                 os.path.join(os.path.expanduser("~"), ".cache")):
+        if base and os.path.join(base, "bromigos") not in out:
+            out.append(os.path.join(base, "bromigos"))
+    return out
+
+
 @contextlib.contextmanager
 def _refresh_lock(provider, account=DEFAULT):
     """One refresh at a time for an account, across processes: a provider that rotates its
     refresh tokens refuses the old one, and may cancel the sign-in when it sees it reused."""
     import fcntl
-    d = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or os.path.join(os.path.expanduser("~"), ".cache"), "bromigos")
-    try:
-        os.makedirs(d, mode=0o700, exist_ok=True)
-        f = open(os.path.join(d, f"account-{provider}-{account}.lock"), "a")
-    except OSError:
-        yield                                       # no place for a lock: refresh without one
+    f = None
+    for d in _lock_dirs():
+        try:
+            os.makedirs(d, mode=0o700, exist_ok=True)
+            f = open(os.path.join(d, f"account-{provider}-{account}.lock"), "a")
+            break
+        except OSError:
+            continue
+    if f is None:
+        yield                                       # nowhere to lock: the provider's grace period covers it
         return
     with f:
         fcntl.flock(f, fcntl.LOCK_EX)
@@ -797,13 +815,25 @@ def _expired(rec):
     return bool(rec.get("expires_at") and rec["expires_at"] - 60 < time.time())
 
 
+# The refresh answers that mean the sign-in itself is over: the refresh token was revoked
+# (signed out, the device removed from the account, a reuse the provider caught), ran out, or
+# the client may no longer use it. Anything else (no network, a 5xx) is tried again later.
+FINAL_REFRESH = ("invalid_grant", "unauthorized_client", "invalid_client")
+
+
+def expired(rec):
+    """Whether a stored sign-in is over: its refresh was refused for good (FINAL_REFRESH).
+    Only a new sign-in clears it."""
+    return bool(isinstance(rec, dict) and rec.get("refresh_failed"))
+
+
 def _refresh(provider, rec, account=DEFAULT):
     with _refresh_lock(provider, account):
         # Read the keyring again under the lock: another program may have refreshed it while
         # this one waited, and a rotated refresh token can't be used twice.
         now = _load(provider, fresh=True, account=account)
-        if not now:
-            return None                             # signed out meanwhile
+        if not now or expired(now):
+            return None                             # signed out meanwhile, or the sign-in is over
         if now.get("access_token") != rec.get("access_token") and not _expired(now):
             return now
         rec = now
@@ -813,6 +843,22 @@ def _refresh(provider, rec, account=DEFAULT):
             tok = http_json(_url(provider, "token_url", account),
                             {"grant_type": "refresh_token", "refresh_token": rec["refresh_token"],
                              "client_id": rec.get("client_id") or config(provider, account)["client_id"]})
+        except urllib.error.HTTPError as e:
+            code = _err_code(getattr(e, "body", None))
+            e.close()
+            if code not in FINAL_REFRESH:
+                return None                         # the service is having trouble: try again later
+            # Another program may have refreshed a moment ago, with a lock this one couldn't
+            # see: the newer refresh token in the keyring is the one to keep.
+            again = _load(provider, fresh=True, account=account)
+            if again and again.get("refresh_token") != rec.get("refresh_token") and not expired(again):
+                return again if not _expired(again) else None
+            over = dict(rec, refresh_failed={"at": time.time(), "error": code})
+            try:
+                _save(provider, over, account)      # said once, kept: no program asks again until a new sign-in
+            except RuntimeError:
+                _cache[(provider, account)] = (time.monotonic(), over)
+            return None
         except (OSError, ValueError):
             return None
         if not tok.get("access_token"):
@@ -822,7 +868,13 @@ def _refresh(provider, rec, account=DEFAULT):
         for k in ("profile", "how", "ssh_key"):                      # how it was signed in stays
             if rec.get(k):
                 new[k] = rec[k]
-        _save(provider, new, account)
+        try:
+            _save(provider, new, account)
+        except RuntimeError:
+            # The provider has rotated the refresh token already: keep the new one in this
+            # program at least, rather than drop it (the provider's grace period lets the
+            # others trade the old one in once more)
+            _cache[(provider, account)] = (time.monotonic(), new)
         return new
 
 
@@ -836,7 +888,7 @@ def token(provider, account=DEFAULT):
     if env:
         return env
     rec = _load(provider, account=account)
-    if not rec:
+    if not rec or expired(rec):
         return None
     if _expired(rec):
         rec = _refresh(provider, rec, account)
@@ -853,12 +905,19 @@ def _env_token(provider, account=DEFAULT):
     return os.environ.get(var, "").strip() or None
 
 
-def refresh(provider, account=DEFAULT):
-    """Refresh the stored token now (after the service answered 401): the new access
-    token, or None when there's nothing to refresh with."""
+def refresh(provider, account=DEFAULT, used=None):
+    """A newer access token after the service answered 401 to `used`, or None when there's
+    nothing to refresh with. When the keyring already holds another token that hasn't expired
+    (another program refreshed meanwhile, or `used` was an old copy this program kept), that one
+    is the answer and nothing is rotated: every needless rotation is one more chance for two
+    programs to trade in the same refresh token."""
     _p(provider)
     rec = _load(provider, fresh=True, account=account)
-    new = _refresh(provider, rec, account) if rec else None
+    if not rec or expired(rec):
+        return None
+    if used is not None and rec.get("access_token") != used and not _expired(rec):
+        return rec["access_token"]
+    new = _refresh(provider, rec, account)
     return new["access_token"] if new else None
 
 
@@ -886,8 +945,11 @@ def status(provider, account=DEFAULT):
     if _env_token(provider, account):
         return {"signed_in": True, "who": None, "needs": [], "via": "env", "how": "env"}
     rec = _load(provider, account=account)
-    out = {"signed_in": bool(rec), "who": (rec or {}).get("who"), "needs": [] if rec else needs(provider, account),
-           "via": "keyring" if rec else None}
+    over = expired(rec)
+    out = {"signed_in": bool(rec) and not over, "who": (rec or {}).get("who"),
+           "needs": [] if rec else needs(provider, account), "via": "keyring" if rec else None, "expired": over}
+    if over:
+        out["expired_at"] = rec["refresh_failed"].get("at")
     if p.get("profile") and rec:                    # Bromigos: how it was signed in, and the email
         out.update(how=rec.get("how") or ("token" if rec.get("pasted") else "device"),
                    email=(rec.get("profile") or {}).get("email"), ssh_key=rec.get("ssh_key"))
@@ -1225,7 +1287,7 @@ def authed_json(provider, url, data=None, method=None, account=DEFAULT, form=Fal
         if e.code != 401:
             raise
         e.close()
-    new = None if _env_token(provider, account) else refresh(provider, account)
+    new = None if _env_token(provider, account) else refresh(provider, account, used=tok)
     if not new:
         raise SignInError(f"your {title} sign-in has expired or was cancelled; sign in again")
     return call(new)
@@ -1323,6 +1385,7 @@ def _list_lines(provider, rows):
     for r in rows:
         state = (f"signed in{' through gh' if r.get('via') == 'gh' else ''}"
                  + (f" as {r['who']}" if r.get("who") else "")) if r["signed_in"] else \
+            "sign-in expired: sign in again" if r.get("expired") else \
             ("needs " + ", ".join(r["needs"]) if r.get("needs") else "not signed in")
         out.append(f"  {r['name']:<12} {r['label']:<20} {r['base']:<32} {state}")
     return out
@@ -1376,7 +1439,7 @@ def main(argv):
         elif verb == "status":
             print(json.dumps(status(prov, acct)))
         elif verb == "logout":
-            sign_out(prov, acct)
+            sign_out(prov, acct, revoke=True)           # the provider forgets it too, where it can
             print(f"signed out of {_title(prov, acct)}")
         elif verb == "configure":
             configure(prov, acct, **kv)

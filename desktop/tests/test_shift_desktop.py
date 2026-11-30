@@ -93,6 +93,20 @@ class SnapshotTest(unittest.TestCase):
         self.assertIn("–", err["text"])
         self.assertTrue(err["tooltip"].startswith("The shift can't be read"))
 
+    def test_an_expired_sign_in_says_sign_in_again(self):
+        """Not a muted dash or an empty island: the bar says what to do, and the tooltip how."""
+        class Expired:
+            def me(self):
+                raise D.S.SignInNeeded("Your Bromigos sign-in expired. Run `bromigos login` to sign in again.")
+        snap = D.fetch(src=Expired())
+        self.assertTrue(snap["signin"])
+        doc = D.bar(snap, {"bar": True, "unread": True})
+        self.assertIn("Sign in again", doc["text"])
+        self.assertIn("signin", doc["class"])
+        self.assertIn("bromigos login", doc["tooltip"])
+        # the last good rows kept from before still give way to it
+        self.assertIn("Sign in again", D.bar(dict(D.fetch(demo=FIXTURE), signin=True, stale=True))["text"])
+
     def test_bar_counts_every_company(self):
         snap = D.fetch(demo=FIXTURE)
         self.assertEqual(snap["all"]["needs_you"], 6)

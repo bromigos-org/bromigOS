@@ -211,6 +211,33 @@ token that's already been used, and the service may then end the whole sign-in. 
 takes a lock, `$XDG_RUNTIME_DIR/bromigos/account-<provider>-<account>.lock`, and reads the
 keyring again under it. If another program has refreshed meanwhile, it uses that token.
 
+### Staying signed in
+
+A sign-in on a computer lasts until you sign out there (`bromigos logout`, which revokes the
+refresh token at the issuer), or remove the device from your account. Nothing else should end
+it:
+
+- **Renewals roll.** The access token lasts 15 minutes. Each renewal returns a new refresh
+  token with the issuer's full refresh lifetime, so a computer in use never runs out. The
+  issuer's refresh lifetime is how long a computer may stay off and still renew.
+- **A race can't end it.** The issuer lets a refresh token that was just traded in be traded
+  in again for a short grace period (`rotation_grace_period`), so two programs renewing at the
+  same moment, from places that can't see each other's lock, both get a token. Before, with no
+  grace period, the issuer took the second as a stolen token and revoked the whole sign-in.
+- **No needless renewals.** `refresh(provider, used=token)` after a 401 renews only when the
+  keyring still holds the token that was refused. A program that kept an old copy takes the
+  newer one instead.
+- **The lock is the same file for every program**: `$XDG_RUNTIME_DIR`, else `/run/user/<uid>`,
+  else `~/.cache`, then `bromigos/account-<provider>-<account>.lock`.
+- **An ended sign-in says so.** When the issuer refuses a renewal for good (`invalid_grant`,
+  `unauthorized_client`, `invalid_client`): the sign-in was revoked, removed, or the computer
+  was off longer than the refresh lifetime. The record is marked `refresh_failed` and kept.
+  `status()` then answers `"signed_in": false, "expired": true`, `bromigos whoami` and
+  `bromigos account status` say the sign-in expired, the shift's bar item says
+  **Sign in again**, and no program asks the issuer again until `bromigos login` makes a new
+  sign-in. A renewal the network ate is tried again later, and isn't an expired sign-in.
+
+
 `account_ssh_keys()` checks every key before anything uses it. The key type must be one
 OpenSSH knows, the line must have no options and no line breaks, and the blob must decode
 and name the same type. The fingerprint is worked out locally, not taken from the answer.

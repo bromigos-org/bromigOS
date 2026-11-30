@@ -124,6 +124,16 @@ class ShiftError(Exception):
         self.code = code
 
 
+class SignInNeeded(ShiftError):
+    """The person's own sign-in is missing or expired: a screen says "Sign in again", and
+    `bromigos login` is what mends it."""
+
+    signin = True
+
+    def __init__(self, words):
+        super().__init__(words, 3)
+
+
 class NoCommandCenter(ShiftError):
     """The store has no Command Center routes yet (it's older than this bromigOS): a screen
     shows the one-company shift instead."""
@@ -536,6 +546,10 @@ class StoreSource(Source):
         except G.NotFound:
             raise ShiftError("Not found, or not a company you belong to.", 3) from None
         except G.Denied as e:
+            signed_out = isinstance(e, getattr(G, "SignedOut", ())) and not self.service
+            if signed_out or (e.status == 401 and not self.service):
+                words = clean(e.words, 200) if signed_out else self._refused_words()
+                raise SignInNeeded(words[:1].upper() + words[1:]) from None
             if e.status == 401:
                 raise ShiftError(self._refused_words(), 3) from None
             raise ShiftError(clean(e.words, 200)[:1].upper() + clean(e.words, 200)[1:], 3) from None

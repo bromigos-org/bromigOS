@@ -289,12 +289,25 @@ class Members(AccountBase):
         self.settings(TOML.replace(f'sub = "{MEMBER}", role = "member"', f'sub = "{MEMBER}", role = "owner"'))
         self.assertEqual(self.c.get("/api/session").json()["role"], "owner")
 
-    def test_an_account_session_expires_like_any(self):
+    def test_an_account_session_rolls_30_days_from_its_last_use(self):
+        """Rolling on a shared screen: in use, it stays signed in; left alone 30 days, it ends.
+        A code's session keeps its fixed 30 days from sign-in."""
         self.sign_in_as(MEMBER)
+        cookie = self.c.cookies.get(auth.COOKIE)
         rec = auth.sessions()[0]
-        self.assertEqual(rec["expires_at"] - rec["created_at"], auth.SESSION_MS)
-        self.assertIsNone(auth.session_for(self.c.cookies.get(auth.COOKIE), now=rec["expires_at"] + 1))
-        self.assertEqual(auth.sessions(), [])
+        start = rec["created_at"]
+        self.assertEqual(rec["expires_at"] - start, auth.SESSION_MS)
+        day = 24 * 3600_000
+        used = start + 25 * day                       # used on day 25: now good until day 55
+        self.assertIsNotNone(auth.session_for(cookie, now=used))
+        self.assertIsNotNone(auth.session_for(cookie, now=start + 40 * day))
+        self.assertEqual(auth.sessions(now=start + 40 * day)[0]["expires_at"], start + 70 * day)
+        self.assertIsNone(auth.session_for(cookie, now=start + 71 * day))      # 31 days without use
+        self.assertEqual(auth.sessions(now=start + 71 * day), [])
+        # a code's session: 30 days from sign-in, used or not
+        value, code_rec = auth.new_session("A browser", now=start)
+        self.assertIsNotNone(auth.session_for(value, now=start + 25 * day))
+        self.assertIsNone(auth.session_for(value, now=start + 31 * day))
 
     def test_signing_out(self):
         self.sign_in_as(OWNER)
