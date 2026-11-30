@@ -1,4 +1,5 @@
-# No file that must never ship is committed: tools/assets/check-blocked.py against
+# No file that must never ship is committed, and every world's art is made on the lab
+# (tools/assets/check-lab-only.py; docs/worlds.md, "Lab only"). No file that must never ship: tools/assets/check-blocked.py against
 # tools/assets/blocked.sha256 (the meshes made with Pixal3D and everything baked from them;
 # docs/ASSETS.md, 3D holograms). Every pull request, whatever it touches: a file can come back
 # under any name.
@@ -23,3 +24,16 @@ jobs:
       - uses: actions/checkout@v5
       - name: check
         run: python3 tools/assets/check-blocked.py
+
+  lab-only:
+    name: Every world's art is made on the lab
+    # docs/worlds.md, "Lab only": a world's art.toml says lab_only = true, names no cloud
+    # model, and its log has no cloud job (Mire and Tidewell came before the rule)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: check
+        run: python3 tools/assets/check-lab-only.py
+      - name: its tests
+        run: python3 -m unittest tools/assets/test_check_lab_only.py

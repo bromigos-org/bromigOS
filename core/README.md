@@ -489,6 +489,10 @@ cloud. It applies per service: the creation capabilities, `voice.tts`, `voice.st
 
 `bromigos art` makes a world's art. [docs/art.md](../docs/art.md) describes the pipeline.
 
+- `init WORLD` writes a new world's `art.toml`, lab-only (`lab_only = true`), with each
+  stage's recipe commented out. It writes `themes/WORLD/art.toml` in the checkout you're
+  in, or in `--dir`, and never overwrites one. `--json` prints `{"schema", "world",
+  "art_toml", "lab_only"}`.
 - `status WORLD` reads the world's recipe and log. Each asset is `done`, `missing`,
   `stale`, `pending` or `new`. It also reports which backends could take a job. That
   means whether nolgia's credentials are found, and a 4-second probe of each ComfyUI.
@@ -1100,6 +1104,7 @@ relative to the theme folder.
   "schema": 1,
   "world": "mire",
   "dir": "/home/user/src/bromigOS/themes/mire",
+  "lab_only": false,
   "spent": 192,
   "jobs": 23,
   "assets": [

@@ -402,6 +402,7 @@ Commands:
   run     Make what isn't produced (or ASSET…) through nolgia, and log each job
   status  What's produced, missing, stale or new, and which backends answer (nolgia's credentials, the homelab ComfyUI)
   make    Make one thing through create.toml's providers, outside any world (VECTOR's hologram builder and gen3d.py call this). CAPABILITY: image.generate, image.edit, image.cutout, image.upscale, video.loop, video.upscale, model3d.generate
+  init    Start a new world's art.toml: lab-only (every asset made on the lab's own models, through its ComfyUI), with each stage's recipe commented out. Writes themes/WORLD/art.toml in the checkout you're in, or --dir; never overwrites
   mark    Record an asset made outside `art run` as produced with its current recipe
   help    Print this message or the help of the given subcommand(s)
 
@@ -491,6 +492,22 @@ Options:
       --max-credits <CREDITS>    Skip a provider whose job would cost more
       --extra <KEY=VALUE>        A provider option, KEY=VALUE (VALUE as JSON when it parses, else text), e.g. texture=true for a textured nolgia mesh, scale=2 for an upscale; repeat for more
   -h, --help                     Print help
+```
+
+#### bromigos art init
+
+```text
+Start a new world's art.toml: lab-only (every asset made on the lab's own models, through its ComfyUI), with each stage's recipe commented out. Writes themes/WORLD/art.toml in the checkout you're in, or --dir; never overwrites
+
+Usage: bromigos art init [OPTIONS] <WORLD>
+
+Arguments:
+  <WORLD>  
+
+Options:
+      --json       Print the JSON document (schema in core/README.md)
+      --dir <DIR>  The world's theme directory (default: themes/WORLD/ in the checkout you're in, then ~/.config/bromigos/themes/WORLD/, then the system's)
+  -h, --help       Print help
 ```
 
 #### bromigos art mark

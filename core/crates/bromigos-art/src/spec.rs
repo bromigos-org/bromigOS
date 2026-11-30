@@ -60,6 +60,66 @@ impl fmt::Display for Kind {
     }
 }
 
+/// What `bromigos art init` writes for a new world: lab-only, with the shape of
+/// each stage commented out (docs/worlds.md, "Stages").
+pub const NEW_WORLD: &str = r#"# The recipes for this world's art (docs/art.md; the stages are in docs/worlds.md).
+format = 1
+
+# Every asset is made on the lab's own models, through its ComfyUI. A cloud model is
+# refused here; if the lab can't make something well, that's a lab ticket.
+lab_only = true
+
+# The three concept boards: genuinely different takes on the same post.
+# [[assets]]
+# id = "board-a"
+# kind = "image"
+# model = "homelab:qwen-image-2512"
+# prompt_file = "art/prompts/board-a.txt"
+# aspect = "16:9"
+# out = "art/boards/board-a.png"
+#
+# The scene, painted over the chosen board and the blockout (masked edits).
+# [[assets]]
+# id = "comp-v1"
+# kind = "edit"
+# model = "homelab:qwen-image-edit-2511"
+# input = "@board-a"
+# prompt_file = "art/prompts/comp.txt"
+# out = "art/comps/comp-v1.png"
+#
+# A creature or the keeper: a still on a plain ground, cut out, then a loop.
+# [[assets]]
+# id = "keeper"
+# kind = "edit"
+# model = "homelab:qwen-image-edit-2511"
+# input = "@comp-v1"
+# prompt_file = "art/prompts/keeper.txt"
+# out = "art/actors/keeper.png"
+# [[assets]]
+# id = "keeper-cut"
+# kind = "cutout"
+# model = "homelab:lucida"
+# input = "@keeper"
+# out = "art/actors/keeper-cut.png"
+# [[assets]]
+# id = "keeper-working"
+# kind = "video"
+# model = "homelab:wan2.2-i2v-a14b"
+# start = "@keeper"
+# loop = true
+# duration = 5
+# prompt_file = "art/prompts/keeper-working.txt"
+# out = "art/clips/keeper-working-raw.mp4"
+#
+# Local steps (layer split, looping, sizing) cost nothing and run anywhere.
+# [[assets]]
+# id = "layers"
+# kind = "command"
+# run = ["python3", "../../theme/tools/layer-split.py", "{in}", "{outs}"]
+# inputs = ["@comp-v1"]
+# outs = ["backgrounds/layers/00-sky.webp", "backgrounds/layers/40-near.webp"]
+"#;
+
 /// One `[[assets]]` table, or `[defaults]`, as written.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -98,6 +158,9 @@ pub struct RawAsset {
 #[serde(deny_unknown_fields)]
 struct RawFile {
     format: u32,
+    /// Every asset is made on a ComfyUI (the lab's own models), never on nolgia.
+    #[serde(default)]
+    lab_only: bool,
     #[serde(default)]
     defaults: RawAsset,
     #[serde(default)]
@@ -169,6 +232,8 @@ pub struct Asset {
     pub outs: Vec<String>,
     /// The content hash of the recipe ("sha256:…"); see [`World::load`].
     pub spec: String,
+    /// Its world says `lab_only = true`: it may only be made on a ComfyUI.
+    pub lab_only: bool,
 }
 
 impl Asset {
@@ -220,6 +285,10 @@ pub struct World {
     pub dir: PathBuf,
     /// The assets, in an order where every asset comes after what it reads.
     pub assets: Vec<Asset>,
+    /// `lab_only = true`: every asset is made on a ComfyUI, never on nolgia. A
+    /// model that isn't a lab workflow is refused when the file is read, and an
+    /// unpinned asset skips nolgia in create.toml's providers.
+    pub lab_only: bool,
 }
 
 impl World {
@@ -276,7 +345,7 @@ impl World {
         let mut assets = Vec::new();
         let mut seen_outs: HashMap<String, String> = HashMap::new();
         for (i, a) in raw.assets.iter().enumerate() {
-            let asset = resolve(a, d, dir).map_err(|m| {
+            let asset = resolve(a, d, dir, raw.lab_only).map_err(|m| {
                 let who = a.id.clone().unwrap_or_else(|| format!("#{}", i + 1));
                 bad(format!("asset {who}: {m}"))
             })?;
@@ -298,6 +367,7 @@ impl World {
             name: name.to_owned(),
             dir: dir.to_path_buf(),
             assets: ordered,
+            lab_only: raw.lab_only,
         };
         world.hash_all();
         Ok(world)
@@ -342,7 +412,7 @@ fn pick<T: Clone>(a: &Option<T>, d: &Option<T>) -> Option<T> {
     a.clone().or_else(|| d.clone())
 }
 
-fn resolve(a: &RawAsset, d: &RawAsset, dir: &Path) -> Result<Asset, String> {
+fn resolve(a: &RawAsset, d: &RawAsset, dir: &Path, lab_only: bool) -> Result<Asset, String> {
     let id = a.id.clone().ok_or("no id")?;
     if !valid_id(&id) {
         return Err(format!(
@@ -365,6 +435,21 @@ fn resolve(a: &RawAsset, d: &RawAsset, dir: &Path) -> Result<Asset, String> {
                 "provider = {p:?} needs a model (a workflow or a model id)"
             ));
         }
+        if lab_only && kind.remote() && !matches!(parsed, crate::create::Provider::Comfyui(_)) {
+            return Err(format!(
+                "lab_only: provider = {p:?} is not a ComfyUI; make it on the lab \
+                 (provider = \"comfyui:<name>\"), or file what the lab is missing"
+            ));
+        }
+    } else if lab_only
+        && kind.remote()
+        && let Some(m) = &model
+        && !crate::comfy::is_homelab(Some(m))
+    {
+        return Err(format!(
+            "lab_only: model = {m:?} is not a lab workflow; name one as \"homelab:<workflow>\" \
+             (docs/art.md), or file what the lab is missing"
+        ));
     }
     let prompt = match (&a.prompt, &a.prompt_file) {
         (Some(_), Some(_)) => return Err("both prompt and prompt_file".into()),
@@ -547,6 +632,7 @@ fn resolve(a: &RawAsset, d: &RawAsset, dir: &Path) -> Result<Asset, String> {
         },
         outs,
         spec: String::new(),
+        lab_only,
     })
 }
 
@@ -844,6 +930,62 @@ out = "live/water.mp4"
             let err = world(&text).unwrap_err().to_string();
             assert!(err.contains(want), "{want:?} not in {err:?}");
         }
+    }
+
+    #[test]
+    fn a_new_world_starts_lab_only() {
+        let w = world(NEW_WORLD).unwrap();
+        assert!(w.lab_only && w.assets.is_empty());
+        // and each commented stage is a valid lab-only recipe once uncommented
+        let open: String = NEW_WORLD
+            .lines()
+            .map(|l| {
+                l.strip_prefix("# ")
+                    .filter(|r| r.starts_with('[') || r.contains(" = "))
+                    .unwrap_or(l)
+            })
+            .map(|l| {
+                let l = l.replace("prompt_file = ", "prompt = ");
+                format!("{l}\n")
+            })
+            .collect();
+        let w = world(&open).unwrap();
+        assert_eq!(w.assets.len(), 6);
+    }
+
+    #[test]
+    fn a_lab_only_world_names_only_lab_workflows() {
+        let lab = |body: &str| format!("format = 1\nlab_only = true\n{body}");
+        let ok = world(&lab(
+            "[[assets]]\nid = \"comp\"\nkind = \"image\"\nmodel = \"homelab:qwen-image-2512\"\nprompt = \"p\"\nout = \"art/c.png\"\n\
+             [[assets]]\nid = \"cut\"\nkind = \"cutout\"\nprovider = \"comfyui:local\"\nmodel = \"lucida\"\ninput = \"@comp\"\nout = \"art/k.png\"\n\
+             [[assets]]\nid = \"free\"\nkind = \"cutout\"\ninput = \"@comp\"\nout = \"art/f.png\"\n\
+             [[assets]]\nid = \"split\"\nkind = \"command\"\nrun = [\"true\"]\ninputs = [\"@comp\"]\nouts = [\"x.webp\"]\n",
+        ))
+        .unwrap();
+        assert!(ok.lab_only && ok.assets.iter().all(|a| a.lab_only));
+        for (body, want) in [
+            (
+                "[[assets]]\nid = \"comp\"\nkind = \"image\"\nmodel = \"gpt-image-2.5-flare\"\nprompt = \"p\"\nout = \"a.png\"\n",
+                "not a lab workflow",
+            ),
+            (
+                "[[assets]]\nid = \"comp\"\nkind = \"image\"\nprovider = \"nolgia\"\nmodel = \"m\"\nprompt = \"p\"\nout = \"a.png\"\n",
+                "not a ComfyUI",
+            ),
+            (
+                "[defaults]\nmodel = \"seedance-2.5\"\n[[assets]]\nid = \"v\"\nkind = \"image\"\nprompt = \"p\"\nout = \"a.png\"\n",
+                "not a lab workflow",
+            ),
+        ] {
+            let err = world(&lab(body)).unwrap_err().to_string();
+            assert!(
+                err.contains(want) && err.contains("lab_only"),
+                "{want:?} not in {err:?}"
+            );
+        }
+        // without the key, a cloud model is still fine (Mire's and Tidewell's recipes)
+        assert!(!world(BASE).unwrap().lab_only);
     }
 
     #[test]

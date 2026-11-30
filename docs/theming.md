@@ -854,8 +854,9 @@ its scene as the desktop background, instead of the den. `theme set` copies the 
 layer, which swaps scenes at once. The live layer also notices the change on its own
 within a few seconds. Your overlay replaces single files, so you can repaint one actor.
 
-To make a world's art, see [art.md](art.md). For what each shipped world shows, see
-[worlds.md](worlds.md).
+To build a world from start to finish, follow the playbook in
+[worlds.md, "Building a world"](worlds.md#building-a-world). To make a world's art, see
+[art.md](art.md). For what each shipped world shows, see [worlds.md](worlds.md).
 
 ### The rules every world keeps
 

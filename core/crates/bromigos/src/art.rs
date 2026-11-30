@@ -106,6 +106,10 @@ enum ArtVerb {
         #[arg(long = "extra", value_name = "KEY=VALUE")]
         extra: Vec<String>,
     },
+    /// Start a new world's art.toml: lab-only (every asset made on the lab's own
+    /// models, through its ComfyUI), with each stage's recipe commented out. Writes
+    /// themes/WORLD/art.toml in the checkout you're in, or --dir; never overwrites
+    Init { world: String },
     /// Record an asset made outside `art run` as produced with its current recipe
     Mark {
         world: String,
@@ -213,6 +217,7 @@ pub fn art_cmd(paths: &Paths, a: ArtArgs) -> Result<i32> {
             },
             a.json,
         ),
+        ArtVerb::Init { world } => init(a.dir.as_ref(), &world, a.json),
         ArtVerb::Mark {
             world,
             asset,
@@ -232,6 +237,55 @@ pub fn art_cmd(paths: &Paths, a: ArtArgs) -> Result<i32> {
             Ok(0)
         }
     }
+}
+
+/// `bromigos art init WORLD`: the new world's art.toml, lab-only (docs/worlds.md).
+fn init(dir: Option<&PathBuf>, world: &str, as_json: bool) -> Result<i32> {
+    if world.is_empty()
+        || !world
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    {
+        anyhow::bail!("{world:?}: a world's name is lowercase letters, digits and '-'");
+    }
+    let d = match dir {
+        Some(d) => d.clone(),
+        None => {
+            let cwd = std::env::current_dir().context("the current directory")?;
+            let themes = cwd
+                .ancestors()
+                .map(|a| a.join("themes"))
+                .find(|t| t.is_dir())
+                .with_context(|| {
+                    format!(
+                        "no themes/ above {}; name the folder with --dir",
+                        cwd.display()
+                    )
+                })?;
+            themes.join(world)
+        }
+    };
+    let path = World::art_toml(&d);
+    if path.exists() {
+        anyhow::bail!(
+            "{} exists; init never overwrites a world's recipes",
+            path.display()
+        );
+    }
+    std::fs::create_dir_all(&d).with_context(|| d.display().to_string())?;
+    std::fs::write(&path, art::spec::NEW_WORLD).with_context(|| path.display().to_string())?;
+    if as_json {
+        println!(
+            "{}",
+            json!({"schema": SCHEMA, "world": world, "art_toml": path, "lab_only": true})
+        );
+    } else {
+        println!(
+            "{}: a new world's recipes, lab-only (docs/worlds.md)",
+            path.display()
+        );
+    }
+    Ok(0)
 }
 
 fn status(paths: &Paths, dir: Option<&PathBuf>, world: &str, as_json: bool) -> Result<i32> {
@@ -273,16 +327,17 @@ fn status(paths: &Paths, dir: Option<&PathBuf>, world: &str, as_json: bool) -> R
         println!(
             "{}",
             json!({
-                "schema": SCHEMA, "world": w.name, "dir": w.dir, "spent": spent, "jobs": jobs,
+                "schema": SCHEMA, "world": w.name, "dir": w.dir, "lab_only": w.lab_only, "spent": spent, "jobs": jobs,
                 "assets": assets, "backends": backends,
             })
         );
         return Ok(0);
     }
     println!(
-        "{} ({}): {spent} credits spent over {jobs} jobs",
+        "{} ({}): {spent} credits spent over {jobs} jobs{}",
         w.name,
-        w.dir.display()
+        w.dir.display(),
+        if w.lab_only { "; lab only" } else { "" }
     );
     for (name, b) in backends.as_object().into_iter().flatten() {
         println!("  backend {name}: {}", b["status"].as_str().unwrap_or("?"));
