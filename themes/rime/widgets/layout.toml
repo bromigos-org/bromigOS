@@ -1,0 +1,67 @@
+# Rime and the desktop's widgets (docs/widgets.md, "Layouts"; the format is in
+# widgets/layouts.py). [[clear]]: the scene's focal points, as fractions of the 2560x1440
+# picture (x, y, width, height), from live/world.toml: Station Nine and Juno's window, the
+# plain where the crawlers walk, the clear ice where a Frostback passes, the radio-bench set.
+
+scene_title = "Rime"
+
+[[clear]]
+name = "Station Nine and Juno's window"
+rect = [0.1, 0.08, 0.42, 0.6]
+
+[[clear]]
+name = "the radio-bench set"              # Den TV's screen (live/world.toml [tv])
+rect = [0.315, 0.49, 0.022, 0.03]
+
+[[clear]]
+name = "the plain, where the crawlers walk"
+rect = [0.55, 0.46, 0.42, 0.16]
+soft = true
+
+[[clear]]
+name = "the clear ice"
+rect = [0.0, 0.66, 0.5, 0.34]
+soft = true
+
+# The layout made for Rime: a column in the aurora's sky on the right, the music low on the
+# snowfield, the workbench low on the left over the snow.
+title = "Made for Rime"
+description = "A column in the sky over the plain: the hut, its window and the ice clear"
+archetype = "theme"
+
+[[widget]]
+name = "system"
+size = "standard"
+small = "compact"
+big = "large"
+side = "right"
+priority = 1
+
+[[widget]]
+name = "network"
+size = "standard"
+small = "compact"
+side = "right"
+priority = 2
+
+[[widget]]
+name = "storage"
+size = "standard"
+small = "compact"
+side = "right"
+priority = 3
+
+[[widget]]
+name = "workbench"
+size = "standard"
+small = "compact"
+side = "right"
+lane = 2
+priority = 4
+
+[[widget]]
+name = "nowplaying"
+size = "compact"
+side = "bottom"
+from = "right"
+priority = 3

@@ -5,7 +5,7 @@ something real: your AI coding agents at work, your network traffic, your notifi
 your homelab's health, and whether you're at the keyboard. The *live layer*, the program
 that draws the animated background, draws it behind your windows.
 
-bromigOS ships two worlds, Mire and Tidewell. The default theme, the Wick, has the den
+bromigOS ships three worlds: Mire, Tidewell and Rime. The default theme, the Wick, has the den
 instead: a painted radio room with live screens. This page says what each thing in them
 shows, describes the worlds planned next, and is the playbook for building one.
 
@@ -213,6 +213,62 @@ How they behave:
 > Sounds: waves, a buoy bell, a foghorn, and a song phrase for each agent, so you can tell
 > which one is calling.
 
+<!-- site:world:rime -->
+## Rime
+
+![Rime: Station Nine, a corrugated hut half-buried in a glacier, its dish and mast against
+the aurora, a lit window onto the radio bench, and clear blue ice in front](images/world-rime.webp)
+
+**Feel.** An ice moon that kept calling for ten years with nobody answering: lonely,
+stubborn and bright.
+
+**Look.** White snow and black rock, sharp clear ice, the aurora's green and cyan, and the
+warm orange of the window and the door lamp. It reads white and black, never the ocean's
+blue.
+
+**Scene.** Station Nine on the glacier at night: a corrugated hut with a long-range dish and
+a lattice mast, the flame cut into its steel door and frosted white. Through the lit window
+is the radio bench with its small monitor. Mountains ring the plain, the dead colony's
+workings are out on it, and clear blue ice breaks through the snow in front.
+
+**Keeper.** Juno Varga, at the radio bench.
+
+| What you see | What it shows |
+|---|---|
+| Ice-crawlers, floodlit walkers from the dead workings | Your agents, one each |
+| Juno at the radio bench | You: working, idle or locked |
+| The aurora | Network throughput |
+| A signal flare from a wildcat camp | Notifications |
+| The blizzard | The CPU |
+| A Frostback's shadow under the clear ice | Trouble in your homelab |
+| The light on the mast | Your homelab, all green |
+| A small heated drone at the window | VECTOR |
+| Ice-foxes by the door | Whether you're working |
+| The monitor on the radio bench | Den TV, when a channel is on. Juno hosts its guide. |
+
+How they behave:
+
+- **The crawlers** walk the plain with their floodlights on while their agents work. One
+  that needs you stops, turns to the hut and flashes its lights. A finished one parks and
+  its lights go out.
+- **Juno** talks into the mike while you work, sits back with a mug when you're idle, and
+  sleeps on her folded arms at the bench when the screen locks.
+- **The aurora** brightens and dims with your network's throughput.
+- **A flare** goes up from a camp at the dead workings for each notification, two red ones
+  for a critical one.
+- **The blizzard** is still air while the CPU is quiet, then flurries, then a whiteout.
+- **The Frostback** is a shadow passing under the clear ice when your homelab is degraded,
+  larger and nearer when something is down. It's never seen whole.
+- **The foxes** play in the lee of the hut while you work, curl up when you're idle, and go
+  to their den when the screen locks.
+
+Every asset of Rime was made on the lab ([Lab only](#lab-only)). Its recipes are in
+`themes/rime/art.toml`.
+
+> **Planned for Rime.** Sounds: wind, the dish motor, the radio's hiss. A drill rig for a
+> personal plugin's fills. Craft crossing the sky. The lock screen: frost creeping over the
+> emblem.
+
 <!-- site:world:wick -->
 ## The Wick's den
 
@@ -373,11 +429,9 @@ Holograms and STATIC's art use their own logs (`holo/generations.jsonl`,
 `mascot/provenance.jsonl`) with the same fields: the model, its licence, the seed, the
 prompt and the credits.
 
-**What the lab can't do yet.** Mire and Tidewell's layers were split outside this
-repository, with depth estimation, segmentation and inpainting. A lab workflow for that
-split is still to build. Until it exists, record a hand split with `bromigos art mark`.
-For depth, only Depth Anything V2's small model is Apache-2.0. Its larger models are
-non-commercial.
+**The layer split** runs on the lab too ([art.md, "Split a plate into
+layers"](art.md#split-a-plate-into-layers)). Mire's and Tidewell's layers were split
+outside this repository, before it existed.
 
 ### A world's TV
 
@@ -445,40 +499,12 @@ Two outside practices shaped this page:
 
 ## Planned worlds
 
-> **Planned.** None of these worlds is built. Rime, Sunder, Cinder, Lowtown, Highwind and
+> **Planned.** None of these worlds is built. Sunder, Cinder, Lowtown, Highwind and
 > Deepvein ship today as colour themes, with the den behind them. Cradle has no theme yet.
-> The order of work is Rime and Sunder first, then Cinder, Lowtown, Highwind, Deepvein and
-> Cradle.
+> The order of work is Sunder first, then Cinder, Lowtown, Highwind, Deepvein and Cradle.
+> Rime was the first to be built ([above](#rime)).
 
 Each design below follows the same data mapping, so you can compare them.
-
-<!-- site:world:rime -->
-### Rime
-
-An ice moon that kept talking for ten years with nobody answering: lonely, stubborn and
-bright. Blue-white ice, black sky, aurora green, and the sodium-orange floodlights of the
-ice-crawlers.
-
-**Scene.** From inside Station Nine, a half-buried relay hut, through a frosted window onto
-the glacier. A long-range dish turns on the roof. Distant outposts sit on the horizon.
-
-**Keeper.** Juno Varga at the hut's radio. She turns the dish and talks into the mike while
-you work, wraps her hands round a mug when you're idle, and sleeps in the bunk under a pile
-of coats when the screen locks.
-
-- **Agents:** ice-crawlers, tracked and floodlit. They sweep their lights as they crawl.
-  One that needs you turns toward the hut and fires a flare. A finished one parks and its
-  lights go out.
-- **Network:** the aurora, brighter and faster with traffic.
-- **Notifications:** a signal fire at a distant outpost.
-- **CPU:** a blizzard, from still air to whiteout.
-- **Lab health:** a Frostback's shadow under the ice. At its worst, the ice cracks.
-- **Fills:** a drill rig strikes ore for a win, or a dry hole for a loss.
-- **VECTOR:** a heated drone that taps at the window when he speaks.
-- **Activity:** ice-foxes play in the lee while you work, and curl up when you're idle.
-- **Sound:** wind, the dish motor, the radio's hiss, crawler tracks grinding, ice
-  settling.
-- **Lock screen:** frost creeps over the screen and the emblem, and thaws on unlock.
 
 <!-- site:world:sunder -->
 ### Sunder

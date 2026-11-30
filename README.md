@@ -161,8 +161,9 @@ Rime and Sunder](docs/images/themes-grid.webp)
 bromigOS comes with eleven themes:
 
 - **The Wick**, phosphor green on black. It's the default.
-- **Two worlds**, Mire (a night bayou) and Tidewell (the sea at night).
-- **Eight colour themes**: Rime, Sunder, Cinder, Lowtown, Highwind and Deepvein, and the
+- **Three worlds**, Mire (a night bayou), Tidewell (the sea at night) and Rime (an ice
+  moon at night).
+- **Seven colour themes**: Sunder, Cinder, Lowtown, Highwind and Deepvein, and the
   den in the worlds' colours, Wick · Tidewell and Wick · Mire.
 
 To switch, press **Super+Ctrl+Shift+Space**, or run `bromigos theme set <name>`. You can

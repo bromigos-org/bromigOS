@@ -1,0 +1,227 @@
+# Rime, an ice moon at night: the world the live layer draws for this theme.
+# Format: docs/theming.md ("`live/world.toml`"). Paths are relative to the theme directory;
+# positions and sizes are plate pixels (2560x1440, origin top left). Every moving thing
+# is a real signal; the comments say which. Every asset was made on the lab (art.toml).
+format = 1
+name = "Rime"
+
+[camera]
+parallax = "cursor"          # the layers sway with the pointer while you work; still when idle
+sway = [12, 5]
+
+[clock]                      # the real local clock; the art is painted at night
+dawn = [6.0, 8.0]
+dusk = [17.0, 19.5]
+night = [0.9, 0.94, 1.0]
+day = [1.08, 1.1, 1.12]
+dawn_tint = [1.05, 0.9, 0.95]
+dusk_tint = [1.1, 0.86, 0.8]
+twilight = [0.55, 0.45, 0.85]
+day_lift = [0.05, 0.06, 0.08]
+
+[view]
+focus = [1050, 760]          # the hut and its window, on screens that aren't 16:9
+
+# No water: a dry world. The ice in front is a window onto what moves under the glacier.
+
+[[layers]]
+id = "sky"
+file = "backgrounds/layers/00-sky.webp"
+depth = 0
+parallax = 0.02
+sky = true
+
+[[layers]]
+id = "aurora"                # the network: the aurora brightens and dims with throughput
+file = "backgrounds/layers/05-aurora.webp"
+depth = 5
+parallax = 0.03
+glow = { signal = "net", min = 0.22, max = 1.0, ease = 3.0 }
+
+[[layers]]
+id = "land"                  # the mountains, the plain and the snowfield
+file = "backgrounds/layers/20-land.webp"
+depth = 20
+parallax = 0.14
+
+[[layers]]
+id = "hut"                   # Station Nine: the hut, its dish, mast and window
+file = "backgrounds/layers/40-hut.webp"
+depth = 40
+parallax = 0.35
+
+[[layers]]
+id = "near"                  # the clear ice blocks and the rocks in front
+file = "backgrounds/layers/50-near.webp"
+depth = 50
+parallax = 0.6
+
+# ---------------------------------------------------------------- effects
+[[effects]]
+type = "moon"                # the real moon: phase and place from the local clock
+window = [1000, 50, 2350, 230]
+radius = 26
+
+[[effects]]
+type = "stars"               # brightest in deep night, gone by day
+brightness = 0.5
+density = 0.32
+horizon = 640
+fade = 260
+
+[[effects]]
+type = "rain"                # the blizzard is the CPU: still air, then flurries, then a whiteout
+style = "snow"
+signal = "cpu"
+from = 0.2
+full = 0.92
+onset = 4
+tail = 40
+
+[[effects]]
+type = "beacon"              # the light on the mast: the lab all green
+signal = "lab_green"
+requires = "lab"
+at = [598, 262]
+color = [1.0, 0.3, 0.24]
+period = 2.4
+radius = 9
+depth = 40.5
+
+# ---------------------------------------------------------------- the keeper
+[[actors]]
+id = "juno"
+kind = "keeper"              # Juno at the radio while you work, a mug when idle, asleep on the bench when locked
+sprite = "live/actors/juno-working.webp"
+at = [870, 830]
+height = 230
+depth = 40.5
+parallax = 0.35
+lamp = { at = [877, 652], color = [1.0, 0.66, 0.32], radius = 20, depth = 40.6 }
+[actors.states]
+working = { motion = "still", rect = [760, 600, 220, 230], lamp = 1.0 }
+dozing = { motion = "still", sprite = "live/actors/juno-dozing.webp", rect = [760, 600, 220, 230], lamp = 0.8 }
+asleep = { motion = "still", sprite = "live/actors/juno-asleep.webp", rect = [760, 600, 220, 230], lamp = 0.3 }
+
+# ---------------------------------------------------------------- the agents: ice-crawlers
+[[actors]]
+id = "crawlers"
+kind = "agents"              # one walker per agent on the plain, floodlights sweeping the snow
+sprite = "live/actors/walker.webp"
+front_sprite = "live/actors/walker-front.webp"
+height = 175
+depth = 30
+parallax = 0.2
+zones = [[1450, 700, 2450, 735, 22], [1450, 790, 2450, 900, 30]]   # the far plain, and nearer on the snowfield
+max = 8
+far_scale = 0.6
+far_bright = 0.85
+lights = [{ at = [0.6, 0.13], front_at = [0.4, 0.12], radius = 9, color = [1.0, 0.72, 0.35], spill = 0.15 },
+          { at = [0.72, 0.13], front_at = [0.6, 0.12], radius = 9, color = [1.0, 0.72, 0.35], spill = 0.15 }]
+light_color = [1.0, 0.72, 0.35]
+signal_color = [1.0, 0.3, 0.24]          # the flare it fires when it needs you
+error_color = [1.0, 0.25, 0.25]
+[actors.states]
+working = { motion = "wander", speed = 9, bob = 0.6, light = 1.0, pulse = 0.15 }
+needs_you = { motion = "hold", turn = true, signal = true, light = 1.0 }    # turns to the hut and signals
+finished = { motion = "still", light = 0.0 }                               # parks; its lights go out
+gone = { motion = "still", light = 0.0, fade = 6 }
+
+# ---------------------------------------------------------------- the lab: a Frostback under the ice
+[[actors]]
+id = "frostback"
+kind = "signal"
+signal = "health"            # 0 nothing; 1 a shadow passing under the ice; 2 larger, nearer, and red at the edge
+requires = "lab"
+sprite = "live/actors/frostback.webp"
+at = [560, 1300]
+height = 220
+depth = 51
+parallax = 0.6
+[actors.states]
+"0" = { hidden = true }
+"1" = { motion = "drift", amp = 90, rate = 0.02, tint = [0.6, 0.8, 1.0, 0.0] }
+"2" = { motion = "drift", amp = 160, rate = 0.035, height = 300, tint = [1.0, 0.4, 0.4, 0.25] }
+
+# ---------------------------------------------------------------- notifications: a flare from a wildcat camp
+[[actors]]
+id = "flares"
+kind = "event"
+sprite = "live/actors/flare.webp"
+blend = "add"
+height = 90
+depth = 15
+from = [[1500, 660, 2450, 690]]
+[[actors.on]]
+event = "notify"             # a flare goes up from a camp at the dead workings
+motion = "rise"
+to = [[1650, 360], [1950, 330], [2280, 380]]
+under = 40
+seconds = 6
+light = { at = [0.5, 0.35], radius = 10, color = [1.0, 0.45, 0.3] }
+[[actors.on]]
+event = "critical"           # a critical one: two red flares, brighter
+motion = "rise"
+to = [[1700, 300], [2150, 280]]
+under = 30
+count = 2
+stagger = 0.6
+seconds = 7
+scale = 1.4
+light = { at = [0.5, 0.35], radius = 14, color = [1.0, 0.25, 0.22] }
+
+# ---------------------------------------------------------------- VECTOR: a heated drone at the window
+[[actors]]
+id = "drone"
+kind = "signal"
+signal = "vector"            # off, idle, thinking, speaking, listening, error
+sprite = "live/actors/drone.webp"
+at = [700, 690]
+height = 48
+depth = 41
+parallax = 0.36
+lights = [{ at = [0.55, 0.55], radius = 5, color = [1.0, 0.6, 0.3] }]
+[actors.states]
+off = { hidden = true, light = 0.0 }
+idle = { motion = "hover", amp = 3, light = 0.5 }
+thinking = { motion = "circle", amp = 22, rate = 0.22, light = 0.9, color = [1.0, 0.78, 0.35] }
+speaking = { motion = "hold", turn = true, light = 1.0, pulse = 2.2 }      # taps at the glass when he speaks
+listening = { motion = "hold", turn = true, light = 1.0, color = [0.6, 0.9, 1.0] }
+error = { motion = "hover", amp = 2, light = 0.8, color = [1.0, 0.35, 0.3], flicker = true }
+
+# ---------------------------------------------------------------- your activity: ice-foxes by the door
+[[actors]]
+id = "foxes"
+kind = "crowd"               # they play in the lee of the hut while you work, curl up when idle, den when locked
+sprite = "live/actors/fox.webp"
+height = 62
+depth = 41
+parallax = 0.37
+spots = [[1210, 915], [1380, 925]]
+sizes = [0.9, 1.05]
+[actors.states]
+working = { motion = "roam", range = [90, 8], top = 900, speed = 14, rate = 0.25, bob = 1 }
+dozing = { motion = "still", sprite = "live/actors/fox-curled.webp", height = 40 }
+asleep = { hidden = true }
+
+[sounds]
+ambient = []                 # wind, the dish motor and the radio's hiss are still to make
+
+[rollcall]                   # at login the window, the mast and the floodlights wake one by one
+sequence = "lights"
+sound = ""
+
+# ---------------------------------------------------------------- the radio-bench set
+# Den TV on the small monitor on Juno's bench, seen through the window (docs/theming.md,
+# "A world's TV"). It's painted in the plate; Juno hosts the guide. Switched off, it's as painted.
+[tv]
+glass = [[817, 714], [852, 714], [852, 742], [817, 742]]
+depth = 40.6                              # in front of the hut, and of Juno at her bench
+kind = "crt"
+name = "the radio-bench set"
+host = "keeper"
+host_name = "Juno"
+host_art = { next = "live/actors/juno-working.webp", empty = "live/actors/juno-dozing.webp", asleep = "live/actors/juno-asleep.webp", error = "live/actors/juno-working.webp", loading = "live/actors/juno-working.webp" }
+tint = 0.15
+light = [1.0, 0.7, 0.42]                  # the window's warm light
+spill = 0.3

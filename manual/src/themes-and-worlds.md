@@ -97,7 +97,7 @@ bromigOS comes with eleven themes.
 | Wick | the default | Phosphor green on black, with the [den](glossary.md#den) behind your windows. |
 | Mire | world | A night bayou: black water, moss, fireflies and a lantern on a stilt shack. |
 | Tidewell | world | The sea at night, split at the waterline: a lighthouse above, glowing creatures below. |
-| Rime | colour | Ice blue on a blizzard night. |
+| Rime | world | An ice moon at night: Station Nine, the aurora and clear ice. |
 | Sunder | colour | Sun-gold on scorched metal. |
 | Cinder | colour | Ember orange on soot. |
 | Lowtown | colour | Neon on wet asphalt. |
@@ -154,7 +154,23 @@ The sea at night, under a lighthouse called Greywater Light.
 | A storm | A machine or service in your homelab is down. |
 | The monitor on the rock shelf | Den TV: your channels, when you turn one on. |
 
-Craft cross the sky now and then in both worlds.
+### Rime
+
+An ice moon at night: Station Nine, a radio hut on a glacier.
+
+![The desktop in Rime: the hut with its dish and lit window, the aurora, and clear blue ice in front](images/world-rime.webp)
+
+| You see | It shows |
+|---|---|
+| Juno at the radio bench in the window | You're working. She dozes over a mug when you're idle. |
+| Ice-crawlers walking the plain | Your coding agents. One stops and flashes its lights when it needs you. |
+| The aurora | Your network traffic. |
+| A flare from a distant camp | A notification. |
+| The blizzard | How hard the processor is working. |
+| A shadow under the clear ice | Something is wrong in your homelab. |
+| The monitor on the bench | Den TV: your channels, when you turn one on. |
+
+Craft cross the sky now and then in Mire and Tidewell.
 
 ### Make it calmer
 
@@ -340,11 +356,12 @@ end-to-end encrypted like your messages. For power users: `bromigos-live tv link
 ### The worlds
 
 A world can have a TV of its own, in its scene. Mire has a battered tube set on Hollis's
-porch, and Tidewell a salvaged monitor wedged on a rock shelf among the kelp. Each plays
+porch, Tidewell a salvaged monitor wedged on a rock shelf among the kelp, and Rime a small
+monitor on Juno's radio bench. Each plays
 Den TV with the same channels, hover menu, remote and guide as the den's big monitor.
 Switched off, the set is just part of the painting.
 
-In Mire, Hollis hosts the guide instead of STATIC. In Tidewell, STATIC hosts, as in the
+In Mire, Hollis hosts the guide instead of STATIC, and in Rime, Juno does. In Tidewell, STATIC hosts, as in the
 den. A world without a TV, or a colour theme's den, keeps the den TV as it is.
 
 ## Turn parts of the background on and off

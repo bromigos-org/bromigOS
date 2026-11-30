@@ -146,6 +146,26 @@ vec3 water(vec2 px, vec3 c) {
 vec3 rain(vec2 px) {
     if (u_rain.x <= 0.01) return vec3(0.0);
     vec3 acc = vec3(0.0);
+#ifdef FX_SNOW
+    // a blizzard (Rime): flakes on three planes, drifting with the wind, the wind rising
+    // with the signal; the nearest plane largest and fastest
+    for (int L = 0; L < 3; L++) {
+        float sc = (L == 0 ? 1.0 : (L == 1 ? 0.62 : 0.38)) * u_scale;
+        vec2 cell = vec2(46.0, 46.0) * sc;
+        float wind = 0.6 + 2.6 * u_rain.x;
+        vec2 q = px / cell + vec2(-u_time * wind * (L == 0 ? 1.0 : 0.7), -u_time * (L == 0 ? 1.6 : 1.1));
+        vec2 id = floor(q);
+        float h = w_hash2(id + float(L) * 57.0);
+        if (h > u_rain.x * (L == 0 ? 0.5 : 0.85)) continue;
+        vec2 f = fract(q) - 0.5;
+        vec2 o = (w_hash22(id + float(L)) - 0.5) * 0.6;
+        o.x += 0.18 * sin(u_time * 1.3 + h * 40.0);
+        float d = length((f - o) * cell);
+        float r = (2.4 + 3.2 * w_hash1(h * 23.0)) * sc;
+        acc += THEME_WHITE * smoothstep(r, r * 0.25, d) * (L == 0 ? 0.55 : (L == 1 ? 0.35 : 0.22));
+    }
+    return acc * u_grade.rgb * 1.2;
+#endif
     for (int L = 0; L < 2; L++) {
         float sc = (L == 0 ? 1.0 : 0.6) * u_scale;
         vec2 cell = vec2(14.0, 120.0) * sc;
@@ -311,6 +331,9 @@ void main() {
     if (px.y < surface(px.x)) c += rain(px);              // the storm plays out on the surface
 #else
     c += rain(px);
+#endif
+#ifdef FX_SNOW
+    c = mix(c, THEME_SOFT * u_grade.rgb * 0.6, u_rain.x * u_rain.x * 0.45);   // whiteout: the blizzard swallows the view
 #endif
 #endif
     c += THEME_WHITE * u_flash * 0.12;

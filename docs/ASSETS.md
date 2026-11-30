@@ -55,6 +55,7 @@ names, in backticks, with an explicit decision: **yes** (who, date) or **no**
 | Tidewell art: comp, plates and layers | Generated with nolgia; each job in `themes/tidewell/art.log.jsonl` | **yes** (operator, 2026-10-08) | On bromigos.org |
 | Tidewell actors and loops | Generated with nolgia, matted locally | **yes** (operator, 2026-10-08) | The Choir is an original creature |
 | The worlds' TV sets: Mire's porch set and Tidewell's drowned monitor (`themes/{mire,tidewell}/live/actors/tv-set.webp`) | Painted on the lab into a crop of each world's plate with Qwen-Image-Edit-2511 (Apache-2.0); Tidewell's cut out with Lucida (MIT); finished locally by `theme/tools/set-patch.py` | **yes** (the coordinator, 2026-11-29, from the renders in bromigOS#218) | Apache-2.0 and MIT models only, made on the lab for 0 credits. Each job is in the world's `art.log.jsonl` (`tv-paint`, `tv-cutout`), with its recipe in `art.toml`. Original designs, no brand or likeness |
+| Rime: board B, the plate, its layers, the keeper and the creatures (`themes/rime/backgrounds/`, `live/actors/`, `emblem/`) | Painted on the lab: board B with Qwen-Image-2512, picked by the vision judge; upscaled with SeedVR2 7B; every change, fill and keeper pose a masked edit with Qwen-Image-Edit-2511; cut-outs with Lucida; layers split by `theme/tools/plate.py` (the lab's layer split). The emblem kit is drawn in code from `emblem.toml` | **pending**: the coordinator's look at the renders in the pull request | Apache-2.0 and MIT models only, 0 credits; every job is in `themes/rime/art.log.jsonl`, with its recipe in `art.toml` (`lab_only = true`). The vision judge (Qwen3.8-Flash-Next on the lab) picked the board and passed the plate. Original designs, no brand or likeness |
 | Craft overhead in Mire and Tidewell | Generated with nolgia, cut locally | **yes** (operator, 2026-10-08) | Original designs |
 | 3D holograms: the workstation and the Wick | nolgia concepts, image-to-3D | **yes** (operator, 2026-10-08) | On bromigos.org, without live readings. The rack made the same way (2026-10-04) was replaced by the remake below |
 | The Lab board's workstation and station (`board/web/public/holo/`: `workstation.bin` with its part list, and the lighter bakes `lite/workstation.bin` and `lite/wick-cut.bin`, the station) | The same workstation and Wick as bromigos.org, in its `bromigos-holo-web/1` format. The lighter bakes are the same meshes with fewer faces. `wick-cut` is the Wick's mesh with the hull's front cut open and three deck trays added in code: on the board it is a relay station of the Wick's class, never the Wick itself | yes | Lit by the server's own readings. The manifest of what the board may draw is `board/web/lib/lamplight-assets.ts` |
@@ -151,6 +152,28 @@ names, in backticks, with an explicit decision: **yes** (who, date) or **no**
   black. Loops were made with seedance-1-5-pro and seedance-2.5, with the start and end
   frames pinned. They were looped, cropped and matted locally with
   `theme/tools/glow-loop.py`. The Choir isn't modelled on any film's creature.
+
+### Rime
+
+Every asset of Rime was made on the lab, with Apache-2.0 and MIT models only, for 0
+credits. Every job is in `themes/rime/art.log.jsonl`, and every recipe in
+`themes/rime/art.toml`. That includes the edits that didn't make the cut.
+
+- **The board and the plate.** Three boards came from text with Qwen-Image-2512, and the
+  vision judge, Qwen3.8-Flash-Next on the lab, picked board B. SeedVR2 7B upscaled it to
+  2560×1440. Masked edits with Qwen-Image-Edit-2511, on crops, then made five changes. They
+  took out three construction machines, two foxes and a person's shadow, opened a lit
+  window onto the radio bench, and frosted the flame on the door. The judge passed the
+  plate on its second look.
+- **The layers.** Split on the lab ([art.md](art.md#split-a-plate-into-layers)):
+  - The hut's mask is a Lucida cut-out. The land's mask is a segmentation painted by
+    Qwen-Image-Edit-2511. The ice's mask is drawn from its colour.
+  - Qwen-Image-Edit-2511 painted what the hut and the ice hide, inside tight holes.
+  - The aurora is split from the sky by its light.
+- **The keeper and the creatures.** Juno is painted into the window as masked edits of the
+  plate and cut out by difference. The crawler, the foxes, the drone, the Frostback's
+  shadow and the flare are Qwen-Image-2512 stills, each with a Qwen-Image-Edit-2511
+  sibling pose where it has one. Lucida cut them out.
 
 ### Craft overhead
 
@@ -348,6 +371,8 @@ resized to WebP for the repository.
   renders of the live layer and the panels (widgets), with demo data.
   - `world-tidewell.webp`, from `world-tidewell`
   - `world-mire.webp`, from `world-mire`
+  - `world-rime.webp`: not from the site. The desktop in Rime, rendered offscreen with demo
+    readings (`tools/screenshots/render.py`, `world-rime`), 1600 wide
   - `timeline.webp`, from `deck-timeline`
   - `drift-map.webp`, from `map-drift`
   - `screensaver.webp`, from `overlay-screensaver`
@@ -510,6 +535,8 @@ no likeness and no lab hosts.
   offscreen with demo readings (`tools/screenshots/render.py`, `world-mire`).
 - **`world-tidewell.webp`**, on the Themes and worlds page. The desktop in Tidewell,
   rendered offscreen with demo readings (`tools/screenshots/render.py`, `world-tidewell`).
+- **`world-rime.webp`**, on the Themes and worlds page. The desktop in Rime, rendered
+  offscreen with demo readings (`tools/screenshots/render.py`, `world-rime`).
 - **The installer's pictures** (`installer-*.webp`), on the Install and The installer
   pages. These, the `server-*.webp` pictures and Field Kit's Home, Repair and VECTOR are
   made together by `tools/screenshots/install-pictures.sh`. The graphical installer's steps, drawn offscreen in a headless weston on the

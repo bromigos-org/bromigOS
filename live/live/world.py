@@ -226,6 +226,8 @@ class Effects:
                         ("line", "FX_LINE"), ("beam", "FX_BEAM"), ("spray", "FX_SPRAY"), ("rays", "FX_RAYS")):
             if k in self.by:
                 d.append(flag)
+        if self.by.get("rain", {}).get("style") == "snow":
+            d.append("FX_SNOW")                   # the rain falls as a blizzard (Rime)
         return d
 
 
@@ -393,6 +395,12 @@ class World:
 
     def scan_hold(self, on):
         pass
+
+    def _dry(self):
+        """A clear texture for the water's place in a world without water (Rime's glacier)."""
+        if getattr(self, "_dry_tex", None) is None:
+            self._dry_tex = glkit.texture_rgba(np.zeros((2, 2, 4), np.uint8), 2, 2, GL.GL_RGBA)
+        return self._dry_tex
 
     def den_tv(self):
         """Den TV on this world's screen, made with the first frame; None without [tv]."""
@@ -932,6 +940,13 @@ class World:
             self._fog(p, L.fog)
         else:
             p.f("u_fog", 0.0, 1.0, 0.0, 0.0)
+        gw = L.t.get("glow")
+        if gw:                                    # Rime's aurora: brighter with the network
+            lv = float(sig.get(gw.get("signal", "net"), 0.0) or 0.0)
+            gain = float(gw.get("min", 0.2)) + (float(gw.get("max", 1.0)) - float(gw.get("min", 0.2))) * lv
+            p.f("u_gain", self._ease("glow_" + L.id, gain, self.frame_dt or 1.0, float(gw.get("ease", 3.0))))
+        else:
+            p.f("u_gain", 1.0)
         self.fs.draw()
 
     def _inst_buf(self, pool, i, vs, fs, n):
@@ -1077,7 +1092,7 @@ class World:
         GL.glBindTexture(GL.GL_TEXTURE_2D, self.back.tex)
         p.i("u_back", 0)
         GL.glActiveTexture(GL.GL_TEXTURE1)
-        GL.glBindTexture(GL.GL_TEXTURE_2D, self.water_layer.tex if self.water_layer else self.back.tex)
+        GL.glBindTexture(GL.GL_TEXTURE_2D, self.water_layer.tex if self.water_layer else self._dry())   # a dry world (Rime): no water anywhere
         p.i("u_water", 1)
         GL.glActiveTexture(GL.GL_TEXTURE0)
         sx, sy = self.sx, self.sy

@@ -141,6 +141,8 @@ def _gap_ticks(st=None):
         return _gap_reeds(st)
     if st["gap"] == "song":
         return _gap_song(st)
+    if st["gap"] == "frost":
+        return _gap_frost(st)
     out = []
     for i in range(11):
         a = -GAP_DEG / 2 + GAP_DEG * (i + 0.5) / 11
@@ -242,6 +244,39 @@ def halo_svg(strength=0.34, reach=0.52, st=None):
 
 
 # ------------------------------------------------------------------ a post's sigil
+def _crystal(cx, cy, r, w):
+    """A six-armed ice crystal, each arm with a pair of barbs."""
+    out = []
+    for k in range(6):
+        a = math.radians(60 * k)
+        x2, y2 = cx + r * math.sin(a), cy - r * math.cos(a)
+        out.append(f'<line x1="{cx:.1f}" y1="{cy:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke-width="{w}"/>')
+        bx, by = cx + 0.55 * r * math.sin(a), cy - 0.55 * r * math.cos(a)
+        for side in (-1, 1):
+            b = a + side * math.radians(40)
+            out.append(f'<line x1="{bx:.1f}" y1="{by:.1f}" x2="{bx + 0.3 * r * math.sin(b):.1f}" '
+                       f'y2="{by - 0.3 * r * math.cos(b):.1f}" stroke-width="{w * 0.8:.1f}"/>')
+    return "".join(out)
+
+
+def _gap_frost(st):
+    """Rime: rime frost, eleven ice crystals of different sizes; the centre a tiny dish."""
+    out = []
+    size = (12, 17, 13, 19, 15, 0, 16, 20, 13, 17, 11)
+    for i, a in enumerate(_gap_angles()):
+        if i == 5:
+            out.append(f'<g transform="rotate({a:.3f} {C} {C})" fill="none">'
+                       f'<path d="M{C - 26} {C - R_BAND - 14:.1f} Q{C} {C - R_BAND + 22:.1f} {C + 26} {C - R_BAND - 14:.1f}" '
+                       f'stroke-width="6"/>'
+                       f'<line x1="{C}" y1="{C - R_BAND + 4:.1f}" x2="{C}" y2="{C - R_BAND + 34:.1f}" stroke-width="6"/>'
+                       f'<line x1="{C}" y1="{C - R_BAND + 4:.1f}" x2="{C + 10}" y2="{C - R_BAND - 22:.1f}" stroke-width="4"/></g>')
+        else:
+            ar = math.radians(a)
+            cx, cy = C + R_BAND * math.sin(ar), C - R_BAND * math.cos(ar)
+            out.append(_crystal(cx, cy, size[i], 3.5))
+    return f'<g stroke="{st['ring']}" stroke-linecap="round">' + "".join(out) + "</g>"
+
+
 # What stands round the flame at a post. The flame and its mast never change: every post
 # carries the burn-in (LORE.md, "Worlds of the Drift"); the post adds where it stands.
 WATERLINE = 748.0                                   # the flood line / the swell, across the flame's base
@@ -311,7 +346,30 @@ def _swell(st, small):
     return "".join(out)
 
 
-SIGILS = {"flood": _flood, "swell": _swell}
+def _drift(st, small):
+    """Rime: the flame cut into the hut's steel door, snow drifted against its foot by the wind
+    in two long, sharp-crested lines, and a few flakes blowing across."""
+    w = st.get("water", st["hairline"])
+    y = WATERLINE
+    sw1, sw2 = (8, 6) if not small else (22, 18)
+
+    def crest(y0, x1, x2, peak, lift):
+        # rises slowly from the windward side to a sharp crest, drops off steep on the lee
+        px = x1 + (x2 - x1) * peak
+        return (f"M{x1} {y0:.1f} Q{(x1 + px) / 2:.1f} {y0 - lift * 0.4:.1f} {px:.1f} {y0 - lift:.1f} "
+                f"Q{px + 18:.1f} {y0 - lift * 0.2:.1f} {x2} {y0:.1f}")
+    out = [f'<g fill="none" stroke="{w}" stroke-linecap="round" stroke-linejoin="round">'
+           f'<path d="{crest(y + 8, 270, 730, 0.66, 26)}" stroke-width="{sw1}"/>'
+           f'<path d="{crest(y + (38 if not small else 58), 320, 690, 0.58, 16)}" stroke-width="{sw2}"/></g>']
+    if not small:
+        flake = st.get("snow", st["ring"])
+        dots = ((300, 640, 5), (352, 600, 4), (690, 560, 5), (724, 640, 4), (650, 690, 3.5), (260, 700, 3.5))
+        out.append(f'<g fill="{flake}" opacity="0.8">' +
+                   "".join(f'<circle cx="{x}" cy="{yy}" r="{r}"/>' for x, yy, r in dots) + "</g>")
+    return "".join(out)
+
+
+SIGILS = {"flood": _flood, "swell": _swell, "drift": _drift}
 
 
 def sigil_svg(st, small=False):

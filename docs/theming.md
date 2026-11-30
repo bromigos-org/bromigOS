@@ -32,7 +32,7 @@ There are three kinds of theme:
 | `wick` | the den | Phosphor green on black. The default. |
 | `mire` | world | A night bayou: black mirror water, moss and fireflies. |
 | `tidewell` | world | The sea at night, split at the waterline. |
-| `rime` | colour | Ice blue on a blizzard night. |
+| `rime` | world | An ice moon at night: Station Nine, the aurora and clear ice. |
 | `sunder` | colour | Sun-gold on scorched hull plate. |
 | `cinder` | colour | Ember orange on soot. |
 | `lowtown` | colour | Neon on wet asphalt. |
@@ -409,8 +409,8 @@ The motto is only ever a motto. It's never a callsign, a name or a frequency.
 
 ```toml
 motto = "NOTHING HERE IS FORGOTTEN · ONLY SLEEPING ·"
-gap = "reeds"      # the gap at the top: "ticks" (the default), "reeds" or "song"
-sigil = "flood"    # around the flame: "none" (the default), "flood" or "swell"
+gap = "reeds"      # the gap at the top: "ticks" (the default), "reeds", "song" or "frost"
+sigil = "flood"    # around the flame: "none" (the default), "flood", "swell" or "drift"
 
 [colors]
 ring = "primary"   # the lines, the motto, the gap and the halo
@@ -422,7 +422,9 @@ flame = "#000000"  # the flame gives no light, in every theme
 ```
 
 `flood` draws still water, a broken reflection and two eye-lamps. `swell` draws two waves
-and a line of light passing under the flame.
+and a line of light passing under the flame. `drift` draws snow drifted at the flame's foot
+by the wind, and a few flakes (`snow` colours them). The `frost` gap is eleven ice
+crystals, the centre one a tiny dish.
 
 ### Build the emblem kit
 
@@ -973,6 +975,13 @@ shallower than the water layer reflects. Actors in the water (`wade`) draw their
 reflection and are cut at their waterline. A layer can sway from its rooted bottom with
 `sway = { signal, min, max, top, bottom }`, like Tidewell's kelp.
 
+**A layer that glows.** `glow = { signal, min, max, ease }` scales a layer's light with a
+signal, from `min` to `max`, eased over `ease` seconds. Rime's aurora is its own layer,
+brighter with the network's throughput.
+
+**A dry world.** A world without a water layer has no water at all. Leave out `[water]`, as
+Rime does.
+
 **Sounds.** Ambient sounds play often while the user works, a third as often when idle,
 and not at all when the session is locked.
 
@@ -1040,7 +1049,9 @@ Their parameters:
 - **`stars`**: `brightness`, `density`, `cell`, `horizon`, `fade`. They're brightest in
   deep night, gone by day and hidden by a storm.
 - **`mist`**: `signal`, `band` (y0, y1), `base`, `gain`, `full`, `color`.
-- **`rain`**: `signal`, `from` (where it starts) and `full` (a downpour). Or `mix`, a list
+- **`rain`**: `signal`, `from` (where it starts) and `full` (a downpour). With
+  `style = "snow"` it falls as a blizzard instead: flakes on three planes, drifting with
+  a wind that rises with the signal, and a whiteout at the top. Or `mix`, a list
   of terms `{signal, from, full, floor, max}`. Each term is 0 at or below `from`, then
   rises from `floor` to `max` at `full`. The terms combine like layers of cloud:
   1 − Π(1 − term). `onset` and `tail`, in seconds, ease the rain in and out so it never

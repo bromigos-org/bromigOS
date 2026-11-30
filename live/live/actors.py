@@ -590,7 +590,14 @@ class Actors:
             inst.clip = inst.d.sprites[clip]        # a one-shot clip: plays once, then holds or chains
             inst.clip.video.restart()
             inst.clip_hold = bool(((sc.get("states") or {}).get(state, {}).get("hold")) or cfg.get("hold"))
-        if inst.d.kind == "agents":
+        # a dry world (no water layer: Rime) has no water for agents to rise from or sink into:
+        # they walk in, fade in, and park; no bubbles, no rings
+        dry = inst.d.kind == "agents" and inst.d.world is not None and getattr(inst.d.world, "water_layer", 1) is None
+        if dry:
+            if state in ("working", "needs_you") and (prev is None or prev in ("finished", "gone")):
+                inst.sink = 0.0
+                inst.rise_t = None
+        elif inst.d.kind == "agents":
             under = prev is None or prev in ("finished", "gone")
             if state in ("working", "needs_you") and under:
                 # an agent starts (or works again): bubbles, a swell, then it breaks the surface
