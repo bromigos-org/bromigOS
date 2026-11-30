@@ -1,9 +1,10 @@
 // The ways forward on a card that needs a person (the approved card, direction A): each choice is a
 // pill whose hint is the sentence saying what it does. "Drop it…" asks once to be sure. A choice the
-// board can send (can_act, once it holds an acting sign-in) goes to VECTOR as a plain direction and
-// the card says "Sent to VECTOR"; until then the card shows the exact words to tell VECTOR, with a
-// copy button, and never sends him to another site.
-import { useState } from "react";
+// board can send (can_act: an owner signed in with their account) goes as the owner, a direction to
+// VECTOR or an answer to the ghost, and the card says what the store said ("Sent to VECTOR: he'll
+// do it and tell you here."). Otherwise the card shows the exact words to tell VECTOR, with a copy
+// button and why the board can't send them (ActWhy), and never sends him to another site.
+import { createContext, useContext, useState } from "react";
 import { Icon } from "@/components/ui";
 import type { ShiftAsk, ShiftChoice } from "@/lib/api/types";
 
@@ -13,18 +14,24 @@ const ICON: Record<ShiftChoice["kind"], string> = {
 };
 const TONE = (i: number, c: ShiftChoice) => (c.kind === "drop" || c.kind === "decline" ? "quiet" : i === 0 ? "amb" : "sec");
 
+/** Why the board can't send a choice for this person ("Sign in again to act."), from act_why. */
+export const ActWhy = createContext("");
+
 export function Choices({ ask, canAct, big = false, onChoose }: {
   ask: ShiftAsk;
   canAct: boolean;
   /** The ticket page: the question larger and each choice's sentence beside it. */
   big?: boolean;
-  onChoose?: (c: ShiftChoice, note: string) => Promise<void>;
+  /** Sends the choice; resolves with the store's words, throws an Error with why it wasn't sent. */
+  onChoose?: (c: ShiftChoice, note: string) => Promise<string | void>;
 }) {
+  const why = useContext(ActWhy);
   const [picked, setPicked] = useState<ShiftChoice | null>(null);
   const [confirming, setConfirming] = useState<ShiftChoice | null>(null);
   const [note, setNote] = useState("");
   const [copied, setCopied] = useState(false);
   const [sent, setSent] = useState<"" | "sending" | "sent" | "failed">("");
+  const [said, setSaid] = useState("");
 
   const choose = async (c: ShiftChoice) => {
     if ((c.kind === "drop" || c.kind === "decline") && confirming?.id !== c.id) {
@@ -34,12 +41,20 @@ export function Choices({ ask, canAct, big = false, onChoose }: {
     setConfirming(null);
     setPicked(c);
     setCopied(false);
+    setSent("");
+    setSaid("");
+    // "Try again, narrower" waits for the narrower brief, then Send
+    if (canAct && onChoose && c.kind !== "retry_narrow") await send(c);
+  };
+  const send = async (c: ShiftChoice) => {
     if (canAct && onChoose) {
       setSent("sending");
+      setSaid("");
       try {
-        await onChoose(c, note);
+        setSaid((await onChoose(c, note)) || "");
         setSent("sent");
-      } catch {
+      } catch (e) {
+        setSaid(e instanceof Error ? e.message : "");
         setSent("failed");
       }
     }
@@ -83,24 +98,33 @@ export function Choices({ ask, canAct, big = false, onChoose }: {
         </div>
       )}
       {picked?.kind === "retry_narrow" && !sent && (
-        <input className="ch-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Narrow it to… (optional)"
-          aria-label="The narrower task, in your words" title="The narrower task, in your words: it goes with the direction. Optional" />
+        <span className="ch-narrow">
+          <input className="ch-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Narrow it to… (optional)"
+            aria-label="The narrower task, in your words" title="The narrower task, in your words: it goes with the direction. Optional" />
+          {canAct && onChoose && (
+            <button type="button" className="ch-pill ch-amb" onClick={() => void send(picked)} title={`Send: ${picked.does}`}>
+              <Icon id="i-voice" size={16} />
+              Send
+            </button>
+          )}
+        </span>
       )}
-      {picked && (
+      {picked && !(canAct && onChoose && !sent) && (
         <div className="ch-out" role="status">
-          {canAct ? (
-            sent === "sent" ? <span><Icon id="i-voice" size={16} /> Sent to VECTOR: he'll do it and tell you here.</span>
-              : sent === "failed" ? <span className="warn">It didn't reach VECTOR. Try again, or tell him: “{words}”</span>
-              : <span>Sending to VECTOR…</span>
+          {canAct && onChoose ? (
+            sent === "sent" ? <span><Icon id="i-voice" size={16} /> {said || "Sent to VECTOR: he'll do it and tell you here."}</span>
+              : sent === "failed" ? <span className="warn">{said ? `${said} ` : "It wasn't sent. "}Try again, or tell VECTOR: “{words}”</span>
+              : <span>Sending…</span>
           ) : (
             <>
-              <span title="The board can't act for you yet: tell VECTOR these words on your phone or desktop, and he does it">
+              <span title={`${why || "The board can't act for you here"}: tell VECTOR these words on your phone or desktop, and he does it`}>
                 Tell VECTOR: <q>{words}</q>
               </span>
               <button type="button" className="ch-pill ch-sec ch-copy" onClick={() => void copy()} title="Copy these words, to paste to VECTOR">
                 <Icon id="i-copy" size={16} />
                 {copied ? "Copied" : "Copy"}
               </button>
+              {why && <span className="ch-why small muted">{why}</span>}
             </>
           )}
         </div>

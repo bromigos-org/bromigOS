@@ -631,6 +631,8 @@ export interface ShiftGhost {
 
 export interface ShiftRoom {
   tenant: string;
+  /** The board may send an owner's choice to this company's store (its [[shift]] table names act_url). */
+  acts: boolean;
   headline: string;
   /** Writers that stopped reporting (the store's `sources`): the rows may be old though the read worked. */
   stopped: string[];
@@ -654,9 +656,13 @@ export interface ShiftRoom {
 export interface ShiftDoc {
   configured: boolean;
   following: boolean;
-  /** Whether the board may act for the signed-in person (send a choice). False until the board
-   *  holds an acting sign-in: then a choice shows the words to tell VECTOR instead. */
+  /** Whether the board may act for the signed-in person (send a choice): an owner signed in with
+   *  their account, whose acting sign-in the board holds. False: a choice shows the words to tell
+   *  VECTOR instead, and `act_why` says why. */
   can_act: boolean;
+  act_why: string;
+  /** The companies whose store the board may send to (each room's `acts`). */
+  act_companies: string[];
   companies: ShiftRoom[];
   errors: Record<string, string>;
 }
@@ -846,6 +852,10 @@ export interface OvProject {
 
 export interface OverviewDoc {
   configured: boolean;
+  /** As GET /api/shift's: whether a card's choice is sent from here, why not, and for which companies. */
+  can_act: boolean;
+  act_why: string;
+  act_companies: string[];
   /** False: no store has these routes (an older store) or none answered yet: the rooms are shown. */
   available: boolean;
   following: boolean;
@@ -871,4 +881,20 @@ export interface OverviewDoc {
   errors: Record<string, string>;
   /** Per company: whether the board has ever read its store, and its last good read. */
   health: OvHealth[];
+}
+
+/** A card's choice, as POST /api/shift/act takes it: the company, which card, the choice's id and
+ *  the person's own words (300 characters). */
+export interface ActTarget {
+  company: string;
+  session?: string;
+  request?: string;
+  need?: { kind: string; ref: string };
+}
+
+/** What became of a choice the board sent (GET /api/shift/act/<id>). */
+export interface ActReceipt {
+  id: string;
+  status: "queued" | "sent" | "failed";
+  words: string;
 }

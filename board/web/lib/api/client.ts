@@ -9,8 +9,8 @@
 
 import { ApiError, cleanCode } from "./errors";
 import { fixtureApi, fixtureName } from "./fixtures";
-import { readAccountFlow, readAccountPoll, readAction, readBoard, readDoor, readEvent, readLabStatus, readOverview, readSession, readShift, readVitals } from "./read";
-import type { AccountFlow, AccountPoll, ActionAnswer, ActivityEvent, Board, Door, JobBody, JobRecord, JobVerb, LabStatus, OverviewDoc, Session, ShiftDoc, Vitals, VitalsRange } from "./types";
+import { readAccountFlow, readAccountPoll, readAction, readActReceipt, readBoard, readDoor, readEvent, readLabStatus, readOverview, readSession, readShift, readVitals } from "./read";
+import type { AccountFlow, AccountPoll, ActionAnswer, ActReceipt, ActTarget, ActivityEvent, Board, Door, JobBody, JobRecord, JobVerb, LabStatus, OverviewDoc, Session, ShiftDoc, Vitals, VitalsRange } from "./types";
 
 export { ApiError, cleanCode } from "./errors";
 
@@ -51,6 +51,11 @@ export interface Api {
   overview(): Promise<OverviewDoc>;
   /** Where a picture, clip or model the lab follower keeps is served: same origin, by its name. */
   mediaUrl(name: string): string;
+  /** A card's choice, sent as the signed-in owner (POST /api/shift/act): the card, the choice's id
+   *  and the person's own words. The service checks it against the card and queues it. */
+  shiftAct(target: ActTarget, choice: string, words: string): Promise<ActReceipt>;
+  /** What became of it (GET /api/shift/act/<id>): queued, sent or failed, in words. */
+  actReceipt(id: string): Promise<ActReceipt>;
 }
 
 const HEADERS = { "X-Bromigos-Board": "1", "Content-Type": "application/json" };
@@ -155,6 +160,8 @@ const realApi: Api = {
   shift: async () => readShift(await call("/api/shift")),
   overview: async () => readOverview(await call("/api/overview")),
   mediaUrl: (name) => `/api/lab/media/${encodeURIComponent(name)}`,
+  shiftAct: async (target, choice, words) => readActReceipt(await send("POST", "/api/shift/act", { ...target, choice, words })),
+  actReceipt: async (id) => readActReceipt(await call(`/api/shift/act/${encodeURIComponent(id)}`)),
 };
 
 let chosen: Api | null = null;
@@ -164,7 +171,8 @@ export function api(): Api {
   if (!chosen) {
     // compiled to `null` outside a fixture build, so the fixture code isn't in the package at all
     const name = process.env.NEXT_PUBLIC_BOARD_FIXTURES === "1" ? fixtureName() : null;
-    chosen = name ? fixtureApi(name) : realApi;
+    // (a fixture sends a choice to the network as the page does, for a test to answer: tests/room.spec.ts)
+    chosen = name ? { ...fixtureApi(name), shiftAct: realApi.shiftAct, actReceipt: realApi.actReceipt } : realApi;
   }
   return chosen;
 }

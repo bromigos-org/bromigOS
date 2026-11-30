@@ -75,8 +75,10 @@ class Shift(Base):
         doc = self.shift()
         # (the follower reads the same store for the Command Center too: test_overview.py)
         self.assertEqual(set(self.tokens), {("https://store.example.com", "a-token")})
-        self.assertEqual(set(doc), {"schema", "configured", "companies", "errors", "following", "can_act"})
-        self.assertIs(doc["can_act"], False)            # the board keeps no sign-in that can act yet
+        self.assertEqual(set(doc), {"schema", "configured", "companies", "errors", "following", "can_act", "act_why",
+                                    "act_companies"})
+        # a code's session never acts: only an owner signed in with their account (test_acting.py)
+        self.assertEqual((doc["can_act"], doc["act_companies"]), (False, []))
         self.assertEqual(doc["errors"], {})
         (room,) = doc["companies"]
         self.assertEqual((room["tenant"], room["state"], room["read_at"]), ("example", "ok", NOW))
@@ -222,19 +224,26 @@ class ReaderToken(unittest.TestCase):
 
 
 class NeverAnswers(unittest.TestCase):
-    """The board has no person: it reads a company's shift and never writes to its store."""
+    """The board reads a company's shift with its reader token, which never writes. The one way it
+    writes to the store is an owner's choice, under the owner's own sign-in (test_acting.py)."""
 
     def test_no_write_path_to_the_store(self):
         import re
         api = (REPO / "board/lib/bromigos_board/api.py").read_text()
         shift_routes = [ln for ln in api.splitlines() if "Route(" in ln and "shift" in ln]
-        self.assertEqual(shift_routes, ['    Route("/api/shift", get_shift, methods=["GET"]),'])
+        self.assertEqual(shift_routes, ['    Route("/api/shift", get_shift, methods=["GET"]),',
+                                        '    Route("/api/shift/act", post_shift_act, methods=["POST"]),',
+                                        '    Route("/api/shift/act/{aid}", get_shift_act, methods=["GET"]),'])
         self.assertNotRegex(api, r"(?i)requests/[^\n]*answer|/seen\b|/v1/me/(presence|notify)")
         labjobs = (REPO / "lib/bromigos_labjobs.py").read_text()
         follower = labjobs[labjobs.index("def shift_read("):labjobs.index("def read_shift(")]
         for word in (".answer(", ".send(", ".seen(", ".presence(", "set_notify_prefs"):
             self.assertNotIn(word, follower)
         self.assertIsNone(re.search(r"method=[\"'](POST|PUT)", follower))
+        # the follower's only writer is a person's token, never its reader's
+        sender = labjobs[labjobs.index("def send_act("):labjobs.index("def act_receipt(")]
+        self.assertIn('S.StoreSource(src["act_url"], token=token, person=True)', sender)
+        self.assertNotIn("token_file", sender[sender.index("person.direct("):sender.index("# an answer")])
 
     def test_the_shelf_carries_sealed_editions_metadata_only(self):
         """The proof shelf's editions on the board: sealed ones, what they are, never an item, an

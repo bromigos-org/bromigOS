@@ -28,6 +28,11 @@ client: it serves the page's files and passes /api here.
   POST   /api/activity/{job}/answer   {question, choice}: answer what a job asks (signed in)
   POST   /api/activity/{job}/cancel   {}: stop a job that says stopping is safe (signed in)
   POST   /api/activity/{job}/retry    {}: start again a job that ended badly and may be (signed in)
+  GET    /api/shift           each company's room (signed in), with whether this person can act
+  GET    /api/overview        every company at once (signed in), the same
+  POST   /api/shift/act       {company, session | request | need, choice, words}: a card's choice,
+                              sent under the owner's own sign-in by the lab follower (acting.py)
+  GET    /api/shift/act/{id}  what became of it: queued, sent or failed, in words
 
 Every answer is JSON with Cache-Control: no-store. An error is {"error": {"code", "words"}}.
 A request from an address that isn't private gets 403 whatever it asks for; every request that
@@ -46,7 +51,7 @@ from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
-from . import SCHEMA, account, actions, auth, board, door, net, paths
+from . import SCHEMA, account, acting, actions, auth, board, door, net, paths
 
 READ_METHODS = ("GET", "HEAD", "OPTIONS")
 DIGITS = re.compile(r"[0-9]{1,12}\Z")      # a length in ASCII digits ("²".isdigit() is true, and int() refuses it)
@@ -579,9 +584,102 @@ async def get_shift(request):
     touch_wanted()
     doc = await run_in_threadpool(shift_now)
     state, _ = await run_in_threadpool(lab_state)
-    # can_act: whether a choice on a card can be sent from here. The board keeps no sign-in that
-    # can act yet (account.py drops the token), so the page shows the words to tell VECTOR instead
-    return JSONResponse(dict(doc, following=state is not None, can_act=False))
+    act = await run_in_threadpool(act_doc, rec, doc)
+    return JSONResponse(dict(doc, following=state is not None, **act))
+
+
+# ---------------------------------------------------------------- acting from the board
+OWNER_ACTS = "Only the lab's owner acts from the board: tell VECTOR these words instead."
+CODE_ACTS = "Sign in with your Bromigos account to act from here."
+NO_ACT_URL = "The board isn't set up to send to the store yet: act_url in the company's [[shift]] table."
+
+
+def act_doc(rec, shift_doc):
+    """What the page needs to know to send a choice: {can_act, act_why, act_companies}. can_act:
+    an owner signed in with their account, whose acting sign-in the board holds sealed, a key to
+    open it, and a company whose store the follower may send to (act_url). act_why: why not, in
+    words the page shows; act_companies: those companies."""
+    companies = [c["tenant"] for c in shift_doc.get("companies") or [] if isinstance(c, dict) and c.get("acts")
+                 and isinstance(c.get("tenant"), str)]
+    if rec.get("via") != "account":
+        why = CODE_ACTS
+    elif not is_owner(rec):
+        why = OWNER_ACTS
+    else:
+        why = acting.key_trouble() or ("" if rec.get("acts") else acting.SIGN_IN_AGAIN)
+        if not why and not companies:
+            why = NO_ACT_URL
+    return {"can_act": not why, "act_why": why, "act_companies": companies if not why else []}
+
+
+async def post_shift_act(request):
+    """A card's choice, sent as the signed-in owner: checked against the card as the follower
+    last read it, the owner's access token refreshed when it ends within five minutes, and the
+    action handed to the follower (acting.queue). 202 {status: queued, id}; GET
+    /api/shift/act/<id> says what became of it."""
+    rec = session_of(request)
+    if not rec:
+        return error(401, SIGNED_OUT_())
+    if not csrf_ok(request):
+        return error(403, CSRF)
+    if not is_owner(rec):
+        return error(403, OWNER_ONLY)
+    body, bad = await json_body(request)
+    if bad:
+        return bad
+    touch_wanted()                          # the follower runs while someone looks
+    shift_doc = await run_in_threadpool(shift_now)
+    act = await run_in_threadpool(act_doc, rec, shift_doc)
+    if not act["can_act"]:
+        return error(409, ("cant-act", act["act_why"]))
+    try:
+        overview_doc = None if body.get("need") is None and body.get("request") is None else await run_in_threadpool(overview_now)
+        what = acting.what(body, shift_doc, overview_doc)
+    except acting.Refused as e:
+        return error(e.status, (e.code, e.words))
+    if what["company"] not in act["act_companies"]:
+        return error(409, ("cant-act", NO_ACT_URL))
+    try:
+        token, device = await run_in_threadpool(acting.access_token, rec["id"], request.app.state.flows.ask)
+        aid = await run_in_threadpool(acting.queue, what, rec["id"], token, device)
+    except acting.Trouble as e:
+        return error(502 if e.code == "unreachable" else 409, ("sign-in-again" if e.code == "signed-out" else e.code, e.words))
+    except OSError:
+        return error(503, ("no-acts", "The board can't hand it to the lab's follower: /run/bromigos-board-acts isn't there."))
+    finally:
+        token = None                        # (only the queued file holds it now, sealed)
+    return JSONResponse({"schema": SCHEMA, "status": "queued", "id": aid,
+                         "words": "Sending to VECTOR…" if what["kind"] == "direction" else f"Sending your answer to {what['request']}…"},
+                        status_code=202)
+
+
+def act_receipt(aid, sid):
+    """The follower's receipt for action `aid`, if this session asked for it; None while there is none."""
+    try:
+        L = _labjobs()
+        doc = L.act_receipt(lab_where(), aid, media_owners()) if hasattr(L, "act_receipt") else None
+    except Exception:
+        doc = None
+    return doc if isinstance(doc, dict) and doc.get("session") == sid else None
+
+
+async def get_shift_act(request):
+    rec = session_of(request)
+    if not rec:
+        return error(401, SIGNED_OUT_())
+    if not is_owner(rec):
+        return error(403, OWNER_ONLY)
+    aid = request.path_params["aid"]
+    if not acting.ACT_ID.match(aid):
+        return error(404, ("no-act", "There's no such action."))
+    touch_wanted()
+    got = await run_in_threadpool(act_receipt, aid, rec["id"])
+    if got is None:
+        return JSONResponse({"schema": SCHEMA, "id": aid, "status": "queued",
+                             "waiting": await run_in_threadpool(acting.waiting, aid), "words": "Sending…"})
+    status = got.get("status") if got.get("status") in ("sent", "failed") else "failed"
+    return JSONResponse({"schema": SCHEMA, "id": aid, "status": status, "waiting": False,
+                         "words": acting.clean(got.get("words"), 300) or ("Sent." if status == "sent" else "It wasn't sent.")})
 
 
 def overview_now():
@@ -601,8 +699,8 @@ def overview_now():
 async def get_overview(request):
     """The Command Center for the big screen, every company at once: {"schema", "configured",
     "available", "companies", "needs_you", "now", "upcoming", "done", "calendar", "schedules",
-    "crew", "sources", "generated_at", "read_at", "errors", "following"}. Read-only: nothing
-    here answers, gives feedback or sends direction. The signed-in account's own due tickets are
+    "crew", "sources", "generated_at", "read_at", "errors", "following", "can_act", "act_why",
+    "act_companies"}. Read-only: a card's choice is sent through POST /api/shift/act. The signed-in account's own due tickets are
     `yours` (the store marks each member's with `for`; the rest fold back into the day's line). Every text was
     cleaned where it was read (bromigos_homelab.overview); it is text all the same, never markup."""
     rec = session_of(request)
@@ -614,7 +712,8 @@ async def get_overview(request):
     # tickets apart and red, everyone else's in the day's fold (bromigos_homelab.overview.for_viewer).
     doc = _overview().for_viewer(doc, (rec.get("account") or {}).get("sub") if rec.get("via") == "account" else None)
     state, _ = await run_in_threadpool(lab_state)
-    return JSONResponse(dict(doc, following=state is not None))
+    act = await run_in_threadpool(act_doc, rec, await run_in_threadpool(shift_now))
+    return JSONResponse(dict(doc, following=state is not None, **act))
 
 
 def health_now():
@@ -855,8 +954,13 @@ async def post_account_poll(request):
         name = who["callsign"] or who["name"]
         return error(403, ("not-shared", f"{NOT_SHARED}{f' ({name})' if name else ''}. Ask the lab's owner to add it, "
                                          "or sign in with a one-time code."))
+    # an owner's tokens are kept, sealed, for acting from the board (acting.py); a member's are
+    # dropped here: a member never acts
+    tokens = got[2] if len(got) > 2 and isinstance(got[2], dict) else {}
+    seal = acting.sealer(tokens, tokens.get("token_endpoint"), tokens.get("client_id"), paths.now_ms()) if role == "owner" else None
+    tokens = None
     value, rec = await run_in_threadpool(lambda: auth.new_session(request.headers.get("user-agent", ""), via="account",
-                                                                  role=role, account=who))
+                                                                  role=role, account=who, act=seal))
     r = JSONResponse({**session_doc(rec), "state": "approved"})
     set_session_cookie(r, value)
     return r
@@ -889,6 +993,8 @@ ROUTES = [
     Route("/api/lab", get_lab, methods=["GET"]),
     Route("/api/fleet", get_fleet, methods=["GET"]),
     Route("/api/shift", get_shift, methods=["GET"]),
+    Route("/api/shift/act", post_shift_act, methods=["POST"]),
+    Route("/api/shift/act/{aid}", get_shift_act, methods=["GET"]),
     Route("/api/overview", get_overview, methods=["GET"]),
     Route("/api/lab/media/{name}", get_lab_media, methods=["GET"]),
     Route("/api/actions", post_actions, methods=["POST"]),

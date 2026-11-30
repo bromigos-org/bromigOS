@@ -17,6 +17,11 @@
 #   BOARD_WORLD     the world the page wears (wick when unset)
 #   BOARD_NAMESPACE the Kubernetes namespace the board runs in: the door's sign-in code is made with
 #                   `kubectl -n <it> exec deploy/board -- bromigos-board code`
+#   BOARD_ACT_KEY_FILE  the key that seals an owner's acting sign-in, as the cluster mounts it
+#                   (/run/secrets/board-act/act.key when unset): installed as a server keeps it,
+#                   /etc/bromigos/board/act.key, root's, group bromigos-board, 0640, and handed to
+#                   the follower as systemd would (its own copy, CREDENTIALS_DIRECTORY). Without it
+#                   the board doesn't act, and says so (docs/board.md, "Acting from the board")
 # Either way the door says to make a code with kubectl (deployment = "cluster"), unless the
 # mounted file says otherwise. Signing in with a Bromigos account needs [board] members: mount it.
 # If any part ends, the container ends, and whatever runs it starts it again.
@@ -44,6 +49,19 @@ systemd-tmpfiles --create /usr/lib/tmpfiles.d/bromigos-board.conf || { log "the 
 chown bromigos-board:bromigos-board /var/lib/bromigos-board 2>/dev/null || true
 : > /run/bromigos-labjobs-wanted; chmod 0644 /run/bromigos-labjobs-wanted
 install -d -o caddy -g caddy -m 0700 /var/lib/caddy/data /var/lib/caddy/config
+
+# acting from the board: the key as a server keeps it, and the follower's own copy of it
+key_src=${BOARD_ACT_KEY_FILE:-/run/secrets/board-act/act.key}
+creds=
+if [ -f "$key_src" ] && [ -s "$key_src" ]; then
+  install -d -m 0755 /etc/bromigos/board
+  install -m 0640 -o root -g bromigos-board "$key_src" /etc/bromigos/board/act.key || log "the key for acting couldn't be installed: the board won't act"
+fi
+if [ -f /etc/bromigos/board/act.key ]; then
+  creds=/run/credentials/bromigos-board-lab
+  install -d -m 0750 -o root -g bromigos-labjobs "$creds" \
+    && install -m 0440 -o root -g bromigos-labjobs /etc/bromigos/board/act.key "$creds/act-key" || creds=
+fi
 
 pids=()
 end() { trap - TERM INT; kill "${pids[@]}" 2>/dev/null; wait; exit "${1:-0}"; }
@@ -81,7 +99,7 @@ if [ -r /etc/bromigos/labjobs.toml ]; then
     while sleep 1; do
       now=$(stat -c '%Y.%y' /run/bromigos-labjobs-wanted)
       [ "$now" = "$seen" ] && continue
-      ( umask 0027; as bromigos-labjobs nice -n 10 "$follow" follow --system --idle 45 --wanted /run/bromigos-labjobs-wanted ) || sleep 5
+      ( umask 0027; as bromigos-labjobs env ${creds:+CREDENTIALS_DIRECTORY="$creds"} nice -n 10 "$follow" follow --system --idle 45 --wanted /run/bromigos-labjobs-wanted ) || sleep 5
       seen=$(stat -c '%Y.%y' /run/bromigos-labjobs-wanted)
     done
   ) &

@@ -5,13 +5,14 @@
 // move on), Working, the proof shelf and what a person answered; then Schedules, Accounts and Now.
 // DETAIL (the toggle, deeper on demand) adds each session's attempts, links and places. Schedules with what their last
 // run did; account windows with their reset times, or the report's age when it doesn't know: never a
-// number made up here. Read-only: a session is steered where it lives. Every card opens the same
+// number made up here. A card's choice is sent as the signed-in owner when the board may act
+// (lib/act.ts); otherwise it shows the words to tell VECTOR. Every card opens the same
 // address every bromigOS surface uses for it (#c/<company>/s/<session>). Open requests a ghost asked
-// are shown with who asked, the exact operation and its cost, and where to answer them: the board has
-// no person, so it never answers. Ghost cards show who is on the shift, by callsign; a ghost that isn't
+// are shown with who asked, the exact operation and its cost, and their options as choices. Ghost cards show who is on the shift, by callsign; a ghost that isn't
 // on the public roster is a plain mark.
 import { useCallback, useEffect, useState } from "react";
-import { Choices } from "@/components/Choices";
+import { ActWhy, Choices } from "@/components/Choices";
+import { sendChoice } from "@/lib/act";
 import { Capped } from "@/components/More";
 import { answerChoices } from "@/lib/choices";
 import { Icon } from "@/components/ui";
@@ -153,7 +154,7 @@ function Card({ r, co, deep, isNew, canAct }: { r: ShiftRow; co: string; deep: b
         </span>
       </span>
       {line && <p className={`rm-phrase gx-tone-${tone}`} title="Where it stands">{line}</p>}
-      {r.ask && <Choices ask={r.ask} canAct={canAct} />}
+      {r.ask && <Choices ask={r.ask} canAct={canAct} onChoose={(c, note) => sendChoice({ company: co, session: r.id }, c, note)} />}
       {r.answered && (
         <span className="rm-answered" title="Who answered this session's decision: the same for everyone who looks">
           <Icon id="i-person" size={16} /> answered by {r.answered.who}{r.answered.what ? `: ${r.answered.what}` : ""}
@@ -208,7 +209,7 @@ const askerOf = (q: ShiftRequest): string | null => {
 
 /** A ghost's open question, as the design's decision card: the question as the title, why in a line,
  *  and its options as choices: until the board may act, a choice shows the words to tell VECTOR. */
-function RequestCard({ q, canAct }: { q: ShiftRequest; canAct: boolean }) {
+function RequestCard({ q, co, canAct }: { q: ShiftRequest; co: string; canAct: boolean }) {
   const session = q.session_route ? routeHash(q.session_route) : null;
   const left = until(q.expires_at);
   const facts = [q.cost && `cost ${q.cost}`, q.audience && `reaches ${q.audience}`, left && (left === "expired" ? "expired: the work holds" : `expires ${left}`)]
@@ -241,7 +242,8 @@ function RequestCard({ q, canAct }: { q: ShiftRequest; canAct: boolean }) {
         </span>
       )}
       {facts && <span className="small muted">{facts}</span>}
-      {answerChoices(q.short, q.options) ? <Choices ask={answerChoices(q.short, q.options)!} canAct={canAct} />
+      {answerChoices(q.short, q.options) ? <Choices ask={answerChoices(q.short, q.options)!} canAct={canAct}
+        onChoose={(c, note) => sendChoice({ company: co, request: q.short }, c, note)} />
         : q.options.length > 0 && <span className="small muted" title="The options the ghost offered">options: {q.options.join(" · ")}</span>}
       {answerChoices(q.short, q.options) ? (
         <span className="rq-answer" title={canAct ? `Your pick is sent to VECTOR as your answer to ${q.short}` : `Pick an answer: the card gives you the words to send VECTOR. BRODEC on your phone answers ${q.short} too`}>
@@ -282,9 +284,9 @@ const cards = (rows: ShiftRow[], co: string, deep: boolean, unread: (r: ShiftRow
 /** One Needs you column: the ghosts' open questions first, then the sessions only a person can move on. */
 function NeedsYou({ room, deep, unread, canAct }: { room: ShiftRoom; deep: boolean; unread: (r: ShiftRow, co: string) => boolean; canAct: boolean }) {
   const rows = room.lanes.find((l) => l.id === "needs_you")?.rows ?? [];
-  const items = [...room.requests.map((q) => <RequestCard key={q.short} q={q} canAct={canAct} />), ...cards(rows, room.tenant, deep, unread, canAct)];
+  const items = [...room.requests.map((q) => <RequestCard key={q.short} q={q} co={room.tenant} canAct={canAct} />), ...cards(rows, room.tenant, deep, unread, canAct)];
   return (
-    <section className="rm-lane gx-col rq" aria-label="Needs you" title={`${LANE_HINT.needs_you}. Open requests are read-only here: answer on your phone or with bromigos ghosts answer`}>
+    <section className="rm-lane gx-col rq" aria-label="Needs you" title={`${LANE_HINT.needs_you}. The owner, signed in with their account, answers from the card; or answer on your phone or with bromigos ghosts answer`}>
       <ColHead icon="i-ask" tone="amber" title="Needs you" count={items.length} hint={LANE_HINT.needs_you} />
       {items.length === 0 ? <p className="small muted gx-empty">Nothing needs you.</p> : <Capped items={items} cap={CAP.needs} what="things that need you" className="rq-list" />}
     </section>
@@ -498,7 +500,9 @@ export function Room({ route }: { route: Route }) {
     if (sheetRow && room) mark(sheetRow, room.tenant);
   }, [sheetRow, room, mark]);
   const under = route.sheet === "session";
-  const canAct = doc && doc !== "error" ? doc.can_act : false;
+  // a choice is sent from here for an owner signed in with their account, to a company the board may send to
+  const canAct = doc && doc !== "error" && room ? doc.can_act && doc.act_companies.includes(room.tenant) : false;
+  const why = doc && doc !== "error" ? doc.act_why : "";
   // the ticket's page replaces the room: Esc goes back to it
   useEffect(() => {
     if (!under) return;
@@ -508,9 +512,10 @@ export function Room({ route }: { route: Route }) {
     window.addEventListener("keydown", back);
     return () => window.removeEventListener("keydown", back);
   }, [under, room]);
-  if (under) return sheetRow && room ? <SessionPage room={room} row={sheetRow} canAct={canAct} seq={route.tab} /> : <NoTicket room={room} read={doc !== null} />;
+  if (under) return sheetRow && room ? <ActWhy.Provider value={why}><SessionPage room={room} row={sheetRow} canAct={canAct} seq={route.tab} /></ActWhy.Provider>
+    : <NoTicket room={room} read={doc !== null} />;
   return (
-    <>
+    <ActWhy.Provider value={why}>
       <section className="page room gx" aria-label="Shift">
         <header className="gx-head" title="The company room: what each company's ghosts are doing, read from its session store by the lab's follower (docs/shift.md)">
           <h2 className="gx-title">{room ? `${room.tenant} · the room` : "The room"}</h2>
@@ -574,6 +579,6 @@ export function Room({ route }: { route: Route }) {
           </>
         )}
       </section>
-    </>
+    </ActWhy.Provider>
   );
 }

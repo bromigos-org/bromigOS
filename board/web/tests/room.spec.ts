@@ -279,3 +279,80 @@ test("the ticket's page at phone width, and a phone at 200%: one column, nothing
     els.filter((e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > window.innerWidth + 1).map((e) => e.className || e.tagName));
   expect(out).toEqual([]);
 });
+
+// Acting from the board (docs/board.md, "Acting from the board"): signed in as the owner with their
+// account, a card's choice is sent (POST /api/shift/act, answered here as the service would) and the
+// card says what the store said; without it, the words to tell VECTOR and why.
+const ACT_ID = "a".repeat(32);
+async function answerActs(page: import("@playwright/test").Page, receipt: { status: string; words: string }) {
+  const posted: Record<string, unknown>[] = [];
+  await page.route("**/api/shift/act", async (r) => {
+    expect(r.request().method()).toBe("POST");
+    expect(r.request().headers()["x-bromigos-board"]).toBe("1");
+    posted.push(r.request().postDataJSON());
+    await r.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify({ schema: 1, status: "queued", id: ACT_ID, words: "Sending…" }) });
+  });
+  await page.route(`**/api/shift/act/${ACT_ID}`, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ schema: 1, id: ACT_ID, ...receipt }) }));
+  return posted;
+}
+
+test("with an acting sign-in a stuck ticket's choice is sent to VECTOR, and the card says so", async ({ page }) => {
+  const posted = await answerActs(page, { status: "sent", words: "Sent to VECTOR: he'll do it and tell you here." });
+  const o = await open(page, "shift-act", "c/example-co");
+  await page.locator("section.rq .gx-more").click();
+  const card = page.locator(".rm-card.rm-needs_you", { hasText: "lock screen" });
+  await card.locator(".ch-pill", { hasText: "Hand to the coordinator" }).click();
+  await expect(card.locator(".ch-out")).toHaveText("Sent to VECTOR: he'll do it and tell you here.");
+  await expect(card.locator(".ch-out q")).toHaveCount(0);
+  expect(posted).toEqual([{ company: "example-co", session: "ses_" + "s".repeat(26), choice: "handoff", words: "" }]);
+  // "Try again, narrower" waits for the narrower brief, then sends it with the choice
+  await card.locator(".ch-pill", { hasText: "Try again, narrower" }).click();
+  await card.getByLabel("The narrower task, in your words").fill("Only the $ path");
+  await card.getByRole("button", { name: "Send" }).click();
+  await expect(card.locator(".ch-out")).toHaveText("Sent to VECTOR: he'll do it and tell you here.");
+  expect(posted[1]).toEqual({ company: "example-co", session: "ses_" + "s".repeat(26), choice: "retry_narrow", words: "Only the $ path" });
+  expect(o.errors).toEqual([]);
+});
+
+test("with an acting sign-in a ghost's question is answered from its card", async ({ page }) => {
+  const posted = await answerActs(page, { status: "sent", words: "Answered Q-42: Use a free track." });
+  await open(page, "shift-act", "c/example-co");
+  const money = page.locator("section.rq .rq-card", { hasText: "music licence" });
+  await money.locator(".ch-pill", { hasText: "Use a free track" }).click();
+  await expect(money.locator(".ch-out")).toHaveText("Answered Q-42: Use a free track.");
+  expect(posted).toEqual([{ company: "example-co", request: "Q-42", choice: "option-1", words: "" }]);
+});
+
+test("a choice the store refused says why, with the words to tell VECTOR", async ({ page }) => {
+  await answerActs(page, { status: "failed", words: "Only an owner of the company can do that." });
+  await open(page, "shift-act", "c/example-co");
+  await page.locator("section.rq .gx-more").click();
+  const card = page.locator(".rm-card.rm-needs_you", { hasText: "lock screen" });
+  await card.locator(".ch-pill", { hasText: "Hand to the coordinator" }).click();
+  await expect(card.locator(".ch-out")).toContainText("Only an owner of the company can do that.");
+  await expect(card.locator(".ch-out")).toContainText("tell VECTOR: “Hand GS-240 to the coordinator to finish.”");
+});
+
+test("when the board can't act, a choice gives the words to tell VECTOR and says why, and sends nothing", async ({ page }) => {
+  const writes: string[] = [];
+  page.on("request", (r) => r.method() !== "GET" && writes.push(`${r.method()} ${r.url()}`));
+  await open(page, "shift-sign-in-again", "room");
+  await page.locator("section.rq .gx-more").click();
+  const card = page.locator(".rm-card.rm-needs_you", { hasText: "lock screen" });
+  await card.locator(".ch-pill", { hasText: "Hand to the coordinator" }).click();
+  await expect(card.locator(".ch-out q")).toHaveText("Hand GS-240 to the coordinator to finish.");
+  await expect(card.locator(".ch-why")).toHaveText("Sign in again to act.");
+  expect(writes).toEqual([]);
+});
+
+test("with an acting sign-in a Command Center card's choice is sent as the card says", async ({ page }) => {
+  const posted = await answerActs(page, { status: "sent", words: "Sent to VECTOR: he'll do it and tell you here." });
+  await open(page, "shift-act", "room");
+  const ov = page.locator("section.ov");
+  await ov.locator(".gx-col", { hasText: "Needs you" }).locator(".gx-more").click();
+  const failed = ov.locator(".ov-need", { hasText: "Failed run" });
+  await failed.locator(".ch-pill", { hasText: "Run it again" }).click();
+  await expect(failed.locator(".ch-out")).toHaveText("Sent to VECTOR: he'll do it and tell you here.");
+  expect(posted).toHaveLength(1);
+  expect(posted).toEqual([{ company: "example-co", need: { kind: "failed_run", ref: "GS-12" }, choice: "run_again", words: "" }]);
+});

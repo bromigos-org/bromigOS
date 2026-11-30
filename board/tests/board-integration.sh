@@ -155,6 +155,14 @@ done
 # and as itself, the board's user, it can't put anything in root's folder (that is the folder's own doing: root's, 0750)
 ! in_api touch /run/bromigos-board/x 2>/dev/null || fail "the API can write root's folder"
 in_api touch /run/bromigos-board/requests/.probe.tmp && in_api rm /run/bromigos-board/requests/.probe.tmp || fail "the API can't write its requests folder"
+# acting from the board: the API's folder of choices to send, which the lab follower's group reads and empties
+[[ $(owner /run/bromigos-board-acts) == "$board:bromigos-labjobs 2770" ]] || fail "the acts folder is $(owner /run/bromigos-board-acts)"
+in_api sh -c 'umask 0077; echo {} > /run/bromigos-board-acts/.probe.tmp && chmod 0640 /run/bromigos-board-acts/.probe.tmp' \
+    || fail "the API can't write its acts folder"
+[[ $(owner /run/bromigos-board-acts/.probe.tmp) == "$board:bromigos-labjobs 640" ]] || fail "a queued choice is $(owner /run/bromigos-board-acts/.probe.tmp)"
+setpriv --reuid=bromigos-labjobs --regid=bromigos-labjobs --init-groups cat /run/bromigos-board-acts/.probe.tmp >/dev/null \
+    && setpriv --reuid=bromigos-labjobs --regid=bromigos-labjobs --init-groups rm /run/bromigos-board-acts/.probe.tmp \
+    || fail "the lab follower's user can't read and take a queued choice"
 ! nsenter -t "$pid" -m -- touch /run/bromigos-board/results/x 2>/dev/null || fail "inside the API's sandbox, root's answers folder can be written"
 # who may open the socket: Caddy's group, and nobody else
 [[ $(owner "$sock") == "$board:caddy 660" ]] || fail "the socket is $(owner "$sock")"

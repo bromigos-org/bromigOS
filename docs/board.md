@@ -848,9 +848,8 @@ shows a short code, the account site's address and a QR code of the page with th
 filled in. Approve it on any device where you're signed in: a phone (its camera opens the
 page), a desktop, a browser. The board asks the account system whether it was approved, at
 the interval it was given; every request goes out from the board, and nothing new answers
-from outside. Then it asks who approved (`sub`, the callsign, the name), drops the token
-(it asks only for `openid profile`, and never keeps one), and lets the account in when root
-lists it:
+from outside. Then it asks who approved (`sub`, the callsign, the name), and lets the
+account in when root lists it:
 
 ```toml
 # /etc/bromigos/server.toml, as root
@@ -872,13 +871,30 @@ from its last use, not from its sign-in, so a shared screen in use stays signed 
 left alone for 30 days signs out. The last use is the session file's own time, so rolling
 never rewrites the record. A code's session keeps its fixed 30 days: nothing checks it again
 after the code. Signing out, People › Ways in or Settings › Sign-in, and taking the account
-off the list end one early; the board keeps no account token, so removing a device on the
-account page doesn't reach it. `account = false` turns the account way off;
+off the list end one early. `account = false` turns the account way off;
 with no members it isn't offered. `account_issuer` and `account_client_id` point it at a
 test account system.
 
 The service reaches the account system itself, so its unit allows `AF_INET` and `AF_INET6`
 (out only: it listens on the socket systemd hands it and nothing else).
+
+**The owner's acting sign-in.** The board asks for what acting from it needs, and nothing
+wider: `ghosts:answer`, which covers answering a ghost's question and giving VECTOR a
+direction (the store lets only owners give one), and `offline_access`, a refresh token, so
+the sign-in lasts until you sign out. For the lab's owner, the board keeps those tokens for
+the session's life, so a choice on a card can be sent as you ([Acting from the
+board](#acting-from-the-board)):
+
+- They're encrypted (AES-GCM) in the session's own file, with a key root keeps in
+  `/etc/bromigos/board/act.key`. They're never sent to the browser and never logged.
+- Within five minutes of its end, the access token is refreshed at the account system. If
+  the account system refuses (you removed the device, or the refresh token ran out), the
+  board drops them. You stay signed in to read, and the cards say **Sign in again to act**.
+- Signing out drops them with the session, and so does ending the session at the server.
+- A member's tokens are dropped at sign-in, as before: a member never acts.
+
+The board is reachable only on the home network and the lab's private network ([Who can
+reach it](#who-can-reach-it)), so a session that can act is only ever used from there.
 
 **With a one-time code**, the way in that works with no internet and no account. Run this at
 the server, at its console or over SSH:
@@ -1068,6 +1084,8 @@ Every answer is JSON with `Cache-Control: no-store`. An error is
 | `GET /api/activity` | signed in | The jobs, live, as server-sent events |
 | `GET /api/fleet` | signed in | A fleet's tasks, business by business ([A fleet's tasks](#a-fleets-tasks)) |
 | `GET /api/shift` | signed in | Each company's room ([A company's shift](#a-companys-shift)) |
+| `POST /api/shift/act` | the owner, signed in with their account | A card's choice, sent as the owner ([Acting from the board](#acting-from-the-board)): `{company, session \| request \| need, choice, words}`, 202 `{status: queued, id}` |
+| `GET /api/shift/act/{id}` | the owner who sent it | What became of it: `queued`, `sent` or `failed`, with the store's words |
 | `GET /api/overview` | signed in | Every company at once: the Command Center, the week, the jobs and the crew ([A company's shift](#a-companys-shift)), and `health`, as `/api/health` with the follower's reason. When the board has never read a company's store, the page says so in a plain banner above the rooms instead of looking empty |
 | `POST /api/actions` | signed in | Restarts, adds or removes an app, as a job ([Actions](#actions)) |
 
@@ -1484,7 +1502,7 @@ bromigos activity list --lab                            # the same jobs at a ter
 ### A company's shift
 
 The **Shift** place (`#room`) is a company's room: what its ghosts asked a person to decide
-(read-only: each says to answer on the phone or with `bromigos ghosts answer`), its AI
+(the owner answers from the card; see [Acting from the board](#acting-from-the-board)), its AI
 workers' sessions by who moves next, a card per ghost on the shift, the proof shelf (with
 each session's sealed editions, metadata only: never an item, an audience or a link), who
 answered what, and the schedules and account windows of its fleet report. The follower
@@ -1498,9 +1516,70 @@ The place opens on **All companies**: the Command Center (what needs you, what's
 what's coming up and what's done), the week calendar and the crew of every company the
 `[[shift]]` tables name, each item with its company's chip. The follower reads each store
 once for all of its companies, on the store's service port, and keeps the answers in
-`/run/bromigos-labjobs/overview.json`; `GET /api/overview` answers from that file. It is as
-read-only as the room. On a store older than those routes the place shows each company's
+`/run/bromigos-labjobs/overview.json`; `GET /api/overview` answers from that file. Its cards
+act the way the room's do. On a store older than those routes the place shows each company's
 room as before. [shift.md](shift.md#the-command-center-on-the-lab-board) has the details.
+
+#### Acting from the board
+
+A card that needs you has its choices as buttons: **Try again, narrower**, **Hand to the
+coordinator**, **Drop it…** on a stuck ticket, a ghost's own options on its question. When
+you're the lab's owner, signed in with your Bromigos account, a choice is sent as you:
+
+- A ghost's question gets your answer (`POST /v1/t/{company}/requests/{id}/answer`).
+- Anything else goes to VECTOR as a direction in plain words, the card's own words plus
+  anything you typed (`POST /v1/t/{company}/direction`). The card says "Sent to VECTOR:
+  he'll do it and tell you here."
+
+The store writes each one under your name, like an answer from your phone. An answer shows
+in the ticket's timeline at the next read; a direction shows in VECTOR's session. Until the
+store takes a choice itself, every other choice is a direction.
+
+Otherwise a choice shows the exact words to tell VECTOR, with a copy button and why the board
+can't send them: a member, a browser signed in with a one-time code, no key, or a refresh the
+account system refused ("Sign in again to act").
+
+How a choice gets there:
+
+1. The page sends `POST /api/shift/act` `{company, session | request | need, choice, words}`.
+   The API checks you're the owner, the request came from the board's own page (CSRF), and
+   the choice is one the card offers now, as the follower last read it. It uses the card's
+   own words, never the page's: only your note is yours (300 characters).
+2. It refreshes your access token if it ends within five minutes, seals it again for this one
+   action, and writes it to `/run/bromigos-board-acts/<id>.json`. It answers `202
+   {status: queued, id}`.
+3. The lab follower takes each file once (it has the network, the API doesn't), opens the
+   token with the same key, and sends the choice to the store at the `[[shift]]` table's
+   `act_url`, the store's people's API. An action more than two minutes old isn't sent.
+4. It leaves a receipt, `/run/bromigos-labjobs/acts/<id>.json`, with what the store said and
+   never the token. `GET /api/shift/act/<id>` reads it back, and the card says it.
+
+`GET /api/shift` and `GET /api/overview` carry `can_act`, `act_why` (why not, in words) and
+`act_companies` (the companies with an `act_url`).
+
+To set it up, give the board a key, and give each `[[shift]]` table the store's people's API:
+
+```sh
+sudo install -d -m 0755 /etc/bromigos/board
+openssl rand -base64 32 | sudo install -m 0640 -o root -g bromigos-board /dev/stdin /etc/bromigos/board/act.key
+```
+
+```toml
+# /etc/bromigos/labjobs.toml
+[[shift]]
+url = "https://sessions.example.com:8094"      # the store's service readers' port
+act_url = "https://sessions.example.com"       # its people's API: an owner's answers and directions
+company = "example-co"
+token_file = "/etc/bromigos/shift-token"
+```
+
+Then sign in again with your account. The key is 32 bytes, as they are, in hex or in base64.
+It must be a regular file, root's, group `bromigos-board`, with no write for the group and
+nothing for others; it's read on each use. The follower gets its own copy as a systemd
+credential (`LoadCredential=`, in the drop-in `bromigos-board-lab-start.service` writes when
+the key is there). In a container, mount it at `/run/secrets/board-act/act.key`
+(`BOARD_ACT_KEY_FILE`); the start script installs it the same way. A new key drops every
+acting sign-in: each owner signs in again.
 
 #### The company's tracker on the big screen
 
@@ -1688,6 +1767,9 @@ bromigos activity show task.example.app.41             # one task, with its link
 | `/run/bromigos-labjobs/` | The lab follower's `jobs.json`, its answers, and `fleet.json`, each fleet's last report. The `bromigos-labjobs` user's, read by the board's group |
 | `/var/cache/bromigos-labjobs/` | The lab's previews, thumbnails and outputs. The same |
 | `/run/bromigos-labjobs-asks/` | What root's helper asks the follower (stopping a generation). Root's |
+| `/run/bromigos-board-acts/` | An owner's choices, each with their sign-in sealed, waiting for the follower to send them. The board's user's, setgid `bromigos-labjobs` (2770) |
+| `/run/bromigos-labjobs/acts/` | The follower's receipt for each choice it sent or refused, never a token |
+| `/etc/bromigos/board/act.key` | The key that seals an owner's acting sign-in. Root's, group `bromigos-board`, 0640 |
 | `/etc/bromigos/labjobs.toml` | The ComfyUIs, feed folders and fleets the follower reads ([activity.md](activity.md#which-comfyuis)) |
 
 ### The service's tests
@@ -1697,7 +1779,7 @@ cd board
 PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s tests
 ```
 
-They need `python-starlette`, `uvicorn` and `python-httpx`. With `caddy` installed, they
+They need `python-starlette`, `uvicorn`, `python-httpx` and `python-cryptography`. With `caddy` installed, they
 also check that Caddy reads the site and puts its 403 first. With `systemd-analyze`, they
 have systemd check the units' text. The `board-tests` workflow runs them on every pull
 request that touches `board/`.
@@ -1705,6 +1787,14 @@ request that touches `board/`.
 `test_fleet.py` covers a fleet's tasks: `GET /api/fleet`, the tasks on the stream, Home's
 count, a stale report, hostile titles, and a server whose other packages are older. The
 follower in it is the real one, reading a recorded feed with made-up names.
+
+`test_acting.py` covers acting from the board, against a stand-in account system and store.
+It signs an owner in with known token strings, then searches every `/api/*` answer's body and
+headers, every log line and every file under the stand-in root for them: none has them in
+clear. A member and a code's session can't act, signing out removes the tokens, a refused
+refresh drops them ("Sign in again to act"), only the card's own choices and words go out,
+and the real follower sends a direction and an answer with the owner's token and writes a
+receipt without it.
 
 The same workflow runs `board/tests/board-integration.sh` on a throwaway machine, as real
 root under its real systemd. It installs the board where the package puts it, then checks

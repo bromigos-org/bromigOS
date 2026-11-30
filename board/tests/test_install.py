@@ -131,8 +131,9 @@ class UnitTests(unittest.TestCase):
     def test_the_api_writes_only_its_own_folder_and_the_two_files_it_marks(self):
         """Never /run/bromigos-board itself: that is where root writes."""
         writable = set(" ".join(unit_lines("bromigos-board.service", "ReadWritePaths")).split())
-        # ... and its own folder of requests for root's helper (test_actions.py)
-        self.assertEqual(writable, {paths.STATE, paths.WANTED, paths.DOOR, "/run/bromigos-board/requests"})
+        # ... and its own folder of requests for root's helper (test_actions.py), and of an owner's
+        # choices for the lab follower to send (test_acting.py), outside root's
+        self.assertEqual(writable, {paths.STATE, paths.WANTED, paths.DOOR, "/run/bromigos-board/requests", "/run/bromigos-board-acts"})
         self.assertNotIn(paths.RUN, writable)
         # /run is named read-only outright: ProtectSystem=strict alone leaves it writable on some
         # systemd versions (board-integration.sh tries it for real)
@@ -178,10 +179,13 @@ class UnitTests(unittest.TestCase):
         requests = "/run/bromigos-board/requests"       # the one folder under root's that is the board's: requests for the helper
         # the lab follower's own two folders (test_lab.py), outside root's
         follower = {"/run/bromigos-labjobs", "/var/cache/bromigos-labjobs"}
+        # an owner's choices: the API's, the follower's group reads and empties it; root never works in it
+        acts = "/run/bromigos-board-acts"
+        self.assertEqual(t[acts], ("d", "2770", "bromigos-board", "bromigos-labjobs"))
         for path, (kind, mode, user, group) in t.items():
             if user != "root":
-                self.assertTrue(path == requests or path in follower or path == paths.STATE or path.startswith(paths.STATE + "/"), path)
-            if path.startswith(paths.RUN) and kind == "d" and path != requests:
+                self.assertTrue(path in (requests, acts) or path in follower or path == paths.STATE or path.startswith(paths.STATE + "/"), path)
+            if (path == paths.RUN or path.startswith(paths.RUN + "/")) and kind == "d" and path != requests:
                 self.assertEqual((user, int(mode, 8) & 0o022), ("root", 0), path)
         self.assertIn("u bromigos-board -", (BOARD / "bromigos-board.sysusers").read_text())
 
