@@ -6,14 +6,18 @@
 #   docs/diagrams/render.sh OUTDIR          the same, into OUTDIR (CI: a syntax check)
 #   docs/diagrams/render.sh OUTDIR A.mmd    only these
 #
-# Needs Node (npx). The CLI brings its own headless Chrome; set PUPPETEER_EXECUTABLE_PATH
-# to use an installed one instead. A diagram that does not parse fails the run.
+# Needs Node (npx). Without PUPPETEER_EXECUTABLE_PATH (an installed Chrome to use), it first
+# makes sure the CLI's own headless Chrome is in Puppeteer's cache: a shared npm cache can
+# hold the CLI without it. A diagram that does not parse fails the run.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 out=${1:-$here}
 (($# > 0)) && shift
 version=12.2.0
 mkdir -p "$out"
+if [[ -z ${PUPPETEER_EXECUTABLE_PATH:-} ]]; then
+  npx -y -p "@mermaid-js/mermaid-cli@$version" puppeteer browsers install chrome-headless-shell >/dev/null
+fi
 files=("$@")
 ((${#files[@]})) || files=("$here"/*.mmd)
 for f in "${files[@]}"; do
