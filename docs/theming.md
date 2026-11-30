@@ -339,7 +339,13 @@ An app's config reads its colours from `current/` and keeps everything else of i
 /* rofi */  @import "~/.local/state/bromigos/theme/current/rofi.rasi"
 # kitty     include ~/.local/state/bromigos/theme/current/kitty.conf
 # Ghostty   theme = bromigos
-# Alacritty [general] import = ["~/.config/alacritty/bromigos.toml"]
+```
+
+```toml
+# Alacritty, in alacritty.toml. If it has a [general] section already, add the
+# import line there: a TOML file can't hold the same section twice.
+[general]
+import = ["~/.config/alacritty/bromigos.toml"]
 ```
 
 For Ghostty, the `apps` hook links `~/.config/ghostty/themes/bromigos` to

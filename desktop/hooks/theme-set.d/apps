@@ -11,9 +11,9 @@
 #             nothing is there yet (ghostty's config: theme = bromigos; never reloaded,
 #             Ghostty reads it when it starts or reloads its config)
 #   Alacritty ~/.config/alacritty/bromigos.toml -> the rendered colours, made only where
-#             nothing is there yet (alacritty.toml: [general] import =
-#             ["~/.config/alacritty/bromigos.toml"]; never started or signalled,
-#             Alacritty reloads an imported file by itself)
+#             nothing is there yet (alacritty.toml, in its [general] section:
+#             import = ["~/.config/alacritty/bromigos.toml"]; never started or
+#             signalled, Alacritty reloads an imported file by itself)
 #   tmux      a running server re-sources the rendered colours
 #   neovim    nothing to do: bromigos-apps' colors/bromigos.lua watches the file
 #   Chromium  a running Chromium/Chrome takes the frame colour (--set-theme-color,
