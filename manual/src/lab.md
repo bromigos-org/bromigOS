@@ -753,6 +753,12 @@ company = "example-co"
 
 Then sign in with `bromigos login`.
 
+If you belong to more than one company, the top of the tab is the **Command Center**: a line
+each for what needs you, what's running now, what's coming up this week (a bar a day, and the
+next job) and what finished since you last looked, across every company at once, each with
+its company's name in its colour. Press <kbd>c</kbd> to open it wider (a few items each, and
+the rest of today's jobs) or close it.
+
 On the left are the sessions, grouped by who moves next:
 
 | Group | What it means |
@@ -796,6 +802,7 @@ for fleet runs." An arrow (↗) means it's in another place.
 | <kbd>Tab</kbd> | Switch between the session's events and the raw stream. |
 | <kbd>e</kbd> | The session's proof shelf: preview, seal or revoke an edition. |
 | <kbd>/</kbd> | Show only sessions with these words. |
+| <kbd>c</kbd> | Open or close the Command Center at the top. |
 | <kbd>Esc</kbd> | Go back to the list. |
 
 A note is information for the session, never an instruction, and it never answers a request.
@@ -816,16 +823,35 @@ when it's at work, dimmed while it waits.
 
 ![The bar's island beside VECTOR, Peek open under it with a ghost's question at the top, and a ghost's notice with its face](images/shift-desk.webp)
 
-- **The bar.** A small dark pill beside VECTOR counts what needs you (amber dot), what's
-  being worked on (green) and what has news you haven't read (cyan). It says "all clear"
+- **The bar.** A small dark pill beside VECTOR counts what needs you (amber dot, in every
+  company you belong to), what's being worked on (green) and what has news you haven't read
+  (cyan). It says "all clear"
   when nothing does, and stays hidden until a session store is set up. Hover over it for
   the same in words. A screen reader reads that sentence too.
 - **Peek.** Click the pill. A ghost's question comes first, as a card with **Open** and
   **Later**. Below it are faces, grouped **Needs you**, **Working** and **Unread**. Click one
   to open it. With no question waiting, the card shows the session that matters most and
   its latest finding, with **Attach** to open it where it lives.
-- **The shift window.** Right-click the pill, or run `bromigos shift`. Your company's
-  ghosts are on the left, as faces grouped by who moves next, with your ghosts' questions at
+- **The Command Center.** Right-click the pill, or run `bromigos shift`. The window opens
+  here, on every company at once. **Needs you** is on the left, most urgent first: answer a
+  ghost's question right there (pick an option, then **Answer**), see a job VECTOR drafted for
+  you (when it runs, what it reads, what it may write, which model, and the pull request) and
+  say **Add it** or **Not now**, or open a failed job or stuck work. On the right: **Going on
+  now** (who's on what, and for how long), **Coming up** (today, and the week as bars: click
+  for the calendar) and **Done since you last looked**, where 👍 and 👎 tell VECTOR how it went
+  and 💬 adds a few words. Feedback changes nothing by itself; when the same thing keeps coming
+  up, VECTOR drafts a change and asks you here first. Along the bottom, the bar to tell VECTOR
+  something ("pause the research job", "tell GS-12 to skip the docs"): it goes to the company
+  on the pill at its left, the same as saying it in your BRODEC chat. The company pills at the
+  top show one company; **All companies** shows them all again.
+
+  ![The Command Center: what needs you on the left, with an answer in place and a job to approve; what's going on, coming up and done on the right; the bar to tell VECTOR along the bottom](images/shift-command-center.webp)
+- **The calendar and the crew.** The rail's calendar icon shows every company's scheduled
+  jobs for the week (or a day, or a month): each a card edged in its company's colour, with
+  what ran, what failed and what's next. The crew icon shows each company's ghosts: their
+  role, the jobs they own, this week's work, how often their work lands, and what they cost
+  to run (plan tokens, a free local model, or a metered frontier model).
+- **The shift window.** The rail's list icon. Your company's ghosts are on the left, as faces grouped by who moves next, with your ghosts' questions at
   the top of **Needs you**. In the middle is the one you chose: its latest finding, its plan
   and its work, one line a step. **Watch** follows it in a terminal, **Take the wheel** opens
   it where it lives, and **Stop** goes where it can be stopped. Its ids and engines are under

@@ -1,13 +1,21 @@
 #!/usr/bin/env python3
-# bromigos:summary=The shift on the desktop: the window, the bar's Peek and the item's reading, all opening the same session routes
-# bromigos:args=[open [ROUTE | --ref REF]] | peek [pin|close] | bar | status [--json] | notices [--once] | notify [--json] | notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off] [--digest-at HH:MM] [--requests-in-quiet on|off] | render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]] [--profile GHOST] [--crew]
-# bromigos:examples=bromigos shift; bromigos shift open /c/example-co/s/GS-226; bromigos shift open /c/example-co/s/GS-231/request/Q-41; bromigos shift open --ref example-co/app#211; bromigos shift peek; bromigos shift status --json; bromigos shift notify set example-co --quiet 22:00-07:00 --completions digest
-"""bromigos-shift (`bromigos shift`): what a company's ghosts are doing, on the desktop
+# bromigos:summary=The shift on the desktop: the window (opening on the Command Center, every company at once, with its calendar and crew), the bar's Peek and the item's reading, all opening the same session routes
+# bromigos:args=[open [ROUTE | command | calendar[/day|/month] | crew | --ref REF]] | peek [pin|close] | bar | status [--json] | notices [--once] | notify [--json] | notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off] [--digest-at HH:MM] [--requests-in-quiet on|off] | render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]] [--profile GHOST] [--crew]
+# bromigos:examples=bromigos shift; bromigos shift open calendar; bromigos shift open crew; bromigos shift open /c/example-co/s/GS-226; bromigos shift open /c/example-co/s/GS-231/request/Q-41; bromigos shift open --ref example-co/app#211; bromigos shift peek; bromigos shift status --json; bromigos shift notify set example-co --quiet 22:00-07:00 --completions digest
+"""bromigos-shift (`bromigos shift`): what your companies' ghosts are doing, on the desktop
 (docs/shift.md, "On the desktop"), from the session store your
 ~/.config/bromigos/ghosts.toml names. The only writes are yours: an answer to a ghost's
-request, your read place, your presence and your notification settings.
+request, your read place, your presence, your notification settings, feedback on results
+and your words to VECTOR.
 
-  bromigos shift [open]              the shift window, at the last shift you opened
+  bromigos shift [open]              the shift window, on the Command Center: what needs you,
+                                     what's going on, what's coming up and what finished, in
+                                     every company you belong to (a store without one: the
+                                     last shift you opened)
+  bromigos shift open command|calendar|crew
+                                     the window on that page: the Command Center, every
+                                     company's calendar (calendar/day, calendar/month), or
+                                     the crew
   bromigos shift open ROUTE          the window at a session, one of its events or one of its
                                      requests: /c/COMPANY/s/SESSION[/event/N | /request/Q-n],
                                      a bromigos-shift: link, or COMPANY/GS-n. Every entry
@@ -31,7 +39,9 @@ request, your read place, your presence and your notification settings.
                                      whether a request may come through quiet hours
   bromigos shift render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]] [--profile GHOST] [--crew]
                                      draw it from a fixture file, for docs and reviews (--tour:
-                                     with the first-run tour over it, at STEP)
+                                     with the first-run tour over it, at STEP; --route also
+                                     takes command, calendar, calendar/day, calendar/month,
+                                     crew; with none, the Command Center)
 
 Exit codes: 0 done, 2 bad input, 3 the shift's reader (bromigos-lab) isn't installed,
 4 the store can't be read (the snapshot says why).
@@ -77,6 +87,12 @@ def status(args):
     else:
         if snap.get("error"):
             print(snap["error"])
+        if snap.get("all"):
+            every = snap["all"]
+            per = ", ".join(f"{c['name']} {c['needs']}" for c in every.get("companies") or [] if c.get("needs"))
+            n = every.get("needs_you") or 0
+            print("All companies: " + (f"{n} need{'s' if n == 1 else ''} you ({per})" if n else "nothing needs you")
+                  + (f", {every['running']} running" if every.get("running") else ""))
         if snap.get("tenant"):
             print(f"{snap['tenant']}: {snap['headline']} (read {D.age_words(snap)})")
             for r in snap["rows"]:
@@ -184,7 +200,8 @@ def render(args):
 def main(argv):
     if "--help" in argv or "-h" in argv:
         return usage(0)
-    if not argv or argv[0] in ("open",) or argv[0].startswith(("/c/", "bromigos-shift:")):
+    if not argv or argv[0] in ("open",) or argv[0].startswith(("/c/", "bromigos-shift:")) or \
+            argv[0] in ("command", "calendar", "crew"):
         if D.S is None:
             print("The shift needs bromigos-lab, the session store's reader.", file=sys.stderr)
             return 3

@@ -77,7 +77,7 @@ class SnapshotTest(unittest.TestCase):
         self.assertFalse(os.path.exists(D.cache_path()))
 
     def test_bar_reading(self):
-        snap = D.fetch(demo=FIXTURE)
+        snap = dict(D.fetch(demo=FIXTURE), all=None)     # one company (a store with no Command Center)
         doc = D.bar(snap, {"bar": True, "unread": True}, motion="full")
         self.assertIn(f"<span color='{D.NEED}' size='small'>●</span> 1", doc["text"])
         self.assertIn(f"<span color='{D.WORK}' size='small'>●</span> 3", doc["text"])
@@ -93,8 +93,18 @@ class SnapshotTest(unittest.TestCase):
         self.assertIn("–", err["text"])
         self.assertTrue(err["tooltip"].startswith("The shift can't be read"))
 
-    def test_one_spark_when_the_counts_change(self):
+    def test_bar_counts_every_company(self):
         snap = D.fetch(demo=FIXTURE)
+        self.assertEqual(snap["all"]["needs_you"], 6)
+        self.assertEqual([(c["name"], c["needs"]) for c in snap["all"]["companies"]], [("Example Co", 4), ("Other Co", 2)])
+        doc = D.bar(snap, {"bar": True, "unread": True}, motion="reduced")
+        self.assertIn(f"<span color='{D.NEED}' size='small'>●</span> 6", doc["text"])
+        first = doc["tooltip"].splitlines()[0]
+        self.assertEqual(first, "All companies: 6 need you (Example Co 4, Other Co 2), 4 working, 6 unread in example-co")
+        self.assertIn("Needs you: Example Co · A music licence", doc["tooltip"])
+
+    def test_one_spark_when_the_counts_change(self):
+        snap = dict(D.fetch(demo=FIXTURE), all=None)
         pref = {"bar": True, "unread": True}
         self.assertNotIn("spark", D.bar(snap, pref, motion="full")["class"])
         quieter = dict(snap, counts=dict(snap["counts"], needs_you=0))
@@ -319,6 +329,17 @@ class OffscreenTest(unittest.TestCase):
 
     def test_the_tour_over_the_window(self):
         self.draw("window", "--tour", "3")
+
+    def test_the_command_center(self):
+        self.draw("window", name="command-center")                   # the window opens on it
+
+    def test_the_calendar_week_day_and_month(self):
+        self.draw("window", "--route", "calendar", name="calendar-week")
+        self.draw("window", "--route", "calendar/day", name="calendar-day")
+        self.draw("window", "--route", "calendar/month", name="calendar-month")
+
+    def test_the_crew_page(self):
+        self.draw("window", "--route", "crew", name="crew-page")
 
 
 if __name__ == "__main__":

@@ -46,6 +46,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import bromigos_ghostui as G  # noqa: E402
+import bromigos_shiftcc as CC  # noqa: E402
 import bromigos_shiftdesk as D  # noqa: E402
 
 S = D.S
@@ -202,6 +203,9 @@ class Window:
         self.cap = None              # the proof pane's open capability
         self.on_ready = None         # tests and the renderer: called after each picture
         self.row_ids = {}
+        self.page = "command"        # the landing page: command, calendar, crew, or shift (one company's sessions)
+        self.cc_missing = False      # the store has no Command Center yet: the window lands on the shift
+        self.cc_error = None
         Gtk = self.Gtk
         self.win = Gtk.ApplicationWindow(application=app) if app else Gtk.Window()
         self.win.set_title("Shift")
@@ -213,6 +217,11 @@ class Window:
         prov.load_from_string(EXTRA_CSS) if hasattr(prov, "load_from_string") else prov.load_from_data(EXTRA_CSS.encode())
         Gtk.StyleContext.add_provider_for_display(self.win.get_display(), prov,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 4)
+        cc = Gtk.CssProvider()
+        text = CC.company_css()
+        cc.load_from_string(text) if hasattr(cc, "load_from_string") else cc.load_from_data(text.encode())
+        Gtk.StyleContext.add_provider_for_display(self.win.get_display(), cc, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 5)
+        self.pages = CC.Pages(self)
         self._build()
         keys = Gtk.EventControllerKey()
         keys.connect("key-pressed", self._key)
@@ -287,6 +296,8 @@ class Window:
         Gtk = self.Gtk
         root = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         root.append(self._rail())
+        self.stack = Gtk.Stack(hexpand=True, transition_type=Gtk.StackTransitionType.CROSSFADE)
+        shift_page = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         col.add_css_class("sw-col")
         col.set_size_request(316, -1)
@@ -324,7 +335,7 @@ class Window:
                                       wrap=True)
         col.append(self.usage_line)
         col.append(self._vector_composer())
-        root.append(col)
+        shift_page.append(col)
 
         mid = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, hexpand=True)
         mid.add_css_class("sw-session")
@@ -341,12 +352,19 @@ class Window:
         self.composer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self.composer.add_css_class("ghost-composer")
         mid.append(self.composer)
-        root.append(mid)
+        shift_page.append(mid)
 
         self.proof = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.proof.add_css_class("sw-proof")
         self.proof.set_size_request(340, -1)
-        root.append(self.proof)
+        shift_page.append(self.proof)
+        command, calendar, crew = self.pages.build()
+        self.stack.add_named(command, "command")
+        self.stack.add_named(calendar, "calendar")
+        self.stack.add_named(crew, "crew")
+        self.stack.add_named(shift_page, "shift")
+        self.stack.set_visible_child_name(self.page)
+        root.append(self.stack)
 
         self.overlay = Gtk.Overlay()
         self.overlay.set_child(root)
@@ -358,11 +376,19 @@ class Window:
         Gtk = self.Gtk
         rail = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         rail.add_css_class("sw-rail")
-        shift = self._pill("", "plain checked", "The shift: your company's ghosts and their sessions", None,
-                           icon="view-list-symbolic")
-        rail.append(shift)
-        rail.append(self._pill("", "plain", "The crew: every ghost on this shift, by face", self.crew,
-                               icon="system-users-symbolic"))
+        self.rail_btns = {}
+        for name, icon, tip in (("command", "go-home-symbolic", "Command Center: what needs you and what's going on, "
+                                 "in every company"),
+                                ("calendar", "x-office-calendar-symbolic", "Calendar: every company's scheduled jobs, "
+                                 "runs and deadlines"),
+                                ("crew", "system-users-symbolic", "Crew: each company's ghosts, their jobs, their week "
+                                 "and what they cost"),
+                                ("shift", "view-list-symbolic", "Sessions: one company's ghosts and their sessions, "
+                                 "one in depth")):
+            b = self._pill("", "plain" + (" checked" if name == self.page else ""), tip,
+                           lambda n=name: self.show_page(n), icon=icon)
+            self.rail_btns[name] = b
+            rail.append(b)
         rail.append(self._pill("", "plain", "VECTOR: say what you want done (Super+E)", self._open_vector,
                                icon="microphone-sensitivity-high-symbolic"))
         self.tour_btn = self._pill("", "plain", "The tour: five steps from saying it to finding the proof", self.tour,
@@ -400,6 +426,17 @@ class Window:
     def _read(self):
         try:
             src = self.src or self.src_factory()
+        except Exception as e:
+            self.GLib.idle_add(self._show_error, e)
+            return
+        try:                                     # the Command Center first: every company at once
+            cc = self.pages.read(src)
+        except S.NoCommandCenter:
+            cc = None
+        except Exception as e:                   # a store that can't be read: the shift says why below
+            cc = e
+        self.GLib.idle_add(self._show_cc, src, cc)
+        try:
             me = src.me()
             tenants = [t.get("slug") for t in me.get("tenants") or [] if isinstance(t, dict) and t.get("slug")]
             tenant = self.tenant or S.company(src, S.config(), self.seen)
@@ -480,8 +517,27 @@ class Window:
         src, tenant = self.src, self.tenant
         threading.Thread(target=lambda: _quietly(src.seen, tenant, sid, seq), daemon=True).start()
 
+    def show_page(self, name):
+        """Show a landing page (command, calendar, crew) or the sessions (shift). Without a
+        Command Center in the store, the landing pages give way to the shift."""
+        if name in ("command", "calendar", "crew") and self.cc_missing:
+            self.said = ("The session store has no Command Center yet, so this is the shift of one company.", False)
+            self._said()
+            name = "shift"
+        self.page = name
+        self.stack.set_visible_child_name(name)
+        for n, b in self.rail_btns.items():
+            (b.add_css_class if n == name else b.remove_css_class)("checked")
+
     def open_route(self, route):
         """Go to a route: /c/{company}/s/{session or GS-n or org/repo#n}[/event/N | /request/Q-n]."""
+        if route in ("command", "calendar", "crew", "calendar/day", "calendar/week", "calendar/month"):
+            page, _, view = route.partition("/")
+            if view:
+                self.pages.cal_view = view
+            self.show_page(page)
+            return self.load()
+        self.show_page("shift")
         tenant, ref, seq = S.parse_route(route)
         self.want = (ref, seq)
         self.want_request = S.request_of_route(route)
@@ -491,10 +547,24 @@ class Window:
         self.load()
 
     def open_ref(self, ref):
+        self.show_page("shift")
         self.want = (ref, None)
         self.load()
 
     # ------------------------------------------------------------------ the Shift column
+    def _show_cc(self, src, cc):
+        self.src = src
+        if cc is None:
+            self.cc_missing = True
+            if self.page in ("command", "calendar", "crew"):
+                self.show_page("shift")
+        elif isinstance(cc, Exception):
+            self.cc_error = cc
+        else:
+            self.cc_missing, self.cc_error = False, None
+            self.pages.show(*cc)
+        return False
+
     def _show_error(self, e):
         self.error = e
         setup = isinstance(e, getattr(S, "NotSetUp", ())) or S is None
@@ -1747,8 +1817,10 @@ def main(argv):
 # ------------------------------------------------------------------ offscreen
 def render(path, demo, route=None, tour=False, size=(WIDTH, HEIGHT), profile=None, crew=False):
     """Draw the window to a PNG from a fixture file (never the store): the renderer of the
-    docs' and reviews' pictures. Needs a display (a headless compositor). `profile`: a ghost's
-    id to open the profile drawer on; `crew`: the crew drawer."""
+    docs' and reviews' pictures. Needs a display (a headless compositor). `route` is a
+    session's route or a landing page (command, crew, calendar, calendar/day, calendar/month);
+    with none, the Command Center, as the window opens. `profile`: a ghost's id to open the
+    profile drawer on; `crew`: the crew drawer."""
     import bromigos_popup as P
     os.environ.setdefault("GSK_RENDERER", "cairo")
     Gtk, Gdk, GLib, _LS = P.load_gtk()

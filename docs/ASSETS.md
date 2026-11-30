@@ -356,6 +356,12 @@ resized to WebP for the repository.
     drawn from the made-up example-co fixture in a private headless weston
     (`bromigos shift render window OUT --demo homelab/tests/fixtures/shift/example-co.json
     --route /c/example-co/s/GS-226/event/6`), 1600 wide. The faces are the public roster's
+  - `shift-command-center.webp` (also in the manual's images) and `shift-calendar.webp`: the
+    shift window's Command Center and its calendar's week, drawn from the made-up example-co
+    and other-co fixture (`homelab/tests/fixtures/shift/example-co.command.json`) in a private
+    headless weston (`bromigos shift render window OUT --demo
+    homelab/tests/fixtures/shift/example-co.json --route command`, and `--route calendar`),
+    1400 wide. The faces are the public roster's.
   - `theme-switcher.webp`: the Customize window on its Themes tab, with all eleven
     themes' previews (each the whole 1920×1080 desktop, drawn in the nested desktop),
     Mire chosen, over the Wick (`tools/screenshots/render.py`, `theme-switcher`: the
@@ -394,6 +400,9 @@ no likeness and no lab hosts.
 - **`den-tv-guide.webp`**, on the Themes and worlds page. The standalone Den TV channel guide with made-up channels and generated stripe posters from a stand-in Jellyfin, drawn in
   a headless weston (`desktop/tests/test_den_tv_guide.py`), cropped. The same picture as
   the docs'.
+- **`shift-command-center.webp`**, on the Your lab page. The shift window's Command Center on
+  the made-up example-co and other-co fixture (`bromigos shift render window --route command`, in
+  a headless weston). The same picture as the docs'.
 - **`shift-window.webp`**, on the Your lab page. The shift window on the made-up example-co
   fixture (`bromigos shift render window`, in a headless weston). The same picture as the
   docs'.

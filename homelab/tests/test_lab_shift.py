@@ -117,6 +117,31 @@ class ShiftTabTest(unittest.TestCase):
         self.assertNotIn("%", seen["usage"])
         self.assertIn("Review", seen["log"])
 
+    def test_command_center_band(self):
+        seen = {}
+        self.fx.shift_file = FIXTURE                      # the fixture with its Command Center beside it
+
+        async def steps(app, pilot, pane):
+            seen["band"] = str(app.query_one("#shift-cc").render())
+            seen["shown"] = not app.query_one("#shift-cc").has_class("-none")
+            await pilot.press("c")
+            await pilot.pause(0.3)
+            seen["open"] = str(app.query_one("#shift-cc").render())
+        self.run_app(steps, size=(160, 50), shot="shift-command-center.svg")
+        self.assertTrue(seen["shown"])
+        for words in ("ALL COMPANIES", "NEEDS YOU", "NOW", "COMING UP", "DONE", "Example Co", "Other Co", "REDLINE"):
+            self.assertIn(words, seen["band"])
+        self.assertIn("c closes", seen["open"])
+        self.assertGreater(seen["open"].count("\n"), seen["band"].count("\n"))
+
+    def test_no_command_center_no_band(self):
+        seen = {}
+
+        async def steps(app, pilot, pane):
+            seen["hidden"] = app.query_one("#shift-cc").has_class("-none")
+        self.run_app(steps)
+        self.assertTrue(seen["hidden"], "an older store (no Command Center): the shift as it was")
+
     def test_raw_stream_and_back(self):
         seen = {}
 

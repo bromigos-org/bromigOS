@@ -13,6 +13,17 @@ Dense, keyboard first, and the same words as every other surface:
   account 1 available               │ 12:01 Review  lynx  The confirm token is …
   space peek · ↵ attach · s steer · q queue · a answer · m mail · p profile · n next unseen
 
+Above them, the Command Center's band (when the store has one): every company you belong to at
+once, a line a section, each item with its company's colour and name:
+
+  ALL COMPANIES · 6 need you · 4 running                                   c expands
+  NEEDS YOU  ● Example Co Q-42 A music licence…  9h · ● Other Co Q-7 Add the job…
+  NOW        ◌ REDLINE Fix the signup confirm link 31m · ◌ STORM RONIN Fix the checkout…
+  COMING UP  Sat ▇ 14  Sun ▂ 2  Mon ▃ 4 …   next 20:31 Agent summary · Example Co
+  DONE       ✓ GS-214 Keep captions inside the portrait cut · ▤ GS-8 Founders brief
+
+`c` opens it to a few items a section and the week's calendar strip, and closes it again.
+
 It follows the Ghost UI's terminal form (docs/DRIFTGLASS.md, "Shape and type"; the approved
 design's TUI): no boxes, the lanes as captions in their colour, each row the ghost's presence
 glyph in its state's colour (● needs you, ○ working or waiting, ✓ done), its callsign, the title
@@ -48,10 +59,17 @@ from .tuiux import Dialog
 def W_view(rec):  # noqa: N802
     return S.W.request_view(rec)
 
+
+def W_chip(view, slug):  # noqa: N802
+    return S.W.chip(view["by_slug"], slug)["name"]
+
 NARROW = 100                            # columns: below this the list and the session take turns
 MODES = ("events", "raw")
 LANE_STYLE = {"needs_you": "yellow", "working": "green", "waiting": "dim", "finished": "cyan"}
 CAP_STYLE = {"available": "green", "elsewhere": "cyan", "unavailable": "dim", "not_enabled": "dim"}
+COMPANY_STYLE = ("#3fe0c5", "#b48cff", "#ff8fb1", "#7ab8ff", "#c6f06a", "#ffa05c", "#4fd1d9", "#e6d29a")
+STATE_GLYPH = {"planned": "○", "paused": "‖", "running": "◌", "filed": "✓", "failed": "!", "missed": "!", "due": "⧗"}
+BARS = " ▁▂▃▄▅▆▇█"
 KEYS = ("space peek · ↵ attach · s steer · q queue · a answer · m mail · p profile · n next unseen")
 REQ = "req:"                            # a list row that is a request, not a session
 REQ_STYLE = "bold magenta"
@@ -433,6 +451,8 @@ class ShiftPane(Vertical):
         Binding("o", "browser", "Web link", show=False, tooltip="Open the session's main link in the browser"),
         Binding("slash", "filter", "Filter", show=False, tooltip="Show only sessions whose title or id has these words"),
         Binding("r", "app.refresh", "Refresh", show=False, tooltip="Read the store again now"),
+        Binding("c", "command_center", "Command Center", show=False,
+                tooltip="Open or close the Command Center's band: every company's needs, work, calendar and results"),
         Binding("escape", "back", "Back", show=False, tooltip="Back to the list"),
     ]
 
@@ -440,6 +460,8 @@ class ShiftPane(Vertical):
     ShiftPane { height: 1fr; }
     TabPane#shift { padding: 0; }
     #shift-top { height: 1; padding: 0 1; color: $text-muted; }
+    #shift-cc { height: auto; max-height: 16; padding: 0 1; border-bottom: hkey $panel; }
+    #shift-cc.-none { display: none; }
     #shift-split { height: 1fr; }
     #shift-left { width: 52; min-width: 30; border-right: vkey $panel; }
     ShiftList { height: 1fr; background: transparent; scrollbar-size-horizontal: 0; }
@@ -491,9 +513,13 @@ class ShiftPane(Vertical):
         self.request = None              # the request on the right (its full record)
         self.box = None                  # the session's mailbox, when it's registered on this computer
         self.shelf = []                  # its editions (proof shelf), in full when this reader may see them
+        self.cc = None                   # the Command Center's answer (every company), or None
+        self.cc_week = None              # the 7 days from today, for the week strip
+        self.cc_full = False             # the band opened (c): a few items a section and the week strip
 
     def compose(self):
         yield Static("SHIFT · reading the session store…", id="shift-top")
+        yield Static("", id="shift-cc", classes="-none")
         with Horizontal(id="shift-split"):
             with Vertical(id="shift-left"):
                 yield ShiftList(id="shift-list")
@@ -509,6 +535,8 @@ class ShiftPane(Vertical):
                                                 "store was last read. r reads it again.")
         self.query_one("#shift-usage").tooltip = ("Account windows from the company's fleet report. A window the report "
                                                   "doesn't know says how old the report is, never a made-up number.")
+        self.query_one("#shift-cc").tooltip = ("The Command Center: what needs you, what's going on, what's coming up "
+                                               "and what finished, in every company you belong to. c opens or closes it.")
         self.query_one("#shift-caps").tooltip = ("What this session can show, in the store's own words. ↗ means it's "
                                                  "in another place: a attaches.")
         self.on_resize()
@@ -528,6 +556,16 @@ class ShiftPane(Vertical):
     def _read(self):
         try:
             src = self.src or self.src_factory()
+            try:                                # every company at once; an older store has none
+                cc = src.command(days=7)
+                try:
+                    wstart, wend, _ = S.cal_window("week", self.clock())
+                    self.cc_week = src.calendar(wstart, wend)
+                except Exception:
+                    self.cc_week = None
+            except Exception:
+                cc = None
+            self.app.call_from_thread(self._show_cc, cc)
             tenant = self.tenant or S.company(src, S.config(), self.seen, self.asked_company)
             rows = src.sessions(tenant)
             try:
@@ -654,6 +692,107 @@ class ShiftPane(Vertical):
             self._read_session(sid)
         elif self.current and sid:
             self._read_session(sid, after=self.current.get("last_seq_shown") or 0)
+
+    # ------------------------------------------------------------------ the Command Center's band
+    def _show_cc(self, cc):
+        self.cc = cc
+        band = self.query_one("#shift-cc", Static)
+        band.set_class(cc is None, "-none")
+        if cc is not None:
+            band.update(self.cc_text(cc))
+
+    def action_command_center(self):
+        self.cc_full = not self.cc_full
+        self._show_cc(self.cc)
+
+    def cc_text(self, doc):
+        """The band, as Rich text: a line a section (more with c), each item with its company."""
+        now = self.clock()
+        v = S.command_view(doc, now)
+        width = max(60, (self.size.width or 120) - 2)
+        per = 3 if self.cc_full else 1
+
+        def co(c):
+            return (f"● {c['name']} ", COMPANY_STYLE[c["color"] % 8])
+
+        out = Text()
+        head = S.command_headline(v).upper().replace(" · ", " · ", 9)
+        out.append(head, style="bold")
+        out.append("    c " + ("closes" if self.cc_full else "opens it wider"), style="dim")
+        if v["stale"]:
+            out.append("   not reporting: " + ", ".join(W_chip(v, s) for s in v["stale"]), style="yellow")
+
+        def section(name, items, style, render):
+            out.append("\n")
+            out.append(f"{name:<10} ", style=f"bold {style}")
+            if not items:
+                out.append({"NEEDS YOU": "nothing needs you", "NOW": "nothing running",
+                            "DONE": "you're up to date"}.get(name, "nothing"), style="dim")
+                return
+            rows = [items[i:i + per] for i in range(0, min(len(items), per * 2), per)] if self.cc_full else [items[:3]]
+            for n, row in enumerate(rows):
+                if n:
+                    out.append("\n" + " " * 11)
+                for k, it in enumerate(row):
+                    if k:
+                        out.append(" · ", style="dim")
+                    render(it, max(18, (width - 11) // max(1, len(row)) - 3))
+            more = len(items) - sum(len(r) for r in rows)
+            if more > 0:
+                out.append(f"  +{more}", style="dim")
+
+        def need(n, room):
+            out.append(*co(n["company"]))
+            ref = (n["request"]["short"] if n["request"] else n["short_id"]) or ""
+            due = n["due"].replace("in ", "") if n["due"] else ""
+            out.append(ref + " ", style=REQ_STYLE if n["request"] else "yellow")
+            out.append(_cut(n["title"], max(10, room - len(n["company"]["name"]) - len(ref) - len(due) - 5)))
+            if due:
+                out.append(f"  {due}", style="yellow" if n["urgency"] >= 3 else "dim")
+
+        def going(n, room):
+            out.append("◌ ", style="green")
+            out.append((n["ghost"] or "") + " ", style="bold")
+            out.append(_cut(n["title"], max(10, room - len(n["ghost"] or "") - len(n["for"]) - 5)),
+                       style=COMPANY_STYLE[n["company"]["color"] % 8])
+            out.append(f"  {n['for']}", style="dim")
+
+        def done(d, room):
+            out.append(S.W.DONE_GLYPHS.get(d["kind"], "✓") + " ", style="cyan")
+            out.append((d["short_id"] or "") + " ", style="dim")
+            out.append(_cut(d["title"], max(8, room - 10)), style=COMPANY_STYLE[d["company"]["color"] % 8])
+
+        section("NEEDS YOU", v["needs"], "yellow", need)
+        section("NOW", v["now"], "green", going)
+        out.append("\n")
+        out.append(f"{'COMING UP':<10} ", style="bold cyan")
+        start, _end, _ = S.cal_window("week", now)
+        items = S.cal_items(self.cc_week)[0] if self.cc_week else v["upcoming"]
+        days = S.week_counts(items, start)
+        top = max([1] + [d["jobs"] for d in days])
+        today = S.W.day_key(now)
+        for d in days:
+            on = d["key"] == today
+            out.append(f"{d['day']} {d['date']:>2} ", style="bold green" if on else "")
+            out.append(BARS[min(8, max(1, round(8 * d["jobs"] / top)))] if d["jobs"] else " ", style="green" if on else "cyan")
+            out.append(f"{d['jobs']:<3} ", style="dim")
+        nxt = next((c for c in v["upcoming"] if c["at"] and c["at"] >= now), None)
+        if nxt:
+            out.append(" next ", style="dim")
+            out.append(time.strftime("%H:%M ", time.localtime(nxt["at"])))
+            out.append(_cut(nxt["title"], 28) + " ")
+            out.append(*co(nxt["company"]))
+        if self.cc_full:
+            for c in [c for c in v["today"] if c["at"] and c["at"] >= now][:6]:
+                out.append("\n" + " " * 11)
+                out.append(time.strftime("%H:%M ", time.localtime(c["at"])), style="dim")
+                out.append(STATE_GLYPH.get(c["state"], "○") + " ")
+                out.append(_cut(c["title"], 34) + " ")
+                if c["count"]:
+                    out.append(f"×{c['count']} ", style="dim")
+                out.append(*co(c["company"]))
+        section("DONE", v["done"], "cyan", done)
+        return out
 
     def _fill_list(self):
         lst = self.query_one("#shift-list", ShiftList)

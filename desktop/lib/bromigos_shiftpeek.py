@@ -4,7 +4,9 @@
 A GLOW popup under the bar in the Ghost UI's shapes (bromigos_ghostui; docs/DRIFTGLASS.md,
 "Shape and type"): a rounded dropdown with the one thing that matters most as a decision card
 (a ghost's open question first, else the session that needs you, has news or is at work, with
-its top finding), then face rows grouped Needs you, Working and Unread. Every row opens the
+its top finding), then face rows grouped Needs you, Working and Unread. With a store that has
+the Command Center, its head counts what needs you in every company (a chip a company), and its
+card is the most urgent thing in any of them. Every row opens the
 same route in the shift window; Open on the card does too, Attach opens the session's own
 place, Later closes Peek. Closing is the kit's: Esc, the bar item again, or a click anywhere
 else.
@@ -18,6 +20,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import bromigos_ghostui as G  # noqa: E402
+import bromigos_shiftcc as CC  # noqa: E402
 import bromigos_shiftdesk as D  # noqa: E402
 from bromigos_popup import Outside, Shell, load_gtk  # noqa: E402
 
@@ -87,7 +90,8 @@ class Peek:
         self.win.set_resizable(False)
         sh.style(self.win.get_display())
         prov = Gtk.CssProvider()
-        prov.load_from_string(EXTRA_CSS) if hasattr(prov, "load_from_string") else prov.load_from_data(EXTRA_CSS.encode())
+        css = EXTRA_CSS + CC.company_css()
+        prov.load_from_string(css) if hasattr(prov, "load_from_string") else prov.load_from_data(css.encode())
         Gtk.StyleContext.add_provider_for_display(self.win.get_display(), prov,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 2)
         self.frame = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -134,7 +138,12 @@ class Peek:
         titles.append(sh.label("Shift", "sp-title", "The shift: what your company's ghosts are doing. Click a row to "
                                "open it; Esc closes"))
         sub = snap.get("headline") or "Nothing needs you"
-        if snap.get("tenant"):
+        every = snap.get("all") if isinstance(snap.get("all"), dict) else None
+        if every:
+            n = every.get("needs_you") or 0
+            sub = "All companies · " + (f"{n} need{'s' if n == 1 else ''} you" if n else "nothing needs you") + \
+                (f" · {every['running']} running" if every.get("running") else "")
+        elif snap.get("tenant"):
             sub = f"{snap['tenant']} · {sub[0].lower() + sub[1:] if sub.startswith('Nothing') else sub}"
         titles.append(sh.label(sub, "sp-sub", f"Read from the session store {D.age_words(snap)}", wrap=True,
                                max_width_chars=44))
@@ -148,12 +157,21 @@ class Peek:
         gear.connect("clicked", lambda *_: (D.open_settings(), self.close()))
         head.append(gear)
         self.frame.append(head)
-        if snap.get("error") and not snap.get("rows"):
+        if every and len(every.get("companies") or []) > 1:
+            chips = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            for c in every["companies"]:
+                lab = sh.label(f"{c['name']} {c['needs']}" if c["needs"] else c["name"], f"cc-co{c['color'] % 8}",
+                               f"{c['name']}: {c['needs'] or 'nothing'} need{'s' if c['needs'] == 1 else ''} you")
+                chips.append(lab)
+            self.frame.append(chips)
+        if snap.get("error") and not snap.get("rows") and not every:
             self.frame.append(sh.label(snap["error"], "dg-msg dg-error", wrap=True, max_width_chars=48))
             self._foot()
             return self._ready()
         card_row = None
-        if ask:
+        if every and every.get("top") and (every["top"]["company"] != snap.get("tenant") or not (ask or top)):
+            self.frame.append(self._every_card(every["top"]))
+        elif ask:
             self.frame.append(self._ask_card(ask))
         elif top:
             self.frame.append(self._card(top))
@@ -209,6 +227,29 @@ class Peek:
         acts = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, margin_top=2)
         self.first = self._pill("Open", "primary", "Read it and answer in the shift window", lambda: self.go(route))
         acts.append(self.first)
+        acts.append(self._pill("Later", "quiet", "Close Peek; it stays in Needs you", self.close))
+        card.append(acts)
+        return card
+
+    def _every_card(self, t):
+        """The most urgent thing in any company: its company, what kind, the title, why, Open."""
+        sh, Gtk = self.sh, self.sh.Gtk
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        for c in ("ghost-card", "glow", "amber"):
+            card.add_css_class(c)
+        card.set_margin_top(10)
+        head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        head.append(sh.label(t["name"], f"cc-co{t['color'] % 8}", f"{t['name']}: the company it's in"))
+        head.append(sh.label(S.W.NEED_WORDS.get(t["kind"], "needs you").capitalize(), "sp-card-head amber", hexpand=True))
+        card.append(head)
+        card.append(sh.label(t["title"], "sp-q", "Someone else's words, shown as text", wrap=True, max_width_chars=42))
+        if t.get("why"):
+            card.append(self._why(t["why"]))
+        acts = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, margin_top=2)
+        self.first = self._pill("Open", "primary", "Open it in the shift window", lambda: self.go(t.get("open")))
+        acts.append(self.first)
+        acts.append(self._pill("Command Center", "", "Everything that needs you, in every company",
+                               lambda: self.go("command")))
         acts.append(self._pill("Later", "quiet", "Close Peek; it stays in Needs you", self.close))
         card.append(acts)
         return card

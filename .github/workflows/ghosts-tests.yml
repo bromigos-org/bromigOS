@@ -32,6 +32,7 @@ on:
       - "homelab/lib/bromigos_homelab/shift.py"
       - "homelab/lib/bromigos_homelab/shifttab.py"
       - "homelab/tests/fixtures/shift/example-co.json"
+      - "homelab/tests/fixtures/shift/example-co.command.json"
       - "desktop/lib/bromigos_shift*.py"
       - ".github/workflows/ghosts-tests.yml"
   workflow_dispatch:
