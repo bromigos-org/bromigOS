@@ -1281,9 +1281,8 @@ A world can give the lock screen two things of its own. Both are optional.
 - **Its own plate.** `lock/plate.webp`, 2560×1440 and painted dark, replaces the darkened
   painting as the lock screen's background (`bromigos-wallpaper`). Rime's is its scene
   seen through a frozen window pane. On a screen of another shape the plate is cropped to
-  fill it, never stretched: an ultrawide loses some of its top and bottom, a 16:10 screen some
-  of its sides. Keep what matters
-  away from the edges.
+  fill it, never stretched: an ultrawide loses some of its top and bottom, a 16:10 screen
+  some of its sides. Keep what matters away from the edges.
 - **An overlay that comes over the burn-in.** In `emblem/emblem.toml`, `lock_over` names
   one the emblem builder draws, such as `"frost"`. The kit then has `lock/over.png`. In
   `theme.toml`, a `[lock]` table turns it on:
