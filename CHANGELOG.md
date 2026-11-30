@@ -105,7 +105,7 @@ Since v0.1.6. In plain words: the manual's What's new (manual/src/whats-new.md).
 - board: the Projects strip on the Command Center, each active project's CI, open bugs, days since its release and docs gaps (#224) ([940b82b](https://github.com/bromigos-org/bromigOS/commit/940b82bf663d39d5f3f937190390b07711d0c142))
 - worlds: Rime, the first world built on the lab, and the lab's layer split (#229) ([8e437f8](https://github.com/bromigos-org/bromigOS/commit/8e437f8c52e24b6471fe4882cd4045a4c0a66687))
 - board: /api/metrics says when a try to read a company's store failed (bromigos_board_store_down), apart from an idle board (#233) ([1b21584](https://github.com/bromigos-org/bromigOS/commit/1b215847bb9d052e394dfe5634a46e18b3ec77a7))
-- Den TV guide: in a world, the set by its name, not the den's three screens (BROMI-263) (#232) ([6a74f9e](https://github.com/bromigos-org/bromigOS/commit/6a74f9e0adfede4da6f5f7431d0ecf6f14426eba))
+- Den TV guide: in a world, the set by its name, not the den's three screens (#232) ([6a74f9e](https://github.com/bromigos-org/bromigOS/commit/6a74f9e0adfede4da6f5f7431d0ecf6f14426eba))
 - ASSETS: Rime's art ships (#230) ([c4eedda](https://github.com/bromigos-org/bromigOS/commit/c4eeddac702cb5854bd26bc95d4255b0927bbf1e))
 - manual: the Lab board's session-store banner, /api/health and /api/metrics (#241) ([77a90ce](https://github.com/bromigos-org/bromigOS/commit/77a90ce58d8c9cd4ea673b33df969cf616b60850))
 - Rime comes alive: loops, craft overhead, sounds and its own lock screen (#240) ([d8e65a6](https://github.com/bromigos-org/bromigOS/commit/d8e65a611f55e79664ccb4e5eedaae4baa8f68dd))
