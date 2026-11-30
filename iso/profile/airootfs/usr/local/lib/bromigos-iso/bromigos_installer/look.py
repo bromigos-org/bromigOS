@@ -10,6 +10,8 @@ can be read and tested without a display.
                                     the window's whole sheet: the Ghost UI's for the desktop
                                     edition; bromigOS Server keeps its square look (square_css,
                                     square_fallback_css, loaded before glass.css as before #262)
+  welcome_card_css(c, settings)     the live welcome card's sheet, square as before #262
+  page_in_px(dpi, server)           whether the page's width is counted in pixels (no font DPI)
 
 bromigos_ghostui ships with bromigos-desktop in /usr/lib/bromigos/lib, beside bromigos_glass,
 which the installer already needs on the live medium.
@@ -85,7 +87,7 @@ button.suggested-action {{ background-color: {t['accent']}; color: {t['onAccent'
 .dg-card {{ {card} }}
 .boxed-list, list.boxed-list {{ border: {edge}; border-radius: {R['card']}px; background-color: {t['s1']}; box-shadow: {ring}; }}
 row .title, row.combo label {{ color: {t['ink']}; }}
-row .subtitle {{ color: {t['ink'] if hc else t['ink2']}; }}
+row .subtitle {{ color: {t['ink'] if hc else t['ink2']}; opacity: 1; }}
 row.combo image {{ color: {t['ink'] if hc else t['ink2']}; }}
 .dg-card:hover {{ background-color: {t['s2']}; border-color: {t['ink3'] if hc else 'transparent'}; }}
 .dg-card:checked {{ background-color: {t['accentTint']}; box-shadow: inset 0 0 0 {'2px' if hc else '1.5px'} {t['accent']}; }}
@@ -187,6 +189,20 @@ progressbar > trough > progress {{ min-height: 10px; background-color: {c['prima
   box-shadow: 0 0 8px {a(c['primary'], .45 if not hc else 0)}; }}
 textview, textview text {{ background-color: {c['void']}; color: {c['muted']}; font-size: 0.85em; }}
 """
+
+
+def page_in_px(dpi, server=False):
+    """Whether the page's width (gui.py's clamp, 1200 sp) is counted in pixels: only for the
+    desktop edition when the session gives GTK no font DPI (gtk-xft-dpi -1, as on a bare
+    compositor), where sp count as 0 and the page shrinks to a column. Nothing global changes:
+    bromigOS Server keeps sp, as before #262."""
+    return not server and dpi <= 0
+
+
+def welcome_card_css(c, settings):
+    """The live desktop's welcome card (welcome.py), outside #262: its sheet as before, the
+    Settings stylesheet (else the square fallback) and the square parts, never the Ghost UI's."""
+    return settings + square_css(c)
 
 
 def window_css(c, hc, settings, glass_css, server=False):
