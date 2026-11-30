@@ -595,6 +595,51 @@ async def get_overview(request):
     return JSONResponse(dict(doc, following=state is not None))
 
 
+def health_now():
+    """Whether the follower reads each company's session store (bromigos_labjobs.store_health),
+    without the reasons' words: what a health check or a scraper may know without a sign-in."""
+    try:
+        L = _labjobs()
+        rows = L.store_health(lab_where()) if hasattr(L, "store_health") else []
+    except Exception:
+        rows = []
+    return [{k: r.get(k) for k in ("company", "state", "ever_read", "last_ok_at", "checked_at")} for r in rows]
+
+
+async def get_health(request):
+    """GET /api/health, no sign-in (the board answers only the lab's private network): whether
+    the board reads each company's session store, {"schema", "stores": [{"company", "state":
+    ok | down | absent | never, "ever_read", "last_ok_at", "checked_at"}]}. Never a reason's
+    words, an address or anything a store said."""
+    rows = await run_in_threadpool(health_now)
+    return JSONResponse({"schema": SCHEMA, "stores": rows})
+
+
+async def get_metrics(request):
+    """GET /api/metrics, no sign-in: the same as Prometheus text, for the lab's scraper and the
+    shift doctor's check "the board can't read the store":
+        bromigos_board_store_read_ok{company}             1 when the last read worked
+        bromigos_board_store_ever_read{company}           0 until the first read
+        bromigos_board_store_last_read_seconds{company}   when it last read (Unix seconds)"""
+    rows = await run_in_threadpool(health_now)
+    lines = ["# HELP bromigos_board_store_read_ok Whether the Lab board's last read of the company's session store worked.",
+             "# TYPE bromigos_board_store_read_ok gauge",
+             "# HELP bromigos_board_store_ever_read Whether the Lab board has ever read the company's session store.",
+             "# TYPE bromigos_board_store_ever_read gauge",
+             "# HELP bromigos_board_store_last_read_seconds When the Lab board last read the company's session store.",
+             "# TYPE bromigos_board_store_last_read_seconds gauge"]
+    for r in rows:
+        name = str(r.get("company") or "")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", name):
+            continue
+        label = f'{{company="{name}"}}'
+        lines.append(f"bromigos_board_store_read_ok{label} {1 if r.get('state') == 'ok' else 0}")
+        lines.append(f"bromigos_board_store_ever_read{label} {1 if r.get('ever_read') else 0}")
+        if isinstance(r.get("last_ok_at"), int):
+            lines.append(f"bromigos_board_store_last_read_seconds{label} {r['last_ok_at'] // 1000}")
+    return Response("\n".join(lines) + "\n", media_type="text/plain; version=0.0.4")
+
+
 async def get_lab_media(request):
     """One file of the lab follower's media folder, by the name the follower gave it (pv-, th-,
     of-, fm- and 16 hex digits, and its type): any other name is 404, as is a link."""
@@ -802,6 +847,8 @@ async def delete_account(request):
 ROUTES = [
     Route("/api/door", get_door, methods=["GET"]),
     Route("/api/local", get_local, methods=["GET"]),
+    Route("/api/health", get_health, methods=["GET"]),
+    Route("/api/metrics", get_metrics, methods=["GET"]),
     Route("/api/session", get_session, methods=["GET"]),
     Route("/api/session", post_session, methods=["POST"]),
     Route("/api/session", delete_session, methods=["DELETE"]),

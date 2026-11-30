@@ -1696,7 +1696,42 @@ def overview_document(where, now=None):
     empty = {"companies": [], "needs_you": [], "now": [], "upcoming": [], "done": [], "calendar": [], "schedules": [],
              "crew": [], "sources": {}, "generated_at": None, "calendar_from": None, "calendar_to": None, "truncated": False}
     merged = O.merge(usable) if O is not None and usable else empty
-    return dict(merged, schema=SCHEMA, configured=configured, available=bool(usable), read_at=read_at, errors=errors)
+    try:
+        health = store_health(where, now)
+    except Exception:
+        health = []
+    return dict(merged, schema=SCHEMA, configured=configured, available=bool(usable), read_at=read_at, errors=errors, health=health)
+
+
+def store_health(where, now=None):
+    """Whether the board reads each company's session store: per company of the [[shift]]
+    tables, [{"company", "state": ok | down | absent | never, "ever_read", "last_ok_at",
+    "checked_at", "words"}], from the follower's overview.json (no network). `never`: the
+    follower has not once read that company's store, so the board has nothing of it to show.
+    Times are milliseconds."""
+    doc = read_overview(where) or {}
+    try:
+        wanted = [s["company"] for s in shifts(where)]
+    except Exception:
+        wanted = []
+    seen = {}
+    for s in doc.get("stores") or []:
+        if not isinstance(s, dict) or not isinstance(s.get("target"), str):
+            continue
+        names = s.get("companies") if isinstance(s.get("companies"), list) else \
+            [n.strip() for n in s["target"].rsplit("(", 1)[-1].rstrip(")").split(",")] if "(" in s["target"] else []
+        for name in names:
+            if isinstance(name, str) and name:
+                seen[name] = s
+    out = []
+    for name in dict.fromkeys(wanted + list(seen)):
+        s = seen.get(name) or {}
+        read_at = s.get("read_at") if isinstance(s.get("read_at"), int) else None
+        state = s.get("state") if s.get("state") in ("ok", "down", "absent") else None
+        out.append({"company": name, "state": state if read_at or state == "absent" else "never", "ever_read": read_at is not None,
+                    "last_ok_at": read_at, "checked_at": s.get("checked_at") if isinstance(s.get("checked_at"), int) else None,
+                    "words": _cut(s.get("words"), 300) if state != "ok" else ""})
+    return out
 
 
 def shift_company(S, room, fleet_view, source, state, words, read_at):
@@ -2423,7 +2458,7 @@ class Follower:
             self.overview = {}
             for s in (read_overview(self.where) or {}).get("stores") or [] if stores else []:
                 if isinstance(s, dict) and isinstance(s.get("target"), str):
-                    self.overview[s["target"]] = {k: s.get(k) for k in ("target", "state", "words", "got", "checked_at", "read_at")}
+                    self.overview[s["target"]] = {k: s.get(k) for k in ("target", "companies", "state", "words", "got", "checked_at", "read_at")}
         if not stores and not self.overview:
             return
         targets = {f"{s['url']} ({', '.join(s['companies'])})": s for s in stores.values()}
@@ -2433,6 +2468,7 @@ class Follower:
             wrote = True
         for target, src in targets.items():
             st = self.overview.setdefault(target, {"target": target})
+            st["companies"] = list(src["companies"])
             if isinstance(st.get("checked_at"), int) and 0 <= now - st["checked_at"] < SHIFT_POLL_MS:
                 continue
             what, got = overview_read(O, src, now)
@@ -2450,7 +2486,7 @@ class Follower:
             os.makedirs(self.state, mode=0o750, exist_ok=True)
             _activity().write_json(os.path.join(self.state, "overview.json"), {
                 "schema": SCHEMA, "at": now,
-                "stores": [{k: st.get(k) for k in ("target", "state", "words", "checked_at", "read_at", "got")}
+                "stores": [{k: st.get(k) for k in ("target", "companies", "state", "words", "checked_at", "read_at", "got")}
                            for st in self.overview.values()]}, 0o640)
 
     def pass_once(self):

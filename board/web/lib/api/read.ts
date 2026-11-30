@@ -12,7 +12,7 @@ import type {
   StepState, Tile, TileState, UpdatesStatus, Vitals, VitalsRange,
   Channel, Check, Notify, LabInfo, LabMedia, LabStatus,
   ShiftDoc, ShiftGhost, ShiftLane, ShiftRequest, ShiftRoom, ShiftRow,
-  OverviewDoc, OvCalItem, OvCompany, OvCrew, OvDone, OvDraft, OvNeed, OvNow, OvRequest, OvSchedule,
+  OverviewDoc, OvCalItem, OvCompany, OvCrew, OvDone, OvDraft, OvHealth, OvNeed, OvNow, OvRequest, OvSchedule,
 } from "./types";
 import { JOB_STATES, MODEL_TIERS, OV_CAL_KINDS, OV_DONE_KINDS, OV_NEED_KINDS, SHIFT_LANES, STEP_STATES } from "./types";
 
@@ -680,5 +680,8 @@ export function readOverview(doc: unknown): OverviewDoc {
     done: each(d.done, ovDone).filter(known), calendar: each(d.calendar, ovCal).filter(known),
     calendar_from: time(d.calendar_from), calendar_to: time(d.calendar_to), truncated: bool(d.truncated),
     schedules: each(d.schedules, ovSchedule).filter(known), crew: each(d.crew, ovCrew).filter(known), stale, errors,
+    health: each(d.health, (h): OvHealth | null => (SLUG.test(str(h.company)) ? { company: str(h.company),
+      state: (["ok", "down", "absent", "never"] as const).find((x) => x === h.state) ?? "down", ever_read: bool(h.ever_read), last_ok_at: num(h.last_ok_at),
+      words: str(h.words) } : null)),
   };
 }

@@ -1077,7 +1077,9 @@ def _relative(v, now):
 
 
 def iso_z(t):
-    """Seconds since the epoch as the store's UTC time: 2026-11-30T15:00:00Z."""
+    """Seconds since the epoch (or an aware datetime) as the store's UTC time: 2026-11-30T15:00:00Z."""
+    if isinstance(t, datetime):
+        t = t.timestamp()
     return datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 

@@ -758,6 +758,15 @@ export interface OvCrew {
   plate: { open: number; started: number; due_soon: number; items: { ref: string; title: string; due: string | null }[] };
 }
 
+/** Whether the board reads a company's session store (the follower's last reads). */
+export interface OvHealth {
+  company: string;
+  state: "ok" | "down" | "absent" | "never";
+  ever_read: boolean;
+  last_ok_at: number | null;
+  words: string;
+}
+
 export interface OverviewDoc {
   configured: boolean;
   /** False: no store has these routes (an older store) or none answered yet: the rooms are shown. */
@@ -779,4 +788,6 @@ export interface OverviewDoc {
   /** Per company: the writers whose report is past its time (a tick that stopped). */
   stale: Record<string, string[]>;
   errors: Record<string, string>;
+  /** Per company: whether the board has ever read its store, and its last good read. */
+  health: OvHealth[];
 }

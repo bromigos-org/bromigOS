@@ -22,6 +22,7 @@ import bromigos_labjobs as L  # noqa: E402
 from bromigos_homelab import overview as O  # noqa: E402
 from bromigos_homelab import shift as S  # noqa: E402
 
+REAL_STORE_SOURCE = S.StoreSource       # the setUp patches it to the fixture source
 FIXTURE = json.loads((REPO / "homelab/tests/fixtures/shift/overview.json").read_text())
 NOW = int(datetime(2026, 11, 30, 18, 0, tzinfo=timezone.utc).timestamp() * 1000)
 # what the service port never sends and the board never shows, wherever it hides
@@ -138,6 +139,55 @@ class Overview(Base):
         (words,) = doc["errors"].values()
         self.assertIn("refused", words)
         self.assertIn("last it gave", words)
+
+    def test_the_real_store_source_reads_the_calendar(self):
+        """The follower reads the store with shift.StoreSource, not the fixture: the calendar's
+        window goes as the store's UTC times. (The board in the lab read nothing: a TypeError
+        from a datetime where seconds were expected, which the fixture source never saw.)"""
+        asked = []
+
+        def across(path, companies, **params):
+            asked.append((path, params))
+            return FIXTURE[path.rsplit("/", 1)[-1]]
+        src = REAL_STORE_SOURCE("http://store.example.com:8094", token="a-token")
+        with mock.patch.object(src, "_across", across):
+            got = O.read(src, ["example-co", "example-labs"], datetime(2026, 11, 30, 18, 0, tzinfo=timezone.utc))
+        self.assertIsNotNone(got["calendar"])
+        cal = next(p for path, p in asked if path.endswith("/calendar"))
+        self.assertEqual((cal["from"], cal["to"]), ("2026-11-23T18:00:00Z", "2026-12-08T18:00:00Z"))
+
+    def test_health_says_whether_each_company_was_read(self):
+        """The board says, without a sign-in and without any words a store said, whether it reads
+        each company's store, so a board that never read one cannot hide (/api/health,
+        /api/metrics for the lab's scraper and the shift doctor)."""
+        self.follow()
+        r = self.c.get("/api/health")
+        self.assertEqual(r.status_code, 200)
+        rows = {x["company"]: x for x in r.json()["stores"]}
+        self.assertEqual(set(rows), {"example-co", "example-labs"})
+        self.assertEqual((rows["example-co"]["state"], rows["example-co"]["ever_read"], rows["example-co"]["last_ok_at"]), ("ok", True, NOW))
+        self.assertNotIn("words", rows["example-co"])
+        text = self.c.get("/api/metrics").text
+        self.assertIn('bromigos_board_store_read_ok{company="example-co"} 1', text)
+        self.assertIn(f'bromigos_board_store_last_read_seconds{{company="example-labs"}} {NOW // 1000}', text)
+        # the page says it too, signed in, with the reason
+        self.sign_in()
+        self.assertEqual({h["company"]: h["state"] for h in self.overview()["health"]}, {"example-co": "ok", "example-labs": "ok"})
+
+    def test_a_store_never_read_says_never(self):
+        with mock.patch.object(L, "overview_read", lambda O, src, now: ("down", "the token file can't be read")):
+            self.follow()
+        rows = {x["company"]: x for x in self.c.get("/api/health").json()["stores"]}
+        self.assertEqual({k: (v["state"], v["ever_read"], v["last_ok_at"]) for k, v in rows.items()},
+                         {"example-co": ("never", False, None), "example-labs": ("never", False, None)})
+        text = self.c.get("/api/metrics").text
+        self.assertIn('bromigos_board_store_ever_read{company="example-co"} 0', text)
+        self.assertNotIn("bromigos_board_store_last_read_seconds{", text)
+        self.sign_in()
+        doc = self.overview()
+        self.assertFalse(doc["available"])
+        self.assertEqual({h["company"]: (h["state"], h["words"]) for h in doc["health"]},
+                         {"example-co": ("never", "the token file can't be read"), "example-labs": ("never", "the token file can't be read")})
 
     def test_no_store_set_up(self):
         self.config.write_text('[[comfyui]]\nname = "studio"\nurl = "http://127.0.0.1:8188"\n')

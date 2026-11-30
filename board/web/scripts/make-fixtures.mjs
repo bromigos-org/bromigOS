@@ -30,6 +30,12 @@ const shiftOdd = { ...shiftDoc, companies: shiftDoc.companies.map((c) => ({ ...c
 const overviewDoc = JSON.parse(readFileSync(new URL("../tests/contract/overview.json", import.meta.url), "utf8"));
 // the same when a store stopped answering: the follower keeps its last answers and says why
 const overviewDown = { ...overviewDoc, errors: { "https://sessions.example.com (example-co, example-labs)": "Can't reach the session store (refused).: this is the last it gave" } };
+// the board has never read the store (its token file couldn't be read): nothing to show, and it says so
+const overviewNever = { schema: overviewDoc.schema, configured: true, available: false, companies: [], needs_you: [], now: [], upcoming: [], done: [],
+  calendar: [], schedules: [], crew: [], sources: {}, generated_at: null, calendar_from: null, calendar_to: null, truncated: false, read_at: null,
+  errors: { "https://sessions.example.com (example-co, example-labs)": "the token file can't be read: it must be a regular file (not a link)" }, following: true,
+  health: ["example-co", "example-labs"].map((company) => ({ company, state: "never", ever_read: false, last_ok_at: null, checked_at: overviewDoc.read_at,
+    words: "the token file can't be read: it must be a regular file (not a link)" })) };
 // what the page must not trust: markup in a title, an unlisted ghost, an answer line, a request's
 // detail and a comment, a javascript: link, a company the companies list doesn't name
 const overviewOdd = { ...overviewDoc,
@@ -219,6 +225,8 @@ const F = {
     door: doorOf(healthy), session: session(), board: healthy, activity: jobsOf("activity_healthy"), shift: shiftDoc, overview: overviewDoc },
   "command-odd": { about: "Signed in; the Command Center's service sent markup in a title, an unlisted ghost, a request's detail, a comment, a javascript: link and an unlisted company: the page shows none of it as given.",
     door: doorOf(healthy), session: session(), board: healthy, activity: jobsOf("activity_healthy"), shift: shiftDoc, overview: overviewOdd },
+  "command-never": { about: "Signed in; the board has never read the session store (its token file couldn't be read): a plain banner says so above each company's room.",
+    door: doorOf(healthy), session: session(), board: healthy, activity: jobsOf("activity_healthy"), shift: shiftDown, overview: overviewNever },
   "command-down": { about: "Signed in; the session store stopped answering: the Command Center is the last one read, and says so.",
     door: doorOf(healthy), session: session(), board: healthy, activity: jobsOf("activity_healthy"), shift: shiftDown, overview: overviewDown },
   "shift-down": { about: "Signed in; the company's session store stopped answering: the room is the last one read, and says so.", door: doorOf(healthy), session: session(),
