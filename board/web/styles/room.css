@@ -203,6 +203,9 @@ article.rm-card { position: relative; }
 .rm-end { display: grid; justify-items: end; gap: 4px; flex: none; }
 .rm-end .rm-when { margin-left: 0; }
 .rm-what { color: var(--ink2); }
+/* a finished row stays one row: its line of what changed is cut to fit, the whole of it in its hint and on its page */
+.rm-done .rm-meta { flex-wrap: nowrap; min-width: 0; }
+.rm-done .rm-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room.gx .ov-co { display: inline-flex; align-items: center; gap: 5px; color: var(--ink2); }
 .room.gx .ov-co-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--info); }
 

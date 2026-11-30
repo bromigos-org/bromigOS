@@ -435,7 +435,7 @@ function Shelf({ room }: { room: ShiftRoom }) {
                   <span className="rm-meta small">
                     <CoChip co={room.tenant} />
                     {repo && <span title="The repository the work is in">{repo}</span>}
-                    <span className="rm-what" title="What changed">{what}</span>
+                    <span className="rm-what" title={`What changed: ${what}`}>{what}</span>
                   </span>
                 </span>
                 <span className="rm-end">
