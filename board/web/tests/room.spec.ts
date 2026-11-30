@@ -464,7 +464,8 @@ test("with an acting sign-in a ghost's question is answered from its card", asyn
   const posted = await answerActs(page, { status: "sent", words: "Answered Q-42: Use a free track." });
   await open(page, "shift-act", "c/example-co");
   const money = page.locator("section.rq .rq-card", { hasText: "music licence" });
-  await expect(money.locator(".rq-answer")).toHaveText("Your pick is sent as your answer");
+  // the fold says where a pick goes (the phone and terminal ways sit beside it)
+  await expect(money.locator(".rq-answer").first()).toHaveText("Your pick is sent as your answer");
   await money.locator(".ch-pill", { hasText: "Use a free track" }).click();
   await expect(money.locator(".ch-out")).toHaveText("Answered Q-42: Use a free track.");
   expect(posted).toEqual([{ company: "example-co", request: "Q-42", choice: "option-1", words: "" }]);
@@ -497,7 +498,7 @@ test("with an acting sign-in a Command Center card's choice is sent as the card 
   await open(page, "shift-act", "room");
   const ov = page.locator("section.ov");
   await ov.locator(".gx-col", { hasText: "Needs you" }).locator(".gx-more").click();
-  await expect(ov.locator(".ov-need", { hasText: "Which track for the trailer?" }).locator(".rq-answer")).toHaveText("Your pick is sent as your answer");
+  await expect(ov.locator(".ov-need", { hasText: "Which track for the trailer?" }).locator(".rq-answer").first()).toHaveText("Your pick is sent as your answer");
   const failed = ov.locator(".ov-need", { hasText: "Failed run" });
   await failed.locator(".ch-pill", { hasText: "Run it again" }).click();
   await expect(failed.locator(".ch-out")).toHaveText("Sent to VECTOR: he'll do it and tell you here.");
