@@ -611,3 +611,156 @@ export interface ShiftDoc {
   companies: ShiftRoom[];
   errors: Record<string, string>;
 }
+
+// ---------------------------------------------------------------- every company at once (GET /api/overview)
+// The Command Center, calendar, job catalog and crew of every company the board's session stores
+// serve (docs/shift.md, "The Command Center on the Lab board"). Read-only: the board has no person.
+
+export type ModelTier = "local" | "frontier" | "subscription";
+export const MODEL_TIERS: readonly ModelTier[] = ["local", "frontier", "subscription"];
+
+export interface OvCompany {
+  slug: string;
+  name: string;
+  /** Index 0 to 7 into the board's company palette (--co-N). */
+  color: number;
+}
+
+export type OvNeedKind = "request" | "schedule_draft" | "stuck" | "proposal" | "failed_run" | "feedback_change";
+export const OV_NEED_KINDS: readonly OvNeedKind[] = ["request", "schedule_draft", "stuck", "proposal", "failed_run", "feedback_change"];
+
+export interface OvRequest {
+  short_id: string;
+  category: string;
+  reserved: boolean;
+  question: string;
+  expires_at: string | null;
+  options: string[];
+}
+
+export interface OvDraft {
+  action: string;
+  title: string;
+  when: string;
+  next_run: string | null;
+  tools: string[];
+  may_file: number | null;
+  auto_start: boolean;
+  model_tier: ModelTier | null;
+  pr_url: string | null;
+  because: string;
+}
+
+export interface OvNeed {
+  company: string;
+  kind: OvNeedKind;
+  urgency: number;
+  title: string;
+  why: string;
+  at: string | null;
+  due_at: string | null;
+  short_id: string;
+  ghost: string | null;
+  request: OvRequest | null;
+  schedule: OvDraft | null;
+  open: string | null;
+}
+
+export interface OvNow {
+  company: string;
+  short_id: string;
+  kind: string;
+  title: string;
+  ghost: string | null;
+  lane: string;
+  phrase: string;
+  since: string | null;
+  attempt: { number: number | null; mode: string } | null;
+  schedule_id: string | null;
+  open: string | null;
+}
+
+export type OvDoneKind = "merged" | "closed" | "digest" | "finding" | "failed";
+export const OV_DONE_KINDS: readonly OvDoneKind[] = ["merged", "closed", "digest", "finding", "failed"];
+
+export interface OvDone {
+  company: string;
+  kind: OvDoneKind;
+  title: string;
+  at: string | null;
+  short_id: string;
+  ghost: string | null;
+  url: string | null;
+  open: string | null;
+}
+
+export type OvCalKind = "run" | "ran" | "deadline";
+export interface OvCalItem {
+  company: string;
+  kind: OvCalKind;
+  at: string;
+  title: string;
+  schedule_id: string | null;
+  state: string;
+  count: number | null;
+  every: string;
+  ghost: string | null;
+  model_tier: ModelTier | null;
+  tools: string[];
+  may_file: number | null;
+  short_id: string;
+  url: string | null;
+  open: string | null;
+}
+
+export interface OvSchedule {
+  company: string;
+  id: string;
+  title: string;
+  when: string;
+  ghost: string | null;
+  ghost_role: string;
+  tools: string[];
+  may_file: number | null;
+  auto_start: boolean;
+  model_tier: ModelTier | null;
+  enabled: boolean;
+  next_run: string | null;
+  last: { at: string | null; result: string; words: string; url: string | null };
+}
+
+export interface OvCrew {
+  company: string;
+  ghost: string;
+  roles: string[];
+  schedules: string[];
+  week: { sessions: number; attempts: number; merged: number; closed: number; reviews: number; runs: number; runs_failed: number };
+  success_rate: number | null;
+  success_basis: string;
+  cost_tier: ModelTier | null;
+  last_seen_at: string | null;
+  now: number;
+}
+
+export interface OverviewDoc {
+  configured: boolean;
+  /** False: no store has these routes (an older store) or none answered yet: the rooms are shown. */
+  available: boolean;
+  following: boolean;
+  generated_at: string | null;
+  read_at: number | null;
+  companies: OvCompany[];
+  needs_you: OvNeed[];
+  now: OvNow[];
+  upcoming: OvCalItem[];
+  done: OvDone[];
+  calendar: OvCalItem[];
+  calendar_from: string | null;
+  calendar_to: string | null;
+  truncated: boolean;
+  schedules: OvSchedule[];
+  crew: OvCrew[];
+  /** Per company: the writers whose report is past its time (a tick that stopped). */
+  stale: Record<string, string[]>;
+  errors: Record<string, string>;
+}

@@ -12,8 +12,9 @@ import type {
   StepState, Tile, TileState, UpdatesStatus, Vitals, VitalsRange,
   Channel, Check, Notify, LabInfo, LabMedia, LabStatus,
   ShiftDoc, ShiftGhost, ShiftLane, ShiftRequest, ShiftRoom, ShiftRow,
+  OverviewDoc, OvCalItem, OvCompany, OvCrew, OvDone, OvDraft, OvNeed, OvNow, OvRequest, OvSchedule,
 } from "./types";
-import { JOB_STATES, SHIFT_LANES, STEP_STATES } from "./types";
+import { JOB_STATES, MODEL_TIERS, OV_DONE_KINDS, OV_NEED_KINDS, SHIFT_LANES, STEP_STATES } from "./types";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : null);
@@ -562,4 +563,112 @@ export function readShift(doc: unknown): ShiftDoc {
   const errors: Record<string, string> = {};
   for (const [k, v] of Object.entries(obj(d.errors) ?? {})) if (typeof v === "string") errors[k] = v;
   return { configured: bool(d.configured), following: bool(d.following), companies: each(d.companies, shiftRoom), errors };
+}
+
+// ---------------------------------------------------------------- every company at once (GET /api/overview)
+
+const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const GHOST_ID = /^[a-z][a-z0-9_]{0,40}$/;
+const OPEN = /^\/c\/[a-z0-9][a-z0-9-]{0,62}\/s\/ses_[0-9a-z]{26}(?:\/event\/[0-9]{1,12}|\/request\/(?:req_[0-9a-z]{26}|Q-[0-9]{1,9}))?$/;
+const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/;
+const time = (v: unknown): string | null => (typeof v === "string" && TIME.test(v) ? v : null);
+const ghostId = (v: unknown): string | null => (typeof v === "string" && GHOST_ID.test(v) ? v : null);
+const open = (v: unknown): string | null => (typeof v === "string" && OPEN.test(v) ? v : null);
+const tier = (v: unknown) => ((MODEL_TIERS as readonly unknown[]).includes(v) ? (v as OvCalItem["model_tier"]) : null);
+const count = (v: unknown): number => Math.max(0, Math.floor(num(v) ?? 0));
+
+function ovRequest(v: unknown): OvRequest | null {
+  const o = obj(v);
+  if (!o) return null;
+  // what is asked, never its detail, and never a way to answer: the board has no person
+  return { short_id: str(o.short_id), category: str(o.category), reserved: bool(o.reserved), question: str(o.question, "(no question given)"),
+    expires_at: time(o.expires_at), options: strs(o.options).slice(0, 5) };
+}
+
+function ovDraft(v: unknown): OvDraft | null {
+  const o = obj(v);
+  if (!o || !str(o.when)) return null;
+  return { action: str(o.action), title: str(o.title), when: str(o.when), next_run: time(o.next_run), tools: strs(o.tools),
+    may_file: num(o.may_file), auto_start: bool(o.auto_start), model_tier: tier(o.model_tier), pr_url: webUrl(o.pr_url), because: str(o.because) };
+}
+
+function ovNeed(o: Obj): OvNeed | null {
+  if (!SLUG.test(str(o.company)) || !(OV_NEED_KINDS as readonly unknown[]).includes(o.kind)) return null;
+  return { company: str(o.company), kind: o.kind as OvNeed["kind"], urgency: Math.min(3, count(o.urgency)), title: str(o.title, "(untitled)"),
+    why: str(o.why), at: time(o.at), due_at: time(o.due_at), short_id: str(o.short_id), ghost: ghostId(o.ghost),
+    request: ovRequest(o.request), schedule: ovDraft(o.schedule), open: open(o.open) };
+}
+
+function ovNow(o: Obj): OvNow | null {
+  if (!SLUG.test(str(o.company))) return null;
+  const a = obj(o.attempt);
+  return { company: str(o.company), short_id: str(o.short_id), kind: str(o.kind), title: str(o.title, "(untitled)"), ghost: ghostId(o.ghost),
+    lane: str(o.lane), phrase: str(o.phrase), since: time(o.since), attempt: a ? { number: num(a.number), mode: str(a.mode) } : null,
+    schedule_id: strOrNull(o.schedule_id), open: open(o.open) };
+}
+
+function ovDone(o: Obj): OvDone | null {
+  if (!SLUG.test(str(o.company)) || !(OV_DONE_KINDS as readonly unknown[]).includes(o.kind)) return null;
+  return { company: str(o.company), kind: o.kind as OvDone["kind"], title: str(o.title, "(untitled)"), at: time(o.at), short_id: str(o.short_id),
+    ghost: ghostId(o.ghost), url: webUrl(o.url), open: open(o.open) };
+}
+
+function ovCal(o: Obj): OvCalItem | null {
+  const at = time(o.at);
+  if (!SLUG.test(str(o.company)) || !at || !["run", "ran", "deadline"].includes(str(o.kind))) return null;
+  return { company: str(o.company), kind: o.kind as OvCalItem["kind"], at, title: str(o.title, "(untitled)"), schedule_id: strOrNull(o.schedule_id),
+    state: str(o.state), count: num(o.count), every: str(o.every), ghost: ghostId(o.ghost), model_tier: tier(o.model_tier), tools: strs(o.tools),
+    may_file: num(o.may_file), short_id: str(o.short_id), url: webUrl(o.url), open: open(o.open) };
+}
+
+function ovSchedule(o: Obj): OvSchedule | null {
+  if (!SLUG.test(str(o.company)) || !str(o.id)) return null;
+  const l = obj(o.last) ?? {};
+  return { company: str(o.company), id: str(o.id), title: str(o.title, str(o.id)), when: str(o.when), ghost: ghostId(o.ghost),
+    ghost_role: str(o.ghost_role), tools: strs(o.tools), may_file: num(o.may_file), auto_start: bool(o.auto_start), model_tier: tier(o.model_tier),
+    enabled: bool(o.enabled, true), next_run: time(o.next_run),
+    last: { at: time(l.at), result: str(l.result), words: str(l.words), url: webUrl(l.url) } };
+}
+
+function ovCrew(o: Obj): OvCrew | null {
+  const ghost = ghostId(o.ghost);
+  if (!SLUG.test(str(o.company)) || !ghost) return null;
+  const w = obj(o.week) ?? {};
+  const rate = num(o.success_rate);
+  return { company: str(o.company), ghost, roles: strs(o.roles), schedules: strs(o.schedules),
+    week: { sessions: count(w.sessions), attempts: count(w.attempts), merged: count(w.merged), closed: count(w.closed), reviews: count(w.reviews),
+      runs: count(w.runs), runs_failed: count(w.runs_failed) },
+    success_rate: rate !== null && rate >= 0 && rate <= 1 ? rate : null, success_basis: str(o.success_basis), cost_tier: tier(o.cost_tier),
+    last_seen_at: time(o.last_seen_at), now: count(o.now) };
+}
+
+export function readOverview(doc: unknown): OverviewDoc {
+  const d = obj(doc) ?? {};
+  const errors: Record<string, string> = {};
+  for (const [k, v] of Object.entries(obj(d.errors) ?? {})) if (typeof v === "string") errors[k] = v;
+  const seen = new Set<string>();
+  const companies = each(d.companies, (c): OvCompany | null => {
+    const slug = str(c.slug);
+    if (!SLUG.test(slug) || seen.has(slug)) return null;
+    seen.add(slug);
+    const color = num(c.color);
+    return { slug, name: str(c.name, slug), color: color !== null && color >= 0 && color <= 7 ? Math.floor(color) : seen.size - 1 };
+  });
+  const known = (x: { company: string }) => seen.has(x.company);
+  // a writer past its time: the company's numbers may be old (its tick stopped reporting)
+  const at = time(d.generated_at);
+  const stale: Record<string, string[]> = {};
+  for (const [k, v] of Object.entries(obj(d.sources) ?? {})) {
+    if (!seen.has(k)) continue;
+    const late = each(v, (s) => (time(s.stale_after) && at && time(s.stale_after)! < at && str(s.adapter) ? str(s.adapter) : null));
+    if (late.length) stale[k] = late;
+  }
+  return {
+    configured: bool(d.configured), available: bool(d.available) && companies.length > 0, following: bool(d.following),
+    generated_at: at, read_at: num(d.read_at), companies,
+    needs_you: each(d.needs_you, ovNeed).filter(known), now: each(d.now, ovNow).filter(known), upcoming: each(d.upcoming, ovCal).filter(known),
+    done: each(d.done, ovDone).filter(known), calendar: each(d.calendar, ovCal).filter(known),
+    calendar_from: time(d.calendar_from), calendar_to: time(d.calendar_to), truncated: bool(d.truncated),
+    schedules: each(d.schedules, ovSchedule).filter(known), crew: each(d.crew, ovCrew).filter(known), stale, errors,
+  };
 }

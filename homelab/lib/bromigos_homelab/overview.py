@@ -1,0 +1,354 @@
+"""Every company at once, for the Lab board's big screen: the session store's Command Center,
+calendar, job catalog and crew, read on the store's service readers' port (docs/shift.md,
+"The Command Center on the Lab board").
+
+    src = source(url, token)                 # the store, with the reader token the board was given
+    got = read(src, ["example-co"], now)     # {"command", "calendar", "schedules", "crew"}, cleaned
+
+The four routes (GET, JSON with "schema": 1; the store's API note has every field):
+
+    GET /v1/svc/command?companies=a,b&days=7
+    GET /v1/svc/calendar?companies=a,b&from=<UTC>&to=<UTC>
+    GET /v1/svc/schedules?companies=a,b
+    GET /v1/svc/crew?companies=a,b&days=7
+
+The service port has no person: no read place, no `eligible_me`, no feedback, never a comment
+or a request's detail. What comes back is still other people's words, so everything is
+rebuilt here from a fixed list of fields: text through shift.clean(), addresses through
+shift.link(), ids and routes against their shapes. A field this module doesn't know never
+reaches a screen. Read-only: nothing here writes to the store.
+
+A store older than these routes answers 404: read() raises Absent, and the board keeps showing
+each company's room instead.
+"""
+import json
+import re
+from datetime import datetime, timedelta, timezone
+
+from . import shift as S
+
+KINDS = ("command", "calendar", "schedules", "crew")
+DAYS_AHEAD = 7
+CALENDAR_BEFORE = timedelta(days=7)     # a week view of any week around now: a week back, eight on
+CALENDAR_AFTER = timedelta(days=8)
+MAX_ITEMS = {"needs_you": 50, "now": 30, "upcoming": 50, "done": 100, "items": 600, "schedules": 200, "crew": 200}
+
+_SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+_GHOST = re.compile(r"[a-z][a-z0-9_]{0,40}")
+_JOB = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+_SES = re.compile(r"ses_[0-9a-z]{26}")
+_REQ = re.compile(r"req_[0-9a-z]{26}")
+_SHORT = re.compile(r"GS-[1-9][0-9]{0,15}")
+_Q = re.compile(r"Q-[1-9][0-9]{0,15}")
+_OPEN = re.compile(r"/c/[a-z0-9][a-z0-9-]{0,62}/s/ses_[0-9a-z]{26}(?:/event/[0-9]{1,12}|/request/(?:req_[0-9a-z]{26}|Q-[0-9]{1,9}))?")
+_WORD = re.compile(r"[a-z][a-z0-9_-]{0,30}")
+
+NEED_KINDS = ("request", "schedule_draft", "stuck", "proposal", "failed_run", "feedback_change")
+DONE_KINDS = ("merged", "closed", "digest", "finding", "failed")
+CAL_KINDS = ("run", "ran", "deadline")
+CAL_STATES = ("planned", "paused", "running", "filed", "failed", "missed", "due")
+RESULTS = ("running", "filed", "failed", "missed")
+TIERS = ("local", "frontier", "subscription")
+TOOLS = ("github-read", "web", "lab-read", "tracker-read")
+NEXT = ("owner", "ghost", "reviewer", "planner", "schedule", "quota", "nobody")
+CATEGORIES = ("direction", "clarify", "priority", "design", "money", "arming", "funds", "legal", "secret", "send_as_person")
+
+
+class Absent(Exception):
+    """The store has no such route (404): it is older than the Command Center."""
+
+
+def source(url, token):
+    """The store's service port, read with the board's reader token (shift.StoreSource, whose
+    command(), calendar() and crew() take the /v1/svc/ routes for a service reader)."""
+    return S.StoreSource(url, token=token)
+
+
+def _iso(moment):
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def read(src, companies, now=None):
+    """The four answers for `companies` (the [[shift]] tables' companies of this store), each
+    cleaned. Raises Absent for a store without the routes, shift.ShiftError for one that
+    doesn't answer."""
+    now = now or datetime.now(timezone.utc)
+    names = [c for c in companies if _SLUG.fullmatch(c or "")]
+    try:
+        command = clean_command(src.command(names, days=DAYS_AHEAD))
+    except S.NoCommandCenter:
+        raise Absent("/v1/svc/command") from None
+    out = {"command": command, "calendar": None, "schedules": None, "crew": None}
+    for key, call in (("calendar", lambda: clean_calendar(src.calendar(now - CALENDAR_BEFORE, now + CALENDAR_AFTER, names))),
+                      ("schedules", lambda: clean_schedules(src._across("/v1/svc/schedules", names))),
+                      ("crew", lambda: clean_crew(src.crew(names, days=DAYS_AHEAD)))):
+        try:
+            out[key] = call()
+        except S.NoCommandCenter:
+            pass               # a store with the Command Center but not this route yet: what it has
+    return out
+
+
+# ------------------------------------------------------------------ the fields, one by one
+def _text(v, limit):
+    return S.clean(v, limit)
+
+
+def _time(v):
+    t = S.moment(v)
+    return _iso(t) if t else None
+
+
+def _int(v, low=0, high=10 ** 9):
+    return v if isinstance(v, int) and not isinstance(v, bool) and low <= v <= high else None
+
+
+def _rate(v):
+    return round(float(v), 3) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 1 else None
+
+
+def _one(v, allowed):
+    return v if isinstance(v, str) and v in allowed else None
+
+
+def _re(v, pattern):
+    return v if isinstance(v, str) and pattern.fullmatch(v) else None
+
+
+def _list(v, limit):
+    return [x for x in v if isinstance(x, dict)][:limit] if isinstance(v, list) else []
+
+
+def _ghost(v):
+    """A ghost by its public id ({"id", …} or the id itself). The board draws only ids in its own
+    bundled public roster; anything else is a plain mark."""
+    if isinstance(v, dict):
+        v = v.get("id")
+    return _re(v, _GHOST)
+
+
+def _tools(v):
+    return [t for t in dict.fromkeys(v) if t in TOOLS] if isinstance(v, list) else []
+
+
+def _company(o):
+    return _re(o.get("company"), _SLUG)
+
+
+def clean_companies(v):
+    out, seen = [], set()
+    for c in _list(v, 32):
+        slug = _re(c.get("slug"), _SLUG)
+        if not slug or slug in seen:
+            continue
+        seen.add(slug)
+        out.append({"slug": slug, "name": _text(c.get("name"), 40) or slug, "role": _one(c.get("role"), ("owner", "member", "viewer")),
+                    "color": _int(c.get("color"), 0, 7)})
+    return out
+
+
+def _request(r):
+    """An open request as the board shows it: what is asked, never its detail, and never a way
+    to answer (the board has no person)."""
+    if not isinstance(r, dict):
+        return None
+    opts = [_text(o.get("label"), 60) for o in _list(r.get("options"), 5)]
+    return {"short_id": _re(r.get("short_id"), _Q), "category": _one(r.get("category"), CATEGORIES),
+            "reserved": r.get("reserved") is True or r.get("category") in CATEGORIES[4:],
+            "question": _text(r.get("question"), 200), "expires_at": _time(r.get("expires_at")),
+            "options": [o for o in opts if o]}
+
+
+def _draft(d):
+    """The preview of a job VECTOR drafted: when, what it reads, what it may write, its tier."""
+    if not isinstance(d, dict):
+        return None
+    pr = d.get("pr") if isinstance(d.get("pr"), dict) else {}
+    return {"action": _one(d.get("action"), ("add", "change", "pause", "resume", "run")), "id": _re(d.get("id"), _JOB),
+            "title": _text(d.get("title"), 80), "when": _text(d.get("when"), 40), "timezone": _text(d.get("timezone"), 64),
+            "next_run": _time(d.get("next_run")), "tools": _tools(d.get("tools")), "may_file": _int(d.get("may_file"), 0, 50),
+            "auto_start": d.get("auto_start") is True, "model_tier": _one(d.get("model_tier"), TIERS),
+            "pr_url": S.link(pr.get("url")), "because": _one(d.get("because"), ("asked", "feedback"))}
+
+
+def clean_command(doc):
+    if not isinstance(doc, dict):
+        raise S.ShiftError("The session store's Command Center wasn't an object.", 4)
+    companies = clean_companies(doc.get("companies"))
+    known = {c["slug"] for c in companies}
+
+    def mine(o):
+        return _company(o) in known
+
+    needs = []
+    for n in _list(doc.get("needs_you"), MAX_ITEMS["needs_you"]):
+        kind = _one(n.get("kind"), NEED_KINDS)
+        if not mine(n) or not kind:
+            continue
+        needs.append({"company": n["company"], "kind": kind, "urgency": _int(n.get("urgency"), 0, 3) or 0,
+                      "title": _text(n.get("title"), 160), "why": _text(n.get("why"), 200), "at": _time(n.get("at")),
+                      "due_at": _time(n.get("due_at")), "short_id": _re(n.get("short_id"), _SHORT), "ghost": _ghost(n.get("ghost")),
+                      "request": _request(n.get("request")), "schedule": _draft(n.get("schedule")),
+                      "schedule_id": _re(n.get("schedule_id"), _JOB), "open": _re(n.get("open"), _OPEN)})
+    now = []
+    for n in _list(doc.get("now"), MAX_ITEMS["now"]):
+        if not mine(n):
+            continue
+        att = n.get("attempt") if isinstance(n.get("attempt"), dict) else None
+        now.append({"company": n["company"], "short_id": _re(n.get("short_id"), _SHORT), "kind": _text(n.get("kind"), 20),
+                    "title": _text(n.get("title"), 160), "ghost": _ghost(n.get("ghost")), "lane": _re(n.get("lane"), _WORD),
+                    "phrase": _text(n.get("phrase"), 120), "next_actor": _one(n.get("next_actor"), NEXT), "since": _time(n.get("since")),
+                    "attempt": {"number": _int(att.get("number"), 1, 999), "mode": _re(att.get("mode"), _WORD)} if att else None,
+                    "schedule_id": _re(n.get("schedule_id"), _JOB), "open": _re(n.get("open"), _OPEN)})
+    done = []
+    for n in _list(doc.get("done"), MAX_ITEMS["done"]):
+        kind = _one(n.get("kind"), DONE_KINDS)
+        if not mine(n) or not kind:
+            continue
+        done.append({"company": n["company"], "kind": kind, "title": _text(n.get("title"), 160), "at": _time(n.get("at")),
+                     "short_id": _re(n.get("short_id"), _SHORT), "ghost": _ghost(n.get("ghost")), "url": S.link(n.get("url")),
+                     "schedule_id": _re(n.get("schedule_id"), _JOB),
+                     "open": _re(n.get("open"), _OPEN) or (S.route(n["company"], n["session_id"])
+                                                          if _re(n.get("session_id"), _SES) else None)})
+    sources = {}
+    raw = doc.get("sources") if isinstance(doc.get("sources"), dict) else {}
+    for slug in (c["slug"] for c in companies):
+        sources[slug] = [{"adapter": _re(s.get("adapter"), _WORD), "last_ok_at": _time(s.get("last_ok_at")),
+                          "stale_after": _time(s.get("stale_after"))} for s in _list(raw.get(slug), 20)]
+    return {"generated_at": _time(doc.get("generated_at")), "companies": companies, "needs_you": needs, "now": now,
+            "upcoming": [i for i in (_cal_item(x, known) for x in _list(doc.get("upcoming"), MAX_ITEMS["upcoming"])) if i],
+            "done": done, "sources": sources}
+
+
+def _cal_item(o, known):
+    kind = _one(o.get("kind"), CAL_KINDS)
+    at = _time(o.get("at"))
+    if _company(o) not in known or not kind or not at:
+        return None
+    return {"company": o["company"], "kind": kind, "at": at, "title": _text(o.get("title"), 120),
+            "schedule_id": _re(o.get("schedule_id"), _JOB), "state": _one(o.get("state"), CAL_STATES),
+            "count": _int(o.get("count"), 1, 1000), "every": _text(o.get("every"), 30), "ghost": _ghost(o.get("ghost")),
+            "ghost_role": _re(o.get("ghost_role"), _WORD), "model_tier": _one(o.get("model_tier"), TIERS), "tools": _tools(o.get("tools")),
+            "may_file": _int(o.get("may_file"), 0, 50), "short_id": _re(o.get("short_id"), _Q), "url": S.link(o.get("url")),
+            "open": _re(o.get("open"), _OPEN)}
+
+
+def clean_calendar(doc):
+    if not isinstance(doc, dict):
+        return None
+    companies = clean_companies(doc.get("companies"))
+    known = {c["slug"] for c in companies}
+    items = [i for i in (_cal_item(x, known) for x in _list(doc.get("items"), MAX_ITEMS["items"])) if i]
+    return {"companies": companies, "from": _time(doc.get("from")), "to": _time(doc.get("to")), "items": items,
+            "truncated": doc.get("truncated") is True or (isinstance(doc.get("items"), list) and len(doc["items"]) > MAX_ITEMS["items"])}
+
+
+def clean_schedules(doc):
+    if not isinstance(doc, dict):
+        return None
+    companies = clean_companies(doc.get("companies"))
+    known = {c["slug"] for c in companies}
+    out = []
+    for s in _list(doc.get("schedules"), MAX_ITEMS["schedules"]):
+        sid = _re(s.get("id"), _JOB)
+        if _company(s) not in known or not sid or s.get("removed_at"):
+            continue
+        last = s.get("last_run") if isinstance(s.get("last_run"), dict) else {}
+        out.append({"company": s["company"], "id": sid, "title": _text(s.get("title"), 80) or sid, "when": _text(s.get("when"), 40),
+                    "timezone": _text(s.get("timezone"), 64), "ghost": _ghost(s.get("ghost")), "ghost_role": _re(s.get("ghost_role"), _WORD),
+                    "tools": _tools(s.get("tools")), "may_file": _int(s.get("may_file"), 0, 50), "auto_start": s.get("auto_start") is True,
+                    "model_tier": _one(s.get("model_tier"), TIERS), "enabled": s.get("enabled") is not False,
+                    "next_run": _time(s.get("next_run")),
+                    "last": {"at": _time(last.get("at")), "result": _one(last.get("result"), RESULTS), "words": _text(last.get("words"), 80),
+                             "url": S.link(last.get("url"))}})
+    return {"companies": companies, "schedules": out}
+
+
+def clean_crew(doc):
+    if not isinstance(doc, dict):
+        return None
+    companies = clean_companies(doc.get("companies"))
+    known = {c["slug"] for c in companies}
+    out = []
+    for g in _list(doc.get("crew"), MAX_ITEMS["crew"]):
+        ghost = _ghost(g.get("ghost"))
+        if _company(g) not in known or not ghost:
+            continue
+        week = g.get("week") if isinstance(g.get("week"), dict) else {}
+        out.append({"company": g["company"], "ghost": ghost,
+                    "roles": [r for r in (_re(x, _WORD) for x in (g.get("roles") if isinstance(g.get("roles"), list) else [])[:6]) if r],
+                    "schedules": [j for j in (_re(x, _JOB) for x in (g.get("schedules") if isinstance(g.get("schedules"), list) else [])[:20]) if j],
+                    "week": {k: _int(week.get(k)) or 0 for k in ("sessions", "attempts", "merged", "closed", "reviews", "runs", "runs_failed")},
+                    "success_rate": _rate(g.get("success_rate")), "success_basis": _text(g.get("success_basis"), 80),
+                    "cost_tier": _one(g.get("cost_tier"), TIERS), "last_seen_at": _time(g.get("last_seen_at")), "now": _int(g.get("now"), 0, 99) or 0})
+    return {"companies": companies, "since": _time(doc.get("since")), "crew": out}
+
+
+# ------------------------------------------------------------------ several stores, one page
+def merge(stores):
+    """The board's one page from each store's last answers ([{"state", "words", "got", …}]):
+    each company once (the first store that names it), the lists put together in their own
+    order. A company read from no store isn't listed."""
+    companies, owner = [], {}
+    for i, st in enumerate(stores):
+        got = st.get("got") or {}
+        for c in ((got.get("command") or {}).get("companies") or []):
+            if c["slug"] not in owner:
+                owner[c["slug"]] = i
+                companies.append(dict(c, color=c["color"] if c["color"] is not None else len(companies) % 8))
+    out = {"companies": companies, "needs_you": [], "now": [], "upcoming": [], "done": [], "calendar": [], "schedules": [],
+           "crew": [], "sources": {}, "generated_at": None, "calendar_from": None, "calendar_to": None, "truncated": False}
+    for i, st in enumerate(stores):
+        got = st.get("got") or {}
+        cmd = got.get("command") or {}
+
+        def keep(rows):
+            return [r for r in rows or [] if owner.get(r.get("company")) == i]
+        for key in ("needs_you", "now", "upcoming", "done"):
+            out[key] += keep(cmd.get(key))
+        out["sources"].update({k: v for k, v in (cmd.get("sources") or {}).items() if owner.get(k) == i})
+        if cmd.get("generated_at") and (out["generated_at"] is None or cmd["generated_at"] > out["generated_at"]):
+            out["generated_at"] = cmd["generated_at"]
+        cal = got.get("calendar") or {}
+        out["calendar"] += keep(cal.get("items"))
+        out["truncated"] = out["truncated"] or bool(cal.get("truncated"))
+        for key, name in (("calendar_from", "from"), ("calendar_to", "to")):
+            if cal.get(name) and (out[key] is None or (cal[name] > out[key] if key == "calendar_from" else cal[name] < out[key])):
+                out[key] = cal[name]
+        out["schedules"] += keep((got.get("schedules") or {}).get("schedules"))
+        out["crew"] += keep((got.get("crew") or {}).get("crew"))
+    # urgency first, then the soonest due (none last), then the newest: stable sorts, last key first
+    out["needs_you"].sort(key=lambda n: n["at"] or "", reverse=True)
+    out["needs_you"].sort(key=lambda n: n["due_at"] or "9999")
+    out["needs_you"].sort(key=lambda n: -n["urgency"])
+    out["now"].sort(key=lambda n: n["since"] or "", reverse=True)
+    out["upcoming"].sort(key=lambda n: n["at"])
+    out["done"].sort(key=lambda n: n["at"] or "", reverse=True)
+    out["calendar"].sort(key=lambda n: n["at"])
+    return out
+
+
+class FixtureSource:
+    """A session store's service port from a JSON file {"command", "calendar", "schedules",
+    "crew"}, for tests and the contract, with shift.StoreSource's Command Center methods (a
+    route missing from the file is a store from before it)."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def _across(self, path, companies, **query):
+        with open(self.path, encoding="utf-8") as f:
+            doc = json.load(f)
+        kind = path.rsplit("/", 1)[-1]
+        if kind not in doc:
+            raise S.NoCommandCenter()
+        return doc[kind]
+
+    def command(self, companies=None, days=7):
+        return self._across("/v1/svc/command", companies)
+
+    def calendar(self, start, end, companies=None):
+        return self._across("/v1/svc/calendar", companies)
+
+    def crew(self, companies=None, days=7):
+        return self._across("/v1/svc/crew", companies)

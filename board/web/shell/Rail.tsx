@@ -27,7 +27,7 @@ const PLACES: { place: Place; icon: string; hint: string }[] = [
   { place: "data", icon: "i-drive", hint: "Data: drives, backups, shares and moving in. Is my stuff safe?" },
   { place: "network", icon: "i-router", hint: "Network: the devices on the home network, ad blocking, and reaching home from away" },
   { place: "people", icon: "i-people", hint: "People: the household, what each can see, and the ways in" },
-  { place: "room", icon: "i-ghost", hint: "Shift: what each company's ghosts are doing, the proof shelf, who answered what, schedules and accounts" },
+  { place: "room", icon: "i-ghost", hint: "Shift: every company at once. What needs you, what's going on, the week's jobs and the crew; each company's room from there" },
 ];
 
 function machineHint(m: Machine): string {

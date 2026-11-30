@@ -566,6 +566,35 @@ async def get_shift(request):
     return JSONResponse(dict(doc, following=state is not None))
 
 
+def overview_now():
+    """Every company at once, from the lab follower's overview.json (bromigos_labjobs.
+    overview_document). Where this server's bromigos-core is older than the board, an empty one
+    that says so; the page then shows each company's room."""
+    try:
+        L = _labjobs()
+        if hasattr(L, "overview_document"):
+            return L.overview_document(lab_where())
+        why = "This server's bromigos-core is older than its Lab board: update it to see every company at once."
+    except Exception as e:
+        why = f"The Command Center couldn't be read ({type(e).__name__})."
+    return {"schema": SCHEMA, "configured": False, "available": False, "companies": [], "errors": {"board": why}}
+
+
+async def get_overview(request):
+    """The Command Center for the big screen, every company at once: {"schema", "configured",
+    "available", "companies", "needs_you", "now", "upcoming", "done", "calendar", "schedules",
+    "crew", "sources", "generated_at", "read_at", "errors", "following"}. Read-only: the board
+    has no person, so nothing here answers, gives feedback or sends direction. Every text was
+    cleaned where it was read (bromigos_homelab.overview); it is text all the same, never markup."""
+    rec = session_of(request)
+    if not rec:
+        return error(401, SIGNED_OUT)
+    touch_wanted()
+    doc = await run_in_threadpool(overview_now)
+    state, _ = await run_in_threadpool(lab_state)
+    return JSONResponse(dict(doc, following=state is not None))
+
+
 async def get_lab_media(request):
     """One file of the lab follower's media folder, by the name the follower gave it (pv-, th-,
     of-, fm- and 16 hex digits, and its type): any other name is 404, as is a link."""
@@ -785,6 +814,7 @@ ROUTES = [
     Route("/api/lab", get_lab, methods=["GET"]),
     Route("/api/fleet", get_fleet, methods=["GET"]),
     Route("/api/shift", get_shift, methods=["GET"]),
+    Route("/api/overview", get_overview, methods=["GET"]),
     Route("/api/lab/media/{name}", get_lab_media, methods=["GET"]),
     Route("/api/actions", post_actions, methods=["POST"]),
     Route("/api/activity/{job}/{verb}", post_job_action, methods=["POST"]),

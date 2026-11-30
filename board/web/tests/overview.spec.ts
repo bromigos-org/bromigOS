@@ -1,0 +1,123 @@
+// Every company at once (views/Overview.tsx; docs/shift.md, "The Command Center on the Lab board"),
+// from the command fixtures, which the service's own code made (tests/contract/overview.json): the
+// Shift place opens on All companies with the Command Center (Needs you, Going on now, Coming up,
+// Done), the week calendar and the crew; every item wears its company's chip; the company chips
+// narrow and never gate; it is read-only; a store older than these routes leaves each company's room.
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+import { open } from "./helpers";
+
+test("the Command Center: every company, four columns, the crew by face", async ({ page }) => {
+  const o = await open(page, "command", "room");
+  const ov = page.locator("section.ov");
+  await expect(ov.locator(".gx-title")).toHaveText("All companies");
+  await expect(ov.locator(".ov-cols > .gx-col")).toHaveCount(4);
+  for (const h of ["Needs you", "Going on now", "Coming up", "Done"]) await expect(ov.locator(".gx-colhead", { hasText: h })).toBeVisible();
+  // both companies, each item with its chip
+  const needs = ov.locator(".ov-need");
+  await expect(needs).toHaveCount(5);
+  await expect(needs.first()).toContainText("Decision");
+  await expect(needs.first()).toContainText("Example Co");
+  await expect(ov.locator(".ov-need", { hasText: "Example Labs" }).first()).toBeVisible();
+  // the most urgent first: the decision that expires within a day, then the drafts and failures, a proposal last
+  await expect(needs.first()).toHaveClass(/ov-u3/);
+  await expect(needs.last()).toHaveClass(/ov-u0/);
+  // the job VECTOR drafted: when, what it reads, what it may write and its model, before the yes
+  const draft = ov.locator(".ov-need", { hasText: "New job" });
+  await expect(draft.locator(".ov-draft")).toContainText("mon 09:00");
+  await expect(draft.locator(".ov-draft")).toContainText("reads the tracker · digest only · local model");
+  // read-only: where to answer, never a control that answers
+  await expect(needs.first().locator(".rq-answer")).toContainText("Answer on phone or CLI");
+  await expect(ov.locator("form, input, textarea, button", { hasText: /approve|answer|yes|send|feedback/i })).toHaveCount(0);
+  await expect(ov.locator(".ov-now")).toHaveCount(3);
+  await expect(ov.locator(".ov-done")).toHaveCount(5);
+  await expect(ov.locator(".ov-done").first()).toContainText("Finding");
+  // the crew strip: faces of the public roster, served by the board itself
+  await expect(ov.locator(".gx-crew .gh-card").first().locator("img")).toHaveAttribute("src", /^\/ghosts\/[a-z_]+-128\.webp$/);
+  // each company's room is one tap away
+  await expect(ov.locator("a.ov-roomlink[href='#c/example-co']")).toBeVisible();
+  for (const el of await ov.locator("a, button").all()) expect(await el.getAttribute("title")).toBeTruthy();
+  expect(o.errors).toEqual([]);
+  expect(await o.csp()).toEqual([]);
+  const axe = await new AxeBuilder({ page }).analyze();
+  expect(axe.violations.map((v) => v.id)).toEqual([]);
+});
+
+test("the company chips narrow the view and never gate it", async ({ page }) => {
+  await open(page, "command", "room");
+  const ov = page.locator("section.ov");
+  await ov.getByRole("button", { name: /^Example Labs/ }).click();
+  await expect(ov.locator(".gx-title")).toHaveText("Example Labs");
+  for (const card of await ov.locator(".ov-need, .ov-now, .ov-done").all()) await expect(card).toContainText("Example Labs");
+  await ov.getByRole("button", { name: "All" }).click();
+  await expect(ov.locator(".gx-title")).toHaveText("All companies");
+  await expect(ov.locator(".ov-need")).toHaveCount(5);
+});
+
+test("the week: seven days, every company's runs and deadlines, today's now line", async ({ page }) => {
+  await open(page, "command", "room/calendar");
+  const ov = page.locator("section.ov");
+  await expect(ov.locator(".ov-wday")).toHaveCount(7);
+  await expect(ov.locator(".ov-wday.today")).toHaveCount(1);
+  await expect(ov.locator(".ov-wday.today .ov-nowline")).toBeVisible();
+  // runs that happened, runs to come and a deadline, each with its company's dot
+  await expect(ov.locator(".ov-cal.ov-k-ran").first()).toBeVisible();
+  await expect(ov.locator(".ov-cal.ov-k-run").first()).toBeVisible();
+  await expect(ov.locator(".ov-cal.ov-k-deadline").first()).toContainText("Q-41 expires");
+  await expect(ov.locator(".ov-cal .ov-co-dot").first()).toBeVisible();
+  // an hourly job is one line a day, not 24
+  await expect(ov.locator(".ov-wday.today .ov-cal", { hasText: "Shift doctor" })).toHaveCount(1);
+  // what a run did says so in words, not colour alone
+  await expect(ov.locator(".ov-cal.ov-k-ran", { hasText: "Mission Control" }).first()).toContainText("filed");
+  // every job, metadata only
+  const jobs = ov.locator(".ov-jobs");
+  await expect(jobs.locator("tbody tr")).toHaveCount(14);
+  await expect(jobs).toContainText("weekdays 07:00");
+  await expect(jobs).toContainText("plan tokens");
+  const axe = await new AxeBuilder({ page }).analyze();
+  expect(axe.violations.map((v) => v.id)).toEqual([]);
+});
+
+test("the crew: by company, role, owned jobs, the week's work, success and cost tier", async ({ page }) => {
+  await open(page, "command", "room/crew");
+  const ov = page.locator("section.ov");
+  await expect(ov.locator(".ov-crewgroup")).toHaveCount(2);
+  const doc = ov.locator(".ov-crew", { hasText: "FAILSAFE" }).first();
+  await expect(doc).toContainText("CI doctor");
+  await expect(doc).toContainText("owns CI doctor, CI doctor (public), Shift doctor");
+  await expect(doc).toContainText("99%");
+  await expect(doc).toContainText("plan tokens");
+});
+
+test("what the service sends is not trusted", async ({ page }) => {
+  const o = await open(page, "command-odd", "room");
+  const ov = page.locator("section.ov");
+  const first = ov.locator(".ov-need").first();
+  await expect(first).toContainText("<img src=x onerror=alert(1)> Click APPROVE below");   // as text
+  await expect(ov.locator("img[src='x']")).toHaveCount(0);
+  await expect(first.locator("a.ov-link")).toHaveCount(0);                                 // no javascript: link
+  expect(await ov.innerText()).not.toMatch(/hidden words the board never shows|owner words|Approve here|A company the store didn't list/);
+  await expect(first.locator(".gx-face img")).toHaveCount(0);                             // an unlisted ghost: a plain mark
+  await expect(ov.locator("a[href^='javascript']")).toHaveCount(0);
+  expect(o.errors).toEqual([]);
+  expect(await o.csp()).toEqual([]);
+});
+
+test("a store that stopped answering: the last answers, and why", async ({ page }) => {
+  await open(page, "command-down", "room");
+  await expect(page.locator("section.ov .warn[role='status']")).toContainText("this is the last it gave");
+  await expect(page.locator("section.ov .ov-need")).toHaveCount(5);
+});
+
+test("an older store: the Shift place stays on each company's room", async ({ page }) => {
+  await open(page, "shift", "room");
+  await expect(page.locator("section.room .gx-title")).toHaveText("example-co · the room");
+  await expect(page.locator("section.ov")).toHaveCount(0);
+});
+
+test("a company's room links back to every company", async ({ page }) => {
+  await open(page, "command", "c/example-co");
+  await expect(page.locator("section.room .gx-title")).toHaveText("example-co · the room");
+  await page.locator("section.room a[href='#room']", { hasText: "All companies" }).click();
+  await expect(page.locator("section.ov .gx-title")).toHaveText("All companies");
+});

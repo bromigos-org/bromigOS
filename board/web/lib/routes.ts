@@ -10,7 +10,8 @@
 //   #activity[/history|/reports]     #job/<id>  a job's sheet over Activity
 //   #settings[/lab|/notifications|/mascot|/signin|/power|/recovery|/about]
 //   #signin                     the sign-in sheet over the door (signed out only)
-//   #room[/<company>]           a company's room: its shift, proof shelf, answers, schedules, accounts
+//   #room[/calendar|/crew]      Shift: every company at once (the Command Center, the week, the crew)
+//   #room/<company>, #c/<company>  a company's room: its shift, proof shelf, answers, schedules, accounts
 //   #c/<company>/s/<session>[/event/<n>]   one session over its company's room: the address every
 //                               bromigOS surface uses for it (docs/shift.md), so links land here too
 
@@ -170,7 +171,8 @@ export function parse(hash: string): Route {
       return r(head, tabIds(head).includes(a) ? a : "");
     case "cameras":
       return r("cameras");
-    case "room":
+    case "room": // every company at once (#room, #room/calendar, #room/crew), or #room/<company>, its room
+      if (a === "calendar" || a === "crew") return r("room", a);
       return COMPANY.test(a) ? { ...r("room", "", a), hash: `c/${a}` } : r("room");
     default:
       return r("home");

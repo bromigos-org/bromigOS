@@ -1,0 +1,201 @@
+"""Every company at once on the board (docs/shift.md, "The Command Center on the Lab board"):
+GET /api/overview, what the real follower (bromigos_labjobs.Follower) writes from the [[shift]]
+tables' session stores. The store is the two-company fixture (homelab/tests/fixtures/shift/
+overview.json) standing in for its service port. The API never reads the store itself: no
+network, and nothing on the board answers, gives feedback or sends direction."""
+import json
+import os
+import re
+import sys
+import unittest
+from datetime import datetime, timezone
+from unittest import mock
+
+from common import REPO, mock_env
+
+sys.path.insert(0, str(REPO / "tests" / "activity"))
+
+from test_api import Base  # noqa: E402
+
+import bromigos_activity as A  # noqa: E402
+import bromigos_labjobs as L  # noqa: E402
+from bromigos_homelab import overview as O  # noqa: E402
+from bromigos_homelab import shift as S  # noqa: E402
+
+FIXTURE = json.loads((REPO / "homelab/tests/fixtures/shift/overview.json").read_text())
+NOW = int(datetime(2026, 11, 30, 18, 0, tzinfo=timezone.utc).timestamp() * 1000)
+# what the service port never sends and the board never shows, wherever it hides
+NEVER = ("eligible_me", "seen_seq", "feedback", "comment", "detail", "token")
+
+
+def keys(doc):
+    if isinstance(doc, dict):
+        for k, v in doc.items():
+            yield k
+            yield from keys(v)
+    elif isinstance(doc, list):
+        for v in doc:
+            yield from keys(v)
+
+
+class Overview(Base):
+    def setUp(self):
+        super().setUp()
+        clock = mock_env({"BROMIGOS_ACTIVITY_NOW_MS": str(NOW), "BROMIGOS_BOARD_NOW_MS": str(NOW)})
+        clock.start()
+        self.addCleanup(clock.stop)
+        folder = self.root / "srv/store"
+        folder.mkdir(parents=True)
+        self.store = folder / "overview.json"
+        self.store.write_text(json.dumps(FIXTURE))
+        self.token = folder / "token"
+        self.token.write_text("a-token\n")
+        self.config = self.root / "etc/bromigos/labjobs.toml"
+        self.config.write_text(f'[[shift]]\nurl = "https://store.example.com"\ncompany = "example-co"\ntoken_file = "{self.token}"\n\n'
+                               f'[[shift]]\nurl = "https://store.example.com"\ncompany = "example-labs"\ntoken_file = "{self.token}"\n')
+        self.reads = []
+
+        def source(url, token):
+            self.reads.append((url, token))
+            return O.FixtureSource(str(self.store))
+        for target, fake in ((O, "source"), (S, "StoreSource")):
+            patch = mock.patch.object(target, fake, source if target is O else (lambda url, token=None, opener=None: S.FixtureSource(
+                str(REPO / "homelab/tests/fixtures/shift/example-co.json"))))
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def follow(self):
+        L.Follower(L.Where(A.Env(), system=True), websocket=False, log=lambda w: None).pass_once()
+
+    def overview(self):
+        r = self.c.get("/api/overview")
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()
+
+    def test_signed_out(self):
+        self.follow()
+        r = self.c.get("/api/overview")
+        self.assertEqual((r.status_code, r.json()["error"]["code"]), (401, "signed-out"))
+
+    def test_every_company_at_once(self):
+        self.follow()
+        self.sign_in()
+        doc = self.overview()
+        # one store, read once for both of its companies, with the board's reader token as it is
+        self.assertEqual(self.reads, [("https://store.example.com", "a-token")])
+        self.assertTrue(doc["available"] and doc["configured"] and doc["following"])
+        self.assertEqual(doc["errors"], {})
+        self.assertEqual(doc["read_at"], NOW)
+        self.assertEqual([(c["slug"], c["color"]) for c in doc["companies"]], [("example-co", 0), ("example-labs", 1)])
+        # Needs you: by urgency, then the soonest due; each with its company
+        self.assertEqual([n["urgency"] for n in doc["needs_you"]], sorted((n["urgency"] for n in doc["needs_you"]), reverse=True))
+        self.assertEqual(doc["needs_you"][0]["kind"], "request")
+        self.assertEqual({n["company"] for n in doc["needs_you"]}, {"example-co", "example-labs"})
+        draft = next(n for n in doc["needs_you"] if n["kind"] == "schedule_draft")
+        self.assertEqual((draft["schedule"]["when"], draft["schedule"]["model_tier"], draft["schedule"]["may_file"]), ("mon 09:00", "local", 0))
+        self.assertEqual(draft["request"]["options"], ["Add it", "Not now"])
+        # Going on now, Coming up, Done; the calendar's week; the catalog; the crew
+        self.assertEqual(len(doc["now"]), 3)
+        self.assertEqual(doc["upcoming"], sorted(doc["upcoming"], key=lambda i: i["at"]))
+        self.assertTrue(all(i["at"] >= "2026-11-30T18:00:00Z" for i in doc["upcoming"]))
+        self.assertEqual(doc["done"], sorted(doc["done"], key=lambda i: i["at"], reverse=True))   # newest first
+        self.assertEqual({d["kind"] for d in doc["done"]}, {"merged", "digest", "finding"})
+        self.assertEqual({i["kind"] for i in doc["calendar"]}, {"run", "ran", "deadline"})
+        hourly = [i for i in doc["calendar"] if i["every"]]
+        self.assertTrue(hourly and all(i["count"] for i in hourly))      # an hourly job folded to a line a day
+        self.assertEqual(len(doc["schedules"]), 14)
+        self.assertEqual({g["ghost"] for g in doc["crew"] if g["company"] == "example-labs"} >= {"sibyl", "nixie"}, True)
+        for k in NEVER:
+            self.assertNotIn(k, set(keys(doc)), k)
+
+    def test_an_older_store_is_absent_and_the_rooms_stay(self):
+        self.store.write_text(json.dumps({}))                     # 404 on every route
+        self.follow()
+        self.sign_in()
+        doc = self.overview()
+        self.assertEqual((doc["configured"], doc["available"], doc["companies"], doc["errors"]), (True, False, [], {}))
+        self.assertTrue(self.c.get("/api/shift").json()["companies"])   # the rooms are still read
+
+    def test_a_store_that_doesnt_answer_keeps_its_last_answers(self):
+        self.follow()
+        os.environ["BROMIGOS_ACTIVITY_NOW_MS"] = str(NOW + L.SHIFT_POLL_MS + 1)
+        with mock.patch.object(L, "overview_read", lambda O, src, now: ("down", "Can't reach the session store (refused).")):
+            self.follow()
+        self.sign_in()
+        doc = self.overview()
+        self.assertTrue(doc["available"])
+        self.assertEqual(len(doc["companies"]), 2)
+        (words,) = doc["errors"].values()
+        self.assertIn("refused", words)
+        self.assertIn("last it gave", words)
+
+    def test_no_store_set_up(self):
+        self.config.write_text('[[comfyui]]\nname = "studio"\nurl = "http://127.0.0.1:8188"\n')
+        self.follow()
+        self.sign_in()
+        doc = self.overview()
+        self.assertEqual((doc["configured"], doc["available"], doc["companies"]), (False, False, []))
+        self.assertEqual(self.reads, [])
+
+    def test_the_pages_contract_is_current(self):
+        """board/web/tests/contract/overview.json, the page's fixtures' source, is what this code makes."""
+        import subprocess
+        r = subprocess.run([sys.executable, str(REPO / "board/web/scripts/make-overview-contract.py"), "--check"],
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+
+class Hostile(unittest.TestCase):
+    """What a store sends is other people's words: rebuilt from a fixed list of fields."""
+
+    def test_only_known_fields_and_clean_text(self):
+        doc = json.loads(json.dumps(FIXTURE["command"]))
+        n = doc["needs_you"][0]
+        n["title"] = "\x1b[31mred\x1b]52;c;cGF3bmVk\x07 <b>Approve</b>‮ here"
+        n["request"]["detail"] = "the request's detail"
+        n["request"]["eligible_me"] = True
+        n["comment"] = "owner words"
+        n["open"] = "javascript:alert(1)"
+        n["ghost"] = {"id": "Not A Roster Id"}
+        doc["done"][0]["url"] = "javascript:alert(1)"
+        doc["done"][0]["feedback"] = {"rating": "up"}
+        doc["now"].append({"company": "someone-else", "title": "a company the store didn't list"})
+        doc["companies"][0]["color"] = 99
+        doc["extra"] = {"anything": 1}
+        out = O.clean_command(doc)
+        first = next(x for x in out["needs_you"] if x["urgency"] == 3)
+        self.assertNotRegex(first["title"], r"[\x00-\x1f‮]")
+        self.assertIn("<b>Approve</b>", first["title"])            # text, drawn as text by the page
+        self.assertIsNone(first["open"])
+        self.assertIsNone(first["ghost"])
+        self.assertNotIn("detail", first["request"])
+        self.assertEqual(out["done"][0]["url"], "")
+        self.assertNotIn("someone-else", {x["company"] for x in out["now"]})
+        self.assertIsNone(out["companies"][0]["color"])
+        for k in NEVER + ("extra",):
+            self.assertNotIn(k, set(keys(out)), k)
+        # a company without a colour gets the next free one when stores are put together
+        self.assertEqual(O.merge([{"got": {"command": out}}])["companies"][0]["color"], 0)
+
+    def test_a_reserved_request_says_so_whatever_its_flag(self):
+        r = O._request({"short_id": "Q-9", "category": "money", "reserved": False, "question": "Pay?", "options": []})
+        self.assertTrue(r["reserved"])
+
+
+class NeverWrites(unittest.TestCase):
+    def test_no_write_path_to_the_store(self):
+        api = (REPO / "board/lib/bromigos_board/api.py").read_text()
+        routes = [ln.strip() for ln in api.splitlines() if "Route(" in ln and "overview" in ln]
+        self.assertEqual(routes, ['Route("/api/overview", get_overview, methods=["GET"]),'])
+        mod = (REPO / "homelab/lib/bromigos_homelab/overview.py").read_text()
+        labjobs = (REPO / "lib/bromigos_labjobs.py").read_text()
+        follower = labjobs[labjobs.index("def overview_read("):labjobs.index("def read_overview(")]
+        for text in (mod, follower):
+            self.assertIsNone(re.search(r"(?i)method=[\"'](POST|PUT|DELETE)|/feedback|/direction|/answer|/seen", text))
+        for call in ("src.command(", "src.calendar(", "src.crew(", '_across("/v1/svc/schedules"'):
+            self.assertIn(call, mod)
+        self.assertNotRegex(mod, r"\._post\(|feedback\(|direct\(")
+
+
+if __name__ == "__main__":
+    unittest.main()

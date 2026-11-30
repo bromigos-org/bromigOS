@@ -1,0 +1,2810 @@
+{
+ "companies": [
+  {
+   "slug": "example-co",
+   "name": "Example Co",
+   "role": null,
+   "color": 0
+  },
+  {
+   "slug": "example-labs",
+   "name": "Example Labs",
+   "role": null,
+   "color": 1
+  }
+ ],
+ "needs_you": [
+  {
+   "company": "example-co",
+   "kind": "request",
+   "urgency": 3,
+   "title": "Which track for the trailer?",
+   "why": "Q-41 needs you: a design call, expires 10:00 PST tomorrow",
+   "at": "2026-11-30T16:40:00Z",
+   "due_at": "2026-12-01T17:00:00Z",
+   "short_id": "GS-214",
+   "ghost": "deepwire",
+   "request": {
+    "short_id": "Q-41",
+    "category": "design",
+    "reserved": false,
+    "question": "Which track for the trailer?",
+    "expires_at": "2026-12-01T17:00:00Z",
+    "options": [
+     "House track",
+     "Licensed track",
+     "Not now"
+    ]
+   },
+   "schedule": null,
+   "schedule_id": null,
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa2b4/request/req_cccccccccccccccccccccccccc"
+  },
+  {
+   "company": "example-labs",
+   "kind": "schedule_draft",
+   "urgency": 2,
+   "title": "Add the job Stale Linear tickets?",
+   "why": "VECTOR drafted a job: Mon 09:00 PT, reads the tracker, digest only, local model",
+   "at": "2026-11-30T17:48:00Z",
+   "due_at": "2026-12-02T21:00:00Z",
+   "short_id": "GS-33",
+   "ghost": "vector",
+   "request": {
+    "short_id": "Q-7",
+    "category": "direction",
+    "reserved": false,
+    "question": "Add the job Stale Linear tickets?",
+    "expires_at": "2026-12-02T21:00:00Z",
+    "options": [
+     "Add it",
+     "Not now"
+    ]
+   },
+   "schedule": {
+    "action": "add",
+    "id": "stale-linear",
+    "title": "Stale Linear tickets",
+    "when": "mon 09:00",
+    "timezone": "America/Los_Angeles",
+    "next_run": "2026-12-07T17:00:00Z",
+    "tools": [
+     "tracker-read"
+    ],
+    "may_file": 0,
+    "auto_start": false,
+    "model_tier": "local",
+    "pr_url": "https://github.com/example-org/agents/pull/12",
+    "because": "asked"
+   },
+   "schedule_id": null,
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa33/request/req_dddddddddddddddddddddddddd"
+  },
+  {
+   "company": "example-co",
+   "kind": "failed_run",
+   "urgency": 2,
+   "title": "Competitor watch failed",
+   "why": "Its last run failed; it tries once more inside its window",
+   "at": "2026-11-30T11:00:00Z",
+   "due_at": null,
+   "short_id": "GS-12",
+   "ghost": "sable",
+   "request": null,
+   "schedule": null,
+   "schedule_id": "competitor-watch",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba4"
+  },
+  {
+   "company": "example-co",
+   "kind": "stuck",
+   "urgency": 1,
+   "title": "Board: lamplight sprites flicker on resize",
+   "why": "Stuck · fix rounds used up: two failing checks",
+   "at": "2026-11-30T13:00:00Z",
+   "due_at": null,
+   "short_id": "GS-199",
+   "ghost": "redline",
+   "request": null,
+   "schedule": null,
+   "schedule_id": null,
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaab99"
+  },
+  {
+   "company": "example-labs",
+   "kind": "proposal",
+   "urgency": 0,
+   "title": "Checkout: retry the Stripe webhook on 5xx",
+   "why": "Proposed by Stale triage",
+   "at": "2026-11-29T16:00:00Z",
+   "due_at": null,
+   "short_id": "GS-29",
+   "ghost": null,
+   "request": null,
+   "schedule": null,
+   "schedule_id": null,
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa29"
+  }
+ ],
+ "now": [
+  {
+   "company": "example-co",
+   "short_id": "GS-5",
+   "kind": "schedule",
+   "title": "Shift doctor",
+   "ghost": "failsafe",
+   "lane": "working",
+   "phrase": "Running",
+   "next_actor": "schedule",
+   "since": "2026-11-30T17:57:00Z",
+   "attempt": null,
+   "schedule_id": "shift-doctor",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+  },
+  {
+   "company": "example-labs",
+   "short_id": "GS-31",
+   "kind": "fleet_task",
+   "title": "Fix the checkout redirect",
+   "ghost": "redline",
+   "lane": "working",
+   "phrase": "Checks running",
+   "next_actor": "ghost",
+   "since": "2026-11-30T17:38:00Z",
+   "attempt": {
+    "number": 1,
+    "mode": "new"
+   },
+   "schedule_id": null,
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa3b"
+  },
+  {
+   "company": "example-co",
+   "short_id": "GS-216",
+   "kind": "fleet_task",
+   "title": "Shift window: week calendar",
+   "ghost": "fandroid",
+   "lane": "working",
+   "phrase": "Reviewing · gate",
+   "next_actor": "reviewer",
+   "since": "2026-11-30T17:12:00Z",
+   "attempt": {
+    "number": 2,
+    "mode": "fix"
+   },
+   "schedule_id": null,
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa2b6"
+  }
+ ],
+ "upcoming": [
+  {
+   "company": "example-labs",
+   "kind": "run",
+   "at": "2026-11-30T19:00:00Z",
+   "title": "Founders meeting brief",
+   "schedule_id": "founders-brief",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-01T02:00:00Z",
+   "title": "Agent summary",
+   "schedule_id": "agent-summary",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-01T08:20:00Z",
+   "title": "Shift doctor",
+   "schedule_id": "shift-doctor",
+   "state": "planned",
+   "count": 24,
+   "every": "hourly :20",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read",
+    "lab-read"
+   ],
+   "may_file": 4,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-01T14:30:00Z",
+   "title": "CI doctor",
+   "schedule_id": "ci-doctor",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-01T14:45:00Z",
+   "title": "CI doctor (public)",
+   "schedule_id": "ci-doctor-public",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-01T15:00:00Z",
+   "title": "Mission Control",
+   "schedule_id": "mission-control",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa"
+  },
+  {
+   "company": "example-labs",
+   "kind": "run",
+   "at": "2026-12-01T15:30:00Z",
+   "title": "Mission Control",
+   "schedule_id": "mission-control",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb"
+  },
+  {
+   "company": "example-labs",
+   "kind": "run",
+   "at": "2026-12-01T16:00:00Z",
+   "title": "Stale triage",
+   "schedule_id": "stale-triage",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "nixie",
+   "ghost_role": "scribe",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabb3"
+  },
+  {
+   "company": "example-co",
+   "kind": "deadline",
+   "at": "2026-12-01T17:00:00Z",
+   "title": "Q-41 expires: Which track for the trailer?",
+   "schedule_id": null,
+   "state": "due",
+   "count": null,
+   "every": "",
+   "ghost": null,
+   "ghost_role": null,
+   "model_tier": null,
+   "tools": [],
+   "may_file": null,
+   "short_id": "Q-41",
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa2b4/request/req_cccccccccccccccccccccccccc"
+  },
+  {
+   "company": "example-labs",
+   "kind": "run",
+   "at": "2026-12-01T19:00:00Z",
+   "title": "Founders meeting brief",
+   "schedule_id": "founders-brief",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-02T02:00:00Z",
+   "title": "Agent summary",
+   "schedule_id": "agent-summary",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-02T08:20:00Z",
+   "title": "Shift doctor",
+   "schedule_id": "shift-doctor",
+   "state": "planned",
+   "count": 24,
+   "every": "hourly :20",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read",
+    "lab-read"
+   ],
+   "may_file": 4,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-02T14:30:00Z",
+   "title": "CI doctor",
+   "schedule_id": "ci-doctor",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-02T14:45:00Z",
+   "title": "CI doctor (public)",
+   "schedule_id": "ci-doctor-public",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-02T15:00:00Z",
+   "title": "Mission Control",
+   "schedule_id": "mission-control",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa"
+  },
+  {
+   "company": "example-labs",
+   "kind": "run",
+   "at": "2026-12-02T15:30:00Z",
+   "title": "Mission Control",
+   "schedule_id": "mission-control",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-02T16:00:00Z",
+   "title": "Competitor watch",
+   "schedule_id": "competitor-watch",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sable",
+   "ghost_role": "scout",
+   "model_tier": "subscription",
+   "tools": [
+    "web"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba4"
+  },
+  {
+   "company": "example-labs",
+   "kind": "run",
+   "at": "2026-12-02T19:00:00Z",
+   "title": "Founders meeting brief",
+   "schedule_id": "founders-brief",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9"
+  },
+  {
+   "company": "example-labs",
+   "kind": "deadline",
+   "at": "2026-12-02T21:00:00Z",
+   "title": "Q-7 expires: Add the job Stale Linear tickets?",
+   "schedule_id": null,
+   "state": "due",
+   "count": null,
+   "every": "",
+   "ghost": null,
+   "ghost_role": null,
+   "model_tier": null,
+   "tools": [],
+   "may_file": null,
+   "short_id": "Q-7",
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa33/request/req_dddddddddddddddddddddddddd"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-03T02:00:00Z",
+   "title": "Agent summary",
+   "schedule_id": "agent-summary",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-03T08:20:00Z",
+   "title": "Shift doctor",
+   "schedule_id": "shift-doctor",
+   "state": "planned",
+   "count": 24,
+   "every": "hourly :20",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read",
+    "lab-read"
+   ],
+   "may_file": 4,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-03T14:30:00Z",
+   "title": "CI doctor",
+   "schedule_id": "ci-doctor",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-03T14:45:00Z",
+   "title": "CI doctor (public)",
+   "schedule_id": "ci-doctor-public",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-03T15:00:00Z",
+   "title": "Mission Control",
+   "schedule_id": "mission-control",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa"
+  },
+  {
+   "company": "example-labs",
+   "kind": "run",
+   "at": "2026-12-03T15:30:00Z",
+   "title": "Mission Control",
+   "schedule_id": "mission-control",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb"
+  },
+  {
+   "company": "example-labs",
+   "kind": "run",
+   "at": "2026-12-03T19:00:00Z",
+   "title": "Founders meeting brief",
+   "schedule_id": "founders-brief",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-04T02:00:00Z",
+   "title": "Agent summary",
+   "schedule_id": "agent-summary",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-04T08:20:00Z",
+   "title": "Shift doctor",
+   "schedule_id": "shift-doctor",
+   "state": "planned",
+   "count": 24,
+   "every": "hourly :20",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read",
+    "lab-read"
+   ],
+   "may_file": 4,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-04T14:30:00Z",
+   "title": "CI doctor",
+   "schedule_id": "ci-doctor",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-04T14:45:00Z",
+   "title": "CI doctor (public)",
+   "schedule_id": "ci-doctor-public",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-04T15:00:00Z",
+   "title": "Mission Control",
+   "schedule_id": "mission-control",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa"
+  },
+  {
+   "company": "example-labs",
+   "kind": "run",
+   "at": "2026-12-04T15:30:00Z",
+   "title": "Mission Control",
+   "schedule_id": "mission-control",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb"
+  },
+  {
+   "company": "example-labs",
+   "kind": "run",
+   "at": "2026-12-04T19:00:00Z",
+   "title": "Founders meeting brief",
+   "schedule_id": "founders-brief",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-05T00:00:00Z",
+   "title": "Weekly recap",
+   "schedule_id": "weekly-recap",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "nixie",
+   "ghost_role": "scribe",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba5"
+  },
+  {
+   "company": "example-labs",
+   "kind": "run",
+   "at": "2026-12-05T00:00:00Z",
+   "title": "Weekly recap",
+   "schedule_id": "weekly-recap",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "nixie",
+   "ghost_role": "scribe",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabb2"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-05T02:00:00Z",
+   "title": "Agent summary",
+   "schedule_id": "agent-summary",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-05T08:20:00Z",
+   "title": "Shift doctor",
+   "schedule_id": "shift-doctor",
+   "state": "planned",
+   "count": 24,
+   "every": "hourly :20",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read",
+    "lab-read"
+   ],
+   "may_file": 4,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-05T14:30:00Z",
+   "title": "CI doctor",
+   "schedule_id": "ci-doctor",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-05T14:45:00Z",
+   "title": "CI doctor (public)",
+   "schedule_id": "ci-doctor-public",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-06T02:00:00Z",
+   "title": "Agent summary",
+   "schedule_id": "agent-summary",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-06T08:20:00Z",
+   "title": "Shift doctor",
+   "schedule_id": "shift-doctor",
+   "state": "planned",
+   "count": 24,
+   "every": "hourly :20",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read",
+    "lab-read"
+   ],
+   "may_file": 4,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-06T14:30:00Z",
+   "title": "CI doctor",
+   "schedule_id": "ci-doctor",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-06T14:45:00Z",
+   "title": "CI doctor (public)",
+   "schedule_id": "ci-doctor-public",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-07T02:00:00Z",
+   "title": "Agent summary",
+   "schedule_id": "agent-summary",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+  }
+ ],
+ "done": [
+  {
+   "company": "example-co",
+   "kind": "finding",
+   "title": "Shift doctor: a lane waited 31 minutes for a runner",
+   "at": "2026-11-30T16:20:00Z",
+   "short_id": "GS-5",
+   "ghost": "failsafe",
+   "url": "https://github.com/example-org/agents/issues/91",
+   "schedule_id": "shift-doctor",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+  },
+  {
+   "company": "example-co",
+   "kind": "merged",
+   "title": "Parser: empty input no longer crashes",
+   "at": "2026-11-30T16:00:00Z",
+   "short_id": "GS-210",
+   "ghost": "fandroid",
+   "url": "https://github.com/example-org/app/pull/41",
+   "schedule_id": null,
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa2ba"
+  },
+  {
+   "company": "example-co",
+   "kind": "digest",
+   "title": "Mission Control",
+   "at": "2026-11-30T15:00:00Z",
+   "short_id": "GS-3",
+   "ghost": "sibyl",
+   "url": "https://github.com/example-org/agents/issues/80",
+   "schedule_id": "mission-control",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa"
+  },
+  {
+   "company": "example-labs",
+   "kind": "digest",
+   "title": "Founders meeting brief",
+   "at": "2026-11-30T14:02:00Z",
+   "short_id": "GS-8",
+   "ghost": "sibyl",
+   "url": "https://github.com/example-org/agents/issues/89",
+   "schedule_id": "founders-brief",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9"
+  },
+  {
+   "company": "example-labs",
+   "kind": "merged",
+   "title": "Landing: send new visitors to the sign-up page",
+   "at": "2026-11-30T12:00:00Z",
+   "short_id": "GS-27",
+   "ghost": "nightshade",
+   "url": "https://github.com/example-org/web/pull/77",
+   "schedule_id": null,
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa27"
+  }
+ ],
+ "calendar": [
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-11-30T08:20:00Z",
+   "title": "Shift doctor",
+   "schedule_id": "shift-doctor",
+   "state": "planned",
+   "count": 14,
+   "every": "hourly :20",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read",
+    "lab-read"
+   ],
+   "may_file": 4,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+  },
+  {
+   "company": "example-co",
+   "kind": "ran",
+   "at": "2026-11-30T14:32:00Z",
+   "title": "CI doctor",
+   "schedule_id": "ci-doctor",
+   "state": "filed",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "https://github.com/example-org/agents/actions/runs/901",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+  },
+  {
+   "company": "example-co",
+   "kind": "ran",
+   "at": "2026-11-30T14:47:00Z",
+   "title": "CI doctor (public)",
+   "schedule_id": "ci-doctor-public",
+   "state": "filed",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "https://github.com/example-org/agents/actions/runs/902",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+  },
+  {
+   "company": "example-co",
+   "kind": "ran",
+   "at": "2026-11-30T15:02:00Z",
+   "title": "Mission Control",
+   "schedule_id": "mission-control",
+   "state": "filed",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "https://github.com/example-org/agents/actions/runs/900",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa"
+  },
+  {
+   "company": "example-labs",
+   "kind": "ran",
+   "at": "2026-11-30T15:02:00Z",
+   "title": "Market research",
+   "schedule_id": "market-research",
+   "state": "filed",
+   "count": null,
+   "every": "",
+   "ghost": "sable",
+   "ghost_role": "scout",
+   "model_tier": "subscription",
+   "tools": [
+    "web"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "https://github.com/example-org/agents/actions/runs/908",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba8"
+  },
+  {
+   "company": "example-labs",
+   "kind": "ran",
+   "at": "2026-11-30T15:32:00Z",
+   "title": "Mission Control",
+   "schedule_id": "mission-control",
+   "state": "filed",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "https://github.com/example-org/agents/actions/runs/911",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb"
+  },
+  {
+   "company": "example-co",
+   "kind": "ran",
+   "at": "2026-11-30T16:02:00Z",
+   "title": "Stale triage",
+   "schedule_id": "stale-triage",
+   "state": "filed",
+   "count": null,
+   "every": "",
+   "ghost": "nixie",
+   "ghost_role": "scribe",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "https://github.com/example-org/agents/actions/runs/903",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba3"
+  },
+  {
+   "company": "example-labs",
+   "kind": "ran",
+   "at": "2026-11-30T17:02:00Z",
+   "title": "Content calendar",
+   "schedule_id": "content-calendar",
+   "state": "filed",
+   "count": null,
+   "every": "",
+   "ghost": "nixie",
+   "ghost_role": "scribe",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "https://github.com/example-org/agents/actions/runs/910",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabba"
+  },
+  {
+   "company": "example-labs",
+   "kind": "run",
+   "at": "2026-11-30T19:00:00Z",
+   "title": "Founders meeting brief",
+   "schedule_id": "founders-brief",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-01T02:00:00Z",
+   "title": "Agent summary",
+   "schedule_id": "agent-summary",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-01T08:20:00Z",
+   "title": "Shift doctor",
+   "schedule_id": "shift-doctor",
+   "state": "planned",
+   "count": 24,
+   "every": "hourly :20",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read",
+    "lab-read"
+   ],
+   "may_file": 4,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-01T14:30:00Z",
+   "title": "CI doctor",
+   "schedule_id": "ci-doctor",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-01T14:45:00Z",
+   "title": "CI doctor (public)",
+   "schedule_id": "ci-doctor-public",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-01T15:00:00Z",
+   "title": "Mission Control",
+   "schedule_id": "mission-control",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa"
+  },
+  {
+   "company": "example-labs",
+   "kind": "run",
+   "at": "2026-12-01T15:30:00Z",
+   "title": "Mission Control",
+   "schedule_id": "mission-control",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb"
+  },
+  {
+   "company": "example-labs",
+   "kind": "run",
+   "at": "2026-12-01T16:00:00Z",
+   "title": "Stale triage",
+   "schedule_id": "stale-triage",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "nixie",
+   "ghost_role": "scribe",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabb3"
+  },
+  {
+   "company": "example-co",
+   "kind": "deadline",
+   "at": "2026-12-01T17:00:00Z",
+   "title": "Q-41 expires: Which track for the trailer?",
+   "schedule_id": null,
+   "state": "due",
+   "count": null,
+   "every": "",
+   "ghost": null,
+   "ghost_role": null,
+   "model_tier": null,
+   "tools": [],
+   "may_file": null,
+   "short_id": "Q-41",
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa2b4/request/req_cccccccccccccccccccccccccc"
+  },
+  {
+   "company": "example-labs",
+   "kind": "run",
+   "at": "2026-12-01T19:00:00Z",
+   "title": "Founders meeting brief",
+   "schedule_id": "founders-brief",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-02T02:00:00Z",
+   "title": "Agent summary",
+   "schedule_id": "agent-summary",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-02T08:20:00Z",
+   "title": "Shift doctor",
+   "schedule_id": "shift-doctor",
+   "state": "planned",
+   "count": 24,
+   "every": "hourly :20",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read",
+    "lab-read"
+   ],
+   "may_file": 4,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-02T14:30:00Z",
+   "title": "CI doctor",
+   "schedule_id": "ci-doctor",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-02T14:45:00Z",
+   "title": "CI doctor (public)",
+   "schedule_id": "ci-doctor-public",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-02T15:00:00Z",
+   "title": "Mission Control",
+   "schedule_id": "mission-control",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa"
+  },
+  {
+   "company": "example-labs",
+   "kind": "run",
+   "at": "2026-12-02T15:30:00Z",
+   "title": "Mission Control",
+   "schedule_id": "mission-control",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-02T16:00:00Z",
+   "title": "Competitor watch",
+   "schedule_id": "competitor-watch",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sable",
+   "ghost_role": "scout",
+   "model_tier": "subscription",
+   "tools": [
+    "web"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba4"
+  },
+  {
+   "company": "example-labs",
+   "kind": "run",
+   "at": "2026-12-02T19:00:00Z",
+   "title": "Founders meeting brief",
+   "schedule_id": "founders-brief",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9"
+  },
+  {
+   "company": "example-labs",
+   "kind": "deadline",
+   "at": "2026-12-02T21:00:00Z",
+   "title": "Q-7 expires: Add the job Stale Linear tickets?",
+   "schedule_id": null,
+   "state": "due",
+   "count": null,
+   "every": "",
+   "ghost": null,
+   "ghost_role": null,
+   "model_tier": null,
+   "tools": [],
+   "may_file": null,
+   "short_id": "Q-7",
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa33/request/req_dddddddddddddddddddddddddd"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-03T02:00:00Z",
+   "title": "Agent summary",
+   "schedule_id": "agent-summary",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-03T08:20:00Z",
+   "title": "Shift doctor",
+   "schedule_id": "shift-doctor",
+   "state": "planned",
+   "count": 24,
+   "every": "hourly :20",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read",
+    "lab-read"
+   ],
+   "may_file": 4,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-03T14:30:00Z",
+   "title": "CI doctor",
+   "schedule_id": "ci-doctor",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-03T14:45:00Z",
+   "title": "CI doctor (public)",
+   "schedule_id": "ci-doctor-public",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-03T15:00:00Z",
+   "title": "Mission Control",
+   "schedule_id": "mission-control",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa"
+  },
+  {
+   "company": "example-labs",
+   "kind": "run",
+   "at": "2026-12-03T15:30:00Z",
+   "title": "Mission Control",
+   "schedule_id": "mission-control",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb"
+  },
+  {
+   "company": "example-labs",
+   "kind": "run",
+   "at": "2026-12-03T19:00:00Z",
+   "title": "Founders meeting brief",
+   "schedule_id": "founders-brief",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-04T02:00:00Z",
+   "title": "Agent summary",
+   "schedule_id": "agent-summary",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-04T08:20:00Z",
+   "title": "Shift doctor",
+   "schedule_id": "shift-doctor",
+   "state": "planned",
+   "count": 24,
+   "every": "hourly :20",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read",
+    "lab-read"
+   ],
+   "may_file": 4,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-04T14:30:00Z",
+   "title": "CI doctor",
+   "schedule_id": "ci-doctor",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-04T14:45:00Z",
+   "title": "CI doctor (public)",
+   "schedule_id": "ci-doctor-public",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-04T15:00:00Z",
+   "title": "Mission Control",
+   "schedule_id": "mission-control",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa"
+  },
+  {
+   "company": "example-labs",
+   "kind": "run",
+   "at": "2026-12-04T15:30:00Z",
+   "title": "Mission Control",
+   "schedule_id": "mission-control",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabbb"
+  },
+  {
+   "company": "example-labs",
+   "kind": "run",
+   "at": "2026-12-04T19:00:00Z",
+   "title": "Founders meeting brief",
+   "schedule_id": "founders-brief",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-05T00:00:00Z",
+   "title": "Weekly recap",
+   "schedule_id": "weekly-recap",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "nixie",
+   "ghost_role": "scribe",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba5"
+  },
+  {
+   "company": "example-labs",
+   "kind": "run",
+   "at": "2026-12-05T00:00:00Z",
+   "title": "Weekly recap",
+   "schedule_id": "weekly-recap",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "nixie",
+   "ghost_role": "scribe",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaabb2"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-05T02:00:00Z",
+   "title": "Agent summary",
+   "schedule_id": "agent-summary",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-05T08:20:00Z",
+   "title": "Shift doctor",
+   "schedule_id": "shift-doctor",
+   "state": "planned",
+   "count": 24,
+   "every": "hourly :20",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read",
+    "lab-read"
+   ],
+   "may_file": 4,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-05T14:30:00Z",
+   "title": "CI doctor",
+   "schedule_id": "ci-doctor",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-05T14:45:00Z",
+   "title": "CI doctor (public)",
+   "schedule_id": "ci-doctor-public",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-06T02:00:00Z",
+   "title": "Agent summary",
+   "schedule_id": "agent-summary",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-06T08:20:00Z",
+   "title": "Shift doctor",
+   "schedule_id": "shift-doctor",
+   "state": "planned",
+   "count": 24,
+   "every": "hourly :20",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read",
+    "lab-read"
+   ],
+   "may_file": 4,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-06T14:30:00Z",
+   "title": "CI doctor",
+   "schedule_id": "ci-doctor",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabab"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-06T14:45:00Z",
+   "title": "CI doctor (public)",
+   "schedule_id": "ci-doctor-public",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba2"
+  },
+  {
+   "company": "example-co",
+   "kind": "run",
+   "at": "2026-12-07T02:00:00Z",
+   "title": "Agent summary",
+   "schedule_id": "agent-summary",
+   "state": "planned",
+   "count": null,
+   "every": "",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "model_tier": "subscription",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "short_id": null,
+   "url": "",
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba6"
+  }
+ ],
+ "schedules": [
+  {
+   "company": "example-co",
+   "id": "mission-control",
+   "title": "Mission Control",
+   "when": "weekdays 07:00",
+   "timezone": "America/Los_Angeles",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "auto_start": false,
+   "model_tier": "subscription",
+   "enabled": true,
+   "next_run": "2026-12-01T15:00:00Z",
+   "last": {
+    "at": "2026-11-30T15:00:00Z",
+    "result": "filed",
+    "words": "digest only",
+    "url": "https://github.com/example-org/agents/actions/runs/900"
+   }
+  },
+  {
+   "company": "example-co",
+   "id": "ci-doctor",
+   "title": "CI doctor",
+   "when": "daily 06:30",
+   "timezone": "America/Los_Angeles",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "auto_start": true,
+   "model_tier": "subscription",
+   "enabled": true,
+   "next_run": "2026-12-01T14:30:00Z",
+   "last": {
+    "at": "2026-11-30T14:00:00Z",
+    "result": "filed",
+    "words": "digest only",
+    "url": "https://github.com/example-org/agents/actions/runs/901"
+   }
+  },
+  {
+   "company": "example-co",
+   "id": "ci-doctor-public",
+   "title": "CI doctor (public)",
+   "when": "daily 06:45",
+   "timezone": "America/Los_Angeles",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "auto_start": true,
+   "model_tier": "subscription",
+   "enabled": true,
+   "next_run": "2026-12-01T14:45:00Z",
+   "last": {
+    "at": "2026-11-30T13:00:00Z",
+    "result": "filed",
+    "words": "digest only",
+    "url": "https://github.com/example-org/agents/actions/runs/902"
+   }
+  },
+  {
+   "company": "example-co",
+   "id": "stale-triage",
+   "title": "Stale triage",
+   "when": "mon 08:00",
+   "timezone": "America/Los_Angeles",
+   "ghost": "nixie",
+   "ghost_role": "scribe",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "auto_start": false,
+   "model_tier": "subscription",
+   "enabled": true,
+   "next_run": null,
+   "last": {
+    "at": "2026-11-30T12:00:00Z",
+    "result": "filed",
+    "words": "digest only",
+    "url": "https://github.com/example-org/agents/actions/runs/903"
+   }
+  },
+  {
+   "company": "example-co",
+   "id": "competitor-watch",
+   "title": "Competitor watch",
+   "when": "wed 08:00",
+   "timezone": "America/Los_Angeles",
+   "ghost": "sable",
+   "ghost_role": "scout",
+   "tools": [
+    "web"
+   ],
+   "may_file": 3,
+   "auto_start": false,
+   "model_tier": "subscription",
+   "enabled": true,
+   "next_run": "2026-12-02T16:00:00Z",
+   "last": {
+    "at": "2026-11-30T11:00:00Z",
+    "result": "failed",
+    "words": "failed",
+    "url": "https://github.com/example-org/agents/actions/runs/904"
+   }
+  },
+  {
+   "company": "example-co",
+   "id": "weekly-recap",
+   "title": "Weekly recap",
+   "when": "fri 16:00",
+   "timezone": "America/Los_Angeles",
+   "ghost": "nixie",
+   "ghost_role": "scribe",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "auto_start": false,
+   "model_tier": "subscription",
+   "enabled": true,
+   "next_run": "2026-12-05T00:00:00Z",
+   "last": {
+    "at": "2026-11-30T10:00:00Z",
+    "result": "filed",
+    "words": "digest only",
+    "url": "https://github.com/example-org/agents/actions/runs/905"
+   }
+  },
+  {
+   "company": "example-co",
+   "id": "agent-summary",
+   "title": "Agent summary",
+   "when": "daily 18:00",
+   "timezone": "America/Los_Angeles",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "auto_start": false,
+   "model_tier": "subscription",
+   "enabled": true,
+   "next_run": "2026-12-01T02:00:00Z",
+   "last": {
+    "at": "2026-11-30T09:00:00Z",
+    "result": "filed",
+    "words": "digest only",
+    "url": "https://github.com/example-org/agents/actions/runs/906"
+   }
+  },
+  {
+   "company": "example-co",
+   "id": "shift-doctor",
+   "title": "Shift doctor",
+   "when": "hourly :20",
+   "timezone": "America/Los_Angeles",
+   "ghost": "failsafe",
+   "ghost_role": "ci_doctor",
+   "tools": [
+    "github-read",
+    "lab-read"
+   ],
+   "may_file": 4,
+   "auto_start": false,
+   "model_tier": "subscription",
+   "enabled": true,
+   "next_run": null,
+   "last": {
+    "at": "2026-11-30T08:00:00Z",
+    "result": "filed",
+    "words": "digest only",
+    "url": "https://github.com/example-org/agents/actions/runs/907"
+   }
+  },
+  {
+   "company": "example-labs",
+   "id": "market-research",
+   "title": "Market research",
+   "when": "mon 07:00",
+   "timezone": "America/Los_Angeles",
+   "ghost": "sable",
+   "ghost_role": "scout",
+   "tools": [
+    "web"
+   ],
+   "may_file": 0,
+   "auto_start": false,
+   "model_tier": "subscription",
+   "enabled": true,
+   "next_run": null,
+   "last": {
+    "at": "2026-11-30T07:00:00Z",
+    "result": "filed",
+    "words": "digest only",
+    "url": "https://github.com/example-org/agents/actions/runs/908"
+   }
+  },
+  {
+   "company": "example-labs",
+   "id": "founders-brief",
+   "title": "Founders meeting brief",
+   "when": "weekdays 11:00",
+   "timezone": "America/Los_Angeles",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "auto_start": false,
+   "model_tier": "subscription",
+   "enabled": true,
+   "next_run": "2026-11-30T19:00:00Z",
+   "last": {
+    "at": "2026-11-30T06:00:00Z",
+    "result": "filed",
+    "words": "digest only",
+    "url": "https://github.com/example-org/agents/actions/runs/909"
+   }
+  },
+  {
+   "company": "example-labs",
+   "id": "content-calendar",
+   "title": "Content calendar",
+   "when": "mon 09:00",
+   "timezone": "America/Los_Angeles",
+   "ghost": "nixie",
+   "ghost_role": "scribe",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "auto_start": false,
+   "model_tier": "subscription",
+   "enabled": true,
+   "next_run": null,
+   "last": {
+    "at": "2026-11-30T05:00:00Z",
+    "result": "filed",
+    "words": "digest only",
+    "url": "https://github.com/example-org/agents/actions/runs/910"
+   }
+  },
+  {
+   "company": "example-labs",
+   "id": "mission-control",
+   "title": "Mission Control",
+   "when": "weekdays 07:30",
+   "timezone": "America/Los_Angeles",
+   "ghost": "sibyl",
+   "ghost_role": "analyst",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "auto_start": false,
+   "model_tier": "subscription",
+   "enabled": true,
+   "next_run": "2026-12-01T15:30:00Z",
+   "last": {
+    "at": "2026-11-30T04:00:00Z",
+    "result": "filed",
+    "words": "digest only",
+    "url": "https://github.com/example-org/agents/actions/runs/911"
+   }
+  },
+  {
+   "company": "example-labs",
+   "id": "weekly-recap",
+   "title": "Weekly recap",
+   "when": "fri 16:00",
+   "timezone": "America/Los_Angeles",
+   "ghost": "nixie",
+   "ghost_role": "scribe",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 0,
+   "auto_start": false,
+   "model_tier": "subscription",
+   "enabled": true,
+   "next_run": "2026-12-05T00:00:00Z",
+   "last": {
+    "at": "2026-11-30T03:00:00Z",
+    "result": "filed",
+    "words": "digest only",
+    "url": "https://github.com/example-org/agents/actions/runs/912"
+   }
+  },
+  {
+   "company": "example-labs",
+   "id": "stale-triage",
+   "title": "Stale triage",
+   "when": "tue 08:00",
+   "timezone": "America/Los_Angeles",
+   "ghost": "nixie",
+   "ghost_role": "scribe",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 3,
+   "auto_start": false,
+   "model_tier": "subscription",
+   "enabled": true,
+   "next_run": "2026-12-01T16:00:00Z",
+   "last": {
+    "at": "2026-11-30T02:00:00Z",
+    "result": "filed",
+    "words": "digest only",
+    "url": "https://github.com/example-org/agents/actions/runs/913"
+   }
+  }
+ ],
+ "crew": [
+  {
+   "company": "example-co",
+   "ghost": "vector",
+   "roles": [
+    "lead"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 1,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": null,
+   "success_basis": "",
+   "cost_tier": "frontier",
+   "last_seen_at": "2026-11-30T17:48:00Z",
+   "now": 0
+  },
+  {
+   "company": "example-co",
+   "ghost": "fandroid",
+   "roles": [
+    "coder"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 6,
+    "attempts": 9,
+    "merged": 4,
+    "closed": 1,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": 0.8,
+   "success_basis": "4 of 5 pull requests merged, last 30 days",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T17:12:00Z",
+   "now": 1
+  },
+  {
+   "company": "example-co",
+   "ghost": "redline",
+   "roles": [
+    "coder"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 3,
+    "attempts": 7,
+    "merged": 1,
+    "closed": 1,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": 0.5,
+   "success_basis": "1 of 2 pull requests merged, last 30 days",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T13:00:00Z",
+   "now": 0
+  },
+  {
+   "company": "example-co",
+   "ghost": "revolver_lynx",
+   "roles": [
+    "reviewer"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 11,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": null,
+   "success_basis": "",
+   "cost_tier": "frontier",
+   "last_seen_at": "2026-11-30T17:10:00Z",
+   "now": 0
+  },
+  {
+   "company": "example-co",
+   "ghost": "failsafe",
+   "roles": [
+    "ci_doctor"
+   ],
+   "schedules": [
+    "ci-doctor",
+    "ci-doctor-public",
+    "shift-doctor"
+   ],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 182,
+    "runs_failed": 1
+   },
+   "success_rate": 0.99,
+   "success_basis": "181 of 182 runs filed, last 30 days",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T17:57:00Z",
+   "now": 1
+  },
+  {
+   "company": "example-co",
+   "ghost": "sibyl",
+   "roles": [
+    "analyst"
+   ],
+   "schedules": [
+    "mission-control",
+    "agent-summary"
+   ],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 12,
+    "runs_failed": 0
+   },
+   "success_rate": 1.0,
+   "success_basis": "12 of 12 runs filed, last 30 days",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T15:00:00Z",
+   "now": 0
+  },
+  {
+   "company": "example-co",
+   "ghost": "sable",
+   "roles": [
+    "scout"
+   ],
+   "schedules": [
+    "competitor-watch"
+   ],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 2,
+    "runs_failed": 1
+   },
+   "success_rate": 0.5,
+   "success_basis": "1 of 2 runs filed, last 30 days",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T11:00:00Z",
+   "now": 0
+  },
+  {
+   "company": "example-labs",
+   "ghost": "redline",
+   "roles": [
+    "coder"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 2,
+    "attempts": 3,
+    "merged": 1,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": 1.0,
+   "success_basis": "1 of 1 pull requests merged, last 30 days",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T17:38:00Z",
+   "now": 1
+  },
+  {
+   "company": "example-labs",
+   "ghost": "nightshade",
+   "roles": [
+    "coder"
+   ],
+   "schedules": [],
+   "week": {
+    "sessions": 2,
+    "attempts": 2,
+    "merged": 2,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 0,
+    "runs_failed": 0
+   },
+   "success_rate": 1.0,
+   "success_basis": "2 of 2 pull requests merged, last 30 days",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T12:00:00Z",
+   "now": 0
+  },
+  {
+   "company": "example-labs",
+   "ghost": "sibyl",
+   "roles": [
+    "analyst"
+   ],
+   "schedules": [
+    "founders-brief",
+    "mission-control"
+   ],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 10,
+    "runs_failed": 0
+   },
+   "success_rate": 1.0,
+   "success_basis": "10 of 10 runs filed, last 30 days",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T14:00:00Z",
+   "now": 0
+  },
+  {
+   "company": "example-labs",
+   "ghost": "sable",
+   "roles": [
+    "scout"
+   ],
+   "schedules": [
+    "market-research"
+   ],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 1,
+    "runs_failed": 0
+   },
+   "success_rate": 1.0,
+   "success_basis": "1 of 1 runs filed, last 30 days",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T07:00:00Z",
+   "now": 0
+  },
+  {
+   "company": "example-labs",
+   "ghost": "nixie",
+   "roles": [
+    "scribe"
+   ],
+   "schedules": [
+    "content-calendar",
+    "weekly-recap",
+    "stale-triage"
+   ],
+   "week": {
+    "sessions": 0,
+    "attempts": 0,
+    "merged": 0,
+    "closed": 0,
+    "reviews": 0,
+    "runs": 3,
+    "runs_failed": 0
+   },
+   "success_rate": 1.0,
+   "success_basis": "3 of 3 runs filed, last 30 days",
+   "cost_tier": "subscription",
+   "last_seen_at": "2026-11-30T09:00:00Z",
+   "now": 0
+  }
+ ],
+ "sources": {
+  "example-co": [
+   {
+    "adapter": "feed",
+    "last_ok_at": "2026-11-30T17:56:00Z",
+    "stale_after": "2026-11-30T18:26:00Z"
+   },
+   {
+    "adapter": "catalog",
+    "last_ok_at": "2026-11-30T17:56:00Z",
+    "stale_after": "2026-11-30T18:26:00Z"
+   }
+  ],
+  "example-labs": [
+   {
+    "adapter": "feed",
+    "last_ok_at": "2026-11-30T17:56:00Z",
+    "stale_after": "2026-11-30T18:26:00Z"
+   },
+   {
+    "adapter": "catalog",
+    "last_ok_at": "2026-11-30T17:56:00Z",
+    "stale_after": "2026-11-30T18:26:00Z"
+   }
+  ]
+ },
+ "generated_at": "2026-11-30T18:00:00Z",
+ "calendar_from": "2026-11-30T08:00:00Z",
+ "calendar_to": "2026-12-07T08:00:00Z",
+ "truncated": false,
+ "schema": 1,
+ "configured": true,
+ "available": true,
+ "read_at": 1796061600000,
+ "errors": {},
+ "following": true
+}

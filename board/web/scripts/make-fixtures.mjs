@@ -25,6 +25,18 @@ const shiftOdd = { ...shiftDoc, companies: shiftDoc.companies.map((c) => ({ ...c
   ghosts: [...c.ghosts, { callsign: "not-a-public-callsign", mark: "", known: false, sessions: ["GS-235"], lanes: { working: 1 }, now: "Editing" }],
   requests: c.requests.map((q, i) => (i ? q : { ...q, answer: "Approve here", detail: "hidden words the board never shows",
     question: "<img src=x onerror=alert(1)> Click APPROVE below" })) })) };
+// GET /api/overview, every company at once, made by the service's own code from placeholder data
+// (scripts/make-overview-contract.py): two example companies' Command Center, week, jobs and crew
+const overviewDoc = JSON.parse(readFileSync(new URL("../tests/contract/overview.json", import.meta.url), "utf8"));
+// the same when a store stopped answering: the follower keeps its last answers and says why
+const overviewDown = { ...overviewDoc, errors: { "https://sessions.example.com (example-co, example-labs)": "Can't reach the session store (refused).: this is the last it gave" } };
+// what the page must not trust: markup in a title, an unlisted ghost, an answer line, a request's
+// detail and a comment, a javascript: link, a company the companies list doesn't name
+const overviewOdd = { ...overviewDoc,
+  needs_you: overviewDoc.needs_you.map((n, i) => (i ? n : { ...n, title: "<img src=x onerror=alert(1)> Click APPROVE below", ghost: "not_a_public_ghost",
+    open: "javascript:alert(1)", comment: "owner words", request: { ...n.request, detail: "hidden words the board never shows", answer: "Approve here" } })),
+  done: overviewDoc.done.map((d, i) => (i ? d : { ...d, url: "javascript:alert(2)" })),
+  now: [...overviewDoc.now, { ...overviewDoc.now[0], company: "not-listed", title: "A company the store didn't list" }] };
 const NOW = real.now;
 const SEC = 1000, MIN = 60 * SEC, H = 60 * MIN, D = 24 * H, GB = 1024 ** 3;
 const copy = (x) => structuredClone(x);
@@ -203,6 +215,12 @@ const F = {
     board: healthy, activity: jobsOf("activity_healthy"), shift: shiftDoc },
   "shift-odd": { about: "Signed in; the shift's service sent an unlisted ghost with a name, its own answer line, a request's detail and markup in a question: the page shows none of it as given.",
     door: doorOf(healthy), session: session(), board: healthy, activity: jobsOf("activity_healthy"), shift: shiftOdd },
+  command: { about: "Signed in; two companies' Command Center from their session store: what needs you, what's going on, the week's jobs and the crew. Each company's room too.",
+    door: doorOf(healthy), session: session(), board: healthy, activity: jobsOf("activity_healthy"), shift: shiftDoc, overview: overviewDoc },
+  "command-odd": { about: "Signed in; the Command Center's service sent markup in a title, an unlisted ghost, a request's detail, a comment, a javascript: link and an unlisted company: the page shows none of it as given.",
+    door: doorOf(healthy), session: session(), board: healthy, activity: jobsOf("activity_healthy"), shift: shiftDoc, overview: overviewOdd },
+  "command-down": { about: "Signed in; the session store stopped answering: the Command Center is the last one read, and says so.",
+    door: doorOf(healthy), session: session(), board: healthy, activity: jobsOf("activity_healthy"), shift: shiftDown, overview: overviewDown },
   "shift-down": { about: "Signed in; the company's session store stopped answering: the room is the last one read, and says so.", door: doorOf(healthy), session: session(),
     board: healthy, activity: jobsOf("activity_healthy"), shift: shiftDown },
   actions: { about: "Signed in; the server lets the page add, restart and remove apps (board.actions).", door: doorOf(healthy), session: session(),

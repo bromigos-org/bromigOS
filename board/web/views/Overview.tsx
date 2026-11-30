@@ -1,0 +1,567 @@
+// Every company at once, for the big screen (docs/shift.md, "The Command Center on the Lab board"):
+// the Shift place opens here, on All companies, never on one company. Three views of one answer of
+// the lab follower (GET /api/overview, read from each session store's service port):
+//   #room           the Command Center: Needs you, Going on now, Coming up, Done; the crew by face
+//   #room/calendar  the week: every company's scheduled jobs, the runs that happened and deadlines
+//   #room/crew      each company's ghosts: role, owned jobs, this week's work, success rate, cost tier
+// Each item wears its company's chip (the store's `color`, an index into --co-0..7). The company
+// chips narrow the view and never gate it. Read-only, like the room: the board has no person, so a
+// decision says where to answer it, and there is no feedback or direction here. A store older than
+// these routes (`available` false) leaves the Shift place on each company's room (views/Room.tsx).
+import { useEffect, useMemo, useState } from "react";
+import { Command as Cmd, PillLink } from "@/components/ghost";
+import { Icon } from "@/components/ui";
+import roster from "@/lib/ghost-roster.gen.json";
+import { api } from "@/lib/api/client";
+import type { OverviewDoc, OvCalItem, OvCompany, OvCrew, OvDone, OvNeed, OvNow, OvSchedule } from "@/lib/api/types";
+import { useLab } from "@/lib/lab";
+import { routeHash, type Route } from "@/lib/routes";
+import { Room } from "./Room";
+
+const POLL_MS = 30_000;
+const FILTER_KEY = "board.overview.companies";
+const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
+
+type Ghost = { id: string; callsign: string; role: string };
+const ROSTER: Record<string, Ghost> = Object.fromEntries((roster.ghosts as Ghost[]).map((g) => [g.id, g]));
+const roleWords = (r: string) => (r === "ci_doctor" ? "CI doctor" : r.replace(/_/g, " "));
+const callsign = (id: string | null) => (id && ROSTER[id] ? ROSTER[id].callsign : null);
+
+export function useOverview(): OverviewDoc | null | "error" {
+  const { session } = useLab();
+  const signedIn = session.state === "ok" && session.doc.signed_in;
+  const [doc, setDoc] = useState<OverviewDoc | null | "error">(null);
+  useEffect(() => {
+    if (!signedIn) return;
+    let over = false;
+    const read = () => !document.hidden && api().overview().then((d) => !over && setDoc(d), () => !over && setDoc((d) => d ?? "error"));
+    read();
+    const t = window.setInterval(read, POLL_MS);
+    return () => {
+      over = true;
+      window.clearInterval(t);
+    };
+  }, [signedIn]);
+  return doc;
+}
+
+/** Which companies this browser narrowed the view to: none means all. Private to this browser. */
+function useFilter(): [Set<string>, (slug: string | null) => void] {
+  const [on, setOn] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    try {
+      setOn(new Set(JSON.parse(localStorage.getItem(FILTER_KEY) ?? "[]") as string[]));
+    } catch {
+      /* every company */
+    }
+  }, []);
+  const flip = (slug: string | null) =>
+    setOn((s) => {
+      const next = new Set(slug === null ? [] : s);
+      if (slug !== null) (next.has(slug) ? next.delete(slug) : next.add(slug));
+      try {
+        localStorage.setItem(FILTER_KEY, JSON.stringify([...next]));
+      } catch {
+        /* not remembered */
+      }
+      return next;
+    });
+  return [on, flip];
+}
+
+// ---------------------------------------------------------------- time, as of the follower's read
+
+/** Relative words against `now`: "now", "4m", "2h", "3d" ago; "in 23h" ahead. */
+const ago = (iso: string | null, now: number): string => {
+  if (!iso) return "";
+  const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
+  return s < 60 ? "now" : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`;
+};
+const ahead = (iso: string | null, now: number): string => {
+  if (!iso) return "";
+  const s = Math.round((Date.parse(iso) - now) / 1000);
+  if (s <= 0) return "now";
+  return s < 3600 ? `in ${Math.max(1, Math.floor(s / 60))}m` : s < 86400 ? `in ${Math.floor(s / 3600)}h` : `in ${Math.floor(s / 86400)}d`;
+};
+const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+const dayStart = (t: number) => {
+  const d = new Date(t);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+};
+/** Monday 00:00 of the week `t` is in, local time. */
+const weekStart = (t: number) => {
+  const d = new Date(dayStart(t));
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.getTime();
+};
+const addDays = (t: number, n: number) => {
+  const d = new Date(t);
+  d.setDate(d.getDate() + n);
+  return d.getTime();
+};
+const dayName = (t: number, long = false) =>
+  long ? new Date(t).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" })
+    : `${new Date(t).toLocaleDateString([], { weekday: "short" })} ${new Date(t).getDate()}`;
+
+// ---------------------------------------------------------------- the small parts
+
+function Face({ ghost, tone = "idle", size = 32 }: { ghost: string | null; tone?: string; size?: number }) {
+  const known = ghost ? ROSTER[ghost] : undefined;
+  return (
+    <span className={`gx-face gx-${tone}`} style={{ width: size, height: size }} aria-hidden="true">
+      {known ? <img src={`/ghosts/${known.id}-128.webp`} alt="" width={size} height={size} /> : <span className="gx-mark">{ghost ? "◇" : "•"}</span>}
+      {size >= 24 && <span className="gx-dot" />}
+    </span>
+  );
+}
+
+function Co({ c }: { c: OvCompany | undefined }) {
+  if (!c) return null;
+  return (
+    <span className="ov-co" style={{ ["--co" as string]: `var(--co-${c.color})` }} title={`${c.name}: this item is the company ${c.name}'s`}>
+      <span className="ov-co-dot" aria-hidden="true" />
+      {c.name}
+    </span>
+  );
+}
+
+const NEED_WORD: Record<OvNeed["kind"], string> = {
+  request: "Decision", schedule_draft: "New job", stuck: "Stuck", proposal: "Proposal", failed_run: "Failed run", feedback_change: "Change from your feedback",
+};
+const TIER_WORD: Record<string, string> = { local: "local model", frontier: "frontier model", subscription: "plan tokens" };
+const TIER_HINT: Record<string, string> = {
+  local: "Local: a lab model, free to run",
+  frontier: "Frontier: a frontier model through the gateway, metered",
+  subscription: "Plan tokens: Claude on the company's own accounts",
+};
+const reads = (tools: string[]) =>
+  tools.map((t) => ({ "github-read": "GitHub", web: "the web", "lab-read": "the lab's numbers", "tracker-read": "the tracker" })[t] ?? t).join(", ") || "nothing";
+const writes = (mayFile: number | null, autoStart: boolean) =>
+  !mayFile ? "digest only" : `up to ${mayFile} ticket${mayFile === 1 ? "" : "s"}${autoStart ? ", starts ghosts" : ""}`;
+
+function ColHead({ icon, tone, title, count, hint }: { icon: string; tone: string; title: string; count?: number; hint: string }) {
+  return (
+    <h3 className={`gx-colhead gx-tone-${tone}`} title={hint}>
+      <span className="gx-colicon" aria-hidden="true"><Icon id={icon} size={16} /></span>
+      <span className="gx-coltitle">{title}</span>
+      {count !== undefined && <span className="gx-count">{count}</span>}
+    </h3>
+  );
+}
+
+// ---------------------------------------------------------------- the Command Center's columns
+
+function NeedCard({ n, co, now }: { n: OvNeed; co: OvCompany | undefined; now: number }) {
+  const link = n.open ? routeHash(n.open) : null;
+  const due = n.due_at ? ahead(n.due_at, now) : "";
+  const q = n.request;
+  const d = n.schedule;
+  const decision = n.kind === "request" || n.kind === "schedule_draft" || n.kind === "feedback_change";
+  const where = q ? `Answer ${q.short_id} in BRODEC on your phone, or with: bromigos ghosts answer ${q.short_id} --choice ID` : "";
+  return (
+    <li className={`gx-card ov-need ov-u${n.urgency}${decision ? " gx-decision" : ""}${q?.reserved ? " rq-reserved" : ""}`}
+      title={`${co?.name ?? n.company} · ${NEED_WORD[n.kind]}: ${n.title}${n.why ? `. ${n.why}` : ""}`}>
+      <span className="gx-row gx-top">
+        <Face ghost={n.ghost} tone={decision ? "amber" : n.kind === "stuck" || n.kind === "failed_run" ? "amber" : "idle"} size={28} />
+        <span className="rq-word">{NEED_WORD[n.kind]}</span>
+        <Co c={co} />
+        {q?.reserved && (
+          <span className="rq-badge" title="Reserved: only the owner answers this, on their phone or at a terminal. No option approves it">
+            <Icon id="i-lock" size={16} />
+            owner only
+          </span>
+        )}
+        {(due || n.at) && (
+          <span className="rm-when" title={due ? `Due ${new Date(n.due_at!).toLocaleString()}` : `Since ${new Date(n.at!).toLocaleString()}`}>
+            {due ? (due === "now" ? "due now" : `due ${due}`) : ago(n.at, now)}
+          </span>
+        )}
+      </span>
+      {link ? (
+        <a className="rq-question ov-link" href={link} title={`${n.title}: open it in its company's room`}>{n.title}</a>
+      ) : (
+        <span className="rq-question">{n.title}</span>
+      )}
+      {n.why && <span className="small gx-why">{n.why}</span>}
+      {d && (
+        <span className="ov-draft" title="The job VECTOR drafted: when it runs, what it reads, what it may write and which model, before anyone says yes">
+          <span><b>{d.title || "A new job"}</b> · {d.when}{d.next_run ? ` · first run ${dayName(Date.parse(d.next_run))} ${clock(d.next_run)}` : ""}</span>
+          <span className="small">reads {reads(d.tools)} · {writes(d.may_file, d.auto_start)}{d.model_tier ? ` · ${TIER_WORD[d.model_tier]}` : ""}</span>
+          {d.pr_url && <a className="small" href={d.pr_url} target="_blank" rel="noreferrer noopener" title="The pull request with the job's file: open it on GitHub">the pull request ↗</a>}
+        </span>
+      )}
+      {q && q.options.length > 0 && <span className="small muted" title="The options offered">options: {q.options.join(" · ")}</span>}
+      {q && (
+        <>
+          <span className="rq-answer" title={`The board has no person, so it never answers. ${where}`}>
+            <Icon id="i-phone" size={16} />
+            Answer on phone or CLI
+          </span>
+          <Cmd text={`bromigos ghosts answer ${q.short_id}`} what={`the command that answers ${q.short_id}`}
+            hint={`Answer ${q.short_id} at a terminal with this, adding --choice ID; or in BRODEC on your phone`} />
+        </>
+      )}
+    </li>
+  );
+}
+
+function NowLine({ n, co, now }: { n: OvNow; co: OvCompany | undefined; now: number }) {
+  const link = n.open ? routeHash(n.open) : null;
+  const who = callsign(n.ghost) ?? (n.ghost ? "an unlisted ghost" : "a session");
+  const body = (
+    <span className="gx-row">
+      <Face ghost={n.ghost} tone="accent" size={32} />
+      <span className="gx-text">
+        <span className="rm-title">{n.title}</span>
+        <span className="rm-phrase gx-tone-accent">
+          {n.phrase || n.lane}
+          {n.attempt?.mode && n.attempt.mode !== "new" ? <span className="muted"> · {n.attempt.mode}{n.attempt.number ? ` ${n.attempt.number}` : ""}</span> : null}
+        </span>
+        <Co c={co} />
+      </span>
+      <span className="rm-when" title={n.since ? `For ${ago(n.since, now)}, since ${new Date(n.since).toLocaleTimeString()}` : ""}>{ago(n.since, now)}</span>
+    </span>
+  );
+  const hint = `${who} on ${n.title}: ${n.phrase || n.lane}${n.since ? `, for ${ago(n.since, now)}` : ""}. ${link ? "Opens it in its company's room" : ""}`;
+  return link ? <a className="gx-card ov-now" href={link} title={hint}>{body}</a> : <div className="gx-card ov-now" title={hint}>{body}</div>;
+}
+
+const CAL_STATE: Record<string, string> = { planned: "", paused: "paused", running: "running", filed: "filed", failed: "failed", missed: "missed", due: "due" };
+
+function CalLine({ i, co, compact }: { i: OvCalItem; co: OvCompany | undefined; compact?: boolean }) {
+  const link = i.open ? routeHash(i.open) : null;
+  const state = CAL_STATE[i.state] ?? i.state;
+  const hint = `${co?.name ?? i.company} · ${i.title} · ${new Date(i.at).toLocaleString()}${i.every ? ` · ${i.every}${i.count ? `, ${i.count} runs that day` : ""}` : ""}` +
+    `${state ? ` · ${state}` : ""}${i.kind !== "deadline" ? ` · reads ${reads(i.tools)} · ${writes(i.may_file, false)}${i.model_tier ? ` · ${TIER_WORD[i.model_tier]}` : ""}` : ""}`;
+  const inner = (
+    <>
+      <span className="ov-cal-time mono">{i.every ? "hourly" : clock(i.at)}</span>
+      <span className="ov-co-dot" style={{ ["--co" as string]: `var(--co-${co?.color ?? 0})` }} aria-hidden="true" />
+      <span className="ov-cal-title">{i.title}{i.count && i.every ? <span className="muted"> ×{i.count}</span> : null}</span>
+      {state && <span className={`ov-state ov-st-${i.state}`}>{state}</span>}
+      {!compact && i.model_tier && i.kind !== "deadline" && <span className={`ov-tier ov-t-${i.model_tier}`} title={TIER_HINT[i.model_tier]} aria-label={TIER_WORD[i.model_tier]} />}
+    </>
+  );
+  const cls = `ov-cal ov-k-${i.kind}${i.kind === "ran" ? " past" : ""}`;
+  return link ? <a className={cls} href={link} title={`${hint}. Opens it in its company's room`}>{inner}</a> : <span className={cls} title={hint}>{inner}</span>;
+}
+
+function DoneCard({ d, co, now }: { d: OvDone; co: OvCompany | undefined; now: number }) {
+  const word = { merged: "Merged", closed: "Closed", digest: "Digest filed", finding: "Finding", failed: "Failed" }[d.kind];
+  const link = d.open ? routeHash(d.open) : null;
+  return (
+    <li className={`gx-card ov-done ov-d-${d.kind}`}>
+      <span className="gx-row">
+        <Face ghost={d.ghost} tone={d.kind === "failed" ? "amber" : "done"} size={28} />
+        <span className="gx-text">
+          {link ? <a className="rm-title" href={link} title={`${d.title}: open it in its company's room`}>{d.title}</a> : <b className="rm-title">{d.title}</b>}
+          <span className="small">
+            <span className={`ov-done-word ov-d-${d.kind}`}>{word}</span>
+            {d.url && <> · <a href={d.url} target="_blank" rel="noreferrer noopener" title={`${word}: open its source`}>source ↗</a></>}
+          </span>
+          <Co c={co} />
+        </span>
+        <span className="rm-when">{ago(d.at, now)}</span>
+      </span>
+    </li>
+  );
+}
+
+/** A day in a line: how many, and the first that isn't an hourly job (those run all day). */
+const dayLine = (rows: OvCalItem[]): string => {
+  if (!rows.length) return "nothing scheduled";
+  const first = rows.find((r) => !r.every);
+  return `${rows.length} · ${first ? `first ${clock(first.at)} ${first.title}` : rows[0].title}`;
+};
+
+/** Coming up: what's left of today, then the next six days, a line each. */
+function ComingUp({ doc, items, cos, now }: { doc: OverviewDoc; items: OvCalItem[]; cos: Map<string, OvCompany>; now: number }) {
+  const today = dayStart(now);
+  const left = items.filter((i) => Date.parse(i.at) >= now && Date.parse(i.at) < addDays(today, 1));
+  const days = Array.from({ length: 6 }, (_, k) => addDays(today, k + 1)).map((t) => ({ t, rows: items.filter((i) => Date.parse(i.at) >= t && Date.parse(i.at) < addDays(t, 1)) }));
+  return (
+    <section className="gx-col" aria-label="Coming up" title="Coming up: today's and this week's scheduled jobs and deadlines, every company. The week calendar has them all">
+      <ColHead icon="i-snooze" tone="idle" title="Coming up" count={left.length} hint="What runs later today, and this week" />
+      <div className="gx-card ov-today">
+        <span className="ov-day-head">Today · {dayName(today, true)}</span>
+        {left.length === 0 ? <span className="small muted">Nothing more today.</span> : left.slice(0, 10).map((i, k) => <CalLine key={k} i={i} co={cos.get(i.company)} compact />)}
+        {left.length > 10 && <span className="small muted">and {left.length - 10} more</span>}
+      </div>
+      <ul className="ov-week-strip">
+        {days.map(({ t, rows }) => (
+          <li key={t} className="gx-card ov-strip-day" title={`${dayName(t, true)}: ${rows.length} item${rows.length === 1 ? "" : "s"}${rows.length ? `: ${rows.slice(0, 6).map((r) => `${clock(r.at)} ${r.title}`).join(", ")}` : ""}`}>
+            <span className="ov-day-head">{dayName(t)}</span>
+            <span className="ov-strip-dots" aria-hidden="true">
+              {rows.slice(0, 14).map((r, k) => <span key={k} className="ov-co-dot" style={{ ["--co" as string]: `var(--co-${cos.get(r.company)?.color ?? 0})` }} />)}
+            </span>
+            <span className="small muted">{dayLine(rows)}</span>
+          </li>
+        ))}
+      </ul>
+      <PillLink className="ov-more" kind="line" small icon="i-snooze" href="#room/calendar" hint="The week calendar: every company's jobs, runs and deadlines, day by day">The week calendar</PillLink>
+      {doc.truncated && <span className="small muted">The store sent its first items only.</span>}
+    </section>
+  );
+}
+
+function Command({ doc, view, cos, now }: { doc: OverviewDoc; view: Narrowed; cos: Map<string, OvCompany>; now: number }) {
+  return (
+    <div className="ov-cols gx-cols">
+      <section className="gx-col rq" aria-label="Needs you" title="Needs you: decisions, stuck work, failed jobs and proposals, every company, the most urgent first. Read-only here: answer on your phone or with bromigos ghosts answer">
+        <ColHead icon="i-ask" tone="amber" title="Needs you" count={view.needs.length} hint="What only a person can move on, the most urgent first" />
+        {view.needs.length === 0 ? <p className="small muted gx-empty">Nothing needs you.</p> : (
+          <ul className="rq-list">{view.needs.map((n, k) => <NeedCard key={k} n={n} co={cos.get(n.company)} now={now} />)}</ul>
+        )}
+      </section>
+      <section className="gx-col" aria-label="Going on now" title="Going on now: the ghosts at work and the jobs running, one line each">
+        <ColHead icon="i-ghost" tone="accent" title="Going on now" count={view.now.length} hint="Who is at work, on what, for how long" />
+        {view.now.length === 0 ? <p className="small muted gx-empty">No ghost is at work.</p> : view.now.map((n, k) => <NowLine key={k} n={n} co={cos.get(n.company)} now={now} />)}
+      </section>
+      <ComingUp doc={doc} items={view.calendar.filter((i) => i.kind !== "ran")} cos={cos} now={now} />
+      <section className="gx-col" aria-label="Done" title="Done: what merged, the digests filed and the doctor's findings, newest first. The board has no person, so it has no read place: the last seven days">
+        <ColHead icon="i-shares" tone="done" title="Done" count={view.done.length} hint="Merged, digests and findings, newest first" />
+        {view.done.length === 0 ? <p className="small muted gx-empty">Nothing finished lately.</p> : (
+          <ul className="rm-list">{view.done.map((d, k) => <DoneCard key={k} d={d} co={cos.get(d.company)} now={now} />)}</ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the week
+
+function Week({ doc, view, cos, now }: { doc: OverviewDoc; view: Narrowed; cos: Map<string, OvCompany>; now: number }) {
+  const first = weekStart(now);
+  const from = doc.calendar_from ? Date.parse(doc.calendar_from) : first;
+  const to = doc.calendar_to ? Date.parse(doc.calendar_to) : addDays(first, 7);
+  const [shift, setShift] = useState(0);
+  const start = addDays(first, shift * 7);
+  const days = Array.from({ length: 7 }, (_, k) => addDays(start, k));
+  const today = dayStart(now);
+  const canBack = addDays(start, -1) >= dayStart(from);
+  const canOn = addDays(start, 7) < to;
+  return (
+    <>
+      <div className="ov-weekbar">
+        <h3 className="ov-weektitle">{dayName(start, true)} – {dayName(addDays(start, 6), true)}</h3>
+        <button type="button" className="chip" onClick={() => setShift((s) => s - 1)} disabled={!canBack} aria-label="The week before"
+          title={canBack ? "The week before" : "The follower reads one week back: there is nothing earlier here"}>←</button>
+        <button type="button" className="chip" onClick={() => setShift(0)} disabled={shift === 0} aria-label="This week" title="Back to this week">This week</button>
+        <button type="button" className="chip" onClick={() => setShift((s) => s + 1)} disabled={!canOn} aria-label="The week after"
+          title={canOn ? "The week after" : "The follower reads about a week ahead: there is nothing later here"}>→</button>
+        <span className="small muted ov-legend" title="Each job's model: local is free, frontier is metered, plan tokens use the company's own Claude accounts">
+          <span className="ov-tier ov-t-local" aria-hidden="true" /> local <span className="ov-tier ov-t-frontier" aria-hidden="true" /> frontier <span className="ov-tier ov-t-subscription" aria-hidden="true" /> plan tokens
+        </span>
+      </div>
+      <div className="ov-week" role="list" aria-label="The week, day by day">
+        {days.map((t) => {
+          const rows = view.calendar.filter((i) => Date.parse(i.at) >= t && Date.parse(i.at) < addDays(t, 1));
+          const isToday = t === today;
+          const before = isToday ? rows.filter((i) => Date.parse(i.at) < now) : [];
+          const after = isToday ? rows.filter((i) => Date.parse(i.at) >= now) : rows;
+          return (
+            <div key={t} role="listitem" className={`ov-wday gx-card${isToday ? " today" : ""}${t < today ? " past" : ""}`} aria-label={dayName(t, true)}
+              title={`${dayName(t, true)}: ${rows.length} item${rows.length === 1 ? "" : "s"}`}>
+              <h4 className="ov-day-head">{dayName(t)}{isToday && <span className="ov-today-word">today</span>}</h4>
+              {rows.length === 0 && <span className="small muted">Nothing.</span>}
+              {before.map((i, k) => <CalLine key={`b${k}`} i={i} co={cos.get(i.company)} />)}
+              {isToday && <span className="ov-nowline" title={`Now: ${clock(new Date(now).toISOString())}, as of the last read`}><span>now {clock(new Date(now).toISOString())}</span></span>}
+              {after.map((i, k) => <CalLine key={`a${k}`} i={i} co={cos.get(i.company)} />)}
+            </div>
+          );
+        })}
+      </div>
+      <Jobs rows={view.schedules} cos={cos} now={now} />
+    </>
+  );
+}
+
+function Jobs({ rows, cos, now }: { rows: OvSchedule[]; cos: Map<string, OvCompany>; now: number }) {
+  if (!rows.length) return null;
+  return (
+    <section className="gx-card ov-jobs" aria-label="Every job" title="Every scheduled job of every company: when it runs, what it reads, what it may write, its model, and what its last run did. Metadata only: never a job's prompt or a digest's text">
+      <ColHead icon="i-snooze" tone="idle" title="Every job" count={rows.length} hint="Each company's scheduled jobs" />
+      <table className="ov-table">
+        <thead>
+          <tr><th>Job</th><th>When</th><th>Next</th><th>Last run</th><th>Reads</th><th>May write</th><th>Model</th></tr>
+        </thead>
+        <tbody>
+          {rows.map((s) => (
+            <tr key={`${s.company}/${s.id}`} className={s.enabled ? "" : "off"}>
+              <td><span className="ov-co-dot" style={{ ["--co" as string]: `var(--co-${cos.get(s.company)?.color ?? 0})` }} aria-hidden="true" /> <b>{s.title}</b> <span className="muted small">{cos.get(s.company)?.name}</span></td>
+              <td className="mono small">{s.when}{s.enabled ? "" : " · paused"}</td>
+              <td className="small">{s.next_run ? ahead(s.next_run, now) : "—"}</td>
+              <td className="small">{s.last.url ? <a href={s.last.url} target="_blank" rel="noreferrer noopener" title={`What the last run of ${s.title} did: open its run`}>{s.last.words || s.last.result || "a run"}</a> : s.last.words || s.last.result || "never ran"}{s.last.at ? <span className="muted"> · {ago(s.last.at, now)}</span> : null}</td>
+              <td className="small">{reads(s.tools)}</td>
+              <td className="small">{writes(s.may_file, s.auto_start)}</td>
+              <td className="small">{s.model_tier ? <span title={TIER_HINT[s.model_tier]}><span className={`ov-tier ov-t-${s.model_tier}`} aria-hidden="true" /> {TIER_WORD[s.model_tier]}</span> : "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- the crew
+
+function CrewCard({ g, co, jobs }: { g: OvCrew; co: OvCompany | undefined; jobs: Map<string, string> }) {
+  const name = callsign(g.ghost);
+  const rate = g.success_rate;
+  const w = g.week;
+  const work = [w.sessions && `${w.sessions} session${w.sessions === 1 ? "" : "s"}`, w.merged && `${w.merged} merged`, w.reviews && `${w.reviews} reviews`,
+    w.runs && `${w.runs} run${w.runs === 1 ? "" : "s"}${w.runs_failed ? ` (${w.runs_failed} failed)` : ""}`].filter(Boolean).join(" · ") || "no work this week";
+  const roles = g.roles.length ? g.roles.map(roleWords).join(", ") : roleWords(name ? ROSTER[g.ghost].role : "");
+  return (
+    <li className={`gx-card ov-crew${name ? "" : " gh-plain"}`} title={name ? `${name}, ${roles}, at ${co?.name ?? g.company}: ${work}` : "A ghost that isn't on the public roster: shown as a plain mark, never by name"}>
+      <span className="gx-row">
+        <Face ghost={name ? g.ghost : "◇"} tone={g.now ? "accent" : "idle"} size={52} />
+        <span className="gx-text">
+          <span className="gh-name">{name ?? "unlisted ghost"}{g.now ? <span className="ov-on"> · on {g.now} now</span> : null}</span>
+          <span className="gh-role">{roles}</span>
+          <Co c={co} />
+        </span>
+      </span>
+      {g.schedules.length > 0 && <span className="small" title="The scheduled jobs this ghost wears">owns {g.schedules.map((s) => jobs.get(`${g.company}/${s}`) ?? s).join(", ")}</span>}
+      <span className="small muted">{work}</span>
+      <span className="ov-rate" title={rate !== null ? `Success: ${Math.round(rate * 100)}% (${g.success_basis || "the store's count"})` : "No success rate yet: nothing finished to count"}>
+        <span className="ov-bar" aria-hidden="true"><span style={{ width: `${Math.round((rate ?? 0) * 100)}%` }} /></span>
+        <span className="small mono">{rate !== null ? `${Math.round(rate * 100)}%` : "—"}</span>
+      </span>
+      {g.success_basis && <span className="small muted">{g.success_basis}</span>}
+      {g.cost_tier && <span className="small" title={TIER_HINT[g.cost_tier]}><span className={`ov-tier ov-t-${g.cost_tier}`} aria-hidden="true" /> {TIER_WORD[g.cost_tier]}</span>}
+    </li>
+  );
+}
+
+function Crew({ view, cos }: { view: Narrowed; cos: Map<string, OvCompany> }) {
+  const jobs = new Map(view.schedules.map((s) => [`${s.company}/${s.id}`, s.title]));
+  const groups = [...cos.values()].map((c) => ({ c, rows: view.crew.filter((g) => g.company === c.slug) })).filter((x) => x.rows.length);
+  if (!groups.length) return <p className="small muted">No ghost has worked a shift in the last 30 days.</p>;
+  return (
+    <>
+      {groups.map(({ c, rows }) => (
+        <section key={c.slug} className="ov-crewgroup" aria-label={`${c.name}'s crew`}>
+          <h3 className="gx-colhead"><Co c={c} /><span className="gx-count">{rows.length} ghost{rows.length === 1 ? "" : "s"}</span></h3>
+          <ul className="ov-crewgrid">{rows.map((g) => <CrewCard key={g.ghost} g={g} co={c} jobs={jobs} />)}</ul>
+        </section>
+      ))}
+    </>
+  );
+}
+
+/** The crew by face, along the top of the Command Center: who is on, with the company's dot. */
+function CrewStrip({ view, cos }: { view: Narrowed; cos: Map<string, OvCompany> }) {
+  const on = [...view.crew].sort((a, b) => b.now - a.now || (b.last_seen_at ?? "").localeCompare(a.last_seen_at ?? "")).slice(0, 16);
+  if (!on.length) return null;
+  return (
+    <section className="gx-crew" aria-label="The crew" title="Every company's crew by face: who is at work now first. The Crew tab has their week">
+      <ul className="gh-list" tabIndex={0} aria-label="The crew" title="The crew: scroll sideways on a narrow screen">
+        {on.map((g) => {
+          const name = callsign(g.ghost);
+          const co = cos.get(g.company);
+          return (
+            <li key={`${g.company}/${g.ghost}`} className={`gh-card${name ? "" : " gh-plain"}`} title={name ? `${name} at ${co?.name}: ${g.now ? `on ${g.now} now` : "not at work now"}` : "A ghost that isn't on the public roster"}>
+              <span className="ov-facewrap">
+                <Face ghost={name ? g.ghost : "◇"} tone={g.now ? "accent" : "idle"} size={44} />
+                <span className="ov-co-dot ov-co-badge" style={{ ["--co" as string]: `var(--co-${co?.color ?? 0})` }} aria-hidden="true" />
+              </span>
+              <span className="gh-name">{name ?? "unlisted"}</span>
+              <span className="gh-role">{co?.name}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- the place
+
+interface Narrowed {
+  needs: OvNeed[];
+  now: OvNow[];
+  done: OvDone[];
+  calendar: OvCalItem[];
+  schedules: OvSchedule[];
+  crew: OvCrew[];
+}
+
+const TABS = [
+  { id: "", label: "Command Center", hint: "Command Center: what needs you, what's going on, what's coming up and what's done, every company" },
+  { id: "calendar", label: "Calendar", hint: "Calendar: every company's week, its scheduled jobs, the runs that happened and deadlines" },
+  { id: "crew", label: "Crew", hint: "Crew: each company's ghosts, their role, owned jobs, this week's work, success rate and cost tier" },
+];
+
+export function Overview({ route }: { route: Route }) {
+  const doc = useOverview();
+  const [only, flip] = useFilter();
+  const ok = doc && doc !== "error" && doc.available ? doc : null;
+  const cos = useMemo(() => new Map((ok?.companies ?? []).map((c) => [c.slug, c])), [ok]);
+  const view = useMemo<Narrowed>(() => {
+    const keep = <T extends { company: string }>(rows: T[]) => (only.size ? rows.filter((r) => only.has(r.company)) : rows);
+    return { needs: keep(ok?.needs_you ?? []), now: keep(ok?.now ?? []), done: keep(ok?.done ?? []), calendar: keep(ok?.calendar ?? []),
+      schedules: keep(ok?.schedules ?? []), crew: keep(ok?.crew ?? []) };
+  }, [ok, only]);
+  // no store with a Command Center (an older store, none set up, none answered yet): each company's room
+  if (doc && doc !== "error" && !doc.available) return <Room route={route} />;
+  const now = ok?.generated_at ? Date.parse(ok.generated_at) : ok?.read_at ?? Date.now();
+  const tab = TABS.some((t) => t.id === route.tab) ? route.tab : "";
+  const needsOf = (slug: string) => (ok?.needs_you ?? []).filter((n) => n.company === slug).length;
+  return (
+    <section className="page room gx ov" aria-label="Shift">
+      <header className="gx-head" title="Every company at once: what each company's ghosts are doing, read from its session store by the lab's follower (docs/shift.md)">
+        <h2 className="gx-title">{only.size === 1 ? `${cos.get([...only][0])?.name ?? [...only][0]}` : only.size ? "Some companies" : "All companies"}</h2>
+        <nav className="sh-tabs ov-tabs" aria-label="Command Center, Calendar, Crew">
+          {TABS.map((t) => (
+            <a key={t.id} className={`sh-tab${tab === t.id ? " on" : ""}`} href={t.id ? `#room/${t.id}` : "#room"} title={t.hint} aria-current={tab === t.id ? "page" : undefined}>{t.label}</a>
+          ))}
+        </nav>
+        <span className="gx-pills" role="group" aria-label="Narrow to companies">
+          <button type="button" className={`chip${only.size === 0 ? " on" : ""}`} onClick={() => flip(null)} aria-pressed={only.size === 0}
+            title="Every company: nothing narrowed">All</button>
+          {(ok?.companies ?? []).map((c) => (
+            <button key={c.slug} type="button" className={`chip ov-cochip${only.has(c.slug) ? " on" : ""}`} onClick={() => flip(c.slug)} aria-pressed={only.has(c.slug)}
+              style={{ ["--co" as string]: `var(--co-${c.color})` }}
+              title={`${c.name}: ${only.has(c.slug) ? "narrowed to it; click to stop" : "click to narrow the view to it; All shows every company again"}`}>
+              <span className="ov-co-dot" aria-hidden="true" />
+              {c.name}
+              {needsOf(c.slug) > 0 && <span className="gx-bubble" title={`${needsOf(c.slug)} need you at ${c.name}`}>{needsOf(c.slug)}</span>}
+            </button>
+          ))}
+          {(ok?.companies ?? []).map((c) => (
+            <a key={`room-${c.slug}`} className="chip ov-roomlink" href={`#c/${c.slug}`} title={`${c.name}'s room: its sessions by who moves next, the proof shelf and who answered what`}>
+              {c.name}&apos;s room
+            </a>
+          ))}
+        </span>
+        {ok && (
+          <p className="gx-sub" title="When the lab's follower last read the stores">
+            {view.needs.length ? `${view.needs.length} need${view.needs.length === 1 ? "s" : ""} you` : "Nothing needs you"} · {view.now.length} at work
+            <span className="muted">
+              {" "}· read {ok.read_at ? ago(new Date(ok.read_at).toISOString(), Date.now()) : "never"}
+              {!ok.following ? " · the follower isn't running" : ""}
+            </span>
+            {Object.entries(ok.stale).map(([slug, writers]) => (
+              <span key={slug} className="warn" title="A writer that feeds the store stopped reporting, so this company's items may be old"> · {cos.get(slug)?.name ?? slug}: {writers.join(", ")} stopped reporting</span>
+            ))}
+          </p>
+        )}
+      </header>
+      {doc === null && <p className="muted">Reading every company…</p>}
+      {doc === "error" && <p className="muted">The board couldn&apos;t read the Command Center this time. It tries again every 30 seconds.</p>}
+      {doc && doc !== "error" && Object.entries(doc.errors).map(([k, v]) => (
+        <p key={k} className="small warn" role="status">{k}: {v}</p>
+      ))}
+      {ok && tab === "" && (
+        <>
+          <CrewStrip view={view} cos={cos} />
+          <Command doc={ok} view={view} cos={cos} now={now} />
+        </>
+      )}
+      {ok && tab === "calendar" && <Week doc={ok} view={view} cos={cos} now={now} />}
+      {ok && tab === "crew" && <Crew view={view} cos={cos} />}
+    </section>
+  );
+}

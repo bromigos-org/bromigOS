@@ -14,14 +14,15 @@
 //     "stream": [ { "after_ms": 600, "event": "job" | "gone", "data": … } ],  replayed after it
 //     "vitals": { "myserver/24h": <GET /api/vitals> },
 //     "lab": <GET /api/lab>,                            the lab follower's word (absent: not following)
-//     "shift": <GET /api/shift> }                       the company room (absent: no [[shift]] set up)
+//     "shift": <GET /api/shift>,                        the company room (absent: no [[shift]] set up)
+//     "overview": <GET /api/overview> }                 every company at once (absent: an older store)
 // The lab's media come from fixtures/lab/NAME (scripts/make-fixtures.mjs copies the repository's
 // own art there under the follower's names).
 // Any document may be {"$status": N, "$error": {"code", "words"}} to stand for an error answer.
 
 import type { Api } from "./client";
 import { ApiError, cleanCode } from "./errors";
-import { readAccountFlow, readAccountPoll, readAction, readBoard, readDoor, readEvent, readLabStatus, readSession, readShift, readVitals } from "./read";
+import { readAccountFlow, readAccountPoll, readAction, readBoard, readDoor, readEvent, readLabStatus, readOverview, readSession, readShift, readVitals } from "./read";
 import type { Session } from "./types";
 
 type Err = { $status: number; $error?: { code: string; words: string } };
@@ -37,6 +38,7 @@ interface Fixture {
   vitals?: Record<string, unknown>;
   lab?: unknown;
   shift?: unknown;
+  overview?: unknown;
 }
 
 export function fixtureName(): string | null {
@@ -140,6 +142,11 @@ export function fixtureApi(name: string): Api {
     async shift() {
       owner();
       return readShift(answer((await load()).shift ?? { configured: false, following: false, companies: [], errors: {} }));
+    },
+    async overview() {
+      owner();
+      // a fixture without one stands for a store older than the Command Center: the rooms are shown
+      return readOverview(answer((await load()).overview ?? { configured: false, available: false, companies: [], errors: {} }));
     },
     mediaUrl: (n) => `/fixtures/lab/${encodeURIComponent(n)}`,
     act: async (verb, app, more) => readAction({ ok: true, job: null, words: `${verb} ${app}${more?.delete_data ? " and delete its data" : ""}: a fixture starts nothing.` }),
