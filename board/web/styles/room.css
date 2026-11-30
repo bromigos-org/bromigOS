@@ -199,7 +199,7 @@ article.rm-card { position: relative; }
 .ch-note:focus-visible { outline: 2px solid var(--accent-text); }
 
 /* the ticket's page (views/Session.tsx) */
-.tp { gap: 16px; }
+.tp { gap: 16px; padding-bottom: 72px; }   /* the last card clears the activity strip that sits over the page's foot */
 .tp-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 13.5px; }
 .tp-crumbs a { color: var(--ink2); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
 .tp-crumbs a:hover { color: var(--ink); }

@@ -33,7 +33,9 @@ test("the Command Center: every company, four columns, the crew by face", async 
   await expect(draft.locator(".ov-draft")).toContainText("mon 09:00");
   await expect(draft.locator(".ov-draft")).toContainText("reads the tracker · digest only · plan tokens");
   // read-only: where to answer, never a control that answers
-  await expect(needs.first().locator(".rq-answer")).toContainText("Answer on phone or CLI");
+  // the card never sends the owner away: its options are its choices, and it says the words go to VECTOR
+  await expect(needs.first().locator(".rq-answer")).toHaveText("Pick one: the card gives you the words for VECTOR");
+  await expect(needs.first()).not.toContainText("bromigos ghosts answer");
   await expect(ov.locator("form, input, textarea, button", { hasText: /approve|answer|yes|send|feedback/i })).toHaveCount(0);
   await expect(ov.locator(".ov-now")).toHaveCount(3);
   await expect(ov.locator(".ov-done")).toHaveCount(5);

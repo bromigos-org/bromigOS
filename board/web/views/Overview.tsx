@@ -199,7 +199,13 @@ function NeedCard({ n, co, now, canAct }: { n: OvNeed; co: OvCompany | undefined
       )}
       {needChoices(n) && <Choices ask={needChoices(n)!} canAct={canAct} />}
       {q && q.options.length > 0 && !needChoices(n) && <span className="small muted" title="The options offered">options: {q.options.join(" · ")}</span>}
-      {q && (
+      {q && needChoices(n) && (
+        <span className="rq-answer" title={`Pick an answer: the card gives you the words to send VECTOR. BRODEC on your phone answers ${q.short_id} too`}>
+          <Icon id="i-voice" size={16} />
+          Pick one: the card gives you the words for VECTOR
+        </span>
+      )}
+      {q && !needChoices(n) && (
         <>
           <span className="rq-answer" title={`Or: ${where}`}>
             <Icon id="i-phone" size={16} />
