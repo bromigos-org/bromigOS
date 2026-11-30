@@ -9,7 +9,7 @@ store = false
 
 [coverage]
 # Every image under these paths is some asset's output.
-paths = ["docs/images/**", "manual/src/images/**", "docs/diagrams/**"]
+paths = ["docs/images/**", "manual/src/images/**"]
 
 [privacy]
 # Run over every public picture media run made, before it is locked.
@@ -550,8 +550,8 @@ shown_in = ["manual/src/lab-board.md"]
 how = "test"
 job = "board"
 make = "door"
-pick = "door.png"
-post = ["width 1280", "quality 86"]
+pick = "desktop/door-door.png"
+post = ["crop 0 0 1280 680", "quality 86"]
 sources = ["board/web/components/", "board/web/views/", "board/web/pages/", "board/web/styles/", "board/web/shell/", "board/web/lib/", "board/web/tests/", "board/web/scripts/make-fixtures.mjs"]
 
 [[assets]]
@@ -562,8 +562,8 @@ shown_in = ["manual/src/lab-board.md"]
 how = "test"
 job = "board"
 make = "home"
-pick = "home.png"
-post = ["width 1280", "quality 86"]
+pick = "desktop/lab-home.png"
+post = ["crop 0 0 1280 840", "quality 86"]
 sources = ["board/web/components/", "board/web/views/", "board/web/pages/", "board/web/styles/", "board/web/shell/", "board/web/lib/", "board/web/tests/", "board/web/scripts/make-fixtures.mjs"]
 
 [[assets]]
@@ -574,8 +574,8 @@ shown_in = ["manual/src/lab-board.md"]
 how = "test"
 job = "board"
 make = "activity"
-pick = "activity.png"
-post = ["width 1280", "quality 86"]
+pick = "desktop/post-activity.png"
+post = ["crop 0 0 1280 840", "quality 86"]
 sources = ["board/web/components/", "board/web/views/", "board/web/pages/", "board/web/styles/", "board/web/shell/", "board/web/lib/", "board/web/tests/", "board/web/scripts/make-fixtures.mjs"]
 
 [[assets]]
@@ -586,8 +586,32 @@ shown_in = ["manual/src/lab-board.md"]
 how = "test"
 job = "board"
 make = "machine"
-pick = "machine.png"
-post = ["width 1280", "quality 86"]
+pick = "desktop/lab-m_myserver.png"
+post = ["crop 0 0 1280 840", "quality 86"]
+sources = ["board/web/components/", "board/web/views/", "board/web/pages/", "board/web/styles/", "board/web/shell/", "board/web/lib/", "board/web/tests/", "board/web/scripts/make-fixtures.mjs"]
+
+[[assets]]
+id = "lab-board-command"
+out = ["manual/src/images/lab-board-command.webp"]
+shows = "The Lab board's command page from its test copy and fixtures"
+shown_in = ["manual/src/lab-board.md"]
+how = "test"
+job = "board"
+make = "command"
+pick = "desktop/shift-room.png"
+post = ["crop 0 0 1280 840", "quality 86"]
+sources = ["board/web/components/", "board/web/views/", "board/web/pages/", "board/web/styles/", "board/web/shell/", "board/web/lib/", "board/web/tests/", "board/web/scripts/make-fixtures.mjs"]
+
+[[assets]]
+id = "lab-board-calendar"
+out = ["manual/src/images/lab-board-calendar.webp"]
+shows = "The Lab board's calendar page from its test copy and fixtures"
+shown_in = ["manual/src/lab-board.md"]
+how = "test"
+job = "board"
+make = "calendar"
+pick = "desktop/command-room_calendar.png"
+post = ["crop 0 0 1280 840", "quality 86"]
 sources = ["board/web/components/", "board/web/views/", "board/web/pages/", "board/web/styles/", "board/web/shell/", "board/web/lib/", "board/web/tests/", "board/web/scripts/make-fixtures.mjs"]
 
 [[assets]]

@@ -29,7 +29,7 @@ Each picture gets one of these states:
 from a virtual machine, a crop with callouts, or generated art.
 
 `media check` also runs in CI (the `media` workflow). It fails when the list is wrong: an
-image in `docs/images/`, `manual/src/images/` or `docs/diagrams/` that no entry makes, an
+image in `docs/images/` or `manual/src/images/` that no entry makes, an
 entry with no sources, or a source path that matches nothing. It only reports stale
 pictures, as a summary on the run. The lab's weekly media keeper turns them into re-shoot
 tickets.
