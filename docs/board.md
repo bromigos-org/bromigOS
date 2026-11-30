@@ -1502,6 +1502,35 @@ once for all of its companies, on the store's service port, and keeps the answer
 read-only as the room. On a store older than those routes the place shows each company's
 room as before. [shift.md](shift.md#the-command-center-on-the-lab-board) has the details.
 
+#### The company's tracker on the big screen
+
+A company's *tracker* is where its work is planned: tickets with due dates, weekly
+*cycles*, and an *intake* where ghosts' proposals wait for a person. When a company's
+store keeps one, the All companies view shows it in four places. All of it is read-only.
+
+- **Due dates, in the calendar.** A ticket's due date is an all-day line. An overdue
+  ticket gets a line of its own, "EX-12 due: …", marked `overdue` in red. The rest of a
+  company's due dates on one day are *folded* into a single line: how many, and the first
+  few references ("23 tickets due · EX-20, EX-21, …"). The store does the folding. The
+  hover hint names the references and says the line comes from the company's tracker.
+- **Cycles, in the calendar.** A cycle's first and last day are all-day lines. Each shows
+  the cycle's progress, such as "5 of 12 done (42%)".
+- **Intake proposals, under Needs you.** A proposal waiting in the tracker's intake is a
+  card marked "Proposal in intake", with the proposal's title.
+- **Plates, on the Crew tab.** Each ghost's card says what is on its *plate*: its open
+  tickets, how many are started and due soon, and the first references ("on its plate: 2
+  tickets, 1 started, 1 due soon · EX-12, EX-14"). Tickets on the shared "any ghost"
+  account belong to no one ghost yet. Each company with such tickets gets an **Any ghost**
+  card that shows them the same way.
+
+The board has no person of its own, so it never shows a person's own tickets coming due.
+Those show in BRODEC and in `bromigos ghosts`. The follower keeps the store's fields as
+they come, after its own checks: `due`, `cycle_start` and `cycle_end` items with `ref`,
+`done`, `total`, `folded` and `refs`, `intake` items under Needs you, and the crew's `plate`
+and `any_ghost`. The code is in `homelab/lib/bromigos_homelab/overview.py` and
+`board/web/views/Overview.tsx`. `board/web/tests/overview.spec.ts` checks the page against
+a fixture that carries one of each.
+
 ### A fleet's tasks
 
 A *fleet* is a set of coding agents that work through the issues of one business's
