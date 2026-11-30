@@ -1817,3 +1817,165 @@ def render_tracker(doc, t, title="Tracker"):
         out.append("")
     out.append("--mine, --ghost ID or --assignee NAME narrows; --all adds what closed lately and proposals.")
     return "\n".join(out).rstrip()
+
+
+# ------------------------------------------------------------------ connections
+# GET /v1/connections: what each company has connected for its agents, and how each stands (the
+# engine's docs/connections.md). One row for everything the agents can use, connected or not.
+
+CONN_GROUPS = ("workspace", "mail", "tracker", "code", "models", "tools", "budgets", "social")
+CONN_GROUP_WORDS = {"workspace": "Workspace", "mail": "Mail", "tracker": "Tracker", "code": "Code", "models": "Models",
+                    "tools": "Its own tools", "budgets": "Making things", "social": "Social"}
+CONN_STATE_WORDS = {"connected": "connected", "not_connected": "not connected", "needs_signin": "needs signing in again",
+                    "refused": "refused", "expiring": "expires soon", "not_available": "not available yet", "on": "on", "off": "off",
+                    "stopped": "stopped", "benched": "benched"}
+CONN_MARK = {"connected": "●", "on": "●", "benched": "◐", "expiring": "▲", "needs_signin": "✕", "refused": "✕", "stopped": "✕",
+             "not_connected": "○", "not_available": "·", "off": "○"}
+CONN_GAPS = ("not_connected", "needs_signin", "refused", "expiring")
+
+
+def connections(store, slugs=None):
+    """Each company's connections (GET /v1/connections): {"companies", "connections": [{company,
+    role, can_change, synced_at, heard_at, stale, says, entries}]}."""
+    try:
+        return _across(store, "/v1/connections", None, slugs)
+    except NoCommandCenter:
+        raise NoCommandCenter("the session store has no connections yet (it's older than this bromigos).")
+
+
+def connection_line(e, t):
+    """The one line a row says after its state: as whom, use, budget, switches, or what it takes."""
+    state = e.get("state")
+    usage = e.get("usage") if isinstance(e.get("usage"), dict) else {}
+    budget = e.get("budget") if isinstance(e.get("budget"), dict) else None
+    switches = e.get("switches") if isinstance(e.get("switches"), dict) else None
+    if state == "benched":
+        back = moment(usage.get("until") or usage.get("resets_at"))
+        return (f"until {clock(back)}" if back else "until its window resets") + (
+            f" · {usage.get('used_pct')}% used" if usage.get("used_pct") is not None else "")
+    if budget:
+        return (f"{clean(budget.get('spent'), 20) or '?'} of {clean(budget.get('budget'), 20) or '?'} {clean(budget.get('unit'), 10) or ''}"
+                f" this {clean(budget.get('period'), 10) or 'period'}")
+    if switches:
+        return (f"acts {clean(switches.get('acts'), 3)} · outward {clean(switches.get('outward'), 3)}"
+                + (" · stopped" if switches.get("stop") is True else ""))
+    bits = []
+    if e.get("borrowed_from"):
+        bits.append(f"borrowed from {clean(e['borrowed_from'], 40)}")
+    if e.get("as_whom"):
+        bits.append("as " + clean(e["as_whom"], 120))
+    refused, used = moment(e.get("last_refused")), moment(e.get("last_ok"))
+    if state == "needs_signin" and refused:
+        bits.append(f"refused {ago(t - refused)}")
+    elif used:
+        bits.append(f"used {ago(t - used)}")
+    if usage.get("used_pct") is not None and state != "benched":
+        bits.append(f"{usage['used_pct']}% used")
+    if not bits and state in CONN_GAPS + ("not_available",) and e.get("needs"):
+        bits.append(clean(e["needs"], 300))
+    return " · ".join(bits)
+
+
+def render_connections(doc, t):
+    """`bromigos connect`: each company's connections, grouped, one line a row: a mark, the name,
+    its state in words, and as whom or what it takes."""
+    cos = {c.get("slug"): c for c in doc.get("companies") or [] if isinstance(c, dict)}
+    out = []
+    for c in doc.get("connections") or []:
+        if not isinstance(c, dict):
+            continue
+        name = clean((cos.get(c.get("company")) or {}).get("name"), 40) or clean(c.get("company"), 40)
+        rows = [e for e in c.get("entries") or [] if isinstance(e, dict)]
+        gaps = sum(1 for e in rows if e.get("state") in CONN_GAPS)
+        head = f"{name}: " + (f"{gaps} need{'s' if gaps == 1 else ''} you" if gaps else "all connected")
+        if c.get("stale"):
+            head += " · may be old: the lab hasn't reported in half an hour"
+        out.append(head)
+        if not rows:
+            out += ["  " + (clean(c.get("says"), 200) or "Nothing reported yet."), ""]
+            continue
+        for group in CONN_GROUPS:
+            mine = [e for e in rows if e.get("group") == group]
+            if not mine:
+                continue
+            out.append(f"  {CONN_GROUP_WORDS[group]}")
+            for e in mine:
+                state = e.get("state")
+                words = CONN_STATE_WORDS.get(state, clean(state, 20))
+                detail = connection_line(e, t)
+                out.append(cut(f"    {CONN_MARK.get(state, '?')} {clean(e.get('name'), 40):<30}{words}", WIDTH))
+                if detail:
+                    out += wrap(detail, "        ")
+        out.append("")
+    if any(c.get("can_change") for c in doc.get("connections") or [] if isinstance(c, dict)):
+        out += wrap("To connect a company's Google Workspace: bromigos connect google --company NAME. Every other row that isn't "
+                    "connected says what it takes.", "")
+    return "\n".join(out).rstrip()
+
+
+# ------------------------------------------------------------------ connecting
+# The lab's connections receiver, behind the same name as the store (/v1/connect/; the engine's
+# docs/connections.md, "Connecting"): a founder connects a company's Google Workspace with their
+# own sign-in. Nothing secret comes back: a state, a consent address, then who it connected as.
+
+CUSTOMER_ASK = ("Which folders, drives or calendars hold customers' material? They will not be read. "
+                "Answer `none`, or their ids.")
+_ITEM = re.compile(r"[A-Za-z0-9_@.-]{1,200}")
+
+
+def customer_marking(text):
+    """--customer-data: `none`, or folders/drives/calendars, as `folders=ID,ID calendars=ID` or JSON."""
+    text = (text or "").strip()
+    if not text:
+        raise Bad("--customer-data is needed. " + CUSTOMER_ASK)
+    if text.lower() == "none":
+        return {"none": True}
+    try:
+        doc = json.loads(text)
+    except ValueError:
+        doc = {}
+        for part in text.split():
+            key, _, ids = part.partition("=")
+            doc[key] = [i for i in ids.split(",") if i]
+    if not isinstance(doc, dict) or not doc or set(doc) - {"folders", "drives", "calendars", "labels"} or not all(
+            isinstance(v, list) and v and all(isinstance(i, str) and _ITEM.fullmatch(i) for i in v) for v in doc.values()):
+        raise Bad("--customer-data is `none`, or folders=ID,ID drives=ID calendars=ID (ids only). " + CUSTOMER_ASK)
+    return doc
+
+
+def client_file(path):
+    """(kind, {client_id, client_secret}) from a client file Google offered when the client was made:
+    `web` for a Web application client, `desktop` for a Desktop app client."""
+    try:
+        with open(os.path.expanduser(path), encoding="utf-8") as f:
+            doc = json.load(f)
+    except (OSError, ValueError) as e:
+        raise Bad(f"{clean(path, 80)} isn't a client file Google offered ({type(e).__name__})")
+    for key, kind in (("web", "web"), ("installed", "desktop")):
+        part = doc.get(key) if isinstance(doc, dict) else None
+        if isinstance(part, dict) and isinstance(part.get("client_id"), str) and isinstance(part.get("client_secret"), str):
+            return kind, {"client_id": part["client_id"], "client_secret": part["client_secret"]}
+    raise Bad(f"{clean(path, 80)} isn't a web or desktop client file (Google Cloud > Clients > Download JSON)")
+
+
+def connect_error(e):
+    """A receiver's refusal in its own words (its `error.message`), or the Problem's."""
+    body = getattr(e, "body", None) or {}
+    err = body.get("error") if isinstance(body, dict) else None
+    return clean(err.get("message"), 300) if isinstance(err, dict) and err.get("message") else e.words
+
+
+def connect_clients(store, company, files):
+    body = {"company": company, "surface": "cli"}
+    for path in files:
+        kind, client = client_file(path)
+        body[kind] = client
+    return store.send("POST", "/v1/connect/google/clients", body)
+
+
+def connect_start(store, company, customer):
+    return store.send("POST", "/v1/connect/google/start", {"company": company, "customer_data": customer, "redirect": "web", "surface": "cli"})
+
+
+def connect_flow(store, flow):
+    return store.get(f"/v1/connect/flows/{q(flow)}", cached=False)

@@ -138,6 +138,24 @@ and the proposals waiting in intake. The Command Center lists your tickets too, 
 yours that is due within two days, or overdue, under Needs you; the calendar shows due dates and
 when each cycle ends.
 
+### Connections
+
+What each of your companies has connected for its ghosts, and how each stands:
+
+```
+bromigos connect
+```
+
+Each company lists everything its ghosts can use, connected or not: Google Workspace, email, the tracker, GitHub, each model account (and whether it's benched until its usage resets), the company's own tools, the switches and budgets for making things, and social accounts.
+
+Each line has a mark and its state in words, then one of:
+
+- the account it is connected as;
+- when it was last used;
+- for a row that isn't connected, what it takes.
+
+Add `--company NAME` to see one company.
+
 ### Tell them how they did
 
 ```bash

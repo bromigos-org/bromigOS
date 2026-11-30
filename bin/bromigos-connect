@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+# bromigos:summary=What each of your companies has connected for its agents (Google Workspace, mail, the tracker, GitHub, the model accounts, its own tools, budgets and switches, social accounts) and how each stands, from your lab's session store
+# bromigos:args=[--company NAME] [--json] | google --company NAME [--customer-data none|IDS] [--no-browser] | google --clients FILE... --company NAME
+# bromigos:examples=bromigos connect; bromigos connect --company example-co; bromigos connect --json; bromigos connect google --company example-co --customer-data none; bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co
+"""bromigos-connect (`bromigos connect`): your companies' connections for their agents (docs/ghosts.md).
+
+Your ghosts work through accounts their company connects: its Google Workspace, its tracker,
+GitHub, the model accounts they think with, the company's own tools, and the budgets and switches
+for anything they make. This lists all of it, per company, connected or not, from your lab's
+session store with the sign-in `bromigos login` keeps. Every one of your computers, your phone
+and the Lab board show the same list.
+
+  bromigos connect                    every company your account is a member of: one line for
+                                      everything its agents can use, with a mark, the state in
+                                      words, and as whom it is connected, when it was last used,
+                                      or what it takes when it isn't connected
+      --company NAME[,NAME]           only these companies
+      --json                          the list as JSON
+  bromigos connect google --company NAME
+                                      connect the company's Google Workspace (calendar, Drive,
+                                      Docs, Meet's notes): your browser opens Google's page, you
+                                      choose the company's account and allow every permission,
+                                      and the lab keeps the sign-in. A founder of the company only.
+                                      Needs this computer on your lab's private network: Google
+                                      sends the browser back to the lab there
+      --customer-data none|IDS        which folders, drives or calendars hold customers' material
+                                      (they will not be read): none, or folders=ID,ID
+                                      calendars=ID drives=ID. Asked when not given
+      --no-browser                    print Google's address instead of opening it
+  bromigos connect google --clients FILE... --company NAME
+                                      hand the lab the company's Google sign-in clients once: the
+                                      files Google offered when you made the Web application client
+                                      (and the Desktop app client, for the phone and desktop apps).
+                                      Only how much of each ends in is printed
+
+Marks: ● connected or on, ◐ benched until its window resets, ▲ expires soon, ✕ needs signing in
+again (or refused, or stopped), ○ not connected or off, · not available yet.
+
+Never a key or a token: the store has no field for one.
+
+Exit status: 0 listed, 2 a bad option, 3 not signed in or not allowed, 4 the store didn't answer
+(the last list kept on this computer is shown, with its age).
+"""
+import json
+import os
+import sys
+
+here = os.path.dirname(os.path.realpath(__file__))
+for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib/bromigos/lib")):
+    if os.path.isdir(candidate):
+        sys.path.insert(0, candidate)
+
+import bromigos_ghosts as G  # noqa: E402
+
+USAGE = __doc__.split("\n\n", 1)[1]
+
+
+def say(words):
+    print("bromigos connect: " + words, file=sys.stderr)
+
+
+def google(argv):
+    args, got, files = list(argv), {}, []
+    while args:
+        a = args.pop(0)
+        if a in ("--company", "--customer-data"):
+            if not args:
+                say(f"{a} needs a value")
+                return G.BAD
+            got[a] = args.pop(0)
+        elif a == "--no-browser":
+            got[a] = True
+        elif a == "--clients":
+            while args and not args[0].startswith("--"):
+                files.append(args.pop(0))
+            if not files:
+                say("--clients takes the client files Google offered")
+                return G.BAD
+        else:
+            say(f"unknown option {G.clean(a, 30)}. `bromigos connect --help` lists them.")
+            return G.BAD
+    company = got.get("--company", "")
+    if not G._SLUG.fullmatch(company):
+        say("--company names the company (its short name, as `bromigos connect` lists it)")
+        return G.BAD
+    try:
+        cfg = G.load_config()
+        store = G.Store(cfg["url"], cache=G.Cache(G.cache_dir(), cfg["url"]))
+        if files:
+            got_back = G.connect_clients(store, company, files)
+            for s in got_back.get("stored") or []:
+                print(f"Stored the {G.clean(s.get('client'), 10)} client (secret ending {G.clean(s.get('ends_in'), 12)}).")
+            print("\n".join(G.wrap(G.clean(got_back.get("words"), 300) or "Stored.", "")))
+            return G.OK
+        answer = got.get("--customer-data")
+        if answer is None and sys.stdin.isatty():
+            print("\n".join(G.wrap(G.CUSTOMER_ASK, "")))
+            answer = input("> ")
+        customer = G.customer_marking(answer)
+        started = G.connect_start(store, company, customer)
+        url = started.get("auth_url") or ""
+        if not url.startswith("https://accounts.google.com/"):
+            say("the lab answered without Google's address: nothing was started")
+            return G.UNREACHABLE
+        print("Choose the company's Google account and allow every permission it asks for.")
+        opened = False
+        if "--no-browser" not in got:
+            import webbrowser
+            opened = webbrowser.open(url)
+        print(("Your browser opened Google's page. If it did not, open:" if opened else "Open this in your browser on this computer:") + f"\n\n  {url}\n")
+        print("Waiting for Google (10 minutes)...")
+        deadline = G.now() + 600
+        while G.now() < deadline:
+            G.sleep(2)
+            flow = G.connect_flow(store, started.get("flow", ""))
+            if flow.get("state") == "done":
+                print("\n".join(G.wrap(G.clean(flow.get("words"), 300), "")))
+                return G.OK
+            if flow.get("state") == "refused":
+                say(G.clean(flow.get("words"), 300) or "not connected")
+                return G.DENIED
+        say("no answer from Google within 10 minutes; nothing was connected. Run this again.")
+        return G.UNREACHABLE
+    except G.Problem as e:
+        say(G.connect_error(e))
+        return e.code
+
+
+def main(argv):
+    if argv[:1] == ["google"] and not any(a in ("-h", "--help") for a in argv):
+        return google(argv[1:])
+    args, got = list(argv), {}
+    if any(a in ("-h", "--help", "help") for a in args):
+        print(USAGE)
+        return G.OK
+    while args:
+        a = args.pop(0)
+        if a == "--json":
+            got["--json"] = True
+        elif a == "--company":
+            if not args:
+                say("--company needs a value")
+                return G.BAD
+            got["--company"] = args.pop(0)
+        else:
+            say(f"unknown option {G.clean(a, 30)}. `bromigos connect --help` lists them.")
+            return G.BAD
+    slugs = None
+    if got.get("--company"):
+        slugs = [n.strip() for n in got["--company"].split(",") if n.strip()]
+        bad = [n for n in slugs if not G._SLUG.fullmatch(n)]
+        if bad:
+            say(f"{G.clean(bad[0], 40)!r} isn't a company's short name (lower case, digits and dashes)")
+            return G.BAD
+    try:
+        cfg = G.load_config()
+        store = G.Store(cfg["url"], cache=G.Cache(G.cache_dir(), cfg["url"]))
+        doc = G.connections(store, slugs)
+    except G.Problem as e:
+        say(e.words)
+        return e.code
+    stale = store.stale is not None
+    if "--json" in got:
+        print(json.dumps({"schema": G.SCHEMA, "kind": "connections", "companies": doc.get("companies"),
+                          "connections": doc.get("connections"), "stale": stale}, indent=1, ensure_ascii=False))
+    else:
+        if stale:
+            print(G.stale_head(store, G.now()))
+        print(G.render_connections(doc, G.now()))
+    return G.UNREACHABLE if stale else G.OK
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        sys.exit(141)

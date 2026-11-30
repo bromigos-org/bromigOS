@@ -289,6 +289,9 @@ package() {
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-ghosts
   # its MCP server (stdio) for an interactive session's send, ask and inbox (`bromigos ghosts mcp`)
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-ghosts-mcp
+  # `bromigos connect` (docs/ghosts.md): what each company has connected for its agents, and how
+  # each stands, from the lab's session store (reads only)
+  install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-connect
   # Hyprland's auto-reload held off while a transaction replaces the desktop's default
   # config, then one verified reload (bromigos session hold|release; docs/update.md)
   install -Dm0644 -t "$pkgdir/usr/share/libalpm/hooks/" \
