@@ -270,7 +270,7 @@ and nothing is written.
 |---|---|---|
 | `waybar.css.tpl` | A `@define-color` per role, and the bar's icons | waybar's `style.css`, by `@import` |
 | `gtklock.css.tpl` | The same, for the lock screen | gtklock's `style.css`, by `@import` |
-| `hyprlock.conf.tpl` | The fallback lock screen's colours, as hyprlang variables (`$phosphor`, `$panel` and so on) | nothing yet: `desktop/hypr/hyprlock.conf` still has the Wick's colours |
+| `hyprlock.conf.tpl` | The fallback lock screen's colours, as hyprlang variables (`$phosphor`, `$panel` and so on) | hyprlock's `hyprlock.conf`, by `source`, over the Wick's colours it starts with |
 | `rofi.rasi.tpl` | rofi's variables and the launcher's layers | the launcher's theme, by `@import` |
 | `kitty.conf.tpl` | The terminal palette | `kitty.conf`, by `include` |
 | `ghostty.theme.tpl` | The terminal palette, as a Ghostty theme | `~/.config/ghostty/themes/bromigos`, a link the `apps` hook makes |
@@ -1318,8 +1318,10 @@ bromigos-live world rollcall               # play the login roll call
 
 ## What isn't themed yet
 
-- **hyprlock**, the fallback lock screen, keeps the Wick's colours. Its background and
-  emblem follow the theme, through the `wallpaper` and `emblem` hooks.
+- **hyprlock's prompt lines** (`> PASSPHRASE`, `> VERIFYING`, `> REJECTED`) keep the
+  Wick's colours. They're written as literal colours in Pango markup. The rest of the
+  fallback lock screen takes the theme's colours, by `source` of the rendered
+  `hyprlock.conf`.
 - **The login screen (SDDM) and the boot splash (Plymouth)** keep the Wick's look. Their
   files are in system folders that a user's `theme set` can't write.
 - **libadwaita apps** take a new theme when they next start.
@@ -1353,6 +1355,12 @@ bromigos-live world rollcall               # play the login roll call
   the others where the theme shows. A preview drawn in the nested desktop must have been
   captured at the size it asked for. The switcher fails a render if any part of it has no
   hover hint. `--previews DIR` reuses an earlier run's previews.
+- **The fallback lock screen's colours.** `desktop/tests/test_hyprlock_config.py` parses
+  `desktop/hypr/hyprlock.conf` in a throwaway home, with Mire's rendered `hyprlock.conf`
+  and without one. With it, Mire's colours win; without it, the Wick's stand and the file
+  loads with no error. A model of hyprlang's rules always runs. The real hyprlang runs too
+  where `pkg-config hyprlang` and a C++23 compiler are found; otherwise that check skips
+  and says why. Nothing runs hyprlock.
 - **The den's recolouring.** `live/tests/test_retint.py` and
   `live/tests/offscreen_retint.py`.
 - **Zettlr.** `core/crates/bromigos/tests/theme_cli.rs` renders every theme in a

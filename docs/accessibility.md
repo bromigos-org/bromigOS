@@ -239,7 +239,7 @@ These keep the Wick's colours under high contrast:
 
 - the worlds' painted art, which is a scene rather than text;
 - the boot splash and the login screen;
-- hyprlock, the fallback lock screen.
+- the prompt lines of hyprlock, the fallback lock screen (its other colours follow).
 
 ## Tests
 
