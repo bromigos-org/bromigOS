@@ -26,7 +26,7 @@ body { background: var(--canvas); }
 .sh-i.on .sh-sd, .sh-i.on .sh-up, .sh-i:hover .sh-sd, .sh-i:hover .sh-up { background: transparent; }
 .sh-i .sh-sd.ok { color: var(--done); }
 @container proto (max-width: 860px) {
-  .sh-rail { box-shadow: inset 0 1px 0 var(--ring); border-top: 0; padding: 4px 2px; }
+  .sh-rail { box-shadow: inset 0 1px 0 var(--ring); border-top: 0; padding: 5px 2px 4px; }  /* 53 tall, as before: the strip sits on it (bottom: 53px) */
   .sh-i { width: 44px; height: 44px; }
   .sh-i.on::before { left: 50%; top: auto; bottom: -6px; width: 20px; height: 3px; margin: 0 0 0 -10px; }
 }
