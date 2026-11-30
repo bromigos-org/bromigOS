@@ -238,7 +238,7 @@ function CalLine({ i, co, compact }: { i: OvCalItem; co: OvCompany | undefined; 
   const link = i.open ? routeHash(i.open) : null;
   const tracked = TRACKED(i);
   const state = i.kind === "cycle_start" || i.kind === "cycle_end" ? "" : (CAL_STATE[i.state] ?? i.state);
-  const title = i.kind === "due" && i.ref && !i.folded ? `${i.ref} due: ${i.title}` : i.title;
+  const title = i.kind === "due" && i.ref && !i.folded ? `${i.yours ? "Yours: " : ""}${i.ref} due: ${i.title}` : i.title;
   const refs = i.folded && i.refs.length ? `${i.refs.join(", ")}${(i.count ?? 0) > i.refs.length ? ", …" : ""}` : "";
   const when = tracked ? `${i.date ?? new Date(i.at).toLocaleDateString()}, all day` : new Date(i.at).toLocaleString();
   const hint = `${co?.name ?? i.company} · ${title} · ${when}${i.every ? ` · ${i.every}${i.count ? `, ${i.count} runs that day` : ""}` : ""}` +
@@ -254,7 +254,8 @@ function CalLine({ i, co, compact }: { i: OvCalItem; co: OvCompany | undefined; 
       {!compact && i.model_tier && i.kind !== "deadline" && !tracked && <span className={`ov-tier ov-t-${i.model_tier}`} title={TIER_HINT[i.model_tier]} aria-label={TIER_WORD[i.model_tier]} />}
     </>
   );
-  const cls = `ov-cal ov-k-${i.kind}${i.kind === "ran" ? " past" : ""}`;
+  // the signed-in person's own ticket: apart from the day's fold, and red while it is due
+  const cls = `ov-cal ov-k-${i.kind}${i.kind === "ran" ? " past" : ""}${i.yours ? " ov-yours" : ""}`;
   return link ? <a className={cls} href={link} title={`${hint}. Opens it in its company's room`}>{inner}</a> : <span className={cls} title={hint}>{inner}</span>;
 }
 
