@@ -270,6 +270,7 @@ and nothing is written.
 |---|---|---|
 | `waybar.css.tpl` | A `@define-color` per role, and the bar's icons | waybar's `style.css`, by `@import` |
 | `gtklock.css.tpl` | The same, for the lock screen | gtklock's `style.css`, by `@import` |
+| `hyprlock.conf.tpl` | The fallback lock screen's colours, as hyprlang variables (`$phosphor`, `$panel` and so on) | nothing yet: `desktop/hypr/hyprlock.conf` still has the Wick's colours |
 | `rofi.rasi.tpl` | rofi's variables and the launcher's layers | the launcher's theme, by `@import` |
 | `kitty.conf.tpl` | The terminal palette | `kitty.conf`, by `include` |
 | `ghostty.theme.tpl` | The terminal palette, as a Ghostty theme | `~/.config/ghostty/themes/bromigos`, a link the `apps` hook makes |
