@@ -382,6 +382,37 @@ def post_process(src: Path, dst: Path, steps):
         raise SystemExit(f"media: can't write {dst.suffix} from {src.suffix}; make the job write it")
 
 
+def same_picture(a: Path, b: Path, tol=1.0) -> bool:
+    """Two pictures that look the same: equal size and a mean difference under tol (0-255)."""
+    try:
+        from PIL import Image, ImageChops, ImageStat  # noqa: PLC0415
+
+        with Image.open(a) as x, Image.open(b) as y:
+            if x.size != y.size or getattr(x, "n_frames", 1) != getattr(y, "n_frames", 1):
+                return False
+            if getattr(x, "n_frames", 1) > 1:
+                return False
+            d = ImageChops.difference(x.convert("RGB"), y.convert("RGB"))
+            return sum(ImageStat.Stat(d).mean) / 3 < tol
+    except Exception:
+        return False
+
+
+def place(src: Path, dst: Path, steps):
+    """Write src to dst through the post steps, unless dst already shows the same picture: then
+    dst keeps its bytes (no churn in the repository) and only the lock moves."""
+    if not dst.exists():
+        post_process(src, dst, steps)
+        return "new"
+    tmp = dst.with_name(f".media-new-{dst.name}")
+    post_process(src, tmp, steps)
+    if same_picture(tmp, dst):
+        tmp.unlink()
+        return "same"
+    tmp.replace(dst)
+    return "changed"
+
+
 def run_job(m: Manifest, name, assets, dry, keep):
     job = m.jobs[name]
     work = Path(keep) / name if keep else Path(tempfile.mkdtemp(prefix=f"media-{name}."))
@@ -439,8 +470,8 @@ def cmd_run(m, args):
                 print(f"media: {a['id']}: the job wrote no {a['pick']}", file=sys.stderr)
                 failed.append(a["id"])
                 continue
-            for o in a["out"]:
-                post_process(src, m.root / o, a.get("post", []))
+            results = {place(src, m.root / o, a.get("post", [])) for o in a["out"]}
+            print(f"media: {a['id']}: " + ("unchanged (kept the file)" if results == {"same"} else "made"))
             made.append(a)
         if not args.keep:
             shutil.rmtree(work, ignore_errors=True)

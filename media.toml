@@ -23,21 +23,22 @@ heavy = true
 needs = ["kwin_wayland", "Hyprland", "waybar", "grim", "kitty", "weston", "qemu + OVMF (boot-menu)", "a GPU with EGL", "tesseract"]
 
 [jobs.shift-window]
-run = "bin/bromigos-shift render window {out}/out.png --demo homelab/tests/fixtures/shift/example-co.json --route /c/example-co/s/GS-226/event/6"
+run = "tools/media/weston-run.sh --size 1400x900 -- python3 desktop/bin/bromigos-shift render window {out}/out.png --demo homelab/tests/fixtures/shift/example-co.json --route /c/example-co/s/GS-226/event/6"
 needs = ["weston"]
 
 [jobs.shift-command-center]
-run = "bin/bromigos-shift render window {out}/out.png --demo homelab/tests/fixtures/shift/example-co.json --route command"
+run = "tools/media/weston-run.sh --size 1400x900 -- python3 desktop/bin/bromigos-shift render window {out}/out.png --demo homelab/tests/fixtures/shift/example-co.json --route command"
 needs = ["weston"]
 
 [jobs.shift-calendar]
-run = "bin/bromigos-shift render window {out}/out.png --demo homelab/tests/fixtures/shift/example-co.json --route calendar"
+run = "tools/media/weston-run.sh --size 1400x900 -- python3 desktop/bin/bromigos-shift render window {out}/out.png --demo homelab/tests/fixtures/shift/example-co.json --route calendar"
 needs = ["weston"]
 
 [jobs.settings]
 # One picture per page: {ids} is the pages.
-run = "for p in ${MEDIA_IDS//,/ }; do desktop/settings/bromigos-settings --render {out}/$p.png --page $p; done"
-needs = ["weston (or the toolkit's offscreen backend)"]
+# tools/settings/render.sh: a private headless weston, a throwaway home, the made-up laptop's stand-ins.
+run = "for p in ${MEDIA_IDS//,/ }; do if [ $p = search ]; then tools/settings/render.sh {out} --fixtures --page idle --search 'do not disturb' --name search wick && mv {out}/wick-idle-search.png {out}/search.png; else tools/settings/render.sh {out} --fixtures --page $p wick && mv {out}/wick-$p.png {out}/$p.png; fi; done"
+needs = ["weston", "core/target/debug/bromigos (cargo build -p bromigos in core/), or BROMIGOS"]
 
 [jobs.den-tv-guide]
 run = "BROMIGOS_TEST_SHOTS={out} python3 -m pytest -q desktop/tests/test_den_tv_guide.py"
@@ -54,11 +55,11 @@ heavy = true
 needs = ["node 22", "playwright chromium"]
 
 [jobs.lab-tui]
-run = "LAB_SCREENSHOTS={out} python3 -m unittest -q homelab/tests/test_lab_tui.py"
+run = "cd homelab && LAB_SNAPSHOT_PNG={out}/lab-console.png PYTHONPATH=lib:../lib:tests python3 -m unittest -q tests.test_lab_tui"
 needs = ["python-textual", "rsvg-convert"]
 
 [jobs.media-tui]
-run = "MEDIA_SCREENSHOTS={out} python3 -m unittest -q homelab/tests/test_media_tui.py"
+run = "cd homelab && MEDIA_SCREENSHOTS={out} PYTHONPATH=lib:../lib:tests python3 -m unittest -q tests.test_media_tui && for f in {out}/media-*.svg; do rsvg-convert -w 1600 -o ${f%.svg}.png $f; done"
 needs = ["python-textual", "rsvg-convert"]
 
 [jobs.install-pictures]
@@ -546,26 +547,23 @@ sources = ["board/web/components/", "board/web/views/", "board/web/pages/", "boa
 [[assets]]
 id = "manual-lab-console"
 out = ["manual/src/images/lab-console.webp"]
-shows = "bromigos lab (lab-console) on the recorded fake lab"
+shows = "bromigos lab's dashboard on the recorded fake lab"
 shown_in = ["manual/src/lab.md"]
 how = "test"
 job = "lab-tui"
 make = "lab-console"
 pick = "lab-console.png"
-post = ["quality 86"]
+post = ["width 1600", "quality 86"]
 sources = ["homelab/lib/bromigos_homelab/tui.py", "homelab/lib/bromigos_homelab/tuiux.py", "homelab/lib/bromigos_homelab/shifttab.py", "homelab/lib/bromigos_homelab/console.py", "homelab/tests/test_lab_tui.py", "lib/bromigos_textual.py"]
 
 [[assets]]
 id = "manual-lab-job-cancel"
 out = ["manual/src/images/lab-job-cancel.webp"]
-shows = "bromigos lab (lab-job-cancel) on the recorded fake lab"
+shows = "bromigos lab asking before it cancels a job (recorded fake lab)"
 shown_in = ["manual/src/lab.md"]
-how = "test"
-job = "lab-tui"
-make = "lab-job-cancel"
-pick = "lab-job-cancel.png"
-post = ["quality 86"]
+how = "hand"
 sources = ["homelab/lib/bromigos_homelab/tui.py", "homelab/lib/bromigos_homelab/tuiux.py", "homelab/lib/bromigos_homelab/shifttab.py", "homelab/lib/bromigos_homelab/console.py", "homelab/tests/test_lab_tui.py", "lib/bromigos_textual.py"]
+note = "a Textual export of the cancel question, cropped by hand"
 
 [[assets]]
 id = "media-library"
@@ -575,7 +573,7 @@ shown_in = ["manual/src/media.md", "manual/src/lab.md"]
 how = "test"
 job = "media-tui"
 make = "library"
-pick = "library.png"
+pick = "media-tv.png"
 post = ["width 1600", "quality 86"]
 sources = ["homelab/lib/bromigos_homelab/mediatui.py", "homelab/tests/test_media_tui.py", "lib/bromigos_textual.py"]
 
@@ -587,7 +585,7 @@ shown_in = ["manual/src/media.md", "manual/src/lab.md"]
 how = "test"
 job = "media-tui"
 make = "search"
-pick = "search.png"
+pick = "media-search.png"
 post = ["width 1600", "quality 86"]
 sources = ["homelab/lib/bromigos_homelab/mediatui.py", "homelab/tests/test_media_tui.py", "lib/bromigos_textual.py"]
 
@@ -599,7 +597,7 @@ shown_in = ["manual/src/media.md", "manual/src/lab.md"]
 how = "test"
 job = "media-tui"
 make = "channel-picker"
-pick = "channel-picker.png"
+pick = "media-channel-picker.png"
 post = ["width 1600", "quality 86"]
 sources = ["homelab/lib/bromigos_homelab/mediatui.py", "homelab/tests/test_media_tui.py", "lib/bromigos_textual.py"]
 
@@ -611,7 +609,7 @@ shown_in = ["manual/src/media.md", "manual/src/lab.md"]
 how = "test"
 job = "media-tui"
 make = "channel-membership"
-pick = "channel-membership.png"
+pick = "media-channel-membership.png"
 post = ["width 1600", "quality 86"]
 sources = ["homelab/lib/bromigos_homelab/mediatui.py", "homelab/tests/test_media_tui.py", "lib/bromigos_textual.py"]
 
@@ -623,7 +621,7 @@ shown_in = ["manual/src/media.md", "manual/src/lab.md"]
 how = "test"
 job = "media-tui"
 make = "delete"
-pick = "delete.png"
+pick = "media-delete.png"
 post = ["width 1600", "quality 86"]
 sources = ["homelab/lib/bromigos_homelab/mediatui.py", "homelab/tests/test_media_tui.py", "lib/bromigos_textual.py"]
 
