@@ -1619,6 +1619,86 @@ def shift_document(where, now=None):
     return {"schema": SCHEMA, "configured": configured, "companies": companies, "errors": errors}
 
 
+def _overview():
+    """bromigos_homelab.overview (bromigos-lab): every company's Command Center from the session
+    store's service port. None where it isn't installed."""
+    try:
+        from bromigos_homelab import overview
+    except Exception:
+        return None
+    return overview
+
+
+OVERVIEW_MAX = 4 * 1024 * 1024          # bytes of overview.json
+NO_OVERVIEW = "This store is older than the Command Center: each company's room is shown instead."
+
+
+def overview_read(O, src, now_ms):
+    """One read of a store's Command Center: ("ok", {command, calendar, schedules, crew}),
+    ("absent", words) for a store without the routes, or ("down", words). The token is the
+    board's reader token, read from its file each time, as shift_read does."""
+    S = _shift()
+    if O is None or S is None:
+        return "down", NO_SHIFT
+    if not src.get("token_file"):
+        return "down", "no token_file for this store"
+    data = read_regular(src["token_file"], 16 * 1024, feed_owners(src["token_file"]))
+    if data is None:
+        return "down", "the token file can't be read"
+    now = dt.datetime.fromtimestamp(now_ms / 1000, dt.timezone.utc)
+    try:
+        return "ok", O.read(O.source(src["url"], data.decode("utf-8", "replace").strip()), src["companies"], now)
+    except O.Absent:
+        return "absent", NO_OVERVIEW
+    except S.ShiftError as e:
+        return "down", _cut(str(e), 300)
+    except Exception as e:                          # a store that answers nonsense
+        return "down", _cut(f"the session store's answer couldn't be read ({type(e).__name__})", 300)
+
+
+def read_overview(where):
+    """The follower's overview.json, or None."""
+    for state, _media in where.state_dirs():
+        data = read_regular(os.path.join(state, "overview.json"), OVERVIEW_MAX, state_owners(where, state))
+        doc = None
+        with contextlib.suppress(ValueError, TypeError, RecursionError):
+            doc = json.loads(data) if data else None
+        if isinstance(doc, dict) and isinstance(doc.get("stores"), list):
+            return clean_doc(doc)
+    return None
+
+
+def overview_document(where, now=None):
+    """What the Lab board's GET /api/overview answers, from the follower's overview.json and
+    nothing else (no network): every company at once, read-only. {"schema", "configured",
+    "available", "companies", "needs_you", "now", "upcoming", "done", "calendar",
+    "calendar_from", "calendar_to", "schedules", "crew", "sources", "generated_at", "read_at",
+    "errors"}. `available` is false when no store has these routes (an older store) or none
+    has answered yet: the board then shows each company's room."""
+    O = _overview()
+    doc = read_overview(where) or {}
+    try:
+        configured = bool(shifts(where)) or bool(doc.get("stores"))
+    except Exception:
+        configured = bool(doc.get("stores"))
+    stores = [s for s in doc.get("stores") or [] if isinstance(s, dict) and isinstance(s.get("target"), str)]
+    errors, usable, read_at = {}, [], None
+    for s in stores:
+        if s.get("state") == "absent":
+            continue
+        got = s.get("got") if isinstance(s.get("got"), dict) else None
+        if s.get("state") != "ok":
+            errors[s["target"]] = (_cut(s.get("words"), 300) or "it gave nothing") + (": this is the last it gave" if got else "")
+        if got:
+            usable.append({"got": got})
+            if isinstance(s.get("read_at"), int):
+                read_at = s["read_at"] if read_at is None else min(read_at, s["read_at"])
+    empty = {"companies": [], "needs_you": [], "now": [], "upcoming": [], "done": [], "calendar": [], "schedules": [],
+             "crew": [], "sources": {}, "generated_at": None, "calendar_from": None, "calendar_to": None, "truncated": False}
+    merged = O.merge(usable) if O is not None and usable else empty
+    return dict(merged, schema=SCHEMA, configured=configured, available=bool(usable), read_at=read_at, errors=errors)
+
+
 def shift_company(S, room, fleet_view, source, state, words, read_at):
     """One company of GET /api/shift: its room, with the account windows and schedules of its
     fleet report (fleet_view: bromigos_homelab.fleet.view's, or None)."""
@@ -2049,6 +2129,7 @@ class Follower:
         self.fleet = None         # [[fleet]] name -> what it last gave (state, words, etag, feeds, …); None: not read yet
         self.fleet_seen = {}      # task id -> when it was first seen and last changed
         self.shift = None         # [[shift]] name -> what it last gave (state, words, room, …); None: not read yet
+        self.overview = None      # a store's target -> its last Command Center, calendar, catalog and crew; None: not read yet
         self._current = None      # (instance, prompt id) the websocket last said runs
         self._pending_preview = None
 
@@ -2326,6 +2407,52 @@ class Follower:
                                                                     "read_at", "room")}}
                             for n, st in self.shift.items()]}, 0o640)
 
+    def _overview_pass(self, now):
+        """Each session store of the [[shift]] tables, once for all of its companies: the
+        Command Center, the calendar, the job catalog and the crew (bromigos_homelab.overview),
+        read at most every SHIFT_POLL_MS and kept in overview.json beside shift.json, so a store
+        that doesn't answer still has its last answers here, marked down with the reason. A store
+        older than those routes is `absent`, and the board shows each company's room instead."""
+        O = _overview()
+        stores = {}
+        for src in shifts(self.where):
+            key = f"{src['url']} {src['token_file']}"
+            st = stores.setdefault(key, {"url": src["url"], "token_file": src["token_file"], "companies": []})
+            st["companies"].append(src["company"])
+        if self.overview is None:
+            self.overview = {}
+            for s in (read_overview(self.where) or {}).get("stores") or [] if stores else []:
+                if isinstance(s, dict) and isinstance(s.get("target"), str):
+                    self.overview[s["target"]] = {k: s.get(k) for k in ("target", "state", "words", "got", "checked_at", "read_at")}
+        if not stores and not self.overview:
+            return
+        targets = {f"{s['url']} ({', '.join(s['companies'])})": s for s in stores.values()}
+        wrote = False
+        for target in [t for t in self.overview if t not in targets]:
+            del self.overview[target]
+            wrote = True
+        for target, src in targets.items():
+            st = self.overview.setdefault(target, {"target": target})
+            if isinstance(st.get("checked_at"), int) and 0 <= now - st["checked_at"] < SHIFT_POLL_MS:
+                continue
+            what, got = overview_read(O, src, now)
+            st["checked_at"], wrote = now, True
+            if what == "ok":
+                st.update(state="ok", words="", got=got, read_at=now)
+            elif what == "absent":
+                st.update(state="absent", words=got, got=None)
+            else:
+                st.update(state="down", words=got)
+                if st.get("said") != got:
+                    self.log(f"bromigos activity follow: the Command Center of {src['url']} wasn't read: {got}")
+            st["said"] = got if what != "ok" else None
+        if wrote:
+            os.makedirs(self.state, mode=0o750, exist_ok=True)
+            _activity().write_json(os.path.join(self.state, "overview.json"), {
+                "schema": SCHEMA, "at": now,
+                "stores": [{k: st.get(k) for k in ("target", "state", "words", "checked_at", "read_at", "got")}
+                           for st in self.overview.values()]}, 0o640)
+
     def pass_once(self):
         """Read every ComfyUI, feed and fleet once, and write jobs.json."""
         now = self.where.env.now_ms()
@@ -2406,6 +2533,12 @@ class Follower:
             raise
         except Exception as e:                      # nor does a session store
             self.log(f"bromigos activity follow: the shift couldn't be read ({type(e).__name__}: {e})")
+        try:
+            self._overview_pass(now)
+        except OSError:
+            raise
+        except Exception as e:                      # nor does its Command Center
+            self.log(f"bromigos activity follow: the Command Center couldn't be read ({type(e).__name__}: {e})")
         records.sort(key=_order)
         self.handle_asks()
         keep = set()

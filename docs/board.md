@@ -102,7 +102,7 @@ gathers the readings, the Caddy site, and what the page never shows.
 | `board/web/lib/holo/` | The hologram renderer |
 | `board/web/styles/` | DRIFTGLASS on the web: the worlds' tokens, the parts, a file per place |
 | `board/web/tests/` | The Playwright tests; `tests/contract/service.json` holds real answers of the service |
-| `board/web/scripts/` | `make-contract.py`, `make-fixtures.mjs`, `art.mjs`, `postbuild.mjs` |
+| `board/web/scripts/` | `make-contract.py`, `make-shift-contract.py`, `make-overview-contract.py`, `make-fixtures.mjs`, `art.mjs`, `postbuild.mjs` |
 | `packaging/bromigos-board-web/` | The package: the built page in `/usr/share/bromigos-board/web/` |
 
 ## Routes
@@ -124,7 +124,8 @@ places to it; the chip in the top bar lets go.
 | `#people`, `#people/ways` | People: Household (planned), Ways in |
 | `#activity` | Activity › Now (History and Reports are planned). `#job/ID` opens one job over it |
 | `#settings`, `#settings/lab`, `#settings/mascot` | Settings: Notifications, Lab, Mascot (Power, Recovery and About are planned) |
-| `#room`, `#c/COMPANY` | Shift: a company's room ([shift.md](shift.md#on-the-lab-board)) |
+| `#room`, `#room/calendar`, `#room/crew` | Shift: every company at once, the Command Center, the week and the crew ([shift.md](shift.md#the-command-center-on-the-lab-board)). On a store older than these, each company's room |
+| `#c/COMPANY` (or `#room/COMPANY`) | Shift: a company's room ([shift.md](shift.md#on-the-lab-board)) |
 | `#c/COMPANY/s/SESSION`, `…/event/N` | One session over its company's room: the address every bromigOS surface uses for it |
 | `#signin` | The sign-in sheet over the door, when signed out. Signed in, it is Home |
 
@@ -443,7 +444,7 @@ the page doesn't know falls back to the Wick. The parts are DRIFTGLASS's
 its design. With reduced motion turned on in the browser or the system, nothing moves.
 
 The shell (the rail, the top bar and its crumb, a place's tabs, sheets, drawers and the
-strip), the door, People › Ways in and the company room (Shift) wear the Ghost UI,
+strip), the door, People › Ways in and the company room and the Command Center (Shift) wear the Ghost UI,
 DRIFTGLASS's rounded look ([DRIFTGLASS.md](DRIFTGLASS.md#shape-and-type)): rounded cards,
 round icon tiles, pill buttons and chips, Geist for reading and Geist Mono only for data and
 commands, sentence case. Every panel on the other pages is a rounded card in the same shell,
@@ -455,7 +456,9 @@ icon tile, the chip, the copy button, a person's face and the QR code
 `styles/tokens.css`: each world's Ghost UI tokens under their spec names (`--s1`, `--ink2`,
 `--accent-text`, …), made by `tools/board/ghost-tokens.py` from `themes/<name>/colors.toml`
 with the desktop's recipe. Run it after changing a world's colours. `--check` says when the
-block is stale. The ghosts' faces and roles come from `desktop/art/ghosts/`, copied into
+block is stale. Each company's colour on the Command Center is `--co-0` to `--co-7`
+(`styles/overview.css`), by the index the session store gives the company: the eight hues
+every bromigOS surface uses for companies ([shift.md](shift.md#the-command-center)). The ghosts' faces and roles come from `desktop/art/ghosts/`, copied into
 `public/ghosts/` and `lib/ghost-roster.gen.json` by `scripts/art.mjs` at build time.
 
 Geist Mono and Geist come from the `ttf-geist-mono` and `ttf-geist` packages: the page's
@@ -1056,6 +1059,8 @@ Every answer is JSON with `Cache-Control: no-store`. An error is
 | `GET /api/board` | signed in | The board, worked out from the reader's `board.json` |
 | `GET /api/activity` | signed in | The jobs, live, as server-sent events |
 | `GET /api/fleet` | signed in | A fleet's tasks, business by business ([A fleet's tasks](#a-fleets-tasks)) |
+| `GET /api/shift` | signed in | Each company's room ([A company's shift](#a-companys-shift)) |
+| `GET /api/overview` | signed in | Every company at once: the Command Center, the week, the jobs and the crew ([A company's shift](#a-companys-shift)) |
 | `POST /api/actions` | signed in | Restarts, adds or removes an app, as a job ([Actions](#actions)) |
 
 The status codes:
@@ -1480,6 +1485,14 @@ in a `[[shift]]` table of `/etc/bromigos/labjobs.toml`, once a minute at most, a
 `/run/bromigos-labjobs/shift.json`. `GET /api/shift` answers from that file and
 `fleet.json`, with no network. [shift.md](shift.md#on-the-lab-board) has the table's
 options and the room's fields.
+
+The place opens on **All companies**: the Command Center (what needs you, what's going on,
+what's coming up and what's done), the week calendar and the crew of every company the
+`[[shift]]` tables name, each item with its company's chip. The follower reads each store
+once for all of its companies, on the store's service port, and keeps the answers in
+`/run/bromigos-labjobs/overview.json`; `GET /api/overview` answers from that file. It is as
+read-only as the room. On a store older than those routes the place shows each company's
+room as before. [shift.md](shift.md#the-command-center-on-the-lab-board) has the details.
 
 ### A fleet's tasks
 

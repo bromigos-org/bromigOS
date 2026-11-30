@@ -149,8 +149,9 @@ Attaching opens that place:
 
 ## On the Lab board
 
-On a bromigOS Server the Lab board's **Shift** place (`#room`, `board/web/views/Room.tsx`)
-shows each company's room, in the Ghost UI: the crew by face, callsign and role, then four
+On a bromigOS Server the Lab board's **Shift** place opens on every company at once
+([below](#the-command-center-on-the-lab-board)); each company's room (`#c/COMPANY`,
+`board/web/views/Room.tsx`) is a tap from there, in the Ghost UI: the crew by face, callsign and role, then four
 columns (**Needs you**, with the ghosts' questions first as decision cards, **Working** with
 **Waiting** under it, **Proof shelf** and **Answered**), then **Schedules**, **Accounts** and
 **Now**. Ids, attempts and links are behind **Details**. On a phone it's one column. The board's follower reads the session store, because the
@@ -234,6 +235,52 @@ only hide the others; nothing asks for a company before showing anything. `ghost
 
 ![The shift window's Command Center: Needs you with an inline answer, a drafted job's preview and a failed job; Going on now; Coming up with the week; Done since you last looked with feedback; the direction bar](images/shift-command-center.webp)
 
+## The Command Center on the Lab board
+
+The Lab board's Shift place (`#room`, `board/web/views/Overview.tsx`) opens on **All
+companies**, never on one company: every company the `[[shift]]` tables name, on one big
+screen. Three views, as tabs:
+
+| View | Address | What it shows |
+|---|---|---|
+| Command Center | `#room` | The crew by face (each with its company's dot), then four columns. **Needs you**: decisions, jobs VECTOR drafted (when it runs, what it reads, what it may write, its model, and its pull request), stuck work, failed runs and proposals, the most urgent first. **Going on now**: who is at work, on what, for how long. **Coming up**: the rest of today, then a line a day for the week. **Done**: what merged, the digests filed and the doctor's findings, newest first |
+| Calendar | `#room/calendar` | The week, Monday to Sunday, a column a day: every company's scheduled jobs (an hourly job is one line a day), the runs that happened with what they did, and deadlines (a request's expiry). A line marks now. Below it, every job: when, next run, last run, what it reads, what it may write and its model (local, frontier or plan tokens) |
+| Crew | `#room/crew` | Each company's ghosts: role, the jobs each owns, this week's work, success rate (and what it counts), cost tier, and whether it is at work now |
+
+Every item wears its company's chip: a dot in the company's colour and its name. The colour
+is the store's index for the company, mapped onto the same eight hues as every other surface
+(`--co-0` to `--co-7` in `styles/overview.css`). The company chips in the head narrow the view and **All** brings
+every company back; nothing is hidden for good, and each company's room is a link beside
+them.
+
+**Read-only, like the room.** The board has no person: a decision says where to answer it
+("Answer on phone or CLI", with `bromigos ghosts answer Q-n`), and there is no answer,
+feedback or direction control. The phone, the desktop and `bromigos ghosts` give those.
+
+**Where it comes from.** The follower reads each session store once for all of its
+companies, with the same reader token as the room, once a minute at most, on the store's
+service readers' port (through `shift.py`'s `command()`, `calendar()` and `crew()`, which
+take the `/v1/svc/` routes for a service reader):
+
+| Route | Gives |
+|---|---|
+| `GET /v1/svc/command?companies=…&days=7` | Needs you, going on now, coming up, done, and each company's writers' freshness |
+| `GET /v1/svc/calendar?companies=…&from=…&to=…` | The calendar from a week back to eight days on |
+| `GET /v1/svc/schedules?companies=…` | Every job: when, what it reads, what it may write, its model tier, next and last run |
+| `GET /v1/svc/crew?companies=…&days=7` | Each company's ghosts and their week |
+
+`bromigos_homelab.overview` rebuilds every answer from a fixed list of fields (text cleaned,
+addresses only http or https, ghost ids and routes checked against their shapes), so a field
+it doesn't know never reaches the page; there is never a request's detail, a comment or a
+person's read place on this port. The answers go to `/run/bromigos-labjobs/overview.json`,
+and `GET /api/overview` answers from that file with no network. A store that stops answering
+keeps its last answers, marked in `errors`. A store older than these routes answers 404: the
+place then shows each company's room, as before.
+
+The page's fixtures come from `board/web/tests/contract/overview.json`, which
+`board/web/scripts/make-overview-contract.py` makes with the follower's own code from
+`homelab/tests/fixtures/shift/overview.json`; `board/tests/test_overview.py` checks it is
+current.
 
 ## The SHIFT tab
 

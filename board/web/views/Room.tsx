@@ -508,6 +508,11 @@ export function Room({ route }: { route: Route }) {
         <header className="gx-head" title="The company room: what each company's ghosts are doing, read from its session store by the lab's follower (docs/shift.md)">
           <h2 className="gx-title">{room ? `${room.tenant} · the room` : "The room"}</h2>
           <span className="gx-pills">
+            {route.id && (
+              <a className="chip" href="#room" title="All companies: the Command Center, the week's jobs and the crew, every company at once">
+                All companies
+              </a>
+            )}
             {rooms.map((r) => (
               <a key={r.tenant} className={`chip${room && r.tenant === room.tenant ? " on" : ""}`} href={`#c/${r.tenant}`} title={`${r.tenant}: ${r.headline}`}>
                 {r.tenant}

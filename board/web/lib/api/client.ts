@@ -9,8 +9,8 @@
 
 import { ApiError, cleanCode } from "./errors";
 import { fixtureApi, fixtureName } from "./fixtures";
-import { readAccountFlow, readAccountPoll, readAction, readBoard, readDoor, readEvent, readLabStatus, readSession, readShift, readVitals } from "./read";
-import type { AccountFlow, AccountPoll, ActionAnswer, ActivityEvent, Board, Door, JobBody, JobRecord, JobVerb, LabStatus, Session, ShiftDoc, Vitals, VitalsRange } from "./types";
+import { readAccountFlow, readAccountPoll, readAction, readBoard, readDoor, readEvent, readLabStatus, readOverview, readSession, readShift, readVitals } from "./read";
+import type { AccountFlow, AccountPoll, ActionAnswer, ActivityEvent, Board, Door, JobBody, JobRecord, JobVerb, LabStatus, OverviewDoc, Session, ShiftDoc, Vitals, VitalsRange } from "./types";
 
 export { ApiError, cleanCode } from "./errors";
 
@@ -47,6 +47,8 @@ export interface Api {
   lab(): Promise<LabStatus>;
   /** Each company's room, as the lab follower last read its session store (GET /api/shift). */
   shift(): Promise<ShiftDoc>;
+  /** Every company at once: the Command Center, calendar, job catalog and crew (GET /api/overview). */
+  overview(): Promise<OverviewDoc>;
   /** Where a picture, clip or model the lab follower keeps is served: same origin, by its name. */
   mediaUrl(name: string): string;
 }
@@ -151,6 +153,7 @@ const realApi: Api = {
   jobAct: async (verb, job, body) => readAction(await send("POST", `/api/activity/${encodeURIComponent(job)}/${verb}`, body)),
   lab: async () => readLabStatus(await call("/api/lab")),
   shift: async () => readShift(await call("/api/shift")),
+  overview: async () => readOverview(await call("/api/overview")),
   mediaUrl: (name) => `/api/lab/media/${encodeURIComponent(name)}`,
 };
 

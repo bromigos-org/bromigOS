@@ -73,7 +73,8 @@ class Shift(Base):
         self.follow()
         self.sign_in()
         doc = self.shift()
-        self.assertEqual(self.tokens, [("https://store.example.com", "a-token")])
+        # (the follower reads the same store for the Command Center too: test_overview.py)
+        self.assertEqual(set(self.tokens), {("https://store.example.com", "a-token")})
         self.assertEqual(set(doc), {"schema", "configured", "companies", "errors", "following"})
         self.assertEqual(doc["errors"], {})
         (room,) = doc["companies"]

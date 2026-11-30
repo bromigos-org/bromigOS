@@ -9,6 +9,7 @@ import { Activity } from "./Activity";
 import { App } from "./App";
 import { Home } from "./Home";
 import { Machine } from "./Machine";
+import { Overview } from "./Overview";
 import { Room } from "./Room";
 import { Ways } from "./People";
 import { Data } from "./Data";
@@ -120,8 +121,8 @@ export function Pages() {
           {route.sheet === "add-machine" && <AddMachine />}
         </>
       );
-    case "room":
-      return <Room route={route} />;
+    case "room": // #room: every company at once; #c/<company>: its room (Overview falls back to it on an older store)
+      return route.id || route.sheet ? <Room route={route} /> : <Overview route={route} />;
     case "activity":
       return <Activity sheetId={route.sheet === "job" ? route.sheetId : null} />;
     case "machine":
