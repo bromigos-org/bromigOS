@@ -175,6 +175,7 @@ token_file = "/etc/bromigos/shift-token"
 | `company` | The company to read. Its name is lower case letters, digits and dashes. |
 | `token_file` | A file holding the reader token your store gives the Lab board. It is a plain string, not a person's sign-in: the follower sends it as it is, never refreshes it, and never uses anyone's account in its place. The file is read again on every read, so a new token counts at once with no restart. It must be a regular file (not a link) owned by root or by its folder's owner, and it is never logged. |
 | `name` | The table's name. Give each its own. |
+| `projects_url` | Optional: the company's projects view in its tracker (for example a saved view grouped by each project's label). The Command Center's **Projects** strip opens it when a project's chip is clicked. Without it the chips have no link. |
 
 A table with no `token_file`, a file that can't be read, an empty file, or a token the store
 refuses each leaves the room down, with the reason in `errors`.
@@ -247,9 +248,19 @@ screen. Three views, as tabs:
 
 | View | Address | What it shows |
 |---|---|---|
-| Command Center | `#room` | The crew by face (each with its company's dot), then four columns. **Needs you**: decisions, jobs VECTOR drafted (when it runs, what it reads, what it may write, its model, and its pull request), stuck work, failed runs, proposals, and proposals waiting in the company's tracker intake, the most urgent first. **Going on now**: who is at work, on what, for how long. **Coming up**: the rest of today, then a line a day for the week. **Done**: what merged, the digests filed and the doctor's findings, newest first |
+| Command Center | `#room` | The crew by face (each with its company's dot), then **Projects** (below), then four columns. **Needs you**: decisions, jobs VECTOR drafted (when it runs, what it reads, what it may write, its model, and its pull request), stuck work, failed runs, proposals, and proposals waiting in the company's tracker intake, the most urgent first. **Going on now**: who is at work, on what, for how long. **Coming up**: the rest of today, then a line a day for the week. **Done**: what merged, the digests filed and the doctor's findings, newest first |
 | Calendar | `#room/calendar` | The week, Monday to Sunday, a column a day: every company's scheduled jobs (an hourly job is one line a day), the runs that happened with what they did, and deadlines (a request's expiry), and from the company's tracker each overdue ticket's due date ("EX-12 due: …", all day, in red), the rest of a day's due dates as one line ("23 tickets due · EX-20, …") and each cycle's start and end with its progress ("5 of 12 done (42%)"). A line marks now. Below it, every job: when, next run, last run, what it reads, what it may write and its model (local, frontier or plan tokens) |
 | Crew | `#room/crew` | Each company's ghosts: role, the jobs each owns, this week's work, success rate (and what it counts), cost tier, whether it is at work now, and what is on its plate in the company's tracker (open tickets, started, due soon, the first references); an "Any ghost" card per company for the tickets on the shared account, assigned to no one ghost yet |
+
+**Projects.** One chip per active project of every company, from the company's project keeper
+(a scheduled job of its ghost engine that checks each active project once a week): the
+project's name, its CI on the default branch (green, red, or no runs), open bugs, days since
+its last release, and the docs gaps the keeper proposed. A project that needs attention has an
+amber edge and comes first. The hint on each chip says every number and check in words and
+when it was checked; a click opens the company's projects view in its tracker (the
+`projects_url` of its `[[shift]]` table). The numbers come with the job's record
+(`GET /v1/svc/schedules`, its `projects`): numbers and states only, never a title or anything a
+person wrote. Maintained projects are checked too but have no chip.
 
 Every item wears its company's chip: a dot in the company's colour and its name. The colour
 is the store's index for the company, mapped onto the same eight hues as every other surface
@@ -270,7 +281,7 @@ take the `/v1/svc/` routes for a service reader):
 |---|---|
 | `GET /v1/svc/command?companies=…&days=7` | Needs you, going on now, coming up, done, and each company's writers' freshness |
 | `GET /v1/svc/calendar?companies=…&from=…&to=…` | The calendar from a week back to eight days on |
-| `GET /v1/svc/schedules?companies=…` | Every job: when, what it reads, what it may write, its model tier, next and last run |
+| `GET /v1/svc/schedules?companies=…` | Every job: when, what it reads, what it may write, its model tier, next and last run; the project keeper's job also each project's health (`projects`) |
 | `GET /v1/svc/crew?companies=…&days=7` | Each company's ghosts and their week |
 
 `bromigos_homelab.overview` rebuilds every answer from a fixed list of fields (text cleaned,

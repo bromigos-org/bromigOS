@@ -367,7 +367,7 @@ def _toml(path):
 def config(where):
     """{"comfyui": [{"name", "url", "from"}], "feed_dirs": [...], "media_roots": [...],
     "fleet": [{"name", "url" | "file", "business", "from"}],
-     "shift": [{"name", "url", "company", "token_file", "from"}]}.
+     "shift": [{"name", "url", "company", "token_file", "projects_url", "from"}]}.
 
     The ComfyUIs: labjobs.toml's [[comfyui]] (name, url), then for a person their creation
     settings: create.toml's [comfyui.<name>] endpoints, BROMIGOS_COMFYUI_URL (as "homelab")
@@ -418,7 +418,11 @@ def config(where):
             if not _url_ok(url) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", company) \
                     or any(x["name"] == name for x in shift):
                 continue
-            shift.append({"name": name, "url": url, "company": company, "token_file": token, "from": path})
+            # optional: where a person sees this company's projects in its tracker (a saved view),
+            # what the board's Projects strip opens
+            projects_url = resolve(c.get("projects_url") or "", env).strip() if isinstance(c.get("projects_url"), str) else ""
+            shift.append({"name": name, "url": url, "company": company, "token_file": token, "from": path,
+                          "projects_url": projects_url if _url_ok(projects_url) else ""})
         feed = doc.get("feed") if isinstance(doc.get("feed"), dict) else {}
         feed_dirs += [expand(d) for d in feed.get("dirs") or [] if isinstance(d, str)]
         media_roots += [expand(d) for d in feed.get("media") or [] if isinstance(d, str)]
@@ -1694,8 +1698,14 @@ def overview_document(where, now=None):
             if isinstance(s.get("read_at"), int):
                 read_at = s["read_at"] if read_at is None else min(read_at, s["read_at"])
     empty = {"companies": [], "needs_you": [], "now": [], "upcoming": [], "done": [], "calendar": [], "schedules": [],
-             "crew": [], "any_ghost": [], "sources": {}, "generated_at": None, "calendar_from": None, "calendar_to": None, "truncated": False}
+             "crew": [], "any_ghost": [], "projects": [], "sources": {}, "generated_at": None, "calendar_from": None, "calendar_to": None, "truncated": False}
     merged = O.merge(usable) if O is not None and usable else empty
+    # the Projects strip opens each company's projects view in its tracker, when its [[shift]] names one
+    try:
+        views = {s["company"]: s.get("projects_url") or "" for s in shifts(where)}
+    except Exception:
+        views = {}
+    merged["projects"] = [dict(p, url=views.get(p.get("company"), "")) for p in merged.get("projects") or []]
     try:
         health = store_health(where, now)
     except Exception:

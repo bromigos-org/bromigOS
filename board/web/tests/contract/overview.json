@@ -3147,7 +3147,114 @@
     "result": "filed",
     "words": "digest only",
     "url": "https://github.com/example-org/agents/actions/runs/900"
-   }
+   },
+   "projects": []
+  },
+  {
+   "company": "example-co",
+   "id": "project-keeper",
+   "title": "Project keeper",
+   "when": "daily 05:40",
+   "timezone": "America/Los_Angeles",
+   "ghost": null,
+   "ghost_role": "triage",
+   "tools": [
+    "github-read"
+   ],
+   "may_file": 9,
+   "auto_start": false,
+   "model_tier": "local",
+   "enabled": true,
+   "next_run": "2026-12-01T13:40:00Z",
+   "last": {
+    "at": "2026-11-30T13:40:00Z",
+    "result": "filed",
+    "words": "digest only",
+    "url": "https://github.com/example-org/agents/actions/runs/950"
+   },
+   "projects": [
+    {
+     "project": "web-app",
+     "status": "active",
+     "overall": "attention",
+     "ci": "green",
+     "open_bugs": 2,
+     "untriaged_bugs": 1,
+     "days_since_release": 41,
+     "unreleased_commits": 3,
+     "docs_gaps": 1,
+     "checked_at": "2026-11-30T13:42:00Z",
+     "checks": {
+      "ci_green": "ok",
+      "bugs_triaged": "attention",
+      "deps_current": "ok",
+      "docs_match": "ok",
+      "release_cadence": "attention"
+     }
+    },
+    {
+     "project": "cli-tool",
+     "status": "active",
+     "overall": "healthy",
+     "ci": "green",
+     "open_bugs": 0,
+     "untriaged_bugs": 0,
+     "days_since_release": 6,
+     "unreleased_commits": 0,
+     "docs_gaps": 0,
+     "checked_at": "2026-11-29T13:41:00Z",
+     "checks": {
+      "ci_green": "ok",
+      "docs_match": "ok"
+     }
+    },
+    {
+     "project": "docs-site",
+     "status": "active",
+     "overall": "attention",
+     "ci": "red",
+     "open_bugs": 0,
+     "untriaged_bugs": 0,
+     "days_since_release": null,
+     "unreleased_commits": null,
+     "docs_gaps": 0,
+     "checked_at": "2026-11-28T13:43:00Z",
+     "checks": {
+      "ci_green": "attention",
+      "docs_match": "ok"
+     }
+    },
+    {
+     "project": "formula-tap",
+     "status": "maintained",
+     "overall": "healthy",
+     "ci": "green",
+     "open_bugs": 0,
+     "untriaged_bugs": 0,
+     "days_since_release": null,
+     "unreleased_commits": null,
+     "docs_gaps": 0,
+     "checked_at": "2026-11-29T13:41:00Z",
+     "checks": {
+      "ci_green": "ok"
+     }
+    },
+    {
+     "project": "web-app",
+     "status": "active",
+     "overall": "healthy",
+     "ci": "green",
+     "open_bugs": 0,
+     "untriaged_bugs": null,
+     "days_since_release": 40,
+     "unreleased_commits": null,
+     "docs_gaps": 0,
+     "checked_at": "2026-11-23T13:42:00Z",
+     "checks": {
+      "ci_green": "ok"
+     }
+    }
+   ]
   },
   {
    "company": "example-co",
@@ -3170,7 +3277,8 @@
     "result": "filed",
     "words": "digest only",
     "url": "https://github.com/example-org/agents/actions/runs/901"
-   }
+   },
+   "projects": []
   },
   {
    "company": "example-co",
@@ -3193,7 +3301,8 @@
     "result": "filed",
     "words": "digest only",
     "url": "https://github.com/example-org/agents/actions/runs/902"
-   }
+   },
+   "projects": []
   },
   {
    "company": "example-co",
@@ -3216,7 +3325,8 @@
     "result": "filed",
     "words": "digest only",
     "url": "https://github.com/example-org/agents/actions/runs/903"
-   }
+   },
+   "projects": []
   },
   {
    "company": "example-co",
@@ -3239,7 +3349,8 @@
     "result": "failed",
     "words": "failed",
     "url": "https://github.com/example-org/agents/actions/runs/904"
-   }
+   },
+   "projects": []
   },
   {
    "company": "example-co",
@@ -3262,7 +3373,8 @@
     "result": "filed",
     "words": "digest only",
     "url": "https://github.com/example-org/agents/actions/runs/905"
-   }
+   },
+   "projects": []
   },
   {
    "company": "example-co",
@@ -3285,7 +3397,8 @@
     "result": "filed",
     "words": "digest only",
     "url": "https://github.com/example-org/agents/actions/runs/906"
-   }
+   },
+   "projects": []
   },
   {
    "company": "example-co",
@@ -3309,7 +3422,8 @@
     "result": "filed",
     "words": "digest only",
     "url": "https://github.com/example-org/agents/actions/runs/907"
-   }
+   },
+   "projects": []
   },
   {
    "company": "example-labs",
@@ -3332,7 +3446,8 @@
     "result": "filed",
     "words": "digest only",
     "url": "https://github.com/example-org/agents/actions/runs/908"
-   }
+   },
+   "projects": []
   },
   {
    "company": "example-labs",
@@ -3355,7 +3470,8 @@
     "result": "filed",
     "words": "digest only",
     "url": "https://github.com/example-org/agents/actions/runs/909"
-   }
+   },
+   "projects": []
   },
   {
    "company": "example-labs",
@@ -3378,7 +3494,8 @@
     "result": "filed",
     "words": "digest only",
     "url": "https://github.com/example-org/agents/actions/runs/910"
-   }
+   },
+   "projects": []
   },
   {
    "company": "example-labs",
@@ -3401,7 +3518,8 @@
     "result": "filed",
     "words": "digest only",
     "url": "https://github.com/example-org/agents/actions/runs/911"
-   }
+   },
+   "projects": []
   },
   {
    "company": "example-labs",
@@ -3424,7 +3542,8 @@
     "result": "filed",
     "words": "digest only",
     "url": "https://github.com/example-org/agents/actions/runs/912"
-   }
+   },
+   "projects": []
   },
   {
    "company": "example-labs",
@@ -3447,7 +3566,8 @@
     "result": "filed",
     "words": "digest only",
     "url": "https://github.com/example-org/agents/actions/runs/913"
-   }
+   },
+   "projects": []
   }
  ],
  "crew": [
@@ -3830,6 +3950,82 @@
     }
    ],
    "company": "example-co"
+  }
+ ],
+ "projects": [
+  {
+   "project": "cli-tool",
+   "status": "active",
+   "overall": "healthy",
+   "ci": "green",
+   "open_bugs": 0,
+   "untriaged_bugs": 0,
+   "days_since_release": 6,
+   "unreleased_commits": 0,
+   "docs_gaps": 0,
+   "checked_at": "2026-11-29T13:41:00Z",
+   "checks": {
+    "ci_green": "ok",
+    "docs_match": "ok"
+   },
+   "company": "example-co",
+   "url": "https://tracker.example.com/example-co/projects/views/projects"
+  },
+  {
+   "project": "docs-site",
+   "status": "active",
+   "overall": "attention",
+   "ci": "red",
+   "open_bugs": 0,
+   "untriaged_bugs": 0,
+   "days_since_release": null,
+   "unreleased_commits": null,
+   "docs_gaps": 0,
+   "checked_at": "2026-11-28T13:43:00Z",
+   "checks": {
+    "ci_green": "attention",
+    "docs_match": "ok"
+   },
+   "company": "example-co",
+   "url": "https://tracker.example.com/example-co/projects/views/projects"
+  },
+  {
+   "project": "formula-tap",
+   "status": "maintained",
+   "overall": "healthy",
+   "ci": "green",
+   "open_bugs": 0,
+   "untriaged_bugs": 0,
+   "days_since_release": null,
+   "unreleased_commits": null,
+   "docs_gaps": 0,
+   "checked_at": "2026-11-29T13:41:00Z",
+   "checks": {
+    "ci_green": "ok"
+   },
+   "company": "example-co",
+   "url": "https://tracker.example.com/example-co/projects/views/projects"
+  },
+  {
+   "project": "web-app",
+   "status": "active",
+   "overall": "attention",
+   "ci": "green",
+   "open_bugs": 2,
+   "untriaged_bugs": 1,
+   "days_since_release": 41,
+   "unreleased_commits": 3,
+   "docs_gaps": 1,
+   "checked_at": "2026-11-30T13:42:00Z",
+   "checks": {
+    "ci_green": "ok",
+    "bugs_triaged": "attention",
+    "deps_current": "ok",
+    "docs_match": "ok",
+    "release_cadence": "attention"
+   },
+   "company": "example-co",
+   "url": "https://tracker.example.com/example-co/projects/views/projects"
   }
  ],
  "sources": {

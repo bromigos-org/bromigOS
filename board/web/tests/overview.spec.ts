@@ -46,6 +46,30 @@ test("the Command Center: every company, four columns, the crew by face", async 
   expect(axe.violations.map((v) => v.id)).toEqual([]);
 });
 
+test("the Projects strip: one chip per active project, attention first, a hint on each, the tracker's view on click", async ({ page }) => {
+  const o = await open(page, "command", "room");
+  const strip = page.locator("section.ov .ov-projects");
+  await expect(strip.locator(".ov-proj-head")).toContainText("Projects");
+  await expect(strip.locator(".ov-proj-head")).toContainText("2 need attention");
+  const chips = strip.locator(".ov-proj");
+  // active projects only (a maintained one isn't a chip), those needing attention first, then by name
+  await expect(chips).toHaveCount(3);
+  await expect(chips.locator(".ov-proj-name")).toHaveText(["docs-site", "web-app", "cli-tool"]);
+  const web = chips.filter({ hasText: "web-app" });
+  await expect(web).toHaveClass(/ov-proj-attention/);
+  await expect(web.locator(".ov-proj-n")).toHaveText(["2", "41d", "1"]);
+  await expect(web).toHaveAttribute("title", /2 open bugs, 1 untriaged · last release 41 days ago, 3 commits waiting · 1 docs gap proposed/);
+  await expect(web).toHaveAttribute("title", /Click to open the company's projects view/);
+  await expect(web).toHaveAttribute("href", "https://tracker.example.com/example-co/projects/views/projects");
+  await expect(web).toHaveAttribute("target", "_blank");
+  await expect(chips.filter({ hasText: "docs-site" }).locator(".ov-proj-ci")).toHaveClass(/ov-ci-red/);
+  await expect(chips.filter({ hasText: "docs-site" }).locator(".ov-proj-n").nth(1)).toHaveText("–");
+  for (const el of await strip.locator("[title]").all()) expect(await el.getAttribute("title")).toBeTruthy();
+  expect(o.errors).toEqual([]);
+  const axe = await new AxeBuilder({ page }).include(".ov-projects").analyze();
+  expect(axe.violations.map((v) => v.id)).toEqual([]);
+});
+
 test("the company chips narrow the view and never gate it", async ({ page }) => {
   await open(page, "command", "room");
   const ov = page.locator("section.ov");
@@ -80,7 +104,7 @@ test("the week: seven days, every company's runs and deadlines, today's now line
   await expect(ov.locator(".ov-cal.ov-k-ran", { hasText: "Mission Control" }).first()).toContainText("filed");
   // every job, metadata only
   const jobs = ov.locator(".ov-jobs");
-  await expect(jobs.locator("tbody tr")).toHaveCount(14);
+  await expect(jobs.locator("tbody tr")).toHaveCount(15);
   await expect(jobs).toContainText("weekdays 07:00");
   await expect(jobs).toContainText("plan tokens");
   const axe = await new AxeBuilder({ page }).analyze();

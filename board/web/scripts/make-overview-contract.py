@@ -30,7 +30,11 @@ def build():
     got = O.read(O.FixtureSource(str(REPO / "homelab/tests/fixtures/shift/overview.json")), ["example-co", "example-labs"], NOW)
     ms = int(NOW.timestamp() * 1000)
     health = [{"company": c, "state": "ok", "ever_read": True, "last_ok_at": ms, "checked_at": ms, "words": ""} for c in ("example-co", "example-labs")]
-    return dict(O.merge([{"got": got}]), schema=L.SCHEMA, configured=True, available=True, read_at=ms, errors={}, following=True, health=health)
+    merged = O.merge([{"got": got}])
+    # as overview_document adds them: example-co's [[shift]] names a projects view, example-labs' doesn't
+    views = {"example-co": "https://tracker.example.com/example-co/projects/views/projects"}
+    merged["projects"] = [dict(p, url=views.get(p["company"], "")) for p in merged["projects"]]
+    return dict(merged, schema=L.SCHEMA, configured=True, available=True, read_at=ms, errors={}, following=True, health=health)
 
 
 def main():

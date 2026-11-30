@@ -13,7 +13,7 @@ import { Command as Cmd, PillLink } from "@/components/ghost";
 import { Icon } from "@/components/ui";
 import roster from "@/lib/ghost-roster.gen.json";
 import { api } from "@/lib/api/client";
-import type { OverviewDoc, OvCalItem, OvCompany, OvCrew, OvDone, OvNeed, OvNow, OvSchedule } from "@/lib/api/types";
+import type { OverviewDoc, OvCalItem, OvCompany, OvCrew, OvDone, OvNeed, OvNow, OvProject, OvSchedule } from "@/lib/api/types";
 import { useLab } from "@/lib/lab";
 import { routeHash, type Route } from "@/lib/routes";
 import { Room } from "./Room";
@@ -532,6 +532,71 @@ function NeverRead({ doc }: { doc: OverviewDoc }) {
   );
 }
 
+// ---------------------------------------------------------------- the projects strip
+
+const CI_WORD: Record<string, string> = { green: "CI green", red: "CI red", none: "no CI runs", running: "CI running" };
+const CHECK_WORD: Record<string, string> = { ci_green: "CI green", bugs_triaged: "bugs triaged", deps_current: "dependencies current",
+  docs_match: "docs match the code", release_cadence: "released on time" };
+
+/** One project's hover hint: every number and check, in words. */
+export function projectHint(p: OvProject, co: OvCompany | undefined, now: number): string {
+  const parts = [
+    `${p.project} at ${co?.name ?? p.company}: ${p.overall === "healthy" ? "healthy" : p.overall === "attention" ? "needs attention" : "health unknown"}`,
+    p.ci ? CI_WORD[p.ci] : "CI not read",
+    p.open_bugs === null ? "bugs not read" : `${p.open_bugs} open bug${p.open_bugs === 1 ? "" : "s"}${p.untriaged_bugs ? `, ${p.untriaged_bugs} untriaged` : ""}`,
+    p.days_since_release === null ? "no release yet" : `last release ${p.days_since_release} day${p.days_since_release === 1 ? "" : "s"} ago${p.unreleased_commits ? `, ${p.unreleased_commits} commits waiting` : ""}`,
+    `${p.docs_gaps} docs gap${p.docs_gaps === 1 ? "" : "s"} proposed`,
+  ];
+  const checks = Object.entries(p.checks).map(([k, v]) => `${CHECK_WORD[k] ?? k}: ${v}`).join(", ");
+  return `${parts.join(" · ")}${checks ? `. Checks: ${checks}` : ""}. Checked ${ago(p.checked_at, now)} ago by the project keeper. `
+    + (p.url ? "Click to open the company's projects view in its tracker." : "No projects view is set for this company on the board.");
+}
+
+function ProjectChip({ p, co, now }: { p: OvProject; co: OvCompany | undefined; now: number }) {
+  const hint = projectHint(p, co, now);
+  const body = (
+    <>
+      <span className="ov-co-dot" style={{ ["--co" as string]: `var(--co-${co?.color ?? 0})` }} aria-hidden="true" />
+      <b className="ov-proj-name">{p.project}</b>
+      <span className={`ov-proj-ci ov-ci-${p.ci ?? "none"}`} title={p.ci ? CI_WORD[p.ci] : "CI not read"}><Icon id="i-run" size={16} /></span>
+      <span className={`ov-proj-n${p.untriaged_bugs ? " warn" : ""}`} title={p.open_bugs === null ? "Bugs not read" : `${p.open_bugs} open bugs, ${p.untriaged_bugs ?? 0} untriaged`}>
+        <Icon id="i-alert" size={16} />{p.open_bugs ?? "?"}
+      </span>
+      <span className={`ov-proj-n${p.checks.release_cadence === "attention" ? " warn" : ""}`}
+        title={p.days_since_release === null ? "No release yet" : `Last release ${p.days_since_release} days ago`}>
+        <Icon id="i-update" size={16} />{p.days_since_release === null ? "–" : `${p.days_since_release}d`}
+      </span>
+      <span className={`ov-proj-n${p.docs_gaps ? " warn" : ""}`} title={`${p.docs_gaps} docs gaps proposed`}>
+        <Icon id="i-books" size={16} />{p.docs_gaps}
+      </span>
+    </>
+  );
+  const cls = `gx-card ov-proj ov-proj-${p.overall}`;
+  return (
+    <li>
+      {p.url ? <a className={cls} href={p.url} target="_blank" rel="noreferrer noopener" title={hint}>{body}</a>
+        : <span className={cls} title={hint} tabIndex={0}>{body}</span>}
+    </li>
+  );
+}
+
+/** Every company's active projects, one chip each: CI, open bugs, days since the release, docs gaps. */
+function ProjectsStrip({ view, cos, now }: { view: Narrowed; cos: Map<string, OvCompany>; now: number }) {
+  if (!view.projects.length) return null;
+  const order = { attention: 0, unknown: 1, healthy: 2 } as const;
+  const rows = [...view.projects].sort((a, b) => order[a.overall] - order[b.overall] || a.project.localeCompare(b.project));
+  const attention = rows.filter((p) => p.overall === "attention").length;
+  return (
+    <section className="ov-projects" aria-label="Projects"
+      title="Projects: each active project's health as the project keeper last checked it (CI, open bugs, days since the release, docs gaps). Those needing attention first">
+      <h3 className="ov-proj-head"><Icon id="i-layers" size={16} /> Projects <span className="muted small">{attention ? `${attention} need attention` : "all healthy"}</span></h3>
+      <ul className="ov-proj-list" tabIndex={0} aria-label="Projects" title="Projects: scroll sideways on a narrow screen">
+        {rows.map((p) => <ProjectChip key={`${p.company}/${p.project}`} p={p} co={cos.get(p.company)} now={now} />)}
+      </ul>
+    </section>
+  );
+}
+
 // ---------------------------------------------------------------- the place
 
 interface Narrowed {
@@ -542,6 +607,7 @@ interface Narrowed {
   schedules: OvSchedule[];
   crew: OvCrew[];
   anyGhost: OverviewDoc["any_ghost"];
+  projects: OvProject[];
 }
 
 const TABS = [
@@ -558,7 +624,8 @@ export function Overview({ route }: { route: Route }) {
   const view = useMemo<Narrowed>(() => {
     const keep = <T extends { company: string }>(rows: T[]) => (only.size ? rows.filter((r) => only.has(r.company)) : rows);
     return { needs: keep(ok?.needs_you ?? []), now: keep(ok?.now ?? []), done: keep(ok?.done ?? []), calendar: keep(ok?.calendar ?? []),
-      schedules: keep(ok?.schedules ?? []), crew: keep(ok?.crew ?? []), anyGhost: keep(ok?.any_ghost ?? []) };
+      schedules: keep(ok?.schedules ?? []), crew: keep(ok?.crew ?? []), anyGhost: keep(ok?.any_ghost ?? []),
+      projects: keep(ok?.projects ?? []) };
   }, [ok, only]);
   // no store with a Command Center (an older store, none set up, none answered yet): each company's room
   if (doc && doc !== "error" && !doc.available) return <>{<NeverRead doc={doc} />}<Room route={route} /></>;
@@ -614,6 +681,7 @@ export function Overview({ route }: { route: Route }) {
       {ok && tab === "" && (
         <>
           <CrewStrip view={view} cos={cos} />
+          <ProjectsStrip view={view} cos={cos} now={now} />
           <Command doc={ok} view={view} cos={cos} now={now} />
         </>
       )}

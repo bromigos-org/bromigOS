@@ -117,10 +117,36 @@ class Overview(Base):
         self.assertEqual((plate["open"], plate["started"], plate["due_soon"], [i["ref"] for i in plate["items"]]), (2, 1, 1, ["EX-12", "EX-14"]))
         hourly = [i for i in doc["calendar"] if i["every"]]
         self.assertTrue(hourly and all(i["count"] for i in hourly))      # an hourly job folded to a line a day
-        self.assertEqual(len(doc["schedules"]), 14)
+        self.assertEqual(len(doc["schedules"]), 15)
         self.assertEqual({g["ghost"] for g in doc["crew"] if g["company"] == "example-labs"} >= {"sibyl", "nixie"}, True)
         for k in NEVER:
             self.assertNotIn(k, set(keys(doc)), k)
+
+    def test_projects_health_from_the_project_keeper(self):
+        """The Projects strip: each company's active and maintained projects once, the newest
+        check winning, numbers and states only; the projects view from the [[shift]] table."""
+        self.config.write_text(self.config.read_text().replace(
+            'company = "example-co"\n', 'company = "example-co"\nprojects_url = "https://tracker.example.com/example-co/projects/views/projects"\n', 1))
+        self.follow()
+        self.sign_in()
+        doc = self.overview()
+        rows = {(p["company"], p["project"]): p for p in doc["projects"]}
+        self.assertEqual(sorted(rows), [("example-co", "cli-tool"), ("example-co", "docs-site"), ("example-co", "formula-tap"), ("example-co", "web-app")])
+        web = rows[("example-co", "web-app")]
+        self.assertEqual((web["overall"], web["ci"], web["open_bugs"], web["untriaged_bugs"], web["days_since_release"], web["docs_gaps"]),
+                         ("attention", "green", 2, 1, 41, 1))
+        self.assertEqual(web["checked_at"], "2026-11-30T13:42:00Z")          # the newer of its two records
+        self.assertEqual(web["checks"]["release_cadence"], "attention")
+        self.assertEqual(web["url"], "https://tracker.example.com/example-co/projects/views/projects")
+        self.assertEqual(rows[("example-co", "docs-site")]["days_since_release"], None)
+        self.assertNotIn("title", set(keys(doc["projects"])))
+        self.assertEqual(set(web), {"company", "project", "status", "overall", "ci", "open_bugs", "untriaged_bugs", "days_since_release",
+                                    "unreleased_commits", "docs_gaps", "checked_at", "checks", "url"})
+
+    def test_a_project_without_a_view_has_no_link(self):
+        self.follow()
+        self.sign_in()
+        self.assertEqual({p["url"] for p in self.overview()["projects"]}, {""})
 
     def test_an_older_store_is_absent_and_the_rooms_stay(self):
         self.store.write_text(json.dumps({}))                     # 404 on every route
