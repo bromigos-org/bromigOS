@@ -103,6 +103,9 @@ a.rq-who:hover { color: var(--ink); text-decoration: underline; text-underline-o
   background: repeating-linear-gradient(to bottom, transparent 0 2px, var(--scan-black) 2px 3px); }
 .gx-face .gx-mark { color: var(--ink2); font-size: 14px; }
 .gx-face .gx-person { display: inline-grid; place-items: center; color: var(--ink2); }
+/* a person who answered: their initials on a round badge (the board has no photos of people) */
+.gx-face .gx-initials { display: inline-grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: var(--s3);
+  color: var(--ink); font: 700 11px var(--sans); letter-spacing: 0.04em; }
 .gx-dot { position: absolute; right: -2px; bottom: -2px; width: 30%; height: 30%; min-width: 8px; min-height: 8px; border-radius: 50%;
   background: var(--ink3); box-shadow: 0 0 0 2px var(--s1); z-index: 1; }
 .gx-amber { box-shadow: 0 0 0 2px var(--amber); }

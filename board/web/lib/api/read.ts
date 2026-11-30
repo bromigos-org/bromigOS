@@ -676,7 +676,7 @@ function ovRequest(v: unknown): OvRequest | null {
   if (!o) return null;
   // what is asked, never its detail, and never a way to answer: the board has no person
   return { short_id: str(o.short_id), category: str(o.category), reserved: bool(o.reserved), question: str(o.question, "(no question given)"),
-    expires_at: time(o.expires_at), options: strs(o.options).slice(0, 5) };
+    scope: str(o.scope), why: str(o.why), short_session: str(o.short_session), expires_at: time(o.expires_at), options: strs(o.options).slice(0, 5) };
 }
 
 function ovDraft(v: unknown): OvDraft | null {

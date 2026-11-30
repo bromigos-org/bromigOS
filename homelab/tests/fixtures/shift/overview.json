@@ -41,6 +41,8 @@
      "category": "design",
      "reserved": false,
      "question": "Which track for the trailer?",
+     "scope": "The trailer's music for the router-upgrade demo",
+     "why": "The demo goes out Friday, and the trailer has no music yet.",
      "cost": null,
      "audience": null,
      "recommendation": "house",

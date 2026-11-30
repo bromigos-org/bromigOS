@@ -172,6 +172,9 @@ def _request(r):
     return {"short_id": _re(r.get("short_id"), _Q), "category": _one(r.get("category"), CATEGORIES),
             "reserved": r.get("reserved") is True or r.get("category") in CATEGORIES[4:],
             "question": _text(r.get("question"), 200), "expires_at": _time(r.get("expires_at")),
+            # what waits on the answer: the exact operation, why it was asked, and the session it holds
+            "scope": _text(r.get("scope"), 200), "why": _text(r.get("why"), 300),
+            "short_session": _text(r.get("short_session"), 16),
             "options": [o for o in opts if o]}
 
 

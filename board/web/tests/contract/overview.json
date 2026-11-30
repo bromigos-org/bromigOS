@@ -32,6 +32,9 @@
     "reserved": false,
     "question": "Which track for the trailer?",
     "expires_at": "2026-12-01T17:00:00Z",
+    "scope": "The trailer's music for the router-upgrade demo",
+    "why": "The demo goes out Friday, and the trailer has no music yet.",
+    "short_session": "GS-214",
     "options": [
      "House track",
      "Licensed track",
@@ -62,6 +65,9 @@
     "reserved": false,
     "question": "Add the job Stale Linear tickets?",
     "expires_at": "2026-12-02T21:00:00Z",
+    "scope": "",
+    "why": "",
+    "short_session": "GS-33",
     "options": [
      "Add it",
      "Not now"

@@ -163,8 +163,10 @@ columns (**Needs you**, with the ghosts' questions first as decision cards, **Wo
 Each ticket is a card: its face, a plain title, who · company · repository, how long, and one
 sentence saying where it stands in everyday words ("Reviewed 4 times and sent back 3 times. The last
 one found: the lock screen drops a theme whose folder path has a $ in it"). Every card wears a face,
-an age and the company, the finished rows and the answered items too; a person's own session wears a
-person, and says who is at it ("You are editing", "REDLINE is editing"). When the newest review
+an age and the company (and the repository when it's known), the finished rows and the answered
+items too; a person's own session wears a person, and says who is at it ("You are editing",
+"REDLINE is editing"); who answered a decision wears their initials on a round badge, their name in
+its hint (the board has no photos of people). When the newest review
 sent a change back and left a point open, the card says so first in every lane, Working and Waiting
 too: "The last review sent it back: the confirm token is never checked for expiry", then what the
 ghost is doing now. The full review is one step away, in the ticket page's reviewer's notes. A ticket the shift stopped (stuck after two turned-down tries,
@@ -174,10 +176,11 @@ says what it does. For the lab's owner, signed in with their account, a choice i
 and the card shows what the store and the shift said ([board.md](board.md#acting-from-the-board)).
 For anyone else it shows the words to tell VECTOR ("Hand GS-240 to the coordinator to
 finish."), with a copy button and why the board can't send them. A ghost's question says what
-holds on it in one quiet line ("cost $24 · GS-231 waits for your answer · expires in 9h"); who it
-reaches and the phone and terminal ways to answer are folded behind the card's **Details**, a
-phone icon. A finished ticket is one row: its face, title, company, what changed, its age and one
-mark, its merge; the rest of its proof and its sealed editions are on its page. The card's title opens the ticket's own page, `#c/COMPANY/s/SESSION`.
+holds on it in one quiet line ("cost $24 · reaches 2 people: the founders · GS-231 waits for your
+answer · expires in 9h"); the phone and terminal ways to answer are folded behind the card's
+**Details**, a phone icon. A finished ticket is one row: its face, title, company, one line of what
+changed (what the ghost decided, else the ticket's own "what this is", else what done means, else
+"Merged as #205: <title>"; never empty), its age and one mark, its merge; the rest of its proof and its sealed editions are on its page. The card's title opens the ticket's own page, `#c/COMPANY/s/SESSION`.
 The page replaces the room rather than sitting over it, so it can be linked, reloaded and shared,
 and **Esc** goes back. It shows, in order: the summary (what this is, what changed and why, why it
 matters, where it stands, what we need, done means), so what changed comes before the decision; the
@@ -295,7 +298,7 @@ screen. Three views, as tabs:
 
 | View | Address | What it shows |
 |---|---|---|
-| Command Center | `#room` | The crew by face (each with its company's dot), then **Projects** (below), then four columns. **Needs you**: decisions, jobs VECTOR drafted (when it runs, what it reads, what it may write, its model, and its pull request), stuck work, failed runs, proposals, and proposals waiting in the company's tracker intake, the most urgent first. **Going on now**: who is at work, on what, for how long. **Coming up**: the rest of today, then a line a day for the week. **Done**: failures and merged changes first, then the doctor's findings, then the digests filed (a job's digests are one line a day, "10 digests filed today"), newest first within each. Each column shows its first few and a round **Show more** button with the number left ("+4"), which scrolls inside the column, so the page fits one screen. A decision's phone and terminal ways to answer are folded behind its **Details** (a phone icon) |
+| Command Center | `#room` | The crew by face (each with its company's dot), then **Projects** (below), then four columns. **Needs you**: decisions, jobs VECTOR drafted (when it runs, what it reads, what it may write, its model, and its pull request), stuck work, failed runs, proposals, and proposals waiting in the company's tracker intake, the most urgent first. **Going on now**: who is at work, on what, for how long. **Coming up**: the rest of today, then a line a day for the week. **Done**: failures and merged changes first, then the doctor's findings, then the digests filed (a job's digests are one line a day, "10 digests filed today"), newest first within each. Each column shows its first few and a round **Show more** button with the number left ("+4"), which scrolls inside the column, so the page fits one screen. A ghost's question says what waits on the answer in a quiet line ("Waiting on your answer: the trailer's music for the demo · GS-214 holds until you pick", from the request's `scope` or `why` and its session), and its phone and terminal ways to answer are folded behind its **Details** (a phone icon) |
 | Calendar | `#room/calendar` | The week, Monday to Sunday, a column a day: every company's scheduled jobs (an hourly job is one line a day), the runs that happened with what they did, and deadlines (a request's expiry), and from the company's tracker each overdue ticket's due date ("EX-12 due: …", all day, in red), your own tickets apart ("Yours: EX-13 due: …", red while due; the board knows you by your Bromigos sign-in, and the store marks each member's tickets for it without ever learning who is looking), the rest of a day's due dates, anyone else's included, as one line ("23 tickets due · EX-20, …") and each cycle's start and end with its progress ("5 of 12 done (42%)"). A line marks now. Below it, every job: when, next run, last run, what it reads, what it may write and its model (local, frontier or plan tokens) |
 | Crew | `#room/crew` | Each company's ghosts: role, the jobs each owns, this week's work, success rate (and what it counts), cost tier, whether it is at work now, and what is on its plate in the company's tracker (open tickets, started, due soon, the first references); an "Any ghost" card per company for the tickets on the shared account, assigned to no one ghost yet |
 

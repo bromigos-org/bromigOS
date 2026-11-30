@@ -34,6 +34,8 @@ test("the Command Center: every company, four columns, the crew by face", async 
   await expect(draft.locator(".ov-draft")).toContainText("reads the tracker · digest only · plan tokens");
   // read-only: where to answer, never a control that answers
   // the card never sends the owner away: its options are its choices, and it says the words go to VECTOR
+  // the quiet line under the question says what waits on the answer
+  await expect(needs.first().locator(".ov-waits")).toHaveText("Waiting on your answer: the trailer's music for the router-upgrade demo · GS-214 holds until you pick");
   // the phone and command-line ways to answer are folded behind the card's Details (an icon with its name)
   const fold = needs.first().locator("details.rq-more");
   await expect(fold.locator(".rq-fold")).toBeHidden();

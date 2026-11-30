@@ -108,14 +108,17 @@ test("open requests: decision cards in Needs you, who asked, scope and cost, whe
   await expect(money.locator(".rm-when")).toHaveText("2h");
   await expect(money.locator(".ov-co")).toHaveText("example-co");
   // what holds on it, in one line apart from the choices
-  await expect(money.locator(".rq-hold")).toHaveText("cost $24 · GS-231 waits for your answer · expires in 9h");
+  await expect(money.locator(".rq-hold")).toHaveText("cost $24 · reaches 2 people: the founders · GS-231 waits for your answer · expires in 9h");
+  // the repository of the work it was asked on, like every card's metadata
+  await expect(money.locator(".rm-meta")).toContainText("app");
+  // the email decision keeps its reach in the same quiet line
+  await expect(asked.locator(".rq-card", { hasText: "confirm email" }).locator(".rq-hold")).toContainText("reaches 1,200 people: people who sign up");
   // the phone and command-line ways to answer are folded behind the card's Details, an icon with its name
   const fold = money.locator("details.rq-more");
   await expect(fold).not.toHaveAttribute("open", "");
   await expect(fold.locator(".rq-fold")).toBeHidden();
   await expect(money.locator("code")).toBeHidden();
   await fold.locator("summary").click();
-  await expect(fold.locator(".rq-fold")).toContainText("Reaches 2 people: the founders.");
   await expect(fold.locator(".rq-answer").first()).toHaveText("Pick one: the card gives you the words for VECTOR");
   await expect(fold.locator("code")).toHaveText("bromigos ghosts answer Q-42");
   // the ghost's options are its card's choices; a choice gives the words for VECTOR and writes nothing
@@ -246,7 +249,7 @@ test("a stuck ticket's card: a plain sentence, the question and its choices, and
   const card = page.locator(".rm-card.rm-needs_you", { hasText: "lock screen" });
   await expect(card).toHaveClass(/gx-decision/);
   await expect(card.locator("a.rm-open")).toHaveText("lock screen: theme colours follow the active world");
-  await expect(card.locator(".rm-phrase")).toHaveText("Reviewed 4 times and sent back 3 times. The last one found: lock.rs drops a theme whose folder path has a $ in it (1 more point on its page).");
+  await expect(card.locator(".rm-phrase")).toHaveText("Reviewed 4 times and sent back 3 times. The last one found: lock.rs drops a theme whose folder path has a $ in it (1 more point is still open).");
   await expect(card).not.toContainText(/`|agent-ready|\[new\]|Blocking finding/);
   await expect(card.locator(".ch-q")).toHaveText("Try once more, or stop here?");
   const pills = card.locator(".ch-pill");
@@ -346,8 +349,14 @@ test("every card wears a face, an age and the company: work, finished rows, answ
   const own = room.locator(".rm-card", { hasText: "Tidy the widget docs" });
   await expect(own.locator(".gx-face .gx-person svg")).toHaveCount(1);
   await expect(own.locator(".rm-phrase")).toHaveText("You are editing.");
-  // who answered is a person's face too
-  await expect(room.locator(".rm-ans .gx-face .gx-person")).toHaveCount(1);
+  // who answered wears their initials on a round badge, their name in its hint
+  const ans = room.locator(".rm-ans .gx-face");
+  await expect(ans.locator(".gx-initials")).toHaveText("CO");
+  await expect(ans).toHaveAttribute("title", "cofounder: who answered");
+  // every Finished row says what changed, in one line, never empty
+  for (const what of await room.locator(".rm-done .rm-what").allInnerTexts()) expect(what.trim()).not.toEqual("");
+  await expect(room.locator(".rm-done", { hasText: "Keep captions inside the portrait cut" }).locator(".rm-what"))
+    .toHaveText("Merged as #205: Keep captions inside the portrait cut");
 });
 
 test("a passed point on the ticket's page: its own status, and no severity (a pass is no finding)", async ({ page }) => {
@@ -562,4 +571,43 @@ test("on the Command Center, a stuck card the tick asked sends its choice to the
   await stuck.locator(".ch-pill", { hasText: "Hand to the coordinator" }).click();
   await expect(stuck.locator(".ch-out")).toHaveText("Your choice is in: the shift carries it out and says here what came of it.");
   expect(posted).toEqual([{ company: "example-co", need: { kind: "stuck", ref: "GS-199" }, choice: "handoff", words: "" }]);
+});
+
+test("one session's story never shows on another's card: the busy room's docs cards carry their own sentence", async ({ page }) => {
+  await open(page, "shift-busy", "room");
+  const signup = page.locator(".rm-card", { hasText: "Fix the signup confirm link" });
+  await expect(signup.locator(".rm-phrase")).toContainText("the confirm token is never checked for expiry");
+  for (const k of [1, 2, 3]) {
+    const docs = page.locator(".rm-card", { hasText: `Docs: page ${k} of the manual` });
+    if ((await docs.count()) === 0) continue;   // capped in the column
+    await expect(docs).not.toContainText("confirm token");
+    await expect(docs.locator(".rm-phrase")).toHaveText("Writing the change.");
+  }
+  await page.locator(".gx-col", { hasText: "Working" }).first().locator(":scope > .gx-more").click();
+  await expect(page.locator(".rm-card", { hasText: "Docs: page 3 of the manual" })).not.toContainText("confirm token");
+});
+
+test("a phone's fixed bars never cover a decision card's buttons once the card is in view", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [fixture, hash, cards] of [["shift", "c/example-co", "section.rq .gx-decision"], ["command", "room", "section.ov .ov-need.gx-decision"]]) {
+    await open(page, fixture, hash);
+    await page.locator(cards).first().waitFor();
+    const n = await page.locator(cards).count();
+    expect(n).toBeGreaterThan(0);
+    for (let i = 0; i < n; i++) {
+      const card = page.locator(cards).nth(i);
+      await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      const hits = await card.evaluate((el) => {
+        const bars = [...document.querySelectorAll<HTMLElement>("body *")].filter((e) => {
+          const p = getComputedStyle(e).position;
+          const r = e.getBoundingClientRect();
+          return (p === "fixed" || p === "sticky") && r.width > 0 && r.height > 0 && !el.contains(e) && !e.contains(el);
+        }).map((e) => ({ name: e.className || e.tagName, r: e.getBoundingClientRect() }));
+        const meet = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+        return [...el.querySelectorAll<HTMLElement>(".ch-pill")].flatMap((p) => bars.filter((b) => meet(p.getBoundingClientRect(), b.r))
+          .map((b) => `${p.innerText} under ${String(b.name).slice(0, 40)}`));
+      });
+      expect(hits, `${fixture} decision ${i}`).toEqual([]);
+    }
+  }
 });

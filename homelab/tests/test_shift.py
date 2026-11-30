@@ -225,7 +225,7 @@ class StoryTest(unittest.TestCase):
         self.assertEqual(st["counts"], {"tries": 3, "reviews": 4, "turned_down": 2, "sent_back": 3})
         # one count, one wording: the card's sentence and the page's facts both say "sent back 3 times"
         self.assertEqual(st["plain"], "Reviewed 4 times and sent back 3 times. The last one found: lock.rs drops a render whose path has "
-                                      "a $ in it (1 more point on its page).")
+                                      "a $ in it (1 more point is still open).")
         self.assertEqual(st["said"], "Reviewed 4 times and sent back 3 times")
         self.assertNotIn("`", json.dumps(st))
         self.assertNotIn("agent-ready", json.dumps(st))
@@ -276,7 +276,7 @@ class StoryTest(unittest.TestCase):
         evs = self.EVS[:-1]
         r = {"lane": "working", "title": "t", "phrase": "Checks running", "next": "", "ghost": "REDLINE", "open_requests": 0}
         self.assertEqual(S.story(r, {}, evs, "GS-33")["plain"],
-                         "The last review sent it back: lock.rs drops a render whose path has a $ in it (1 more point on its page). "
+                         "The last review sent it back: lock.rs drops a render whose path has a $ in it (1 more point is still open). "
                          "Checks are running on the change.")
         waiting = dict(r, lane="waiting", phrase="Queued · no free work slot")
         self.assertTrue(S.story(waiting, {}, evs, "")["plain"].startswith("The last review sent it back: lock.rs"))
@@ -290,6 +290,22 @@ class StoryTest(unittest.TestCase):
         self.assertEqual(S.story(r, {}, ok, "")["plain"], "Checks are running on the change.")
         fixed = [{"seq": 1, "type": "review.verdict", "payload": {"verdict": "request_changes", "reasons": "- [ok] Done."}}]
         self.assertEqual(S.story(r, {}, fixed, "")["plain"], "Checks are running on the change.")
+
+    def test_each_room_row_carries_its_own_story(self):
+        """story() runs per session in room(): a row's points, verdict and sentence are its own session's,
+        never another's (the busy fixture once copied one card's story onto made-up rows)."""
+        src = fixture()
+        r = S.room(src, "example-co", now=NOW)
+        rows = {x["id"]: x for lane in r["lanes"] for x in lane["rows"]}
+        for sid, row in rows.items():
+            evs = src.events("example-co", sid).get("events") or []
+            last = next((e.get("payload") or {} for e in reversed(evs) if e.get("type") == "review.verdict"), None)
+            self.assertEqual(row["points"], S.verdict_points(last) if last else [], sid)
+        signup = rows["ses_" + "b" * 26]
+        self.assertTrue(signup["points"])
+        others = [x for sid, x in rows.items() if sid != signup["id"]]
+        for x in others:
+            self.assertNotIn(signup["points"][0]["text"], json.dumps(x))
 
     def test_editing_names_who(self):
         mk = lambda ghost: S.story({"lane": "working", "title": "t", "phrase": "Editing", "next": "", "ghost": ghost, "open_requests": 0}, {}, [], "")["plain"]

@@ -41,8 +41,13 @@ const shiftBusy = { ...shiftDoc, companies: shiftDoc.companies.map((c) => {
   const lane = (id) => c.lanes.find((l) => l.id === id);
   const base = lane("working").rows[1];
   const sid = (n) => `ses_${String(n).padStart(26, "0")}`;
-  const row = (n, kind, title, laneId, extra = {}) => ({ ...base, id: sid(n), short: `GS-${n}`, kind, title, plain_title: title, lane: laneId,
-    route: `/c/${c.tenant}/s/${sid(n)}`, finding: null, answered: null, ...extra });
+  // each made-up row gets its own neutral story: never the base card's sentence, review points,
+  // verdict, timeline or change (a busy room once showed the sign-up card's finding on every docs card)
+  const story = { plain: "Writing the change.", phrase: "Writing", ask: null, choice: null, points: [], verdict: null, timeline: [], said: "", checks: [], files: [],
+    counts: { tries: 1, reviews: 0, turned_down: 0, sent_back: 0 }, what: "", why: "", attempts: [], refs: [], places: [], proof: [], editions: [],
+    change: { pr: null, branch: null, issue: null, decisions: [], done_means: "", what: "", why: "" } };
+  const row = (n, kind, title, laneId, extra = {}) => ({ ...base, ...story, id: sid(n), short: `GS-${n}`, kind, title, plain_title: title, lane: laneId,
+    route: `/c/${c.tenant}/s/${sid(n)}`, finding: null, answered: null, last_event: null, ...extra });
   const jobs = ["Mission Control", "Shift doctor", "Roadmap planner", "Model release check", "Model watch", "CI doctor", "CI doctor public", "Nightly notes",
     "Docs audit", "Dependency watch", "Security digest", "Release notes draft", "Backlog groomer", "Uptime digest", "Weekly brief", "Cost watch", "Lab doctor",
     "Tracker sync", "Changelog keeper", "Design review", "Asset check", "Link checker"];

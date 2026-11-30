@@ -118,17 +118,34 @@ const LANE_TONE: Record<ShiftLane, string> = { needs_you: "amber", working: "acc
 /** A ghost's round face, its ring and corner dot in its state's tone (GHOST_UI.md, "Ghost avatar"):
  *  the public roster's portrait, or the plain mark for any other ghost, or a person (the person
  *  icon) for no ghost: a person's own session, or who answered. */
-export function Face({ ghost, lane, size = 36 }: { ghost: string | null | undefined; lane: ShiftLane | "idle"; size?: number }) {
+export function Face({ ghost, lane, size = 36, who }: { ghost: string | null | undefined; lane: ShiftLane | "idle"; size?: number;
+  /** A person with no ghost (who answered): their initials in the badge, their name in its hint. */
+  who?: string }) {
   const known = ghost ? FACE_ID[ghost] : undefined;
   const tone = lane === "idle" ? "idle" : LANE_TONE[lane];
   return (
-    <span className={`gx-face gx-${tone}`} style={{ width: size, height: size }} aria-hidden="true">
+    <span className={`gx-face gx-${tone}`} style={{ width: size, height: size }} aria-hidden="true" title={!ghost && who ? `${who}: who answered` : undefined}>
       {known ? <img src={`/ghosts/${known.id}-128.webp`} alt="" width={size} height={size} />
-        : ghost ? <span className="gx-mark">◇</span> : <span className="gx-mark gx-person"><Icon id="i-person" size={size >= 40 ? 20 : 16} /></span>}
+        : ghost ? <span className="gx-mark">◇</span>
+        : who ? <span className="gx-initials">{initials(who)}</span>
+        : <span className="gx-mark gx-person"><Icon id="i-person" size={size >= 40 ? 20 : 16} /></span>}
       {size >= 24 && <span className="gx-dot" />}
     </span>
   );
 }
+
+/** A person's initials for their badge: the first letters of their first two words, or the first two
+ *  letters of a one-word name ("cofounder" → "CO"). The board has no photos of people. */
+export const initials = (name: string): string => {
+  const words = name.replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").filter(Boolean);
+  return (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "?").slice(0, 2)).toUpperCase();
+};
+
+/** The repository a session's work is in, from its ticket or pull request ("app#250" → "app"). */
+export const repoOf = (r: ShiftRow | undefined): string => {
+  const ref = r ? (r.change.issue ?? r.change.pr)?.display ?? "" : "";
+  return ref.includes("#") ? ref.split("#")[0] : "";
+};
 
 /** The company's chip: its dot and its name, on every card. */
 export function CoChip({ co }: { co: string }) {
@@ -149,8 +166,7 @@ function Card({ r, co, deep, isNew, canAct }: { r: ShiftRow; co: string; deep: b
   const tone = LANE_TONE[r.lane];
   const title = r.plain_title || r.title;
   const line = r.plain || r.phrase;
-  const ref = (r.change.issue ?? r.change.pr)?.display ?? "";
-  const repo = ref.includes("#") ? ref.split("#")[0] : "";
+  const repo = repoOf(r);
   return (
     <article className={`rm-card gx-card rm-${r.lane}${r.ask ? " gx-decision" : ""}`} aria-label={title}>
       <span className="gx-row">
@@ -225,7 +241,7 @@ const askerOf = (q: ShiftRequest): string | null => {
 /** What holds on a ghost's question, in one line under it: its cost, the work that waits for the
  *  answer, and when it expires (an expired question only ever holds: nothing runs). */
 const holding = (q: ShiftRequest, left: string): string =>
-  [q.cost && `cost ${q.cost}`,
+  [q.cost && `cost ${q.cost}`, q.audience && `reaches ${q.audience}`,
     left === "expired" ? `expired: ${q.short_session || "the work"} holds, and nothing runs` : `${q.short_session || "The work"} waits for your answer`,
     left && left !== "expired" && `expires ${left}`].filter(Boolean).join(" · ");
 
@@ -233,7 +249,7 @@ const holding = (q: ShiftRequest, left: string): string =>
  *  the question as the title, the exact operation, what holds on it in one line, and its options as
  *  choices: until the board may act, a choice shows the words to tell VECTOR. Who it reaches and the
  *  phone and command-line ways to answer are folded behind Details. */
-function RequestCard({ q, co, canAct }: { q: ShiftRequest; co: string; canAct: boolean }) {
+function RequestCard({ q, co, repo, canAct }: { q: ShiftRequest; co: string; repo: string; canAct: boolean }) {
   const session = q.session_route ? routeHash(q.session_route) : null;
   const left = until(q.expires_at);
   const asker = askerOf(q);
@@ -255,6 +271,7 @@ function RequestCard({ q, co, canAct }: { q: ShiftRequest; co: string; canAct: b
               q.asked_by && <span className="rq-who">{q.asked_by}</span>
             )}
             <CoChip co={co} />
+            {repo && <span title="The repository the work it was asked on is in">{repo}</span>}
             {q.reserved && (
               <span className="rq-badge" title="Reserved: only the owner answers this. No option approves it">
                 <Icon id="i-lock" size={16} />
@@ -280,7 +297,6 @@ function RequestCard({ q, co, canAct }: { q: ShiftRequest; co: string; canAct: b
             <Icon id="i-phone" size={16} />
           </summary>
           <span className="rq-fold small">
-            {q.audience && <span>Reaches {q.audience}.</span>}
             {ask && (
               <span className="rq-answer" title={canAct ? `Your pick is sent to the store as your answer to ${q.short}, under your own sign-in` : `Pick an answer: the card gives you the words to send VECTOR. BRODEC on your phone answers ${q.short} too`}>
                 <Icon id="i-voice" size={16} />
@@ -324,7 +340,9 @@ const cards = (rows: ShiftRow[], co: string, deep: boolean, unread: (r: ShiftRow
 /** One Needs you column: the ghosts' open questions first, then the sessions only a person can move on. */
 function NeedsYou({ room, deep, unread, canAct }: { room: ShiftRoom; deep: boolean; unread: (r: ShiftRow, co: string) => boolean; canAct: boolean }) {
   const rows = room.lanes.find((l) => l.id === "needs_you")?.rows ?? [];
-  const items = [...room.requests.map((q) => <RequestCard key={q.short} q={q} co={room.tenant} canAct={canAct} />), ...cards(rows, room.tenant, deep, unread, canAct)];
+  const all = room.lanes.flatMap((l) => l.rows);
+  const items = [...room.requests.map((q) => <RequestCard key={q.short} q={q} co={room.tenant} canAct={canAct}
+    repo={repoOf(all.find((r) => r.short === q.short_session))} />), ...cards(rows, room.tenant, deep, unread, canAct)];
   return (
     <section className="rm-lane gx-col rq" aria-label="Needs you" title={`${LANE_HINT.needs_you}. The owner, signed in with their account, answers from the card; or answer on your phone or with bromigos ghosts answer`}>
       <ColHead icon="i-ask" tone="amber" title="Needs you" count={items.length} hint={LANE_HINT.needs_you} />
@@ -405,7 +423,8 @@ function Shelf({ room }: { room: ShiftRoom }) {
           const label = mark ? (mark.kind === "pr" ? `merged ${mark.label.replace(/^merged\s+/, "").replace(/^[^#]*(?=#)/, "")}` : mark.label) : "";
           const eds = r.editions.length ? ` · ${r.editions.length} sealed edition${r.editions.length === 1 ? "" : "s"}` : "";
           const hint = proof.map((p) => `${p.label}${p.who ? ` (${p.who})` : ""}`).join(" · ") + eds;
-          const what = r.change.decisions[0]?.what ?? "";
+          const what = changedLine(r, mark?.kind === "pr" ? label.replace(/^merged\s+/, "") : "");
+          const repo = repoOf(r);
           const title = r.plain_title || r.title;
           return (
             <li key={r.id} className="gx-card rm-done">
@@ -415,7 +434,8 @@ function Shelf({ room }: { room: ShiftRoom }) {
                   <a className="rm-title rm-open" href={routeHash(r.route) ?? "#room"} title={`${title}: open its page, with all its proof${eds ? " and its sealed editions" : ""}`}>{title}</a>
                   <span className="rm-meta small">
                     <CoChip co={room.tenant} />
-                    {what && <span className="rm-what" title="What changed, as the ghost recorded it">{what}</span>}
+                    {repo && <span title="The repository the work is in">{repo}</span>}
+                    <span className="rm-what" title="What changed">{what}</span>
                   </span>
                 </span>
                 <span className="rm-end">
@@ -435,6 +455,12 @@ function Shelf({ room }: { room: ShiftRoom }) {
   );
 }
 
+/** A finished row's one line of what changed, never empty: what the ghost decided, else the
+ *  ticket's own "what this is", else what done means, else, for a merge, "Merged as #205: <title>". */
+export const changedLine = (r: ShiftRow, merged: string): string =>
+  r.change.decisions[0]?.what || r.what || r.change.done_means
+  || (merged ? `Merged as ${merged}: ${r.plain_title || r.title}` : r.plain || r.plain_title || r.title);
+
 /** Each piece of proof once, the merge first: three reviews that passed are one mark, not three. */
 export const proofOnce = (proof: ShiftRow["proof"]): ShiftRow["proof"] => {
   const seen = new Set<string>();
@@ -453,7 +479,7 @@ function Answered({ room }: { room: ShiftRoom }) {
         <Capped what="answered decisions" cap={CAP.answered} items={room.answered.map((a, i) => (
             <li key={i} className="gx-card rm-ans">
               <span className="gx-row">
-                <Face ghost={null} lane="idle" size={28} />
+                <Face ghost={null} lane="idle" size={28} who={a.who} />
                 <span className="gx-text">
                   <a className="rm-title rm-open" href={routeHash(a.route) ?? "#room"} title={`${a.title}: open the session`}>{a.what || "answered"}</a>
                   <span className="rm-meta small">

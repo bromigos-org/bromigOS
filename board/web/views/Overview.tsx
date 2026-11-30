@@ -158,6 +158,14 @@ function ColHead({ icon, tone, title, count, hint }: { icon: string; tone: strin
 
 // ---------------------------------------------------------------- the Command Center's columns
 
+/** What waits on a ghost's question, in one quiet line: the exact operation (or why it was asked),
+ *  and the session that holds until it's answered. */
+const waitsOn = (q: OvNeed["request"] & object): string => {
+  const what = (q.scope || q.why).replace(/\.$/, "");
+  const held = q.short_session ? `${q.short_session} holds until you pick` : "";
+  return what ? `Waiting on your answer: ${/^.[a-z]/.test(what) ? what[0].toLowerCase() + what.slice(1) : what}${held ? ` · ${held}` : ""}` : held ? `Waiting on your answer: ${held}` : "Waiting on your answer";
+};
+
 function NeedCard({ n, co, now, canAct }: { n: OvNeed; co: OvCompany | undefined; now: number; canAct: boolean }) {
   const link = n.open ? routeHash(n.open) : null;
   const due = n.due_at ? ahead(n.due_at, now) : "";
@@ -191,7 +199,9 @@ function NeedCard({ n, co, now, canAct }: { n: OvNeed; co: OvCompany | undefined
       ) : (
         <span className="rq-question">{title}</span>
       )}
-      {(n.plain || n.why) && <span className="small gx-why">{n.plain || n.why}</span>}
+      {q ? (
+        <span className="small gx-why ov-waits" title={`What waits on your answer to ${q.short_id}${n.why ? `. ${n.why}` : ""}`}>{waitsOn(q)}</span>
+      ) : (n.plain || n.why) && <span className="small gx-why">{n.plain || n.why}</span>}
       {d && (
         <span className="ov-draft" title="The job VECTOR drafted: when it runs, what it reads, what it may write and which model, before anyone says yes">
           <span><b>{d.title || "A new job"}</b> · {d.when}{d.next_run ? ` · first run ${dayName(Date.parse(d.next_run))} ${clock(d.next_run)}` : ""}</span>

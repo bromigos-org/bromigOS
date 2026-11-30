@@ -1872,7 +1872,7 @@ def sent_back_line(last, points, lead="The last review sent it back"):
     if first[1:2].islower():
         first = first[:1].lower() + first[1:]
     more = len(open_points) - 1
-    return f"{lead}: {first}" + (f" ({more} more point{'s' if more != 1 else ''} on its page)." if more else ".")
+    return f"{lead}: {first}" + (f" ({more} more point{' is' if more == 1 else 's are'} still open)." if more else ".")
 
 
 def story_counts(full, evs):

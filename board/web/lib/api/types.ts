@@ -718,6 +718,10 @@ export interface OvRequest {
   category: string;
   reserved: boolean;
   question: string;
+  /** What waits on the answer: the exact operation, why it was asked, the session it holds. */
+  scope: string;
+  why: string;
+  short_session: string;
   expires_at: string | null;
   options: string[];
 }
