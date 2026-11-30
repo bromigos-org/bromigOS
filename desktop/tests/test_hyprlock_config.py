@@ -8,11 +8,13 @@ made from theme/templates/hyprlock.conf.tpl) and once without one:
   - with it, the world's colours win: what read the Wick's $phosphor reads Mire's;
   - without it, the Wick's colours stand and the file still loads, with no error.
 
-Two parsers do it. A small model of hyprlang's rules (variables, `source`, categories,
-`# hyprlang noerror`) always runs. The real hyprlang, the library hyprlock parses with, runs
-when the machine has it (pkg-config `hyprlang` and a C++23 compiler): a few lines of C++ are
-built against it and parse the file. Without it, that check says so and skips. Nothing here
-runs hyprlock or touches a desktop.
+Two parsers do it. A small model of hyprlang's rules (variables, categories,
+`# hyprlang noerror`) and of hyprlock's `source` always runs. The real hyprlang, the library
+hyprlock parses with, runs when the machine has it (pkg-config `hyprlang` and a C++23
+compiler): a few lines of C++ are built against it and parse the file. hyprlang has no
+`source` of its own (hyprlock registers it), so those lines register hyprlock's handler, as
+hyprlock has it. Without hyprlang, that check says so and skips. Nothing here runs hyprlock
+or touches a desktop.
 
     PYTHONPATH=lib python -m unittest discover -s tests
 """
@@ -153,20 +155,73 @@ SETTINGS = ("general", "animations")
 
 HARNESS = r"""
 // Parses a hyprlock config with the real hyprlang. Every key is registered as a string, so
-// what comes out is the value after hyprlang's own variable expansion and `source`.
+// what comes out is the value after hyprlang's own variable expansion.
 // argv: config, then "category:key" for each key the file uses.
+//
+// hyprlang has no `source` of its own: hyprlock registers a handler for it
+// (CConfigManager::handleSource in hyprlock's src/config/ConfigManager.cpp). This is that
+// handler, as hyprlock has it: glob the path (GLOB_TILDE, relative to the file being read),
+// "found no match" is an error, each match is parsed into the same config. Whether that
+// error stops the load is hyprlang's call (`# hyprlang noerror`), as it is in hyprlock.
 #include <hyprlang.hpp>
 #include <any>
 #include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <glob.h>
 #include <set>
 #include <string>
 
 static Hyprlang::CParseResult accept(const char*, const char*) { return {}; }
 
+static Hyprlang::CConfig* g_config = nullptr;
+static std::string        g_current;   // the file being read, for relative paths
+
+static std::string absolutePath(const std::string& raw, const std::string& dir) {
+    if (raw.empty() || raw[0] == '/' || raw[0] == '~')
+        return raw;
+    return (std::filesystem::path(dir) / raw).string();
+}
+
+static Hyprlang::CParseResult handleSource(const char*, const char* v) {
+    Hyprlang::CParseResult result;
+    const std::string      raw = v;
+    if (raw.length() < 2) {
+        result.setError(("source path " + raw + " bogus!").c_str());
+        return result;
+    }
+    const auto dir = std::filesystem::path(g_current).parent_path().string();
+    glob_t     g;
+    std::memset(&g, 0, sizeof(g));
+    if (int r = glob(absolutePath(raw, dir).c_str(), GLOB_TILDE, nullptr, &g); r != 0) {
+        globfree(&g);
+        result.setError(r == GLOB_NOMATCH ? "source= globbing error: found no match"
+                                          : "source= globbing error");
+        return result;
+    }
+    for (size_t i = 0; i < g.gl_pathc; i++) {
+        const auto path = absolutePath(g.gl_pathv[i], dir);
+        if (path.empty() || path == g_current || !std::filesystem::is_regular_file(path))
+            continue;
+        const auto back = g_current;
+        g_current       = path;
+        const auto r    = g_config->parseFile(path.c_str());
+        g_current       = back;
+        if (r.error) {
+            result.setError(r.getError());
+            break;
+        }
+    }
+    globfree(&g);
+    return result;
+}
+
 int main(int argc, char** argv) {
     Hyprlang::SConfigOptions opts;
     opts.throwAllErrors = true;
     Hyprlang::CConfig config(argv[1], opts);
+    g_config  = &config;
+    g_current = argv[1];
     std::set<std::string> cats;
     for (int i = 2; i < argc; i++) {
         std::string a = argv[i];
@@ -186,10 +241,19 @@ int main(int argc, char** argv) {
     }
     config.registerHandler(&accept, "bezier", {false});
     config.registerHandler(&accept, "animation", {false});
+    config.registerHandler(&handleSource, "source", {false});
     config.commence();
-    const auto result = config.parse();
-    if (result.error)
-        std::printf("ERROR\t%s\n", result.getError());
+    try {
+        const auto result = config.parse();
+        if (result.error)
+            std::printf("ERROR\t%s\n", result.getError());
+    } catch (const char* e) {   // throwAllErrors, as hyprlock sets it
+        std::printf("ERROR\t%s\n", e);
+    } catch (const std::exception& e) {
+        std::printf("ERROR\t%s\n", e.what());
+    } catch (...) {
+        std::printf("ERROR\tparse threw\n");
+    }
     for (int i = 2; i < argc; i++) {
         std::string a = argv[i];
         auto colon = a.find(':');
@@ -257,13 +321,13 @@ def real_hyprlang():
     return binary, why
 
 
-def real_parse(binary, home):
+def real_parse(binary, home, conf=CONF):
     """(widgets as [(category, {key: value})], errors) from the real hyprlang."""
-    widgets, _, _ = model_parse(CONF, home)
+    widgets, _, _ = model_parse(conf, home)
     keys = sorted({f"{cat}:{k}" for cat, kv in widgets if cat not in SETTINGS for k in kv})
     keys += ["general:hide_cursor", "general:ignore_empty_input", "animations:enabled"]
     env = dict(os.environ, HOME=home)
-    r = subprocess.run([binary, CONF, *sorted(set(keys))], capture_output=True, text=True,
+    r = subprocess.run([binary, conf, *sorted(set(keys))], capture_output=True, text=True,
                        env=env, timeout=30)
     if r.returncode != 0:
         raise AssertionError(f"the harness failed ({r.returncode}):\n{r.stdout}{r.stderr}")
@@ -289,7 +353,7 @@ def colours(widgets):
 
 
 class Checks:
-    """What both parsers must show. A subclass gives parse(home) -> (widgets, errors)."""
+    """What both parsers must show. A subclass gives parse(home, conf) -> (widgets, errors)."""
 
     def setUp(self):
         self.home = tempfile.mkdtemp(prefix="hyprlock-home-")
@@ -329,6 +393,20 @@ class Checks:
                 for k, v in kv.items():
                     self.assertNotIn("$", v, f"{cat} {k}: a variable left unresolved")
 
+    def test_without_the_noerror_guard_a_missing_world_file_is_an_error(self):
+        """The guard is what keeps the fallback loading: take it out, and the same missing
+        file is an error. (So `source` really runs, and the passing check above isn't a
+        parser that ignores it.)"""
+        with open(CONF) as f:
+            text = f.read()
+        guard = re.compile(r"^# hyprlang noerror (true|false)\n", re.M)
+        self.assertEqual(len(guard.findall(text)), 2)
+        unguarded = os.path.join(self.home, "unguarded.conf")
+        with open(unguarded, "w") as f:
+            f.write(guard.sub("", text))
+        _, errors = self.parse(self.home, unguarded)
+        self.assertTrue(any("found no match" in e for e in errors), errors)
+
     def test_with_a_world_file_the_worlds_colours_win(self):
         c = self.with_world()
         primary, dim = c["primary"][1:].lower(), c["dim"][1:].lower()
@@ -354,8 +432,8 @@ class Checks:
 class ModelTest(Checks, unittest.TestCase):
     """The checks, on the model of hyprlang's rules."""
 
-    def parse(self, home):
-        widgets, errors, _ = model_parse(CONF, home)
+    def parse(self, home, conf=CONF):
+        widgets, errors, _ = model_parse(conf, home)
         return widgets, errors
 
     def test_every_widget_colour_is_a_variable(self):
@@ -392,8 +470,8 @@ class RealHyprlangTest(Checks, unittest.TestCase):
         self.binary = binary
         super().setUp()
 
-    def parse(self, home):
-        return real_parse(self.binary, home)
+    def parse(self, home, conf=CONF):
+        return real_parse(self.binary, home, conf)
 
 
 if __name__ == "__main__":
