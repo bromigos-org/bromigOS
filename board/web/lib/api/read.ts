@@ -11,7 +11,7 @@ import type {
   Hardware, JobRecord, JobState, JobStep, Machine, MachineKind, MachineReadings, NeedsYou, Part, Reading, SeriesName, Session, Shape,
   StepState, Tile, TileState, UpdatesStatus, Vitals, VitalsRange,
   Channel, Check, Notify, LabInfo, LabMedia, LabStatus,
-  ChoiceKind, ShiftChoice, ShiftDoc, ShiftGhost, ShiftLane, ShiftRef, ShiftRequest, ShiftRoom, ShiftRow,
+  ChoiceKind, ShiftAsk, ShiftChoice, ShiftDoc, ShiftGhost, ShiftLane, ShiftRef, ShiftRequest, ShiftRoom, ShiftRow,
   OverviewDoc, OvCalItem, OvCompany, OvCrew, OvDone, OvDraft, OvHealth, OvNeed, OvNow, OvProject, OvRequest, OvSchedule,
 } from "./types";
 import { CHOICE_KINDS, JOB_STATES, MODEL_TIERS, OV_CAL_KINDS, OV_DONE_KINDS, OV_NEED_KINDS, SHIFT_LANES, STEP_STATES } from "./types";
@@ -525,14 +525,22 @@ const plainRef = (v: unknown): ShiftRef | null => {
 const TONES = ["ok", "bad", "wait", ""] as const;
 const POINT_STATUS = ["fixed", "new", "still_open", "open"] as const;
 
+/** A question and its two to four choices, or null: only the choice kinds the board knows. */
+function askOf(v: unknown): ShiftAsk | null {
+  const a = obj(v);
+  if (!a) return null;
+  const choices = each(a.choices, (x): ShiftChoice | null => (str(x.label) && CHOICE_KINDS.includes(x.kind as ChoiceKind)
+    ? { id: str(x.id, str(x.kind)), kind: x.kind as ChoiceKind, label: str(x.label), does: str(x.does), direction: str(x.direction) } : null)).slice(0, 4);
+  return choices.length >= 2 ? { question: str(a.question), choices } : null;
+}
+
 /** The person-facing reading: text only, back-ticks never trusted to mean anything. */
 function story(o: Obj) {
-  const a = obj(o.ask), c = obj(o.counts) ?? {}, v = obj(o.verdict), ch = obj(o.change) ?? {};
-  const choices = a ? each(a.choices, (x): ShiftChoice | null => (str(x.label) && CHOICE_KINDS.includes(x.kind as ChoiceKind)
-    ? { id: str(x.id, str(x.kind)), kind: x.kind as ChoiceKind, label: str(x.label), does: str(x.does), direction: str(x.direction) } : null)).slice(0, 4) : [];
+  const c = obj(o.counts) ?? {}, v = obj(o.verdict), ch = obj(o.change) ?? {};
+  const ask = askOf(o.ask);
   return {
     plain_title: str(o.plain_title), plain: str(o.plain), what: str(o.what), why: str(o.why),
-    ask: a && str(a.question) && choices.length >= 2 ? { question: str(a.question), choices } : null,
+    ask: ask && ask.question ? ask : null,
     counts: { tries: num(c.tries) ?? 0, reviews: num(c.reviews) ?? 0, turned_down: num(c.turned_down) ?? 0, sent_back: num(c.sent_back) ?? 0 },
     points: each(o.points, (x) => (str(x.text) ? { status: oneOf(x.status, POINT_STATUS, "open"), text: str(x.text), where: str(x.where) } : null)).slice(0, 6),
     verdict: v && str(v.word) ? { round: num(v.round), word: str(v.word), url: webUrl(v.url) } : null,
@@ -653,7 +661,7 @@ function ovNeed(o: Obj): OvNeed | null {
   if (!SLUG.test(str(o.company)) || !(OV_NEED_KINDS as readonly unknown[]).includes(o.kind)) return null;
   return { company: str(o.company), kind: o.kind as OvNeed["kind"], urgency: Math.min(3, count(o.urgency)), title: titled(o.title),
     why: str(o.why), at: time(o.at), due_at: time(o.due_at), short_id: str(o.short_id), ref: ref(o.ref), url: webUrl(o.url), ghost: ghostId(o.ghost),
-    request: ovRequest(o.request), schedule: ovDraft(o.schedule), open: open(o.open) };
+    request: ovRequest(o.request), schedule: ovDraft(o.schedule), open: open(o.open), plain: str(o.plain), ask: askOf(o.ask) };
 }
 
 function ovNow(o: Obj): OvNow | null {

@@ -16,6 +16,7 @@ export function answerChoices(short: string, options: string[]): ShiftAsk | null
 
 export function needChoices(n: OvNeed): ShiftAsk | null {
   if (n.request) return answerChoices(n.request.short_id, n.request.options);
+  if (n.ask) return n.ask;                     // the tick's own choices for the card win
   const ref = n.ref || n.short_id || "it";
   const job = n.title.replace(/ failed$/i, "");
   switch (n.kind) {

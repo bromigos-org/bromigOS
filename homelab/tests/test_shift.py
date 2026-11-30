@@ -247,6 +247,11 @@ class StoryTest(unittest.TestCase):
         st = S.story(r, full, [], "GS-1")
         self.assertEqual((st["plain_title"], st["plain"], st["what"], st["why"]), ("The lock screen follows the world's colours", "Nearly there.", "What it is.", "Why."))
         self.assertEqual([c["kind"] for c in st["ask"]["choices"]], ["accept", "decline"])
+        # the tick's choices carry no words for VECTOR: they're made from the label and the ticket
+        self.assertEqual(st["ask"]["choices"][0]["direction"], "Accept: GS-1.")
+        waiting = S.story({"lane": "waiting", "title": "t", "phrase": "Queued", "next": "", "ghost": "", "open_requests": 0},
+                          {"snapshot": {"waiting_on": "reviewer"}}, [], "")
+        self.assertEqual(waiting["plain"], "Waiting for the reviewer.")
 
     def test_other_lanes_in_plain_words(self):
         mk = lambda lane, phrase, nxt="": S.story({"lane": lane, "title": "t", "phrase": phrase, "next": nxt, "ghost": "", "open_requests": 0}, {}, [], "")

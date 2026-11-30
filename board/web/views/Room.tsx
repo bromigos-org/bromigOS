@@ -149,7 +149,7 @@ function Card({ r, co, deep, isNew, canAct }: { r: ShiftRow; co: string; deep: b
         </span>
         <span className="rm-when" title={r.updated_at ? `Last change ${new Date(r.updated_at).toLocaleString()}` : ""}>
           {ago(r.updated_at)}
-          {isNew && <span className="rm-dot" aria-label="unread" />}
+          {isNew && <span className="rm-dot" role="img" aria-label="unread" />}
         </span>
       </span>
       {line && <p className={`rm-phrase gx-tone-${tone}`} title="Where it stands">{line}</p>}

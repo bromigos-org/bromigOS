@@ -1828,15 +1828,22 @@ def ask_of(r, counts, short, points):
          "direction": f"Drop {ref}: close the ticket."}]}
 
 
-def _own_ask(snap):
-    a = snap.get("ask") if isinstance(snap.get("ask"), dict) else None
-    if not a or not clean(a.get("question")):
+def own_ask(a, ref=""):
+    """The writer's own question and choices (the tick's snapshot.ask, a Command Center card's ask:
+    each choice {id, label, does, kind}), or None. Until the store's decide routes take a choice,
+    its `direction` is the words VECTOR is told: the label and the ticket it's about."""
+    if not isinstance(a, dict) or not clean(a.get("question")):
         return None
     choices = [{"id": clean(c.get("id"), 40) or clean(c.get("kind"), 20), "kind": c.get("kind") if c.get("kind") in CHOICE_KINDS else "answer",
                 "label": clean(c.get("label"), 40), "does": clean(c.get("does"), 160),
-                "direction": clean(c.get("direction") or c.get("label"), 200)}
+                "direction": clean(c.get("direction"), 200) or f"{clean(c.get('label'), 40)}: {ref or 'this ticket'}."}
                for c in (a.get("choices") or [])[:4] if isinstance(c, dict) and clean(c.get("label"))]
     return {"question": clean(a.get("question"), 120), "choices": choices} if len(choices) >= 2 else None
+
+
+_WAITING_ON = {"free_slot": "Waiting for a free work slot.", "reviewer": "Waiting for the reviewer.",
+               "account_reset": "Waiting for an account's reset.", "owner": "Waiting for you.", "ghost": "Waiting for the ghost.",
+               "schedule": "Waiting for its scheduled run."}
 
 
 def state_line(r, full, evs, counts, points):
@@ -1867,6 +1874,8 @@ def state_line(r, full, evs, counts, points):
             return f"Merged as {pr['display']}."
     if lane == "waiting":
         nxt = r.get("next") or ""
+        if snap.get("waiting_on") in _WAITING_ON:
+            return _WAITING_ON[snap["waiting_on"]]
         if re.search(r"no free work slot", phrase, re.I):
             return "Waiting for a free work slot."
         if nxt:
@@ -1966,7 +1975,7 @@ def story(r, full, evs, short=""):
     snap = full.get("snapshot") if isinstance(full.get("snapshot"), dict) else {}
     ask = None
     if r["lane"] == "needs_you" and not _int(r.get("open_requests")):
-        ask = _own_ask(snap) or ask_of(r, counts, short, points)
+        ask = own_ask(snap.get("ask"), short) or ask_of(r, counts, short, points)
     verdict = None
     if last:
         v = str(last.get("verdict") or "").lower()

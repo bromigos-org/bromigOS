@@ -718,6 +718,9 @@ export interface OvNeed {
   request: OvRequest | null;
   schedule: OvDraft | null;
   open: string | null;
+  /** The tick's own sentence and choices for the card (agents #228), when the store carries them. */
+  plain: string;
+  ask: ShiftAsk | null;
 }
 
 export interface OvNow {

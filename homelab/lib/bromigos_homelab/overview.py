@@ -208,7 +208,9 @@ def clean_command(doc):
                       "due_at": _time(n.get("due_at")), "short_id": _re(n.get("short_id"), _SHORT), "ref": _re(n.get("ref"), _REF),
                       "url": S.link(n.get("url")), "ghost": _ghost(n.get("ghost")),
                       "request": _request(n.get("request")), "schedule": _draft(n.get("schedule")),
-                      "schedule_id": _re(n.get("schedule_id"), _JOB), "open": _re(n.get("open"), _OPEN)})
+                      "schedule_id": _re(n.get("schedule_id"), _JOB), "open": _re(n.get("open"), _OPEN),
+                      # the tick's own words and choices for the card, when the store carries them (agents #228)
+                      "plain": _text(n.get("plain"), 200), "ask": S.own_ask(n.get("ask"), n.get("ref") or n.get("short_id") or "")})
     now = []
     for n in _list(doc.get("now"), MAX_ITEMS["now"]):
         if not mine(n):

@@ -189,7 +189,7 @@ function NeedCard({ n, co, now, canAct }: { n: OvNeed; co: OvCompany | undefined
       ) : (
         <span className="rq-question">{title}</span>
       )}
-      {n.why && <span className="small gx-why">{n.why}</span>}
+      {(n.plain || n.why) && <span className="small gx-why">{n.plain || n.why}</span>}
       {d && (
         <span className="ov-draft" title="The job VECTOR drafted: when it runs, what it reads, what it may write and which model, before anyone says yes">
           <span><b>{d.title || "A new job"}</b> · {d.when}{d.next_run ? ` · first run ${dayName(Date.parse(d.next_run))} ${clock(d.next_run)}` : ""}</span>

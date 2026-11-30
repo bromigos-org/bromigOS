@@ -40,7 +40,9 @@
    },
    "schedule": null,
    "schedule_id": null,
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa2b4/request/req_cccccccccccccccccccccccccc"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa2b4/request/req_cccccccccccccccccccccccccc",
+   "plain": "",
+   "ask": null
   },
   {
    "company": "example-labs",
@@ -82,7 +84,9 @@
     "because": "asked"
    },
    "schedule_id": null,
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa33/request/req_dddddddddddddddddddddddddd"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa33/request/req_dddddddddddddddddddddddddd",
+   "plain": "",
+   "ask": null
   },
   {
    "company": "example-co",
@@ -99,7 +103,9 @@
    "request": null,
    "schedule": null,
    "schedule_id": "competitor-watch",
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba4"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba4",
+   "plain": "",
+   "ask": null
   },
   {
    "company": "example-co",
@@ -116,7 +122,9 @@
    "request": null,
    "schedule": null,
    "schedule_id": null,
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaab99"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaab99",
+   "plain": "",
+   "ask": null
   },
   {
    "company": "example-labs",
@@ -133,7 +141,9 @@
    "request": null,
    "schedule": null,
    "schedule_id": null,
-   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa29"
+   "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa29",
+   "plain": "",
+   "ask": null
   },
   {
    "company": "example-co",
@@ -150,7 +160,9 @@
    "request": null,
    "schedule": null,
    "schedule_id": null,
-   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa1t1"
+   "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa1t1",
+   "plain": "",
+   "ask": null
   }
  ],
  "now": [
