@@ -546,10 +546,16 @@ export interface ShiftRow {
   ask: ShiftAsk | null;
   choice: ShiftChoiceState | null;
   counts: { tries: number; reviews: number; turned_down: number; sent_back: number };
+  /** How the reviews went, in the one wording the card and the page's facts share
+   *  ("Reviewed 4 times and sent back 3 times"), made by the follower from `counts`. */
+  said: string;
   points: ShiftPoint[];
   verdict: { round: number | null; word: string; url: string | null } | null;
   timeline: { at: string | null; tone: "ok" | "bad" | "wait" | ""; text: string }[];
-  change: { pr: ShiftRef | null; issue: ShiftRef | null; decisions: { what: string; why: string }[]; done_means: string };
+  /** The change: its pull request, else the branch the store names (a compare page), the ticket,
+   *  what the ghost decided, and what changed and why for the summary. */
+  change: { pr: ShiftRef | null; branch: ShiftRef | null; issue: ShiftRef | null; decisions: { what: string; why: string }[]; done_means: string;
+    what: string; why: string };
   checks: { name: string; ok: boolean }[];
   files: { name: string; kind: string; bytes: number | null }[];
 }
@@ -593,7 +599,10 @@ export interface ShiftChoiceState {
 }
 
 export interface ShiftPoint {
-  status: "fixed" | "new" | "still_open" | "open";
+  /** Whether it's fixed: the gate's status (passed is its pass line). */
+  status: "fixed" | "new" | "still_open" | "passed" | "open";
+  /** How serious, apart from the status: the gate's own, else derived; none for a pass. */
+  severity: "blocking" | "should" | "nit" | "";
   text: string;
   where: string;
 }
@@ -628,6 +637,8 @@ export interface ShiftRequest {
   asked_by: string;
   short_session: string;
   expires_at: string | null;
+  /** When it was asked (the record's created_at, or its request.opened), or null. */
+  asked_at: string | null;
   options: string[];
   /** The session it was asked on (/c/<company>/s/<session>), or null. */
   session_route: string | null;
@@ -707,6 +718,10 @@ export interface OvRequest {
   category: string;
   reserved: boolean;
   question: string;
+  /** What waits on the answer: the exact operation, why it was asked, the session it holds. */
+  scope: string;
+  why: string;
+  short_session: string;
   expires_at: string | null;
   options: string[];
 }

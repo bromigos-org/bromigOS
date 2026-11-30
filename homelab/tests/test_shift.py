@@ -10,6 +10,7 @@ import tempfile
 import unittest
 import urllib.error
 from datetime import datetime, timezone
+from pathlib import Path
 from unittest import mock
 
 from bromigos_homelab import shift as S
@@ -223,11 +224,17 @@ class StoryTest(unittest.TestCase):
         st = S.story(r, {"work": {"origin": "owner"}, "attempts": [{}, {}, {}]}, self.EVS, "GS-33")
         self.assertEqual(st["plain_title"], "lock: hyprlock follows the world")
         self.assertEqual(st["counts"], {"tries": 3, "reviews": 4, "turned_down": 2, "sent_back": 3})
-        self.assertEqual(st["plain"], "Reviewed 4 times and sent back twice; 2 of the reviewer's points are still open.")
+        # one count, one wording: the card's sentence and the page's facts both say "sent back 3 times"
+        self.assertEqual(st["plain"], "Reviewed 4 times and sent back 3 times. The last one found: a direct launch falls back to the "
+                                      "default colours (1 more point is still open).")
+        self.assertEqual(st["said"], "Reviewed 4 times and sent back 3 times")
         self.assertNotIn("`", json.dumps(st))
         self.assertNotIn("agent-ready", json.dumps(st))
         self.assertEqual([p["status"] for p in st["points"]], ["fixed", "new", "new"])
-        self.assertEqual(st["points"][1], {"status": "new", "text": "lock.rs drops a render whose path has a $ in it.", "where": "core/src/lock.rs"})
+        self.assertEqual(st["points"][1], {"status": "new", "severity": "blocking", "text": "lock.rs drops a render whose path has a $ in it.",
+                                           "where": "core/src/lock.rs"})
+        # how serious, apart from whether it's fixed: an unfixed point of a turned-down review blocks, the rest should
+        self.assertEqual([p["severity"] for p in st["points"]], ["should", "blocking", "blocking"])
         self.assertEqual(st["verdict"], {"round": 4, "word": "sent back", "url": "https://github.com/example-org/agents/actions/runs/1"})
         self.assertEqual(st["ask"]["question"], "Try once more, or stop here?")
         self.assertEqual([c["kind"] for c in st["ask"]["choices"]], ["retry_narrow", "handoff", "drop"])
@@ -263,6 +270,104 @@ class StoryTest(unittest.TestCase):
         self.assertIsNone(mk("working", "Writing")["ask"])
         # a ghost's open question is its own card: no derived choices on top
         self.assertIsNone(S.story({"lane": "needs_you", "title": "t", "phrase": "", "ghost": "", "open_requests": 1}, {}, [], "")["ask"])
+
+    def test_a_working_card_keeps_the_reviews_warning(self):
+        """The newest review sent it back with a point open: the card says so in plain words, in Working
+        and Waiting too, before what the ghost is doing now; never "Checks running" alone."""
+        evs = self.EVS[:-1]
+        r = {"lane": "working", "title": "t", "phrase": "Checks running", "next": "", "ghost": "REDLINE", "open_requests": 0}
+        self.assertEqual(S.story(r, {}, evs, "GS-33")["plain"],
+                         "The last review sent it back: a direct launch falls back to the default colours (1 more point is still open). "
+                         "Checks are running on the change.")
+        waiting = dict(r, lane="waiting", phrase="Queued · no free work slot")
+        self.assertTrue(S.story(waiting, {}, evs, "")["plain"].startswith("The last review sent it back: a direct launch"))
+        # the problem in plain words, never led by a source file's name
+        self.assertNotIn("lock.rs", S.story(waiting, {}, evs, "")["plain"])
+        self.assertTrue(S.story(waiting, {}, evs, "")["plain"].endswith("Waiting for a free work slot."))
+        # untagged notes are open points too; the tick's own sentence follows the warning
+        one = [{"seq": 1, "type": "review.verdict", "payload": {"verdict": "request_changes", "reasons": "- The confirm token never expires."}}]
+        self.assertEqual(S.story(r, {"snapshot": {"plain": "Fixing it."}}, one, "")["plain"],
+                         "The last review sent it back: the confirm token never expires. Fixing it.")
+        # a newer review that approved it, or one that only couldn't run, leaves no warning
+        ok = one + [{"seq": 2, "type": "review.verdict", "payload": {"verdict": "approve", "reasons": "- [ok] Fixed."}}]
+        self.assertEqual(S.story(r, {}, ok, "")["plain"], "Checks are running on the change.")
+        fixed = [{"seq": 1, "type": "review.verdict", "payload": {"verdict": "request_changes", "reasons": "- [ok] Done."}}]
+        self.assertEqual(S.story(r, {}, fixed, "")["plain"], "Checks are running on the change.")
+
+    def test_each_room_row_carries_its_own_story(self):
+        """story() runs per session in room(): a row's points, verdict and sentence are its own session's,
+        never another's (the busy fixture once copied one card's story onto made-up rows)."""
+        src = fixture()
+        r = S.room(src, "example-co", now=NOW)
+        rows = {x["id"]: x for lane in r["lanes"] for x in lane["rows"]}
+        for sid, row in rows.items():
+            evs = src.events("example-co", sid).get("events") or []
+            last = next((e.get("payload") or {} for e in reversed(evs) if e.get("type") == "review.verdict"), None)
+            self.assertEqual(row["points"], S.verdict_points(last) if last else [], sid)
+        signup = rows["ses_" + "b" * 26]
+        self.assertTrue(signup["points"])
+        others = [x for sid, x in rows.items() if sid != signup["id"]]
+        for x in others:
+            self.assertNotIn(signup["points"][0]["text"], json.dumps(x))
+
+    def test_each_answer_sits_over_its_own_ticket(self):
+        """Two people's answers on two tickets: room()["answered"] puts each over the ticket whose session
+        recorded it, never another's."""
+        raw = json.loads((Path(__file__).parent / "fixtures/shift/example-co.json").read_text())
+        t = raw["tenants"]["example-co"]
+        evs = t["events"]["ses_" + "b" * 26]
+        evs.append({"seq": 10, "type": "decision.recorded", "occurred_at": "-2m", "actor": {"kind": "person", "id": "member", "name": "Sam Example"},
+                    "payload": {"what": "Check the link's age on the server"}})
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump(raw, f)
+        try:
+            r = S.room(S.FixtureSource(f.name, now=NOW), "example-co", now=NOW)
+        finally:
+            os.unlink(f.name)
+        got = {a["what"]: (a["who"], a["title"]) for a in r["answered"]}
+        self.assertEqual(got["Check the link's age on the server"], ("Sam Example", "Fix the signup confirm link"))
+        self.assertEqual(got["Use the house track"], ("cofounder", "Keep captions inside the portrait cut"))
+
+    def test_editing_names_who(self):
+        mk = lambda ghost: S.story({"lane": "working", "title": "t", "phrase": "Editing", "next": "", "ghost": ghost, "open_requests": 0}, {}, [], "")["plain"]
+        self.assertEqual((mk("REDLINE"), mk("")), ("REDLINE is editing.", "You are editing."))
+
+    def test_severity_and_a_pass(self):
+        p = {"verdict": "approve", "points": [{"status": "passed", "plain": "Captions fit."},
+                                              {"status": "fixed", "severity": "nit", "plain": "Padding matches.", "where": "a.css:1"},
+                                              {"status": "new", "plain": "A should, unsaid."}, {"status": "odd", "plain": "Kept as open."}]}
+        self.assertEqual([(x["status"], x["severity"]) for x in S.verdict_points(p)],
+                         [("passed", ""), ("fixed", "nit"), ("new", "should"), ("open", "should")])
+        blocked = dict(p, verdict="request_changes")
+        self.assertEqual([x["severity"] for x in S.verdict_points(blocked)], ["", "nit", "blocking", "blocking"])
+        self.assertEqual(S.verdict_points({"verdict": "request_changes", "points": [{"status": "new", "severity": "should", "plain": "x"}]})[0]["severity"], "should")
+
+    def test_the_change_links_to_itself(self):
+        r = {"lane": "working", "title": "t", "phrase": "", "next": "", "ghost": "", "open_requests": 0}
+        # a pull request without its own address takes the session's ref for it
+        pr = [{"seq": 1, "type": "pr.opened", "payload": {"display": "example-org/app#212", "plain_summary": "Checks the token's age."}}]
+        full = {"provider_refs": [{"display": "example-org/app#211", "url": "https://github.com/example-org/app/issues/211"},
+                                  {"display": "example-org/app#212", "url": "https://github.com/example-org/app/pull/212"}]}
+        ch = S.story(r, full, pr, "")["change"]
+        self.assertEqual(ch["pr"], {"display": "app#212", "url": "https://github.com/example-org/app/pull/212"})
+        self.assertIsNone(ch["branch"])
+        self.assertEqual((ch["what"], ch["why"]), ("Checks the token's age.", ""))
+        # no pull request: the branch the store names, as a compare page on the ticket's repository
+        full = {"provider_refs": [{"display": "example-org/app#250", "url": "https://github.com/example-org/app/issues/250"},
+                                  {"provider": "github", "native_kind": "branch", "native_id": "redline/gs-1",
+                                   "url": "https://github.com/example-org/app/tree/redline/gs-1"}]}
+        dec = [{"seq": 1, "type": "decision.recorded", "actor": {"kind": "ghost"}, "payload": {"what": "Read the theme", "why": "The desktop does"}}]
+        ch = S.story(r, full, dec, "")["change"]
+        self.assertEqual(ch["branch"], {"display": "redline/gs-1", "url": "https://github.com/example-org/app/compare/redline/gs-1"})
+        self.assertEqual((ch["what"], ch["why"]), ("Read the theme", "The desktop does"))
+        # a branch named on a closed pull request's event, with the repository from the ticket
+        evs = [{"seq": 1, "type": "pr.closed", "payload": {"branch": "fix/a b"}}]
+        self.assertIsNone(S.story(r, full | {"provider_refs": full["provider_refs"][:1]}, evs, "")["change"]["branch"])
+        evs = [{"seq": 1, "type": "pr.closed", "payload": {"branch": "fix/ab"}}]
+        self.assertEqual(S.story(r, {"provider_refs": full["provider_refs"][:1]}, evs, "")["change"]["branch"]["url"],
+                         "https://github.com/example-org/app/compare/fix/ab")
+        # nothing named: no link is made up
+        self.assertEqual(S.story(r, {}, [], "")["change"]["branch"], None)
 
     def test_sentences_end_cleanly(self):
         long = "The reviewer has turned down 2 attempts at this issue since `agent-ready` went on; a fix gets one more review, not more."

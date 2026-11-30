@@ -7,9 +7,11 @@
 // run did; account windows with their reset times, or the report's age when it doesn't know: never a
 // number made up here. A card's choice is sent as the signed-in owner when the board may act
 // (lib/act.ts); otherwise it shows the words to tell VECTOR. Every card opens the same
-// address every bromigOS surface uses for it (#c/<company>/s/<session>). Open requests a ghost asked
-// are shown with who asked, the exact operation and its cost, and their options as choices. Ghost cards show who is on the shift, by callsign; a ghost that isn't
-// on the public roster is a plain mark.
+// address every bromigOS surface uses for it (#c/<company>/s/<session>), and every card wears a face,
+// its age and its company. Open requests a ghost asked are shown with who asked, the exact operation,
+// what holds on the answer, and its options as choices; the other ways to answer (the phone, a
+// terminal) are folded behind the card's Details. Ghost cards show who is on the shift, by callsign; a
+// ghost that isn't on the public roster is a plain mark, and a person's own session a person.
 import { useCallback, useEffect, useState } from "react";
 import { ActWhy, Choices } from "@/components/Choices";
 import { sendChoice } from "@/lib/act";
@@ -114,16 +116,47 @@ export const roleOf = (callsign: string | null | undefined): string => {
 const LANE_TONE: Record<ShiftLane, string> = { needs_you: "amber", working: "accent", waiting: "idle", finished: "done" };
 
 /** A ghost's round face, its ring and corner dot in its state's tone (GHOST_UI.md, "Ghost avatar"):
- *  the public roster's portrait, or the plain mark for any other ghost, or a person for no ghost. */
-export function Face({ ghost, lane, size = 36 }: { ghost: string | null | undefined; lane: ShiftLane | "idle"; size?: number }) {
+ *  the public roster's portrait, or the plain mark for any other ghost, or a person (the person
+ *  icon) for no ghost: a person's own session, or who answered. */
+export function Face({ ghost, lane, size = 36, who }: { ghost: string | null | undefined; lane: ShiftLane | "idle"; size?: number;
+  /** A person with no ghost (who answered): their initials in the badge, their name in its hint. */
+  who?: string }) {
   const known = ghost ? FACE_ID[ghost] : undefined;
   const tone = lane === "idle" ? "idle" : LANE_TONE[lane];
   return (
-    <span className={`gx-face gx-${tone}`} style={{ width: size, height: size }} aria-hidden="true">
-      {known ? <img src={`/ghosts/${known.id}-128.webp`} alt="" width={size} height={size} /> : <span className="gx-mark">{ghost ? "◇" : "•"}</span>}
+    <span className={`gx-face gx-${tone}`} style={{ width: size, height: size }} aria-hidden="true" title={!ghost && who ? `${who}: who answered` : undefined}>
+      {known ? <img src={`/ghosts/${known.id}-128.webp`} alt="" width={size} height={size} />
+        : ghost ? <span className="gx-mark">◇</span>
+        : who && initials(who) ? <span className="gx-initials">{initials(who)}</span>
+        : <span className="gx-mark gx-person"><Icon id="i-person" size={size >= 40 ? 20 : 16} /></span>}
       {size >= 24 && <span className="gx-dot" />}
     </span>
   );
+}
+
+/** A person's initials for their badge: the first letters of their first two names ("Ada Example" →
+ *  "AE"). The board has no photos of people. */
+export const initials = (name: string): string => {
+  const words = name.replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").filter(Boolean);
+  // a one-word id ("cofounder", a handle) is no name: no initials are made from it, the badge stays a person
+  return words.length > 1 ? (words[0][0] + words[1][0]).toUpperCase() : "";
+};
+
+/** The repository a session's work is in, from its ticket or pull request ("app#250" → "app"). */
+export const repoOf = (r: ShiftRow | undefined): string => {
+  const ref = r ? (r.change.issue ?? r.change.pr)?.display ?? "" : "";
+  return ref.includes("#") ? ref.split("#")[0] : "";
+};
+
+/** The company's chip: its dot and its name, on every card. */
+export function CoChip({ co }: { co: string }) {
+  return <span className="ov-co" title={`The company ${co}`}><span className="ov-co-dot" aria-hidden="true" />{co}</span>;
+}
+
+/** A card's age at its far edge, in mono, with the exact time in its hint. */
+function Age({ at, what }: { at: string | null; what: string }) {
+  if (!at) return null;
+  return <span className="rm-when" title={`${what} ${new Date(at).toLocaleString()}`}>{ago(at)}</span>;
 }
 
 /** A ticket's card (the approved direction A): its face, plain title, who · company · repository,
@@ -134,8 +167,7 @@ function Card({ r, co, deep, isNew, canAct }: { r: ShiftRow; co: string; deep: b
   const tone = LANE_TONE[r.lane];
   const title = r.plain_title || r.title;
   const line = r.plain || r.phrase;
-  const ref = (r.change.issue ?? r.change.pr)?.display ?? "";
-  const repo = ref.includes("#") ? ref.split("#")[0] : "";
+  const repo = repoOf(r);
   return (
     <article className={`rm-card gx-card rm-${r.lane}${r.ask ? " gx-decision" : ""}`} aria-label={title}>
       <span className="gx-row">
@@ -144,7 +176,7 @@ function Card({ r, co, deep, isNew, canAct }: { r: ShiftRow; co: string; deep: b
           <a className="rm-title rm-open" href={link} title={`${title}: open its page${isNew ? " (news you haven't read here)" : ""}`}>{title}</a>
           <span className="rm-meta small muted">
             <span title={r.ghost ? `${r.ghost}${roleOf(r.ghost) ? `, ${roleOf(r.ghost)}` : ""}` : "Your own session"}>{r.ghost || "Your session"}</span>
-            <span className="ov-co" title={`The company ${co}`}><span className="ov-co-dot" aria-hidden="true" />{co}</span>
+            <CoChip co={co} />
             {repo && <span title="The repository the work is in">{repo}</span>}
           </span>
         </span>
@@ -207,56 +239,84 @@ const askerOf = (q: ShiftRequest): string | null => {
   return FACE_ID[who] ? who : null;
 };
 
-/** A ghost's open question, as the design's decision card: the question as the title, why in a line,
- *  and its options as choices: until the board may act, a choice shows the words to tell VECTOR. */
-function RequestCard({ q, co, canAct }: { q: ShiftRequest; co: string; canAct: boolean }) {
+/** What holds on a ghost's question, in one line under it: its cost, the work that waits for the
+ *  answer, and when it expires (an expired question only ever holds: nothing runs). */
+const holding = (q: ShiftRequest, left: string): string =>
+  left === "expired" ? `${q.short_session || "The work"} holds: it expired, and nothing runs`
+    : `${q.short_session || "The work"} waits on you${left ? ` · expires ${left}` : ""}`;
+
+/** A question's facts, in their own quiet line: what it costs and who it reaches. */
+const facts = (q: ShiftRequest): string => [q.cost && `cost ${q.cost}`, q.audience && `reaches ${q.audience}`].filter(Boolean).join(" · ");
+
+/** A ghost's open question, as the design's decision card: who asked, the company and how long ago;
+ *  the question as the title, the exact operation, what holds on it in one line, and its options as
+ *  choices: until the board may act, a choice shows the words to tell VECTOR. Who it reaches and the
+ *  phone and command-line ways to answer are folded behind Details. */
+function RequestCard({ q, co, repo, canAct }: { q: ShiftRequest; co: string; repo: string; canAct: boolean }) {
   const session = q.session_route ? routeHash(q.session_route) : null;
   const left = until(q.expires_at);
-  const facts = [q.cost && `cost ${q.cost}`, q.audience && `reaches ${q.audience}`, left && (left === "expired" ? "expired: the work holds" : `expires ${left}`)]
-    .filter(Boolean).join(" · ");
   const asker = askerOf(q);
+  const ask = answerChoices(q.short, q.options);
   return (
     <li className={`rq-card gx-card gx-decision${q.reserved ? " rq-reserved" : ""}`}>
-      <span className="gx-row gx-top">
-        <Face ghost={asker} lane="needs_you" size={28} />
-        <span className="rq-word" title={`Category: ${q.word}. A fixed word, never the ghost's own`}>{q.word}</span>
-        {q.reserved && (
-          <span className="rq-badge" title="Reserved: only the owner answers this, on their phone or at a terminal. No option approves it">
-            <Icon id="i-lock" size={16} />
-            owner only
+      <span className="gx-row">
+        <Face ghost={asker ?? (q.asked_by ? "◇" : null)} lane="needs_you" />
+        <span className="gx-text">
+          {/* the ghost's words: text, never a heading or a control */}
+          <span className="rq-question">{q.question}</span>
+          <span className="rm-meta small">
+            <span className="rq-word" title={`Category: ${q.word}. A fixed word, never the ghost's own`}>{q.word}</span>
+            {session ? (
+              <a className="rq-who" href={session} title={`${q.short} was asked on ${q.short_session || "this session"}: open the session`}>
+                {q.asked_by || q.short_session}
+              </a>
+            ) : (
+              q.asked_by && <span className="rq-who">{q.asked_by}</span>
+            )}
+            <CoChip co={co} />
+            {repo && <span title="The repository the work it was asked on is in">{repo}</span>}
+            {q.reserved && (
+              <span className="rq-badge" title="Reserved: only the owner answers this. No option approves it">
+                <Icon id="i-lock" size={16} />
+                owner only
+              </span>
+            )}
           </span>
-        )}
-        {session ? (
-          <a className="rm-when" href={session} title={`${q.short} was asked on ${q.short_session || "this session"}: open the session`}>
-            {q.asked_by || q.short_session}
-          </a>
-        ) : (
-          <span className="rm-when">{q.asked_by}</span>
-        )}
+        </span>
+        <Age at={q.asked_at} what={`${q.short} was asked`} />
       </span>
-      {/* the ghost's words: text, never a heading or a control */}
-      <span className="rq-question">{q.question}</span>
       {q.scope && (
         <span className="small gx-why" title="The exact operation the answer is about">
           {q.scope}
         </span>
       )}
-      {facts && <span className="small muted">{facts}</span>}
-      {answerChoices(q.short, q.options) ? <Choices ask={answerChoices(q.short, q.options)!} canAct={canAct}
-        onChoose={(c, note) => sendChoice({ company: co, request: q.short }, c, note)} />
-        : q.options.length > 0 && <span className="small muted" title="The options the ghost offered">options: {q.options.join(" · ")}</span>}
-      {answerChoices(q.short, q.options) ? (
-        <span className="rq-answer" title={canAct ? `Your pick is sent to the store as your answer to ${q.short}, under your own sign-in` : `Pick an answer: the card gives you the words to send VECTOR. BRODEC on your phone answers ${q.short} too`}>
-          <Icon id="i-voice" size={16} />
-          {canAct ? "Your pick is sent as your answer" : "Pick one: the card gives you the words for VECTOR"}
+      {facts(q) && <span className="small gx-why rq-facts" title="What it costs and who it reaches">{facts(q)}</span>}
+      <span className="rq-foot">
+        <span className="small rq-hold" title={`What holds on the answer${q.expires_at ? `; it expires ${new Date(q.expires_at).toLocaleString()}, and expiring only ever holds` : ""}`}>
+          {holding(q, left)}
         </span>
-      ) : (
-        <span className="rq-answer" title={`Answer ${q.short} in BRODEC on your phone, or with: bromigos ghosts answer ${q.short} --choice ID`}>
-          <Icon id="i-phone" size={16} />
-          {q.answer}
-          <code className="small">bromigos ghosts answer {q.short}</code>
-        </span>
-      )}
+        <details className="rq-more">
+          <summary className="gx-ib" aria-label={`Details: who ${q.short} reaches, and other ways to answer it`}
+            title={`Details: who ${q.short} reaches, and other ways to answer it (BRODEC on your phone, or a terminal)`}>
+            <Icon id="i-phone" size={16} />
+          </summary>
+          <span className="rq-fold small">
+            {ask && (
+              <span className="rq-answer" title={canAct ? `Your pick is sent to the store as your answer to ${q.short}, under your own sign-in` : `Pick an answer: the card gives you the words to send VECTOR. BRODEC on your phone answers ${q.short} too`}>
+                <Icon id="i-voice" size={16} />
+                {canAct ? "Your pick is sent as your answer" : "Pick one: the card gives you the words for VECTOR"}
+              </span>
+            )}
+            <span className="rq-answer rq-elsewhere" title={`Answer ${q.short} in BRODEC on your phone, or with: bromigos ghosts answer ${q.short} --choice ID`}>
+              <Icon id="i-phone" size={16} />
+              {ask ? "Or answer in BRODEC on your phone, or at a terminal:" : `${q.answer}:`}
+              <code className="small">bromigos ghosts answer {q.short}</code>
+            </span>
+          </span>
+        </details>
+      </span>
+      {ask ? <Choices ask={ask} canAct={canAct} onChoose={(c, note) => sendChoice({ company: co, request: q.short }, c, note)} />
+        : q.options.length > 0 && <span className="small gx-why" title="The options the ghost offered">options: {q.options.join(" · ")}</span>}
     </li>
   );
 }
@@ -284,7 +344,9 @@ const cards = (rows: ShiftRow[], co: string, deep: boolean, unread: (r: ShiftRow
 /** One Needs you column: the ghosts' open questions first, then the sessions only a person can move on. */
 function NeedsYou({ room, deep, unread, canAct }: { room: ShiftRoom; deep: boolean; unread: (r: ShiftRow, co: string) => boolean; canAct: boolean }) {
   const rows = room.lanes.find((l) => l.id === "needs_you")?.rows ?? [];
-  const items = [...room.requests.map((q) => <RequestCard key={q.short} q={q} co={room.tenant} canAct={canAct} />), ...cards(rows, room.tenant, deep, unread, canAct)];
+  const all = room.lanes.flatMap((l) => l.rows);
+  const items = [...room.requests.map((q) => <RequestCard key={q.short} q={q} co={room.tenant} canAct={canAct}
+    repo={repoOf(all.find((r) => r.short === q.short_session))} />), ...cards(rows, room.tenant, deep, unread, canAct)];
   return (
     <section className="rm-lane gx-col rq" aria-label="Needs you" title={`${LANE_HINT.needs_you}. The owner, signed in with their account, answers from the card; or answer on your phone or with bromigos ghosts answer`}>
       <ColHead icon="i-ask" tone="amber" title="Needs you" count={items.length} hint={LANE_HINT.needs_you} />
@@ -318,11 +380,6 @@ function Working({ room, deep, unread, canAct }: { room: ShiftRoom; deep: boolea
           </ul>
         </details>
       )}
-      {room.set_aside.schedules > 0 && (
-        <p className="small muted rm-aside" title="Scheduled jobs aren't work waiting on anyone: each is idle until its next run. Their times and last runs are under Schedules, and on the Command Center's Coming up">
-          {room.set_aside.schedules} scheduled job{room.set_aside.schedules === 1 ? "" : "s"} idle until {room.set_aside.schedules === 1 ? "its" : "their"} next run: see Schedules
-        </p>
-      )}
     </section>
   );
 }
@@ -354,11 +411,12 @@ function Crew({ room }: { room: ShiftRoom }) {
   );
 }
 
-/** Finished: one row each, its title, one line of what changed when the ghost recorded it, and one
- *  mark: the merge (or, without one, the strongest proof). The other proof is in the mark's hint. */
+/** Finished: one row each, its face, its title, its company, what changed when the ghost recorded
+ *  it, its age, and one mark: the merge (or, without one, the strongest proof). The rest of its proof
+ *  and its sealed editions are on its page, one click away; the mark's hint lists them too. */
 function Shelf({ room }: { room: ShiftRoom }) {
   return (
-    <section className="gx-col" aria-label="Finished" title="Finished: work with the evidence the store recorded for it (a merge, a passed review, a receipt), newest first, and its sealed editions. Nothing a worker only claimed">
+    <section className="gx-col" aria-label="Finished" title="Finished: work with the evidence the store recorded for it (a merge, a passed review, a receipt), newest first. Each row opens its page, with all its proof and its sealed editions. Nothing a worker only claimed">
       <ColHead icon="i-shares" tone="done" title="Finished" count={room.shelf.length} hint="Finished work, each with one mark of its proof" />
       {room.shelf.length === 0 ? (
         <p className="small muted gx-empty">No finished work with recorded proof yet.</p>
@@ -367,35 +425,32 @@ function Shelf({ room }: { room: ShiftRoom }) {
           const proof = proofOnce(r.proof);
           const mark = proof[0];
           const label = mark ? (mark.kind === "pr" ? `merged ${mark.label.replace(/^merged\s+/, "").replace(/^[^#]*(?=#)/, "")}` : mark.label) : "";
-          const hint = proof.map((p) => `${p.label}${p.who ? ` (${p.who})` : ""}`).join(" · ");
-          const what = r.change.decisions[0]?.what ?? "";
+          const eds = r.editions.length ? ` · ${r.editions.length} sealed edition${r.editions.length === 1 ? "" : "s"}` : "";
+          const hint = proof.map((p) => `${p.label}${p.who ? ` (${p.who})` : ""}`).join(" · ") + eds;
+          const what = changedLine(r, mark?.kind === "pr" ? label.replace(/^merged\s+/, "") : "");
+          const repo = repoOf(r);
+          const title = r.plain_title || r.title;
           return (
             <li key={r.id} className="gx-card rm-done">
               <span className="gx-row">
                 <Face ghost={r.ghost} lane="finished" size={28} />
                 <span className="gx-text">
-                  <a className="rm-title rm-open" href={routeHash(r.route) ?? "#room"} title={`${r.plain_title || r.title}: open its page`}>{r.plain_title || r.title}</a>
-                  {what && <span className="small muted" title="What changed, as the ghost recorded it">{what}</span>}
+                  <a className="rm-title rm-open" href={routeHash(r.route) ?? "#room"} title={`${title}: open its page, with all its proof${eds ? " and its sealed editions" : ""}`}>{title}</a>
+                  <span className="rm-meta small">
+                    <CoChip co={room.tenant} />
+                    {repo && <span title="The repository the work is in">{repo}</span>}
+                  </span>
+                  <span className="rm-what" title={`What changed: ${what}`}>{clauseCut(what, 72)}</span>
                 </span>
-                {mark && (mark.url ? (
-                  <a className="chip gx-ok rm-mark" href={mark.url} target="_blank" rel="noreferrer noopener" title={`${hint}: open its source`}>✓ {label}</a>
-                ) : (
-                  <span className="chip gx-ok rm-mark" title={hint}>✓ {label}</span>
-                ))}
-              </span>
-              {r.editions.length > 0 && (
-                <ul className="rm-editions">
-                  {r.editions.map((e, i) => (
-                    <li key={i} title="A sealed proof edition: its items go only to the people it was cut for. The board sees what it is, never its items, its audience or a link, and an edition never grants control">
-                      <span className="chip ed">Edition {e.number ?? "?"}</span> {e.items} item{e.items === 1 ? "" : "s"}
-                      {e.sealed_at && <span className="muted"> · sealed {ago(e.sealed_at)} ago</span>}
-                      {e.expires_at && <span className="muted"> · expires {until(e.expires_at)}</span>}
-                      {e.published && <span className="muted"> · a read-only copy is out</span>}
-                      {e.note && <span className="small muted"> · {e.note}</span>}
-                    </li>
+                <span className="rm-end">
+                  {mark && (mark.url ? (
+                    <a className="chip gx-ok rm-mark" href={mark.url} target="_blank" rel="noreferrer noopener" title={`${hint}: open its source`}>✓ {label}</a>
+                  ) : (
+                    <span className="chip gx-ok rm-mark" title={hint}>✓ {label}</span>
                   ))}
-                </ul>
-              )}
+                  <Age at={r.updated_at} what="Finished" />
+                </span>
+              </span>
             </li>
           );
         })} />
@@ -404,13 +459,38 @@ function Shelf({ room }: { room: ShiftRoom }) {
   );
 }
 
+/** A finished row's line of what changed (two lines at most on the card), never empty: what the ghost decided, else the
+ *  ticket's own "what this is", else what done means, else, for a merge, "Merged as #205: <title>". */
+export const changedLine = (r: ShiftRow, merged: string): string =>
+  r.change.decisions[0]?.what || r.change.what || r.what || r.change.done_means
+    || (merged ? `Merged as ${merged}: ${r.plain_title || r.title}` : r.plain || r.plain_title || r.title);
+
+/** Text at most `n` characters, cut at a word's end with "…", never mid-word. */
+export const wordCut = (t: string, n: number): string => {
+  if (t.length <= n) return t;
+  const cut = t.slice(0, n + 1);
+  const end = cut.lastIndexOf(" ");
+  return `${(end > n / 2 ? cut.slice(0, end) : t.slice(0, n)).replace(/[\s,;:.]+$/, "")}…`;
+};
+
+/** Text at most `n` characters that still makes sense on its own: a sentence that doesn't fit is cut
+ *  at its last clause mark inside the limit (, ; : —) and ends there with a full stop; with no
+ *  clause to end on, at a word's end with "…". */
+export const clauseCut = (t: string, n: number): string => {
+  if (t.length <= n) return t;
+  const cut = t.slice(0, n);
+  const at = Math.max(...[", ", "; ", ": ", " — "].map((m) => cut.lastIndexOf(m)));
+  return at > n / 3 ? `${cut.slice(0, at).replace(/[\s,;:.—]+$/, "")}.` : wordCut(t, n);
+};
+
 /** Each piece of proof once, the merge first: three reviews that passed are one mark, not three. */
-const proofOnce = (proof: ShiftRow["proof"]): ShiftRow["proof"] => {
+export const proofOnce = (proof: ShiftRow["proof"]): ShiftRow["proof"] => {
   const seen = new Set<string>();
   const once = proof.filter((p) => !seen.has(p.label) && seen.add(p.label));
   return [...once.filter((p) => p.kind === "pr"), ...once.filter((p) => p.kind !== "pr")];
 };
 
+/** What a person answered: their face (a person), what they chose, on which ticket, the company and when. */
 function Answered({ room }: { room: ShiftRoom }) {
   return (
     <section className="gx-col" aria-label="Answered" title="Decisions a person answered, and who: everyone in the company sees the same attribution">
@@ -419,13 +499,18 @@ function Answered({ room }: { room: ShiftRoom }) {
         <p className="small muted gx-empty">No decision answered yet.</p>
       ) : (
         <Capped what="answered decisions" cap={CAP.answered} items={room.answered.map((a, i) => (
-            <li key={i} className="gx-card">
-              <a href={routeHash(a.route) ?? "#room"} title={`${a.title}: open the session`}>
-                <b className="rm-title">{a.what || "answered"}</b>
-              </a>
-              <span className="small muted">
-                {a.who} · {a.title}
-                {a.at ? ` · ${ago(a.at)} ago` : ""}
+            <li key={i} className="gx-card rm-ans">
+              <span className="gx-row">
+                <Face ghost={null} lane="idle" size={28} who={a.who} />
+                <span className="gx-text">
+                  <a className="rm-title rm-open" href={routeHash(a.route) ?? "#room"} title={`${a.title}: open the session`}>{a.what || "answered"}</a>
+                  <span className="rm-meta small">
+                    <span title="Who answered: the same for everyone who looks">{a.who}</span>
+                    <CoChip co={room.tenant} />
+                    <span className="rm-what" title="The ticket it answered">{a.title}</span>
+                  </span>
+                </span>
+                <Age at={a.at} what="Answered" />
               </span>
             </li>
           ))} />
@@ -440,6 +525,11 @@ function Strip({ room }: { room: ShiftRoom }) {
     <div className="rm-strip">
       <section className="gx-card gx-panel" title="Schedules: each one's next run, and what its last run did, from the company's fleet report">
         <ColHead icon="i-snooze" tone="idle" title="Schedules" hint="From the company's fleet report" />
+        {room.set_aside.schedules > 0 && (
+          <p className="small rm-aside" title="Scheduled jobs aren't work waiting on anyone: each is idle until its next run. Their times and last runs are here, and on the Command Center's Coming up">
+            {room.set_aside.schedules} scheduled job{room.set_aside.schedules === 1 ? " is" : "s are"} idle until {room.set_aside.schedules === 1 ? "its" : "their"} next run.
+          </p>
+        )}
         {room.schedules.length === 0 ? (
           <p className="small muted">No schedules in the company's fleet report.</p>
         ) : (
@@ -549,9 +639,9 @@ export function Room({ route }: { route: Route }) {
               )}
             </p>
           )}
-          <button type="button" className={`chip gx-detail${deep ? " on" : ""}`} onClick={flip} aria-pressed={deep} aria-label="Detail: each session's attempts and links"
-            title={deep ? "Detail: on. Each session shows its id, attempts, last event and links. Click for the plain view" : "Detail: each session's id, attempts, last event and links. Click to show them"}>
-            Details
+          <button type="button" className={`gx-ib gx-detail${deep ? " on" : ""}`} onClick={flip} aria-pressed={deep} aria-label="Detail: each session's attempts and links"
+            title={deep ? "Details: on. Each session shows its id, attempts, last event and links. Click for the plain view" : "Details: each session's id, attempts, last event and links. Click to show them"}>
+            <Icon id="i-layers" size={16} />
           </button>
         </header>
         {doc === null && <p className="muted">Reading the company room…</p>}

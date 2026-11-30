@@ -20,7 +20,7 @@ import { api } from "@/lib/api/client";
 import type { OverviewDoc, OvCalItem, OvCompany, OvCrew, OvDone, OvNeed, OvNow, OvProject, OvSchedule } from "@/lib/api/types";
 import { useLab } from "@/lib/lab";
 import { routeHash, type Route } from "@/lib/routes";
-import { Room } from "./Room";
+import { Room, wordCut } from "./Room";
 
 const POLL_MS = 30_000;
 const FILTER_KEY = "board.overview.companies";
@@ -114,7 +114,8 @@ function Face({ ghost, tone = "idle", size = 32 }: { ghost: string | null; tone?
   const known = ghost ? ROSTER[ghost] : undefined;
   return (
     <span className={`gx-face gx-${tone}`} style={{ width: size, height: size }} aria-hidden="true">
-      {known ? <img src={`/ghosts/${known.id}-128.webp`} alt="" width={size} height={size} /> : <span className="gx-mark">{ghost ? "◇" : "•"}</span>}
+      {known ? <img src={`/ghosts/${known.id}-128.webp`} alt="" width={size} height={size} />
+        : ghost ? <span className="gx-mark">◇</span> : <span className="gx-mark gx-person"><Icon id="i-person" size={16} /></span>}
       {size >= 24 && <span className="gx-dot" />}
     </span>
   );
@@ -157,6 +158,14 @@ function ColHead({ icon, tone, title, count, hint }: { icon: string; tone: strin
 
 // ---------------------------------------------------------------- the Command Center's columns
 
+/** What waits on a ghost's question, in one quiet line: the exact operation (or why it was asked),
+ *  and the session that holds until it's answered. */
+const waitsOn = (q: OvNeed["request"] & object, now: number): string => {
+  const what = wordCut((q.scope || q.short_session || "The work").replace(/\.$/, ""), 40);
+  const left = q.expires_at ? ahead(q.expires_at, now) : "";
+  return `${what} waits on you${left ? ` · expires ${left}` : ""}`;
+};
+
 function NeedCard({ n, co, now, canAct }: { n: OvNeed; co: OvCompany | undefined; now: number; canAct: boolean }) {
   const link = n.open ? routeHash(n.open) : null;
   const due = n.due_at ? ahead(n.due_at, now) : "";
@@ -190,7 +199,9 @@ function NeedCard({ n, co, now, canAct }: { n: OvNeed; co: OvCompany | undefined
       ) : (
         <span className="rq-question">{title}</span>
       )}
-      {(n.plain || n.why) && <span className="small gx-why">{n.plain || n.why}</span>}
+      {q ? (
+        <span className="small gx-why ov-waits" title={`What waits on your answer to ${q.short_id}${n.why ? `. ${n.why}` : ""}`}>{waitsOn(q, now)}</span>
+      ) : (n.plain || n.why) && <span className="small gx-why">{n.plain || n.why}</span>}
       {d && (
         <span className="ov-draft" title="The job VECTOR drafted: when it runs, what it reads, what it may write and which model, before anyone says yes">
           <span><b>{d.title || "A new job"}</b> · {d.when}{d.next_run ? ` · first run ${dayName(Date.parse(d.next_run))} ${clock(d.next_run)}` : ""}</span>
@@ -201,21 +212,27 @@ function NeedCard({ n, co, now, canAct }: { n: OvNeed; co: OvCompany | undefined
       {needChoices(n) && <Choices ask={needChoices(n)!} canAct={canAct}
         onChoose={(c, note) => sendChoice(q ? { company: n.company, request: q.short_id } : { company: n.company, need: { kind: n.kind, ref: n.ref || n.short_id } }, c, note)} />}
       {q && q.options.length > 0 && !needChoices(n) && <span className="small muted" title="The options offered">options: {q.options.join(" · ")}</span>}
-      {q && needChoices(n) && (
-        <span className="rq-answer" title={canAct ? `Your pick is sent to the store as your answer to ${q.short_id}, under your own sign-in` : `Pick an answer: the card gives you the words to send VECTOR. BRODEC on your phone answers ${q.short_id} too`}>
-          <Icon id="i-voice" size={16} />
-          {canAct ? "Your pick is sent as your answer" : "Pick one: the card gives you the words for VECTOR"}
-        </span>
-      )}
-      {q && !needChoices(n) && (
-        <>
-          <span className="rq-answer" title={`Or: ${where}`}>
+      {/* the phone and command-line ways to answer: folded, so they never compete with the choices */}
+      {q && (
+        <details className="rq-more">
+          <summary className="gx-ib" aria-label={`Details: other ways to answer ${q.short_id}`} title={`Details: other ways to answer ${q.short_id} (BRODEC on your phone, or a terminal)`}>
             <Icon id="i-phone" size={16} />
-            Answer on phone or CLI
+          </summary>
+          <span className="rq-fold small">
+            {needChoices(n) && (
+              <span className="rq-answer" title={canAct ? `Your pick is sent to the store as your answer to ${q.short_id}, under your own sign-in` : `Pick an answer: the card gives you the words to send VECTOR. BRODEC on your phone answers ${q.short_id} too`}>
+                <Icon id="i-voice" size={16} />
+                {canAct ? "Your pick is sent as your answer" : "Pick one: the card gives you the words for VECTOR"}
+              </span>
+            )}
+            <span className="rq-answer" title={`Or: ${where}`}>
+              <Icon id="i-phone" size={16} />
+              Answer on phone or CLI
+            </span>
+            <Cmd text={`bromigos ghosts answer ${q.short_id}`} what={`the command that answers ${q.short_id}`}
+              hint={`Answer ${q.short_id} at a terminal with this, adding --choice ID; or in BRODEC on your phone`} />
           </span>
-          <Cmd text={`bromigos ghosts answer ${q.short_id}`} what={`the command that answers ${q.short_id}`}
-            hint={`Answer ${q.short_id} at a terminal with this, adding --choice ID; or in BRODEC on your phone`} />
-        </>
+        </details>
       )}
     </li>
   );

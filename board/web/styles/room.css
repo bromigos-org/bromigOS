@@ -80,7 +80,21 @@ a.rm-when:hover { color: var(--ink); }
 .rq-question { color: var(--ink); font-size: 16px; font-weight: 600; line-height: 1.3; }
 .gx-why { color: var(--ink2); }
 .rq-answer { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; color: var(--ink2); }
-.rq-answer code { color: var(--ink3); }
+.rq-answer code { color: var(--ink2); }
+/* what holds on a ghost's question: one quiet line above the choices, never competing with them */
+.rq-hold { color: var(--ink2); }
+.rq-who { color: var(--ink2); text-decoration: none; }
+a.rq-who:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+/* the card's Details: who it reaches and the phone and terminal ways to answer, folded */
+.rq-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.rq-foot .rq-hold { flex: 1 1 200px; }
+.rq-more { display: grid; gap: 8px; margin-left: auto; }
+.rq-more[open] { flex-basis: 100%; }
+.rq-more > summary { justify-self: end; height: 28px; min-width: 28px; padding: 0 6px; }
+.rq-foot { min-height: 28px; }
+.rq-more[open] > summary { color: var(--ink); background: var(--s2); }
+.rq-fold { display: grid; gap: 6px; padding: 10px 12px; border-radius: var(--r-md); color: var(--ink2);
+  background: color-mix(in srgb, var(--canvas) 45%, transparent); justify-self: stretch; }
 
 /* the faces: round, the ring and the dot in the state's tone, scanlines over the portrait */
 .gx-face { position: relative; flex: none; display: inline-grid; place-items: center; border-radius: 50%; background: var(--stage);
@@ -89,6 +103,10 @@ a.rm-when:hover { color: var(--ink); }
 .gx-face::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
   background: repeating-linear-gradient(to bottom, transparent 0 2px, var(--scan-black) 2px 3px); }
 .gx-face .gx-mark { color: var(--ink2); font-size: 14px; }
+.gx-face .gx-person { display: inline-grid; place-items: center; color: var(--ink2); }
+/* a person who answered: their initials on a round badge (the board has no photos of people) */
+.gx-face .gx-initials { display: inline-grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: var(--s3);
+  color: var(--ink); font: 700 11px var(--sans); letter-spacing: 0.04em; }
 .gx-dot { position: absolute; right: -2px; bottom: -2px; width: 30%; height: 30%; min-width: 8px; min-height: 8px; border-radius: 50%;
   background: var(--ink3); box-shadow: 0 0 0 2px var(--s1); z-index: 1; }
 .gx-amber { box-shadow: 0 0 0 2px var(--amber); }
@@ -146,10 +164,19 @@ a.rm-when:hover { color: var(--ink); }
 
 /* a column capped to fit the screen (components/More.tsx): "Show N more" opens it, and an open list
    scrolls inside its column, never the page */
-.gx-more { justify-self: start; border: none; border-radius: var(--r-pill); padding: 5px 12px; background: var(--s1); color: var(--ink2);
-  font: 600 12.5px var(--sans); cursor: pointer; box-shadow: inset 0 0 0 1px var(--ring); }
-.gx-more:hover, .gx-more:focus-visible { background: var(--s2); color: var(--ink); }
-.gx-more:focus-visible, .rm-wait > summary:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+/* the room's routine controls are round icon buttons (Details, Show more, Copy link, a card's fold):
+   the icon, an accessible name and a hover hint; decision choices keep their words */
+.gx-ib { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 32px; height: 32px; padding: 0 8px;
+  border: none; border-radius: var(--r-pill); background: var(--s1); color: var(--ink2); cursor: pointer; list-style: none;
+  font: 600 12.5px var(--sans); box-shadow: inset 0 0 0 1px var(--ring); flex: none; }
+.gx-ib::-webkit-details-marker { display: none; }
+.gx-ib:hover, .gx-ib:focus-visible, .gx-ib.on { background: var(--s2); color: var(--ink); }
+.gx-ib.on { box-shadow: inset 0 0 0 1px var(--accent-text); color: var(--accent-text); }
+.gx-ib:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.gx-more { justify-self: start; }
+.gx-more.on .gx-chev { transform: rotate(180deg); }
+.gx-more-n { font-size: 12px; }
+.rm-wait > summary:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 .gx-scroll { max-height: min(60vh, 640px); overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; }
 
 /* Waiting, folded by default: its count, and its rows a click away */
@@ -159,7 +186,9 @@ a.rm-when:hover { color: var(--ink); }
 .rm-wait > summary::-webkit-details-marker { display: none; }
 .rm-wait > summary::after { content: "▸"; color: var(--ink3); font-size: 12px; }
 .rm-wait[open] > summary::after { content: "▾"; }
-.rm-aside { padding: 0 2px; }
+.rm-aside { padding: 0 2px; color: var(--ink2); }
+/* the scheduled jobs' note sits in the Schedules panel's head, where a wide screen has room for it */
+@media (min-width: 641px) { .gx-panel > .rm-aside { position: absolute; top: 14px; right: 14px; max-width: 60%; text-align: right; } }
 .rm-plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 
 /* the card's parts (direction A): who · company · repository under the title, the title a link */
@@ -169,8 +198,17 @@ a.rm-when:hover { color: var(--ink); }
 .rm-open:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; border-radius: 4px; }
 article.rm-card { position: relative; }
 .rm-card .rm-phrase { font-size: 13px; line-height: 1.45; }
-.rm-done .gx-row { align-items: center; }
+.rm-done .gx-row, .rm-ans .gx-row { align-items: center; }
 .rm-mark { flex: none; }
+/* a finished row: its mark and its age at the far edge, stacked; the meta line under the title */
+.rm-end { display: grid; justify-items: end; gap: 4px; flex: none; }
+.rm-end .rm-when { margin-left: 0; }
+.rm-what { color: var(--ink2); }
+/* a finished row: its line of what changed takes two lines at most (cut at a word's end before it
+   gets here; the whole of it is in its hint and on its page) */
+.rm-done .rm-what { font-size: 12.5px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+/* what holds on a question: one line (its facts are their own line above it) */
+.rq-hold, .ov-waits { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .room.gx .ov-co { display: inline-flex; align-items: center; gap: 5px; color: var(--ink2); }
 .room.gx .ov-co-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--info); }
 
@@ -205,6 +243,7 @@ article.rm-card { position: relative; }
 .tp-crumbs a:hover { color: var(--ink); }
 .tp-back { transform: rotate(180deg); }
 .room.gx .tp-copy { margin-left: auto; }
+.tp-copied { color: var(--accent-text); }
 .tp-hero { display: flex; gap: 16px; align-items: center; min-width: 0; }
 .tp-hero-text { display: grid; gap: 4px; min-width: 0; }
 .tp-title { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); text-transform: none; overflow-wrap: anywhere; }
@@ -230,9 +269,14 @@ article.rm-card { position: relative; }
 .tp-mark.ok { background: var(--accent-tint); color: var(--accent-text); }
 .tp-mark.bad { background: var(--red-tint); color: var(--red); }
 .tp-points li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; font-size: 14px; overflow-wrap: anywhere; }
-.tp-sev { padding: 2px 8px; border-radius: var(--r-pill); font-size: 11.5px; font-weight: 600; white-space: nowrap; background: var(--s2); color: var(--ink2); }
-.tp-sev.tp-new, .tp-sev.tp-still_open, .tp-sev.tp-open { background: var(--amber-tint); color: var(--amber-text); }
-.tp-sev.tp-fixed { background: var(--accent-tint); color: var(--accent-text); }
+/* a reviewer's point: its status (is it fixed?) and, apart from it, its severity (how serious) */
+.tp-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.tp-st, .tp-sev { padding: 2px 8px; border-radius: var(--r-pill); font-size: 11.5px; font-weight: 600; white-space: nowrap; background: var(--s2); color: var(--ink2); }
+.tp-st.tp-new, .tp-st.tp-still_open, .tp-st.tp-open { box-shadow: inset 0 0 0 1px var(--line-soft); background: transparent; color: var(--ink); }
+.tp-st.tp-fixed, .tp-st.tp-passed { background: var(--accent-tint); color: var(--accent-text); }
+.tp-sev-blocking { background: var(--red-tint); color: var(--red-text); }
+.tp-sev-should { background: var(--amber-tint); color: var(--amber-text); }
+.tp-sev-nit { background: var(--s2); color: var(--ink2); }
 .tp-where { font-size: 12px; }
 .tp-tl li { display: grid; grid-template-columns: 48px 12px minmax(0, 1fr); gap: 8px; align-items: start; font-size: 13.5px; }
 .tp-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; background: var(--ink3); }

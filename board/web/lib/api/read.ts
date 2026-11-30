@@ -523,7 +523,8 @@ const plainRef = (v: unknown): ShiftRef | null => {
   return o && str(o.display) ? { display: str(o.display), url: webUrl(o.url) } : null;
 };
 const TONES = ["ok", "bad", "wait", ""] as const;
-const POINT_STATUS = ["fixed", "new", "still_open", "open"] as const;
+const POINT_STATUS = ["fixed", "new", "still_open", "passed", "open"] as const;
+const SEVERITIES = ["blocking", "should", "nit", ""] as const;
 
 /** A question and its two to four choices, or null: only the choice kinds the board knows. */
 function askOf(v: unknown): ShiftAsk | null {
@@ -550,10 +551,13 @@ function story(o: Obj) {
     ask: ask && ask.question ? ask : null,
     choice: choiceOf(o.choice),
     counts: { tries: num(c.tries) ?? 0, reviews: num(c.reviews) ?? 0, turned_down: num(c.turned_down) ?? 0, sent_back: num(c.sent_back) ?? 0 },
-    points: each(o.points, (x) => (str(x.text) ? { status: oneOf(x.status, POINT_STATUS, "open"), text: str(x.text), where: str(x.where) } : null)).slice(0, 6),
+    said: str(o.said),
+    points: each(o.points, (x) => (str(x.text) ? { status: oneOf(x.status, POINT_STATUS, "open"), severity: oneOf(x.severity, SEVERITIES, ""),
+      text: str(x.text), where: str(x.where) } : null)).slice(0, 6),
     verdict: v && str(v.word) ? { round: num(v.round), word: str(v.word), url: webUrl(v.url) } : null,
     timeline: each(o.timeline, (x) => (str(x.text) ? { at: strOrNull(x.at), tone: oneOf(x.tone, TONES, ""), text: str(x.text) } : null)).slice(-20),
-    change: { pr: plainRef(ch.pr), issue: plainRef(ch.issue), done_means: str(ch.done_means),
+    change: { pr: plainRef(ch.pr), branch: plainRef(ch.branch), issue: plainRef(ch.issue), done_means: str(ch.done_means),
+      what: str(ch.what), why: str(ch.why),
       decisions: each(ch.decisions, (x) => (str(x.what) ? { what: str(x.what), why: str(x.why) } : null)).slice(0, 4) },
     checks: each(o.checks, (x) => (str(x.name) ? { name: str(x.name), ok: bool(x.ok) } : null)).slice(0, 12),
     files: each(o.files, (x) => (str(x.name) ? { name: str(x.name), kind: str(x.kind), bytes: num(x.bytes) } : null)).slice(0, 12),
@@ -570,7 +574,7 @@ function shiftRequest(o: Obj): ShiftRequest | null {
   return {
     short, word: str(o.word, "Decision"), reserved: bool(o.reserved), question: str(o.question, "(no question given)"),
     scope: str(o.scope), cost: str(o.cost), audience: str(o.audience), asked_by: str(o.asked_by),
-    short_session: str(o.short_session), expires_at: strOrNull(o.expires_at), options: strs(o.options),
+    short_session: str(o.short_session), expires_at: strOrNull(o.expires_at), asked_at: typeof o.asked_at === "string" && !Number.isNaN(Date.parse(o.asked_at)) ? o.asked_at : null, options: strs(o.options),
     session_route: m ? m[1] : null,
     // the board never answers: whatever the service says, the words are these
     answer: "Answer on phone or CLI",
@@ -672,7 +676,7 @@ function ovRequest(v: unknown): OvRequest | null {
   if (!o) return null;
   // what is asked, never its detail, and never a way to answer: the board has no person
   return { short_id: str(o.short_id), category: str(o.category), reserved: bool(o.reserved), question: str(o.question, "(no question given)"),
-    expires_at: time(o.expires_at), options: strs(o.options).slice(0, 5) };
+    scope: str(o.scope), why: str(o.why), short_session: str(o.short_session), expires_at: time(o.expires_at), options: strs(o.options).slice(0, 5) };
 }
 
 function ovDraft(v: unknown): OvDraft | null {

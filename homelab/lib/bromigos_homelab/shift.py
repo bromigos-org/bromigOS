@@ -1671,7 +1671,8 @@ def answered_of(events):
         if actor.get("kind") != "person":
             continue
         p = e.get("payload") if isinstance(e.get("payload"), dict) else {}
-        out.append({"who": clean(actor.get("id"), 40) or "a person", "what": clean(p.get("what") or p.get("summary"), 120),
+        # a person's own name when the store carries one, else their id
+        out.append({"who": clean(actor.get("name"), 40) or clean(actor.get("id"), 40) or "a person", "what": clean(p.get("what") or p.get("summary"), 120),
                     "at": e.get("occurred_at") if moment(e.get("occurred_at")) else None, "seq": _int(e.get("seq"))})
     return out
 
@@ -1776,14 +1777,36 @@ def plain_why(text):
     return out if not out or out[-1] in ".?!…" else out + "."
 
 
+SEVERITIES = ("blocking", "should", "nit")
+OPEN_POINT = ("new", "still_open", "open")
+
+
+def point_severity(status, given, blocked):
+    """How serious a point is, apart from whether it's fixed: the gate's own `severity` when it sent
+    one; else blocking for a point still open in a review that sent the change back, and should for
+    the rest. A pass is no finding, so it has none (the store's contract: "none for a pass")."""
+    if given in SEVERITIES:
+        return given
+    if status == "passed":
+        return ""
+    return "blocking" if blocked and status in OPEN_POINT else "should"
+
+
 def verdict_points(p, limit=6):
-    """A review's notes as readable points: [{"status": fixed|new|still_open|open, "text", "where"}].
-    The gate's own `points` when it sent them; else its Markdown `reasons` split on bullets."""
+    """A review's notes as readable points: [{"status": fixed|new|still_open|passed|open,
+    "severity": blocking|should|nit|"", "text", "where"}]. The gate's own `points` when it sent
+    them; else its Markdown `reasons` split on bullets."""
+    blocked = str(p.get("verdict") or "").lower() in BLOCKING
     own = p.get("points") if isinstance(p.get("points"), list) else None
     if own:
-        return [{"status": x.get("status") if x.get("status") in ("fixed", "new", "still_open") else "open",
-                 "text": clean(x.get("plain"), 240), "where": clean(x.get("where"), 120)}
-                for x in own[:limit] if isinstance(x, dict) and clean(x.get("plain"))]
+        out = []
+        for x in own[:limit]:
+            if not isinstance(x, dict) or not clean(x.get("plain")):
+                continue
+            status = x.get("status") if x.get("status") in ("fixed", "new", "still_open", "passed") else "open"
+            out.append({"status": status, "severity": point_severity(status, x.get("severity"), blocked),
+                        "text": clean(x.get("plain"), 240), "where": clean(x.get("where"), 120)})
+        return out
     raw = p.get("reasons") or p.get("note") or p.get("summary") or ""
     if not isinstance(raw, str):
         return []
@@ -1807,7 +1830,7 @@ def verdict_points(p, limit=6):
             text = text[:1].upper() + text[1:]
         text = sentence(text, 240)
         if text:
-            out.append({"status": status, "text": text, "where": where})
+            out.append({"status": status, "severity": point_severity(status, None, blocked), "text": text, "where": where})
         if len(out) >= limit:
             break
     return out
@@ -1824,6 +1847,38 @@ def _attempt_spans(evs):
         elif cur:
             cur[1].append(e)
     return spans
+
+
+def times(n):
+    return "once" if n == 1 else "twice" if n == 2 else f"{n} times"
+
+
+def review_words(counts):
+    """How the reviews went, in the words the card, the summary and the facts all use (one count,
+    `sent_back`: each review that sent the change back): "Reviewed 4 times and sent back 3 times"."""
+    if not counts["reviews"]:
+        return ""
+    return f"Reviewed {times(counts['reviews'])}" + (f" and sent back {times(counts['sent_back'])}" if counts["sent_back"] else "")
+
+
+def sent_back_line(last, points, lead="The last review sent it back"):
+    """"The last review sent it back: <its first open point>." when the newest review sent the change
+    back and left a point open; else "". The full review is the ticket page's reviewer's notes."""
+    if not last or str(last.get("verdict") or "").lower() not in BLOCKING:
+        return ""
+    open_points = [p for p in points if p["status"] in OPEN_POINT]
+    if not open_points:
+        return ""
+    # the problem in plain words first: a point that opens on a source file's name ("lock.rs drops…")
+    # goes after one that says it as a person would; the file is on the ticket page's notes
+    names_file = lambda p: bool(p["where"]) and p["text"].split(" ", 1)[0] == p["where"].rsplit("/", 1)[-1].split(":")[0]
+    open_points.sort(key=names_file)
+    first = sentence(open_points[0]["text"], 140).rstrip(".…")
+    word = first.split(" ", 1)[0]
+    if word == "A" or (word != "I" and word[1:].islower()):       # "The confirm…" → "the confirm…"; "REDLINE" stays
+        first = first[:1].lower() + first[1:]
+    more = len(open_points) - 1
+    return f"{lead}: {first}" + (f" ({more} more point{' is' if more == 1 else 's are'} still open)." if more else ".")
 
 
 def story_counts(full, evs):
@@ -1925,24 +1980,28 @@ _WAITING_ON = {"free_slot": "Waiting for a free work slot.", "reviewer": "Waitin
 
 
 def state_line(r, full, evs, counts, points):
-    """Where it stands, in one everyday sentence."""
+    """Where it stands, in everyday words. A change the newest review sent back says so first, in
+    every lane but Finished, with the review's first open point: the ledger's "Checks running"
+    alone would hide that the work is blocked."""
     snap = full.get("snapshot") if isinstance(full.get("snapshot"), dict) else {}
     own = clean(snap.get("plain"), 200)
+    back = sent_back_line(_latest_verdict(evs), points)
+    lane = r["lane"]
+    if lane in ("working", "waiting") and back:
+        now = own or _lane_line(r, snap, evs, counts)
+        return f"{back} {now}" if now and now not in back else back
     if own:
         return own
+    if lane == "needs_you" and counts["turned_down"]:
+        head = review_words(counts) or "Sent back"
+        found = sent_back_line(_latest_verdict(evs), points, "The last one found")
+        return f"{head}. {found}" if found else head + "."
+    return _lane_line(r, snap, evs, counts)
+
+
+def _lane_line(r, snap, evs, counts):
     lane, phrase = r["lane"], r.get("phrase") or ""
     if lane == "needs_you":
-        if counts["turned_down"]:
-            open_points = [p for p in points if p["status"] in ("new", "still_open", "open")]
-            head = (f"Reviewed {counts['reviews']} time{'s' if counts['reviews'] != 1 else ''} and sent back "
-                    f"{'twice' if counts['turned_down'] == 2 else str(counts['turned_down']) + ' times' if counts['turned_down'] != 1 else 'once'}")
-            if open_points and len(open_points[0]["text"]) <= 140 and not open_points[0]["where"]:
-                first = open_points[0]["text"].rstrip(".")
-                return f"{head}: {first[:1].lower() + first[1:]}."
-            if open_points:
-                n = len(open_points)
-                return f"{head}; {n} of the reviewer's point{'s are' if n != 1 else ' is'} still open."
-            return head + "."
         if re.search(r"no pull request", phrase, re.I):
             return f"Stopped without a change after {counts['tries']} tr{'ies' if counts['tries'] != 1 else 'y'}."
         return plain_why(phrase)
@@ -1958,6 +2017,10 @@ def state_line(r, full, evs, counts, points):
             return "Waiting for a free work slot."
         if nxt:
             return f"Waiting for {nxt}."
+    if re.match(r"editing\b", phrase, re.I):
+        # who is editing, not a bare "Editing": a ghost by its callsign, or the person whose session it is
+        who = r.get("ghost") or ""
+        return "You are editing." if not who else "A ghost is editing." if who == W.PLAIN_MARK else f"{who} is editing."
     return plain_phrase(phrase) if phrase else ""
 
 
@@ -2037,7 +2100,7 @@ def timeline(full, evs, now=None, limit=14):
             line = sentence(p.get("line"), 200)
             add(e, "ok" if p.get("state") == "done" else "bad", line or ("Done." if p.get("state") == "done" else "Refused."))
         elif t == "decision.recorded" and actor.get("kind") == "person":
-            add(e, "", f"{clean(actor.get('id'), 24) or 'Someone'} decided: {sentence(p.get('summary') or p.get('what'), 120)}")
+            add(e, "", f"{clean(actor.get('name'), 24) or clean(actor.get('id'), 24) or 'Someone'} decided: {sentence(p.get('summary') or p.get('what'), 120)}")
         elif t == "receipt.published":
             add(e, "ok", receipt_label(p).capitalize() + ".")
         elif t == "artifact.recorded":
@@ -2045,6 +2108,47 @@ def timeline(full, evs, now=None, limit=14):
     for x in out:
         x.pop("first", None)
     return [{"at": x["at"], "tone": x["tone"], "text": x["text"]} for x in out][-limit:]
+
+
+_GH_REPO = re.compile(r"^(https://github\.com/[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100})/(?:issues|pull|tree|compare|commit)/")
+_BRANCH = re.compile(r"[A-Za-z0-9._/-]{1,120}")
+
+
+def change_links(full, evs):
+    """(pr, branch): the change itself, so "The change" links to it and not only to its ticket. The
+    pull request (merged, else opened), its address from the session's provider refs when the
+    event had none; with no pull request, the branch the store names (a pr event's `branch`, or a
+    ref the session holds of kind branch) as a compare page on the ticket's repository. Each
+    {"display", "url"} or None."""
+    refs = [x for x in full.get("provider_refs") or [] if isinstance(x, dict)]
+    refs += [e.get("payload") for e in evs if e.get("type") == "ref.added" and isinstance(e.get("payload"), dict)]
+    urls = [link(x.get("url")) for x in refs]
+    pr = _ref(evs, "pr.merged") or _ref(evs, "pr.opened")
+    if pr and not pr["url"]:
+        n = pr["display"].rsplit("#", 1)[-1]
+        if n.isdigit():
+            pr["url"] = next((u for u in urls if re.search(rf"/pull/{n}$", u)), "")
+    if pr:
+        return pr, None
+    base = next((m.group(1) for m in (_GH_REPO.match(u) for u in urls) if m), "")
+    name, url = "", ""
+    for e in reversed(evs):
+        b = (e.get("payload") or {}).get("branch") if isinstance(e.get("payload"), dict) else None
+        if isinstance(b, str) and _BRANCH.fullmatch(b):
+            name = b
+            break
+    ref = next((x for x in reversed(refs) if str(x.get("native_kind") or x.get("kind") or "") == "branch"
+                or re.search(r"/(?:tree|compare)/", str(x.get("url") or ""))), None)
+    if ref:
+        u = link(ref.get("url"))
+        m = re.search(r"/(?:tree|compare)/(?:[^/.]+\.\.\.)?(.+)$", u)
+        name = name or (m.group(1) if m else clean(ref.get("native_id"), 120))
+        url = u if "/compare/" in u else ""
+        base = base or (_GH_REPO.match(u).group(1) if _GH_REPO.match(u) else "")
+    if not name or not _BRANCH.fullmatch(name):
+        return None, None
+    url = url or (link(f"{base}/compare/{urllib.parse.quote(name, safe='/')}") if base else "")
+    return None, ({"display": name, "url": url} if url else None)
 
 
 def story(r, full, evs, short=""):
@@ -2082,11 +2186,17 @@ def story(r, full, evs, short=""):
     contract = next((e.get("payload") or {} for e in reversed(evs) if e.get("type") == "contract.recorded"), {})
     done_means = next((sentence(ln, 200) for ln in str(contract.get("text") or "").splitlines()
                        if ln.strip() and not ln.lstrip().startswith(("#", "-", "*"))), "")
+    pr, branch = change_links(full, evs)
+    # what changed, for the summary: the pull request's own plain summary, else what the ghost
+    # decided last (and why), both as the store recorded them
+    opened = next((e.get("payload") or {} for e in reversed(evs) if e.get("type") == "pr.opened"), {})
+    summary = sentence(opened.get("plain_summary"), 300) if isinstance(opened, dict) else ""
     return {"plain_title": plain_title(full, r["title"]), "plain": state_line(r, full, evs, counts, points), "ask": ask,
             "choice": choice_of(evs),
-            "counts": counts, "points": points, "verdict": verdict, "timeline": timeline(full, evs),
-            "change": {"pr": _ref(evs, "pr.merged") or _ref(evs, "pr.opened"), "issue": issue, "decisions": decisions,
-                       "done_means": done_means},
+            "counts": counts, "said": review_words(counts), "points": points, "verdict": verdict, "timeline": timeline(full, evs),
+            "change": {"pr": pr, "branch": branch, "issue": issue, "decisions": decisions, "done_means": done_means,
+                       "what": summary or (decisions[-1]["what"] if decisions else ""),
+                       "why": "" if summary else (decisions[-1]["why"] if decisions else "")},
             "checks": checks, "files": files, "what": clean(w.get("what"), 300), "why": clean(w.get("why"), 300)}
 
 
@@ -2157,7 +2267,22 @@ def room(src, tenant, detail=30, now=None):
         reqs = src.requests(tenant, "open")
     except ShiftError:
         reqs = []                                  # an older store: the room without them
-    requests = [{"short": v["short"], "word": v["word"], "reserved": v["reserved"], "question": v["question"],
+    raw_req = {clean(x.get("short_id"), 16): x for x in reqs if isinstance(x, dict)}
+
+    def asked_at(short):
+        """When it was asked: the record's own time, else its request.opened in the session's events."""
+        x = raw_req.get(short) or {}
+        for k in ("created_at", "opened_at"):
+            if moment(x.get(k)):
+                return x[k]
+        for _, evs in full_of.values():
+            for e in evs:
+                p = e.get("payload") if isinstance(e, dict) and isinstance(e.get("payload"), dict) else {}
+                if e.get("type") == "request.opened" and p.get("short_id") == short and moment(e.get("occurred_at")):
+                    return e["occurred_at"]
+        return None
+
+    requests = [{"short": v["short"], "word": v["word"], "reserved": v["reserved"], "question": v["question"], "asked_at": asked_at(v["short"]),
                  "scope": v["scope"], "cost": v["cost"], "audience": v["audience"], "asked_by": v["asked_by"],
                  "short_session": v["short_session"], "expires_at": datetime.fromtimestamp(
                      v["expires_at"], timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if v["expires_at"] else None,
