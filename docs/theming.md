@@ -171,7 +171,7 @@ themes/<name>/
   art/              working sources for the art; not in Git or the package
   widgets/          layout.toml: the scene's keep-clear areas and the panels' layout made for it
   sounds/           reserved
-  lock/             reserved
+  lock/             a world's own lock screen plate (lock/plate.webp)
 ```
 
 Only `colors.toml` is required.
@@ -1273,6 +1273,33 @@ fog = 0.12                            # under a split world's surface: how much 
   the plate around it. Each step is an asset in the world's `art.toml`.
 - **Panels.** Give the set a keep-clear area in `widgets/layout.toml`.
 - Under reduced motion the glass keeps its picture but throws no light.
+
+### A world's lock screen
+
+A world can give the lock screen two things of its own. Both are optional.
+
+- **Its own plate.** `lock/plate.webp`, 2560×1440 and painted dark, replaces the darkened
+  painting as the lock screen's background (`bromigos-wallpaper`). Rime's is its scene
+  seen through a frozen window pane.
+- **An overlay that comes over the burn-in.** In `emblem/emblem.toml`, `lock_over` names
+  one the emblem builder draws, such as `"frost"`. The kit then has `lock/over.png`. In
+  `theme.toml`, a `[lock]` table turns it on:
+
+  ```toml
+  [lock]
+  over = "frost"               # the overlay's name
+  seconds = 40                 # how long it takes to come in, after a 2 s wait
+  opacity = 0.85               # how far it comes in
+  ```
+
+  The theme's `gtklock.css` (from `theme/templates/gtklock.css.tpl`) then paints the
+  layout's empty `emblem-over` box with it and fades it in. That's CSS inside gtklock:
+  nothing signals the lock screen from outside. Under reduced or still motion, the
+  overlay is simply there, with no fade. A theme without `[lock]` draws nothing in the
+  box.
+
+The lock screen ends when you unlock, so nothing can thaw. Test a lock screen change in a
+nested desktop only: `python3 desktop/tests/e2e_lock_nested.py`.
 
 ### Try it on the running desktop
 

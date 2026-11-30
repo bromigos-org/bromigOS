@@ -7,3 +7,8 @@ Rime was switched off with the Switch-Off. Juno Varga kept Station Nine's dish t
 through ten years of unanswered calls, the flame on its door frosting white every night \
 and scraped black every morning. These are the glacier's colours: floodlight on ice, \
 the aurora over it, and under it, a shadow passing."""
+
+[lock]                       # Rime's own lock screen (theme/templates/gtklock.css.tpl): frost
+over = "frost"               # creeps over the burn-in after the screen locks (emblem/lock/over.png)
+seconds = 40
+opacity = 0.85

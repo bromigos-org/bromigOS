@@ -5,6 +5,7 @@
 motto = "NO SIGNAL · STILL LIT ·"
 gap = "frost"            # the tuning gap: eleven ice crystals, the centre one a tiny dish
 sigil = "drift"          # the flame cut into the steel door, snow drifted at its foot, a few flakes
+lock_over = "frost"      # on the lock screen, frost comes over the burn-in (lock/over.png)
 
 [colors]
 ring = "primary"         # floodlight on ice

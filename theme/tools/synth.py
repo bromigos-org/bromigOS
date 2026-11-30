@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""A world's ambient sounds, synthesised in code (no model): noise, filters and envelopes,
+rendered to WAV and checked, never played (docs/worlds.md, "Sounds").
+
+  synth.py SOUND OUT.wav [--seconds S] [--seed N]
+  synth.py check WAV...        peak and loudness of each, and whether a loop's seam is clean
+
+SOUND is one of: wind (gusting wind over ice), motor (a dish's slew motor), radio (a radio's
+hiss and squelch), grind (tracked feet on ice, far off), crack (ice settling).
+The lab has no sound-effects model yet; these stand until it does.
+"""
+import argparse
+import sys
+import wave
+
+import numpy as np
+
+RATE = 22050                     # mono, as the other worlds' sounds
+
+
+def lp_fast(x, cutoff):
+    """A low-pass by FFT (a smooth roll-off): fast enough for long noise."""
+    f = np.fft.rfft(x)
+    freqs = np.fft.rfftfreq(len(x), 1 / RATE)
+    f *= 1.0 / np.sqrt(1.0 + (freqs / cutoff) ** 4)
+    return np.fft.irfft(f, len(x))
+
+
+def hp_fast(x, cutoff):
+    f = np.fft.rfft(x)
+    freqs = np.fft.rfftfreq(len(x), 1 / RATE)
+    f *= 1.0 - 1.0 / np.sqrt(1.0 + (freqs / cutoff) ** 4)
+    return np.fft.irfft(f, len(x))
+
+
+def loop_fade(x, seconds=0.6):
+    """Make a clip loop: its tail crossfaded into its head."""
+    n = int(seconds * RATE)
+    head, tail = x[:n].copy(), x[-n:].copy()
+    w = np.linspace(0, 1, n)
+    x = x[:-n].copy()
+    x[:n] = head * w + tail * (1 - w)
+    return x
+
+
+def env(n, attack, release):
+    e = np.ones(n)
+    a, r = int(attack * RATE), int(release * RATE)
+    if a:
+        e[:a] = np.linspace(0, 1, a)
+    if r:
+        e[-r:] *= np.linspace(1, 0, r)
+    return e
+
+
+def wind(seconds, rng):
+    n = int(seconds * RATE)
+    t = np.arange(n) / RATE
+    base = lp_fast(rng.standard_normal(n), 520)
+    whistle = hp_fast(lp_fast(rng.standard_normal(n), 1800), 900) * 0.35
+    gust = 0.55 + 0.45 * np.sin(2 * np.pi * t / seconds * 2 + 1.0) * np.sin(2 * np.pi * t / seconds * 3 + 0.3)
+    x = (base + whistle * gust) * gust
+    return loop_fade(x)
+
+
+def motor(seconds, rng):
+    n = int(seconds * RATE)
+    t = np.arange(n) / RATE
+    ramp = np.clip(np.minimum(t / 0.6, (seconds - t) / 0.8), 0, 1)
+    f = 95 + 40 * ramp
+    phase = 2 * np.pi * np.cumsum(f) / RATE
+    tone = sum(np.sin(phase * k) / k for k in (1, 2, 3, 5)) * 0.4
+    gear = (np.sin(phase * 7) > 0.97) * 0.25 * ramp
+    hum = lp_fast(rng.standard_normal(n), 300) * 0.15
+    return lp_fast((tone * ramp + gear + hum) * env(n, 0.05, 0.3), 2200)   # a motor in a housing: no fizz
+
+
+def radio(seconds, rng):
+    n = int(seconds * RATE)
+    t = np.arange(n) / RATE
+    hiss = hp_fast(rng.standard_normal(n), 2500) * 0.35
+    flutter = 0.7 + 0.3 * np.sin(2 * np.pi * 3.3 * t) * np.sin(2 * np.pi * 0.7 * t)
+    x = hiss * flutter
+    for at in (0.35, seconds * 0.62):                       # squelch tails
+        i = int(at * RATE)
+        k = int(0.12 * RATE)
+        x[i:i + k] += hp_fast(rng.standard_normal(k), 900) * np.linspace(1, 0, k) * 0.9
+    carrier = np.sin(2 * np.pi * 1020 * t) * 0.04 * (np.sin(2 * np.pi * 0.25 * t) > 0.6)
+    return loop_fade(x + carrier, 0.4)
+
+
+def grind(seconds, rng):
+    n = int(seconds * RATE)
+    t = np.arange(n) / RATE
+    rumble = lp_fast(rng.standard_normal(n), 140) * 1.4
+    x = rumble.copy()
+    step = 0.46
+    for k in range(int(seconds / step)):                    # each track plate meeting the ice
+        i = int((k * step + rng.uniform(0, 0.05)) * RATE)
+        m = int(0.09 * RATE)
+        if i + m < n:
+            clank = lp_fast(rng.standard_normal(m), 900) * np.exp(-np.linspace(0, 6, m))
+            x[i:i + m] += clank * 1.6
+    far = lp_fast(x, 1100)                                  # it's far off: the highs are gone
+    return far * env(n, 0.4, 0.6)
+
+
+def crack(seconds, rng):
+    n = int(seconds * RATE)
+    x = np.zeros(n)
+    i0 = int(0.05 * RATE)
+    m = int(0.02 * RATE)
+    x[i0:i0 + m] = rng.standard_normal(m) * np.exp(-np.linspace(0, 4, m)) * 2.2   # the snap
+    t = np.arange(n - i0) / RATE
+    ring = sum(np.sin(2 * np.pi * f * t + rng.uniform(0, 6)) * np.exp(-t * d)     # the ice singing after
+               for f, d in ((310, 2.2), (530, 3.0), (890, 4.5), (1430, 6.0))) * 0.25
+    x[i0:] += ring
+    x += lp_fast(rng.standard_normal(n), 200) * 0.05 * np.exp(-np.arange(n) / RATE * 2)
+    return x
+
+
+SOUNDS = {"wind": (wind, 12.0), "motor": (motor, 3.2), "radio": (radio, 6.0), "grind": (grind, 4.0),
+          "crack": (crack, 2.4)}
+
+
+def write(x, out, peak_db=-6.0):
+    x = x / max(1e-9, np.abs(x).max()) * (10 ** (peak_db / 20))
+    pcm = np.clip(x * 32767, -32768, 32767).astype(np.int16)
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(pcm.tobytes())
+
+
+def read(path):
+    with wave.open(path, "rb") as w:
+        x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float64) / 32768
+        return x, w.getframerate()
+
+
+def check(paths):
+    bad = 0
+    for p in paths:
+        x, rate = read(p)
+        peak = 20 * np.log10(max(np.abs(x).max(), 1e-9))
+        rms = 20 * np.log10(max(np.sqrt(np.mean(x ** 2)), 1e-9))
+        seam = abs(x[0] - x[-1])
+        clip = int((np.abs(x) > 0.999).sum())
+        ok = peak <= -0.5 and clip == 0 and -40 < rms < -8
+        bad += not ok
+        print(f"{p}: {len(x) / rate:.1f} s, peak {peak:.1f} dBFS, loudness {rms:.1f} dBFS, "
+              f"seam {seam:.3f}, clipped {clip}: {'ok' if ok else 'FAIL'}")
+    return 1 if bad else 0
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "check":
+        sys.exit(check(sys.argv[2:]))
+    ap = argparse.ArgumentParser()
+    ap.add_argument("sound", choices=sorted(SOUNDS))
+    ap.add_argument("out")
+    ap.add_argument("--seconds", type=float)
+    ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--peak", type=float, default=-6.0)
+    a = ap.parse_args()
+    fn, default = SOUNDS[a.sound]
+    write(fn(a.seconds or default, np.random.default_rng(a.seed)), a.out, a.peak)
+
+
+if __name__ == "__main__":
+    main()

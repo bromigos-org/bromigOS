@@ -135,3 +135,40 @@ class SavedChoice(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class WorldLock(SavedChoice):
+    """A world's lock screen background: its own lock/plate.webp when it has one (Rime's
+    frosted window), else its painting, darkened and softened."""
+
+    def world(self, env, plate):
+        from PIL import Image
+        cur = Path(env['XDG_STATE_HOME']) / 'bromigos/theme/current'
+        (cur / 'backgrounds').mkdir(parents=True)
+        (cur / 'name').write_text('frostworld\n')
+        Image.new('RGB', (64, 36), (200, 220, 240)).save(cur / 'backgrounds/comp.webp')
+        if plate:
+            (cur / 'lock').mkdir()
+            Image.new('RGB', (64, 36), (10, 200, 20)).save(cur / 'lock/plate.webp')
+
+    def lock_rgb(self, state):
+        from PIL import Image
+        return Image.open(os.path.realpath(state / 'lock.jpg')).convert('RGB').resize((1, 1)).getpixel((0, 0))
+
+    def test_a_world_with_its_own_plate_locks_on_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env, state, _share = self.sandbox(tmp, own_art=False)
+            self.world(env, plate=True)
+            r = self.wp(env, 'apply')
+            self.assertEqual(r.returncode, 0, r.stderr)
+            rr, g, b = self.lock_rgb(state)
+            self.assertTrue(g > 150 and rr < 60, (rr, g, b))           # the plate, as painted
+
+    def test_a_world_without_one_locks_on_its_painting_darkened(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env, state, _share = self.sandbox(tmp, own_art=False)
+            self.world(env, plate=False)
+            r = self.wp(env, 'apply')
+            self.assertEqual(r.returncode, 0, r.stderr)
+            rr, g, b = self.lock_rgb(state)
+            self.assertTrue(70 < rr < 90 and b > rr, (rr, g, b))       # 0.4 of the painting's light

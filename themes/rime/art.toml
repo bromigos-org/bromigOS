@@ -633,10 +633,18 @@ inputs = ["@frostback"]
 outs = ["live/actors/frostback.webp"]
 
 [[assets]]
+id = "flare-clean"           # the flare came with a rod above it, as if on a pole: painted out
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@flare"
+prompt = '''Remove the thin stick, rod and fuse above the glowing red flare completely: there is only black night sky above the ball of light. Keep the flare, its red glow, the sparks and the smoke exactly the same.'''
+out = "art/actors/flare-clean.png"
+
+[[assets]]
 id = "sprite-flare"
 kind = "command"
 run = ["python3", "../../theme/tools/plate.py", "glow", "{in}", "{out}", "120"]
-inputs = ["@flare"]
+inputs = ["@flare-clean"]
 outs = ["live/actors/flare.webp"]
 
 # Juno Varga at the radio bench, painted into the window on the lab: working, dozing, asleep.
@@ -701,3 +709,246 @@ kind = "command"
 run = ["python3", "../../theme/tools/set-patch.py", "cut", "{in}", "art/keeper/juno-asleep.png", "art/keeper/window-mask.png", "{out}", "--feather", "60"]
 inputs = ["@juno-box", "@juno-asleep-paint", "@juno-mask"]
 outs = ["live/actors/juno-asleep.webp"]
+
+# ---------------------------------------------------------------- the loops
+# Wan 2.2 I2V-A14B on the lab (Apache-2.0), each loop ending on its first frame. Juno's are
+# the whole window, shown through a feathered mask of its glass; the aurora and the flare are
+# glow on black, so their brightness is their coverage.
+
+[[assets]]
+id = "juno-working-raw"
+kind = "video"
+model = "homelab:wan2.2-i2v-a14b"
+start = "@juno-working-paint"
+loop = true
+duration = 5
+prompt = '''A locked-off camera looks at a lit window of a radio hut at night. Through the glass, a woman in a padded olive parka at a radio bench. She talks into the desk microphone, her head moving a little as she speaks, one gloved hand slowly turning a dial; the two lamps on the bench flicker softly. The window frame, the frost on the glass, the radio, the monitor and the wall around the window do not move at all.'''
+out = "art/loops/juno-working-raw.mp4"
+
+[[assets]]
+id = "juno-working-loop"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "clip", "{in}", "{out}", "440", "460", "16"]
+inputs = ["@juno-working-raw"]
+outs = ["live/loops/juno-working.mp4"]
+
+[[assets]]
+id = "juno-working-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "alphamask", "{in}", "{out}", "440", "460"]
+inputs = ["@juno-working"]
+outs = ["live/loops/juno-working-mask.png"]
+
+[[assets]]
+id = "juno-dozing-raw"
+kind = "video"
+model = "homelab:wan2.2-i2v-a14b"
+start = "@juno-dozing-paint"
+loop = true
+duration = 5
+prompt = '''A locked-off camera looks at a lit window of a radio hut at night. Through the glass, a woman in a padded olive parka at a radio bench. She breathes slowly, eyes half-closed, steam curling up from the tin mug in her hands; the two lamps on the bench flicker softly. The window frame, the frost on the glass, the radio, the monitor and the wall around the window do not move at all.'''
+out = "art/loops/juno-dozing-raw.mp4"
+
+[[assets]]
+id = "juno-dozing-loop"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "clip", "{in}", "{out}", "440", "460", "16"]
+inputs = ["@juno-dozing-raw"]
+outs = ["live/loops/juno-dozing.mp4"]
+
+[[assets]]
+id = "juno-dozing-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "alphamask", "{in}", "{out}", "440", "460"]
+inputs = ["@juno-dozing"]
+outs = ["live/loops/juno-dozing-mask.png"]
+
+[[assets]]
+id = "juno-asleep-raw"
+kind = "video"
+model = "homelab:wan2.2-i2v-a14b"
+start = "@juno-asleep-paint"
+loop = true
+duration = 5
+prompt = '''A locked-off camera looks at a lit window of a radio hut at night. Through the glass, a woman in a padded olive parka at a radio bench. She sleeps with her head on her folded arms, her shoulders rising and falling slowly with each breath; the lamps glow low and steady. The window frame, the frost on the glass, the radio, the monitor and the wall around the window do not move at all.'''
+out = "art/loops/juno-asleep-raw.mp4"
+
+[[assets]]
+id = "juno-asleep-loop"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "clip", "{in}", "{out}", "440", "460", "16"]
+inputs = ["@juno-asleep-raw"]
+outs = ["live/loops/juno-asleep.mp4"]
+
+[[assets]]
+id = "juno-asleep-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "alphamask", "{in}", "{out}", "440", "460"]
+inputs = ["@juno-asleep"]
+outs = ["live/loops/juno-asleep-mask.png"]
+
+[[assets]]
+id = "aurora-on-black"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "onblack", "{in}", "{out}"]
+inputs = ["backgrounds/layers/05-aurora.webp"]
+outs = ["art/loops/aurora-on-black.png"]
+
+[[assets]]
+id = "aurora-raw"
+kind = "video"
+model = "homelab:wan2.2-i2v-a14b"
+start = "@aurora-on-black"
+loop = true
+duration = 6
+resolution = "720p"
+prompt = '''A locked-off camera on a black night sky. The green and cyan curtains of the aurora ripple and sway slowly, their folds drifting sideways, bright rays rising and fading along their lower edge. The black around them stays pure black. Nothing else moves.'''
+out = "art/loops/aurora-raw.mp4"
+
+[[assets]]
+id = "aurora-loop"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "clip", "{in}", "{out}", "1280", "720", "16"]
+inputs = ["@aurora-raw"]
+outs = ["live/loops/aurora.mp4"]
+
+[[assets]]
+id = "flare-raw"
+kind = "video"
+model = "homelab:wan2.2-i2v-a14b"
+start = "@flare-clean"
+loop = true
+duration = 4
+prompt = '''A red signal flare burns in the black night sky: its blazing core flickers and pulses, sparks fall from it and wink out, a thin wisp of smoke curls below. The black stays black. The flare stays in the same place and size.'''
+out = "art/loops/flare-raw.mp4"
+
+[[assets]]
+id = "flare-loop"
+kind = "command"
+run = ["uv", "run", "--with", "scipy", "--with", "numpy", "python", "../../theme/tools/glow-loop.py", "{in}", "{out}", "--width", "240"]
+inputs = ["@flare-raw"]
+outs = ["live/loops/flare.mp4"]
+
+# ---------------------------------------------------------------- the lock plate
+# Rime's own lock screen background: the painting dimmed, with frost grown over the glass
+# from its edges, as on the hut's window (desktop/bin/bromigos-wallpaper reads lock/plate.webp).
+[[assets]]
+id = "lock-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "0", "0", "2560", "1440", "{out}", "0.6"]
+inputs = ["@plate-6"]
+outs = ["art/lock/lock-box.png"]
+
+[[assets]]
+id = "lock-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@lock-box"
+prompt = '''Seen through a frozen window pane at night: thick feathered rime frost and ice crystals have grown over the glass from all four edges and corners, white and pale blue, leaving the middle clearer, where the hut, the aurora and the mountains show through dim and soft. The whole picture is darker, deep night. Keep the scene behind the glass the same.'''
+out = "art/lock/lock-paint.png"
+
+[[assets]]
+id = "lock-plate"
+kind = "command"
+run = ["python3", "-c", "import sys; from PIL import Image, ImageEnhance; im = Image.open(sys.argv[1]).convert('RGB').resize((2560, 1440), Image.LANCZOS); ImageEnhance.Brightness(im).enhance(0.62).save(sys.argv[2], quality=90)", "{in}", "{out}"]
+inputs = ["@lock-paint"]
+outs = ["lock/plate.webp"]
+
+[[assets]]
+id = "sound-wind"
+kind = "command"
+run = ["python3", "../../theme/tools/synth.py", "wind", "{out}"]
+outs = ["live/sounds/wind.wav"]
+
+[[assets]]
+id = "sound-motor"
+kind = "command"
+run = ["python3", "../../theme/tools/synth.py", "motor", "{out}"]
+outs = ["live/sounds/motor.wav"]
+
+[[assets]]
+id = "sound-radio"
+kind = "command"
+run = ["python3", "../../theme/tools/synth.py", "radio", "{out}"]
+outs = ["live/sounds/radio.wav"]
+
+[[assets]]
+id = "sound-grind"
+kind = "command"
+run = ["python3", "../../theme/tools/synth.py", "grind", "{out}"]
+outs = ["live/sounds/grind.wav"]
+
+[[assets]]
+id = "sound-crack"
+kind = "command"
+run = ["python3", "../../theme/tools/synth.py", "crack", "{out}"]
+outs = ["live/sounds/crack.wav"]
+
+# ---------------------------------------------------------------- craft overhead
+# Crossing the sky now and then, for network traffic: painted on the lab, cut out with Lucida.
+
+[[assets]]
+id = "craft-longhauler"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "16:9"
+prompt = '''A Drift long-hauler, a deep-space freighter: a long boxy spine of stacked cargo container frames and pipework, a small blocky bridge at the front, four big engine bells at the rear, tiny running lights, scuffed panels and faded company stripes. Side view facing right, the whole ship in frame. Used-future, painterly concept art, even light, on a plain flat mid-grey background.'''
+out = "art/craft/longhauler.png"
+
+[[assets]]
+id = "craft-longhauler-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@craft-longhauler"
+out = "art/craft/longhauler-cut.png"
+
+[[assets]]
+id = "sprite-craft-longhauler"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "160"]
+inputs = ["@craft-longhauler-cut"]
+outs = ["live/actors/craft-longhauler.webp"]
+
+[[assets]]
+id = "craft-petrel"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "16:9"
+prompt = '''A small courier aircraft called the Petrel: one big ducted fan on each side of a short rounded fuselage, faded orange and cream paint worn to bare metal at the edges, a belly cargo pod slung underneath, a long ribbon pennant trailing from the tail, a lit cockpit canopy. Side view facing right, the whole craft in frame. Used-future, painterly concept art, even light, on a plain flat mid-grey background.'''
+out = "art/craft/petrel.png"
+
+[[assets]]
+id = "craft-petrel-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@craft-petrel"
+out = "art/craft/petrel-cut.png"
+
+[[assets]]
+id = "sprite-craft-petrel"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "120"]
+inputs = ["@craft-petrel-cut"]
+outs = ["live/actors/craft-petrel.webp"]
+
+[[assets]]
+id = "craft-lifter"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "16:9"
+prompt = '''A wildcat mining crew's ore lifter, an aircraft with no wheels: a stubby boxy flying hull of patched, rust-streaked yellow and grey plates, held up by four big round thruster pods on short stub wings, pointing down, each with a faint orange glow under it; a heavy ore skip slung beneath it on chains; floodlights on its blunt nose; a small cockpit window. Nothing touches the ground. Side view facing right, the whole craft in frame. Used-future, painterly concept art, even light, on a plain flat mid-grey background.'''
+out = "art/craft/lifter.png"
+
+[[assets]]
+id = "craft-lifter-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@craft-lifter"
+out = "art/craft/lifter-cut.png"
+
+[[assets]]
+id = "sprite-craft-lifter"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "140"]
+inputs = ["@craft-lifter-cut"]
+outs = ["live/actors/craft-lifter.webp"]

@@ -28,6 +28,13 @@
             <property name="file">@STATE@/bromigos/emblem/lock/ring.png</property>
           </object>
         </child>
+        <child type="overlay">
+          <!-- empty, so it draws nothing: a world whose theme.toml has [lock] over paints it
+               in CSS (theme/templates/gtklock.css.tpl), such as Rime's frost creeping in -->
+          <object class="GtkBox" id="emblem-over">
+            <property name="name">emblem-over</property>
+          </object>
+        </child>
       </object>
     </child>
     <child>

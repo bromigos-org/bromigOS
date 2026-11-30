@@ -16,6 +16,7 @@ Outputs in DIR/emblem/ (the live layer, the lock screen, the bar and the banner 
   emblem-small-{32,48,64,128}.png, emblem-256.png (launcher header)
   emblem.braille        the shell banner's emblem (24-bit colour braille)
   lock/ring.png, lock/flame.png   gtklock's two still layers (it turns the ring in CSS)
+  lock/over.png                   a post's own overlay (emblem.toml lock_over), gtklock fades it in
 
 Needs inkscape (text to outlines), librsvg (rsvg-convert, Rsvg), python-cairo,
 python-gobject, python-pillow, and bromigos-live (the lock layers).
@@ -84,6 +85,11 @@ def main(theme):
         if LOCK_TOOL is None:
             sys.exit("the lock layers need bromigos-live (live/tools/lock-emblem.py)")
         subprocess.run([sys.executable, LOCK_TOOL, "--layers", os.path.join(b, "lock"), "--kit", b], check=True)
+        # a post's own overlay on the lock screen (emblem.toml lock_over; gtklock paints it in CSS
+        # when the theme's theme.toml has [lock] over: theme/templates/gtklock.css.tpl)
+        over = E.lock_over_svg(st)
+        if over:
+            E.render_png(over, os.path.join(b, "lock", "over.png"), 560)
     print("emblem kit ->", b)
 
 
