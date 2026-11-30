@@ -1,0 +1,40 @@
+%% Render: npx -y @mermaid-js/mermaid-cli@12.2.0 -c docs/diagrams/mermaid.config.json -p docs/diagrams/puppeteer.json -b '#0b100d' --no-font-embed -i docs/diagrams/system-map.mmd -o docs/diagrams/system-map.svg (or docs/diagrams/render.sh)
+%% bromigOS at a glance: your desktop, your lab and what they reach. Sample names only. docs/PLAN.md, docs/desktop.md, docs/board.md
+flowchart TB
+  subgraph desk [Your desktop: rig-a]
+    direction LR
+    hypr[Hyprland<br/>windows, keys]
+    bar[The bar<br/>with the shift's island]
+    panels[Panels<br/>widgets]
+    live[Live layer<br/>world wallpaper, decks]
+    vector[VECTOR<br/>hologram, voice, tools]
+    apps[Settings, Customize,<br/>shift window, Den TV]
+    core[bromigos command<br/>Rust core: install, update,<br/>theme, ghosts, lab]
+  end
+  subgraph lab [Your lab: denbox, bromigOS Server]
+    direction LR
+    board[Lab board<br/>web page at home]
+    svc[Lab services<br/>media, storage, models]
+    console[bromigos lab<br/>the lab console]
+  end
+  repo[(Package repository<br/>stable, rc, edge)]
+  account[Bromigos account<br/>bromigos login]
+  store[(Session store<br/>sessions.example.com)]
+  gw[Model gateway<br/>your lab's or a local one]
+  phone[BRODEC on your phone<br/>paired in the welcome tour]:::you
+
+  core -->|bromigos update| repo
+  core --> account
+  bar --> store
+  apps --> store
+  console --> store
+  board --> store
+  vector --> gw
+  vector -->|bromigos ghosts --json| store
+  panels --> svc
+  console --> svc
+  board --> svc
+  phone --> store
+  phone -.->|pairing| core
+
+  classDef you fill:#163522,stroke:#5fd97a,color:#e4ece5

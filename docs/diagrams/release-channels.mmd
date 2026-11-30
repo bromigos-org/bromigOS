@@ -1,0 +1,21 @@
+%% Render: npx -y @mermaid-js/mermaid-cli@12.2.0 -c docs/diagrams/mermaid.config.json -p docs/diagrams/puppeteer.json -b '#0b100d' --no-font-embed -i docs/diagrams/release-channels.mmd -o docs/diagrams/release-channels.svg (or docs/diagrams/render.sh)
+%% How a change reaches a machine: channels, the ISO and rollback. docs/release.md, docs/update.md, docs/iso.md
+flowchart LR
+  main[(push to main)] --> pk[packages workflows<br/>bromigOS and vector]
+  rc[(vX.Y.Z-rcN tag)] --> pk
+  tag[(vX.Y.Z tag)] --> pk
+  pk -->|main| edge[edge]
+  pk -->|rc tag| rcc[rc]
+  pk -->|stable tag| stable[stable]
+  subgraph repo [Package repository: pkgs.bromigos.org]
+    edge
+    rcc
+    stable
+  end
+  iso[ISO workflow<br/>desktop medium, Field Kit,<br/>Server] --> isos[(pkgs.bromigos.org/iso)]
+  stable --> m[Your machine<br/>bromigos update]
+  rcc --> m
+  edge --> m
+  m --> rollback[snapshot before and after<br/>roll back from the boot menu]
+  isos --> install[A new install]
+  install --> m

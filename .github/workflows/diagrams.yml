@@ -1,0 +1,34 @@
+# The architecture diagrams in docs/diagrams/ (docs/README.md, "The pictures"): every
+# NAME.mmd must render with the pinned Mermaid CLI (docs/diagrams/render.sh). A diagram
+# that does not parse fails the run. The rendered SVGs are kept for a week as an artifact,
+# to look at.
+name: diagrams
+
+on:
+  pull_request:
+    paths:
+      - "docs/diagrams/**"
+      - ".github/workflows/diagrams.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    name: The diagrams render
+    # GitHub's runner, never the lab's: this repo is public (forks' PRs run here)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Render every diagram
+        run: docs/diagrams/render.sh "$RUNNER_TEMP/diagrams"
+      - name: Keep the rendered diagrams
+        uses: actions/upload-artifact@v7
+        with:
+          name: diagrams
+          path: ${{ runner.temp }}/diagrams
+          retention-days: 7
