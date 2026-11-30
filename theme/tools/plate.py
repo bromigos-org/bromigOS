@@ -12,6 +12,8 @@ whole chain from board to layers is logged. Paths are relative to the theme fold
   plate.py erase IN X Y R OUT                a small thing gone (a sun disc, a light): the circle of
                                             radius R at X,Y filled row by row from what's either side
   plate.py erase IN OUT X,Y,R ...           the same for several (stones on the sand)
+  plate.py sprite IN OUT H [--sharpen]      (--sharpen: crisp edges once small, for machines)
+  plate.py glint GLOW OUT H                 a heliograph flash: a glow sprite with a short lens beam
   plate.py grounded CUT OUT                 a cut-out given a soft contact shadow under its feet (an
                                             actor has none of its own): then `sprite` it
   plate.py tone EDIT BASE MASK OUT           an edit's tone drift taken out (paste --match's), on its own:
@@ -202,18 +204,38 @@ def split(out_dir, specs, feather=3):
         print(f"split: {name} covers {cov:.1%}")
 
 
-def _save(im, out, height):
+def _save(im, out, height, sharpen=False):
     bbox = im.getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox()
     if bbox:
         im = im.crop(bbox)
     im = im.resize((max(1, round(im.width * height / im.height)), height), Image.LANCZOS)
+    if sharpen:                                         # small on a wallpaper: crisp edges read as a machine
+        a = im.getchannel("A")
+        im = im.convert("RGB").filter(ImageFilter.UnsharpMask(radius=1.2, percent=140, threshold=2))
+        im.putalpha(a.point(lambda v: 0 if v < 40 else min(255, int((v - 40) * 255 / 160))))
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     im.save(out, quality=92, method=6)
     print(f"sprite: {out} {im.width}x{im.height}")
 
 
-def sprite(src, out, height):
-    _save(Image.open(src).convert("RGBA"), out, height)
+def sprite(src, out, height, sharpen=False):
+    _save(Image.open(src).convert("RGBA"), out, height, sharpen)
+
+
+def glint(src, out, height):
+    """A heliograph's flash: the painted star with a short lens beam across it, toward the viewer."""
+    im = Image.open(src).convert("RGBA")
+    w, h = im.size
+    beam = np.zeros((h, w), np.float32)
+    ys, xs = np.mgrid[0:h, 0:w]
+    cx, cy = w / 2.0, h / 2.0
+    beam += np.exp(-((ys - cy) / (h * 0.012)) ** 2) * np.exp(-np.abs(xs - cx) / (w * 0.22))       # the beam
+    beam += 0.5 * np.exp(-((xs - cx) / (w * 0.01)) ** 2) * np.exp(-np.abs(ys - cy) / (h * 0.08))  # a short cross
+    b = Image.fromarray((np.clip(beam, 0, 1) * 255).astype(np.uint8))
+    rgb = Image.new("RGBA", im.size, (255, 244, 214, 0))
+    rgb.putalpha(b)
+    out_im = Image.alpha_composite(im, rgb)
+    _save(out_im, out, height)
 
 
 def shadow(src, out, height, rgb=(8, 18, 34), blur=3.0):
@@ -740,8 +762,10 @@ def main(a):
         alphamask(rest[0], rest[1], int(rest[2]), int(rest[3]))
     elif verb == "onblack" and len(rest) == 2:
         onblack(*rest)
-    elif verb == "sprite" and len(rest) == 3:
-        sprite(rest[0], rest[1], int(rest[2]))
+    elif verb == "sprite" and len(rest) in (3, 4):
+        sprite(rest[0], rest[1], int(rest[2]), "--sharpen" in rest[3:])
+    elif verb == "glint" and len(rest) == 3:
+        glint(rest[0], rest[1], int(rest[2]))
     elif verb == "shadow" and len(rest) in (3, 4, 5):
         shadow(rest[0], rest[1], int(rest[2]), tuple(int(v) for v in rest[3].split(",")) if len(rest) >= 4 else (8, 18, 34),
                float(rest[4]) if len(rest) == 5 else 3.0)

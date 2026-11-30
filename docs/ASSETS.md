@@ -386,6 +386,8 @@ resized to WebP for the repository.
   - `world-mire.webp`, from `world-mire`
   - `world-rime.webp`: not from the site. The desktop in Rime, rendered offscreen with demo
     readings (`tools/screenshots/render.py`, `world-rime`), 1600 wide
+  - `world-sunder.webp`: not from the site. The desktop in Sunder, rendered offscreen with
+    demo readings (`tools/screenshots/render.py`, `world-sunder`), 1600 wide
   - `timeline.webp`, from `deck-timeline`
   - `drift-map.webp`, from `map-drift`
   - `screensaver.webp`, from `overlay-screensaver`
@@ -554,6 +556,8 @@ no likeness and no lab hosts.
   rendered offscreen with demo readings (`tools/screenshots/render.py`, `world-tidewell`).
 - **`world-rime.webp`**, on the Themes and worlds page. The desktop in Rime, rendered
   offscreen with demo readings (`tools/screenshots/render.py`, `world-rime`).
+- **`world-sunder.webp`**, on the Themes and worlds page. The desktop in Sunder, rendered
+  offscreen with demo readings (`tools/screenshots/render.py`, `world-sunder`).
 - **The installer's pictures** (`installer-*.webp`), on the Install and The installer
   pages. These, the `server-*.webp` pictures and Field Kit's Home, Repair and VECTOR are
   made together by `tools/screenshots/install-pictures.sh`. The graphical installer's steps, drawn offscreen in a headless weston on the

@@ -628,7 +628,7 @@ outs = ["art/actors/rover-grounded.png"]
 [[assets]]
 id = "sprite-rover"
 kind = "command"
-run = ["python3", "../../theme/tools/plate.py", "sprite", "art/actors/rover-grounded.png", "{out}", "110"]
+run = ["python3", "../../theme/tools/plate.py", "sprite", "art/actors/rover-grounded.png", "{out}", "110", "--sharpen"]
 inputs = ["@rover-grounded"]
 outs = ["live/actors/rover.webp"]
 
@@ -730,7 +730,7 @@ outs = ["art/actors/rover-front-grounded.png"]
 [[assets]]
 id = "sprite-rover-front"
 kind = "command"
-run = ["python3", "../../theme/tools/plate.py", "sprite", "art/actors/rover-front-grounded.png", "{out}", "110"]
+run = ["python3", "../../theme/tools/plate.py", "sprite", "art/actors/rover-front-grounded.png", "{out}", "110", "--sharpen"]
 inputs = ["@rover-front-grounded"]
 outs = ["live/actors/rover-front.webp"]
 
@@ -743,10 +743,17 @@ prompt = '''A single bright heliograph mirror flash seen far away at night: a sm
 out = "art/actors/helio.png"
 
 [[assets]]
+id = "helio-glow"                # the flash on its own (its light as alpha), at full size for the beam
+kind = "command"
+run = ["python3", "-c", "import sys; from PIL import Image; im = Image.open(sys.argv[1]).convert('RGB'); a = im.convert('L').point(lambda v: 0 if v < 10 else min(255, int((v - 10) * 1.4))); im.putalpha(a); im.save(sys.argv[2])", "{in}", "{out}"]
+inputs = ["@helio"]
+outs = ["art/actors/helio-glow.png"]
+
+[[assets]]
 id = "sprite-helio"
 kind = "command"
-run = ["python3", "../../theme/tools/plate.py", "glow", "{in}", "{out}", "90"]
-inputs = ["@helio"]
+run = ["python3", "../../theme/tools/plate.py", "glint", "art/actors/helio-glow.png", "{out}", "110"]
+inputs = ["@helio-glow"]
 outs = ["live/actors/helio.webp"]
 
 [[assets]]
@@ -889,3 +896,57 @@ kind = "command"
 run = ["python3", "-c", "import sys; from PIL import Image; Image.new('RGBA', (750, 780), (0, 0, 0, 0)).save(sys.argv[1])", "{out}"]
 inputs = []
 outs = ["live/actors/tamsin-working.webp"]
+
+[[assets]]
+id = "sledge"                    # what each pack-beast hauls: the caravan reads as a caravan, not a herd
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "16:9"
+prompt = '''A low salvage sledge of a desert caravan, side view facing right: a long flat sled built from a scavenged hull plate with upturned runners, stacked with lashed crates, coiled cable and scrap, a small lantern hanging from a pole at its back, a tow chain running forward from its front. Painterly used-future concept art, even soft light, on a plain flat mid-grey background, the whole sledge in frame.'''
+out = "art/actors/sledge.png"
+
+[[assets]]
+id = "sledge-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@sledge"
+out = "art/actors/sledge-cut.png"
+
+[[assets]]
+id = "sledge-grounded"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "grounded", "{in}", "{out}"]
+inputs = ["@sledge-cut"]
+outs = ["art/actors/sledge-grounded.png"]
+
+[[assets]]
+id = "sprite-sledge"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "art/actors/sledge-grounded.png", "{out}", "120"]
+inputs = ["@sledge-grounded"]
+outs = ["live/actors/sledge.webp"]
+
+# ---------------------------------------------------------------- the lock plate
+# Sunder's own lock screen background: the scene through the sand-pitted glass of a wreck's
+# cockpit window, dimmed for the clock (docs/theming.md, "A world's lock screen").
+[[assets]]
+id = "lock-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "0", "0", "2560", "1440", "{out}", "0.6"]
+inputs = ["@plate-6"]
+outs = ["art/lock/lock-box.png"]
+
+[[assets]]
+id = "lock-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@lock-box"
+prompt = '''Seen at night through the scratched, sand-pitted glass of a wrecked starship's cockpit window: a heavy riveted metal window frame round all four edges, the glass frosted with fine sand and pitting toward the corners, a few dry sand drifts piled in its lower corners, leaving the middle clearer, where the Spine, its mast and the dunes show through dim and soft. The whole picture is darker, deep night. Keep the scene behind the glass the same.'''
+out = "art/lock/lock-paint.png"
+
+[[assets]]
+id = "lock-plate"
+kind = "command"
+run = ["python3", "-c", "import sys; from PIL import Image, ImageEnhance; im = Image.open(sys.argv[1]).convert('RGB').resize((2560, 1440), Image.LANCZOS); ImageEnhance.Brightness(im).enhance(0.62).save(sys.argv[2], quality=90)", "{in}", "{out}"]
+inputs = ["@lock-paint"]
+outs = ["lock/plate.webp"]
