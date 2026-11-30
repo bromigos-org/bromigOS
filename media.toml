@@ -470,6 +470,15 @@ post = ["quality 86"]
 sources = ["desktop/settings/bromigos_tvguide.py", "desktop/settings/bromigos-tv-guide", "lib/bromigos_tv.py", "lib/bromigos_tvchannels.py", "desktop/tests/test_den_tv_guide.py"]
 
 [[assets]]
+id = "world-tvs"
+out = ["docs/images/world-tvs.webp"]
+shows = "Den TV on Mire's porch set and Tidewell's drowned monitor, playing STATIC's late-night bump"
+shown_in = ["docs/worlds.md"]
+how = "hand"
+sources = ["live/live/worldtv.py", "live/shaders/world_tv.frag", "live/shaders/world_tv.vert", "themes/mire/live/world.toml", "themes/tidewell/live/world.toml"]
+note = "live/tools/offscreen.py world with OFF_TV at 22:00, cropped and set side by side by hand"
+
+[[assets]]
 id = "den-colour-themes"
 out = ["docs/images/den-colour-themes.webp"]
 shows = "The den recoloured for the Wick, Cinder and Rime"

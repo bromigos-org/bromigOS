@@ -1116,5 +1116,15 @@
    "manual/src/images/world-tidewell.webp": "43e1ee04e4c0489c575dd6e7f93e2321657d9b7c"
   },
   "sources": "5bc01efb4c34b1f1be5f511664dbdfa08c527fd3696fabdf6b1c2c50b574f633"
+ },
+ "world-tvs": {
+  "by": "history",
+  "commit": "055e72621a5e5a08ad9c01f3a51870d7196f76fb",
+  "files": 5,
+  "made": "2026-11-29T23:16:25-08:00",
+  "outs": {
+   "docs/images/world-tvs.webp": "216db89ff4133fbfff2ee194ef9450bb03973d2a"
+  },
+  "sources": "231d8a3b90395aae40776753c350de237ed9028f490bb3010713eae9511f790c"
  }
 }
