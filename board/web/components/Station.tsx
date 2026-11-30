@@ -185,7 +185,8 @@ export function Station({ only, cos }: { only: Set<string>; cos: Map<string, OvC
     // the read failed: every deck keeps what it last showed and stands still, and says so
     return feed.failed ? { ...d, decks: d.decks.map((k) => ({ ...k, state: k.state === "never" ? k.state : "down", words: k.words || "the board couldn't read the stores" })) } : d;
   }, [art, feed.doc, feed.failed]);
-  const shown = useMemo(() => (replay && typeof replay === "object" ? replay.at(t) : live), [replay, t, live]);
+  // a replay of sample data is sample data too
+  const shown = useMemo(() => (replay && typeof replay === "object" ? { ...replay.at(t), sample: SAMPLE } : live), [replay, t, live]);
   const decks = (shown?.decks ?? []).filter((d) => !only.size || only.has(d.slug));
 
   // play the replay: the day in REPLAY_MS, a step every quarter of a second (the decks walk between the steps themselves)

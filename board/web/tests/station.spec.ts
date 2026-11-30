@@ -115,6 +115,7 @@ test("show me today: the same decks played back through the day", async ({ page 
   const slider = bar.locator("input[type=range]");
   await slider.fill(String(Date.parse("2026-11-30T10:35:00Z")));   // 02:35 here: the parser fix was going out
   await expect(page.locator(".stn-state")).toContainText("Replay of today: 02:35");
+  await expect(page.locator(".stn-bar .stn-sample")).toHaveText("Sample data");
   await expect(ghost(page, "Example Co", "FANDROID")).toHaveAttribute("title", /landing pad/);
   await page.getByRole("button", { name: "Back to live" }).click();
   await expect(ghost(page, "Example Co", "FANDROID")).toHaveAttribute("title", /hologram table/);
