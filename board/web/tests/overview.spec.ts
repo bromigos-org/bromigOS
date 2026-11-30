@@ -161,7 +161,7 @@ test("connections: every company's rows, connected or not, and what each takes",
   await expect(labs.locator(".cn-needs_signin")).toContainText("Needs signing in again");
   await expect(labs.locator(".cn-card", { hasText: "Claude account 1" })).toContainText("Borrowed from Example Co");
   await expect(labs.locator(".cn-card", { hasText: "GitHub" })).toContainText("Install the business's GitHub App");
-  await expect(labs).toContainText("needs you");
+  await expect(labs.locator(".cn-co")).toContainText(/[0-9]+ needs? you/);
   // every card explains itself on hover
   for (const card of await ov.locator(".cn-card").all()) expect(await card.getAttribute("title")).toBeTruthy();
   const axe = await new AxeBuilder({ page }).analyze();
