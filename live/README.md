@@ -247,6 +247,9 @@ if it had been on all along. The manual's
 hover hint under it: the channel, the buttons to change it, the sound, the volume and Full
 screen](../docs/images/den-tv.webp)
 
+![The den's big monitor playing one of STATIC's bumps, a short loop drawn offscreen with
+sample readings](../docs/images/den-tv-loop.webp)
+
 Each of the den's three screens has a channel list: the big monitor (`big`), the scope
 (`wave`) and the small monitor (`emblem`). Channel 1 is the screen's own picture, drawn
 exactly as before. Every media channel comes after it, on every screen, unless the

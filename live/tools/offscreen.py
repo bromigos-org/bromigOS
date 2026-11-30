@@ -15,7 +15,9 @@ verb), event, key, part, notes, scan, pin, radial, and for the zoomable maps
 wheel X Y DY, dclick X Y, drag X0 Y0 X1 Y1 [shift|right], hover X Y (2560x1440 coords).
 OFF_MOTION=full|reduced|still renders under that motion setting (docs/accessibility.md)
 instead of the user's; `w still` (worlds) draws a new still frame.
-OFF_TV=clip.mp4 (bg, world, bench bg): the den TV plays that file as a channel on OFF_TV_SCREEN
+OFF_DEMO=1 draws a made-up machine (live/live/demo.py: its CPU, GPU, drives and readings, no
+agents, no VECTOR feed, no sound) instead of the one rendering: for any picture or clip that
+leaves this machine. OFF_TV=clip.mp4 (bg, world, bench bg): the den TV plays that file as a channel on OFF_TV_SCREEN
 (big, wave or emblem; default big; a world's set is big), through libmpv like the daemon; OFF_TV_HINT=1 shows
 its hover hint, OFF_TV_SOUND=1 its speaker. Point XDG_CACHE_HOME and XDG_STATE_HOME at a
 scratch folder: the channel's list is cached there.
@@ -137,6 +139,9 @@ def tv_warm(r, tv, render, limit=12.0):
 def main():
     kind, out = sys.argv[1], sys.argv[2]
     egl()
+    if os.environ.get("OFF_DEMO") == "1":       # sample readings, never this machine's
+        from live import demo
+        demo.install()
     from live import config, glkit, motion
     from live.data import Data
     cfg = config.load()

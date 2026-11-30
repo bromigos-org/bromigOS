@@ -50,6 +50,14 @@ needs = ["weston"]
 run = "for p in ${MEDIA_IDS//,/ }; do if [ $p = search ]; then tools/settings/render.sh {out} --fixtures --page idle --search 'do not disturb' --name search wick && mv {out}/wick-idle-search.png {out}/search.png; else tools/settings/render.sh {out} --fixtures --page $p wick && mv {out}/wick-$p.png {out}/$p.png; fi; done"
 needs = ["weston", "core/target/debug/bromigos (cargo build -p bromigos in core/), or BROMIGOS"]
 
+[jobs.den-tv-clip]
+# The den with Den TV playing STATIC's crew bump, offscreen (EGL) with sample readings
+# (OFF_DEMO=1, live/live/demo.py), then three seconds of it cut around the console.
+# The cut's start follows the render's pacing; look at it before you commit it.
+run = "OFF_W=1920 OFF_H=1080 tools/media/den-tv-clip.sh {out} crew 9 && ffmpeg -loglevel error -y -ss 5.2 -t 3 -i {out}/den-tv.mp4 -vf 'crop=1120:630:600:300,fps=15,scale=840:-2:flags=lanczos' -c:v libwebp -quality 58 -compression_level 6 -loop 0 -preset picture -an {out}/den-tv-loop.webp"
+heavy = true
+needs = ["a GPU with EGL", "libmpv", "ffmpeg with libwebp"]
+
 [jobs.den-tv-guide]
 run = "BROMIGOS_TEST_SHOTS={out} python3 -m pytest -q desktop/tests/test_den_tv_guide.py"
 needs = ["weston"]
@@ -1224,3 +1232,14 @@ how = "hand"
 sources = ["theme/emblem/"]
 licence = "Bromigos brand asset, all rights reserved"
 note = "from the Wick's emblem kit"
+
+[[assets]]
+id = "clip-den-tv"
+out = ["docs/images/den-tv-loop.webp"]
+shows = "Den TV playing STATIC's crew bump on the den's big monitor, a three-second loop (animated WebP), sample readings"
+shown_in = ["live/README.md"]
+how = "clip"
+job = "den-tv-clip"
+pick = "den-tv-loop.webp"
+sources = ["live/live/tv.py", "live/live/demo.py", "live/tools/offscreen.py", "tools/media/den-tv-clip.sh", "mascot/bumps/static/clips/crew.mp4"]
+motion = "animated WebP under 2 MB for GitHub"
