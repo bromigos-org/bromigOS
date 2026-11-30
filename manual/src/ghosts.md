@@ -47,22 +47,101 @@ The store lets you see a company's sessions only if your account is a member of 
 bromigos ghosts
 ```
 
-It lists each company's sessions, with the newest change first:
+It opens on the **Command Center**: every company you belong to at once, in four parts.
+
+```text
+Command Center · all companies: Example Co, Other Co
+4 things need you.
+
+Needs you (4)
+  !! [Example Co] Q-41   Which track goes under the demo video?      due in 21 h
+       Direction · DEEPWIRE · GS-13
+       bromigos ghosts answer Q-41 --choice house --company example-co
+  !  [Other Co]   Q-7    Add the job Stale tickets?                due in 2 days
+       mon 09:00 Los Angeles · reads the tracker · digest only · Plan tokens
+
+Going on now (2)
+     [Other Co]   GS-31  Fix the checkout redirect                        22 min
+       Checks running · REDLINE
+
+Coming up today (3)
+  12:20  [Example Co] Shift doctor · FAILSAFE · every :20 (12 more today)
+  16:00  [Other Co]   Weekly recap · NIXIE
+  This week (jobs a day, * today)
+  Sat 28* █5  Sun 29 ▂1  Mon 30 ▃2  Tue 1  0  Wed 2 ▂1  Thu 3  0  Fri 4 ▂1
+
+Done since you last looked (3)
+  ✓  [Example Co] GS-12  merged   Fix the theme switcher's preview on w… 2 h ago
+```
+
+- **Needs you** comes first: questions your ghosts asked, a job VECTOR drafted for you to
+  approve, scheduled jobs that failed, stuck work and proposals, most urgent first. A
+  question shows the exact command that answers it.
+- **Going on now**: what's running, who has it and for how long.
+- **Coming up today**, and the week from today: each day's date and how many scheduled jobs
+  it has (`*` is today).
+- **Done since you last looked**: merges, digests and findings you haven't read yet.
+  `bromigos ghosts seen GS-12` clears one on every device.
+
+The square brackets are the company. To see one company only, add `--company example-co`;
+it narrows the view but every company is always one flag away. The plain list of sessions
+is still there:
+
+```bash
+bromigos ghosts list
+```
 
 ```text
 example-co: 3 sessions
   GS-13  Add a dark mode switch to the settings page                   4 min ago
          Writing the change · fleet task · ghost wren
-  GS-12  Fix the theme switcher's preview on wide screens             7 days ago
-         Merged · fleet task
 ```
 
 `GS-13` is the session's short name. The second line says what is happening now, in the
 same words as [the lab console's Tasks](lab.md#tasks-from-your-coding-agents), and which
-ghost has it.
+ghost has it. `--all` lists every session, not only the newest 50.
 
-To see one company only, add `--company example-co`. `--all` lists every session, not only
-the newest 50.
+### The calendar
+
+```bash
+bromigos ghosts calendar            # the 7 days from today
+bromigos ghosts calendar --day      # today
+bromigos ghosts calendar --month    # this month as a grid
+```
+
+Every company's scheduled jobs: when each runs next, what ran (filed, failed or missed),
+and deadlines such as a question that expires. Times are your computer's.
+
+### The crew
+
+```bash
+bromigos ghosts crew
+```
+
+Each company's ghosts: their role, the jobs they own, this week's work, how often their
+work lands (merged pull requests, or job runs that filed), and what they cost to run: plan
+tokens, a free local model, or a metered frontier model.
+
+### Tell them how they did
+
+```bash
+bromigos ghosts feedback GS-12 down --comment "too long"
+bromigos ghosts feedback --schedule weekly-recap up
+```
+
+A thumbs up or down, with a few words if you like, on a result, a scheduled job or a ghost.
+It changes nothing by itself. When the same thing keeps coming up, VECTOR drafts a change
+(the job's instructions, say) and it lands in **Needs you** for your yes.
+
+### Tell VECTOR what to do
+
+```bash
+bromigos ghosts direct "pause the research job" --company example-co
+```
+
+The same as saying it to VECTOR in your BRODEC chat: VECTOR reads it twice, the same rules
+apply, and nothing starts unless they allow it. Only an owner of the company can do this,
+from a sign-in (a personal access token can't).
 
 ## Look at one session
 

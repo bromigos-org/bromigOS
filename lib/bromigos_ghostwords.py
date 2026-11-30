@@ -255,3 +255,216 @@ def state_words(v, now=None):
     if v["state"] == "withdrawn":
         return "Withdrawn by whoever asked."
     return "Open" + (f" until {v['expires']}" if v["expires"] else "")
+
+
+# ------------------------------------------------------------------ the Command Center
+#
+# Every surface opens on the Command Center: across all the companies the person belongs to,
+# what needs them, what's going on now, what's coming up, and what finished since they last
+# looked (the store's GET /v1/command, /v1/calendar, /v1/crew; docs/shift.md "The Command
+# Center"). These are the words every surface says for its items, so the terminal, the desktop
+# and the lab console agree. Titles are other people's text: cleaned here, shown as text.
+
+NEED_KINDS = ("request", "schedule_draft", "feedback_change", "failed_run", "stuck", "proposal")
+NEED_WORDS = {"request": "asks you", "schedule_draft": "a job to add", "feedback_change": "a change from your feedback",
+              "failed_run": "a job failed", "stuck": "stuck", "proposal": "proposed"}
+# One glyph each, for screens that show icons over words (the hint says the word).
+NEED_GLYPHS = {"request": "?", "schedule_draft": "+", "feedback_change": "~", "failed_run": "!", "stuck": "■",
+               "proposal": "○"}
+DONE_WORDS = {"merged": "merged", "closed": "closed", "digest": "digest", "finding": "finding", "failed": "failed"}
+DONE_GLYPHS = {"merged": "✓", "closed": "×", "digest": "▤", "finding": "◎", "failed": "!"}
+TIER_WORDS = {"local": "Local model", "frontier": "Frontier model", "subscription": "Plan tokens"}
+TIER_HINTS = {"local": "Runs on a lab model: free", "frontier": "A frontier model through the gateway: metered",
+              "subscription": "Claude on the company's accounts: uses plan tokens"}
+TOOL_WORDS = {"github-read": "GitHub", "web": "the web", "lab-read": "the lab's numbers", "tracker-read": "the tracker"}
+RUN_STATES = ("planned", "paused", "running", "filed", "failed", "missed", "due")
+RUN_WORDS = {"planned": "planned", "paused": "paused", "running": "running", "filed": "filed", "failed": "failed",
+             "missed": "missed", "due": "due"}
+ROLE_WORDS = {"lead": "Lead", "coder": "Coder", "reviewer": "Reviewer", "ci_doctor": "CI doctor", "analyst": "Analyst",
+              "scout": "Scout", "scribe": "Scribe"}
+DIRECTION_HINT = "Tell VECTOR: do X, pause a job, tell GS-12 something"
+
+
+def _num(v):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def companies_of(doc):
+    """{slug: {"slug", "name", "role", "color"}} from a Command Center answer's `companies`, in
+    its order. `color` is an index 0 to 7 into the surface's own palette (the store sends no
+    colours); a company with none takes its place in the list."""
+    out = {}
+    rows = doc.get("companies") if isinstance(doc, dict) and isinstance(doc.get("companies"), list) else []
+    for n, c in enumerate(rows):
+        if not isinstance(c, dict) or not isinstance(c.get("slug"), str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", c["slug"]):
+            continue
+        color = _int(c.get("color"))
+        out[c["slug"]] = {"slug": c["slug"], "name": clean(c.get("name"), 24) or c["slug"],
+                          "role": c.get("role") if c.get("role") in ("owner", "member", "viewer") else "viewer",
+                          "color": color % 8 if color is not None else n % 8}
+    return out
+
+
+def chip(companies, slug):
+    """A company's chip: {"slug", "name", "color", "role"}. A slug the answer didn't list is
+    still drawn (its own slug, the last colour), never dropped."""
+    got = (companies or {}).get(slug)
+    if got:
+        return got
+    s = clean(slug, 24) or "?"
+    return {"slug": s, "name": s, "color": 7, "role": "viewer"}
+
+
+def reads_words(tools):
+    names = [TOOL_WORDS.get(t, clean(t, 20)) for t in (tools if isinstance(tools, list) else []) if isinstance(t, str)]
+    return ", ".join(n for n in names if n) or "nothing"
+
+
+def writes_words(may_file, auto_start=False):
+    """"digest only", "up to 3 tickets", "up to 3 tickets, starts ghosts"."""
+    n = _int(may_file) or 0
+    if n <= 0:
+        return "digest only"
+    out = f"up to {n} ticket{'' if n == 1 else 's'}"
+    return out + (", starts ghosts" if auto_start else "")
+
+
+def tier_words(tier):
+    return TIER_WORDS.get(tier, "Plan tokens")
+
+
+def span_words(seconds):
+    """"22 min", "3 h", "2 days": how long something has been going."""
+    s = max(0, int(seconds or 0))
+    if s < 3600:
+        return f"{max(1, s // 60)} min"
+    if s < 86400:
+        return f"{s // 3600} h"
+    return f"{s // 86400} day{'' if s // 86400 == 1 else 's'}"
+
+
+def until_words(seconds):
+    """"in 40 min", "in 5 h", "in 2 days", or "passed"."""
+    if seconds is None:
+        return ""
+    if seconds <= 0:
+        return "passed"
+    return "in " + span_words(seconds)
+
+
+def need_view(item, companies=None, now=None):
+    """A Needs-you item as every surface shows it."""
+    item = item if isinstance(item, dict) else {}
+    now = time.time() if now is None else now
+    kind = item.get("kind") if item.get("kind") in NEED_KINDS else "stuck"
+    req = item.get("request") if isinstance(item.get("request"), dict) else None
+    due = moment(item.get("due_at"))
+    sched = item.get("schedule") if isinstance(item.get("schedule"), dict) else None
+    view = {
+        "company": chip(companies, item.get("company")), "kind": kind, "word": NEED_WORDS[kind],
+        "glyph": NEED_GLYPHS[kind], "urgency": max(0, min(3, _int(item.get("urgency")) or 0)),
+        "title": clean(item.get("title"), 160) or "(no title)", "why": clean(item.get("why"), 200),
+        "at": moment(item.get("at")), "due_at": due, "due": until_words(due - now) if due else "",
+        "session_id": clean(item.get("session_id"), 40), "short_id": clean(item.get("short_id"), 16),
+        "ghost": ghost_name(item.get("ghost")), "ghost_face": face(item.get("ghost")),
+        "schedule_id": clean(item.get("schedule_id"), 64), "open": clean(item.get("open"), 300),
+        "request": request_view(req, now) if req else None, "schedule": None,
+    }
+    if sched:
+        view["schedule"] = {"action": clean(sched.get("action"), 12) or "add", "id": clean(sched.get("id"), 64),
+                            "title": clean(sched.get("title"), 120), "when": clean(sched.get("when"), 60),
+                            "timezone": clean(sched.get("timezone"), 64), "next_run": moment(sched.get("next_run")),
+                            "reads": reads_words(sched.get("tools")),
+                            "writes": writes_words(sched.get("may_file"), sched.get("auto_start") is True),
+                            "tier": tier_words(sched.get("model_tier")), "role": clean(sched.get("ghost_role"), 30),
+                            "pr": link_of(sched.get("pr")), "because": clean(sched.get("because"), 20)}
+    return view
+
+
+def link_of(pr):
+    if isinstance(pr, dict):
+        url = clean(pr.get("url"), 500)
+        return url if re.fullmatch(r"https://[^\s\"'<>]{1,490}", url) else ""
+    return ""
+
+
+def now_view(item, companies=None, now=None):
+    item = item if isinstance(item, dict) else {}
+    now = time.time() if now is None else now
+    since = moment(item.get("since"))
+    return {"company": chip(companies, item.get("company")), "session_id": clean(item.get("session_id"), 40),
+            "short_id": clean(item.get("short_id"), 16), "title": clean(item.get("title"), 160) or "(no title)",
+            "ghost": ghost_name(item.get("ghost")), "ghost_face": face(item.get("ghost")),
+            "phrase": clean(item.get("phrase"), 80) or clean(item.get("lane"), 30) or "Working",
+            "next_actor": clean(item.get("next_actor"), 20), "since": since,
+            "for": span_words(now - since) if since else "", "schedule_id": clean(item.get("schedule_id"), 64),
+            "open": clean(item.get("open"), 300)}
+
+
+def done_view(item, companies=None, now=None):
+    item = item if isinstance(item, dict) else {}
+    kind = item.get("kind") if item.get("kind") in DONE_WORDS else "merged"
+    fb = item.get("feedback") if isinstance(item.get("feedback"), dict) else None
+    return {"company": chip(companies, item.get("company")), "kind": kind, "word": DONE_WORDS[kind],
+            "glyph": DONE_GLYPHS[kind], "title": clean(item.get("title"), 160) or "(no title)",
+            "at": moment(item.get("at")), "session_id": clean(item.get("session_id"), 40),
+            "short_id": clean(item.get("short_id"), 16), "seq": _int(item.get("seq")),
+            "seen_seq": _int(item.get("seen_seq")), "ghost": ghost_name(item.get("ghost")),
+            "ghost_face": face(item.get("ghost")), "url": link_of({"url": item.get("url")}),
+            "schedule_id": clean(item.get("schedule_id"), 64),
+            "rating": fb.get("rating") if fb and fb.get("rating") in ("up", "down") else None}
+
+
+def calendar_view(item, companies=None):
+    """A calendar item (a planned run, a run that happened, a deadline) as every surface shows it."""
+    item = item if isinstance(item, dict) else {}
+    kind = item.get("kind") if item.get("kind") in ("run", "ran", "deadline") else "run"
+    state = item.get("state") if item.get("state") in RUN_STATES else ("due" if kind == "deadline" else "planned")
+    count = _int(item.get("count"))
+    return {"company": chip(companies, item.get("company")), "kind": kind, "state": state, "word": RUN_WORDS[state],
+            "at": moment(item.get("at")), "title": clean(item.get("title"), 120) or "(no title)",
+            "schedule_id": clean(item.get("schedule_id"), 64), "ghost": ghost_name(item.get("ghost")),
+            "ghost_face": face(item.get("ghost")), "role": clean(item.get("ghost_role"), 30),
+            "tier": item.get("model_tier") if item.get("model_tier") in TIER_WORDS else None,
+            "reads": reads_words(item.get("tools")) if item.get("tools") is not None else "",
+            "writes": writes_words(item.get("may_file")) if item.get("may_file") is not None else "",
+            "count": count if count and count > 1 else None, "every": clean(item.get("every"), 30),
+            "short_id": clean(item.get("short_id"), 16), "url": link_of({"url": item.get("url")}),
+            "open": clean(item.get("open"), 300)}
+
+
+def day_key(t):
+    """This computer's calendar day of a time: "2026-11-30"."""
+    return time.strftime("%Y-%m-%d", time.localtime(t))
+
+
+def crew_view(member, companies=None):
+    m = member if isinstance(member, dict) else {}
+    week = m.get("week") if isinstance(m.get("week"), dict) else {}
+    rate = _num(m.get("success_rate"))
+    roles = [r for r in (m.get("roles") if isinstance(m.get("roles"), list) else []) if isinstance(r, str)]
+    return {"company": chip(companies, m.get("company")), "ghost": ghost_name(m.get("ghost")) or PLAIN_MARK,
+            "face": face(m.get("ghost")),
+            "roles": [ROLE_WORDS.get(r, clean(r, 20).replace("_", " ").capitalize()) for r in roles[:4]],
+            "schedules": [clean(s, 64) for s in (m.get("schedules") if isinstance(m.get("schedules"), list) else [])][:12],
+            "week": {k: _int(week.get(k)) or 0 for k in ("sessions", "attempts", "merged", "closed", "reviews", "runs",
+                                                          "runs_failed")},
+            "rate": rate if rate is not None and 0 <= rate <= 1 else None,
+            "rate_words": f"{round(rate * 100)}%" if rate is not None and 0 <= rate <= 1 else "—",
+            "basis": clean(m.get("success_basis"), 120), "tier": tier_words(m.get("cost_tier")),
+            "tier_key": m.get("cost_tier") if m.get("cost_tier") in TIER_WORDS else "subscription",
+            "now": _int(m.get("now")) or 0, "last_seen": moment(m.get("last_seen_at"))}
+
+
+def week_words(w):
+    """This week's work in a few words: "6 sessions, 4 merged" or "12 runs, 1 failed"."""
+    bits = []
+    if w["sessions"]:
+        bits.append(f"{w['sessions']} session{'' if w['sessions'] == 1 else 's'}")
+    if w["merged"] or w["closed"]:
+        bits.append(f"{w['merged']} merged")
+    if w["reviews"]:
+        bits.append(f"{w['reviews']} review{'' if w['reviews'] == 1 else 's'}")
+    if w["runs"]:
+        bits.append(f"{w['runs']} run{'' if w['runs'] == 1 else 's'}" + (f", {w['runs_failed']} failed" if w["runs_failed"] else ""))
+    return ", ".join(bits) or "nothing this week"

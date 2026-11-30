@@ -1,0 +1,14 @@
+Example Co: 3 ghosts on the shift
+  FANDROID          Coder           80% success · Plan tokens · on it now
+    6 sessions, 4 merged
+    4 of 5 pull requests merged, last 30 days
+  FAILSAFE          CI doctor       99% success · Plan tokens
+    182 runs, 1 failed · owns ci-doctor, shift-doctor
+    181 of 182 runs filed, last 30 days
+  ◇                 Reviewer          — success · Frontier model
+    11 reviews
+
+Other Co: 1 ghost on the shift
+  NIXIE             Scribe         100% success · Plan tokens
+    3 runs · owns weekly-recap, content-calendar
+    3 of 3 runs filed, last 30 days

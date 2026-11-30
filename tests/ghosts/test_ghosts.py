@@ -90,13 +90,13 @@ class Base(unittest.TestCase):
 
 class ListAndShow(Base):
     def test_list(self):
-        code, out, err = self.run_cli()
+        code, out, err = self.run_cli("list")
         self.assertEqual((code, err), (0, ""))
         self.golden("list.txt", out)
         self.assertNotIn("\x1b", out)              # someone else's title never reaches the terminal as escapes
 
     def test_list_json_is_versioned(self):
-        code, out, _ = self.run_cli("--company", "example-co", "--json")
+        code, out, _ = self.run_cli("list", "--company", "example-co", "--json")
         self.assertEqual(code, 0)
         d = json.loads(out)
         self.assertEqual((d["schema"], d["kind"], d["stale"]), (1, "ghosts.list", False))
@@ -151,18 +151,18 @@ class Refusals(Base):
 
     def test_no_url_is_2_and_says_where(self):
         self.write_config("")
-        code, _, err = self.run_cli()
+        code, _, err = self.run_cli("list")
         self.assertEqual(code, 2)
         self.assertIn("ghosts.toml", err)
         self.assertIn('url = "https://sessions.example.org"', err)
 
     def test_a_bad_url_is_2(self):
         self.write_config('url = "ftp://store.test"\n')
-        self.assertEqual(self.run_cli()[0], 2)
+        self.assertEqual(self.run_cli("list")[0], 2)
 
     def test_signed_out_is_3(self):
         with mock.patch.object(G, "_default_token", lambda: None):
-            code, _, err = self.run_cli()
+            code, _, err = self.run_cli("list")
         self.assertEqual(code, 3)
         self.assertIn("bromigos login", err)
         self.assertEqual(self.store.requests, [])  # nothing sent without a token
@@ -170,14 +170,14 @@ class Refusals(Base):
     def test_refused_twice_is_3(self):
         self.store.accept = set()
         with mock.patch.object(G, "_default_refresh", lambda: "still-wrong"):
-            code, _, err = self.run_cli()
+            code, _, err = self.run_cli("list")
         self.assertEqual(code, 3)
         self.assertIn("refused your sign-in", err)
 
     def test_an_expired_token_is_refreshed_once(self):
         self.store.accept = {"fresh-token"}
         with mock.patch.object(G, "_default_refresh", lambda: "fresh-token"):
-            code, out, _ = self.run_cli()
+            code, out, _ = self.run_cli("list")
         self.assertEqual(code, 0)
         self.assertIn("GS-12", out)
 
@@ -195,10 +195,10 @@ class Unreachable(Base):
     """Acceptance check 8, the client's part: exit 4, with the cached answer and its age."""
 
     def test_list_shows_the_cache_with_its_age(self):
-        self.assertEqual(self.run_cli()[0], 0)               # the store answers: kept
+        self.assertEqual(self.run_cli("list")[0], 0)               # the store answers: kept
         self.store.down = True
         with mock.patch.object(G, "now", lambda: NOW + 2 * 3600 + 300):
-            code, out, err = self.run_cli()
+            code, out, err = self.run_cli("list")
         self.assertEqual(code, 4)
         self.golden("list-stale.txt", out)
         self.assertIn("This is what it said 2 h 5 min ago.", out)
@@ -217,7 +217,7 @@ class Unreachable(Base):
 
     def test_nothing_cached_is_4(self):
         self.store.down = True
-        code, out, err = self.run_cli()
+        code, out, err = self.run_cli("list")
         self.assertEqual((code, out), (4, ""))
         self.assertIn("didn't answer: error 503, it asks to try again in 30 s", err)
         self.assertIn("Nothing from it is kept on this computer yet.", err)
@@ -226,7 +226,7 @@ class Unreachable(Base):
         self.srv.shutdown()
         self.srv.server_close()
         self.srv, self.store, _ = fake.serve()             # (for tearDown)
-        code, _, err = self.run_cli()
+        code, _, err = self.run_cli("list")
         self.assertEqual(code, 4)
         self.assertIn("didn't answer", err)
 
