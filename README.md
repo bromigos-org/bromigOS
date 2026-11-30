@@ -121,6 +121,18 @@ All of it stays off until you set it up.
 storage, alerts and jobs, with the nodes' CPU, memory and disk in a
 table](docs/images/lab-console.webp)
 
+### Your ghosts at work
+
+Ghosts are AI coding agents that work for you, and VECTOR runs their shift. The shift sits
+on the bar: how many need you, how many are working. Click it for Peek, or open the shift
+window. It opens on the Command Center: every company's ghosts on one screen, what needs
+you first with answers in place, a calendar of what's coming up, and what finished since
+you last looked. `bromigos ghosts` and the lab console's SHIFT tab show the same from a
+terminal. See [docs/shift.md](docs/shift.md).
+
+![A short tour: the Wick desktop, the shift on the bar with Peek and a ghost's notice, the
+Command Center, the themes, and Tidewell](docs/images/desktop-tour.webp)
+
 ### Games, graphics cards and controllers
 
 **Settings › Playing games** sets up Steam and the drivers your graphics cards need. Then

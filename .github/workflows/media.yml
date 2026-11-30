@@ -1,0 +1,32 @@
+# The media list is whole (tools/media/media.py check; docs/media.md): every picture under the
+# covered folders has an entry, every entry has sources that exist. Stale pictures are reported
+# in the run's summary, not failed: the lab's weekly media keeper files their re-shoots.
+name: media
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  manifest:
+    name: Media list is whole
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: tests
+        run: python3 -m unittest discover -s tools/media -p 'test_*.py'
+      - name: check
+        run: python3 tools/media/media.py check
+      - name: what is stale
+        run: python3 tools/media/media.py status

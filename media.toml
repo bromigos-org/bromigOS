@@ -1,0 +1,1216 @@
+# Every picture, clip and diagram bromigOS shows in its README, docs/ and the manual: what makes
+# it, what makes it stale, and whether it may be shown. `tools/media/media.py` reads this file
+# (docs/media.md); docs/ASSETS.md has the longer story of each.
+format = 1
+repo = "bromigOS"
+licence = "MIT OR Apache-2.0 (a picture of the code's own screens)"
+public = true
+store = false
+
+[coverage]
+# Every image under these paths is some asset's output.
+paths = ["docs/images/**", "manual/src/images/**"]
+
+[privacy]
+# Run over every public picture media run made, before it is locked.
+run = "python3 tools/media/privacy_check.py {files}"
+
+
+[jobs.render]
+# The README's and the manual's desktop pictures: a nested desktop in a headless kwin, the live layer by EGL.
+run = "tools/screenshots/render.py {out} --only {ids} --catalog live/lore/catalog.json"
+heavy = true
+needs = ["kwin_wayland", "Hyprland", "waybar", "grim", "kitty", "weston", "qemu + OVMF (boot-menu)", "a GPU with EGL", "tesseract"]
+
+[jobs.shift-window]
+run = "tools/media/weston-run.sh --size 1400x900 -- python3 desktop/bin/bromigos-shift render window {out}/out.png --demo homelab/tests/fixtures/shift/example-co.json --route /c/example-co/s/GS-226/event/6"
+needs = ["weston"]
+
+[jobs.shift-command-center]
+run = "tools/media/weston-run.sh --size 1400x900 -- python3 desktop/bin/bromigos-shift render window {out}/out.png --demo homelab/tests/fixtures/shift/example-co.json --route command"
+needs = ["weston"]
+
+[jobs.shift-calendar]
+run = "tools/media/weston-run.sh --size 1400x900 -- python3 desktop/bin/bromigos-shift render window {out}/out.png --demo homelab/tests/fixtures/shift/example-co.json --route calendar"
+needs = ["weston"]
+
+[jobs.clips]
+shell = true
+# Tours cut from the committed stills (their own assets keep them fresh): one storyboard per clip.
+run = "for c in ${MEDIA_IDS//,/ }; do python3 tools/media/clip.py tools/media/clips/$c.json {out}; done"
+needs = ["ffmpeg with libx264 and libwebp"]
+
+[jobs.shift-crew]
+run = "tools/media/weston-run.sh --size 1400x900 -- python3 desktop/bin/bromigos-shift render window {out}/out.png --demo homelab/tests/fixtures/shift/example-co.json --route crew"
+needs = ["weston"]
+
+[jobs.settings]
+# One picture per page: {ids} is the pages.
+# tools/settings/render.sh: a private headless weston, a throwaway home, the made-up laptop's stand-ins.
+run = "for p in ${MEDIA_IDS//,/ }; do if [ $p = search ]; then tools/settings/render.sh {out} --fixtures --page idle --search 'do not disturb' --name search wick && mv {out}/wick-idle-search.png {out}/search.png; else tools/settings/render.sh {out} --fixtures --page $p wick && mv {out}/wick-$p.png {out}/$p.png; fi; done"
+needs = ["weston", "core/target/debug/bromigos (cargo build -p bromigos in core/), or BROMIGOS"]
+
+[jobs.den-tv-guide]
+run = "BROMIGOS_TEST_SHOTS={out} python3 -m pytest -q desktop/tests/test_den_tv_guide.py"
+needs = ["weston"]
+
+[jobs.dictation]
+run = "python3 desktop/tests/e2e_dictation_nested.py --shots {out}"
+heavy = true
+needs = ["Hyprland (nested, headless)"]
+
+[jobs.board]
+# Its own fixture build and its own port, so it never reuses another checkout's test server.
+run = "cd board/web && npm ci --no-audit --no-fund && npm run build:fixtures && PORT=${BOARD_SHOTS_PORT:-$((40000 + RANDOM % 20000))} SHOTS={out} SHOTS_STATES=lab,post npx playwright test shots --project=desktop --workers=2"
+heavy = true
+needs = ["node 22", "playwright chromium"]
+
+[jobs.lab-tui]
+shell = true
+run = "cd homelab && LAB_SNAPSHOT_PNG={out}/lab-console.png PYTHONPATH=lib:../lib:tests python3 -m unittest -q tests.test_lab_tui"
+needs = ["python-textual", "rsvg-convert"]
+
+[jobs.media-tui]
+shell = true
+run = "cd homelab && MEDIA_SCREENSHOTS={out} PYTHONPATH=lib:../lib:tests python3 -m unittest -q tests.test_media_tui && for f in {out}/media-*.svg; do rsvg-convert -w 1600 -o ${f%.svg}.png $f; done"
+needs = ["python-textual", "rsvg-convert"]
+
+[jobs.install-pictures]
+run = "tools/screenshots/install-pictures.sh {out}"
+heavy = true
+needs = ["weston", "kitty", "rsvg-convert", "python-textual", "MesloLGS Nerd Font Mono"]
+
+[jobs.welcome]
+run = "for s in ${MEDIA_IDS//,/ }; do tools/welcome/render.sh {out} --only $s; done"
+needs = ["weston", "core/target/debug/bromigos (cargo build -p bromigos)"]
+
+[[assets]]
+id = "hero-wick"
+out = ["docs/images/hero-wick.webp", "manual/src/images/desktop.webp"]
+shows = "The Wick desktop: the bar, the panels and a terminal, demo readings"
+shown_in = ["README.md", "manual/src/index.md"]
+how = "render"
+job = "render"
+pick = "hero-wick-1600.webp"
+sources = ["desktop/waybar/", "desktop/hypr/hyprland.lua", "widgets/", "theme/", "live/live/", "desktop/lib/bromigos_previews.py", "themes/wick/", "tools/screenshots/render.py", "tools/screenshots/scenes/hero.json"]
+
+[[assets]]
+id = "desktop-tour"
+out = ["manual/src/images/desktop-tour.webp"]
+shows = "The Wick desktop with numbered callouts drawn over it"
+shown_in = ["manual/src/desktop.md"]
+how = "hand"
+sources = ["desktop/waybar/", "desktop/hypr/hyprland.lua", "widgets/", "theme/", "live/live/", "desktop/lib/bromigos_previews.py", "themes/wick/"]
+note = "hero-wick with callouts drawn by hand; redraw after hero-wick"
+
+[[assets]]
+id = "widgets"
+out = ["docs/images/widgets.webp"]
+shows = "The panels, cropped from hero-wick's master"
+shown_in = ["README.md"]
+how = "hand"
+sources = ["widgets/", "theme/"]
+note = "a hand crop of hero-wick's master"
+
+[[assets]]
+id = "world-mire"
+out = ["docs/images/mire-desktop.webp", "docs/images/world-mire.webp", "manual/src/images/world-mire.webp"]
+shows = "The desktop in Mire, a world theme"
+shown_in = ["README.md", "docs/worlds.md", "manual/src/themes-and-worlds.md"]
+how = "render"
+job = "render"
+pick = "world-mire-1600.webp"
+sources = ["desktop/waybar/", "desktop/hypr/hyprland.lua", "widgets/", "theme/", "live/live/", "desktop/lib/bromigos_previews.py", "themes/mire/", "tools/screenshots/render.py", "tools/screenshots/scenes/world.json"]
+
+[[assets]]
+id = "world-tidewell"
+out = ["docs/images/world-tidewell.webp", "manual/src/images/world-tidewell.webp"]
+shows = "The desktop in Tidewell, a world theme"
+shown_in = ["docs/worlds.md", "manual/src/themes-and-worlds.md"]
+how = "render"
+job = "render"
+pick = "world-tidewell-1600.webp"
+sources = ["desktop/waybar/", "desktop/hypr/hyprland.lua", "widgets/", "theme/", "live/live/", "desktop/lib/bromigos_previews.py", "themes/tidewell/", "tools/screenshots/render.py", "tools/screenshots/scenes/world.json"]
+
+[[assets]]
+id = "theme-cinder"
+out = ["docs/images/cinder-desktop.webp", "manual/src/images/theme-cinder.webp"]
+shows = "The desktop in Cinder, a colour theme"
+shown_in = ["README.md", "manual/src/themes-and-worlds.md"]
+how = "render"
+job = "render"
+pick = "theme-cinder-1600.webp"
+sources = ["desktop/waybar/", "desktop/hypr/hyprland.lua", "widgets/", "theme/", "live/live/", "desktop/lib/bromigos_previews.py", "themes/cinder/", "tools/screenshots/render.py", "tools/screenshots/scenes/colour.json"]
+
+[[assets]]
+id = "themes-grid"
+out = ["docs/images/themes-grid.webp", "manual/src/images/themes-grid.webp"]
+shows = "All eleven themes as the switcher previews them"
+shown_in = ["README.md", "manual/src/themes-and-worlds.md"]
+how = "render"
+job = "render"
+pick = "themes-grid-1600.webp"
+sources = ["themes/", "theme/", "desktop/waybar/", "desktop/lib/bromigos_previews.py", "tools/screenshots/render.py"]
+
+[[assets]]
+id = "vector"
+out = ["docs/images/vector.webp", "manual/src/images/vector.webp"]
+shows = "VECTOR answering on the desk over the Wick (a made-up lab)"
+shown_in = ["README.md", "manual/src/vector.md"]
+how = "render"
+job = "render"
+pick = "vector-1600.webp"
+sources = ["homelab/vector/", "desktop/waybar/", "tools/screenshots/render.py", "tools/screenshots/scenes/vector.json"]
+
+[[assets]]
+id = "holodeck"
+out = ["docs/images/holo-deck.webp", "manual/src/images/holodeck.webp"]
+shows = "The holo deck, a made-up lab"
+shown_in = ["README.md", "live/README.md", "manual/src/holograms.md"]
+how = "render"
+job = "render"
+pick = "holodeck-1600.webp"
+sources = ["live/live/", "live/shaders/", "tools/screenshots/render.py"]
+
+[[assets]]
+id = "timeline"
+out = ["docs/images/timeline.webp", "manual/src/images/timeline.webp"]
+shows = "The timeline deck on demo history"
+shown_in = ["live/README.md", "manual/src/holograms.md"]
+how = "render"
+job = "render"
+pick = "timeline-1600.webp"
+sources = ["live/live/", "live/shaders/", "tools/screenshots/render.py"]
+
+[[assets]]
+id = "driftmap"
+out = ["docs/images/drift-map.webp", "manual/src/images/driftmap.webp"]
+shows = "The Drift map from the public lore catalogue"
+shown_in = ["live/README.md", "manual/src/holograms.md"]
+how = "render"
+job = "render"
+pick = "driftmap-1600.webp"
+sources = ["live/live/", "live/lore/catalog.json", "tools/screenshots/render.py"]
+
+[[assets]]
+id = "menu"
+out = ["docs/images/menu.webp", "manual/src/images/menu.webp"]
+shows = "The menu with a search typed"
+shown_in = ["README.md", "manual/src/menu.md"]
+how = "render"
+job = "render"
+pick = "menu-1600.webp"
+sources = ["desktop/rofi/", "theme/app-icons/", "desktop/applications/", "tools/screenshots/render.py", "tools/screenshots/scenes/menu.json"]
+
+[[assets]]
+id = "shift-desk"
+out = ["docs/images/shift-desk.webp", "manual/src/images/shift-desk.webp"]
+shows = "The bar's island, Peek and a ghost's notice on the made-up example-co shift"
+shown_in = ["docs/shift.md", "manual/src/lab.md"]
+how = "render"
+job = "render"
+pick = "shift-desk-1600.webp"
+sources = ["desktop/waybar/", "desktop/lib/bromigos_shiftdesk.py", "desktop/lib/bromigos_shiftpeek.py", "desktop/lib/bromigos_shiftnotices.py", "desktop/lib/bromigos_ghostui.py", "desktop/dunst/", "homelab/tests/fixtures/shift/", "desktop/art/ghosts/", "tools/screenshots/render.py"]
+
+[[assets]]
+id = "settings"
+out = ["docs/images/settings-theme.webp", "manual/src/images/settings.webp"]
+shows = "Settings on its Theme page"
+shown_in = ["README.md", "manual/src/settings.md"]
+how = "render"
+job = "render"
+pick = "settings-1600.webp"
+sources = ["desktop/settings/bromigos_settings/", "desktop/settings/pages/", "desktop/settings/bromigos-settings", "desktop/lib/bromigos_ghostui.py", "tools/screenshots/render.py", "tools/screenshots/scenes/settings.json"]
+
+[[assets]]
+id = "theme-switcher"
+out = ["docs/images/theme-switcher.webp", "manual/src/images/theme-switcher.webp"]
+shows = "Customize on its Themes tab, all eleven previews"
+shown_in = ["docs/theming.md", "manual/src/themes-and-worlds.md"]
+how = "render"
+job = "render"
+pick = "theme-switcher-1600.webp"
+sources = ["tools/theme-switcher/", "desktop/lib/bromigos_themecards.py", "desktop/lib/bromigos_ghostui.py", "themes/", "tools/screenshots/render.py"]
+
+[[assets]]
+id = "customize-widgets"
+out = ["docs/images/customize-widgets.webp", "manual/src/images/customize-widgets.webp"]
+shows = "Customize on its Widgets tab"
+shown_in = ["docs/widgets.md", "manual/src/themes-and-worlds.md"]
+how = "render"
+job = "render"
+pick = "customize-widgets-1600.webp"
+sources = ["desktop/lib/bromigos_widgetcards.py", "widgets/", "desktop/lib/bromigos_ghostui.py", "tools/screenshots/render.py"]
+
+[[assets]]
+id = "edit-mode"
+out = ["docs/images/edit-mode.webp", "manual/src/images/edit-mode.webp"]
+shows = "Edit mode on the Wick desktop, NETWORK picked"
+shown_in = ["docs/widgets.md", "manual/src/panels.md"]
+how = "render"
+job = "render"
+pick = "edit-mode-1600.webp"
+sources = ["widgets/editmode.py", "widgets/draw.py", "widgets/panels.py", "tools/screenshots/render.py", "tools/screenshots/scenes/edit.json"]
+
+[[assets]]
+id = "lab-console"
+out = ["docs/images/lab-console.webp"]
+shows = "bromigos lab on the tests' recorded lab"
+shown_in = ["README.md"]
+how = "render"
+job = "render"
+pick = "lab-console-1600.webp"
+sources = ["homelab/lib/bromigos_homelab/tui.py", "homelab/lib/bromigos_homelab/tuiux.py", "homelab/lib/bromigos_homelab/shifttab.py", "homelab/lib/bromigos_homelab/console.py", "homelab/tests/test_lab_tui.py", "lib/bromigos_textual.py", "tools/screenshots/render.py", "tools/screenshots/scenes/lab.json"]
+
+[[assets]]
+id = "boot-menu"
+out = ["docs/images/iso-menu.webp", "docs/images/boot-menu.webp", "manual/src/images/boot-menu-stick.webp"]
+shows = "The install medium's GRUB menu, as GRUB draws it in a VM"
+shown_in = ["README.md", "docs/iso.md", "docs/boot.md", "manual/src/boot-menu.md"]
+how = "render"
+job = "render"
+pick = "boot-menu-1600.webp"
+sources = ["settings/grub/", "tools/screenshots/render.py"]
+
+[[assets]]
+id = "loop-tidewell"
+out = ["docs/images/tidewell-loop.webp"]
+shows = "The desktop in Tidewell, moving (animated WebP, 960 wide)"
+shown_in = ["README.md"]
+how = "render"
+job = "render"
+pick = "loop-tidewell.webp"
+sources = ["desktop/waybar/", "desktop/hypr/hyprland.lua", "widgets/", "theme/", "live/live/", "desktop/lib/bromigos_previews.py", "themes/tidewell/", "tools/screenshots/scenes/loop.json", "tools/screenshots/render.py"]
+motion = "webp"
+
+[[assets]]
+id = "shift-window"
+out = ["docs/images/shift-window.webp", "manual/src/images/shift-window.webp"]
+shows = "The shift window on REDLINE's session, example-co fixture"
+shown_in = ["docs/shift.md", "manual/src/lab.md"]
+how = "render"
+job = "shift-window"
+pick = "out.png"
+post = ["width 1600", "quality 86"]
+sources = ["desktop/lib/bromigos_shiftwin.py", "desktop/lib/bromigos_ghostui.py", "desktop/lib/bromigos_shiftcc.py", "homelab/tests/fixtures/shift/", "desktop/art/ghosts/"]
+route = "/c/example-co/s/GS-226/event/6"
+
+[[assets]]
+id = "shift-command-center"
+out = ["docs/images/shift-command-center.webp", "manual/src/images/shift-command-center.webp"]
+shows = "The shift window's Command Center across example-co and other-co"
+shown_in = ["docs/shift.md", "manual/src/lab.md"]
+how = "render"
+job = "shift-command-center"
+pick = "out.png"
+post = ["width 1400", "quality 86"]
+sources = ["desktop/lib/bromigos_shiftwin.py", "desktop/lib/bromigos_ghostui.py", "desktop/lib/bromigos_shiftcc.py", "homelab/tests/fixtures/shift/", "desktop/art/ghosts/"]
+route = "command"
+
+[[assets]]
+id = "shift-calendar"
+out = ["docs/images/shift-calendar.webp"]
+shows = "The Command Center's calendar week"
+shown_in = ["docs/shift.md", "manual/src/lab.md"]
+how = "render"
+job = "shift-calendar"
+pick = "out.png"
+post = ["width 1400", "quality 86"]
+sources = ["desktop/lib/bromigos_shiftwin.py", "desktop/lib/bromigos_ghostui.py", "desktop/lib/bromigos_shiftcc.py", "homelab/tests/fixtures/shift/", "desktop/art/ghosts/"]
+route = "calendar"
+
+[[assets]]
+id = "shift-crew"
+out = ["docs/images/shift-crew.webp"]
+shows = "The crew across every company"
+shown_in = ["docs/shift.md", "manual/src/lab.md"]
+how = "render"
+job = "shift-crew"
+pick = "out.png"
+post = ["width 1400", "quality 86"]
+sources = ["desktop/lib/bromigos_shiftwin.py", "desktop/lib/bromigos_ghostui.py", "desktop/lib/bromigos_shiftcc.py", "homelab/tests/fixtures/shift/", "desktop/art/ghosts/"]
+route = "crew"
+
+[[assets]]
+id = "clip-command-center"
+out = ["docs/images/command-center-tour.webp", "manual/src/images/command-center-tour.webp"]
+shows = "A 13-second tour of the Command Center: Needs you, the calendar, the crew, one session (animated WebP)"
+shown_in = ["docs/shift.md", "manual/src/lab.md"]
+how = "clip"
+job = "clips"
+pick = "clip-command-center.webp"
+sources = ["docs/images/shift-command-center.webp", "docs/images/shift-calendar.webp", "docs/images/shift-crew.webp", "docs/images/shift-window.webp", "tools/media/clips/clip-command-center.json", "tools/media/clip.py"]
+motion = "animated WebP under 2 MB for GitHub and the manual; the site takes the MP4"
+
+[[assets]]
+id = "clip-desktop-tour"
+out = ["docs/images/desktop-tour.webp"]
+shows = "A 16-second tour of the desktop: the Wick, the shift on the bar, the Command Center, the themes, Tidewell (animated WebP)"
+shown_in = ["README.md"]
+how = "clip"
+job = "clips"
+pick = "clip-desktop-tour.webp"
+sources = ["docs/images/hero-wick.webp", "docs/images/shift-desk.webp", "docs/images/shift-command-center.webp", "docs/images/theme-switcher.webp", "docs/images/world-tidewell.webp", "tools/media/clips/clip-desktop-tour.json", "tools/media/clip.py"]
+motion = "animated WebP under 2 MB for GitHub and the manual; the site takes the MP4"
+
+[[assets]]
+id = "settings-idle"
+out = ["docs/images/settings-idle.webp", "manual/src/images/settings-idle.webp"]
+shows = "Settings › idle in the Wick, fixture data"
+shown_in = ["docs/idle.md", "docs/settings.md", "manual/src/idle.md"]
+how = "render"
+job = "settings"
+make = "idle"
+pick = "idle.png"
+post = ["quality 86"]
+sources = ["desktop/settings/bromigos_settings/", "desktop/settings/pages/", "desktop/settings/bromigos-settings", "desktop/lib/bromigos_ghostui.py"]
+
+[[assets]]
+id = "settings-accessibility"
+out = ["docs/images/settings-accessibility.webp", "manual/src/images/settings-accessibility.webp"]
+shows = "Settings › accessibility in the Wick, fixture data"
+shown_in = ["docs/accessibility.md", "manual/src/accessibility.md"]
+how = "render"
+job = "settings"
+make = "accessibility"
+pick = "accessibility.png"
+post = ["quality 86"]
+sources = ["desktop/settings/bromigos_settings/", "desktop/settings/pages/", "desktop/settings/bromigos-settings", "desktop/lib/bromigos_ghostui.py"]
+
+[[assets]]
+id = "settings-updates"
+out = ["docs/images/settings-updates.webp", "manual/src/images/settings-updates.webp"]
+shows = "Settings › updates in the Wick, fixture data"
+shown_in = ["docs/update.md", "manual/src/update-and-rollback.md"]
+how = "render"
+job = "settings"
+make = "updates"
+pick = "updates.png"
+post = ["quality 86"]
+sources = ["desktop/settings/bromigos_settings/", "desktop/settings/pages/", "desktop/settings/bromigos-settings", "desktop/lib/bromigos_ghostui.py"]
+
+[[assets]]
+id = "settings-extensions"
+out = ["manual/src/images/settings-extensions.webp"]
+shows = "Settings › extensions in the Wick, fixture data"
+shown_in = ["manual/src/extensions.md"]
+how = "render"
+job = "settings"
+make = "extensions"
+pick = "extensions.png"
+post = ["quality 86"]
+sources = ["desktop/settings/bromigos_settings/", "desktop/settings/pages/", "desktop/settings/bromigos-settings", "desktop/lib/bromigos_ghostui.py"]
+
+[[assets]]
+id = "settings-peripherals"
+out = ["manual/src/images/settings-peripherals.webp"]
+shows = "Settings › peripherals in the Wick, fixture data"
+shown_in = ["manual/src/peripherals.md"]
+how = "render"
+job = "settings"
+make = "peripherals"
+pick = "peripherals.png"
+post = ["quality 86"]
+sources = ["desktop/settings/bromigos_settings/", "desktop/settings/pages/", "desktop/settings/bromigos-settings", "desktop/lib/bromigos_ghostui.py"]
+
+[[assets]]
+id = "settings-shortcuts"
+out = ["manual/src/images/settings-shortcuts.webp"]
+shows = "Settings › shortcuts in the Wick, fixture data"
+shown_in = ["manual/src/shortcuts.md"]
+how = "render"
+job = "settings"
+make = "shortcuts"
+pick = "shortcuts.png"
+post = ["quality 86"]
+sources = ["desktop/settings/bromigos_settings/", "desktop/settings/pages/", "desktop/settings/bromigos-settings", "desktop/lib/bromigos_ghostui.py"]
+
+[[assets]]
+id = "settings-targets"
+out = ["manual/src/images/settings-targets.webp"]
+shows = "Settings › targets in the Wick, fixture data"
+shown_in = ["manual/src/where-ai-runs.md"]
+how = "render"
+job = "settings"
+make = "targets"
+pick = "targets.png"
+post = ["quality 86"]
+sources = ["desktop/settings/bromigos_settings/", "desktop/settings/pages/", "desktop/settings/bromigos-settings", "desktop/lib/bromigos_ghostui.py"]
+
+[[assets]]
+id = "settings-search"
+out = ["manual/src/images/settings-search.webp"]
+shows = "Settings › search in the Wick, fixture data"
+shown_in = ["manual/src/settings.md"]
+how = "render"
+job = "settings"
+make = "search"
+pick = "search.png"
+post = ["quality 86"]
+sources = ["desktop/settings/bromigos_settings/", "desktop/settings/pages/", "desktop/settings/bromigos-settings", "desktop/lib/bromigos_ghostui.py"]
+
+[[assets]]
+id = "den-tv"
+out = ["docs/images/den-tv.webp", "manual/src/images/den-tv.webp"]
+shows = "The den TV playing ffmpeg's test pattern, with its hint"
+shown_in = ["live/README.md", "manual/src/themes-and-worlds.md"]
+how = "hand"
+sources = ["live/live/", "live/tools/offscreen.py"]
+note = "live/tools/offscreen.py bg with OFF_TV, cropped by hand"
+
+[[assets]]
+id = "den-tv-guide"
+out = ["docs/images/den-tv-guide.webp", "manual/src/images/den-tv-guide.webp"]
+shows = "The Den TV app's channel guide, made-up channels"
+shown_in = ["live/README.md", "manual/src/themes-and-worlds.md"]
+how = "test"
+job = "den-tv-guide"
+pick = "guide.png"
+post = ["quality 86"]
+sources = ["desktop/settings/bromigos_tvguide.py", "desktop/settings/bromigos-tv-guide", "lib/bromigos_tv.py", "lib/bromigos_tvchannels.py", "desktop/tests/test_den_tv_guide.py"]
+
+[[assets]]
+id = "world-tvs"
+out = ["docs/images/world-tvs.webp"]
+shows = "Den TV on Mire's porch set and Tidewell's drowned monitor, playing STATIC's late-night bump"
+shown_in = ["docs/worlds.md"]
+how = "hand"
+sources = ["live/live/worldtv.py", "live/shaders/world_tv.frag", "live/shaders/world_tv.vert", "themes/mire/live/world.toml", "themes/tidewell/live/world.toml"]
+note = "live/tools/offscreen.py world with OFF_TV at 22:00, cropped and set side by side by hand"
+
+[[assets]]
+id = "den-colour-themes"
+out = ["docs/images/den-colour-themes.webp"]
+shows = "The den recoloured for the Wick, Cinder and Rime"
+shown_in = ["docs/theming.md"]
+how = "hand"
+sources = ["lib/bromigos_retint.py", "themes/cinder/", "themes/rime/"]
+
+[[assets]]
+id = "den-world-colours"
+out = ["docs/images/den-world-colours.webp"]
+shows = "Wick · Tidewell and Wick · Mire beside their worlds (2x2 sheet)"
+shown_in = ["docs/theming.md"]
+how = "hand"
+sources = ["themes/wick-tidewell/", "themes/wick-mire/", "desktop/lib/bromigos_previews.py"]
+note = "bromigos theme previews NAME --size 2560x1440 for four themes, sheeted by hand"
+
+[[assets]]
+id = "screensaver"
+out = ["docs/images/screensaver.webp", "manual/src/images/screensaver.webp"]
+shows = "bromigos.org's published still (screensaver)"
+shown_in = ["docs/idle.md", "live/README.md", "manual/src/idle.md"]
+how = "copy"
+sources = ["live/live/"]
+upstream = "bromigos.org:public/media/overlay-screensaver"
+
+[[assets]]
+id = "panels-cinder"
+out = ["docs/images/panels-cinder.webp"]
+shows = "bromigos.org's published still (panels-cinder)"
+shown_in = ["docs/widgets.md"]
+how = "copy"
+sources = ["widgets/", "themes/cinder/"]
+upstream = "bromigos.org:public/media/widgets-cinder"
+
+[[assets]]
+id = "boot-snapshots"
+out = ["docs/images/boot-snapshots.webp", "manual/src/images/boot-menu-snapshots.webp"]
+shows = "The installed system's GRUB snapshot list, in a VM"
+shown_in = ["README.md", "docs/boot.md", "manual/src/boot-menu.md"]
+how = "vm"
+sources = ["settings/grub/"]
+note = "GRUB in QEMU, captured from its framebuffer"
+
+[[assets]]
+id = "app-launcher"
+out = ["manual/src/images/app-launcher.webp"]
+shows = "The app launcher listing bromigOS's own entries"
+shown_in = ["manual/src/desktop.md"]
+how = "hand"
+sources = ["desktop/rofi/", "theme/app-icons/"]
+note = "offscreen, cropped by hand"
+
+[[assets]]
+id = "hologram-gallery"
+out = ["manual/src/images/hologram-gallery.webp"]
+shows = "The hologram gallery on Mire's stilt shack"
+shown_in = ["manual/src/holograms.md"]
+how = "hand"
+sources = ["themes/mire/holo/"]
+upstream = "vector:holo/"
+note = "VECTOR's gallery offscreen; the lab's name painted out by hand"
+
+[[assets]]
+id = "dictation"
+out = ["manual/src/images/dictation.webp"]
+shows = "The dictation panel in a nested Hyprland, synthetic speech"
+shown_in = ["manual/src/dictation.md"]
+how = "test"
+job = "dictation"
+pick = "panel.png"
+post = ["quality 86"]
+sources = ["desktop/lib/bromigos_dictation_ui.py", "desktop/tests/e2e_dictation_nested.py"]
+
+[[assets]]
+id = "lab-board-door"
+out = ["manual/src/images/lab-board-door.webp"]
+shows = "The Lab board's door page from its test copy and fixtures"
+shown_in = ["manual/src/lab-board.md"]
+how = "test"
+job = "board"
+make = "door"
+pick = "desktop/door-door.png"
+post = ["crop 0 0 1280 680", "quality 86"]
+sources = ["board/web/components/", "board/web/views/", "board/web/pages/", "board/web/styles/", "board/web/shell/", "board/web/lib/", "board/web/tests/", "board/web/scripts/make-fixtures.mjs"]
+
+[[assets]]
+id = "lab-board-home"
+out = ["manual/src/images/lab-board-home.webp"]
+shows = "The Lab board's home page from its test copy and fixtures"
+shown_in = ["manual/src/lab-board.md"]
+how = "test"
+job = "board"
+make = "home"
+pick = "desktop/lab-home.png"
+post = ["crop 0 0 1280 840", "quality 86"]
+sources = ["board/web/components/", "board/web/views/", "board/web/pages/", "board/web/styles/", "board/web/shell/", "board/web/lib/", "board/web/tests/", "board/web/scripts/make-fixtures.mjs"]
+
+[[assets]]
+id = "lab-board-activity"
+out = ["manual/src/images/lab-board-activity.webp"]
+shows = "The Lab board's activity page from its test copy and fixtures"
+shown_in = ["manual/src/lab-board.md"]
+how = "test"
+job = "board"
+make = "activity"
+pick = "desktop/post-activity.png"
+post = ["crop 0 0 1280 840", "quality 86"]
+sources = ["board/web/components/", "board/web/views/", "board/web/pages/", "board/web/styles/", "board/web/shell/", "board/web/lib/", "board/web/tests/", "board/web/scripts/make-fixtures.mjs"]
+
+[[assets]]
+id = "lab-board-machine"
+out = ["manual/src/images/lab-board-machine.webp"]
+shows = "The Lab board's machine page from its test copy and fixtures"
+shown_in = ["manual/src/lab-board.md"]
+how = "test"
+job = "board"
+make = "machine"
+pick = "desktop/lab-m_myserver.png"
+post = ["crop 0 0 1280 840", "quality 86"]
+sources = ["board/web/components/", "board/web/views/", "board/web/pages/", "board/web/styles/", "board/web/shell/", "board/web/lib/", "board/web/tests/", "board/web/scripts/make-fixtures.mjs"]
+
+[[assets]]
+id = "lab-board-room"
+out = ["manual/src/images/lab-board-room.webp"]
+shows = "The Lab board's room page from its test copy and fixtures"
+shown_in = ["manual/src/lab-board.md"]
+how = "test"
+job = "board"
+make = "room"
+pick = "desktop/shift-room.png"
+post = ["crop 0 0 1280 840", "quality 86"]
+sources = ["board/web/components/", "board/web/views/", "board/web/pages/", "board/web/styles/", "board/web/shell/", "board/web/lib/", "board/web/tests/", "board/web/scripts/make-fixtures.mjs"]
+
+[[assets]]
+id = "lab-board-calendar"
+out = ["manual/src/images/lab-board-calendar.webp"]
+shows = "The Lab board's calendar page from its test copy and fixtures"
+shown_in = ["manual/src/lab-board.md"]
+how = "test"
+job = "board"
+make = "calendar"
+pick = "desktop/command-room_calendar.png"
+post = ["crop 0 0 1280 840", "quality 86"]
+sources = ["board/web/components/", "board/web/views/", "board/web/pages/", "board/web/styles/", "board/web/shell/", "board/web/lib/", "board/web/tests/", "board/web/scripts/make-fixtures.mjs"]
+
+[[assets]]
+id = "manual-lab-console"
+out = ["manual/src/images/lab-console.webp"]
+shows = "bromigos lab's dashboard on the recorded fake lab"
+shown_in = ["manual/src/lab.md"]
+how = "test"
+job = "lab-tui"
+make = "lab-console"
+pick = "lab-console.png"
+post = ["width 1600", "quality 86"]
+sources = ["homelab/lib/bromigos_homelab/tui.py", "homelab/lib/bromigos_homelab/tuiux.py", "homelab/lib/bromigos_homelab/shifttab.py", "homelab/lib/bromigos_homelab/console.py", "homelab/tests/test_lab_tui.py", "lib/bromigos_textual.py"]
+
+[[assets]]
+id = "manual-lab-job-cancel"
+out = ["manual/src/images/lab-job-cancel.webp"]
+shows = "bromigos lab asking before it cancels a job (recorded fake lab)"
+shown_in = ["manual/src/lab.md"]
+how = "hand"
+sources = ["homelab/lib/bromigos_homelab/tui.py", "homelab/lib/bromigos_homelab/tuiux.py", "homelab/lib/bromigos_homelab/shifttab.py", "homelab/lib/bromigos_homelab/console.py", "homelab/tests/test_lab_tui.py", "lib/bromigos_textual.py"]
+note = "a Textual export of the cancel question, cropped by hand"
+
+[[assets]]
+id = "media-library"
+out = ["manual/src/images/media-library.webp"]
+shows = "bromigos media (library) on a fake media stack"
+shown_in = ["manual/src/media.md", "manual/src/lab.md"]
+how = "test"
+job = "media-tui"
+make = "library"
+pick = "media-tv.png"
+post = ["width 1600", "quality 86"]
+sources = ["homelab/lib/bromigos_homelab/mediatui.py", "homelab/tests/test_media_tui.py", "lib/bromigos_textual.py"]
+
+[[assets]]
+id = "media-search"
+out = ["manual/src/images/media-search.webp"]
+shows = "bromigos media (search) on a fake media stack"
+shown_in = ["manual/src/media.md", "manual/src/lab.md"]
+how = "test"
+job = "media-tui"
+make = "search"
+pick = "media-search.png"
+post = ["width 1600", "quality 86"]
+sources = ["homelab/lib/bromigos_homelab/mediatui.py", "homelab/tests/test_media_tui.py", "lib/bromigos_textual.py"]
+
+[[assets]]
+id = "media-channel-picker"
+out = ["manual/src/images/media-channel-picker.webp"]
+shows = "bromigos media (channel-picker) on a fake media stack"
+shown_in = ["manual/src/media.md", "manual/src/lab.md"]
+how = "test"
+job = "media-tui"
+make = "channel-picker"
+pick = "media-channel-picker.png"
+post = ["width 1600", "quality 86"]
+sources = ["homelab/lib/bromigos_homelab/mediatui.py", "homelab/tests/test_media_tui.py", "lib/bromigos_textual.py"]
+
+[[assets]]
+id = "media-channel-membership"
+out = ["manual/src/images/media-channel-membership.webp"]
+shows = "bromigos media (channel-membership) on a fake media stack"
+shown_in = ["manual/src/media.md", "manual/src/lab.md"]
+how = "test"
+job = "media-tui"
+make = "channel-membership"
+pick = "media-channel-membership.png"
+post = ["width 1600", "quality 86"]
+sources = ["homelab/lib/bromigos_homelab/mediatui.py", "homelab/tests/test_media_tui.py", "lib/bromigos_textual.py"]
+
+[[assets]]
+id = "media-delete"
+out = ["manual/src/images/media-delete.webp"]
+shows = "bromigos media (delete) on a fake media stack"
+shown_in = ["manual/src/media.md", "manual/src/lab.md"]
+how = "test"
+job = "media-tui"
+make = "delete"
+pick = "media-delete.png"
+post = ["width 1600", "quality 86"]
+sources = ["homelab/lib/bromigos_homelab/mediatui.py", "homelab/tests/test_media_tui.py", "lib/bromigos_textual.py"]
+
+[[assets]]
+id = "fieldkit-home"
+out = ["manual/src/images/fieldkit-home.webp"]
+shows = "bromigos fieldkit's home in kitty, stand-in engine"
+shown_in = ["manual/src/fieldkit.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/fieldkit-home.webp"
+sources = ["fieldkit/lib/bromigos_fieldkit/", "core/crates/bromigos/src/fieldkit/", "core/crates/bromigos/src/fieldkit_vector/", "iso/fieldkit/term-capture.sh"]
+
+[[assets]]
+id = "fieldkit-repair"
+out = ["manual/src/images/fieldkit-repair.webp"]
+shows = "bromigos fieldkit's repair in kitty, stand-in engine"
+shown_in = ["manual/src/fieldkit.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/fieldkit-repair.webp"
+sources = ["fieldkit/lib/bromigos_fieldkit/", "core/crates/bromigos/src/fieldkit/", "core/crates/bromigos/src/fieldkit_vector/", "iso/fieldkit/term-capture.sh"]
+
+[[assets]]
+id = "fieldkit-vector"
+out = ["manual/src/images/fieldkit-vector.webp"]
+shows = "bromigos fieldkit's vector in kitty, stand-in engine"
+shown_in = ["manual/src/fieldkit.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/fieldkit-vector.webp"
+sources = ["fieldkit/lib/bromigos_fieldkit/", "core/crates/bromigos/src/fieldkit/", "core/crates/bromigos/src/fieldkit_vector/", "iso/fieldkit/term-capture.sh"]
+
+[[assets]]
+id = "fieldkit-boot-menu"
+out = ["manual/src/images/fieldkit-boot-menu.webp"]
+shows = "Field Kit's boot menu as GRUB draws it in a VM"
+shown_in = ["manual/src/fieldkit.md"]
+how = "vm"
+sources = ["settings/grub/", "iso/fieldkit/"]
+
+[[assets]]
+id = "installer-about-you"
+out = ["manual/src/images/installer-about-you.webp"]
+shows = "The installer: about you (fake back end, recorded disks)"
+shown_in = ["manual/src/installer.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/installer-about-you.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py"]
+
+[[assets]]
+id = "installer-answer-file"
+out = ["manual/src/images/installer-answer-file.webp"]
+shows = "The installer: answer file (fake back end, recorded disks)"
+shown_in = ["manual/src/installer.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/installer-answer-file.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py"]
+
+[[assets]]
+id = "installer-before-you-start"
+out = ["manual/src/images/installer-before-you-start.webp"]
+shows = "The installer: before you start (fake back end, recorded disks)"
+shown_in = ["manual/src/installer.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/installer-before-you-start.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py"]
+
+[[assets]]
+id = "installer-bitlocker"
+out = ["manual/src/images/installer-bitlocker.webp"]
+shows = "The installer: bitlocker (fake back end, recorded disks)"
+shown_in = ["manual/src/installer.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/installer-bitlocker.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py"]
+
+[[assets]]
+id = "installer-done"
+out = ["manual/src/images/installer-done.webp"]
+shows = "The installer: done (fake back end, recorded disks)"
+shown_in = ["manual/src/installer.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/installer-done.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py"]
+
+[[assets]]
+id = "installer-encryption"
+out = ["manual/src/images/installer-encryption.webp"]
+shows = "The installer: encryption (fake back end, recorded disks)"
+shown_in = ["manual/src/installer.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/installer-encryption.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py"]
+
+[[assets]]
+id = "installer-failed"
+out = ["manual/src/images/installer-failed.webp"]
+shows = "The installer: failed (fake back end, recorded disks)"
+shown_in = ["manual/src/installer.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/installer-failed.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py"]
+
+[[assets]]
+id = "installer-guidance"
+out = ["manual/src/images/installer-guidance.webp"]
+shows = "The installer: guidance (fake back end, recorded disks)"
+shown_in = ["manual/src/installer.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/installer-guidance.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py"]
+
+[[assets]]
+id = "installer-installing"
+out = ["manual/src/images/installer-installing.webp"]
+shows = "The installer: installing (fake back end, recorded disks)"
+shown_in = ["manual/src/installer.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/installer-installing.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py"]
+
+[[assets]]
+id = "installer-kind-of-computer"
+out = ["manual/src/images/installer-kind-of-computer.webp"]
+shows = "The installer: kind of computer (fake back end, recorded disks)"
+shown_in = ["manual/src/installer.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/installer-kind-of-computer.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py"]
+
+[[assets]]
+id = "installer-summary"
+out = ["manual/src/images/installer-summary.webp"]
+shows = "The installer: summary (fake back end, recorded disks)"
+shown_in = ["manual/src/installer.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/installer-summary.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py"]
+
+[[assets]]
+id = "installer-where-alongside-windows"
+out = ["manual/src/images/installer-where-alongside-windows.webp"]
+shows = "The installer: where alongside windows (fake back end, recorded disks)"
+shown_in = ["manual/src/installer.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/installer-where-alongside-windows.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py"]
+
+[[assets]]
+id = "installer-where-erase"
+out = ["manual/src/images/installer-where-erase.webp"]
+shows = "The installer: where erase (fake back end, recorded disks)"
+shown_in = ["manual/src/installer.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/installer-where-erase.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py"]
+
+[[assets]]
+id = "installer-server-text-mode-role"
+out = ["manual/src/images/installer-server-text-mode-role.webp"]
+shows = "The installer: server text mode role (fake back end, recorded disks)"
+shown_in = ["manual/src/installer.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/installer-server-text-mode-role.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py"]
+
+[[assets]]
+id = "installer-text-mode-about-you"
+out = ["manual/src/images/installer-text-mode-about-you.webp"]
+shows = "The installer: text mode about you (fake back end, recorded disks)"
+shown_in = ["manual/src/installer.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/installer-text-mode-about-you.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py"]
+
+[[assets]]
+id = "installer-text-mode-summary"
+out = ["manual/src/images/installer-text-mode-summary.webp"]
+shows = "The installer: text mode summary (fake back end, recorded disks)"
+shown_in = ["manual/src/installer.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/installer-text-mode-summary.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py"]
+
+[[assets]]
+id = "installer-text-mode-where"
+out = ["manual/src/images/installer-text-mode-where.webp"]
+shows = "The installer: text mode where (fake back end, recorded disks)"
+shown_in = ["manual/src/installer.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/installer-text-mode-where.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py"]
+
+[[assets]]
+id = "server-access"
+out = ["manual/src/images/server-access.webp"]
+shows = "bromigOS Server: access (example addresses and keys)"
+shown_in = ["manual/src/server-setup.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/server-access.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py", "bin/bromigos-welcome-console"]
+
+[[assets]]
+id = "server-done"
+out = ["manual/src/images/server-done.webp"]
+shows = "bromigOS Server: done (example addresses and keys)"
+shown_in = ["manual/src/server-setup.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/server-done.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py", "bin/bromigos-welcome-console"]
+
+[[assets]]
+id = "server-keys"
+out = ["manual/src/images/server-keys.webp"]
+shows = "bromigOS Server: keys (example addresses and keys)"
+shown_in = ["manual/src/server-setup.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/server-keys.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py", "bin/bromigos-welcome-console"]
+
+[[assets]]
+id = "server-network"
+out = ["manual/src/images/server-network.webp"]
+shows = "bromigOS Server: network (example addresses and keys)"
+shown_in = ["manual/src/server-setup.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/server-network.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py", "bin/bromigos-welcome-console"]
+
+[[assets]]
+id = "server-reach"
+out = ["manual/src/images/server-reach.webp"]
+shows = "bromigOS Server: reach (example addresses and keys)"
+shown_in = ["manual/src/server-setup.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/server-reach.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py", "bin/bromigos-welcome-console"]
+
+[[assets]]
+id = "server-role"
+out = ["manual/src/images/server-role.webp"]
+shows = "bromigOS Server: role (example addresses and keys)"
+shown_in = ["manual/src/server-setup.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/server-role.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py", "bin/bromigos-welcome-console"]
+
+[[assets]]
+id = "server-run"
+out = ["manual/src/images/server-run.webp"]
+shows = "bromigOS Server: run (example addresses and keys)"
+shown_in = ["manual/src/server-setup.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/server-run.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py", "bin/bromigos-welcome-console"]
+
+[[assets]]
+id = "server-storage"
+out = ["manual/src/images/server-storage.webp"]
+shows = "bromigOS Server: storage (example addresses and keys)"
+shown_in = ["manual/src/server-setup.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/server-storage.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py", "bin/bromigos-welcome-console"]
+
+[[assets]]
+id = "server-summary"
+out = ["manual/src/images/server-summary.webp"]
+shows = "bromigOS Server: summary (example addresses and keys)"
+shown_in = ["manual/src/server-setup.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/server-summary.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py", "bin/bromigos-welcome-console"]
+
+[[assets]]
+id = "server-unlock"
+out = ["manual/src/images/server-unlock.webp"]
+shows = "bromigOS Server: unlock (example addresses and keys)"
+shown_in = ["manual/src/server-setup.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/server-unlock.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py", "bin/bromigos-welcome-console"]
+
+[[assets]]
+id = "server-updates"
+out = ["manual/src/images/server-updates.webp"]
+shows = "bromigOS Server: updates (example addresses and keys)"
+shown_in = ["manual/src/server-setup.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/server-updates.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py", "bin/bromigos-welcome-console"]
+
+[[assets]]
+id = "server-welcome-done"
+out = ["manual/src/images/server-welcome-done.webp"]
+shows = "bromigOS Server: welcome done (example addresses and keys)"
+shown_in = ["manual/src/server-setup.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/server-welcome-done.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py", "bin/bromigos-welcome-console"]
+
+[[assets]]
+id = "server-welcome-network"
+out = ["manual/src/images/server-welcome-network.webp"]
+shows = "bromigOS Server: welcome network (example addresses and keys)"
+shown_in = ["manual/src/server-setup.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/server-welcome-network.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py", "bin/bromigos-welcome-console"]
+
+[[assets]]
+id = "server-welcome-provision"
+out = ["manual/src/images/server-welcome-provision.webp"]
+shows = "bromigOS Server: welcome provision (example addresses and keys)"
+shown_in = ["manual/src/server-setup.md"]
+how = "render"
+job = "install-pictures"
+pick = "webp/server-welcome-provision.webp"
+sources = ["iso/profile/airootfs/usr/local/lib/bromigos-iso/bromigos_installer/", "iso/test/installer/", "lib/bromigos_glass.py", "bin/bromigos-welcome-console"]
+
+[[assets]]
+id = "welcome-tour-ghosts"
+out = ["manual/src/images/welcome-tour-ghosts.webp"]
+shows = "The welcome tour's ghosts step, recorded events"
+shown_in = ["manual/src/welcome-tour.md"]
+how = "render"
+job = "welcome"
+make = "ghosts"
+pick = "welcome-ghosts.png"
+post = ["quality 86"]
+sources = ["desktop/bin/bromigos-welcome", "tools/welcome/render.sh", "lib/bromigos_glass.py", "desktop/lib/bromigos_ghostui.py"]
+
+[[assets]]
+id = "welcome-tour-lab"
+out = ["manual/src/images/welcome-tour-lab.webp"]
+shows = "The welcome tour's lab step, recorded events"
+shown_in = ["manual/src/welcome-tour.md"]
+how = "render"
+job = "welcome"
+make = "lab"
+pick = "welcome-lab.png"
+post = ["quality 86"]
+sources = ["desktop/bin/bromigos-welcome", "tools/welcome/render.sh", "lib/bromigos_glass.py", "desktop/lib/bromigos_ghostui.py"]
+
+[[assets]]
+id = "welcome-tour-lab-link"
+out = ["manual/src/images/welcome-tour-lab-link.webp"]
+shows = "The welcome tour's lab-link step, recorded events"
+shown_in = ["manual/src/welcome-tour.md"]
+how = "render"
+job = "welcome"
+make = "lab-hosted"
+pick = "welcome-lab-hosted.png"
+post = ["quality 86"]
+sources = ["desktop/bin/bromigos-welcome", "tools/welcome/render.sh", "lib/bromigos_glass.py", "desktop/lib/bromigos_ghostui.py"]
+
+[[assets]]
+id = "welcome-tour-phone"
+out = ["manual/src/images/welcome-tour-phone.webp"]
+shows = "The welcome tour's phone step, recorded events"
+shown_in = ["manual/src/welcome-tour.md"]
+how = "render"
+job = "welcome"
+make = "phone"
+pick = "welcome-phone.png"
+post = ["quality 86"]
+sources = ["desktop/bin/bromigos-welcome", "tools/welcome/render.sh", "lib/bromigos_glass.py", "desktop/lib/bromigos_ghostui.py"]
+
+[[assets]]
+id = "welcome-tour-vector"
+out = ["manual/src/images/welcome-tour-vector.webp"]
+shows = "The welcome tour's vector step, recorded events"
+shown_in = ["manual/src/welcome-tour.md"]
+how = "render"
+job = "welcome"
+make = "vector"
+pick = "welcome-vector.png"
+post = ["quality 86"]
+sources = ["desktop/bin/bromigos-welcome", "tools/welcome/render.sh", "lib/bromigos_glass.py", "desktop/lib/bromigos_ghostui.py"]
+
+[[assets]]
+id = "welcome-tour-world"
+out = ["manual/src/images/welcome-tour-world.webp"]
+shows = "The welcome tour's world step, recorded events"
+shown_in = ["manual/src/welcome-tour.md"]
+how = "render"
+job = "welcome"
+make = "world"
+pick = "welcome-world.png"
+post = ["quality 86"]
+sources = ["desktop/bin/bromigos-welcome", "tools/welcome/render.sh", "lib/bromigos_glass.py", "desktop/lib/bromigos_ghostui.py"]
+
+[[assets]]
+id = "live-desktop-stick"
+out = ["manual/src/images/live-desktop-stick.webp"]
+shows = "live desktop stick, captured from a VM's framebuffer"
+shown_in = ["manual/src/install.md"]
+how = "vm"
+sources = ["live/", "iso/profile/"]
+
+[[assets]]
+id = "live-welcome-card"
+out = ["manual/src/images/live-welcome-card.webp"]
+shows = "live welcome card, captured from a VM's framebuffer"
+shown_in = ["manual/src/install.md"]
+how = "vm"
+sources = ["live/", "iso/profile/"]
+
+[[assets]]
+id = "secure-boot-mok-1-verification-failed"
+out = ["manual/src/images/secure-boot-mok-1-verification-failed.webp"]
+shows = "secure boot mok 1 verification failed, captured from a VM's framebuffer"
+shown_in = ["manual/src/install.md"]
+how = "vm"
+sources = ["secureboot/"]
+
+[[assets]]
+id = "secure-boot-mok-2-press-any-key"
+out = ["manual/src/images/secure-boot-mok-2-press-any-key.webp"]
+shows = "secure boot mok 2 press any key, captured from a VM's framebuffer"
+shown_in = ["manual/src/install.md"]
+how = "vm"
+sources = ["secureboot/"]
+
+[[assets]]
+id = "secure-boot-mok-3-mok-menu"
+out = ["manual/src/images/secure-boot-mok-3-mok-menu.webp"]
+shows = "secure boot mok 3 mok menu, captured from a VM's framebuffer"
+shown_in = ["manual/src/install.md"]
+how = "vm"
+sources = ["secureboot/"]
+
+[[assets]]
+id = "secure-boot-mok-4-volume"
+out = ["manual/src/images/secure-boot-mok-4-volume.webp"]
+shows = "secure boot mok 4 volume, captured from a VM's framebuffer"
+shown_in = ["manual/src/install.md"]
+how = "vm"
+sources = ["secureboot/"]
+
+[[assets]]
+id = "secure-boot-mok-5-file"
+out = ["manual/src/images/secure-boot-mok-5-file.webp"]
+shows = "secure boot mok 5 file, captured from a VM's framebuffer"
+shown_in = ["manual/src/install.md"]
+how = "vm"
+sources = ["secureboot/"]
+
+[[assets]]
+id = "secure-boot-mok-6-enroll-mok"
+out = ["manual/src/images/secure-boot-mok-6-enroll-mok.webp"]
+shows = "secure boot mok 6 enroll mok, captured from a VM's framebuffer"
+shown_in = ["manual/src/install.md"]
+how = "vm"
+sources = ["secureboot/"]
+
+[[assets]]
+id = "secure-boot-mok-7-enroll-the-keys"
+out = ["manual/src/images/secure-boot-mok-7-enroll-the-keys.webp"]
+shows = "secure boot mok 7 enroll the keys, captured from a VM's framebuffer"
+shown_in = ["manual/src/install.md"]
+how = "vm"
+sources = ["secureboot/"]
+
+[[assets]]
+id = "secure-boot-mok-8-reboot"
+out = ["manual/src/images/secure-boot-mok-8-reboot.webp"]
+shows = "secure boot mok 8 reboot, captured from a VM's framebuffer"
+shown_in = ["manual/src/install.md"]
+how = "vm"
+sources = ["secureboot/"]
+
+[[assets]]
+id = "readme-emblem"
+out = ["themes/wick/emblem/emblem-512.png"]
+shows = "The Wick's emblem, the README's header"
+shown_in = ["README.md"]
+how = "hand"
+sources = ["theme/emblem/"]
+licence = "Bromigos brand asset, all rights reserved"
+note = "from the Wick's emblem kit"

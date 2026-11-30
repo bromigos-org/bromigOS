@@ -130,6 +130,7 @@ VECTOR, the desktop's AI assistant, is documented in his own repository,
 |---|---|
 | [PLAN.md](PLAN.md) | Where bromigOS stands, its phases and the decisions behind it |
 | [ASSETS.md](ASSETS.md) | Every shipped asset, where it came from, and whether it may ship |
+| [media.md](media.md) | The list of every picture in the docs and the manual, what makes it, and how to make it again |
 | [WRITING.md](WRITING.md) | How to write these docs |
 | [CHANGELOG.md](../CHANGELOG.md) | What changed in each release |
 

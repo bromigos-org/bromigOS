@@ -1,0 +1,17 @@
+# SHA-256 of lower-case words and word pairs a public picture must never show, and why.
+# The words themselves are never written in this repository. Add one with:
+#   printf %s 'word' | sha256sum
+63e225b5393e9dff3ed70b890eb3fe1b062b53fd1972a39ccacb820fa76ace8f a lab machine's name
+fbb1f142000cb9f517d3be267b40c9a82110df63a8f27bc94122d276a1f17ea4 a lab machine's name
+0805ac9f491a32bf75224274cfdc7e38be703ea34d3a5c914773c42d07aeb61b a lab machine's name
+bff5f1d8a56e109466f22d6e1c18d1d033e5e724cd961907bc5995d019047410 a lab machine's name
+487537935c922e003caf22a9e8b0108e8b13ff4b350a2a2e83e290c48314cd3c a lab machine's name
+ccb0a11184488754162d88ec8e19789a9c57f6c84d5d347481e5399c089408c4 a lab machine's name
+29e2ebed8cc2f524c4d79f345a41b5119436c8df2195d2bb94f8250316827dda a private project's name
+38fb91636db3a3b05041ac441ae0eeb85f8c0e867e1b1491c05530d02ae7791d a private project's name
+382a803dcc0de9618b141c904dde30f933985956df74ce7fd9886494c7a35a60 a private project's name
+1c33b6291bbb831c9af13b02ada89a0bf51fea868230e747a8482bd96151e994 an unreleased product name
+ce979b5780394c84db0011b058747e4dce7463e03199297f0656f35bff41af44 the owner's town
+cdfc73d4001a7ad475799a2485cb5695e7d8861cc3d7df4c00da53f63539c918 the owner's town
+f3522035d9bcf883c7d4f520b2906f1a902118f8f237044a432a6a1db5933902 the owner's town
+7a2cad00c44729d9b24b5f3d7cb8aa98e0942c4687d9e4690587b7e481094e82 another company's name

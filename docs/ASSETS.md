@@ -364,6 +364,13 @@ resized to WebP for the repository.
     headless weston (`bromigos shift render window OUT --demo
     homelab/tests/fixtures/shift/example-co.json --route command`, and `--route calendar`),
     1400 wide. The faces are the public roster's.
+  - `shift-crew.webp`: the shift window's crew across example-co and other-co, drawn the same way
+    (`--route crew`), 1400 wide. The faces are the public roster's.
+  - `command-center-tour.webp` (also in the manual's images) and `desktop-tour.webp` (the README's
+    tour of the desktop, the shift, the Command Center, the themes and Tidewell): short
+    animated WebP loops cut from the pictures in this folder by `tools/media/clip.py`, from the
+    storyboards in `tools/media/clips/` (a slow push in on each still, crossfades, no sound),
+    under 2 MB each. They contain nothing the stills don't.
   - `theme-switcher.webp`: the Customize window on its Themes tab, with all eleven
     themes' previews (each the whole 1920×1080 desktop, drawn in the nested desktop),
     Mire chosen, over the Wick (`tools/screenshots/render.py`, `theme-switcher`: the
@@ -408,6 +415,10 @@ no likeness and no lab hosts.
 - **`shift-command-center.webp`**, on the Your lab page. The shift window's Command Center on
   the made-up example-co and other-co fixture (`bromigos shift render window --route command`, in
   a headless weston). The same picture as the docs'.
+- **`command-center-tour.webp`**, on the Your lab page. The Command Center, the calendar's week,
+  the crew and one session as a short animated loop, cut from the docs' pictures by
+  `tools/media/clip.py` (`tools/media/clips/clip-command-center.json`). The same picture as the
+  docs'.
 - **`shift-window.webp`**, on the Your lab page. The shift window on the made-up example-co
   fixture (`bromigos shift render window`, in a headless weston). The same picture as the
   docs'.
@@ -435,10 +446,10 @@ no likeness and no lab hosts.
   readings (`tools/screenshots/render.py`, `holodeck`); a made-up lab.
 - **`hologram-gallery.webp`**, on the Holograms page. The hologram gallery on Mire's stilt
   shack, rendered offscreen; the lab's name in its corner painted out.
-- **`lab-board-door.webp`**, **`lab-board-home.webp`**, **`lab-board-activity.webp`** and
-  **`lab-board-machine.webp`**, on The Lab board page. The board's page in headless
+- **`lab-board-door.webp`**, **`lab-board-home.webp`**, **`lab-board-activity.webp`**,
+  **`lab-board-machine.webp`**, **`lab-board-room.webp`** and **`lab-board-calendar.webp`**, on The Lab board page. The board's page in headless
   Chromium, from its test copy and fixtures (`SHOTS=DIR SHOTS_STATES=lab,post npx
-  playwright test shots --project=desktop` in `board/web/`), cropped to 1280 wide. The
+  playwright test shots --project=desktop` in `board/web/`, after `npm run build:fixtures`), cropped to 1280 wide. The
   example server and its machines (`myserver`, `vault`, `node3`, `mydesk`) and every job
   are made up.
 - **`lab-console.webp`** and **`lab-job-cancel.webp`**, on The lab console and Your media pages.
