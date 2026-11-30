@@ -90,7 +90,8 @@ a.rq-who:hover { color: var(--ink); text-decoration: underline; text-underline-o
 .rq-foot .rq-hold { flex: 1 1 200px; }
 .rq-more { display: grid; gap: 8px; margin-left: auto; }
 .rq-more[open] { flex-basis: 100%; }
-.rq-more > summary { justify-self: end; }
+.rq-more > summary { justify-self: end; height: 28px; min-width: 28px; padding: 0 6px; }
+.rq-foot { min-height: 28px; }
 .rq-more[open] > summary { color: var(--ink); background: var(--s2); }
 .rq-fold { display: grid; gap: 6px; padding: 10px 12px; border-radius: var(--r-md); color: var(--ink2);
   background: color-mix(in srgb, var(--canvas) 45%, transparent); justify-self: stretch; }
