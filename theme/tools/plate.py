@@ -49,6 +49,11 @@ whole chain from board to layers is logged. Paths are relative to the theme fold
                                             behind the land, as an opaque layer
   plate.py layer PLATE ALPHA OUT [--feather PX]
                                             a layer: PLATE where ALPHA covers, 2560 x 1440 with alpha
+  plate.py clip IN OUT W H [FPS]            a clip, sized and encoded for the live layer: H.264, BT.709, W x H
+  plate.py rectmask W H X Y BW BH FEATHER OUT  a loop's mask (<name>-mask.png): white where it shows, a
+                                            rounded box, its edge feathered
+  plate.py alphamask SPRITE OUT W H          a sprite's alpha as a loop's mask, W x H: the loop shows where the still did
+  plate.py onblack IN OUT                   a layer with alpha laid on black: glow art for a video model
   plate.py sprite IN OUT HEIGHT             a cut-out trimmed to what it shows, HEIGHT px tall (an actor)
   plate.py shadow IN OUT HEIGHT [R,G,B] [BLUR]  a dark shape on a pale ground as a shadow: its darkness
                                             becomes alpha, in the colour given
@@ -351,6 +356,38 @@ def layer(plate, alpha, out, feather=1.5):
     im.save(out, quality=92, method=6)
 
 
+def clip(src, out, w, h, fps=None):
+    import subprocess
+    vf = f"scale={w}:{h}:flags=lanczos,format=yuv420p"
+    cmd = ["ffmpeg", "-loglevel", "error", "-y", "-i", src, "-vf", vf, "-c:v", "libx264", "-preset", "slow",
+           "-crf", "18", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-an"]
+    if fps:
+        cmd += ["-r", str(fps)]
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+    subprocess.run(cmd + [out], check=True)
+
+
+def rectmask(w, h, x, y, bw, bh, feather, out):
+    m = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(m).rounded_rectangle((x, y, x + bw, y + bh), radius=max(2, feather), fill=255)
+    m = m.filter(ImageFilter.GaussianBlur(feather / 2))
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+    m.save(out)
+
+
+def alphamask(src, out, w, h):
+    a = Image.open(src).convert("RGBA").getchannel("A").resize((w, h), Image.LANCZOS)
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+    a.save(out)
+
+
+def onblack(src, out):
+    im = Image.open(src).convert("RGBA")
+    bg = Image.new("RGBA", im.size, (0, 0, 0, 255))
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+    Image.alpha_composite(bg, im).convert("RGB").save(out)
+
+
 def main(a):
     if not a:
         sys.exit(__doc__)
@@ -428,6 +465,14 @@ def main(a):
             fe = float(rest[i + 1])
             rest = rest[:i] + rest[i + 2:]
         layer(rest[0], rest[1], rest[2], fe)
+    elif verb == "clip" and len(rest) in (4, 5):
+        clip(rest[0], rest[1], int(rest[2]), int(rest[3]), int(rest[4]) if len(rest) == 5 else None)
+    elif verb == "rectmask" and len(rest) == 8:
+        rectmask(*map(int, rest[:7]), rest[7])
+    elif verb == "alphamask" and len(rest) == 4:
+        alphamask(rest[0], rest[1], int(rest[2]), int(rest[3]))
+    elif verb == "onblack" and len(rest) == 2:
+        onblack(*rest)
     elif verb == "sprite" and len(rest) == 3:
         sprite(rest[0], rest[1], int(rest[2]))
     elif verb == "shadow" and len(rest) in (3, 4, 5):

@@ -489,7 +489,30 @@ fn context_0_1(theme: &Theme) -> BTreeMap<String, minijinja::Value> {
         "theme".to_owned(),
         minijinja::Value::from(theme.name.as_str()),
     );
+    // a world's own lock screen (theme.toml [lock]: docs/theming.md, "A world's lock screen")
+    if let Some(t) = theme.meta_doc.get("lock").and_then(|i| i.as_table()) {
+        ctx.insert(
+            "lock".to_owned(),
+            minijinja::Value::from_serialize(table_values(t)),
+        );
+    }
     ctx
+}
+
+/// A `theme.toml` table's plain values (strings, numbers, booleans), for a template.
+fn table_values(t: &toml_edit::Table) -> BTreeMap<String, serde_json::Value> {
+    let mut out = BTreeMap::new();
+    for (k, item) in t.iter() {
+        let v = match item.as_value() {
+            Some(toml_edit::Value::String(s)) => serde_json::Value::from(s.value().as_str()),
+            Some(toml_edit::Value::Integer(i)) => serde_json::Value::from(*i.value()),
+            Some(toml_edit::Value::Float(f)) => serde_json::Value::from(*f.value()),
+            Some(toml_edit::Value::Boolean(b)) => serde_json::Value::from(*b.value()),
+            _ => continue,
+        };
+        out.insert(k.to_owned(), v);
+    }
+    out
 }
 
 /// Renders each template with the theme; returns (output name, text). The accessibility
@@ -1576,6 +1599,54 @@ mod install_tests {
         assert!(remove_from(&l, "mine", Some("mine")).is_err());
         assert!(remove_from(&l, "mine", Some("wick")).is_ok());
         assert!(!l.user_themes.join("mine").exists());
+    }
+}
+
+#[cfg(test)]
+mod world_lock {
+    use super::*;
+
+    fn gtklock(name: &str, motion: &str) -> String {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let paths = Paths::from_lookup(|k| match k {
+            "HOME" => Some(PathBuf::from("/nonexistent-home")),
+            "BROMIGOS_SHARE_DIR" => Some(repo.clone()),
+            _ => None,
+        });
+        let loc = Locations::new(&paths);
+        let templates = templates(&loc).unwrap();
+        let t = load(&loc, name).unwrap();
+        let a11y = Settings {
+            motion: motion.into(),
+            ..Settings::default()
+        };
+        render_with(&t, &templates, &a11y)
+            .unwrap()
+            .into_iter()
+            .find(|(o, _)| o == "gtklock.css")
+            .unwrap()
+            .1
+    }
+
+    /// theme.toml [lock] (docs/theming.md, "A world's lock screen"): Rime's frost comes in
+    /// over the burn-in, eased in full motion and simply there in still; a theme without
+    /// [lock] paints nothing over it.
+    #[test]
+    fn a_world_paints_its_own_lock_overlay_and_no_one_else_does() {
+        let rime = gtklock("rime", "full");
+        assert!(
+            rime.contains("#emblem-over") && rime.contains("emblem/lock/over.png"),
+            "{rime}"
+        );
+        assert!(rime.contains("animation: over-creep 40s"), "{rime}");
+        let still = gtklock("rime", "still");
+        assert!(
+            still.contains("#emblem-over") && !still.contains("animation"),
+            "{still}"
+        );
+        assert!(still.contains("opacity: 0.85"), "{still}");
+        let wick = gtklock("wick", "full");
+        assert!(!wick.contains("emblem-over"), "{wick}");
     }
 }
 

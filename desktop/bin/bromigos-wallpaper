@@ -147,7 +147,8 @@ restart_swaybg() {
 
 # A world theme (bromigos theme set mire|tidewell|…) brings its own painting: the wallpaper
 # under the live layer and the lock screen's background are made from it, the lock one
-# darkened and softened like the den's. The den variants are the Wick's; the choice is kept
+# darkened and softened like the den's, or the world's own lock plate (lock/plate.webp, as
+# Rime's frosted one) when it has one. The den variants are the Wick's; the choice is kept
 # for when the Wick is back.
 THEME="${XDG_STATE_HOME:-$HOME/.local/state}/bromigos/theme/current"
 
@@ -160,12 +161,13 @@ world_images() {
     name=$(cat "$THEME/name" 2>/dev/null || echo world)
     out="$STATE/world"
     mkdir -p "$out"
-    newest=$(ls -t "$bg"/layers/*.webp "$bg"/comp.webp 2>/dev/null | head -1)
+    # (ls fails on whichever of these a world doesn't have: under pipefail that mustn't end it)
+    newest=$(ls -t "$bg"/layers/*.webp "$bg"/comp.webp "$THEME"/lock/plate.webp 2>/dev/null | head -1 || true)
     if [ ! -f "$out/$name-lock.jpg" ] || [ "$newest" -nt "$out/$name-lock.jpg" ]; then
-        python3 - "$bg" "$out/$name-den.jpg" "$out/$name-lock.jpg" <<'PY' || return 1
+        python3 - "$bg" "$out/$name-den.jpg" "$out/$name-lock.jpg" "$THEME/lock/plate.webp" <<'PY' || return 1
 import glob, os, sys
 from PIL import Image, ImageEnhance, ImageFilter
-bg, den, lock = sys.argv[1:4]
+bg, den, lock, plate = sys.argv[1:5]
 layers = sorted(glob.glob(os.path.join(bg, "layers", "*.webp")))
 if layers:
     im = Image.new("RGBA", (2560, 1440), (0, 0, 0, 255))
@@ -175,8 +177,11 @@ if layers:
 else:
     im = Image.open(os.path.join(bg, "comp.webp")).convert("RGB").resize((2560, 1440), Image.LANCZOS)
 im.save(den + ".tmp.jpg", quality=92)
-soft = im.filter(ImageFilter.GaussianBlur(6))
-ImageEnhance.Brightness(soft).enhance(0.4).save(lock + ".tmp.jpg", quality=92)
+if os.path.isfile(plate):           # the world's own lock plate (lock/plate.webp), painted dark for the lock
+    Image.open(plate).convert("RGB").resize((2560, 1440), Image.LANCZOS).save(lock + ".tmp.jpg", quality=92)
+else:
+    soft = im.filter(ImageFilter.GaussianBlur(6))
+    ImageEnhance.Brightness(soft).enhance(0.4).save(lock + ".tmp.jpg", quality=92)
 os.replace(den + ".tmp.jpg", den)
 os.replace(lock + ".tmp.jpg", lock)
 PY

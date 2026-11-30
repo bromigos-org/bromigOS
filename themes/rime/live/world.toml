@@ -34,6 +34,7 @@ sky = true
 [[layers]]
 id = "aurora"                # the network: the aurora brightens and dims with throughput
 file = "backgrounds/layers/05-aurora.webp"
+video = "live/loops/aurora.mp4"   # the curtains ripple; the still shows until the first frame
 depth = 5
 parallax = 0.03
 glow = { signal = "net", min = 0.22, max = 1.0, ease = 3.0 }
@@ -92,16 +93,16 @@ depth = 40.5
 [[actors]]
 id = "juno"
 kind = "keeper"              # Juno at the radio while you work, a mug when idle, asleep on the bench when locked
-sprite = "live/actors/juno-working.webp"
+sprite = "live/loops/juno-working.mp4"
 at = [870, 830]
 height = 230
 depth = 40.5
 parallax = 0.35
 lamp = { at = [877, 652], color = [1.0, 0.66, 0.32], radius = 20, depth = 40.6 }
 [actors.states]
-working = { motion = "still", rect = [760, 600, 220, 230], lamp = 1.0 }
-dozing = { motion = "still", sprite = "live/actors/juno-dozing.webp", rect = [760, 600, 220, 230], lamp = 0.8 }
-asleep = { motion = "still", sprite = "live/actors/juno-asleep.webp", rect = [760, 600, 220, 230], lamp = 0.3 }
+working = { motion = "still", rect = [760, 600, 220, 230], lamp = 1.0 }       # her loop through the window (its mask: the still's)
+dozing = { motion = "still", sprite = "live/loops/juno-dozing.mp4", rect = [760, 600, 220, 230], lamp = 0.8 }
+asleep = { motion = "still", sprite = "live/loops/juno-asleep.mp4", rect = [760, 600, 220, 230], lamp = 0.3 }
 
 # ---------------------------------------------------------------- the agents: ice-crawlers
 [[actors]]
@@ -147,7 +148,7 @@ parallax = 0.6
 [[actors]]
 id = "flares"
 kind = "event"
-sprite = "live/actors/flare.webp"
+sprite = "live/loops/flare.mp4"
 blend = "add"
 height = 90
 depth = 15
@@ -204,8 +205,90 @@ working = { motion = "roam", range = [90, 8], top = 900, speed = 14, rate = 0.25
 dozing = { motion = "still", sprite = "live/actors/fox-curled.webp", height = 40 }
 asleep = { hidden = true }
 
-[sounds]
-ambient = []                 # wind, the dish motor and the radio's hiss are still to make
+# ---------------------------------------------------------------- craft overhead: network traffic
+[[actors]]
+id = "flybys"
+kind = "flyby"
+switch = "ships"
+signal = "net"
+every = [180, 480]           # seconds between passes on a quiet network
+gain = 2.0                   # at full traffic time runs 3x faster toward the next
+first = [40, 120]
+max = 1
+depth = 4                    # in the sky, behind the mountains and the hut
+haze = [0.04, 0.06, 0.1, 0.4]
+rim = [0.6, 0.8, 0.95, 0.5]  # the aurora's light on their top edges
+[[actors.craft]]
+id = "longhauler"            # a Drift long-hauler: high, far and slow
+sprite = "live/actors/craft-longhauler.webp"
+faces = "left"               # painted bridge-left, engines-right
+weight = 1
+distance = [0.5, 1.0]
+height = [130, 80]
+speed = [30, 18]
+y = [90, 200]
+bob = 1.0
+bank = 0.3
+climb = 10
+haze = 0.3
+bright = 0.85
+lights = [
+  { at = [0.975, 0.36], color = [0.6, 0.8, 1.0], radius = 6, gain = 0.6 },     # the engine bells
+  { at = [0.975, 0.66], color = [0.6, 0.8, 1.0], radius = 6, gain = 0.6 },
+  { at = [0.9, 0.36], color = [0.6, 0.8, 1.0], radius = 5, gain = 0.5 },
+  { at = [0.9, 0.66], color = [0.6, 0.8, 1.0], radius = 5, gain = 0.5 },
+  { at = [0.15, 0.36], color = [1.0, 0.72, 0.35], radius = 3, gain = 0.5 },    # the bridge
+  { at = [0.165, 0.03], color = [1.0, 1.0, 1.0], radius = 3, blink = "strobe", period = 2.2 },
+]
+trails = [{ at = [1.0, 0.52], color = [0.55, 0.75, 1.0], radius = 9, life = 7, every = 0.3, gain = 0.07, spread = 3, sink = 2 }]
+[[actors.craft]]
+id = "petrel"                # Pip Arro's courier, in on a parts run
+sprite = "live/actors/craft-petrel.webp"
+weight = 2
+distance = [0.0, 0.8]
+height = [70, 34]
+speed = [220, 110]
+y = [120, 330]
+bob = 4
+bank = 3.0
+climb = 60
+haze = 0.1
+bright = 0.95
+lights = [
+  { at = [0.8, 0.43], color = [1.0, 0.7, 0.35], radius = 3, gain = 0.4 },      # the lit cockpit
+  { at = [0.17, 0.04], color = [1.0, 1.0, 1.0], radius = 3, blink = "strobe", period = 1.3 },
+]
+[[actors.craft]]
+id = "lifter"                # a wildcat crew's ore hauler, low over the plain
+sprite = "live/actors/craft-lifter.webp"
+weight = 2
+distance = [0.1, 0.9]
+height = [80, 40]
+speed = [90, 50]
+y = [260, 420]
+bob = 5
+bank = 2.0
+climb = 20
+haze = 0.15
+bright = 0.9
+lights = [
+  { at = [0.83, 0.1], color = [1.0, 0.95, 0.85], radius = 5, gain = 1.0 },     # the floodlights
+  { at = [0.16, 0.6], color = [1.0, 0.55, 0.25], radius = 5, gain = 0.8 },     # the thrusters, under it
+  { at = [0.33, 0.62], color = [1.0, 0.55, 0.25], radius = 5, gain = 0.8 },
+  { at = [0.74, 0.62], color = [1.0, 0.55, 0.25], radius = 4, gain = 0.6 },
+]
+
+[loops."live/loops/aurora.mp4"]
+alpha = "luma"               # glow on black: its brightness is its coverage
+
+[sounds]                     # synthesised in code (theme/tools/synth.py) until the lab has a sound model
+ambient = [
+  { file = "live/sounds/wind.wav", every = [20, 45], gain = 0.45 },     # the wind over the glacier
+  { file = "live/sounds/radio.wav", every = [35, 80], gain = 0.25 },    # Juno's radio, its hiss and squelch
+  { file = "live/sounds/motor.wav", every = [90, 200], gain = 0.25 },   # the dish slewing
+  { file = "live/sounds/grind.wav", every = [45, 110], gain = 0.3 },    # a crawler's tracks, far off
+  { file = "live/sounds/crack.wav", every = [70, 160], gain = 0.5 },    # the ice settling
+]
 
 [rollcall]                   # at login the window, the mast and the floodlights wake one by one
 sequence = "lights"

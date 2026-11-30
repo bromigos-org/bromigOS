@@ -54,8 +54,8 @@ it here too.
 > - real weather from your location, as an opt-in;
 > - a spoken roll call at login, where the post checks in and signs off with
 >   **STILL LIT.**;
-> - a lock screen and a screensaver of each world's own. Today every theme shares the
->   lock screen and the Drift screensaver, in its own colours.
+> - a screensaver of each world's own. Today every theme shares the Drift screensaver, in
+>   its own colours. A world can have its own lock screen, as Rime does.
 
 <!-- site:worlds-sources -->
 ## Where the data comes from
@@ -244,6 +244,7 @@ workings are out on it, and clear blue ice breaks through the snow in front.
 | The light on the mast | Your homelab, all green |
 | A small heated drone at the window | VECTOR |
 | Ice-foxes by the door | Whether you're working |
+| Craft crossing the sky now and then | Network traffic |
 | The monitor on the radio bench | Den TV, when a channel is on. Juno hosts its guide. |
 
 How they behave:
@@ -265,9 +266,21 @@ How they behave:
 Every asset of Rime was made on the lab ([Lab only](#lab-only)). Its recipes are in
 `themes/rime/art.toml`.
 
-> **Planned for Rime.** Sounds: wind, the dish motor, the radio's hiss. A drill rig for a
-> personal plugin's fills. Craft crossing the sky. The lock screen: frost creeping over the
-> emblem.
+- **Juno, the aurora and the flares** are video loops made on the lab: Juno talks, sips
+  and breathes in the window, the curtains of the aurora ripple, and a flare burns as it
+  rises.
+- **Craft** cross the sky now and then, for network traffic: a Drift long-hauler, Pip
+  Arro's Petrel on a parts run, and a wildcat crew's ore lifter. `bromigos anim off ships`
+  turns them off.
+- **Sounds:** the wind over the glacier, Juno's radio, the dish slewing, a crawler's tracks
+  far off, and the ice settling. They're synthesised in code (`theme/tools/synth.py`) until
+  the lab has a sound-effects model.
+- **The lock screen:** Rime's own plate, its scene through a frozen window, and frost that
+  creeps over the burn-in after the screen locks ([theming.md, "A world's lock
+  screen"](theming.md#a-worlds-lock-screen)).
+
+> **Planned for Rime.** A drill rig for a personal plugin's fills. Loops for the crawlers
+> and the foxes, which need a matte the lab's video model doesn't make yet.
 
 <!-- site:world:wick -->
 ## The Wick's den

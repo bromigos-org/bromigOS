@@ -377,6 +377,58 @@ def sigil_svg(st, small=False):
     return f(st, small) if f else ""
 
 
+# ------------------------------------------------------------------ the lock screen's overlay
+def _frost(st):
+    """Rime: frost come over the burn-in on the lock screen. Ice crystals and branching
+    ferns, thick on the ring and at the edge, thinning to nothing over the flame. Drawn on the
+    lock layers' 560 px canvas, where the emblem is 400 px in the middle."""
+    import random
+    r = random.Random(9)                                  # the same frost every build
+    ink = st.get("frost", st.get("snow", "#f2fbff"))
+    out = []
+    k = 400.0 / 1000.0                                    # emblem units to lock px
+    cx = cy = 280.0
+
+    def fern(x, y, ang, length, w, depth):
+        if depth <= 0 or length < 4:
+            return
+        x2, y2 = x + length * math.cos(ang), y + length * math.sin(ang)
+        out.append(f'<line x1="{x:.1f}" y1="{y:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke-width="{w:.2f}"/>')
+        for t in (0.35, 0.6, 0.85):
+            bx, by = x + (x2 - x) * t, y + (y2 - y) * t
+            for side in (-1, 1):
+                fern(bx, by, ang + side * math.radians(55 + r.uniform(-8, 8)), length * 0.38, w * 0.7, depth - 1)
+    for _ in range(46):                                   # ferns growing in from the ring and the edge
+        a = r.uniform(0, 2 * math.pi)
+        rad = r.choice((R_OUT * k + r.uniform(0, 70), R_BAND * k + r.uniform(-20, 20)))
+        x, y = cx + rad * math.cos(a), cy + rad * math.sin(a)
+        inward = math.atan2(cy - y, cx - x) + r.uniform(-0.6, 0.6)
+        fern(x, y, inward, r.uniform(26, 58), 1.6, 3)
+    for _ in range(70):                                   # loose crystals, fewer toward the middle
+        a = r.uniform(0, 2 * math.pi)
+        rad = 280 * math.sqrt(r.uniform(0.25, 1.0))
+        x, y = cx + rad * math.cos(a), cy + rad * math.sin(a)
+        rr = r.uniform(3, 9) * (rad / 280)
+        for j in range(6):
+            b = math.radians(60 * j + r.uniform(-5, 5))
+            out.append(f'<line x1="{x:.1f}" y1="{y:.1f}" x2="{x + rr * math.cos(b):.1f}" '
+                       f'y2="{y + rr * math.sin(b):.1f}" stroke-width="1.1"/>')
+    # a thin rime fog where the ferns are thickest: on the ring
+    fog = (f'<circle cx="{cx}" cy="{cy}" r="{R_BAND * k:.1f}" fill="none" stroke="{ink}" '
+           f'stroke-width="{(R_OUT - R_IN) * k:.1f}" opacity="0.10"/>')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="560" height="560" viewBox="0 0 560 560">{fog}'
+            f'<g stroke="{ink}" stroke-linecap="round" fill="none" opacity="0.85">{"".join(out)}</g></svg>')
+
+
+OVERS = {"frost": _frost}
+
+
+def lock_over_svg(st):
+    """The lock screen's overlay for a post whose emblem.toml says lock_over, else None."""
+    f = OVERS.get(st.get("lock_over", "none"))
+    return f(st) if f else None
+
+
 # ------------------------------------------------------------------ documents
 def svg(parts=("halo", "ring", "flame"), angle=0.0, background=None, glow=False, size=1000, small=False,
         spec=None):
