@@ -202,9 +202,9 @@ function NeedCard({ n, co, now, canAct }: { n: OvNeed; co: OvCompany | undefined
         onChoose={(c, note) => sendChoice(q ? { company: n.company, request: q.short_id } : { company: n.company, need: { kind: n.kind, ref: n.ref || n.short_id } }, c, note)} />}
       {q && q.options.length > 0 && !needChoices(n) && <span className="small muted" title="The options offered">options: {q.options.join(" · ")}</span>}
       {q && needChoices(n) && (
-        <span className="rq-answer" title={`Pick an answer: the card gives you the words to send VECTOR. BRODEC on your phone answers ${q.short_id} too`}>
+        <span className="rq-answer" title={canAct ? `Your pick is sent to VECTOR as your answer to ${q.short_id}` : `Pick an answer: the card gives you the words to send VECTOR. BRODEC on your phone answers ${q.short_id} too`}>
           <Icon id="i-voice" size={16} />
-          Pick one: the card gives you the words for VECTOR
+          {canAct ? "Your pick goes to VECTOR" : "Pick one: the card gives you the words for VECTOR"}
         </span>
       )}
       {q && !needChoices(n) && (
