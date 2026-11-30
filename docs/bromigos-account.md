@@ -5,9 +5,10 @@ on the desktop needs it. This page explains how the sign-in works, where its par
 and how other bromigOS code uses it. The manual's
 [Your Bromigos account](../manual/src/bromigos-account.md) page is the user's guide.
 
-> **Not live yet.** The account service at auth.bromigos.org and account.bromigos.org is
-> being built. bromigOS is built against the contract below, and tested against a stand-in
-> server. The first sign-ins against the real service are still to be checked.
+> **Live.** `bromigos login` signs in against the account service at auth.bromigos.org (its
+> discovery document names the device, token and userinfo endpoints below), and the lab's
+> session store accepts the tokens it gives. The tests still run against a stand-in server.
+> The Lab board signs in with the same issuer and client ([board.md](board.md#signing-in)).
 
 ## The parts
 
