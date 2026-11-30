@@ -224,7 +224,15 @@ test("each column shows its first few, then Show N more, which scrolls inside th
   await expect(schedules.locator(".rm-line")).toHaveCount(4);
   await expect(schedules.locator(".gx-more")).toHaveAttribute("aria-label", "Show 18 more schedules");
   // finished work is one row at the owner's screen: title and mark on one line, the company under it
-  for (const row of await shelf.locator(".rm-list > li").all()) expect((await row.boundingBox())!.height).toBeLessThan(80);
+  // (measured by its parts, not pixels of the whole row, so a fallback font in CI reads the same)
+  for (const row of await shelf.locator(".rm-list > li").all()) {
+    const [title, mark, what] = await Promise.all([".rm-title", ".rm-mark", ".rm-what"].map((c) => row.locator(c).boundingBox()));
+    // the mark sits beside the title, never wrapped under the row
+    expect(mark!.x).toBeGreaterThanOrEqual(title!.x + title!.width - 1);
+    expect(mark!.y).toBeLessThan(title!.y + title!.height);
+    expect(what!.height).toBeLessThan(24);
+    expect(await row.locator(".rm-editions, ul").count()).toBe(0);
+  }
   const mark = shelf.locator(".rm-list > li").first().locator(".rm-mark");
   await expect(mark).toHaveText("✓ merged #205");
   expect((await mark.getAttribute("title"))!.match(/review approved · lynx/g)).toHaveLength(1);
