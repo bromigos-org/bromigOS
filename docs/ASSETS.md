@@ -366,7 +366,8 @@ resized to WebP for the repository.
     1400 wide. The faces are the public roster's.
   - `shift-crew.webp`: the shift window's crew across example-co and other-co, drawn the same way
     (`--route crew`), 1400 wide. The faces are the public roster's.
-  - `command-center-tour.webp` (also in the manual's images) and `desktop-tour.webp`: short
+  - `command-center-tour.webp` (also in the manual's images) and `desktop-tour.webp` (the README's
+    tour of the desktop, the shift, the Command Center, the themes and Tidewell): short
     animated WebP loops cut from the pictures in this folder by `tools/media/clip.py`, from the
     storyboards in `tools/media/clips/` (a slow push in on each still, crossfades, no sound),
     under 2 MB each. They contain nothing the stills don't.

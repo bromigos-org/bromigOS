@@ -33,26 +33,36 @@
   "sources": "65c5c5addefdf7d689dc49452eb46188b8147274d26905e3c8a4770383142bbe"
  },
  "clip-command-center": {
-  "by": "media run",
-  "commit": "dd08d00a39f55353f61cddb3c467b8611320e1a7",
+  "by": "locked by hand",
+  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
   "files": 6,
-  "made": "2026-11-30T06:31Z",
+  "made": "2026-11-29T22:41:53-08:00",
   "outs": {
    "docs/images/command-center-tour.webp": "04e769808aefd8da92238ecaa806040826a024f7",
    "manual/src/images/command-center-tour.webp": "04e769808aefd8da92238ecaa806040826a024f7"
   },
   "sources": "8e5f4d9b6e4a9b47c27113c6ddd00fc067976812e279e0fcbb044eef7cf3457a"
  },
- "customize-widgets": {
-  "by": "history",
-  "commit": "cd105e1ad17b7a15e606ce9f337e26f8410455ec",
-  "files": 64,
-  "made": "2026-10-10T00:48:36-07:00",
+ "clip-desktop-tour": {
+  "by": "media run",
+  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
+  "files": 7,
+  "made": "2026-11-30T07:04Z",
   "outs": {
-   "docs/images/customize-widgets.webp": "93ce442956240ba166b716cddcee7bb5c1526cc0",
-   "manual/src/images/customize-widgets.webp": "93ce442956240ba166b716cddcee7bb5c1526cc0"
+   "docs/images/desktop-tour.webp": "b6051288ebe3467be4c39414d31f90deb7aa3747"
   },
-  "sources": "771f5afc6a342a21f7a125ca97f4a87a51a190ea0e930b0dcac974f96ca5b98e"
+  "sources": "70e4c75b9eb56d1f8eafacaa479a97d63a345ab14d2ca91da1354f5dc4b39d45"
+ },
+ "customize-widgets": {
+  "by": "media run",
+  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
+  "files": 84,
+  "made": "2026-11-30T07:01Z",
+  "outs": {
+   "docs/images/customize-widgets.webp": "9324325e4cc7089a1548d291fe31fcf626ea5536",
+   "manual/src/images/customize-widgets.webp": "9324325e4cc7089a1548d291fe31fcf626ea5536"
+  },
+  "sources": "a70a9473fac770e3fd7fd8b9948248b84ea28355e83fad665349effe8d56c2c5"
  },
  "den-colour-themes": {
   "by": "history",
@@ -117,26 +127,26 @@
   "sources": "62e8344545b30e719e9a528207d75be637de0c160046cddd4800a1ce57726ae3"
  },
  "driftmap": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 50,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
+  "files": 59,
+  "made": "2026-11-30T07:01Z",
   "outs": {
-   "docs/images/drift-map.webp": "4eb1579b1cbded48082acd6296244fe8b7c5034a",
-   "manual/src/images/driftmap.webp": "457ecf596c8187fac4478bce4ba6fe6e35f7148f"
+   "docs/images/drift-map.webp": "c09aa4d6ade325b977bcc993a019db27d9c792db",
+   "manual/src/images/driftmap.webp": "c09aa4d6ade325b977bcc993a019db27d9c792db"
   },
-  "sources": "2f4526d63ca5e552c19edd4cc725e26842cfc879c4ba24a41307464ca8d359cb"
+  "sources": "3f9f9f981d9203ad164fa806db39f1664d693593cfc45e6814101e33989c92b6"
  },
  "edit-mode": {
-  "by": "history",
-  "commit": "cd105e1ad17b7a15e606ce9f337e26f8410455ec",
+  "by": "media run",
+  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
   "files": 5,
-  "made": "2026-10-10T00:48:36-07:00",
+  "made": "2026-11-30T07:01Z",
   "outs": {
-   "docs/images/edit-mode.webp": "4bf4812808fa5aa97f370a80ffee1e05bfc16371",
-   "manual/src/images/edit-mode.webp": "4bf4812808fa5aa97f370a80ffee1e05bfc16371"
+   "docs/images/edit-mode.webp": "8c85010d0b4ba29eebdccabc02266b460364edf8",
+   "manual/src/images/edit-mode.webp": "8c85010d0b4ba29eebdccabc02266b460364edf8"
   },
-  "sources": "31a2e3979b776ee4573fd56b0a0169bfb28fbfe297aa816008986c8e9ebed149"
+  "sources": "144b11f796d9990227f583bccf4c468c39cadd495263f21890e7d15665d51e53"
  },
  "fieldkit-boot-menu": {
   "by": "history",
@@ -179,26 +189,26 @@
   "sources": "c5d19b591bac3cc9f722f59bfdc12261eeadd4c05bebdaebaf4297856def97e6"
  },
  "hero-wick": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 287,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
+  "files": 443,
+  "made": "2026-11-30T07:01Z",
   "outs": {
-   "docs/images/hero-wick.webp": "9761f8573322aad01eaf85227c134c69475a0ff8",
-   "manual/src/images/desktop.webp": "108ee000a4293ac6ecbd80a9b5f55a853b8748e2"
+   "docs/images/hero-wick.webp": "0dcaa1ce3ff1e214ca3d55548b910094894fa2ad",
+   "manual/src/images/desktop.webp": "0dcaa1ce3ff1e214ca3d55548b910094894fa2ad"
   },
-  "sources": "1174e669bfbcd9ac255813dd35a5c71cbf17bdb5c3b9ab0abdfea81ce88d366c"
+  "sources": "d5b07c08f13806ccd60e70acfeb03e24173f5e0b68b988447d49f6c71811ac3e"
  },
  "holodeck": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 78,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
+  "files": 87,
+  "made": "2026-11-30T07:01Z",
   "outs": {
-   "docs/images/holo-deck.webp": "ca16e26e84c03ef781c5225515ddee0162a3ede4",
-   "manual/src/images/holodeck.webp": "8896d9d1fd1586e1c43c9d9e4217b2d068b47482"
+   "docs/images/holo-deck.webp": "77eb9de1e378a53c982df9515ae7e3cdda5948aa",
+   "manual/src/images/holodeck.webp": "77eb9de1e378a53c982df9515ae7e3cdda5948aa"
   },
-  "sources": "fdd8ac534eed4881096e6ad7424d0f5f9b3cbdc8247cd15c6840ca2023391dec"
+  "sources": "acb775c773f3e0989d17fc47bc7f72ccfdd8ed36bbc2d0d6bb80a2a01c2d8c9f"
  },
  "hologram-gallery": {
   "by": "history",
@@ -421,14 +431,14 @@
   "sources": "e3e97a9e344857a45593368c0a64fc14e658bed190fbe87e7946394f75e4ed4e"
  },
  "lab-console": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 5,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
+  "files": 8,
+  "made": "2026-11-30T07:01Z",
   "outs": {
    "docs/images/lab-console.webp": "40f73034240b189fa3555624e6df85bc4e1fbb29"
   },
-  "sources": "2ce08144b2b29bfa75ae146760a393292d23693940e7218a89b40390596f9130"
+  "sources": "e38b2ef520c058fdbb7d6bd4d16b6c4ec61a605d6ea2759a831e451b1822812d"
  },
  "live-desktop-stick": {
   "by": "history",
@@ -451,14 +461,14 @@
   "sources": "124224bc3fc037df42cedac75c193d9155362fe992b33344f4886f7c11574c4b"
  },
  "loop-tidewell": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 337,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
+  "files": 493,
+  "made": "2026-11-30T07:01Z",
   "outs": {
-   "docs/images/tidewell-loop.webp": "d2a6390c859408f71875ab88fa640c0f728075b9"
+   "docs/images/tidewell-loop.webp": "4ac87af6ba2410d44bfcd1e3f28633cd3a358400"
   },
-  "sources": "07b256a3093757cec672a31e98a4f68c8f930dd5e48d9a61728ca5f42618452b"
+  "sources": "cf66339517200c9c031a9c99fb1e3eb3997714dcede4c9fc4a7353c7f941df9d"
  },
  "manual-lab-console": {
   "by": "media run",
@@ -531,15 +541,15 @@
   "sources": "63f16e267d63abb42ebc20fd5e054462695d882f18acc3905382f94808eeb165"
  },
  "menu": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 93,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
+  "files": 107,
+  "made": "2026-11-30T07:01Z",
   "outs": {
-   "docs/images/menu.webp": "c2b6950adf963fd9601d794ac1ee399e46d2b75d",
-   "manual/src/images/menu.webp": "c2b6950adf963fd9601d794ac1ee399e46d2b75d"
+   "docs/images/menu.webp": "886cb0ed78beaed0972418221e0748ca11292ac2",
+   "manual/src/images/menu.webp": "886cb0ed78beaed0972418221e0748ca11292ac2"
   },
-  "sources": "fa6bdaeeaf9d4e3f4eb8b573da0d54c13687e811f03a54f7add99d520f542025"
+  "sources": "5bb4fcd489f67e7168afcffcea3b2ff2ddd3a7f23bbb39e63544747dab0330eb"
  },
  "panels-cinder": {
   "by": "history",
@@ -793,15 +803,15 @@
   "sources": "71f43cca25dd8c968ee3bccd99da6514b8c8f34c1de5e716b3e348f031968e4b"
  },
  "settings": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 34,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
+  "files": 41,
+  "made": "2026-11-30T07:01Z",
   "outs": {
-   "docs/images/settings-theme.webp": "d913c7cc5626fb33de45da19e04ddac3938fa9fd",
-   "manual/src/images/settings.webp": "7553e68df92f8c6271d425e4e2a55ac81828eb0e"
+   "docs/images/settings-theme.webp": "7d571cfc672a6a3e8e24922b285400f4e7ed8f6b",
+   "manual/src/images/settings.webp": "7d571cfc672a6a3e8e24922b285400f4e7ed8f6b"
   },
-  "sources": "10851348c266486380610f3fec5d0227593c9b8e03866dbcc3bf3386100594bc"
+  "sources": "1a262a0390383355602956a1a7b497d9b47d3c0fb41bfee45be1b4aed5773b87"
  },
  "settings-accessibility": {
   "by": "media run",
@@ -908,25 +918,25 @@
   "sources": "176e5c03a5e272bc0e12f6df48ef304b8d173a97ab218a8b8960b539713db6da"
  },
  "shift-crew": {
-  "by": "media run",
-  "commit": "dd08d00a39f55353f61cddb3c467b8611320e1a7",
+  "by": "locked by hand",
+  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
   "files": 67,
-  "made": "2026-11-30T06:31Z",
+  "made": "2026-11-29T22:41:53-08:00",
   "outs": {
    "docs/images/shift-crew.webp": "8c90e54a3b50ab5a45929fb99e56e460dd36fc79"
   },
   "sources": "176e5c03a5e272bc0e12f6df48ef304b8d173a97ab218a8b8960b539713db6da"
  },
  "shift-desk": {
-  "by": "history",
-  "commit": "d286a0b9d3ca16350a195c98605c488f35df0cd1",
-  "files": 79,
-  "made": "2026-11-29T10:19:04-08:00",
+  "by": "media run",
+  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
+  "files": 82,
+  "made": "2026-11-30T07:01Z",
   "outs": {
-   "docs/images/shift-desk.webp": "82db41ccd1912e355bcc3c765f037b7f241b7ab4",
-   "manual/src/images/shift-desk.webp": "82db41ccd1912e355bcc3c765f037b7f241b7ab4"
+   "docs/images/shift-desk.webp": "3ae6dd238588f4a9fe39b66b0b775c1ef4534fb4",
+   "manual/src/images/shift-desk.webp": "3ae6dd238588f4a9fe39b66b0b775c1ef4534fb4"
   },
-  "sources": "38e076c5565ad692df66ec2ad21bf4c4711c133aa7e92aae67f6c65591713bac"
+  "sources": "02ee095d4cc4e5473ae723085d344097987ad4ec6a9761c1f188d530570e2f4d"
  },
  "shift-window": {
   "by": "media run",
@@ -940,59 +950,59 @@
   "sources": "176e5c03a5e272bc0e12f6df48ef304b8d173a97ab218a8b8960b539713db6da"
  },
  "theme-cinder": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 271,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
+  "files": 426,
+  "made": "2026-11-30T07:01Z",
   "outs": {
-   "docs/images/cinder-desktop.webp": "1f660eff4113d5c013efe0e0ec861dd97c96c8e4",
-   "manual/src/images/theme-cinder.webp": "861c533e596198507a2a77921e6da753f26df8e0"
+   "docs/images/cinder-desktop.webp": "cd1a5626987c6a60aab02e1b63b902ac26aad84a",
+   "manual/src/images/theme-cinder.webp": "cd1a5626987c6a60aab02e1b63b902ac26aad84a"
   },
-  "sources": "14107eaa9f8a910b3e4acd12475c35e0408827383e319c293b350aa6cb695b48"
+  "sources": "09fcea63c9558e5eb3a52c42ad982de1fef792f25166bde61db8caff44bfb53e"
  },
  "theme-switcher": {
-  "by": "history",
-  "commit": "10c0bd7efcc9142420b53b82141ffa76d54404a0",
-  "files": 286,
-  "made": "2026-10-20T12:43:29-07:00",
+  "by": "media run",
+  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
+  "files": 287,
+  "made": "2026-11-30T07:01Z",
   "outs": {
-   "docs/images/theme-switcher.webp": "3aadbeee13d4fa15070a98df1df6ca8f096511c8",
-   "manual/src/images/theme-switcher.webp": "3aadbeee13d4fa15070a98df1df6ca8f096511c8"
+   "docs/images/theme-switcher.webp": "023216afa662443e278db19b25dc221c4c3b61a3",
+   "manual/src/images/theme-switcher.webp": "023216afa662443e278db19b25dc221c4c3b61a3"
   },
-  "sources": "bf838a56685653598ae7247b6c8a8247410fb536931d66f03d0ec73bb91fdf9d"
+  "sources": "9d246b1d89d2ec3e787b23013a2e7cd2db9eac3764aa8b680bc360ef577770de"
  },
  "themes-grid": {
-  "by": "history",
-  "commit": "c0767f1f832d50a256337917c2de065bd32462fb",
-  "files": 484,
-  "made": "2026-10-20T10:38:06-07:00",
+  "by": "media run",
+  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
+  "files": 556,
+  "made": "2026-11-30T07:01Z",
   "outs": {
-   "docs/images/themes-grid.webp": "4107de0d8df76b0fe113c323a99509bcff834d1b",
-   "manual/src/images/themes-grid.webp": "4107de0d8df76b0fe113c323a99509bcff834d1b"
+   "docs/images/themes-grid.webp": "d768a162e7ba814bb7288ec50ba7ededb191f893",
+   "manual/src/images/themes-grid.webp": "d768a162e7ba814bb7288ec50ba7ededb191f893"
   },
-  "sources": "f68dbc1be31aba051c1360962a2772a9acbaa44fd616d266fe0117996e934f63"
+  "sources": "759e75b6da4f30e5d49fb390113d9d68cc6544910e13e84dc6cb9edb5a045842"
  },
  "timeline": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 78,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
+  "files": 87,
+  "made": "2026-11-30T07:01Z",
   "outs": {
-   "docs/images/timeline.webp": "322cc93625168a6983a0e202fd1936d28fd1eba0",
-   "manual/src/images/timeline.webp": "0976ab75dab3f86b3469e56cd1ee6f7d054e1049"
+   "docs/images/timeline.webp": "3b4b838a81c1bccf58608a54c304ac0a63a53d9a",
+   "manual/src/images/timeline.webp": "3b4b838a81c1bccf58608a54c304ac0a63a53d9a"
   },
-  "sources": "fdd8ac534eed4881096e6ad7424d0f5f9b3cbdc8247cd15c6840ca2023391dec"
+  "sources": "acb775c773f3e0989d17fc47bc7f72ccfdd8ed36bbc2d0d6bb80a2a01c2d8c9f"
  },
  "vector": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 12,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
+  "files": 16,
+  "made": "2026-11-30T07:01Z",
   "outs": {
-   "docs/images/vector.webp": "1f97982d186a20a0747f43d0a0039525edd06c57",
-   "manual/src/images/vector.webp": "022076a72b116ccc25984394193318ef37a359cb"
+   "docs/images/vector.webp": "6dfa3501260981631961279cac45ae9072a3ad5c",
+   "manual/src/images/vector.webp": "6dfa3501260981631961279cac45ae9072a3ad5c"
   },
-  "sources": "e29de4034cbb0a7082e413c0ac81ab81b5f9161e1f0668bce6888b36328c7e54"
+  "sources": "07bcf949924c73e0768945811a61aa45c52c119c2ff0d1fdc0c3b8cc62588363"
  },
  "welcome-tour-ghosts": {
   "by": "history",
@@ -1065,26 +1075,26 @@
   "sources": "fef06d282dc560c5c8ef97c5936016377083696e1e261d41dbec1b20fe3fce28"
  },
  "world-mire": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 355,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
+  "files": 511,
+  "made": "2026-11-30T07:01Z",
   "outs": {
-   "docs/images/mire-desktop.webp": "e84d61d6e47b58e0fe4dbca3631af3b712424d0a",
-   "docs/images/world-mire.webp": "261fbb1b482cc546e352efb8f5d6c861a2c9a3cf",
-   "manual/src/images/world-mire.webp": "e84d61d6e47b58e0fe4dbca3631af3b712424d0a"
+   "docs/images/mire-desktop.webp": "3c26aa070d7013fe916bffeddc956eb701d87ddd",
+   "docs/images/world-mire.webp": "3c26aa070d7013fe916bffeddc956eb701d87ddd",
+   "manual/src/images/world-mire.webp": "3c26aa070d7013fe916bffeddc956eb701d87ddd"
   },
-  "sources": "10259243f37c5b690e0e0164eebf44d567d32f41c9e332a48941d0681d75921c"
+  "sources": "3b0bcb1c774fa25bb50ddc0c391dcd0ded6afb77cf00066c56e6ef335b6f5187"
  },
  "world-tidewell": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 337,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
+  "files": 493,
+  "made": "2026-11-30T07:01Z",
   "outs": {
-   "docs/images/world-tidewell.webp": "c360aaa5b5d29f1b2dcdb822fb12d939bd76b8b2",
-   "manual/src/images/world-tidewell.webp": "fb2e4ffb633fedf10ec4c2f5366905437270d084"
+   "docs/images/world-tidewell.webp": "43e1ee04e4c0489c575dd6e7f93e2321657d9b7c",
+   "manual/src/images/world-tidewell.webp": "43e1ee04e4c0489c575dd6e7f93e2321657d9b7c"
   },
-  "sources": "c03843a4ee7ab74592cdc6634efeb84a1e3765a43197d21b581cf69200b2d92e"
+  "sources": "5bc01efb4c34b1f1be5f511664dbdfa08c527fd3696fabdf6b1c2c50b574f633"
  }
 }
