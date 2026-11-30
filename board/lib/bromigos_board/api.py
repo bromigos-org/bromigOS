@@ -588,7 +588,7 @@ async def get_overview(request):
     cleaned where it was read (bromigos_homelab.overview); it is text all the same, never markup."""
     rec = session_of(request)
     if not rec:
-        return error(401, SIGNED_OUT)
+        return error(401, SIGNED_OUT_())
     touch_wanted()
     doc = await run_in_threadpool(overview_now)
     state, _ = await run_in_threadpool(lab_state)
