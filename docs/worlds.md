@@ -7,9 +7,11 @@ that draws the animated background, draws it behind your windows.
 
 bromigOS ships two worlds, Mire and Tidewell. The default theme, the Wick, has the den
 instead: a painted radio room with live screens. This page says what each thing in them
-shows, and describes the worlds planned next.
+shows, describes the worlds planned next, and is the playbook for building one.
 
-- To build a world, read [theming.md, "Make a world"](theming.md#make-a-world).
+- To build a world, start with [Building a world](#building-a-world) below. The format
+  is in [theming.md, "Make a world"](theming.md#make-a-world), and the art tooling in
+  [art.md](art.md).
 - Every element of the live layer, with its data and settings, is in
   [live/docs/ELEMENTS.md](../live/docs/ELEMENTS.md).
 - For users, the manual's [Themes and worlds](../manual/src/themes-and-worlds.md) page.
@@ -235,6 +237,189 @@ The den doesn't show your agents. The Swarm deck (**Super+Shift+S**) does, as st
 
 > **Planned for the den.** Agents as craft in the den, with the same "needs you" gesture
 > as the worlds.
+
+## Building a world
+
+This is the playbook for turning a colour theme into a world. It comes from how Mire and
+Tidewell were built, and from what they lacked at first. The format reference is
+[theming.md, "Make a world"](theming.md#make-a-world). The art tooling is
+[art.md](art.md). What may ship is [ASSETS.md](ASSETS.md).
+
+### Lab only
+
+**Every asset of a world is made on the lab's own models, through its ComfyUI and its
+tools.** That covers the concept boards, the scene, the creatures and the keeper, the
+loops, the TV's art, the emblem and the previews. No asset of a new world goes to a cloud
+model.
+
+- A new world's `art.toml` says `lab_only = true`. `bromigos art init <world>` writes it
+  that way. With it, `bromigos art` refuses a model that isn't a lab workflow
+  (`homelab:<workflow>`) or a provider that isn't a ComfyUI. An asset that names neither
+  never falls through to the cloud, whatever `create.toml` says.
+- `tools/assets/check-lab-only.py` runs on every pull request. It fails when a world's
+  `art.toml` lacks `lab_only = true` or names a cloud model, or when its `art.log.jsonl`
+  records a cloud job or credits.
+- **If the lab can't make something well, that's a lab ticket, not a cloud call.** Say
+  what's missing, such as a model to add to the lab or a workflow to build, and file it.
+  The asset waits for it.
+- Mire and Tidewell were made before this rule, partly on a cloud service. They are the
+  only exceptions. Their recipes stay as the record of how they were made.
+
+The lab's models and their licences are in [art.md](art.md#art-made-on-a-comfyui). Use
+only models whose licence lets the art ship: Qwen-Image-2512, Qwen-Image-Edit-2511, Wan
+2.2, SeedVR2, Lucida and BiRefNet are Apache-2.0 or MIT. Qwen-Image 2.1 is
+non-commercial, so it never makes a shipped asset. Each job's licence is in the log.
+
+### What a finished world contains
+
+| Part | What it is | Where |
+|---|---|---|
+| Lore | The post, its keeper, what lives there, its mark and motto, as a short public blurb | `theme.toml` `canon`; the world bible holds the rest |
+| Concept boards | Three genuinely different takes on the post, and the one picked | `art/boards/` (not in Git); the pick noted in `art.toml` |
+| Scene | The painting at night, 2560×1440, split into layers back to front | `backgrounds/layers/NN-name.webp`, `backgrounds/comp.webp` |
+| Living backdrop | Optional: a seamless loop of the whole scene | `live/loops/backdrop.mp4` |
+| Creatures | One kind for agents, and kinds for the network, notifications, lab health, fills and your activity | `live/actors/`, `live/loops/` |
+| Keeper | Three states: working, dozing and asleep, plus a pose for an event | `live/actors/`, `live/loops/` |
+| Craft | Ships crossing the sky now and then, for network traffic | `live/actors/craft-*.webp` |
+| Live layer | Every element bound to a real signal | `live/world.toml` |
+| TV | Optional: a screen in the scene that plays Den TV | `[tv]` in `live/world.toml` |
+| Sounds | Optional: ambient cues by your activity | `live/sounds/*.wav` |
+| Emblem | The burn-in in the post's colours, with its motto, gap and sigil | `emblem/emblem.toml` and the built kit |
+| Colours | The colour roles, kept equal to its `wick-<world>` twin if it has one | `colors.toml` |
+| Panels | Keep-clear areas over the scene's focal points, and a layout made for it | `widgets/layout.toml` |
+| Holograms | The post and its creatures for VECTOR's gallery | `holo/` |
+| Intercept | The static at login and unlock | `theme.toml` `[intercept]` |
+| Previews | The switcher's card, and the docs' and site's pictures | drawn by `bromigos theme previews` |
+| Tests | The checks below, passing | |
+| Docs | Its section on this page, its rows in ASSETS.md, the manual and the site | |
+
+The lock screen and the screensaver are shared by every theme for now (see
+[What every world does](#what-every-world-does)).
+
+### Stages
+
+Build a world in this order. Each stage ends with something you can look at.
+
+1. **Lore.** Read the post's entry in the world bible. Write the scene, the keeper's three
+   states, which creature shows which reading, the mark and the motto. Keep to the bible's
+   tone and use original names only. Its design goes in [Planned worlds](#planned-worlds)
+   first, in the same shape as the others, so the worlds can be compared. Only a finished,
+   public-safe blurb goes into this repository. A second model reviews the lore against
+   the bible before anything is painted.
+2. **Three concept boards.** Paint three takes on the post that genuinely differ: a
+   different viewpoint, time, composition or palette, not three crops of one idea. Make
+   them from a grey blockout of the layout with Qwen-Image-Edit-2511, or from text with
+   Qwen-Image-2512, on the lab. Put each next to Mire and Tidewell, and next to the
+   shipped holograms of the post, so the comparison is fair.
+3. **Pick.** A vision judge from a different model family than the one that wrote the
+   prompts scores the boards against the brief: the universe's kitbashed, used look,
+   bright and varied colour, a clear focal point, room for panels, and space for every
+   creature the mapping needs. A person or a lead makes the final call (see
+   [Who decides](#who-decides)).
+4. **The scene.** Paint the chosen board up to 2560×1440 at night, with masked edits for
+   each piece the mapping needs: where agents appear, where the keeper sits, the TV. Paint
+   the moving things *out* of the plate, so the live layer can draw them. Split it into
+   layers back to front, and write fixes back into the layers with
+   `theme/tools/plate-patch.py`.
+5. **Creatures and the keeper.** Paint each on a plain ground, in the scene's light. Cut
+   it out with Lucida. Animate it with Wan 2.2 and loop it with `theme/tools/glow-loop.py`.
+   The keeper needs working, dozing and asleep. A creature for agents needs a `front` view
+   for "needs you".
+6. **The live layer.** Write `live/world.toml`: layers, water, clock, effects and actors,
+   each bound to a real signal. Try every state on a desktop with
+   `bromigos-live world set` and `bromigos-live world event`. Write the rendered states to
+   a folder for review.
+7. **The TV.** If the world has one, paint the set into the scene and give its glass to
+   `[tv]`. Not every world needs a TV.
+8. **Panels and the emblem.** Mark the focal points as keep-clear areas, and make the
+   layout for the scene. Write `emblem/emblem.toml` and build the kit. A new gap or sigil
+   needs drawing code in the emblem builder first.
+9. **Previews and tests.** Draw the switcher's previews and the docs' pictures, and run
+   every check below.
+10. **Docs and the site.** Move the world from "Planned" to its own section here, add its
+    rows to ASSETS.md, update the manual's
+    [Themes and worlds](../manual/src/themes-and-worlds.md) page, and the site.
+
+Mire and Tidewell's first comps were painted from text, then fixed with masked edits:
+Mire took four more edits for the gunship, the stars, the Sleeper's pieces and an empty
+porch. Painting from a blockout first saves most of those edits.
+
+### How the art is made and logged
+
+Every asset is a recipe in `themes/<world>/art.toml`, and every job is a line in
+`art.log.jsonl` ([art.md](art.md)).
+
+```bash
+bromigos art init rime          # a new world's art.toml, lab-only
+bromigos art status rime        # what's made, missing, stale or new
+bromigos art plan rime          # what a run would make (0 credits on the lab)
+bromigos art run rime           # make it, and log each job
+```
+
+- Pin each asset to a lab workflow: `model = "homelab:qwen-image-edit-2511"`.
+- Keep prompts in `art/prompts/` with `prompt_file`, or inline. The log holds only the
+  prompt's hash.
+- A local step, such as a layer split or a resize, is a `command` asset, so the chain
+  from board to shipped file is all in one file.
+- Art made by hand, or by a script outside `bromigos art`, is recorded with
+  `bromigos art mark`, with `--by` saying what made it.
+- Run one GPU job at a time on the lab, and check that the voice service stays healthy
+  while it runs.
+
+Holograms and STATIC's art use their own logs (`holo/generations.jsonl`,
+`mascot/provenance.jsonl`) with the same fields: the model, its licence, the seed, the
+prompt and the credits.
+
+**What the lab can't do yet.** Mire and Tidewell's layers were split outside this
+repository, with depth estimation, segmentation and inpainting. A lab workflow for that
+split is still to build. Until it exists, record a hand split with `bromigos art mark`.
+For depth, only Depth Anything V2's small model is Apache-2.0. Its larger models are
+non-commercial.
+
+### A world's TV
+
+Den TV is the den's television: your own videos as channels, on the clock. A world can
+host it on a screen that belongs in its scene, such as a tube set on a porch or a salvaged
+monitor on a dock. The screen is optional, per world.
+
+> **Planned.** The `[tv]` table that puts Den TV in a world is being built, with Mire
+> and Tidewell first. Until then, Den TV plays only in the den.
+
+### The checks
+
+| Check | What it proves |
+|---|---|
+| `python3 tools/assets/check-lab-only.py` | The world's art is all made on the lab |
+| `bromigos lab models check` | Every model that made a shipped asset has a clean licence, or a decision in ASSETS.md |
+| `python3 tools/assets/check-blocked.py` | No blocked file is committed |
+| `bromigos theme previews <world> --force` | The world draws in the real desktop, headless |
+| `tools/theme-switcher/render.sh <outdir> --theme <world>` | Its switcher card draws offscreen |
+| `tools/theme-switcher/check.py --previews <dir>` | Its preview exists, isn't blank, differs from the others, and every part of the switcher has a hover hint |
+| `python -m unittest discover -s live/tests` | The live layer still loads every world |
+| `bromigos accessibility check <world>` | Its colours meet the contrast targets, normal and high |
+
+Every render is headless. Nothing opens a window on a screen, reads the screen or plays
+sound.
+
+### Who decides
+
+These stay a person's call, or a lead's, never a builder's alone:
+
+- the pick between the concept boards;
+- a new keeper, post or creature name, since the world bible owns names;
+- shipping an asset: its row in ASSETS.md says who decided, and when;
+- adding a model to the lab, since its licence decides what the art may be used for.
+
+### How others document this
+
+Two outside practices shaped this page:
+
+- **The Diátaxis framework** splits docs into tutorials, how-to guides, reference and
+  explanation. Here, this playbook is the how-to guide. theming.md and art.md are the
+  reference. The world bible is the explanation.
+- **A game studio's art bible** fixes the look before production: style frames, palette,
+  silhouettes and what's off-limits. Here, that's the concept boards and the pick, done
+  before the scene is painted.
 
 ## Planned worlds
 

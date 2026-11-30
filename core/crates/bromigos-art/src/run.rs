@@ -83,6 +83,8 @@ pub fn route(a: &Asset, cfg: &crate::create::Config) -> Result<Route, String> {
     let cands = cfg.candidates(cap).map_err(|e| e.to_string())?;
     for c in &cands {
         match &c.provider {
+            // a lab-only world's asset is never sent to the cloud, whatever create.toml says
+            Provider::Nolgia if a.lab_only => {}
             Provider::Nolgia => return Ok(Route::Nolgia(c.model.clone())),
             Provider::Comfyui(n)
                 if cfg
@@ -96,6 +98,12 @@ pub fn route(a: &Asset, cfg: &crate::create::Config) -> Result<Route, String> {
             }
             _ => {}
         }
+    }
+    if a.lab_only {
+        return Err(format!(
+            "no lab ComfyUI answers for {cap}, and this world is lab_only (art.toml): start the \
+             lab's ComfyUI, or file what the lab is missing; it never falls back to nolgia"
+        ));
     }
     Err(format!(
         "no provider for {cap}: create.toml lists {} (see docs/art.md, \"Creation providers\")",
@@ -970,4 +978,36 @@ pub fn find_world(
         user_themes.join(world).display(),
         system_themes.join(world).display()
     )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    fn asset(head: &str) -> Asset {
+        let w = World::parse(
+            "w",
+            Path::new("/nonexistent"),
+            &format!("format = 1\n{head}[[assets]]\nid = \"cut\"\nkind = \"cutout\"\ninput = \"in.png\"\nout = \"art/c.png\"\n"),
+        )
+        .unwrap();
+        w.assets[0].clone()
+    }
+
+    #[test]
+    fn a_lab_only_asset_never_falls_through_to_nolgia() {
+        // the cloud first, then a ComfyUI that isn't there
+        let cfg = crate::create::Config::from_toml(
+            "[comfyui.gone]\nendpoint = \"http://127.0.0.1:9\"\n\
+             [image.cutout]\nproviders = [\"nolgia\", \"comfyui:gone\"]\n",
+        )
+        .unwrap();
+        assert_eq!(route(&asset(""), &cfg).unwrap().provider(), "nolgia");
+        let err = route(&asset("lab_only = true\n"), &cfg).unwrap_err();
+        assert!(
+            err.contains("lab_only") && err.contains("never falls back"),
+            "{err}"
+        );
+    }
 }

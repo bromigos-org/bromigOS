@@ -14,6 +14,10 @@ Art can be made in two places:
 
 Which one makes what is a setting, described [below](#creation-providers).
 
+**Our own worlds are made on the lab only.** A world's `art.toml` with `lab_only = true`
+never sends a job to nolgia. Every new world in this repository says so, and a check on
+every pull request holds it to that ([worlds.md, "Lab only"](worlds.md#lab-only)).
+
 **No ComfyUI yet?** The Creation studio sets one up on your machine, with the models that
 fit its graphics card and these workflows: tick it in the Server installer, Add it on the
 Lab board, or run `sudo bromigos lab apps add comfyui`. It writes your create.toml so
@@ -29,6 +33,7 @@ defines bromigOS's terms.
 ## Make the art
 
 ```bash
+bromigos art init rime                # a new world's art.toml: lab-only, each stage sketched
 bromigos art status mire              # what's made, missing, stale or new (no network)
 bromigos art plan mire                # what a run would make, and the exact credits
 bromigos art run mire                 # make it, and log each job
@@ -84,6 +89,7 @@ Two tools in `theme/tools/` finish what a ComfyUI or nolgia makes:
 
 ```toml
 format = 1
+lab_only = false           # true: every asset on a ComfyUI, never nolgia (see below)
 
 [defaults]                 # request options every asset gets, unless it sets its own
 aura = false
@@ -147,6 +153,13 @@ outs = ["backgrounds/layers/00-sky.webp", "backgrounds/layers/10-far.webp"]
 
 The kinds are `image`, `edit`, `video`, `cutout`, `model3d` (a 3D model from a concept
 image), `upscale` (a larger, sharper image or clip) and `command`.
+
+**`lab_only = true`** keeps the whole world on a ComfyUI. When the file is read, a model
+that isn't `homelab:<workflow>`, or a provider that isn't `comfyui:<name>`, is an error.
+An asset that names neither goes to create.toml's providers with nolgia left out. When no
+ComfyUI answers, the job fails and says so, and never falls back to the cloud. The key
+defaults to `false`, so a world of your own can still use nolgia. `bromigos art init`
+writes `true`, and every world in this repository after Mire and Tidewell has it.
 
 Paths are relative to the theme folder and must stay inside it. An input is a file there,
 or `@id` for another asset's first output. Assets run in input order, and a cycle is an
