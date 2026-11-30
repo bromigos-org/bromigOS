@@ -584,6 +584,40 @@ pixel count, and `end_frame` is `native`, `latent` or `none`. `bind` covers `ima
 `prefix` and `end_input`. For a latent end frame it also names `vae`, `latent` with
 `latent_input`, and `frames` with `frames_input`.
 
+## Split a plate into layers
+
+A world's plate is one painting. The live layer needs it as layers back to front, so the
+pointer's parallax can move them, and so the creatures can walk between them. The lab
+splits it, with Apache-2.0 models only, in three steps. Each step is an asset in the
+world's `art.toml`, run by `theme/tools/plate.py` between the lab's jobs. Rime's recipes
+are the example.
+
+1. **A mask for each layer in front.** Use whichever tells that thing apart best:
+   - **Lucida** for a thing that stands out, such as a hut with its dish and mast. Cut a
+     box of the plate with `plate.py box`, cut it out, and place its alpha with
+     `plate.py place`. `plate.py binarize --fill` makes it solid, a dark door included.
+   - **Qwen-Image-Edit-2511 as a segmenter** for the land against the sky: "paint the sky
+     black and the ground white". Run it on the plate with the nearer things already
+     painted out. `plate.py binarize` removes the line art it draws, and `plate.py floor`
+     fills each column from the skyline down, because the ground doesn't float.
+   - **Colour** where neither model tells two things apart, such as clear blue ice on
+     snow (`plate.py ice`).
+2. **What each layer hides, painted in.** `plate.py hole` turns a mask into an edit mask
+   for a box, grown a little. Qwen-Image-Edit-2511 paints only inside that hole, and
+   `plate.py paste` lays it back. Nothing outside the hole changes, so the plates differ
+   only where a layer was.
+3. **The layers.** `plate.py layer` cuts each layer from the right plate with its mask. A
+   sky with an aurora is split by light (`plate.py skyfrom`). Outside the land's mask it
+   finds the bare sky's colour row by row, and the aurora is the light above that, on a
+   layer of its own.
+
+Two things don't work. Painting out "the nearest thing" with whole-box masks repaints each
+box in its own light, and the seams end up in the layers. Asking the edit model for a mask
+of ice on snow paints both white.
+
+`plate.py` also builds the plate from a board (`box`, `mask`, `paste` around the lab's
+masked edits) and sizes actors (`sprite`, `shadow`, `glow`). Its help lists every verb.
+
 ## Up to date, stale or missing
 
 Each asset has a *spec*: the SHA-256 of its recipe, written as canonical JSON. The recipe

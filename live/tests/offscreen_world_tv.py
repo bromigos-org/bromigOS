@@ -119,7 +119,9 @@ def check(world, out_dir):
         ys = [p[1] * SY for p in t["glass"]]
         inset = 3
         glass = (int(min(xs)) + inset, int(min(ys)) + inset, int(max(xs)) - inset, int(max(ys)) - inset)
-        rx, ry, rw, rh = t["rect"]
+        gx0, gy0 = min(p[0] for p in t["glass"]), min(p[1] for p in t["glass"])
+        gx1, gy1 = max(p[0] for p in t["glass"]), max(p[1] for p in t["glass"])
+        rx, ry, rw, rh = t.get("rect") or (gx0 - 60, gy0 - 60, gx1 - gx0 + 120, gy1 - gy0 + 120)   # Rime's set is in the plate
         keep = (int(rx * SX) - 140, int(ry * SY) - 40, int((rx + rw) * SX) + 140, int((ry + rh) * SY) + 260)
         p = lambda n: os.path.join(out_dir or root, f"{world}-{n}.png")   # noqa: E731
         off = render(env, theme, p("off"))
@@ -156,7 +158,7 @@ def main(args):
         out = os.path.abspath(args[i + 1])
         os.makedirs(out, exist_ok=True)
         args = args[:i] + args[i + 2:]
-    worlds = args or ["mire", "tidewell"]
+    worlds = args or ["mire", "tidewell", "rime"]
     fails = [f for w in worlds for f in check(w, out)]
     for f in fails:
         print("FAIL", f)

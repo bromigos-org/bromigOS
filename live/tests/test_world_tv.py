@@ -39,7 +39,7 @@ except ImportError as e:                       # no PyOpenGL: the live layer's o
     worldtv = None
     _WHY = str(e)
 
-WORLDS = ("mire", "tidewell")
+WORLDS = ("mire", "tidewell", "rime")
 
 
 @unittest.skipIf(worldtv is None, "needs the live layer's modules")
@@ -105,6 +105,26 @@ class OneScreen(unittest.TestCase):
         self.assertEqual([s for s, _ch in tv.media_screens()], ["big"])
 
 
+@unittest.skipIf(worldtv is None, "needs the live layer's modules")
+class DryAndSnowy(unittest.TestCase):
+    """Rime's live-layer pieces: the rain falls as snow, and the aurora layer glows with a signal."""
+
+    def test_snow_is_the_rain_effect_in_another_style(self):
+        from live.world import Effects
+        self.assertIn("FX_SNOW", Effects(None, [{"type": "rain", "style": "snow"}]).defines())
+        self.assertNotIn("FX_SNOW", Effects(None, [{"type": "rain"}]).defines())
+
+    def test_rime_is_dry_and_its_aurora_glows_with_the_network(self):
+        with open(os.path.join(REPO, "themes", "rime", "live", "world.toml"), "rb") as f:
+            spec = tomllib.load(f)
+        self.assertNotIn("water", spec)
+        self.assertFalse(any(L.get("water") for L in spec["layers"]))
+        aurora = next(L for L in spec["layers"] if L["id"] == "aurora")
+        self.assertEqual(aurora["glow"]["signal"], "net")
+        for L in spec["layers"]:
+            self.assertTrue(os.path.isfile(os.path.join(REPO, "themes", "rime", L["file"])), L["file"])
+
+
 class ShippedWorlds(unittest.TestCase):
     def spec(self, w):
         with open(os.path.join(REPO, "themes", w, "live", "world.toml"), "rb") as f:
@@ -118,10 +138,11 @@ class ShippedWorlds(unittest.TestCase):
                 if worldtv is not None:
                     self.assertEqual(worldtv.check(t), [])
                 root = os.path.join(REPO, "themes", w)
-                self.assertTrue(os.path.isfile(os.path.join(root, t["set"])), t["set"])
-                x, y, rw, rh = t["rect"]
-                for gx, gy in t["glass"]:
-                    self.assertTrue(x <= gx <= x + rw and y <= gy <= y + rh, f"{w}: the glass is outside its set")
+                if t.get("set"):                   # a set of its own (Mire, Tidewell); Rime's is in the plate
+                    self.assertTrue(os.path.isfile(os.path.join(root, t["set"])), t["set"])
+                    x, y, rw, rh = t["rect"]
+                    for gx, gy in t["glass"]:
+                        self.assertTrue(x <= gx <= x + rw and y <= gy <= y + rh, f"{w}: the glass is outside its set")
                 if t.get("host") == "keeper":
                     self.assertTrue(t.get("host_name"))
                     for state in ("next", "empty", "asleep", "error", "loading"):

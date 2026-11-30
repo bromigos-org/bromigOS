@@ -1,0 +1,14 @@
+# Rime's mark: the burn-in as Juno Varga's post carries it (platform agents/LORE.md, "Rime";
+# docs/theming.md, "Build the emblem kit"). bromigos-emblem build --theme themes/rime draws
+# the kit beside this file from it. Colours may name a role in ../colors.toml.
+# The motto is the working one, provisional until the world bible's owner settles it.
+motto = "NO SIGNAL · STILL LIT ·"
+gap = "frost"            # the tuning gap: eleven ice crystals, the centre one a tiny dish
+sigil = "drift"          # the flame cut into the steel door, snow drifted at its foot, a few flakes
+
+[colors]
+ring = "primary"         # floodlight on ice
+hairline = "dim"
+water = "soft"           # the drifts
+snow = "white"
+flame = "#000000"        # the flame gives no light, at every post

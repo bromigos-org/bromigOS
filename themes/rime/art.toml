@@ -86,3 +86,618 @@ model = "homelab:qwen-image-2512"
 aspect = "16:9"
 prompt = '''Blue hour on an abandoned mining moon, seen from the snowy roof platform of a small relay hut. In the foreground a big weathered dish antenna on a rusted mount, a lattice mast hung with icicles, a stove pipe trailing smoke, a woman in a padded miner's parka standing on the platform with a flashlight. Below, a dead mining colony buried in snow: tall mine headframes, conveyor gantries, prefab barracks with dark windows, a frozen ore train. The small amber floodlights of tracked walking machines move between the old workings. Light snow falling, the first faint ribbon of aurora over a deep violet-blue sky, snowfields glowing pale. Cold blues, violet and white with warm amber points. Lived-in used future, kitbashed, richly detailed digital matte painting, cinematic, wide 16:9 composition.'''
 out = "art/boards/board-c.png"
+
+# ---------------------------------------------------------------- the plate
+# Board B, chosen by the vision judge (docs/worlds.md, "Who decides"), made into the
+# night plate at 2560x1440 on the lab: upscaled with SeedVR2 7B, then masked edits with
+# Qwen-Image-Edit-2511 on crops (theme/tools/plate.py), each pasted back into the next plate.
+[[assets]]
+id = "plate-0"
+kind = "upscale"
+model = "homelab:seedvr2-7b"
+input = "@board-b"
+extra = { scale = 1.25 }
+out = "art/plate/plate-0.png"
+
+
+[[assets]]
+id = "plate-hut-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "720", "560", "520", "400", "{out}", "2.0"]
+inputs = ["@plate-0"]
+outs = ["art/plate/hut-box.png"]
+
+[[assets]]
+id = "plate-hut-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "mask", "1040", "800", "{out}", "12", "--", "130,180", "480,180", "480,490", "130,490", "--", "560,150", "730,150", "730,470", "560,470"]
+outs = ["art/plate/hut-mask.png"]
+
+[[assets]]
+id = "plate-hut-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@plate-hut-box"
+mask = "@plate-hut-mask"
+prompt = '''In the corrugated steel end wall of the hut, to the left of the door, add a square window in a frosted steel frame, glowing warm orange from inside. Through it you see a cramped radio workbench with amber dial lamps and valve receivers, a small boxy CRT monitor on the bench with its screen dark, and an empty chair. On the door, the flame shape cut into the steel is filled with white frost: no fire and no glow in it, just a dark steel door with a white frosted flame-shaped cut. Keep everything else exactly as it is, the same painterly night lighting.'''
+out = "art/plate/hut-paint.png"
+
+[[assets]]
+id = "plate-1"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "paste", "{in}", "art/plate/hut-paint.png", "art/plate/hut-mask.png", "720", "560", "{out}", "--scale", "2.0", "--feather", "6"]
+inputs = ["@plate-0", "@plate-hut-paint", "@plate-hut-mask"]
+outs = ["art/plate/plate-1.png"]
+
+[[assets]]
+id = "plate-foxes-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "1100", "800", "460", "160", "{out}", "2.0"]
+inputs = ["@plate-1"]
+outs = ["art/plate/foxes-box.png"]
+
+[[assets]]
+id = "plate-foxes-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "mask", "920", "320", "{out}", "20", "--", "60,50", "820,50", "820,300", "60,300"]
+outs = ["art/plate/foxes-mask.png"]
+
+[[assets]]
+id = "plate-foxes-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@plate-foxes-box"
+mask = "@plate-foxes-mask"
+prompt = '''Remove the two foxes and their shadows. Plain trampled snow in the warm light falling from the open door, matching the snow around it.'''
+out = "art/plate/foxes-paint.png"
+
+[[assets]]
+id = "plate-2"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "paste", "{in}", "art/plate/foxes-paint.png", "art/plate/foxes-mask.png", "1100", "800", "{out}", "--scale", "2.0", "--feather", "6"]
+inputs = ["@plate-1", "@plate-foxes-paint", "@plate-foxes-mask"]
+outs = ["art/plate/plate-2.png"]
+
+[[assets]]
+id = "plate-crawlers-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "1680", "640", "800", "240", "{out}", "1.5"]
+inputs = ["@plate-2"]
+outs = ["art/plate/crawlers-box.png"]
+
+[[assets]]
+id = "plate-crawlers-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "mask", "1200", "360", "{out}", "20", "--", "60,40", "1160,40", "1160,320", "60,320"]
+outs = ["art/plate/crawlers-mask.png"]
+
+[[assets]]
+id = "plate-crawlers-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@plate-crawlers-box"
+mask = "@plate-crawlers-mask"
+prompt = '''Remove the three yellow tracked vehicles, their headlights and their light beams. Continue the empty, flat, moonlit snowfield with a few faint old track marks, matching the snow and the distant mountains around it.'''
+out = "art/plate/crawlers-paint.png"
+
+[[assets]]
+id = "plate-3"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "paste", "{in}", "art/plate/crawlers-paint.png", "art/plate/crawlers-mask.png", "1680", "640", "{out}", "--scale", "1.5", "--feather", "6"]
+inputs = ["@plate-2", "@plate-crawlers-paint", "@plate-crawlers-mask"]
+outs = ["art/plate/plate-3.png"]
+
+[[assets]]
+id = "plate-shadow-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "900", "980", "1440", "460", "{out}", "1.0"]
+inputs = ["@plate-3"]
+outs = ["art/plate/shadow-box.png"]
+
+[[assets]]
+id = "plate-shadow-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "mask", "1440", "460", "{out}", "16", "--", "80,460", "320,280", "400,170", "600,130", "620,40", "700,25", "800,30", "830,80", "820,130", "1000,160", "1150,230", "1220,310", "1360,460"]
+outs = ["art/plate/shadow-mask.png"]
+
+[[assets]]
+id = "plate-shadow-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@plate-shadow-box"
+mask = "@plate-shadow-mask"
+prompt = '''Remove the huge dark human-shaped shadow entirely. Continue the moonlit white snowfield with scattered black rocks across that whole area, and where the shadow covered the bottom right of the clear blue ice block, show that ice block clearly. Same lighting; no shadow anywhere.'''
+out = "art/plate/shadow-paint.png"
+
+[[assets]]
+id = "plate-4"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "paste", "{in}", "art/plate/shadow-paint.png", "art/plate/shadow-mask.png", "900", "980", "{out}", "--scale", "1.0", "--feather", "6"]
+inputs = ["@plate-3", "@plate-shadow-paint", "@plate-shadow-mask"]
+outs = ["art/plate/plate-4.png"]
+
+[[assets]]
+id = "plate-shadow2-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "800", "1160", "640", "280", "{out}", "1.5"]
+inputs = ["@plate-4"]
+outs = ["art/plate/shadow2-box.png"]
+
+[[assets]]
+id = "plate-shadow2-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "mask", "960", "420", "{out}", "16", "--", "90,60", "880,60", "880,420", "90,420"]
+outs = ["art/plate/shadow2-mask.png"]
+
+[[assets]]
+id = "plate-shadow2-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@plate-shadow2-box"
+mask = "@plate-shadow2-mask"
+prompt = '''Remove the dark shadow patch at the bottom. Continue the bright moonlit snow with a few small black rocks, and the edge of the clear blue ice block on the left, exactly matching the lighting around it.'''
+out = "art/plate/shadow2-paint.png"
+
+[[assets]]
+id = "plate-5"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "paste", "{in}", "art/plate/shadow2-paint.png", "art/plate/shadow2-mask.png", "800", "1160", "{out}", "--scale", "1.5", "--feather", "8"]
+inputs = ["@plate-4", "@plate-shadow2-paint", "@plate-shadow2-mask"]
+outs = ["art/plate/plate-5.png"]
+
+# the judge's NO-GO on plate-5: the window too small to read the bench and the TV
+[[assets]]
+id = "plate-window-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "720", "560", "520", "400", "{out}", "2"]
+inputs = ["@plate-5"]
+outs = ["art/plate/window-box.png"]
+
+[[assets]]
+id = "plate-window-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "mask", "1040", "800", "{out}", "12", "--", "70,110", "505,110", "505,550", "70,550"]
+outs = ["art/plate/window-mask.png"]
+
+[[assets]]
+id = "plate-window-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@plate-window-box"
+mask = "@plate-window-mask"
+prompt = '''Make the lit window in the hut's corrugated steel end wall much larger, filling this whole area: one big square window in a frosted steel frame, warm orange light inside. Through it, clear and uncluttered: a radio workbench with amber dial lamps and a valve receiver, a small boxy CRT monitor on the bench facing out with its screen dark, and an empty chair pulled up to the bench. Keep the door, the wall and everything else unchanged, the same painterly night lighting.'''
+out = "art/plate/window-paint.png"
+
+[[assets]]
+id = "plate-6"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "paste", "{in}", "art/plate/window-paint.png", "art/plate/window-mask.png", "720", "560", "{out}", "--scale", "2", "--feather", "4"]
+inputs = ["@plate-5", "@plate-window-paint", "@plate-window-mask"]
+outs = ["art/plate/plate-6.png"]
+
+# ---------------------------------------------------------------- the layers
+# The lab's layer split (docs/art.md, "Split a plate into layers"), Apache-2.0 and MIT
+# models only: Qwen-Image-Edit-2511 paints each layer's mask (black and white, as a
+# segmentation), then paints only what each nearer layer hides (a tight hole, so nothing
+# else changes); the sky and the aurora are told apart by light, inside the sky's mask.
+
+
+
+
+
+
+
+
+
+[[assets]]
+id = "hut-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "300", "100", "1300", "900", "{out}", "1"]
+inputs = ["@plate-6"]
+outs = ["art/split/hut-box.png"]
+
+[[assets]]
+id = "hut-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@hut-box"
+out = "art/split/hut-cut.png"
+
+[[assets]]
+id = "hut-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "place", "{in}", "300", "100", "1", "{out}"]
+inputs = ["@hut-cut"]
+outs = ["art/split/hut-mask.png"]
+
+
+
+
+
+
+
+[[assets]]
+id = "mask-hut"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "binarize", "{in}", "{out}", "--fill"]
+inputs = ["@hut-mask"]
+outs = ["art/split/mask-hut.png"]
+
+[[assets]]
+id = "mask-near"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "ice", "{in}", "{out}", "0,950,1300,490", "1840,1150,720,290"]
+inputs = ["@plate-6"]
+outs = ["art/split/mask-near.png"]
+
+[[assets]]
+id = "seg-land-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "0", "0", "2560", "1440", "{out}", "0.6"]
+inputs = ["@plate-6"]
+outs = ["art/split/seg-land-box.png"]
+
+[[assets]]
+id = "seg-land-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@seg-land-box"
+prompt = '''Turn this picture into a black and white segmentation mask. Paint the whole sky pure black, including the aurora and the stars. Paint everything that is ground or stands on it pure white: the mountains, the snowfield, the rocks, the ice blocks, the hut, the dish antenna and the mast. Only pure black and pure white, sharp edges, no shading.'''
+out = "art/split/seg-land-paint.png"
+
+[[assets]]
+id = "seg-land-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "binarize", "{in}", "{out}"]
+inputs = ["@seg-land-paint"]
+outs = ["art/split/seg-land-mask.png"]
+
+[[assets]]
+id = "mask-land"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "floor", "{in}", "{out}", "40", "--except", "art/split/mask-hut.png"]
+inputs = ["@seg-land-mask", "@mask-hut"]
+outs = ["art/split/mask-land.png"]
+
+[[assets]]
+id = "fill-near-left-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "0", "940", "1300", "500", "{out}", "1"]
+inputs = ["@plate-6"]
+outs = ["art/split/fill-near-left-box.png"]
+
+[[assets]]
+id = "fill-near-left-hole"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "hole", "{in}", "0", "940", "1300", "500", "1", "14", "{out}"]
+inputs = ["@mask-near"]
+outs = ["art/split/fill-near-left-hole.png"]
+
+[[assets]]
+id = "fill-near-left-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@fill-near-left-box"
+mask = "@fill-near-left-hole"
+prompt = '''Fill the masked area with the moonlit white snowfield and a few small black rocks, continuing the snow around it, as if the ice blocks were never there. Change nothing outside the masked area.'''
+out = "art/split/fill-near-left-paint.png"
+
+[[assets]]
+id = "under-near-1"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "paste", "{in}", "art/split/fill-near-left-paint.png", "art/split/fill-near-left-hole.png", "0", "940", "{out}", "--scale", "1", "--feather", "4"]
+inputs = ["@plate-6", "@fill-near-left-paint", "@fill-near-left-hole"]
+outs = ["art/split/under-near-1.png"]
+
+[[assets]]
+id = "fill-near-right-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "1840", "780", "720", "660", "{out}", "1"]
+inputs = ["@under-near-1"]
+outs = ["art/split/fill-near-right-box.png"]
+
+[[assets]]
+id = "fill-near-right-hole"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "hole", "{in}", "1840", "780", "720", "660", "1", "14", "{out}"]
+inputs = ["@mask-near"]
+outs = ["art/split/fill-near-right-hole.png"]
+
+[[assets]]
+id = "fill-near-right-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@fill-near-right-box"
+mask = "@fill-near-right-hole"
+prompt = '''Fill the masked area with the moonlit snowfield and the flat snowy plain behind, continuing what is around it, as if the ice block and the rocks were never there. Change nothing outside the masked area.'''
+out = "art/split/fill-near-right-paint.png"
+
+[[assets]]
+id = "under-near"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "paste", "{in}", "art/split/fill-near-right-paint.png", "art/split/fill-near-right-hole.png", "1840", "780", "{out}", "--scale", "1", "--feather", "4"]
+inputs = ["@under-near-1", "@fill-near-right-paint", "@fill-near-right-hole"]
+outs = ["art/split/under-near.png"]
+
+[[assets]]
+id = "fill-hut-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "300", "100", "1300", "900", "{out}", "1"]
+inputs = ["@under-near"]
+outs = ["art/split/fill-hut-box.png"]
+
+[[assets]]
+id = "fill-hut-hole"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "hole", "{in}", "300", "100", "1300", "900", "1", "28", "{out}"]
+inputs = ["@mask-hut"]
+outs = ["art/split/fill-hut-hole.png"]
+
+[[assets]]
+id = "fill-hut-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@fill-hut-box"
+mask = "@fill-hut-hole"
+prompt = '''Erase the corrugated hut, the big dish antenna, the lattice mast, the stove pipe and every part of them completely: nothing of them may remain. In their place paint only what lies behind: the empty moonlit snowfield with a few scattered rocks, the distant snowy mountain ridge, and above it the dark night sky with the green aurora. Change nothing outside the masked area.'''
+out = "art/split/fill-hut-paint.png"
+
+[[assets]]
+id = "under-hut"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "paste", "{in}", "art/split/fill-hut-paint.png", "art/split/fill-hut-hole.png", "300", "100", "{out}", "--scale", "1", "--feather", "4"]
+inputs = ["@under-near", "@fill-hut-paint", "@fill-hut-hole"]
+outs = ["art/split/under-hut.png"]
+
+[[assets]]
+id = "land-colour"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "compose", "{in}", "art/split/under-hut.png", "{out}", "art/split/mask-hut.png", "art/split/mask-near.png", "--grow", "-5"]
+inputs = ["@plate-6", "@under-hut", "@mask-hut", "@mask-near"]
+outs = ["art/split/land-colour.png"]
+
+[[assets]]
+id = "sky-split"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "skyfrom", "{in}", "art/split/mask-land.png", "backgrounds/layers/05-aurora.webp", "backgrounds/layers/00-sky.webp", "--except", "art/split/mask-hut.png"]
+inputs = ["@plate-6", "@mask-land", "@mask-hut"]
+outs = ["backgrounds/layers/05-aurora.webp", "backgrounds/layers/00-sky.webp"]
+
+[[assets]]
+id = "layer-land"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "layer", "{in}", "art/split/mask-land.png", "{out}"]
+inputs = ["@land-colour", "@mask-land"]
+outs = ["backgrounds/layers/20-land.webp"]
+
+[[assets]]
+id = "layer-hut"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "layer", "{in}", "art/split/mask-hut.png", "{out}"]
+inputs = ["@plate-6", "@mask-hut"]
+outs = ["backgrounds/layers/40-hut.webp"]
+
+[[assets]]
+id = "layer-near"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "layer", "{in}", "art/split/mask-near.png", "{out}"]
+inputs = ["@plate-6", "@mask-near"]
+outs = ["backgrounds/layers/50-near.webp"]
+
+[[assets]]
+id = "comp"
+kind = "command"
+run = ["python3", "-c", "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2], quality=90)", "{in}", "{out}"]
+inputs = ["@plate-6"]
+outs = ["backgrounds/comp.webp"]
+
+# ---------------------------------------------------------------- the creatures and the keeper
+# Stills painted on the lab (Qwen-Image-2512, or Qwen-Image-Edit-2511 from a sibling so a
+# creature keeps its look across poses), cut out with Lucida, sized locally.
+[[assets]]
+id = "walker"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "1:1"
+prompt = '''A kitbashed mining walker from a dead ice-moon colony, full body, side view facing right: a boxy cab built from patched hull plates and salvaged panels, on four jointed hydraulic legs with broad tracked feet for the ice, two sodium floodlights on the cab roof, a stubby flare launcher on its back, frost on its joints, rust streaks, wildcat-crew paint in faded orange and grey. Used-future, richly detailed painterly concept art, even studio light, on a plain flat mid-grey background, the whole machine in frame.'''
+out = "art/actors/walker.png"
+
+[[assets]]
+id = "walker-front"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@walker"
+prompt = '''The same mining walker, now turned to face the viewer head-on: its cab front and both sodium floodlights pointing straight out of the picture, the four legs spread. Keep its design, paint, plates and the plain mid-grey background exactly the same.'''
+out = "art/actors/walker-front.png"
+
+[[assets]]
+id = "fox"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "1:1"
+prompt = '''An ice fox from a frozen moon, full body, side view facing right, standing alert: thick pale blue-white winter fur, a bushy tail, dark eyes, small rounded ears, frost on its whiskers. Painterly wildlife concept art, even soft light, on a plain flat mid-grey background, the whole animal in frame.'''
+out = "art/actors/fox.png"
+
+[[assets]]
+id = "fox-curled"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@fox"
+prompt = '''The same ice fox, now curled up asleep in a ball with its bushy tail wrapped over its nose. Keep its fur, colours and the plain mid-grey background exactly the same.'''
+out = "art/actors/fox-curled.png"
+
+[[assets]]
+id = "drone"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "1:1"
+prompt = '''A small heated service drone from a used-future ice-moon outpost, hovering: a squat round body of scuffed steel with a glowing orange heater grille, two little shrouded rotors, one round camera lens, a short whip antenna, frost on its edges. Painterly concept art, side three-quarter view facing right, even light, on a plain flat mid-grey background, the whole drone in frame.'''
+out = "art/actors/drone.png"
+
+[[assets]]
+id = "frostback"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "16:9"
+prompt = '''A vast, vague dark shape seen from above, deep beneath thick clear glacier ice: a long soft-edged shadow like the shadow of a ship's keel passing far below, wider at one end, faint trailing ridges along its sides. No recognizable animal, no head, no eyes, no fins of any known creature: only an unknown shadow, heavily blurred by the depth. On a plain, even, pale ice-blue background with no cracks and no texture.'''
+out = "art/actors/frostback.png"
+
+[[assets]]
+id = "flare"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "1:1"
+prompt = '''A single bright red signal flare hanging in the night sky: a small blazing red-orange ball of light with a soft round glow, a few sparks falling from it and a thin wisp of smoke trailing below. No stick, no pole, no hand, nothing holding it: only the light in the air, on a pure black background.'''
+out = "art/actors/flare.png"
+
+[[assets]]
+id = "walker-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@walker"
+out = "art/actors/walker-cut.png"
+
+[[assets]]
+id = "walker-front-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@walker-front"
+out = "art/actors/walker-front-cut.png"
+
+[[assets]]
+id = "fox-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@fox"
+out = "art/actors/fox-cut.png"
+
+[[assets]]
+id = "fox-curled-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@fox-curled"
+out = "art/actors/fox-curled-cut.png"
+
+[[assets]]
+id = "drone-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@drone"
+out = "art/actors/drone-cut.png"
+
+
+
+
+
+
+[[assets]]
+id = "sprite-walker"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "320"]
+inputs = ["@walker-cut"]
+outs = ["live/actors/walker.webp"]
+
+[[assets]]
+id = "sprite-walker-front"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "320"]
+inputs = ["@walker-front-cut"]
+outs = ["live/actors/walker-front.webp"]
+
+[[assets]]
+id = "sprite-fox"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "90"]
+inputs = ["@fox-cut"]
+outs = ["live/actors/fox.webp"]
+
+[[assets]]
+id = "sprite-fox-curled"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "60"]
+inputs = ["@fox-curled-cut"]
+outs = ["live/actors/fox-curled.webp"]
+
+[[assets]]
+id = "sprite-drone"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "70"]
+inputs = ["@drone-cut"]
+outs = ["live/actors/drone.webp"]
+
+[[assets]]
+id = "sprite-frostback"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "shadow", "{in}", "{out}", "260", "6,16,30", "40"]
+inputs = ["@frostback"]
+outs = ["live/actors/frostback.webp"]
+
+[[assets]]
+id = "sprite-flare"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "glow", "{in}", "{out}", "120"]
+inputs = ["@flare"]
+outs = ["live/actors/flare.webp"]
+
+# Juno Varga at the radio bench, painted into the window on the lab: working, dozing, asleep.
+# Each is cut against the empty window by what the edit changed (theme/tools/set-patch.py).
+[[assets]]
+id = "juno-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "760", "600", "220", "230", "{out}", "4"]
+inputs = ["@plate-6"]
+outs = ["art/keeper/window-box.png"]
+
+[[assets]]
+id = "juno-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "mask", "880", "920", "{out}", "12", "--", "520,110", "800,110", "800,840", "520,840"]
+outs = ["art/keeper/window-mask.png"]
+
+[[assets]]
+id = "juno-working-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@juno-box"
+mask = "@juno-mask"
+prompt = '''Through the window, a woman in a padded olive miner's parka with a fur-lined hood pushed back sits on the chair at the right end of the radio bench, side-on, facing left toward the radio and the small monitor, one gloved hand on a dial, talking into a desk microphone, headphones round her neck. Warm orange light from inside. Keep the monitor, the radio set, the two lamps, the window frame and the frost exactly as they are.'''
+out = "art/keeper/juno-working.png"
+
+[[assets]]
+id = "juno-dozing-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@juno-working-paint"
+mask = "@juno-mask"
+prompt = '''The same woman, same parka, now leaning back in the chair with both hands wrapped round a steaming tin mug, eyes half-closed, resting. Keep everything else exactly as it is.'''
+out = "art/keeper/juno-dozing.png"
+
+[[assets]]
+id = "juno-asleep-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@juno-working-paint"
+mask = "@juno-mask"
+prompt = '''The same woman, same parka, now asleep, slumped forward with her head resting on her folded arms on the bench, a coat thrown over her shoulders. Keep everything else exactly as it is.'''
+out = "art/keeper/juno-asleep.png"
+
+[[assets]]
+id = "juno-working"
+kind = "command"
+run = ["python3", "../../theme/tools/set-patch.py", "cut", "{in}", "art/keeper/juno-working.png", "art/keeper/window-mask.png", "{out}", "--feather", "60"]
+inputs = ["@juno-box", "@juno-working-paint", "@juno-mask"]
+outs = ["live/actors/juno-working.webp"]
+
+[[assets]]
+id = "juno-dozing"
+kind = "command"
+run = ["python3", "../../theme/tools/set-patch.py", "cut", "{in}", "art/keeper/juno-dozing.png", "art/keeper/window-mask.png", "{out}", "--feather", "60"]
+inputs = ["@juno-box", "@juno-dozing-paint", "@juno-mask"]
+outs = ["live/actors/juno-dozing.webp"]
+
+[[assets]]
+id = "juno-asleep"
+kind = "command"
+run = ["python3", "../../theme/tools/set-patch.py", "cut", "{in}", "art/keeper/juno-asleep.png", "art/keeper/window-mask.png", "{out}", "--feather", "60"]
+inputs = ["@juno-box", "@juno-asleep-paint", "@juno-mask"]
+outs = ["live/actors/juno-asleep.webp"]
