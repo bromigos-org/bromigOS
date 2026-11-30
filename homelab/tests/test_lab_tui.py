@@ -104,6 +104,50 @@ def _norm(svg):
     return re.sub(r"terminal-\d+", "terminal", svg)
 
 
+def _busy(app, waiting=()):
+    """What the app still has to do: a worker running, or a message or callback waiting anywhere.
+    Workers in a group named in `waiting` are left out: a test holds them on purpose."""
+    if any(not w.is_finished and w.group not in waiting for w in app.workers):
+        return True
+    pumps = [app]
+    for screen in app.screen_stack:
+        pumps += list(screen.walk_children(with_self=True))
+    return any(p.message_queue_size or getattr(p, "_next_callbacks", None) for p in pumps)
+
+
+async def settle(app, pilot, until=lambda: True, tries=500, waiting=()):
+    """Wait, without a guessed delay, until `until()` holds and the app has nothing left to do.
+    Each try is one pilot.pause(): a turn of the event loop until the process is idle."""
+    calm = 0
+    for _ in range(tries):
+        await pilot.pause()
+        await pilot.wait_for_scheduled_animations()
+        calm = calm + 1 if until() and not _busy(app, waiting) else 0
+        if calm >= 2:                                       # twice in a row: nothing was about to start
+            return
+    raise AssertionError(f"the app didn't settle in {tries} tries")
+
+
+def keep_timers(app):
+    """Note each interval the app sets (the jobs reload every 2 s), so close() can stop them."""
+    timers = []
+    set_interval = app.set_interval
+
+    def keep(*a, **k):
+        timers.append(set_interval(*a, **k))
+        return timers[-1]
+    app.set_interval = keep
+    return timers
+
+
+async def close(app, pilot, timers):
+    """Before the test leaves run_test(): stop the intervals, so nothing new starts while the app
+    closes, and drain what's pending, so nothing lands after it."""
+    for t in timers:
+        t.stop()
+    await settle(app, pilot)
+
+
 @unittest.skipIf(textual is None, "python-textual isn't installed")
 class DashboardTest(unittest.TestCase):
     @classmethod
@@ -133,12 +177,20 @@ class DashboardTest(unittest.TestCase):
 
     def run_app(self, steps):
         app = tui.LabApp(source=self.fx, clock=lambda: T0, interval=3600)
+        timers = keep_timers(app)
 
         async def go():
             async with app.run_test(size=(150, 46)) as pilot:
-                await pilot.pause(0.3)
-                await pilot.wait_for_scheduled_animations()
-                await steps(app, pilot)
+                try:
+                    await settle(app, pilot, lambda: app.query(tui.CardButton))   # the first read is shown
+                    await steps(app, pilot)
+                except BaseException:                       # a step failed: close anyway, and show the
+                    try:                                    # step's error, not one from the close after it
+                        await close(app, pilot, timers)
+                    except Exception:
+                        pass
+                    raise
+                await close(app, pilot, timers)             # the steps passed: a failed close fails the test
         asyncio.run(go())
         return app
 
@@ -152,7 +204,7 @@ class DashboardTest(unittest.TestCase):
             seen["top"] = str(app.query_one("#top").render())
             gpu = next(c for c in cards if c.card["id"] == "gpus")
             await pilot.click(f"#card-{gpu.card['id']}")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             seen["current"] = app.current
             t = app.query_one("#detail", tui.HintTable)
             seen["rows"] = t.row_count
@@ -176,21 +228,21 @@ class DashboardTest(unittest.TestCase):
 
         async def steps(app, pilot):
             await pilot.press("2")
-            await pilot.pause(0.3)
+            await settle(app, pilot)
             seen["models"] = app.query_one("#modeltable").row_count
             seen["gpus"] = app.query_one("#gpus").row_count
             await pilot.press("3")
-            await pilot.pause(0.2)
+            await settle(app, pilot)
             seen["jobs"] = app.query_one("#jobtable").row_count
             seen["log"] = "\n".join(str(x) for x in app.query_one("#joblog").lines)
             await pilot.press("c")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             self.assertIsInstance(app.screen, tui.CancelJob)
             self.assertEqual(self.fx.cancelled, [])
             await pilot.press("right", "enter")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             await pilot.press("4")
-            await pilot.pause(0.3)
+            await settle(app, pilot)
             seen["findings"] = app.query_one("#findings").row_count
             seen["docsum"] = str(app.query_one("#docsum").render())
         self.run_app(steps)
@@ -210,46 +262,46 @@ class DashboardTest(unittest.TestCase):
         async def steps(app, pilot):
             ids = [c.card["id"] for c in app.query(tui.CardButton)]
             app._focus_main("status")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             first = app.current
             await pilot.press("g")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             seen["top"] = app.current
             await pilot.press("j")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             seen["after_j"] = app.current
             await pilot.press("down")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             seen["after_down"] = app.current
             await pilot.press("k")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             seen["after_k"] = app.current
             await pilot.press("l")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             seen["detail_focused"] = app.query_one("#detail").has_focus
             await pilot.press("h")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             seen["card_focused"] = isinstance(app.focused, tui.CardButton)
             seen["ids"], seen["first"] = ids, first
             await pilot.press("]")
-            await pilot.pause(0.3)
+            await settle(app, pilot)
             seen["tab1"] = app.query_one("#tabs").active
             seen["models_focused"] = app.query_one("#modeltable").has_focus
             t = app.query_one("#modeltable")
             await pilot.press("j", "j")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             seen["row_jj"] = t.cursor_row
             await pilot.press("up")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             seen["row_up"] = t.cursor_row
             await pilot.press("G")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             seen["row_G"], seen["rows"] = t.cursor_row, t.row_count
             await pilot.press("L")
-            await pilot.pause(0.2)
+            await settle(app, pilot)
             seen["tab2"] = app.query_one("#tabs").active
             await pilot.press("[", "[", "[")
-            await pilot.pause(0.2)
+            await settle(app, pilot)
             seen["tab_wrap"] = app.query_one("#tabs").active
         self.run_app(steps)
         ids = seen["ids"]
@@ -270,12 +322,12 @@ class DashboardTest(unittest.TestCase):
     def test_new_job_form(self):
         async def steps(app, pilot):
             await pilot.press("n")
-            await pilot.pause(0.2)
+            await settle(app, pilot)
             screen = app.screen
             screen.query_one("#kind").value = "p:voice-line"
             screen.query_one("#prompt").value = "Lights are on."
             await pilot.click("#go")
-            await pilot.pause(0.2)
+            await settle(app, pilot)
         self.run_app(steps)
         self.assertEqual(self.fx.submitted[-1], (None, "voice-line", None, "Lights are on."))
 
@@ -283,20 +335,20 @@ class DashboardTest(unittest.TestCase):
         async def steps(app, pilot):
             self.fx.cancelled.clear()
             await pilot.press("3")
-            await pilot.pause(0.2)
+            await settle(app, pilot)
             await pilot.press("c")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             self.assertIsInstance(app.screen, tui.CancelJob)
             self.assertEqual(app.focused.id, "keep-job")
             await pilot.press("n", "4", "q")
             self.assertIsInstance(app.screen, tui.CancelJob)
             self.assertEqual(app.query_one("#tabs").active, "jobs")
             await pilot.press("enter")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             self.assertEqual(self.fx.cancelled, [])
             self.assertTrue(app.query_one("#jobtable").has_focus)
             await pilot.press("c", "right", "escape")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             self.assertEqual(self.fx.cancelled, [])
         self.run_app(steps)
 
@@ -304,12 +356,12 @@ class DashboardTest(unittest.TestCase):
         async def steps(app, pilot):
             before = len(self.fx.submitted)
             await pilot.press("n")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             app.screen.query_one("#prompt").focus()
             await pilot.press("q", "h", "l", "j", "k")
             self.assertEqual(app.screen.query_one("#prompt").value, "qhljk")
             await pilot.press("escape")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             self.assertEqual(len(self.fx.submitted), before)
             self.assertNotIsInstance(app.screen, tui.RunJob)
         self.run_app(steps)
@@ -317,7 +369,7 @@ class DashboardTest(unittest.TestCase):
     def test_form_and_help_work_without_mouse(self):
         async def steps(app, pilot):
             await pilot.press("n")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             screen = app.screen
             screen.query_one("#kind").value = "p:voice-line"
             screen.query_one("#prompt").focus()
@@ -325,13 +377,13 @@ class DashboardTest(unittest.TestCase):
             await pilot.press("down")
             self.assertEqual(app.focused.id, "no")
             await pilot.press("right", "enter")
-            await pilot.pause(0.2)
+            await settle(app, pilot)
             self.assertEqual(self.fx.submitted[-1], (None, "voice-line", None, "Hello lab"))
             await pilot.press("question_mark")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             self.assertIsInstance(app.screen, tui.HelpDialog)
             await pilot.press("ctrl+c")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             self.assertTrue(app.query_one("#jobtable").has_focus)
         self.run_app(steps)
 
@@ -350,21 +402,21 @@ class DashboardTest(unittest.TestCase):
         async def steps(app, pilot):
             self.fx.cancelled.clear()
             await pilot.press("3")
-            await pilot.pause(0.2)
+            await settle(app, pilot)
             target = app._selected_job()["id"]
             await pilot.press("c", "right", "enter")
-            await pilot.pause(0.1)
+            await settle(app, pilot, started.is_set, waiting=("job-change",))   # the cancel is held
             self.assertTrue(started.is_set())
             self.assertIn(target, app.pending_jobs)
             self.assertTrue(app.query_one("#job-cancel").disabled)
             await pilot.press("c", "R")
             self.assertEqual(calls, [target])
             await pilot.press("down", "question_mark")
-            await pilot.pause(0.1)
+            await settle(app, pilot, waiting=("job-change",))
             self.assertIsInstance(app.screen, tui.HelpDialog)
             self.assertNotEqual(app._selected_job()["id"], target)
             release.set()
-            await pilot.pause(0.2)
+            await settle(app, pilot, lambda: target not in app.pending_jobs)
             self.assertEqual(self.fx.cancelled, [target])
             self.assertNotIn(target, app.pending_jobs)
             await pilot.press("escape")
@@ -378,9 +430,9 @@ class DashboardTest(unittest.TestCase):
     def test_failed_job_command_clears_pending(self):
         async def steps(app, pilot):
             await pilot.press("3")
-            await pilot.pause(0.2)
+            await settle(app, pilot)
             await pilot.press("R")
-            await pilot.pause(0.2)
+            await settle(app, pilot)
             self.assertEqual(app.pending_jobs, set())
             self.assertFalse(app.query_one("#job-retry").disabled)
         with mock.patch.object(self.fx, "retry", side_effect=ValueError("queue is unavailable")):
@@ -390,36 +442,36 @@ class DashboardTest(unittest.TestCase):
         async def steps(app, pilot):
             bar = app.query_one("#tabs Tabs", tui.Tabs)
             await pilot.press("1")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             await pilot.press("g", "up")
             self.assertTrue(bar.has_focus)
             await pilot.press("l")
-            await pilot.pause(0.2)
+            await settle(app, pilot)
             self.assertEqual(app.query_one("#tabs").active, "models")
             self.assertTrue(bar.has_focus)
             await pilot.press("h", "l", "down")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             self.assertTrue(app.query_one("#modeltable").has_focus)
             await pilot.press("g", "k")
             self.assertTrue(bar.has_focus)
             await pilot.press("l", "j")
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             self.assertTrue(app.query_one("#jobtable").has_focus)
             await pilot.press("g", "up")
             self.assertTrue(bar.has_focus)
             await pilot.press("l", "down")                 # SHIFT sits beside JOBS
-            await pilot.pause(0.2)
+            await settle(app, pilot)
             self.assertTrue(app.query_one("#shift-list").has_focus)
             await pilot.press("g", "up")
             self.assertTrue(bar.has_focus)
             await pilot.press("l", "down")
-            await pilot.pause(0.2)
+            await settle(app, pilot)
             self.assertTrue(app.query_one("#findings").has_focus)
             class TableDialog(tui.Dialog):
                 def compose(self):
                     yield tui.HintTable(id="modal-test-table", cursor_type="row")
             app.push_screen(TableDialog())
-            await pilot.pause(0.1)
+            await settle(app, pilot)
             table = app.screen.query_one("#modal-test-table", tui.HintTable)
             table.fill(["choice"], [["one"]], ["one"])
             table.focus()

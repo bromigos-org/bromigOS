@@ -22,6 +22,7 @@ try:
     from bromigos_homelab import shift as S
     from bromigos_homelab import shifttab, tui
     import test_lab_tui
+    from test_lab_tui import close, keep_timers, settle
 except ImportError:
     textual = None
 
@@ -36,29 +37,6 @@ class Source(test_lab_tui.Fixture if textual else object):
         if self.shift_error:
             raise self.shift_error
         return S.FixtureSource(self.shift_file)
-
-
-def _busy(app):
-    """What the app still has to do: a worker running, or a message or callback waiting anywhere."""
-    if any(not w.is_finished for w in app.workers):
-        return True
-    pumps = [app]
-    for screen in app.screen_stack:
-        pumps += list(screen.walk_children(with_self=True))
-    return any(p.message_queue_size or getattr(p, "_next_callbacks", None) for p in pumps)
-
-
-async def settle(app, pilot, until=lambda: True, tries=500):
-    """Wait, without a guessed delay, until `until()` holds and the app has nothing left to do.
-    Each try is one pilot.pause(): a turn of the event loop until the process is idle."""
-    calm = 0
-    for _ in range(tries):
-        await pilot.pause()
-        await pilot.wait_for_scheduled_animations()
-        calm = calm + 1 if until() and not _busy(app) else 0
-        if calm >= 2:                                       # twice in a row: nothing was about to start
-            return
-    raise AssertionError(f"the app didn't settle in {tries} tries")
 
 
 @unittest.skipIf(textual is None, "python-textual isn't installed")
@@ -97,22 +75,12 @@ class ShiftTabTest(unittest.TestCase):
 
     def run_app(self, steps, size=(150, 46), shot=None):
         app = tui.LabApp(source=self.fx, interval=3600, initial="shift", shift_seen=self.seen)
-        timers = []                                         # the app's intervals (the jobs reload every 2 s)
-        set_interval = app.set_interval
-
-        def keep(*a, **k):
-            timers.append(set_interval(*a, **k))
-            return timers[-1]
-        app.set_interval = keep
+        timers = keep_timers(app)                           # the app's intervals (the jobs reload every 2 s)
 
         async def go():
             async with app.run_test(size=size) as pilot:
                 pane = app.query_one("#shiftpane", shifttab.ShiftPane)
                 pane.opener = lambda place, _app: self.opened.append(place["open"]) or ""
-                async def close():
-                    for t in timers:                        # nothing new starts while it closes
-                        t.stop()
-                    await settle(app, pilot)                # nor lands after: drain what's pending
                 try:
                     await settle(app, pilot, lambda: pane.read_at is not None)   # the first read is shown
                     await steps(app, pilot, pane)
@@ -121,11 +89,11 @@ class ShiftTabTest(unittest.TestCase):
                             f.write(app.export_screenshot())
                 except BaseException:                       # a step failed: close anyway, and show the
                     try:                                    # step's error, not one from the close after it
-                        await close()
+                        await close(app, pilot, timers)
                     except Exception:
                         pass
                     raise
-                await close()                               # the steps passed: a failed close fails the test
+                await close(app, pilot, timers)                               # the steps passed: a failed close fails the test
         asyncio.run(go())
         return app
 
