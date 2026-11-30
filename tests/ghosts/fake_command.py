@@ -122,10 +122,32 @@ SOURCES = {"example-co": [{"adapter": "feed", "last_ok_at": "2026-11-28T11:56:00
                          "stale_after": "2026-11-28T09:30:00Z"}]}
 
 
+TICKET = "aaaaaaaa-0000-4000-8000-000000000001"
+TRACKER = {
+    "items": [
+        {"company": "example-co", "tracker": "plane", "project": "EX", "ref": "EX-12", "title": "Ship the settings page", "state": "In Progress",
+         "group": "started", "priority": "high", "due": "2026-11-29", "start": None, "cycle": {"id": "c1", "name": "Cycle 4", "end": "2026-12-04"},
+         "modules": [], "labels": [], "assignees": [{"kind": "person", "ghost": None, "name": "pat"}, {"kind": "ghost", "ghost": "fandroid", "name": None}],
+         "intake": None, "link_only": False, "url": "https://tracker.example.org/example-co/browse/EX-12/", "session_id": JOBS,
+         "open": f"/c/example-co/s/{JOBS}"},
+        {"company": "example-co", "tracker": "plane", "project": "EX", "ref": "EX-14", "title": "Write the release notes", "state": "Todo",
+         "group": "unstarted", "priority": "none", "due": None, "start": None, "cycle": None, "modules": [], "labels": [],
+         "assignees": [], "intake": None, "link_only": False, "url": None, "session_id": JOBS, "open": f"/c/example-co/s/{JOBS}"},
+    ],
+    "cycles": [{"company": "example-co", "tracker": "plane", "project": "EX", "id": "c1", "name": "Cycle 4", "start": "2026-11-27",
+                "end": "2026-12-04", "total": 12, "done": 5, "percent": 42}],
+    "modules": [{"company": "example-co", "tracker": "plane", "project": "EX", "id": "m1", "name": "Settings", "status": "in-progress",
+                 "start": None, "target": "2026-12-20", "total": 20, "done": 5, "percent": 25, "lead": None}],
+    "projects": [{"company": "example-co", "tracker": "plane", "project": "EX", "synced_at": "2026-11-28T11:50:00Z", "timezone": "UTC",
+                  "session_id": JOBS}],
+}
+
+
 class Command:
     """The Command Center's state. Tests change it directly."""
 
     def __init__(self):
+        self.tracker = False          # True: a store with the tracker (yours, plates, due dates, /v1/tracker)
         self.enabled = True           # False: a store from before these routes (404)
         self.feedback = []            # bodies of every feedback taken
         self.directions = []          # bodies of every direction taken
@@ -145,9 +167,9 @@ class CommandRoutes:
 
     def command_get(self, parts, qs):
         st = self.store.command
-        if parts[:1] != ["v1"] or len(parts) != 2 or parts[1] not in ("command", "calendar", "crew", "schedules"):
+        if parts[:1] != ["v1"] or len(parts) != 2 or parts[1] not in ("command", "calendar", "crew", "schedules", "tracker"):
             return False
-        if not st.enabled:
+        if not st.enabled or (parts[1] == "tracker" and not st.tracker):
             self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
             return True
         cos = self._companies(qs)
@@ -160,14 +182,37 @@ class CommandRoutes:
                     "done": pick(DONE), "counts": {"needs_you": len(needs), "now": len(pick(NOW_ITEMS)), "upcoming_today": 4,
                                                    "done": len(pick(DONE))},
                     "sources": {s: SOURCES[s] for s in mine}}
+            if st.tracker:
+                due = {"company": "example-co", "kind": "tracker_due", "urgency": 1, "title": "Ship the settings page", "why": "EX-12 is due: 2026-11-29",
+                       "at": None, "due_at": "2026-11-29T17:00:00Z", "short_id": "EX-12", "ref": "EX-12", "ghost": None, "request": None,
+                       "schedule_id": None, "session_id": JOBS, "open": f"/c/example-co/s/{JOBS}"}
+                body["needs_you"] = needs + [due] if "example-co" in mine else needs
+                body["yours"] = [TRACKER["items"][0]] if "example-co" in mine else []
+                body["counts"] = dict(body["counts"], needs_you=len(body["needs_you"]), yours=len(body["yours"]))
         elif parts[1] == "calendar":
             if not qs.get("from") or not qs.get("to"):
                 self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "from and to"}})
                 return True
-            items = [i for i in pick(CALENDAR) if qs["from"] <= i["at"] < qs["to"]]
+            extra = [{"company": "example-co", "kind": "due", "at": "2026-11-29T00:00:00Z", "all_day": True, "date": "2026-11-29",
+                      "title": "Ship the settings page", "ref": "EX-12", "state": "due", "schedule_id": None, "short_id": "EX-12", "ghost": None},
+                     {"company": "example-co", "kind": "cycle_end", "at": "2026-12-04T00:00:00Z", "all_day": True, "date": "2026-12-04",
+                      "title": "Cycle 4 ends", "state": "planned", "total": 12, "done": 5, "schedule_id": None, "short_id": None, "ghost": None}
+                     ] if st.tracker else []
+            items = [i for i in pick(CALENDAR + extra) if qs["from"] <= i["at"] < qs["to"]]
             body = {"schema": 1, "companies": cos, "from": qs["from"], "to": qs["to"], "items": items, "truncated": False}
         elif parts[1] == "crew":
-            body = {"schema": 1, "companies": cos, "since": "2026-11-21T12:00:00Z", "crew": pick(CREW)}
+            crew = pick(CREW)
+            if st.tracker:
+                crew = [dict(m, plate={"open": 1, "started": 1, "due_soon": 1, "items": [{"ref": "EX-12", "title": "Ship the settings page",
+                                                                                            "due": "2026-11-29", "state": "In Progress", "url": None}]})
+                        if m["ghost"] == "fandroid" else m for m in crew]
+            body = {"schema": 1, "companies": cos, "since": "2026-11-21T12:00:00Z", "crew": crew}
+        elif parts[1] == "tracker":
+            self.store.command.asked = dict(qs)
+            items = [i for i in TRACKER["items"] if i["company"] in mine]
+            if qs.get("assignee") == "me":
+                items = [i for i in items if any(a.get("name") == "pat" for a in i["assignees"])]
+            body = {"schema": 1, "companies": cos, "items": items, **{k: pick(TRACKER[k]) for k in ("cycles", "modules", "projects")}}
         else:
             body = {"schema": 1, "companies": cos, "schedules": []}
         self.send_json(200, body)

@@ -119,8 +119,24 @@ bromigos ghosts crew
 ```
 
 Each company's ghosts: their role, the jobs they own, this week's work, how often their
-work lands (merged pull requests, or job runs that filed), and what they cost to run: plan
-tokens, a free local model, or a metered frontier model.
+work lands (merged pull requests, or job runs that filed), what they cost to run (plan
+tokens, a free local model, or a metered frontier model), and the tickets on each one's
+plate in the company's tracker.
+
+### The roadmap
+
+```bash
+bromigos ghosts tracker
+bromigos ghosts tracker --mine
+bromigos ghosts tracker --ghost fandroid
+```
+
+Your company's tracker as your lab's session store holds it: each module and cycle with how
+far along it is, then the open tickets, who has each one (a person, or a ghost) and when it's
+due. `--mine` shows only yours, `--ghost` one ghost's plate, `--all` also what closed lately
+and the proposals waiting in intake. The Command Center lists your tickets too, and a ticket of
+yours that is due within two days, or overdue, under Needs you; the calendar shows due dates and
+when each cycle ends.
 
 ### Tell them how they did
 

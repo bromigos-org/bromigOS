@@ -31,13 +31,15 @@ W = S.W if S is not None else None
 COMPANY_HUES = ("#3fe0c5", "#b48cff", "#ff8fb1", "#7ab8ff", "#c6f06a", "#ffa05c", "#4fd1d9", "#e6d29a")
 NEED_ICON = {"request": "dialog-question-symbolic", "schedule_draft": "appointment-new-symbolic",
              "feedback_change": "document-edit-symbolic", "failed_run": "dialog-warning-symbolic",
-             "stuck": "process-stop-symbolic", "proposal": "mail-unread-symbolic"}
+             "stuck": "process-stop-symbolic", "proposal": "mail-unread-symbolic",
+             "tracker_due": "alarm-symbolic", "intake": "mail-inbox-symbolic"}
 NEED_TONE = {3: "amber", 2: "amber", 1: "", 0: ""}
 DONE_ICON = {"merged": "object-select-symbolic", "closed": "window-close-symbolic", "digest": "text-x-generic-symbolic",
              "finding": "find-location-symbolic", "failed": "dialog-warning-symbolic"}
 STATE_ICON = {"planned": "content-loading-symbolic", "paused": "media-playback-pause-symbolic",
               "running": "media-playback-start-symbolic", "filed": "object-select-symbolic",
-              "failed": "dialog-warning-symbolic", "missed": "dialog-warning-symbolic", "due": "alarm-symbolic"}
+              "failed": "dialog-warning-symbolic", "missed": "dialog-warning-symbolic", "due": "alarm-symbolic",
+              "overdue": "dialog-warning-symbolic"}
 STATE_TIP = {"planned": "Planned: it runs at this time", "paused": "Paused: switched off until someone resumes it",
              "running": "Running now", "filed": "Ran and filed its digest", "failed": "The run failed",
              "missed": "Its window passed with no run", "due": "A deadline"}
