@@ -6,6 +6,10 @@ can be read and tested without a display.
   installer_css(c, high_contrast)   the installer's own parts, and DRIFTGLASS's (bromigos_glass.css)
                                     in the Ghost UI's shapes: load it after glass.css
   fallback_css(c)                   the window's base when the Settings stylesheet isn't there
+  window_css(c, hc, settings, glass_css, server)
+                                    the window's whole sheet: the Ghost UI's for the desktop
+                                    edition; bromigOS Server keeps its square look (square_css,
+                                    square_fallback_css, loaded before glass.css as before #262)
 
 bromigos_ghostui ships with bromigos-desktop in /usr/lib/bromigos/lib, beside bromigos_glass,
 which the installer already needs on the live medium.
@@ -56,7 +60,7 @@ window label, window button, window entry {{ font-family: {G.FAMILY}; }}
 .dg-guide {{ {card} margin: {S['x10']}px; padding: {S['x12']}px; }}
 .dg-guide-name {{ {_type('callsign')} color: {t['accentText']}; }}
 .dg-guide-line {{ color: {t['ink2']}; }}
-.bi-heading {{ {_type('display')} font-size: 1.9em; color: {t['ink']}; text-shadow: none; }}
+.bi-heading {{ {_type('display')} color: {t['ink']}; text-shadow: none; }}
 .bi-intro {{ color: {t['ink2']}; font-size: 1.05em; }}
 .bi-bar {{ border-top: none; padding: {S['x12']}px {S['x24']}px; background-color: {t['canvas']}; }}
 .bi-error {{ color: {t['red']}; font-weight: 600; }}
@@ -79,6 +83,10 @@ button.suggested-action {{ background-color: {t['accent']}; color: {t['onAccent'
 .bi-limit.us {{ color: {t['accentText']}; }}
 .bi-splitbar:focus-visible {{ outline: 2px solid {t['accentText']}; outline-offset: 2px; }}
 .dg-card {{ {card} }}
+.boxed-list, list.boxed-list {{ border: {edge}; border-radius: {R['card']}px; background-color: {t['s1']}; box-shadow: {ring}; }}
+row .title, row.combo label {{ color: {t['ink']}; }}
+row .subtitle {{ color: {t['ink'] if hc else t['ink2']}; }}
+row.combo image {{ color: {t['ink'] if hc else t['ink2']}; }}
 .dg-card:hover {{ background-color: {t['s2']}; border-color: {t['ink3'] if hc else 'transparent'}; }}
 .dg-card:checked {{ background-color: {t['accentTint']}; box-shadow: inset 0 0 0 {'2px' if hc else '1.5px'} {t['accent']}; }}
 .dg-card.dg-danger:checked {{ background-color: {t['redTint']}; box-shadow: inset 0 0 0 {'2px' if hc else '1.5px'} {t['red']}; }}
@@ -133,3 +141,58 @@ row {{ border-radius: {R['row']}px; }}
 switch {{ border-radius: {R['pill']}px; }}
 switch > slider {{ border-radius: {R['pill']}px; }}
 """
+
+
+def square_fallback_css(c):
+    """bromigOS Server's base without the Settings stylesheet, as before #262."""
+    return f"""* {{ font-family: "Geist Mono", monospace; }}
+window, window.background {{ background-color: {c['background']}; color: {c['text']}; }}
+button, entry, row, list {{ border-radius: 0; }}
+button.suggested-action {{ background-color: {c['primary']}; color: {c['void']}; }}
+"""
+
+
+def square_css(c, high_contrast=False):
+    """bromigOS Server's own parts in the square DRIFTGLASS look, as before #262."""
+    def a(h, al):
+        h = h.lstrip("#")
+        return f"rgba({int(h[0:2], 16)},{int(h[2:4], 16)},{int(h[4:6], 16)},{al})"
+    hc = high_contrast
+    return f"""
+.bi-rail {{ background-color: {c['panel']}; border-right: 1px solid {a(c['dim'], .55)}; padding: 18px 0; min-width: 210px; }}
+.bi-rail-title {{ color: {c['dim']}; font-size: 0.78em; font-weight: 700; letter-spacing: 0.2em; margin: 6px 22px 14px 22px; }}
+.bi-step {{ padding: 7px 22px; color: {c['faint'] if not hc else c['text']}; letter-spacing: 0.08em; }}
+.bi-step.done {{ color: {c['soft']}; }}
+.bi-step.now {{ color: {c['primary']}; font-weight: 700; background-color: {a(c['primary'], .13)};
+  box-shadow: inset 3px 0 {c['primary']}; }}
+.bi-heading {{ font-size: 1.9em; font-weight: 700; letter-spacing: 0.14em; color: {c['primary']};
+  text-shadow: 0 0 8px {a(c['primary'], .25 if not hc else 0)}; }}
+.bi-intro {{ color: {c['muted'] if not hc else c['text']}; font-size: 1.05em; }}
+.bi-bar {{ border-top: 1px solid {a(c['dim'], .45)}; padding: 12px 24px; background-color: {a(c['panel'], .7)}; }}
+.bi-error {{ color: {c['danger']}; font-weight: 600; }}
+.bi-warn {{ color: {c['warn']}; }}
+.bi-danger {{ color: {c['danger']}; }}
+.bi-card {{ border: 1px solid {a(c['dim'], .55 if not hc else 1)}; background-color: {a(c['panel'], .85)}; padding: 14px 18px; }}
+.bi-status {{ font-size: 1.15em; color: {c['soft']}; }}
+.bi-big {{ font-size: 1.15em; padding: 10px 26px; letter-spacing: 0.08em; }}
+.bi-split {{ font-weight: 700; letter-spacing: 0.06em; }}
+.bi-split.them {{ color: {c.get('cyan', c['soft'])}; }}
+.bi-split.us {{ color: {c['primary']}; }}
+.bi-limit {{ font-size: 0.85em; }}
+.bi-limit.them {{ color: {c.get('cyan', c['soft'])}; }}
+.bi-limit.us {{ color: {c['primary']}; }}
+.bi-splitbar:focus-visible {{ outline: 2px solid {c['primary']}; outline-offset: 2px; }}
+progressbar > trough {{ min-height: 10px; background-color: {a(c['dim'], .3)}; border-radius: 0; }}
+progressbar > trough > progress {{ min-height: 10px; background-color: {c['primary']}; border-radius: 0;
+  box-shadow: 0 0 8px {a(c['primary'], .45 if not hc else 0)}; }}
+textview, textview text {{ background-color: {c['void']}; color: {c['muted']}; font-size: 0.85em; }}
+"""
+
+
+def window_css(c, hc, settings, glass_css, server=False):
+    """The window's whole sheet. The desktop edition: the Ghost UI's shapes last, over
+    DRIFTGLASS's square ones (as bromigos-welcome does). bromigOS Server: its square sheet before
+    glass.css, as before #262 (settings is then settings_css with the square fallback)."""
+    if server:
+        return settings + square_css(c, hc) + glass_css
+    return settings + glass_css + installer_css(c, hc)

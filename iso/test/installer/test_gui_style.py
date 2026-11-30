@@ -115,10 +115,62 @@ class GhostShapes(unittest.TestCase):
 
     def test_the_window_loads_it_over_driftglass(self):
         """glass.css styles some of the same parts square: the installer's sheet comes after it."""
+        css = look.window_css(self.c, False, "/*settings*/", "/*glass*/")
+        self.assertEqual(css, "/*settings*/" + "/*glass*/" + look.installer_css(self.c, False))
         src = GUI.read_text()
-        self.assertIn("settings_css(c) + glass.css(c, hc) + installer_css(c, hc)", src)
+        self.assertIn("look.window_css(c, hc, settings_css(c, self.server_look), glass.css(c, hc)", src)
         self.assertIn("from .look import installer_css", src)
-        self.assertIn("look.fallback_css(c)", src)
+        self.assertIn("look.square_fallback_css(c) if server else look.fallback_css(c)", src)
+
+    def test_heading_size_is_the_display_token(self):
+        px = G.TYPE["display"][0]
+        self.assertEqual(prop(self.css, ".bi-heading", "font-size"), f"{px / G.TYPE['body'][0]:.3g}em")
+        self.assertNotIn("1.9em", [v for s, p in rules(self.css) if s == ".bi-heading" for v in p.values()])
+
+    def test_rows_and_fields_are_readable(self):
+        """Lists, their titles and a drop-down's value and arrow in the world's ink, with an
+        edge in high contrast (they were near black on the dark floor without Settings' sheet)."""
+        t = self.t
+        self.assertEqual(prop(self.css, "row .title", "color"), t["ink"])
+        self.assertEqual(prop(self.css, "row.combo label", "color"), t["ink"])
+        self.assertEqual(prop(self.css, "row.combo image", "color"), t["ink2"])
+        hc = look.installer_css(self.c, True)
+        self.assertEqual(prop(hc, "row.combo label", "color"), t["ink"])
+        self.assertEqual(prop(hc, "row.combo image", "color"), t["ink"])
+        self.assertEqual(prop(hc, "row .subtitle", "color"), t["ink"])
+        self.assertEqual(prop(hc, ".boxed-list", "border"), f"2px solid {t['ink3']}")
+
+
+class ServerKeepsItsLook(unittest.TestCase):
+    """bromigOS Server shares the window, and keeps the square look it had before #262."""
+
+    def setUp(self):
+        self.c = world("rime")
+
+    def test_server_sheet_is_the_square_one_before_driftglass(self):
+        css = look.window_css(self.c, False, "/*settings*/", "/*glass*/", server=True)
+        self.assertEqual(css, "/*settings*/" + look.square_css(self.c, False) + "/*glass*/")
+        self.assertNotIn(G.FAMILY, css)
+        sq = look.square_css(self.c, False)
+        self.assertEqual(prop(sq, "progressbar > trough", "border-radius"), "0")
+        self.assertEqual(prop(sq, ".bi-heading", "font-size"), "1.9em")
+        self.assertEqual(prop(sq, ".bi-heading", "letter-spacing"), "0.14em")
+        self.assertIsNone(prop(sq, ".bi-card", "border-radius"))
+        self.assertEqual(prop(look.square_css(self.c, True), ".bi-card", "border"), f"1px solid rgba("
+                         + ",".join(str(int(self.c["dim"].lstrip("#")[i:i + 2], 16)) for i in (0, 2, 4)) + ",1)")
+
+    def test_server_fallback_is_the_old_square_one(self):
+        css = look.square_fallback_css(self.c)
+        self.assertIn('"Geist Mono", monospace', prop(css, "*", "font-family"))
+        self.assertEqual(prop(css, "button", "border-radius"), "0")
+
+    def test_the_window_picks_by_edition(self):
+        """The look follows the edition: chosen on restyle, again when the edition changes, and
+        the Server's headings stay in capitals."""
+        src = GUI.read_text()
+        self.assertIn("self.server_look = server.is_server(self.a)", src)
+        self.assertIn("if server.is_server(self.a) != self.server_look:", src)
+        self.assertIn('head.upper() if self.server_look else head', src)
 
 
 if __name__ == "__main__":

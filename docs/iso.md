@@ -198,7 +198,8 @@ installer (Textual) show the same steps, with the same words and the same checks
 follow [DRIFTGLASS](DRIFTGLASS.md): GLOW panels and steps, the emblem as the one FLARE on
 the first step, and no motion when motion is reduced. The graphical installer has the Ghost
 UI's rounded shapes and sans type ([Shape and type](DRIFTGLASS.md#shape-and-type)), from the
-same tokens as the desktop's welcome (`bromigos-welcome`). Every control has a hover hint,
+same tokens as the desktop's welcome (`bromigos-welcome`); bromigOS Server's steps keep the
+square DRIFTGLASS look. Every control has a hover hint,
 and in the text installer the hint line at the bottom says what the focused control does.
 Nothing on any disk changes until **Install** is pressed on the summary.
 

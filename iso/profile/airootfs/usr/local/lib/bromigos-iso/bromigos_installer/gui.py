@@ -54,14 +54,14 @@ ART = "/usr/share/plymouth/themes/bromigos"
 NEXT_FLAG = "/tmp/bromigos-installer-next"
 
 
-def settings_css(c):
+def settings_css(c, server=False):
     """The Settings window's own stylesheet (its colours from the theme), else a small one."""
     sys.path.insert(0, SETTINGS)
     try:
         from bromigos_settings import style
         return style.css(c)
     except Exception:
-        return look.fallback_css(c)
+        return look.square_fallback_css(c) if server else look.fallback_css(c)
 
 
 class SplitBar(Gtk.DrawingArea):
@@ -286,6 +286,9 @@ class Window(server_gui.ServerPages, Adw.ApplicationWindow):
         self.eds = common.editions()
         self.set_default_size(*opts.get("size", (1280, 800)))
         glass.use_icon_theme()
+        st = Gtk.Settings.get_default()
+        if st.get_property("gtk-xft-dpi") <= 0:     # no font DPI from the session (a bare compositor, the
+            st.set_property("gtk-xft-dpi", 96 * 1024)   # renders): GTK's own 96, else sp sizes such as the page's clamp are 0
         self._css = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), self._css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.restyle()
@@ -376,8 +379,10 @@ class Window(server_gui.ServerPages, Adw.ApplicationWindow):
         if hc:
             c = dict(c, muted=c["text"], faint=c["soft"], dim=c["primary"])
         self.c = c
-        # the installer's Ghost UI shapes last, over DRIFTGLASS's square ones (as bromigos-welcome does)
-        self._css.load_from_string(settings_css(c) + glass.css(c, hc) + installer_css(c, hc))
+        # the desktop edition in the Ghost UI's shapes; bromigOS Server keeps its square look (look.window_css)
+        self.server_look = server.is_server(self.a)
+        self._css.load_from_string(look.window_css(c, hc, settings_css(c, self.server_look), glass.css(c, hc),
+                                                   self.server_look))
 
     def on_key(self, ctl, keyval, code, state):
         ctrl_alt = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK
@@ -492,6 +497,8 @@ class Window(server_gui.ServerPages, Adw.ApplicationWindow):
 
     def show_step(self, sid, speak=True):
         self.step = sid
+        if server.is_server(self.a) != self.server_look:    # the edition changed: its look
+            self.restyle()
         steps = self.steps()
         here = steps.index(sid) if sid in steps else 0
         self.draw_rail(steps, here)
@@ -555,7 +562,7 @@ class Window(server_gui.ServerPages, Adw.ApplicationWindow):
 
     def heading(self, page, sid):
         _, _, head, intro = common.STEP[sid]
-        page.append(label(head, ("bi-heading",)))
+        page.append(label(head.upper() if self.server_look else head, ("bi-heading",)))
         page.append(label(intro, ("bi-intro",)))
 
 
@@ -1800,7 +1807,8 @@ class Window(server_gui.ServerPages, Adw.ApplicationWindow):
             hint(mark, "The install stopped before the end")
             hero.append(mark)
             col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, valign=Gtk.Align.CENTER, hexpand=True)
-            col.append(label("The install didn't finish", ("bi-heading", "bi-danger")))
+            col.append(label("THE INSTALL DIDN'T FINISH" if self.server_look else "The install didn't finish",
+                             ("bi-heading", "bi-danger")))
             col.append(label("Go back to the summary, change something if you like, and press Install to try again. A "
                              "problem report helps whoever you ask for help.", ("bi-intro",)))
             hero.append(col)
