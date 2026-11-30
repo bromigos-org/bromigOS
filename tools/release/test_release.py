@@ -279,5 +279,45 @@ class Cliff(unittest.TestCase):
         self.assertNotIn("release:", out)
 
 
+
+# The packages run that stopped v0.1.7-rc1 (2026-11-30), as `gh run view --log-failed` prints it.
+FAILED_LOG = """Build, sign and publish\tBuild, sign and publish\t2026-11-30T19:22:42.4001421Z ==> Making package: bromigos-widgets 0.1.7.r95.gf6649eb-1 (Mon)
+Build, sign and publish\tBuild, sign and publish\t2026-11-30T19:23:10.7192107Z FAIL: test_add_list_configure_status_remove (test_account.CommandLine.test_add_list_configure_status_remove)
+Build, sign and publish\tBuild, sign and publish\t2026-11-30T19:23:10.7193107Z Traceback (most recent call last):
+Build, sign and publish\tBuild, sign and publish\t2026-11-30T19:23:10.7194107Z AssertionError: {'signed_in': False, 'expired': False} != {'signed_in': False}
+Build, sign and publish\tBuild, sign and publish\t2026-11-30T19:23:10.7204963Z FAILED (failures=1)
+Build, sign and publish\tBuild, sign and publish\t2026-11-30T19:23:10.7719711Z ==> ERROR: A failure occurred in check().
+"""
+
+
+class Refusals(unittest.TestCase):
+    """A release the guard refuses says why without opening a log, and a wait says on what."""
+
+    def test_the_failing_test_and_package_are_named(self):
+        tests, assertion, error, package = release.failures_in(FAILED_LOG)
+        self.assertEqual(tests, ["test_add_list_configure_status_remove (test_account.CommandLine.test_add_list_configure_status_remove)"])
+        self.assertEqual(assertion, "AssertionError: {'signed_in': False, 'expired': False} != {'signed_in': False}")
+        self.assertEqual((error, package), ("A failure occurred in check()", "bromigos-widgets"))
+
+    def test_other_test_runners_and_a_bare_error(self):
+        self.assertEqual(release.failures_in("test session::tests::rolls ... FAILED\n")[0], ["session::tests::rolls"])
+        self.assertEqual(release.failures_in("FAILED tests/test_x.py::test_y - assert 1 == 2\n")[0], ["tests/test_x.py::test_y"])
+        self.assertEqual(release.failures_in("2026-11-30T19:32:51Z ##[error]Process completed with exit code 2.\n")[2], "Process completed with exit code 2.")
+        self.assertEqual(release.failures_in(""), ([], "", "", ""))
+
+    def test_the_refusal_lands_in_the_summary(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "summary.md")
+            with unittest.mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": path}):
+                release.summarise("Not released: x's CI failed on abc1234", ["packages: job `Build`: `test_y`"])
+            with open(path) as f:
+                self.assertEqual(f.read(), "### Not released: x's CI failed on abc1234\n\n- packages: job `Build`: `test_y`\n\n")
+
+    def test_a_wait_names_the_run_its_age_and_link(self):
+        run = {"name": "packages", "status": "in_progress", "run_started_at": "2026-11-30T18:55:00Z", "html_url": "https://github.com/o/r/actions/runs/1"}
+        now = release.datetime.datetime(2026, 11, 30, 19, 22, tzinfo=release.datetime.timezone.utc).timestamp()
+        self.assertEqual(release.waiting_line("c3552b3e", [run], now),
+                         "release: waiting on c3552b3 for packages (in_progress, 27 min: https://github.com/o/r/actions/runs/1)")
+
 if __name__ == "__main__":
     unittest.main()

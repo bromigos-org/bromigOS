@@ -137,7 +137,14 @@ before it creates it.
 
 - **No release from a red main.** release-prepare checks that every workflow's newest
   finished run on main is green, in both repositories; release waits for the merge
-  commit's own runs and checks again before tagging.
+  commit's own runs and checks again before tagging. While it waits, its log names each
+  run it waits on, how long that run has been going and its link. When it refuses, the
+  run's summary says which workflow, job and step failed, the package being built, and
+  the failing tests with their first assertion, so nobody has to open a log to know why.
+- **Resuming a release that was refused.** Fix main, wait for its package build to go
+  green, then run release.yml by hand with the release's tag and `ref` set to the fix's
+  merge commit. An empty `ref` tags the commit that last wrote `tools/release/current.json`,
+  which doesn't have the fix.
 - **Tags are on main.** The release commit has to be in main's history before it's
   tagged, and packages.yml (in both repositories) refuses to publish a tag that isn't on
   main, however it was pushed.
