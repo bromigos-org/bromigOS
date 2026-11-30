@@ -195,6 +195,8 @@ class CommandRoutes:
                 return True
             extra = [{"company": "example-co", "kind": "due", "at": "2026-11-29T00:00:00Z", "all_day": True, "date": "2026-11-29",
                       "title": "Ship the settings page", "ref": "EX-12", "state": "due", "schedule_id": None, "short_id": "EX-12", "ghost": None},
+                     {"company": "example-co", "kind": "due", "at": "2026-11-30T00:00:00Z", "all_day": True, "date": "2026-11-30", "title": "23 tickets due",
+                      "state": "due", "folded": True, "count": 23, "refs": ["EX-20", "EX-21", "EX-22"], "schedule_id": None, "short_id": None, "ghost": None},
                      {"company": "example-co", "kind": "cycle_end", "at": "2026-12-04T00:00:00Z", "all_day": True, "date": "2026-12-04",
                       "title": "Cycle 4 ends", "state": "planned", "total": 12, "done": 5, "schedule_id": None, "short_id": None, "ghost": None}
                      ] if st.tracker else []
@@ -207,6 +209,9 @@ class CommandRoutes:
                                                                                             "due": "2026-11-29", "state": "In Progress", "url": None}]})
                         if m["ghost"] == "fandroid" else m for m in crew]
             body = {"schema": 1, "companies": cos, "since": "2026-11-21T12:00:00Z", "crew": crew}
+            if st.tracker and "example-co" in mine:
+                body["any_ghost"] = [{"company": "example-co", "open": 15, "started": 2, "due_soon": 3,
+                                      "items": [{"ref": "EX-30", "title": "Wire the export button", "due": "2026-12-02", "state": "Todo", "url": None}]}]
         elif parts[1] == "tracker":
             self.store.command.asked = dict(qs)
             items = [i for i in TRACKER["items"] if i["company"] in mine]

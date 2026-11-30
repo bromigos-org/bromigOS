@@ -1707,6 +1707,9 @@ def render_calendar(doc, view, t):
             when = W.clock(v["at"], t, with_day="")
             if v["kind"] == "deadline":
                 line = f"  {when:<6} {chip_text(v['company'])}due  {v['title']}"
+            elif v["kind"] == "due" and v["folded"]:
+                more = ", …" if (v["tickets"] or 0) > len(v["refs"]) else ""
+                line = f"  {'all day':<6} {chip_text(v['company'])}{v['title']}" + (f" · {', '.join(v['refs'])}{more}" if v["refs"] else "")
             elif v["kind"] == "due":
                 line = f"  {'all day':<6} {chip_text(v['company'])}{v['ref'] or 'ticket'} {v['word']}: {v['title']}"
             elif v["kind"] in ("cycle_start", "cycle_end"):
@@ -1749,11 +1752,13 @@ def render_crew(doc, t):
     """`bromigos ghosts crew`: each company's ghosts, what they own and how this week went."""
     cos = W.companies_of(doc)
     rows = [W.crew_view(m, cos) for m in doc.get("crew") or [] if isinstance(m, dict)]
+    pools = {p.get("company"): W.plate_view(p) for p in doc.get("any_ghost") or [] if isinstance(p, dict)}
     out = []
     for slug, c in cos.items():
         mine = [r for r in rows if r["company"]["slug"] == slug]
+        pool = pools.get(slug)
         out.append(f"{c['name']}: {len(mine)} ghost{'' if len(mine) == 1 else 's'} on the shift")
-        if not mine:
+        if not mine and not (pool and pool["open"]):
             out += ["  No ghost has worked here in the last 30 days.", ""]
             continue
         for r in mine:
@@ -1770,6 +1775,9 @@ def render_crew(doc, t):
             if plate:
                 firsts = ", ".join(i["ref"] for i in r["plate"]["items"][:3] if i["ref"])
                 out.append(cut(f"    on its plate: {plate}" + (f" ({firsts})" if firsts else ""), WIDTH))
+        if pool and pool["open"]:
+            firsts = ", ".join(i["ref"] for i in pool["items"][:3] if i["ref"])
+            out.append(cut(f"  Any ghost: {W.plate_words(pool)}" + (f" ({firsts})" if firsts else ""), WIDTH))
         out.append("")
     return "\n".join(out).rstrip()
 

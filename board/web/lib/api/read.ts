@@ -622,7 +622,8 @@ function ovCal(o: Obj): OvCalItem | null {
   return { company: str(o.company), kind: o.kind as OvCalItem["kind"], at, title: str(o.title, "(untitled)"), schedule_id: strOrNull(o.schedule_id),
     state: str(o.state), count: num(o.count), every: str(o.every), ghost: ghostId(o.ghost), model_tier: tier(o.model_tier), tools: strs(o.tools),
     may_file: num(o.may_file), short_id: str(o.short_id), url: webUrl(o.url), open: open(o.open), all_day: bool(o.all_day),
-    date: typeof o.date === "string" && DAY.test(o.date) ? o.date : null, ref: ref(o.ref), done: num(o.done), total: num(o.total) };
+    date: typeof o.date === "string" && DAY.test(o.date) ? o.date : null, ref: ref(o.ref), done: num(o.done), total: num(o.total),
+    folded: bool(o.folded), refs: strs(o.refs).filter((r) => REF.test(r)).slice(0, 5), yours: bool(o.yours) };
 }
 
 function ovSchedule(o: Obj): OvSchedule | null {
@@ -678,6 +679,7 @@ export function readOverview(doc: unknown): OverviewDoc {
     generated_at: at, read_at: num(d.read_at), companies,
     needs_you: each(d.needs_you, ovNeed).filter(known), now: each(d.now, ovNow).filter(known), upcoming: each(d.upcoming, ovCal).filter(known),
     done: each(d.done, ovDone).filter(known), calendar: each(d.calendar, ovCal).filter(known),
+    any_ghost: each(d.any_ghost, (p) => (SLUG.test(str(p.company)) ? { company: str(p.company), ...plate(p) } : null)).filter(known),
     calendar_from: time(d.calendar_from), calendar_to: time(d.calendar_to), truncated: bool(d.truncated),
     schedules: each(d.schedules, ovSchedule).filter(known), crew: each(d.crew, ovCrew).filter(known), stale, errors,
     health: each(d.health, (h): OvHealth | null => (SLUG.test(str(h.company)) ? { company: str(h.company),

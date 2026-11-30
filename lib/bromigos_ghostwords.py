@@ -435,7 +435,10 @@ def calendar_view(item, companies=None):
             "count": count if count and count > 1 else None, "every": clean(item.get("every"), 30),
             "short_id": clean(item.get("short_id"), 16), "url": link_of({"url": item.get("url")}),
             "open": clean(item.get("open"), 300), "all_day": item.get("all_day") is True,
-            "ref": clean(item.get("ref"), 24), "progress": progress_words(item.get("done"), item.get("total"))}
+            "ref": clean(item.get("ref"), 24), "progress": progress_words(item.get("done"), item.get("total")),
+            "folded": item.get("folded") is True, "yours": item.get("yours") is True,
+            "refs": [clean(r, 24) for r in (item.get("refs") if isinstance(item.get("refs"), list) else [])[:5] if isinstance(r, str)],
+            "tickets": _int(item.get("count")) if item.get("folded") is True else None}
 
 
 def progress_words(done, total):

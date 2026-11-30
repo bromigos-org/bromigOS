@@ -238,17 +238,18 @@ function CalLine({ i, co, compact }: { i: OvCalItem; co: OvCompany | undefined; 
   const link = i.open ? routeHash(i.open) : null;
   const tracked = TRACKED(i);
   const state = i.kind === "cycle_start" || i.kind === "cycle_end" ? "" : (CAL_STATE[i.state] ?? i.state);
-  const title = i.kind === "due" && i.ref ? `${i.ref} due: ${i.title}` : i.title;
+  const title = i.kind === "due" && i.ref && !i.folded ? `${i.ref} due: ${i.title}` : i.title;
+  const refs = i.folded && i.refs.length ? `${i.refs.join(", ")}${(i.count ?? 0) > i.refs.length ? ", …" : ""}` : "";
   const when = tracked ? `${i.date ?? new Date(i.at).toLocaleDateString()}, all day` : new Date(i.at).toLocaleString();
   const hint = `${co?.name ?? i.company} · ${title} · ${when}${i.every ? ` · ${i.every}${i.count ? `, ${i.count} runs that day` : ""}` : ""}` +
     `${state ? ` · ${state}` : ""}${progress(i) ? ` · ${progress(i)}` : ""}` +
     `${!tracked && i.kind !== "deadline" ? ` · reads ${reads(i.tools)} · ${writes(i.may_file, false)}${i.model_tier ? ` · ${TIER_WORD[i.model_tier]}` : ""}` : ""}` +
-    `${tracked ? " · from the company's tracker" : ""}`;
+    `${refs ? ` · ${refs}` : ""}${tracked ? " · from the company's tracker" : ""}`;
   const inner = (
     <>
       <span className="ov-cal-time mono">{tracked || i.all_day ? "all day" : i.every ? "hourly" : clock(i.at)}</span>
       <span className="ov-co-dot" style={{ ["--co" as string]: `var(--co-${co?.color ?? 0})` }} aria-hidden="true" />
-      <span className="ov-cal-title">{title}{i.count && i.every ? <span className="muted"> ×{i.count}</span> : null}{progress(i) ? <span className="muted"> · {progress(i)}</span> : null}</span>
+      <span className="ov-cal-title">{title}{i.count && i.every ? <span className="muted"> ×{i.count}</span> : null}{progress(i) ? <span className="muted"> · {progress(i)}</span> : null}{refs ? <span className="muted"> · {refs}</span> : null}</span>
       {state && <span className={`ov-state ov-st-${i.state}`}>{state}</span>}
       {!compact && i.model_tier && i.kind !== "deadline" && !tracked && <span className={`ov-tier ov-t-${i.model_tier}`} title={TIER_HINT[i.model_tier]} aria-label={TIER_WORD[i.model_tier]} />}
     </>
@@ -451,16 +452,37 @@ function CrewCard({ g, co, jobs }: { g: OvCrew; co: OvCompany | undefined; jobs:
   );
 }
 
+/** The tickets on the shared "any ghost" account: no ghost's card shows them, so a card of their own. */
+function AnyGhostCard({ p, co }: { p: OverviewDoc["any_ghost"][number]; co: OvCompany | undefined }) {
+  return (
+    <li className="gx-card ov-crew ov-anyghost" title={`Tickets assigned to "any ghost" at ${co?.name ?? p.company}, not to one ghost yet: ${p.items.map((i) => `${i.ref} ${i.title}${i.due ? ` (due ${i.due})` : ""}`).join("; ")}`}>
+      <span className="gx-row">
+        <Face ghost="◇" tone="idle" size={52} />
+        <span className="gx-text">
+          <span className="gh-name">Any ghost</span>
+          <span className="gh-role">Not assigned to one ghost yet</span>
+          <Co c={co} />
+        </span>
+      </span>
+      <span className="small ov-plate">
+        {p.open} ticket{p.open === 1 ? "" : "s"}{p.started ? `, ${p.started} started` : ""}{p.due_soon ? `, ${p.due_soon} due soon` : ""}
+        {p.items.length > 0 && <span className="muted"> · {p.items.slice(0, 3).map((i) => i.ref).join(", ")}</span>}
+      </span>
+    </li>
+  );
+}
+
 function Crew({ view, cos }: { view: Narrowed; cos: Map<string, OvCompany> }) {
   const jobs = new Map(view.schedules.map((s) => [`${s.company}/${s.id}`, s.title]));
-  const groups = [...cos.values()].map((c) => ({ c, rows: view.crew.filter((g) => g.company === c.slug) })).filter((x) => x.rows.length);
+  const groups = [...cos.values()].map((c) => ({ c, rows: view.crew.filter((g) => g.company === c.slug), pool: view.anyGhost.find((p) => p.company === c.slug) }))
+    .filter((x) => x.rows.length || x.pool);
   if (!groups.length) return <p className="small muted">No ghost has worked a shift in the last 30 days.</p>;
   return (
     <>
-      {groups.map(({ c, rows }) => (
+      {groups.map(({ c, rows, pool }) => (
         <section key={c.slug} className="ov-crewgroup" aria-label={`${c.name}'s crew`}>
           <h3 className="gx-colhead"><Co c={c} /><span className="gx-count">{rows.length} ghost{rows.length === 1 ? "" : "s"}</span></h3>
-          <ul className="ov-crewgrid">{rows.map((g) => <CrewCard key={g.ghost} g={g} co={c} jobs={jobs} />)}</ul>
+          <ul className="ov-crewgrid">{rows.map((g) => <CrewCard key={g.ghost} g={g} co={c} jobs={jobs} />)}{pool && <AnyGhostCard p={pool} co={c} />}</ul>
         </section>
       ))}
     </>
@@ -519,6 +541,7 @@ interface Narrowed {
   calendar: OvCalItem[];
   schedules: OvSchedule[];
   crew: OvCrew[];
+  anyGhost: OverviewDoc["any_ghost"];
 }
 
 const TABS = [
@@ -535,7 +558,7 @@ export function Overview({ route }: { route: Route }) {
   const view = useMemo<Narrowed>(() => {
     const keep = <T extends { company: string }>(rows: T[]) => (only.size ? rows.filter((r) => only.has(r.company)) : rows);
     return { needs: keep(ok?.needs_you ?? []), now: keep(ok?.now ?? []), done: keep(ok?.done ?? []), calendar: keep(ok?.calendar ?? []),
-      schedules: keep(ok?.schedules ?? []), crew: keep(ok?.crew ?? []) };
+      schedules: keep(ok?.schedules ?? []), crew: keep(ok?.crew ?? []), anyGhost: keep(ok?.any_ghost ?? []) };
   }, [ok, only]);
   // no store with a Command Center (an older store, none set up, none answered yet): each company's room
   if (doc && doc !== "error" && !doc.available) return <>{<NeverRead doc={doc} />}<Room route={route} /></>;

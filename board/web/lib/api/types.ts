@@ -725,6 +725,10 @@ export interface OvCalItem {
   /** A cycle's progress. */
   done: number | null;
   total: number | null;
+  /** A day's due dates folded into one line (`count`, the first `refs`); `yours`: the person's own. */
+  folded: boolean;
+  refs: string[];
+  yours: boolean;
 }
 
 export interface OvSchedule {
@@ -780,6 +784,8 @@ export interface OverviewDoc {
   upcoming: OvCalItem[];
   done: OvDone[];
   calendar: OvCalItem[];
+  /** Per company, the tickets on the shared "any ghost" account: a plate with no ghost. */
+  any_ghost: (OvCrew["plate"] & { company: string })[];
   calendar_from: string | null;
   calendar_to: string | null;
   truncated: boolean;

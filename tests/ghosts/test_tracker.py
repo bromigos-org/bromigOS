@@ -65,10 +65,12 @@ class Tracker(Base):
         _, out, _ = self.run_cli("calendar")
         self.assertIn("all day [Example Co] EX-12 due: Ship the settings page", out)
         self.assertIn("Cycle 4 ends · 5 of 12 done (42%)", out)
+        self.assertIn("all day [Example Co] 23 tickets due · EX-20, EX-21, EX-22, …", out)
 
     def test_the_crew_shows_each_plate(self):
         _, out, _ = self.run_cli("crew")
         self.assertIn("on its plate: 1 ticket, 1 started, 1 due soon (EX-12)", out)
+        self.assertIn("Any ghost: 15 tickets, 2 started, 3 due soon (EX-30)", out)
 
     def test_words(self):
         self.assertEqual(W.need_view({"kind": "intake"})["word"], "a proposal in intake")

@@ -72,6 +72,8 @@ test("the week: seven days, every company's runs and deadlines, today's now line
   await expect(ov.locator(".ov-cal.ov-k-due").first()).toContainText("EX-12 due: Ship the settings page");
   await expect(ov.locator(".ov-cal.ov-k-due").first()).toContainText("all day");
   await expect(ov.locator(".ov-cal.ov-k-cycle_end").first()).toContainText("5 of 12 done (42%)");
+  // anyone else's due dates on a day are one line, with the first references
+  await expect(ov.locator(".ov-cal.ov-k-due", { hasText: "23 tickets due" }).first()).toContainText("EX-20, EX-21, EX-22, EX-23, EX-24, …");
   // an hourly job is one line a day, not 24
   await expect(ov.locator(".ov-wday.today .ov-cal", { hasText: "Shift doctor" })).toHaveCount(1);
   // what a run did says so in words, not colour alone
@@ -96,6 +98,9 @@ test("the crew: by company, role, owned jobs, the week's work, success and cost 
   await expect(doc).toContainText("plan tokens");
   // each ghost's plate in the company's tracker
   await expect(ov.locator(".ov-crew", { hasText: "FANDROID" }).first().locator(".ov-plate")).toContainText("on its plate: 2 tickets, 1 started, 1 due soon · EX-12, EX-14");
+  // the tickets on the shared "any ghost" account: a card of their own
+  await expect(ov.locator(".ov-anyghost")).toContainText("Any ghost");
+  await expect(ov.locator(".ov-anyghost")).toContainText("15 tickets, 2 started, 3 due soon · EX-30");
 });
 
 test("what the service sends is not trusted", async ({ page }) => {
