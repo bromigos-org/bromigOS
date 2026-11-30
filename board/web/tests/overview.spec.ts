@@ -153,11 +153,11 @@ test("connections: every company's rows, connected or not, and what each takes",
   const o = await open(page, "command", "room/connections");
   const ov = page.locator("section.ov");
   await expect(ov.locator(".cn-company")).toHaveCount(2);
-  const co = ov.locator(".cn-company", { hasText: "Example Co" });
+  const co = ov.locator(".cn-company[aria-label=\"Example Co's connections\"]");
   await expect(co.locator(".cn-card", { hasText: "Google Workspace" })).toContainText("As agents@example.com");
   await expect(co.locator(".cn-card", { hasText: "Claude account 1" })).toContainText("Benched · back in");
   await expect(co.locator(".cn-card", { hasText: "Budget: studio" })).toContainText("140 of 500 credits this week");
-  const labs = ov.locator(".cn-company", { hasText: "Example Labs" });
+  const labs = ov.locator(".cn-company[aria-label=\"Example Labs's connections\"]");
   await expect(labs.locator(".cn-needs_signin")).toContainText("Needs signing in again");
   await expect(labs.locator(".cn-card", { hasText: "Claude account 1" })).toContainText("Borrowed from Example Co");
   await expect(labs.locator(".cn-card", { hasText: "GitHub" })).toContainText("Install the business's GitHub App");

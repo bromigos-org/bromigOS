@@ -17,6 +17,7 @@
 .room.gx .chip.ov-roomlink:hover { color: var(--ink); background: var(--s1); }
 .room.gx .chip:disabled { opacity: 0.4; cursor: default; }
 .ov-tabs.sh-tabs { margin: 0; border: 0; }
+.ov-tabs .sh-tab { padding-inline: 10px; }
 .ov .gx-sub { flex-basis: 100%; }
 
 /* the crew strip: each face carries its company's dot */
@@ -160,7 +161,6 @@ a.ov-proj:hover, a.ov-proj:focus-visible, span.ov-proj:focus-visible { outline: 
 .cn-may { display: flex; flex-wrap: wrap; gap: 4px; }
 .cn-tag { font-size: 11px; padding: 1px 7px; border-radius: var(--r-pill); background: var(--s2); color: var(--ink2); }
 .cn-tag.amber { background: var(--amber-tint); color: var(--amber-text); }
-.cn-not_connected, .cn-not_available { opacity: .86; }
 .cn-not_connected .cn-icon, .cn-not_available .cn-icon { background: transparent; box-shadow: inset 0 0 0 1px var(--ring); }
 .cn-needs_signin, .cn-refused, .cn-stopped { box-shadow: inset 0 0 0 1px var(--red-text); }
 .cn-needs { line-height: 1.4; }

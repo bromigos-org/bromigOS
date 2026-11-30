@@ -696,7 +696,7 @@ const TABS = [
   { id: "", label: "Command Center", hint: "Command Center: what needs you, what's going on, what's coming up and what's done, every company" },
   { id: "calendar", label: "Calendar", hint: "Calendar: every company's week, its scheduled jobs, the runs that happened and deadlines" },
   { id: "crew", label: "Crew", hint: "Crew: each company's ghosts, their role, owned jobs, this week's work, success rate and cost tier" },
-  { id: "connections", label: "Connections", hint: "Connections: what each company's agents are connected to (Google, the tracker, GitHub, the model accounts, its own tools, budgets), and what isn't connected yet" },
+  { id: "connections", label: "Accounts", hint: "Accounts: what each company's agents are connected to (Google, the tracker, GitHub, the model accounts, its own tools, budgets), and what isn't connected yet" },
 ];
 
 export function Overview({ route }: { route: Route }) {
@@ -719,7 +719,7 @@ export function Overview({ route }: { route: Route }) {
     <section className="page room gx ov" aria-label="Shift">
       <header className="gx-head" title="Every company at once: what each company's ghosts are doing, read from its session store by the lab's follower (docs/shift.md)">
         <h2 className="gx-title">{only.size === 1 ? `${cos.get([...only][0])?.name ?? [...only][0]}` : only.size ? "Some companies" : "All companies"}</h2>
-        <nav className="sh-tabs ov-tabs" aria-label="Command Center, Calendar, Crew, Connections">
+        <nav className="sh-tabs ov-tabs" aria-label="Command Center, Calendar, Crew, Accounts">
           {TABS.map((t) => (
             <a key={t.id} className={`sh-tab${tab === t.id ? " on" : ""}`} href={t.id ? `#room/${t.id}` : "#room"} title={t.hint} aria-current={tab === t.id ? "page" : undefined}>{t.label}</a>
           ))}
