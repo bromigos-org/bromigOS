@@ -194,7 +194,12 @@ reviewer's last notes as points, each with its status (**New**, **Still open**, 
 **Passed**) and, apart from it, its severity (**Blocking**, **Should** or **Nit**: the gate's own,
 else blocking for a point still open in a review that sent the change back, and should for the
 rest; a pass has none), with the reviewer's own words a link away; and what happened, in plain
-lines. Beside them: the ghost, the attachments, the facts (the reviews in the same words as the
+lines. Beside them: the ghost; **Stop**, only when the session store offers a usable Stop for the
+ticket (its `control` capability is available or elsewhere and names where it is done, and the ticket
+isn't finished): what Stop does (it ends the ghost's run now, its work goes to the checks and the
+reviewer, and the ticket doesn't start again by itself), the store's own sentence on how, and a link
+to where it stops when that place is on the web. A ticket's issue link says nothing about Stop: with
+no usable Stop the page says nothing about it. Then the attachments, the facts (the reviews in the same words as the
 card, "Reviewed 4 times and sent back 3 times", both from one count; the proof; the sealed
 editions), and **Details** with the store's raw record. **Copy link** is an icon button with its
 hint.

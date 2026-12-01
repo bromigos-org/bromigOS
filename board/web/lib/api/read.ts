@@ -494,6 +494,8 @@ const titled = (v: unknown): string => (str(v) === "(untitled)" ? "" : str(v));
  *  own conversation nowhere in the room. An older follower still sends them; the room leaves them out. */
 const STANDING_KINDS = ["schedule", "tracker", "assistant"];
 
+const STOP_STATES = ["available", "elsewhere", "unavailable", "not_enabled"] as const;
+
 function shiftRow(o: Obj): ShiftRow | null {
   const id = str(o.id), route = str(o.route);
   if (!id || !ROUTE.test(route) || !titled(o.title)) return null;
@@ -510,6 +512,8 @@ function shiftRow(o: Obj): ShiftRow | null {
       started_at: strOrNull(x.started_at), ended_at: strOrNull(x.ended_at) })),
     refs: each(o.refs, (x) => (str(x.display) ? { display: str(x.display), url: webUrl(x.url) } : null)),
     places: each(o.places, (x) => (str(x.label) ? { label: str(x.label), open: webUrl(x.open) } : null)),
+    // Stop as the store offers it: an older follower sends none, and then the page says nothing about Stop
+    stop: ((s) => ({ state: oneOf(s.state, STOP_STATES, "not_enabled"), say: str(s.say), place: str(s.place), open: webUrl(s.open) ?? "" }))(obj(o.stop) ?? {}),
     // sealed editions' metadata only: whatever else the service sends (an item, an audience, a
     // link) is never read
     editions: each(o.editions, (x) => ({ number: num(x.number), items: num(x.items) ?? 0, note: str(x.note),

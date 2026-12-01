@@ -31,6 +31,11 @@ const DONE_POINT: Point["status"][] = ["fixed", "passed"];
 const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : "");
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }) : "");
 const size = (b: number | null) => (b === null ? "" : b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`);
+/** Stop is usable when the store offers it (available here or elsewhere) and names where it is done,
+ *  on a ticket that is still going. Decided from the store's control state and destination only: a
+ *  ticket's issue link says nothing about whether it can be stopped. */
+export const stopOffered = (row: ShiftRow) =>
+  row.lane !== "finished" && (row.stop.state === "available" || row.stop.state === "elsewhere") && !!row.stop.place;
 const LANE_CHIP: Record<ShiftRow["lane"], [string, string]> = {
   needs_you: ["Needs you", "amb"], working: ["At work", "ok"], waiting: ["Waiting", ""], finished: ["Finished", "ok"],
 };
@@ -214,6 +219,21 @@ export function SessionPage({ room, row, canAct, seq }: { room: ShiftRoom; row: 
               </p>
             )}
           </Section>
+          {stopOffered(row) && (
+            <Section title="Stop" label="Stop" hint={`What Stop does, and where you do it: ${row.stop.place}`}>
+              <p className="small tp-stop">
+                Stop ends {row.ghost || "the ghost"}'s run now. Its work goes to the checks and the reviewer, and the ticket doesn't start again by itself.
+              </p>
+              {row.stop.say && <p className="small muted">{row.stop.say}</p>}
+              {row.stop.open && (
+                <p className="chips">
+                  <a className="chip" href={row.stop.open} target="_blank" rel="noreferrer noopener" title={`Stop it in ${row.stop.place}: open where it stops`}>
+                    Stop it in {row.stop.place} ↗
+                  </a>
+                </p>
+              )}
+            </Section>
+          )}
           <Section title="Attachments" count={row.files.length ? String(row.files.length) : undefined} hint="Files the ghost's runs stored: renders, logs and others">
             {row.files.length ? (
               <ul className="tp-files">

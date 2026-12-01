@@ -101,6 +101,14 @@ def add_stuck(t):
     for x in t["sessions"]:
         if x["session_id"] == signup:
             x["last_seq"] = evs[-1]["seq"]
+    # a working ticket with an issue link and no usable Stop (issue #300): the local docs session
+    # names its ticket, but its store offers no Stop (control is not enabled: you type in its pane),
+    # so its page says nothing about Stop and never tells anyone to take `agent-ready` off
+    for x in t["sessions"]:
+        if x["short_id"] == "GS-235":
+            x["provider_refs"] = [{"provider": "github", "display": "example-co/app#236",
+                                   "url": "https://github.com/example-co/app/issues/236"}]
+            assert x["capabilities"]["control"]["state"] == "not_enabled"
     # the finished change's review as the gate writes it now (agents #228): structured points, a pass among them
     for e in t["events"].get("ses_" + "f" * 26, []):
         if e.get("type") == "review.verdict":

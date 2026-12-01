@@ -74,6 +74,12 @@
          "open": "https://github.com/example-co/app/issues/230"
         }
        ],
+       "stop": {
+        "state": "elsewhere",
+        "say": "Queue, steer and stop are GitHub labels: take agent-ready off to stop.",
+        "place": "GitHub",
+        "open": "https://github.com/example-co/app/issues/230"
+       },
        "plain_title": "Tests fail on main after the router upgrade",
        "plain": "Stuck: the same check failed twice.",
        "ask": null,
@@ -186,6 +192,12 @@
          "open": "https://github.com/example-co/app/issues/250"
         }
        ],
+       "stop": {
+        "state": "elsewhere",
+        "say": "Queue, steer and stop are GitHub labels: take agent-ready off to stop.",
+        "place": "GitHub",
+        "open": "https://github.com/example-co/app/issues/230"
+       },
        "plain_title": "lock screen: theme colours follow the active world",
        "plain": "Reviewed 4 times and sent back 3 times. The last one found: started by hand, the lock screen falls back to the default colours (1 more point is still open).",
        "ask": {
@@ -359,13 +371,28 @@
        "proof": [],
        "answered": null,
        "attempts": [],
-       "refs": [],
+       "refs": [
+        {
+         "display": "example-co/app#236",
+         "url": "https://github.com/example-co/app/issues/236"
+        }
+       ],
        "places": [
         {
          "label": "Herdr pane",
          "open": ""
+        },
+        {
+         "label": "GitHub",
+         "open": "https://github.com/example-co/app/issues/236"
         }
        ],
+       "stop": {
+        "state": "not_enabled",
+        "say": "Type in the pane yourself.",
+        "place": "",
+        "open": ""
+       },
        "plain_title": "Tidy the widget docs",
        "plain": "You are editing.",
        "ask": null,
@@ -389,7 +416,10 @@
        "change": {
         "pr": null,
         "branch": null,
-        "issue": null,
+        "issue": {
+         "display": "app#236",
+         "url": "https://github.com/example-co/app/issues/236"
+        },
         "decisions": [],
         "done_means": "",
         "what": "",
@@ -480,6 +510,12 @@
          "open": "https://plane.example.com/example-co/projects/ex/issues/142"
         }
        ],
+       "stop": {
+        "state": "elsewhere",
+        "say": "Queue, steer and stop are GitHub labels: take agent-ready off to stop.",
+        "place": "GitHub",
+        "open": "https://github.com/example-co/app/issues/211"
+       },
        "plain_title": "Fix the signup confirm link",
        "plain": "The last review sent it back: the confirm token is never checked for expiry, so an old link still signs people in. Checks are running on the change.",
        "ask": null,
@@ -602,6 +638,12 @@
          "open": ""
         }
        ],
+       "stop": {
+        "state": "elsewhere",
+        "say": "Stop it in BRODEC (signed).",
+        "place": "BRODEC",
+        "open": ""
+       },
        "plain_title": "Sort the new tracker tickets",
        "plain": "7 of 12 sorted",
        "ask": null,
@@ -720,6 +762,12 @@
          "open": "https://github.com/example-co/app/pull/205"
         }
        ],
+       "stop": {
+        "state": "elsewhere",
+        "say": "Queue, steer and stop are GitHub labels: take agent-ready off to stop.",
+        "place": "GitHub",
+        "open": "https://github.com/example-co/app/issues/211"
+       },
        "plain_title": "Keep captions inside the portrait cut",
        "plain": "Merged as #205.",
        "ask": null,
@@ -894,6 +942,12 @@
        "open": "https://github.com/example-co/app/pull/205"
       }
      ],
+     "stop": {
+      "state": "elsewhere",
+      "say": "Queue, steer and stop are GitHub labels: take agent-ready off to stop.",
+      "place": "GitHub",
+      "open": "https://github.com/example-co/app/issues/211"
+     },
      "plain_title": "Keep captions inside the portrait cut",
      "plain": "Merged as #205.",
      "ask": null,

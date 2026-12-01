@@ -1317,6 +1317,17 @@ def places(session):
     return [dict(found[k], label=names[k][0], icon=names[k][1]) for k in order if k in found]
 
 
+def stop_of(session):
+    """The session's Stop as the store offers it (its `control` capability), for a screen that
+    can't stop a ghost itself: {"state", "say", "place", "open"}. `place` is where it is done
+    ("GitHub", "BRODEC", ...; "" when the store names nowhere), `open` its web address ("" for
+    an address only a desktop opens). The screen decides from these, never from the issue link."""
+    ctl = next(c for c in capabilities(session) if c["name"] == "control")
+    names = {p: label for p, label, _icon in PLACES}
+    where = place_of(ctl["open"])
+    return {"state": ctl["state"], "say": ctl["say"], "place": names.get(where, ""), "open": ctl["open"] if ctl["open"].startswith("http") else ""}
+
+
 def event_line(e, now=None):
     """(time words, icon, verb, text) of one event, for a timeline row."""
     typ = str(e.get("type") or "")
@@ -2238,7 +2249,7 @@ def room(src, tenant, detail=30, now=None):
                        refs=[{"display": clean(x.get("display"), 60), "url": link(x.get("url"))}
                              for x in (full.get("provider_refs") or [])[:6] if isinstance(x, dict)],
                        places=[{"label": p["label"], "open": p["open"] if p["open"].startswith("http") else ""}
-                               for p in places(full)] if full else [])
+                               for p in places(full)] if full else [], stop=stop_of(full))
             row.update(story(r, full, evs, r["short"]))
             # the proof shelf's sealed editions: metadata only (the board's reader never gets an
             # item, an audience or a link)

@@ -536,6 +536,10 @@ export interface ShiftRow {
   attempts: { mode: string; engine: string; outcome: string; started_at: string | null; ended_at: string | null }[];
   refs: { display: string; url: string | null }[];
   places: { label: string; open: string | null }[];
+  /** Stop as the store offers it (the session's `control` capability, shift.stop_of): its state,
+   *  the store's own sentence, where it is done ("" when nowhere) and that place's web address ("" when
+   *  only a desktop opens it). The ticket's page says what Stop does only when this is usable. */
+  stop: { state: "available" | "elsewhere" | "unavailable" | "not_enabled"; say: string; place: string; open: string };
   editions: ShiftEdition[];
   /** The person-facing reading (shift.story): the ticket's own words when its writer sent them,
    *  else derived by the follower in fixed words. Never the ledger's phrase or raw reviewer notes. */
