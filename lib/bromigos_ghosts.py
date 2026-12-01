@@ -1903,7 +1903,7 @@ def render_connections(doc, t):
                 state = e.get("state")
                 words = CONN_STATE_WORDS.get(state, clean(state, 20))
                 detail = connection_line(e, t)
-                out.append(cut(f"    {CONN_MARK.get(state, '?')} {clean(e.get('name'), 40):<30}{words}", WIDTH))
+                out.append(cut(f"    {CONN_MARK.get(state, '?')} {clean(e.get('name'), 40):<29} {words}", WIDTH))
                 if detail:
                     out += wrap(detail, "        ")
         out.append("")
