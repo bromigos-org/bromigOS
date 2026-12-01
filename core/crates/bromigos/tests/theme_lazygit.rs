@@ -405,10 +405,53 @@ fn find_lazygit() -> Option<PathBuf> {
     })
 }
 
+/// How long lazygit gets to load its config and stop at the terminal; far more than it needs.
+const LAZYGIT_DEADLINE: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// What a real lazygit says about one file, with no terminal. lazygit loads its config
 /// before it opens /dev/tty, so a file it accepts gets as far as the terminal, and one it
 /// refuses stops at the config with "couldn't be parsed" or "failed to parse YAML"
 /// (lazygit 0.66.3, `pkg/config/app_config.go`, `loadUserConfig`).
+///
+/// lazygit runs in a session of its own (`setsid`), so it has no controlling terminal and
+/// can't open the one this test was started from, and it is killed after
+/// `LAZYGIT_DEADLINE`, so a lazygit that waits on anything fails the test instead of hanging it.
+/// Runs `cmd` in a new session with no controlling terminal, kills it if it outlives
+/// `deadline`, and panics then, with what it printed so far left to the caller's message.
+fn detached_with_deadline(cmd: &mut Command, deadline: std::time::Duration) -> Output {
+    use std::os::unix::process::CommandExt;
+    // SAFETY: setsid is async-signal-safe and touches nothing in the parent.
+    unsafe {
+        cmd.pre_exec(|| {
+            if libc::setsid() == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let child = cmd.spawn().unwrap();
+    let pid = child.id() as libc::pid_t;
+    let (done, wait) = std::sync::mpsc::channel::<()>();
+    let killer = std::thread::spawn(move || {
+        let late = wait.recv_timeout(deadline).is_err();
+        if late {
+            // the whole session: lazygit and anything it started
+            unsafe { libc::kill(-pid, libc::SIGKILL) };
+        }
+        late
+    });
+    let out = child.wait_with_output().unwrap();
+    let _ = done.send(());
+    let late = killer.join().unwrap();
+    assert!(
+        !late,
+        "lazygit was still running after {deadline:?} and was killed: {}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    out
+}
+
 fn lazygit_says(lazygit: &Path, home: &Path, text: &str) -> String {
     let cfg = home.join(".config/lazygit");
     std::fs::create_dir_all(&cfg).unwrap();
@@ -422,8 +465,8 @@ fn lazygit_says(lazygit: &Path, home: &Path, text: &str) -> String {
         .status()
         .unwrap();
     assert!(git.success());
-    let o = Command::new(lazygit)
-        .current_dir(&repo)
+    let mut lg = Command::new(lazygit);
+    lg.current_dir(&repo)
         .env_clear()
         .env("HOME", home)
         .env("PATH", std::env::var_os("PATH").unwrap_or_default())
@@ -436,8 +479,9 @@ fn lazygit_says(lazygit: &Path, home: &Path, text: &str) -> String {
             ),
         )
         .stdin(std::process::Stdio::null())
-        .output()
-        .unwrap();
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let o = detached_with_deadline(&mut lg, LAZYGIT_DEADLINE);
     let all = format!(
         "{}{}",
         String::from_utf8_lossy(&o.stdout),
