@@ -58,7 +58,9 @@ jobs:
       - name: podman and quadlet
         run: |
           podman --version
-          ls /usr/lib/systemd/system-generators/ | grep -i podman
+          # Quadlet's systemd generator: in /usr/lib on GitHub's runner (Ubuntu's podman), in
+          # /usr/local/lib where podman was installed from source (the paid runner's image)
+          ls /usr/lib/systemd/system-generators/ /usr/local/lib/systemd/system-generators/ 2>/dev/null | grep -i podman
       - name: add, list, remove keeping data, add again, delete
         run: sudo CI=true bash homelab/tests/apps-integration.sh
       - name: what happened

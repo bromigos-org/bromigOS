@@ -83,8 +83,11 @@ class Sparse(unittest.TestCase):
             self.assertEqual(self.runs, 2)
             U.check(now=time.time() + U.EVERY + 5)
             self.assertEqual(self.runs, 3)
-            os.utime(U.PACMAN_DB, None)                                 # an update ran
-            time.sleep(0.01)
+            # an update ran: its time set past the cached answer's. A plain touch can stamp a
+            # time before the answer's (the file system's clock is coarser than time.time()),
+            # and on a fast runner the check then reused the cache
+            later = time.time() + 1
+            os.utime(U.PACMAN_DB, (later, later))
             U.check()
             self.assertEqual(self.runs, 4)
 

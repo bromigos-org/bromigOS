@@ -73,7 +73,7 @@ if [ "${2:-}" = --checkout ]; then
     || fail "the door doesn't say to make a code with kubectl: $(cat "$work/body")"
 fi
 { [ "$(get /)" = 200 ] && grep -q '<html' "$work/body"; } || fail "the page isn't served"
-[ "$(get /post/post.json)" = 200 ] && [ "$(json 'sorted(d)')" = "['crew', 'map', 'ship']" ] || fail "the post's drawing isn't served"
+{ [ "$(get /post/post.json)" = 200 ] && [ "$(json 'sorted(d)')" = "['crew', 'map', 'ship']" ]; } || fail "the post's drawing isn't served"
 [ "$(get /post/frame.webp)" = 200 ] || fail "the post's art isn't served"
 [ "$(get /api/board)" = 401 ] || fail "the board answered a browser that isn't signed in"
 
