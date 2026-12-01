@@ -1,0 +1,35 @@
+Example Co (you own it): 1 thing needs a look
+  ✕ 1 job runs on the lab's own models, but the lab's model gateway isn't
+    connected for this company: Docs keeper.
+    Fix: Ask your lab's operator for this company's gateway key.
+  On            Google Workspace as agents@example.com, Plane, Making things,
+                Budget: studio
+  Not connected GitHub
+  Models        ◐ Claude account 1 · until 2026-11-28 20:00 · 100% used
+                ● Claude account 2 · used 1 h ago · 18% used
+  Jobs          Docs keeper · the lab's model · next 11-28 18:00
+                Morning brief · Claude · next 11-29 07:00
+                1 paused
+  Work          3 need you · 1 going on · 6 coming up within a day
+  Lab report    2 min ago
+
+Other Co (you own it): 3 things need a look
+  ▲ The lab hasn't reported this company's connections for 1 h 0 min (it reports
+    every two minutes), so what follows may be old.
+    Fix: Ask your lab's operator to run `bromigos lab doctor`: the account
+         broker may be down.
+  ✕ Google Workspace needs signing in again (refused: consent_needed).
+    Fix: bromigos connect google --company other-co
+  ✕ 1 job runs on the lab's own models, but the lab's model gateway isn't
+    connected for this company: Competitor watch.
+    Fix: Ask your lab's operator for this company's gateway key.
+  Not connected The business's own tools
+  Models        ● Claude account 1 · borrowed from example-co
+  Jobs          Competitor watch · the lab's model · next 11-29 09:00
+  Work          1 needs you · 1 going on · 3 coming up within a day
+  Lab report    1 h ago
+
+Not visible with your sign-in: the stop-all switch and the timer that starts the
+fleet; the egress mode of its shells; which engine version its control
+repository carries. Your lab's operator sees them with `bromigos lab doctor`.
+`bromigos connect --company NAME` says what each row that isn't connected takes.

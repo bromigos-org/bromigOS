@@ -223,6 +223,44 @@ bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads
 
 These are the files Google offered when the Web application and Desktop app clients were made. It prints only how each secret ends.
 
+## Is everything on
+
+`bromigos ghosts status` answers that for each of your companies, on one screen, from the same answers every surface reads with your own sign-in (`GET /v1/connections`, `GET /v1/schedules` and the Command Center):
+
+```text
+Example Co (you own it): 1 thing needs a look
+  ✕ 1 job runs on the lab's own models, but the lab's model gateway isn't
+    connected for this company: Docs keeper.
+    Fix: Ask your lab's operator for this company's gateway key.
+  On            Google Workspace as agents@example.com, Plane, Making things,
+                Budget: studio
+  Not connected GitHub
+  Models        ◐ Claude account 1 · until 2026-11-28 20:00 · 100% used
+                ● Claude account 2 · used 1 h ago · 18% used
+  Jobs          Docs keeper · the lab's model · next 11-28 18:00
+                Morning brief · Claude · next 11-29 07:00
+                1 paused
+  Work          3 need you · 1 going on · 6 coming up within a day
+  Lab report    2 min ago
+```
+
+What needs a look comes first, each with the command or the step that fixes it:
+
+| Finding | When |
+|---|---|
+| needs signing in again, refused, expires soon, stopped | a connection says so |
+| not picked up | a founder connected something more than ten minutes ago and the lab still doesn't use it (the lab promises about seven) |
+| no customer-material marking | Google is connected, but nobody said which folders, drives or calendars hold customers' material, so every Google read is refused |
+| no gateway key | jobs run on the lab's own models and the company's gateway key isn't connected |
+| no Claude account, or every one resting | jobs run on Claude and none can take them now |
+| the lab went quiet | the broker hasn't reported in half an hour, so the rest may be old |
+
+A row that simply isn't connected is listed under "Not connected", not as a finding: a company may not use it. `bromigos connect --company NAME` says what each takes.
+
+Some things your sign-in can't see, and the screen says so: the stop-all switch and the timer that starts the fleet, the egress mode of its shells, and which engine version its control repository carries. Your lab's operator sees them. `bromigos lab doctor` runs the same findings as its `ghosts.status` check, beside `ghosts.names`, which checks that the names a sign-in needs resolve on this computer ([lab.md](lab.md#the-doctor)).
+
+`--company NAME[,NAME]` narrows it; `--json` prints every company with its `gaps` (`id`, `severity`, `words`, `fix`), its rows, its jobs and its work counts. Exit status: 0 when everything is on, 1 when something needs a look, and the usual 2, 3 and 4.
+
 ## watch
 
 `watch` keeps one number, the last `seq` it printed, and shows each event once:
@@ -519,7 +557,8 @@ A new field may appear in schema 1. A change to an existing one means schema 2.
 
 | Code | Meaning |
 |---|---|
-| 0 | It worked. |
+| 0 | It worked (`status`: everything is on). |
+| 1 | `status` found something that needs a look. |
 | 2 | Bad input: an unknown option, a REF of no known form, a bad `--limit`, or no `url` in `ghosts.toml`. |
 | 3 | Denied: not signed in, the sign-in refused, `403`, `404` (no such session that you can see), `410` (an edition withdrawn), a note the mailbox refused, or a lab that doesn't publish editions. |
 | 4 | The store didn't answer (the kept answer is shown with its age, if there is one), or it refused with a `409`: answered first, a newer version, expired, a fourth hop, an edition not previewed. |

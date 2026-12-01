@@ -59,6 +59,9 @@ def files():
             REPO / "desktop" / "tests" / "test_shift_notices.py"]
     # slice 2b: your own sessions, notes, mailboxes, editions, the hook and the MCP server
     out += [REPO / "lib" / "bromigos_ghostmail.py", REPO / "bin" / "bromigos-ghosts-mcp"]
+    # connections, and the doctor's ghosts checks
+    out += [REPO / "bin" / "bromigos-connect", REPO / "homelab" / "lib" / "bromigos_homelab" / "ghostsdoctor.py",
+            REPO / "homelab" / "tests" / "test_lab_ghosts_doctor.py"]
     here = REPO / "tests" / "ghosts"
     out += sorted(p for p in here.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
     return out

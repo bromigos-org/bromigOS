@@ -190,6 +190,7 @@ class Command:
         self.feedback = []            # bodies of every feedback taken
         self.directions = []          # bodies of every direction taken
         self.keys = {}
+        self.schedules = []           # GET /v1/schedules' rows (the store's `schedules[]`)
 
 
 class CommandRoutes:
@@ -275,7 +276,7 @@ class CommandRoutes:
                     "connections": [dict(CONNECTIONS[c["slug"]], company=c["slug"], role=roles.get(c["slug"]), can_change=roles.get(c["slug"]) == "owner")
                                     for c in cos]}
         else:
-            body = {"schema": 1, "companies": cos, "schedules": []}
+            body = {"schema": 1, "companies": cos, "schedules": pick(st.schedules)}
         self.send_json(200, body)
         return True
 

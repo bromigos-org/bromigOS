@@ -519,3 +519,6 @@ def run(only=None, timeout=45):
     return {"generatedAt": int(t0), "seconds": round(time.time() - t0, 2), "checks": ran,
             "summary": summary, "findings": sorted(uniq, key=lambda f: (order[f["status"]], f["check"], f["id"])),
             "configured": bool(insts)}
+
+
+from . import ghostsdoctor  # noqa: E402,F401  (registers the ghosts checks; it imports this module)

@@ -155,6 +155,9 @@ class Lab:
                                             lambda a, path, data=None, method=None, timeout=8, headers=None, raw=False:
                                             self._answer(a, path, data, method, timeout, headers, raw)),
                           mock.patch.object(kube, "_kubectl_for", self._kubectl),
+                          # the fake lab has no companies: the doctor's ghosts checks never read this
+                          # computer's own ghosts.toml or sign-in from a test
+                          mock.patch("bromigos_homelab.ghostsdoctor._ghosts", lambda: None),
                           mock.patch("shutil.which", lambda name, *a, **k: "/usr/bin/kubectl" if name == "kubectl" else None)]
         for p in self._patches:
             p.start()
