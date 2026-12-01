@@ -123,9 +123,12 @@ wait=3 get /api/activity "${cookie[@]}" >/dev/null
 
 # acting: the key installed for the API and its copy for the follower, said in one line of the log
 # with their real owners and modes, and checkable without signing in (/api/health); never its bytes
-docker logs "$name" 2>&1 | grep -qF "acting: the key is installed at /etc/bromigos/board/act.key, root:bromigos-board 640; the follower has its 440 copy" \
+# (the log read into a file first: `grep -q` stops reading early, and under pipefail the log's
+# writer, cut off, would fail the check although the line is there)
+docker logs "$name" > "$work/log" 2>&1
+grep -qF "acting: the key is installed at /etc/bromigos/board/act.key, root:bromigos-board 640; the follower has its 440 copy" "$work/log" \
   || fail "the log doesn't say the key for acting was installed"
-if docker logs "$name" 2>&1 | grep -qF "$act_key"; then fail "the key's bytes are in the log"; fi
+if grep -qF "$act_key" "$work/log"; then fail "the key's bytes are in the log"; fi
 [ "$(get /api/health)" = 200 ] || fail "/api/health didn't answer"
 [ "$(json '(d["acting"]["key"], d["acting"]["lib"], d["acting"]["follower_key"], d["acting"]["companies"])')" = "('ok', True, True, [])" ] \
   || fail "/api/health doesn't say the board has its key and the follower its copy: $(cat "$work/body")"

@@ -156,6 +156,8 @@ test("connections: every company's rows, connected or not, and what each takes",
   const co = ov.locator(".cn-company[aria-label=\"Example Co's connections\"]");
   await expect(co.locator(".cn-card", { hasText: "Google Workspace" })).toContainText("As agents@example.com");
   await expect(co.locator(".cn-card", { hasText: "Claude account 1" })).toContainText("Back in");
+  // the rest of a company's accounts are behind its expander, which says what it opens
+  await co.getByRole("button", { name: /^Show \d+ more accounts$/ }).click();
   await expect(co.locator(".cn-card", { hasText: "Budget: studio" })).toContainText("140 of 500 credits this week");
   const labs = ov.locator(".cn-company[aria-label=\"Example Labs's connections\"]");
   await expect(labs.locator(".cn-needs_signin")).toContainText("Needs signing in again");

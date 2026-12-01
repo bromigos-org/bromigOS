@@ -15,7 +15,7 @@ import { sendChoice } from "@/lib/act";
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 /** Cards shown before "Show N more", per company: what needs the owner always comes first. */
-const CAP = 8;
+const CAP = 6;
 
 /** One icon a group (DESIGN.md §5: one icon by job), and the words its hover hint opens with. */
 const GROUP: Record<OvConnection["group"], { icon: string; words: string }> = {
@@ -252,7 +252,8 @@ function Card({ e, co, slug, now, nameOf, canAct, actWhy }: {
   const st = STATE[e.state];
   const g = GROUP[e.group];
   const needs = needsYou(e);
-  const fact = line(e, now, nameOf);
+  // Email's decision is its body: the question, not the fact again
+  const fact = e.id === "mail" && needs ? null : line(e, now, nameOf);
   return (
     <li className={`gx-card cn-card cn-${e.state}${needs ? " cn-needs-you" : ""}`} title={hint(e, co, now)}>
       <span className="cn-head">
