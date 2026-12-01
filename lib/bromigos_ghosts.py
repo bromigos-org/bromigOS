@@ -2257,6 +2257,63 @@ def wait_for_row(store, slug, row_id, done, budget=ROW_WAIT_S, every=10, say=Non
         sleep(every)
 
 
+# ------------------------------------------------------------------ the business's own tools
+# `bromigos connect admin` and `bromigos connect token`: a client or a token for a business's own
+# tools, read hidden on this computer, handed to the lab's receiver (POST /v1/connect/tools/store),
+# which writes it where the broker reads it. Then the command waits for the lab's own report.
+
+TOOL_NAME = re.compile(r"[a-z][a-z0-9_]{0,47}")
+TOOL_ID = re.compile(r"[A-Za-z0-9._@:/+=-]{1,512}")
+TOOL_SECRET = re.compile(r"[!-~]{8,2048}")
+PROJECT_ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")
+
+
+def read_secret(prompt, ask=None, stdin=None):
+    """A secret from this terminal without showing it, or one line from a pipe; never an argument."""
+    stdin = stdin or sys.stdin
+    if stdin.isatty():
+        import getpass
+        value = (ask or getpass.getpass)(prompt)
+    else:
+        value = stdin.readline()
+    value = "".join(value.split())        # a paste that wrapped brings line breaks and spaces with it
+    if not TOOL_SECRET.fullmatch(value):
+        raise Bad("that isn't one: a secret is one line of at least 8 characters, no spaces. Nothing was stored.")
+    return value
+
+
+def store_tool(store, company, connection, fields):
+    body = dict({"company": company, "connection": connection or "", "surface": "cli"}, **fields)
+    try:
+        return store.send("POST", "/v1/connect/tools/store", body)
+    except NotFound as e:
+        b = getattr(e, "body", None) or {}
+        err = b.get("error") if isinstance(b, dict) else None
+        if isinstance(err, dict) and err.get("code") in ("unknown_company", "unknown_connection"):
+            raise NotFound(clean(err.get("message"), 300) or e.words)
+        raise NotFound("your lab's receiver doesn't take tools' credentials yet (it is older than this bromigos).")
+
+
+def wait_for_report(store, company, row_id, since, settle, budget=ROW_WAIT_S, every=15, say=None):
+    """(state words, row): wait until the lab reports the row after `since + settle` (the time it takes
+    the lab to use what was stored), or the row says it was refused. ("timeout", row) when it doesn't."""
+    deadline, row = now() + budget + settle, None
+    while True:
+        conns = store.get("/v1/connections", {"companies": company}, cached=False)
+        block = next((c for c in conns.get("connections") or [] if isinstance(c, dict) and c.get("company") == company), {})
+        row = next((e for e in block.get("entries") or [] if isinstance(e, dict) and e.get("id") == row_id), None)
+        synced = moment(block.get("synced_at")) or 0
+        if row is not None and row.get("state") in ("refused", "needs_signin") and synced >= since:
+            return "refused", row
+        if row is not None and row.get("state") == "connected" and not row.get("pending") and synced >= since + settle:
+            return "connected", row
+        if now() >= deadline:
+            return "timeout", row
+        if say:
+            say(row)
+        sleep(every)
+
+
 # ------------------------------------------------------------------ connecting
 # The lab's connections receiver, behind the same name as the store (/v1/connect/; the engine's
 # docs/connections.md, "Connecting"): a founder connects a company's Google Workspace with their

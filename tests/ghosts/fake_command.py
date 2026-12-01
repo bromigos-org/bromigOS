@@ -199,6 +199,9 @@ class Command:
         self.stopped = {}             # company -> the stop switch the receiver took
         self.stop_reported = True     # False: the lab never reports the switch (a broker that stopped)
         self.no_stop_route = False    # True: a receiver older than the stop switch
+        self.tools = {}               # (company, row) -> the fields the receiver took (the test reads them)
+        self.tools_names = {"example-co": {"admin": True, "connections": {"funnel": "client", "studio": "token"}}}
+        self.tool_report = "connected"  # what the lab reports for a stored row: connected, refused, or None (never reports)
 
 
 class CommandRoutes:
@@ -294,6 +297,13 @@ class CommandRoutes:
             body = {"schema": 1, "companies": cos, "generated_at": "2026-11-28T12:00:00Z",
                     "connections": [dict(CONNECTIONS[c["slug"]], company=c["slug"], role=roles.get(c["slug"]), can_change=roles.get(c["slug"]) == "owner")
                                     for c in cos]}
+            for block in body["connections"]:
+                mine = {row: f for (co, row), f in st.tools.items() if co == block["company"]}
+                if mine and st.tool_report:
+                    block["synced_at"] = "2026-11-28T12:10:00Z"
+                    block["entries"] = [e for e in block["entries"] if e["id"] not in mine] + [
+                        conn(row, "tools", "Admin system" if row == "admin" else f"Product tool: {row[5:]}", st.tool_report, connect="token",
+                             refused_reason="invalid_client" if st.tool_report == "refused" else None) for row in mine]
             if st.stop_reported:
                 for block in body["connections"]:
                     if block["company"] in st.stopped:
@@ -318,6 +328,28 @@ class CommandRoutes:
                 flow["used"] = True
                 self.send_json(200, {"schema": 1, "status": "connected", "account": "agents@example.com", "synced_within_s": 420,
                                  "words": "Connected as agents@example.com. Every screen shows it within about six minutes."})
+        if rest == ["connect", "tools", "store"]:
+            role = self._co_roles().get(body.get("company"))
+            names = st.tools_names.get(body.get("company"))
+            name = body.get("connection") or ""
+            kind = "client" if not name else (names or {}).get("connections", {}).get(name)
+            if role is None:
+                self.send_json(404, {"schema": 1, "error": {"code": "unknown_company", "message": "No such company."}})
+            elif role != "owner":
+                self.send_json(403, {"schema": 1, "error": {"code": "not_company_owner",
+                                                            "message": "Only a founder of this business can connect, change or disconnect its accounts."}})
+            elif names is None or kind is None:
+                self.send_json(404, {"schema": 1, "error": {"code": "unknown_connection",
+                                                            "message": f"The lab's settings name no connection {name!r} for this business: funnel, studio."}})
+            elif (kind == "client") != ("client_secret" in body):
+                self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": f"This connection takes a {kind}."}})
+            else:
+                fields = {k: body[k] for k in ("client_id", "client_secret", "token", "project_id") if k in body}
+                row = f"tool.{name}" if name else "admin"
+                st.tools[(body["company"], row)] = fields
+                self.send_json(200, {"schema": 1, "stored": [{"field": k, "ends_in": "••••" + v[-4:]} for k, v in fields.items()], "row": row,
+                                     "synced_within_s": 420, "words": "Stored. The lab uses it within about 7 minutes."})
+            return True
         if rest == ["connect", "acts", "stop"]:
             role = self._co_roles().get(body.get("company"))
             if st.no_stop_route:
