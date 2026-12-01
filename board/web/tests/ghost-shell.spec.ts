@@ -2,7 +2,9 @@
 // on the elements and on their ::before and ::after, is one of the world's Ghost UI tokens (the
 // GHOST UI block of styles/tokens.css), in every world, hovered or not, with the You menu and the
 // search's list open. A DRIFTGLASS token (--phosphor, --static, --line, ...) or a fixed colour
-// there is the old style showing through. The check is shown to catch both, at the end.
+// there is the old style showing through. A fixed colour that happens to equal a token's value
+// is caught too: each check runs again with every Ghost UI token moved to a colour of its own,
+// and a part that follows no token stays behind. The check is shown to catch all three, at the end.
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { WORLDS } from "../lib/api/types";
@@ -114,6 +116,22 @@ async function addRule(page: Page, css: string) {
 /** Paint every DRIFTGLASS token a colour no world has, so a part still on one shows. */
 const OLD_TOKENS_LOUD = () => `html:root { ${OLD_NAMES.map((n) => `${n}: rgb(255, 0, 255) !important;`).join(" ")} }`;
 
+/**
+ * Move every Ghost UI token to a colour of its own that no world has, on every element: a part that
+ * takes its colour from a token moves with it, and a fixed colour that only matched a token's value
+ * stays where it was and shows.
+ */
+const GHOST_TOKENS_TRACED = () =>
+  `:root, :root *, :root *::before, :root *::after { ${GHOST_NAMES.map((n, k) => `${n}: rgb(37, ${3 + 8 * k}, 211) !important;`).join(" ")} }`;
+
+/** The check twice: on the world's own colours, then with the tokens traced (the rule stays on). */
+async function offPaletteTraced(page: Page, check: (page: Page) => Promise<string[]>): Promise<string[]> {
+  const bad = await check(page);
+  await addRule(page, GHOST_TOKENS_TRACED());
+  for (const b of await check(page)) bad.push(`traced: ${b}`);
+  return bad;
+}
+
 async function openWorld(page: Page, world: string) {
   await page.route("**/fixtures/healthy.json", async (route) => {
     const doc = await (await route.fetch()).json();
@@ -127,57 +145,87 @@ test("the check knows both sets of tokens", () => {
   for (const n of ["--canvas", "--side", "--s1", "--s2", "--s3", "--ink", "--ink2", "--ink3", "--accent", "--accent-text", "--ring", "--stage"]) expect(GHOST_NAMES).toContain(n);
   for (const n of ["--void", "--panel", "--phosphor", "--soft", "--dim", "--text", "--static", "--faint", "--amber", "--line", "--rule", "--glow", "--frame", "--lit"])
     expect(OLD_NAMES).toContain(n);
+  // each traced colour is the token's alone
+  expect(GHOST_NAMES.length).toBeLessThanOrEqual(31);
 });
 
 for (const world of WORLDS)
   test(`the rail and the top bar paint only Ghost UI tokens: ${world}`, async ({ page }) => {
     await openWorld(page, world);
     await addRule(page, OLD_TOKENS_LOUD());
-    expect(await offPaletteHovered(page)).toEqual([]);
+    expect(await offPaletteTraced(page, offPaletteHovered)).toEqual([]);
   });
 
 for (const state of STATES)
   test(`the rail and the top bar paint only Ghost UI tokens, the page ${state}`, async ({ page }) => {
     await open(page, state, "home");
     await addRule(page, OLD_TOKENS_LOUD());
-    expect(await offPalette(page)).toEqual([]);
+    expect(await offPaletteTraced(page, offPalette)).toEqual([]);
   });
 
-test("the You menu and the search's list paint only Ghost UI tokens", async ({ page }, info) => {
-  test.skip(info.project.name === "phone", "the phone's top bar has no search, and its You menu is the desktop's");
+const SEARCH = "Ask VECTOR or search";
+
+for (const world of WORLDS) {
+  // the You menu is in the top bar at every width
+  test(`the open You menu paints only Ghost UI tokens: ${world}`, async ({ page }) => {
+    await openWorld(page, world);
+    await addRule(page, OLD_TOKENS_LOUD());
+    await page.locator(".menu.um > summary").click();
+    await expect(page.locator(".menu.um .menu-list")).toBeVisible();
+    expect(await offPaletteTraced(page, offPaletteHovered)).toEqual([]);
+  });
+
+  // the search is in the top bar on a desktop; at phone width the bar leaves it out (styles/shell.css)
+  test(`the open search list paints only Ghost UI tokens: ${world}`, async ({ page }, info) => {
+    await openWorld(page, world);
+    await addRule(page, OLD_TOKENS_LOUD());
+    const box = page.getByRole("searchbox", { name: SEARCH });
+    if (info.project.name === "phone") {
+      await expect(box).toBeHidden();
+      expect(await offPaletteTraced(page, offPalette)).toEqual([]);
+      return;
+    }
+    await box.fill("sup");
+    await expect(page.locator(".sh-found")).toBeVisible();
+    expect(await offPaletteTraced(page, offPaletteHovered)).toEqual([]);
+  });
+}
+
+test("the search list with nothing found paints only Ghost UI tokens", async ({ page }, info) => {
   await openWorld(page, "tidewell");
   await addRule(page, OLD_TOKENS_LOUD());
-  await page.locator(".menu.um > summary").click();
-  await expect(page.locator(".menu.um .menu-list")).toBeVisible();
-  expect(await offPaletteHovered(page)).toEqual([]);
-  await page.keyboard.press("Escape");
-  await page.locator(".sh-top").click({ position: { x: 5, y: 5 } });
-  await page.getByRole("searchbox", { name: "Ask VECTOR or search" }).fill("sup");
-  await expect(page.locator(".sh-found")).toBeVisible();
-  await expect(page.locator(".menu.um .menu-list")).toBeHidden();
-  expect(await offPalette(page)).toEqual([]);
-  await page.getByRole("searchbox", { name: "Ask VECTOR or search" }).fill("nothing by this name");
+  const box = page.getByRole("searchbox", { name: SEARCH });
+  if (info.project.name === "phone") {
+    await expect(box).toBeHidden();
+    return;
+  }
+  await box.fill("nothing by this name");
   await expect(page.locator(".sh-found li.none")).toBeVisible();
-  expect(await offPalette(page)).toEqual([]);
+  expect(await offPaletteTraced(page, offPalette)).toEqual([]);
 });
 
-test("the shell's You menu shadow stays with the shell: another menu keeps its own", async ({ page }) => {
+test("the shell's You menu shadow stays with the shell: a You menu elsewhere keeps the menus' own", async ({ page }) => {
   await openWorld(page, "tidewell");
-  // a menu outside the top bar, as the pages' own menus are
+  // two menus outside the top bar, as the pages' own menus are: a plain one, and one with the You menu's classes
   await page.evaluate(() => {
-    const d = document.createElement("details");
-    d.className = "menu probe-menu";
-    d.open = true;
-    d.innerHTML = '<summary>m</summary><div class="menu-list"><a href="#home">x</a></div>';
-    document.querySelector(".sh-view")!.prepend(d);
+    for (const cls of ["menu probe-plain", "menu um probe-um"]) {
+      const d = document.createElement("details");
+      d.className = cls;
+      d.open = true;
+      d.innerHTML = '<summary>m</summary><div class="menu-list"><a href="#home">x</a></div>';
+      document.querySelector(".sh-view")!.prepend(d);
+    }
   });
-  const inside = await page.locator(".menu.um .menu-list").evaluate((el) => {
+  const inside = await page.locator(".sh-top .menu.um .menu-list").evaluate((el) => {
     (el.closest("details") as HTMLDetailsElement).open = true;
     return getComputedStyle(el).boxShadow;
   });
-  const outside = await page.locator(".probe-menu .menu-list").evaluate((el) => getComputedStyle(el).boxShadow);
+  const plain = await page.locator(".probe-plain .menu-list").evaluate((el) => getComputedStyle(el).boxShadow);
+  const outside = await page.locator(".probe-um .menu-list").evaluate((el) => getComputedStyle(el).boxShadow);
   expect(inside).not.toMatch(/rgb\(0, 0, 0\)/);
-  expect(outside).not.toEqual(inside);
+  // the menus' own shadow (styles/ghost.css, .menu-list) falls to black, and a You menu outside the top bar keeps it
+  expect(plain).toMatch(/rgb\(0, 0, 0\)/);
+  expect(outside).toEqual(plain);
 });
 
 // the check itself: each of these is a part painted the old way, and the check must see it
@@ -192,6 +240,22 @@ const CAUGHT: [string, string, RegExp][] = [
   ["opaque black", ".sh-sep { background: rgb(0, 0, 0); }", /sh-sep: background-color rgb\(0, 0, 0\)/],
   ["half-clear black", ".sh-sep { background: rgba(0, 0, 0, 0.5); }", /sh-sep: background-color rgba\(0, 0, 0, 0\.5\)/],
 ];
+test("the check sees a fixed colour equal to a Ghost UI token's value", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "the check is the same at every width");
+  await openWorld(page, "tidewell");
+  await addRule(page, OLD_TOKENS_LOUD());
+  // the world's own ink, written out as a fixed colour
+  const ink = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--ink").trim());
+  expect(ink).toMatch(/^#[0-9a-f]{6}$/);
+  await addRule(page, `.sh-sep { background: ${ink}; }`);
+  // on the world's own colours it passes for the token
+  expect(await offPalette(page)).toEqual([]);
+  // traced, it stays behind and shows
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16));
+  const bad = await offPaletteTraced(page, offPalette);
+  expect(bad.filter((l) => l.startsWith("traced: ") && l.endsWith(`.sh-sep: background-color rgb(${r}, ${g}, ${b})`))).toHaveLength(1);
+});
+
 for (const [what, css, seen] of CAUGHT)
   test(`the check sees ${what}`, async ({ page }, info) => {
     test.skip(info.project.name === "phone", "the check is the same at every width");
