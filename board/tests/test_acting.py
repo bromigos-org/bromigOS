@@ -681,3 +681,16 @@ class Connect(unittest.TestCase):
             self.assertIsNone(L.GOOGLE_CONSENT.fullmatch(bad))
         self.assertIsNone(L._connect_marking({"folders": []}))
         self.assertEqual(L._connect_marking({"none": True}), {"none": True})
+
+
+class MailDecision(unittest.TestCase):
+    """Email's decision on its Accounts card: three fixed choices, sent as the owner's direction."""
+
+    def test_the_three_choices_and_nothing_else(self):
+        for choice, words in acting.MAIL_CHOICES.items():
+            got = acting.what({"company": "example-co", "account": "mail", "choice": choice, "words": ""}, {}, None)
+            self.assertEqual(got, {"company": "example-co", "kind": "direction", "text": words})
+        for bad in ({"account": "mail", "choice": "send_all"}, {"account": "github", "choice": "mail_not_now"},
+                    {"account": "mail", "choice": "mail_not_now", "session": "GS-1"}):
+            with self.assertRaises(acting.Refused):
+                acting.what(dict(bad, company="example-co"), {}, None)

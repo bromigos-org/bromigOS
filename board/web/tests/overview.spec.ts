@@ -190,6 +190,38 @@ test("a Google card that needs the owner signs in again from the card, the custo
   for (const el of await card.locator("a, button").all()) expect(await el.getAttribute("title")).toBeTruthy();
 });
 
+test("one rule: every card that needs you is counted, first and outlined", async ({ page }) => {
+  await open(page, "accounts-act", "room/connections");
+  for (const section of await page.locator(".cn-company").all()) {
+    const cards = section.locator(".cn-card");
+    const outlined = await section.locator(".cn-card.cn-needs-you").count();
+    const chip = section.locator(".cn-gaps");
+    if (outlined) await expect(chip).toHaveText(new RegExp(`^${outlined} needs? you$`));
+    else await expect(chip).toHaveCount(0);
+    for (let i = 0; i < outlined; i++) await expect(cards.nth(i)).toHaveClass(/cn-needs-you/);
+    // and the expander says what it opens
+    const more = section.locator(".gx-more");
+    if (await more.count()) await expect(more).toHaveAttribute("aria-label", /^Show \d+ more accounts$/);
+  }
+  // Email needs a decision in both companies, and is counted with the rest
+  await expect(page.locator(".cn-card.cn-needs-you", { hasText: "Email" })).toHaveCount(2);
+});
+
+test("Email's decision is made on its card and recorded as the owner's direction", async ({ page }) => {
+  await open(page, "accounts-act", "room/connections");
+  let sent: unknown = null;
+  await page.route("**/api/shift/act", async (r) => {
+    sent = r.request().postDataJSON();
+    await r.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify({ schema: 1, status: "queued", id: "b".repeat(32), words: "…" }) });
+  });
+  await page.route(`**/api/shift/act/${"b".repeat(32)}`, (r) => r.fulfill({ contentType: "application/json",
+    body: JSON.stringify({ schema: 1, id: "b".repeat(32), status: "sent", words: "Sent to VECTOR: he'll do it and tell you here." }) }));
+  const card = page.locator(".cn-company[aria-label=\"Example Co's connections\"] .cn-card", { hasText: "Email" });
+  await card.getByRole("button", { name: "Only labels I pick" }).click();
+  await expect(card).toContainText("Recorded: Sent to VECTOR");
+  expect(sent).toEqual({ company: "example-co", account: "mail", choice: "mail_labels", words: "" });
+});
+
 test("what the service sends is not trusted", async ({ page }) => {
   const o = await open(page, "command-odd", "room");
   const ov = page.locator("section.ov");

@@ -1001,6 +1001,8 @@ export interface ActTarget {
   session?: string;
   request?: string;
   need?: { kind: string; ref: string };
+  /** An account card's decision on the Accounts tab: today only "mail". */
+  account?: "mail";
 }
 
 /** What became of a choice the board sent (GET /api/shift/act/<id>). */

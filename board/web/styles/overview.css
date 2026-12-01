@@ -177,3 +177,4 @@ a.ov-proj:hover, a.ov-proj:focus-visible, span.ov-proj:focus-visible { outline: 
 .cn-co { justify-content: flex-start; }
 .cn-co .gx-count { margin-left: auto; }
 .cn-co .ov-co { flex: none; }
+.cn-choices { display: flex; flex-wrap: wrap; gap: 6px; }

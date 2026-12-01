@@ -11,6 +11,7 @@ import { Capped } from "@/components/More";
 import { Icon } from "@/components/ui";
 import { Pill, PillLink } from "@/components/ghost";
 import { startConnect } from "@/lib/connect";
+import { sendChoice } from "@/lib/act";
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 /** Cards shown before "Show N more", per company: what needs the owner always comes first. */
@@ -59,6 +60,18 @@ const MAY: Record<string, { word: string; hint: string }> = {
 
 /** What needs the owner, so it comes first and carries its action. */
 const NEEDS: OvConnection["state"][] = ["needs_signin", "refused", "not_connected", "expiring"];
+
+/** The one rule for a card that needs the owner: counted in the company's chip, first in its list,
+ *  outlined, and carrying its action. Email needs a decision first (what the lab may read). */
+export const needsYou = (e: OvConnection): boolean => NEEDS.includes(e.state) || (e.id === "mail" && e.state === "not_available");
+
+/** Email's decision, as choices on its card: the owner's direction to VECTOR, in fixed words (no
+ *  engine route records it yet; the lead files it). */
+const MAIL: { id: string; label: string; does: string }[] = [
+  { id: "mail_everything", label: "Read everything", does: "The agents may read everything in the company inbox; sending only while the outward switch is on" },
+  { id: "mail_labels", label: "Only labels I pick", does: "The agents may read only the Gmail labels you pick; VECTOR asks you which" },
+  { id: "mail_not_now", label: "Not now", does: "Leave the company inbox unconnected; VECTOR asks again later" },
+];
 
 export function ago(iso: string | null, now: number): string {
   if (!iso) return "never";
@@ -186,6 +199,38 @@ function GoogleConnect({ e, slug, co, canAct, actWhy }: { e: OvConnection; slug:
   );
 }
 
+/** Email's decision on its card: three choices, sent under the owner's own sign-in. */
+function MailDecision({ slug, canAct, actWhy }: { slug: string; canAct: boolean; actWhy: string }) {
+  const [said, setSaid] = useState<{ ok: boolean; words: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!canAct) return <p className="small muted" title={actWhy || "The board can't act for this company"}>Decide it in BRODEC: tell VECTOR what the agents may read from the inbox.</p>;
+  if (said?.ok) return <p className="small" role="status">Recorded: {said.words}</p>;
+  const pick = async (c: (typeof MAIL)[number]) => {
+    setBusy(true);
+    try {
+      const words = await sendChoice({ company: slug, account: "mail" }, { id: c.id, kind: "answer", label: c.label, does: c.does, direction: c.label }, "");
+      setSaid({ ok: true, words });
+    } catch (err) {
+      setSaid({ ok: false, words: err instanceof Error ? err.message : "It wasn't sent." });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="cn-ask" role="group" aria-label="What the agents may read from the inbox">
+      <p className="small">What may the agents read from the company inbox?</p>
+      <span className="cn-choices">
+        {MAIL.map((c) => (
+          <Pill key={c.id} small className="cn-act" disabled={busy} onClick={() => pick(c)} hint={`${c.label}: ${c.does}. It goes to VECTOR as your decision`}>
+            {c.label}
+          </Pill>
+        ))}
+      </span>
+      {said && !said.ok && <p className="small warn" role="alert">{said.words}</p>}
+    </div>
+  );
+}
+
 /** A card the board can't act on yet: one plain button that opens what it takes. */
 function WhatItTakes({ e }: { e: OvConnection }) {
   const [open, setOpen] = useState(false);
@@ -206,7 +251,7 @@ function Card({ e, co, slug, now, nameOf, canAct, actWhy }: {
 }) {
   const st = STATE[e.state];
   const g = GROUP[e.group];
-  const needs = NEEDS.includes(e.state);
+  const needs = needsYou(e);
   const fact = line(e, now, nameOf);
   return (
     <li className={`gx-card cn-card cn-${e.state}${needs ? " cn-needs-you" : ""}`} title={hint(e, co, now)}>
@@ -226,7 +271,8 @@ function Card({ e, co, slug, now, nameOf, canAct, actWhy }: {
         </span>
       )}
       {e.id === "google" && needs && <GoogleConnect e={e} slug={slug} co={co} canAct={canAct} actWhy={actWhy} />}
-      {e.id !== "google" && needs && e.connect !== "later" && <WhatItTakes e={e} />}
+      {e.id === "mail" && needs && <MailDecision slug={slug} canAct={canAct} actWhy={actWhy} />}
+      {e.id !== "google" && e.id !== "mail" && needs && e.connect !== "later" && <WhatItTakes e={e} />}
     </li>
   );
 }
@@ -243,14 +289,14 @@ export function Connections({ rows, cos, now, canAct, actWhy, actCompanies }: {
     );
   }
   const nameOf = (slug: string) => cos.get(slug)?.name ?? slug;
-  const order = (e: OvConnection) => (NEEDS.includes(e.state) ? 0 : 1);
+  const order = (e: OvConnection) => (needsYou(e) ? 0 : 1);
   return (
     <div className="cn" aria-label="Accounts">
       {rows.map((c) => {
         const co = cos.get(c.company);
         const name = co?.name ?? c.company;
         const sorted = [...c.entries].sort((a, b) => order(a) - order(b));
-        const gaps = c.entries.filter((e) => NEEDS.includes(e.state)).length;
+        const gaps = c.entries.filter(needsYou).length;
         return (
           <section key={c.company} className="cn-company" aria-label={`${name}'s connections`}>
             <h3 className="gx-colhead cn-co" title={`${name}: everything its agents can use, connected or not. Read ${ago(c.heard_at, now)} from the lab`}>
@@ -263,7 +309,8 @@ export function Connections({ rows, cos, now, canAct, actWhy, actCompanies }: {
               <span className="gx-count">{c.entries.length} accounts</span>
             </h3>
             {c.says && <p className="muted small">{c.says}</p>}
-            <Capped cap={Math.max(CAP, gaps)} what={`of ${name}'s accounts`} className="cn-grid"
+            <Capped cap={Math.max(CAP, gaps)} what="accounts" className="cn-grid"
+              hint={`Show ${Math.max(0, c.entries.length - Math.max(CAP, gaps))} more of ${name}'s accounts, all connected or not needing you`}
               items={sorted.map((e) => (
                 <Card key={e.id} e={e} co={name} slug={c.company} now={now} nameOf={nameOf}
                   canAct={canAct && actCompanies.includes(c.company)} actWhy={actWhy} />
