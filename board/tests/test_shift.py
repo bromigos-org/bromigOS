@@ -233,6 +233,8 @@ class NeverAnswers(unittest.TestCase):
         shift_routes = [ln for ln in api.splitlines() if "Route(" in ln and "shift" in ln]
         self.assertEqual(shift_routes, ['    Route("/api/shift", get_shift, methods=["GET"]),',
                                         '    Route("/api/shift/act", post_shift_act, methods=["POST"]),',
+                                        # a founder's Connect: to the lab's connections receiver, under the owner's own token
+                                        '    Route("/api/shift/connect", post_shift_connect, methods=["POST"]),',
                                         '    Route("/api/shift/act/{aid}", get_shift_act, methods=["GET"]),'])
         self.assertNotRegex(api, r"(?i)requests/[^\n]*answer|/seen\b|/v1/me/(presence|notify)")
         labjobs = (REPO / "lib/bromigos_labjobs.py").read_text()
