@@ -35,7 +35,10 @@ optdepends=('gnupg: verify signed model catalog updates'
             'pciutils: bromigos hw salvage and the provisioning hardware check name graphics cards'
             'smartmontools: bromigos hw salvage reads each drive'"'"'s own health verdict (as root)'
             'ethtool: bromigos hw salvage reads a wired port'"'"'s top speed'
-            'libva-utils: bromigos hw salvage lists the video formats the graphics chip decodes and encodes')
+            'libva-utils: bromigos hw salvage lists the video formats the graphics chip decodes and encodes'
+            'llama-cpp: run local models with llama-server'
+            'ggml-vulkan: llama.cpp on AMD and Intel graphics (Vulkan)'
+            'ggml-cuda: llama.cpp on NVIDIA graphics')
 makedepends=('git' 'python' 'gnupg')
 checkdepends=('python-textual' 'python-cairo' 'python-gobject' 'pango' 'python-psutil' 'python-zeroconf'
               'python-yaml' 'python-jsonschema'   # bromigos business (tests/test_business.py)
