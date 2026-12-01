@@ -456,7 +456,9 @@ icon tile, the chip, the copy button, a person's face and the QR code
 `styles/tokens.css`: each world's Ghost UI tokens under their spec names (`--s1`, `--ink2`,
 `--accent-text`, …), made by `tools/board/ghost-tokens.py` from `themes/<name>/colors.toml`
 with the desktop's recipe. Run it after changing a world's colours. `--check` says when the
-block is stale. Each company's colour on the Command Center is `--co-0` to `--co-7`
+block is stale. The rail and the top bar, with the You menu and the search's list, paint only
+these tokens: no DRIFTGLASS token and no fixed colour. `tests/ghost-shell.spec.ts` checks it
+in every world. Each company's colour on the Command Center is `--co-0` to `--co-7`
 (`styles/overview.css`), by the index the session store gives the company: the eight hues
 every bromigOS surface uses for companies ([shift.md](shift.md#the-command-center)). The ghosts' faces and roles come from `desktop/art/ghosts/`, copied into
 `public/ghosts/` and `lib/ghost-roster.gen.json` by `scripts/art.mjs` at build time.
