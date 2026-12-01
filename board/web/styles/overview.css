@@ -176,3 +176,4 @@ a.ov-proj:hover, a.ov-proj:focus-visible, span.ov-proj:focus-visible { outline: 
 .cn-how code { font-size: 11.5px; overflow-wrap: anywhere; }
 .cn-co { justify-content: flex-start; }
 .cn-co .gx-count { margin-left: auto; }
+.cn-co .ov-co { flex: none; }
