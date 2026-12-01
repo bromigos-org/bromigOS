@@ -13,7 +13,7 @@ a study from 2026-12-01, so the next person doesn't have to start again.
 |---|---|---|
 | Small models on the desktop, such as VECTOR's brain | No | llama.cpp and Ollama already do it, with far more models |
 | AMD cards without ROCm | No | llama.cpp on Vulkan already needs no ROCm |
-| A small install | No, for now | Its package is small, but no smaller install was measured, and nothing bromigOS runs needs it |
+| A small install | No, for now | Its package is small, but no smaller install was measured |
 | Supporting a tinybox | No special support | The lab already handles Linux boxes with GPUs; a real tinybox wasn't tried |
 
 VECTOR is the desktop's AI assistant, with a voice. The lab is your homelab, as
@@ -109,8 +109,11 @@ and no other Python package. To run on the processor it calls `clang` to compile
 on a graphics card it needs that card's kernel driver and one compiler library, such as
 LLVM.
 
-For language models bromigOS uses llama.cpp. It isn't installed by default:
-bromigos-lab names `llama-cpp`, with `ggml-vulkan` or `ggml-cuda`, as optional
+For language models bromigOS uses llama.cpp. The desktop installer doesn't ask for it:
+its package list
+([archinstall.json](../iso/profile/airootfs/usr/local/share/bromigos-iso/archinstall.json))
+doesn't name `llama-cpp` or a `ggml-` package, and no bromigOS PKGBUILD depends on them.
+bromigos-lab names `llama-cpp`, with `ggml-vulkan` or `ggml-cuda`, only as optional
 dependencies ([bromigos-lab's PKGBUILD](../packaging/bromigos-lab/PKGBUILD)). For a GGUF
 file both can read, the weights cost the same on either. tinygrad reads fewer of GGUF's
 ways of packing weights, so some files work only with llama.cpp.
@@ -120,8 +123,13 @@ side by side, with Python, `clang` or LLVM and a graphics card's compiler librar
 tinygrad's side. On a desktop most of those are likely there already; on a small medium,
 such as Field Kit, the rescue USB stick ([fieldkit.md](fieldkit.md)), they might not be.
 
-**Answer: no, for now.** A size gain isn't shown, and it would only matter for something
-we'd run on it. Nothing bromigOS runs today has a tinygrad version.
+Some models overlap. The model catalogue
+([models.toml](../homelab/share/lab/models.toml)) has Qwen3.5 models, such as Qwen3.5-4B
+and Qwen3.5-9B, as GGUF files for llama.cpp, and Qwen3.5 is in tinygrad's built-in list.
+Unverified: whether tinygrad runs those files, at the catalogue's packing, wasn't tested.
+
+**Answer: no, for now.** Nobody measured a size gain, so there's no reason yet to add a
+second runtime for the models both could run.
 
 ### Supporting a tinybox
 
