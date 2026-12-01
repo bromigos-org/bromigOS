@@ -22,7 +22,7 @@ option.
 | Neovim | `neovim` | LazyVim, with the `bromigos` colour scheme | Re-applies the theme on a switch, without a restart |
 | tmux | `tmux` | Sensible defaults, status bar on top | A running server re-reads the theme |
 | btop | `btop` | `color_theme = "bromigos"` | A theme file linked into btop's themes folder |
-| lazygit | `lazygit` | ASCII interface, no update checks | Uses the terminal's colours |
+| lazygit | `lazygit` | ASCII interface, no update checks | The terminal's colours, or the theme's with `LG_CONFIG_FILE` |
 | mise | `mise` | An empty `[tools]` to fill in | No colours |
 | Chromium | `chromium` | Wayland flags | The window frame's colour, while it runs |
 | Spotify | `spotify-launcher` | Its own | Its own |
@@ -38,6 +38,9 @@ The theme reaches these apps through `bromigos theme set`:
 - Neovim gets `nvim.lua`.
 - tmux gets `tmux.conf`. The `apps` theme-set hook makes a running server read it.
 - btop gets `btop.theme`, linked into `~/.config/btop/themes/` by the `apps` hook.
+- lazygit gets `lazygit.yml`, linked to `~/.config/lazygit/bromigos.yml` by the `apps`
+  hook. lazygit reads it once `LG_CONFIG_FILE` lists it after your `config.yml`
+  ([theming.md](theming.md#connect-an-app-to-the-theme)).
 - Chromium gets its frame colour through `--set-theme-color`.
 
 See [theming.md](theming.md) for the templates and hooks.
