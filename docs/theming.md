@@ -281,6 +281,7 @@ and nothing is written.
 | `waybar-markup.jsonc.tpl` | Colours in waybar's Pango markup | waybar's `config`, by `"include"` |
 | `startpage.css.tpl` | The start page's colours | the start page's `index.html` |
 | `btop.theme.tpl` | A btop theme | `~/.config/btop/themes/bromigos.theme` |
+| `lazygit.yml.tpl` | lazygit's `gui.theme` colours | `~/.config/lazygit/bromigos.yml`, a link the `apps` hook makes; `LG_CONFIG_FILE` lists it after `config.yml` |
 | `tmux.conf.tpl` | tmux's status, pane and message colours | `tmux.conf`, by `source-file` |
 | `nvim.lua.tpl` | A Neovim colour scheme | `bromigos-apps`' `colors/bromigos.lua` |
 | `chromium.theme.tpl` | The browser frame colour, as `r,g,b` | the `apps` hook |
@@ -354,6 +355,19 @@ For Ghostty, the `apps` hook links `~/.config/ghostty/themes/bromigos` to
 links `~/.config/alacritty/bromigos.toml` to `current/alacritty.toml`, when Alacritty is
 installed and nothing is at that path yet. Alacritty reloads its imported files by itself
 (its `live_config_reload` option); the hook never starts or signals it.
+
+lazygit has no include, so it reads the theme through `LG_CONFIG_FILE`, a list of config
+files where a later file wins key by key. Put this in your shell's startup file:
+
+```sh
+# lazygit: your config.yml, then the theme's colours
+export LG_CONFIG_FILE="$HOME/.config/lazygit/config.yml,$HOME/.config/lazygit/bromigos.yml"
+```
+
+The `apps` hook links `~/.config/lazygit/bromigos.yml` to `current/lazygit.yml`, when
+lazygit is installed and nothing is at that path yet. The file holds only `gui.theme`, so
+the rest of your `config.yml` stays as it is. lazygit reads it when it starts. A running
+lazygit reads it again when its terminal gets focus back. The hook never signals it.
 
 ```lua
 -- Hyprland
