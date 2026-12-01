@@ -132,6 +132,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not d["approved"]:
                         return self._send(400, {"error": "authorization_pending"})
                     del a.devices[body["device_code"]]
+                    a.refresh = None          # a new device sign-in leaves only its own token live, as on main
                     return self._send(200, self._tokens(d["scope"]))
                 if body.get("grant_type") == "refresh_token":
                     r = body.get("refresh_token")

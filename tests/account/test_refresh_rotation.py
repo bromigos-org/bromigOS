@@ -24,6 +24,7 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.error
 import urllib.parse
 import urllib.request
 from unittest import mock
@@ -191,6 +192,28 @@ class Rotation(unittest.TestCase):
         self.assertTrue(trade(r1))
         self.assertTrue(trade(r2))
         self.assertEqual(self.acct.reused, [])
+
+    def test_the_stand_in_still_ends_earlier_tokens_on_a_new_device_sign_in(self):
+        """Only trades inside the grace period changed (bromigOS#259): a new device sign-in
+        still leaves only its own refresh token live, as the stand-in did before."""
+        def post(path, fields):
+            body = urllib.parse.urlencode(dict(fields, client_id="bromigos-cli")).encode()
+            try:
+                with urllib.request.urlopen(self.srv.issuer + path, body) as resp:
+                    return resp.status, json.load(resp)
+            except urllib.error.HTTPError as e:
+                return e.code, json.load(e)
+
+        _, first = post("/token", {"grant_type": "refresh_token", "refresh_token": "ref-0"})
+        self.acct.auto_approve_after = 1
+        _, dev = post("/device/code", {"scope": "openid offline_access"})
+        status, signin = post("/token", {"grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+                                         "device_code": dev["device_code"]})
+        self.assertEqual(status, 200)
+        self.assertEqual(post("/token", {"grant_type": "refresh_token",
+                                         "refresh_token": first["refresh_token"]})[0], 400)
+        self.assertEqual(post("/token", {"grant_type": "refresh_token",
+                                         "refresh_token": signin["refresh_token"]})[0], 200)
 
     def test_a_kept_old_token_after_a_401_gets_the_newer_one_and_rotates_nothing(self):
         expire_now()
