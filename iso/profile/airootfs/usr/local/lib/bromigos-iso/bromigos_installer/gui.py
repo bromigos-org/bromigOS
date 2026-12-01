@@ -373,8 +373,7 @@ class Window(server_gui.ServerPages, Adw.ApplicationWindow):
     def restyle(self):
         c, _ = common.theme()
         hc = self.hc_forced or Adw.StyleManager.get_default().get_high_contrast()
-        if hc:
-            c = dict(c, muted=c["text"], faint=c["soft"], dim=c["primary"])
+        c = look.window_colors(c, hc)
         self.c = c
         # the desktop edition in the Ghost UI's shapes; bromigOS Server keeps its square look (look.window_css)
         self.server_look = server.is_server(self.a)

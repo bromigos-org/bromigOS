@@ -3,7 +3,9 @@ window loads them (gui.settings_css, then glass.css, then look.installer_css, th
 look.window_css and a provider at the application's priority), a card, a button, the progress
 bar and an off switch drawn with them, and what was drawn written out as JSON.
 
-  python3 gui_cascade_probe.py settings|fallback COLORS.json SETTINGS_DIR OUT.json
+  python3 gui_cascade_probe.py settings|fallback COLORS.json SETTINGS_DIR OUT.json [hc]
+
+hc: high contrast, as the window does it (look.window_colors, then the same sheets with hc).
 
 settings: gui.settings_css imports bromigos_settings from SETTINGS_DIR, as from
 /usr/lib/bromigos/settings on the medium. fallback: bromigos_settings can't be imported (an empty
@@ -19,6 +21,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, GLib, Graphene, Gtk  # noqa: E402
 
 mode, colors, settings_dir, out = sys.argv[1:5]
+hc = sys.argv[5:6] == ["hc"]
 if mode == "fallback":
     sys.modules["bromigos_settings"] = None        # import fails, wherever a copy is installed
 
@@ -41,14 +44,36 @@ def read(win, wid):
     return {"w": w, "h": h, "rows": rows}
 
 
+def color(wid):
+    """The text colour GTK computed for a widget, as #rrggbb."""
+    rgba = wid.get_color()
+    return "#" + "".join(f"{round(v * 255):02x}" for v in (rgba.red, rgba.green, rgba.blue))
+
+
+def subtitle(row):
+    """An Adw.ActionRow's subtitle label (its .subtitle child)."""
+    todo = [row]
+    while todo:
+        w = todo.pop()
+        if isinstance(w, Gtk.Label) and w.has_css_class("subtitle"):
+            return w
+        ch = w.get_first_child()
+        while ch:
+            todo.append(ch)
+            ch = ch.get_next_sibling()
+    raise LookupError("no subtitle in the row")
+
+
 def main():
-    c = json.loads(open(colors).read())
+    c = look.window_colors(json.loads(open(colors).read()), hc)   # gui.Window.restyle's palette
     gui.SETTINGS = settings_dir
     settings = gui.settings_css(c)
     mod = sys.modules.get("bromigos_settings")
     style = sys.modules.get("bromigos_settings.style")
     report = {
         "mode": mode,
+        "hc": hc,
+        "colors": c,
         "settings_from": getattr(style, "__file__", None) if mod else None,
         "settings_is_fallback": settings == look.fallback_css(c),
         "ghostui_from": getattr(look.ghostui(), "__file__", None),
@@ -56,13 +81,13 @@ def main():
     Gtk.init()
     Adw.init()
     prov = Gtk.CssProvider()
-    prov.load_from_string(look.window_css(c, False, settings, glass.css(c, False)))
+    prov.load_from_string(look.window_css(c, hc, settings, glass.css(c, hc)))
     Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
     win = Gtk.Window(default_width=900, default_height=600)
     col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16, margin_top=24, margin_start=24,
                   margin_end=24, halign=Gtk.Align.START)
-    win.set_child(col)
+    win.set_child(Gtk.ScrolledWindow(child=col))  # taller than the kiosk's screen is fine: each part is drawn on its own
     parts = {}
     parts["card"] = Gtk.Box(css_classes=["bi-card"], width_request=320, height_request=120)
     parts["choice"] = Gtk.Button(css_classes=["dg-card"], width_request=320, height_request=120)
@@ -75,6 +100,17 @@ def main():
     for k in ("card", "choice", "button", "trough", "progress"):
         col.append(parts[k])
     col.append(holder)
+    text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["bi-card"])
+    labels = {"intro": Gtk.Label(label="Intro", css_classes=["bi-intro"]),
+              "muted": Gtk.Label(label="Muted", css_classes=["dg-muted"]),
+              "card_text": Gtk.Label(label="Card text", css_classes=["dg-card-text"])}
+    for w in labels.values():
+        text.append(w)
+    rows = Gtk.ListBox(css_classes=["boxed-list"])
+    row = Adw.ActionRow(title="Title", subtitle="Helper text")
+    rows.append(row)
+    text.append(rows)
+    col.append(text)
     loop = GLib.MainLoop()
     tries = [0]
 
@@ -83,6 +119,8 @@ def main():
         if any(p.get_width() == 0 for p in parts.values()) and tries[0] < 50:
             return True
         report["parts"] = {k: read(win, p) for k, p in parts.items()}
+        report["text"] = {k: color(w) for k, w in labels.items()}
+        report["text"]["subtitle"] = color(subtitle(row))
         loop.quit()
         return False
     win.present()

@@ -8,7 +8,10 @@ sheet without it), and the desktop edition's row subtitles read at full strength
 import ast
 import contextlib
 import io
+import json
+import subprocess
 import sys
+import textwrap
 import unittest
 from unittest import mock
 from pathlib import Path
@@ -94,6 +97,39 @@ class WithoutGhostUI(unittest.TestCase):
         self.assertEqual(desk_hc, "S" + look.square_css(self.c, True) + "G")
         self.assertEqual(base, look.square_fallback_css(self.c))
         lines = err.getvalue().splitlines()
+        self.assertEqual(len(lines), 1, lines)
+        self.assertIn("square look", lines[0])
+
+
+class StartsWithoutGhostUI(unittest.TestCase):
+    """The same in a fresh Python, where bromigos_ghostui is blocked before look is imported, as
+    on a medium without it: importing look doesn't fail, the welcome card's and the Server's square
+    sheets build, and the desktop edition falls back to the square sheet."""
+
+    def test_import_and_square_paths_in_a_fresh_process(self):
+        code = textwrap.dedent(f"""
+            import json, sys
+            sys.modules["bromigos_ghostui"] = None          # blocked before anything imports it
+            sys.path.insert(0, {str(LIB)!r})
+            assert "bromigos_ghostui" not in [m for m, v in sys.modules.items() if v is not None]
+            from bromigos_installer import look
+            c = json.loads({json.dumps(world("rime"))!r})
+            out = dict(
+                card=look.welcome_card_css(c, "S") == "S" + look.square_css(c),
+                server=look.window_css(c, False, "S", "G", server=True) == "S" + look.square_css(c, False) + "G",
+                server_hc=look.window_css(c, True, "S", "G", server=True) == "S" + look.square_css(c, True) + "G",
+                server_base=look.square_fallback_css(c).startswith("* {{"),
+                desktop=look.window_css(c, False, "S", "G") == "S" + look.square_css(c, False) + "G",
+                base=look.fallback_css(c) == look.square_fallback_css(c),
+                ghostui=look.ghostui())
+            print(json.dumps(out))
+        """)
+        p = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        got = json.loads(p.stdout)
+        self.assertEqual(got, dict(card=True, server=True, server_hc=True, server_base=True, desktop=True,
+                                   base=True, ghostui=None))
+        lines = p.stderr.splitlines()
         self.assertEqual(len(lines), 1, lines)
         self.assertIn("square look", lines[0])
 

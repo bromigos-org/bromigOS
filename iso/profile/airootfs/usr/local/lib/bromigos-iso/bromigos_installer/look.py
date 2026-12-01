@@ -11,6 +11,8 @@ can be read and tested without a display.
                                     edition; bromigOS Server keeps its square look (square_css,
                                     square_fallback_css, loaded before glass.css as before #262)
   welcome_card_css(c, settings)     the live welcome card's sheet, square as before #262
+  window_colors(c, hc)              the world's colours as the window uses them: high contrast
+                                    lifts the muted ones
   ghostui()                         the bromigos_ghostui module, or None when it can't be imported
 
 bromigos_ghostui ships with bromigos-desktop in /usr/lib/bromigos/lib, beside bromigos_glass.
@@ -226,6 +228,14 @@ def welcome_card_css(c, settings):
     """The live desktop's welcome card (welcome.py), outside #262: its sheet as before, the
     Settings stylesheet (else the square fallback) and the square parts, never the Ghost UI's."""
     return settings + square_css(c)
+
+
+def window_colors(c, hc):
+    """The world's colours as the installer's window styles with them: high contrast shows the
+    muted, faint and dim roles stronger (gui.Window.restyle; the cascade test draws with it)."""
+    if hc:
+        return dict(c, muted=c["text"], faint=c["soft"], dim=c["primary"])
+    return c
 
 
 def window_css(c, hc, settings, glass_css, server=False):
