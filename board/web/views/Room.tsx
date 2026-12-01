@@ -363,7 +363,7 @@ function NeedsYou({ room, deep, unread, canAct }: { room: ShiftRoom; deep: boole
   return (
     <section className="rm-lane gx-col rq" aria-label="Needs you" title={`${LANE_HINT.needs_you}. The owner, signed in with their account, answers from the card; or answer on your phone or with bromigos ghosts answer`}>
       <ColHead icon="i-ask" tone="amber" title="Needs you" count={items.length} hint={LANE_HINT.needs_you} />
-      {items.length === 0 ? <p className="small muted gx-empty">Nothing needs you.</p> : <Capped items={items} cap={CAP.needs} what="things that need you" className="rq-list" />}
+      {items.length === 0 ? <p className="small muted gx-empty">Nothing needs you.</p> : <Capped items={items} cap={CAP.needs} what="things that need you" className="rq-list rq-fit" />}
     </section>
   );
 }

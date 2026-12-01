@@ -178,6 +178,9 @@ a.rq-who:hover { color: var(--ink); text-decoration: underline; text-underline-o
 .gx-more-n { font-size: 12px; }
 .rm-wait > summary:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 .gx-scroll { max-height: min(60vh, 640px); overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; }
+/* the room's Needs you on a wide screen: its decision cards carry the store's four parts, so the
+   first few can be taller than the column's share of one screen; they scroll inside the column */
+@media (min-width: 1101px) { .rq-fit { max-height: min(60vh, 640px); overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; } }
 
 /* Waiting, folded by default: its count, and its rows a click away */
 .rm-wait { display: grid; gap: 10px; }

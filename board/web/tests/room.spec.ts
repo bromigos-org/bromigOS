@@ -313,7 +313,8 @@ test("the ticket's page: summary first, the decision, the change, checks, the re
   await expect(tp.locator(".tp-sum")).toContainText("Where it stands");
   // the summary carries what this is, what changed and why it matters, before the decision
   const sum = await tp.locator(".tp-sum dt").allInnerTexts();
-  expect(sum.slice(0, 3)).toEqual(["What this is", "What changed", "Why it matters"]);
+  // (after the work's purpose line, when the store words it)
+  expect(sum.slice(0, 4)).toEqual(["Purpose", "What this is", "What changed", "Why it matters"]);
   await expect(tp.locator(".tp-sum")).toContainText("Read the colours the theme command writes, and keep the defaults when there are none. The desktop already reads them there.");
   // the review counts agree: one count, one wording, on the summary and in the facts
   await expect(tp.locator(".tp-sum")).toContainText("Reviewed 4 times and sent back 3 times.");
@@ -688,13 +689,15 @@ test("a stuck ticket's card is drawn from the store's card: four parts in order,
   await expect(picked).toHaveAttribute("title", /^My pick: Try again, narrower: /);
   await expect(card.locator(".ch-mine")).toHaveCount(1);
   // the purpose line under the title: the goal, then the state
-  await expect(card.locator(".rm-purpose")).toHaveText("The lock screen follows the world. · Sent back; waiting for your call.");
+  await expect(card.locator(".rm-purpose .pp-goal")).toHaveText("The lock screen follows the world.");
+  await expect(card.locator(".rm-purpose .pp-state")).toHaveText("Sent back; waiting for your call.");
   // nothing raw on the card
   expect(await card.innerText()).not.toMatch(/`|\(untitled\)|ses_|GS-\d|Q-\d|retry_narrow|option-\d/);
   expect(o.errors).toEqual([]);
 });
 
 test("a ghost's question is drawn from its card too, and its pick marks the option's button", async ({ page }) => {
+  await page.clock.setFixedTime(CONTRACT_NOW);
   await open(page, "shift", "c/example-co");
   const money = page.locator("section.rq .rq-card", { hasText: "music licence" });
   await expect(money.locator(".cd dt")).toHaveText(PARTS);
