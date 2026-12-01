@@ -44,6 +44,10 @@ class LabNameTest(unittest.TestCase):
         with open(self.private, "w") as f:
             json.dump(private or {}, f)
         config._cache.update(sig=None)
+        # bromigos_private keeps the overlay by its mtime alone: two writes in one tick of the
+        # file system's clock (a fast runner) would read as the same file
+        import bromigos_private
+        bromigos_private._cache.update(mtime=None)
 
     def test_the_default_is_lab(self):
         self.write("")

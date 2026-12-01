@@ -137,7 +137,7 @@ assert d["server"] == {"name": sys.argv[1]} and d["signin"]["code"] is True, d
 PY
 pid=$(systemctl show -P MainPID bromigos-board.service)
 [[ $(stat -c %U "/proc/$pid") == "$board" ]] || fail "the API runs as $(stat -c %U "/proc/$pid")"
-grep -q '^NoNewPrivs:[[:space:]]*1' "/proc/$pid/status" || fail "the API may gain privileges"
+wait_for 5 grep -q '^NoNewPrivs:[[:space:]]*1' "/proc/$pid/status" || fail "the API may gain privileges"
 grep -q '^CapEff:[[:space:]]*0000000000000000' "/proc/$pid/status" || fail "the API has capabilities"
 grep -q '^Seccomp:[[:space:]]*2' "/proc/$pid/status" || fail "the API has no system call filter"
 # inside its own view of the files: its folder and the two files, and nothing else, can be written
@@ -229,7 +229,9 @@ assert "hunter2" not in json.dumps(d) and "should-never-reach-the-board" not in 
 PY
 wait_for 20 systemctl is-active -q bromigos-board-snapshot.service || fail "signed in, the board didn't start the reader"
 rpid=$(systemctl show -P MainPID bromigos-board-snapshot.service)
-grep -q '^NoNewPrivs:[[:space:]]*1' "/proc/$rpid/status" || fail "the reader may gain privileges"
+# a Type=simple unit is active once systemd forked it, a moment before the sandbox (and
+# no_new_privs) is applied in the child: on a fast runner the first read can come first
+wait_for 5 grep -q '^NoNewPrivs:[[:space:]]*1' "/proc/$rpid/status" || fail "the reader may gain privileges"
 ! nsenter -t "$rpid" -m -- touch /etc/x 2>/dev/null || fail "inside the reader's sandbox, /etc can be written"
 ! nsenter -t "$rpid" -m -- touch /usr/x 2>/dev/null || fail "inside the reader's sandbox, /usr can be written"
 before=$(stat -c %Y /run/bromigos-board/board.json)
@@ -312,7 +314,7 @@ as_board_ask 1 >/dev/null
 wait_for 20 bash -c '[[ $(systemctl show -P MainPID bromigos-board-act.service) != 0 ]]' || fail "the helper didn't start for a request"
 hpid=$(systemctl show -P MainPID bromigos-board-act.service)
 [[ $(stat -c %U "/proc/$hpid") == root ]] || fail "the helper runs as $(stat -c %U "/proc/$hpid")"
-grep -q '^NoNewPrivs:[[:space:]]*1' "/proc/$hpid/status" || fail "the helper may gain privileges"
+wait_for 5 grep -q '^NoNewPrivs:[[:space:]]*1' "/proc/$hpid/status" || fail "the helper may gain privileges"
 for where in /etc /usr /root /var/lib /run /run/bromigos-board /var/lib/bromigos /home; do
     ! nsenter -t "$hpid" -m -- touch "$where/x" 2>/dev/null || fail "inside the helper's sandbox, $where can be written"
 done
@@ -471,7 +473,7 @@ allow=$(systemctl show -P IPAddressAllow bromigos-board-lab.service)
 [[ $allow == 127.0.0.1* ]] || fail "the follower may connect to: '$allow' (only labjobs.toml's address)"
 [[ $(systemctl show -P IPAddressDeny bromigos-board-lab.service) == *0.0.0.0/0* ]] || fail "the follower's deny isn't everything"
 fpid=$(systemctl show -P MainPID bromigos-board-lab.service)
-grep -q '^NoNewPrivs:[[:space:]]*1' "/proc/$fpid/status" || fail "the follower may gain privileges"
+wait_for 5 grep -q '^NoNewPrivs:[[:space:]]*1' "/proc/$fpid/status" || fail "the follower may gain privileges"
 ! nsenter -t "$fpid" -m -S "$(id -u bromigos-labjobs)" -G "$(id -g bromigos-labjobs)" -- cat /run/bromigos-board/board.json >/dev/null 2>&1 \
     || fail "the follower can read root's readings"
 ! ss -Hltnp 2>/dev/null | grep -q "pid=$fpid," || fail "the follower listens on a port"
