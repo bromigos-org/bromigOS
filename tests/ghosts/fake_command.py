@@ -185,6 +185,8 @@ class Command:
 
     def __init__(self):
         self.flows, self.clients, self.connect_refusal = {}, [], None
+        # the lab's callback on its private network: a name that resolves in these tests, unless a test says otherwise
+        self.callback, self.loopback_code = "https://localhost/v1/connect/google/callback", "4/0A-loopback-code"
         self.tracker = False          # True: a store with the tracker (yours, plates, due dates, /v1/tracker)
         self.enabled = True           # False: a store from before these routes (404)
         self.feedback = []            # bodies of every feedback taken
@@ -281,6 +283,19 @@ class CommandRoutes:
 
     def command_write(self, rest, body):
         st = self.store.command
+        if rest[:3] == ["connect", "google", "finish"]:
+            # the same founder who started it (the receiver binds the state to the token's account)
+            flow = next((f for f in st.flows.values() if f.get("state") == body.get("state")), None)
+            if flow is None or flow.get("used") or flow["by"] != self.headers.get("Authorization", ""):
+                self.send_json(400, {"schema": 1, "error": {"code": "state_unknown", "message": "That sign-in isn't one the lab started: start again."}})
+            elif body.get("code") != st.loopback_code:     # Google's own refusal of the code, as the receiver words it
+                flow["used"] = True
+                self.send_json(400, {"schema": 1, "error": {"code": "exchange_failed", "message": "Google didn't accept the sign-in's one-time code (it was used, expired, or made for another sign-in): connect again."}})
+            else:
+                flow["used"] = True
+                self.send_json(200, {"schema": 1, "status": "connected", "account": "agents@example.com", "synced_within_s": 420,
+                                 "words": "Connected as agents@example.com. Every screen shows it within about six minutes."})
+            return True
         if rest[:2] == ["connect", "google"] and len(rest) == 3:
             # The lab's connections receiver, as strict as the real one on what it checks first.
             role = self._co_roles().get(body.get("company"))
@@ -296,6 +311,22 @@ class CommandRoutes:
                     stored = [{"client": k, "ends_in": "••••" + body[k]["client_secret"][-4:]} for k in ("web", "desktop") if k in body]
                     st.clients.append(body)
                     self.send_json(200, {"schema": 1, "stored": stored, "words": "Stored. You may delete the downloaded files now."})
+            elif rest[2] == "start" and body.get("redirect") == "loopback":
+                if not body.get("customer_data"):
+                    self.send_json(400, {"schema": 1, "error": {"code": "customer_data_needed", "message": "Which folders, drives or calendars hold customers' material? They will not be read."}})
+                else:
+                    import socket
+                    with socket.socket() as sk:
+                        sk.bind(("127.0.0.1", 0))
+                        port = sk.getsockname()[1]
+                    state = "L" * 43
+                    flow = f"cfl_{len(st.flows):022d}"
+                    st.flows[flow] = {"by": self.headers.get("Authorization", ""), "polls": 0, "body": body, "state": state, "port": port}
+                    redirect = f"http://127.0.0.1:{port}/callback"
+                    self.send_json(200, {"schema": 1, "flow": flow, "state": state, "redirect_port": port,
+                                         "auth_url": "https://accounts.google.com/o/oauth2/v2/auth?" + urllib.parse.urlencode(
+                                             {"client_id": "desk", "redirect_uri": redirect, "state": state}),
+                                         "expires_at": "2026-11-28T12:10:00Z"})
             elif rest[2] == "start":
                 if not body.get("customer_data"):
                     self.send_json(400, {"schema": 1, "error": {"code": "customer_data_needed", "message": "Which folders, drives or calendars hold customers' material? They will not be read."}})
@@ -303,7 +334,8 @@ class CommandRoutes:
                     flow = f"cfl_{len(st.flows):022d}"
                     st.flows[flow] = {"by": self.headers.get("Authorization", ""), "polls": 0, "body": body}
                     self.send_json(200, {"schema": 1, "flow": flow, "state": "s" * 43, "redirect_port": None,
-                                         "auth_url": "https://accounts.google.com/o/oauth2/v2/auth?client_id=web&state=" + "s" * 43,
+                                         "auth_url": "https://accounts.google.com/o/oauth2/v2/auth?" + urllib.parse.urlencode(
+                                             {"client_id": "web", "redirect_uri": st.callback, "state": "s" * 43}),
                                          "expires_at": "2026-11-28T12:10:00Z"})
             else:
                 self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})

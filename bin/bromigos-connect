@@ -21,8 +21,10 @@ and the Lab board show the same list.
                                       Docs, Meet's notes): your browser opens Google's page, you
                                       choose the company's account and allow every permission,
                                       and the lab keeps the sign-in. A founder of the company only.
-                                      Needs this computer on your lab's private network: Google
-                                      sends the browser back to the lab there
+                                      Google sends the browser back to the lab on its private
+                                      network; when this computer can't look up the lab's
+                                      private-network names, back to this computer instead, which
+                                      hands the sign-in to the lab
       --customer-data none|IDS        which folders, drives or calendars hold customers' material
                                       (they will not be read): none, or folders=ID,ID
                                       calendars=ID drives=ID. Asked when not given
@@ -102,6 +104,18 @@ def google(argv):
         if not url.startswith("https://accounts.google.com/"):
             say("the lab answered without Google's address: nothing was started")
             return G.UNREACHABLE
+        back = G.redirect_of(url)
+        if back and back[0] == "https" and not G.resolves(back[1]):
+            # Google would send the browser back to the lab's private-network name, which this
+            # computer can't look up: sign in through this computer instead
+            print("This computer can't reach the lab's sign-in address, so Google will hand the sign-in back here instead.")
+            started = G.connect_start(store, company, customer, redirect="loopback")
+            url = started.get("auth_url") or ""
+            port = started.get("redirect_port")
+            if not url.startswith("https://accounts.google.com/") or not isinstance(port, int):
+                say(G.PRIVATE_NAMES)
+                return G.UNREACHABLE
+            return loopback(store, url, started.get("state") or "", port, "--no-browser" in got)
         print("Choose the company's Google account and allow every permission it asks for.")
         opened = False
         if "--no-browser" not in got:
@@ -121,9 +135,34 @@ def google(argv):
                 return G.DENIED
         say("no answer from Google within 10 minutes; nothing was connected. Run this again.")
         return G.UNREACHABLE
+    except G.Unreachable as e:
+        say(G.connect_error(e) + " " + G.PRIVATE_NAMES if "resolv" in str(e.words).lower() or "Name or service" in str(e.words) else G.connect_error(e))
+        return e.code
     except G.Problem as e:
         say(G.connect_error(e))
         return e.code
+
+
+def open_google(url, no_browser):
+    opened = False
+    if not no_browser:
+        import webbrowser
+        opened = webbrowser.open(url)
+    print(("Your browser opened Google's page. If it did not, open:" if opened else "Open this in your browser on this computer:") + f"\n\n  {url}\n")
+
+
+def loopback(store, url, state, port, no_browser):
+    """Google sends the browser back to this computer; the code goes to the lab, which redeems it."""
+    print("Choose the company's Google account and allow every permission it asks for.")
+    open_google(url, no_browser)
+    print("Waiting for Google (10 minutes)...")
+    code, why = G.catch_loopback(port, state)
+    if code is None:
+        say(why)
+        return G.UNREACHABLE if "minutes" in why or "busy" in why else G.DENIED
+    done = G.connect_finish(store, state, code)
+    print("\n".join(G.wrap(G.clean(done.get("words"), 300) or f"Connected as {G.clean(done.get('account'), 120)}.", "")))
+    return G.OK
 
 
 def main(argv):

@@ -117,3 +117,47 @@ class ConnectGoogle(Connect):
         self.assertNotIn("GOCSPX-web-0000wxyz", out)
         sent = self.store.command.clients[-1]
         self.assertEqual(sorted(k for k in sent if k in ("web", "desktop")), ["desktop", "web"])
+
+
+class Loopback(ConnectGoogle):
+    """The lab's private-network name doesn't resolve on this computer: Google hands the sign-in back
+    to this computer's loopback instead, and the code goes to the lab, which redeems it."""
+
+    def browser(self, code):
+        import threading
+        import time
+        import urllib.request
+
+        def go():
+            for _ in range(100):
+                flows = [f for f in self.store.command.flows.values() if f.get("port")]
+                if flows:
+                    f = flows[-1]
+                    try:
+                        urllib.request.urlopen(f"http://127.0.0.1:{f['port']}/callback?state={f['state']}&code={code}", timeout=5).read()
+                        return
+                    except OSError:
+                        pass
+                time.sleep(0.05)
+        t = threading.Thread(target=go, daemon=True)
+        t.start()
+        return t
+
+    def test_it_falls_back_to_this_computer_and_says_so(self):
+        self.store.command.callback = "https://lab-callback.invalid/v1/connect/google/callback"
+        t = self.browser(self.store.command.loopback_code)
+        code, out, err = self.run_connect("google", "--company", "example-co", "--customer-data", "none", "--no-browser")
+        t.join(5)
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("This computer can't reach the lab's sign-in address, so Google will hand the sign-in back here instead.", out)
+        self.assertIn("Connected as agents@example.com", out)
+        loop = [f for f in self.store.command.flows.values() if f.get("port")]
+        self.assertEqual((loop[0]["body"]["redirect"], loop[0]["used"]), ("loopback", True))
+
+    def test_a_wrong_code_is_the_labs_refusal(self):
+        self.store.command.callback = "https://lab-callback.invalid/v1/connect/google/callback"
+        t = self.browser("4/0A-not-the-code")
+        code, _out, err = self.run_connect("google", "--company", "example-co", "--customer-data", "none", "--no-browser")
+        t.join(5)
+        self.assertNotEqual(code, 0)
+        self.assertIn("one-time code", err)
