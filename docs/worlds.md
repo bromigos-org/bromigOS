@@ -639,6 +639,8 @@ the screen locks.
   you're idle.
 - **Sound:** wind, cable hum, distant airship engines, the sky-whales' low calls.
 - **Lock screen:** the clouds part to show the emblem.
+- **TV:** none. The gondola hangs in the open sky, with no natural place for a set, so
+  Highwind gets no `[tv]` ([A world's TV](#a-worlds-tv)).
 
 <!-- site:world:deepvein -->
 ### Deepvein
