@@ -125,9 +125,9 @@ To the lab, a tinybox is a Linux machine with GPUs:
   ([lab-provision.md](lab-provision.md#targets-and-presets)).
 - The model planner already plans for several consumer cards in one machine, such as
   `4x24` ([lab-models.md](lab-models.md#setups)).
-- The GPUs card reads NVIDIA cards through DCGM, NVIDIA's monitoring service. A tinybox
-  with AMD cards would need its GPU readings from another source, as any AMD machine does
-  ([lab.md](lab.md)).
+- The GPUs card reads a lab's GPUs from a `gpus` source, from DCGM (NVIDIA's monitoring
+  service) or from the media server ([lab.md](lab.md)). Unverified: whether that covers a
+  tinybox with AMD cards wasn't checked.
 
 **Answer: no special support.** It's an expensive box few users will own. If one turns
 up, treat it as a Linux box with GPUs, and fix whatever doesn't fit then.
