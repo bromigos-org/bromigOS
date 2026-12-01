@@ -117,7 +117,10 @@ export class DeckModel {
       for (const m of R.machines) {
         const id = m.kind as PlaceId;
         if (spots[id]) continue;
-        spots[id] = { place: id, room: R, machine: m, stops: [stopId.machine(R.id, m.n), ...this.near(R, m.stand, `m${m.n}`)], face: R.flip ? -1 : 1, at: m.stand };
+        const near = this.near(R, m.stand, `m${m.n}`, m.kind === "booth" ? 62 : 34);
+        // at the comms booth a ghost stands beside it, so its amber lamp stays in sight; at a machine, in front of it
+        const stops = id === "booth" ? [...near, stopId.machine(R.id, m.n)] : [stopId.machine(R.id, m.n), ...near];
+        spots[id] = { place: id, room: R, machine: m, stops, face: R.flip ? -1 : 1, at: this.stops.get(stops[0])!.p };
       }
     // the lead's console: the control room's own fittings
     const b = roomOf(PLACE.console.room);
@@ -169,11 +172,11 @@ export class DeckModel {
   }
 
   /** Three more stops near a place, toward the room's middle: a second, a third and a fourth ghost there stand at them. */
-  private near(R: Room, at: Pt, tag: string): string[] {
+  private near(R: Room, at: Pt, tag: string, spread = 34): string[] {
     const mid = this.stops.get(stopId.inside(R.id))!.p;
     const dx = mid[0] - at[0], dy = mid[1] - at[1], d = Math.hypot(dx, dy) || 1, nx = -dy / d, ny = dx / d;
     // beside it to either side, and a step back: three more who can each be seen
-    return ([[0.35, 34], [0.35, -34], [0.8, 0]] as const).map(([t, side], i) =>
+    return ([[0.35, spread], [0.35, -spread], [0.8, 0]] as const).map(([t, side], i) =>
       this.add(`n:${R.id}:${tag}:${i}`, [at[0] + dx * t + nx * side, at[1] + dy * t + ny * side * 0.6], stopId.inside(R.id)));
   }
 
