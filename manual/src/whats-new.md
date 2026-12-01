@@ -31,53 +31,50 @@ game installers, NAS share discovery and public DNS setup are not built yet. See
 <!-- releases: tools/release/release.py adds each release below this line, newest first -->
 
 ## 0.1.7
-<!-- release: 0.1.7-rc1 -->
+<!-- release: 0.1.7-rc2 -->
 
-*30 November 2026 · Release candidate 0.1.7-rc1, on the rc channel. When it's ready, this same build becomes the stable release.*
+*1 December 2026 · Release candidate 0.1.7-rc2, on the rc channel. When it's ready, this same build becomes the stable release.*
 
-This release candidate brings the Shift surfaces to the desktop, a new Rime world, a refreshed look, and fixes for online Server installs and sign-ins.
+This release candidate brings a new Shift view for AI coding agents, a clearer rounded interface, more stable sign-ins, and a new world theme with its own lock screen.
 
 ### Before you update
 
-- The update adjusts the lock screen layout automatically. If you edited that layout yourself, your changes stay, but the new world overlay will not appear.
+Nothing to do: `bromigos update` takes care of everything.
 
 ### New
 
-- The Shift window shows your ghost sessions, and it can be opened from the bar, Peek or a panel. Set it up in Settings › Lab › Shift, or open it with `bromigos shift open`.
-- The Shift window opens on a Command Center across every company: Needs you, Going on now, Coming up, Done, Calendar and Crew.
-- A first-run tour in the Shift window explains the new surfaces and lets you try them.
-- `bromigos ghosts answer` lets you answer a ghost's request from the terminal; sensitive requests ask you to type the short id.
-- `bromigos ghosts tracker` shows your tickets, due dates, cycles and each ghost's current load.
-- The lab console has a SHIFT tab with `bromigos lab shift`, grouping sessions by Needs you, Working, Waiting and Finished.
-- The Lab board can sign in with your bromigOS account and shows a Shift room with sessions, proof, answers, schedules and accounts.
-- Rime is a new world: a glacier station with animated aurora, craft, sounds and its own lock screen.
-- Den TV can appear on a screen inside a world, such as a porch set or a drowned monitor.
+- The new Shift view shows what your AI coding agents are doing: what needs you, what is working, what is waiting, and what finished. It appears in the bar, a dedicated window, the lab console, and the Lab board after you set it up in Settings › Lab › Shift.
+- `bromigos ghosts` gives a command-line view of agent sessions, requests, answers, schedules, calendars, crew, and feedback. Use `bromigos ghosts status` to see what needs attention.
+- `bromigos connect` shows which external tools your agents can use and helps connect accounts. The Lab board's Accounts tab lists the same connections.
+- The Shift window offers a first-run tour, and a Peek popup from the bar can show the most important session before you open anything.
+- You can leave notes in a session's mailbox and see sealed proof of completed work in the Shift window, the lab console, and the Lab board.
+- A new glacier world theme is available, with its own lock screen, moving scene, ambient sounds, and a Den TV set. Other world themes can also show a lock-screen overlay when they ask for one.
+- The Lab board can sign in with your bromigOS account using a code or QR, and it shows the command that works where the board runs.
+- The Lab board's Shift view shows all companies, a Station view of agents at work, and lets an owner answer questions or choose next steps from cards.
 
 ### Improved
 
-- Settings, theme cards, popups and the welcome tour use the new Ghost UI look: rounded cards, pill buttons, sentence-case text and the new sans font.
-- The bar's SHIFT item and Peek count every company and show the session that needs you most.
-- The lab console top line is a muted status line, and the SHIFT tab uses a simpler key line.
-- The Lab board's Shift room shows only work, folds idle scheduled jobs, and fits its columns on the screen.
-- Tickets on the Lab board appear as readable cards and open their own page.
-- The welcome tour now points to the bromigOS website for card payment and the app download.
+- Settings, theme cards, popups, the lab console, and the Lab board use a new rounded interface with a clearer reading font and agent faces.
+- Terminal and launcher apps follow the active world theme more closely.
+- The lab console's status line is quieter, and the Shift tab uses a compact key line for peeking, attaching, steering, answering, and moving between sessions.
+- Ticket cards on the Lab board explain work in plain sentences and open a full ticket page with checks, reviews, and history.
 
 ### Fixed
 
-- An online bromigOS Server install no longer fails because it looked for a Field Kit component that is only on the install medium.
-- A sign-in that expires now says 'Sign in again' instead of leaving screens empty, and simultaneous renewals no longer end the sign-in.
-- The lock screen background fills the screen by cropping, not stretching, so wide themes look right.
+- Installing bromigOS Server online no longer fails because it tries to download a package that is only on the install medium.
+- A sign-in no longer silently ends when several programs renew it at once; expired sign-ins now say 'Sign in again'.
+- Lock screen backgrounds fill the screen without stretching, especially on wide monitors.
+- The lab dashboard no longer errors when it closes while updating its job list.
 
 ### VECTOR
 
-This release lets VECTOR answer shift questions and read ghost requests, while keeping sensitive approvals away from chat.
+VECTOR 0.1.7-rc2 is a release candidate that adds shift-aware answers and controls, so you can ask what is running, what needs attention, and whether something was requested.
 
 #### New
 
-- Shift questions are answered by VECTOR: what the ghosts are doing, what is stuck, what needs you, or whether you called someone. It reads current session and fleet status, then cites the job it mentions.
-- Voice and chat controls start, steer, pause, stop a job, stop a company, or turn VECTOR off. New work is sent once.
-- Ghost request reading is available by voice or chat. VECTOR reads open requests, including where they are, the question, cost, and expiry.
-- Sensitive ghost requests are sent to your phone instead of being answered in chat. VECTOR will not approve, buy, or answer them for you; it tells you to answer on your phone or with `bromigos ghosts answer`.
+- VECTOR can answer questions about running tasks, stuck work, what needs your attention, and what you asked for. You can also control tasks by voice or chat, ask for new work, or ask whether a specific request was made.
+- VECTOR sends the same new request only once.
+- VECTOR can read requests waiting for you. Requests involving money, security, legal terms, secrets, or acting as you are sent to your phone instead, and VECTOR will not answer them for you.
 
 ### Known issues
 
