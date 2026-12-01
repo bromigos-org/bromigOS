@@ -65,14 +65,23 @@ fn every_world_renders_a_fastfetch_config_in_its_own_colours() {
         assert_eq!(percent["green"], role("primary"), "{name}: percent green");
         assert_eq!(percent["yellow"], role("warn"), "{name}: percent yellow");
         assert_eq!(percent["red"], role("danger"), "{name}: percent red");
-        assert_eq!(v["logo"]["color"]["1"], role("primary"), "{name}: logo");
-        // every colour is a #rrggbb that fastfetch takes as an RGB colour
-        for section in [
-            &v["display"]["color"],
-            percent,
-            &v["display"]["bar"]["color"],
-            &v["logo"]["color"],
+        let logo = &v["logo"]["color"];
+        for (slot, r) in [
+            ("1", "primary"),
+            ("2", "soft"),
+            ("3", "dim"),
+            ("4", "cyan"),
+            ("5", "warn"),
+            ("6", "text"),
         ] {
+            assert_eq!(logo[slot], role(r), "{name}: logo colour {slot}");
+        }
+        let bar = &v["display"]["bar"]["color"];
+        assert_eq!(bar["elapsed"], role("primary"), "{name}: bar elapsed");
+        assert_eq!(bar["total"], role("dim"), "{name}: bar total");
+        assert_eq!(bar["border"], role("dim"), "{name}: bar border");
+        // every colour is a #rrggbb that fastfetch takes as an RGB colour
+        for section in [&v["display"]["color"], percent, bar, logo] {
             for (k, c) in section.as_object().unwrap() {
                 assert!(is_hex(c.as_str().unwrap()), "{name}: {k} = {c}");
             }
