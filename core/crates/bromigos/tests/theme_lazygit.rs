@@ -199,7 +199,9 @@ fn bash() -> &'static str {
 }
 
 /// A PATH holding only the tools the hook runs here (mkdir, ln, tr) and, when asked, a
-/// stand-in `lazygit`: the hook only asks whether the command exists, never runs it.
+/// presence-only `lazygit`: the hook only asks whether the command exists (`command -v`).
+/// The sentinel does nothing lazygit does: run, it leaves a mark and fails, and `hook`
+/// asserts there is no mark, so the hook can never come to rely on running it.
 fn path_dir(home: &Path, lazygit: bool) -> PathBuf {
     let bin = home.join(if lazygit { "hookbin-lg" } else { "hookbin" });
     std::fs::create_dir_all(&bin).unwrap();
@@ -213,7 +215,12 @@ fn path_dir(home: &Path, lazygit: bool) -> PathBuf {
     }
     if lazygit {
         let fake = bin.join("lazygit");
-        std::fs::write(&fake, "#!/bin/sh\nexit 0\n").unwrap();
+        let mark = home.join("lazygit-was-run");
+        std::fs::write(
+            &fake,
+            format!("#!/bin/sh\n: > '{}'\nexit 1\n", mark.display()),
+        )
+        .unwrap();
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
@@ -229,6 +236,10 @@ fn hook(home: &Path, lazygit: bool) {
         .output()
         .unwrap();
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(
+        !home.join("lazygit-was-run").exists(),
+        "the hook ran lazygit; it may only ask whether it is installed"
+    );
 }
 
 #[test]
@@ -281,4 +292,220 @@ fn the_apps_hook_never_replaces_the_users_own_file() {
         std::fs::read_to_string(dir.join("config.yml")).unwrap(),
         "gui:\n  showIcons: false\n"
     );
+}
+
+// ------------------------------------------------------------------ lazygit's own loader
+//
+// `parse` above is a stand-in for lazygit's loader. These tests tie it to the real one.
+// `theme_lazygit.recorded.txt`, beside this file, is what lazygit v0.66.3 itself said about
+// every world's rendered file and about two broken ones. `lazygit_itself_loads_every_world`
+// runs a real lazygit when there is one (`$LAZYGIT`, else `lazygit` on PATH) and checks it
+// says the same; with `BROMIGOS_RECORD_LAZYGIT=<which lazygit, how got>` and
+// `BROMIGOS_RECORD_DATE=<yyyy-mm-dd>` it writes the recording again.
+
+const RECORDED: &str = "theme_lazygit.recorded.txt";
+
+/// FNV-1a, 64 bits: a fixed, dependency-free fingerprint of a rendered file, so the
+/// recording goes stale (and the test fails) the moment the template or a palette changes.
+fn fingerprint(bytes: &[u8]) -> String {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in bytes {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{h:016x}")
+}
+
+/// Two broken versions of wick's file, each refused by lazygit 0.66.3 (see the recording):
+/// a colour that isn't a list, and a list whose colour is unquoted (so `#` begins a comment).
+fn broken(wick: &str) -> [(&'static str, String); 2] {
+    let good = "    activeBorderColor: [\"#39ff14\", bold]\n";
+    assert!(wick.contains(good), "{wick}");
+    [
+        (
+            "broken-not-a-list",
+            wick.replace(good, "    activeBorderColor: \"#39ff14\"\n"),
+        ),
+        (
+            "broken-unquoted",
+            wick.replace(good, "    activeBorderColor: [#39ff14, bold]\n"),
+        ),
+    ]
+}
+
+/// Every file lazygit is asked about: each world's rendered lazygit.yml, then the two
+/// broken ones. (name, text)
+fn cases() -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut wick = None;
+    for world in worlds() {
+        let d = tempfile::tempdir().unwrap();
+        set(d.path(), &world);
+        let text = std::fs::read_to_string(current(d.path()).join("lazygit.yml")).unwrap();
+        if world == "wick" {
+            wick = Some(text.clone());
+        }
+        out.push((world, text));
+    }
+    for (name, text) in broken(&wick.expect("no wick")) {
+        out.push((name.to_owned(), text));
+    }
+    out
+}
+
+/// The recording's lines that aren't comments: name -> (fingerprint, verdict).
+fn recorded() -> HashMap<String, (String, String)> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join(RECORDED);
+    std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+        .map(|l| {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            assert_eq!(f.len(), 3, "{l:?}");
+            (f[0].to_owned(), (f[1].to_owned(), f[2].to_owned()))
+        })
+        .collect()
+}
+
+#[test]
+fn the_parser_agrees_with_lazygits_recorded_verdicts() {
+    let rec = recorded();
+    let cases = cases();
+    assert_eq!(rec.len(), cases.len(), "recording: {:?}", rec.keys());
+    for (name, text) in &cases {
+        let (print, verdict) = rec
+            .get(name)
+            .unwrap_or_else(|| panic!("{name} isn't in {RECORDED}: record it again"));
+        assert_eq!(
+            print,
+            &fingerprint(text.as_bytes()),
+            "{name} changed since lazygit was asked about it: record {RECORDED} again"
+        );
+        // the stand-in refuses exactly what lazygit refused
+        let ours = std::panic::catch_unwind(|| parse(name, text)).is_ok();
+        match verdict.as_str() {
+            "loaded" => assert!(ours, "{name}: lazygit loaded it, our parser refused it"),
+            "refused" => assert!(!ours, "{name}: lazygit refused it, our parser took it"),
+            v => panic!("{name}: unknown verdict {v}"),
+        }
+    }
+}
+
+fn find_lazygit() -> Option<PathBuf> {
+    if let Some(p) = std::env::var_os("LAZYGIT") {
+        return Some(PathBuf::from(p));
+    }
+    std::env::var_os("PATH").and_then(|path| {
+        std::env::split_paths(&path)
+            .map(|d| d.join("lazygit"))
+            .find(|p| p.is_file())
+    })
+}
+
+/// What a real lazygit says about one file, with no terminal. lazygit loads its config
+/// before it opens /dev/tty, so a file it accepts gets as far as the terminal, and one it
+/// refuses stops at the config with "couldn't be parsed" or "failed to parse YAML"
+/// (lazygit 0.66.3, `pkg/config/app_config.go`, `loadUserConfig`).
+fn lazygit_says(lazygit: &Path, home: &Path, text: &str) -> String {
+    let cfg = home.join(".config/lazygit");
+    std::fs::create_dir_all(&cfg).unwrap();
+    std::fs::write(cfg.join("config.yml"), "gui:\n  showIcons: false\n").unwrap();
+    std::fs::write(cfg.join("bromigos.yml"), text).unwrap();
+    let repo = home.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    let git = Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(&repo)
+        .status()
+        .unwrap();
+    assert!(git.success());
+    let o = Command::new(lazygit)
+        .current_dir(&repo)
+        .env_clear()
+        .env("HOME", home)
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        .env(
+            "LG_CONFIG_FILE",
+            format!(
+                "{},{}",
+                cfg.join("config.yml").display(),
+                cfg.join("bromigos.yml").display()
+            ),
+        )
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    let all = format!(
+        "{}{}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    );
+    if all.contains("couldn't be parsed") || all.contains("failed to parse YAML") {
+        "refused".into()
+    } else if all.contains("/dev/tty") {
+        "loaded".into()
+    } else {
+        panic!("lazygit said neither: {all}")
+    }
+}
+
+#[test]
+fn lazygit_itself_loads_every_world() {
+    let Some(lazygit) = find_lazygit() else {
+        eprintln!("no lazygit here (set LAZYGIT=<path>); {RECORDED} stands in for it");
+        return;
+    };
+    let cases = cases();
+    let mut said = Vec::new();
+    for (name, text) in &cases {
+        let d = tempfile::tempdir().unwrap();
+        said.push((
+            name,
+            fingerprint(text.as_bytes()),
+            lazygit_says(&lazygit, d.path(), text),
+        ));
+    }
+    for (name, _, verdict) in &said {
+        let want = if name.starts_with("broken-") {
+            "refused"
+        } else {
+            "loaded"
+        };
+        assert_eq!(verdict, want, "{name}");
+    }
+    if let Ok(which) = std::env::var("BROMIGOS_RECORD_LAZYGIT") {
+        let version = Command::new(&lazygit).arg("--version").output().unwrap();
+        let mut out = format!(
+            "# What real lazygit said about each world's rendered lazygit.yml and two broken ones,\n\
+             # run with no terminal and LG_CONFIG_FILE=config.yml,<file> (see theme_lazygit.rs).\n\
+             # loaded: it read the config and stopped only at opening /dev/tty.\n\
+             # refused: it stopped at the config (\"couldn't be parsed\" / \"failed to parse YAML\").\n\
+             # Recorded with lazygit {which}\n\
+             # on {} (--version: {}).\n\
+             # Record again: LAZYGIT=<path> BROMIGOS_RECORD_LAZYGIT=<which> BROMIGOS_RECORD_DATE=<date> \\\n\
+             #   cargo test -p bromigos --test theme_lazygit lazygit_itself\n\
+             # name fingerprint verdict\n",
+            std::env::var("BROMIGOS_RECORD_DATE").unwrap_or_else(|_| "(date not given)".into()),
+            String::from_utf8_lossy(&version.stdout).trim()
+        );
+        for (name, print, verdict) in &said {
+            out.push_str(&format!("{name} {print} {verdict}\n"));
+        }
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests")
+            .join(RECORDED);
+        std::fs::write(path, out).unwrap();
+    } else {
+        let rec = recorded();
+        for (name, print, verdict) in &said {
+            assert_eq!(
+                rec.get(name.as_str()),
+                Some(&(print.clone(), verdict.clone())),
+                "{name}: lazygit's verdict differs from {RECORDED}"
+            );
+        }
+    }
 }
