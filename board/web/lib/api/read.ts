@@ -683,7 +683,9 @@ const ACT_STATUS = ["queued", "sent", "failed"] as const;
 export function readActReceipt(doc: unknown): ActReceipt {
   const d = obj(doc) ?? {};
   const status = (ACT_STATUS as readonly unknown[]).includes(d.status) ? (d.status as ActReceipt["status"]) : "failed";
-  return { id: ACT_ID.test(str(d.id)) ? str(d.id) : "", status, words: str(d.words).slice(0, 300) };
+  const consent = /^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?[!-~]{1,4000}$/;
+  return { id: ACT_ID.test(str(d.id)) ? str(d.id) : "", status, words: str(d.words).slice(0, 300),
+    auth_url: consent.test(str(d.auth_url)) ? str(d.auth_url) : null };
 }
 
 // ---------------------------------------------------------------- every company at once (GET /api/overview)

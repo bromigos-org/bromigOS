@@ -770,7 +770,8 @@ export function Overview({ route }: { route: Route }) {
       )}
       {ok && tab === "calendar" && <Week doc={ok} view={view} cos={cos} now={now} />}
       {ok && tab === "crew" && <Crew view={view} cos={cos} />}
-      {ok && tab === "connections" && <Connections rows={view.connections} cos={cos} now={now} />}
+      {ok && tab === "connections" && <Connections rows={view.connections} cos={cos} now={now} canAct={ok.can_act} actWhy={ok.act_why}
+        actCompanies={ok.act_companies} />}
     </section>
   );
 }

@@ -155,18 +155,39 @@ test("connections: every company's rows, connected or not, and what each takes",
   await expect(ov.locator(".cn-company")).toHaveCount(2);
   const co = ov.locator(".cn-company[aria-label=\"Example Co's connections\"]");
   await expect(co.locator(".cn-card", { hasText: "Google Workspace" })).toContainText("As agents@example.com");
-  await expect(co.locator(".cn-card", { hasText: "Claude account 1" })).toContainText("Benched · back in");
+  await expect(co.locator(".cn-card", { hasText: "Claude account 1" })).toContainText("Back in");
   await expect(co.locator(".cn-card", { hasText: "Budget: studio" })).toContainText("140 of 500 credits this week");
   const labs = ov.locator(".cn-company[aria-label=\"Example Labs's connections\"]");
   await expect(labs.locator(".cn-needs_signin")).toContainText("Needs signing in again");
   await expect(labs.locator(".cn-card", { hasText: "Claude account 1" })).toContainText("Borrowed from Example Co");
-  await expect(labs.locator(".cn-card", { hasText: "GitHub" })).toContainText("Install the business's GitHub App");
+  const github = labs.locator(".cn-card", { hasText: "GitHub" });
+  await github.getByRole("button", { name: "What it takes" }).click();
+  await expect(github).toContainText("Install the business's GitHub App");
   await expect(labs.locator(".cn-co")).toContainText(/[0-9]+ needs? you/);
   // every card explains itself on hover
   for (const card of await ov.locator(".cn-card").all()) expect(await card.getAttribute("title")).toBeTruthy();
   const axe = await new AxeBuilder({ page }).analyze();
   expect(axe.violations.map((v) => v.id)).toEqual([]);
   expect(o.errors).toEqual([]);
+});
+
+test("a Google card that needs the owner signs in again from the card, the customer-data question first", async ({ page }) => {
+  await open(page, "accounts-act", "room/connections");
+  const consent = "https://accounts.google.com/o/oauth2/v2/auth?client_id=web&state=abc";
+  let asked: unknown = null;
+  await page.route("**/api/shift/connect", async (r) => {
+    asked = r.request().postDataJSON();
+    await r.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify({ schema: 1, status: "queued", id: "a".repeat(32), words: "…" }) });
+  });
+  await page.route(`**/api/shift/act/${"a".repeat(32)}`, (r) => r.fulfill({ contentType: "application/json",
+    body: JSON.stringify({ schema: 1, id: "a".repeat(32), status: "sent", words: "Google's sign-in is ready.", auth_url: consent }) }));
+  const card = page.locator(".cn-company[aria-label=\"Example Labs's connections\"] .cn-card", { hasText: "Google Workspace" });
+  await card.getByRole("button", { name: "Sign in again" }).click();
+  await expect(card).toContainText("Which folders, drives or calendars hold customers' material? They will not be read.");
+  await card.getByRole("button", { name: "None of them" }).click();
+  await expect(card.getByRole("link", { name: "Open Google's sign-in" })).toHaveAttribute("href", consent);
+  expect(asked).toEqual({ company: "example-labs", connection: "google", customer_data: { none: true } });
+  for (const el of await card.locator("a, button").all()) expect(await el.getAttribute("title")).toBeTruthy();
 });
 
 test("what the service sends is not trusted", async ({ page }) => {

@@ -398,6 +398,26 @@ def what(body, shift_doc, overview_doc):
     return {"company": company, "kind": "direction", "text": (f"{text} {note}" if note else text)[:TEXT_MAX]}
 
 
+CONNECT_ITEM = re.compile(r"[A-Za-z0-9_@.-]{1,200}\Z")
+CUSTOMER_ASK = "Which folders, drives or calendars hold customers' material? They will not be read."
+
+
+def connect_what(body):
+    """A founder's Connect from a card: {company, connection: google, customer_data}. The
+    customer-data answer is never skipped: none, or folder, drive and calendar ids. Raises Refused."""
+    company = body.get("company")
+    if not isinstance(company, str) or not COMPANY.match(company):
+        raise Refused(400, "bad-request", "Say which company.")
+    if body.get("connection") != "google":
+        raise Refused(400, "bad-request", "Only Google Workspace connects from here today.")
+    v = body.get("customer_data")
+    if v != {"none": True}:
+        if not isinstance(v, dict) or not v or set(v) - {"folders", "drives", "calendars"} or not all(
+                isinstance(x, list) and 0 < len(x) <= 50 and all(isinstance(i, str) and CONNECT_ITEM.match(i) for i in x) for x in v.values()):
+            raise Refused(400, "customer-data", CUSTOMER_ASK + " Answer none, or their ids.")
+    return {"company": company, "kind": "connect", "connection": "google", "customer_data": v}
+
+
 # ---------------------------------------------------------------- handing it to the follower
 def queue(act, session_id, token, device, now=None):
     """Write the action for the follower, whole, into the API's own folder: its id. The access

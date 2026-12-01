@@ -1,12 +1,20 @@
-// What each company has connected for its agents, and how each stands (#room/connections): the
-// Shift place's fourth tab, from the same answer of the lab follower (GET /api/overview, its
-// `connections`, read from each session store's service port). One group of cards a company,
-// one card for everything its agents can use, connected or not: a gap is a card too, never a
-// missing line. Read-only here: a row says how it is connected and, when it isn't, what it takes.
+// What each company has connected for its agents, and how each stands (#room/connections, the
+// Shift place's Accounts tab): from the same answer of the lab follower (GET /api/overview, its
+// `connections`, read from each session store's service port). One section a company, with what
+// needs the owner first; one card for everything its agents can use, connected or not. A card
+// that needs the owner carries its action: Google's Connect (or Sign in again) starts the sign-in
+// at the lab's connections receiver under the owner's own sign-in (POST /api/shift/connect); a
+// card the board can't act on yet opens what it takes.
+import { useState } from "react";
 import type { OvCompany, OvConnection, OvConnections } from "@/lib/api/types";
+import { Capped } from "@/components/More";
 import { Icon } from "@/components/ui";
+import { Pill, PillLink } from "@/components/ghost";
+import { startConnect } from "@/lib/connect";
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
+/** Cards shown before "Show N more", per company: what needs the owner always comes first. */
+const CAP = 8;
 
 /** One icon a group (DESIGN.md §5: one icon by job), and the words its hover hint opens with. */
 const GROUP: Record<OvConnection["group"], { icon: string; words: string }> = {
@@ -23,7 +31,7 @@ const GROUP: Record<OvConnection["group"], { icon: string; words: string }> = {
 /** A state in plain words, its chip's tone, and its icon. */
 const STATE: Record<OvConnection["state"], { words: string; tone: "lit" | "amber" | "red" | ""; icon: string }> = {
   connected: { words: "Connected", tone: "lit", icon: "i-signin" },
-  not_connected: { words: "Not connected", tone: "", icon: "i-offline" },
+  not_connected: { words: "Not connected", tone: "amber", icon: "i-offline" },
   needs_signin: { words: "Needs signing in again", tone: "red", icon: "i-signin" },
   refused: { words: "Refused", tone: "red", icon: "i-alert" },
   expiring: { words: "Expires soon", tone: "amber", icon: "i-snooze" },
@@ -42,7 +50,15 @@ const HOW: Record<OvConnection["connect"], string> = {
   later: "Not available yet: it needs a decision or a change first",
 };
 
-const MAY: Record<string, string> = { read: "read", write: "write", act: "act" };
+/** What each permission means, for its chip's hover hint. */
+const MAY: Record<string, { word: string; hint: string }> = {
+  read: { word: "read", hint: "The agents may read from it" },
+  write: { word: "write", hint: "The agents may write to it: create and change things inside the business" },
+  act: { word: "act", hint: "The agents may make things through it, within the business's budget and switches" },
+};
+
+/** What needs the owner, so it comes first and carries its action. */
+const NEEDS: OvConnection["state"][] = ["needs_signin", "refused", "not_connected", "expiring"];
 
 export function ago(iso: string | null, now: number): string {
   if (!iso) return "never";
@@ -61,17 +77,24 @@ export function until(iso: string | null, now: number): string {
   return `in ${Math.round(d / DAY)} days`;
 }
 
-/** What the card says under its name: the one line that answers "is it working, and as whom". */
+/** A sentence's first sentence: the rest is in the hover hint. */
+const first = (text: string) => text.match(/^.*?\.(?=\s|$)/)?.[0] ?? text;
+
+/** The one useful fact under the name, never the state again: as whom, use, budget, what it takes. */
 export function line(e: OvConnection, now: number, nameOf: (slug: string) => string = (s) => s): string {
-  if (e.state === "benched" && e.usage) return `Benched · back ${until(e.usage.until ?? e.usage.resets_at, now)} · ${e.usage.used_pct ?? "?"}% used`;
+  if (e.state === "benched" && e.usage) return `Back ${until(e.usage.until ?? e.usage.resets_at, now)} · ${e.usage.used_pct ?? "?"}% used`;
   if (e.budget) return `${e.budget.spent ?? "?"} of ${e.budget.budget ?? "?"} ${e.budget.unit ?? ""} this ${e.budget.period ?? "period"}`;
-  if (e.switches) return `Acts ${e.switches.acts} · outward ${e.switches.outward}${e.switches.stop ? " · stopped" : ""}`;
-  if (e.state === "needs_signin") return `Refused ${ago(e.last_refused, now)}${e.refused_reason ? ` (${e.refused_reason.replace(/_/g, " ")})` : ""}`;
+  if (e.switches) return `Making things ${e.switches.acts} · posting outside ${e.switches.outward}${e.switches.stop ? " · everything stopped" : ""}`;
+  if (e.state === "needs_signin" || e.state === "refused")
+    return `Refused ${ago(e.last_refused, now)}${e.refused_reason ? ` (${e.refused_reason.replace(/_/g, " ")})` : ""}${e.as_whom ? ` · was ${e.as_whom}` : ""}`;
   if (e.borrowed_from) return `Borrowed from ${nameOf(e.borrowed_from)}`;
-  if (e.as_whom) return `As ${e.as_whom}`;
-  if (e.state === "connected" && e.usage?.used_pct != null) return `${e.usage.used_pct}% used this window`;
-  if (e.state === "connected") return e.last_ok ? `Used ${ago(e.last_ok, now)}` : "Connected";
-  return STATE[e.state].words;
+  const bits = [e.as_whom && `As ${e.as_whom}`, e.usage?.used_pct != null && `${e.usage.used_pct}% used this window`,
+    e.last_ok && `Used ${ago(e.last_ok, now)}`, e.expires_at && e.state === "expiring" && `Expires ${until(e.expires_at, now)}`].filter(Boolean);
+  if (bits.length) return bits.join(" · ");
+  // what it takes: in the line where nothing else can be pressed (mail, social, Google); behind
+  // "What it takes" where it can
+  if (e.needs && (e.connect === "later" || e.id === "google") && e.state !== "connected" && e.state !== "on") return first(e.needs);
+  return e.state === "connected" ? "" : first(e.about ?? "");
 }
 
 /** The card's hover hint: every fact, in words. */
@@ -80,46 +103,138 @@ export function hint(e: OvConnection, co: string, now: number): string {
     `${e.name} at ${co}: ${STATE[e.state].words.toLowerCase()}`,
     e.as_whom && `as ${e.as_whom}`,
     e.since && `since ${new Date(e.since).toLocaleDateString()}`,
-    e.may.length ? `may ${e.may.map((m) => MAY[m]).join(", ")}${e.outward ? ", outside the business too" : ""}` : "",
+    e.may.length ? `may ${e.may.map((m) => MAY[m].word).join(", ")}${e.outward ? ", and post outside the business" : ""}` : "",
     e.last_ok && `last worked ${ago(e.last_ok, now)}`,
     e.last_refused && `last refused ${ago(e.last_refused, now)}${e.refused_reason ? ` (${e.refused_reason.replace(/_/g, " ")})` : ""}`,
     e.expires_at && `expires ${until(e.expires_at, now)}`,
-    e.customer_data === "not_marked" && "what holds customers' material isn't marked yet",
+    e.customer_data === "not_marked" && "what holds customers' material isn't named yet",
     e.host && `at ${e.host}`,
     HOW[e.connect],
   ].filter(Boolean);
-  return `${parts.join(" · ")}.${e.about ? ` ${e.about}` : ""}${e.needs ? ` What it takes: ${e.needs}` : ""}`;
+  return `${parts.join(" · ")}.${e.about ? ` ${e.about}` : ""}${e.needs && e.state !== "connected" ? ` What it takes: ${e.needs}` : ""}`;
 }
 
-function Card({ e, co, now, nameOf }: { e: OvConnection; co: string; now: number; nameOf: (slug: string) => string }) {
+type Step = { kind: "ask" } | { kind: "busy"; words: string } | { kind: "open"; url: string; words: string } | { kind: "failed"; words: string };
+
+/** Google's Connect on its card: the customer-data question first (never skipped), then the lab's
+ *  receiver starts the sign-in under the owner's own sign-in and answers Google's page to open. */
+function GoogleConnect({ e, slug, co, canAct, actWhy }: { e: OvConnection; slug: string; co: string; canAct: boolean; actWhy: string }) {
+  const [step, setStep] = useState<Step | null>(null);
+  const [ids, setIds] = useState("");
+  const label = e.state === "needs_signin" || e.state === "refused" ? "Sign in again" : "Connect";
+  const go = async (customer: Record<string, unknown>) => {
+    setStep({ kind: "busy", words: "Asking the lab to start Google's sign-in…" });
+    try {
+      const got = await startConnect(slug, customer);
+      setStep({ kind: "open", url: got.url, words: got.words });
+    } catch (err) {
+      setStep({ kind: "failed", words: err instanceof Error ? err.message : "The lab didn't start it." });
+    }
+  };
+  if (!canAct) {
+    return (
+      <p className="small cn-how" title={actWhy || "The board can't act for this company"}>
+        <Icon id="i-signin" size={16} /> {label} from a computer on your lab&apos;s network: <code>bromigos connect google --company {slug}</code>
+      </p>
+    );
+  }
+  if (step === null) {
+    return (
+      <Pill kind="primary" small icon="i-signin" className="cn-act" onClick={() => setStep({ kind: "ask" })}
+        hint={`${label}: sign in once with ${co}'s Google account; the lab keeps the sign-in, and every screen shows it`}>
+        {label}
+      </Pill>
+    );
+  }
+  if (step.kind === "ask") {
+    const list = ids.split(/[\s,]+/).filter(Boolean);
+    return (
+      <div className="cn-ask" role="group" aria-label="Customers' material">
+        <p className="small">Which folders, drives or calendars hold customers&apos; material? They will not be read.</p>
+        <Pill small className="cn-act" onClick={() => go({ none: true })} hint="Nothing in this Workspace holds customers' material">
+          None of them
+        </Pill>
+        <label className="small cn-ids" title="Folder ids from their Drive addresses, one or more, separated by spaces">
+          Folder ids
+          <input value={ids} onChange={(ev) => setIds(ev.target.value)} placeholder="1AbC… 1DeF…" />
+        </label>
+        <Pill small className="cn-act" disabled={!list.length} onClick={() => go({ folders: list })}
+          hint="These folders hold customers' material: the lab will never read them">
+          These hold it
+        </Pill>
+        <Pill small kind="quiet" className="cn-act" onClick={() => setStep(null)} hint="Don't connect now">Cancel</Pill>
+      </div>
+    );
+  }
+  if (step.kind === "busy") return <p className="small muted" role="status">{step.words}</p>;
+  if (step.kind === "failed") {
+    return (
+      <p className="small warn" role="alert">
+        {step.words}{" "}
+        <Pill small kind="quiet" className="cn-act" onClick={() => setStep(null)} hint="Start the Connect again">Try again</Pill>
+      </p>
+    );
+  }
+  return (
+    <div className="cn-ask" role="status">
+      <p className="small">{step.words}</p>
+      <PillLink kind="primary" small icon="i-open" className="cn-act" href={step.url} target="_blank" rel="noreferrer noopener"
+        hint="Google's own page: choose the company's account and allow every permission. It sends you back to your lab, which keeps the sign-in">
+        Open Google&apos;s sign-in
+      </PillLink>
+    </div>
+  );
+}
+
+/** A card the board can't act on yet: one plain button that opens what it takes. */
+function WhatItTakes({ e }: { e: OvConnection }) {
+  const [open, setOpen] = useState(false);
+  if (!e.needs) return null;
+  return (
+    <>
+      <Pill small icon="i-chev" className="cn-act" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+        hint={open ? "Hide what it takes" : `What it takes to connect ${e.name}, step by step`}>
+        {open ? "Hide" : "What it takes"}
+      </Pill>
+      {open && <p className="small cn-needs">{e.needs}</p>}
+    </>
+  );
+}
+
+function Card({ e, co, slug, now, nameOf, canAct, actWhy }: {
+  e: OvConnection; co: string; slug: string; now: number; nameOf: (slug: string) => string; canAct: boolean; actWhy: string;
+}) {
   const st = STATE[e.state];
   const g = GROUP[e.group];
+  const needs = NEEDS.includes(e.state);
+  const fact = line(e, now, nameOf);
   return (
-    <li className={`gx-card cn-card cn-${e.state}`} title={hint(e, co, now)} tabIndex={0}>
-      <span className="gx-row cn-head">
+    <li className={`gx-card cn-card cn-${e.state}${needs ? " cn-needs-you" : ""}`} title={hint(e, co, now)}>
+      <span className="cn-head">
         <span className="cn-icon" title={g.words} aria-hidden="true"><Icon id={g.icon} size={20} /></span>
         <b className="cn-name">{e.name}</b>
-        <span className={`chip ${st.tone}`} title={`${st.words}. ${HOW[e.connect]}`}>
-          <Icon id={st.icon} size={16} /> {st.words}
-        </span>
       </span>
-      <span className="small cn-line">{line(e, now, nameOf)}</span>
-      {(e.may.length > 0 || e.outward) && (
+      <span className={`chip ${st.tone} cn-state`} title={`${st.words}. ${HOW[e.connect]}`}>
+        <Icon id={st.icon} size={16} /> {e.id === "mail" ? "Needs your decision" : st.words}
+      </span>
+      {fact && <span className="small cn-line">{fact}</span>}
+      {(e.may.length > 0 || e.outward || e.customer_data === "not_marked") && (
         <span className="cn-may" aria-label="What it may do">
-          {e.may.map((m) => <span key={m} className="cn-tag" title={`It may ${MAY[m]}`}>{MAY[m]}</span>)}
-          {e.outward && <span className="cn-tag amber" title="It reaches outside the business: it runs only while the outward switch is on">outward</span>}
-          {e.customer_data === "not_marked" && <span className="cn-tag amber" title="What holds customers' material isn't marked yet: the lab won't read it once it is">customers' data unmarked</span>}
+          {e.may.map((m) => <span key={m} className="cn-tag" title={MAY[m].hint}>{MAY[m].word}</span>)}
+          {e.outward && <span className="cn-tag amber" title="It can post publicly and reach people outside the business: it does so only while the outward switch is on">can post publicly</span>}
+          {e.customer_data === "not_marked" && <span className="cn-tag amber" title="What holds customers' material isn't named yet: the Connect asks first, and the lab never reads it">customers&apos; data not named</span>}
         </span>
       )}
-      {e.needs && e.state !== "connected" && e.state !== "on" && <span className="small muted cn-needs" title={`What it takes: ${e.needs}`}>{e.needs}</span>}
+      {e.id === "google" && needs && <GoogleConnect e={e} slug={slug} co={co} canAct={canAct} actWhy={actWhy} />}
+      {e.id !== "google" && needs && e.connect !== "later" && <WhatItTakes e={e} />}
     </li>
   );
 }
 
-const GROUP_ORDER = Object.keys(GROUP) as OvConnection["group"][];
-
-/** Every company's connections, one group a company, cards in the catalogue's order. */
-export function Connections({ rows, cos, now }: { rows: OvConnections[]; cos: Map<string, OvCompany>; now: number }) {
+/** Every company's connections: a section each, what needs the owner first, capped as the room's lists are. */
+export function Connections({ rows, cos, now, canAct, actWhy, actCompanies }: {
+  rows: OvConnections[]; cos: Map<string, OvCompany>; now: number; canAct: boolean; actWhy: string; actCompanies: string[];
+}) {
   if (!rows.length) {
     return (
       <p className="muted" role="status" title="The lab's session store answers each company's connections once its account broker reports them">
@@ -128,25 +243,31 @@ export function Connections({ rows, cos, now }: { rows: OvConnections[]; cos: Ma
     );
   }
   const nameOf = (slug: string) => cos.get(slug)?.name ?? slug;
+  const order = (e: OvConnection) => (NEEDS.includes(e.state) ? 0 : 1);
   return (
-    <div className="cn" aria-label="Connections">
+    <div className="cn" aria-label="Accounts">
       {rows.map((c) => {
         const co = cos.get(c.company);
         const name = co?.name ?? c.company;
-        const sorted = [...c.entries].sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group));
-        const gaps = c.entries.filter((e) => ["not_connected", "needs_signin", "refused", "expiring"].includes(e.state)).length;
+        const sorted = [...c.entries].sort((a, b) => order(a) - order(b));
+        const gaps = c.entries.filter((e) => NEEDS.includes(e.state)).length;
         return (
-          <section key={c.company} className="ov-crewgroup cn-company" aria-label={`${name}'s connections`}>
-            <h3 className="cn-co" title={`${name}: everything its agents can use, connected or not. Read ${ago(c.heard_at, now)} from the lab`}>
-              <span className="ov-co-dot" style={{ ["--co" as string]: `var(--co-${co?.color ?? 0})` }} aria-hidden="true" />
-              {name}
-              <span className="muted small">{gaps ? ` · ${gaps} need${gaps === 1 ? "s" : ""} you` : " · all connected"}</span>
-              {c.stale && <span className="warn small" title="The lab's account broker hasn't reported in over half an hour: this list may be old"> · may be old</span>}
+          <section key={c.company} className="cn-company" aria-label={`${name}'s connections`}>
+            <h3 className="gx-colhead cn-co" title={`${name}: everything its agents can use, connected or not. Read ${ago(c.heard_at, now)} from the lab`}>
+              <span className="ov-co" style={{ ["--co" as string]: `var(--co-${co?.color ?? 0})` }}>
+                <span className="ov-co-dot" aria-hidden="true" />
+                {name}
+              </span>
+              {gaps > 0 && <span className="chip amber cn-gaps" title={`${gaps} of ${name}'s accounts need you: they come first`}>{gaps} need{gaps === 1 ? "s" : ""} you</span>}
+              {c.stale && <span className="warn small" title="The lab's account broker hasn't reported in over half an hour: this list may be old">may be old</span>}
+              <span className="gx-count">{c.entries.length} accounts</span>
             </h3>
             {c.says && <p className="muted small">{c.says}</p>}
-            <ul className="ov-crewgrid cn-grid">
-              {sorted.map((e) => <Card key={e.id} e={e} co={name} now={now} nameOf={nameOf} />)}
-            </ul>
+            <Capped cap={Math.max(CAP, gaps)} what={`of ${name}'s accounts`} className="cn-grid"
+              items={sorted.map((e) => (
+                <Card key={e.id} e={e} co={name} slug={c.company} now={now} nameOf={nameOf}
+                  canAct={canAct && actCompanies.includes(c.company)} actWhy={actWhy} />
+              ))} />
           </section>
         );
       })}

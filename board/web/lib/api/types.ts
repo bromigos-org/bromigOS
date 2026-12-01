@@ -1008,4 +1008,6 @@ export interface ActReceipt {
   id: string;
   status: "queued" | "sent" | "failed";
   words: string;
+  /** A Connect's: Google's consent page to open (https://accounts.google.com/ only). */
+  auth_url?: string | null;
 }
