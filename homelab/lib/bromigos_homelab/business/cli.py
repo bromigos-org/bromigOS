@@ -5,8 +5,11 @@
   bromigos business render FILE --diff --control-repo OWNER/NAME --lab-repo PATH [--target …] [--json]
   bromigos business adopt ID --control-repo OWNER/NAME --lab-repo PATH [--out FILE] [--secrets MODE] [--json]
   bromigos business provision tickets FILE [--lab-repo PATH [--write | --pr [--branch NAME]]] [--out DIR] [--json]
+  bromigos business engine take FILE --to REF [--engine OWNER/NAME] [--control-repo OWNER/NAME] [--check] [--json]
 
-Everything here reads, except `provision`, which writes the lab repository's files: into a
+Everything here reads, except `provision` and `engine take`. `engine take` opens a pull request
+in the control repository with your gh login (the engine fetched at REF, the control repository
+cloned fresh; `--check` only says what would change). `provision` which writes the lab repository's files: into a
 checkout you name (`--write`), or as a branch and a pull request there (`--pr`). Nothing is
 ever applied to a cluster, and nothing writes the secret store; `--out` writes local files only. Exit codes: 0 valid, rendered or equal; 1 invalid or
 different; 2 something couldn't be read.
@@ -18,7 +21,7 @@ import re
 import subprocess
 import sys
 
-from . import adopt as A, diff as D, manifest as M, provision as P, render_github, render_lab, yamltext
+from . import adopt as A, diff as D, engine as E, manifest as M, provision as P, render_github, render_lab, yamltext
 from .. import fleet
 
 __all__ = ["main"]
@@ -321,10 +324,46 @@ def cmd_provision(args):
     return 0
 
 
+def cmd_engine(args):
+    doc, code = _load(args.file, args.json)
+    if code is not None:
+        return code
+    eng = doc.get("engine") or {}
+    if eng.get("form") == "external":
+        return _err(f"{doc['id']} runs an engine of its own (engine.form: external): there is nothing of ours to take", args.json)
+    engine = args.engine or eng.get("source")
+    if not engine:
+        return _err("which engine? Give --engine OWNER/NAME, or set engine.source in the manifest", args.json)
+    gh = doc["github"]
+    control = args.control_repo or f"{gh['org']}/{gh['control_repo']['name']}"
+    if not args.json:
+        print(_c(f"{doc['name']}: taking {engine} at {args.to} into {control}" + (" (check only: nothing changes)" if args.check else ""), "1"))
+    try:
+        out = E.take(control, engine, args.to, check=args.check)
+    except (A.ReadError, OSError, subprocess.TimeoutExpired) as e:
+        return _err(str(e), args.json)
+    rep = out["report"]
+    if args.json:
+        _dump(dict({"ok": True, "id": doc["id"]}, **out))
+        return 0 if out["checks_ok"] else 1
+    n = len(rep["add"]) + len(rep["change"]) + len(rep["remove"])
+    print(f"  as {out['as']}; engine commit {out['commit']} (was {rep.get('was') or 'not recorded'})")
+    print(f"  {'would take' if args.check else 'took'} {n} file{'s' if n != 1 else ''}: {len(rep['add'])} new, "
+          f"{len(rep['change'])} changed, {len(rep['remove'])} removed; {rep.get('unchanged', 0)} already the same")
+    for c in rep.get("checks") or []:
+        print(f"  {_c('●', '32') if c['ok'] else _c('✕', '31')} {c['check']}" + ("" if c["ok"] else f": {c['said'].splitlines()[-1] if c['said'] else ''}"))
+    if out["pull_request"]:
+        print(f"{_c('●', '32')} pull request ({out.get('pr_state', '?').lower()}, head {str(out.get('pr_head') or '')[:12]}): {out['pull_request']}")
+        print("  Its CI runs the whole suite and the copy suite: look at its checks before merging.")
+    elif not args.check and not n:
+        print(f"{_c('●', '32')} nothing to take: {control} already carries this engine")
+    return 0 if out["checks_ok"] else 1
+
+
 # ------------------------------------------------------------------ parser
 def parser():
     ap = argparse.ArgumentParser(prog="bromigos business", description=(__doc__ or "").split("\n\n")[0])
-    sub = ap.add_subparsers(dest="cmd", metavar="validate|render|adopt|provision")
+    sub = ap.add_subparsers(dest="cmd", metavar="validate|render|adopt|provision|engine")
 
     v = sub.add_parser("validate", help="check a manifest: every problem, with its path and line")
     v.add_argument("file", metavar="FILE")
@@ -364,6 +403,17 @@ def parser():
     t.add_argument("--branch", metavar="NAME", help="the branch for --pr (default business-<id>-tickets)")
     t.add_argument("--json", action="store_true")
     t.set_defaults(func=cmd_provision)
+
+    en = sub.add_parser("engine", help="the fleet's engine in the control repository")
+    ew = en.add_subparsers(dest="what", metavar="take")
+    tk = ew.add_parser("take", help="a newer engine into the control repository, as a pull request")
+    tk.add_argument("file", metavar="FILE")
+    tk.add_argument("--to", required=True, metavar="REF", help="the engine's branch, tag or commit (resolved to its commit first)")
+    tk.add_argument("--engine", metavar="OWNER/NAME", help="the engine's repository (default: the manifest's engine.source)")
+    tk.add_argument("--control-repo", metavar="OWNER/NAME", help="default: the manifest's github.org and control_repo")
+    tk.add_argument("--check", action="store_true", help="say what would change; change nothing")
+    tk.add_argument("--json", action="store_true")
+    tk.set_defaults(func=cmd_engine)
     return ap
 
 

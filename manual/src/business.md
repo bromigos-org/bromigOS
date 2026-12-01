@@ -127,6 +127,16 @@ reminds you.
 Linear is hosted by Linear, so there's nothing to set up in your lab. Your lab only needs
 the key.
 
+## Take a newer engine
+
+```bash
+bromigos business engine take example-co.yaml --to main --check   # what would change
+bromigos business engine take example-co.yaml --to main           # a pull request in its control repository
+```
+
+It fetches the engine at that commit and copies only the engine's files: your settings, jobs
+and tests stay yours. Then it opens a pull request, whose checks run everything.
+
 ## For power users
 
 - Every command takes `--json`.
