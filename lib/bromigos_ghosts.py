@@ -1921,6 +1921,10 @@ def render_connections(doc, t):
 CUSTOMER_ASK = ("Which folders, drives or calendars hold customers' material? They will not be read. "
                 "Answer `none`, or their ids.")
 _ITEM = re.compile(r"[A-Za-z0-9_@.-]{1,200}")
+# A further Google account of a company (a founder's own), by a short name, beside its default one.
+CONNECTION = re.compile(r"[a-z][a-z0-9-]{0,30}")
+PERSONAL_ACCOUNT = "A personal account's mailbox and Drive hold more than company material."
+USES = {"all": "every agent of this company", "meeting": "only the meeting agent"}
 
 
 def customer_marking(text):
@@ -1973,11 +1977,35 @@ def connect_clients(store, company, files):
     return store.send("POST", "/v1/connect/google/clients", body)
 
 
-def connect_start(store, company, customer, redirect="web"):
+def connect_start(store, company, customer, redirect="web", connection="", use="all", replace=False):
     """Start a Google sign-in at the lab's receiver. `web`: Google sends the browser back to the
     lab on its private network. `loopback`: back to this computer (127.0.0.1, the port the lab
-    picked), for when the lab's private-network names don't resolve here."""
-    return store.send("POST", "/v1/connect/google/start", {"company": company, "customer_data": customer, "redirect": redirect, "surface": "cli"})
+    picked), for when the lab's private-network names don't resolve here. `connection` names a
+    further account of the company (its default one without), `use` who may use it, `replace`
+    that the person said yes to replacing an account of that name."""
+    body = {"company": company, "customer_data": customer, "redirect": redirect, "surface": "cli"}
+    if connection:
+        body.update(connection=connection, use=use, replace=bool(replace))
+    return store.send("POST", "/v1/connect/google/start", body)
+
+
+def connect_remove(store, company, connection):
+    """Remove a further Google account of the company (the default one is disconnected, not removed)."""
+    return store.send("POST", "/v1/connect/google/remove", {"company": company, "connection": connection, "surface": "cli"})
+
+
+def connect_use(store, company, connection, use):
+    """Who may use a further Google account: `all` (every agent of the company) or `meeting`."""
+    return store.send("POST", "/v1/connect/google/use", {"company": company, "connection": connection, "use": use, "surface": "cli"})
+
+
+def google_row(store, company, connection):
+    """The company's row for that Google account in the list (`google.<name>`), or None."""
+    doc = connections(store, [company])
+    for c in doc.get("connections") or []:
+        if c.get("company") == company:
+            return next((e for e in c.get("entries") or [] if e.get("id") == f"google.{connection}"), None)
+    return None
 
 
 def connect_finish(store, state, code):
