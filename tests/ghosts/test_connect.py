@@ -119,6 +119,56 @@ class ConnectGoogle(Connect):
         self.assertEqual(sorted(k for k in sent if k in ("web", "desktop")), ["desktop", "web"])
 
 
+class AnotherGoogleAccount(Connect):
+    """A further Google account of the company beside its default one (a founder's own): its own
+    customer-material answer, who may use it, asked before replacing, removed, its use changed."""
+
+    def test_connect_another_account(self):
+        code, out, err = self.run_connect("google", "--company", "example-co", "--connection", "sam", "--use", "meeting",
+                                          "--customer-data", "folders=1Own", "--no-browser")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("A personal account's mailbox and Drive hold more than company material.", out)
+        flow = next(iter(self.store.command.flows.values()))
+        self.assertEqual((flow["body"]["connection"], flow["body"]["use"], flow["body"]["replace"], flow["body"]["customer_data"]),
+                         ("sam", "meeting", False, {"folders": ["1Own"]}))
+
+    def test_the_default_account_sends_no_new_keys(self):
+        self.run_connect("google", "--company", "example-co", "--customer-data", "none", "--no-browser")
+        flow = next(iter(self.store.command.flows.values()))
+        self.assertFalse({"connection", "use", "replace"} & set(flow["body"]), "a receiver from before several accounts takes it as it is")
+
+    def test_a_connected_name_asks_before_replacing(self):
+        import fake_command
+        entries = fake_command.CONNECTIONS["example-co"]["entries"]
+        row = fake_command.conn("google.sam", "workspace", "Google Workspace (sam)", "connected", connect="oauth", as_whom="sam@example.com")
+        entries.append(row)
+        self.addCleanup(entries.remove, row)
+        code, _out, err = self.run_connect("google", "--company", "example-co", "--connection", "sam", "--customer-data", "none", "--no-browser")
+        self.assertEqual(code, G.DENIED)
+        self.assertIn("kept sam as it is", err)
+        self.assertEqual(self.store.command.flows, {}, "nothing started without a yes")
+        code, out, err = self.run_connect("google", "--company", "example-co", "--connection", "sam", "--yes", "--customer-data", "none", "--no-browser")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertTrue(next(iter(self.store.command.flows.values()))["body"]["replace"])
+
+    def test_remove_and_who_may_use_it(self):
+        code, out, err = self.run_connect("google", "--company", "example-co", "--connection", "sam", "--remove")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn('Removed "sam"', out)
+        self.assertEqual(self.store.command.removed[-1]["connection"], "sam")
+        code, out, err = self.run_connect("google", "--company", "example-co", "--connection", "sam", "--change-use", "meeting")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("only the meeting agent", out)
+        self.assertEqual(self.store.command.uses[-1]["use"], "meeting")
+
+    def test_bad_names_and_flags_without_a_name(self):
+        for argv in (("--connection", "Sam!"), ("--connection", "x" * 32), ("--remove",), ("--use", "meeting"), ("--change-use", "all"),
+                     ("--connection", "sam", "--use", "everyone"), ("--connection", "sam", "--change-use", "some")):
+            code, _out, _err = self.run_connect("google", "--company", "example-co", "--customer-data", "none", "--no-browser", *argv)
+            self.assertEqual(code, G.BAD, argv)
+        self.assertEqual(self.store.command.flows, {})
+
+
 class Loopback(ConnectGoogle):
     """The lab's private-network name doesn't resolve on this computer: Google hands the sign-in back
     to this computer's loopback instead, and the code goes to the lab, which redeems it."""

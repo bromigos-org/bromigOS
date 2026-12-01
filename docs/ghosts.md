@@ -215,6 +215,19 @@ bromigos connect google --company example-co --customer-data none
 
 Every screen shows the connection within a few minutes. The token never reaches this computer.
 
+**Another Google account of the company.** A company can connect more than one Google account: its own, and a founder's own, so the agents also see the calls that founder organises (Google Meet lists only the calls an account organised). Name the account with `--connection`:
+
+```text
+bromigos connect google --company example-co --connection sam --use all --customer-data none
+```
+
+- It says first that a personal account's mailbox and Drive hold more than company material, and asks the customer-material question again, for this account.
+- `--use all` lets every agent of the company use it (the default). `--use meeting` keeps it for the meeting agent alone (VECTOR in your calls, and the call's notes).
+- The same client and the same domain check as the company's own account.
+- A name that is connected already asks before its sign-in is replaced (`--yes` answers yes).
+- `bromigos connect` lists it as its own line, "Google Workspace (sam)".
+- `--connection sam --remove` removes it. `--connection sam --change-use meeting` changes who may use it, with no new sign-in.
+
 Before the first connect, hand the lab the company's sign-in clients, once:
 
 ```text

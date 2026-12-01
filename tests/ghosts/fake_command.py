@@ -185,6 +185,7 @@ class Command:
 
     def __init__(self):
         self.flows, self.clients, self.connect_refusal = {}, [], None
+        self.removed, self.uses = [], []      # further Google accounts removed, and who-may-use changes
         # the lab's callback on its private network: a name that resolves in these tests, unless a test says otherwise
         self.callback, self.loopback_code = "https://localhost/v1/connect/google/callback", "4/0A-loopback-code"
         self.tracker = False          # True: a store with the tracker (yours, plates, due dates, /v1/tracker)
@@ -312,6 +313,20 @@ class CommandRoutes:
                     stored = [{"client": k, "ends_in": "••••" + body[k]["client_secret"][-4:]} for k in ("web", "desktop") if k in body]
                     st.clients.append(body)
                     self.send_json(200, {"schema": 1, "stored": stored, "words": "Stored. You may delete the downloaded files now."})
+            elif rest[2] in ("remove", "use"):
+                # A further Google account: removed, or who may use it changed (the receiver's words).
+                name = body.get("connection") or ""
+                if not name or (rest[2] == "use" and body.get("use") not in ("all", "meeting")):
+                    self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "Name the account."}})
+                elif rest[2] == "remove":
+                    st.removed.append(body)
+                    self.send_json(200, {"schema": 1, "status": "removed", "connection": f"google.{name}",
+                                         "words": f"Removed \"{name}\". The agents stop using it within about 7 minutes."})
+                else:
+                    st.uses.append(body)
+                    self.send_json(200, {"schema": 1, "status": "changed", "connection": f"google.{name}", "use": body["use"],
+                                         "words": f"Now only the meeting agent may use \"{name}\"." if body["use"] == "meeting"
+                                         else f"Now every agent of this company may use \"{name}\"."})
             elif rest[2] == "start" and body.get("redirect") == "loopback":
                 if not body.get("customer_data"):
                     self.send_json(400, {"schema": 1, "error": {"code": "customer_data_needed", "message": "Which folders, drives or calendars hold customers' material? They will not be read."}})

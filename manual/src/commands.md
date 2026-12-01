@@ -799,7 +799,7 @@ Options:
 What each of your companies has connected for its agents (Google Workspace, mail, the tracker, GitHub, the model accounts, its own tools, budgets and switches, social accounts) and how each stands, from your lab's session store.
 
 ```text
-bromigos connect [--company NAME] [--json] | google --company NAME [--customer-data none|IDS] [--no-browser] | google --clients FILE... --company NAME
+bromigos connect [--company NAME] [--json] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME
 ```
 
 For example:
@@ -809,6 +809,7 @@ bromigos connect
 bromigos connect --company example-co
 bromigos connect --json
 bromigos connect google --company example-co --customer-data none
+bromigos connect google --company example-co --connection sam --use meeting
 bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co
 ```
 
