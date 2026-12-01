@@ -1606,6 +1606,9 @@ store keeps one, the All companies view shows it in four places. All of it is re
   company's due dates on one day are *folded* into a single line: how many, and the first
   few references ("23 tickets due · EX-20, EX-21, …"). The store does the folding. The
   hover hint names the references and says the line comes from the company's tracker.
+  A ticket's own line is a link to the ticket in the company's tracker (Plane or Linear),
+  at the address the store gives (`url`), opened in a new tab. A folded line names many
+  tickets, so it opens the company's room instead.
 - **Cycles, in the calendar.** A cycle's first and last day are all-day lines. Each shows
   the cycle's progress, such as "5 of 12 done (42%)".
 - **Intake proposals, under Needs you.** A proposal waiting in the tracker's intake is a
@@ -1619,10 +1622,11 @@ store keeps one, the All companies view shows it in four places. All of it is re
 The board has no person of its own, so it never shows a person's own tickets coming due.
 Those show in BRODEC and in `bromigos ghosts`. The follower keeps the store's fields as
 they come, after its own checks: `due`, `cycle_start` and `cycle_end` items with `ref`,
-`done`, `total`, `folded` and `refs`, `intake` items under Needs you, and the crew's `plate`
+`url` (only an `https://` address), `done`, `total`, `folded` and `refs`, `intake` items under Needs you, and the crew's `plate`
 and `any_ghost`. The code is in `homelab/lib/bromigos_homelab/overview.py` and
 `board/web/views/Overview.tsx`. `board/web/tests/overview.spec.ts` checks the page against
-a fixture that carries one of each.
+a fixture that carries one of each, and `board/web/tests/calendar-tickets.spec.ts` checks
+each due line's link to its ticket.
 
 ### A fleet's tasks
 

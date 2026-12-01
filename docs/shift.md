@@ -268,7 +268,7 @@ all-companies routes, through `shift.py`:
 | Source method | Store route | Gives |
 |---|---|---|
 | `command(companies, days)` | `GET /v1/command` | `companies` (slug, name, role, `color` index), `needs_you`, `now`, `upcoming`, `done`, `counts`, `sources` |
-| `calendar(start, end, companies)` | `GET /v1/calendar?from&to` | planned runs, runs that happened, deadlines, and the company's tracker: a ticket's due date and a cycle's start and end, all day (`kind`: `run`, `ran`, `deadline`, `due`, `cycle_start`, `cycle_end`; `all_day`, `date`, `ref`, `done`, `total`) |
+| `calendar(start, end, companies)` | `GET /v1/calendar?from&to` | planned runs, runs that happened, deadlines, and the company's tracker: a ticket's due date and a cycle's start and end, all day (`kind`: `run`, `ran`, `deadline`, `due`, `cycle_start`, `cycle_end`; `all_day`, `date`, `ref`, `url` (the ticket in its tracker), `done`, `total`) |
 | `crew(companies, days)` | `GET /v1/crew` | each company's ghosts: roles, owned jobs, this week's work, success rate, cost tier |
 | `feedback(tenant, kind, ref, rating, comment)` | `POST /v1/t/{t}/feedback` | the owner's thumbs up or down (and a few words) on a session, a job or a ghost |
 | `direct(tenant, text)` | `POST /v1/t/{t}/direction` | the owner's words to VECTOR, read by the company's lead like the BRODEC chat |
@@ -302,7 +302,7 @@ screen. Three views, as tabs:
 | View | Address | What it shows |
 |---|---|---|
 | Command Center | `#room` | The crew by face (each with its company's dot), then **Projects** (below), then four columns. **Needs you**: decisions, jobs VECTOR drafted (when it runs, what it reads, what it may write, its model, and its pull request), stuck work, failed runs, proposals, and proposals waiting in the company's tracker intake, the most urgent first. **Going on now**: who is at work, on what, for how long. **Coming up**: the rest of today, then a line a day for the week. **Done**: failures and merged changes first, then the doctor's findings, then the digests filed (a job's digests are one line a day, "10 digests filed today"), newest first within each. Each column shows its first few and a round **Show more** button with the number left ("+4"), which scrolls inside the column, so the page fits one screen. A ghost's question says what waits on the answer, and until when, in one short line ("The trailer's music waits on you · expires in 23h", from the request's `scope`, else its session), and its phone and terminal ways to answer are folded behind its **Details** (a phone icon) |
-| Calendar | `#room/calendar` | The week, Monday to Sunday, a column a day: every company's scheduled jobs (an hourly job is one line a day), the runs that happened with what they did, and deadlines (a request's expiry), and from the company's tracker each overdue ticket's due date ("EX-12 due: …", all day, in red), your own tickets apart ("Yours: EX-13 due: …", red while due; the board knows you by your Bromigos sign-in, and the store marks each member's tickets for it without ever learning who is looking), the rest of a day's due dates, anyone else's included, as one line ("23 tickets due · EX-20, …") and each cycle's start and end with its progress ("5 of 12 done (42%)"). A line marks now. Below it, every job: when, next run, last run, what it reads, what it may write and its model (local, frontier or plan tokens) |
+| Calendar | `#room/calendar` | The week, Monday to Sunday, a column a day: every company's scheduled jobs (an hourly job is one line a day), the runs that happened with what they did, and deadlines (a request's expiry), and from the company's tracker each overdue ticket's due date ("EX-12 due: …", all day, in red), your own tickets apart ("Yours: EX-13 due: …", red while due; the board knows you by your Bromigos sign-in, and the store marks each member's tickets for it without ever learning who is looking), each ticket's own line a link to the ticket in the company's tracker (Plane or Linear, a new tab), the rest of a day's due dates, anyone else's included, as one line ("23 tickets due · EX-20, …") and each cycle's start and end with its progress ("5 of 12 done (42%)"). A line marks now. Below it, every job: when, next run, last run, what it reads, what it may write and its model (local, frontier or plan tokens) |
 | Crew | `#room/crew` | Each company's ghosts: role, the jobs each owns, this week's work, success rate (and what it counts), cost tier, whether it is at work now, and what is on its plate in the company's tracker (open tickets, started, due soon, the first references); an "Any ghost" card per company for the tickets on the shared account, assigned to no one ghost yet |
 
 **Projects.** One chip per active project of every company, from the company's project keeper
@@ -500,7 +500,10 @@ first three icons switch between:
   (×24), its title, and its state as an icon (planned, running, filed, failed or missed, paused,
   a deadline); past runs are dimmed, failed ones red, deadlines amber. Its hint says the
   company, what it reads and may write, the model tier and the ghost that wears it. A month
-  cell has the day, its runs, a warning for a failure and the first three jobs.
+  cell has the day, its runs, a warning for a failure and the first three jobs. A ticket's
+  due date from the company's tracker reads "EX-12 due: …" ("Yours: …" for your own), and a
+  click opens the ticket in the tracker (Plane or Linear) in your browser; any other event,
+  and a day's folded due dates ("23 tickets due"), opens its session.
 - **Crew.** Each company's ghosts as cards: the face, the callsign, the roles, "at work" when
   it is, the share of its work that lands (merged pull requests, or job runs that filed) with
   its basis in the hint, this week's work, the jobs it owns and its cost tier.

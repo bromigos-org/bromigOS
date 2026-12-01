@@ -287,6 +287,9 @@ function CalLine({ i, co, compact }: { i: OvCalItem; co: OvCompany | undefined; 
   );
   // the signed-in person's own ticket: apart from the day's fold, and red while it is due
   const cls = `ov-cal ov-k-${i.kind}${i.kind === "ran" ? " past" : ""}${i.yours ? " ov-yours" : ""}`;
+  // a ticket's due date opens the ticket itself, in its tracker (Plane, Linear), in a new tab
+  if (i.kind === "due" && !i.folded && i.url)
+    return <a className={cls} href={i.url} target="_blank" rel="noreferrer noopener" title={`${hint}. Opens ${i.ref ?? "the ticket"} in the company's tracker`}>{inner}</a>;
   return link ? <a className={cls} href={link} title={`${hint}. Opens it in its company's room`}>{inner}</a> : <span className={cls} title={hint}>{inner}</span>;
 }
 
