@@ -275,6 +275,7 @@ and nothing is written.
 | `kitty.conf.tpl` | The terminal palette | `kitty.conf`, by `include` |
 | `ghostty.theme.tpl` | The terminal palette, as a Ghostty theme | `~/.config/ghostty/themes/bromigos`, a link the `apps` hook makes |
 | `alacritty.toml.tpl` | The terminal palette, in Alacritty's TOML | `~/.config/alacritty/bromigos.toml`, a link the `apps` hook makes; `alacritty.toml` imports it |
+| `starship.toml.tpl` | A whole starship prompt config: the theme's colours as the palette `bromigos`, and module styles that use them | `~/.config/starship.toml`, a link the `apps` hook makes |
 | `dunst.conf.tpl` | Notification colours | a drop-in in `~/.config/dunst/dunstrc.d/` |
 | `hyprland.lua.tpl` | Border and shadow colours, and a table of every colour | `hyprland.lua`, by `dofile` |
 | `kde.colors.tpl` | The Qt colour scheme, named `Bromigos` | `~/.local/share/color-schemes/Bromigos.colors` |
@@ -360,6 +361,15 @@ installed and nothing is at that path yet. Alacritty reloads its imported files 
 local state = os.getenv("XDG_STATE_HOME") or (os.getenv("HOME") .. "/.local/state")
 local ok, theme = pcall(dofile, state .. "/bromigos/theme/current/hyprland.lua")
 ```
+
+starship has no include either, so `current/starship.toml` is a whole config. When
+starship is installed and nothing is at `~/.config/starship.toml`, the `apps` hook links
+that path to it. starship reads its config at every prompt, so the next prompt has the
+new world's colours. If you keep a `starship.toml` of your own, the hook leaves it alone:
+copy the `[palettes.bromigos]` table from `current/starship.toml` into it, add
+`palette = "bromigos"` at its top, and use the role names in your styles, such as
+`style = "bold primary"`. The copy keeps the colours of the world you copied it from.
+starship skips `~/.config/starship.toml` when `STARSHIP_CONFIG` is set.
 
 dunst has no include. Instead, `~/.config/dunst/dunstrc.d/90-bromigos-theme.conf` is a
 link to `current/dunst.conf`. A drop-in overrides `dunstrc` key by key.
@@ -511,7 +521,7 @@ status 1, but the theme stays set.
 
 | Hook | What it does |
 |---|---|
-| `apps` | Makes running apps take the new colours: tmux, btop, Neovim, Chromium's frame and Firefox |
+| `apps` | Makes running apps take the new colours: tmux, btop, Neovim, Chromium's frame and Firefox, and links the Ghostty, Alacritty and starship files |
 | `boot` | Updates the boot menu's theme, if bromigOS's GRUB theme is on ([boot.md](boot.md)) |
 | `emblem` | Points `~/.local/state/bromigos/emblem` at the theme's emblem kit |
 | `gtk` | Builds a GTK theme from the colours and switches GTK apps to it |
