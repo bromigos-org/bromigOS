@@ -45,6 +45,7 @@ once. The rendered files follow from it.
 | `bromigos business render FILE --diff --control-repo OWNER/NAME --lab-repo PATH` | Compare the rendered files with what's live. Exit 0 when nothing would change. |
 | `bromigos business adopt ID --control-repo OWNER/NAME --lab-repo PATH` | Read a business set up by hand and write its manifest. `--out FILE` writes it to a file. |
 | `bromigos business provision tickets FILE` | What the business's tracker needs in its lab: Plane's bot member, its projects and their labels ([below](#provision-tickets)). Prints it; `--out DIR` writes files; `--lab-repo PATH --write` edits that checkout; `--lab-repo PATH --pr` opens a pull request there. |
+| `bromigos business engine take FILE --to REF` | Take a newer engine into the control repository as a pull request ([below](#engine-take)). `--check` says what would change and changes nothing. |
 
 Every command takes `--json`. `render` takes `--target github`, `--target lab` or
 `--target all` (the default). `--lab-repo PATH` is a local checkout of the lab
@@ -129,7 +130,7 @@ tests hold two complete examples: `homelab/tests/fixtures/business/example-co.ya
 | `github.agent_app` | The GitHub App the agents act as: slug, ids, its bot account's user id | yes |
 | `github.runner_app` | The GitHub App the lane's runners register with. `shared_lab_app: true` for the lab's own, or its `slug`, `app_id` and `installation_id`. `secret` says where its keys are. | yes |
 | `repos` | Which repositories the agents work in | yes |
-| `engine` | The fleet's engine. `form: engine` is ours; `form: external` is the business's own, and only the lab half is rendered. | `form` only |
+| `engine` | The fleet's engine. `form: engine` is ours; `form: external` is the business's own, and only the lab half is rendered. `source` is the engine's repository (`OWNER/NAME`), which `engine take` fetches. | `form` only |
 | `lab` | Where its jobs run. Leave it out for a business without a lab. `profile: hosted` is planned, and renders nothing yet. | `lane`, `timer`, `broker` |
 | `accounts` | Which subscription accounts the fleet uses | no |
 | `models` | The model gateway, the reviewers and the agents' model. `gate` lists the gate model first, then up to three fallbacks. | yes |
@@ -297,6 +298,17 @@ says where it reads the token, comes from `render --target lab`.
 **Linear** is hosted by Linear, outside the lab, so there is nothing to provision there. The
 broker needs the key at `tickets.linear.token` and a way out to Linear's API; the command
 prints that.
+
+## Engine take
+
+`bromigos business engine take FILE --to REF` brings a newer engine into the business's control repository. The command never depends on a checkout you have:
+
+1. It says who it acts as (your `gh` login) and refuses before doing anything when that login may not push to the control repository.
+2. It resolves REF (a branch, a tag or a commit) to the engine's full commit, and fetches the engine's archive of that commit into an empty directory.
+3. It clones the control repository fresh and runs the engine's own `scripts/engine.py take` there. Which files are the engine's and which are the business's is the engine's to say: the business's settings, schedules and its own tests stay as they are, and the copy records the commit in `.engine.json`.
+4. It opens a pull request on a branch `engine/<commit>` and reads it back: its state and head. The control repository's CI runs the whole suite there.
+
+`--engine OWNER/NAME` names the engine's repository (default: the manifest's `engine.source`); `--control-repo OWNER/NAME` overrides the manifest's. `--check` stops after step 3's dry run and changes nothing. A business with `engine.form: external` has nothing of ours to take. Exit 0 taken (or nothing to take), 1 a check failed in the copy, 2 refused or couldn't be read.
 
 ## Adopt
 

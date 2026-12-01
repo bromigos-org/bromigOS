@@ -120,7 +120,8 @@
       "properties": {
         "version": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$"},
         "channel": {"enum": ["canary", "stable"], "default": "stable"},
-        "form": {"enum": ["engine", "external"], "default": "engine"}
+        "form": {"enum": ["engine", "external"], "default": "engine"},
+        "source": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$"}
       }
     },
     "lab": {
