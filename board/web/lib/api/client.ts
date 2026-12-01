@@ -54,6 +54,8 @@ export interface Api {
   /** A card's choice, sent as the signed-in owner (POST /api/shift/act): the card, the choice's id
    *  and the person's own words. The service checks it against the card and queues it. */
   shiftAct(target: ActTarget, choice: string, words: string): Promise<ActReceipt>;
+  /** A founder's Connect, started at the lab's connections receiver (POST /api/shift/connect). */
+  shiftConnect(company: string, connection: "google", customerData: Record<string, unknown>): Promise<ActReceipt>;
   /** What became of it (GET /api/shift/act/<id>): queued, sent or failed, in words. */
   actReceipt(id: string): Promise<ActReceipt>;
 }
@@ -161,6 +163,8 @@ const realApi: Api = {
   overview: async () => readOverview(await call("/api/overview")),
   mediaUrl: (name) => `/api/lab/media/${encodeURIComponent(name)}`,
   shiftAct: async (target, choice, words) => readActReceipt(await send("POST", "/api/shift/act", { ...target, choice, words })),
+  shiftConnect: async (company, connection, customerData) =>
+    readActReceipt(await send("POST", "/api/shift/connect", { company, connection, customer_data: customerData })),
   actReceipt: async (id) => readActReceipt(await call(`/api/shift/act/${encodeURIComponent(id)}`)),
 };
 
@@ -172,7 +176,7 @@ export function api(): Api {
     // compiled to `null` outside a fixture build, so the fixture code isn't in the package at all
     const name = process.env.NEXT_PUBLIC_BOARD_FIXTURES === "1" ? fixtureName() : null;
     // (a fixture sends a choice to the network as the page does, for a test to answer: tests/room.spec.ts)
-    chosen = name ? { ...fixtureApi(name), shiftAct: realApi.shiftAct, actReceipt: realApi.actReceipt } : realApi;
+    chosen = name ? { ...fixtureApi(name), shiftAct: realApi.shiftAct, shiftConnect: realApi.shiftConnect, actReceipt: realApi.actReceipt } : realApi;
   }
   return chosen;
 }

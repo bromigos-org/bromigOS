@@ -338,6 +338,12 @@ def what(body, shift_doc, overview_doc):
     if not isinstance(words, str) or len(words) > NOTE_MAX:
         raise Refused(400, "too-long", f"Say it in {NOTE_MAX} characters or fewer.")
     note = clean(words, NOTE_MAX)
+    if body.get("account") is not None:
+        # an account card's decision (the Accounts tab): today only email's, which no engine
+        # route records yet, so it goes to VECTOR as the owner's direction, in fixed words
+        if body["account"] != "mail" or choice not in MAIL_CHOICES or any(body.get(k) is not None for k in ("session", "request", "need")):
+            raise Refused(*NOT_A_CHOICE)
+        return {"company": company, "kind": "direction", "text": MAIL_CHOICES[choice]}
     targets = [k for k in ("session", "request", "need") if body.get(k) is not None]
     if len(targets) != 1:
         raise Refused(400, "bad-request", "Say which card.")
@@ -396,6 +402,36 @@ def what(body, shift_doc, overview_doc):
     if not text:
         raise Refused(*NOT_A_CHOICE)
     return {"company": company, "kind": "direction", "text": (f"{text} {note}" if note else text)[:TEXT_MAX]}
+
+
+# What the lab may read from a company's inbox: the owner's decision before any mail scope is added
+# (the engine's docs/connections.md, "Mail"). No route records it yet: it reaches VECTOR as the
+# owner's direction, in these words, and the lead files it.
+MAIL_CHOICES = {
+    "mail_everything": "Email for the agents: I decided they may read everything in the company inbox. Add Gmail to the Google "
+                       "sign-in and its mail desk, sending only while the outward switch is on.",
+    "mail_labels": "Email for the agents: I decided they may read only the Gmail labels I pick. Ask me which labels, then add "
+                   "Gmail to the Google sign-in for those alone.",
+    "mail_not_now": "Email for the agents: not now. Leave the company inbox unconnected; ask me again later.",
+}
+CONNECT_ITEM = re.compile(r"[A-Za-z0-9_@.-]{1,200}\Z")
+CUSTOMER_ASK = "Which folders, drives or calendars hold customers' material? They will not be read."
+
+
+def connect_what(body):
+    """A founder's Connect from a card: {company, connection: google, customer_data}. The
+    customer-data answer is never skipped: none, or folder, drive and calendar ids. Raises Refused."""
+    company = body.get("company")
+    if not isinstance(company, str) or not COMPANY.match(company):
+        raise Refused(400, "bad-request", "Say which company.")
+    if body.get("connection") != "google":
+        raise Refused(400, "bad-request", "Only Google Workspace connects from here today.")
+    v = body.get("customer_data")
+    if v != {"none": True}:
+        if not isinstance(v, dict) or not v or set(v) - {"folders", "drives", "calendars"} or not all(
+                isinstance(x, list) and 0 < len(x) <= 50 and all(isinstance(i, str) and CONNECT_ITEM.match(i) for i in x) for x in v.values()):
+            raise Refused(400, "customer-data", CUSTOMER_ASK + " Answer none, or their ids.")
+    return {"company": company, "kind": "connect", "connection": "google", "customer_data": v}
 
 
 # ---------------------------------------------------------------- handing it to the follower

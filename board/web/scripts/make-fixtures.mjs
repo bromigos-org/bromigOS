@@ -85,7 +85,7 @@ const overviewDoc = JSON.parse(readFileSync(new URL("../tests/contract/overview.
 const overviewDown = { ...overviewDoc, errors: { "https://sessions.example.com (example-co, example-labs)": "Can't reach the session store (refused).: this is the last it gave" } };
 // the board has never read the store (its token file couldn't be read): nothing to show, and it says so
 const overviewNever = { schema: overviewDoc.schema, configured: true, available: false, companies: [], needs_you: [], now: [], upcoming: [], done: [],
-  calendar: [], schedules: [], crew: [], sources: {}, generated_at: null, calendar_from: null, calendar_to: null, truncated: false, read_at: null,
+  calendar: [], schedules: [], crew: [], connections: [], sources: {}, generated_at: null, calendar_from: null, calendar_to: null, truncated: false, read_at: null,
   errors: { "https://sessions.example.com (example-co, example-labs)": "the token file can't be read: it must be a regular file (not a link)" }, following: true,
   health: ["example-co", "example-labs"].map((company) => ({ company, state: "never", ever_read: false, last_ok_at: null, checked_at: overviewDoc.read_at,
     words: "the token file can't be read: it must be a regular file (not a link)" })) };
@@ -289,6 +289,10 @@ const F = {
     door: doorOf(healthy), session: session(), board: healthy, activity: jobsOf("activity_healthy"),
     shift: { ...shiftDoc, can_act: true, act_why: "", act_companies: ["example-co"] },
     overview: { ...overviewDoc, can_act: true, act_why: "", act_companies: ["example-co"] } },
+  "accounts-act": { about: "Signed in as the owner, which the board keeps to act, for both companies: a Google card that needs the owner starts Google's sign-in at the lab (POST /api/shift/connect).",
+    door: doorOf(healthy), session: session(), board: healthy, activity: jobsOf("activity_healthy"),
+    shift: { ...shiftDoc, can_act: true, act_why: "", act_companies: ["example-co", "example-labs"] },
+    overview: { ...overviewDoc, can_act: true, act_why: "", act_companies: ["example-co", "example-labs"] } },
   "shift-decide": { about: "Signed in as the owner, which the board keeps to act; the tick asked the stuck tickets' questions itself, so a choice goes to the store's decide route and the card shows the store's outcome.",
     door: doorOf(healthy), session: session(), board: healthy, activity: jobsOf("activity_healthy"),
     shift: { ...tickAsks(shiftDoc), can_act: true, act_why: "", act_companies: ["example-co"] },

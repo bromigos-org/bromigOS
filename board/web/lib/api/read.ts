@@ -12,7 +12,8 @@ import type {
   StepState, Tile, TileState, UpdatesStatus, Vitals, VitalsRange,
   Channel, Check, Notify, LabInfo, LabMedia, LabStatus,
   ActReceipt, ChoiceKind, ShiftAsk, ShiftCard, ShiftChoiceState, ShiftChoice, ShiftPurpose, ShiftDoc, ShiftGhost, ShiftLane, ShiftRef, ShiftRequest, ShiftRoom, ShiftRow,
-  OverviewDoc, OvCalItem, OvCompany, OvCrew, OvDone, OvDraft, OvHealth, OvNeed, OvNow, OvProject, OvRequest, OvSchedule,
+  OverviewDoc, OvCalItem, OvCompany, OvConnection, OvConnections, OvCrew, OvDone, OvDraft, OvHealth, OvNeed, OvNow, OvProject, OvRequest,
+  OvSchedule,
 } from "./types";
 import { CHOICE_KINDS, JOB_STATES, MODEL_TIERS, OV_CAL_KINDS, OV_DONE_KINDS, OV_NEED_KINDS, SHIFT_LANES, STEP_STATES } from "./types";
 
@@ -682,7 +683,9 @@ const ACT_STATUS = ["queued", "sent", "failed"] as const;
 export function readActReceipt(doc: unknown): ActReceipt {
   const d = obj(doc) ?? {};
   const status = (ACT_STATUS as readonly unknown[]).includes(d.status) ? (d.status as ActReceipt["status"]) : "failed";
-  return { id: ACT_ID.test(str(d.id)) ? str(d.id) : "", status, words: str(d.words).slice(0, 300) };
+  const consent = /^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?[!-~]{1,4000}$/;
+  return { id: ACT_ID.test(str(d.id)) ? str(d.id) : "", status, words: str(d.words).slice(0, 300),
+    auth_url: consent.test(str(d.auth_url)) ? str(d.auth_url) : null };
 }
 
 // ---------------------------------------------------------------- every company at once (GET /api/overview)
@@ -798,6 +801,42 @@ function ovProject(o: Obj): OvProject | null {
     checked_at: at, checks, url: webUrl(o.url) };
 }
 
+// What each company has connected for its agents (the engine's docs/connections.md): every
+// field checked; a word the board doesn't know drops the row, never the page.
+const CN_GROUPS = ["workspace", "mail", "tracker", "code", "models", "tools", "budgets", "social"] as const;
+const CN_STATES = ["connected", "not_connected", "needs_signin", "refused", "expiring", "not_available", "on", "off", "stopped", "benched"] as const;
+const CN_HOW = ["oauth", "token", "settings", "lab", "later"] as const;
+const CN_ID = /^[a-z][a-z0-9_.-]{0,59}$/;
+const AMOUNT = /^-?[0-9]{1,12}(\.[0-9]{1,2})?$/;
+const amount = (v: unknown): string | null => (typeof v === "string" && AMOUNT.test(v) ? v : null);
+const line = (v: unknown, n: number): string | null => (typeof v === "string" && v ? v.slice(0, n) : null);
+
+function ovConnection(o: Obj): OvConnection | null {
+  const group = maybe(o.group, CN_GROUPS), state = maybe(o.state, CN_STATES);
+  if (!CN_ID.test(str(o.id)) || !group || !state) return null;
+  const b = obj(o.budget), sw = obj(o.switches), u = obj(o.usage);
+  return {
+    id: str(o.id), group, state, name: str(o.name, str(o.id)).slice(0, 80), provider: line(o.provider, 40), as_whom: line(o.as_whom, 120),
+    since: time(o.since), may: strs(o.may).filter((m): m is "read" | "write" | "act" => m === "read" || m === "write" || m === "act"),
+    outward: bool(o.outward), last_ok: time(o.last_ok), last_refused: time(o.last_refused), refused_reason: line(o.refused_reason, 40),
+    expires_at: time(o.expires_at), about: line(o.about, 300), needs: line(o.needs, 300), connect: oneOf(o.connect, CN_HOW, "lab"),
+    host: line(o.host, 120), account: line(o.account, 20), borrowed_from: SLUG.test(str(o.borrowed_from)) ? str(o.borrowed_from) : null,
+    customer_data: maybe(o.customer_data, ["marked", "not_marked"] as const), acts: whole(o.acts), queries: whole(o.queries),
+    budget: b ? { unit: line(b.unit, 10), period: maybe(b.period, ["day", "week", "month"] as const), period_end: time(b.period_end),
+      budget: amount(b.budget), spent: amount(b.spent), reserved: amount(b.reserved), left: amount(b.left), per_act: amount(b.per_act),
+      per_run: amount(b.per_run), acts: whole(b.acts), unknown: whole(b.unknown), refused_24h: whole(b.refused_24h), held: whole(b.held) } : null,
+    switches: sw ? { acts: oneOf(sw.acts, ["on", "off"] as const, "off"), outward: oneOf(sw.outward, ["on", "off"] as const, "off"), stop: bool(sw.stop) } : null,
+    usage: u ? { state: maybe(u.state, ["available", "resting"] as const), used_pct: whole(u.used_pct), window: line(u.window, 40),
+      resets_at: time(u.resets_at), until: time(u.until), as_of: time(u.as_of) } : null,
+  };
+}
+
+function ovConnections(o: Obj): OvConnections | null {
+  if (!SLUG.test(str(o.company))) return null;
+  return { company: str(o.company), synced_at: time(o.synced_at), heard_at: time(o.heard_at), stale: bool(o.stale), says: line(o.says, 200),
+    entries: each(o.entries, ovConnection) };
+}
+
 export function readOverview(doc: unknown): OverviewDoc {
   const d = obj(doc) ?? {};
   const errors: Record<string, string> = {};
@@ -829,6 +868,7 @@ export function readOverview(doc: unknown): OverviewDoc {
     calendar_from: time(d.calendar_from), calendar_to: time(d.calendar_to), truncated: bool(d.truncated),
     schedules: each(d.schedules, ovSchedule).filter(known), crew: each(d.crew, ovCrew).filter(known),
     projects: each(d.projects, ovProject).filter(known).filter((p) => p.status === "active"), stale, errors,
+    connections: each(d.connections, ovConnections).filter(known),
     health: each(d.health, (h): OvHealth | null => (SLUG.test(str(h.company)) ? { company: str(h.company),
       state: (["ok", "down", "absent", "never"] as const).find((x) => x === h.state) ?? "down", ever_read: bool(h.ever_read), last_ok_at: num(h.last_ok_at),
       words: str(h.words) } : null)),

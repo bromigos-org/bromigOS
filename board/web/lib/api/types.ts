@@ -939,11 +939,59 @@ export interface OverviewDoc {
   crew: OvCrew[];
   /** Every company's active projects and their health (the project keeper's). */
   projects: OvProject[];
+  /** Every company's connections for its agents, and how each stands. */
+  connections?: OvConnections[];
   /** Per company: the writers whose report is past its time (a tick that stopped). */
   stale: Record<string, string[]>;
   errors: Record<string, string>;
   /** Per company: whether the board has ever read its store, and its last good read. */
   health: OvHealth[];
+}
+
+/** One thing a company's agents can be connected to, connected or not (the engine's
+ *  docs/connections.md): how it stands, as whom, since when, what it may do. Never a value. */
+export interface OvConnection {
+  id: string;
+  group: "workspace" | "mail" | "tracker" | "code" | "models" | "tools" | "budgets" | "social";
+  state: "connected" | "not_connected" | "needs_signin" | "refused" | "expiring" | "not_available" | "on" | "off" | "stopped" | "benched";
+  name: string;
+  provider: string | null;
+  as_whom: string | null;
+  since: string | null;
+  may: ("read" | "write" | "act")[];
+  outward: boolean;
+  last_ok: string | null;
+  last_refused: string | null;
+  refused_reason: string | null;
+  expires_at: string | null;
+  /** What it is, in a sentence (the store's `detail`). */
+  about: string | null;
+  /** What it takes, when it isn't connected. */
+  needs: string | null;
+  /** How it is connected: a sign-in, a value pasted once, a founder's setting, the lab, or not built yet. */
+  connect: "oauth" | "token" | "settings" | "lab" | "later";
+  host: string | null;
+  account: string | null;
+  borrowed_from: string | null;
+  customer_data: "marked" | "not_marked" | null;
+  acts: number | null;
+  queries: number | null;
+  budget: { unit: string | null; period: "day" | "week" | "month" | null; period_end: string | null; budget: string | null; spent: string | null;
+    reserved: string | null; left: string | null; per_act: string | null; per_run: string | null; acts: number | null; unknown: number | null;
+    refused_24h: number | null; held: number | null } | null;
+  switches: { acts: "on" | "off"; outward: "on" | "off"; stop: boolean } | null;
+  usage: { state: "available" | "resting" | null; used_pct: number | null; window: string | null; resets_at: string | null; until: string | null;
+    as_of: string | null } | null;
+}
+
+/** A company's connections: its rows in the catalogue's order, and how fresh the list is. */
+export interface OvConnections {
+  company: string;
+  synced_at: string | null;
+  heard_at: string | null;
+  stale: boolean;
+  says: string | null;
+  entries: OvConnection[];
 }
 
 /** A card's choice, as POST /api/shift/act takes it: the company, which card, the choice's id and
@@ -953,6 +1001,8 @@ export interface ActTarget {
   session?: string;
   request?: string;
   need?: { kind: string; ref: string };
+  /** An account card's decision on the Accounts tab: today only "mail". */
+  account?: "mail";
 }
 
 /** What became of a choice the board sent (GET /api/shift/act/<id>). */
@@ -960,4 +1010,6 @@ export interface ActReceipt {
   id: string;
   status: "queued" | "sent" | "failed";
   words: string;
+  /** A Connect's: Google's consent page to open (https://accounts.google.com/ only). */
+  auth_url?: string | null;
 }
