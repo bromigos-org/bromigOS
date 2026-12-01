@@ -25,7 +25,8 @@ class Account:
         self.devices = {}             # device_code -> {"user_code", "approved", "polls", "scope", "client_id"}
         self.nonces = {}              # user_code -> nonce
         self.access = {}              # access token -> expiry (time.time())
-        self.refresh = None           # the one current refresh token
+        self.live = set()             # refresh tokens that still trade in: each until it is itself traded in
+        self.newest = None            # the newest refresh token minted (read it as .refresh)
         self.used_refresh = []        # refresh tokens traded in, in order
         self.reused = []              # an old refresh token offered again
         self.traded_at = {}           # refresh token -> when it was traded in (time.time())
@@ -39,6 +40,20 @@ class Account:
         self.access_ttl = 3600
         self.requests = []            # (method, path)
         self.signed = []              # the bytes each approval verified
+
+    # Checked against the real sign-in server, 1 Dec 2026: R0 traded twice inside the grace
+    # period gives R1 and R2, and both trade successfully afterwards (bromigOS#259). So every
+    # refresh token minted stays live until it is itself traded in, not only the newest.
+    # Tests that set .refresh mean "the sign-in's one refresh token is now this" (or None:
+    # revoked), so setting it replaces the live set.
+    @property
+    def refresh(self):
+        return self.newest
+
+    @refresh.setter
+    def refresh(self, value):
+        self.newest = value
+        self.live = {value} if value is not None else set()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -117,10 +132,11 @@ class Handler(BaseHTTPRequestHandler):
                     if not d["approved"]:
                         return self._send(400, {"error": "authorization_pending"})
                     del a.devices[body["device_code"]]
+                    a.refresh = None          # a new device sign-in leaves only its own token live, as on main
                     return self._send(200, self._tokens(d["scope"]))
                 if body.get("grant_type") == "refresh_token":
                     r = body.get("refresh_token")
-                    if r != a.refresh:
+                    if r not in a.live:
                         if r in a.used_refresh and a.grace and time.time() - a.traded_at.get(r, 0) < a.grace:
                             return self._send(200, self._tokens("openid offline_access"))
                         if r in a.used_refresh:
@@ -128,6 +144,7 @@ class Handler(BaseHTTPRequestHandler):
                             if a.revoke_on_reuse:
                                 a.refresh = None          # every token of the sign-in is revoked
                         return self._send(400, {"error": "invalid_grant", "error_description": "The refresh token can not be found."})
+                    a.live.discard(r)
                     a.used_refresh.append(r)
                     a.traded_at[r] = time.time()
                     return self._send(200, self._tokens("openid offline_access"))
@@ -159,8 +176,9 @@ class Handler(BaseHTTPRequestHandler):
         a = self.account
         access = "acc-" + secrets.token_hex(8)
         a.access[access] = time.time() + a.access_ttl
-        a.refresh = "ref-" + secrets.token_hex(8)
-        return {"access_token": access, "refresh_token": a.refresh, "expires_in": a.access_ttl,
+        a.newest = "ref-" + secrets.token_hex(8)
+        a.live.add(a.newest)
+        return {"access_token": access, "refresh_token": a.newest, "expires_in": a.access_ttl,
                 "token_type": "bearer", "scope": scope}
 
 
