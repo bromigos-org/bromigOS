@@ -178,7 +178,9 @@ class Cascade(unittest.TestCase):
         """High contrast as the window does it (look.window_colors, the same sheets with hc): the
         card's 2px edge is drawn in ink3, at least 7:1 on the window and the card; helper text, muted text
         and row subtitles are computed at full ink, at least 7:1 on the card, and never weaker
-        than without high contrast."""
+        than without high contrast. The same text is also measured as drawn: its glyphs' pixels
+        against the pixels under it, so a dimming opacity or a colour's alpha can't hide behind
+        the computed colour."""
         for mode in ("settings", "fallback"):
             run, plain = self.runs[mode + "+hc"], self.runs[mode]
             self.assertTrue(run["hc"])
@@ -193,6 +195,13 @@ class Cascade(unittest.TestCase):
             for name in ("muted", "subtitle"):
                 with self.subTest(mode=mode, text=name):
                     self.assertEqual(run["text"][name], t["ink"])
+            for name, d in run["drawn"].items():
+                with self.subTest(mode=mode, drawn=name):
+                    ratio = G.contrast(d["fg"], d["bg"])
+                    print(f"  {mode}+hc {name}: drawn {d['fg']} on {d['bg']}, {ratio:.2f}:1", file=sys.stderr)
+                    self.assertGreaterEqual(ratio, 7.0, f"{name} as drawn, {d['fg']} on {d['bg']} under it")
+                    p = plain["drawn"][name]
+                    self.assertGreaterEqual(ratio, G.contrast(p["fg"], p["bg"]), f"{name} is drawn weaker in high contrast")
             for name, col in run["text"].items():
                 with self.subTest(mode=mode, text=name):
                     self.assertGreaterEqual(G.contrast(col, t["s1"]), 7.0, f"{name} {col} on the card {t['s1']}")

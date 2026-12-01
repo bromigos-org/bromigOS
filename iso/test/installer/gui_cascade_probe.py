@@ -1,7 +1,8 @@
 """The probe test_gui_cascade.py runs in a headless weston: the installer's sheets loaded as its
 window loads them (gui.settings_css, then glass.css, then look.installer_css, through
 look.window_css and a provider at the application's priority), a card, a button, the progress
-bar and an off switch drawn with them, and what was drawn written out as JSON.
+bar, an off switch and a card of text drawn with them, and what was drawn written out as JSON: the
+pixels of each part, the text colours GTK computed, and the text's colours as drawn on the card.
 
   python3 gui_cascade_probe.py settings|fallback COLORS.json SETTINGS_DIR OUT.json [hc]
 
@@ -48,6 +49,43 @@ def color(wid):
     """The text colour GTK computed for a widget, as #rrggbb."""
     rgba = wid.get_color()
     return "#" + "".join(f"{round(v * 255):02x}" for v in (rgba.red, rgba.green, rgba.blue))
+
+
+def drawn(card, px, wid):
+    """The text as drawn on its card: in the label's box within the card's pixels, the most common
+    colour (its background) and the colour farthest in contrast from it (the glyphs' cores), both
+    as #rrggbb. The label's opacity and any alpha in its colour are in the pixels; get_color isn't."""
+    top = card.get_parent()                        # both boxes in one space: a widget's own origin is
+    ok, b = wid.compute_bounds(top)                # inside its padding, the pixels start at its border
+    ok2, c = card.compute_bounds(top)
+    if not (ok and ok2):
+        raise LookupError("the label isn't inside the card")
+    bx, by = b.get_x() - c.get_x(), b.get_y() - c.get_y()
+    x0, y0 = max(0, int(bx)), max(0, int(by))
+    x1, y1 = min(px["w"], int(bx + b.get_width())), min(px["h"], int(by + b.get_height()))
+    if x1 - x0 < 4 or y1 - y0 < 4:
+        raise LookupError(f"the label's box in the card is empty: {x0},{y0} to {x1},{y1}")
+    seen = {}
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            p = tuple(px["rows"][y][x])
+            if p[3] != 255:
+                raise ValueError(f"the card isn't opaque under the label at {x},{y}: {p}")
+            seen[p[:3]] = seen.get(p[:3], 0) + 1
+    hexed = lambda p: "#" + "".join(f"{v:02x}" for v in p)  # noqa: E731
+    bg = max(seen, key=seen.get)
+    fg = max(seen, key=lambda p: contrast(p, bg))
+    return {"fg": hexed(fg), "bg": hexed(bg), "box": [x0, y0, x1, y1]}
+
+
+def contrast(a, b):
+    """WCAG contrast of two (r, g, b) colours."""
+    def lum(p):
+        c = [v / 255 for v in p]
+        c = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in c]
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    hi, lo = sorted((lum(a), lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
 
 
 def subtitle(row):
@@ -118,14 +156,22 @@ def main():
         tries[0] += 1
         if any(p.get_width() == 0 for p in parts.values()) and tries[0] < 50:
             return True
-        report["parts"] = {k: read(win, p) for k, p in parts.items()}
-        report["text"] = {k: color(w) for k, w in labels.items()}
-        report["text"]["subtitle"] = color(subtitle(row))
+        try:
+            report["parts"] = {k: read(win, p) for k, p in parts.items()}
+            report["text"] = {k: color(w) for k, w in labels.items()}
+            report["text"]["subtitle"] = color(subtitle(row))
+            px = read(win, text)
+            report["drawn"] = {k: drawn(text, px, w) for k, w in labels.items()}
+            report["drawn"]["subtitle"] = drawn(text, px, subtitle(row))
+        except Exception as e:                     # the loop must end; no JSON tells the test it failed
+            report["error"] = f"{type(e).__name__}: {e}"
         loop.quit()
         return False
     win.present()
     GLib.timeout_add(200, done)
     loop.run()
+    if "error" in report:
+        sys.exit(report["error"])
     with open(out, "w") as f:
         json.dump(report, f)
 
