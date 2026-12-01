@@ -196,7 +196,7 @@
         "state": "elsewhere",
         "say": "Queue, steer and stop are GitHub labels: take agent-ready off to stop.",
         "place": "GitHub",
-        "open": "https://github.com/example-co/app/issues/230"
+        "open": "https://github.com/example-co/app/issues/250"
        },
        "plain_title": "lock screen: theme colours follow the active world",
        "plain": "Reviewed 4 times and sent back 3 times. The last one found: started by hand, the lock screen falls back to the default colours (1 more point is still open).",

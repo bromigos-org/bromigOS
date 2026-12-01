@@ -52,6 +52,9 @@ def add_stuck(t):
                                     "what": "When you change worlds, the lock screen keeps the default colours. This makes it use the "
                                             "active world's colours, like the desktop already does.",
                                     "why": "Locking the screen is the one place a world change visibly doesn't apply."}))
+    # its own Stop, on its own issue (#250), not the copied session's (#230)
+    t["sessions"][-1]["capabilities"] = dict(base["capabilities"], control=dict(
+        base["capabilities"]["control"], open="https://github.com/example-co/app/issues/250"))
     review = lambda rnd, verdict, reasons, at: ev(rnd + 100, "review.verdict", at, {"verdict": verdict, "round": rnd, "risk": "medium",
                                                                                      "reviewer": "gate", "reasons": reasons,
                                                                                      "url": f"https://github.com/example-co/agents/actions/runs/95{rnd:02d}"},
