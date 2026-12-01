@@ -13,9 +13,8 @@ a study from 2026-12-01, so the next person doesn't have to start again.
 |---|---|---|
 | Small models on the desktop, such as VECTOR's brain | No | llama.cpp and Ollama already do it, with far more models |
 | AMD cards without ROCm | No | llama.cpp on Vulkan already needs no ROCm |
-| A small install | No, for now | tinygrad is small, but nothing bromigOS runs needs it |
-| VECTOR's hearing and voice | No | They already work, and nobody has tried them on tinygrad |
-| Supporting a tinybox | No special support | A tinybox is a Linux box with GPUs, which the lab already handles |
+| A small install | No, for now | Its package is small, but no smaller install was measured, and nothing bromigOS runs needs it |
+| Supporting a tinybox | No special support | The lab already handles Linux boxes with GPUs; a real tinybox wasn't tried |
 
 VECTOR is the desktop's AI assistant, with a voice. The lab is your homelab, as
 `bromigos lab` sees it ([lab.md](lab.md)). ROCm is AMD's own compute stack, its answer
@@ -61,6 +60,10 @@ the format llama.cpp uses. But it's much narrower:
 - It reads only some of GGUF's ways of packing weights.
 - Its server answers one request at a time. llama.cpp and Ollama serve several.
 
+It can also read ONNX files, through `tinygrad.nn.onnx`. VECTOR hears with NVIDIA's
+Parakeet model as an ONNX file ([ASSETS.md](ASSETS.md)). Unverified: whether tinygrad
+runs that file, and how fast, wasn't tested.
+
 **Answer: no.** It would be a second runtime for fewer models. The catalogue would mark
 most models `needs support` on it.
 
@@ -71,20 +74,30 @@ This is where tinygrad is most interesting. Its AMD backend talks to the Linux k
 its programs it uses one of these, the first that works:
 
 - ROCm's compiler library, `comgr`, if it's installed;
-- the system's LLVM library, which Mesa already brings;
+- the system's LLVM library;
 - `hipcc`, part of ROCm.
+
+Unverified: Mesa's AMD drivers are built on LLVM, so the library is likely there already,
+but whether Arch Linux's `mesa` package pulls in LLVM's library wasn't checked. The study
+machine runs Ubuntu.
 
 So on an AMD card it can run with no ROCm at all. It also has a driver of its own, which
 unbinds the card from the kernel's driver. That's for machines that do nothing else, not a
 desktop.
 
-But bromigOS already runs language models on AMD cards without ROCm. The `bromigos-lab`
-package names `llama-cpp` with `ggml-vulkan`, llama.cpp's Vulkan backend for AMD and
-Intel graphics. Vulkan comes with Mesa, which every AMD desktop already has
-([hardware.md](hardware.md)).
+But bromigOS already runs language models on AMD cards without ROCm:
 
-The things bromigOS runs on AMD that do need ROCm are PyTorch programs: ComfyUI and the
-voice service. tinygrad can't run them. It has a PyTorch-like interface, not PyTorch.
+- The `bromigos-lab` package names `llama-cpp` and `ggml-vulkan`, "llama.cpp on AMD and
+  Intel graphics (Vulkan)", as optional dependencies
+  ([its PKGBUILD](../packaging/bromigos-lab/PKGBUILD)).
+- The Vulkan driver for AMD cards, `vulkan-radeon`, is in the packages bromigOS installs
+  for every AMD card from GCN on ([hardware.md](hardware.md#gpus)).
+- No bromigOS package depends on ROCm. A search of `packaging/` for "rocm" finds nothing.
+
+The programs the lab runs that would want ROCm on AMD are PyTorch programs, such as
+ComfyUI ([activity.md](activity.md#which-comfyuis)). bromigOS doesn't package them, so how
+they get ROCm is up to the lab. tinygrad can't run them. It has a PyTorch-like
+interface, not PyTorch.
 
 **Answer: no.** For language models, Vulkan already avoids ROCm. For everything else,
 tinygrad would mean rewriting the program.
@@ -96,27 +109,23 @@ and no other Python package. To run on the processor it calls `clang` to compile
 on a graphics card it needs that card's kernel driver and one compiler library, such as
 LLVM.
 
-PyTorch with ROCm or CUDA is gigabytes. (Unverified: the exact size on Arch Linux wasn't
-measured.) So tinygrad would be the smallest way to put a model on a machine, such as
-Field Kit, the rescue USB stick ([fieldkit.md](fieldkit.md)).
+What bromigOS ships for language models is llama.cpp: `llama-cpp` with `ggml-vulkan` or
+`ggml-cuda` ([bromigos-lab's PKGBUILD](../packaging/bromigos-lab/PKGBUILD)). Both read
+the same GGUF model files, so the weights cost the same on either.
 
-**Answer: no, for now.** Small only matters for something we'd run on it, and nothing
-bromigOS runs today has a tinygrad version.
+Unverified: whether a full tinygrad install is smaller than that. Nobody measured the two
+side by side, with Python, `clang` or LLVM and a graphics card's compiler library on
+tinygrad's side. On a desktop most of those are likely there already; on a small medium,
+such as Field Kit, the rescue USB stick ([fieldkit.md](fieldkit.md)), they might not be.
 
-### VECTOR's hearing and voice
-
-VECTOR hears with NVIDIA's Parakeet model, as an ONNX file, and with Whisper. He speaks
-with Kokoro or Qwen3-TTS ([ASSETS.md](ASSETS.md)). tinygrad can read ONNX files: it has
-`tinygrad.nn.onnx`. Whether it runs Parakeet's int8 file, and how fast, wasn't tested.
-
-**Answer: no.** VECTOR's hearing works today, and lives in his own repository. Changing
-its runtime would need a measured gain first.
+**Answer: no, for now.** A size gain isn't shown, and it would only matter for something
+we'd run on it. Nothing bromigOS runs today has a tinygrad version.
 
 ### Supporting a tinybox
 
 A tinybox is the tiny corp's ready-made deep-learning computer: one box with several
-graphics cards. Unverified: there are AMD and NVIDIA models, they ship with Ubuntu, and
-they cost many thousands of dollars. tinygrad itself only knows one thing about it: on a
+graphics cards. Unverified: there are AMD and NVIDIA models, and they ship with Ubuntu.
+tinygrad itself only knows one thing about it: on a
 tinybox it keeps its downloads on the box's RAID array.
 
 To the lab, a tinybox is a Linux machine with GPUs:
@@ -129,8 +138,9 @@ To the lab, a tinybox is a Linux machine with GPUs:
   service) or from the media server ([lab.md](lab.md)). Unverified: whether that covers a
   tinybox with AMD cards wasn't checked.
 
-**Answer: no special support.** It's an expensive box few users will own. If one turns
-up, treat it as a Linux box with GPUs, and fix whatever doesn't fit then.
+**Answer: no special support.** The steps above already cover a Linux box with several
+GPUs, so there's nothing tinybox-specific to add. Unverified: nobody has run them on a
+real tinybox. If someone does, fix whatever doesn't fit then.
 
 ## Its licence
 
@@ -140,7 +150,7 @@ using it.
 
 ## What it can't do
 
-- It can't run PyTorch programs, such as ComfyUI or the voice service.
+- It can't run PyTorch programs, such as ComfyUI.
 - It runs fewer language models than llama.cpp, Ollama, vLLM or MLX.
 - It has no Vulkan backend of its own. On Intel graphics it would need OpenCL, or its
   WebGPU backend, which needs Google's Dawn library.
