@@ -156,6 +156,11 @@ Each line has a mark and its state in words, then one of:
 
 Add `--company NAME` to see one company.
 
+To connect your company's own tools, a founder runs `bromigos connect admin --company NAME`
+(its admin system's client) or `bromigos connect token --company NAME --name CONNECTION` (a
+product's token). It asks for the secret without showing it, and waits until your lab says it's
+connected, about seven minutes.
+
 ### Is everything on
 
 ```

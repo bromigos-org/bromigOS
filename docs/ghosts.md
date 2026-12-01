@@ -274,6 +274,16 @@ Some things your sign-in can't see, and the screen says so: the stop-all switch 
 
 `--company NAME[,NAME]` narrows it; `--json` prints every company with its `gaps` (`id`, `severity`, `words`, `fix`), its rows, its jobs and its work counts. Exit status: 0 when everything is on, 1 when something needs a look, and the usual 2, 3 and 4.
 
+**Connecting a company's own tools.** A founder hands the lab a client or a token for the company's own tools, from any computer that reaches the lab:
+
+```text
+bromigos connect admin --company example-co                    # the admin system's client: id, then secret
+bromigos connect admin --company example-co --name funnel      # a named connection's client
+bromigos connect token --company example-co --name studio --project drafts-1
+```
+
+The secret is asked without being shown (or read from a pipe, one value a line). It is never an option, never in a command line or the shell's history, and never kept on this computer. The lab's receiver writes it where the broker reads it (`POST /v1/connect/tools/store`) and answers with how each value ends and the row to watch. The command then waits until the lab itself reports that row connected after the time the lab takes (about seven minutes), and says so. A row the lab refuses ends with its reason (exit 3); no report in time ends with exit 5 and a pointer to `bromigos lab doctor`. Which names a company takes is the lab's to say: an unknown one is refused by name, with the names it does take. `--no-wait` stops after the hand-over.
+
 ## Jobs and making things
 
 **`bromigos ghosts schedule`** lists each company's scheduled jobs: on or paused, the model each runs on (Claude, the lab's model, or the lab's gateway), and its next run. It reads `GET /v1/schedules`.
