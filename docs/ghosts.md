@@ -158,7 +158,8 @@ items, a ticket's due date (`due`, `overdue`) and a cycle's start and end with i
 `crew` reads `GET /v1/crew`, and prints each ghost's `plate` (its open tickets in the tracker), and
 per company an "Any ghost" line for the tickets on the shared account (`any_ghost`). In the calendar,
 anyone else's due dates on a day are one line ("23 tickets due · EX-20, …"); yours and overdue ones
-stay a line each.
+stay a line each, and each is followed by the ticket's address in the tracker (`url`), so a
+terminal that opens links opens the ticket.
 `tracker` reads `GET /v1/tracker`: each company's cycles and modules with their progress,
 then its open tickets with who has each, its cycle and when it's due; `--mine` asks for
 `assignee=me` (the store matches your names in the tracker), `--ghost ID` for `ghost:<id>`,
@@ -174,7 +175,7 @@ lead the way the owner's BRODEC chat does, and the tick decides what starts.
 | Route | Used by | What the client reads |
 |---|---|---|
 | `GET /v1/command?companies=&days=` | `ghosts` | `companies[] {slug, name, role, color}`, `needs_you[]`, `now[]`, `upcoming[]`, `done[]`, `counts.needs_you`, `sources{slug: [{adapter, stale_after}]}` |
-| `GET /v1/calendar?from=&to=&companies=` | `calendar` | `items[] {company, kind: run\|ran\|deadline\|due\|cycle_start\|cycle_end, at, title, state, ghost, count, every, all_day, ref, total, done}` |
+| `GET /v1/calendar?from=&to=&companies=` | `calendar` | `items[] {company, kind: run\|ran\|deadline\|due\|cycle_start\|cycle_end, at, title, state, ghost, count, every, all_day, ref, url, total, done}` |
 | `GET /v1/crew?companies=&days=` | `crew` | `crew[] {company, ghost, roles, schedules, week, success_rate, success_basis, cost_tier, now, plate {open, started, due_soon, items[]}}` |
 | `GET /v1/tracker?companies=&assignee=&open=` | `tracker` | `items[] {company, ref, title, state, group, due, cycle {name}, assignees[] {kind, ghost, name}, intake, url}`, `cycles[]` and `modules[]` `{company, name, end\|target, total, done, percent}`; a store without it answers `404` |
 | `POST /v1/t/{tenant}/feedback` | `feedback` | `{schema, key, target {kind: session\|schedule\|ghost, ref}, rating: up\|down\|null, comment, device}` → `status` (`recorded`, `duplicate`) |

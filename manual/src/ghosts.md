@@ -136,7 +136,8 @@ far along it is, then the open tickets, who has each one (a person, or a ghost) 
 due. `--mine` shows only yours, `--ghost` one ghost's plate, `--all` also what closed lately
 and the proposals waiting in intake. The Command Center lists your tickets too, and a ticket of
 yours that is due within two days, or overdue, under Needs you; the calendar shows due dates and
-when each cycle ends.
+when each cycle ends. A ticket's due date links to the ticket in your tracker: on the Lab board
+and in the shift window, click it; in `bromigos ghosts calendar`, its address is on the next line.
 
 ### Connections
 

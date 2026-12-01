@@ -1721,6 +1721,8 @@ def render_calendar(doc, view, t):
                                     v["ghost"], tag) if b]
                 line += (" · " + " · ".join(bits)) if bits else ""
             out.append(cut(line, WIDTH))
+            if v["kind"] == "due" and not v["folded"] and v["url"]:
+                out.append(f"{'':<9}{v['url']}")              # the ticket in its tracker, whole, so it can be opened
         out.append("")
     out.append("Times are this computer's. --day, --week or --month; --company narrows.")
     return "\n".join(out).rstrip()

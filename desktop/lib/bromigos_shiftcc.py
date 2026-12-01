@@ -84,6 +84,20 @@ def company_css():
     return CSS + "\n".join(out)
 
 
+def event_title(c):
+    """A calendar item's words: a ticket's due date names its ticket ("EX-12 due: …", "Yours: …"
+    for the person's own), as the board and `bromigos ghosts calendar` do; anything else its title."""
+    if c["kind"] == "due" and c["ref"] and not c["folded"]:
+        return f"{'Yours: ' if c['yours'] else ''}{c['ref']} {c['word']}: {c['title']}"
+    return c["title"]
+
+
+def ticket_link(c):
+    """The tracker address a ticket's due date opens (Plane, Linear), or "": a day's folded line
+    names many tickets, and an item with no address opens its session instead."""
+    return c["url"] if c["kind"] == "due" and not c["folded"] and c["url"] else ""
+
+
 def _ago(t, now):
     s = max(0, int(now - t))
     return "now" if s < 60 else f"{s // 60}m" if s < 3600 else f"{s // 3600}h" if s < 86400 else f"{s // 86400}d"
@@ -753,7 +767,7 @@ class Pages:
 
     def _ev_tip(self, c):
         when = time.strftime("%a %d %b %H:%M", time.localtime(c["at"])) if c["at"] else ""
-        lines = [f"{c['title']} · {c['company']['name']}", f"{when} · {STATE_TIP.get(c['state'], c['word'])}"]
+        lines = [f"{event_title(c)} · {c['company']['name']}", f"{when} · {STATE_TIP.get(c['state'], c['word'])}"]
         if c["count"]:
             lines.append(f"Every {c['every'].removeprefix('hourly ')}: {c['count']} runs this day")
         if c["reads"]:
@@ -785,12 +799,22 @@ class Pages:
                           "ghost-red-text" if c["state"] in ("failed", "missed") else
                           "ghost-amber-text" if c["state"] == "due" else "ghost-ink3"))
         col.append(top)
-        col.append(self._label(c["title"], "cc-title" if not compact else "cc-meta", ellipsize=3, max_width_chars=18))
+        col.append(self._label(event_title(c), "cc-title" if not compact else "cc-meta", ellipsize=3, max_width_chars=18))
         row.append(col)
         b.set_child(row)
-        b.set_tooltip_text(self._ev_tip(c) + "\nClick to open it")
-        b.connect("clicked", lambda *_: self.open(c["open"]))
+        b.set_tooltip_text(self._ev_tip(c) + ("\nClick to open it" if not ticket_link(c) else
+                                              f"\nClick to open {c['ref']} in the company's tracker"))
+        b.connect("clicked", lambda *_: self.open_item(c))
         return b
+
+    def open_item(self, c):
+        """A calendar item's click: a ticket's due date opens the ticket in the browser; anything
+        else (a day's folded due dates, an item with no address) opens its session."""
+        url = ticket_link(c)
+        if url:
+            D.spawn(["xdg-open", url])
+        else:
+            self.open(c["open"])
 
     def _week(self, items, start):
         Gtk = self.Gtk
@@ -871,14 +895,23 @@ class Pages:
             for c in [c for c in todays if not c["count"]][:3]:
                 line = self._box(False, 4)
                 line.append(self._label("●", f"cc-dot{c['company']['color'] % 8}"))
-                line.append(self._label(c["title"], "cc-meta", ellipsize=3, max_width_chars=14))
-                line.set_tooltip_text(self._ev_tip(c))
-                cell.append(line)
+                line.append(self._label(event_title(c), "cc-meta", ellipsize=3, max_width_chars=14))
+                if ticket_link(c):       # a ticket's due date opens its ticket, as in the day and week
+                    b = Gtk.Button()
+                    b.add_css_class("ghost-row")
+                    b.set_has_frame(False)
+                    b.set_child(line)
+                    b.set_tooltip_text(self._ev_tip(c) + f"\nClick to open {c['ref']} in the company's tracker")
+                    b.connect("clicked", lambda *_, c=c: self.open_item(c))
+                    cell.append(b)
+                else:
+                    line.set_tooltip_text(self._ev_tip(c))
+                    cell.append(line)
             rest = len([c for c in todays if not c["count"]]) - 3
             if rest > 0:
                 cell.append(self._label(f"+{rest} more", "cc-mono"))
             cell.set_tooltip_text(time.strftime("%A %d %B", lt) + f": {runs} runs" + ("" if not todays else
-                                  "\n" + "\n".join(f"{time.strftime('%H:%M', time.localtime(c['at']))} {c['title']} · "
+                                  "\n" + "\n".join(f"{time.strftime('%H:%M', time.localtime(c['at']))} {event_title(c)} · "
                                                    f"{c['company']['name']}" for c in todays[:12])))
             grid.attach(cell, n % 7, n // 7, 1, 1)
         return outer
