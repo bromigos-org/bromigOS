@@ -8,8 +8,8 @@
 body { background: var(--canvas); }
 
 /* ---- the rail ---- */
-.sh-rail { background: var(--side); border-right: 0; box-shadow: inset -1px 0 0 var(--ring); gap: 6px; padding: 14px 0; font-family: var(--sans); }
-.sh-lab { padding: 0 0 6px; text-shadow: none; max-width: none; cursor: pointer; }
+.sh-rail { background: var(--side); border-right: 0; box-shadow: inset -1px 0 0 var(--ring); gap: 6px; padding: 14px 0; font-family: var(--sans); color: var(--ink2); }
+.sh-lab { padding: 0 0 6px; text-shadow: none; max-width: none; cursor: pointer; color: var(--accent-text); }
 .sh-lab-em { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent-tint); color: var(--accent-text);
   font: 700 16px/1 var(--sans); letter-spacing: 0; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent); }
 .sh-lab:hover .sh-lab-em, .sh-lab:focus-visible .sh-lab-em { background: var(--s3); color: var(--ink); }
@@ -25,6 +25,10 @@ body { background: var(--canvas); }
 .sh-i .sh-sd, .sh-i .sh-up { background: var(--side); }
 .sh-i.on .sh-sd, .sh-i.on .sh-up, .sh-i:hover .sh-sd, .sh-i:hover .sh-up { background: transparent; }
 .sh-i .sh-sd.ok { color: var(--done); }
+.sh-i .sh-sd.warn { color: var(--amber-text); }
+.sh-i .sh-sd.down { color: var(--red-text); }
+.sh-i .sh-sd.unk, .sh-i .sh-up { color: var(--ink3); }
+.sh-i .sh-up.sec { color: var(--red-text); }
 @container proto (max-width: 860px) {
   .sh-rail { box-shadow: inset 0 1px 0 var(--ring); border-top: 0; padding: 5px 2px 4px; }  /* 53 tall, as before: the strip sits on it (bottom: 53px) */
   .sh-i { width: 44px; height: 44px; }
@@ -32,7 +36,7 @@ body { background: var(--canvas); }
 }
 
 /* ---- the top bar and the crumb ---- */
-.sh-top { background: color-mix(in srgb, var(--canvas) 90%, transparent); border-bottom: 0; box-shadow: 0 1px 0 var(--ring); font-family: var(--sans); padding: 10px 24px; }
+.sh-top { background: color-mix(in srgb, var(--canvas) 90%, transparent); border-bottom: 0; box-shadow: 0 1px 0 var(--ring); font-family: var(--sans); padding: 10px 24px; color: var(--ink2); }
 h1.sh-crumb { font: 600 15px/1.3 var(--sans); letter-spacing: 0; color: var(--ink); gap: 6px; cursor: default; }
 .sh-crumb a { color: var(--ink2); font-weight: 500; text-decoration: none; border-radius: var(--r-pill); padding: 4px 8px; margin-left: -8px; }
 .sh-crumb a:hover, .sh-crumb a:focus-visible { color: var(--ink); background: var(--s1); }
@@ -42,7 +46,7 @@ h1.sh-crumb { font: 600 15px/1.3 var(--sans); letter-spacing: 0; color: var(--in
 .sh-search input { font: 14px var(--sans); color: var(--ink); }
 .sh-search input::placeholder { color: var(--ink3); }
 .sh-search:focus-within { outline: 2px solid var(--accent-text); outline-offset: 2px; border-radius: var(--r-pill); }
-.sh-found { border: 0; border-radius: var(--r-row); background: var(--s1); box-shadow: inset 0 0 0 1px var(--ring), 0 24px 60px -24px #000; padding: 6px; }
+.sh-found { border: 0; border-radius: var(--r-row); background: var(--s1); box-shadow: inset 0 0 0 1px var(--ring), 0 24px 60px -24px var(--stage); padding: 6px; }
 .sh-found a { border-radius: 12px; font: 13px var(--sans); letter-spacing: 0; color: var(--ink); }
 .sh-found a:hover, .sh-found a:focus-visible { color: var(--ink); background: var(--s2); }
 .sh-found li.none { font: 13px var(--sans); color: var(--ink2); }
@@ -64,6 +68,9 @@ h1.sh-crumb { font: 600 15px/1.3 var(--sans); letter-spacing: 0; color: var(--in
 .menu-list a { border: 0; border-radius: 12px; font: 13px var(--sans); letter-spacing: 0; color: var(--ink); }
 .menu-list a:hover, .menu-list a:focus-visible { color: var(--ink); background: var(--s2); box-shadow: none; }
 .menu.um .menu-list { min-width: 300px; }
+/* in the top bar the You menu's shadow is the world's stage, and its quiet words the Ghost UI's ink */
+.sh-top .menu.um .menu-list { box-shadow: inset 0 0 0 1px var(--ring), 0 24px 60px -24px var(--stage); }
+.sh-top .menu.um .muted, .sh-top .menu.um .st.unk, .sh-found .muted { color: var(--ink3); }
 .menu.um .menu-list a:first-child { grid-template-columns: 40px minmax(0, 1fr) auto; padding: 8px; }
 .um-who { display: grid; gap: 1px; min-width: 0; }
 .um-who b { color: var(--ink); font-weight: 600; letter-spacing: .04em; }
