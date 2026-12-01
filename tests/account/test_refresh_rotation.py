@@ -24,6 +24,8 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.parse
+import urllib.request
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -160,13 +162,35 @@ class Rotation(unittest.TestCase):
     def test_a_program_that_lost_the_race_without_the_lock_takes_the_winners_token(self):
         """Two programs that can't see each other's lock (a sandbox, another runtime folder):
         the issuer's grace period (rotation_grace_period) lets the loser trade the old token in
-        once more. This is the case that ended the sign-in when the grace period was 0 s."""
+        once more. This is the case that ended the sign-in when the grace period was 0 s.
+
+        Both trades give a new refresh token, and either program may save its own last. The
+        real issuer keeps both new tokens valid (checked 1 Dec 2026, bromigOS#259), and so does
+        the stand-in: it once kept only the newest, so whichever saved last could hold a token
+        the stand-in refused, and this test failed about one run in four."""
         self.acct.grace = 60
         ok = self.week(programs=2, rounds=50, nolock=True)
         self.assertEqual(self.acct.reused, [])
         self.assertEqual(ok, {0: 50, 1: 50})
         A._cache.clear()
         self.assertTrue(A.status("bromigos")["signed_in"])
+
+    def test_the_stand_in_keeps_both_tokens_from_a_trade_twice_in_the_grace_period(self):
+        """As the real issuer (checked 1 Dec 2026, bromigOS#259): R0 traded twice inside the
+        grace period gives R1 and R2, and both then trade in."""
+        self.acct.grace = 60
+
+        def trade(r):
+            body = urllib.parse.urlencode({"grant_type": "refresh_token", "refresh_token": r,
+                                           "client_id": "bromigos-cli"}).encode()
+            with urllib.request.urlopen(self.srv.issuer + "/token", body) as resp:
+                return json.load(resp)["refresh_token"]
+
+        r1, r2 = trade("ref-0"), trade("ref-0")
+        self.assertNotEqual(r1, r2)
+        self.assertTrue(trade(r1))
+        self.assertTrue(trade(r2))
+        self.assertEqual(self.acct.reused, [])
 
     def test_a_kept_old_token_after_a_401_gets_the_newer_one_and_rotates_nothing(self):
         expire_now()
