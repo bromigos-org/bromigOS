@@ -1,0 +1,11 @@
+Example Co: making things is on: the ghosts may make things within the budgets
+  Outward (posting, scheduling, boosting): off
+  studio                   140 of 500 credits this week · 360 left
+                           per act 60 · per run 120 · 1 refused today
+
+Other Co: making things is not reported by the lab yet
+  No budget set: nothing can be made until the lab's settings give one.
+  May be old: the lab hasn't reported in half an hour.
+
+Stop every act at once: bromigos ghosts acts stop --company NAME; start again
+with acts start.

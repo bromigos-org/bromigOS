@@ -1,0 +1,14 @@
+Example Co: 2 on, 1 paused
+  keeper                 Docs keeper                  next 2026-11-28 18:00
+                         the lab's model · every weekday at 7:00
+  morning                Morning brief                next 2026-11-29 07:00
+                         Claude · every weekday at 7:00
+  recap                  Weekly recap                 paused
+                         Claude · every weekday at 7:00
+
+Other Co: 1 on, 0 paused
+  watch                  Competitor watch             next 2026-11-29 09:00
+                         the lab's model · every weekday at 7:00
+
+Run one now: bromigos ghosts schedule run ID --company NAME (an owner's choice;
+the next tick starts it on an account with room).

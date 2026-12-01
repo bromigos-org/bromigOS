@@ -274,6 +274,16 @@ Some things your sign-in can't see, and the screen says so: the stop-all switch 
 
 `--company NAME[,NAME]` narrows it; `--json` prints every company with its `gaps` (`id`, `severity`, `words`, `fix`), its rows, its jobs and its work counts. Exit status: 0 when everything is on, 1 when something needs a look, and the usual 2, 3 and 4.
 
+## Jobs and making things
+
+**`bromigos ghosts schedule`** lists each company's scheduled jobs: on or paused, the model each runs on (Claude, the lab's model, or the lab's gateway), and its next run. It reads `GET /v1/schedules`.
+
+**`bromigos ghosts schedule run ID --company NAME`** runs one now. It is an owner's choice on the job, the same as the card's Run now (`POST /v1/t/{company}/schedules/{id}/run`). The next tick carries it out with every guard a planned run has, on a Claude account that has room, so nobody picks an account by hand or retries a benched one. The command waits for the tick's answer, up to 15 minutes (`GET /v1/t/{company}/choices/{id}`), and prints its line: "Started: Morning brief runs now." or "Not started: …" (exit 3). `--no-wait` stops after the choice is queued.
+
+**`bromigos ghosts acts`** shows making things, per company: the switch (on, off or stopped), the outward switch, and each budget: what was spent, what's left, the caps per act and per run, and what was refused or held today. These are the company's `switches` and `budget.*` connection rows.
+
+**`bromigos ghosts acts stop --company NAME`** stops every act of one company at once; `acts start` lifts the stop. Only a founder can do this. The lab's receiver writes the stop (`POST /v1/connect/acts/stop` with `{"company", "stopped"}`), and the broker refuses every act within about two minutes. The command then waits until the lab itself reports the switch as stopped or started. If the lab hasn't reported it within ten minutes, the command exits 5 and points at `bromigos lab doctor`. A receiver older than this route answers 404, and the command says so.
+
 ## watch
 
 `watch` keeps one number, the last `seq` it printed, and shows each event once:
@@ -575,6 +585,7 @@ A new field may appear in schema 1. A change to an existing one means schema 2.
 | 2 | Bad input: an unknown option, a REF of no known form, a bad `--limit`, or no `url` in `ghosts.toml`. |
 | 3 | Denied: not signed in, the sign-in refused, `403`, `404` (no such session that you can see), `410` (an edition withdrawn), a note the mailbox refused, or a lab that doesn't publish editions. |
 | 4 | The store didn't answer (the kept answer is shown with its age, if there is one), or it refused with a `409`: answered first, a newer version, expired, a fourth hop, an edition not previewed. |
+| 5 | `acts stop` or `start`: the lab didn't report the change within the time it promises. |
 
 ## Tests
 

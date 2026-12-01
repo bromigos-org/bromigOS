@@ -172,6 +172,18 @@ and what needs you.
 It says too what your sign-in can't see (the stop-all switch, the timer, the egress mode, the
 engine's version), which `bromigos lab doctor` shows on your lab operator's computer.
 
+### Run a job now, and stop making things
+
+```
+bromigos ghosts schedule                                   # every job, its model and next run
+bromigos ghosts schedule run morning-brief --company example-co
+bromigos ghosts acts                                       # the budgets: spent, left, the caps
+bromigos ghosts acts stop --company example-co             # stop every act now; acts start undoes it
+```
+
+A run now goes to the next tick, which starts it on a Claude account that has room and tells
+you what happened. A stop waits until your lab reports it.
+
 ### Tell them how they did
 
 ```bash
