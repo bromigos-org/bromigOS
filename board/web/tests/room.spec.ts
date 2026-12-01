@@ -713,12 +713,14 @@ test("a ghost's question is drawn from its card too, and its pick marks the opti
 test("a working card shows its purpose line and still says the review sent it back", async ({ page }) => {
   await open(page, "shift", "c/example-co");
   const signup = page.locator(".rm-card", { hasText: "Fix the signup confirm link" });
-  await expect(signup.locator(".rm-purpose")).toHaveText("Old confirm links stop working. · Checks are running.");
+  // its state ("Checks are running.") is in the sentence already, so the goal alone
+  await expect(signup.locator(".rm-purpose")).toHaveText("Old confirm links stop working.");
   await expect(signup.locator(".rm-phrase")).toContainText("The last review sent it back: the confirm token is never checked for expiry");
   await expect(signup.locator(".cd")).toHaveCount(0);
-  // a goal that only repeats the title isn't said again: the state alone
+  // the store's own facts (its goal the title's first words, a generic state) say no more than the card: no line
   const own = page.locator(".rm-card", { hasText: "Tidy the widget docs" });
-  await expect(own.locator(".rm-purpose")).toHaveText("Being worked on.");
+  await expect(own.locator(".rm-purpose")).toHaveCount(0);
+  await expect(own.locator(".rm-phrase")).toHaveText("You are editing.");
 });
 
 test("a store without the card shape keeps the board's own words: the sentence, the question, no pick", async ({ page }) => {

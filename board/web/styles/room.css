@@ -242,7 +242,7 @@ article.rm-card { position: relative; }
 
 /* the store's card (components/AskCard.tsx): what it is, why you, what was checked, my pick. A caption
    (small caps, ink3) beside each part, the words in ink2, the pick's choice in amber */
-.cd { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 13px; line-height: 1.45; }
+.cd { display: grid; grid-template-columns: 6.6em minmax(0, 1fr); gap: 4px 10px; margin: 0; font-size: 13px; line-height: 1.45; }
 .cd-part { display: contents; }
 .cd dt { color: var(--ink3); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding-top: 2px; }
 .cd dd { margin: 0; color: var(--ink2); overflow-wrap: anywhere; }
@@ -254,8 +254,8 @@ article.rm-card { position: relative; }
 .pp-goal { color: var(--ink); font-weight: 600; }
 .pp-goal + .pp-state::before { content: " · "; color: var(--ink3); }
 /* the ticket page's Purpose: the goal, the state, and the stage as a short bar with its words */
-.pp-full { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 0; }
-.pp-stage { display: inline-flex; align-items: center; gap: 8px; margin-left: 12px; color: var(--ink2); }
+.pp-full { display: inline; }
+.pp-stage { display: inline-flex; align-items: center; gap: 8px; margin-left: 12px; color: var(--ink2); vertical-align: middle; }
 .pp-bar { display: inline-block; width: 72px; height: 6px; border-radius: var(--r-pill); background: var(--s3); overflow: hidden; }
 .pp-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent-text); }
 .tp-q { font-size: 18px; }

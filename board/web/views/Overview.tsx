@@ -200,7 +200,7 @@ function NeedCard({ n, co, now, canAct }: { n: OvNeed; co: OvCompany | undefined
       ) : (
         <span className="rq-question">{title}</span>
       )}
-      {n.purpose && <PurposeLine p={n.purpose} title={title} />}
+      {n.purpose && <PurposeLine p={n.purpose} title={title} said={n.card?.what || n.plain || n.why} />}
       {q && <span className="small gx-why ov-waits" title={`What waits on your answer to ${q.short_id}${n.why ? `. ${n.why}` : ""}`}>{waitsOn(q, now)}</span>}
       {/* the store's card (agents #280): what it is, why you, what was checked, the pick; else the board's own line */}
       {n.card ? <CardParts card={n.card} what={!same(n.card.what, title) && !(q && same(n.card.what, q.scope))} />

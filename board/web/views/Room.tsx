@@ -171,7 +171,7 @@ function Card({ r, co, deep, isNew, canAct }: { r: ShiftRow; co: string; deep: b
   const title = r.plain_title || r.title;
   const line = r.plain || r.phrase;
   // the sentence says more than the purpose's state, or it isn't said twice
-  const said = line && !(r.purpose?.state && same(line, r.purpose.state));
+  const said = line && !(r.purpose?.by === "model" && r.purpose.state && same(line, r.purpose.state));
   const repo = repoOf(r);
   return (
     <article className={`rm-card gx-card rm-${r.lane}${r.ask ? " gx-decision" : ""}`} aria-label={title}>
@@ -190,7 +190,7 @@ function Card({ r, co, deep, isNew, canAct }: { r: ShiftRow; co: string; deep: b
           {isNew && <span className="rm-dot" role="img" aria-label="unread" />}
         </span>
       </span>
-      {r.purpose && <PurposeLine p={r.purpose} title={title} />}
+      {r.purpose && <PurposeLine p={r.purpose} title={title} said={r.card ? r.card.what : said ? line : ""} />}
       {r.card ? <CardParts card={r.card} />
         : said && <p className={`rm-phrase gx-tone-${tone}`} title="Where it stands">{line}</p>}
       {r.ask && <Choices ask={r.ask} canAct={canAct} chose={r.choice} pick={r.card?.pick?.choice} question={!r.card}

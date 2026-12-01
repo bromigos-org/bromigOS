@@ -270,7 +270,8 @@ test("Command Center cards are drawn from the store's card: the parts in order, 
   await expect(picked).toHaveClass(/ch-amb/);
   await expect(stuck.locator(".ch-pill.ch-amb")).toHaveCount(1);
   await expect(stuck.locator(".ch-q")).toHaveCount(0);
-  await expect(stuck.locator(".rm-purpose")).toHaveText("Sprites stay still on resize. · Stopped: two checks fail.");
+  // its goal; its state ("Stopped: two checks fail.") is in What it is already
+  await expect(stuck.locator(".rm-purpose")).toHaveText("Sprites stay still on resize.");
   // a card the store gave none (a failed job) keeps the board's own words and no pick
   const failed = ov.locator(".ov-need", { hasText: "Failed run" });
   await expect(failed.locator(".cd")).toHaveCount(0);

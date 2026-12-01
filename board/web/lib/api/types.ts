@@ -587,6 +587,9 @@ export interface ShiftPurpose {
   stage: 10 | 25 | 50 | 75 | 90 | 100 | null;
   /** The stage in words: "being built", "merged". */
   stage_words: string;
+  /** "model": the lead put it in words; "facts": the store's own words from the lane and counts
+   *  (its goal is the title's first words), which a card leaves to its own sentence. */
+  by: "facts" | "model";
 }
 
 export type ChoiceKind = "retry" | "retry_narrow" | "handoff" | "drop" | "accept" | "decline" | "run_again" | "pause_job" | "answer";

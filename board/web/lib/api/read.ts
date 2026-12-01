@@ -558,7 +558,7 @@ function purposeOf(v: unknown): ShiftPurpose | null {
   const goal = short(p.goal), state = short(p.state);
   if (!goal && !state) return null;
   const stage = (STAGES as readonly unknown[]).includes(p.stage) ? (p.stage as ShiftPurpose["stage"]) : null;
-  return { goal, state, stage, stage_words: stage === null ? "" : str(p.stage_words).slice(0, 40) };
+  return { goal, state, stage, stage_words: stage === null ? "" : str(p.stage_words).slice(0, 40), by: p.by === "model" ? "model" : "facts" };
 }
 
 function choiceOf(v: unknown): ShiftChoiceState | null {
