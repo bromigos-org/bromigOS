@@ -44,7 +44,9 @@
    "schedule_id": null,
    "open": "/c/example-co/s/ses_e0000000000000000000000129",
    "plain": "",
-   "ask": null
+   "ask": null,
+   "card": null,
+   "purpose": null
   },
   {
    "company": "example-co",
@@ -63,7 +65,9 @@
    "schedule_id": null,
    "open": "/c/example-co/s/ses_e0000000000000000000000124",
    "plain": "",
-   "ask": null
+   "ask": null,
+   "card": null,
+   "purpose": null
   },
   {
    "company": "night-block",
@@ -95,7 +99,9 @@
    "schedule_id": null,
    "open": "/c/night-block/s/ses_n000000000000000000000002a",
    "plain": "",
-   "ask": null
+   "ask": null,
+   "card": null,
+   "purpose": null
   },
   {
    "company": "example-co",
@@ -114,7 +120,9 @@
    "schedule_id": "competitor-watch",
    "open": "/c/example-co/s/ses_e0000000000000000000000fa2",
    "plain": "",
-   "ask": null
+   "ask": null,
+   "card": null,
+   "purpose": null
   }
  ],
  "now": [
