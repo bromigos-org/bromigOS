@@ -16,6 +16,43 @@ REQ = "req_3c5d7e9f1g3h5j7k9m1n3p5q7r"
 DRAFT = "req_6f8g0h2j4k6m8n0p2q4r6s8t0v"
 
 
+def conn(id_, group, name, state, **more):
+    row = {"id": id_, "group": group, "name": name, "provider": None, "state": state, "as_whom": None, "since": None, "may": [], "outward": False,
+           "last_ok": None, "last_refused": None, "refused_reason": None, "expires_at": None, "detail": None, "needs": None, "connect": "lab",
+           "host": None, "account": None, "borrowed_from": None, "customer_data": None, "budget": None, "switches": None, "acts": None,
+           "queries": None, "usage": None}
+    row.update(more)
+    return row
+
+
+# What each company has connected for its agents (GET /v1/connections; the engine's docs/connections.md).
+CONNECTIONS = {
+    "example-co": {"synced_at": "2026-11-28T11:50:00Z", "heard_at": "2026-11-28T11:58:00Z", "stale": False, "says": None, "entries": [
+        conn("google", "workspace", "Google Workspace", "connected", connect="oauth", as_whom="agents@example.com", last_ok="2026-11-28T11:00:00Z",
+             may=["read", "write", "act"]),
+        conn("mail", "mail", "Email", "not_available", connect="later", needs="A decision first: what the lab may read from a company inbox."),
+        conn("plane", "tracker", "Plane", "connected", connect="token", last_ok="2026-11-28T10:00:00Z"),
+        conn("github", "code", "GitHub", "not_connected", connect="token", needs="Install the business's GitHub App on its organisation."),
+        conn("claude_1", "models", "Claude account 1", "benched", account="1",
+             usage={"state": "resting", "used_pct": 100, "window": "seven_day", "resets_at": "2026-11-28T20:00:00Z", "until": "2026-11-28T20:00:00Z",
+                    "as_of": "2026-11-28T11:40:00Z"}),
+        conn("claude_2", "models", "Claude account 2", "connected", account="2", last_ok="2026-11-28T11:00:00Z",
+             usage={"state": "available", "used_pct": 18, "window": "seven_day", "resets_at": None, "until": None, "as_of": "2026-11-28T11:40:00Z"}),
+        conn("switches", "budgets", "Making things", "on", connect="settings", switches={"acts": "on", "outward": "off", "stop": False}),
+        conn("budget.studio", "budgets", "Budget: studio", "on", connect="settings",
+             budget={"unit": "credits", "period": "week", "period_end": None, "budget": "500", "spent": "140", "reserved": "0", "left": "360",
+                     "per_act": "60", "per_run": "120", "acts": 6, "unknown": 0, "refused_24h": 1, "held": 0}),
+    ]},
+    "other-co": {"synced_at": "2026-11-28T11:50:00Z", "heard_at": "2026-11-28T11:00:00Z", "stale": True, "says": None, "entries": [
+        conn("google", "workspace", "Google Workspace", "needs_signin", connect="oauth", as_whom="founder@other.example",
+             last_refused="2026-11-28T09:00:00Z", refused_reason="consent_needed"),
+        conn("claude_1", "models", "Claude account 1", "connected", account="1", borrowed_from="example-co"),
+        conn("tools", "tools", "The business's own tools", "not_connected", connect="token",
+             needs="List the product's connection, its reads and its acts in the lab's settings, then store its token."),
+    ]},
+}
+
+
 def ghost(gid):
     return {"id": gid, "roster": "public", "assigned_by": "role", "identity_version": "public-2026-11-28"}
 
@@ -147,6 +184,7 @@ class Command:
     """The Command Center's state. Tests change it directly."""
 
     def __init__(self):
+        self.flows, self.clients, self.connect_refusal = {}, [], None
         self.tracker = False          # True: a store with the tracker (yours, plates, due dates, /v1/tracker)
         self.enabled = True           # False: a store from before these routes (404)
         self.feedback = []            # bodies of every feedback taken
@@ -167,7 +205,20 @@ class CommandRoutes:
 
     def command_get(self, parts, qs):
         st = self.store.command
-        if parts[:1] != ["v1"] or len(parts) != 2 or parts[1] not in ("command", "calendar", "crew", "schedules", "tracker"):
+        if parts[:3] == ["v1", "connect", "flows"] and len(parts) == 4:
+            flow = st.flows.get(parts[3])
+            if flow is None or flow["by"] != self.headers.get("Authorization", ""):
+                self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "No such sign-in."}})
+                return True
+            flow["polls"] += 1
+            done = flow["polls"] >= 2
+            body = {"schema": 1, "flow": parts[3], "state": ("refused" if st.connect_refusal else "done") if done else "pending",
+                    "words": (st.connect_refusal or "Connected as agents@example.com. Every screen shows it within about six minutes.") if done
+                    else "Waiting for Google's sign-in.", "as_whom": "agents@example.com" if done and not st.connect_refusal else None}
+            self.send_json(200, body)
+            return True
+        if parts[:1] != ["v1"] or len(parts) != 2 or parts[1] not in ("command", "calendar", "crew", "schedules", "tracker",
+                                                                                  "connections"):
             return False
         if not st.enabled or (parts[1] == "tracker" and not st.tracker):
             self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
@@ -218,6 +269,11 @@ class CommandRoutes:
             if qs.get("assignee") == "me":
                 items = [i for i in items if any(a.get("name") == "pat" for a in i["assignees"])]
             body = {"schema": 1, "companies": cos, "items": items, **{k: pick(TRACKER[k]) for k in ("cycles", "modules", "projects")}}
+        elif parts[1] == "connections":
+            roles = self._co_roles()
+            body = {"schema": 1, "companies": cos, "generated_at": "2026-11-28T12:00:00Z",
+                    "connections": [dict(CONNECTIONS[c["slug"]], company=c["slug"], role=roles.get(c["slug"]), can_change=roles.get(c["slug"]) == "owner")
+                                    for c in cos]}
         else:
             body = {"schema": 1, "companies": cos, "schedules": []}
         self.send_json(200, body)
@@ -225,6 +281,33 @@ class CommandRoutes:
 
     def command_write(self, rest, body):
         st = self.store.command
+        if rest[:2] == ["connect", "google"] and len(rest) == 3:
+            # The lab's connections receiver, as strict as the real one on what it checks first.
+            role = self._co_roles().get(body.get("company"))
+            if role is None:
+                self.send_json(404, {"schema": 1, "error": {"code": "unknown_company", "message": "No such company."}})
+            elif role != "owner":
+                self.send_json(403, {"schema": 1, "error": {"code": "not_company_owner",
+                                                            "message": "Only a founder of this business can connect, change or disconnect its accounts."}})
+            elif rest[2] == "clients":
+                if "web" not in body:
+                    self.send_json(400, {"schema": 1, "error": {"code": "web_client_needed", "message": "The web client is needed every time."}})
+                else:
+                    stored = [{"client": k, "ends_in": "••••" + body[k]["client_secret"][-4:]} for k in ("web", "desktop") if k in body]
+                    st.clients.append(body)
+                    self.send_json(200, {"schema": 1, "stored": stored, "words": "Stored. You may delete the downloaded files now."})
+            elif rest[2] == "start":
+                if not body.get("customer_data"):
+                    self.send_json(400, {"schema": 1, "error": {"code": "customer_data_needed", "message": "Which folders, drives or calendars hold customers' material? They will not be read."}})
+                else:
+                    flow = f"cfl_{len(st.flows):022d}"
+                    st.flows[flow] = {"by": self.headers.get("Authorization", ""), "polls": 0, "body": body}
+                    self.send_json(200, {"schema": 1, "flow": flow, "state": "s" * 43, "redirect_port": None,
+                                         "auth_url": "https://accounts.google.com/o/oauth2/v2/auth?client_id=web&state=" + "s" * 43,
+                                         "expires_at": "2026-11-28T12:10:00Z"})
+            else:
+                self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+            return True
         if rest[2:] not in (["feedback"], ["direction"]) or rest[:1] != ["t"]:
             return False
         slug = rest[1]

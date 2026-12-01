@@ -1,0 +1,119 @@
+"""`bromigos connect`: each company's connections for its agents, against the stand-in store
+(fake_command.py), with a golden text in golden/.
+
+    PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p test_connect.py
+"""
+import contextlib
+import importlib.machinery
+import importlib.util
+import io
+import json
+import os
+
+from test_ghosts import REPO, Base, G  # noqa: F401
+
+
+def load_connect():
+    loader = importlib.machinery.SourceFileLoader("connect_cli", str(REPO / "bin" / "bromigos-connect"))
+    spec = importlib.util.spec_from_loader("connect_cli", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+CONNECT = load_connect()
+
+
+class Connect(Base):
+    def run_connect(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = CONNECT.main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_every_company_with_its_gaps(self):
+        code, out, err = self.run_connect()
+        self.assertEqual((code, err), (0, ""))
+        self.golden("connect.txt", out)
+        self.assertIn("Example Co: 1 needs you", out)                       # GitHub isn't connected
+        self.assertIn("as agents@example.com", out)
+        self.assertIn("borrowed from example-co", out)
+        self.assertIn("needs signing in again", out)
+        self.assertIn("140 of 500 credits this week", out)
+        self.assertIn("may be old", out)                                  # other-co's broker went quiet
+
+    def test_company_narrows(self):
+        code, out, _ = self.run_connect("--company", "other-co")
+        self.assertEqual(code, 0)
+        self.assertNotIn("Example Co", out)
+        self.assertTrue(any("companies=other-co" in p for p, _ in self.store.requests))
+
+    def test_json_never_holds_a_value(self):
+        doc = json.loads(self.run_connect("--json")[1])
+        self.assertEqual(doc["kind"], "connections")
+        self.assertEqual([c["company"] for c in doc["connections"]], ["example-co", "other-co"])
+        for c in doc["connections"]:
+            for e in c["entries"]:
+                self.assertFalse({"token", "refresh_token", "secret", "value"} & set(e))
+
+    def test_bad_options(self):
+        self.assertEqual(self.run_connect("--company", "Not A Slug")[0], G.BAD)
+        self.assertEqual(self.run_connect("--frobnicate")[0], G.BAD)
+
+    def test_an_older_store_says_so(self):
+        self.store.command.enabled = False
+        code, _out, err = self.run_connect()
+        self.assertNotEqual(code, 0)
+        self.assertIn("no connections yet", err)
+
+
+class ConnectGoogle(Connect):
+    def setUp(self):
+        super().setUp()
+        self.files = []
+        for name, key, secret in (("web.json", "web", "GOCSPX-web-0000wxyz"), ("desktop.json", "installed", "GOCSPX-desk-0000abcd")):
+            path = self.root / name
+            path.write_text(json.dumps({key: {"client_id": f"1-{key}.apps.googleusercontent.com", "client_secret": secret}}))
+            self.files.append(str(path))
+
+    def test_connect_as_a_founder(self):
+        code, out, err = self.run_connect("google", "--company", "example-co", "--customer-data", "none", "--no-browser")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("https://accounts.google.com/o/oauth2/v2/auth", out)
+        self.assertIn("Connected as agents@example.com", out)
+        flow = next(iter(self.store.command.flows.values()))
+        self.assertEqual((flow["body"]["customer_data"], flow["body"]["redirect"], flow["body"]["surface"]), ({"none": True}, "web", "cli"))
+
+    def test_the_customer_data_question_is_never_skipped(self):
+        code, _out, err = self.run_connect("google", "--company", "example-co", "--no-browser")
+        self.assertEqual(code, G.BAD)
+        self.assertIn("customers' material", err)
+        code, _out, err = self.run_connect("google", "--company", "example-co", "--customer-data", "folders=../x", "--no-browser")
+        self.assertEqual(code, G.BAD)
+        self.assertEqual(self.store.command.flows, {})
+        code, _out, _err = self.run_connect("google", "--company", "example-co", "--customer-data", "folders=1Abc,1Def calendars=c_1@group.calendar.google.com",
+                                            "--no-browser")
+        self.assertEqual(code, 0)
+        flow = next(iter(self.store.command.flows.values()))
+        self.assertEqual(flow["body"]["customer_data"], {"folders": ["1Abc", "1Def"], "calendars": ["c_1@group.calendar.google.com"]})
+
+    def test_googles_refusal_in_the_labs_words(self):
+        self.store.command.connect_refusal = "Not every permission was allowed (drive): connect again and tick every box."
+        code, _out, err = self.run_connect("google", "--company", "example-co", "--customer-data", "none", "--no-browser")
+        self.assertEqual(code, G.DENIED)
+        self.assertIn("tick every box", err)
+
+    def test_a_member_is_told_who_may(self):
+        self.store.accept.add("member-token")
+        os.environ["BROMIGOS_TOKEN"] = "member-token"
+        code, _out, err = self.run_connect("google", "--company", "example-co", "--customer-data", "none", "--no-browser")
+        self.assertNotEqual(code, 0)
+        self.assertIn("Only a founder", err)
+
+    def test_the_clients_from_googles_files_and_only_their_ends(self):
+        code, out, err = self.run_connect("google", "--clients", *self.files, "--company", "example-co")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("Stored the web client (secret ending ••••wxyz)", out)
+        self.assertNotIn("GOCSPX-web-0000wxyz", out)
+        sent = self.store.command.clients[-1]
+        self.assertEqual(sorted(k for k in sent if k in ("web", "desktop")), ["desktop", "web"])

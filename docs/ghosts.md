@@ -184,6 +184,45 @@ Ghost ids are drawn only through the public roster (an unlisted id is `◇`), co
 and titles are cleaned like every other text of the store's, and `color` is an index into
 the surface's own palette.
 
+## Connections
+
+`bromigos connect` lists what each of your companies has connected for its ghosts, and how each stands: one line for everything they can use, connected or not, grouped as workspace, mail, tracker, code, models, its own tools, making things, and social. Each line has a mark and the state in words, then as whom it is connected, when it was last used, or, when it isn't connected, what it takes. A model account that rests until its usage window resets says until when; one another company lends says so.
+
+```text
+Example Co: 1 needs you
+  Workspace
+    ● Google Workspace              connected
+        as agents@example.com · used 1 h ago
+  Code
+    ○ GitHub                        not connected
+        Install the business's GitHub App on its organisation.
+  Models
+    ◐ Claude account 1              benched
+        until 2026-11-28 20:00 · 100% used
+```
+
+Marks: ● connected or on, ◐ benched, ▲ expires soon, ✕ needs signing in again (or refused, or stopped), ○ not connected or off, · not available yet. `--company NAME[,NAME]` narrows it; `--json` prints the store's answer. It reads `GET /v1/connections` with your sign-in, the same answer every surface reads. The list never holds a key or a token: the store has no field for one.
+
+**Connecting Google Workspace.** A founder of the company connects it once, from a computer on your lab's private network:
+
+```text
+bromigos connect google --company example-co --customer-data none
+```
+
+1. It asks first which folders, drives or calendars hold customers' material: they will not be read. Answer `none`, or `folders=ID,ID calendars=ID drives=ID`. Nothing starts without an answer.
+2. Your browser opens Google's page. Choose the company's account and allow every permission it asks for.
+3. Google sends the browser back to your lab, which keeps the sign-in. The terminal then says "Connected as agents@…".
+
+Every screen shows the connection within a few minutes. The token never reaches this computer.
+
+Before the first connect, hand the lab the company's sign-in clients, once:
+
+```text
+bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co
+```
+
+These are the files Google offered when the Web application and Desktop app clients were made. It prints only how each secret ends.
+
 ## watch
 
 `watch` keeps one number, the last `seq` it printed, and shows each event once:

@@ -1,0 +1,38 @@
+Example Co: 1 needs you
+  Workspace
+    ● Google Workspace              connected
+        as agents@example.com · used 1 h ago
+  Mail
+    · Email                         not available yet
+        A decision first: what the lab may read from a company inbox.
+  Tracker
+    ● Plane                         connected
+        used 2 h ago
+  Code
+    ○ GitHub                        not connected
+        Install the business's GitHub App on its organisation.
+  Models
+    ◐ Claude account 1              benched
+        until 2026-11-28 20:00 · 100% used
+    ● Claude account 2              connected
+        used 1 h ago · 18% used
+  Making things
+    ● Making things                 on
+        acts on · outward off
+    ● Budget: studio                on
+        140 of 500 credits this week
+
+Other Co: 2 need you · may be old: the lab hasn't reported in half an hour
+  Workspace
+    ✕ Google Workspace              needs signing in again
+        as founder@other.example · refused 3 h ago
+  Models
+    ● Claude account 1              connected
+        borrowed from example-co
+  Its own tools
+    ○ The business's own tools      not connected
+        List the product's connection, its reads and its acts in the lab's
+        settings, then store its token.
+
+To connect a company's Google Workspace: bromigos connect google --company NAME.
+Every other row that isn't connected says what it takes.
