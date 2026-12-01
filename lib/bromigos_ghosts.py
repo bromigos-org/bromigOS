@@ -1913,6 +1913,209 @@ def render_connections(doc, t):
     return "\n".join(out).rstrip()
 
 
+# ------------------------------------------------------------------ status: is everything on
+# `bromigos ghosts status`: one screen per company, from the person's own sign-in and the store's
+# people's routes only (connections, schedules, the Command Center). `bromigos lab doctor`'s
+# ghosts checks read the same gaps (`status_view`), so both say the same thing. What only the
+# lab's operator can see is named, never guessed.
+
+# The receiver promises a founder's new sign-in reaches the broker within `synced_within_s`
+# (420 s: the lab's secret store copies it, then the broker reports every two minutes). A change
+# still not picked up after PICKUP_S is a finding.
+SYNC_S = 420
+PICKUP_S = 600
+STALE_S = 1800                    # the store's own `stale` (no report from the broker in 30 minutes)
+NOT_SEEN = ("the stop-all switch and the timer that starts the fleet",
+            "the egress mode of its shells",
+            "which engine version its control repository carries")
+NOT_SEEN_WORDS = ("Not visible with your sign-in: " + "; ".join(NOT_SEEN) +
+                  ". Your lab's operator sees them with `bromigos lab doctor`.")
+JOB_TIER_WORDS = {"local": "the lab's model", "frontier": "the lab's gateway", "subscription": "Claude"}
+JOBS_SHOWN = 6
+
+
+def _gap(company, ident, severity, words, fix=""):
+    return {"company": company, "id": ident, "severity": severity, "words": words, "fix": fix}
+
+
+def _jobs(jobs):
+    return f"{len(jobs)} job{'s run' if len(jobs) != 1 else ' runs'}"
+
+
+def gaps_of(c, jobs, t):
+    """What needs a look in one company (its connections block `c` and its jobs): a list of
+    {"company", "id", "severity": "fail"|"warn", "words", "fix"}. A row that is simply not
+    connected is not a gap here (a business may not use it); it is listed apart."""
+    slug = clean(c.get("company"), 63)
+    out = []
+    heard = moment(c.get("heard_at"))
+    rows = [e for e in c.get("entries") or [] if isinstance(e, dict)]
+    if c.get("stale"):
+        since = f"for {age_words(t - heard)}" if heard else "yet"
+        out.append(_gap(slug, "feed", "warn", f"The lab hasn't reported this company's connections {since} (it reports every two "
+                        "minutes), so what follows may be old.",
+                        "Ask your lab's operator to run `bromigos lab doctor`: the account broker may be down."))
+    if not rows and c.get("says"):
+        out.append(_gap(slug, "feed", "warn", clean(c.get("says"), 200), "Ask your lab's operator to run `bromigos lab doctor`."))
+    by_id = {e.get("id"): e for e in rows}
+    for e in rows:
+        ident, state, name = clean(e.get("id"), 60), e.get("state"), clean(e.get("name"), 60)
+        if e.get("pending"):
+            at = moment((e.get("changed") or {}).get("at"))
+            if at is not None and t - at > PICKUP_S:
+                out.append(_gap(slug, f"pickup.{ident}", "warn",
+                                f"{name} was connected {ago(t - at)} and the lab still hasn't picked it up: that takes about "
+                                f"{SYNC_S // 60} minutes.",
+                                "Ask your lab's operator to run `bromigos lab doctor`: the secret store may not be copying it."))
+            continue
+        if state == "needs_signin":
+            fix = (f"bromigos connect google --company {slug}" if ident == "google"
+                   else clean(e.get("needs"), 300) or "Sign in to it again.")
+            out.append(_gap(slug, f"signin.{ident}", "fail", f"{name} needs signing in again"
+                            + (f" (refused: {clean(e.get('refused_reason'), 60)})" if e.get("refused_reason") else "") + ".", fix))
+        elif state == "refused":
+            out.append(_gap(slug, f"refused.{ident}", "fail", f"{name} is refused"
+                            + (f": {clean(e.get('refused_reason'), 80)}" if e.get("refused_reason") else "") + ".",
+                            clean(e.get("needs"), 300)))
+        elif state == "expiring":
+            when = moment(e.get("expires_at"))
+            out.append(_gap(slug, f"expiring.{ident}", "warn", f"{name} expires {('on ' + clock(when)) if when else 'soon'}.",
+                            clean(e.get("needs"), 300) or "Renew it before then."))
+        elif state == "stopped":
+            out.append(_gap(slug, f"stopped.{ident}", "warn", f"{name} is stopped: every act is refused until the stop is lifted.", ""))
+        if ident == "google" and state in ("connected", "expiring") and e.get("customer_data") == "not_marked":
+            out.append(_gap(slug, "marking.google", "fail", "Google Workspace is connected, but nobody has said which folders, drives "
+                            "or calendars hold customers' material, so every Google read is refused.",
+                            f"bromigos connect google --company {slug} (it asks, then signs in again)"))
+    claude = [e for e in rows if e.get("group") == "models" and str(e.get("id") or "").startswith("claude_")]
+    usable = [e for e in claude if e.get("state") == "connected"]
+    if claude and not usable and all(e.get("state") == "benched" for e in claude):
+        backs = [moment((e.get("usage") or {}).get("until")) for e in claude]
+        backs = [b for b in backs if b]
+        out.append(_gap(slug, "accounts.benched", "warn", "Every Claude account is resting"
+                        + (f" until {clock(min(backs))}" if backs else "") + ": work and Claude jobs wait for one.", ""))
+    on = [j for j in jobs if j.get("enabled") and not j.get("removed_at")]
+    gateway = by_id.get("gateway_key") or {}
+    needs_gateway = [j for j in on if j.get("model_tier") in ("local", "frontier")]
+    if needs_gateway and gateway.get("state") != "connected":
+        out.append(_gap(slug, "gateway", "fail", f"{_jobs(needs_gateway)} on the lab's own models, but the lab's model gateway isn't connected for this company: "
+                        + ", ".join(clean(j.get("title") or j.get("id"), 40) for j in needs_gateway[:3]) + ".",
+                        clean(gateway.get("needs"), 300) or "Ask your lab's operator for this company's gateway key."))
+    needs_claude = [j for j in on if (j.get("model_tier") or "subscription") == "subscription"]
+    if needs_claude and not claude:
+        out.append(_gap(slug, "accounts.none", "fail", f"{_jobs(needs_claude)} on Claude, but no Claude account is connected for this company.",
+                        clean((by_id.get("claude") or {}).get("needs"), 300) or "Ask your lab's operator to add an account."))
+    return out
+
+
+def _counts(command, slug):
+    if not isinstance(command, dict):
+        return None
+    mine = lambda key: sum(1 for i in command.get(key) or [] if isinstance(i, dict) and i.get("company") == slug)  # noqa: E731
+    return {"needs_you": mine("needs_you"), "now": mine("now"), "upcoming": mine("upcoming")}
+
+
+def status_view(store, slugs=None):
+    """Every company's answer to "is everything on": {"companies": [{"company", "name", "role", "on",
+    "gaps", "not_connected", "connections", "jobs", "work", "heard_at", "stale", "not_seen"}]}.
+    Reads /v1/connections and /v1/schedules (both needed), and /v1/command when the store has it."""
+    t = now()
+    conns = connections(store, slugs)
+    try:
+        jobs = schedules(store, slugs).get("schedules") or []
+    except NoCommandCenter:
+        jobs = []
+    try:
+        command = command_center(store, slugs, days=1)
+    except NoCommandCenter:
+        command = None
+    names = {c.get("slug"): c for c in conns.get("companies") or [] if isinstance(c, dict)}
+    out = []
+    for c in conns.get("connections") or []:
+        if not isinstance(c, dict):
+            continue
+        slug = c.get("company")
+        mine = [j for j in jobs if isinstance(j, dict) and j.get("company") == slug]
+        gaps = gaps_of(c, mine, t)
+        rows = [e for e in c.get("entries") or [] if isinstance(e, dict)]
+        out.append({"company": slug, "name": clean((names.get(slug) or {}).get("name"), 60) or clean(slug, 63), "role": c.get("role"),
+                    "on": not gaps, "gaps": gaps,
+                    "not_connected": [{"id": e.get("id"), "name": e.get("name"), "needs": e.get("needs")} for e in rows
+                                      if e.get("state") == "not_connected" and not e.get("pending")],
+                    "connections": rows, "jobs": mine, "work": _counts(command, slug),
+                    "heard_at": c.get("heard_at"), "stale": bool(c.get("stale")), "not_seen": list(NOT_SEEN)})
+    return {"companies": out, "generated_at": t}
+
+
+def _job_line(j, t):
+    title = clean(j.get("title") or j.get("id"), 40)
+    tier = JOB_TIER_WORDS.get(j.get("model_tier") or "subscription", clean(j.get("model_tier"), 20))
+    if not j.get("enabled"):
+        return f"{title} · paused"
+    nxt = moment(j.get("next_run"))
+    return f"{title} · {tier} · " + (f"next {clock(nxt, with_date=False)}" if nxt else "no run planned")
+
+
+def render_status(doc, t):
+    """`bromigos ghosts status`: per company, what needs a look (with its fix), then what is on,
+    off and not connected, the model accounts, the jobs, the work, and what the sign-in can't see."""
+    out = []
+    for co in doc.get("companies") or []:
+        gaps, rows = co["gaps"], co["connections"]
+        role = {"owner": "you own it", "member": "you're a member"}.get(co.get("role"), "")
+        head = f"{co['name']}" + (f" ({role})" if role else "") + ": "
+        head += "everything is on" if not gaps else f"{len(gaps)} thing{'s' if len(gaps) != 1 else ''} need{'s' if len(gaps) == 1 else ''} a look"
+        out.append(head)
+        for g in gaps:
+            out += wrap(g["words"], "    ", first=f"  {'✕' if g['severity'] == 'fail' else '▲'} ")
+            if g.get("fix"):
+                out += wrap(g["fix"], "         ", first="    Fix: ")
+        on = [e for e in rows if e.get("state") in ("connected", "on", "expiring") and e.get("group") != "models"]
+        off = [e for e in rows if e.get("state") in ("off", "stopped")]
+        if on:
+            out += wrap(", ".join(clean(e.get("name"), 40) + (f" as {clean(e['as_whom'], 60)}" if e.get("as_whom") else "") for e in on),
+                        "                ", first="  On            ")
+        if off:
+            out += wrap(", ".join(clean(e.get("name"), 40) for e in off), "                ", first="  Off           ")
+        if co["not_connected"]:
+            out += wrap(", ".join(clean(n.get("name"), 40) for n in co["not_connected"]), "                ",
+                        first="  Not connected ")
+        models = [e for e in rows if e.get("group") == "models" and e.get("state") != "not_connected"]
+        if models:
+            first = True
+            for e in models:
+                line = f"{CONN_MARK.get(e.get('state'), '?')} {clean(e.get('name'), 40)}"
+                detail = connection_line(e, t)
+                out.append(("  Models        " if first else "                ") + cut(line + (f" · {detail}" if detail else ""), WIDTH - 16))
+                first = False
+        on_jobs = sorted((j for j in co["jobs"] if j.get("enabled")), key=lambda j: moment(j.get("next_run")) or float("inf"))
+        paused = [j for j in co["jobs"] if not j.get("enabled")]
+        if not co["jobs"]:
+            out.append("  Jobs          none scheduled")
+        else:
+            shown = on_jobs[:JOBS_SHOWN]
+            for i, j in enumerate(shown):
+                out.append(("  Jobs          " if i == 0 else "                ") + cut(_job_line(j, t), WIDTH - 16))
+            rest = len(on_jobs) - len(shown)
+            tail = ([f"{rest} more on"] if rest > 0 else []) + ([f"{len(paused)} paused"] if paused else [])
+            if tail:
+                out.append(("  Jobs          " if not shown else "                ") + " · ".join(tail))
+        w = co.get("work")
+        if w:
+            out.append(f"  Work          {w['needs_you']} need{'s' if w['needs_you'] == 1 else ''} you · {w['now']} going on · "
+                       f"{w['upcoming']} coming up within a day")
+        heard = moment(co.get("heard_at"))
+        out.append("  Lab report    " + (ago(t - heard) if heard else "none yet"))
+        out.append("")
+    if doc.get("companies"):
+        out += wrap(NOT_SEEN_WORDS, "")
+        if any(co["not_connected"] for co in doc["companies"]):
+            out += wrap("`bromigos connect --company NAME` says what each row that isn't connected takes.", "")
+    else:
+        out.append("Your account isn't a member of any company in this lab.")
+    return "\n".join(out).rstrip()
+
+
 # ------------------------------------------------------------------ connecting
 # The lab's connections receiver, behind the same name as the store (/v1/connect/; the engine's
 # docs/connections.md, "Connecting"): a founder connects a company's Google Workspace with their

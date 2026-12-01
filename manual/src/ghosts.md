@@ -156,6 +156,22 @@ Each line has a mark and its state in words, then one of:
 
 Add `--company NAME` to see one company.
 
+### Is everything on
+
+```
+bromigos ghosts status
+```
+
+One screen per company. First, anything that needs a look, each with the command or step that
+fixes it: a sign-in to do again, a connection the lab hasn't picked up yet after the seven
+minutes or so it takes, Google without the answer about customers' material, jobs that run on
+the lab's models with no key for them, all Claude accounts resting. Then what's on, what's off,
+what isn't connected, each model account, each job with the model it runs on and its next run,
+and what needs you.
+
+It says too what your sign-in can't see (the stop-all switch, the timer, the egress mode, the
+engine's version), which `bromigos lab doctor` shows on your lab operator's computer.
+
 ### Tell them how they did
 
 ```bash

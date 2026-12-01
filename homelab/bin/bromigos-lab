@@ -34,7 +34,9 @@
   bromigos lab jobs logs ID | cancel ID | retry ID
   bromigos lab doctor [--json] [--check ID]
                                     checks with fixes in plain words: DNS, TLS, GPUs, disks
-                                    and NAS, backups, GitOps drift, expiring tokens, targets
+                                    and NAS, backups, GitOps drift, expiring tokens, targets, and
+                                    your companies' ghosts: the names a sign-in needs, and each
+                                    company's connections and jobs (bromigos ghosts status)
   bromigos lab tasks [--json] [--all] [--width N] [--repo OWNER/NAME | --url URL]
                                     what your fleet of coding agents is doing: the tasks that need
                                     you, then proposed, working, waiting and done, each with its
@@ -453,7 +455,7 @@ def cmd_doctor(a):
     if a.json:
         dump(doc)
         return 0
-    if not doc.get("configured"):
+    if not doc.get("configured") and not any(f["check"] == "ghosts" for f in doc["findings"]):
         print("No homelab connected: bromigos lab connect.")
         return 0
     last = None

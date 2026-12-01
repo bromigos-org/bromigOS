@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # bromigos:summary=What your ghosts (AI coding agents) are doing and asking, across every company: the Command Center (what needs you, what's running, what's coming up, what finished), the calendar of scheduled jobs, the crew, their sessions from your lab's session store, one in full, one live, their requests and your answers, and the BRODEC jobs and Claude Code sessions on this computer
-# bromigos:args=[--company NAME] [--json] | calendar [--day|--week|--month] [--company NAME] [--json] | crew [--company NAME] [--json] | tracker [--mine|--ghost ID|--assignee NAME] [--all] [--company NAME] [--json] | feedback REF|--schedule ID|--ghost ID up|down|none [--comment TEXT] | direct TEXT [--company NAME] | list [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish
-# bromigos:examples=bromigos ghosts; bromigos ghosts calendar; bromigos ghosts calendar --month --company example-co; bromigos ghosts crew; bromigos ghosts tracker --mine; bromigos ghosts feedback GS-12 down --comment "too long"; bromigos ghosts direct "pause the research job" --company example-co; bromigos ghosts list; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json; bromigos ghosts requests; bromigos ghosts requests show Q-41; bromigos ghosts answer Q-41 --choice house; bromigos ghosts inbox; bromigos ghosts seen GS-12; bromigos ghosts notices --follow; bromigos ghosts register; bromigos ghosts mailbox accept preview; bromigos ghosts send GS-214 "the API moved to v2"; bromigos ghosts edition new GS-214 --to owner,member
+# bromigos:args=[--company NAME] [--json] | status [--company NAME] [--json] | calendar [--day|--week|--month] [--company NAME] [--json] | crew [--company NAME] [--json] | tracker [--mine|--ghost ID|--assignee NAME] [--all] [--company NAME] [--json] | feedback REF|--schedule ID|--ghost ID up|down|none [--comment TEXT] | direct TEXT [--company NAME] | list [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish
+# bromigos:examples=bromigos ghosts; bromigos ghosts status; bromigos ghosts status --company example-co; bromigos ghosts calendar; bromigos ghosts calendar --month --company example-co; bromigos ghosts crew; bromigos ghosts tracker --mine; bromigos ghosts feedback GS-12 down --comment "too long"; bromigos ghosts direct "pause the research job" --company example-co; bromigos ghosts list; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json; bromigos ghosts requests; bromigos ghosts requests show Q-41; bromigos ghosts answer Q-41 --choice house; bromigos ghosts inbox; bromigos ghosts seen GS-12; bromigos ghosts notices --follow; bromigos ghosts register; bromigos ghosts mailbox accept preview; bromigos ghosts send GS-214 "the API moved to v2"; bromigos ghosts edition new GS-214 --to owner,member
 """bromigos-ghosts (`bromigos ghosts`): what your ghosts are doing (docs/ghosts.md).
 
 A ghost is an AI coding agent that works for you. Each piece of its work is a session, kept
@@ -19,6 +19,12 @@ read place, your own coding sessions, your notes, your mailboxes and your editio
                                       doesn't apply: it always opens on every company)
       --days N                        how far "coming up" looks ahead: 1 to 31 (default 7)
       --json                          the Command Center as JSON
+  bromigos ghosts status              is everything on, per company: what needs a look, each with
+                                      the command or step that fixes it; then what is on, off and
+                                      not connected, the model accounts (benched until when), the
+                                      jobs with their model and next run, and the work. Exit 0
+                                      when everything is on, 1 when something needs a look
+      --company NAME[,NAME], --json   as above
   bromigos ghosts calendar            every company's scheduled jobs: the runs coming up, the
                                       runs that happened (filed, failed, missed) and
                                       deadlines, this week by day, on this computer's clock
@@ -181,7 +187,8 @@ token never has: a script doesn't answer a decision, give feedback or give VECTO
 `ghosts:send` (a personal access token may carry it); editions need `ghosts:share` (never a
 token's). `bromigos login` asks for all three.
 
-Exit status: 0 ok (an answer applied, or the store kept your first one), 2 a wrong command,
+Exit status: 0 ok (an answer applied, or the store kept your first one; for status: everything
+is on), 1 status found something that needs a look, 2 a wrong command,
 REF or choice (or a reserved request without a terminal), 3 denied (not signed in, refused,
 not yours to answer, or nothing that you can see), 4 the store didn't answer, the question
 changed, it expired or was withdrawn, or someone answered first. The outcome is printed;
@@ -1258,6 +1265,25 @@ def cmd_crew(args):
     return G.UNREACHABLE if stale_head else G.OK
 
 
+def cmd_status(args):
+    got, rest = options(args, ("--json",), ("--company",))
+    if rest:
+        raise G.Bad(f"status takes no {G.clean(rest[0], 30)!r}")
+    cfg = G.load_config()
+    store = store_for(cfg)
+    doc = G.status_view(store, narrow(got.get("--company")))
+    stale_head = store.stale is not None
+    if "--json" in got:
+        dump(dict({"kind": "ghosts.status", "companies": doc["companies"]}, **stale_fields(store)))
+    else:
+        if stale_head:
+            print(G.stale_head(store, G.now()))
+        print(G.render_status(doc, G.now()))
+    if stale_head:
+        return G.UNREACHABLE
+    return 1 if any(co["gaps"] for co in doc["companies"]) else G.OK
+
+
 def cmd_tracker(args):
     got, rest = options(args, ("--json", "--mine", "--all"), ("--company", "--ghost", "--assignee"))
     if rest:
@@ -1374,7 +1400,7 @@ VERBS = {"list": cmd_list, "show": cmd_show, "watch": cmd_watch, "local": cmd_lo
          "answer": cmd_answer, "inbox": cmd_inbox, "seen": cmd_seen, "notices": cmd_notices,
          "register": cmd_register, "hook": cmd_hook, "send": cmd_send, "ask": cmd_ask, "messages": cmd_messages,
          "mailbox": cmd_mailbox, "edition": cmd_edition, "command": cmd_command, "calendar": cmd_calendar,
-         "crew": cmd_crew, "tracker": cmd_tracker, "feedback": cmd_feedback, "direct": cmd_direct}
+         "crew": cmd_crew, "tracker": cmd_tracker, "status": cmd_status, "feedback": cmd_feedback, "direct": cmd_direct}
 
 
 def main(argv):
