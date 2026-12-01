@@ -202,6 +202,14 @@ class DashboardTest(unittest.TestCase):
         self.assertGreater(seen["findings"], 3)
         self.assertIn("to look at", seen["docsum"])
 
+    def test_a_jobs_row_event_with_no_screen_is_dropped(self):
+        """The jobs reader refills its table every 2 s, so a row event can arrive while the app
+        closes and its screens are gone: it's dropped, never ScreenStackError (which failed
+        whichever dashboard test ended at that moment, test_vim_and_arrow_keys most often)."""
+        app = tui.LabApp(source=self.fx, clock=lambda: T0, interval=3600)
+        self.assertEqual(app.screen_stack, [])
+        app._job_row(None)
+
     def test_vim_and_arrow_keys(self):
         """j/k and the arrows move between cards (showing each) and table rows; l/h and
         right/left cross between the STATUS panes; ] [ and L H step through the tabs."""
