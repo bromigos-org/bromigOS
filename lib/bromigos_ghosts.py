@@ -1973,8 +1973,84 @@ def connect_clients(store, company, files):
     return store.send("POST", "/v1/connect/google/clients", body)
 
 
-def connect_start(store, company, customer):
-    return store.send("POST", "/v1/connect/google/start", {"company": company, "customer_data": customer, "redirect": "web", "surface": "cli"})
+def connect_start(store, company, customer, redirect="web"):
+    """Start a Google sign-in at the lab's receiver. `web`: Google sends the browser back to the
+    lab on its private network. `loopback`: back to this computer (127.0.0.1, the port the lab
+    picked), for when the lab's private-network names don't resolve here."""
+    return store.send("POST", "/v1/connect/google/start", {"company": company, "customer_data": customer, "redirect": redirect, "surface": "cli"})
+
+
+def connect_finish(store, state, code):
+    """Hand the lab the one-time code Google gave this computer's loopback: the lab redeems it with
+    the sign-in's verifier, which never left the lab."""
+    return store.send("POST", "/v1/connect/google/finish", {"state": state, "code": code})
+
+
+def redirect_of(auth_url):
+    """(scheme, host, port) of the redirect Google's address names, or None."""
+    q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(auth_url).query))
+    r = urllib.parse.urlsplit(q.get("redirect_uri", ""))
+    return (r.scheme, r.hostname, r.port) if r.hostname else None
+
+
+def resolves(host):
+    """Whether this computer can look `host` up (the lab's private-network name, for Google's redirect back)."""
+    import socket
+    try:
+        socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)
+        return True
+    except (OSError, UnicodeError):
+        return False
+
+
+PRIVATE_NAMES = ("Your lab's private-network names don't resolve on this computer, so Google can't send your browser "
+                 "back to the lab. Turn on the lab's private network (Tailscale) and let it set this computer's name "
+                 "lookups, then run this again.")
+
+
+def catch_loopback(port, state, wait_s=600):
+    """Listen on 127.0.0.1:`port` for Google's redirect (GET /callback?state=&code=, or error=), once:
+    (code, None) or (None, why). Answers the browser with a short page; only a request with this
+    sign-in's state counts."""
+    import http.server
+    import threading
+    got = {}
+    done = threading.Event()
+
+    class Catch(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_a):
+            pass                                   # never the query: it holds the code
+
+        def do_GET(self):  # noqa: N802
+            u = urllib.parse.urlsplit(self.path)
+            q = dict(urllib.parse.parse_qsl(u.query))
+            ok = u.path == "/callback" and q.get("state") == state
+            if ok:
+                got.update(code=q.get("code"), error=q.get("error"))
+                done.set()
+            words = "Done. Go back to the terminal." if ok and q.get("code") else "Not connected. Go back to the terminal."
+            body = f"<!doctype html><meta charset=utf-8><title>bromigos connect</title><p>{words}</p>".encode()
+            self.send_response(200 if ok else 400)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    try:
+        srv = http.server.HTTPServer(("127.0.0.1", port), Catch)
+    except OSError:
+        return None, f"port {port} on this computer is busy: run this again for another"
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        if not done.wait(wait_s):
+            return None, "no answer from Google within 10 minutes; nothing was connected. Run this again."
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    if got.get("error"):
+        return None, ("you chose not to allow access: nothing was connected" if got["error"] == "access_denied"
+                      else "Google stopped the sign-in: run this again")
+    return (got.get("code"), None) if got.get("code") else (None, "Google sent no sign-in code: run this again")
 
 
 def connect_flow(store, flow):

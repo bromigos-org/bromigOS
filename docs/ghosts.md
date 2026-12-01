@@ -203,7 +203,7 @@ Example Co: 1 needs you
 
 Marks: ● connected or on, ◐ benched, ▲ expires soon, ✕ needs signing in again (or refused, or stopped), ○ not connected or off, · not available yet. `--company NAME[,NAME]` narrows it; `--json` prints the store's answer. It reads `GET /v1/connections` with your sign-in, the same answer every surface reads. The list never holds a key or a token: the store has no field for one.
 
-**Connecting Google Workspace.** A founder of the company connects it once, from a computer on your lab's private network:
+**Connecting Google Workspace.** A founder of the company connects it once:
 
 ```text
 bromigos connect google --company example-co --customer-data none
@@ -211,7 +211,7 @@ bromigos connect google --company example-co --customer-data none
 
 1. It asks first which folders, drives or calendars hold customers' material: they will not be read. Answer `none`, or `folders=ID,ID calendars=ID drives=ID`. Nothing starts without an answer.
 2. Your browser opens Google's page. Choose the company's account and allow every permission it asks for.
-3. Google sends the browser back to your lab, which keeps the sign-in. The terminal then says "Connected as agents@…".
+3. Google sends the browser back to your lab, which keeps the sign-in. When this computer can't look up your lab's private-network names, the command says so and Google hands the sign-in back to this computer instead, which passes it to the lab. The terminal then says "Connected as agents@…".
 
 Every screen shows the connection within a few minutes. The token never reaches this computer.
 
