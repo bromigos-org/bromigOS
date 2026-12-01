@@ -116,7 +116,10 @@ Without `--yes` it changes nothing. With `--yes` it does this, in order:
 1. **It moves CI to GitHub's runners**, in bromigOS and vector. Public repositories never
    use the homelab's runners: a fork's pull request could run code on them. GitHub's
    hosted runners are free for public repositories.
-   - It deletes every `CI_RUNNER_*` variable. Every job then runs on GitHub's runner.
+   - It deletes every `CI_RUNNER_*` variable. Every job then runs on GitHub's runner,
+     except the test and check jobs, which use the paid hosted runner that `CI_RUNNER`
+     names when it is set, and GitHub's for a fork's pull request
+     ([packaging/README.md](../packaging/README.md)).
      `packages.yml` publishes to the R2 bucket alone, and the homelab copies from it
      ([packaging/README.md](../packaging/README.md#when-the-public-bucket-is-the-primary)).
    - It sets the secret `LITELLM_BASE_URL` to the model's public address, so

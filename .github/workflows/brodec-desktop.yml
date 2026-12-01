@@ -34,7 +34,7 @@ permissions:
 jobs:
   check:
     name: Look for a new build
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
       file: ${{ steps.staged.outputs.file }}
@@ -73,6 +73,7 @@ jobs:
     name: Check, sign and publish
     needs: check
     if: needs.check.outputs.channels != ''
+    # GitHub's hosted runner for now: a publish job stays there until a release on the paid runner is proven
     runs-on: ubuntu-latest
     container:
       image: archlinux:base-devel

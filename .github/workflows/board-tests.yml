@@ -37,8 +37,8 @@ concurrency:
 jobs:
   unit:
     name: Board unit tests
-    # GitHub's runner, never the lab's: this repo is public (forks' PRs run here)
-    runs-on: ubuntu-latest
+    # the paid runner CI_RUNNER names, never the lab's; a fork's pull request gets GitHub's (packaging/README.md)
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     container: archlinux:base
     timeout-minutes: 15
     steps:
@@ -61,9 +61,9 @@ jobs:
     # board's user can't do in root's, root stepping down before it works in the board's, and
     # the units inside their sandboxes. Then the actions: the helper started by the folder of
     # requests, a burst of them each handled once, its answers in root's folder, and no deletion
-    # on a code root didn't make (board/tests/board-integration.sh). GitHub's runner, never the
-    # lab's: this repo is public
-    runs-on: ubuntu-24.04
+    # on a code root didn't make (board/tests/board-integration.sh). The paid
+    # runner CI_RUNNER names, never the lab's; a fork's pull request gets GitHub's
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5

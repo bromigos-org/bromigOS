@@ -577,6 +577,20 @@ same Arch container, and get no secrets. A workflow that a pull request starts m
 that rule: its `runs-on` falls back to `ubuntu-latest` when `github.event_name` is
 `pull_request`.
 
+The test and check jobs use one more variable, `CI_RUNNER`, which names a paid hosted runner
+(`blacksmith-4vcpu-ubuntu-2404`), so they don't wait in the queue for GitHub's free
+runners. A fork's pull request never reaches it either: those jobs read
+
+```yaml
+runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+```
+
+so only pushes, manual and scheduled runs, and pull requests from a branch of this
+repository use it. Without the variable, every job runs on GitHub's runner again. Jobs that
+publish, sign or release stay on GitHub's runner. A paid runner reports itself as
+self-hosted (`runner.environment`), so a step that only runs on `github-hosted`, like the
+ISO build's KVM and tools setup in `iso.yml`, is skipped there.
+
 ### Build times
 
 One job builds every package whose files changed. Each `pkgver()` counts only its own

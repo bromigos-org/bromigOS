@@ -25,6 +25,7 @@ concurrency:
 jobs:
   publish:
     name: Test standalone Arch install and publish to AUR
+    # GitHub's hosted runner for now: a publish job stays there until a release on the paid runner is proven
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

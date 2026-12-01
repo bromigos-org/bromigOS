@@ -21,8 +21,8 @@ permissions:
 jobs:
   unit:
     name: Homelab unit tests
-    # GitHub's runner, never the lab's: this repo is public (forks' PRs run here)
-    runs-on: ubuntu-latest
+    # the paid runner CI_RUNNER names, never the lab's; a fork's pull request gets GitHub's (packaging/README.md)
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     container: archlinux:base
     timeout-minutes: 30
     steps:
@@ -49,9 +49,9 @@ jobs:
     # `bromigos lab apps` for real: Podman, Quadlet and systemd on a throwaway VM, as root. A
     # tiny recipe (BusyBox's web server, homelab/tests/fixtures/apps-integration) is added,
     # listed, removed keeping its data, added again (it finds the data), and removed with it.
-    # Each add and remove is an activity job in a unit of its own. GitHub's runner, never the
-    # lab's: this repo is public
-    runs-on: ubuntu-24.04
+    # Each add and remove is an activity job in a unit of its own. The paid runner CI_RUNNER
+    # names, never the lab's; a fork's pull request gets GitHub's
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
@@ -75,9 +75,9 @@ jobs:
     name: App databases on a Server (Podman)
     # The database hooks' paths on the real apps (homelab/tests/apps-databases.sh): the engine
     # installs catalogue apps that keep SQLite databases, with their real images, and the hook it
-    # wrote for each must copy that app's database once it answers. GitHub's runner, never the
-    # lab's: this repo is public
-    runs-on: ubuntu-24.04
+    # wrote for each must copy that app's database once it answers. The paid runner CI_RUNNER
+    # names, never the lab's; a fork's pull request gets GitHub's
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
