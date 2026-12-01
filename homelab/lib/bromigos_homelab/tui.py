@@ -913,8 +913,10 @@ class LabApp(UXApp):
     @on(DataTable.RowHighlighted, "#jobtable")
     def _job_row(self, _ev):
         # the event can land after another screen came to the front (a dialog, the SHIFT tab's
-        # session page): the jobs' widgets aren't on it, and there's nothing to update then
-        if not self.screen.query("#jobtable"):
+        # session page): the jobs' widgets aren't on it, and there's nothing to update then.
+        # Or while the app closes: the 2 s jobs reader refilled the table, and its row event
+        # arrives once the screens are gone (no screen at all: self.screen would raise)
+        if not self.screen_stack or not self.screen.query("#jobtable"):
             return
         self._show_log()
         self._job_actions()
