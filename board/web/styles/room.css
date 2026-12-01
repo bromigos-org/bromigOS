@@ -180,7 +180,7 @@ a.rq-who:hover { color: var(--ink); text-decoration: underline; text-underline-o
 .gx-scroll { max-height: min(60vh, 640px); overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; }
 /* the room's Needs you on a wide screen: its decision cards carry the store's four parts, so the
    first few can be taller than the column's share of one screen; they scroll inside the column */
-@media (min-width: 1101px) { .rq-fit { max-height: min(60vh, 640px); overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; } }
+@media (min-width: 1101px) { .rq-fit { max-height: min(44vh, 495px); overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; } }
 
 /* Waiting, folded by default: its count, and its rows a click away */
 .rm-wait { display: grid; gap: 10px; }
@@ -253,9 +253,12 @@ article.rm-card { position: relative; }
 .cd-pick dd b { color: var(--amber-text); font-weight: 600; }
 @media (max-width: 480px) { .cd { grid-template-columns: minmax(0, 1fr); gap: 0; } .cd dd { margin-bottom: 6px; } }
 /* the purpose line under a card's title: its goal and its state, a dot between, one quiet line */
-.rm-purpose { margin: 0; font-size: 12.5px; color: var(--ink2); overflow-wrap: anywhere; }
+.rm-purpose { display: block; margin: 0; font-size: 12.5px; color: var(--ink2); overflow-wrap: anywhere; }
 .pp-goal { color: var(--ink); font-weight: 600; }
 .pp-goal + .pp-state::before { content: " · "; color: var(--ink3); }
+/* run into a card's sentence: the goal leads it, in ink, then the sentence in its tone */
+.pp-lead .pp-goal { color: var(--ink); font-weight: 600; }
+.pp-lead .pp-state { color: var(--ink2); font-weight: 400; }
 /* the ticket page's Purpose: the goal, the state, and the stage as a short bar with its words */
 .pp-full { display: inline; }
 .pp-stage { display: inline-flex; align-items: center; gap: 8px; margin-left: 12px; color: var(--ink2); vertical-align: middle; }

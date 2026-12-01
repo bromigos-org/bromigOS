@@ -360,8 +360,9 @@ test("the ticket's page: summary first, the decision, the change, checks, the re
 test("a working card keeps the last review's warning, in plain words, with the full review one step away", async ({ page }) => {
   await open(page, "shift", "room");
   const card = page.locator(".rm-card", { hasText: "Fix the signup confirm link" });
-  await expect(card.locator(".rm-phrase")).toHaveText("The last review sent it back: the confirm token is never checked for expiry, so an old link "
-    + "still signs people in. Checks are running on the change.");
+  // (led by the work's goal, in the lead's words, when the store has one)
+  await expect(card.locator(".rm-phrase")).toHaveText("Old confirm links stop working. The last review sent it back: the confirm token is never checked "
+    + "for expiry, so an old link still signs people in. Checks are running on the change.");
   await card.locator("a.rm-open").click();
   const tp = page.locator("section.tp");
   await expect(tp.locator(".tp-points li").first()).toContainText("The confirm token is never checked for expiry");
@@ -716,9 +717,10 @@ test("a ghost's question is drawn from its card too, and its pick marks the opti
 test("a working card shows its purpose line and still says the review sent it back", async ({ page }) => {
   await open(page, "shift", "c/example-co");
   const signup = page.locator(".rm-card", { hasText: "Fix the signup confirm link" });
-  // its state ("Checks are running.") is in the sentence already, so the goal alone
-  await expect(signup.locator(".rm-purpose")).toHaveText("Old confirm links stop working.");
-  await expect(signup.locator(".rm-phrase")).toContainText("The last review sent it back: the confirm token is never checked for expiry");
+  // the goal leads the card's sentence; its state ("Checks are running.") is in the sentence already
+  await expect(signup.locator(".rm-phrase .pp-lead")).toHaveText("Old confirm links stop working. ");
+  await expect(signup.locator(".rm-phrase .pp-state")).toHaveCount(0);
+  await expect(signup.locator(".rm-phrase")).toContainText("Old confirm links stop working. The last review sent it back: the confirm token is never checked for expiry");
   await expect(signup.locator(".cd")).toHaveCount(0);
   // the store's own facts (its goal the title's first words, a generic state) say no more than the card: no line
   const own = page.locator(".rm-card", { hasText: "Tidy the widget docs" });

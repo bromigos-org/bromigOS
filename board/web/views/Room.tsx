@@ -184,15 +184,18 @@ function Card({ r, co, deep, isNew, canAct }: { r: ShiftRow; co: string; deep: b
             <CoChip co={co} />
             {repo && <span title="The repository the work is in">{repo}</span>}
           </span>
+          {/* the purpose line under the title and its meta (the goal, then the state); a card with its
+              own sentence has it lead the sentence instead */}
+          {r.purpose && (r.card || !said) && <PurposeLine p={r.purpose} title={title} said={r.card ? r.card.what : ""} />}
         </span>
         <span className="rm-when" title={r.updated_at ? `Last change ${new Date(r.updated_at).toLocaleString()}` : ""}>
           {ago(r.updated_at)}
           {isNew && <span className="rm-dot" role="img" aria-label="unread" />}
         </span>
       </span>
-      {r.purpose && <PurposeLine p={r.purpose} title={title} said={r.card ? r.card.what : said ? line : ""} />}
       {r.card ? <CardParts card={r.card} />
-        : said && <p className={`rm-phrase gx-tone-${tone}`} title="Where it stands">{line}</p>}
+        : said && <p className={`rm-phrase gx-tone-${tone}`} title="Where it stands">
+          {r.purpose && <PurposeLine p={r.purpose} title={title} said={line} lead />}{line}</p>}
       {r.ask && <Choices ask={r.ask} canAct={canAct} chose={r.choice} pick={r.card?.pick?.choice} question={!r.card}
         onChoose={(c, note) => sendChoice({ company: co, session: r.id }, c, note)} />}
       {r.answered && (

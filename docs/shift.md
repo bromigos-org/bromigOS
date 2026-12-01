@@ -210,8 +210,11 @@ else may answer this."), what the ghost checked, and the option it recommends. W
 out where it would say the card's title again, and a card drawn from the store's shape says why
 it's yours instead of repeating the question. Each piece of work also carries a purpose line: its
 goal and its state, at most six words each ("The lock screen follows the world. · Sent back;
-waiting for your call."). The card shows it under the title (the goal only when it says more than
-the title, and the state sentence below it only when it says more than the state), and the ticket
+waiting for your call."). A card shows it when the lead worded it (the store's own fact words say
+no more than the card's sentence): under the title on a decision card, and leading the sentence on
+any other ("Old confirm links stop working. The last review sent it back: …"). The goal shows only
+when it says more than the title, and the state only when the card's sentence doesn't already
+have its words. The ticket
 page starts its summary with a **Purpose** line and its stage, a short bar with its words (asked,
 planned, being built, built, approved and waiting to merge, merged; never past what happened). A
 store from before them sends neither, and every card keeps the board's own words: the sentence,

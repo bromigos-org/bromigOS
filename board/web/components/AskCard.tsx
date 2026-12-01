@@ -56,18 +56,27 @@ export const restates = (goal: string, title: string): boolean => {
 /** The purpose line under a card's title, when the lead put it in words (the store's own facts say
  *  no more than the card's sentence): its goal, when it says more than the title, and its state,
  *  when the card's sentence (`said`) doesn't already say it. */
-export function PurposeLine({ p, title, said = "" }: { p: ShiftPurpose; title: string; said?: string }) {
+export function PurposeLine({ p, title, said = "", lead = false }: { p: ShiftPurpose; title: string; said?: string;
+  /** Run into the card's own sentence (it leads it, in ink), rather than a line of its own. */
+  lead?: boolean }) {
   if (p.by !== "model") return null;
   const goal = restates(p.goal, title) ? "" : p.goal;
   // the state is left out when every word of it is in the card's sentence already
   const known = new Set(words(said).split(" "));
   const state = p.state && !words(p.state).split(" ").every((w) => known.has(w)) ? p.state : "";
   if (!goal && !state) return null;
+  if (lead)
+    return (
+      <span className="pp-lead" title={`What it's for${p.stage_words ? ` (${p.stage_words})` : ""}, in at most six words`}>
+        {goal && <span className="pp-goal">{goal}</span>}
+        {state && <span className="pp-state">{state}</span>}{" "}
+      </span>
+    );
   return (
-    <p className="rm-purpose" title={`What it's for and where it is${p.stage_words ? ` (${p.stage_words})` : ""}, in at most six words each`}>
+    <span className="rm-purpose" title={`What it's for and where it is${p.stage_words ? ` (${p.stage_words})` : ""}, in at most six words each`}>
       {goal && <span className="pp-goal">{goal}</span>}
       {state && <span className="pp-state">{state}</span>}
-    </p>
+    </span>
   );
 }
 
