@@ -45,7 +45,7 @@ once. The rendered files follow from it.
 | `bromigos business render FILE --diff --control-repo OWNER/NAME --lab-repo PATH` | Compare the rendered files with what's live. Exit 0 when nothing would change. |
 | `bromigos business adopt ID --control-repo OWNER/NAME --lab-repo PATH` | Read a business set up by hand and write its manifest. `--out FILE` writes it to a file. |
 | `bromigos business provision tickets FILE` | What the business's tracker needs in its lab: Plane's bot member, its projects and their labels ([below](#provision-tickets)). Prints it; `--out DIR` writes files; `--lab-repo PATH --write` edits that checkout; `--lab-repo PATH --pr` opens a pull request there. |
-| `bromigos business engine take FILE --to REF` | Take a newer engine into the control repository as a pull request ([below](#engine-take)). `--check` says what would change and changes nothing. |
+| `bromigos business engine take FILE --to REF` | Take a newer engine into the control repository as a pull request, with the settings the copy lacks ([below](#engine-take)). `--check` says what would change and changes nothing. |
 
 Every command takes `--json`. `render` takes `--target github`, `--target lab` or
 `--target all` (the default). `--lab-repo PATH` is a local checkout of the lab
@@ -306,9 +306,12 @@ prints that.
 1. It says who it acts as (your `gh` login) and refuses before doing anything when that login may not push to the control repository.
 2. It resolves REF (a branch, a tag or a commit) to the engine's full commit, and fetches the engine's archive of that commit into an empty directory.
 3. It clones the control repository fresh and runs the engine's own `scripts/engine.py take` there. Which files are the engine's and which are the business's is the engine's to say: the business's settings, schedules and its own tests stay as they are, and the copy records the commit in `.engine.json`.
-4. It opens a pull request on a branch `engine/<commit>` and reads it back: its state and head. The control repository's CI runs the whole suite there.
+4. It adds the settings the copy lacks. It renders the manifest's `business.yml` and `policy.yml` (as `render` does), and compares each with the clone's file after the engine's take. Every key the rendered file has and the clone's file lacks is added, at any depth, even when its value is one the engine would assume anyway. A key the file already has keeps its value: where that value differs from the manifest's, the pull request lists it and leaves it. The file's other lines, its comments among them, stay as they were. A control repository with no such file gets the rendered file whole. A key that can't be added safely (its parent is written on one line, like `scope: {}`) stops the command, and nothing is pushed.
+5. It opens one pull request on a branch `engine/<commit>`, with the engine's files and the added settings in one commit, and reads it back: its state and head. When the engine has nothing new but settings are missing, the pull request holds only the settings. The control repository's CI runs the whole suite there.
 
-`--engine OWNER/NAME` names the engine's repository (default: the manifest's `engine.source`); `--control-repo OWNER/NAME` overrides the manifest's. `--check` stops after step 3's dry run and changes nothing. A business with `engine.form: external` has nothing of ours to take. Exit 0 taken (or nothing to take), 1 a check failed in the copy, 2 refused or couldn't be read.
+The engine's take runs on the fresh clone before any setting is added, so its own checks in the copy (step 3) see the settings as they were. The pull request's CI checks the added settings.
+
+`--engine OWNER/NAME` names the engine's repository (default: the manifest's `engine.source`); `--control-repo OWNER/NAME` overrides the manifest's. `--check` stops after step 4, says which settings it would add, and changes nothing. A business with `engine.form: external` has nothing of ours to take. Exit 0 taken (or nothing to take or add), 1 a check failed in the copy, 2 refused or couldn't be read.
 
 ## Adopt
 

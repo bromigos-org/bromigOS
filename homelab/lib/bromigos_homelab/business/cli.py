@@ -339,8 +339,9 @@ def cmd_engine(args):
     if not args.json:
         print(_c(f"{doc['name']}: taking {engine} at {args.to} into {control}" + (" (check only: nothing changes)" if args.check else ""), "1"))
     try:
-        out = E.take(control, engine, args.to, check=args.check)
-    except (A.ReadError, OSError, subprocess.TimeoutExpired) as e:
+        with E.with_settings(render_github.render(doc)["files"]):
+            out = E.take(control, engine, args.to, check=args.check)
+    except (A.ReadError, OSError, subprocess.TimeoutExpired, yamltext.RenderError) as e:
         return _err(str(e), args.json)
     rep = out["report"]
     if args.json:
@@ -352,11 +353,18 @@ def cmd_engine(args):
           f"{len(rep['change'])} changed, {len(rep['remove'])} removed; {rep.get('unchanged', 0)} already the same")
     for c in rep.get("checks") or []:
         print(f"  {_c('●', '32') if c['ok'] else _c('✕', '31')} {c['check']}" + ("" if c["ok"] else f": {c['said'].splitlines()[-1] if c['said'] else ''}"))
+    settings = out.get("settings") or {}
+    for name, s in settings.items():
+        if s["add"]:
+            what = "the whole file, from the manifest" if s["created"] else ", ".join(s["add"])
+            print(f"  {'would add' if args.check else 'added'} to {name}: {what}")
+        if s["differs"]:
+            print(_c(f"  kept in {name}, though the manifest says otherwise: {', '.join(s['differs'])}", "2"))
     if out["pull_request"]:
         print(f"{_c('●', '32')} pull request ({out.get('pr_state', '?').lower()}, head {str(out.get('pr_head') or '')[:12]}): {out['pull_request']}")
         print("  Its CI runs the whole suite and the copy suite: look at its checks before merging.")
-    elif not args.check and not n:
-        print(f"{_c('●', '32')} nothing to take: {control} already carries this engine")
+    elif not args.check and not n and not any(s["add"] for s in settings.values()):
+        print(f"{_c('●', '32')} nothing to take: {control} already carries this engine and its settings")
     return 0 if out["checks_ok"] else 1
 
 
@@ -406,7 +414,7 @@ def parser():
 
     en = sub.add_parser("engine", help="the fleet's engine in the control repository")
     ew = en.add_subparsers(dest="what", metavar="take")
-    tk = ew.add_parser("take", help="a newer engine into the control repository, as a pull request")
+    tk = ew.add_parser("take", help="a newer engine into the control repository, with the settings it lacks, as a pull request")
     tk.add_argument("file", metavar="FILE")
     tk.add_argument("--to", required=True, metavar="REF", help="the engine's branch, tag or commit (resolved to its commit first)")
     tk.add_argument("--engine", metavar="OWNER/NAME", help="the engine's repository (default: the manifest's engine.source)")

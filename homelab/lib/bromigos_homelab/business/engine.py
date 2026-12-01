@@ -5,14 +5,23 @@ Nothing here depends on a checkout someone happens to have. The engine is fetche
 commit (the REF you name, resolved to its full commit first) into an empty directory, the
 control repository is cloned fresh, and the engine's own `scripts/engine.py take` copies its
 files in: which files are the engine's and which are the business's is the engine's to say,
-not this command's. Then a branch, a commit, a push and a pull request, with your own `gh`
-login; the control repository's CI runs the whole suite and the copy suite on it.
+not this command's. Then the settings: what the business's manifest renders for the control
+repository (business.yml, policy.yml) that the clone's files lack is added, after the engine's
+take and never before it, so the engine works on the same fresh clone it always has. A key
+the file already has keeps its value, and the file keeps its comments and layout. Then a
+branch, a commit, a push and a pull request, with your own `gh` login; the control
+repository's CI runs the whole suite and the copy suite on it.
 
-    take(control, engine, ref, check=False) -> report
+    take(control, engine, ref, check=False, settings=None) -> report
+    with with_settings(files): take(...)   the same, the files from the manifest
+    add_settings(text, rendered)           (new text, added paths, paths that differ)
 
 `check` changes nothing: it says what would change. Every step that can be refused says who
-refused it. Standard library and the `gh` and `git` commands only.
+refused it. Standard library, PyYAML (as the rest of business/ reads YAML) and the `gh` and
+`git` commands only.
 """
+import contextlib
+import contextvars
 import json
 import os
 import re
@@ -22,7 +31,9 @@ import sys
 import tarfile
 import tempfile
 
-from . import adopt as A
+import yaml
+
+from . import adopt as A, render_github, yamltext
 
 REPO = re.compile(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}")
 REF = re.compile(r"[A-Za-z0-9_./-]{1,200}")
@@ -77,8 +88,132 @@ def fetch(engine, sha, into, run=subprocess.run):
         raise A.ReadError("failed", f"{engine} at {sha[:12]} has no scripts/engine.py: it is older than `engine take`")
 
 
-def take(control, engine, ref, check=False, run=subprocess.run, python=sys.executable, keep=None):
-    """Take `engine` at `ref` into `control`: {"control", "engine", "commit", "as", "report", "pull_request"}."""
+_SETTINGS = contextvars.ContextVar("bromigos_engine_settings", default=None)
+
+
+@contextlib.contextmanager
+def with_settings(files):
+    """Within this block, take() also adds `files` ({name: rendered text}, render_github's
+    "files") to the control repository: what `bromigos business engine take` passes."""
+    token = _SETTINGS.set(dict(files or {}))
+    try:
+        yield
+    finally:
+        _SETTINGS.reset(token)
+
+
+def _last_line(node):
+    """The 0-based index of the last line a node's text is on."""
+    if isinstance(node, yaml.MappingNode) and node.value and not node.flow_style:
+        return _last_line(node.value[-1][1])
+    if isinstance(node, yaml.SequenceNode) and node.value and not node.flow_style:
+        return _last_line(node.value[-1])
+    end = node.end_mark
+    return end.line if end.column > 0 else end.line - 1
+
+
+def _filled(live, want):
+    """`live` with every key of `want` it lacks added, at any depth; nothing it has changed."""
+    if not (isinstance(live, dict) and isinstance(want, dict)):
+        return live
+    out = dict(live)
+    for k, v in want.items():
+        out[k] = _filled(live[k], v) if k in live else v
+    return out
+
+
+def _plan(node, live, want, path, inserts, added, differs, name):
+    if node.flow_style or not node.value:
+        missing = [k for k in want if k not in live]
+        if missing:
+            raise A.ReadError("failed", f"{name}: {yamltext.path_text(path)} is written on one line, so "
+                                        f"{', '.join(missing)} can't be added to it: add {'them' if len(missing) > 1 else 'it'} by hand")
+        return
+    nodes = {k.value: v for k, v in node.value}
+    indent = node.value[0][0].start_mark.column
+    anchor = node.value[0][0].start_mark.line - 1
+    for k, v in want.items():
+        here = path + (k,)
+        if k in live:
+            anchor = _last_line(nodes[k])
+            if isinstance(v, dict) and isinstance(live[k], dict) and isinstance(nodes[k], yaml.MappingNode):
+                _plan(nodes[k], live[k], v, here, inserts, added, differs, name)
+            elif live[k] != v:
+                differs.append(yamltext.path_text(here))
+            continue
+        notes = {(k,): render_github.NOTES[here]} if here in render_github.NOTES else None
+        lines = [" " * indent + line for line in yamltext.dump({k: v}, notes=notes, subset=True).splitlines()]
+        inserts.setdefault(anchor, []).extend(([""] if not path else []) + lines)
+        added.append(yamltext.path_text(here))
+
+
+def add_settings(text, rendered, name="business.yml"):
+    """`text` (the control repository's file, or None) with what `rendered` (the manifest's
+    render of it) has and it lacks added, at any depth, even a value the engine would assume:
+    (new text, [added paths], [paths whose value differs, left as they are]). New text is None
+    when nothing is missing. Lines already there stay as they were, comments too."""
+    want, _ = yamltext.load(rendered)
+    if text is None or not text.strip():
+        return rendered, [yamltext.path_text((k,)) for k in want], []
+    try:
+        live, _ = yamltext.load(text)
+        node = yaml.compose(text, Loader=yaml.SafeLoader)
+    except yamltext.YamlError as e:
+        raise A.ReadError("failed", f"the control repository's {name} isn't YAML this can read: {e}") from None
+    if live is None:
+        return rendered, [yamltext.path_text((k,)) for k in want], []
+    if not isinstance(live, dict) or not isinstance(node, yaml.MappingNode):
+        raise A.ReadError("failed", f"the control repository's {name} isn't a mapping")
+    inserts, added, differs = {}, [], []
+    _plan(node, live, want, (), inserts, added, differs, name)
+    if not added:
+        return None, [], differs
+    lines = text.splitlines()
+    for anchor in sorted(inserts, reverse=True):
+        lines[anchor + 1:anchor + 1] = inserts[anchor]
+    out = "\n".join(lines) + "\n"
+    try:
+        got, _ = yamltext.load(out)
+    except yamltext.YamlError as e:
+        got = e
+    if got != _filled(live, want):
+        raise A.ReadError("failed", f"adding {', '.join(added)} to {name} would change more than it adds: "
+                                    "nothing was changed; add them by hand")
+    return out, added, differs
+
+
+def _settings(ctl, files, write):
+    """Each rendered file against the clone's: {name: {"add", "differs", "created"}}, written when `write`."""
+    out = {}
+    for name, rendered in sorted((files or {}).items()):
+        path = os.path.join(ctl, name)
+        text = open(path, encoding="utf-8").read() if os.path.isfile(path) else None
+        new, added, differs = add_settings(text, rendered, name)
+        out[name] = {"add": added, "differs": differs, "created": text is None}
+        if new is not None and write:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(new)
+    return out
+
+
+def _settings_text(added):
+    """The pull request's paragraph on the settings: what was added, what differs and was kept."""
+    out = ""
+    for name, s in added.items():
+        if s["created"] and s["add"]:
+            out += f"`{name}` is new, rendered from the business's manifest.\n\n"
+        elif s["add"]:
+            out += f"Settings the business's manifest has and `{name}` lacked, added: {', '.join(s['add'])}.\n\n"
+        if s["differs"]:
+            out += (f"In `{name}`, left as they are though the manifest says otherwise: {', '.join(s['differs'])} "
+                    "(`bromigos business render --diff` shows both).\n\n")
+    return out
+
+
+def take(control, engine, ref, check=False, run=subprocess.run, python=sys.executable, keep=None, settings=None):
+    """Take `engine` at `ref` into `control`: {"control", "engine", "commit", "as", "report",
+    "settings", "pull_request"}. `settings` ({name: rendered text}) defaults to with_settings()'s."""
+    files = settings if settings is not None else _SETTINGS.get()
     if not REPO.fullmatch(control or "") or not REPO.fullmatch(engine or ""):
         raise A.ReadError("unreadable", "the control repository and the engine are OWNER/NAME")
     if not REF.fullmatch(ref or "") or ".." in ref:
@@ -103,9 +238,10 @@ def take(control, engine, ref, check=False, run=subprocess.run, python=sys.execu
             raise A.ReadError("failed", f"the engine's take said: {(p.stderr or p.stdout).strip()[:300]}") from None
         if "error" in report:
             raise A.ReadError("failed", f"the engine refused: {report['error']}")
+        added = _settings(ctl, files, write=not check)
         out = {"control": control, "engine": engine, "commit": sha, "as": login, "base": base, "report": report,
-               "checks_ok": p.returncode == 0, "pull_request": None}
-        changed = report.get("add") or report.get("change") or report.get("remove")
+               "settings": added, "checks_ok": p.returncode == 0, "pull_request": None}
+        changed = report.get("add") or report.get("change") or report.get("remove") or any(v["add"] for v in added.values())
         if check or not changed:
             return out
         branch = f"engine/{sha[:12]}"
@@ -115,9 +251,10 @@ def take(control, engine, ref, check=False, run=subprocess.run, python=sys.execu
         title = f"Engine: take {sha[:12]} from {engine}"
         body = (f"`bromigos business engine take` fetched {engine} at {sha} and ran its `scripts/engine.py take` here: "
                 f"{len(report['add'])} new, {len(report['change'])} changed, {len(report['remove'])} removed ({n} files); "
-                f"was {report.get('was') or 'not recorded'}. The business's own files are left as they are: "
-                f"{', '.join(report.get('kept') or [])}.\n\nIn the copy: "
+                f"was {report.get('was') or 'not recorded'}. The engine left the business's own files as they are: "
+                f"{', '.join(report.get('kept') or [])}.\n\n" + _settings_text(added) + "In the copy: "
                 + "; ".join(f"{c['check']}: {'ok' if c['ok'] else 'FAILED'}" for c in report.get("checks") or [])
+                + (" (before the settings above were added)" if any(v["add"] for v in added.values()) else "")
                 + ". This repository's CI runs the whole suite and the copy suite on this pull request.")
         _run(["git", "-C", ctl, "-c", f"user.name={login}", "-c", f"user.email={login}@users.noreply.github.com",
               "commit", "-q", "-m", title, "-m", body], run=run)
