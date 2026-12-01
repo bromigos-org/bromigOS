@@ -308,7 +308,6 @@ class Window(server_gui.ServerPages, Adw.ApplicationWindow):
         right.add_top_bar(head)
         self.scroll = Gtk.ScrolledWindow(hexpand=True, vexpand=True)
         self.clamp = Adw.Clamp(maximum_size=1200, tightening_threshold=900)
-        self.fit_clamp()
         self.scroll.set_child(self.clamp)
         right.set_content(self.scroll)
         bar = Gtk.Box(spacing=12)
@@ -381,16 +380,6 @@ class Window(server_gui.ServerPages, Adw.ApplicationWindow):
         self.server_look = server.is_server(self.a)
         self._css.load_from_string(look.window_css(c, hc, settings_css(c, self.server_look), glass.css(c, hc),
                                                    self.server_look))
-        self.fit_clamp()
-
-    def fit_clamp(self):
-        """The page's width. Its 1200 is in sp, which is 0 when the session gives GTK no font DPI
-        (a bare compositor, the renders): the desktop edition then counts it in pixels, so its
-        page fills the window; bromigOS Server's stays as before #262."""
-        if not hasattr(self, "clamp"):
-            return
-        dpi = Gtk.Settings.get_default().get_property("gtk-xft-dpi")
-        self.clamp.set_unit(Adw.LengthUnit.PX if look.page_in_px(dpi, self.server_look) else Adw.LengthUnit.SP)
 
     def on_key(self, ctl, keyval, code, state):
         ctrl_alt = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK

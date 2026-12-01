@@ -199,7 +199,14 @@ follow [DRIFTGLASS](DRIFTGLASS.md): GLOW panels and steps, the emblem as the one
 the first step, and no motion when motion is reduced. The graphical installer has the Ghost
 UI's rounded shapes and sans type ([Shape and type](DRIFTGLASS.md#shape-and-type)), from the
 same tokens as the desktop's welcome (`bromigos-welcome`); bromigOS Server's steps keep the
-square DRIFTGLASS look. Every control has a hover hint,
+square DRIFTGLASS look. `look.py` imports the Ghost UI module (`bromigos_ghostui`, from
+bromigos-desktop) only when it builds that sheet: the live welcome card and bromigOS Server
+never need it, and without it the desktop steps fall back to the square look. The tests are
+`test/installer/test_gui_style.py` (the sheet as text), `test_gui_scope.py` (what it leaves
+alone) and `test_gui_cascade.py` (the sheets in the window's order, drawn in a headless
+weston: rounded corners read from the pixels). A bare compositor gives GTK no font DPI, which
+squeezes the page in pictures from `render-gui.sh`; give it one with `XDG_CONFIG_HOME`
+pointing at a `gtk-4.0/settings.ini` that sets `gtk-xft-dpi=98304`. Every control has a hover hint,
 and in the text installer the hint line at the bottom says what the focused control does.
 Nothing on any disk changes until **Install** is pressed on the summary.
 

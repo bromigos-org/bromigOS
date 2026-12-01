@@ -1,12 +1,16 @@
 """What issue #262's Ghost UI look leaves alone (look.py): the live welcome card keeps its square
-sheet, bromigOS Server's page width isn't changed by a font DPI the installer sets, and the
-desktop edition's row subtitles read at full strength. No GTK needed.
+sheet, bromigOS Server's layout isn't changed by a font DPI the installer sets, the welcome card
+and the Server never import bromigos_ghostui (and the desktop edition falls back to the square
+sheet without it), and the desktop edition's row subtitles read at full strength. No GTK needed.
 
   python -m unittest test_gui_scope
 """
 import ast
+import contextlib
+import io
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -14,6 +18,7 @@ LIB = ROOT / "iso/profile/airootfs/usr/local/lib/bromigos-iso"
 sys.path.insert(0, str(LIB))
 sys.path.insert(0, str(ROOT / "desktop/lib"))
 
+import bromigos_ghostui as G  # noqa: E402
 from bromigos_installer import look  # noqa: E402
 from test_gui_style import prop, world  # noqa: E402
 
@@ -26,7 +31,7 @@ class WelcomeCardKeepsItsLook(unittest.TestCase):
         css = look.welcome_card_css(c, "SETTINGS")
         self.assertEqual(css, "SETTINGS" + look.square_css(c))
         self.assertNotIn("border-radius: 999", css)
-        self.assertNotIn(look.G.FAMILY, css)
+        self.assertNotIn(G.FAMILY, css)
 
     def test_card_never_loads_the_ghost_sheet(self):
         tree = ast.parse((PKG / "welcome.py").read_text())
@@ -43,12 +48,6 @@ class WelcomeCardKeepsItsLook(unittest.TestCase):
 
 
 class ServerLayoutUntouched(unittest.TestCase):
-    def test_page_in_px_only_for_the_desktop_without_dpi(self):
-        self.assertTrue(look.page_in_px(-1, server=False))
-        self.assertFalse(look.page_in_px(-1, server=True))
-        self.assertFalse(look.page_in_px(96 * 1024, server=False))
-        self.assertFalse(look.page_in_px(96 * 1024, server=True))
-
     def test_installer_sets_font_dpi_only_for_larger_text(self):
         """The session's font DPI is shared by both editions: the only place gui.py sets it is
         the first step's Larger text, as before #262."""
@@ -56,6 +55,47 @@ class ServerLayoutUntouched(unittest.TestCase):
         self.assertEqual(src.count('set_property("gtk-xft-dpi"'), 1)
         larger = src[src.index('set_property("gtk-xft-dpi"') - 400:src.index('set_property("gtk-xft-dpi"')]
         self.assertIn("self._dpi", larger)
+
+
+class WithoutGhostUI(unittest.TestCase):
+    """The live welcome card and bromigOS Server open without bromigos_ghostui; without it the
+    desktop edition falls back to the square sheet and says so once."""
+
+    def setUp(self):
+        self.c = world("rime")
+        saved = list(look._ghostui)
+        look._ghostui.clear()                       # not imported yet, as when the installer starts
+        self.addCleanup(lambda: (look._ghostui.clear(), look._ghostui.extend(saved)))
+
+    def test_card_and_server_never_import_it(self):
+        look.welcome_card_css(self.c, "S")
+        look.square_fallback_css(self.c)
+        look.window_css(self.c, False, "S", "G", server=True)
+        look.window_css(self.c, True, "S", "G", server=True)
+        self.assertEqual(look._ghostui, [], "the card or the Server asked for bromigos_ghostui")
+        self.assertNotIn("import bromigos_ghostui", (PKG / "welcome.py").read_text())
+        tree = ast.parse((PKG / "look.py").read_text())
+        top = [n for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom))]
+        self.assertNotIn("bromigos_ghostui", [a.name for n in top for a in n.names], "imported at module level")
+
+    def test_square_paths_build_when_it_is_hidden(self):
+        err = io.StringIO()
+        with mock.patch.dict(sys.modules, {"bromigos_ghostui": None}), contextlib.redirect_stderr(err):
+            card = look.welcome_card_css(self.c, "S")
+            srv = look.window_css(self.c, False, "S", "G", server=True)
+            desk = look.window_css(self.c, False, "S", "G")
+            desk_hc = look.window_css(self.c, True, "S", "G")
+            base = look.fallback_css(self.c)
+            with self.assertRaises(ImportError):
+                look.installer_css(self.c)
+        self.assertEqual(card, "S" + look.square_css(self.c))
+        self.assertEqual(srv, "S" + look.square_css(self.c, False) + "G")
+        self.assertEqual(desk, srv, "the desktop edition falls back to the square sheet")
+        self.assertEqual(desk_hc, "S" + look.square_css(self.c, True) + "G")
+        self.assertEqual(base, look.square_fallback_css(self.c))
+        lines = err.getvalue().splitlines()
+        self.assertEqual(len(lines), 1, lines)
+        self.assertIn("square look", lines[0])
 
 
 class HelperTextReads(unittest.TestCase):

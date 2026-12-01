@@ -11,36 +11,57 @@ can be read and tested without a display.
                                     edition; bromigOS Server keeps its square look (square_css,
                                     square_fallback_css, loaded before glass.css as before #262)
   welcome_card_css(c, settings)     the live welcome card's sheet, square as before #262
-  page_in_px(dpi, server)           whether the page's width is counted in pixels (no font DPI)
+  ghostui()                         the bromigos_ghostui module, or None when it can't be imported
 
-bromigos_ghostui ships with bromigos-desktop in /usr/lib/bromigos/lib, beside bromigos_glass,
-which the installer already needs on the live medium.
+bromigos_ghostui ships with bromigos-desktop in /usr/lib/bromigos/lib, beside bromigos_glass.
+It is imported only when a Ghost UI sheet is built: the welcome card and bromigOS Server never
+need it, and without it the desktop edition falls back to the square sheet (one line on stderr).
 """
 import sys
 
-if "/usr/lib/bromigos/lib" not in sys.path:
-    sys.path.append("/usr/lib/bromigos/lib")
-import bromigos_ghostui as G  # noqa: E402
-
-R, S = G.RADIUS, G.SPACE
-BODY_PX = G.TYPE["body"][0]
+LIB = "/usr/lib/bromigos/lib"
+_ghostui = []   # [module or None], once imported
 
 
-def _type(role, em=True):
+def ghostui():
+    """bromigos_ghostui, imported on first use; None (and one line on stderr) when it can't be."""
+    if not _ghostui:
+        if LIB not in sys.path:
+            sys.path.append(LIB)
+        try:
+            import bromigos_ghostui
+        except ImportError as e:
+            print(f"bromigos-installer: no Ghost UI ({e}); the square look instead", file=sys.stderr)
+            bromigos_ghostui = None
+        _ghostui.append(bromigos_ghostui)
+    return _ghostui[0]
+
+
+def _need():
+    G = ghostui()
+    if G is None:
+        raise ImportError("bromigos_ghostui isn't installed")
+    return G
+
+
+def _type(G, role, em=True):
     """A type role as CSS: its family, size (in em of the body's size by default, so Larger text
     still scales it), weight and letter spacing."""
     px, weight, _lh, ls, mono = G.TYPE[role]
-    size = f"{px / BODY_PX:.3g}em" if em else f"{px}px"
+    size = f"{px / G.TYPE['body'][0]:.3g}em" if em else f"{px}px"
     return (f"font-family: {G.MONO if mono else G.FAMILY}; font-size: {size}; font-weight: {weight};"
             f" letter-spacing: {ls}em;")
 
 
 def _alpha(h, al):
-    r, g, b = G._rgb(h)
-    return f"rgba({r},{g},{b},{al})"
+    h = h.lstrip("#")
+    return f"rgba({int(h[0:2], 16)},{int(h[2:4], 16)},{int(h[4:6], 16)},{al})"
 
 
 def installer_css(c, high_contrast=False):
+    """The installer's own parts in the Ghost UI's shapes (ImportError without bromigos_ghostui)."""
+    G = _need()
+    R, S = G.RADIUS, G.SPACE
     t = G.tokens(c)
     hc = high_contrast
     edge = f"2px solid {t['ink3']}" if hc else "none"
@@ -51,7 +72,7 @@ def installer_css(c, high_contrast=False):
 window, window.background {{ background-color: {t['canvas']}; color: {t['ink']}; }}
 window label, window button, window entry {{ font-family: {G.FAMILY}; }}
 .bi-rail {{ background-color: {t['side']}; border-right: none; padding: {S['x16']}px {S['x8']}px 0 {S['x8']}px; min-width: 210px; }}
-.bi-rail-title {{ {_type('caption')} color: {t['ink3']}; margin: {S['x6']}px {S['x14']}px {S['x14']}px {S['x14']}px; }}
+.bi-rail-title {{ {_type(G, 'caption')} color: {t['ink3']}; margin: {S['x6']}px {S['x14']}px {S['x14']}px {S['x14']}px; }}
 .dg-railrow {{ padding: {S['x6']}px {S['x14']}px; margin: 1px {S['x4']}px; border-radius: {R['md']}px; }}
 .dg-railrow image, .dg-railrow label {{ color: {t['ink3']}; letter-spacing: 0; }}
 .dg-railrow.done image, .dg-railrow.done label {{ color: {t['ink2']}; }}
@@ -60,9 +81,9 @@ window label, window button, window entry {{ font-family: {G.FAMILY}; }}
 .dg-railrow.now image {{ color: {t['accent']}; -gtk-icon-shadow: none; }}
 .dg-tick {{ color: {t['done']}; }}
 .dg-guide {{ {card} margin: {S['x10']}px; padding: {S['x12']}px; }}
-.dg-guide-name {{ {_type('callsign')} color: {t['accentText']}; }}
+.dg-guide-name {{ {_type(G, 'callsign')} color: {t['accentText']}; }}
 .dg-guide-line {{ color: {t['ink2']}; }}
-.bi-heading {{ {_type('display')} color: {t['ink']}; text-shadow: none; }}
+.bi-heading {{ {_type(G, 'display')} color: {t['ink']}; text-shadow: none; }}
 .bi-intro {{ color: {t['ink2']}; font-size: 1.05em; }}
 .bi-bar {{ border-top: none; padding: {S['x12']}px {S['x24']}px; background-color: {t['canvas']}; }}
 .bi-error {{ color: {t['red']}; font-weight: 600; }}
@@ -96,7 +117,7 @@ row.combo image {{ color: {t['ink'] if hc else t['ink2']}; }}
 .dg-card-title {{ font-size: 1.15em; font-weight: 600; letter-spacing: 0; color: {t['ink']}; }}
 .dg-card-text {{ color: {t['ink2']}; }}
 .dg-card image.dg-card-icon {{ color: {t['accent']}; }}
-.dg-section {{ {_type('caption')} color: {t['ink2']}; }}
+.dg-section {{ {_type(G, 'caption')} color: {t['ink2']}; }}
 .dg-muted {{ color: {t['ink3'] if not hc else t['ink']}; }}
 .dg-strong {{ color: {t['ink']}; font-weight: 600; }}
 .dg-pct {{ letter-spacing: 0; color: {t['accentText']}; }}
@@ -108,12 +129,12 @@ row.combo image {{ color: {t['ink'] if hc else t['ink2']}; }}
 .dg-check-card {{ border: {edge}; border-radius: {R['card']}px; background-color: {t['amberTint']};
   box-shadow: {'none' if hc else 'inset 0 0 0 1px ' + _alpha(t['amber'], .25)}; padding: {S['x12']}px {S['x16']}px; }}
 .dg-check-card .dg-check-title {{ letter-spacing: 0; font-weight: 600; color: {t['amberText']}; }}
-.dg-check-fix-key, .dg-brief-key, .dg-dossier-key, .dg-mok-cap {{ {_type('caption')} }}
+.dg-check-fix-key, .dg-brief-key, .dg-dossier-key, .dg-mok-cap {{ {_type(G, 'caption')} }}
 .dg-note {{ border-left: none; border-radius: {R['md']}px; background-color: {t['amberTint']}; color: {t['ink']}; }}
 .dg-note.danger {{ background-color: {t['redTint']}; }}
 .dg-dossier-head, .dg-brief-head {{ border-radius: {R['cardLarge']}px {R['cardLarge']}px 0 0; border-bottom: none;
   background-color: {t['s2']}; }}
-.dg-dossier-head label, .dg-brief-head label {{ {_type('caption')} color: {t['ink2']}; }}
+.dg-dossier-head label, .dg-brief-head label {{ {_type(G, 'caption')} color: {t['ink2']}; }}
 .dg-dossier-name {{ letter-spacing: 0; color: {t['ink']}; }}
 .dg-brief-row {{ border-bottom: 1px solid {_alpha(t['ink'], .06)}; }}
 button.dg-edit {{ border: {edge}; border-radius: {R['pill']}px; background-color: {t['s2']}; color: {t['ink']};
@@ -126,11 +147,21 @@ progressbar > trough {{ min-height: {S['x10']}px; background-color: {t['s3']}; b
 progressbar > trough > progress {{ min-height: {S['x10']}px; background-color: {t['accent']}; border-radius: {R['pill']}px;
   box-shadow: {glow(t['accent'], .35)}; }}
 textview, textview text {{ background-color: {t['s1']}; color: {t['ink2']}; font-family: {G.MONO}; font-size: 0.85em; }}
+switch {{ border: {edge}; border-radius: {R['pill']}px; background-color: {t['s3']};
+  box-shadow: inset 0 0 0 1px {t['ink3']}; }}
+switch:checked {{ background-color: {t['accent']}; box-shadow: none; }}
+switch > slider {{ border-radius: {R['pill']}px; background-color: {t['ink']}; box-shadow: none; }}
+switch:checked > slider {{ background-color: {t['onAccent']}; }}
 """
 
 
 def fallback_css(c):
-    """The window's base without the Settings stylesheet: the Ghost UI's surfaces, pills and fields."""
+    """The window's base without the Settings stylesheet: the Ghost UI's surfaces, pills and
+    fields; the square one when bromigos_ghostui can't be imported."""
+    G = ghostui()
+    if G is None:
+        return square_fallback_css(c)
+    R = G.RADIUS
     t = G.tokens(c)
     return f"""* {{ font-family: {G.FAMILY}; }}
 window, window.background {{ background-color: {t['canvas']}; color: {t['ink']}; }}
@@ -191,14 +222,6 @@ textview, textview text {{ background-color: {c['void']}; color: {c['muted']}; f
 """
 
 
-def page_in_px(dpi, server=False):
-    """Whether the page's width (gui.py's clamp, 1200 sp) is counted in pixels: only for the
-    desktop edition when the session gives GTK no font DPI (gtk-xft-dpi -1, as on a bare
-    compositor), where sp count as 0 and the page shrinks to a column. Nothing global changes:
-    bromigOS Server keeps sp, as before #262."""
-    return not server and dpi <= 0
-
-
 def welcome_card_css(c, settings):
     """The live desktop's welcome card (welcome.py), outside #262: its sheet as before, the
     Settings stylesheet (else the square fallback) and the square parts, never the Ghost UI's."""
@@ -208,7 +231,8 @@ def welcome_card_css(c, settings):
 def window_css(c, hc, settings, glass_css, server=False):
     """The window's whole sheet. The desktop edition: the Ghost UI's shapes last, over
     DRIFTGLASS's square ones (as bromigos-welcome does). bromigOS Server: its square sheet before
-    glass.css, as before #262 (settings is then settings_css with the square fallback)."""
-    if server:
+    glass.css, as before #262 (settings is then settings_css with the square fallback). Without
+    bromigos_ghostui the desktop edition gets the square sheet too."""
+    if server or ghostui() is None:
         return settings + square_css(c, hc) + glass_css
     return settings + glass_css + installer_css(c, hc)
