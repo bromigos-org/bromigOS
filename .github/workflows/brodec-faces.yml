@@ -40,7 +40,7 @@ jobs:
   tests:
     name: Tests
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
@@ -52,6 +52,7 @@ jobs:
   publish:
     name: Publish a new release
     if: github.event_name != 'pull_request'
+    # GitHub's hosted runner for now: a publish job stays there until a release on the paid runner is proven
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

@@ -20,8 +20,8 @@ concurrency:
 jobs:
   unit:
     name: Live unit tests
-    # GitHub's runner, never the lab's: this repo is public (forks' PRs run here)
-    runs-on: ubuntu-latest
+    # the paid runner CI_RUNNER names, never the lab's; a fork's pull request gets GitHub's (packaging/README.md)
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     container: archlinux:base
     timeout-minutes: 20
     steps:

@@ -144,6 +144,7 @@ jobs:
   aur-bootstrap:
     name: Test and publish the AUR bootstrap packages
     needs: publish
+    # GitHub's hosted runner for now: a publish job stays there until a release on the paid runner is proven
     runs-on: ubuntu-latest
     permissions:
       contents: write

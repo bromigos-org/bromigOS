@@ -8,7 +8,8 @@
 #
 # A pull request builds the image from the packages already published and runs this checkout's
 # board library, start script, job follower and feed reader inside it (board/container/test.sh
-# --checkout). GitHub's runners, never the lab's: this repo is public.
+# --checkout). Never the lab's runners: this repo is public. The test runs on the paid runner
+# CI_RUNNER names, a fork's pull request on GitHub's.
 name: board image
 
 on:
@@ -48,7 +49,7 @@ jobs:
   test:
     name: The board in a container
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
@@ -64,6 +65,7 @@ jobs:
     if: >-
       github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+    # GitHub's hosted runner for now: a publish job stays there until a release on the paid runner is proven
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
