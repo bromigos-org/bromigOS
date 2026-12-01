@@ -267,8 +267,22 @@ class Hostile(unittest.TestCase):
         doc["now"].append({"company": "someone-else", "title": "a company the store didn't list"})
         doc["companies"][0]["color"] = 99
         doc["extra"] = {"anything": 1}
+        # the store's card and purpose line (agents #280): text only, a pick only among the choices,
+        # choices only of the kinds the board knows, purpose words only short and plain
+        n["card"] = {"what": "Use `rm -rf`\x1b[2J now", "why_you": "Yours.", "checked": {"x": 1},
+                     "pick": {"choice": "nowhere", "label": "Approve", "why": "x"},
+                     "choices": [{"id": "house", "label": "House track", "kind": "choose"}, {"id": "skip", "label": "Not now", "kind": "decline"}]}
+        doc["needs_you"][3]["card"] = {"what": "Stopped.", "why_you": "Yours.", "pick": {"choice": "sh", "label": "Run it", "why": "x"},
+                                       "choices": [{"id": "sh", "label": "Run it", "kind": "shell"},
+                                                   {"id": "handoff", "label": "Hand over", "kind": "handoff"}]}
+        doc["needs_you"][3]["purpose"] = {"goal": "Fix GS-199 in core/src/a.rs now", "state": "A fix is being written.", "stage": 60}
         out = O.clean_command(doc)
         first = next(x for x in out["needs_you"] if x["urgency"] == 3)
+        self.assertEqual((first["card"]["what"], first["card"]["checked"], first["card"]["pick"]), ("Use rm -rf now", "", None))
+        self.assertEqual([c["id"] for c in first["card"]["choices"]], ["option-0", "option-2"])
+        stuck = next(x for x in out["needs_you"] if x["kind"] == "stuck")
+        self.assertEqual(([c["kind"] for c in stuck["card"]["choices"]], stuck["card"]["pick"]), (["handoff"], None))
+        self.assertEqual(stuck["purpose"], {"goal": "", "state": "A fix is being written.", "stage": None, "stage_words": "", "by": "facts"})
         self.assertNotRegex(first["title"], r"[\x00-\x1f‮]")
         self.assertIn("<b>Approve</b>", first["title"])            # text, drawn as text by the page
         self.assertIsNone(first["open"])

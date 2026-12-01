@@ -231,7 +231,7 @@ test("every Command Center card that needs you can be acted on from the card: a 
   await intake.locator(".ch-confirm").getByRole("button", { name: "Decline" }).click();
   await expect(intake.locator(".ch-out q")).toHaveText("Decline EX-40. Not this quarter");
   const stuck = ov.locator(".ov-need", { hasText: "Stuck" });
-  await expect(stuck.locator(".ch-pill")).toHaveText(["Try again, narrower", "Hand to the coordinator", "Drop it…"]);
+  await expect(stuck.locator(".ch-pill")).toHaveText(["Try again, narrower", /^Hand to the coordinator/, "Drop it…"]);
   // the stuck card's why is in plain words, not the ledger's
   await expect(stuck).not.toContainText("Stuck ·");
 });
@@ -247,4 +247,45 @@ test("the line under a question is one short line at the owner's screen: what wa
     cut: el.scrollWidth > el.clientWidth }));
   expect(h).toBeLessThan(lh * 1.5);
   expect(cut).toBe(false);
+});
+
+// The store's one card shape and the purpose line (agents #280): every Command Center card that asks
+// says why you, what was checked and the ghost's pick, then the choices, the pick's marked on its button.
+test("Command Center cards are drawn from the store's card: the parts in order, the pick marked on its choice", async ({ page }) => {
+  const o = await open(page, "command", "room");
+  const ov = page.locator("section.ov");
+  await ov.locator(".gx-col", { hasText: "Needs you" }).locator(".gx-more").click();
+  // a ghost's question: its scope already says what waits, so Why you leads
+  const track = ov.locator(".ov-need", { hasText: "Which track for the trailer?" });
+  await expect(track.locator(".cd dt")).toHaveText(["Why you", "What was checked", "My pick"]);
+  await expect(track.locator(".cd-pick dd")).toHaveText("House track It's ready now and costs nothing.");
+  await expect(track.locator(".ch-pill.ch-picked")).toContainText("House track");
+  await expect(track.locator(".ch-pill.ch-picked .ch-mine")).toHaveText("My pick");
+  // a stuck ticket: what it is, why you, what was checked, the pick (here the coordinator), and its purpose line
+  const stuck = ov.locator(".ov-need", { hasText: "Stuck" });
+  await expect(stuck.locator(".cd dt")).toHaveText(["What it is", "Why you", "What was checked", "My pick"]);
+  await expect(stuck.locator(".cd-what dd")).toHaveText("Stopped after its fix rounds: two checks still fail.");
+  const picked = stuck.locator(".ch-pill.ch-picked");
+  await expect(picked).toContainText("Hand to the coordinator");
+  await expect(picked).toHaveClass(/ch-amb/);
+  await expect(stuck.locator(".ch-pill.ch-amb")).toHaveCount(1);
+  await expect(stuck.locator(".ch-q")).toHaveCount(0);
+  // its goal; its state ("Stopped: two checks fail.") is in What it is already
+  await expect(stuck.locator(".rm-purpose")).toHaveText("Sprites stay still on resize.");
+  // a card the store gave none (a failed job) keeps the board's own words and no pick
+  const failed = ov.locator(".ov-need", { hasText: "Failed run" });
+  await expect(failed.locator(".cd")).toHaveCount(0);
+  await expect(failed.locator(".ch-mine")).toHaveCount(0);
+  expect(await ov.locator(".ov-need").allInnerTexts()).not.toContain(expect.stringMatching(/`|\(untitled\)|option-\d|retry_narrow/));
+  expect(o.errors).toEqual([]);
+});
+
+test("a store without the card shape: the Command Center keeps the board's own words", async ({ page }) => {
+  await open(page, "shift-older", "room");
+  const ov = page.locator("section.ov");
+  await ov.locator(".gx-col", { hasText: "Needs you" }).locator(".gx-more").click();
+  const stuck = ov.locator(".ov-need", { hasText: "Stuck" });
+  await expect(stuck.locator(".ch-q")).toHaveText("Try once more, or stop here?");
+  await expect(stuck.locator(".ch-pill")).toHaveText(["Try again, narrower", "Hand to the coordinator", "Drop it…"]);
+  await expect(ov.locator(".cd, .ch-mine, .rm-purpose")).toHaveCount(0);
 });

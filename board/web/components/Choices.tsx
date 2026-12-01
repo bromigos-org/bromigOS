@@ -12,13 +12,19 @@ const ICON: Record<ShiftChoice["kind"], string> = {
   retry: "i-restart", retry_narrow: "i-restart", handoff: "i-person", drop: "i-remove", accept: "i-add", decline: "i-cancel",
   run_again: "i-run", pause_job: "i-pause", answer: "i-ask",
 };
-const TONE = (i: number, c: ShiftChoice) => (c.kind === "drop" || c.kind === "decline" ? "quiet" : i === 0 ? "amb" : "sec");
+// the first choice amber, unless the card names its pick: then the pick is the amber one
+const TONE = (i: number, c: ShiftChoice, pick: string | null) =>
+  (c.kind === "drop" || c.kind === "decline" ? "quiet" : (pick ? c.id === pick : i === 0) ? "amb" : "sec");
 
 /** Why the board can't send a choice for this person ("Sign in again to act."), from act_why. */
 export const ActWhy = createContext("");
 
-export function Choices({ ask, canAct, big = false, onChoose, chose = null }: {
+export function Choices({ ask, canAct, big = false, onChoose, chose = null, pick = null, question = true }: {
   ask: ShiftAsk;
+  /** The store card's pick (agents #280): the id of the choice the ghost recommends, marked on its button. */
+  pick?: string | null;
+  /** Whether to say the question: a card drawn from the store's card says Why you instead. */
+  question?: boolean;
   /** The latest choice made on this card and what came of it (the store's), when there is one. */
   chose?: ShiftChoiceState | null;
   canAct: boolean;
@@ -73,6 +79,8 @@ export function Choices({ ask, canAct, big = false, onChoose, chose = null }: {
     }
   };
 
+  // the pick marks a button only when it is one of the card's choices
+  const mine = pick && ask.choices.some((c) => c.id === pick) ? pick : null;
   const chosenLabel = chose ? ask.choices.find((c) => c.kind === chose.kind)?.label ?? "your choice" : "";
   if (chose?.state === "queued" && !sent)
     return (
@@ -89,14 +97,16 @@ export function Choices({ ask, canAct, big = false, onChoose, chose = null }: {
           {chose.line}
         </p>
       )}
-      {ask.question && <p className="ch-q">{ask.question}</p>}
+      {question && ask.question && <p className="ch-q">{ask.question}</p>}
       <div className={big ? "ch-rows" : "ch-pills"}>
         {ask.choices.map((c, i) => (
           <span key={c.id} className="ch-opt">
-            <button type="button" className={`ch-pill ch-${TONE(i, c)}${picked?.id === c.id ? " on" : ""}`} onClick={() => void choose(c)}
-              aria-pressed={picked?.id === c.id} title={`${c.label}: ${c.does}`}>
+            <button type="button" className={`ch-pill ch-${TONE(i, c, mine)}${picked?.id === c.id ? " on" : ""}${c.id === mine ? " ch-picked" : ""}`}
+              onClick={() => void choose(c)} aria-pressed={picked?.id === c.id}
+              title={`${c.id === mine ? "My pick: " : ""}${c.label}: ${c.does}${c.id === mine ? " The ghost recommends this one; the card says why" : ""}`}>
               <Icon id={ICON[c.kind]} size={16} />
               {c.label}{c.kind === "drop" || c.kind === "decline" ? "…" : ""}
+              {c.id === mine && <span className="ch-mine">My pick</span>}
             </button>
             {big && <span className="ch-does">{c.does}</span>}
           </span>

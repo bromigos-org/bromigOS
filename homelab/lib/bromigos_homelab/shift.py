@@ -1951,6 +1951,76 @@ def own_ask(a, ref=""):
     return {"question": clean(a.get("question"), 120), "choices": choices, "by": "tick"} if len(choices) >= 2 else None
 
 
+# ------------------------------------------------------------------ the store's card and purpose line
+# The store builds every card that asks the owner something in one shape (agents docs/sessions.md,
+# "Cards"): what it is, why you, what was checked, its pick with why, then the choices. And each
+# piece of work carries a purpose line ("Purpose"): its goal and state in at most six words each,
+# and a stage the facts cap. Both are other people's words: cleaned here like the rest, text only.
+STAGES = (10, 25, 50, 75, 90, 100)
+STAGE_WORDS = {10: "asked", 25: "planned", 50: "being built", 75: "built", 90: "approved, waiting to merge", 100: "merged"}
+_NOT_PLAIN = re.compile(r"`|https?:|\bses_|\b(?:GS|Q)-\d|#\d|[\w.-]+/[\w./-]+|\b[0-9a-f]{12,}\b|[{}<>\[\]]")
+
+
+def short_words(text, words=6, limit=40):
+    """A purpose line's goal or state as a screen may show it: one line, at most six words and
+    forty characters, no id, path, link or code. "" otherwise (the store checks the same)."""
+    t = " ".join(clean(text, 80).split())
+    if not t or len(t) > limit or len(t.split(" ")) > words or _NOT_PLAIN.search(t):
+        return ""
+    return t
+
+
+def purpose_of(p):
+    """The store's purpose line, cleaned: {"goal", "state", "stage" (one of STAGES, or None),
+    "stage_words", "by": facts | model}, or None."""
+    if not isinstance(p, dict):
+        return None
+    goal, state = short_words(p.get("goal")), short_words(p.get("state"))
+    if not goal and not state:
+        return None
+    stage = p.get("stage") if isinstance(p.get("stage"), int) and not isinstance(p.get("stage"), bool) and p.get("stage") in STAGES else None
+    return {"goal": goal, "state": state, "stage": stage, "stage_words": STAGE_WORDS.get(stage, ""),
+            "by": p.get("by") if p.get("by") in ("facts", "model") else "facts"}
+
+
+def card_of(c, request=None):
+    """The store's card, cleaned: {"what", "why_you", "checked", "pick": {"choice", "label", "why"}
+    or None, "choices": [{"id", "kind", "label", "does"}]}, or None. Text only, in sentences.
+    A session's choices keep only the kinds the board knows (CHOICE_KINDS). A request's
+    (`request`: its option ids in the order the card's buttons have them) become the board's
+    answers by their place ("option-0", kind `answer`: board/web/lib/choices.ts answerChoices, the
+    acting path's answer_ask), so its pick names the button it marks. The pick is kept only when
+    it is one of the choices."""
+    if not isinstance(c, dict):
+        return None
+    what, why_you = sentence(c.get("what"), 200), sentence(c.get("why_you"), 300)
+    if not what and not why_you:
+        return None
+    raw = [x for x in c.get("choices") or [] if isinstance(x, dict)] if isinstance(c.get("choices"), list) else []
+    order = [clean(o, 40) for o in request or []][:4]
+    choices, ids = [], {}
+    for x in raw:
+        label = clean(x.get("label"), 60 if request is not None else 40)
+        if not label:
+            continue
+        if request is not None:
+            if clean(x.get("id"), 40) not in order:
+                continue
+            cid, kind = f"option-{order.index(clean(x.get('id'), 40))}", "answer"
+        elif x.get("kind") in CHOICE_KINDS:
+            cid, kind = clean(x.get("id"), 40) or x["kind"], x["kind"]
+        else:
+            continue
+        ids[clean(x.get("id"), 40)] = cid
+        choices.append({"id": cid, "kind": kind, "label": label, "does": sentence(x.get("does"), 160)})
+    choices = choices[:4]
+    p = c.get("pick") if isinstance(c.get("pick"), dict) else {}
+    wanted = ids.get(clean(p.get("choice"), 40)) if clean(p.get("choice"), 40) else None
+    chosen = next((x for x in choices if x["id"] == wanted), None)
+    pick = {"choice": chosen["id"], "label": clean(p.get("label"), 60) or chosen["label"], "why": sentence(p.get("why"), 200)} if chosen else None
+    return {"what": what, "why_you": why_you, "checked": sentence(c.get("checked"), 300), "pick": pick, "choices": choices}
+
+
 # The kinds of choice the store's decide route takes (POST /v1/t/{t}/sessions/{id}/decide): only
 # on a card the tick asked (its snapshot.ask), which the store checks again
 DECIDE_KINDS = ("retry", "retry_narrow", "handoff", "drop")
@@ -2151,19 +2221,23 @@ def change_links(full, evs):
     return None, ({"display": name, "url": url} if url else None)
 
 
-def story(r, full, evs, short=""):
-    """The person-facing reading of one room row: {"plain_title", "plain", "ask", "counts",
-    "points", "verdict", "timeline", "change", "checks", "files", "what", "why"}."""
+def story(r, full, evs, short="", listed=None):
+    """The person-facing reading of one room row: {"plain_title", "plain", "ask", "card",
+    "purpose", "counts", "points", "verdict", "timeline", "change", "checks", "files", "what",
+    "why"}. `card` and `purpose` are the store's (the session's detail, else its list row
+    `listed`), cleaned; null from an older store, and the board keeps its own words then."""
     full = full or {}
+    listed = listed if isinstance(listed, dict) else {}
     evs = [e for e in evs or [] if isinstance(e, dict)]
     counts = story_counts(full, evs)
     last = _latest_verdict(evs)
     points = verdict_points(last) if last else []
     w = full.get("work") if isinstance(full.get("work"), dict) else {}
     snap = full.get("snapshot") if isinstance(full.get("snapshot"), dict) else {}
-    ask = None
+    ask = card = None
     if r["lane"] == "needs_you" and not _int(r.get("open_requests")):
         ask = own_ask(snap.get("ask"), short) or ask_of(r, counts, short, points)
+        card = card_of(full.get("card") or listed.get("card"))
     verdict = None
     if last:
         v = str(last.get("verdict") or "").lower()
@@ -2192,6 +2266,7 @@ def story(r, full, evs, short=""):
     opened = next((e.get("payload") or {} for e in reversed(evs) if e.get("type") == "pr.opened"), {})
     summary = sentence(opened.get("plain_summary"), 300) if isinstance(opened, dict) else ""
     return {"plain_title": plain_title(full, r["title"]), "plain": state_line(r, full, evs, counts, points), "ask": ask,
+            "card": card, "purpose": purpose_of(full.get("purpose") or listed.get("purpose")),
             "choice": choice_of(evs),
             "counts": counts, "said": review_words(counts), "points": points, "verdict": verdict, "timeline": timeline(full, evs),
             "change": {"pr": pr, "branch": branch, "issue": issue, "decisions": decisions, "done_means": done_means,
@@ -2212,6 +2287,7 @@ def room(src, tenant, detail=30, now=None):
     scheduled = sum(1 for s in every if s.get("kind") == "schedule")
     set_aside = {"schedules": scheduled, "other": len(every) - len(sessions) - scheduled}
     view = shift_view(sessions, now=now)
+    listed = {str(s.get("session_id")): s for s in sessions}
     full_of = {}
     for r in view["rows"][:detail]:
         try:
@@ -2239,7 +2315,7 @@ def room(src, tenant, detail=30, now=None):
                              for x in (full.get("provider_refs") or [])[:6] if isinstance(x, dict)],
                        places=[{"label": p["label"], "open": p["open"] if p["open"].startswith("http") else ""}
                                for p in places(full)] if full else [])
-            row.update(story(r, full, evs, r["short"]))
+            row.update(story(r, full, evs, r["short"], listed.get(r["id"])))
             # the proof shelf's sealed editions: metadata only (the board's reader never gets an
             # item, an audience or a link)
             eds = []
@@ -2282,13 +2358,25 @@ def room(src, tenant, detail=30, now=None):
                     return e["occurred_at"]
         return None
 
+    def card_for(v):
+        """The store's card for a request: its full record has it (a list row doesn't), read once
+        per open request; an older store's has none, and the card keeps its own words."""
+        x = raw_req.get(v["short"]) or {}
+        if "card" not in x:
+            try:
+                x = src.request(tenant, v["short"]) or {}
+            except ShiftError:
+                x = {}
+        return card_of(x.get("card") if isinstance(x, dict) else None, request=[o["id"] for o in v["options"]])
+
     requests = [{"short": v["short"], "word": v["word"], "reserved": v["reserved"], "question": v["question"], "asked_at": asked_at(v["short"]),
+                 "card": card_for(v),
                  "scope": v["scope"], "cost": v["cost"], "audience": v["audience"], "asked_by": v["asked_by"],
                  "short_session": v["short_session"], "expires_at": datetime.fromtimestamp(
                      v["expires_at"], timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if v["expires_at"] else None,
                  "options": [o["label"] for o in v["options"]], "route": route(tenant, v["session_id"], request=v["short"])
                  if v["session_id"] else None, "answer": ANSWER_ELSEWHERE}
-                for v in requests_view(reqs, now)][:12]     # never `detail`: the board's reader can't see it
+                for v in requests_view(reqs, now)[:12]]     # never `detail`: the board's reader can't see it
     return {"tenant": tenant, "headline": view["headline"], "stopped": source_words(src.sources(tenant), now),
             "counts": {k: v for k, v in view["counts"].items() if k != "unread"},
             "lanes": lanes, "shelf": shelf[:12], "answered": answered[:12], "requests": requests,

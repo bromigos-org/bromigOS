@@ -11,7 +11,7 @@ import type {
   Hardware, JobRecord, JobState, JobStep, Machine, MachineKind, MachineReadings, NeedsYou, Part, Reading, SeriesName, Session, Shape,
   StepState, Tile, TileState, UpdatesStatus, Vitals, VitalsRange,
   Channel, Check, Notify, LabInfo, LabMedia, LabStatus,
-  ActReceipt, ChoiceKind, ShiftAsk, ShiftChoiceState, ShiftChoice, ShiftDoc, ShiftGhost, ShiftLane, ShiftRef, ShiftRequest, ShiftRoom, ShiftRow,
+  ActReceipt, ChoiceKind, ShiftAsk, ShiftCard, ShiftChoiceState, ShiftChoice, ShiftPurpose, ShiftDoc, ShiftGhost, ShiftLane, ShiftRef, ShiftRequest, ShiftRoom, ShiftRow,
   OverviewDoc, OvCalItem, OvCompany, OvCrew, OvDone, OvDraft, OvHealth, OvNeed, OvNow, OvProject, OvRequest, OvSchedule,
 } from "./types";
 import { CHOICE_KINDS, JOB_STATES, MODEL_TIERS, OV_CAL_KINDS, OV_DONE_KINDS, OV_NEED_KINDS, SHIFT_LANES, STEP_STATES } from "./types";
@@ -535,6 +535,32 @@ function askOf(v: unknown): ShiftAsk | null {
   return choices.length >= 2 ? { question: str(a.question), choices, ...(a.by === "tick" ? { by: "tick" as const } : {}) } : null;
 }
 
+/** The store's card (FIELDS.md, §2), as the follower cleaned it: text only, never back-ticks; a pick
+ *  only with a choice it names. Null without its words: the card keeps the board's own then. */
+function cardOf(v: unknown): ShiftCard | null {
+  const c = obj(v);
+  if (!c) return null;
+  const plain = (x: unknown, n: number) => str(x).replace(/`/g, "").slice(0, n);
+  const what = plain(c.what, 200), why_you = plain(c.why_you, 300);
+  if (!what && !why_you) return null;
+  const p = obj(c.pick);
+  const pick = p && str(p.choice) && str(p.label) ? { choice: str(p.choice).slice(0, 40), label: plain(p.label, 60), why: plain(p.why, 200) } : null;
+  return { what, why_you, checked: plain(c.checked, 300), pick };
+}
+
+const STAGES = [10, 25, 50, 75, 90, 100] as const;
+
+/** A purpose line: a goal and a state of at most six words each, and one of the six stages. */
+function purposeOf(v: unknown): ShiftPurpose | null {
+  const p = obj(v);
+  if (!p) return null;
+  const short = (x: unknown) => { const t = str(x).replace(/`/g, ""); return t.length <= 40 && t.split(/\s+/).length <= 6 ? t : ""; };
+  const goal = short(p.goal), state = short(p.state);
+  if (!goal && !state) return null;
+  const stage = (STAGES as readonly unknown[]).includes(p.stage) ? (p.stage as ShiftPurpose["stage"]) : null;
+  return { goal, state, stage, stage_words: stage === null ? "" : str(p.stage_words).slice(0, 40), by: p.by === "model" ? "model" : "facts" };
+}
+
 function choiceOf(v: unknown): ShiftChoiceState | null {
   const c = obj(v);
   if (!c) return null;
@@ -549,6 +575,8 @@ function story(o: Obj) {
   return {
     plain_title: str(o.plain_title), plain: str(o.plain), what: str(o.what), why: str(o.why),
     ask: ask && ask.question ? ask : null,
+    card: ask && ask.question ? cardOf(o.card) : null,
+    purpose: purposeOf(o.purpose),
     choice: choiceOf(o.choice),
     counts: { tries: num(c.tries) ?? 0, reviews: num(c.reviews) ?? 0, turned_down: num(c.turned_down) ?? 0, sent_back: num(c.sent_back) ?? 0 },
     said: str(o.said),
@@ -576,6 +604,7 @@ function shiftRequest(o: Obj): ShiftRequest | null {
     scope: str(o.scope), cost: str(o.cost), audience: str(o.audience), asked_by: str(o.asked_by),
     short_session: str(o.short_session), expires_at: strOrNull(o.expires_at), asked_at: typeof o.asked_at === "string" && !Number.isNaN(Date.parse(o.asked_at)) ? o.asked_at : null, options: strs(o.options),
     session_route: m ? m[1] : null,
+    card: cardOf(o.card),
     // the board never answers: whatever the service says, the words are these
     answer: "Answer on phone or CLI",
   };
@@ -690,7 +719,8 @@ function ovNeed(o: Obj): OvNeed | null {
   if (!SLUG.test(str(o.company)) || !(OV_NEED_KINDS as readonly unknown[]).includes(o.kind)) return null;
   return { company: str(o.company), kind: o.kind as OvNeed["kind"], urgency: Math.min(3, count(o.urgency)), title: titled(o.title),
     why: str(o.why), at: time(o.at), due_at: time(o.due_at), short_id: str(o.short_id), ref: ref(o.ref), url: webUrl(o.url), ghost: ghostId(o.ghost),
-    request: ovRequest(o.request), schedule: ovDraft(o.schedule), open: open(o.open), plain: str(o.plain), ask: askOf(o.ask) };
+    request: ovRequest(o.request), schedule: ovDraft(o.schedule), open: open(o.open), plain: str(o.plain), ask: askOf(o.ask),
+    card: cardOf(o.card), purpose: purposeOf(o.purpose) };
 }
 
 function ovNow(o: Obj): OvNow | null {

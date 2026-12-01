@@ -178,6 +178,11 @@ def _request(r):
             "options": [o for o in opts if o]}
 
 
+def _option_ids(r):
+    """A request's option ids, in the order its card's buttons have them (_request's options)."""
+    return [o.get("id") for o in _list(r.get("options"), 5) if _text(o.get("label"), 60)] if isinstance(r, dict) else []
+
+
 def _draft(d):
     """The preview of a job VECTOR drafted: when, what it reads, what it may write, its tier."""
     if not isinstance(d, dict):
@@ -213,7 +218,11 @@ def clean_command(doc):
                       "request": _request(n.get("request")), "schedule": _draft(n.get("schedule")),
                       "schedule_id": _re(n.get("schedule_id"), _JOB), "open": _re(n.get("open"), _OPEN),
                       # the tick's own words and choices for the card, when the store carries them (agents #228)
-                      "plain": _text(n.get("plain"), 200), "ask": S.own_ask(n.get("ask"), n.get("ref") or n.get("short_id") or "")})
+                      "plain": _text(n.get("plain"), 200), "ask": S.own_ask(n.get("ask"), n.get("ref") or n.get("short_id") or ""),
+                      # the store's one card shape and the work's purpose line (agents #280), cleaned the
+                      # same way: text only, and a request's options as the board's answers by their place
+                      "card": S.card_of(n.get("card"), request=_option_ids(n.get("request")) if isinstance(n.get("request"), dict) else None),
+                      "purpose": S.purpose_of(n.get("purpose"))})
     now = []
     for n in _list(doc.get("now"), MAX_ITEMS["now"]):
         if not mine(n):

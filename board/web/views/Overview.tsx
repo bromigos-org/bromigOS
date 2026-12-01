@@ -10,6 +10,7 @@
 // these routes (`available` false) leaves the Shift place on each company's room (views/Room.tsx).
 import { useEffect, useMemo, useState } from "react";
 import { Command as Cmd, PillLink } from "@/components/ghost";
+import { CardParts, PurposeLine } from "@/components/AskCard";
 import { ActWhy, Choices } from "@/components/Choices";
 import { sendChoice } from "@/lib/act";
 import { Capped } from "@/components/More";
@@ -20,7 +21,7 @@ import { api } from "@/lib/api/client";
 import type { OverviewDoc, OvCalItem, OvCompany, OvCrew, OvDone, OvNeed, OvNow, OvProject, OvSchedule } from "@/lib/api/types";
 import { useLab } from "@/lib/lab";
 import { routeHash, type Route } from "@/lib/routes";
-import { Room, wordCut } from "./Room";
+import { Room, same, wordCut } from "./Room";
 
 const POLL_MS = 30_000;
 const FILTER_KEY = "board.overview.companies";
@@ -199,9 +200,11 @@ function NeedCard({ n, co, now, canAct }: { n: OvNeed; co: OvCompany | undefined
       ) : (
         <span className="rq-question">{title}</span>
       )}
-      {q ? (
-        <span className="small gx-why ov-waits" title={`What waits on your answer to ${q.short_id}${n.why ? `. ${n.why}` : ""}`}>{waitsOn(q, now)}</span>
-      ) : (n.plain || n.why) && <span className="small gx-why">{n.plain || n.why}</span>}
+      {n.purpose && <PurposeLine p={n.purpose} title={title} said={n.card?.what || n.plain || n.why} />}
+      {q && <span className="small gx-why ov-waits" title={`What waits on your answer to ${q.short_id}${n.why ? `. ${n.why}` : ""}`}>{waitsOn(q, now)}</span>}
+      {/* the store's card (agents #280): what it is, why you, what was checked, the pick; else the board's own line */}
+      {n.card ? <CardParts card={n.card} what={!same(n.card.what, title) && !(q && same(n.card.what, q.scope))} />
+        : !q && (n.plain || n.why) && <span className="small gx-why">{n.plain || n.why}</span>}
       {d && (
         <span className="ov-draft" title="The job VECTOR drafted: when it runs, what it reads, what it may write and which model, before anyone says yes">
           <span><b>{d.title || "A new job"}</b> · {d.when}{d.next_run ? ` · first run ${dayName(Date.parse(d.next_run))} ${clock(d.next_run)}` : ""}</span>
@@ -209,7 +212,7 @@ function NeedCard({ n, co, now, canAct }: { n: OvNeed; co: OvCompany | undefined
           {d.pr_url && <a className="small" href={d.pr_url} target="_blank" rel="noreferrer noopener" title="The pull request with the job's file: open it on GitHub">the pull request ↗</a>}
         </span>
       )}
-      {needChoices(n) && <Choices ask={needChoices(n)!} canAct={canAct}
+      {needChoices(n) && <Choices ask={needChoices(n)!} canAct={canAct} pick={n.card?.pick?.choice} question={!n.card}
         onChoose={(c, note) => sendChoice(q ? { company: n.company, request: q.short_id } : { company: n.company, need: { kind: n.kind, ref: n.ref || n.short_id } }, c, note)} />}
       {q && q.options.length > 0 && !needChoices(n) && <span className="small muted" title="The options offered">options: {q.options.join(" · ")}</span>}
       {/* the phone and command-line ways to answer: folded, so they never compete with the choices */}

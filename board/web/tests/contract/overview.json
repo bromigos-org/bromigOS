@@ -45,7 +45,38 @@
    "schedule_id": null,
    "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa2b4/request/req_cccccccccccccccccccccccccc",
    "plain": "",
-   "ask": null
+   "ask": null,
+   "card": {
+    "what": "The trailer's music",
+    "why_you": "The demo goes out Friday, and the trailer has no music yet.",
+    "checked": "The in-house score fits the trailer's length.",
+    "pick": {
+     "choice": "option-0",
+     "label": "House track",
+     "why": "It's ready now and costs nothing."
+    },
+    "choices": [
+     {
+      "id": "option-0",
+      "kind": "answer",
+      "label": "House track",
+      "does": "Use the in-house score"
+     },
+     {
+      "id": "option-1",
+      "kind": "answer",
+      "label": "Licensed track",
+      "does": "License the demo track"
+     },
+     {
+      "id": "option-2",
+      "kind": "answer",
+      "label": "Not now",
+      "does": "Leave the trailer silent"
+     }
+    ]
+   },
+   "purpose": null
   },
   {
    "company": "example-labs",
@@ -92,7 +123,32 @@
    "schedule_id": null,
    "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa33/request/req_dddddddddddddddddddddddddd",
    "plain": "",
-   "ask": null
+   "ask": null,
+   "card": {
+    "what": "Add the job Stale Linear tickets?",
+    "why_you": "A scheduled job changes only with your yes.",
+    "checked": "It reads the tracker only and files nothing.",
+    "pick": {
+     "choice": "option-0",
+     "label": "Add it",
+     "why": "Stale tickets pile up between plannings."
+    },
+    "choices": [
+     {
+      "id": "option-0",
+      "kind": "answer",
+      "label": "Add it",
+      "does": "Merge the job file; it runs from its next time"
+     },
+     {
+      "id": "option-1",
+      "kind": "answer",
+      "label": "Not now",
+      "does": "Close the pull request"
+     }
+    ]
+   },
+   "purpose": null
   },
   {
    "company": "example-co",
@@ -111,7 +167,9 @@
    "schedule_id": "competitor-watch",
    "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba4",
    "plain": "",
-   "ask": null
+   "ask": null,
+   "card": null,
+   "purpose": null
   },
   {
    "company": "example-co",
@@ -130,7 +188,44 @@
    "schedule_id": null,
    "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaab99",
    "plain": "",
-   "ask": null
+   "ask": null,
+   "card": {
+    "what": "Stopped after its fix rounds: two checks still fail.",
+    "why_you": "Whether to spend more tries on it, hand it over or drop it is your call.",
+    "checked": "A ghost tried 2 times; the checks failed 4 times.",
+    "pick": {
+     "choice": "handoff",
+     "label": "Hand to the coordinator",
+     "why": "It used up its fix rounds; the coordinator can see why the checks fail."
+    },
+    "choices": [
+     {
+      "id": "retry_narrow",
+      "kind": "retry_narrow",
+      "label": "Try again, narrower",
+      "does": "One more try with a narrower brief."
+     },
+     {
+      "id": "handoff",
+      "kind": "handoff",
+      "label": "Hand to the coordinator",
+      "does": "The coordinator decides how to finish it."
+     },
+     {
+      "id": "drop",
+      "kind": "drop",
+      "label": "Drop it",
+      "does": "Closes the ticket and its branch."
+     }
+    ]
+   },
+   "purpose": {
+    "goal": "Sprites stay still on resize.",
+    "state": "Stopped: two checks fail.",
+    "stage": 50,
+    "stage_words": "being built",
+    "by": "model"
+   }
   },
   {
    "company": "example-labs",
@@ -149,7 +244,9 @@
    "schedule_id": null,
    "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa29",
    "plain": "",
-   "ask": null
+   "ask": null,
+   "card": null,
+   "purpose": null
   },
   {
    "company": "example-co",
@@ -168,7 +265,9 @@
    "schedule_id": null,
    "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa1t1",
    "plain": "",
-   "ask": null
+   "ask": null,
+   "card": null,
+   "purpose": null
   }
  ],
  "now": [
