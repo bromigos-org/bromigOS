@@ -802,14 +802,19 @@ class Pages:
         col.append(self._label(event_title(c), "cc-title" if not compact else "cc-meta", ellipsize=3, max_width_chars=18))
         row.append(col)
         b.set_child(row)
+        b.set_tooltip_text(self._ev_tip(c) + ("\nClick to open it" if not ticket_link(c) else
+                                              f"\nClick to open {c['ref']} in the company's tracker"))
+        b.connect("clicked", lambda *_: self.open_item(c))
+        return b
+
+    def open_item(self, c):
+        """A calendar item's click: a ticket's due date opens the ticket in the browser; anything
+        else (a day's folded due dates, an item with no address) opens its session."""
         url = ticket_link(c)
         if url:
-            b.set_tooltip_text(self._ev_tip(c) + f"\nClick to open {c['ref']} in the company's tracker")
-            b.connect("clicked", lambda *_: D.spawn(["xdg-open", url]))
+            D.spawn(["xdg-open", url])
         else:
-            b.set_tooltip_text(self._ev_tip(c) + "\nClick to open it")
-            b.connect("clicked", lambda *_: self.open(c["open"]))
-        return b
+            self.open(c["open"])
 
     def _week(self, items, start):
         Gtk = self.Gtk
@@ -891,8 +896,17 @@ class Pages:
                 line = self._box(False, 4)
                 line.append(self._label("●", f"cc-dot{c['company']['color'] % 8}"))
                 line.append(self._label(event_title(c), "cc-meta", ellipsize=3, max_width_chars=14))
-                line.set_tooltip_text(self._ev_tip(c))
-                cell.append(line)
+                if ticket_link(c):       # a ticket's due date opens its ticket, as in the day and week
+                    b = Gtk.Button()
+                    b.add_css_class("ghost-row")
+                    b.set_has_frame(False)
+                    b.set_child(line)
+                    b.set_tooltip_text(self._ev_tip(c) + f"\nClick to open {c['ref']} in the company's tracker")
+                    b.connect("clicked", lambda *_, c=c: self.open_item(c))
+                    cell.append(b)
+                else:
+                    line.set_tooltip_text(self._ev_tip(c))
+                    cell.append(line)
             rest = len([c for c in todays if not c["count"]]) - 3
             if rest > 0:
                 cell.append(self._label(f"+{rest} more", "cc-mono"))

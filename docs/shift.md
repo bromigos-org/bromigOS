@@ -502,8 +502,9 @@ first three icons switch between:
   company, what it reads and may write, the model tier and the ghost that wears it. A month
   cell has the day, its runs, a warning for a failure and the first three jobs. A ticket's
   due date from the company's tracker reads "EX-12 due: …" ("Yours: …" for your own), and a
-  click opens the ticket in the tracker (Plane or Linear) in your browser; any other event,
-  and a day's folded due dates ("23 tickets due"), opens its session.
+  click on it, in the day, week or month, opens the ticket in the tracker (Plane or Linear) in
+  your browser. In the day and week, any other event, and a day's folded due dates ("23 tickets
+  due"), opens its session; in the month, the rest are not links.
 - **Crew.** Each company's ghosts as cards: the face, the callsign, the roles, "at work" when
   it is, the share of its work that lands (merged pull requests, or job runs that filed) with
   its basis in the hint, this week's work, the jobs it owns and its cost tier.
