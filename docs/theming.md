@@ -275,6 +275,7 @@ and nothing is written.
 | `kitty.conf.tpl` | The terminal palette | `kitty.conf`, by `include` |
 | `ghostty.theme.tpl` | The terminal palette, as a Ghostty theme | `~/.config/ghostty/themes/bromigos`, a link the `apps` hook makes |
 | `alacritty.toml.tpl` | The terminal palette, in Alacritty's TOML | `~/.config/alacritty/bromigos.toml`, a link the `apps` hook makes; `alacritty.toml` imports it |
+| `fuzzel.ini.tpl` | The fuzzel launcher's colours | `~/.config/fuzzel/bromigos.ini`, a link the `apps` hook makes; `fuzzel.ini` includes it |
 | `dunst.conf.tpl` | Notification colours | a drop-in in `~/.config/dunst/dunstrc.d/` |
 | `hyprland.lua.tpl` | Border and shadow colours, and a table of every colour | `hyprland.lua`, by `dofile` |
 | `kde.colors.tpl` | The Qt colour scheme, named `Bromigos` | `~/.local/share/color-schemes/Bromigos.colors` |
@@ -354,6 +355,19 @@ For Ghostty, the `apps` hook links `~/.config/ghostty/themes/bromigos` to
 links `~/.config/alacritty/bromigos.toml` to `current/alacritty.toml`, when Alacritty is
 installed and nothing is at that path yet. Alacritty reloads its imported files by itself
 (its `live_config_reload` option); the hook never starts or signals it.
+
+```ini
+# fuzzel, in fuzzel.ini, at the top, before any [section]. Write the full path.
+include=/home/you/.config/fuzzel/bromigos.ini
+```
+
+For fuzzel, the `apps` hook links `~/.config/fuzzel/bromigos.ini` to `current/fuzzel.ini`,
+when fuzzel is installed and nothing is at that path yet. fuzzel reads its config each
+time it opens, so the next launch has the new colours. The file sets only fuzzel's
+`[colors]` (the launcher's panel, text, selection, matched letters and border), and only
+the colour names fuzzel 1.9 already had, because fuzzel stops on a name it doesn't know.
+A fuzzel too old for `include=` can read the file alone with
+`fuzzel --config ~/.config/fuzzel/bromigos.ini`.
 
 ```lua
 -- Hyprland
