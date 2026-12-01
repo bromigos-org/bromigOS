@@ -10,6 +10,7 @@ version it was made with (tests/snapshots/lab-tui.version); other versions draw 
 and spacing a little differently, so they check the content instead.
 """
 import asyncio
+import contextlib
 import os
 import re
 import shutil
@@ -193,6 +194,31 @@ class DashboardTest(unittest.TestCase):
                 await close(app, pilot, timers)             # the steps passed: a failed close fails the test
         asyncio.run(go())
         return app
+
+    def test_leaves_run_test_with_timers_stopped_and_nothing_pending(self):
+        # The race from #225: an interval (the 2 s jobs reload) still running, or work still
+        # pending, while the test leaves run_test(). Look at the app at that moment.
+        class Watched(tui.LabApp):
+            def set_interval(self, *a, **k):
+                t = super().set_interval(*a, **k)
+                self.made = getattr(self, "made", []) + [t]
+                return t
+
+            @contextlib.asynccontextmanager
+            async def run_test(self, *a, **k):
+                async with super().run_test(*a, **k) as pilot:
+                    yield pilot
+                    self.at_exit = {"running": [t.name for t in self.made if t._task is not None],
+                                    "busy": _busy(self)}
+
+        async def steps(app, pilot):
+            app.load_jobs()                                 # leave work behind: a read in flight
+            app.call_later(lambda: None)                    # and a callback not yet run
+
+        with mock.patch.object(tui, "LabApp", Watched):
+            app = self.run_app(steps)
+        self.assertGreaterEqual(len(app.made), 3)           # status, jobs and shift intervals
+        self.assertEqual(app.at_exit, {"running": [], "busy": False})
 
     def test_status_cards_and_detail(self):
         seen = {}
