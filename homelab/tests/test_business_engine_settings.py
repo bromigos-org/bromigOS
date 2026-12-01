@@ -5,9 +5,12 @@ and nothing the business already has is changed (docs/business.md, "Engine take"
 The stand-ins here are stricter than test_business_engine.py's. `gh` refuses a pull request
 for a branch that was never pushed, and reads the head back from the repository. The engine's
 take inspects the checkout it is given: it refuses one with uncommitted changes or whose HEAD
-is not the remote's, and reports only what it really wrote. That refusal is an assumption on
-the safe side: the real `scripts/engine.py take` lives in the engine's repository, which this
-repository's tests can't reach. `git` and the files are real, on throwaway repositories.
+is not the remote's, and reports only what it really wrote. Its check reads business.yml as
+docs/business.md ("What gets rendered") says the real reader does: strict about unknown keys,
+a subset of YAML, two spaces per level; a check it fails is reported as failed. Those are
+assumptions on the safe side: the real `scripts/engine.py take` and its reader live in the
+engine's repository, which this machine can't reach. `git` and the files are real, on
+throwaway repositories.
 
     PYTHONPATH=lib python -m unittest discover -s tests -p test_business_engine_settings.py
 """
@@ -16,6 +19,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -26,8 +30,32 @@ from bromigos_homelab.business import cli, engine as E, manifest as M, render_gi
 FIX = Path(__file__).resolve().parent / "fixtures" / "business"
 SHA = "d" * 40
 STRICT_TAKE = r'''
-import json, os, subprocess, sys
-a = sys.argv[1:]
+import json, os, re, subprocess, sys
+KNOWN = set(json.loads(sys.argv[1]))
+a = sys.argv[2:]
+
+
+def settings_check(into):
+    """The control repository's business.yml, read as docs/business.md says its reader reads it:
+    strict (an unknown key is an error), a subset of YAML, two spaces per level, nothing on one line."""
+    path = os.path.join(into, "business.yml")
+    if not os.path.exists(path):
+        return {"check": "business.yml", "ok": True, "said": "no business.yml"}
+    for n, line in enumerate(open(path).read().splitlines(), 1):
+        bare = line.split(" #")[0].rstrip()
+        if not bare or bare.lstrip().startswith("#"):
+            continue
+        indent = len(bare) - len(bare.lstrip())
+        if indent % 2 or re.search(r":\s*\{", bare):
+            return {"check": "business.yml", "ok": False, "said": f"line {n}: outside the subset: {bare.strip()}"}
+        key = re.match(r"([A-Za-z0-9_][A-Za-z0-9_.-]*):(\s|$)", bare)
+        if indent == 0 and (not key or key.group(1) not in KNOWN):
+            return {"check": "business.yml", "ok": False, "said": f"line {n}: unknown key {bare.split(':')[0]}"}
+    return {"check": "business.yml", "ok": True, "said": ""}
+
+
+if a[0] == "check":
+    print(json.dumps(settings_check(a[a.index("--into") + 1]))); sys.exit(0)
 into, commit, check = a[a.index("--into") + 1], a[a.index("--commit") + 1], "--check" in a
 git = lambda *g: subprocess.run(["git", "-C", into, *g], capture_output=True, text=True).stdout.strip()
 if git("status", "--porcelain"):
@@ -49,14 +77,22 @@ for rel, text in want.items():
         os.makedirs(os.path.dirname(path) or into, exist_ok=True)
         open(path, "w").write(text)
 print(json.dumps({"schema": 1, "commit": commit, "was": was, "add": add, "change": change, "remove": [], "unchanged": same,
-                  "kept": ["business.yml"], "checks": [{"check": "plan --check", "ok": True, "said": ""}], "check": check}))
+                  "kept": ["business.yml"], "checks": [settings_check(into)], "check": check}))
 '''
+
+
+def known_keys():
+    """The top-level keys the stand-in engine's reader knows: what render writes and what a
+    live file in the fixtures holds (the real reader's list lives in the engine's repository)."""
+    keys = set(yamltext.load(rendered()["business.yml"])[0]) | set(yamltext.load(LIVE)[0])
+    return sorted(keys | set(render_github.normalize_business({})))
 
 
 def tarball():
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
-        data = STRICT_TAKE.encode()
+        data = STRICT_TAKE.replace("json.loads(sys.argv[1])", json.dumps(json.dumps(known_keys())).join(["json.loads(", ")"])) \
+            .replace("a = sys.argv[2:]", "a = sys.argv[1:]").encode()
         info = tarfile.TarInfo("example-org-engine-ddddddd/scripts/engine.py")
         info.size = len(data)
         tar.addfile(info, io.BytesIO(data))
@@ -68,10 +104,13 @@ def git(*a, cwd=None):
 
 
 class StrictGh:
-    """`gh`, refusing what GitHub refuses here; git and python run for real."""
+    """`gh`, refusing what GitHub refuses here; git and python run for real. A pull request
+    needs a pushed head, an existing base and a commit between them, and a second one for the
+    same head and base is refused with gh's own words (gh 2.45.0, Ubuntu's package: the
+    message is in its binary). Pull requests are kept, and `pr view` reads one back by URL."""
 
     def __init__(self, root, files):
-        self.root, self.calls, self.engine_saw = root, [], []
+        self.root, self.calls, self.engine_saw, self.prs = root, [], [], []
         self.origin = os.path.join(root, "origin.git")
         seed = os.path.join(root, "seed")
         os.makedirs(seed)
@@ -112,15 +151,25 @@ class StrictGh:
             return subprocess.run(["git", "clone", "-q", "--depth", "1", "file://" + self.origin, argv[4]],
                                   capture_output=True, text=True)
         if argv[1:3] == ["pr", "create"]:
-            head = argv[argv.index("--head") + 1]
+            head, base = argv[argv.index("--head") + 1], argv[argv.index("--base") + 1]
             if head not in self.branches():
                 return no(f"pull request create failed: Head ref {head} does not exist")
-            return ok("https://github.com/example-org/agents/pull/9\n")
+            if base not in self.branches():
+                return no(f"pull request create failed: Base ref {base} does not exist")
+            for pr in self.prs:
+                if pr["head"] == head and pr["base"] == base:
+                    # gh 2.45.0's own refusal, word for word (the text is in its binary).
+                    return no(f'a pull request for branch "{head}" into branch "{base}" already exists:\n{pr["url"]}')
+            if not git("--git-dir", self.origin, "rev-list", f"{base}..{head}").strip():
+                return no(f"pull request create failed: No commits between {base} and {head}")
+            url = f"https://github.com/example-org/agents/pull/{9 + len(self.prs)}"
+            self.prs.append({"head": head, "base": base, "url": url})
+            return ok(url + "\n")
         if argv[1:3] == ["pr", "view"]:
-            heads = [b for b in self.branches() if b.startswith("engine/")]
-            if not heads:
-                return no("no pull requests found")
-            return ok(json.dumps({"state": "OPEN", "headRefOid": git("--git-dir", self.origin, "rev-parse", heads[0]).strip()}))
+            pr = next((p for p in self.prs if p["url"] == argv[3]), None)
+            if pr is None:
+                return no(f"no pull requests found for branch {argv[3]!r}")
+            return ok(json.dumps({"state": "OPEN", "headRefOid": git("--git-dir", self.origin, "rev-parse", pr["head"]).strip()}))
         return no(f"unknown command for this stand-in: gh {' '.join(argv[1:3])}")
 
 
@@ -167,11 +216,36 @@ class AddSettings(unittest.TestCase):
 
     def test_a_missing_file_is_written_whole(self):
         text = rendered()["business.yml"]
-        for live in (None, "", "# nothing yet\n"):
+        for live in (None, ""):
             new, added, differs = E.add_settings(live, text)
             self.assertEqual(new, text)
             self.assertIn("timezone", added)
             self.assertEqual(differs, [])
+
+    def test_a_file_of_comments_only_keeps_its_comments(self):
+        text = rendered()["business.yml"]
+        live = "# Settings for Example Co: ask the founder before changing tick_minutes.\n# nothing yet\n"
+        new, added, differs = E.add_settings(live, text)
+        self.assertTrue(new.startswith(live), "the file's own comments stay, first")
+        self.assertIn("timezone", added)
+        self.assertEqual(yamltext.load(new)[0], yamltext.load(text)[0])
+        self.assertEqual(differs, [])
+
+    def test_a_one_line_mapping_is_compared_not_skipped(self):
+        full, _, _ = E.add_settings(LIVE, rendered()["business.yml"])
+        one_line = full.replace("scope:\n  include_public: false\n", "scope: {include_public: true}\n")
+        self.assertIn("scope: {include_public: true}", one_line)
+        new, added, differs = E.add_settings(one_line, rendered()["business.yml"])
+        self.assertIsNone(new)
+        self.assertIn("scope.include_public", differs, "a differing value on one line is listed, like any other")
+        want, _ = yamltext.load(rendered()["business.yml"])
+        lim = "{" + ", ".join(f"{k}: {v}" for k, v in want["limits"].items() if k != "tick_minutes") + "}"
+        block = full[full.index("limits:\n"):]
+        block = block[:block.index("\n\n") + 1] if "\n\n" in block else block
+        short = full.replace(block, f"limits: {lim}\n")
+        with self.assertRaises(E.A.ReadError) as e:
+            E.add_settings(short, rendered()["business.yml"])
+        self.assertIn("limits.tick_minutes", str(e.exception), "the refusal names the missing key, at its depth")
 
     def test_what_cant_be_added_safely_is_refused(self):
         with self.assertRaises(E.A.ReadError) as e:
@@ -242,6 +316,75 @@ class TakeWithSettings(unittest.TestCase):
         for name in ("business.yml", "policy.yml"):
             self.assertTrue(out["settings"][name]["created"])
             self.assertEqual(self.fake.show(f"engine/{SHA[:12]}", name), rendered()[name])
+
+    def engine_check(self, rev):
+        """The stand-in engine's own check of business.yml, run on the files at `rev`."""
+        work = Path(self.tmp.name, "look-" + rev.replace("/", "-"))
+        git("clone", "-q", "--branch", rev, "file://" + self.fake.origin, str(work))
+        eng = Path(self.tmp.name, "engine-look")
+        eng.mkdir(exist_ok=True)
+        with tarfile.open(fileobj=io.BytesIO(tarball())) as tar:
+            data = tar.extractfile(tar.getmembers()[0]).read()
+        (eng / "engine.py").write_bytes(data)
+        p = subprocess.run([sys.executable, "-I", str(eng / "engine.py"), "check", "--into", str(work)],
+                           capture_output=True, text=True, check=True)
+        return json.loads(p.stdout)
+
+    def test_the_engines_check_reads_the_added_settings(self):
+        self.gh({"business.yml": LIVE.replace("scope:\n  include_public: false\n\n", "")})
+        out = self.take()
+        self.assertEqual(out["report"]["checks"], [{"check": "business.yml", "ok": True, "said": ""}])
+        self.assertEqual(self.engine_check(f"engine/{SHA[:12]}"), {"check": "business.yml", "ok": True, "said": ""},
+                         "the engine's reader reads the file with the settings added")
+
+    def test_a_failing_engine_check_is_reported_and_fails_the_command(self):
+        self.gh({"business.yml": LIVE + "not_a_setting: 1\n"})
+        out = self.take()
+        self.assertFalse(out["checks_ok"])
+        self.assertEqual(out["report"]["checks"][0]["said"].split(": ")[-1], "unknown key not_a_setting")
+        body = git("--git-dir", self.fake.origin, "log", "-1", "--format=%B", f"engine/{SHA[:12]}")
+        self.assertIn("business.yml: FAILED", body)
+
+    def test_the_stand_in_engine_refuses_what_its_reader_refuses(self):
+        self.gh({"business.yml": "business: Example Co\nscope: {}\n"})
+        self.assertFalse(self.engine_check("main")["ok"], "a mapping on one line is outside the subset")
+        self.gh_again({"business.yml": "business: Example Co\nwhatever: 1\n"})
+        self.assertIn("unknown key whatever", self.engine_check("main")["said"])
+
+    def gh_again(self, files):
+        self.tmp.cleanup()
+        self.tmp = tempfile.TemporaryDirectory(prefix="engine-settings-")
+        return self.gh(files)
+
+    def test_a_second_take_of_the_same_commit_opens_no_second_pull_request(self):
+        self.gh({"business.yml": LIVE.replace("scope:\n  include_public: false\n\n", "")})
+        same = {"GIT_AUTHOR_DATE": "2026-12-01T12:00:00Z", "GIT_COMMITTER_DATE": "2026-12-01T12:00:00Z"}
+        old = {k: os.environ.get(k) for k in same}
+        os.environ.update(same)
+        try:
+            first = self.take()
+            with self.assertRaises(E.A.ReadError) as e:
+                self.take()
+        finally:
+            for k, v in old.items():
+                os.environ.pop(k) if v is None else os.environ.__setitem__(k, v)
+        self.assertIn("already exists", str(e.exception))
+        self.assertEqual([p["url"] for p in self.fake.prs], [first["pull_request"]])
+
+    def test_a_settings_file_that_is_a_link_is_refused(self):
+        outside = Path(self.tmp.name, "outside.yml")
+        outside.write_text("business: someone else\n")
+        self.gh({"README.md": "agents\n"})
+        seed = Path(self.tmp.name, "seed")
+        os.symlink(str(outside), seed / "business.yml")
+        git("add", "-A", cwd=seed)
+        git("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-qm", "link", cwd=seed)
+        git("push", "-q", self.fake.origin, "main", cwd=seed)
+        with self.assertRaises(E.A.ReadError) as e:
+            self.take()
+        self.assertIn("business.yml is a link", str(e.exception))
+        self.assertEqual(outside.read_text(), "business: someone else\n", "nothing outside the clone is written")
+        self.assertEqual(self.fake.branches(), ["main"])
 
     def test_check_says_what_would_be_added_and_changes_nothing(self):
         live = LIVE.replace("scope:\n  include_public: false\n\n", "")

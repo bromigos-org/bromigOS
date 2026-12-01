@@ -122,9 +122,23 @@ def _filled(live, want):
     return out
 
 
+def _compare(live, want, path, missing, differs):
+    """The paths `want` has and `live` lacks, at any depth, into `missing`; those whose values
+    differ into `differs`. For a mapping written on one line, where nothing is added."""
+    for k, v in want.items():
+        here = path + (k,)
+        if k not in live:
+            missing.append(yamltext.path_text(here))
+        elif isinstance(v, dict) and isinstance(live[k], dict):
+            _compare(live[k], v, here, missing, differs)
+        elif live[k] != v:
+            differs.append(yamltext.path_text(here))
+
+
 def _plan(node, live, want, path, inserts, added, differs, name):
     if node.flow_style or not node.value:
-        missing = [k for k in want if k not in live]
+        missing = []
+        _compare(live, want, path, missing, differs)
         if missing:
             raise A.ReadError("failed", f"{name}: {yamltext.path_text(path)} is written on one line, so "
                                         f"{', '.join(missing)} can't be added to it: add {'them' if len(missing) > 1 else 'it'} by hand")
@@ -151,7 +165,8 @@ def add_settings(text, rendered, name="business.yml"):
     """`text` (the control repository's file, or None) with what `rendered` (the manifest's
     render of it) has and it lacks added, at any depth, even a value the engine would assume:
     (new text, [added paths], [paths whose value differs, left as they are]). New text is None
-    when nothing is missing. Lines already there stay as they were, comments too."""
+    when nothing is missing. Lines already there stay as they were, comments too, in a file
+    of comments only as well."""
     want, _ = yamltext.load(rendered)
     if text is None or not text.strip():
         return rendered, [yamltext.path_text((k,)) for k in want], []
@@ -161,7 +176,7 @@ def add_settings(text, rendered, name="business.yml"):
     except yamltext.YamlError as e:
         raise A.ReadError("failed", f"the control repository's {name} isn't YAML this can read: {e}") from None
     if live is None:
-        return rendered, [yamltext.path_text((k,)) for k in want], []
+        return text.rstrip("\n") + "\n\n" + rendered, [yamltext.path_text((k,)) for k in want], []
     if not isinstance(live, dict) or not isinstance(node, yaml.MappingNode):
         raise A.ReadError("failed", f"the control repository's {name} isn't a mapping")
     inserts, added, differs = {}, [], []
@@ -187,11 +202,15 @@ def _settings(ctl, files, write):
     out = {}
     for name, rendered in sorted((files or {}).items()):
         path = os.path.join(ctl, name)
+        if os.path.dirname(name) or os.path.islink(path) or (os.path.lexists(path) and not os.path.isfile(path)):
+            raise A.ReadError("failed", f"the control repository's {name} is a link or not a plain file: "
+                                        "nothing was changed; settings are only added to a plain file")
         text = open(path, encoding="utf-8").read() if os.path.isfile(path) else None
         new, added, differs = add_settings(text, rendered, name)
         out[name] = {"add": added, "differs": differs, "created": text is None}
         if new is not None and write:
-            with open(path, "w", encoding="utf-8") as f:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+            with os.fdopen(os.open(path, flags, 0o644), "w", encoding="utf-8") as f:
                 f.write(new)
     return out
 
@@ -240,7 +259,7 @@ def take(control, engine, ref, check=False, run=subprocess.run, python=sys.execu
             raise A.ReadError("failed", f"the engine refused: {report['error']}")
         added = _settings(ctl, files, write=not check)
         out = {"control": control, "engine": engine, "commit": sha, "as": login, "base": base, "report": report,
-               "settings": added, "checks_ok": p.returncode == 0, "pull_request": None}
+               "settings": added, "checks_ok": p.returncode == 0 and all(c.get("ok") for c in report.get("checks") or []), "pull_request": None}
         changed = report.get("add") or report.get("change") or report.get("remove") or any(v["add"] for v in added.values())
         if check or not changed:
             return out
