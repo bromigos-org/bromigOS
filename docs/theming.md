@@ -275,6 +275,7 @@ and nothing is written.
 | `kitty.conf.tpl` | The terminal palette | `kitty.conf`, by `include` |
 | `ghostty.theme.tpl` | The terminal palette, as a Ghostty theme | `~/.config/ghostty/themes/bromigos`, a link the `apps` hook makes |
 | `alacritty.toml.tpl` | The terminal palette, in Alacritty's TOML | `~/.config/alacritty/bromigos.toml`, a link the `apps` hook makes; `alacritty.toml` imports it |
+| `foot.ini.tpl` | The terminal palette, in foot's INI | `~/.config/foot/bromigos.ini`, a link the `apps` hook makes; `foot.ini` includes it |
 | `fuzzel.ini.tpl` | The fuzzel launcher's colours | `~/.config/fuzzel/bromigos.ini`, a link the `apps` hook makes; `fuzzel.ini` includes it |
 | `dunst.conf.tpl` | Notification colours | a drop-in in `~/.config/dunst/dunstrc.d/` |
 | `hyprland.lua.tpl` | Border and shadow colours, and a table of every colour | `hyprland.lua`, by `dofile` |
@@ -355,6 +356,19 @@ For Ghostty, the `apps` hook links `~/.config/ghostty/themes/bromigos` to
 links `~/.config/alacritty/bromigos.toml` to `current/alacritty.toml`, when Alacritty is
 installed and nothing is at that path yet. Alacritty reloads its imported files by itself
 (its `live_config_reload` option); the hook never starts or signals it.
+
+```ini
+# foot, in foot.ini, at the top, before any [section]
+include=~/.config/foot/bromigos.ini
+```
+
+For foot, the `apps` hook links `~/.config/foot/bromigos.ini` to `current/foot.ini`, when
+foot is installed and nothing is at that path yet. foot reads its config when it starts,
+so a foot opened after the switch has the new colours. Windows of a running
+`foot --server` keep the old ones until the server restarts; the hook never starts or
+signals foot. The file sets foot's `[colors]` (the terminal palette and the
+selection) and the cursor's colour in `[cursor]`, the same colours the Ghostty and
+Alacritty themes get. Check it with `foot --check-config --config ~/.config/foot/bromigos.ini`.
 
 ```ini
 # fuzzel, in fuzzel.ini, at the top, before any [section]. Write the full path.
