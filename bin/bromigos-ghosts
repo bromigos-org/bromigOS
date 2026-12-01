@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # bromigos:summary=What your ghosts (AI coding agents) are doing and asking, across every company: the Command Center (what needs you, what's running, what's coming up, what finished), the calendar of scheduled jobs, the crew, their sessions from your lab's session store, one in full, one live, their requests and your answers, and the BRODEC jobs and Claude Code sessions on this computer
-# bromigos:args=[--company NAME] [--json] | status [--company NAME] [--json] | calendar [--day|--week|--month] [--company NAME] [--json] | crew [--company NAME] [--json] | tracker [--mine|--ghost ID|--assignee NAME] [--all] [--company NAME] [--json] | feedback REF|--schedule ID|--ghost ID up|down|none [--comment TEXT] | direct TEXT [--company NAME] | list [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish
-# bromigos:examples=bromigos ghosts; bromigos ghosts status; bromigos ghosts status --company example-co; bromigos ghosts calendar; bromigos ghosts calendar --month --company example-co; bromigos ghosts crew; bromigos ghosts tracker --mine; bromigos ghosts feedback GS-12 down --comment "too long"; bromigos ghosts direct "pause the research job" --company example-co; bromigos ghosts list; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json; bromigos ghosts requests; bromigos ghosts requests show Q-41; bromigos ghosts answer Q-41 --choice house; bromigos ghosts inbox; bromigos ghosts seen GS-12; bromigos ghosts notices --follow; bromigos ghosts register; bromigos ghosts mailbox accept preview; bromigos ghosts send GS-214 "the API moved to v2"; bromigos ghosts edition new GS-214 --to owner,member
+# bromigos:args=[--company NAME] [--json] | status [--company NAME] [--json] | schedule [status] [--company NAME] [--json] | schedule run ID [--company NAME] [--no-wait] [--json] | acts [status] [--company NAME] [--json] | acts stop|start --company NAME [--no-wait] | calendar [--day|--week|--month] [--company NAME] [--json] | crew [--company NAME] [--json] | tracker [--mine|--ghost ID|--assignee NAME] [--all] [--company NAME] [--json] | feedback REF|--schedule ID|--ghost ID up|down|none [--comment TEXT] | direct TEXT [--company NAME] | list [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish
+# bromigos:examples=bromigos ghosts; bromigos ghosts status; bromigos ghosts status --company example-co; bromigos ghosts schedule; bromigos ghosts schedule run morning-brief --company example-co; bromigos ghosts acts; bromigos ghosts acts stop --company example-co; bromigos ghosts calendar; bromigos ghosts calendar --month --company example-co; bromigos ghosts crew; bromigos ghosts tracker --mine; bromigos ghosts feedback GS-12 down --comment "too long"; bromigos ghosts direct "pause the research job" --company example-co; bromigos ghosts list; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json; bromigos ghosts requests; bromigos ghosts requests show Q-41; bromigos ghosts answer Q-41 --choice house; bromigos ghosts inbox; bromigos ghosts seen GS-12; bromigos ghosts notices --follow; bromigos ghosts register; bromigos ghosts mailbox accept preview; bromigos ghosts send GS-214 "the API moved to v2"; bromigos ghosts edition new GS-214 --to owner,member
 """bromigos-ghosts (`bromigos ghosts`): what your ghosts are doing (docs/ghosts.md).
 
 A ghost is an AI coding agent that works for you. Each piece of its work is a session, kept
@@ -44,6 +44,24 @@ read place, your own coding sessions, your notes, your mailboxes and your editio
       --assignee NAME                 only a person's, by their name in the tracker
       --all                           also what closed lately, and proposals in intake
       --company NAME[,NAME], --json   as above
+  bromigos ghosts schedule            each company's scheduled jobs: on or paused, the model each
+                                      runs on, and its next run
+      --company NAME[,NAME], --json   as above
+  bromigos ghosts schedule run ID     run one now (an owner's choice, the card's Run now): the
+                                      next tick starts it with every guard a planned run has,
+                                      on a Claude account that has room. Waits for the tick's
+                                      answer (15 minutes at most) and prints it
+      --company NAME                  which company (asked when you're in more than one)
+      --no-wait                       print the choice and stop
+  bromigos ghosts acts                making things, per company: the switch (on, off or
+                                      stopped), the outward switch, and each budget: spent,
+                                      left, the caps, what was refused or held today
+      --company NAME[,NAME], --json   as above
+  bromigos ghosts acts stop|start --company NAME
+                                      the stop for every act of the company at once (a founder
+                                      only), through your lab; then waits until the lab itself
+                                      reports it stopped (or started), a few minutes at most
+      --no-wait                       print what the lab took and stop
   bromigos ghosts feedback REF up|down
                                       thumbs up or down on a result (REF: GS-12 or ses_…).
                                       Owners only. It changes nothing by itself: when feedback
@@ -190,8 +208,9 @@ token's). `bromigos login` asks for all three.
 Exit status: 0 ok (an answer applied, or the store kept your first one; for status: everything
 is on), 1 status found something that needs a look, 2 a wrong command,
 REF or choice (or a reserved request without a terminal), 3 denied (not signed in, refused,
-not yours to answer, or nothing that you can see), 4 the store didn't answer, the question
-changed, it expired or was withdrawn, or someone answered first. The outcome is printed;
+not yours to answer, or nothing that you can see; a run the tick refused), 4 the store didn't
+answer, the question changed, it expired or was withdrawn, or someone answered first, 5 the lab
+didn't report a change in the time it promises. The outcome is printed;
 when the store didn't answer, the last answer kept on this computer is shown, with its age.
 """
 import json
@@ -1370,6 +1389,111 @@ def cmd_feedback(args):
     return G.OK
 
 
+def cmd_schedule(args):
+    verb = args[0] if args and not args[0].startswith("-") else "status"
+    rest_args = args[1:] if args and not args[0].startswith("-") else args
+    if verb == "status":
+        got, rest = options(rest_args, ("--json",), ("--company",))
+        if rest:
+            raise G.Bad(f"schedule takes no {G.clean(rest[0], 30)!r}")
+        cfg = G.load_config()
+        store = store_for(cfg)
+        doc = G.schedules(store, narrow(got.get("--company")))
+        stale_head = store.stale is not None
+        if "--json" in got:
+            dump(dict({"kind": "ghosts.schedules", "companies": doc.get("companies"), "schedules": doc.get("schedules")}, **stale_fields(store)))
+        else:
+            if stale_head:
+                print(G.stale_head(store, G.now()))
+            print(G.render_schedules(doc, G.now()))
+        return G.UNREACHABLE if stale_head else G.OK
+    if verb != "run":
+        raise G.Bad(f"schedule takes status or run, not {G.clean(verb, 30)!r}")
+    got, rest = options(rest_args, ("--json", "--no-wait"), ("--company",))
+    if len(rest) != 1 or not G.JOB_ID.fullmatch(rest[0]):
+        raise G.Bad("schedule run takes one job's id, as `bromigos ghosts schedule` lists it")
+    job = rest[0]
+    cfg = G.load_config()
+    store = store_for(cfg)
+    slug = one_company(store, cfg, got.get("--company"))
+    try:
+        res = G.schedule_run(store, slug, job)
+    except G.Denied as e:
+        if e.status == 403 and e.reason == "scope_missing":
+            raise scope_words(e, "ghosts:answer", "run a job")
+        if e.status == 403:
+            raise G.Denied("only an owner of the company runs a job from here.")
+        raise
+    except G.Conflict as e:
+        e.words = G.connect_error(e)
+        raise
+    if "--json" not in got:
+        print(f"Asked {slug}'s next tick to run {job} now" + (" (already asked)" if res.get("status") == "duplicate" else "")
+              + ": it starts it on a Claude account with room, with every guard a planned run has.")
+    if "--no-wait" in got:
+        if "--json" in got:
+            dump({"kind": "ghosts.schedule_run", "company": slug, "job": job, "choice_id": res.get("choice_id"), "state": "queued"})
+        return G.OK
+    if "--json" not in got:
+        print("Waiting for the tick (it comes by every ten minutes)...")
+    last = G.wait_for_choice(store, slug, res.get("choice_id", ""))
+    state = last.get("state")
+    if "--json" in got:
+        dump({"kind": "ghosts.schedule_run", "company": slug, "job": job, "choice_id": res.get("choice_id"), "state": state,
+              "line": last.get("line")})
+    else:
+        print(G.clean(last.get("line"), 300) or {"queued": "No tick has taken it yet: it waits for the next one. "
+                                                 "`bromigos ghosts` shows when it does."}.get(state, state))
+    return {"done": G.OK, "refused": G.DENIED}.get(state, G.UNREACHABLE)
+
+
+def cmd_acts(args):
+    verb = args[0] if args and not args[0].startswith("-") else "status"
+    rest_args = args[1:] if args and not args[0].startswith("-") else args
+    if verb == "status":
+        got, rest = options(rest_args, ("--json",), ("--company",))
+        if rest:
+            raise G.Bad(f"acts takes no {G.clean(rest[0], 30)!r}")
+        cfg = G.load_config()
+        store = store_for(cfg)
+        conns = G.connections(store, narrow(got.get("--company")))
+        view = G.acts_view(conns)
+        stale_head = store.stale is not None
+        if "--json" in got:
+            dump(dict({"kind": "ghosts.acts", "companies": view}, **stale_fields(store)))
+        else:
+            if stale_head:
+                print(G.stale_head(store, G.now()))
+            names = {c.get("slug"): G.clean(c.get("name"), 40) for c in conns.get("companies") or [] if isinstance(c, dict)}
+            print(G.render_acts(view, names, G.now()))
+        return G.UNREACHABLE if stale_head else G.OK
+    if verb not in ("stop", "start"):
+        raise G.Bad(f"acts takes status, stop or start, not {G.clean(verb, 30)!r}")
+    got, rest = options(rest_args, ("--json", "--no-wait"), ("--company",))
+    if rest or not got.get("--company") or not G._SLUG.fullmatch(got["--company"]):
+        raise G.Bad(f"acts {verb} takes --company NAME, and nothing else: a stop is for one company, named")
+    slug, stopping = got["--company"], verb == "stop"
+    store = store_for(G.load_config())
+    res = G.acts_stop(store, slug, stopping)
+    if "--json" not in got:
+        print("\n".join(G.wrap(G.clean(res.get("words"), 300) or ("Stop stored." if stopping else "Stop lifted."), "")))
+    if "--no-wait" in got:
+        if "--json" in got:
+            dump({"kind": "ghosts.acts_switch", "company": slug, "stopped": stopping, "reported": None})
+        return G.OK
+    if "--json" not in got:
+        print("Waiting for the lab to report it (a few minutes at most)...")
+    ok, row = G.wait_for_row(store, slug, "switches", lambda r: (r.get("state") == "stopped") == stopping)
+    if "--json" in got:
+        dump({"kind": "ghosts.acts_switch", "company": slug, "stopped": stopping, "reported": (row or {}).get("state"), "ok": ok})
+    elif ok:
+        print(f"The lab reports making things {'stopped: every act is refused' if stopping else (row or {}).get('state', 'started') + ' again'}.")
+    else:
+        print(f"The lab hasn't reported it yet (it says {G.clean((row or {}).get('state'), 20) or 'nothing'}). "
+              f"`bromigos ghosts acts --company {slug}` shows it when it does; `bromigos lab doctor` checks why.")
+    return G.OK if ok else 5
+
+
 def cmd_direct(args):
     got, rest = options(args, ("--json",), ("--company",))
     text = message_text(rest) if rest else ""
@@ -1401,6 +1525,7 @@ VERBS = {"list": cmd_list, "show": cmd_show, "watch": cmd_watch, "local": cmd_lo
          "register": cmd_register, "hook": cmd_hook, "send": cmd_send, "ask": cmd_ask, "messages": cmd_messages,
          "mailbox": cmd_mailbox, "edition": cmd_edition, "command": cmd_command, "calendar": cmd_calendar,
          "crew": cmd_crew, "tracker": cmd_tracker, "status": cmd_status, "feedback": cmd_feedback, "direct": cmd_direct}
+VERBS.update(schedule=cmd_schedule, acts=cmd_acts)
 
 
 def main(argv):

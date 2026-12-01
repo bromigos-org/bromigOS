@@ -2116,6 +2116,147 @@ def render_status(doc, t):
     return "\n".join(out).rstrip()
 
 
+# ------------------------------------------------------------------ jobs and acts: run now, stop
+# `bromigos ghosts schedule` and `bromigos ghosts acts`. A run now is an owner's choice on the job
+# (the same as the card's Run now): the tick carries it out with every guard a planned run has,
+# on a Claude account that has room, so no one picks an account by hand. The acts switch and the
+# budgets are rows of the company's connections; the stop is the lab receiver's to write.
+
+TICK_WAIT_S = 15 * 60             # a tick comes by every 10 minutes; one may be running when the choice lands
+ROW_WAIT_S = PICKUP_S             # a founder's change: the time the lab takes, with room (status, above)
+JOB_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+
+
+def schedule_run(store, slug, job_id, key=None, device=None):
+    """Ask the tick to run `job_id` now: {"status": queued|duplicate, "choice_id", "session_id", "at"}."""
+    body = {"schema": 1, "key": key or secrets.token_hex(16), "device": {"id": device or device_id(), "surface": "cli"}}
+    try:
+        return store.send("POST", f"/v1/t/{q(slug)}/schedules/{q(job_id)}/run", body)
+    except NotFound:
+        raise NotFound(f"no job {job_id} in {slug} that you can see (`bromigos ghosts schedule --company {slug}` lists them).")
+
+
+def choice_state(store, slug, choice_id):
+    """{"state": queued|done|refused, "line", ...} of a choice made here."""
+    return store.get(f"/v1/t/{q(slug)}/choices/{q(choice_id)}", cached=False)
+
+
+def wait_for_choice(store, slug, choice_id, budget=TICK_WAIT_S, every=10, say=None):
+    """The choice's state once it is final, or its last state when `budget` seconds ran out."""
+    deadline, last = now() + budget, None
+    while True:
+        last = choice_state(store, slug, choice_id)
+        if last.get("state") in ("done", "refused") or now() >= deadline:
+            return last
+        if say:
+            say(last)
+        sleep(every)
+
+
+def render_schedules(doc, t):
+    """`bromigos ghosts schedule`: each company's jobs, on first, by their next run."""
+    jobs = [j for j in doc.get("schedules") or [] if isinstance(j, dict)]
+    names = {c.get("slug"): clean(c.get("name"), 40) for c in doc.get("companies") or [] if isinstance(c, dict)}
+    out = []
+    for slug in dict.fromkeys(j.get("company") for j in jobs):
+        mine = sorted((j for j in jobs if j.get("company") == slug),
+                      key=lambda j: (not j.get("enabled"), moment(j.get("next_run")) or float("inf"), clean(j.get("id"), 63)))
+        out.append(f"{names.get(slug) or clean(slug, 63)}: {sum(1 for j in mine if j.get('enabled'))} on, "
+                   f"{sum(1 for j in mine if not j.get('enabled'))} paused")
+        for j in mine:
+            tier = JOB_TIER_WORDS.get(j.get("model_tier") or "subscription", clean(j.get("model_tier"), 20))
+            nxt = moment(j.get("next_run"))
+            when = ("paused" if not j.get("enabled") else (f"next {clock(nxt)}" if nxt else "no run planned"))
+            out.append(cut(f"  {clean(j.get('id'), 22):<22} {clean(j.get('title'), 28):<28} {when}", WIDTH))
+            out.append(cut(f"  {'':<22} {tier}" + (f" · {clean(j.get('when'), 46)}" if j.get("when") else ""), WIDTH))
+        out.append("")
+    if not jobs:
+        out.append("No scheduled jobs in the companies you can see.")
+    else:
+        out += wrap("Run one now: bromigos ghosts schedule run ID --company NAME (an owner's choice; the next tick starts it "
+                    "on an account with room).", "")
+    return "\n".join(out).rstrip()
+
+
+def acts_view(conns):
+    """Per company: the acts switch, the stop, and every budget, from its connections rows."""
+    out = []
+    for c in conns.get("connections") or []:
+        if not isinstance(c, dict):
+            continue
+        rows = [e for e in c.get("entries") or [] if isinstance(e, dict)]
+        switch = next((e for e in rows if e.get("id") == "switches"), None)
+        budgets = [e for e in rows if str(e.get("id") or "").startswith("budget.")]
+        out.append({"company": c.get("company"), "role": c.get("role"), "can_change": bool(c.get("can_change")),
+                    "state": (switch or {}).get("state") or "not_reported", "switches": (switch or {}).get("switches"),
+                    "budgets": [{"connection": clean(e.get("id"), 80).removeprefix("budget."), **(e.get("budget") or {})} for e in budgets],
+                    "stale": bool(c.get("stale")), "heard_at": c.get("heard_at")})
+    return out
+
+
+ACTS_STATE_WORDS = {"on": "on: the ghosts may make things within the budgets", "off": "off: nothing is made",
+                    "stopped": "stopped: every act is refused until the stop is lifted", "not_reported": "not reported by the lab yet"}
+
+
+def render_acts(view, names, t):
+    out = []
+    for co in view:
+        out.append(f"{names.get(co['company']) or clean(co['company'], 63)}: making things is "
+                   f"{ACTS_STATE_WORDS.get(co['state'], clean(co['state'], 20))}")
+        sw = co.get("switches") or {}
+        if sw:
+            out.append(f"  Outward (posting, scheduling, boosting): {clean(sw.get('outward'), 5) or '?'}")
+        for b in co["budgets"]:
+            out.append(cut(f"  {clean(b.get('connection'), 24):<24} {clean(b.get('spent'), 12) or '?'} of {clean(b.get('budget'), 12) or '?'} "
+                           f"{clean(b.get('unit'), 10)} this {clean(b.get('period'), 8) or 'period'} · "
+                           f"{clean(b.get('left'), 12) or '?'} left", WIDTH))
+            caps = [f"per act {clean(b.get('per_act'), 12)}" if b.get("per_act") else "", f"per run {clean(b.get('per_run'), 12)}" if b.get("per_run") else "",
+                    f"{b.get('refused_24h')} refused today" if b.get("refused_24h") else "", f"{b.get('held')} held" if b.get("held") else ""]
+            caps = [c for c in caps if c]
+            if caps:
+                out.append("  " + " " * 24 + " " + " · ".join(caps))
+        if not co["budgets"]:
+            out.append("  No budget set: nothing can be made until the lab's settings give one.")
+        if co.get("stale"):
+            out.append("  May be old: the lab hasn't reported in half an hour.")
+        out.append("")
+    if any(co["can_change"] for co in view):
+        out += wrap("Stop every act at once: bromigos ghosts acts stop --company NAME; start again with acts start.", "")
+    return "\n".join(out).rstrip()
+
+
+def acts_stop(store, slug, stopped):
+    """The company's stop switch, through the lab's receiver (a founder only): every act of the
+    company refused within about two minutes of it landing; lifted the same way."""
+    try:
+        return store.send("POST", "/v1/connect/acts/stop", {"company": slug, "stopped": bool(stopped), "surface": "cli"})
+    except NotFound as e:
+        body = getattr(e, "body", None) or {}
+        err = body.get("error") if isinstance(body, dict) else None
+        if isinstance(err, dict) and err.get("code") == "unknown_company":
+            raise
+        raise NotFound("your lab's receiver doesn't take the stop switch yet (it is older than this bromigos). "
+                       "Your lab's operator can stop every act from the lab's settings meanwhile.")
+
+
+def wait_for_row(store, slug, row_id, done, budget=ROW_WAIT_S, every=10, say=None):
+    """Wait until the company's connections row `row_id` satisfies `done(row)` as the lab reports
+    it: (True, row) or (False, the last row seen) after `budget` seconds. Every connect and switch
+    ends here: it says what the lab itself now reports, not what was sent."""
+    deadline, row = now() + budget, None
+    while True:
+        conns = store.get("/v1/connections", {"companies": slug}, cached=False)
+        block = next((c for c in conns.get("connections") or [] if isinstance(c, dict) and c.get("company") == slug), {})
+        row = next((e for e in block.get("entries") or [] if isinstance(e, dict) and e.get("id") == row_id), None)
+        if row is not None and done(row):
+            return True, row
+        if now() >= deadline:
+            return False, row
+        if say:
+            say(row)
+        sleep(every)
+
+
 # ------------------------------------------------------------------ connecting
 # The lab's connections receiver, behind the same name as the store (/v1/connect/; the engine's
 # docs/connections.md, "Connecting"): a founder connects a company's Google Workspace with their

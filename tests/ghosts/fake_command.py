@@ -194,6 +194,11 @@ class Command:
         self.directions = []          # bodies of every direction taken
         self.keys = {}
         self.schedules = []           # GET /v1/schedules' rows (the store's `schedules[]`)
+        self.choices = {}             # a job's run-now choices: id -> {"job", "polls", "refuse"}
+        self.run_refusal = None       # the tick's line when it refuses a run
+        self.stopped = {}             # company -> the stop switch the receiver took
+        self.stop_reported = True     # False: the lab never reports the switch (a broker that stopped)
+        self.no_stop_route = False    # True: a receiver older than the stop switch
 
 
 class CommandRoutes:
@@ -220,6 +225,17 @@ class CommandRoutes:
                     "words": (st.connect_refusal or "Connected as agents@example.com. Every screen shows it within about six minutes.") if done
                     else "Waiting for Google's sign-in.", "as_whom": "agents@example.com" if done and not st.connect_refusal else None}
             self.send_json(200, body)
+            return True
+        if parts[:2] == ["v1", "t"] and len(parts) == 5 and parts[3] == "choices":
+            ch = st.choices.get(parts[4])
+            if ch is None or parts[2] not in self._co_roles():
+                self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+                return True
+            ch["polls"] += 1
+            state = "queued" if ch["polls"] < 2 else ("refused" if st.run_refusal else "done")
+            line = None if state == "queued" else (st.run_refusal or f"Started: {ch['title']} runs now.")
+            self.send_json(200, {"schema": 1, "choice_id": parts[4], "choice": "run_again", "state": state, "line": line,
+                                 "session_id": JOBS})
             return True
         if parts[:1] != ["v1"] or len(parts) != 2 or parts[1] not in ("command", "calendar", "crew", "schedules", "tracker",
                                                                                   "connections"):
@@ -278,6 +294,11 @@ class CommandRoutes:
             body = {"schema": 1, "companies": cos, "generated_at": "2026-11-28T12:00:00Z",
                     "connections": [dict(CONNECTIONS[c["slug"]], company=c["slug"], role=roles.get(c["slug"]), can_change=roles.get(c["slug"]) == "owner")
                                     for c in cos]}
+            if st.stop_reported:
+                for block in body["connections"]:
+                    if block["company"] in st.stopped:
+                        block["entries"] = [dict(e, state="stopped" if st.stopped[block["company"]] else "on") if e["id"] == "switches" else e
+                                            for e in block["entries"]]
         else:
             body = {"schema": 1, "companies": cos, "schedules": pick(st.schedules)}
         self.send_json(200, body)
@@ -297,6 +318,36 @@ class CommandRoutes:
                 flow["used"] = True
                 self.send_json(200, {"schema": 1, "status": "connected", "account": "agents@example.com", "synced_within_s": 420,
                                  "words": "Connected as agents@example.com. Every screen shows it within about six minutes."})
+        if rest == ["connect", "acts", "stop"]:
+            role = self._co_roles().get(body.get("company"))
+            if st.no_stop_route:
+                self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+            elif role is None:
+                self.send_json(404, {"schema": 1, "error": {"code": "unknown_company", "message": "No such company."}})
+            elif role != "owner":
+                self.send_json(403, {"schema": 1, "error": {"code": "not_company_owner",
+                                                            "message": "Only a founder of this business can connect, change or disconnect its accounts."}})
+            elif not isinstance(body.get("stopped"), bool):
+                self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "stopped is true or false."}})
+            else:
+                st.stopped[body["company"]] = body["stopped"]
+                self.send_json(200, {"schema": 1, "status": "stored", "stopped": body["stopped"], "synced_within_s": 120,
+                                     "words": ("Stopped: every act of this business is refused within about two minutes."
+                                               if body["stopped"] else "Stop lifted: acts go on within about two minutes, within the budgets.")})
+            return True
+        if rest[:1] == ["t"] and len(rest) == 5 and rest[2] == "schedules" and rest[4] == "run":
+            role = self._co_roles().get(rest[1])
+            job = next((j for j in st.schedules if j["company"] == rest[1] and j["id"] == rest[3]), None)
+            if role is None or job is None:
+                self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+            elif role != "owner":
+                self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "a choice is the owners'"}})
+            elif not job.get("enabled"):
+                self.send_json(409, {"schema": 1, "error": {"code": "choice_not_offered", "message": "this card does not offer that choice now"}})
+            else:
+                cid = f"cho_{len(st.choices):026d}"
+                st.choices[cid] = {"job": rest[3], "title": job["title"], "polls": 0}
+                self.send_json(202, {"schema": 1, "status": "queued", "choice_id": cid, "session_id": JOBS, "at": "2026-11-28T12:00:00Z"})
             return True
         if rest[:2] == ["connect", "google"] and len(rest) == 3:
             # The lab's connections receiver, as strict as the real one on what it checks first.
