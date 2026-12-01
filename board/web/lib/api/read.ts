@@ -15,7 +15,7 @@ import type {
   OverviewDoc, OvCalItem, OvCompany, OvConnection, OvConnections, OvCrew, OvDone, OvDraft, OvHealth, OvNeed, OvNow, OvProject, OvRequest,
   OvSchedule,
 } from "./types";
-import { CHOICE_KINDS, JOB_STATES, MODEL_TIERS, OV_CAL_KINDS, OV_DONE_KINDS, OV_NEED_KINDS, SHIFT_LANES, STEP_STATES } from "./types";
+import { CHOICE_KINDS, JOB_STATES, MODEL_TIERS, OV_CAL_KINDS, OV_DONE_KINDS, OV_NEED_KINDS, SHIFT_LANES, SHIFT_PHASES, STEP_STATES, type ShiftPhase } from "./types";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : null);
@@ -585,6 +585,7 @@ function story(o: Obj) {
       text: str(x.text), where: str(x.where) } : null)).slice(0, 6),
     verdict: v && str(v.word) ? { round: num(v.round), word: str(v.word), url: webUrl(v.url) } : null,
     timeline: each(o.timeline, (x) => (str(x.text) ? { at: strOrNull(x.at), tone: oneOf(x.tone, TONES, ""), text: str(x.text) } : null)).slice(-20),
+    phases: each(o.phases, (x) => (time(x.at) ? { at: time(x.at)!, phase: (SHIFT_PHASES as readonly unknown[]).includes(x.phase) ? (x.phase as ShiftPhase) : "unknown" } : null)).slice(-40),
     change: { pr: plainRef(ch.pr), branch: plainRef(ch.branch), issue: plainRef(ch.issue), done_means: str(ch.done_means),
       what: str(ch.what), why: str(ch.why),
       decisions: each(ch.decisions, (x) => (str(x.what) ? { what: str(x.what), why: str(x.why) } : null)).slice(0, 4) },
@@ -731,7 +732,10 @@ function ovNow(o: Obj): OvNow | null {
   const a = obj(o.attempt);
   return { company: str(o.company), short_id: str(o.short_id), kind: str(o.kind), title: titled(o.title), ghost: ghostId(o.ghost),
     lane: str(o.lane), phrase: str(o.phrase), since: time(o.since), attempt: a ? { number: num(a.number), mode: str(a.mode) } : null,
-    schedule_id: strOrNull(o.schedule_id), open: open(o.open) };
+    schedule_id: strOrNull(o.schedule_id), open: open(o.open),
+    // a phase the page doesn't know stays a word of its own; the station draws it as unknown (lib/station/phases.ts)
+    phase: (SHIFT_PHASES as readonly unknown[]).includes(o.phase) ? (o.phase as ShiftPhase) : "unknown",
+    waiting_on: strOrNull(o.waiting_on) };
 }
 
 function ovDone(o: Obj): OvDone | null {

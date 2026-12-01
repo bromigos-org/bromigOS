@@ -433,7 +433,7 @@ test("the art: every picture and clip the post can ask for ships, and each has i
   // every file in the folder is accounted for: a line in provenance.jsonl, with its licence and no credits spent
   const lines = readFileSync(`${ART}provenance.jsonl`, "utf8").trim().split("\n").map((l) => JSON.parse(l));
   const named = new Set<string>(lines.flatMap((l) => l.for));
-  expect([...have].filter((f) => !named.has(f) && f !== "post.json" && f !== "provenance.jsonl"), "shipped with no provenance").toEqual([]);
+  expect([...have].filter((f) => !named.has(f) && f !== "post.json" && f !== "station.json" && f !== "provenance.jsonl"), "shipped with no provenance").toEqual([]);
   expect([...named].filter((f) => !have.has(f)), "provenance for a file that isn't here").toEqual([]);
   for (const l of lines) { expect(l.licence, l.step).toBe("Apache-2.0"); expect(l.credits, l.step).toBe(0); }
   expect(existsSync(`${ART}provenance.jsonl`)).toBe(true);

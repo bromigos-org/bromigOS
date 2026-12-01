@@ -1753,6 +1753,77 @@ def plain_phrase(phrase):
     return sentence(p, 120)
 
 
+# ------------------------------------------------------------------ where a session's work is
+# The phase: one word for what a session is doing, from the store's own fields (the lane, the
+# ledger's phrase, who moves next, the session's kind and its attempt's mode). The board's station
+# draws a ghost at the place for its phase (board/web/lib/station/phases.ts); a phase this list
+# doesn't have is never sent, and the station draws anything it doesn't know as unknown.
+PHASES = ("preparing", "writing", "fixing", "checks", "review", "merging", "scheduled", "lead", "waiting", "asks",
+          "stuck", "elsewhere", "done", "unknown")
+# the ledger's working phrases (agents' feed.py working_words and waiting_words), first match wins
+_PHASE_OF = (
+    (re.compile(r"^(?:reviewing|second review)\b", re.I), "review"),
+    (re.compile(r"^merging\b", re.I), "merging"),
+    (re.compile(r"^(?:checks running|waiting for checks|checking the change)\b", re.I), "checks"),
+    (re.compile(r"^fixing\b|\bfix round\b", re.I), "fixing"),
+    (re.compile(r"^(?:writing|working|opening the pull request)\b", re.I), "writing"),
+    (re.compile(r"^starting\b", re.I), "preparing"),
+    (re.compile(r"^(?:queued|waiting|size check|split)\b", re.I), "waiting"),
+    (re.compile(r"^(?:merged|not merged)\b", re.I), "done"),
+)
+
+
+def phase_of(lane=None, phrase=None, next_actor=None, kind=None, mode=None):
+    """The phase of one session (PHASES) from the store's raw fields. A scheduled job's run is
+    `scheduled`, VECTOR's own session `lead`, a person's own or a machine job's `elsewhere` (it
+    runs on someone's computer, not on the shift); then the lane, then the phrase. Anything else
+    is `unknown`, never a guess."""
+    kind, lane = str(kind or ""), str(lane or "").lower()
+    if kind == "schedule":
+        return "scheduled"
+    if kind == "assistant":
+        return "lead"
+    if kind in ("interactive", "machine_job"):
+        return "elsewhere"
+    if lane in ("needs_you", "needs you", "proposed"):
+        # stopped for a decision (the feed's "Stuck · …" or "Blocked · …"), or anything else that waits on a person
+        return "stuck" if re.match(r"(?:stuck|blocked)\b", untick(clean(phrase, 200)), re.I) else "asks"
+    if lane in ("done", "finished", "merged", "closed"):
+        return "done"
+    if kind == "review" or mode == "review":
+        return "review"
+    p = untick(clean(phrase, 200))
+    for rx, word in _PHASE_OF:
+        if rx.search(p):
+            return "fixing" if word == "writing" and mode == "fix" else word
+    if lane == "waiting" or next_actor in ("quota", "schedule"):
+        return "waiting"
+    return "unknown"
+
+
+def phase_steps(kind, evs, limit=40):
+    """A session's phases through its events, oldest first: [{"at", "phase"}], one per change.
+    From each state.changed (its lane, phrase and who moves next, with the running attempt's
+    mode), and the merge or close that ended it. For a replay of the day."""
+    out, mode = [], None
+    for e in evs or []:
+        if not isinstance(e, dict) or not moment(e.get("occurred_at")):
+            continue
+        t, p = e.get("type"), e.get("payload") if isinstance(e.get("payload"), dict) else {}
+        if t == "attempt.started":
+            mode = str(p.get("mode") or "") or None
+            continue
+        if t == "state.changed":
+            ph = phase_of(p.get("lane"), p.get("phrase"), p.get("next_actor"), kind, mode)
+        elif t in ("pr.merged", "pr.closed"):
+            ph = "done"
+        else:
+            continue
+        if not out or out[-1]["phase"] != ph:
+            out.append({"at": e["occurred_at"], "phase": ph})
+    return out[-limit:]
+
+
 _PLAIN_WHY = (
     (re.compile(r"^stuck\s*·\s*the reviewer (?:has )?turned (?:it )?down (\d+) (?:attempts|times)", re.I), r"The reviewer turned down \1 tries."),
     (re.compile(r"^stuck\s*·\s*no pull request", re.I), "The ghost stopped without making a change."),
@@ -2316,6 +2387,8 @@ def room(src, tenant, detail=30, now=None):
                        places=[{"label": p["label"], "open": p["open"] if p["open"].startswith("http") else ""}
                                for p in places(full)] if full else [])
             row.update(story(r, full, evs, r["short"], listed.get(r["id"])))
+            # its phases through the day, for the station's replay (the events this room read)
+            row["phases"] = phase_steps(r["kind"], evs)
             # the proof shelf's sealed editions: metadata only (the board's reader never gets an
             # item, an audience or a link)
             eds = []
