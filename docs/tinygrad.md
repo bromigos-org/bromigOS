@@ -109,9 +109,11 @@ and no other Python package. To run on the processor it calls `clang` to compile
 on a graphics card it needs that card's kernel driver and one compiler library, such as
 LLVM.
 
-What bromigOS ships for language models is llama.cpp: `llama-cpp` with `ggml-vulkan` or
-`ggml-cuda` ([bromigos-lab's PKGBUILD](../packaging/bromigos-lab/PKGBUILD)). Both read
-the same GGUF model files, so the weights cost the same on either.
+For language models bromigOS uses llama.cpp. It isn't installed by default:
+bromigos-lab names `llama-cpp`, with `ggml-vulkan` or `ggml-cuda`, as optional
+dependencies ([bromigos-lab's PKGBUILD](../packaging/bromigos-lab/PKGBUILD)). For a GGUF
+file both can read, the weights cost the same on either. tinygrad reads fewer of GGUF's
+ways of packing weights, so some files work only with llama.cpp.
 
 Unverified: whether a full tinygrad install is smaller than that. Nobody measured the two
 side by side, with Python, `clang` or LLVM and a graphics card's compiler library on
