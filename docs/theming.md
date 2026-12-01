@@ -275,6 +275,7 @@ and nothing is written.
 | `kitty.conf.tpl` | The terminal palette | `kitty.conf`, by `include` |
 | `ghostty.theme.tpl` | The terminal palette, as a Ghostty theme | `~/.config/ghostty/themes/bromigos`, a link the `apps` hook makes |
 | `alacritty.toml.tpl` | The terminal palette, in Alacritty's TOML | `~/.config/alacritty/bromigos.toml`, a link the `apps` hook makes; `alacritty.toml` imports it |
+| `fastfetch.jsonc.tpl` | A whole fastfetch config: its keys, title, values, bars and logo in the theme's colours | `~/.config/fastfetch/config.jsonc`, a link the `apps` hook makes where you have no config of your own |
 | `dunst.conf.tpl` | Notification colours | a drop-in in `~/.config/dunst/dunstrc.d/` |
 | `hyprland.lua.tpl` | Border and shadow colours, and a table of every colour | `hyprland.lua`, by `dofile` |
 | `kde.colors.tpl` | The Qt colour scheme, named `Bromigos` | `~/.local/share/color-schemes/Bromigos.colors` |
@@ -354,6 +355,13 @@ For Ghostty, the `apps` hook links `~/.config/ghostty/themes/bromigos` to
 links `~/.config/alacritty/bromigos.toml` to `current/alacritty.toml`, when Alacritty is
 installed and nothing is at that path yet. Alacritty reloads its imported files by itself
 (its `live_config_reload` option); the hook never starts or signals it.
+
+fastfetch can't include another file, so `fastfetch.jsonc` is a whole config: the
+colours, and fastfetch's usual list of modules. When fastfetch is installed and
+`~/.config/fastfetch/config.jsonc` doesn't exist, the `apps` hook links it to
+`current/fastfetch.jsonc`. fastfetch reads it each time it runs. If you have a config of
+your own, the hook leaves it alone. Copy the `display` and `logo` colours into it, or run
+`fastfetch -c ~/.local/state/bromigos/theme/current/fastfetch.jsonc`.
 
 ```lua
 -- Hyprland
@@ -511,7 +519,7 @@ status 1, but the theme stays set.
 
 | Hook | What it does |
 |---|---|
-| `apps` | Makes running apps take the new colours: tmux, btop, Neovim, Chromium's frame and Firefox |
+| `apps` | Makes running apps take the new colours: tmux, btop, Neovim, Chromium's frame and Firefox. Links the Ghostty, Alacritty and fastfetch files where nothing is there yet |
 | `boot` | Updates the boot menu's theme, if bromigOS's GRUB theme is on ([boot.md](boot.md)) |
 | `emblem` | Points `~/.local/state/bromigos/emblem` at the theme's emblem kit |
 | `gtk` | Builds a GTK theme from the colours and switches GTK apps to it |

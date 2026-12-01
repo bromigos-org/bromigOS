@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # theme-set hook (bromigos-desktop): the apps the theme reaches past the desktop pick the
 # new colours up. `bromigos theme set` renders btop.theme, tmux.conf, nvim.lua,
-# chromium.theme, userChrome.css, ghostty.theme and alacritty.toml into the current theme
-# (docs/theming.md, "Templates");
+# chromium.theme, userChrome.css, ghostty.theme, alacritty.toml and fastfetch.jsonc into
+# the current theme (docs/theming.md, "Templates");
 # this makes the running apps read them. Every step is skipped where its app isn't there.
 #
 #   btop      ~/.config/btop/themes/bromigos.theme -> the rendered theme (btop.conf:
@@ -14,6 +14,9 @@
 #             nothing is there yet (alacritty.toml, in its [general] section:
 #             import = ["~/.config/alacritty/bromigos.toml"]; never started or
 #             signalled, Alacritty reloads an imported file by itself)
+#   fastfetch ~/.config/fastfetch/config.jsonc -> the rendered config, made only where
+#             nothing is there yet (fastfetch has no include, so a config of the user's
+#             own is left alone; fastfetch reads it each time it runs)
 #   tmux      a running server re-sources the rendered colours
 #   neovim    nothing to do: bromigos-apps' colors/bromigos.lua watches the file
 #   Chromium  a running Chromium/Chrome takes the frame colour (--set-theme-color,
@@ -49,6 +52,15 @@ if [ -f "$dir/alacritty.toml" ] && command -v alacritty >/dev/null; then
     if [ ! -e "$target" ] && [ ! -L "$target" ]; then
         mkdir -p "$cfg/alacritty"
         ln -s "$dir/alacritty.toml" "$target"
+    fi
+fi
+
+# fastfetch: the same kind of link, as its whole config (it can't import a file)
+if [ -f "$dir/fastfetch.jsonc" ] && command -v fastfetch >/dev/null; then
+    target="$cfg/fastfetch/config.jsonc"
+    if [ ! -e "$target" ] && [ ! -L "$target" ]; then
+        mkdir -p "$cfg/fastfetch"
+        ln -s "$dir/fastfetch.jsonc" "$target"
     fi
 fi
 
