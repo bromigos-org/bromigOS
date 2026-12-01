@@ -30,9 +30,15 @@ class Starship(unittest.TestCase):
                 (self.bin / tool).symlink_to(found)
 
     def install_starship(self):
+        # The hook only asks whether starship is on PATH (command -v); it must never run it.
+        # So this stand-in refuses every call: it leaves a mark and exits non-zero, and each
+        # test checks the mark is absent. A real starship is never needed for the link.
+        self.ran = self.tmp / "starship-ran"
         fake = self.bin / "starship"
-        fake.write_text("#!/bin/sh\nexit 0\n")
+        fake.write_text(f'#!/bin/sh\necho "$@" >> "{self.ran}"\nexit 1\n')
         fake.chmod(0o755)
+        self.addCleanup(lambda: self.assertFalse(
+            self.ran.exists(), "the hook ran starship: " + (self.ran.read_text() if self.ran.exists() else "")))
 
     def hook(self):
         env = {"HOME": str(self.tmp), "XDG_CONFIG_HOME": str(self.cfg), "PATH": str(self.bin),
