@@ -14,7 +14,7 @@ This page lists each way to steer, and where you can do it. It assumes you've se
 |---|---|---|---|---|
 | [Answer a question](#answer-a-question) | Yes | <kbd>a</kbd> | `bromigos ghosts answer` | The lab's owner |
 | [Leave a note](#leave-a-note) | **Queue** | <kbd>q</kbd> | `bromigos ghosts send` | No |
-| [Tell VECTOR what to do](#tell-vector-what-to-do) | The direction bar | No | `bromigos ghosts direct` | The lab's owner |
+| [Tell VECTOR what to do](#tell-vector-what-to-do) | The direction bar | No | `bromigos ghosts direct` | Only a card's own choices |
 | [Rate finished work](#rate-finished-work) | 👍, 👎, 💬 | No | `bromigos ghosts feedback` | No |
 | [Take the wheel or stop it](#take-the-wheel-or-stop-it) | **Take the wheel**, **Stop** | <kbd>s</kbd>, <kbd>Enter</kbd> | `bromigos ghosts show` says where | No |
 
@@ -86,6 +86,11 @@ BRODEC chat.
 
 The window then says "Sent to VECTOR for Example Co. He answers in your chat." Nothing starts
 unless the company's rules allow it.
+
+The Lab board has no box to type in. Some of its cards send their choice to VECTOR for you,
+such as a failed job's **Run it again** or a proposal's **Accept**. That works only for the
+lab's owner, signed in with their Bromigos account. The card then says "Sent to VECTOR: he'll
+do it and tell you here."
 
 The shift view of the window also has a box at the bottom left. What you type there goes to
 VECTOR on this desktop (`bromigos vector ask`), and he answers in his own console.

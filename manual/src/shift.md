@@ -67,6 +67,9 @@ shows a dash (–) when the store can't be read. Hover over it to see why.
 | [`bromigos ghosts`](ghosts.md) | Run it in a terminal. | The Command Center and each session as text, and scripts. |
 | [The Lab board](lab-board.md) | Its **Shift** place. | Every company on one big screen. |
 
+BRODEC, a separate app, can show the shift too. Its own help covers it. This manual covers
+the places bromigOS itself ships.
+
 On the desktop every ghost shows its face in a circle. The ring shows its state: amber when
 it needs you, the theme's accent colour when it's at work, dimmed while it waits. A ghost
 that isn't on the public roster shows as `◇`.

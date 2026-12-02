@@ -744,14 +744,8 @@ bromigos lab shift
 > your fleet's work. bromigOS ships only the reader. Until your lab runs a session store,
 > the tab says that none is set up, and shows nothing else.
 
-Tell bromigOS where your session store is in `~/.config/bromigos/ghosts.toml`:
-
-```toml
-url = "https://sessions.example.com"
-company = "example-co"
-```
-
-Then sign in with `bromigos login`.
+To set it up, give bromigOS your session store's address and sign in, as
+[The shift](shift.md#what-you-need) describes.
 
 The top of the tab is the [Command Center](command-center.md): a line each for what needs
 you, what's running now, what's coming up this week (a bar a day, and the next job) and what
