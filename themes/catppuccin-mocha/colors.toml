@@ -1,0 +1,74 @@
+# Catppuccin Mocha's colours (docs/theming.md, "colors.toml"). Each hex is a colour of
+# Catppuccin's Mocha palette (@catppuccin/palette 1.7.1), named in its comment, except the
+# dark surfaces behind a warning or an error. Those mix a signal colour into Mocha's base.
+# The terminal uses Mocha's named colours, with surface1 and surface2 for black and
+# subtext1 and subtext0 for white. Its bright colours repeat the normal ones.
+
+# ---- surfaces, darkest first
+background = "#1e1e2e"     # base
+void = "#11111b"           # crust
+panel = "#313244"          # surface0: a panel sits lighter than the background
+selection = "#45475a"      # surface1
+
+# ---- ink
+primary = "#cba6f7"        # mauve, Catppuccin's usual accent
+soft = "#b4befe"           # lavender
+dim = "#7f849c"            # overlay1
+text = "#cdd6f4"           # text
+muted = "#a6adc8"          # subtext0
+faint = "#6c7086"          # overlay0
+
+# ---- signals
+warn = "#fab387"           # peach
+danger = "#f38ba8"         # red
+warn_surface = "#4a3c40"   # base with 20% peach
+danger_surface = "#3e2e40" # base with 15% red
+danger_text = "#f5e0dc"    # rosewater
+
+[colors]
+cyan = "#89dceb"           # sky
+gold = "#f9e2af"           # yellow
+white = "#cdd6f4"          # text: Mocha's lightest ink
+rust = "#53394c"           # base with 25% red, behind a selected error
+
+[holo]
+line = "primary"
+glow = "soft"
+label = "text"
+highlight = "white"
+
+[widgets]
+frame = "dim"
+header = "primary"
+value = "soft"
+graph = "cyan"
+track = "selection"
+
+[terminal]
+foreground = "text"
+background = "background"
+color0 = "#45475a"         # surface1
+color1 = "danger"
+color2 = "#a6e3a1"         # green
+color3 = "gold"
+color4 = "#89b4fa"         # blue
+color5 = "#f5c2e7"         # pink
+color6 = "#94e2d5"         # teal
+color7 = "#bac2de"         # subtext1
+color8 = "#585b70"         # surface2
+color9 = "danger"
+color10 = "#a6e3a1"
+color11 = "gold"
+color12 = "#89b4fa"
+color13 = "#f5c2e7"
+color14 = "#94e2d5"
+color15 = "muted"
+
+[qt]
+view = "#1e1e2e"           # base
+view_alt = "#181825"       # mantle
+header = "#181825"
+window_alt = "#313244"     # surface0
+button = "#45475a"         # surface1
+neutral_on_selection = "#4a4548"   # base with 20% yellow
+negative_on_selection = "rust"

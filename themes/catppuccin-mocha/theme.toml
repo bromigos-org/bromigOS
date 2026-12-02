@@ -1,0 +1,6 @@
+# Catppuccin Mocha (docs/theming.md): a colour theme in Catppuccin's dark palette, Mocha.
+# Colours only, with the den behind them. The palette is Catppuccin's
+# (https://github.com/catppuccin/palette, MIT licence; docs/ASSETS.md).
+name = "Catppuccin Mocha"
+description = "Catppuccin's Mocha palette: soft pastels on a deep blue-grey."
+mode = "dark"

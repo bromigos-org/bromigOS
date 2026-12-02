@@ -2486,3 +2486,79 @@ def catch_loopback(port, state, wait_s=600):
 
 def connect_flow(store, flow):
     return store.get(f"/v1/connect/flows/{q(flow)}", cached=False)
+
+
+# ------------------------------------------------------------------ company setup
+# `bromigos company setup`: the secrets a company needs that nobody has to choose (a signing key,
+# a webhook's shared secret), made by the lab's own code on an owner's word (the engine's
+# docs/connections.md, "Company setup"). Which ones, and what the lab can't make, come from the
+# lab's answer: nothing about them is in this repository. The answer never holds a value.
+
+SETUP_STATES = {"made": ("●", "made"), "already": ("●", "already there"), "would_make": ("○", "would be made"),
+                "failed": ("✕", "failed")}
+
+
+def company_setup(store, company, check):
+    """POST /v1/connect/company/setup {"company", "check"}: {"schema", "company", "check",
+    "secrets": [{"name", "state", "why"?}], "remains": [lines], "words"}. Raises Problem with
+    plain words for an owner check that fails (403), a company the lab doesn't know as yours
+    (404), one with nothing to make yet (409), and a receiver older than the route (404)."""
+    try:
+        return store.send("POST", "/v1/connect/company/setup", {"company": company, "check": bool(check), "surface": "cli"})
+    except Problem as e:
+        if e.status == 403:
+            if e.reason == "not_company_owner" or not e.reason:
+                raise Denied(f"you're not an owner of {company}: only an owner (a founder) of a company can have its "
+                             "secrets made.", e.status, e.body)
+            raise Denied(connect_error(e), e.status, e.body)
+        if e.status == 404:
+            if e.reason == "unknown_company":
+                raise NotFound(f"your lab doesn't know {company} as one of your companies. `bromigos connect` lists yours "
+                               "by their short names.", e.status, e.body)
+            raise NotFound("your lab's receiver doesn't make companies' secrets yet (it is older than this bromigos).",
+                           e.status, e.body)
+        if e.status == 409:
+            raise Denied(f"the lab has nothing set up to make for {company} yet: its settings name no secrets for this "
+                         "company. Nothing was made.", e.status, e.body)
+        raise
+
+
+def setup_failed(doc):
+    """Whether any secret in the lab's answer failed."""
+    return any(isinstance(s, dict) and s.get("state") == "failed" for s in doc.get("secrets") or [])
+
+
+def render_setup(doc, company):
+    """`bromigos company setup`: one line per secret by name, what remains outside the command,
+    then the lab's own words. Names, reasons and lines are the lab's, cleaned for the terminal."""
+    check = bool(doc.get("check"))
+    out = wrap(f"Checked {company}: nothing was written. This only checks whether each secret could be made; the "
+               "lab can't tell which are there already." if check else f"Secrets for {company}:", "")
+    rows = [s for s in doc.get("secrets") or [] if isinstance(s, dict)]
+    width = min(32, max([len(clean(s.get("name"), 32)) for s in rows] + [4]))
+    for s in rows:
+        state = s.get("state")
+        mark, words = SETUP_STATES.get(state, ("·", clean(state, 20) or "no answer"))
+        line = f"  {mark} {clean(s.get('name'), 32):<{width}}  {words}"
+        why = clean(s.get("why"), 300)
+        out += wrap(why, " " * (width + 6), first=f"{line}: ") if why else [line]
+    if not rows:
+        out.append("  The lab named no secrets to make.")
+    remains = [clean(r, 300) for r in doc.get("remains") or [] if clean(r, 300)]
+    if remains:
+        out += ["", "Still to do, outside this command:"]
+        for r in remains:
+            out += wrap(r, "    ", first="  - ")
+    words = clean(doc.get("words"), 400)
+    if words:
+        out += [""] + wrap(words, "")
+    return "\n".join(out)
+
+
+def lab_unreachable(e):
+    """The words for a lab whose receiver didn't answer, as `bromigos connect` says them: the reason,
+    and how to fix a private-network name this computer can't look up."""
+    words = connect_error(e)
+    if "resolv" in str(e.words).lower() or "Name or service" in str(e.words):
+        words += " " + PRIVATE_NAMES
+    return words

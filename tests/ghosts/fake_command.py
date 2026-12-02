@@ -202,6 +202,14 @@ class Command:
         self.tools = {}               # (company, row) -> the fields the receiver took (the test reads them)
         self.tools_names = {"example-co": {"admin": True, "connections": {"funnel": "client", "studio": "token"}}}
         self.tool_report = "connected"  # what the lab reports for a stored row: connected, refused, or None (never reports)
+        # `bromigos company setup`: what the lab's settings say it makes per company, each with what its write
+        # comes to (made, already, or a failure's reason), and what it can't make; a company not here answers 409
+        self.setup = {"example-co": {"secrets": [("signing_key", "made", None), ("webhook_secret", "already", None),
+                                                 ("relay_key", "failed", "the receiver's policy does not let it make this one (403)")],
+                                     "remains": ["the gateway key: made by the lab's own key play"]}}
+        self.setups = []              # bodies of every setup asked
+        self.readers = set()          # tokens that may read but not act (the receiver refuses them, 403)
+        self.no_setup_route = False   # True: a receiver older than company setup (404)
 
 
 class CommandRoutes:
@@ -349,6 +357,42 @@ class CommandRoutes:
                 st.tools[(body["company"], row)] = fields
                 self.send_json(200, {"schema": 1, "stored": [{"field": k, "ends_in": "••••" + v[-4:]} for k, v in fields.items()], "row": row,
                                      "synced_within_s": 420, "words": "Stored. The lab uses it within about 7 minutes."})
+            return True
+        if rest == ["connect", "company", "setup"]:
+            # the receiver's checks, in its order: the sign-in's scope, the company, the owner, the settings
+            token = self.headers.get("Authorization", "").removeprefix("Bearer ")
+            role = self._co_roles().get(body.get("company"))
+            site = st.setup.get(body.get("company"))
+            if st.no_setup_route:
+                self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+            elif set(body) - {"company", "check", "surface", "who"} or not isinstance(body.get("check", False), bool):
+                self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "The body is {company, check: true or false}."}})
+            elif token in st.readers:
+                self.send_json(403, {"schema": 1, "error": {"code": "scope_missing",
+                                                            "message": "This sign-in can read but not connect: sign in again from the app or `bromigos login`."}})
+            elif role is None:
+                self.send_json(404, {"schema": 1, "error": {"code": "unknown_company", "message": "No such company."}})
+            elif role != "owner":
+                self.send_json(403, {"schema": 1, "error": {"code": "not_company_owner",
+                                                            "message": "Only a founder of this business can connect, change or disconnect its accounts."}})
+            elif site is None:
+                self.send_json(409, {"schema": 1, "error": {"code": "unknown_company",
+                                                            "message": "The lab's settings name no secrets to make for this company yet (`generated`)."}})
+            else:
+                st.setups.append(body)
+                check = bool(body.get("check"))
+                rows = []
+                for name, state, why in site["secrets"]:
+                    row = {"name": name, "state": "would_make" if check and state != "failed" else state}
+                    if row["state"] == "failed":
+                        row["why"] = why
+                    rows.append(row)
+                n = {k: sum(1 for r in rows if r["state"] == k) for k in ("made", "already", "failed", "would_make")}
+                words = (f"Checked: {n['would_make']} the lab would make if missing, {n['failed']} it could not. This receiver may not read "
+                         "its secret store, so it cannot tell which are there already." if check
+                         else f"Made {n['made']}, {n['already']} there already, {n['failed']} failed.")
+                self.send_json(200, {"schema": 1, "company": body["company"], "check": check, "secrets": rows,
+                                     "remains": list(site["remains"]), "words": words})
             return True
         if rest == ["connect", "acts", "stop"]:
             role = self._co_roles().get(body.get("company"))
