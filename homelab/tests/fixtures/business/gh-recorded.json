@@ -1,0 +1,48 @@
+{
+ "recorded": "the shape of gh 2.106.0's answers, recorded on 2026-12-02; names and numbers replaced",
+ "pr_create": {
+  "argv": [
+   "gh",
+   "pr",
+   "create",
+   "--repo",
+   "example-org/example-repo",
+   "--base",
+   "main",
+   "--head",
+   "feature-branch",
+   "--title",
+   "...",
+   "--body-file",
+   "..."
+  ],
+  "returncode": 0,
+  "stdout": "https://github.com/example-org/example-repo/pull/12\n"
+ },
+ "pr_view": [
+  {
+   "argv": [
+    "gh",
+    "pr",
+    "view",
+    "https://github.com/example-org/example-repo/pull/12",
+    "--json",
+    "state,headRefOid"
+   ],
+   "returncode": 0,
+   "stdout": "{\"headRefOid\":\"3f1c2a9e8b7d6c5f4e3a2b1c0d9e8f7a6b5c4d3e\",\"state\":\"MERGED\"}\n"
+  },
+  {
+   "argv": [
+    "gh",
+    "pr",
+    "view",
+    "https://github.com/example-org/example-repo/pull/13",
+    "--json",
+    "state,headRefOid"
+   ],
+   "returncode": 0,
+   "stdout": "{\"headRefOid\":\"9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b\",\"state\":\"OPEN\"}\n"
+  }
+ ]
+}

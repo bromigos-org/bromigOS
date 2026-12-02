@@ -135,7 +135,9 @@ bromigos business engine take example-co.yaml --to main           # a pull reque
 ```
 
 It fetches the engine at that commit and copies only the engine's files: your settings, jobs
-and tests stay yours. Then it opens a pull request, whose checks run everything.
+and tests stay yours. Then it adds the settings your manifest has and your control
+repository lacks, and keeps every setting already there. Both go in one pull request, whose
+checks run everything. `--check` lists the settings it would add.
 
 ## For power users
 
