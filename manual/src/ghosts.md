@@ -389,7 +389,7 @@ bromigos ghosts mailbox                  # how each of your sessions' mailboxes 
 ```
 
 You can set it on screen too: the shift window's **MAILBOX** (OFF, PREVIEW, ON) on a
-session registered on this computer, or <kbd>b</kbd> in the lab console's
+session registered on this computer, or <kbd>m</kbd> in the lab console's
 [Shift tab](lab.md#the-shift).
 
 With `preview`, Claude Code shows you the note when you send your next message, and Claude
@@ -414,7 +414,7 @@ bromigos ghosts messages GS-214           # the notes to and from it
 
 Inside a registered session, the note is from that session, so the answer comes back to it.
 Anywhere else it's from you. A note can go only to a session of your own company. In the
-lab console's Shift tab, <kbd>m</kbd> leaves the session under the cursor a note or an ask
+lab console's Shift tab, <kbd>q</kbd> leaves the session under the cursor a note or an ask
 from you.
 
 ### Let Claude talk to your ghosts
