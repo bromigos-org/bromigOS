@@ -8,9 +8,12 @@ PALETTE and COPYRIGHT were recorded on 2 Dec 2026 from the npm package @rose-pin
 4.0.1 (https://registry.npmjs.org/@rose-pine/palette/-/palette-4.0.1.tgz, sha1
 cfa635e69a4ba02028c888425be4aa9ed9a8dfe0, built from git 7d950f087d1f9be28fae7a4169d108b38256212b
 of https://github.com/rose-pine/palette): the main palette is the `--rp-*` block of
-dist/css/rose-pine.css, the copyright line is line 3 of its `license` file.
+dist/css/rose-pine.css, LICENCE is its `license` file (sha256 LICENCE_SHA256), whose line 3
+is the copyright line.
 """
+import hashlib
 import re
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -34,8 +37,32 @@ PALETTE = {
     "highlight high": "#524f67",
 }
 COPYRIGHT = "Copyright (c) mvllow"
+LICENCE_SHA256 = "0e691132d5d92a848a1688b90fd4c662f62f78f3bd550ba46826ec31ec98fc70"
+LICENCE = """MIT License
 
-LINE = re.compile(r'^\s*(\w+)\s*=\s*"(#[0-9a-fA-F]{6})"\s*(?:#\s*(.*))?$')
+Copyright (c) mvllow
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+"""
+
+# One `key = "value"  # comment` line, the value in either kind of TOML string quote.
+LINE = re.compile(r"""^\s*([\w-]+)\s*=\s*(["'])(#[^"']*)\2\s*(?:#\s*(.*))?$""")
 MIX = re.compile(r"base with (\d+)% (\w+)")
 
 
@@ -60,20 +87,65 @@ def expected(comment):
     return None
 
 
+def colours(value):
+    """Every string in a parsed TOML value that starts with "#": the colours it holds."""
+    if isinstance(value, str):
+        return [value] if value.startswith("#") else []
+    if isinstance(value, dict):
+        return [c for v in value.values() for c in colours(v)]
+    if isinstance(value, list):
+        return [c for v in value for c in colours(v)]
+    return []
+
+
+def annotated(text):
+    """(line number, key, colour, comment) for each one-colour line of a colors.toml."""
+    found = []
+    for n, line in enumerate(text.splitlines(), 1):
+        m = LINE.match(line)
+        if m:
+            found.append((n, m[1], m[3], m[4] or ""))
+    return found
+
+
+def problems(text):
+    """What is wrong with a colors.toml's colours, as a list of sentences; [] when nothing."""
+    parsed = colours(tomllib.loads(text))
+    lines = annotated(text)
+    wrong = []
+    if sorted(parsed) != sorted(c for _, _, c, _ in lines):
+        wrong.append(f"the colours in the TOML, {sorted(parsed)}, are not each on a line of their own"
+                     f" with a comment: {sorted(c for _, _, c, _ in lines)}")
+    for n, key, colour, comment in lines:
+        want = expected(comment)
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", colour):
+            wrong.append(f"line {n}, {key}: {colour} is not a six-digit hex")
+        elif want is None:
+            wrong.append(f"line {n}, {key}: the comment names no Rosé Pine colour")
+        elif colour.lower() != want:
+            wrong.append(f"line {n}, {key}: {colour} is not {want}, the colour its comment names")
+    return wrong
+
+
 class Palette(unittest.TestCase):
     def test_every_hex_is_the_colour_its_comment_names(self):
-        seen = 0
-        for n, line in enumerate((THEME / "colors.toml").read_text().splitlines(), 1):
-            m = LINE.match(line)
-            if not m:
-                continue
-            key, hexa, comment = m[1], m[2].lower(), (m[3] or "")
-            seen += 1
-            with self.subTest(line=n, key=key):
-                want = expected(comment)
-                self.assertIsNotNone(want, f"{key}: the comment names no Rosé Pine colour")
-                self.assertEqual(hexa, want)
-        self.assertGreater(seen, 20)
+        text = (THEME / "colors.toml").read_text()
+        self.assertEqual(problems(text), [])
+        self.assertGreater(len(annotated(text)), 20)
+
+    def test_an_off_palette_colour_is_caught_however_it_is_written(self):
+        good = 'gold = "#f6c177"  # gold\n'
+        self.assertEqual(problems(good), [])
+        self.assertEqual(problems("gold = '#f6c177'  # gold\n"), [])
+        for bad in ("gold = '#123456'\n",                   # single quotes, no comment
+                    "gold = '#123456'  # gold\n",           # single quotes, wrong hex
+                    'gold = """#123456"""\n',               # multi-line string
+                    'ink = { gold = "#123456" }  # gold\n',  # inline table
+                    'golds = ["#f6c177", "#123456"]  # gold\n',
+                    '"gold" = "#123456"  # gold\n',         # quoted key
+                    'gold = "#f6c"  # gold\n'):             # short hex
+            with self.subTest(bad=bad):
+                self.assertNotEqual(problems(bad), [])
 
     def test_theme_toml_holds_no_hex_of_its_own(self):
         self.assertIsNone(re.search(r'"#[0-9a-fA-F]{6}"', (THEME / "theme.toml").read_text()))
@@ -87,10 +159,10 @@ class Palette(unittest.TestCase):
 
 
 class Licence(unittest.TestCase):
-    def test_the_licence_is_upstreams_mit_with_its_copyright_line(self):
-        lines = (THEME / "LICENSE-rose-pine").read_text().splitlines()
-        self.assertEqual(lines[0], "MIT License")
-        self.assertEqual(lines[2], COPYRIGHT)
+    def test_the_licence_is_upstreams_word_for_word(self):
+        self.assertEqual(hashlib.sha256(LICENCE.encode()).hexdigest(), LICENCE_SHA256)
+        self.assertEqual(LICENCE.splitlines()[2], COPYRIGHT)
+        self.assertEqual((THEME / "LICENSE-rose-pine").read_text(), LICENCE)
 
 
 if __name__ == "__main__":
