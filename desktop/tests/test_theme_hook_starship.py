@@ -23,7 +23,7 @@ HOOK = ROOT / 'desktop/hooks/theme-set.d/apps'
 
 
 class StarshipLink(unittest.TestCase):
-    def run_hook(self, home: Path, with_starship: bool = True, extra_env=None):
+    def run_hook(self, home: Path, with_starship: bool = True, extra_env=None, cwd=None):
         bins = home / 'bin'
         bins.mkdir(exist_ok=True)
         for tool in ('bash', 'mkdir', 'ln', 'dirname'):
@@ -44,7 +44,7 @@ class StarshipLink(unittest.TestCase):
                'BROMIGOS_THEME_DIR': str(current)}
         env.update(extra_env or {})
         result = subprocess.run([str(HOOK), 'wick'], env=env, capture_output=True,
-                                text=True, timeout=10)
+                                text=True, timeout=10, cwd=cwd)
         self.assertEqual(result.returncode, 0, result.stderr)
         return current / 'starship.toml'
 
@@ -65,6 +65,29 @@ class StarshipLink(unittest.TestCase):
             self.assertTrue(target.is_symlink())
             self.assertEqual(Path(os.readlink(target)), rendered)
             self.assertFalse((home / '.config/starship.toml').exists())
+
+    def test_an_empty_starship_config_links_nothing(self):
+        # Set but empty, starship reads the path "" (src/utils/env.rs:41-43 hands var_os
+        # over unfiltered), fails, and draws its defaults: it never reads
+        # ~/.config/starship.toml, so a link there would do nothing.
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            self.run_hook(home, extra_env={'STARSHIP_CONFIG': ''})
+            target = home / '.config/starship.toml'
+            self.assertFalse(target.exists() or target.is_symlink())
+
+    def test_a_relative_starship_config_links_nothing(self):
+        # starship reads a relative path from the shell's folder at each prompt
+        # (src/config.rs:151-159), which isn't the hook's folder, so there's no one place
+        # to link. "~" isn't expanded there either, so "~/..." is relative too.
+        for value in ('prompt/starship.toml', '~/prompt/starship.toml'):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as tmp:
+                home = Path(tmp)
+                self.run_hook(home, extra_env={'STARSHIP_CONFIG': value}, cwd=home)
+                self.assertFalse((home / 'prompt').exists())
+                self.assertFalse((home / '~').exists())
+                target = home / '.config/starship.toml'
+                self.assertFalse(target.exists() or target.is_symlink())
 
     def test_leaves_a_config_of_the_users_own_alone(self):
         with tempfile.TemporaryDirectory() as tmp:

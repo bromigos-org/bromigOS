@@ -31,8 +31,8 @@
 #             own is left alone; fastfetch reads it each time it runs)
 #   starship  $STARSHIP_CONFIG, or else ~/.config/starship.toml (starship's own lookup; it
 #             doesn't follow XDG_CONFIG_HOME) -> the rendered config, made only where
-#             nothing is there yet (starship has no include either; it reads the file
-#             each time it draws a prompt)
+#             nothing is there yet, and never for an empty or relative STARSHIP_CONFIG
+#             (starship has no include either; it reads the file at each prompt)
 #   tmux      a running server re-sources the rendered colours
 #   neovim    nothing to do: bromigos-apps' colors/bromigos.lua watches the file
 #   Chromium  a running Chromium/Chrome takes the frame colour (--set-theme-color,
@@ -107,10 +107,14 @@ if [ -f "$dir/fastfetch.jsonc" ] && command -v fastfetch >/dev/null; then
     fi
 fi
 
-# starship: the same kind of link, as its whole config, at the path starship reads
+# starship: the same kind of link, as its whole config, at the path starship reads. A
+# set STARSHIP_CONFIG wins even when empty; starship reads a relative one (or "~/...",
+# which it doesn't expand) from the shell's folder at each prompt, so only an absolute
+# one is linked
 if [ -f "$dir/starship.toml" ] && command -v starship >/dev/null; then
-    target=${STARSHIP_CONFIG:-$HOME/.config/starship.toml}
-    if [ ! -e "$target" ] && [ ! -L "$target" ]; then
+    target=${STARSHIP_CONFIG-$HOME/.config/starship.toml}
+    case "$target" in /*) ;; *) target= ;; esac
+    if [ -n "$target" ] && [ ! -e "$target" ] && [ ! -L "$target" ]; then
         mkdir -p "$(dirname "$target")"
         ln -s "$dir/starship.toml" "$target"
     fi

@@ -409,11 +409,14 @@ holds a palette named `bromigos` (the theme's `primary`, `soft`, `dim`, `text`, 
 and other modules with those names. When starship is installed and nothing is at its
 config path, the `apps` hook links that path to `current/starship.toml`. The path is
 `$STARSHIP_CONFIG` if it's set, or else `~/.config/starship.toml`; starship doesn't look
-in `XDG_CONFIG_HOME`. starship reads the file each time it draws a prompt, so the next
-prompt has the new colours. If you have a config of your own, the hook leaves it alone.
-Copy the `[palettes.bromigos]` table and the line `palette = "bromigos"` into it, and use
-the names in your styles, such as `style = "bold primary"`. Pick starship as your prompt
-with `bromigos shell prompt starship`.
+in `XDG_CONFIG_HOME`. When `STARSHIP_CONFIG` is set but empty, or is a relative path
+(starship reads that from the shell's current folder, and doesn't expand `~`), the hook
+links nothing. Set it to a full path, such as `/home/you/.config/prompt.toml`. starship
+reads the file each time it draws a prompt, so the next prompt has the new colours. If
+you have a config of your own, the hook leaves it alone. Copy the `[palettes.bromigos]`
+table and the line `palette = "bromigos"` into it, and use the names in your styles,
+such as `style = "bold primary"`. Pick starship as your prompt with
+`bromigos shell prompt starship`.
 
 ```lua
 -- Hyprland
