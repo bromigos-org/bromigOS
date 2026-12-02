@@ -280,6 +280,7 @@ and nothing is written.
 | `foot.ini.tpl` | The terminal palette, in foot's INI | `~/.config/foot/bromigos.ini`, a link the `apps` hook makes; `foot.ini` includes it |
 | `fuzzel.ini.tpl` | The fuzzel launcher's colours | `~/.config/fuzzel/bromigos.ini`, a link the `apps` hook makes; `fuzzel.ini` includes it |
 | `wezterm.toml.tpl` | The terminal palette, as a WezTerm colour scheme named `bromigos` | `~/.config/wezterm/colors/bromigos.toml`, a link the `apps` hook makes; `wezterm.lua` picks the scheme |
+| `fastfetch.jsonc.tpl` | A whole fastfetch config: its keys, title, values, bars and logo in the theme's colours | `~/.config/fastfetch/config.jsonc`, a link the `apps` hook makes where you have no config of your own |
 | `dunst.conf.tpl` | Notification colours | a drop-in in `~/.config/dunst/dunstrc.d/` |
 | `hyprland.lua.tpl` | Border and shadow colours, and a table of every colour | `hyprland.lua`, by `dofile` |
 | `kde.colors.tpl` | The Qt colour scheme, named `Bromigos` | `~/.local/share/color-schemes/Bromigos.colors` |
@@ -393,6 +394,13 @@ time it opens, so the next launch has the new colours. The file sets only fuzzel
 the colour names fuzzel 1.9 already had, because fuzzel stops on a name it doesn't know.
 A fuzzel too old for `include=` can read the file alone with
 `fuzzel --config ~/.config/fuzzel/bromigos.ini`.
+
+fastfetch can't include another file, so `fastfetch.jsonc` is a whole config: the
+colours, and fastfetch's usual list of modules. When fastfetch is installed and
+`~/.config/fastfetch/config.jsonc` doesn't exist, the `apps` hook links it to
+`current/fastfetch.jsonc`. fastfetch reads it each time it runs. If you have a config of
+your own, the hook leaves it alone. Copy the `display` and `logo` colours into it, or run
+`fastfetch -c ~/.local/state/bromigos/theme/current/fastfetch.jsonc`.
 
 ```lua
 -- Hyprland
@@ -550,7 +558,7 @@ status 1, but the theme stays set.
 
 | Hook | What it does |
 |---|---|
-| `apps` | Makes running apps take the new colours: tmux, btop, Neovim, Chromium's frame and Firefox |
+| `apps` | Makes running apps take the new colours: tmux, btop, Neovim, Chromium's frame and Firefox. Links fastfetch's config where you have none of your own |
 | `boot` | Updates the boot menu's theme, if bromigOS's GRUB theme is on ([boot.md](boot.md)) |
 | `emblem` | Points `~/.local/state/bromigos/emblem` at the theme's emblem kit |
 | `gtk` | Builds a GTK theme from the colours and switches GTK apps to it |
