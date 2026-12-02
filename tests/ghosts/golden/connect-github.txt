@@ -9,8 +9,9 @@ Open this in your browser on this computer:
    host to store.test and load it again; the code in it is good for an
    hour.
 GitHub made Example Co lab reader, and the lab kept its id and key.
-2. Now install it: choose Only select repositories, tick the company's
-   repositories (not its control repository), and press Install.
+2. Now install it: choose Only select repositories, tick the repositories the
+   company's ghosts work in, and press Install. Not All repositories: that
+   covers every repository the organisation will ever have.
 Example Co lab reader is installed. The lab picks it up within 10 minutes; the
 terminal says what it can read.
   ● the App's id                  made

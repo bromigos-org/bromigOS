@@ -261,6 +261,22 @@ def github(argv):
                 print("\n".join(G.render_github_reads(reads, company, org)))
             print("\n".join(G.wrap(G.clean(doc.get("words"), 300), "")))
             return G.OK
+        if doc.get("status") == "resumed":
+            # An App made before, installed on GitHub: the lab found the installation itself.
+            print("\n".join(G.wrap(G.clean(doc.get("words"), 400), "")))
+            print("\n".join(G.render_github_entries(doc, company)))
+            if doc.get("state") != "done":
+                return G.DENIED
+            name = G.clean((doc.get("app") or {}).get("name"), 80) or "The App"
+            return wait_reads(store, company, org, name)
+        if doc.get("status") == "install":
+            url = doc.get("install_url") or ""
+            if not (url.startswith("https://github.com/apps/") and "/installations/new?state=" in url and doc.get("flow")):
+                say("the lab answered without the App's install page: nothing was started")
+                return G.UNREACHABLE
+            return install_app(store, company, org, doc, "--no-browser" in got)
+        if doc.get("retired"):
+            print("\n".join(G.wrap(G.clean(doc.get("words"), 500), "")))
         post_url, manifest, flow = doc.get("post_url") or "", doc.get("manifest"), doc.get("flow") or ""
         if not (org and post_url.startswith(f"https://github.com/organizations/{org}/settings/apps/new?state=")
                 and isinstance(manifest, dict) and flow):
@@ -273,6 +289,10 @@ def github(argv):
     except G.Problem as e:
         say(e.words if getattr(e, "status", None) in (403, 404, 409) else G.connect_error(e))
         return e.code
+
+
+INSTALL_STEP = ("Now install it: choose Only select repositories, tick the repositories the company's ghosts work in, "
+                "and press Install. Not All repositories: that covers every repository the organisation will ever have.")
 
 
 def make_app(store, company, org, post_url, manifest, flow, no_browser):
@@ -290,25 +310,49 @@ def make_app(store, company, org, post_url, manifest, flow, no_browser):
               + f"\n\n  {address}\n")
         print("1. On GitHub, press Create GitHub App.")
         print("\n".join(G.wrap(G.browser_back_words(store), "   ")))
-        deadline, said = G.now() + 3600, "pending"
-        state = {}
-        while G.now() < deadline:
-            G.sleep(2)
-            state = G.keep_asking(store, lambda s: G.github_flow(s, flow), deadline, say)
-            now_ = state.get("state")
-            if now_ == "installing" and said != "installing":
-                said = "installing"
-                name = G.clean((state.get("app") or {}).get("name"), 80) or "The App"
-                print("\n".join(G.wrap(f"GitHub made {name}, and the lab kept its id and key.", "")))
-                print("\n".join(G.wrap("Now install it: choose Only select repositories, tick the company's repositories "
-                                      "(not its control repository), and press Install.", "   ", first="2. ")))
-            if now_ in ("done", "refused"):
-                break
-        else:
-            say("GitHub didn't finish within the hour this connect had. Run this again.")
-            return 5
+        state = wait_flow(store, flow, "pending")
     finally:
         stop()
+    return after_flow(store, company, org, state)
+
+
+def install_app(store, company, org, doc, no_browser):
+    """An App made before that isn't installed: its own install page, then the same wait."""
+    name = G.clean((doc.get("app") or {}).get("name"), 80) or "The App"
+    url = doc.get("install_url") or ""
+    print("\n".join(G.wrap(G.clean(doc.get("words"), 300) or f"{name} was made before; now install it.", "")))
+    opened = False
+    if not no_browser:
+        import webbrowser
+        opened = webbrowser.open(url)
+    print(("Your browser opened GitHub. If it did not, open:" if opened else "Open this in your browser on this computer:") + f"\n\n  {url}\n")
+    print("\n".join(G.wrap(INSTALL_STEP, "   ", first="2. ")))
+    print("\n".join(G.wrap(G.browser_back_words(store), "   ")))
+    return after_flow(store, company, org, wait_flow(store, doc.get("flow") or "", "installing"))
+
+
+def wait_flow(store, flow, said):
+    """The lab's flow until it's done or refused, or the hour ends ({} then)."""
+    deadline = G.now() + 3600
+    while G.now() < deadline:
+        G.sleep(2)
+        state = G.keep_asking(store, lambda s: G.github_flow(s, flow), deadline, say)
+        now_ = state.get("state")
+        if now_ == "installing" and said != "installing":
+            said = "installing"
+            name = G.clean((state.get("app") or {}).get("name"), 80) or "The App"
+            print("\n".join(G.wrap(f"GitHub made {name}, and the lab kept its id and key.", "")))
+            print("\n".join(G.wrap(INSTALL_STEP, "   ", first="2. ")))
+        if now_ in ("done", "refused"):
+            return state
+    return {}
+
+
+def after_flow(store, company, org, state):
+    """The flow's end: refused in the lab's words, or installed, then what the App reads."""
+    if not state:
+        say("GitHub didn't finish within the hour this connect had. Run this again.")
+        return 5
     if state.get("state") == "refused":
         for line in G.render_github_entries(state, company):
             print(line)
@@ -317,6 +361,10 @@ def make_app(store, company, org, post_url, manifest, flow, no_browser):
     name = G.clean((state.get("app") or {}).get("name"), 80) or "The App"
     print("\n".join(G.wrap(G.clean(state.get("words"), 300) or f"{name} is installed.", "")))
     print("\n".join(G.render_github_entries(state, company)))
+    return wait_reads(store, company, org, name)
+
+
+def wait_reads(store, company, org, name):
     print("Waiting for the lab to pick up the App (up to about 10 minutes)...")
     deadline = G.now() + 720
     while True:

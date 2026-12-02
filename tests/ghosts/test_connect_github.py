@@ -212,6 +212,58 @@ class ConnectGitHub(Base):
             G.keep_asking(G.Store(self.url), lambda s: (_ for _ in ()).throw(G.NotFound("No such connect.", 404, {})),
                           clock[0] + 3600, told.append)
 
+    def test_an_app_made_before_and_installed_is_resumed_never_created(self):
+        self.store.command.github_mode = "resumed"
+        self.store.command.github_reads = dict(self.store.command.github_reads, selection="all", to_tick=["app", "site", "agents"],
+                                               control="agents", control_work=True, control_readable=True)
+        code, out, err = self.run_connect("github", "--company", "example-co", "--no-browser", fetch_page=False)
+        self.assertEqual((code, err), (G.OK, ""), out)
+        said = " ".join(out.split())
+        self.assertIn("was made before, and GitHub says it is installed on example-org: the lab kept its installation", said)
+        self.assertNotIn("Create GitHub App", said)
+        self.assertEqual(self.pages, [], "no Create page")
+        # All repositories: loud, with the exact list to tick and the fix on GitHub.
+        self.assertIn("⚠ The App is installed on ALL repositories of example-org", out)
+        self.assertIn("Configure, then Only select repositories, and tick exactly: app, site, agents.", said)
+        self.assertNotIn("control repository, which isn't one", said, "a control repository its ghosts work in is no warning")
+
+    def test_a_control_repository_that_isnt_a_work_repository_is_warned(self):
+        self.store.command.github_reads = dict(self.store.command.github_reads, selection="selected", to_tick=["app", "site"],
+                                               control="control", control_work=False, control_readable=True)
+        code, out, _err = self.run_connect("github", "--company", "example-co", "--no-browser")
+        said = " ".join(out.split())
+        self.assertIn("The App can read control, the company's control repository, which isn't one its ghosts work in.", said)
+        self.assertIn("untick control.", said)
+        self.assertNotIn("ALL repositories", said)
+
+    def test_an_app_made_before_and_not_installed_opens_its_install_page(self):
+        self.store.command.github_mode = "install"
+        code, out, err = self.run_connect("github", "--company", "example-co", "--no-browser", fetch_page=False)
+        self.assertEqual((code, err), (G.OK, ""), out)
+        said = " ".join(out.split())
+        self.assertIn("https://github.com/apps/example-co-lab-reader/installations/new?state=", out)
+        self.assertIn("2. Now install it: choose Only select repositories", said)
+        self.assertIn("change the address's host to", said)
+        self.assertIn("Example Co lab reader can read 2 repositories", said)
+
+    def test_a_gone_app_is_replaced_in_the_same_run(self):
+        self.store.command.github_mode = "retired"
+        code, out, err = self.run_connect("github", "--company", "example-co", "--no-browser")
+        self.assertEqual((code, err), (G.OK, ""), out)
+        self.assertIn("is gone from GitHub, so the lab retired it and makes a new one now", " ".join(out.split()))
+        self.assertIn("1. On GitHub, press Create GitHub App.", out)
+
+    def test_the_labs_own_words_when_it_is_picking_up_or_cannot_ask_github(self):
+        self.store.command.github_mode = "picking_up"
+        code, out, err = self.run_connect("github", "--company", "example-co", fetch_page=False)
+        self.assertEqual((code, out), (G.UNREACHABLE, ""))
+        self.assertIn("still picking it up. Nothing was started: run `bromigos connect github --company example-co` again", " ".join(err.split()))
+        self.store.command.github_mode = "unchecked"
+        code, out, err = self.run_connect("github", "--company", "example-co", fetch_page=False)
+        self.assertEqual(code, G.UNREACHABLE)
+        self.assertIn("couldn't check with GitHub", err)
+        self.assertNotIn("didn't answer", err)
+
     def test_bad_options(self):
         for argv in (("github",), ("github", "--company"), ("github", "--company", "Not A Slug"), ("github", "--company", "example-co", "--frob")):
             self.assertEqual(self.run_connect(*argv, fetch_page=False)[0], G.BAD, argv)

@@ -2609,6 +2609,11 @@ def github_start(store, company, check):
                 raise NotFound(f"your lab doesn't know {company} as one of your companies. `bromigos connect` lists yours "
                                "by their short names.", e.status, e.body)
             raise NotFound("your lab's receiver doesn't make GitHub Apps yet (it is older than this bromigos).", e.status, e.body)
+        if e.reason in ("picking_up", "github_unchecked", "retire_refused", "unknown_base"):
+            # The lab's own words: wait and run again, try again, or what its operator does.
+            p = Problem(connect_error(e), e.status, e.body)
+            p.code = DENIED if e.reason in ("unknown_base", "retire_refused") else UNREACHABLE
+            raise p
         if e.status == 409:
             raise Denied(f"your lab isn't set up to make a GitHub App for {company} yet: its settings name the company's "
                          "GitHub organisation and site first. Nothing was started.", e.status, e.body)
@@ -2765,6 +2770,17 @@ def render_github_reads(reads, company, org="", app=""):
     for name in missing:
         out += wrap(f"{company}'s ghosts work on {name}, and the App can't read it. Add it to the App's installation "
                     f"(the organisation's settings, GitHub Apps, Configure), then run this again to check.", "    ", first="  ⚠ ")
+    tick = [clean(n, 100) for n in reads.get("to_tick") or [] if isinstance(n, str) and _REPO_NAME.fullmatch(n)]
+    control = clean(reads.get("control"), 100) if isinstance(reads.get("control"), str) and _REPO_NAME.fullmatch(reads["control"]) else ""
+    if reads.get("selection") == "all":
+        out += wrap(f"The App is installed on ALL repositories of {org or 'the organisation'}: that covers every repository it will "
+                    "ever have, including ones the company's ghosts don't work in. Fix it on GitHub: the organisation's settings, "
+                    "GitHub Apps, the App, Configure, then Only select repositories"
+                    + (f", and tick exactly: {', '.join(tick)}." if tick else "."), "    ", first="  ⚠ ")
+    if control and reads.get("control_readable") and not reads.get("control_work"):
+        out += wrap(f"The App can read {control}, the company's control repository, which isn't one its ghosts work in. Its "
+                    "ghosts never get a token for it, but the App shouldn't hold it: Configure, Only select repositories, "
+                    f"and untick {control}.", "    ", first="  ⚠ ")
     if not reads.get("compared"):
         out += wrap("The lab had no list of the company's repositories to compare with (its status feed), so nothing was "
                     "checked against it.", "    ", first="  · ")

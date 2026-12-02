@@ -279,7 +279,7 @@ bromigos connect github --company example-co --check    # write nothing, start n
 
 1. It asks the receiver to start (`POST /v1/connect/github/start` with `{"company", "check", "base"}`, the same sign-in as `connect`). `base` is the address this computer reaches the lab on (`https://host` of the configured store `url`): GitHub's two redirects go back there, so they open on this computer even when it can't look up the lab's other names. A lab that doesn't serve the receiver at that address refuses it (`unknown_base`, naming the addresses it does serve) and nothing starts; a receiver from before `base` refuses the field, and the command asks again without it. The answer is the App's description (`manifest`) and GitHub's address for the company's organisation, with the lab's one-use state (`post_url`). Both come from the lab, never from this repository.
 2. It serves one page on `127.0.0.1` at a random path, which posts the description to that address (a browser form post, as GitHub requires), and opens it (`--no-browser` prints it). On GitHub, press **Create GitHub App**. GitHub sends the browser to the lab, which keeps the App's id and key.
-3. GitHub opens the App's install page. Choose **Only select repositories**, tick the company's repositories (not its control repository) and press **Install**. GitHub sends the browser to the lab, which keeps the installation.
+3. GitHub opens the App's install page. Choose **Only select repositories**, tick the repositories the company's ghosts work in, and press **Install**. GitHub sends the browser to the lab, which keeps the installation.
 4. It follows the lab's flow (`GET /v1/connect/github/flows/<flow>`) until it's done, then asks what the App can read (`POST /v1/connect/github/reads`) until the lab has the App, about ten minutes at most.
 
 Under step 1 it prints what to do if the browser can't open the lab's page after GitHub's Create or Install (a lab from before `base`): change the address's host to the store's own host and load it again. The code and the state in it are good for an hour.
@@ -299,7 +299,14 @@ question, and each ghost's shell gets a read-only token for its own repository
 through the lab's egress proxy.
 ```
 
-A second run says each part is **already there**, with what the App reads, and starts nothing. `--check` says, for each part, whether the lab could keep it (**would be made**) or not (**failed**), and what the App would ask for. A tab left open from an older try gets a plain page from the lab saying to run the command again.
+A second run says each part is **already there**, with what the App reads, and starts nothing. When the lab holds an App made before, the lab checks it with GitHub first and never offers Create for it:
+
+- **installed** (from the command's link or the App's own GitHub page): the lab keeps the installation itself (`status: resumed`), and the command goes on to what the App reads;
+- **not installed**: the start's answer is the App's own install page with the lab's state (`status: install`), which the command opens, then waits as after Create;
+- **gone** (GitHub's own 404 or 401 to the App's signed key, as when it was deleted): the lab retires it and the start goes on to Create in the same run (`retired`);
+- **GitHub couldn't be asked** (a timeout, an error, a rate limit): nothing changes, and the lab's words say to try again (exit 4). So does a run while the lab is still picking up an App made minutes before.
+
+What the App reads also says whether it's installed on **all repositories** (a loud warning, with the exact list to tick, the company's project list, and the fix: Configure, then **Only select repositories**), and whether it can read the company's control repository when that isn't one of its work repositories (a warning: the lab never gives a ghost's shell a token for it). `--check` says, for each part, whether the lab could keep it (**would be made**) or not (**failed**), and what the App would ask for. A tab left open from an older try gets a plain page from the lab saying to run the command again.
 
 Exit status: 0 done (or, with `--check`, nothing failed), 1 a part the lab couldn't keep (`--check`), 2 a bad option, 3 not signed in, not an owner, a company the lab doesn't know as yours or isn't set up for, or GitHub's step refused (in the lab's words), 4 the lab didn't answer, 5 GitHub or the lab didn't finish in time. A receiver older than the route answers 404, and the command says so.
 
