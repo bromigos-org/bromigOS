@@ -819,7 +819,7 @@ From the `bromigos-core` package.
 What each of your companies has connected for its agents (Google Workspace, mail, the tracker, GitHub, the model accounts, its own tools, budgets and switches, social accounts) and how each stands, from your lab's session store.
 
 ```text
-bromigos connect [--company NAME] [--json] | github --company NAME [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test
+bromigos connect [--company NAME] [--json] | github --company NAME [--events] [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test
 ```
 
 For example:
@@ -830,6 +830,7 @@ bromigos connect --company example-co
 bromigos connect --json
 bromigos connect github --company example-co
 bromigos connect github --company example-co --check
+bromigos connect github --company example-co --events
 bromigos connect google --company example-co --customer-data none
 bromigos connect google --company example-co --customer-data none --mail --customer-mail none
 bromigos connect google --company example-co --connection sam --use meeting

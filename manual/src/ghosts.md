@@ -250,6 +250,24 @@ nothing. If something went wrong on the way, running it again picks up where it 
 your lab. It ends with 0 when it's done, 3 when you aren't allowed or GitHub's
 step was refused (it says why), 4 when your lab didn't answer, and 5 when it ran out of time.
 
+### Let your ghosts hear from GitHub at once
+
+Without this, your lab looks at GitHub every ten minutes, so a finished check or a merge waits
+for that. A second App, the company's events App, makes GitHub tell your lab as it happens:
+
+```
+bromigos connect github --company example-co --events            # two clicks on GitHub
+bromigos connect github --company example-co --events --check    # write nothing, only check
+```
+
+The same two clicks: **Create GitHub App**, then **Install** on the same repositories as the
+first App. It can only read, and it sends GitHub's events (checks finished, merges, labels, new
+issues) to your lab's relay, a small service outside your lab that keeps only which event
+happened, never what it said. Your lab collects from the relay itself; nothing outside ever
+reaches your lab. Your lab keeps the App's id, key, webhook secret and installation, each once,
+and makes the company's relay key. You never copy anything. About ten minutes later your
+ghosts' planner wakes on GitHub's events within seconds.
+
 ### Notices in Slack or Discord
 
 Your lab can post notices to your company's Slack or Discord channel, so the founders see money

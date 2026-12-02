@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # bromigos:summary=What each of your companies has connected for its agents (Google Workspace, mail, the tracker, GitHub, the model accounts, its own tools, budgets and switches, social accounts) and how each stands, from your lab's session store
-# bromigos:args=[--company NAME] [--json] | github --company NAME [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test
-# bromigos:examples=bromigos connect; bromigos connect --company example-co; bromigos connect --json; bromigos connect github --company example-co; bromigos connect github --company example-co --check; bromigos connect google --company example-co --customer-data none; bromigos connect google --company example-co --customer-data none --mail --customer-mail none; bromigos connect google --company example-co --connection sam --use meeting; bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co; bromigos connect admin --company example-co --name funnel; bromigos connect token --company example-co --name studio --project drafts; bromigos connect token --company example-co --name notify_slack; bromigos connect token --company example-co --name notify_slack --test
+# bromigos:args=[--company NAME] [--json] | github --company NAME [--events] [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test
+# bromigos:examples=bromigos connect; bromigos connect --company example-co; bromigos connect --json; bromigos connect github --company example-co; bromigos connect github --company example-co --check; bromigos connect github --company example-co --events; bromigos connect google --company example-co --customer-data none; bromigos connect google --company example-co --customer-data none --mail --customer-mail none; bromigos connect google --company example-co --connection sam --use meeting; bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co; bromigos connect admin --company example-co --name funnel; bromigos connect token --company example-co --name studio --project drafts; bromigos connect token --company example-co --name notify_slack; bromigos connect token --company example-co --name notify_slack --test
 """bromigos-connect (`bromigos connect`): your companies' connections for their agents (docs/ghosts.md).
 
 Your ghosts work through accounts their company connects: its Google Workspace, its tracker,
@@ -27,6 +27,13 @@ and the Lab board show the same list.
                                       read, and warns about any of the company's it can't. The App
                                       can only read: its permissions are contents and metadata,
                                       read-only. A founder of the company only
+      --events                        make the company's events App instead: a second App whose only
+                                      job is to send GitHub's events (checks finished, merges,
+                                      labels, new issues) to the lab's relay, so the lab's planner
+                                      wakes on them within seconds. Every permission read-only; the
+                                      same two clicks, then Install on the same repositories. The
+                                      lab keeps its id, key, webhook secret and installation, each
+                                      once, and makes the company's relay key
       --check                         write nothing and start nothing: only check whether the lab
                                       could keep each part
       --no-browser                    print this computer's page address instead of opening it
@@ -253,7 +260,7 @@ def github(argv):
                 say("--company needs a value")
                 return G.BAD
             got[a] = args.pop(0)
-        elif a in ("--check", "--no-browser"):
+        elif a in ("--check", "--no-browser", "--events"):
             got[a] = True
         else:
             say(f"unknown option {G.clean(a, 30)}. `bromigos connect --help` lists them.")
@@ -262,14 +269,22 @@ def github(argv):
     if not G._SLUG.fullmatch(company):
         say("--company names the company (its short name, as `bromigos connect` lists it)")
         return G.BAD
+    events = "--events" in got
     try:
         cfg = G.load_config()
         store = G.Store(cfg["url"], cache=G.Cache(G.cache_dir(), cfg["url"]))
-        doc = G.github_start(store, company, "--check" in got)
+        doc = G.github_start(store, company, "--check" in got, events=events)
         if "--check" in got:
             print(G.render_github_check(doc, company))
             return 1 if G.github_failed(doc) else G.OK
         org = doc.get("org") if isinstance(doc.get("org"), str) and G._ORG_NAME.fullmatch(doc["org"]) else ""
+        if events:
+            post_url, manifest, flow = doc.get("post_url") or "", doc.get("manifest"), doc.get("flow") or ""
+            if not (doc.get("status") == "started" and org and post_url.startswith(f"https://github.com/organizations/{org}/settings/apps/new?state=")
+                    and isinstance(manifest, dict) and flow):
+                say("the lab answered without the events App's description: nothing was started")
+                return G.UNREACHABLE
+            return make_app(store, company, org, post_url, manifest, flow, "--no-browser" in got, events=True)
         if doc.get("status") == "already":
             print("\n".join(G.wrap(f"{company}'s GitHub App is there already: nothing was started.", "")))
             print("\n".join(G.render_github_entries(doc, company)))
@@ -312,13 +327,17 @@ INSTALL_STEP = ("Now install it: choose Only select repositories, tick the repos
                 "and press Install. Not All repositories: that covers every repository the organisation will ever have.")
 
 
-def make_app(store, company, org, post_url, manifest, flow, no_browser):
+def make_app(store, company, org, post_url, manifest, flow, no_browser, events=False):
     """This computer's page posts the description; then wait for GitHub's two clicks, then for the
-    lab to have the App, and say what it reads."""
+    lab to have the App, and say what it reads (for the events App, what now works)."""
     address, stop = G.serve_page(G.manifest_page(post_url, manifest))
     try:
-        print("\n".join(G.wrap(f"Making {company}'s GitHub App in {org}. It can only read: contents and metadata, read-only, "
-                              "no webhook.", "")))
+        if events:
+            print("\n".join(G.wrap(f"Making {company}'s events App in {org}. It sends GitHub's events to the lab's relay, and can "
+                                  "only read: every permission read-only.", "")))
+        else:
+            print("\n".join(G.wrap(f"Making {company}'s GitHub App in {org}. It can only read: contents and metadata, read-only, "
+                                  "no webhook.", "")))
         opened = False
         if not no_browser:
             import webbrowser
@@ -330,7 +349,7 @@ def make_app(store, company, org, post_url, manifest, flow, no_browser):
         state = wait_flow(store, flow, "pending")
     finally:
         stop()
-    return after_flow(store, company, org, state)
+    return after_flow(store, company, org, state, events=events)
 
 
 def install_app(store, company, org, doc, no_browser):
@@ -365,8 +384,9 @@ def wait_flow(store, flow, said):
     return {}
 
 
-def after_flow(store, company, org, state):
-    """The flow's end: refused in the lab's words, or installed, then what the App reads."""
+def after_flow(store, company, org, state, events=False):
+    """The flow's end: refused in the lab's words, or installed, then what the App reads (for the
+    events App, what now works: it reads nothing for the lab to list)."""
     if not state:
         say("GitHub didn't finish within the hour this connect had. Run this again.")
         return 5
@@ -378,6 +398,9 @@ def after_flow(store, company, org, state):
     name = G.clean((state.get("app") or {}).get("name"), 80) or "The App"
     print("\n".join(G.wrap(G.clean(state.get("words"), 300) or f"{name} is installed.", "")))
     print("\n".join(G.render_github_entries(state, company)))
+    if events:
+        print("\n".join(G.wrap(G.GITHUB_EVENTS_WORKS, "")))
+        return G.OK
     return wait_reads(store, company, org, name)
 
 

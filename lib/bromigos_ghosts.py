@@ -2634,11 +2634,18 @@ def render_setup(doc, company):
 # about any lab is in this repository. No key ever reaches this computer.
 
 GITHUB_ENTRIES = {"github-app-id": "the App's id", "github-app-key": "the App's private key",
-                  "github-app-installation": "the App's installation"}
+                  "github-app-installation": "the App's installation",
+                  # The events App (`--events`): the engine's docs/events.md, "The events App".
+                  "github-events-app-id": "the events App's id", "github-events-app-key": "the events App's private key",
+                  "github-events-webhook-secret": "its webhook secret", "github-events-app-installation": "the events App's installation",
+                  "event-relay-key": "the company's relay key"}
 GITHUB_STATES = {"made": ("●", "made"), "already": ("●", "already there"), "would_make": ("○", "would be made"),
                  "failed": ("✕", "failed")}
 GITHUB_WORKS = ("What works now: the lead reads the company's files when it answers a ghost's question, and each ghost's "
                 "shell gets a read-only token for its own repository through the lab's egress proxy.")
+GITHUB_EVENTS_WORKS = ("What works now: GitHub sends the company's events (checks finished, merges, labels, new issues) to the "
+                       "lab's relay, and once the lab has picked up the App (about ten minutes) its planner wakes on them within "
+                       "seconds instead of waiting for its next beat. The App can only read.")
 _REPO_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
 _ORG_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}")
 
@@ -2650,16 +2657,20 @@ def return_base(url):
     return f"{parts.scheme}://{parts.netloc}".lower() if parts.scheme and parts.netloc else ""
 
 
-def github_start(store, company, check):
-    """POST /v1/connect/github/start {"company", "check", "base"}: the App's description
+def github_start(store, company, check, events=False):
+    """POST /v1/connect/github/start {"company", "check", "base", "events"}: the App's description
     (`manifest`) and where this computer's page posts it (`post_url`, with the lab's one-use
     state), or `already` with what the App reads, or with `check` each entry's would_make|failed.
     `base` is the address this computer reaches the lab on, so GitHub sends the browser back to
     one it can open; a receiver from before `base` refuses the field, and is asked again without
     it. Raises Problem in plain words for an owner check that fails, a company the lab doesn't
     know as yours, one the lab isn't set up for, a return address the lab isn't served at, and a
-    receiver older than the route."""
+    receiver older than the route. With `events`, the company's events App (the engine's
+    docs/events.md): a receiver from before it refuses the field, and says so in plain words, as
+    does one whose settings have no relay address for the company."""
     body = {"company": company, "check": bool(check), "surface": "cli"}
+    if events:
+        body["events"] = True
     base = return_base(store.url)
     try:
         try:
@@ -2669,6 +2680,12 @@ def github_start(store, company, check):
                 raise
             return store.send("POST", "/v1/connect/github/start", body)
     except Problem as e:
+        if events and e.status == 400 and e.reason == "bad_request":
+            raise NotFound("your lab's receiver doesn't make the events App yet (it is older than this bromigos). Nothing was "
+                           "started.", 404, e.body)
+        if events and e.status == 409 and e.reason == "no_events_hook":
+            raise Denied(f"your lab's settings have no relay address for {company}'s GitHub events yet, so nothing was started. "
+                         "The lab's operator adds it first.", e.status, e.body)
         if e.status == 403:
             if e.reason == "not_company_owner" or not e.reason:
                 raise Denied(f"you're not an owner of {company}: only an owner (a founder) of a company can connect its "

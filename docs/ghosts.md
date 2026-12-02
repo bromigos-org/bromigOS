@@ -329,6 +329,15 @@ What the App reads also says whether it's installed on **all repositories** (a l
 
 Exit status: 0 done (or, with `--check`, nothing failed), 1 a part the lab couldn't keep (`--check`), 2 a bad option, 3 not signed in, not an owner, a company the lab doesn't know as yours or isn't set up for, or GitHub's step refused (in the lab's words), 4 the lab didn't answer, 5 GitHub or the lab didn't finish in time. A receiver older than the route answers 404, and the command says so.
 
+**The events App** (`--events`; the engine's docs/events.md). A second App per company whose only job is to send GitHub's events to the lab's relay, so the planner wakes on a finished check, a merge, a label or a new issue within seconds instead of at its next beat:
+
+```text
+bromigos connect github --company example-co --events            # make it
+bromigos connect github --company example-co --events --check    # write nothing, start nothing
+```
+
+The start carries `"events": true`; the rest is the same flow (the page, Create, Install, the lab's flow). The lab's answer is the events App's description: every permission read, the events `check_run`, `check_suite`, `issues`, `pull_request`, `release` and `workflow_run`, and its webhook active at the company's relay address, which only the lab's settings name. The lab keeps its id, key, webhook secret and installation, each once, and makes the company's relay key; none ever reaches this computer. It reads nothing the lab lists, so the command ends with what now works instead of a list of repositories. A lab whose settings have no relay address for the company answers 409 (`no_events_hook`), and a receiver from before the events App refuses the field; the command says each in plain words and starts nothing (exit 3).
+
 ### Notices in Slack or Discord
 
 A company can send notices to its own Slack or Discord channel, so that money problems, stuck work and anything the ghosts couldn't handle reach the founders where they already look. The lab only posts. Nothing anyone writes in the channel comes back: no reply there starts work or answers a card, and every message links to the thing on the Lab board, where the decision is made, signed in.
