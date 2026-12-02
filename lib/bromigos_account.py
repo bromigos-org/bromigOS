@@ -21,6 +21,7 @@ accounts existed is "default", and nothing about it changed.
     A.token(provider)                  -> a usable access token, refreshed when it has expired,
                                          or None when signed out (may use the network)
     A.refresh(provider)                -> refresh now (after a 401): the new token, or None
+                                         (always None while BROMIGOS_TOKEN stands in)
     A.set_token(provider, token, who=None)   store a pasted token (a GitLab personal access token)
     A.configure(provider, **fields)    writes client_id / base to accounts.toml
     A.needs(provider)                  -> the config fields still missing, e.g. ["client_id"]
@@ -76,7 +77,8 @@ again first. Its addresses, client and scopes can change, for a test server:
     accounts.toml [bromigos] issuer = "…", base = "…", client_id = "…", scopes = "openid …"
 
 The environment wins. BROMIGOS_TOKEN, a personal access token (bmg_pat_…), stands in for the
-stored sign-in while it's set, the way gh's login does for GitHub.
+stored sign-in while it's set, the way gh's login does for GitHub. It is used alone: nothing
+refreshes it, and the keyring isn't read or written while it's set.
 
 No flow here needs a client secret: Twitch and GitLab take a public client through the
 device flow (RFC 8628), GitHub's OAuth apps allow the device flow, and Spotify takes the
@@ -910,8 +912,11 @@ def refresh(provider, account=DEFAULT, used=None):
     nothing to refresh with. When the keyring already holds another token that hasn't expired
     (another program refreshed meanwhile, or `used` was an old copy this program kept), that one
     is the answer and nothing is rotated: every needless rotation is one more chance for two
-    programs to trade in the same refresh token."""
+    programs to trade in the same refresh token. While BROMIGOS_TOKEN (the provider's env_token)
+    is set it is the only token: None, and the keyring is neither read nor written."""
     _p(provider)
+    if _env_token(provider, account):
+        return None
     rec = _load(provider, fresh=True, account=account)
     if not rec or expired(rec):
         return None

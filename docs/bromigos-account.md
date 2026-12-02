@@ -100,7 +100,10 @@ Personal access tokens start with `bmg_pat_`. People make them on the website, a
 `bromigos account token` prints the steps. `bromigos login --with-token` reads one from
 stdin, or asks for it without echoing on a terminal. It refuses anything without the
 prefix, or with spaces in it. While `BROMIGOS_TOKEN` is set, it stands in for the stored
-sign-in, the way `gh`'s login does for GitHub.
+sign-in, the way `gh`'s login does for GitHub. That token is used alone. bromigOS doesn't
+refresh it, and it doesn't read or write the keyring while the variable is set. If the
+service refuses it, the command stops and says so. It never goes on with the stored sign-in,
+which on a shared computer may be someone else's.
 
 ## Where the sign-in is kept
 
