@@ -1,0 +1,75 @@
+# Rosé Pine's colours (docs/theming.md, "colors.toml"). Each hex is a colour of Rosé Pine's
+# main palette (https://rosepinetheme.com/palette/ingredients), named in its comment, except
+# where the comment says how it is made from them: the void below the background, and the
+# dark surfaces behind a warning or an error. The terminal follows Rosé Pine's own terminal
+# ports: overlay for black, pine for green, foam for blue, iris for magenta, rose for cyan
+# and muted for bright black.
+
+# ---- surfaces, darkest first
+background = "#191724"     # base
+void = "#121019"           # base with 30% black, below the background
+panel = "#1f1d2e"          # surface: a panel sits lighter than the background
+selection = "#403d52"      # highlight med
+
+# ---- ink
+primary = "#ebbcba"        # rose, the palette's namesake
+soft = "#c4a7e7"           # iris
+dim = "#6e6a86"            # muted
+text = "#e0def4"           # text
+muted = "#908caa"          # subtle
+faint = "#524f67"          # highlight high
+
+# ---- signals
+warn = "#f6c177"           # gold
+danger = "#eb6f92"         # love
+warn_surface = "#453935"   # base with 20% gold
+danger_surface = "#382434" # base with 15% love
+danger_text = "#e0def4"    # text
+
+[colors]
+cyan = "#9ccfd8"           # foam
+gold = "#f6c177"           # gold
+white = "#e0def4"          # text: Rosé Pine's lightest ink
+rust = "#4e2d40"           # base with 25% love, behind a selected error
+
+[holo]
+line = "primary"
+glow = "soft"
+label = "text"
+highlight = "white"
+
+[widgets]
+frame = "dim"
+header = "primary"
+value = "soft"
+graph = "cyan"
+track = "selection"
+
+[terminal]
+foreground = "text"
+background = "background"
+color0 = "#26233a"         # overlay
+color1 = "danger"
+color2 = "#31748f"         # pine
+color3 = "gold"
+color4 = "cyan"
+color5 = "soft"
+color6 = "primary"
+color7 = "text"
+color8 = "#6e6a86"         # muted
+color9 = "danger"
+color10 = "#31748f"        # pine
+color11 = "gold"
+color12 = "cyan"
+color13 = "soft"
+color14 = "primary"
+color15 = "white"
+
+[qt]
+view = "#191724"           # base
+view_alt = "#1f1d2e"       # surface
+header = "#1f1d2e"         # surface
+window_alt = "#26233a"     # overlay
+button = "#26233a"         # overlay
+neutral_on_selection = "#3a3030"   # base with 15% gold
+negative_on_selection = "rust"
