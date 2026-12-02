@@ -14,6 +14,7 @@ on:
       - "bin/bromigos-ghosts"
       - "bin/bromigos-ghosts-mcp"
       - "bin/bromigos-connect"
+      - "bin/bromigos-company"
       - "homelab/lib/bromigos_homelab/ghostsdoctor.py"
       - "tests/ghosts/**"
       - "docs/ghosts.md"
@@ -74,3 +75,4 @@ jobs:
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_schedule_acts.py'"
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_connect.py'"
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_connect_tools.py'"
+          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_company.py'"
