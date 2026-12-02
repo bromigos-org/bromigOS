@@ -17,6 +17,7 @@ import "@/styles/room.css";
 import "@/styles/overview.css";
 import "@/lib/lamplight/lamplight.css";
 import "@/lib/post/post.css";
+import "@/lib/station/station.css";
 
 export default function App({ Component, pageProps }: AppProps) {
   return (

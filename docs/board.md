@@ -124,7 +124,7 @@ places to it; the chip in the top bar lets go.
 | `#people`, `#people/ways` | People: Household (planned), Ways in |
 | `#activity` | Activity › Now (History and Reports are planned). `#job/ID` opens one job over it |
 | `#settings`, `#settings/lab`, `#settings/mascot` | Settings: Notifications, Lab, Mascot (Power, Recovery and About are planned) |
-| `#room`, `#room/calendar`, `#room/crew` | Shift: every company at once, the Command Center, the week and the crew ([shift.md](shift.md#the-command-center-on-the-lab-board)). On a store older than these, each company's room |
+| `#room`, `#room/calendar`, `#room/crew`, `#room/connections`, `#room/station` | Shift: every company at once, the Command Center, the week, the crew, what each company's ghosts are connected to ([shift.md](shift.md#the-command-center-on-the-lab-board)), and the station: every company's ghosts drawn at their work, live, with today played back ([shift.md](shift.md#the-station)). On a store older than these, each company's room |
 | `#c/COMPANY` (or `#room/COMPANY`) | Shift: a company's room ([shift.md](shift.md#on-the-lab-board)) |
 | `#c/COMPANY/s/SESSION`, `…/event/N` | One ticket's page, in place of its company's room (Esc goes back): the address every bromigOS surface uses for it ([shift.md](shift.md#on-the-lab-board)) |
 | `#signin` | The sign-in sheet over the door, when signed out. Signed in, it is Home |
@@ -456,7 +456,9 @@ icon tile, the chip, the copy button, a person's face and the QR code
 `styles/tokens.css`: each world's Ghost UI tokens under their spec names (`--s1`, `--ink2`,
 `--accent-text`, …), made by `tools/board/ghost-tokens.py` from `themes/<name>/colors.toml`
 with the desktop's recipe. Run it after changing a world's colours. `--check` says when the
-block is stale. Each company's colour on the Command Center is `--co-0` to `--co-7`
+block is stale. The rail and the top bar, with the You menu and the search's list, paint only
+these tokens: no DRIFTGLASS token and no fixed colour. `tests/ghost-shell.spec.ts` checks it
+in every world. Each company's colour on the Command Center is `--co-0` to `--co-7`
 (`styles/overview.css`), by the index the session store gives the company: the eight hues
 every bromigOS surface uses for companies ([shift.md](shift.md#the-command-center)). The ghosts' faces and roles come from `desktop/art/ghosts/`, copied into
 `public/ghosts/` and `lib/ghost-roster.gen.json` by `scripts/art.mjs` at build time.

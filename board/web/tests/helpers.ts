@@ -37,6 +37,8 @@ export const ROUTES: { hash: string; crumb: RegExp; fixture?: string }[] = [
   { hash: "c/example-co/s/GS-226", crumb: /Shift$/, fixture: "shift" },
   { hash: "room/calendar", crumb: /Shift$/, fixture: "command" },
   { hash: "room/crew", crumb: /Shift$/, fixture: "command" },
+  { hash: "room/connections", crumb: /Shift$/, fixture: "command" },
+  { hash: "room/station", crumb: /Shift$/, fixture: "station" },
   { hash: "settings/lab", crumb: /Settings › Lab$/ },
   { hash: "settings", crumb: /Settings › Notifications$/ },
   { hash: "settings/mascot", crumb: /Settings › Mascot$/ },

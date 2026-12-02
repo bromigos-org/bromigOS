@@ -1,0 +1,105 @@
+/* THE STATION (lib/station/): every company's ghosts at their work, one deck each. A deck's root
+   is `.post.st`, so the post's own stylesheet (lib/post/post.css) draws the paintings, the
+   machines, the shuttle and the rings; this file adds what a ghost wears (its portrait over its
+   head, its name when pointed at), the rings' other states, a room's red light while something
+   there is stuck, a frozen deck, and the host's parts around the decks (components/Station.tsx).
+   No style is injected: every position goes through the CSSOM, under default-src 'self'. */
+
+/* a deck is as wide as the page; on a wide screen two decks stand side by side */
+.post.st .station { width: min(100%, calc(min(82svh, 980px) * var(--ar, 1.2))); }
+
+/* the portrait over a ghost's head: a small hologram that travels with it */
+.post.st .act .badge { position: absolute; left: 0; bottom: 102%; height: 38%; width: auto; aspect-ratio: 1; transform: translateX(-50%); border-radius: 50%;
+  overflow: hidden; display: grid; place-items: center; background: #031007; z-index: 3;
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--phosphor) 80%, transparent), 0 0 8px color-mix(in srgb, var(--phosphor) 55%, transparent); }
+.post.st .act .badge img { position: static; display: block; width: 100%; height: 100%; transform: none; filter: saturate(1.1) brightness(1.08); }
+.post.st .act .badge.plain { color: var(--phosphor); font: 700 9px var(--mono, ui-monospace, monospace); }
+.post.st .act.flip .badge img { transform: none; }
+.post.st .act .badge.plain { font-size: clamp(7px, 1cqw, 12px); }
+/* VECTOR is a hologram of its own: its figure is light, not a body */
+.post.st .act.vholo > img, .post.st .act.vholo > canvas { filter: sepia(1) hue-rotate(120deg) saturate(3) brightness(1.25) drop-shadow(0 0 6px #4fe3cb); opacity: .78;
+  animation: st-holo 2.4s steps(1) infinite; }
+@keyframes st-holo { 0%, 100% { opacity: .78; } 47% { opacity: .55; } 49% { opacity: .85; } }
+/* its name, while the pointer or the keyboard is on it */
+.post.st .act .tag { position: absolute; left: 0; bottom: 145%; transform: translateX(-50%); display: none; white-space: nowrap; z-index: 4;
+  padding: .2em .55em; font: 700 clamp(8px, 1.1cqw, 13px) var(--mono, ui-monospace, monospace); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--white, #e8ffe0); background: rgba(3, 9, 14, .88); border: 1px solid color-mix(in srgb, var(--phosphor) 60%, transparent); border-radius: 3px; }
+.post.st .act.named .tag { display: block; }
+.post.st .act.named .badge { box-shadow: 0 0 0 2px var(--phosphor), 0 0 12px var(--phosphor); }
+
+/* the rings: at work (a short arc that turns: the store says no share done), standing by, waiting for you, stuck, unknown */
+.post.st svg.ring.stand .fill { stroke: color-mix(in srgb, var(--phosphor) 45%, transparent); filter: none; }
+.post.st svg.ring.stuck .track { stroke: color-mix(in srgb, var(--danger) 30%, transparent); }
+.post.st svg.ring.stuck .fill { stroke: var(--danger); filter: drop-shadow(0 0 4px var(--danger)); }
+.post.st svg.ring.unknown .track { stroke: rgba(180, 190, 200, .25); }
+.post.st svg.ring.unknown .fill { stroke: #aab4bf; stroke-dasharray: 6 6; filter: none; }
+
+/* a room where something is stuck: its light turns red, and its plate says so */
+.post.st .glow.stuck { animation: st-stuck 1.8s ease-in-out infinite alternate; filter: hue-rotate(-60deg) saturate(2.2); }
+@keyframes st-stuck { from { opacity: .35; } to { opacity: .95; } }
+.post.st .hit.stuck { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.post.st .sign.stuck { color: var(--danger); border-color: var(--danger); }
+.post.st .sign-bar { display: none; }
+
+/* the junction where anything the page doesn't know stands */
+.post.st .hit.unk { width: 7%; aspect-ratio: 2 / 1; z-index: 1; }
+
+/* a deck whose store can't be read: it stands still, greyed, and says why over it */
+.post.st.frozen .station { filter: saturate(.25) brightness(.7); }
+.post.st.frozen *, .post.st.frozen *::before, .post.st.frozen *::after { animation-play-state: paused !important; }
+
+/* ---------------------------------------------------------------- the host's parts */
+.stn { display: grid; gap: 14px; }
+.stn-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.stn-bar .stn-state { font-size: 13px; color: var(--ink2); }
+.stn-bar .stn-state.warn { color: var(--amber-text, var(--amber)); }
+.stn-sample { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: .06em;
+  text-transform: uppercase; color: #1b1200; background: var(--amber); }
+.stn-decks { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1500px) { .stn-decks.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.stn-deck { display: grid; gap: 8px; min-width: 0; }
+/* the deck's plate: its company's name and colour, and whether its store answers */
+.stn-plate { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; border-radius: var(--r-md, 8px);
+  border: 1px solid color-mix(in srgb, var(--co, var(--line)) 55%, transparent); background: color-mix(in srgb, var(--co, var(--panel)) 9%, var(--canvas, #050a08)); }
+.stn-plate h3 { margin: 0; font-size: 15px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink); display: flex; gap: 8px; align-items: center; }
+.stn-plate .stn-live { font-size: 12.5px; color: var(--ink2); }
+.stn-plate .stn-live.down { color: var(--danger); font-weight: 600; }
+.stn-plate .stn-zoom { margin-left: auto; }
+.stn-view { position: relative; min-width: 0; overflow: hidden; border-radius: var(--r-md, 8px); }
+.stn-view.zoom { overflow: auto; -webkit-overflow-scrolling: touch; }
+.stn-view.zoom .post.st { width: 260%; }
+.stn-view.zoom .post.st .station { width: 100%; }
+.stn-frozen { position: absolute; inset: auto 0 0 0; z-index: 50000; margin: 0; padding: 8px 12px; font-size: 13px; font-weight: 600; color: var(--white, #fff);
+  background: color-mix(in srgb, var(--danger) 70%, #000); }
+.stn-sampletag { position: absolute; top: 8px; right: 8px; z-index: 50000; }
+/* the strip under a deck: every ghost, its face, its name and where it is, in words */
+.stn-strip { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.stn-strip li { min-width: 0; }
+.stn-who { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 8px; align-items: center; padding: 6px 8px; border-radius: var(--r-sm, 6px);
+  background: var(--s1, rgba(255, 255, 255, .03)); color: var(--ink); text-decoration: none; border: 1px solid transparent; font-size: 12.5px; }
+a.stn-who:hover, a.stn-who:focus-visible { border-color: var(--phosphor); outline: none; }
+.stn-who b { display: block; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stn-who span.w { display: block; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stn-who.run { box-shadow: inset 3px 0 0 var(--phosphor); }
+.stn-who.ask { box-shadow: inset 3px 0 0 var(--amber); }
+.stn-who.stuck { box-shadow: inset 3px 0 0 var(--danger); }
+.stn-who.unknown { box-shadow: inset 3px 0 0 #aab4bf; }
+/* a room's panel: what is going on there, and the jobs that run there */
+.stn-panel { display: grid; gap: 8px; padding: 12px 14px; border-radius: var(--r-md, 8px); border: 1px solid var(--line); background: var(--panel, #07100b); }
+.stn-panel h4 { margin: 0; font-size: 14px; letter-spacing: .12em; text-transform: uppercase; display: flex; align-items: center; gap: 8px; }
+.stn-panel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.stn-panel li a, .stn-panel li span.l { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 6px;
+  color: var(--ink); text-decoration: none; font-size: 13px; }
+.stn-panel li a:hover, .stn-panel li a:focus-visible { background: var(--s2, rgba(255, 255, 255, .06)); outline: none; }
+.stn-panel .muted { color: var(--ink3); font-size: 12.5px; }
+.stn-panel .stn-close { margin-left: auto; }
+/* the replay's bar: play, the scrubber with a tick at each change, and the moment shown */
+.stn-replay { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 12px; border-radius: var(--r-md, 8px);
+  border: 1px solid color-mix(in srgb, var(--info, #7ab8ff) 50%, transparent); background: color-mix(in srgb, var(--info, #7ab8ff) 8%, transparent); }
+.stn-replay input[type="range"] { width: 100%; accent-color: var(--info, #7ab8ff); }
+.stn-replay .stn-time { font: 700 14px var(--mono, ui-monospace, monospace); color: var(--ink); min-width: 5ch; text-align: right; }
+.stn-replay p { grid-column: 1 / -1; margin: 0; font-size: 12.5px; color: var(--ink2); }
+@media (max-width: 640px) {
+  .stn-strip { grid-template-columns: minmax(0, 1fr); }
+  .stn-plate h3 { font-size: 13px; }
+}

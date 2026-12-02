@@ -130,7 +130,7 @@ test("open requests: decision cards in Needs you, who asked, scope and cost, whe
   await expect(fold.locator(".rq-answer").first()).toHaveText("Pick one: the card gives you the words for VECTOR");
   await expect(fold.locator("code")).toHaveText("bromigos ghosts answer Q-42");
   // the ghost's options are its card's choices; a choice gives the words for VECTOR and writes nothing
-  await expect(money.locator(".ch-pill")).toHaveText(["I'll buy it myself", "Use a free track", "No music"]);
+  await expect(money.locator(".ch-pill")).toHaveText(["I'll buy it myself", /^Use a free track/, "No music"]);
   await money.locator(".ch-pill", { hasText: "Use a free track" }).click();
   await expect(money.locator(".ch-out q")).toHaveText("Answer Q-42: Use a free track.");
   await expect(asked.locator(".rq-card").locator("form, input, select, textarea")).toHaveCount(0);
@@ -282,11 +282,12 @@ test("a stuck ticket's card: a plain sentence, the question and its choices, and
   await expect(card).toHaveClass(/gx-decision/);
   await expect(card.locator("a.rm-open")).toHaveText("lock screen: theme colours follow the active world");
   // the problem in plain words, not the source file's name (the file is in the reviewer's notes)
-  await expect(card.locator(".rm-phrase")).toHaveText("Reviewed 4 times and sent back 3 times. The last one found: started by hand, the lock screen falls back to the default colours (1 more point is still open).");
+  // the store's card says what it is (the same plain sentence), why you, what was checked and its pick; Why you asks instead of the question
+  await expect(card.locator(".cd-what dd")).toHaveText("Reviewed 4 times and sent back 3 times. The last one found: started by hand, the lock screen falls back to the default colours (1 more point is still open).");
   await expect(card).not.toContainText(/`|agent-ready|\[new\]|Blocking finding/);
-  await expect(card.locator(".ch-q")).toHaveText("Try once more, or stop here?");
+  await expect(card.locator(".ch-q")).toHaveCount(0);
   const pills = card.locator(".ch-pill");
-  await expect(pills).toHaveText(["Try again, narrower", "Hand to the coordinator", "Drop it…"]);
+  await expect(pills).toHaveText([/^Try again, narrower/, "Hand to the coordinator", "Drop it…"]);
   await expect(pills.first()).toHaveAttribute("title", /REDLINE gets one more try scoped to the 2 points the last review left open/);
   for (const p of await pills.all()) expect(await p.getAttribute("title")).toMatch(/: .+/);
   // the board can't act yet: a choice shows the words to tell VECTOR, and never links elsewhere
@@ -312,7 +313,8 @@ test("the ticket's page: summary first, the decision, the change, checks, the re
   await expect(tp.locator(".tp-sum")).toContainText("Where it stands");
   // the summary carries what this is, what changed and why it matters, before the decision
   const sum = await tp.locator(".tp-sum dt").allInnerTexts();
-  expect(sum.slice(0, 3)).toEqual(["What this is", "What changed", "Why it matters"]);
+  // (after the work's purpose line, when the store words it)
+  expect(sum.slice(0, 4)).toEqual(["Purpose", "What this is", "What changed", "Why it matters"]);
   await expect(tp.locator(".tp-sum")).toContainText("Read the colours the theme command writes, and keep the defaults when there are none. The desktop already reads them there.");
   // the review counts agree: one count, one wording, on the summary and in the facts
   await expect(tp.locator(".tp-sum")).toContainText("Reviewed 4 times and sent back 3 times.");
@@ -358,8 +360,9 @@ test("the ticket's page: summary first, the decision, the change, checks, the re
 test("a working card keeps the last review's warning, in plain words, with the full review one step away", async ({ page }) => {
   await open(page, "shift", "room");
   const card = page.locator(".rm-card", { hasText: "Fix the signup confirm link" });
-  await expect(card.locator(".rm-phrase")).toHaveText("The last review sent it back: the confirm token is never checked for expiry, so an old link "
-    + "still signs people in. Checks are running on the change.");
+  // (led by the work's goal, in the lead's words, when the store has one)
+  await expect(card.locator(".rm-phrase")).toHaveText("Old confirm links stop working. The last review sent it back: the confirm token is never checked "
+    + "for expiry, so an old link still signs people in. Checks are running on the change.");
   await card.locator("a.rm-open").click();
   const tp = page.locator("section.tp");
   await expect(tp.locator(".tp-points li").first()).toContainText("The confirm token is never checked for expiry");
@@ -659,4 +662,105 @@ test("a phone's fixed bars never cover a decision card's buttons once the card i
       expect(hits, `${fixture} decision ${i}`).toEqual([]);
     }
   }
+});
+
+// The store's one card shape and the purpose line (agents #280; docs/shift.md, "On the Lab board"):
+// What it is, Why you, What was checked, My pick, then the choices, the pick's marked on its button.
+const PARTS = ["What it is", "Why you", "What was checked", "My pick"];
+
+test("a stuck ticket's card is drawn from the store's card: four parts in order, the pick marked on its button", async ({ page }) => {
+  const o = await open(page, "shift", "c/example-co");
+  await page.locator("section.rq .gx-more").click();
+  const card = page.locator(".rm-card.rm-needs_you", { hasText: "lock screen" });
+  await expect(card.locator(".cd dt")).toHaveText(PARTS);
+  await expect(card.locator(".cd dd")).toHaveText([
+    /^Reviewed 4 times and sent back 3 times\. The last one found/,
+    "Whether to spend more tries on it, hand it over or drop it is your call.",
+    "A ghost tried 3 times; the reviewer sent it back 3 times.",
+    "Try again, narrower The reviewer keeps finding rarer cases in the whole change; a smaller one usually passes.",
+  ]);
+  // the parts come before the choices, and the pick is on its own button, the amber one, never a separate action
+  const parts = await card.locator(".cd").boundingBox(), buttons = await card.locator(".ch-pills").boundingBox();
+  expect(parts!.y + parts!.height).toBeLessThanOrEqual(buttons!.y);
+  const picked = card.locator(".ch-pill.ch-picked");
+  await expect(picked).toHaveCount(1);
+  await expect(picked).toContainText("Try again, narrower");
+  await expect(picked.locator(".ch-mine")).toHaveText("My pick");
+  await expect(picked).toHaveClass(/ch-amb/);
+  await expect(picked).toHaveAttribute("title", /^My pick: Try again, narrower: /);
+  await expect(card.locator(".ch-mine")).toHaveCount(1);
+  // the purpose line under the title: the goal, then the state
+  await expect(card.locator(".rm-purpose .pp-goal")).toHaveText("The lock screen follows the world.");
+  await expect(card.locator(".rm-purpose .pp-state")).toHaveText("Sent back; waiting for your call.");
+  // nothing raw on the card
+  expect(await card.innerText()).not.toMatch(/`|\(untitled\)|ses_|GS-\d|Q-\d|retry_narrow|option-\d/);
+  expect(o.errors).toEqual([]);
+});
+
+test("a ghost's question is drawn from its card too, and its pick marks the option's button", async ({ page }) => {
+  await page.clock.setFixedTime(CONTRACT_NOW);
+  await open(page, "shift", "c/example-co");
+  const money = page.locator("section.rq .rq-card", { hasText: "music licence" });
+  await expect(money.locator(".cd dt")).toHaveText(PARTS);
+  await expect(money.locator(".cd-what dd")).toHaveText("One-time purchase of a music licence, standard web use");
+  await expect(money.locator(".cd-why dd")).toHaveText("Only you decide money: nobody else may answer this.");
+  await expect(money.locator(".cd-checked dd")).toHaveText("Two free tracks in the library fit the video's length.");
+  await expect(money.locator(".cd-pick dd")).toHaveText("Use a free track A free track is enough for an internal demo.");
+  await expect(money.locator(".ch-pill.ch-picked")).toHaveCount(1);
+  await expect(money.locator(".ch-pill.ch-picked")).toContainText("Use a free track");
+  // its cost and reach, and what holds on it, stay on their own lines (the judged rulings)
+  await expect(money.locator(".rq-facts")).toHaveText("cost $24 · reaches 2 people: the founders");
+  await expect(money.locator(".rq-hold")).toContainText("waits on you");
+  expect(await money.innerText()).not.toMatch(/`|\(untitled\)|option-\d/);
+});
+
+test("a working card shows its purpose line and still says the review sent it back", async ({ page }) => {
+  await open(page, "shift", "c/example-co");
+  const signup = page.locator(".rm-card", { hasText: "Fix the signup confirm link" });
+  // the goal leads the card's sentence; its state ("Checks are running.") is in the sentence already
+  await expect(signup.locator(".rm-phrase .pp-lead")).toHaveText("Old confirm links stop working. ");
+  await expect(signup.locator(".rm-phrase .pp-state")).toHaveCount(0);
+  await expect(signup.locator(".rm-phrase")).toContainText("Old confirm links stop working. The last review sent it back: the confirm token is never checked for expiry");
+  await expect(signup.locator(".cd")).toHaveCount(0);
+  // the store's own facts (its goal the title's first words, a generic state) say no more than the card: no line
+  const own = page.locator(".rm-card", { hasText: "Tidy the widget docs" });
+  await expect(own.locator(".rm-purpose")).toHaveCount(0);
+  await expect(own.locator(".rm-phrase")).toHaveText("You are editing.");
+});
+
+test("a store without the card shape keeps the board's own words: the sentence, the question, no pick", async ({ page }) => {
+  const o = await open(page, "shift-older", "c/example-co");
+  await page.locator("section.rq .gx-more").click();
+  const card = page.locator(".rm-card.rm-needs_you", { hasText: "lock screen" });
+  await expect(card.locator(".rm-phrase")).toHaveText("Reviewed 4 times and sent back 3 times. The last one found: started by hand, the lock screen falls back to the default colours (1 more point is still open).");
+  await expect(card.locator(".ch-q")).toHaveText("Try once more, or stop here?");
+  await expect(card.locator(".ch-pill")).toHaveText(["Try again, narrower", "Hand to the coordinator", "Drop it…"]);
+  await expect(page.locator("section.room .cd")).toHaveCount(0);
+  await expect(page.locator("section.room .ch-mine")).toHaveCount(0);
+  await expect(page.locator("section.room .rm-purpose")).toHaveCount(0);
+  const money = page.locator("section.rq .rq-card", { hasText: "music licence" });
+  await expect(money).toContainText("One-time purchase of a music licence, standard web use");
+  expect(o.errors).toEqual([]);
+});
+
+test("a ticket's page: a Purpose line with its stage at the top of the summary, and the card in Your decision", async ({ page }) => {
+  await open(page, "shift", "c/example-co/s/GS-240");
+  const sum = page.locator(".tp-sum");
+  await expect(sum.locator("dt").first()).toHaveText("Purpose");
+  const purpose = sum.locator("dd").first();
+  await expect(purpose.locator(".pp-goal")).toHaveText("The lock screen follows the world.");
+  await expect(purpose.locator(".pp-state")).toHaveText("Sent back; waiting for your call.");
+  await expect(purpose.locator(".pp-stage")).toContainText("being built");
+  await expect(purpose.getByRole("meter")).toHaveAttribute("aria-valuenow", "50");
+  const ask = page.locator(".tp-ask");
+  await expect(ask.locator(".tp-q")).toHaveText("Try once more, or stop here?");
+  // Where it stands above already says what it is: the card's other three parts, then the choices
+  await expect(ask.locator(".cd dt")).toHaveText(PARTS.slice(1));
+  await expect(ask.locator(".ch-pill.ch-picked")).toContainText("Try again, narrower");
+  expect(await page.locator("section.tp").innerText()).not.toMatch(/`|\(untitled\)|retry_narrow/);
+  // without the store's words: no Purpose line, and the question in its old place
+  await open(page, "shift-older", "c/example-co/s/GS-240");
+  await expect(page.locator(".tp-sum dt").first()).not.toHaveText("Purpose");
+  await expect(page.locator(".tp-ask .cd")).toHaveCount(0);
+  await expect(page.locator(".tp-ask .ch-q")).toHaveText("Try once more, or stop here?");
 });

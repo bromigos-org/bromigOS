@@ -119,6 +119,56 @@ def add_stuck(t):
                 {"status": "passed", "plain": "Captions stay inside the portrait cut at both sizes."},
                 {"status": "fixed", "severity": "nit", "plain": "The caption's padding now matches the portrait frame.",
                  "where": "app/captions.css:14"}])
+    add_cards(t)
+
+
+# The store's card and purpose line (agents #280, docs/sessions.md "Cards" and "Purpose"), as its
+# card_for_session and card_for_request build them: placeholder words, added here and not to the
+# shared fixture, which other suites count.
+STUCK_WHAT = ("Reviewed 4 times and sent back 3 times. The last one found: started by hand, the lock screen falls back to the "
+              "default colours (1 more point is still open).")
+PURPOSE = {
+    SID: ("The lock screen follows the world.", "Sent back; waiting for your call.", 50, "model"),
+    "ses_" + "a" * 26: ("Tests pass again after the upgrade.", "Waiting for your answers.", 50, "model"),
+    "ses_" + "b" * 26: ("Old confirm links stop working.", "Checks are running.", 75, "model"),
+    "ses_" + "c" * 26: ("Sort the new tracker tickets", "Being worked on.", 50, "facts"),
+    "ses_" + "d" * 26: ("Tidy the widget docs", "Being worked on.", 50, "facts"),
+    "ses_" + "f" * 26: ("Captions stay inside the frame.", "Merged.", 100, "model"),
+}
+CHECKED = {"Q-41": "The support inbox already answers replies to other emails.",
+           "Q-42": "Two free tracks in the library fit the video's length."}
+PICK_WHY = {"Q-41": "A reply to a broken link reaches someone who can help.",
+            "Q-42": "A free track is enough for an internal demo."}
+
+
+def add_cards(t):
+    for s in t["sessions"]:
+        if s["session_id"] in PURPOSE:
+            goal, state, stage, by = PURPOSE[s["session_id"]]
+            s["purpose"] = {"goal": goal, "state": state, "stage": stage, "by": by, "updated_at": "2026-11-28T11:32:00Z"}
+        if s["session_id"] == SID:
+            # the stuck ticket's card: its plain sentence, why it's yours, what was counted, and the
+            # feed's rule of thumb for a change the reviewer keeps sending back (narrower)
+            s["snapshot"] = dict(s["snapshot"], plain=STUCK_WHAT)
+            s["card"] = {
+                "what": STUCK_WHAT, "why_you": "Whether to spend more tries on it, hand it over or drop it is your call.",
+                "checked": "A ghost tried 3 times; the reviewer sent it back 3 times.",
+                "pick": {"choice": "retry_narrow", "label": "Try again, narrower",
+                         "why": "The reviewer keeps finding rarer cases in the whole change; a smaller one usually passes."},
+                "choices": [{"id": "retry_narrow", "label": "Try again, narrower", "does": "One more try with a narrower brief.", "kind": "retry_narrow"},
+                            {"id": "handoff", "label": "Hand to the coordinator", "does": "The coordinator decides how to finish it.", "kind": "handoff"},
+                            {"id": "drop", "label": "Drop it", "does": "Closes the ticket and its branch.", "kind": "drop"}]}
+    for r in t.get("requests") or []:
+        q = r.get("short_id")
+        if q not in CHECKED:
+            continue
+        r.update(checked=CHECKED[q], pick_why=PICK_WHY[q])
+        reserved = r.get("category") == "money"
+        chosen = next(o for o in r["options"] if o["id"] == r["recommendation"])
+        r["card"] = {"what": r.get("scope") or r["question"],
+                     "why_you": "Only you decide money: nobody else may answer this." if reserved else r.get("why"),
+                     "checked": r["checked"], "pick": {"choice": chosen["id"], "label": chosen["label"], "why": r["pick_why"]},
+                     "choices": [{"id": o["id"], "label": o["label"], "does": o.get("effect"), "kind": o.get("kind")} for o in r["options"]]}
 
 
 def build():

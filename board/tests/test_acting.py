@@ -657,3 +657,40 @@ class DecideBody(unittest.TestCase):
         with self.assertRaises(S.ShiftError) as e:
             self.src.decide("example", "ses_" + "s" * 26, "retry", key="a" * 32, device="dev_" + "1" * 32)
         self.assertEqual(str(e.exception), "Only an owner of the company can do that.")
+
+
+class Connect(unittest.TestCase):
+    """A founder's Connect from the board (acting.connect_what, the follower's _send_connect):
+    the customer-data question is never skipped, and only Google's own page comes back."""
+
+    def test_what_a_connect_asks_for(self):
+        ok = acting.connect_what({"company": "example-co", "connection": "google", "customer_data": {"none": True}})
+        self.assertEqual(ok, {"company": "example-co", "kind": "connect", "connection": "google", "customer_data": {"none": True}})
+        ok = acting.connect_what({"company": "example-co", "connection": "google", "customer_data": {"folders": ["1AbC", "1DeF"]}})
+        self.assertEqual(ok["customer_data"], {"folders": ["1AbC", "1DeF"]})
+        for bad in ({}, {"folders": []}, {"folders": ["../x"]}, {"other": ["x"]}, None, {"none": False}):
+            with self.assertRaises(acting.Refused) as caught:
+                acting.connect_what({"company": "example-co", "connection": "google", "customer_data": bad})
+            self.assertIn("customers' material", caught.exception.words)
+        with self.assertRaises(acting.Refused):
+            acting.connect_what({"company": "example-co", "connection": "linear", "customer_data": {"none": True}})
+
+    def test_the_follower_takes_google_consent_and_nothing_else(self):
+        self.assertTrue(L.GOOGLE_CONSENT.fullmatch("https://accounts.google.com/o/oauth2/v2/auth?client_id=x&state=y"))
+        for bad in ("https://evil.example/o/oauth2/v2/auth?x", "javascript:alert(1)", "https://accounts.google.com.evil/o/oauth2/v2/auth?x"):
+            self.assertIsNone(L.GOOGLE_CONSENT.fullmatch(bad))
+        self.assertIsNone(L._connect_marking({"folders": []}))
+        self.assertEqual(L._connect_marking({"none": True}), {"none": True})
+
+
+class MailDecision(unittest.TestCase):
+    """Email's decision on its Accounts card: three fixed choices, sent as the owner's direction."""
+
+    def test_the_three_choices_and_nothing_else(self):
+        for choice, words in acting.MAIL_CHOICES.items():
+            got = acting.what({"company": "example-co", "account": "mail", "choice": choice, "words": ""}, {}, None)
+            self.assertEqual(got, {"company": "example-co", "kind": "direction", "text": words})
+        for bad in ({"account": "mail", "choice": "send_all"}, {"account": "github", "choice": "mail_not_now"},
+                    {"account": "mail", "choice": "mail_not_now", "session": "GS-1"}):
+            with self.assertRaises(acting.Refused):
+                acting.what(dict(bad, company="example-co"), {}, None)

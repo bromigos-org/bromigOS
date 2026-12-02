@@ -32,6 +32,9 @@ client: it serves the page's files and passes /api here.
   GET    /api/overview        every company at once (signed in), the same
   POST   /api/shift/act       {company, session | request | need, choice, words}: a card's choice,
                               sent under the owner's own sign-in by the lab follower (acting.py)
+  POST   /api/shift/connect   {company, connection: google, customer_data}: a founder's Connect,
+                              started at the lab's connections receiver under their own sign-in;
+                              its receipt carries Google's consent address
   GET    /api/shift/act/{id}  what became of it: queued, sent or failed, in words
 
 Every answer is JSON with Cache-Control: no-store. An error is {"error": {"code", "words"}}.
@@ -654,6 +657,47 @@ async def post_shift_act(request):
                         status_code=202)
 
 
+async def post_shift_connect(request):
+    """A founder's Connect (acting.connect_what), handed to the follower like a choice: 202
+    {status: queued, id}; GET /api/shift/act/<id> answers Google's consent address once the
+    lab's receiver started the sign-in."""
+    rec = session_of(request)
+    if not rec:
+        return error(401, SIGNED_OUT_())
+    if not csrf_ok(request):
+        return error(403, CSRF)
+    if not is_owner(rec):
+        return error(403, OWNER_ONLY)
+    body, bad = await json_body(request)
+    if bad:
+        return bad
+    touch_wanted()
+    shift_doc = await run_in_threadpool(shift_now)
+    act = await run_in_threadpool(act_doc, rec, shift_doc)
+    if not act["can_act"]:
+        return error(409, ("cant-act", act["act_why"]))
+    try:
+        what = acting.connect_what(body)
+    except acting.Refused as e:
+        return error(e.status, (e.code, e.words))
+    if what["company"] not in act["act_companies"]:
+        return error(409, ("cant-act", NO_ACT_URL))
+    try:
+        token, device = await run_in_threadpool(acting.access_token, rec["id"], request.app.state.flows.ask)
+        aid = await run_in_threadpool(acting.queue, what, rec["id"], token, device)
+    except acting.Trouble as e:
+        return error(502 if e.code == "unreachable" else 409, ("sign-in-again" if e.code == "signed-out" else e.code, e.words))
+    except OSError:
+        return error(503, ("no-acts", "The board can't hand it to the lab's follower: /run/bromigos-board-acts isn't there."))
+    finally:
+        token = None
+    return JSONResponse({"schema": SCHEMA, "status": "queued", "id": aid, "words": "Asking the lab to start Google's sign-in…"},
+                        status_code=202)
+
+
+GOOGLE_CONSENT = re.compile(r"https://accounts\.google\.com/o/oauth2/v2/auth\?[!-~]{1,4000}\Z")
+
+
 def act_receipt(aid, sid):
     """The follower's receipt for action `aid`, if this session asked for it; None while there is none."""
     try:
@@ -679,8 +723,11 @@ async def get_shift_act(request):
         return JSONResponse({"schema": SCHEMA, "id": aid, "status": "queued",
                              "waiting": await run_in_threadpool(acting.waiting, aid), "words": "Sending…"})
     status = got.get("status") if got.get("status") in ("sent", "failed") else "failed"
-    return JSONResponse({"schema": SCHEMA, "id": aid, "status": status, "waiting": False,
-                         "words": acting.clean(got.get("words"), 300) or ("Sent." if status == "sent" else "It wasn't sent.")})
+    doc = {"schema": SCHEMA, "id": aid, "status": status, "waiting": False,
+           "words": acting.clean(got.get("words"), 300) or ("Sent." if status == "sent" else "It wasn't sent.")}
+    if isinstance(got.get("auth_url"), str) and GOOGLE_CONSENT.match(got["auth_url"]):
+        doc["auth_url"] = got["auth_url"]          # a Connect's: Google's page, and nothing else
+    return JSONResponse(doc)
 
 
 def overview_now():
@@ -1040,6 +1087,7 @@ ROUTES = [
     Route("/api/fleet", get_fleet, methods=["GET"]),
     Route("/api/shift", get_shift, methods=["GET"]),
     Route("/api/shift/act", post_shift_act, methods=["POST"]),
+    Route("/api/shift/connect", post_shift_connect, methods=["POST"]),
     Route("/api/shift/act/{aid}", get_shift_act, methods=["GET"]),
     Route("/api/overview", get_overview, methods=["GET"]),
     Route("/api/lab/media/{name}", get_lab_media, methods=["GET"]),

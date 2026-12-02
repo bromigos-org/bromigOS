@@ -149,6 +149,81 @@ test("the crew: by company, role, owned jobs, the week's work, success and cost 
   await expect(ov.locator(".ov-anyghost")).toContainText("15 tickets, 2 started, 3 due soon · EX-30");
 });
 
+test("connections: every company's rows, connected or not, and what each takes", async ({ page }) => {
+  const o = await open(page, "command", "room/connections");
+  const ov = page.locator("section.ov");
+  await expect(ov.locator(".cn-company")).toHaveCount(2);
+  const co = ov.locator(".cn-company[aria-label=\"Example Co's connections\"]");
+  await expect(co.locator(".cn-card", { hasText: "Google Workspace" })).toContainText("As agents@example.com");
+  await expect(co.locator(".cn-card", { hasText: "Claude account 1" })).toContainText("Back in");
+  // the rest of a company's accounts are behind its expander, which says what it opens
+  await co.getByRole("button", { name: /^Show \d+ more accounts$/ }).click();
+  await expect(co.locator(".cn-card", { hasText: "Budget: studio" })).toContainText("140 of 500 credits this week");
+  const labs = ov.locator(".cn-company[aria-label=\"Example Labs's connections\"]");
+  await expect(labs.locator(".cn-needs_signin")).toContainText("Needs signing in again");
+  await expect(labs.locator(".cn-card", { hasText: "Claude account 1" })).toContainText("Borrowed from Example Co");
+  const github = labs.locator(".cn-card", { hasText: "GitHub" });
+  await github.getByRole("button", { name: "What it takes" }).click();
+  await expect(github).toContainText("Install the business's GitHub App");
+  await expect(labs.locator(".cn-co")).toContainText(/[0-9]+ needs? you/);
+  // every card explains itself on hover
+  for (const card of await ov.locator(".cn-card").all()) expect(await card.getAttribute("title")).toBeTruthy();
+  const axe = await new AxeBuilder({ page }).analyze();
+  expect(axe.violations.map((v) => v.id)).toEqual([]);
+  expect(o.errors).toEqual([]);
+});
+
+test("a Google card that needs the owner signs in again from the card, the customer-data question first", async ({ page }) => {
+  await open(page, "accounts-act", "room/connections");
+  const consent = "https://accounts.google.com/o/oauth2/v2/auth?client_id=web&state=abc";
+  let asked: unknown = null;
+  await page.route("**/api/shift/connect", async (r) => {
+    asked = r.request().postDataJSON();
+    await r.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify({ schema: 1, status: "queued", id: "a".repeat(32), words: "…" }) });
+  });
+  await page.route(`**/api/shift/act/${"a".repeat(32)}`, (r) => r.fulfill({ contentType: "application/json",
+    body: JSON.stringify({ schema: 1, id: "a".repeat(32), status: "sent", words: "Google's sign-in is ready.", auth_url: consent }) }));
+  const card = page.locator(".cn-company[aria-label=\"Example Labs's connections\"] .cn-card", { hasText: "Google Workspace" });
+  await card.getByRole("button", { name: "Sign in again" }).click();
+  await expect(card).toContainText("Which folders, drives or calendars hold customers' material? They will not be read.");
+  await card.getByRole("button", { name: "None of them" }).click();
+  await expect(card.getByRole("link", { name: "Open Google's sign-in" })).toHaveAttribute("href", consent);
+  expect(asked).toEqual({ company: "example-labs", connection: "google", customer_data: { none: true } });
+  for (const el of await card.locator("a, button").all()) expect(await el.getAttribute("title")).toBeTruthy();
+});
+
+test("one rule: every card that needs you is counted, first and outlined", async ({ page }) => {
+  await open(page, "accounts-act", "room/connections");
+  for (const section of await page.locator(".cn-company").all()) {
+    const cards = section.locator(".cn-card");
+    const outlined = await section.locator(".cn-card.cn-needs-you").count();
+    const chip = section.locator(".cn-gaps");
+    if (outlined) await expect(chip).toHaveText(new RegExp(`^${outlined} needs? you$`));
+    else await expect(chip).toHaveCount(0);
+    for (let i = 0; i < outlined; i++) await expect(cards.nth(i)).toHaveClass(/cn-needs-you/);
+    // and the expander says what it opens
+    const more = section.locator(".gx-more");
+    if (await more.count()) await expect(more).toHaveAttribute("aria-label", /^Show \d+ more accounts$/);
+  }
+  // Email needs a decision in both companies, and is counted with the rest
+  await expect(page.locator(".cn-card.cn-needs-you", { hasText: "Email" })).toHaveCount(2);
+});
+
+test("Email's decision is made on its card and recorded as the owner's direction", async ({ page }) => {
+  await open(page, "accounts-act", "room/connections");
+  let sent: unknown = null;
+  await page.route("**/api/shift/act", async (r) => {
+    sent = r.request().postDataJSON();
+    await r.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify({ schema: 1, status: "queued", id: "b".repeat(32), words: "…" }) });
+  });
+  await page.route(`**/api/shift/act/${"b".repeat(32)}`, (r) => r.fulfill({ contentType: "application/json",
+    body: JSON.stringify({ schema: 1, id: "b".repeat(32), status: "sent", words: "Sent to VECTOR: he'll do it and tell you here." }) }));
+  const card = page.locator(".cn-company[aria-label=\"Example Co's connections\"] .cn-card", { hasText: "Email" });
+  await card.getByRole("button", { name: "Only labels I pick" }).click();
+  await expect(card).toContainText("Recorded: Sent to VECTOR");
+  expect(sent).toEqual({ company: "example-co", account: "mail", choice: "mail_labels", words: "" });
+});
+
 test("what the service sends is not trusted", async ({ page }) => {
   const o = await open(page, "command-odd", "room");
   const ov = page.locator("section.ov");
@@ -231,7 +306,7 @@ test("every Command Center card that needs you can be acted on from the card: a 
   await intake.locator(".ch-confirm").getByRole("button", { name: "Decline" }).click();
   await expect(intake.locator(".ch-out q")).toHaveText("Decline EX-40. Not this quarter");
   const stuck = ov.locator(".ov-need", { hasText: "Stuck" });
-  await expect(stuck.locator(".ch-pill")).toHaveText(["Try again, narrower", "Hand to the coordinator", "Drop it…"]);
+  await expect(stuck.locator(".ch-pill")).toHaveText(["Try again, narrower", /^Hand to the coordinator/, "Drop it…"]);
   // the stuck card's why is in plain words, not the ledger's
   await expect(stuck).not.toContainText("Stuck ·");
 });
@@ -247,4 +322,45 @@ test("the line under a question is one short line at the owner's screen: what wa
     cut: el.scrollWidth > el.clientWidth }));
   expect(h).toBeLessThan(lh * 1.5);
   expect(cut).toBe(false);
+});
+
+// The store's one card shape and the purpose line (agents #280): every Command Center card that asks
+// says why you, what was checked and the ghost's pick, then the choices, the pick's marked on its button.
+test("Command Center cards are drawn from the store's card: the parts in order, the pick marked on its choice", async ({ page }) => {
+  const o = await open(page, "command", "room");
+  const ov = page.locator("section.ov");
+  await ov.locator(".gx-col", { hasText: "Needs you" }).locator(".gx-more").click();
+  // a ghost's question: its scope already says what waits, so Why you leads
+  const track = ov.locator(".ov-need", { hasText: "Which track for the trailer?" });
+  await expect(track.locator(".cd dt")).toHaveText(["Why you", "What was checked", "My pick"]);
+  await expect(track.locator(".cd-pick dd")).toHaveText("House track It's ready now and costs nothing.");
+  await expect(track.locator(".ch-pill.ch-picked")).toContainText("House track");
+  await expect(track.locator(".ch-pill.ch-picked .ch-mine")).toHaveText("My pick");
+  // a stuck ticket: what it is, why you, what was checked, the pick (here the coordinator), and its purpose line
+  const stuck = ov.locator(".ov-need", { hasText: "Stuck" });
+  await expect(stuck.locator(".cd dt")).toHaveText(["What it is", "Why you", "What was checked", "My pick"]);
+  await expect(stuck.locator(".cd-what dd")).toHaveText("Stopped after its fix rounds: two checks still fail.");
+  const picked = stuck.locator(".ch-pill.ch-picked");
+  await expect(picked).toContainText("Hand to the coordinator");
+  await expect(picked).toHaveClass(/ch-amb/);
+  await expect(stuck.locator(".ch-pill.ch-amb")).toHaveCount(1);
+  await expect(stuck.locator(".ch-q")).toHaveCount(0);
+  // its goal; its state ("Stopped: two checks fail.") is in What it is already
+  await expect(stuck.locator(".rm-purpose")).toHaveText("Sprites stay still on resize.");
+  // a card the store gave none (a failed job) keeps the board's own words and no pick
+  const failed = ov.locator(".ov-need", { hasText: "Failed run" });
+  await expect(failed.locator(".cd")).toHaveCount(0);
+  await expect(failed.locator(".ch-mine")).toHaveCount(0);
+  expect(await ov.locator(".ov-need").allInnerTexts()).not.toContain(expect.stringMatching(/`|\(untitled\)|option-\d|retry_narrow/));
+  expect(o.errors).toEqual([]);
+});
+
+test("a store without the card shape: the Command Center keeps the board's own words", async ({ page }) => {
+  await open(page, "shift-older", "room");
+  const ov = page.locator("section.ov");
+  await ov.locator(".gx-col", { hasText: "Needs you" }).locator(".gx-more").click();
+  const stuck = ov.locator(".ov-need", { hasText: "Stuck" });
+  await expect(stuck.locator(".ch-q")).toHaveText("Try once more, or stop here?");
+  await expect(stuck.locator(".ch-pill")).toHaveText(["Try again, narrower", "Hand to the coordinator", "Drop it…"]);
+  await expect(ov.locator(".cd, .ch-mine, .rm-purpose")).toHaveCount(0);
 });

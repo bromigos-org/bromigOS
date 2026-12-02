@@ -391,7 +391,7 @@ def _toml(path):
 def config(where):
     """{"comfyui": [{"name", "url", "from"}], "feed_dirs": [...], "media_roots": [...],
     "fleet": [{"name", "url" | "file", "business", "from"}],
-     "shift": [{"name", "url", "company", "token_file", "projects_url", "act_url", "from"}]}.
+     "shift": [{"name", "url", "company", "token_file", "projects_url", "act_url", "connect_url", "from"}]}.
 
     The ComfyUIs: labjobs.toml's [[comfyui]] (name, url), then for a person their creation
     settings: create.toml's [comfyui.<name>] endpoints, BROMIGOS_COMFYUI_URL (as "homelab")
@@ -449,9 +449,13 @@ def config(where):
             # board sends an owner's choice under their sign-in (docs/board.md, "Acting from the
             # board"). Without it the board doesn't act for this company
             act_url = resolve(c.get("act_url") or "", env).strip().rstrip("/") if isinstance(c.get("act_url"), str) else ""
+            # optional: the lab's connections receiver, where the board starts a founder's Connect
+            # (Google's sign-in) under their own sign-in. Without it the board says how instead
+            connect_url = resolve(c.get("connect_url") or "", env).strip().rstrip("/") if isinstance(c.get("connect_url"), str) else ""
             shift.append({"name": name, "url": url, "company": company, "token_file": token, "from": path,
                           "projects_url": projects_url if _url_ok(projects_url) else "",
-                          "act_url": act_url if _url_ok(act_url) else ""})
+                          "act_url": act_url if _url_ok(act_url) else "",
+                          "connect_url": connect_url if _url_ok(connect_url) else ""})
         feed = doc.get("feed") if isinstance(doc.get("feed"), dict) else {}
         feed_dirs += [expand(d) for d in feed.get("dirs") or [] if isinstance(d, str)]
         media_roots += [expand(d) for d in feed.get("media") or [] if isinstance(d, str)]
@@ -1712,8 +1716,8 @@ def overview_document(where, now=None):
     """What the Lab board's GET /api/overview answers, from the follower's overview.json and
     nothing else (no network): every company at once, read-only. {"schema", "configured",
     "available", "companies", "needs_you", "now", "upcoming", "done", "calendar",
-    "calendar_from", "calendar_to", "schedules", "crew", "sources", "generated_at", "read_at",
-    "errors"}. `available` is false when no store has these routes (an older store) or none
+    "calendar_from", "calendar_to", "schedules", "crew", "connections", "sources", "generated_at",
+    "read_at", "errors"}. `available` is false when no store has these routes (an older store) or none
     has answered yet: the board then shows each company's room."""
     O = _overview()
     doc = read_overview(where) or {}
@@ -1734,7 +1738,7 @@ def overview_document(where, now=None):
             if isinstance(s.get("read_at"), int):
                 read_at = s["read_at"] if read_at is None else min(read_at, s["read_at"])
     empty = {"companies": [], "needs_you": [], "now": [], "upcoming": [], "done": [], "calendar": [], "schedules": [],
-             "crew": [], "any_ghost": [], "projects": [], "sources": {}, "generated_at": None, "calendar_from": None, "calendar_to": None, "truncated": False}
+             "crew": [], "any_ghost": [], "projects": [], "connections": [], "sources": {}, "generated_at": None, "calendar_from": None, "calendar_to": None, "truncated": False}
     merged = O.merge(usable) if O is not None and usable else empty
     # the Projects strip opens each company's projects view in its tracker, when its [[shift]] names one
     try:
@@ -2249,12 +2253,14 @@ def send_act(where, aid, doc, now):
     the token, in the receipt or anywhere else."""
     def failed(words, result="failed"):
         return {"status": "failed", "result": result, "words": words}
-    if not isinstance(doc, dict) or doc.get("id") != aid or doc.get("kind") not in ("decide", "direction", "answer"):
+    if not isinstance(doc, dict) or doc.get("id") != aid or doc.get("kind") not in ("decide", "direction", "answer", "connect"):
         return failed("That wasn't an action the board makes, so nothing was sent.")
     at = doc.get("at")
     if not isinstance(at, int) or isinstance(at, bool) or not 0 <= now - at <= ACT_MAX_AGE_MS:
         return failed("It waited too long to be sent, so it wasn't. Choose again.")
     company = doc.get("company")
+    if doc["kind"] == "connect":
+        return _send_connect(where, aid, doc, company)
     src = next((s for s in shifts(where) if s["company"] == company and s.get("act_url")), None)
     if src is None:
         return failed("The board isn't set up to send to this company's store (act_url in its [[shift]] table).")
@@ -2305,6 +2311,61 @@ def send_act(where, aid, doc, now):
         return failed(_cut(str(e), 300) or "The store didn't take it.", "refused")
     except Exception as e:                          # never the exception's own words: they could quote a request
         return failed(f"It couldn't be sent ({type(e).__name__}).")
+
+
+GOOGLE_CONSENT = re.compile(r"https://accounts\.google\.com/o/oauth2/v2/auth\?[!-~]{1,4000}")
+CONNECT_ITEM = re.compile(r"[A-Za-z0-9_@.-]{1,200}")
+
+
+def _connect_marking(v):
+    """The founder's answer to "which folders, drives or calendars hold customers' material", as
+    the receiver takes it, or None."""
+    if v == {"none": True}:
+        return v
+    if not isinstance(v, dict) or not v or set(v) - {"folders", "drives", "calendars", "labels"}:
+        return None
+    if not all(isinstance(x, list) and 0 < len(x) <= 50 and all(isinstance(i, str) and CONNECT_ITEM.fullmatch(i) for i in x) for x in v.values()):
+        return None
+    return v
+
+
+def _send_connect(where, aid, doc, company):
+    """A founder's Connect from the board: the lab's connections receiver (the company's
+    [[shift]] connect_url) starts Google's sign-in under the founder's own token and answers
+    Google's consent address, which the receipt carries back to the page. Nothing secret comes
+    back: the receiver keeps the sign-in's verifier, and Google sends the browser to it."""
+    def failed(words, result="failed"):
+        return {"status": "failed", "result": result, "words": words}
+    src = next((s for s in shifts(where) if s["company"] == company and s.get("connect_url")), None)
+    if src is None:
+        return failed("The board isn't set up to start a Connect for this company (connect_url in its [[shift]] table). "
+                      "Run bromigos connect google on a computer on your lab's network instead.")
+    customer = _connect_marking(doc.get("customer_data"))
+    if doc.get("connection") != "google" or customer is None:
+        return failed("That Connect can't be started: say which folders, drives or calendars hold customers' material, or none.")
+    key = _act_key(where)
+    token = _act_token(key, doc.get("token"), aid) if key else None
+    if token is None:
+        return failed("The lab's follower couldn't open your sign-in with the board's key, so nothing was started. Sign in again to act.")
+    body = json.dumps({"company": company, "customer_data": customer, "redirect": "web", "surface": "board"}).encode()
+    req = urllib.request.Request(src["connect_url"] + "/v1/connect/google/start", data=body, method="POST", headers={
+        "Authorization": f"Bearer {token}", "Content-Type": "application/json", "Accept": "application/json", "User-Agent": "bromigos-board/1"})
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=20) as r:
+            got = json.loads(r.read(64 * 1024))
+    except urllib.error.HTTPError as e:
+        with contextlib.suppress(Exception):
+            err = (json.loads(e.read(64 * 1024)) or {}).get("error") or {}
+            return failed(_cut(err.get("message"), 300) or "The lab didn't start it.", "refused")
+        return failed("The lab didn't start it.", "refused")
+    except Exception as e:                          # never the exception's own words
+        return failed(f"The lab's connections receiver didn't answer ({type(e).__name__}).")
+    url = got.get("auth_url") if isinstance(got, dict) else None
+    if not isinstance(url, str) or not GOOGLE_CONSENT.fullmatch(url):
+        return failed("The lab answered without Google's address, so nothing was started.")
+    return {"status": "sent", "result": "sent", "auth_url": url,
+            "words": "Google's sign-in is ready: open it, choose the company's account and allow every permission. "
+                     "Google sends you back to your lab, which keeps the sign-in."}
 
 
 ACT_RESULTS = ("sent", "refused", "failed")

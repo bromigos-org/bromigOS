@@ -48,6 +48,16 @@ def worlds():
     return sorted(d for d in os.listdir(THEMES) if os.path.isfile(os.path.join(THEMES, d, "colors.toml")))
 
 
+# What every shipped world's colors.toml defines (docs/theming.md, "colors.toml"): the templates use
+# every role, the four [colors] names and the [terminal] and [qt] tables, and rendering stops at the
+# first name a theme doesn't define.
+ROLES = ("background", "void", "panel", "selection", "primary", "soft", "dim", "text", "muted", "faint", "warn",
+         "danger", "warn_surface", "danger_surface", "danger_text")
+NAMED = ("cyan", "gold", "white", "rust")
+TERMINAL = ("foreground", "background", *(f"color{i}" for i in range(16)))
+DEFAULT = "wick"   # the default world (docs/theming.md); every surface falls back to it
+
+
 class TokensTest(unittest.TestCase):
     def test_the_spec_names(self):
         self.assertEqual(set(G.tokens()), SPEC_COLOURS)
@@ -55,8 +65,41 @@ class TokensTest(unittest.TestCase):
         self.assertEqual(set(G.TYPE), SPEC_TYPE)
         self.assertEqual([r for r, v in G.TYPE.items() if v[4]], ["data"], "mono is for data only")
 
+    def test_every_shipped_world_is_whole(self):
+        """Every folder in themes/ is a world, and a whole one: its colours resolve to #rrggbb with
+        every role, name and table the templates use, its theme.toml (when it has one) says a name
+        and dark or light, and no two worlds share a name. How many there are is whatever is
+        shipped: a new world is checked by the same rules, never counted against a number."""
+        folders = sorted(d for d in os.listdir(THEMES) if os.path.isdir(os.path.join(THEMES, d)))
+        self.assertEqual(worlds(), folders, "a folder in themes/ without colors.toml is no world")
+        self.assertIn(DEFAULT, worlds())
+        names = {}
+        for name in worlds():
+            with self.subTest(world=name):
+                self.assertRegex(name, r"^[a-z][a-z0-9-]*$", "a world's id is its folder name")
+                with open(os.path.join(THEMES, name, "colors.toml"), "rb") as f:
+                    c = tomllib.load(f)
+                resolved = world(name)
+                for role in ROLES + NAMED:
+                    self.assertRegex(resolved.get(role, ""), r"^#[0-9a-fA-F]{6}$", role)
+                self.assertEqual(set(ROLES) & set(c.get("colors") or {}), set(), "a name is a role or a [colors] name, not both")
+                self.assertLessEqual(set(TERMINAL), set(c.get("terminal") or {}), "[terminal]")
+                self.assertTrue(c.get("qt"), "[qt]")
+                meta = {}
+                if os.path.isfile(os.path.join(THEMES, name, "theme.toml")):
+                    with open(os.path.join(THEMES, name, "theme.toml"), "rb") as f:
+                        meta = tomllib.load(f)
+                self.assertIn(meta.get("mode", "dark"), ("dark", "light"))
+                shown = meta.get("name", name)
+                self.assertTrue(isinstance(shown, str) and shown.strip())
+                self.assertNotIn(shown.casefold(), names, f"{name} shares its name with {names.get(shown.casefold())}")
+                names[shown.casefold()] = name
+
+    def test_the_worlds_this_file_names_are_shipped(self):
+        for name in ("wick", "mire", "cinder", "deepvein", "rime", "tidewell", "lowtown", "sunder"):
+            self.assertIn(name, worlds())
+
     def test_every_world_reads(self):
-        self.assertEqual(len(worlds()), 11)
         for name in worlds():
             t = G.tokens(world(name))
             for fg, bg, ratio in G.FLOORS:

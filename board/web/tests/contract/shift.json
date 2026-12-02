@@ -83,6 +83,14 @@
        "plain_title": "Tests fail on main after the router upgrade",
        "plain": "Stuck: the same check failed twice.",
        "ask": null,
+       "card": null,
+       "purpose": {
+        "goal": "Tests pass again after the upgrade.",
+        "state": "Waiting for your answers.",
+        "stage": 50,
+        "stage_words": "being built",
+        "by": "model"
+       },
        "choice": null,
        "counts": {
         "tries": 2,
@@ -131,6 +139,12 @@
        "files": [],
        "what": "",
        "why": "",
+       "phases": [
+        {
+         "at": "2026-11-28T11:38:00Z",
+         "phase": "unknown"
+        }
+       ],
        "editions": []
       },
       {
@@ -225,6 +239,43 @@
           "direction": "Drop GS-240: close the ticket and its branch."
          }
         ]
+       },
+       "card": {
+        "what": "Reviewed 4 times and sent back 3 times. The last one found: started by hand, the lock screen falls back to the default colours (1 more point is still open).",
+        "why_you": "Whether to spend more tries on it, hand it over or drop it is your call.",
+        "checked": "A ghost tried 3 times; the reviewer sent it back 3 times.",
+        "pick": {
+         "choice": "retry_narrow",
+         "label": "Try again, narrower",
+         "why": "The reviewer keeps finding rarer cases in the whole change; a smaller one usually passes."
+        },
+        "choices": [
+         {
+          "id": "retry_narrow",
+          "kind": "retry_narrow",
+          "label": "Try again, narrower",
+          "does": "One more try with a narrower brief."
+         },
+         {
+          "id": "handoff",
+          "kind": "handoff",
+          "label": "Hand to the coordinator",
+          "does": "The coordinator decides how to finish it."
+         },
+         {
+          "id": "drop",
+          "kind": "drop",
+          "label": "Drop it",
+          "does": "Closes the ticket and its branch."
+         }
+        ]
+       },
+       "purpose": {
+        "goal": "The lock screen follows the world.",
+        "state": "Sent back; waiting for your call.",
+        "stage": 50,
+        "stage_words": "being built",
+        "by": "model"
        },
        "choice": null,
        "counts": {
@@ -335,6 +386,16 @@
        "files": [],
        "what": "When you change worlds, the lock screen keeps the default colours. This makes it use the active world's colours, like the desktop already does.",
        "why": "Locking the screen is the one place a world change visibly doesn't apply.",
+       "phases": [
+        {
+         "at": "2026-11-28T03:52:00Z",
+         "phase": "waiting"
+        },
+        {
+         "at": "2026-11-28T11:32:00Z",
+         "phase": "stuck"
+        }
+       ],
        "editions": []
       }
      ]
@@ -396,6 +457,14 @@
        "plain_title": "Tidy the widget docs",
        "plain": "You are editing.",
        "ask": null,
+       "card": null,
+       "purpose": {
+        "goal": "Tidy the widget docs",
+        "state": "Being worked on.",
+        "stage": 50,
+        "stage_words": "being built",
+        "by": "facts"
+       },
        "choice": null,
        "counts": {
         "tries": 0,
@@ -429,6 +498,7 @@
        "files": [],
        "what": "",
        "why": "",
+       "phases": [],
        "editions": []
       },
       {
@@ -519,6 +589,14 @@
        "plain_title": "Fix the signup confirm link",
        "plain": "The last review sent it back: the confirm token is never checked for expiry, so an old link still signs people in. Checks are running on the change.",
        "ask": null,
+       "card": null,
+       "purpose": {
+        "goal": "Old confirm links stop working.",
+        "state": "Checks are running.",
+        "stage": 75,
+        "stage_words": "built",
+        "by": "model"
+       },
        "choice": null,
        "counts": {
         "tries": 2,
@@ -596,6 +674,16 @@
        "files": [],
        "what": "",
        "why": "",
+       "phases": [
+        {
+         "at": "2026-11-28T11:32:00Z",
+         "phase": "fixing"
+        },
+        {
+         "at": "2026-11-28T11:49:00Z",
+         "phase": "checks"
+        }
+       ],
        "editions": []
       },
       {
@@ -647,6 +735,14 @@
        "plain_title": "Sort the new tracker tickets",
        "plain": "7 of 12 sorted",
        "ask": null,
+       "card": null,
+       "purpose": {
+        "goal": "Sort the new tracker tickets",
+        "state": "Being worked on.",
+        "stage": 50,
+        "stage_words": "being built",
+        "by": "facts"
+       },
        "choice": null,
        "counts": {
         "tries": 0,
@@ -677,6 +773,12 @@
        "files": [],
        "what": "",
        "why": "",
+       "phases": [
+        {
+         "at": "2026-11-28T11:48:00Z",
+         "phase": "elsewhere"
+        }
+       ],
        "editions": []
       }
      ]
@@ -771,6 +873,14 @@
        "plain_title": "Keep captions inside the portrait cut",
        "plain": "Merged as #205.",
        "ask": null,
+       "card": null,
+       "purpose": {
+        "goal": "Captions stay inside the frame.",
+        "state": "Merged.",
+        "stage": 100,
+        "stage_words": "merged",
+        "by": "model"
+       },
        "choice": null,
        "counts": {
         "tries": 1,
@@ -855,6 +965,12 @@
        "files": [],
        "what": "",
        "why": "",
+       "phases": [
+        {
+         "at": "2026-11-28T09:52:00Z",
+         "phase": "done"
+        }
+       ],
        "editions": [
         {
          "number": 1,
@@ -951,6 +1067,14 @@
      "plain_title": "Keep captions inside the portrait cut",
      "plain": "Merged as #205.",
      "ask": null,
+     "card": null,
+     "purpose": {
+      "goal": "Captions stay inside the frame.",
+      "state": "Merged.",
+      "stage": 100,
+      "stage_words": "merged",
+      "by": "model"
+     },
      "choice": null,
      "counts": {
       "tries": 1,
@@ -1035,6 +1159,12 @@
      "files": [],
      "what": "",
      "why": "",
+     "phases": [
+      {
+       "at": "2026-11-28T09:52:00Z",
+       "phase": "done"
+      }
+     ],
      "editions": [
       {
        "number": 1,
@@ -1074,6 +1204,36 @@
      "reserved": true,
      "question": "A music licence for the router-upgrade demo video",
      "asked_at": "2026-11-28T09:52:00Z",
+     "card": {
+      "what": "One-time purchase of a music licence, standard web use",
+      "why_you": "Only you decide money: nobody else may answer this.",
+      "checked": "Two free tracks in the library fit the video's length.",
+      "pick": {
+       "choice": "option-1",
+       "label": "Use a free track",
+       "why": "A free track is enough for an internal demo."
+      },
+      "choices": [
+       {
+        "id": "option-0",
+        "kind": "answer",
+        "label": "I'll buy it myself",
+        "does": "You buy it; the ghost waits"
+       },
+       {
+        "id": "option-1",
+        "kind": "answer",
+        "label": "Use a free track",
+        "does": "No purchase"
+       },
+       {
+        "id": "option-2",
+        "kind": "answer",
+        "label": "No music",
+        "does": "A silent video"
+       }
+      ]
+     },
      "scope": "One-time purchase of a music licence, standard web use",
      "cost": "$24",
      "audience": "2 people: the founders",
@@ -1094,6 +1254,30 @@
      "reserved": false,
      "question": "Send the fixed confirm email from the support address or the no-reply one?",
      "asked_at": "2026-11-28T11:02:00Z",
+     "card": {
+      "what": "The From address of the signup confirm email",
+      "why_you": "People reply to confirm emails when the link fails.",
+      "checked": "The support inbox already answers replies to other emails.",
+      "pick": {
+       "choice": "option-0",
+       "label": "From support",
+       "why": "A reply to a broken link reaches someone who can help."
+      },
+      "choices": [
+       {
+        "id": "option-0",
+        "kind": "answer",
+        "label": "From support",
+        "does": "Replies reach the support inbox"
+       },
+       {
+        "id": "option-1",
+        "kind": "answer",
+        "label": "From no-reply",
+        "does": "Replies bounce with a note"
+       }
+      ]
+     },
      "scope": "The From address of the signup confirm email",
      "cost": "",
      "audience": "1,200 people: people who sign up",

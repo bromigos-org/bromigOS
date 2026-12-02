@@ -21,7 +21,10 @@ export function Capped({ items, cap, what, className = "rm-list", hint }: {
   const name = open ? `Show fewer ${what}` : `Show ${more} more ${what}`;
   return (
     <>
-      <ul className={`${className}${open && more > 0 ? " gx-scroll" : ""}`}>{shown}</ul>
+      {/* Opened, the list scrolls inside its column: it takes the keyboard's focus and says what it
+          holds, so it can be scrolled without a mouse (axe "scrollable-region-focusable"). */}
+      <ul className={`${className}${open && more > 0 ? " gx-scroll" : ""}`}
+        {...(open && more > 0 ? { tabIndex: 0, "aria-label": `All ${items.length} ${what}` } : {})}>{shown}</ul>
       {more > 0 && (
         <button type="button" className={`gx-more gx-ib${open ? " on" : ""}`} aria-expanded={open} aria-label={name} onClick={() => setOpen((o) => !o)}
           title={open ? `Show fewer: back to the first ${cap}` : hint ?? `Show the other ${more} ${what}: the list scrolls inside this column`}>

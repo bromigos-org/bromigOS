@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # theme-set hook (bromigos-desktop): the apps the theme reaches past the desktop pick the
 # new colours up. `bromigos theme set` renders btop.theme, tmux.conf, nvim.lua,
-# chromium.theme, userChrome.css, ghostty.theme and alacritty.toml into the current theme
-# (docs/theming.md, "Templates");
+# chromium.theme, userChrome.css, ghostty.theme, alacritty.toml, fuzzel.ini and foot.ini
+# into the current theme (docs/theming.md, "Templates");
 # this makes the running apps read them. Every step is skipped where its app isn't there.
 #
 #   btop      ~/.config/btop/themes/bromigos.theme -> the rendered theme (btop.conf:
@@ -14,6 +14,13 @@
 #             nothing is there yet (alacritty.toml, in its [general] section:
 #             import = ["~/.config/alacritty/bromigos.toml"]; never started or
 #             signalled, Alacritty reloads an imported file by itself)
+#   fuzzel    ~/.config/fuzzel/bromigos.ini -> the rendered colours, made only where
+#             nothing is there yet (fuzzel.ini, in its main section:
+#             include=<home>/.config/fuzzel/bromigos.ini; fuzzel reads it each launch)
+#   foot      ~/.config/foot/bromigos.ini -> the rendered colours, made only where
+#             nothing is there yet (foot.ini, in its main section:
+#             include=~/.config/foot/bromigos.ini; never started or signalled, foot
+#             reads it when a terminal or the server starts)
 #   tmux      a running server re-sources the rendered colours
 #   neovim    nothing to do: bromigos-apps' colors/bromigos.lua watches the file
 #   Chromium  a running Chromium/Chrome takes the frame colour (--set-theme-color,
@@ -49,6 +56,24 @@ if [ -f "$dir/alacritty.toml" ] && command -v alacritty >/dev/null; then
     if [ ! -e "$target" ] && [ ! -L "$target" ]; then
         mkdir -p "$cfg/alacritty"
         ln -s "$dir/alacritty.toml" "$target"
+    fi
+fi
+
+# fuzzel: the same kind of link, for fuzzel.ini to include
+if [ -f "$dir/fuzzel.ini" ] && command -v fuzzel >/dev/null; then
+    target="$cfg/fuzzel/bromigos.ini"
+    if [ ! -e "$target" ] && [ ! -L "$target" ]; then
+        mkdir -p "$cfg/fuzzel"
+        ln -s "$dir/fuzzel.ini" "$target"
+    fi
+fi
+
+# foot: the same kind of link, for foot.ini to include
+if [ -f "$dir/foot.ini" ] && command -v foot >/dev/null; then
+    target="$cfg/foot/bromigos.ini"
+    if [ ! -e "$target" ] && [ ! -L "$target" ]; then
+        mkdir -p "$cfg/foot"
+        ln -s "$dir/foot.ini" "$target"
     fi
 fi
 

@@ -548,6 +548,9 @@ export interface ShiftRow {
   what: string;
   why: string;
   ask: ShiftAsk | null;
+  /** The store's card for the ask (null: the board's own words) and the work's purpose line. */
+  card: ShiftCard | null;
+  purpose: ShiftPurpose | null;
   choice: ShiftChoiceState | null;
   counts: { tries: number; reviews: number; turned_down: number; sent_back: number };
   /** How the reviews went, in the one wording the card and the page's facts share
@@ -556,6 +559,8 @@ export interface ShiftRow {
   points: ShiftPoint[];
   verdict: { round: number | null; word: string; url: string | null } | null;
   timeline: { at: string | null; tone: "ok" | "bad" | "wait" | ""; text: string }[];
+  /** Its phases through the events the room read, oldest first: what the station's replay plays. */
+  phases: { at: string; phase: ShiftPhase }[];
   /** The change: its pull request, else the branch the store names (a compare page), the ticket,
    *  what the ghost decided, and what changed and why for the summary. */
   change: { pr: ShiftRef | null; branch: ShiftRef | null; issue: ShiftRef | null; decisions: { what: string; why: string }[]; done_means: string;
@@ -567,6 +572,30 @@ export interface ShiftRow {
 export interface ShiftRef {
   display: string;
   url: string | null;
+}
+
+/** The store's one card shape (agents docs/sessions.md, "Cards"), as the follower cleaned it: what it
+ *  is, why it's yours, what was checked, and the ghost's pick among the choices with why. Drawn in that
+ *  order, then the choices as buttons, the pick's marked. Null from an older store: the board keeps its
+ *  own words then. `pick.choice` is the id of the button it marks. */
+export interface ShiftCard {
+  what: string;
+  why_you: string;
+  checked: string;
+  pick: { choice: string; label: string; why: string } | null;
+}
+
+/** A piece of work's purpose line (agents docs/sessions.md, "Purpose"): its goal and state in at most
+ *  six words each, and how far it got, a stage the facts cap (10 asked … 100 merged). */
+export interface ShiftPurpose {
+  goal: string;
+  state: string;
+  stage: 10 | 25 | 50 | 75 | 90 | 100 | null;
+  /** The stage in words: "being built", "merged". */
+  stage_words: string;
+  /** "model": the lead put it in words; "facts": the store's own words from the lane and counts
+   *  (its goal is the title's first words), which a card leaves to its own sentence. */
+  by: "facts" | "model";
 }
 
 export type ChoiceKind = "retry" | "retry_narrow" | "handoff" | "drop" | "accept" | "decline" | "run_again" | "pause_job" | "answer";
@@ -646,6 +675,8 @@ export interface ShiftRequest {
   options: string[];
   /** The session it was asked on (/c/<company>/s/<session>), or null. */
   session_route: string | null;
+  /** The store's card for the question; its pick names one of the options' buttons (option-N). */
+  card: ShiftCard | null;
   /** Where to answer it: "Answer on phone or CLI". */
   answer: string;
 }
@@ -762,7 +793,14 @@ export interface OvNeed {
   /** The tick's own sentence and choices for the card (agents #228), when the store carries them. */
   plain: string;
   ask: ShiftAsk | null;
+  /** The store's card (agents #280) and, for a session, its purpose line; null from an older store. */
+  card: ShiftCard | null;
+  purpose: ShiftPurpose | null;
 }
+
+/** Where a session's work is (bromigos_homelab.shift.PHASES): the station draws its ghost at the place for it. */
+export const SHIFT_PHASES = ["preparing", "writing", "fixing", "checks", "review", "merging", "scheduled", "lead", "waiting", "asks", "stuck", "elsewhere", "done", "unknown"] as const;
+export type ShiftPhase = (typeof SHIFT_PHASES)[number];
 
 export interface OvNow {
   company: string;
@@ -776,6 +814,9 @@ export interface OvNow {
   attempt: { number: number | null; mode: string } | null;
   schedule_id: string | null;
   open: string | null;
+  /** Where its work is, from the store's raw words ("unknown" for a word the page doesn't know). */
+  phase: ShiftPhase;
+  waiting_on: string | null;
 }
 
 export type OvDoneKind = "merged" | "closed" | "digest" | "finding" | "failed";
@@ -911,11 +952,59 @@ export interface OverviewDoc {
   crew: OvCrew[];
   /** Every company's active projects and their health (the project keeper's). */
   projects: OvProject[];
+  /** Every company's connections for its agents, and how each stands. */
+  connections?: OvConnections[];
   /** Per company: the writers whose report is past its time (a tick that stopped). */
   stale: Record<string, string[]>;
   errors: Record<string, string>;
   /** Per company: whether the board has ever read its store, and its last good read. */
   health: OvHealth[];
+}
+
+/** One thing a company's agents can be connected to, connected or not (the engine's
+ *  docs/connections.md): how it stands, as whom, since when, what it may do. Never a value. */
+export interface OvConnection {
+  id: string;
+  group: "workspace" | "mail" | "tracker" | "code" | "models" | "tools" | "budgets" | "social";
+  state: "connected" | "not_connected" | "needs_signin" | "refused" | "expiring" | "not_available" | "on" | "off" | "stopped" | "benched";
+  name: string;
+  provider: string | null;
+  as_whom: string | null;
+  since: string | null;
+  may: ("read" | "write" | "act")[];
+  outward: boolean;
+  last_ok: string | null;
+  last_refused: string | null;
+  refused_reason: string | null;
+  expires_at: string | null;
+  /** What it is, in a sentence (the store's `detail`). */
+  about: string | null;
+  /** What it takes, when it isn't connected. */
+  needs: string | null;
+  /** How it is connected: a sign-in, a value pasted once, a founder's setting, the lab, or not built yet. */
+  connect: "oauth" | "token" | "settings" | "lab" | "later";
+  host: string | null;
+  account: string | null;
+  borrowed_from: string | null;
+  customer_data: "marked" | "not_marked" | null;
+  acts: number | null;
+  queries: number | null;
+  budget: { unit: string | null; period: "day" | "week" | "month" | null; period_end: string | null; budget: string | null; spent: string | null;
+    reserved: string | null; left: string | null; per_act: string | null; per_run: string | null; acts: number | null; unknown: number | null;
+    refused_24h: number | null; held: number | null } | null;
+  switches: { acts: "on" | "off"; outward: "on" | "off"; stop: boolean } | null;
+  usage: { state: "available" | "resting" | null; used_pct: number | null; window: string | null; resets_at: string | null; until: string | null;
+    as_of: string | null } | null;
+}
+
+/** A company's connections: its rows in the catalogue's order, and how fresh the list is. */
+export interface OvConnections {
+  company: string;
+  synced_at: string | null;
+  heard_at: string | null;
+  stale: boolean;
+  says: string | null;
+  entries: OvConnection[];
 }
 
 /** A card's choice, as POST /api/shift/act takes it: the company, which card, the choice's id and
@@ -925,6 +1014,8 @@ export interface ActTarget {
   session?: string;
   request?: string;
   need?: { kind: string; ref: string };
+  /** An account card's decision on the Accounts tab: today only "mail". */
+  account?: "mail";
 }
 
 /** What became of a choice the board sent (GET /api/shift/act/<id>). */
@@ -932,4 +1023,6 @@ export interface ActReceipt {
   id: string;
   status: "queued" | "sent" | "failed";
   words: string;
+  /** A Connect's: Google's consent page to open (https://accounts.google.com/ only). */
+  auth_url?: string | null;
 }
