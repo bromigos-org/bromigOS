@@ -1,5 +1,7 @@
-"""BROMIGOS_TOKEN is used alone: with it set, the command line never reads or writes the
-keyring, and a token the store refuses stops there (issue #347).
+"""BROMIGOS_TOKEN is used alone: with it set, the commands that use the sign-in (the session
+store's client, refresh(), whoami) never read or write the keyring, and a token the store
+refuses stops there (issue #347). `bromigos login` and `bromigos logout`, whose job is the
+stored sign-in, still store and forget it: the last class pins that boundary.
 
 The keyring holds someone else's sign-in, with an access token the stand-in store accepts.
 Before the fix, a 401 to BROMIGOS_TOKEN "refreshed" from the keyring and the command went on as
@@ -44,7 +46,9 @@ class SpyKeyring(A.MemoryKeyring):
         super().delete(service, account)
 
 
-class EnvTokenAlone(Base):
+class OtherPersonSignedIn(Base):
+    """Someone else is signed in on this computer: their sign-in is in the keyring."""
+
     def setUp(self):
         super().setUp()
         self.ring = SpyKeyring()
@@ -68,6 +72,8 @@ class EnvTokenAlone(Base):
     def sent_tokens(self):
         return [tok for _path, tok in self.sent()]
 
+
+class EnvTokenAlone(OtherPersonSignedIn):
     def test_a_refused_env_token_stops_and_never_reaches_the_keyring(self):
         os.environ["BROMIGOS_TOKEN"] = "bmg_pat_" + "r" * 24        # the store doesn't know this one
         code, out, err = self.run_cli("list")
@@ -129,3 +135,41 @@ class EnvTokenAlone(Base):
             self.assertEqual(L.main("whoami", ["--json"]), 0)
         self.assertEqual(json.loads(out.getvalue())["via"], "env")
         self.assertEqual(self.ring.calls, [])
+
+
+class LoginAndLogoutStillLookAfterTheKeyring(OtherPersonSignedIn):
+    """The boundary of the guarantee above. `bromigos login` and `bromigos logout` are there to
+    store and forget the sign-in kept in the keyring, so they still do while BROMIGOS_TOKEN is
+    set (agreed on the work's Q-31), and both say the variable is still the token in use. What
+    they store is never used while the variable stays set."""
+
+    def test_login_with_token_stores_in_the_keyring_and_names_the_variable(self):
+        import bromigos_login as L
+        mine = "bmg_pat_" + "m" * 24
+        os.environ["BROMIGOS_TOKEN"] = env = "bmg_pat_" + "e" * 24
+        self.store.accept = {env}
+        out = io.StringIO()
+        # who the pasted token belongs to: the account service's userinfo, here "can't say" ({})
+        with mock.patch.object(A, "_userinfo", return_value={}), mock.patch("sys.stdin", io.StringIO(mine + "\n")), \
+                contextlib.redirect_stdout(out):
+            self.assertEqual(L.main("login", ["--with-token"]), 0)
+        self.assertIn(("set", SERVICE, A.DEFAULT), self.ring.calls)
+        self.assertIn("BROMIGOS_TOKEN is set", out.getvalue())
+        self.assertNotIn(mine, out.getvalue())
+        self.ring.calls.clear()
+        code, out, err = self.run_cli("list")                       # the store still only sees the variable
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(set(self.sent_tokens()), {env})
+        self.assertEqual(self.ring.calls, [])
+
+    def test_logout_forgets_the_keyring_sign_in_and_names_the_variable(self):
+        import bromigos_login as L
+        os.environ["BROMIGOS_TOKEN"] = "bmg_pat_" + "e" * 24
+        out = io.StringIO()
+        # revoking the stored refresh token: the account service is out of reach here, which
+        # sign_out answers by going on (lib/bromigos_account.py, sign_out)
+        with mock.patch.object(A, "http_json", side_effect=OSError("unreachable")), contextlib.redirect_stdout(out):
+            self.assertEqual(L.main("logout", []), 0)
+        self.assertIn(("delete", SERVICE, A.DEFAULT), self.ring.calls)
+        self.assertNotIn((SERVICE, A.DEFAULT), self.ring.items)
+        self.assertIn("BROMIGOS_TOKEN is still set", out.getvalue())
