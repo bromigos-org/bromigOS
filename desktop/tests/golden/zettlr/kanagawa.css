@@ -1,0 +1,309 @@
+/* Zettlr's colours: theme "kanagawa" (Kanagawa), written by `bromigos theme set`.
+   Don't edit. The theme-set hook copies this between the bromigOS markers in
+   ~/.config/Zettlr/custom.css and keeps the rest of that file, which is yours.
+   Zettlr reads custom.css when it starts. Rules here use !important so they win over
+   every Zettlr display theme; a rule of yours after the block needs it too. */
+:root {
+  color-scheme: dark !important;
+  accent-color: #7e9cd8 !important;
+  --bromigos-background: #1f1f28;
+  --bromigos-void: #16161d;
+  --bromigos-panel: #2a2a37;
+  --bromigos-selection: #2d4f67;
+  --bromigos-primary: #7e9cd8;
+  --bromigos-soft: #7fb4ca;
+  --bromigos-dim: #938aa9;
+  --bromigos-text: #dcd7ba;
+  --bromigos-muted: #c8c093;
+  --bromigos-faint: #727169;
+  --bromigos-warn: #ff9e3b;
+  --bromigos-danger: #e82424;
+  --bromigos-link: #7aa89f;
+  --bromigos-font: "Geist Mono", ui-monospace, monospace;
+  --bromigos-code-font: "Geist Mono", ui-monospace, monospace;
+
+  /* Zettlr's own colours: the accent (on Linux, Zettlr's green), its greys and the
+     folder colours */
+  --system-accent-color: #7e9cd8 !important;
+  --system-accent-color-contrast: #1f1f28 !important;
+  --grey-0: #dcd7ba !important;
+  --grey-1: #7fb4ca !important;
+  --grey-2: #c8c093 !important;
+  --grey-3: #727169 !important;
+  --grey-4: #938aa9 !important;
+  --grey-5: #2d4f67 !important;
+  --grey-6: #2a2a37 !important;
+  --grey-7: #1f1f28 !important;
+  --accent-blue: #7e9cd8 !important;
+  --accent-purple: #957fb8 !important;
+  --accent-rose: #938aa9 !important;
+  --accent-red: #e82424 !important;
+  --accent-orange: #e6c384 !important;
+  --accent-yellow: #ff9e3b !important;
+  --accent-green: #76946a !important;
+  --red-2: #e82424 !important;
+}
+
+/* ---- the window */
+body, body.dark {
+  background-color: #1f1f28 !important;
+  color: #dcd7ba !important;
+  font-family: var(--bromigos-font) !important;
+
+  /* callouts (> [!NOTE] and the like): Zettlr sets these on the body */
+  --zettlr-note-color: #c8c093 !important;
+  --zettlr-tip-color: #7e9cd8 !important;
+  --zettlr-important-color: #957fb8 !important;
+  --zettlr-warning-color: #ff9e3b !important;
+  --zettlr-caution-color: #e82424 !important;
+  --zettlr-note-bg: #2a2a37 !important;
+  --zettlr-tip-bg: #2d4f67 !important;
+  --zettlr-important-bg: #2a2a37 !important;
+  --zettlr-warning-bg: #49443c !important;
+  --zettlr-caution-bg: #43242b !important;
+}
+body a, body.dark a { color: #7aa89f !important; }
+body div#window-content, body.dark div#window-content { background-color: #1f1f28 !important; }
+body ::selection { background-color: #2d4f67 !important; color: #dcd7ba !important; }
+body label, body input, body select, body textarea, body button { font-family: var(--bromigos-font) !important; }
+
+/* ---- the menu bar and title bar */
+body #menubar, body div#titlebar {
+  background-color: #2a2a37 !important;
+  color: #7fb4ca !important;
+  border-bottom: 1px solid #2d4f67 !important;
+}
+body #menubar div.top-level-item:hover { background-color: #2d4f67 !important; color: #7e9cd8 !important; }
+
+/* ---- the toolbar */
+body div#toolbar {
+  background-color: #2a2a37 !important;
+  color: #7fb4ca !important;
+  border-bottom: 1px solid #2d4f67 !important;
+}
+body div#toolbar button {
+  background-color: transparent !important;
+  color: #7fb4ca !important;
+  border: 1px solid #2d4f67 !important;
+}
+body div#toolbar button:hover, body div#toolbar button.toolbar-overflow, body div#toolbar button.active {
+  background-color: #2d4f67 !important;
+  color: #7e9cd8 !important;
+  border-color: #938aa9 !important;
+}
+body div#toolbar .toolbar-text, body div#toolbar span.toolbar-label { color: #c8c093 !important; }
+
+/* ---- the file manager: the tree, the file list and their headers */
+body #file-manager, body #file-tree, body #file-list,
+body div.list-item-wrapper, body div.list-item-wrapper div.list-item, body div.list-item-wrapper div.list-item div.filename div.date {
+  background-color: #2a2a37 !important;
+  color: #dcd7ba !important;
+}
+body div.list-item-wrapper div.list-item { border-bottom-color: #2d4f67 !important; }
+body div.list-item-wrapper div.list-item div.date { color: #c8c093 !important; }
+body div.list-item-wrapper div.list-item.active, body div.list-item-wrapper div.list-item.active div.filename div.date {
+  background-color: #938aa9 !important;
+  color: #1f1f28 !important;
+}
+body div.list-item-wrapper div.list-item.selected, body div.list-item-wrapper div.list-item.selected div.filename div.date {
+  background-color: #2d4f67 !important;
+  color: #7e9cd8 !important;
+}
+body div.list-item-wrapper div.list-item div.meta-info .badge { background-color: #2d4f67 !important; color: #7fb4ca !important; }
+body #directories-dirs-header, body #directories-files-header {
+  color: #c8c093 !important;
+  border-bottom: 1px solid #2d4f67 !important;
+}
+body #file-tree .close-all { background-color: #2d4f67 !important; color: #7fb4ca !important; }
+body #file-manager .file-manager-filter { background-color: #2a2a37 !important; border-color: #2d4f67 !important; }
+body #file-manager .file-manager-filter .file-manager-filter-input {
+  background-color: #16161d !important;
+  color: #dcd7ba !important;
+  border: 1px solid #2d4f67 !important;
+}
+body #file-manager .file-manager-filter .file-manager-filter-input:focus { border-color: #7e9cd8 !important; }
+body #file-manager #arrow-button { background-color: #2d4f67 !important; color: #7e9cd8 !important; }
+body div.tree-item-container .tree-item { color: #dcd7ba !important; }
+body div.tree-item-container .tree-item.directory:not(.collapsed) { background-color: #2a2a37 !important; }
+body div.tree-item-container .tree-item.project { color: #ff9e3b !important; }
+body div.tree-item-container .tree-item .display-text.highlight { background-color: #2d4f67 !important; color: #7e9cd8 !important; }
+body div.tree-item-container .tree-item.active .display-text { background-color: #938aa9 !important; color: #1f1f28 !important; }
+body div.tree-item-container .tree-item.selected .display-text { background-color: #2d4f67 !important; color: #7e9cd8 !important; }
+body div.tree-item-container .tree-item input.filename-input { background-color: #16161d !important; color: #dcd7ba !important; }
+body ::placeholder { color: #727169 !important; }
+
+/* ---- the sidebar: contents, related files, references */
+body div#sidebar, body.dark div#sidebar {
+  background-color: #2a2a37 !important;
+  color: #dcd7ba !important;
+}
+body div#sidebar div.toc-level { color: #938aa9 !important; }
+body div#sidebar div.toc-entry-active { color: #7e9cd8 !important; }
+body div#sidebar div.related-files-container div.related-file:hover { background-color: #2d4f67 !important; }
+body div.split-view div.view.view-border { border-color: #2d4f67 !important; }
+
+/* ---- the tabs */
+body div.document-tablist-wrapper div.scroller,
+body div.tab-container {
+  background-color: #2a2a37 !important;
+  color: #c8c093 !important;
+  border-color: #2d4f67 !important;
+}
+body div.tab-container { border-bottom: 1px solid #2d4f67 !important; }
+body div.tab-container div[role="tab"] {
+  background-color: #2a2a37 !important;
+  color: #c8c093 !important;
+  border-color: #2d4f67 !important;
+  font-family: var(--bromigos-font) !important;
+}
+body div.tab-container div[role="tab"]:hover, body div.document-tablist-wrapper div.scroller:hover {
+  background-color: #2d4f67 !important;
+  color: #7fb4ca !important;
+}
+body div.tab-container div[role="tab"].active {
+  background-color: #1f1f28 !important;
+  color: #7e9cd8 !important;
+  border-bottom: 3px solid #7e9cd8 !important;
+}
+body div.tab-container div[role="tab"].modified .filename::before { color: #ff9e3b !important; }
+body div.tab-container div[role="tab"] .close:hover { background-color: #938aa9 !important; color: #1f1f28 !important; }
+
+/* ---- the editor: Zettlr's editor variables, for every display theme */
+body .cm-editor, body.dark .cm-editor {
+  --zettlr-editor-primary-color: #7e9cd8 !important;
+  --zettlr-editor-secondary-color: #7aa89f !important;
+  --zettlr-editor-scroller-color: #dcd7ba !important;
+  --zettlr-editor-scroller-bg: #1f1f28 !important;
+  --zettlr-editor-selection-color: #2d4f67cc !important;
+  --zettlr-editor-highlight-color: #ff9e3b66 !important;
+  --zettlr-editor-font: var(--bromigos-font) !important;
+  --zettlr-editor-code-font: var(--bromigos-code-font) !important;
+  --zettlr-editor-citation-color: #c8c093 !important;
+  --zettlr-editor-citation-bg: #2a2a37 !important;
+  --zettlr-editor-code-color: #7fb4ca !important;
+  --zettlr-editor-code-bg: #2a2a37 !important;
+  --zettlr-editor-escape-color: #c8c093 !important;
+  --zettlr-editor-accent-color: #1f1f28 !important;
+  --zettlr-editor-accent-bg: #938aa9 !important;
+  --zettlr-editor-error-color: #e82424 !important;
+  /* code blocks: the terminal's colours */
+  --zettlr-editor-code-base-0: #c8c093 !important;
+  --zettlr-editor-code-base-1: #dcd7ba !important;
+  --zettlr-editor-code-base-2: #7fb4ca !important;
+  --zettlr-editor-code-base-3: #1f1f28 !important;
+  --zettlr-editor-code-base-00: #c8c093 !important;
+  --zettlr-editor-code-base-01: #727169 !important;
+  --zettlr-editor-code-base-02: #dcd7ba !important;
+  --zettlr-editor-code-base-03: #2a2a37 !important;
+  --zettlr-editor-code-yellow: #c0a36e !important;
+  --zettlr-editor-code-orange: #e6c384 !important;
+  --zettlr-editor-code-red: #c34043 !important;
+  --zettlr-editor-code-magenta: #957fb8 !important;
+  --zettlr-editor-code-violet: #938aa9 !important;
+  --zettlr-editor-code-blue: #7e9cd8 !important;
+  --zettlr-editor-code-cyan: #6a9589 !important;
+  --zettlr-editor-code-green: #76946a !important;
+  background-color: #1f1f28 !important;
+  caret-color: #7e9cd8 !important;
+}
+body .main-editor-wrapper, body.dark .main-editor-wrapper { background-color: #1f1f28 !important; }
+body .editor-pane .editor-container .empty-pane { background-color: #1f1f28 !important; }
+body .cm-editor .cm-scroller { background-color: #1f1f28 !important; color: #dcd7ba !important; }
+body .cm-editor .cm-gutters { background-color: #1f1f28 !important; color: #727169 !important; border-right-color: transparent !important; }
+body .cm-editor .cm-heading-gutter .cm-gutterElement, body .cm-editor .cm-heading-gutter .cm-gutterElement div { color: #727169 !important; }
+body .cm-editor .cm-cursor, body .cm-editor .cm-cursor-primary { border-left-color: #7e9cd8 !important; background: #7e9cd8 !important; }
+body .cm-editor .cm-selectionBackground, body .cm-editor.cm-focused .cm-selectionBackground { background: #2d4f67cc !important; }
+body .cm-editor .cm-activeLine { background-color: transparent !important; }
+/* headings */
+body .cm-editor [class^="cm-header-"], body .cm-editor [class*=" cm-header-"] { color: #7e9cd8 !important; }
+body .cm-editor .cm-header-3, body .cm-editor .cm-header-4,
+body .cm-editor .cm-header-5, body .cm-editor .cm-header-6 { color: #7fb4ca !important; }
+body .cm-editor .cm-strong { color: #7fb4ca !important; }
+/* links, tags, quotes */
+body .cm-editor .cm-link, body .cm-editor .cm-url, body .cm-editor .cm-zkn-link { color: #7aa89f !important; }
+body .cm-editor .cm-zkn-tag { color: #7e9cd8 !important; }
+body .cm-editor .cm-quote { color: #7fb4ca !important; }
+body .cm-editor .blockquote-wrapper { border-left-color: #938aa9 !important; }
+body .cm-editor .cm-hr { color: #938aa9 !important; }
+/* code */
+body .cm-editor .code-block-line-background, body .cm-editor .inline-code-background { background-color: #2a2a37 !important; }
+body .cm-editor .cm-monospace { color: #7fb4ca !important; font-family: var(--bromigos-code-font) !important; }
+body .cm-editor .code { color: #dcd7ba !important; }
+/* tables */
+body .cm-editor div.cm-table-editor-widget-wrapper table td,
+body .cm-editor div.cm-table-editor-widget-wrapper table th { color: #dcd7ba !important; border-color: #2d4f67 !important; }
+body .cm-editor div.cm-table-editor-widget-wrapper table th { background-color: #2a2a37 !important; color: #7e9cd8 !important; }
+
+/* ---- the editor's status bar, panels and pop-ups */
+body .cm-editor .cm-statusbar, body .cm-editor .cm-panels, body .cm-editor .cm-tooltip {
+  background-color: #2a2a37 !important;
+  color: #c8c093 !important;
+  border-color: #2d4f67 !important;
+}
+body .cm-editor .cm-panels-bottom { border-top: 1px solid #2d4f67 !important; }
+body .cm-editor .cm-statusbar .cm-statusbar-item:not(:first-child) { border-left-color: #2d4f67 !important; }
+body .cm-editor .cm-statusbar button, body .cm-editor .cm-panel .cm-button {
+  background-color: transparent !important;
+  background-image: none !important;
+  color: #7fb4ca !important;
+  border: 1px solid #2d4f67 !important;
+}
+body .cm-editor .cm-tooltip-autocomplete ul li[aria-selected] { background-color: #2d4f67 !important; color: #7e9cd8 !important; }
+body .cm-editor .cm-formatting-bar { background-color: #2a2a37 !important; border-color: #2d4f67 !important; }
+body .cm-editor .cm-formatting-bar button.formatting-toolbar-button { color: #7fb4ca !important; }
+body .cm-editor .cm-formatting-bar button.formatting-toolbar-button:hover { background-color: #2d4f67 !important; }
+body div#statusbar { background-color: #2a2a37 !important; color: #c8c093 !important; border-top: 1px solid #2d4f67 !important; }
+
+/* ---- dialogs: pop-overs, menus, tooltips, the preferences and other windows */
+body .popover, body.dark .popover {
+  background-color: #2a2a37 !important;
+  color: #dcd7ba !important;
+  border: 1px solid #938aa9 !important;
+}
+body .popover hr { border-color: #2d4f67 !important; }
+body .popover-arrow.up { border-bottom-color: #938aa9 !important; }
+body .popover-arrow.down { border-top-color: #938aa9 !important; }
+body .popover-arrow.left { border-right-color: #938aa9 !important; }
+body .popover-arrow.right { border-left-color: #938aa9 !important; }
+body div.application-menu, body.dark div.application-menu {
+  background-color: #2a2a37 !important;
+  color: #dcd7ba !important;
+  border: 1px solid #938aa9 !important;
+  font-family: var(--bromigos-font) !important;
+}
+body div.application-menu div.menu-item:not(.separator):not(.disabled):hover { background-color: #2d4f67 !important; color: #7e9cd8 !important; }
+body div.application-menu div.menu-item.disabled, body div.application-menu div.menu-item div.after-element { color: #727169 !important; }
+body div.application-menu div.menu-item.separator { background-color: #2d4f67 !important; border-color: #2d4f67 !important; }
+body .tippy-box { background-color: #16161d !important; color: #dcd7ba !important; border: 1px solid #938aa9 !important; }
+body .tippy-box .tippy-arrow { color: #938aa9 !important; }
+body div.tab-list { background-color: #2a2a37 !important; color: #c8c093 !important; border-bottom-color: #2d4f67 !important; }
+body div.tab-list button[role="tab"] { background-color: transparent !important; color: #c8c093 !important; }
+body div.tab-list button[role="tab"]:hover { background-color: #2d4f67 !important; color: #7fb4ca !important; }
+body div.tab-list button[role="tab"].active { background-color: #2d4f67 !important; color: #7e9cd8 !important; }
+body input, body select, body textarea, body button,
+body.dark input, body.dark select, body.dark textarea, body.dark button {
+  background-color: #16161d !important;
+  color: #dcd7ba !important;
+  border-color: #2d4f67 !important;
+}
+body input:focus, body select:focus, body textarea:focus { border-color: #7e9cd8 !important; }
+body button:hover { background-color: #2d4f67 !important; }
+body button.primary, body div#statusbar button.primary {
+  background-color: #7e9cd8 !important;
+  background-image: none !important;
+  border-color: #7e9cd8 !important;
+  color: #1f1f28 !important;
+}
+body div#global-search-pane div.search-result-container { border-bottom-color: #2d4f67 !important; }
+body div#global-search-pane div.search-result-container div.result-line:hover { background-color: #2d4f67 !important; }
+body div#global-search-pane div.search-result-container div.active { background-color: #2d4f67 !important; }
+body div#global-search-pane .filepath { color: #c8c093 !important; }
+body div#global-search-pane .search-result-highlight { color: #7e9cd8 !important; }
+body .dragger { background-color: #2d4f67 !important; color: #dcd7ba !important; }
+
+/* ---- scroll bars */
+body ::-webkit-scrollbar, body.dark ::-webkit-scrollbar { background-color: #1f1f28 !important; }
+body ::-webkit-scrollbar-thumb, body.dark ::-webkit-scrollbar-thumb { background-color: #2d4f67 !important; }
+body ::-webkit-scrollbar-thumb:hover { background-color: #938aa9 !important; }
+body ::-webkit-scrollbar-corner { background-color: #1f1f28 !important; }
+body ::-webkit-scrollbar-button, body.dark ::-webkit-scrollbar-button { display: none !important; }

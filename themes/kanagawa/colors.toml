@@ -1,0 +1,74 @@
+# Kanagawa's colours (docs/theming.md, "colors.toml"). Each hex is a colour of Kanagawa's
+# Wave palette (https://github.com/rebelot/kanagawa.nvim, lua/kanagawa/colors.lua), named in
+# its comment. Kanagawa's own winter tints (winterYellow, winterRed) sit behind a warning, an
+# error and a selected error. The terminal follows Wave's own terminal colours
+# (lua/kanagawa/themes.lua): sumiInk0 for black, oldWhite for white, fujiGray for bright black.
+
+# ---- surfaces, darkest first
+background = "#1f1f28"     # sumiInk3, Wave's background
+void = "#16161d"           # sumiInk0, below the background
+panel = "#2a2a37"          # sumiInk4: a panel sits lighter than the background
+selection = "#2d4f67"      # waveBlue2
+
+# ---- ink
+primary = "#7e9cd8"        # crystalBlue, Kanagawa's main accent
+soft = "#7fb4ca"           # springBlue
+dim = "#938aa9"            # springViolet1
+text = "#dcd7ba"           # fujiWhite
+muted = "#c8c093"          # oldWhite
+faint = "#727169"          # fujiGray
+
+# ---- signals
+warn = "#ff9e3b"           # roninYellow, Kanagawa's warning colour
+danger = "#e82424"         # samuraiRed, Kanagawa's error colour
+warn_surface = "#49443c"   # winterYellow
+danger_surface = "#43242b" # winterRed
+danger_text = "#dcd7ba"    # fujiWhite
+
+[colors]
+cyan = "#7aa89f"           # waveAqua2
+gold = "#e6c384"           # carpYellow
+white = "#dcd7ba"          # fujiWhite: Kanagawa's lightest ink
+rust = "#43242b"           # winterRed, behind a selected error
+
+[holo]
+line = "primary"
+glow = "soft"
+label = "text"
+highlight = "white"
+
+[widgets]
+frame = "dim"
+header = "primary"
+value = "soft"
+graph = "cyan"
+track = "selection"
+
+[terminal]
+foreground = "text"
+background = "background"
+color0 = "#16161d"         # sumiInk0
+color1 = "#c34043"         # autumnRed
+color2 = "#76946a"         # autumnGreen
+color3 = "#c0a36e"         # boatYellow2
+color4 = "primary"
+color5 = "#957fb8"         # oniViolet
+color6 = "#6a9589"         # waveAqua1
+color7 = "muted"
+color8 = "faint"
+color9 = "danger"
+color10 = "#98bb6c"        # springGreen
+color11 = "gold"
+color12 = "soft"
+color13 = "dim"
+color14 = "cyan"
+color15 = "white"
+
+[qt]
+view = "#1f1f28"           # sumiInk3
+view_alt = "#2a2a37"       # sumiInk4
+header = "#2a2a37"         # sumiInk4
+window_alt = "#2a2a37"     # sumiInk4
+button = "#363646"         # sumiInk5
+neutral_on_selection = "#49443c"   # winterYellow
+negative_on_selection = "rust"
