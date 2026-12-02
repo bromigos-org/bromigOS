@@ -563,28 +563,36 @@ Each design below follows the same data mapping, so you can compare them.
 ### Cinder
 
 Foundries that never stopped: heat, noise and sparks, with something patient underneath.
-Black iron, molten orange, an orange sky and steam.
+Black iron, molten orange, an orange sky and steam. The orders for the war's exo-frames
+were never cancelled, because the cartels that could cancel them are gone, so the lines
+still pour.
 
-**Scene.** From the cab of a dead forge crane, looking down over the foundry halls,
-gantries and lava rivers, with the volcano behind.
+**Scene.** From the crane cab, the cab of a dead forge crane, looking down over the
+foundry halls, the gantries and the lava rivers under an orange sky, with the stacks
+beyond. The relay hangs from the crane, and the flame is cast into its counterweight.
 
-**Keeper.** Brask, at a workbench in the crane cab. He works on a housing while you work,
-leans back when you're idle, and sleeps with his boots on the bench when the screen locks.
+**Keeper.** Brask, at a workbench in the crane cab. He works on a housing for another
+post while you work, leans back when you're idle, and sleeps with his boots on the bench
+when the screen locks.
 
 - **Agents:** forge-golems, half-built, walking the gantries. One that needs you turns
-  toward the cab and raises a glowing arm. A finished one steps into a cooling bath in a
-  cloud of steam.
+  toward the cab and raises a glowing arm. A finished one comes down from Brask's crane,
+  retooled: it carries a mast, not a gun mount.
 - **Network:** molten crucibles pouring, more often with more traffic.
 - **Notifications:** an ember burst.
 - **CPU:** the furnace glow, from a low glow to a shower of sparks.
-- **Lab health:** the volcano smokes when something is degraded, and erupts when it's
-  down.
+- **Lab health:** the lava rivers. They run bright when everything is up, crust over
+  when something is degraded, and a river goes dark when something is down.
 - **Fills:** an ingot is stamped clean for a win, or scrapped for a loss.
+- **VECTOR:** the relay hanging from the crane. Its signal lamp lights when he speaks.
 - **Activity:** cinder-crows wheel over the stacks while you work, and roost when you're
   idle.
-- **Sound:** furnace roar, hammers, the cooling bath's hiss, chain and cable, crows.
+- **Sound:** furnace roar, hammers, chain and cable, crows.
 - **Lock screen:** the emblem is cast in molten metal and cools. The flame cools to true
   black, as the emblem's rules require.
+- **TV:** none. A monitor of the foundry floor in the cab was weighed, but the scene
+  already looks down on that floor, so the set would only repeat the view, and the lore
+  puts no screen in the cab. So Cinder gets no `[tv]` ([A world's TV](#a-worlds-tv)).
 
 <!-- site:world:lowtown -->
 ### Lowtown
