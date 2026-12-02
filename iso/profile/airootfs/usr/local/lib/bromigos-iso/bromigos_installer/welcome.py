@@ -26,7 +26,8 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from . import common  # noqa: E402
-from .gui import Emblem, focus_soon, hint, installer_css, label, settings_css, snapshot  # noqa: E402
+from .gui import Emblem, focus_soon, hint, label, settings_css, snapshot  # noqa: E402
+from . import look  # noqa: E402  (the card keeps its square sheet, as before #262: look.welcome_card_css)
 
 TRY = ("Try bromigOS", "Look around first. Everything runs from this USB stick: nothing is installed and nothing on "
                        "this computer changes. You can install from the desktop at any time.")
@@ -41,7 +42,7 @@ class Card(Adw.ApplicationWindow):
         self.set_resizable(False)
         css = Gtk.CssProvider()
         c, _ = common.theme()
-        css.load_from_string(settings_css(c) + installer_css(c) + f"""
+        css.load_from_string(look.welcome_card_css(c, settings_css(c, server=True)) + f"""
 .bw-choice {{ padding: 18px 20px; }}
 .bw-choice .bw-title {{ font-size: 1.25em; font-weight: 700; letter-spacing: 0.1em; }}
 .bw-choice .bw-what {{ font-size: 0.92em; }}

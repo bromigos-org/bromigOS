@@ -196,8 +196,19 @@ There are three ways in, and they all lead to the same installer:
 The graphical installer (GTK 4 and libadwaita, in the Settings window's style) and the text
 installer (Textual) show the same steps, with the same words and the same checks. Both
 follow [DRIFTGLASS](DRIFTGLASS.md): GLOW panels and steps, the emblem as the one FLARE on
-the first step, and no motion when motion is reduced. Every control has a hover hint, and
-in the text installer the hint line at the bottom says what the focused control does.
+the first step, and no motion when motion is reduced. The graphical installer has the Ghost
+UI's rounded shapes and sans type ([Shape and type](DRIFTGLASS.md#shape-and-type)), from the
+same tokens as the desktop's welcome (`bromigos-welcome`); bromigOS Server's steps keep the
+square DRIFTGLASS look. `look.py` imports the Ghost UI module (`bromigos_ghostui`, from
+bromigos-desktop) only when it builds that sheet: the live welcome card and bromigOS Server
+never need it, and without it the desktop steps fall back to the square look. The tests are
+`test/installer/test_gui_style.py` (the sheet as text), `test_gui_scope.py` (what it leaves
+alone) and `test_gui_cascade.py` (the sheets in the window's order, drawn in a headless
+weston, in normal and high contrast: rounded corners read from the pixels, and text colours as GTK
+computed them). It skips only where weston isn't installed. A bare compositor gives GTK no font DPI, which
+squeezes the page in pictures from `render-gui.sh`; give it one with `XDG_CONFIG_HOME`
+pointing at a `gtk-4.0/settings.ini` that sets `gtk-xft-dpi=98304`. Every control has a hover hint,
+and in the text installer the hint line at the bottom says what the focused control does.
 Nothing on any disk changes until **Install** is pressed on the summary.
 
 The **Before you start** step (`common.checks`; the plain prompts print the same lines)
@@ -757,8 +768,8 @@ and it's maintained alongside Arch. `bromigos install` already does everything b
 needs. So the medium only joins the two, and asks its questions in plain words. Its code
 is `/usr/local/lib/bromigos-iso/bromigos_installer/`: `common.py` (the steps, words and
 checks both installers share), `disks.py` (the disks and making room), `backend.py` (running
-the install), `gui.py`, `tui.py`, `plain.py`, `welcome.py` (the live desktop's card),
-`copyroot.py` (the copy) and `progress.py`. archinstall has no copy of its own; its plugin
+the install), `gui.py` (and `look.py`, its Ghost UI stylesheet), `tui.py`, `plain.py`,
+`welcome.py` (the live desktop's card), `copyroot.py` (the copy) and `progress.py`. archinstall has no copy of its own; its plugin
 hook for package steps (`on_pacstrap`) is where `archinstall_copy.py` copies the live
 system, so the rest of archinstall's install runs as it always has. The text installer's DRIFTGLASS look is bromigos-core's
 `lib/bromigos_textual.py` (the theme's palette in truecolour, a 16-colour mapping on a bare
