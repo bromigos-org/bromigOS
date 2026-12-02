@@ -89,7 +89,9 @@ in your keyring and never prints it.
 For one script, or a computer without a keyring, set `BROMIGOS_TOKEN` instead. While it's
 set, bromigOS uses only that token. It doesn't look in your keyring or change what's stored
 there. If the token is refused, the command stops and says the token in `BROMIGOS_TOKEN` was
-refused. It doesn't switch to whoever is signed in on this computer.
+refused. It doesn't switch to whoever is signed in on this computer. Only `bromigos login` and
+`bromigos logout` still change the sign-in kept in your keyring, and they remind you that
+`BROMIGOS_TOKEN` is set.
 
 Treat a token like a password. Delete it on the website when you no longer need it.
 

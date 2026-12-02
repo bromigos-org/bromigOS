@@ -7,6 +7,8 @@ that other person.
 
     PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p test_env_token.py
 """
+import contextlib
+import io
 import json
 import os
 import time
@@ -58,8 +60,13 @@ class EnvTokenAlone(Base):
         self.addCleanup(p.stop)
         self.addCleanup(A._cache.clear)
 
+    def sent(self):
+        """Every request the store got, in order: (path, bearer token)."""
+        return [(path.split("?")[0], h.get("authorization", "").removeprefix("Bearer "))
+                for path, h in self.store.requests]
+
     def sent_tokens(self):
-        return [h.get("authorization", "").removeprefix("Bearer ") for _path, h in self.store.requests]
+        return [tok for _path, tok in self.sent()]
 
     def test_a_refused_env_token_stops_and_never_reaches_the_keyring(self):
         os.environ["BROMIGOS_TOKEN"] = "bmg_pat_" + "r" * 24        # the store doesn't know this one
@@ -71,11 +78,11 @@ class EnvTokenAlone(Base):
         self.assertNotIn("GS-12", out)                               # no sessions shown as the other person
         self.assertEqual(self.ring.calls, [])
 
-    def test_the_store_only_ever_sees_the_env_token(self):
+    def test_the_store_only_ever_sees_the_env_token_once(self):
+        """One request with the refused token, then nothing: no retry with it, nor with any other."""
         os.environ["BROMIGOS_TOKEN"] = token = "bmg_pat_" + "r" * 24
         self.run_cli("list")
-        self.assertTrue(self.store.requests)
-        self.assertEqual(set(self.sent_tokens()), {token})
+        self.assertEqual(self.sent(), [("/v1/me", token)])
 
     def test_an_accepted_env_token_never_reaches_the_keyring(self):
         code, out, err = self.run_cli("list")                       # Base sets BROMIGOS_TOKEN=fake.TOKEN
@@ -90,12 +97,35 @@ class EnvTokenAlone(Base):
         self.assertEqual(self.ring.calls, [])
 
     def test_without_the_env_token_a_401_still_refreshes_from_the_keyring(self):
-        """The stored sign-in is the person's own when nothing stands in for it."""
+        """The stored sign-in is the person's own when nothing stands in for it. This program
+        holds an old copy of it (read less than 30 s ago), which the store refuses; another
+        program has since put a newer token in the keyring. The 401 makes the client read the
+        keyring once, and ask again once, with the newer token."""
         os.environ.pop("BROMIGOS_TOKEN")
-        self.ring.items[(SERVICE, A.DEFAULT)] = self.ring.items[(SERVICE, A.DEFAULT)].replace(
-            OTHER, "own-old-token")
-        self.store.accept.add("own-old-token")
-        code, out, _err = self.run_cli("list")
-        self.assertEqual(code, 0)
+        rec = json.loads(self.ring.items[(SERVICE, A.DEFAULT)])
+        self.ring.items[(SERVICE, A.DEFAULT)] = json.dumps({**rec, "access_token": "own-new-token", "who": "me"})
+        A._cache[("bromigos", A.DEFAULT)] = (time.monotonic(), {**rec, "access_token": "own-old-token", "who": "me"})
+        self.store.accept = {"own-new-token"}       # the old copy gets a 401
+        code, out, err = self.run_cli("list")
+        self.assertEqual((code, err), (0, ""))
         self.assertIn("GS-12", out)
-        self.assertIn(("get", SERVICE, A.DEFAULT), self.ring.calls)
+        self.assertEqual(self.sent(), [("/v1/me", "own-old-token"),          # 401
+                                       ("/v1/me", "own-new-token"),          # the one retry
+                                       ("/v1/t/example-co/sessions", "own-new-token")])
+        self.assertEqual(self.ring.calls, [("get", SERVICE, A.DEFAULT)])
+
+    def test_whoami_with_the_env_token_set_never_reaches_the_keyring(self):
+        """`bromigos whoami` honours the variable: it names it, and doesn't look up the stored
+        sign-in (someone else's here)."""
+        import bromigos_login as L
+        os.environ["BROMIGOS_TOKEN"] = "bmg_pat_" + "r" * 24
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = L.main("whoami", [])
+        self.assertEqual(code, 0)
+        self.assertIn("BROMIGOS_TOKEN", out.getvalue())
+        self.assertNotIn("someone-else", out.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(L.main("whoami", ["--json"]), 0)
+        self.assertEqual(json.loads(out.getvalue())["via"], "env")
+        self.assertEqual(self.ring.calls, [])
