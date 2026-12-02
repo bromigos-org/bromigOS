@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # theme-set hook (bromigos-desktop): the apps the theme reaches past the desktop pick the
 # new colours up. `bromigos theme set` renders btop.theme, tmux.conf, nvim.lua,
-# chromium.theme, userChrome.css, ghostty.theme, alacritty.toml, fuzzel.ini, foot.ini and
-# wezterm.toml into the current theme (docs/theming.md, "Templates");
+# chromium.theme, userChrome.css, ghostty.theme, alacritty.toml, fuzzel.ini, foot.ini,
+# wezterm.toml and yazi.toml into the current theme (docs/theming.md, "Templates");
 # this makes the running apps read them. Every step is skipped where its app isn't there.
 #
 #   btop      ~/.config/btop/themes/bromigos.theme -> the rendered theme (btop.conf:
@@ -25,6 +25,10 @@
 #             only where nothing is there yet (wezterm.lua: config.color_scheme =
 #             "bromigos"; never signalled, WezTerm reads it when it starts or reloads
 #             its config)
+#   yazi      ~/.config/yazi/flavors/bromigos.yazi/flavor.toml -> the rendered flavor,
+#             made only where nothing is there yet (yazi's theme.toml: [flavor]
+#             dark = "bromigos" and light = "bromigos"; never run or signalled, yazi
+#             reads it when it starts)
 #   tmux      a running server re-sources the rendered colours
 #   neovim    nothing to do: bromigos-apps' colors/bromigos.lua watches the file
 #   Chromium  a running Chromium/Chrome takes the frame colour (--set-theme-color,
@@ -87,6 +91,15 @@ if [ -f "$dir/wezterm.toml" ] && command -v wezterm >/dev/null; then
     if [ ! -e "$target" ] && [ ! -L "$target" ]; then
         mkdir -p "$cfg/wezterm/colors"
         ln -s "$dir/wezterm.toml" "$target"
+    fi
+fi
+
+# yazi: the same kind of link, as the flavor.toml of a flavor named "bromigos"
+if [ -f "$dir/yazi.toml" ] && command -v yazi >/dev/null; then
+    target="$cfg/yazi/flavors/bromigos.yazi/flavor.toml"
+    if [ ! -e "$target" ] && [ ! -L "$target" ]; then
+        mkdir -p "$cfg/yazi/flavors/bromigos.yazi"
+        ln -s "$dir/yazi.toml" "$target"
     fi
 fi
 

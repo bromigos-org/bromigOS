@@ -280,6 +280,7 @@ and nothing is written.
 | `foot.ini.tpl` | The terminal palette, in foot's INI | `~/.config/foot/bromigos.ini`, a link the `apps` hook makes; `foot.ini` includes it |
 | `fuzzel.ini.tpl` | The fuzzel launcher's colours | `~/.config/fuzzel/bromigos.ini`, a link the `apps` hook makes; `fuzzel.ini` includes it |
 | `wezterm.toml.tpl` | The terminal palette, as a WezTerm colour scheme named `bromigos` | `~/.config/wezterm/colors/bromigos.toml`, a link the `apps` hook makes; `wezterm.lua` picks the scheme |
+| `yazi.toml.tpl` | The yazi file manager's colours, as a yazi flavor named `bromigos` | `~/.config/yazi/flavors/bromigos.yazi/flavor.toml`, a link the `apps` hook makes; yazi's `theme.toml` picks the flavor |
 | `dunst.conf.tpl` | Notification colours | a drop-in in `~/.config/dunst/dunstrc.d/` |
 | `hyprland.lua.tpl` | Border and shadow colours, and a table of every colour | `hyprland.lua`, by `dofile` |
 | `kde.colors.tpl` | The Qt colour scheme, named `Bromigos` | `~/.local/share/color-schemes/Bromigos.colors` |
@@ -367,6 +368,18 @@ installed and nothing is at that path yet. Alacritty reloads its imported files 
 links `~/.config/wezterm/colors/bromigos.toml` to `current/wezterm.toml`, when WezTerm is
 installed and nothing is at that path yet. WezTerm reads the scheme when it starts or
 reloads its config; the hook never signals it.
+
+```toml
+# yazi, in ~/.config/yazi/theme.toml
+[flavor]
+dark = "bromigos"
+light = "bromigos"
+```
+
+For yazi, the `apps` hook links `~/.config/yazi/flavors/bromigos.yazi/flavor.toml` to
+`current/yazi.toml`, when yazi is installed and nothing is at that path yet. The flavor
+sets only colours, so yazi's own icons and symbols stay. yazi reads it when it starts. The
+hook never runs or signals yazi.
 
 ```ini
 # foot, in foot.ini, at the top, before any [section]
