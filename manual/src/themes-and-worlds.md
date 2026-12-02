@@ -88,8 +88,8 @@ while the computer starts.
 
 ## The themes
 
-bromigOS comes with seventeen themes. The picture shows eleven of them: Catppuccin Mocha,
-Nord, Everforest, Rosé Pine, Dracula and Gruvbox are newer than the picture.
+bromigOS comes with eighteen themes. The picture shows eleven of them: Catppuccin Mocha,
+Nord, Everforest, Rosé Pine, Dracula, Gruvbox and Tokyo Night are newer than the picture.
 
 ![All eleven themes, as the theme switcher previews them: Wick, Wick · Mire, Wick · Tidewell, Mire, Tidewell, Cinder, Deepvein, Highwind, Lowtown, Rime and Sunder](images/themes-grid.webp)
 
@@ -110,6 +110,7 @@ Nord, Everforest, Rosé Pine, Dracula and Gruvbox are newer than the picture.
 | Rosé Pine | colour | [Rosé Pine](https://rosepinetheme.com)'s main palette: rose and iris on a deep pine night. |
 | Dracula | colour | [Dracula](https://draculatheme.com)'s classic palette: purple and pink on a dark night. |
 | Gruvbox | colour | [Gruvbox](https://github.com/morhetz/gruvbox)'s dark palette: retro orange and yellow on warm charcoal. |
+| Tokyo Night | colour | [Tokyo Night](https://github.com/folke/tokyonight.nvim)'s Night palette: blue and violet on deep navy. |
 | Wick · Tidewell | colour | The den in Tidewell's colours: cyan on deep water. |
 | Wick · Mire | colour | The den in Mire's colours: firefly green and moss on black water. |
 
