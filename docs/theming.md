@@ -383,9 +383,10 @@ light = "bromigos"
 ```
 
 For yazi, the `apps` hook links `~/.config/yazi/flavors/bromigos.yazi/flavor.toml` to
-`current/yazi.toml`, when yazi is installed and nothing is at that path yet. The flavor
-sets only colours, so yazi's own icons and symbols stay. yazi reads it when it starts. The
-hook never runs or signals yazi.
+`current/yazi.toml`, when yazi is installed and nothing is at that path yet. If you set
+`YAZI_CONFIG_HOME`, or `XDG_CONFIG_HOME`, the link goes in that folder instead, as yazi
+reads it. The flavor sets only colours, so yazi's own icons and symbols stay. yazi reads it
+when it starts. The hook never runs or signals yazi.
 
 ```ini
 # foot, in foot.ini, at the top, before any [section]
