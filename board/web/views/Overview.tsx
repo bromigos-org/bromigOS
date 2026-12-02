@@ -24,6 +24,7 @@ import { useLab } from "@/lib/lab";
 import { routeHash, type Route } from "@/lib/routes";
 import { Room, same, wordCut } from "./Room";
 import { Connections } from "./Connections";
+import { Station } from "@/components/Station";
 
 const POLL_MS = 30_000;
 const FILTER_KEY = "board.overview.companies";
@@ -697,6 +698,7 @@ const TABS = [
   { id: "calendar", label: "Calendar", hint: "Calendar: every company's week, its scheduled jobs, the runs that happened and deadlines" },
   { id: "crew", label: "Crew", hint: "Crew: each company's ghosts, their role, owned jobs, this week's work, success rate and cost tier" },
   { id: "connections", label: "Accounts", hint: "Accounts: what each company's agents are connected to (Google, the tracker, GitHub, the model accounts, its own tools, budgets), and what isn't connected yet" },
+  { id: "station", label: "Station", hint: "Station: every company's ghosts at their work, drawn live on a deck per company, and today played back" },
 ];
 
 export function Overview({ route }: { route: Route }) {
@@ -719,7 +721,7 @@ export function Overview({ route }: { route: Route }) {
     <section className="page room gx ov" aria-label="Shift">
       <header className="gx-head" title="Every company at once: what each company's ghosts are doing, read from its session store by the lab's follower (docs/shift.md)">
         <h2 className="gx-title">{only.size === 1 ? `${cos.get([...only][0])?.name ?? [...only][0]}` : only.size ? "Some companies" : "All companies"}</h2>
-        <nav className="sh-tabs ov-tabs" aria-label="Command Center, Calendar, Crew, Accounts">
+        <nav className="sh-tabs ov-tabs" aria-label="Command Center, Calendar, Crew, Accounts, Station">
           {TABS.map((t) => (
             <a key={t.id} className={`sh-tab${tab === t.id ? " on" : ""}`} href={t.id ? `#room/${t.id}` : "#room"} title={t.hint} aria-current={tab === t.id ? "page" : undefined}>{t.label}</a>
           ))}
@@ -772,6 +774,7 @@ export function Overview({ route }: { route: Route }) {
       {ok && tab === "crew" && <Crew view={view} cos={cos} />}
       {ok && tab === "connections" && <Connections rows={view.connections} cos={cos} now={now} canAct={ok.can_act} actWhy={ok.act_why}
         actCompanies={ok.act_companies} />}
+      {ok && tab === "station" && <Station only={only} cos={cos} />}
     </section>
   );
 }

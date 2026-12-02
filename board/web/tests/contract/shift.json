@@ -133,6 +133,12 @@
        "files": [],
        "what": "",
        "why": "",
+       "phases": [
+        {
+         "at": "2026-11-28T11:38:00Z",
+         "phase": "unknown"
+        }
+       ],
        "editions": []
       },
       {
@@ -368,6 +374,16 @@
        "files": [],
        "what": "When you change worlds, the lock screen keeps the default colours. This makes it use the active world's colours, like the desktop already does.",
        "why": "Locking the screen is the one place a world change visibly doesn't apply.",
+       "phases": [
+        {
+         "at": "2026-11-28T03:52:00Z",
+         "phase": "waiting"
+        },
+        {
+         "at": "2026-11-28T11:32:00Z",
+         "phase": "stuck"
+        }
+       ],
        "editions": []
       }
      ]
@@ -452,6 +468,7 @@
        "files": [],
        "what": "",
        "why": "",
+       "phases": [],
        "editions": []
       },
       {
@@ -621,6 +638,16 @@
        "files": [],
        "what": "",
        "why": "",
+       "phases": [
+        {
+         "at": "2026-11-28T11:32:00Z",
+         "phase": "fixing"
+        },
+        {
+         "at": "2026-11-28T11:49:00Z",
+         "phase": "checks"
+        }
+       ],
        "editions": []
       },
       {
@@ -704,6 +731,12 @@
        "files": [],
        "what": "",
        "why": "",
+       "phases": [
+        {
+         "at": "2026-11-28T11:48:00Z",
+         "phase": "elsewhere"
+        }
+       ],
        "editions": []
       }
      ]
@@ -884,6 +917,12 @@
        "files": [],
        "what": "",
        "why": "",
+       "phases": [
+        {
+         "at": "2026-11-28T09:52:00Z",
+         "phase": "done"
+        }
+       ],
        "editions": [
         {
          "number": 1,
@@ -1066,6 +1105,12 @@
      "files": [],
      "what": "",
      "why": "",
+     "phases": [
+      {
+       "at": "2026-11-28T09:52:00Z",
+       "phase": "done"
+      }
+     ],
      "editions": [
       {
        "number": 1,

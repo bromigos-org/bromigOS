@@ -25,16 +25,21 @@ when it's cut.
 
 <!-- releases: tools/release/release.py adds each release below this line, newest first -->
 
-## [0.1.7] - 2026-11-30
-<!-- release: 0.1.7-rc1 -->
+## [0.1.7] - 2026-12-01
+<!-- release: 0.1.7-rc2 -->
 
-Release candidate v0.1.7-rc1.
+Release candidate v0.1.7-rc2.
 
 Since v0.1.6. In plain words: the manual's What's new (manual/src/whats-new.md).
+
+### Changed
+
+- CI test and check jobs run on the runner the repository names (#269) ([723b3ae](https://github.com/bromigos-org/bromigOS/commit/723b3ae3b90e825cf97a9053dc2c15e9802a3020))
 
 ### Fixed
 
 - An online Server install no longer asks the repositories for bromigos-fieldkit (#181) ([bbc13f1](https://github.com/bromigos-org/bromigOS/commit/bbc13f1c801c647ee1f69973c7ed3ecaf7ac825e))
+- The lab dashboard no longer fails as it closes (#272) ([5878b11](https://github.com/bromigos-org/bromigOS/commit/5878b112755723a435bb24ce70268ebc6c0218b5))
 
 ### Desktop
 
@@ -59,6 +64,8 @@ Since v0.1.6. In plain words: the manual's What's new (manual/src/whats-new.md).
 - lab console: a SHIFT tab, what a company's ghosts are doing (#182) ([947d91c](https://github.com/bromigos-org/bromigOS/commit/947d91c34cb2ed281389e725b4b560354021cb59))
 - lab console: a muted status line, and the SHIFT tab's one key line from the design (#204) ([874eb45](https://github.com/bromigos-org/bromigOS/commit/874eb45d96bb929467b331c2cf137d466d7b8141))
 - lab console: ShiftTabTest waits for the app to settle, not for guessed delays (#234) ([07b0c70](https://github.com/bromigos-org/bromigOS/commit/07b0c7054ce4fc044b20b9ed628cace5bcfa18b1))
+- lab tests: the dashboard's pilot tests wait on the app, not on timed pauses (#273) ([4709de3](https://github.com/bromigos-org/bromigOS/commit/4709de3e574cd8f2a3863c943576c7e2f159ccbe))
+- lab catalog: weekly refresh 2026-12-01 (metadata, pending review entries, archive) ([8551d75](https://github.com/bromigos-org/bromigOS/commit/8551d752668aeceda13ae66e62461b33936022e1))
 
 ### Docs
 
@@ -105,7 +112,7 @@ Since v0.1.6. In plain words: the manual's What's new (manual/src/whats-new.md).
 - board: the Projects strip on the Command Center, each active project's CI, open bugs, days since its release and docs gaps (#224) ([940b82b](https://github.com/bromigos-org/bromigOS/commit/940b82bf663d39d5f3f937190390b07711d0c142))
 - worlds: Rime, the first world built on the lab, and the lab's layer split (#229) ([8e437f8](https://github.com/bromigos-org/bromigOS/commit/8e437f8c52e24b6471fe4882cd4045a4c0a66687))
 - board: /api/metrics says when a try to read a company's store failed (bromigos_board_store_down), apart from an idle board (#233) ([1b21584](https://github.com/bromigos-org/bromigOS/commit/1b215847bb9d052e394dfe5634a46e18b3ec77a7))
-- Den TV guide: in a world, the set by its name, not the den's three screens (#232) ([6a74f9e](https://github.com/bromigos-org/bromigOS/commit/6a74f9e0adfede4da6f5f7431d0ecf6f14426eba))
+- Den TV guide: in a world, the set by its name, not the den's three screens (BROMI-263) (#232) ([6a74f9e](https://github.com/bromigos-org/bromigOS/commit/6a74f9e0adfede4da6f5f7431d0ecf6f14426eba))
 - ASSETS: Rime's art ships (#230) ([c4eedda](https://github.com/bromigos-org/bromigOS/commit/c4eeddac702cb5854bd26bc95d4255b0927bbf1e))
 - manual: the Lab board's session-store banner, /api/health and /api/metrics (#241) ([77a90ce](https://github.com/bromigos-org/bromigOS/commit/77a90ce58d8c9cd4ea673b33df969cf616b60850))
 - Rime comes alive: loops, craft overhead, sounds and its own lock screen (#240) ([d8e65a6](https://github.com/bromigos-org/bromigOS/commit/d8e65a611f55e79664ccb4e5eedaae4baa8f68dd))
@@ -115,6 +122,31 @@ Since v0.1.6. In plain words: the manual's What's new (manual/src/whats-new.md).
 - board: the room shows work only, and every column fits the screen (#245) ([ace454f](https://github.com/bromigos-org/bromigOS/commit/ace454faa2513fe35f319b91ac2c0ffcb8cf3329))
 - Lock screen: the background fills the screen cropped, not stretched (#249) ([0203f7d](https://github.com/bromigos-org/bromigOS/commit/0203f7d106d37c9987dee13aac7429e896e53f4f))
 - board: every ticket a readable card, and its own page (#251) ([cc7168c](https://github.com/bromigos-org/bromigOS/commit/cc7168cf196550ac51e043420f88472c4bb7bc0b))
+- board: a ghost's question card never sends the owner elsewhere; the ticket page clears the activity strip (#254) ([c997e9b](https://github.com/bromigos-org/bromigOS/commit/c997e9b721de05bb65b11b69fc6415a158453330))
+- board: an owner's choice on a card is sent as them (the acting sign-in) (#253) ([d99a55e](https://github.com/bromigos-org/bromigOS/commit/d99a55e0d43e16986e2bf4d53e3a653f09ce5f83))
+- account: status() always says whether the sign-in expired, and PRs run the packages' own check() (#256) ([a97d478](https://github.com/bromigos-org/bromigOS/commit/a97d478914c4f7ce2618bedc4ec30d53213581ea))
+- board: a stuck ticket's choice goes to the store's decide route, and the card shows what came of it (#257) ([232bc7b](https://github.com/bromigos-org/bromigOS/commit/232bc7b96ffdd44a4dfbc9422936a2b195be309c))
+- board: the judge's findings on the room and a ticket's page (#258) ([ed2eb5d](https://github.com/bromigos-org/bromigOS/commit/ed2eb5dbee9157cd84b4f492f8f7b78767e42415))
+- CI: no build or test waits on one try at a pinned download (#263) ([d550413](https://github.com/bromigos-org/bromigOS/commit/d550413e96e8ec8cc1e686a3031c04981974da72))
+- Sunder: the painted world, its layers, actors, keeper and sounds, made on the lab (#252) ([580a1c8](https://github.com/bromigos-org/bromigOS/commit/580a1c8ca3049582857e461ba7c90d663be73fb3))
+- Connections: bromigos connect lists each company's connections, and bromigos connect google connects its Google Workspace (#267) ([2a55dc5](https://github.com/bromigos-org/bromigOS/commit/2a55dc580b36c0f6a709a3eb44109e20d022555e))
+- Connections: bromigos connect google works when the lab's private-network names don't resolve on this computer (#270) ([07224b6](https://github.com/bromigos-org/bromigOS/commit/07224b6248d9f9487c839acaf25db697bd37708c))
+- Ghosts: bromigos ghosts status says whether everything is on; the lab doctor checks the names a sign-in needs (#274) ([c8c5bce](https://github.com/bromigos-org/bromigOS/commit/c8c5bce3c49f1338be4fd1919e8a2c2612bd0bf1))
+- bromigos connect google: connect, replace and remove another Google account of a company (#277) ([b230d93](https://github.com/bromigos-org/bromigOS/commit/b230d93f6a9b76a41dab6dbe632865d9b66b81c5))
+- worlds: Highwind has no TV, recorded in its design (#282) ([c5c6b5b](https://github.com/bromigos-org/bromigOS/commit/c5c6b5be5673e1cfb76f7abc03427f9a74ee428f))
+- Ghosts: run a scheduled job now, and stop making things, from the terminal (#275) ([4d501a6](https://github.com/bromigos-org/bromigOS/commit/4d501a6f85d8aa066a55389fd40d842a4259bf4b))
+- Connections: bromigos connect admin and connect token hand the lab a company's own tools, then wait for the lab's word (#276) ([dfa2fdf](https://github.com/bromigos-org/bromigOS/commit/dfa2fdfb6825c088eceac2951dbb40ddc01c2185))
+- Business: bromigos business engine take brings a newer engine into a control repository as a pull request (#283) ([0b6bbef](https://github.com/bromigos-org/bromigOS/commit/0b6bbef02d49347186673c8d851c9ce089e26c10))
+- Lab: bromigos-lab names Arch's llama-cpp and its GPU backends as optional dependencies (#290) ([b081d73](https://github.com/bromigos-org/bromigOS/commit/b081d7367a9c478ea7bb3a184d6f7c32078c6ea4))
+- Account tests: the stand-in issuer keeps both tokens from a grace-period trade live, as the real one does (#291) ([9cb5648](https://github.com/bromigos-org/bromigOS/commit/9cb5648880aa807d6210ad00a8a91bd60b35238e))
+- Calendar: a tracker ticket's due date links to its ticket on the board, shift window and terminal (#299) ([2b19c8b](https://github.com/bromigos-org/bromigOS/commit/2b19c8be9fcb241b03140a557d41baf54409fdec))
+- Docs: a short tinygrad study, with a yes or no for each use in bromigOS (#301) ([93fe9fa](https://github.com/bromigos-org/bromigOS/commit/93fe9faccaefa299f0639395cf9fb2dfdb433797))
+- Lab board: cards drawn from the store's card shape, with the purpose line (#268) ([237eecd](https://github.com/bromigos-org/bromigOS/commit/237eecdd6f354ada1dd25cdd4be42b92b837caf8))
+- Connections: what each company has connected for its ghosts, on the Lab board (Shift > Accounts) and in bromigos connect (#264) ([9224fa2](https://github.com/bromigos-org/bromigOS/commit/9224fa282044c35a31f32465fe0a0d81a106e7d3))
+- Lab board: the rail and the top bar paint only Ghost UI tokens (#318) ([77a34a5](https://github.com/bromigos-org/bromigOS/commit/77a34a5676937c850dbece824d59a890f5357410))
+- Theme: recolour fuzzel from the active world, linked by the apps hook (#320) ([b241fd8](https://github.com/bromigos-org/bromigOS/commit/b241fd886e0723a812699b56e3e7fce82832ba4d))
+- Theme: recolour foot from the active world, linked by the apps hook (#325) ([f35ca2a](https://github.com/bromigos-org/bromigOS/commit/f35ca2abca058006ab0419c545cb9904ab7a6838))
+- Board: a station that shows every company's ghosts at their real work, live (#265) ([77b0fa7](https://github.com/bromigos-org/bromigOS/commit/77b0fa7c54b295d58178ca4f1a57331fba6b1ec1))
 
 ### VECTOR (bromigos-vector)
 
@@ -127,6 +159,7 @@ Since v0.1.6. In plain words: the manual's What's new (manual/src/whats-new.md).
 
 - docs: three diagrams of how VECTOR fits together, drawn from text (#20) ([e74ca96](https://github.com/bromigos-org/vector/commit/e74ca9674d9daf666946dd7772241d273a345c7e))
 - docs: the README names the current release, v0.1.6-rc1 (#22) ([4febf22](https://github.com/bromigos-org/vector/commit/4febf2224d1779ff7cac81c26de57faaad2c3a71))
+- docs: the README points to the releases page and the changelog, not one version (#29) ([484bb32](https://github.com/bromigos-org/vector/commit/484bb32503d4d450991176df62f64660037f1c4e))
 
 #### Other
 
