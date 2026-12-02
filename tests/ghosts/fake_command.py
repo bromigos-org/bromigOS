@@ -221,6 +221,13 @@ class Command:
         self.github_already = False   # True: the company's broker holds an App already
         self.github_refusal = None    # the words of a flow that ends refused (an App stored already, say)
         self.no_github_route = False  # True: a receiver older than the egress App (404)
+        self.github_no_base = False   # True: a receiver from before `base` (refuses the field, 400)
+        # What the lab's start answers for an App made before: None (Create), "resumed" (installed: kept),
+        # "install" (not installed: its install page), "retired" (gone: retired, then Create),
+        # "picking_up" (409) or "unchecked" (503: GitHub couldn't be asked).
+        self.github_mode = None
+        # A connect is the owner's, not the access token's: a renewed token is the same person.
+        self.same_person = {}         # a renewed token -> the token it renewed
         # Notices to Slack or Discord: each company's notice channels the lab's settings name, how
         # they deliver, the company's must-see kinds (on, who changed it, when), and the test
         # messages asked for. A test takes `notify_test_polls` answers to come back with
@@ -243,7 +250,8 @@ class CommandRoutes:
     """Mixed into fake.Handler. Each returns True when it answered."""
 
     def _co_roles(self):
-        return ROLES.get(self.headers.get("Authorization", "").removeprefix("Bearer "), {})
+        token = self.headers.get("Authorization", "").removeprefix("Bearer ")
+        return ROLES.get(self.store.command.same_person.get(token, token), {})
 
     def _companies(self, qs):
         roles = self._co_roles()
@@ -254,7 +262,8 @@ class CommandRoutes:
         st = self.store.command
         if parts[:4] == ["v1", "connect", "github", "flows"] and len(parts) == 5:
             flow = st.github_flows.get(parts[4])
-            if flow is None or flow["by"] != self.headers.get("Authorization", ""):
+            asker = self.headers.get("Authorization", "").removeprefix("Bearer ")
+            if flow is None or flow["by"] != st.same_person.get(asker, asker):
                 self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "No such connect."}})
                 return True
             flow["polls"] += 1
@@ -514,6 +523,8 @@ class CommandRoutes:
             site = st.github.get(body.get("company"))
             if st.no_github_route:
                 self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+            elif st.github_no_base and "base" in body:
+                self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "The body is {company, check: true or false}."}})
             elif token in st.readers:
                 self.send_json(403, {"schema": 1, "error": {"code": "scope_missing",
                                                             "message": "This sign-in can read but not connect: sign in again from the app or `bromigos login`."}})
@@ -540,21 +551,55 @@ class CommandRoutes:
                     self.send_json(200, {"schema": 1, "company": body["company"], "check": True, "org": site["org"], "permissions": perms,
                                          "entries": [{"name": n, "state": "would_make"} for n in names],
                                          "words": "Checked: the lab would make 3 of the App's 3 entries if missing. Nothing was written."})
+                elif st.github_mode == "picking_up":
+                    self.send_json(409, {"schema": 1, "error": {"code": "picking_up", "message": "The lab stored a new GitHub App for "
+                                         f"{body['company']} a few minutes ago and is still picking it up. Nothing was started: run "
+                                         f"`bromigos connect github --company {body['company']}` again in about 7 minutes."}})
+                elif st.github_mode == "unchecked":
+                    self.send_json(503, {"schema": 1, "error": {"code": "github_unchecked", "message": "The lab couldn't check with GitHub "
+                                         "whether it holds an App for this company already, so nothing was started. Try again in a minute: "
+                                         f"`bromigos connect github --company {body['company']}`."}})
+                elif st.github_mode == "unreadable":
+                    self.send_json(503, {"schema": 1, "error": {"code": "app_unreadable", "message": "The lab's copy of this company's GitHub "
+                                         "App (its id or key) can't be read, so nothing was checked with GitHub, retired or started. The lab's "
+                                         "operator looks at the broker's copy of the App's entries; then run "
+                                         f"`bromigos connect github --company {body['company']}` again."}})
+                elif st.github_mode == "resumed":
+                    flow = f"gfl_{len(st.github_flows):022d}"
+                    st.github_flows[flow] = {"by": token, "polls": 0, "company": body["company"]}
+                    self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "resumed", "flow": flow, "org": site["org"],
+                                         "app": {"name": "Example Co lab reader", "slug": "example-co-lab-reader"}, "state": "done", "selection": "all",
+                                         "entries": [{"name": "github-app-id", "state": "already"}, {"name": "github-app-key", "state": "already"},
+                                                     {"name": "github-app-installation", "state": "made"}],
+                                         "words": "Example Co lab reader was made before, and GitHub says it is installed on example-org: the lab "
+                                                  "kept its installation. It picks it up within 10 minutes; the terminal says what it can read."})
+                elif st.github_mode == "install":
+                    flow = f"gfl_{len(st.github_flows):022d}"
+                    st.github_flows[flow] = {"by": token, "polls": 1, "company": body["company"]}
+                    self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "install", "flow": flow, "org": site["org"],
+                                         "app": {"name": "Example Co lab reader", "slug": "example-co-lab-reader"},
+                                         "install_url": "https://github.com/apps/example-co-lab-reader/installations/new?state=" + "i" * 43,
+                                         "entries": [{"name": "github-app-id", "state": "already"}, {"name": "github-app-key", "state": "already"}],
+                                         "words": "Example Co lab reader was made before; install it on example-org: Only select repositories, "
+                                                  "then the company's."})
                 elif st.github_already:
                     self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "already", "org": site["org"],
                                          "entries": [{"name": n, "state": "already"} for n in names], "reads": st.github_reads,
                                          "words": "This company's egress App is there already: nothing was started. Replacing it means deleting its three entries first."})
                 else:
                     flow = f"gfl_{len(st.github_flows):022d}"
-                    st.github_flows[flow] = {"by": self.headers.get("Authorization", ""), "polls": 0, "company": body["company"]}
+                    st.github_flows[flow] = {"by": token, "polls": 0, "company": body["company"]}
                     manifest = {"name": f"{body['company']} lab reader", "url": site["site"], "public": False, "default_permissions": perms,
                                 "default_events": [], "hook_attributes": {"url": site["site"], "active": False},
                                 "redirect_url": "https://lab.example/v1/connect/github/created",
                                 "setup_url": "https://lab.example/v1/connect/github/installed"}
-                    self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "started", "flow": flow,
-                                         "org": site["org"], "permissions": perms, "manifest": manifest,
+                    retired = {"retired": {"app_id": 3001, "why": "github_404"}} if st.github_mode == "retired" else {}
+                    words = ("The App the lab held for example-co is gone from GitHub, so the lab retired it and makes a new one now. "
+                             if retired else "") + "GitHub opens next."
+                    self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "started", "flow": flow, **retired,
+                                         "org": site["org"], "permissions": perms, "manifest": manifest, "words": words,
                                          "post_url": f"https://github.com/organizations/{site['org']}/settings/apps/new?state=" + "s" * 43,
-                                         "expires_at": "2026-11-28T10:00:00Z", "words": "GitHub opens next."})
+                                         "expires_at": "2026-11-28T10:00:00Z"})
             return True
         if rest == ["connect", "company", "setup"]:
             # the receiver's checks, in its order: the sign-in's scope, the company, the owner, the settings

@@ -13,6 +13,7 @@ import urllib.request
 from unittest import mock
 
 from test_connect import CONNECT
+import fake
 from test_ghosts import Base, G
 
 
@@ -47,8 +48,13 @@ class ConnectGitHub(Base):
         code, out, err = self.run_connect("github", "--company", "example-co", "--no-browser")
         self.assertEqual((code, err), (G.OK, ""), out)
         printed = re.sub(r"http://127\.0\.0\.1:[0-9]+/[A-Za-z0-9_-]+", "http://127.0.0.1:PORT/PAGE", out)
+        printed = printed.replace(self.url.split("//")[1], "store.test")
         self.golden("connect-github.txt", printed)
-        self.assertEqual(self.store.command.github_starts[-1], {"company": "example-co", "check": False, "surface": "cli"})
+        # GitHub sends the browser back to the address this computer reaches the lab on: the store's own.
+        self.assertEqual(self.store.command.github_starts[-1], {"company": "example-co", "check": False, "surface": "cli",
+                                                                "base": self.url.lower()})
+        self.assertIn("change the address's host to " + self.url.split("//")[1] + " and load it again; the code in it is good for an hour",
+                      " ".join(out.split()))
         # The page posts the lab's description to GitHub's address for the organisation, by itself.
         (_address, page), = self.pages
         form = re.search(r'<form id=manifest method=post action="([^"]+)"><input type=hidden name=manifest value="([^"]+)">', page)
@@ -119,6 +125,151 @@ class ConnectGitHub(Base):
         code, _out, err = self.run_connect("github", "--company", "example-co", fetch_page=False)
         self.assertEqual(code, G.DENIED)
         self.assertIn("older than this bromigos", err)
+
+    def test_the_return_address_is_the_stores_own_host(self):
+        self.assertEqual(G.return_base("https://Sessions.Example.org/"), "https://sessions.example.org")
+        self.assertEqual(G.return_base("https://sessions.example.org:8443/store"), "https://sessions.example.org:8443")
+        self.assertEqual(G.return_base(""), "")
+
+    def test_a_receiver_from_before_the_return_address_is_asked_again_without_it(self):
+        self.store.command.github_no_base = True
+        code, out, err = self.run_connect("github", "--company", "example-co", "--no-browser")
+        self.assertEqual((code, err), (G.OK, ""), out)
+        self.assertEqual(self.store.command.github_starts[-1], {"company": "example-co", "check": False, "surface": "cli"})
+        self.assertIn("change the address's host to", " ".join(out.split()), "the way round its address is still said")
+
+    def test_a_wait_past_the_access_tokens_life_goes_on(self):
+        """The rule: a connect that takes a person ten minutes doesn't end at four. Access tokens
+        last minutes; the one the command started with ends while the person is on GitHub's pages.
+        The sign-in is read again before every ask (renewed ahead of its end); a renewal that
+        fails for a while, and a lab that misses an answer, are said once and asked again."""
+        keyring = {"token": fake.TOKEN}
+        renewals = {"failing": 0}
+        os.environ.pop("BROMIGOS_TOKEN", None)
+        self.store.command.same_person["fresh-token"] = fake.TOKEN
+        test = self
+
+        def renew(used=None):
+            if renewals["failing"] > 0:
+                renewals["failing"] -= 1
+                return None                     # the account site didn't answer
+            keyring["token"] = "fresh-token"
+            return "fresh-token"
+
+        waits = []
+
+        def wait(seconds):
+            waits.append(seconds)
+            if len(waits) > 200:
+                raise AssertionError("the wait didn't end")
+            if len(waits) == 1:
+                address = re.search(r"http://127\.0\.0\.1:[0-9]+/[A-Za-z0-9_-]+", out.getvalue())
+                with urllib.request.urlopen(address.group(0), timeout=5) as answer:
+                    test.pages.append((address.group(0), answer.read().decode("utf-8")))
+            if len(waits) == 2:
+                # GitHub's pages take the person past the token's life: the old token is refused
+                # from now on, and the first two renewals fail.
+                test.store.accept.discard(fake.TOKEN)
+                test.store.accept.add("fresh-token")
+                renewals["failing"] = 2
+            if len(waits) == 6:
+                test.store.down = True          # and the lab misses an answer
+            if len(waits) == 7:
+                test.store.down = False
+
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), mock.patch.object(G, "sleep", wait), \
+                mock.patch.object(G, "_default_token", lambda: keyring["token"]), mock.patch.object(G, "_default_refresh", renew):
+            code = CONNECT.main(["github", "--company", "example-co", "--no-browser"])
+        self.assertEqual(code, G.OK, out.getvalue() + err.getvalue())
+        self.assertIn("Example Co lab reader can read 2 repositories", " ".join(out.getvalue().split()))
+        said = " ".join(err.getvalue().split())
+        self.assertEqual(said.count("didn't renew just now"), 1, said)
+        self.assertEqual(said.count("The lab didn't answer just now"), 1, said)
+        self.assertEqual(keyring["token"], "fresh-token")
+        self.assert_nothing_secret(out.getvalue(), err.getvalue())
+
+    def test_a_wait_ends_only_at_its_hour(self):
+        """A sign-in that never renews is said, and the wait still ends only at its deadline."""
+        self.store.command.same_person["fresh-token"] = fake.TOKEN
+        clock = [1_000_000.0]
+        asks = []
+
+        def ask(_store):
+            asks.append(clock[0])
+            raise G.Denied("the store refused your sign-in. Run `bromigos login` again.", 401, {})
+
+        def wait(seconds):
+            clock[0] += seconds
+
+        told = []
+        with mock.patch.object(G, "now", lambda: clock[0]), mock.patch.object(G, "sleep", wait):
+            with self.assertRaises(G.Denied):
+                G.keep_asking(G.Store(self.url), ask, clock[0] + 3600, told.append)
+        self.assertGreaterEqual(clock[0] - asks[0], 3590, "it kept asking for the whole hour")
+        self.assertEqual(len(told), 1)
+        with self.assertRaises(G.NotFound):
+            G.keep_asking(G.Store(self.url), lambda s: (_ for _ in ()).throw(G.NotFound("No such connect.", 404, {})),
+                          clock[0] + 3600, told.append)
+
+    def test_an_app_made_before_and_installed_is_resumed_never_created(self):
+        self.store.command.github_mode = "resumed"
+        self.store.command.github_reads = dict(self.store.command.github_reads, selection="all", to_tick=["app", "site", "agents"],
+                                               control="agents", control_work=True, control_readable=True)
+        code, out, err = self.run_connect("github", "--company", "example-co", "--no-browser", fetch_page=False)
+        self.assertEqual((code, err), (G.OK, ""), out)
+        said = " ".join(out.split())
+        self.assertIn("was made before, and GitHub says it is installed on example-org: the lab kept its installation", said)
+        self.assertNotIn("Create GitHub App", said)
+        self.assertEqual(self.pages, [], "no Create page")
+        # All repositories: loud, with the exact list to tick and the fix on GitHub.
+        self.assertIn("⚠ The App is installed on ALL repositories of example-org", out)
+        self.assertIn("Configure, then Only select repositories, and tick exactly: app, site, agents.", said)
+        self.assertNotIn("control repository, which isn't one", said, "a control repository its ghosts work in is no warning")
+
+    def test_a_control_repository_that_isnt_a_work_repository_is_warned(self):
+        self.store.command.github_reads = dict(self.store.command.github_reads, selection="selected", to_tick=["app", "site"],
+                                               control="control", control_work=False, control_readable=True)
+        code, out, _err = self.run_connect("github", "--company", "example-co", "--no-browser")
+        said = " ".join(out.split())
+        self.assertIn("The App can read control, the company's control repository, which isn't one its ghosts work in.", said)
+        self.assertIn("untick control.", said)
+        self.assertNotIn("ALL repositories", said)
+
+    def test_an_app_made_before_and_not_installed_opens_its_install_page(self):
+        self.store.command.github_mode = "install"
+        code, out, err = self.run_connect("github", "--company", "example-co", "--no-browser", fetch_page=False)
+        self.assertEqual((code, err), (G.OK, ""), out)
+        said = " ".join(out.split())
+        self.assertIn("https://github.com/apps/example-co-lab-reader/installations/new?state=", out)
+        self.assertIn("2. Now install it: choose Only select repositories", said)
+        self.assertIn("change the address's host to", said)
+        self.assertIn("Example Co lab reader can read 2 repositories", said)
+
+    def test_a_gone_app_is_replaced_in_the_same_run(self):
+        self.store.command.github_mode = "retired"
+        code, out, err = self.run_connect("github", "--company", "example-co", "--no-browser")
+        self.assertEqual((code, err), (G.OK, ""), out)
+        self.assertIn("is gone from GitHub, so the lab retired it and makes a new one now", " ".join(out.split()))
+        self.assertIn("1. On GitHub, press Create GitHub App.", out)
+
+    def test_the_labs_own_words_when_it_is_picking_up_or_cannot_ask_github(self):
+        self.store.command.github_mode = "picking_up"
+        code, out, err = self.run_connect("github", "--company", "example-co", fetch_page=False)
+        self.assertEqual((code, out), (G.UNREACHABLE, ""))
+        self.assertIn("still picking it up. Nothing was started: run `bromigos connect github --company example-co` again", " ".join(err.split()))
+        self.store.command.github_mode = "unchecked"
+        code, out, err = self.run_connect("github", "--company", "example-co", fetch_page=False)
+        self.assertEqual(code, G.UNREACHABLE)
+        self.assertIn("couldn't check with GitHub", err)
+        self.assertNotIn("didn't answer", err)
+        # The lab's copy of the App can't be read: its words, and nothing to retry by itself.
+        self.store.command.github_mode = "unreadable"
+        code, out, err = self.run_connect("github", "--company", "example-co", fetch_page=False)
+        self.assertEqual((code, out), (G.DENIED, ""))
+        said = " ".join(err.split())
+        self.assertIn("can't be read, so nothing was checked with GitHub, retired or started. The lab's operator looks", said)
+        self.assertNotIn("didn't answer", said)
 
     def test_bad_options(self):
         for argv in (("github",), ("github", "--company"), ("github", "--company", "Not A Slug"), ("github", "--company", "example-co", "--frob")):

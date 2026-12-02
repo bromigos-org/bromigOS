@@ -203,8 +203,8 @@ bromigos connect github --company example-co --check    # write nothing, only ch
 
 1. Your browser opens GitHub with the App's description filled in. Press **Create GitHub App**.
 2. GitHub then asks where to install it. Choose **Only select repositories**, tick the
-   repositories your ghosts work on (not the company's control repository), and press
-   **Install**.
+   repositories your ghosts work on, and press **Install**. Not **All repositories**: that
+   covers every repository your organisation will ever have.
 
 The App can only read: its permissions are contents and metadata, read-only, and nothing else.
 It has no webhook, and only your company's organisation can install it. Your lab keeps its id,
@@ -216,13 +216,38 @@ Then it waits until your lab has the App, about ten minutes at most, and says:
 - which repositories the App can read, by GitHub's own answer;
 - a warning, by name, for any repository your ghosts work on that it can't read. Add it in the
   organisation's settings (GitHub Apps, Configure), then run the command again to check;
+- a loud warning when it's installed on **all repositories**, with the exact list to tick
+  instead (the repositories your ghosts work on) and where: Configure, then **Only select
+  repositories**;
+- a warning when it can read your company's control repository and your ghosts don't work
+  there. Your ghosts never get a token for it either way;
 - that none of its permissions can write;
 - what works now: the lead reads the company's files when it answers a ghost, and each ghost's
   shell gets a read-only token for its own repository through the lab's egress proxy.
 
+GitHub sends your browser back to your lab at the same address this computer uses for it (the
+`url` in your settings), so the page after each click opens on this computer. If your browser
+still can't open the lab's page after GitHub (a lab from before this), change the host in the
+address bar to your store's address and load it again; the code in it is good for an hour. The
+command says this under step 1, with your store's address.
+
+You can take your time on GitHub's pages: the command renews your sign-in while it waits. If
+the renewal doesn't work for a while, it says so once and keeps waiting; `bromigos login` in
+another terminal lets it go on.
+
 Run it again later and it says the App is **already there**, with what it reads, and starts
-nothing. Only an owner (a founder) of the company can do this, on a computer that can reach
-your lab's private network. It ends with 0 when it's done, 3 when you aren't allowed or GitHub's
+nothing. If something went wrong on the way, running it again picks up where it stopped:
+
+- **The App was made but not installed**, or installed from GitHub's own page: your lab
+  checks with GitHub. An installation it finds is kept; otherwise your browser opens the
+  App's install page. You never make a second App.
+- **The App was deleted on GitHub**: your lab checks with GitHub, retires the App it held,
+  and makes a new one in the same run. If GitHub says the name is taken, an App of that name
+  is still in your organisation's settings: delete it there, or add a number to the name.
+- **Your lab couldn't reach GitHub just then**: nothing changes, and it says to try again.
+- **Your lab's own copy of the App can't be read**: nothing changes, and it says the lab's
+  operator looks at it. Your lab replaces an App only when GitHub itself says it's gone. Only an owner (a founder) of the company can do this, on a computer that can reach
+your lab. It ends with 0 when it's done, 3 when you aren't allowed or GitHub's
 step was refused (it says why), 4 when your lab didn't answer, and 5 when it ran out of time.
 
 ### Notices in Slack or Discord
