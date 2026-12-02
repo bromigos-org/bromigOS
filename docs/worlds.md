@@ -673,9 +673,9 @@ screen locks.
 - **Sound:** the crystals' resonance when the relay transmits, dripping water, the lift's
   chain, distant picks, the click of crab legs.
 - **Lock screen:** the emblem grows in crystal.
-- **TV:** none. The chamber's only light is the crystals', the lamps' and the crabs', and
-  the crystals carry the network and notification readings. A lit screen would compete
-  with them, so Deepvein gets no `[tv]` ([A world's TV](#a-worlds-tv)).
+- **TV:** none. The crystals carry the network and notification readings by lighting up
+  in the dark. A lit screen in the chamber would compete with them for the eye, so
+  Deepvein gets no `[tv]` ([A world's TV](#a-worlds-tv)).
 
 When the relay transmits, the crystals resonate, and the miners say the caves sing back.
 That's all the singing is in this scene: the relay on air. Nothing in the scene ties it to
