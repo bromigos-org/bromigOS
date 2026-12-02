@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 import unittest
 
-from bromigos_ghosts import render_show
+from bromigos_ghosts import capability_lines, render_show
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "homelab/lib"))
@@ -13,6 +13,13 @@ WORDS = "Stop ends the run now. The work goes to checks and review. Restart the 
 
 
 class CliStopWords(unittest.TestCase):
+    def test_control_takes_precedence_over_legacy_steer(self):
+        caps = {
+            "control": {"state": "unavailable", "say": "Stop is not offered."},
+            "steer": {"state": "elsewhere", "open": "https://github.com/example-co/app/issues/211"},
+        }
+        self.assertNotIn(WORDS, " ".join(" ".join(capability_lines(caps)).split()))
+
     def test_show_follows_the_stop_capability(self):
         source = FixtureSource(ROOT / "homelab/tests/fixtures/shift/example-co.json")
         tenant = "example-co"

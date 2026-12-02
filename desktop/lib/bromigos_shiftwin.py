@@ -106,7 +106,7 @@ checkbutton.sw-opt check { border-radius: 50%; }
 .sw-search { margin-bottom: 6px; }
 list.sw-lanes, list.sw-events { background: transparent; background-color: transparent; }
 list.sw-lanes > row, list.sw-events > row { background-image: none; }
-list.sw-events > row.ghost-row { padding: 3px 8px; min-height: 0; border-radius: 12px; }
+list.sw-events > row.ghost-row { padding: 5px 8px; min-height: 0; border-radius: 12px; }
 list.sw-lanes > row:not(.ghost-row) { background: transparent; padding: 0 2px; }
 list.sw-lanes > row:not(.ghost-row):hover { background: transparent; }
 """
@@ -339,7 +339,7 @@ class Window:
 
         mid = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, hexpand=True)
         mid.add_css_class("sw-session")
-        self.top = Gtk.Box(spacing=12)
+        self.top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         mid.append(self.top)
         rscroll = Gtk.ScrolledWindow(vexpand=True)
         rscroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -349,9 +349,15 @@ class Window:
         mid.append(rscroll)
         self.said_line = self._label("", "sw-meta", "What the last action said", wrap=True)
         mid.append(self.said_line)
-        self.composer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.composer_area = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.composer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self.composer.add_css_class("ghost-composer")
-        mid.append(self.composer)
+        self.composer_area.append(self.composer)
+        self.stop_hint = self._label("", "ghost-body", wrap=True)
+        self.stop_instructions = self._label("", "sw-meta", wrap=True)
+        self.composer_area.append(self.stop_hint)
+        self.composer_area.append(self.stop_instructions)
+        mid.append(self.composer_area)
         shift_page.append(mid)
 
         self.proof = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -796,7 +802,7 @@ class Window:
         _clear(self.top)
         _clear(self.proof)
         _clear(self.composer)
-        self.composer.set_visible(False)
+        self.composer_area.set_visible(False)
         self.current = None
         self.pane.append(self._label(title, "sw-big", wrap=True))
         self.pane.append(self._label(body, "sw-empty", wrap=True))
@@ -832,9 +838,10 @@ class Window:
         steps = S.plan(s)
         if steps:
             self.pane.append(self._plan(steps))
-        self.pane.append(self._work(s, r, seq))
+        self.pane.append(self._work(seq))
         if self.box is not None:
             self.pane.append(self._mailbox())
+        self.pane.append(self._details(s, r))
         self._said()
         self._session_composer(s, r)
         self._proof_pane(s)
@@ -988,7 +995,7 @@ class Window:
             box.append(row)
         return box
 
-    def _work(self, s, r, seq=None):
+    def _work(self, seq=None):
         """The session's work, one line a step (verb, what, how it went), folded under "Worked …".
         A failed step stays red; Ctrl+O shows the raw stream."""
         Gtk = self.Gtk
@@ -1002,13 +1009,7 @@ class Window:
         fold.set_halign(Gtk.Align.START)
         fold.set_tooltip_text("Its work, one line a step: fold or open it")
         fold.connect("clicked", lambda *_: self._toggle_fold())
-        head = Gtk.Box(spacing=10)
-        head.append(fold)
-        if not self.folded:
-            head.append(self._label("Ctrl+O · " + ("the folded work" if self.raw else "the raw event stream"),
-                                    "sw-meta", "Switch between steps and the raw event stream", hexpand=True))
-        box.append(head)
-        box.append(self._details(s, r))
+        box.append(fold)
         if self.folded:
             return box
         self.evlist = Gtk.ListBox()
@@ -1017,6 +1018,10 @@ class Window:
         self.evlist.connect("row-activated", self._event_clicked)
         box.append(self.evlist)
         self._fill_events(seq)
+        hint = self._label("Ctrl+O · " + ("the folded work" if self.raw else "the raw event stream"), "sw-meta",
+                           "Switch between one line a step and the stream exactly as the store sends it",
+                           margin_start=6, margin_top=4)
+        box.append(hint)
         return box
 
     def _toggle_fold(self):
@@ -1057,8 +1062,7 @@ class Window:
                 line.append(self._label(ln["verb"], "sw-work-verb"))
                 who = G.known(ln["who"])["callsign"]
                 text = (f"{who.title()} · " if who and e.get("type") == "review.verdict" else "") + ln["text"]
-                review = e.get("type") == "review.verdict"
-                line.append(self._label(text, "sw-work-text", ellipsize=0 if review else 3, wrap=review, hexpand=True))
+                line.append(self._label(text, "sw-work-text", ellipsize=3, hexpand=True))
                 line.append(self._label("blocking" if bad and e.get("type") == "review.verdict" else ln["when"],
                                         "sw-work-when", e.get("occurred_at") or ""))
                 row.set_child(line)
@@ -1182,18 +1186,16 @@ class Window:
         them, as the store says): the composer at the foot of the session."""
         Gtk = self.Gtk
         _clear(self.composer)
-        self.composer.set_visible(True)
+        self.composer_area.set_visible(True)
         name = (r["ghost"].title() if r["ghost"] and r["ghost"].isupper() else r["ghost"]) or "your session"
         caps = {c["name"]: c for c in S.capabilities(s)}
         msg, ctl = caps.get("message") or {}, caps.get("control") or {}
         can_stop = S.W.can_stop(ctl)
         if self.mode == "stop" and not can_stop:
             self.mode = "queue"
-        controls = Gtk.Box(spacing=6)
-        self.composer.append(controls)
         self.note_entry = Gtk.Entry(hexpand=True)
         self.note_entry.connect("activate", lambda *_: self._compose(s, r))
-        controls.append(self.note_entry)
+        self.composer.append(self.note_entry)
         seg = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         seg.add_css_class("ghost-seg")
         first = None
@@ -1219,17 +1221,15 @@ class Window:
                 b.set_group(first)
             b.connect("toggled", lambda b, m=m: b.get_active() and self._set_mode(m, s, r))
             seg.append(b)
-        controls.append(seg)
+        self.composer.append(seg)
         send = Gtk.Button()
         send.set_child(G.icon(Gtk, "go-up-symbolic", 15))
         send.add_css_class("ghost-send")
         send.connect("clicked", lambda *_: self._compose(s, r))
         self.send_btn = send
-        controls.append(send)
-        self.stop_hint = self._label(S.W.STOP_WORDS if can_stop else "", "ghost-body", wrap=True)
-        self.composer.append(self.stop_hint)
-        self.stop_instructions = self._label(ctl["say"] if can_stop else "", "sw-meta", wrap=True)
-        self.composer.append(self.stop_instructions)
+        self.composer.append(send)
+        self.stop_hint.set_text(S.W.STOP_WORDS if can_stop else "")
+        self.stop_instructions.set_text(ctl["say"] if can_stop else "")
         self._set_mode(self.mode, s, r, rebuild=False)
 
     def _set_mode(self, m, s, r, rebuild=False):
@@ -1592,7 +1592,7 @@ class Window:
         Gtk = self.Gtk
         _clear(self.proof)
         _clear(self.composer)
-        self.composer.set_visible(False)
+        self.composer_area.set_visible(False)
         row = next((r for r in (self.view or {}).get("rows", []) if r["id"] == v["session_id"]), None)
         card = self._card("small", spacing=8)
         card.append(self._label("About", "sw-label"))
