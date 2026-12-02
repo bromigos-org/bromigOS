@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+# bromigos:summary=The company asset library: read your companies' art folders, and send what the lab's library lacks with an index the ghosts search
+# bromigos:args=index [--config FILE] [--json] | sync [--config FILE] [--check] [--json]
+# bromigos:examples=bromigos assets index; bromigos assets sync --check; bromigos assets sync
+"""bromigos-assets (`bromigos assets`): the company asset library (docs/asset-library.md). Run --help."""
+import os
+import sys
+
+here = os.path.dirname(os.path.realpath(__file__))
+for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib/bromigos/lib")):
+    if os.path.isdir(candidate):
+        sys.path.insert(0, candidate)
+
+from bromigos_assets import main  # noqa: E402
+
+if __name__ == "__main__":
+    sys.exit(main())

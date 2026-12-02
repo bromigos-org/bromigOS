@@ -44,6 +44,7 @@ modules to the same folder:
 | `bromigos_backup_drive.py` | The Go Bag, bromigOS Server's backup on a USB drive you carry away: `bromigos lab backups go-bag` (status, drives, setup, run, forget), the copy a plugged-in drive starts as an activity job, and the drive's part of the health verdict; [The Go Bag](../docs/server.md#the-go-bag) |
 | `bromigos_activity.py` | `bromigos activity`: a long job's record and its only writer, the `::stage` and `::step` progress lines' parser, the transient unit a job runs in, questions (`::ask`) and their answers, cancel and retry, locks, parent and child jobs, the bounds and the redaction; [activity reference](../docs/activity.md) |
 | `bromigos_guide.py` | VECTOR's voice guide: the scripted lines of the installers and tours (`guide/lines.toml`), their clips (`guide/clips/`) and the player; [voice guide](../docs/voice-guide.md) |
+| `bromigos_assets.py` | The company asset library (`bromigos assets`): reads a company's art folders into an index and sends what the lab's bucket lacks, never deleting; [asset library](../docs/asset-library.md) |
 
 ### bromigos_account
 

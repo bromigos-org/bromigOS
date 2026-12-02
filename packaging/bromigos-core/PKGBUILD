@@ -153,6 +153,9 @@ check() {
   # the voice guide: every line of lib/guide/lines.toml has a clip that says its words, and
   # the player's choices, with stand-in players (no sound plays)
   PYTHONPATH="$_root/lib" python -m unittest discover -s "$_root/tests/voice-guide"
+  # `bromigos assets`: the index's lines, a sync against a stand-in object storage that checks
+  # every signature and has no delete, and the key that is never shown
+  PYTHONPATH="$_root/lib" python -m unittest discover -s "$_root/tests/assets"
 }
 
 package() {
@@ -212,6 +215,8 @@ package() {
   # `bromigos keyring`: the keyring that keeps them, and the login that unlocks it (lib/bromigos_keyring.py)
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-keyring
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-storage
+  # `bromigos assets`: the company asset library (lib/bromigos_assets.py; docs/asset-library.md)
+  install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-assets
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-console
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-power-menu
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-splash
