@@ -5,8 +5,10 @@
 # refused: it stopped at the config ("couldn't be parsed" / "failed to parse YAML").
 # Recorded with lazygit v0.66.3 (go install github.com/jesseduffield/lazygit@v0.66.3)
 # on 2026-12-02 (--version: commit=, build date=, build source=unknown, version=unversioned, os=linux, arch=amd64, git version=2.56.1).
-# Record again: LAZYGIT=<path> BROMIGOS_RECORD_LAZYGIT=<which> BROMIGOS_RECORD_DATE=<date> \
-#   cargo test -p bromigos --test theme_lazygit lazygit_itself
+# Record again into a new directory, then replace theme_lazygit/ with it:
+#   LAZYGIT=<path> BROMIGOS_RECORD_LAZYGIT=<which> BROMIGOS_RECORD_DATE=<date> \
+#   BROMIGOS_RECORD_LAZYGIT_TO=<new dir> \
+#   cargo test -p bromigos --test theme_lazygit -- --ignored lazygit_itself
 # name verdict
 catppuccin-mocha loaded
 cinder loaded
