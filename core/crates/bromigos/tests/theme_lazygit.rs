@@ -303,10 +303,12 @@ fn the_apps_hook_never_replaces_the_users_own_file() {
 // The files are kept as they were, so a later palette edit, a new world or a comment in the
 // template doesn't stale the recording: the current renders are checked by `parse`, which
 // these verdicts hold to lazygit's rules. `lazygit_itself_loads_every_world` runs a real
-// lazygit when there is one (`$LAZYGIT`, else `lazygit` on PATH): every current world must
-// load and every recorded file must get its recorded verdict. With
+// lazygit (`$LAZYGIT`, else `lazygit` on PATH) only when asked for with `--ignored`, and
+// fails when there is none: every current world must load and every recorded file must get
+// its recorded verdict. With `BROMIGOS_RECORD_LAZYGIT_TO=<new dir>`,
 // `BROMIGOS_RECORD_LAZYGIT=<which lazygit, how got>` and `BROMIGOS_RECORD_DATE=<yyyy-mm-dd>`
-// it records the current files and verdicts again.
+// it also writes the current files and verdicts to that new directory, for a person to put
+// in place of `theme_lazygit/`. It never writes into `theme_lazygit/` itself.
 
 fn recorded_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/theme_lazygit")
@@ -492,9 +494,14 @@ fn lazygit_says(lazygit: &Path, home: &Path, text: &str) -> String {
     std::fs::write(cfg.join("bromigos.yml"), text).unwrap();
     let repo = home.join("repo");
     std::fs::create_dir_all(&repo).unwrap();
+    // like lazygit below: none of the caller's GIT_DIR, GIT_WORK_TREE or git config
     let git = Command::new("git")
         .args(["init", "-q"])
+        .arg(&repo)
         .current_dir(&repo)
+        .env_clear()
+        .env("HOME", home)
+        .env("PATH", absolute_path_var())
         .status()
         .unwrap();
     assert!(git.success());
@@ -521,12 +528,16 @@ fn lazygit_says(lazygit: &Path, home: &Path, text: &str) -> String {
     }
 }
 
+/// Runs only when asked for, and then needs a real lazygit:
+/// `LAZYGIT=<path> cargo test -p bromigos --test theme_lazygit -- --ignored lazygit_itself`.
+/// The default run checks the current renders with `parse` and holds `parse` to the
+/// recorded verdicts; this check asks lazygit itself.
 #[test]
+#[ignore = "runs real lazygit: LAZYGIT=<path> cargo test -p bromigos --test theme_lazygit -- --ignored lazygit_itself"]
 fn lazygit_itself_loads_every_world() {
-    let Some(lazygit) = find_lazygit() else {
-        eprintln!("no lazygit here (set LAZYGIT=<path>); theme_lazygit/ stands in for it");
-        return;
-    };
+    let lazygit = find_lazygit().unwrap_or_else(|| {
+        panic!("this check runs real lazygit, and there is none: set LAZYGIT=<path> or put lazygit on PATH")
+    });
     let ask = |text: &str| lazygit_says(&lazygit, tempfile::tempdir().unwrap().path(), text);
     let mut said = Vec::new();
     for (name, text) in cases() {
@@ -539,14 +550,36 @@ fn lazygit_itself_loads_every_world() {
         assert_eq!(verdict, want, "{name}");
         said.push((name, text, verdict));
     }
-    if let Ok(which) = std::env::var("BROMIGOS_RECORD_LAZYGIT") {
+    // lazygit still says of each recorded file what it said then
+    for (name, text, verdict) in recorded() {
+        assert_eq!(
+            ask(&text),
+            verdict,
+            "{name}: lazygit's verdict differs from theme_lazygit/"
+        );
+    }
+    // A new recording goes to a directory of its own, never into theme_lazygit/: a person
+    // looks at it and replaces theme_lazygit/ with it on purpose.
+    if let Some(dir) = std::env::var_os("BROMIGOS_RECORD_LAZYGIT_TO") {
+        let dir = PathBuf::from(dir);
+        let which = std::env::var("BROMIGOS_RECORD_LAZYGIT").expect(
+            "BROMIGOS_RECORD_LAZYGIT=<which lazygit, how got> goes with BROMIGOS_RECORD_LAZYGIT_TO",
+        );
+        let ours = std::fs::canonicalize(recorded_dir()).unwrap();
+        if let Ok(there) = std::fs::canonicalize(&dir) {
+            assert_ne!(
+                there, ours,
+                "record somewhere new, not into theme_lazygit/ itself"
+            );
+        }
+        std::fs::create_dir(&dir).unwrap_or_else(|e| {
+            panic!(
+                "{}: {e} (the recording goes to a new directory)",
+                dir.display()
+            )
+        });
         let (_, version) =
             detached_with_deadline(Command::new(&lazygit).arg("--version"), LAZYGIT_DEADLINE);
-        let dir = recorded_dir();
-        if dir.exists() {
-            std::fs::remove_dir_all(&dir).unwrap();
-        }
-        std::fs::create_dir_all(&dir).unwrap();
         let mut out = format!(
             "# What real lazygit said about each file beside this one: every world's rendered\n\
              # lazygit.yml when this was recorded, and two broken ones. Run with no terminal and\n\
@@ -555,8 +588,10 @@ fn lazygit_itself_loads_every_world() {
              # refused: it stopped at the config (\"couldn't be parsed\" / \"failed to parse YAML\").\n\
              # Recorded with lazygit {which}\n\
              # on {} (--version: {}).\n\
-             # Record again: LAZYGIT=<path> BROMIGOS_RECORD_LAZYGIT=<which> BROMIGOS_RECORD_DATE=<date> \\\n\
-             #   cargo test -p bromigos --test theme_lazygit lazygit_itself\n\
+             # Record again into a new directory, then replace theme_lazygit/ with it:\n\
+             #   LAZYGIT=<path> BROMIGOS_RECORD_LAZYGIT=<which> BROMIGOS_RECORD_DATE=<date> \\\n\
+             #   BROMIGOS_RECORD_LAZYGIT_TO=<new dir> \\\n\
+             #   cargo test -p bromigos --test theme_lazygit -- --ignored lazygit_itself\n\
              # name verdict\n",
             std::env::var("BROMIGOS_RECORD_DATE").unwrap_or_else(|_| "(date not given)".into()),
             version.trim()
@@ -566,14 +601,5 @@ fn lazygit_itself_loads_every_world() {
             out.push_str(&format!("{name} {verdict}\n"));
         }
         std::fs::write(dir.join("verdicts.txt"), out).unwrap();
-    } else {
-        // lazygit still says of each recorded file what it said then
-        for (name, text, verdict) in recorded() {
-            assert_eq!(
-                ask(&text),
-                verdict,
-                "{name}: lazygit's verdict differs from theme_lazygit/"
-            );
-        }
     }
 }
