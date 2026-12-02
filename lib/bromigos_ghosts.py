@@ -2752,6 +2752,35 @@ def channel_provider(channel):
     return "Discord" if str(channel or "").startswith("notify_discord") else "Slack"
 
 
+# A webhook address by its shape, as the lab's sender takes it (the engine's broker/notify.py:
+# https, the provider's host, a plain path): anything else it never posts to, so the command
+# refuses it before it reaches the lab. Discord's also starts /api/webhooks/.
+WEBHOOK_HOSTS = {"Slack": ("hooks.slack.com",), "Discord": ("discord.com", "discordapp.com")}
+WEBHOOK_LOOKS = {"Slack": "https://hooks.slack.com/services/…", "Discord": "https://discord.com/api/webhooks/…"}
+_WEBHOOK_URL = re.compile(r"https://[A-Za-z0-9.-]{1,200}(:[0-9]{1,5})?/[A-Za-z0-9._~/%-]{1,400}")
+
+
+def is_webhook(channel, value):
+    """Whether `value` has the shape of the webhook address `channel` (notify_slack…, notify_discord…) takes."""
+    provider = channel_provider(channel)
+    value = str(value or "").strip()
+    if not _WEBHOOK_URL.fullmatch(value):
+        return False
+    parts = urllib.parse.urlsplit(value)
+    if parts.hostname not in WEBHOOK_HOSTS[provider]:
+        return False
+    return provider != "Discord" or parts.path.startswith("/api/webhooks/")
+
+
+def not_a_webhook(channel):
+    """The refusal of a value that isn't a webhook address: what one looks like, never the value."""
+    provider = channel_provider(channel)
+    where = ("Slack: your app's Incoming Webhooks, Copy" if provider == "Slack"
+             else "Discord: the channel's Integrations, Webhooks, Copy Webhook URL")
+    return (f"that isn't a {provider} webhook address: one starts {WEBHOOK_LOOKS[provider]} ({where}). "
+            "Nothing was stored.")
+
+
 def test_why(why, provider, company, channel):
     """A failed or unsent test's reason in plain words."""
     why = clean(why, 40)
@@ -2765,8 +2794,14 @@ def test_why(why, provider, company, channel):
         return f"{provider} is taking messages more slowly right now (rate limited). Try the test again in a minute."
     if why == "unreachable":
         return f"the lab couldn't reach {provider} from its network. Try again; `bromigos lab doctor` checks the lab."
+    if why == "not_a_webhook":
+        return (f"what is stored is not a webhook address: a {provider} one starts {WEBHOOK_LOOKS[provider]}. Store the "
+                f"channel's webhook again with `bromigos connect token --company {company} --name {channel}`.")
     if why == "no_webhook_stored":
-        return (f"no webhook is stored for {channel} yet. Store one with "
+        # The lab's sender says the same (`no_address`) for no value and for a value that isn't a
+        # webhook address, so both are said.
+        return (f"the lab holds no webhook address it can use for {channel}: none is stored, or what is stored is not "
+                f"a webhook address (a {provider} one starts {WEBHOOK_LOOKS[provider]}). Store it with "
                 f"`bromigos connect token --company {company} --name {channel}`.")
     if why == "not_yet_in_broker":
         return "the lab hasn't picked up the address yet; it takes about seven minutes after storing. Try the test again then."
@@ -2863,18 +2898,31 @@ def set_must_see(store, company, kind, on):
         raise
 
 
+def _at(t):
+    """A time on this computer's clock with its zone's short name: 2026-11-28 03:00 PST."""
+    zone = time.strftime("%Z", time.localtime(t))
+    return clock(t) + (f" {zone}" if zone else "")
+
+
 def _who_when(changed_by, changed_at):
     who = changed_by.get("name") if isinstance(changed_by, dict) else None
-    who = clean(who, 60) or ("someone" if isinstance(changed_by, dict) else "")
+    # a store that sends no name (only the person's id) says "an owner": only an owner switches one
+    who = clean(who, 60) or ("an owner" if isinstance(changed_by, dict) else "")
     at = moment(changed_at)
-    zone = time.strftime("%Z", time.localtime(at)) if at else ""
-    return (f" by {who}" if who else "") + (f" on {clock(at)}" + (f" {zone}" if zone else "") if at else "")
+    return (f" by {who}" if who else "") + (f" on {_at(at)}" if at else "")
+
+
+# What never goes to Slack or Discord, whatever is turned on: the store's payload rule (the
+# engine's docs/sessions.md, "What a message holds"). Fixed words, never the lab's.
+NEVER_SENT = "a call's words, customer details, secrets, or anyone's free text"
 
 
 def render_outside(doc, company):
-    """What will and won't go to a company's Slack or Discord: the channels, the company's
-    must-see kinds, your own kinds, and the lab's own sentences. Names, never an account id."""
-    out = [f"What goes to {company}'s Slack or Discord:"]
+    """What will and will not go to a company's Slack or Discord, each said once: the channels,
+    then the kinds that will be sent, then what will not (a must-see kind turned off, by whom and
+    when; your own kinds that are off; what never goes). Built from the answer's fields; its
+    `says` repeats them in sentences, so it isn't printed. Names, never an account id."""
+    out = [f"What will and will not be sent to {company}'s Slack or Discord:"]
     channels = [c for c in doc.get("channels") or [] if isinstance(c, dict)]
     if not channels:
         out.append("  ○ No notice channel is connected: nothing goes out.")
@@ -2890,37 +2938,46 @@ def render_outside(doc, company):
                 f" ({clean(c.get('why'), 40)})" if c.get("why") else "")
         elif c.get("delivering"):
             ok = moment(c.get("last_ok"))
-            mark, state = "●", "connected, delivering" + (f" (last delivered {clock(ok)})" if ok else "")
+            mark, state = "●", "connected, delivering" + (f" (last delivered {_at(ok)})" if ok else "")
         else:
             mark, state = "◐", "connected; nothing sent yet, so not known to deliver"
         out += wrap(state, "      ", first=f"  {mark} {provider} ({name}, {whose}): ")
     if channels and doc.get("channels_heard") is False:
         out += wrap("The lab's sender hasn't reported on these channels yet.", "    ", first="    ")
-    out.append("  The company's must-see notices (for every founder, on by default):")
+    silent = "on, but nothing goes out: no channel delivers"
+    will, wont = [], []
     kinds = {k.get("kind"): k for k in doc.get("company_kinds") or [] if isinstance(k, dict)}
     for kind in MUST_SEE:
         k = kinds.get(kind)
+        ww = _who_when(k.get("changed_by"), k.get("changed_at")) if k and k.get("changed_by") else ""
         if k is None:
-            out.append(f"    · {kind}: the lab didn't say")
-            continue
-        ww = _who_when(k.get("changed_by"), k.get("changed_at")) if k.get("changed_by") else ""
-        if k.get("on"):
-            line = f"● {kind}: on" + ("" if k.get("will_send") is not False else ", but nothing goes out (no channel delivers)")
-            line += f", turned on{ww}" if ww else ""
+            wont.append(("·", f"{kind} (must-see): the lab didn't say whether it's on"))
+        elif not k.get("on"):
+            wont.append(("○", f"{kind} (must-see), turned off{ww}: {MUST_SEE_WORDS[kind]}"))
+        elif k.get("will_send") is False:
+            wont.append(("○", f"{kind} (must-see), {silent}"))
         else:
-            line = f"○ {kind}: off" + (f", turned off{ww}" if ww else "")
-        out += wrap(f"{line} ({MUST_SEE_WORDS[kind]})", "        ", first="    ")
+            will.append(("●", f"{kind} (must-see, for every founder{', turned back on' + ww if ww else ''}): "
+                              f"{MUST_SEE_WORDS[kind]}"))
     mine = doc.get("mine") if isinstance(doc.get("mine"), dict) else {}
-    what = [k for k in OUTSIDE_KINDS if k in (mine.get("what") or [])] if mine.get("what") is not None else []
-    if not what:
-        out += wrap(f"off. Turn them on with `bromigos shift notify set {company} --outside reserved,lead_decided` "
-                    "(the kinds: reserved, tags, lead_decided, digest; or all).", "      ", first="  ○ Your own notices: ")
-    else:
-        line = f"{', '.join(what)} ({clean(mine.get('cadence'), 10) or 'now'})"
+    mine_on = [k for k in OUTSIDE_KINDS if k in (mine.get("what") or [])]
+    mine_off = [k for k in OUTSIDE_KINDS if k not in mine_on]
+    if mine_on:
+        line = f"your own: {', '.join(mine_on)} ({clean(mine.get('cadence'), 10) or 'now'})"
         if mine.get("will_send") is False:
-            line += ", but nothing goes out (no channel delivers)"
-        out += wrap(line, "      ", first="  ● Your own notices: ")
-    for s in doc.get("says") or []:
-        if clean(s, 300):
-            out += wrap(clean(s, 300), "    ", first="  - ")
+            wont.append(("○", f"{line}: {silent}"))
+        else:
+            will.append(("●", line))
+    if mine_off and mine_on:
+        wont.append(("○", f"your own, off: {', '.join(mine_off)}"))
+    elif mine_off:
+        wont.append(("○", f"your own, all off: {', '.join(mine_off)}. Turn them on with `bromigos shift notify set "
+                          f"{company} --outside reserved,lead_decided` (or all)"))
+    wont.append(("✕", f"never, whatever is on: {NEVER_SENT}"))
+    out.append("  Will be sent:" if will else "  Will be sent: nothing.")
+    for mark, line in will:
+        out += wrap(line, "        ", first=f"    {mark} ")
+    out.append("  Will not be sent:")
+    for mark, line in wont:
+        out += wrap(line, "        ", first=f"    {mark} ")
     return "\n".join(out)
