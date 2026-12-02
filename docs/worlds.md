@@ -598,28 +598,42 @@ when the screen locks.
 ### Lowtown
 
 A rain city at night: neon, jazz and bounty boards. Stylish, lonely and awake. Wet
-streets, neon in pinks, blues and greens, elevated rails and fogged glass.
+streets, neon in pinks, blues and greens, elevated rails and fogged glass. The city sits
+under cloud that never lifts, so no moon shows here.
 
 **Scene.** From inside the Low Note, a basement jazz bar, looking up through a
-rain-streaked window at the street. The bar's neon sign is in frame. Its second O is a
-green ring around a black glass flame.
+rain-streaked window at the street. The bar's neon sign is in frame, and it hides the
+relay. Its second O is a green ring with a black glass flame inside, and the flame never
+lights.
 
-**Keeper.** Della Ash at the piano. She plays while you work, sits with a glass when you're
-idle, and closes the lid and rests her head on it when the screen locks.
+**Keeper.** Della Ash. She owns the bar and plays its piano, and she remembers everything
+said in it. She plays while you work. When you're idle she sits at the end of the bar with
+a glass, listening to the room. When the screen locks she closes the piano's lid and
+rests her head on it.
 
-- **Agents:** hover-cabs weaving between towers. One that needs you pulls up at the window
-  with its hazards blinking. A finished one lands and goes dark.
+- **Agents:** hover-cabs weaving between the towers. One that needs you pulls up at the
+  window with its hazards blinking. A finished one lands and goes dark.
 - **Network:** elevated trains, more and longer with more traffic.
-- **Notifications:** a billboard flips.
+- **Notifications:** a bounty board across the street flips to a new notice.
 - **CPU:** street traffic, from sparse to gridlock.
-- **Lab health:** the city's power flickers when degraded. A district blacks out when
-  something is down.
+- **Lab health:** the city's power flickers when something is degraded. A district blacks
+  out when something is down.
 - **Fills:** a ticker crawling round a tower, each fill in green or red.
-- **VECTOR:** a holographic figure on the bar sign that flickers to life when he speaks.
-- **Activity:** crowds while you work, thinning when you're idle. A stray cat sleeps on
-  the sign.
+- **VECTOR:** the line he keeps open runs through the relay in the sign. When he speaks,
+  the green ring brightens and buzzes. The flame stays black.
+- **Activity:** feet and umbrellas crowd past the window while you work, and thin out when
+  you're idle. When the screen locks the street empties. A stray cat sleeps on the warm
+  sign.
 - **Sound:** rain, piano, a bar's murmur, trains overhead, wet tyres.
 - **Lock screen:** rain runs down the window over the neon emblem.
+- **TV:** yes, a small set on the shelf behind the bar. A bar is a natural place for a
+  set, and it sits in the scene's light without covering the window or the sign. STATIC
+  hosts the guide, as in the den, because Della is at the piano across the room
+  ([A world's TV](#a-worlds-tv)).
+
+Della Ash and the Low Note are working names. The public lore export marks both as
+proposed. The post's mark and motto aren't part of this design. They are settled outside
+this repository.
 
 <!-- site:world:highwind -->
 ### Highwind
