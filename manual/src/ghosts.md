@@ -225,6 +225,63 @@ nothing. Only an owner (a founder) of the company can do this, on a computer tha
 your lab's private network. It ends with 0 when it's done, 3 when you aren't allowed or GitHub's
 step was refused (it says why), 4 when your lab didn't answer, and 5 when it ran out of time.
 
+### Notices in Slack or Discord
+
+Your lab can post notices to your company's Slack or Discord channel, so the founders see money
+problems, stuck work and anything the ghosts couldn't handle where they already look. It only
+posts: nothing written in the channel comes back. Each message links to the Lab board, where you
+decide.
+
+**Connect the channel.** In Slack, make an incoming webhook for the channel (in Discord: the
+channel's settings, then Integrations, then Webhooks). Then an owner stores it; it's asked for
+without being shown:
+
+```
+bromigos connect token --company example-co --name notify_slack
+```
+
+Use `notify_discord` for Discord. Your lab picks it up within about seven minutes. Then the command
+says what will and won't be sent there.
+
+**Test it.** An owner asks the lab to post one test message:
+
+```
+bromigos connect token --company example-co --name notify_slack --test
+```
+
+It says whether Slack took it, or why not in plain words, for example "the lab hasn't picked up
+the address yet; it takes about seven minutes after storing". Then what goes to the channel.
+
+**What goes there.**
+
+| Kind | What it is | On? |
+|---|---|---|
+| money | the ghosts' model accounts are all resting, so work waits, or a budget is spent | On once a channel is connected |
+| stuck | work the retries and the lead couldn't finish, named by its ticket | On once a channel is connected |
+| alert | a connection its service refused, or one that expires soon | On once a channel is connected |
+| reserved | a question only you may decide | Off: you turn it on |
+| tags | you were tagged | Off: you turn it on |
+| lead_decided | the lead answered a card for you (you can undo it) | Off: you turn it on |
+| digest | a morning and evening list of what waits on you | Off: you turn it on |
+
+The first three are the company's, for every founder. An owner can turn one off, and on again;
+everyone sees who did and when:
+
+```
+bromigos shift notify set example-co --must-see stuck off
+```
+
+The other four are yours, per company. Turn them on, choose when they go, or turn them off:
+
+```
+bromigos shift notify set example-co --outside reserved,lead_decided
+bromigos shift notify set example-co --outside all --outside-every hourly
+bromigos shift notify set example-co --outside off
+```
+
+`--outside-every` is `now` (the default), `hourly`, or `digest` (only in the morning and evening
+lists). `bromigos shift notify` shows what each company sends you outside.
+
 ### Is everything on
 
 ```

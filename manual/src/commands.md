@@ -92,10 +92,10 @@ This page lists the commands by task first, then each one in full.
 | [`bromigos media`](#bromigos-media) | Open [Your media](media.md) in the terminal: find and request media, see their channels and download progress, monitor, play or delete shows, films and albums. |
 | [`bromigos lab`](#bromigos-lab) | Open [the lab console](lab.md): your homelab's status, its GPUs, and jobs to run on them. |
 | [`bromigos ghosts`](#bromigos-ghosts) | See what [your ghosts](ghosts.md), your AI coding agents, are doing: every session, one in full with `show GS-12`, one live with `watch`, and the BRODEC jobs and Claude Code sessions on this computer with `local`. `requests` lists what they've asked you and `answer Q-41 --choice ID` answers one; `inbox` is what needs you. `register` lets ghosts leave notes in your Claude Code session, `send` and `ask` leave one yourself, `mailbox accept` decides what reaches a session, and `edition` shares a run's proof. |
-| [`bromigos connect`](#bromigos-connect) | What each of your companies has connected for [its ghosts](ghosts.md#connections): Google Workspace, mail, the tracker, GitHub, the model accounts (benched or not), its own tools, budgets and switches. A row that isn't connected says what it takes. `github --company example-co` makes [the company's GitHub App](ghosts.md#give-your-ghosts-read-access-to-your-code), which lets the lab read its private code: two clicks on GitHub. For a company's owners. |
+| [`bromigos connect`](#bromigos-connect) | What each of your companies has connected for [its ghosts](ghosts.md#connections): Google Workspace, mail, the tracker, GitHub, the model accounts (benched or not), its own tools, budgets and switches. A row that isn't connected says what it takes. `github --company example-co` makes [the company's GitHub App](ghosts.md#give-your-ghosts-read-access-to-your-code), which lets the lab read its private code: two clicks on GitHub. For a company's owners. `token --name notify_slack` stores the company's Slack webhook for [notices](ghosts.md#notices-in-slack-or-discord), and `--test` posts a test message to it. |
 | [`bromigos company`](#bromigos-company) | Have your lab make [a company's generated secrets](ghosts.md#make-a-companys-secrets), the ones nobody has to choose, and see what's still to do by hand. `setup example-co --check` only checks whether each could be made. For a company's owners. |
 | [`bromigos ghosts mcp`](#bromigos-ghosts-mcp) | The MCP server that lets a Claude Code or Codex session [talk to your ghosts](ghosts.md#let-claude-talk-to-your-ghosts): `send`, `ask` and `inbox`. Add it with `claude mcp add`. |
-| [`bromigos shift`](#bromigos-shift) | Open [the shift](lab.md#the-shift) on the desktop: the shift window, or Peek with `peek`. `open /c/example-co/s/GS-226` opens one session, and `open --ref example-co/app#211` the session for an issue or pull request. `notify set` sets a company's quiet hours and how finished work is told. |
+| [`bromigos shift`](#bromigos-shift) | Open [the shift](lab.md#the-shift) on the desktop: the shift window, or Peek with `peek`. `open /c/example-co/s/GS-226` opens one session, and `open --ref example-co/app#211` the session for an issue or pull request. `notify set` sets a company's quiet hours, how finished work is told, and which of your notices also go to its [Slack or Discord](ghosts.md#notices-in-slack-or-discord) (`--outside`). |
 | [`bromigos business`](#bromigos-business) | Check a [business manifest](business.md), render the files it makes, and compare them with what's live. `adopt` writes one for a business you set up by hand. `provision tickets` sets up its tracker in your lab, as a pull request to your lab repository. |
 | [`bromigos hw salvage`](#bromigos-hw-salvage) | See what this computer could run as a home server, before you [install bromigOS Server](server-setup.md#check-the-computer-first) on it. It reads the hardware and changes nothing. |
 
@@ -819,7 +819,7 @@ From the `bromigos-core` package.
 What each of your companies has connected for its agents (Google Workspace, mail, the tracker, GitHub, the model accounts, its own tools, budgets and switches, social accounts) and how each stands, from your lab's session store.
 
 ```text
-bromigos connect [--company NAME] [--json] | github --company NAME [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait]
+bromigos connect [--company NAME] [--json] | github --company NAME [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test
 ```
 
 For example:
@@ -835,6 +835,8 @@ bromigos connect google --company example-co --connection sam --use meeting
 bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co
 bromigos connect admin --company example-co --name funnel
 bromigos connect token --company example-co --name studio --project drafts
+bromigos connect token --company example-co --name notify_slack
+bromigos connect token --company example-co --name notify_slack --test
 ```
 
 From the `bromigos-core` package.
@@ -2649,7 +2651,7 @@ From the `bromigos-desktop` package.
 The shift on the desktop: the window (opening on the Command Center, every company at once, with its calendar and crew), the bar's Peek and the item's reading, all opening the same session routes.
 
 ```text
-bromigos shift [open [ROUTE | command | calendar[/day|/month] | crew | --ref REF]] | peek [pin|close] | bar | status [--json] | notices [--once] | notify [--json] | notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off] [--digest-at HH:MM] [--requests-in-quiet on|off] | render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]] [--profile GHOST] [--crew]
+bromigos shift [open [ROUTE | command | calendar[/day|/month] | crew | --ref REF]] | peek [pin|close] | bar | status [--json] | notices [--once] | notify [--json] | notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off] [--digest-at HH:MM] [--requests-in-quiet on|off] [--outside KINDS|all|off] [--outside-every now|hourly|digest] [--must-see money|stuck|alert on|off] | render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]] [--profile GHOST] [--crew]
 ```
 
 For example:
@@ -2664,6 +2666,7 @@ bromigos shift open --ref example-co/app#211
 bromigos shift peek
 bromigos shift status --json
 bromigos shift notify set example-co --quiet 22:00-07:00 --completions digest
+bromigos shift notify set example-co --outside reserved,lead_decided --outside-every now
 ```
 
 From the `bromigos-desktop` package.

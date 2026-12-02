@@ -2726,3 +2726,201 @@ def lab_unreachable(e):
     if "resolv" in str(e.words).lower() or "Name or service" in str(e.words):
         words += " " + PRIVATE_NAMES
     return words
+
+
+# ------------------------------------------------------------------ notices to Slack or Discord
+# A company's notice channels: an incoming webhook stored with `bromigos connect token --name
+# notify_slack` (or notify_discord, or notify_slack_<name> …). The lab posts to it and nothing
+# calls in. Three things go there: the company's must-see notices (money, stuck, alert; on once a
+# channel is connected, an owner may turn one off), and each founder's own kinds, off unless they
+# turn them on (`bromigos shift notify set COMPANY --outside …`). Two of the lab's routes say
+# what will and won't go, and post one fixed test message (the engine's docs/sessions.md, "Out to
+# Slack or Discord"). Every word about a channel comes from the lab's answer.
+
+NOTIFY_CHANNEL = re.compile(r"notify_(slack|discord)(_[a-z0-9_]{1,40})?")
+MUST_SEE = ("money", "stuck", "alert")
+MUST_SEE_WORDS = {"money": "every model account of an engine resting, or a budget spent",
+                  "stuck": "work that reached a person after the retries and the lead both failed",
+                  "alert": "a connection its service refused, or one that expires soon"}
+OUTSIDE_KINDS = ("reserved", "tags", "lead_decided", "digest")
+TEST_WAIT_S = 90               # how long `--test` follows a message still on its way
+TEST_EVERY_S = 3
+
+
+def channel_provider(channel):
+    """Slack or Discord, from a notice channel's connection name."""
+    return "Discord" if str(channel or "").startswith("notify_discord") else "Slack"
+
+
+def test_why(why, provider, company, channel):
+    """A failed or unsent test's reason in plain words."""
+    why = clean(why, 40)
+    if why == "http_404":
+        return (f"{provider} answered that the webhook doesn't exist (404): it was deleted, or copied wrong. Make a new "
+                f"one in {provider} and store it again with `bromigos connect token --company {company} --name {channel}`.")
+    if why == "http_403":
+        return (f"{provider} refused the webhook (403): it was turned off, or the app that made it was removed. Make a "
+                f"new one and store it again with `bromigos connect token --company {company} --name {channel}`.")
+    if why == "rate_limited":
+        return f"{provider} is taking messages more slowly right now (rate limited). Try the test again in a minute."
+    if why == "unreachable":
+        return f"the lab couldn't reach {provider} from its network. Try again; `bromigos lab doctor` checks the lab."
+    if why == "no_webhook_stored":
+        return (f"no webhook is stored for {channel} yet. Store one with "
+                f"`bromigos connect token --company {company} --name {channel}`.")
+    if why == "not_yet_in_broker":
+        return "the lab hasn't picked up the address yet; it takes about seven minutes after storing. Try the test again then."
+    if why == "not_configured":
+        return f"the lab's settings don't send {company}'s notices to {channel} yet: the lab's operator adds it."
+    if why == "broker_not_taking":
+        return "the part of the lab that sends notices isn't taking messages right now. `bromigos lab doctor` checks why."
+    if re.fullmatch(r"http_[0-9]{3}", why):
+        return f"{provider} answered with an error ({why[5:]}). Try again in a few minutes."
+    return f"the lab says: {why}." if why else "the lab gave no reason."
+
+
+def _notify_refusal(e, company, channel, what):
+    """The receiver's refusal of a notice route in plain words, as the same kind of Problem."""
+    words = connect_error(e)
+    if e.status == 403:
+        if e.reason == "scope_missing":
+            return Denied(words, e.status, e.body)
+        return Denied(f"only an owner (a founder) of {company} can {what}.", e.status, e.body)
+    if e.status == 404:
+        if e.reason == "unknown_company":
+            return NotFound(f"your lab doesn't know {company} as one of your companies. `bromigos connect` lists yours.",
+                            e.status, e.body)
+        if e.reason == "unknown_connection":
+            return NotFound(f"the lab's settings name no notice channel {channel} for {company}." +
+                            (f" The lab says: {words}" if words and words != "not found" else ""), e.status, e.body)
+        if e.reason == "unknown_test":
+            return NotFound("the lab no longer knows that test message. Run the test again.", e.status, e.body)
+        return NotFound(f"your lab can't {what} yet (it is older than this bromigos).", e.status, e.body)
+    if e.status == 502 and e.reason == "store_too_old":
+        return Unreachable(f"your lab's session store is older than this command, so it can't {what} yet. "
+                           "Update the lab, then try again.", e.status, e.body)
+    if e.status == 400:
+        return Bad(words, e.status, e.body)
+    return e
+
+
+def notify_test(store, company, channel, wait=TEST_WAIT_S, every=TEST_EVERY_S):
+    """POST /v1/connect/notify/test {"company", "channel"}, then its `poll` while the message is on
+    its way, for at most `wait` seconds: the last answer {state, took, why, channel_state, words …}."""
+    try:
+        doc = store.send("POST", "/v1/connect/notify/test", {"company": company, "channel": channel, "surface": "cli"})
+        deadline = now() + wait
+        while doc.get("state") not in ("sent", "failed") and isinstance(doc.get("poll"), dict) and now() < deadline:
+            sleep(every)
+            poll = doc["poll"]
+            path = poll.get("path") if isinstance(poll.get("path"), str) else ""
+            if not path.startswith("/v1/connect/notify/test"):
+                break
+            body = poll.get("body") if isinstance(poll.get("body"), dict) else {"company": company, "test_id": doc.get("test_id")}
+            doc = store.send("POST", path, body)
+        return doc
+    except Problem as e:
+        if e.status:
+            raise _notify_refusal(e, company, channel, "send a test message") from None
+        raise
+
+
+def render_test(doc, company, channel):
+    """(words, exit code) for a test message's answer."""
+    provider = channel_provider(channel)
+    state = doc.get("state")
+    if state == "sent" and doc.get("took") is not False:
+        return (f"{provider} took the test message for {company} ({channel}): look for it in the channel."), OK
+    if state == "failed" or doc.get("took") is False:
+        return f"{provider} did not take the test message for {company} ({channel}): " + test_why(
+            doc.get("why"), provider, company, channel), DENIED
+    return (f"The test message for {company} is still on its way ({clean(state, 20) or 'no state'}) after "
+            f"{TEST_WAIT_S} seconds: nothing has said whether {provider} took it. Run the test again in a few minutes; "
+            "`bromigos lab doctor` checks the lab."), 5
+
+
+def notify_outside(store, company):
+    """GET /v1/t/{company}/notify/outside: what will and won't go to the company's channels, for you."""
+    try:
+        return store.get(f"/v1/t/{urllib.parse.quote(company, safe='')}/notify/outside", cached=False)
+    except Problem as e:
+        if e.status == 403:
+            raise Denied(f"a viewer of {company} can't see what goes to its Slack or Discord.", e.status, e.body)
+        if e.status == 404:
+            raise NotFound(f"your lab can't say yet what goes to {company}'s Slack or Discord (it is older than this "
+                           "bromigos).", e.status, e.body)
+        raise
+
+
+def set_must_see(store, company, kind, on):
+    """POST /v1/t/{company}/notify/company {"kind", "on"}: an owner turns a must-see kind on or off."""
+    try:
+        return store.send("POST", f"/v1/t/{urllib.parse.quote(company, safe='')}/notify/company",
+                          {"kind": kind, "on": bool(on), "surface": "cli"})
+    except Problem as e:
+        if e.status:
+            raise _notify_refusal(e, company, "", "turn the company's must-see notices on or off") from None
+        raise
+
+
+def _who_when(changed_by, changed_at):
+    who = changed_by.get("name") if isinstance(changed_by, dict) else None
+    who = clean(who, 60) or ("someone" if isinstance(changed_by, dict) else "")
+    at = moment(changed_at)
+    zone = time.strftime("%Z", time.localtime(at)) if at else ""
+    return (f" by {who}" if who else "") + (f" on {clock(at)}" + (f" {zone}" if zone else "") if at else "")
+
+
+def render_outside(doc, company):
+    """What will and won't go to a company's Slack or Discord: the channels, the company's
+    must-see kinds, your own kinds, and the lab's own sentences. Names, never an account id."""
+    out = [f"What goes to {company}'s Slack or Discord:"]
+    channels = [c for c in doc.get("channels") or [] if isinstance(c, dict)]
+    if not channels:
+        out.append("  ○ No notice channel is connected: nothing goes out.")
+    for c in channels:
+        name = clean(c.get("connection"), 60)
+        provider = clean(c.get("provider"), 20).capitalize() or channel_provider(name)
+        whose = "the company's channel" if c.get("company") is not False else "your own"
+        if not c.get("connected"):
+            mark, state = "○", "not connected: nothing goes there"
+        elif c.get("delivering") is False:
+            n = c.get("failures") if isinstance(c.get("failures"), int) else 0
+            mark, state = "✕", "not delivering" + (f": the last {n} messages failed" if n else "") + (
+                f" ({clean(c.get('why'), 40)})" if c.get("why") else "")
+        elif c.get("delivering"):
+            ok = moment(c.get("last_ok"))
+            mark, state = "●", "connected, delivering" + (f" (last delivered {clock(ok)})" if ok else "")
+        else:
+            mark, state = "◐", "connected; nothing sent yet, so not known to deliver"
+        out += wrap(state, "      ", first=f"  {mark} {provider} ({name}, {whose}): ")
+    if channels and doc.get("channels_heard") is False:
+        out += wrap("The lab's sender hasn't reported on these channels yet.", "    ", first="    ")
+    out.append("  The company's must-see notices (for every founder, on by default):")
+    kinds = {k.get("kind"): k for k in doc.get("company_kinds") or [] if isinstance(k, dict)}
+    for kind in MUST_SEE:
+        k = kinds.get(kind)
+        if k is None:
+            out.append(f"    · {kind}: the lab didn't say")
+            continue
+        ww = _who_when(k.get("changed_by"), k.get("changed_at")) if k.get("changed_by") else ""
+        if k.get("on"):
+            line = f"● {kind}: on" + ("" if k.get("will_send") is not False else ", but nothing goes out (no channel delivers)")
+            line += f", turned on{ww}" if ww else ""
+        else:
+            line = f"○ {kind}: off" + (f", turned off{ww}" if ww else "")
+        out += wrap(f"{line} ({MUST_SEE_WORDS[kind]})", "        ", first="    ")
+    mine = doc.get("mine") if isinstance(doc.get("mine"), dict) else {}
+    what = [k for k in OUTSIDE_KINDS if k in (mine.get("what") or [])] if mine.get("what") is not None else []
+    if not what:
+        out += wrap(f"off. Turn them on with `bromigos shift notify set {company} --outside reserved,lead_decided` "
+                    "(the kinds: reserved, tags, lead_decided, digest; or all).", "      ", first="  ○ Your own notices: ")
+    else:
+        line = f"{', '.join(what)} ({clean(mine.get('cadence'), 10) or 'now'})"
+        if mine.get("will_send") is False:
+            line += ", but nothing goes out (no channel delivers)"
+        out += wrap(line, "      ", first="  ● Your own notices: ")
+    for s in doc.get("says") or []:
+        if clean(s, 300):
+            out += wrap(clean(s, 300), "    ", first="  - ")
+    return "\n".join(out)

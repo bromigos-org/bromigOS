@@ -299,6 +299,77 @@ A second run says each part is **already there**, with what the App reads, and s
 
 Exit status: 0 done (or, with `--check`, nothing failed), 1 a part the lab couldn't keep (`--check`), 2 a bad option, 3 not signed in, not an owner, a company the lab doesn't know as yours or isn't set up for, or GitHub's step refused (in the lab's words), 4 the lab didn't answer, 5 GitHub or the lab didn't finish in time. A receiver older than the route answers 404, and the command says so.
 
+### Notices in Slack or Discord
+
+A company can send notices to its own Slack or Discord channel, so that money problems, stuck work and anything the ghosts couldn't handle reach the founders where they already look. The lab only posts. Nothing anyone writes in the channel comes back: no reply there starts work or answers a card, and every message links to the thing on the Lab board, where the decision is made, signed in.
+
+**Connecting a channel.** An owner stores the channel's incoming webhook as a token, without showing it:
+
+```text
+bromigos connect token --company example-co --name notify_slack      # Slack's incoming webhook
+bromigos connect token --company example-co --name notify_discord    # Discord's
+```
+
+`notify_slack_NAME` (and `notify_discord_NAME`) is a further channel, a founder's own, when the lab's settings name it. The lab picks the address up within about seven minutes. Then the command says plainly what will and won't be sent there, so nobody takes a silent channel for a live one, and how to test it.
+
+**What goes there.** Two kinds of notices:
+
+| Kind | What it is | On by default? |
+|---|---|---|
+| `money` | every model account of an engine is resting, so work waits; or a budget is spent | yes, once a channel is connected |
+| `stuck` | work that reached a person after the engine's retries and the lead both failed, named by its ticket's title | yes, once a channel is connected |
+| `alert` | a connection its service refused, or one that expires soon | yes, once a channel is connected |
+| `reserved` | a question only you may decide, with the steps to take | no: yours to turn on |
+| `tags` | you were tagged | no: yours to turn on |
+| `lead_decided` | the lead answered a card for you; you can undo it from the card | no: yours to turn on |
+| `digest` | a morning and an evening list (08:00 and 18:00 your time) of what waits on you | no: yours to turn on |
+
+The first three are the company's must-see notices, for every founder. An owner may turn one off, and on again; the change is kept on the record, with who made it and when:
+
+```text
+bromigos shift notify set example-co --must-see stuck off
+```
+
+The other four are each founder's own, off until you turn them on, per company:
+
+```text
+bromigos shift notify set example-co --outside reserved,lead_decided --outside-every now
+bromigos shift notify set example-co --outside off
+```
+
+`--outside` takes the kinds separated by commas, `all`, or `off`. `--outside-every` is when they go: `now` (a burst within 30 seconds is one message), `hourly` (at the top of the next hour) or `digest` (only in the two digests). Quiet hours hold them like any notice. `bromigos shift notify` lists each company's setting ("to Slack or Discord: reserved, lead_decided (now)", or "off"). It is the store's per-founder `outbound` setting in `PUT /v1/me/notify`: `{what, cadence}`, or null for off.
+
+**Testing a channel.** An owner asks the lab to post one fixed test message through the stored webhook:
+
+```text
+$ bromigos connect token --company example-co --name notify_slack --test
+Asking the lab to post a test message to example-co's Slack (notify_slack); this can take a minute...
+Slack took the test message for example-co (notify_slack): look for it in the
+channel.
+
+What goes to example-co's Slack or Discord:
+  ● Slack (notify_slack, the company's channel): connected, delivering (last
+      delivered 2026-11-28 11:00)
+  ✕ Discord (notify_discord, the company's channel): not delivering: the last 3
+      messages failed (http_500)
+  The company's must-see notices (for every founder, on by default):
+    ● money: on (every model account of an engine resting, or a budget spent)
+    ○ stuck: off, turned off by Sam Rivera on 2026-11-27 17:30 UTC (work that
+        reached a person after the retries and the lead both failed)
+    ● alert: on (a connection its service refused, or one that expires soon)
+  ○ Your own notices: off. Turn them on with `bromigos shift notify set
+      example-co --outside reserved,lead_decided` (the kinds: reserved, tags,
+      lead_decided, digest; or all).
+  - Nothing said in Slack or Discord comes back: decisions stay on the Lab
+    board.
+```
+
+When Slack (or Discord) doesn't take it, the command says why in plain words: the webhook was deleted or copied wrong (404), turned off (403), rate limited, the lab couldn't reach Slack, no webhook is stored yet, the lab hasn't picked the address up yet (about seven minutes after storing), the lab's settings don't send this company's notices to that channel, or the lab's sender isn't taking messages. A person is named, never by an id.
+
+It asks the same receiver as `bromigos connect`, with the same sign-in: `POST /v1/connect/notify/test {"company", "channel"}`, then the answer's `poll` (`POST /v1/connect/notify/test/result {"company", "test_id"}`) while the message is on its way, for at most 90 seconds. What will and won't be sent is `GET /v1/t/{tenant}/notify/outside` (owners and members; a viewer is refused), and the must-see switch `POST /v1/t/{tenant}/notify/company {"kind", "on"}` (owners). Every channel, state, name and sentence comes from the lab's answers.
+
+Exit status of `--test`: 0 Slack or Discord took it; 2 a bad option (`--test` goes with a notice channel's name only); 3 it wasn't taken, you aren't an owner of the company, the sign-in can only read, or the lab doesn't know the company or the channel; 4 the lab didn't answer, or its session store is older than the command; 5 nothing said whether the message got there within 90 seconds.
+
 ## Is everything on
 
 `bromigos ghosts status` answers that for each of your companies, on one screen, from the same answers every surface reads with your own sign-in (`GET /v1/connections`, `GET /v1/schedules` and the Command Center):
@@ -393,6 +464,7 @@ decision.
 | `PUT /v1/t/{tenant}/sessions/{id}/seen` | `seen` | `{"seq", "device"}` → `seen_seq`. The store only ever moves it forward |
 | `GET /v1/me/notices?after=&wait=25` | `notices` | `notices[] {notice_seq, tenant, collapse_key, action: show\|update\|retract, priority, deliver: banner\|card\|held, because, open, lock_text}`, `next` |
 | `POST /v1/me/presence`, `GET`/`PUT /v1/me/notify` | the desktop | presence and notification settings, through the same functions |
+| `GET /v1/t/{tenant}/notify/outside`, `POST /v1/t/{tenant}/notify/company` | `connect token --name notify_…`, `shift notify set --must-see` | what will and won't go to the company's Slack or Discord, and an owner's must-see switch ([Notices in Slack or Discord](#notices-in-slack-or-discord)) |
 
 **Answering.** `answer` reads the request and prints it whole before anything is sent:
 the category (fixed words: Money, Arming, Funds, Legal terms, A secret, Sending as you,
@@ -658,7 +730,7 @@ A new field may appear in schema 1. A change to an existing one means schema 2.
 | 2 | Bad input: an unknown option, a REF of no known form, a bad `--limit`, or no `url` in `ghosts.toml`. |
 | 3 | Denied: not signed in, the sign-in refused, `403`, `404` (no such session that you can see), `410` (an edition withdrawn), a note the mailbox refused, or a lab that doesn't publish editions. |
 | 4 | The store didn't answer (the kept answer is shown with its age, if there is one), or it refused with a `409`: answered first, a newer version, expired, a fourth hop, an edition not previewed. |
-| 5 | `acts stop` or `start`: the lab didn't report the change within the time it promises. |
+| 5 | `acts stop` or `start`: the lab didn't report the change within the time it promises. `connect token --test`: nothing said whether the test message got there in time. |
 
 ## Tests
 

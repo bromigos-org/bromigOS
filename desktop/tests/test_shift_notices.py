@@ -259,6 +259,102 @@ class NotifyCommandTest(unittest.TestCase):
         for bad in (("--quiet", "25:00-07:00"), ("--completions", "loud"), ("--digest-at", "8am"), ("--nope", "x")):
             self.assertEqual(self.run_bin("notify", "set", "example-co", *bad).returncode, 2, bad)
 
+    @unittest.skipIf(D.S is None, "the shift's reader isn't in this checkout")
+    def test_outside_to_slack_or_discord(self):
+        """--outside and --outside-every: the store's `outbound`, {what, cadence} or null for off."""
+        r = self.run_bin("notify")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("to Slack or Discord: off", r.stdout, "off unless the founder turns it on")
+        r = self.run_bin("notify", "set", "example-co", "--outside", "lead_decided,reserved", "--outside-every", "hourly")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("reserved, lead_decided (hourly)", r.stdout)
+        self.assertIn("--name notify_slack --test", r.stdout)
+        r = self.run_bin("notify", "set", "example-co", "--outside", "off")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("None of your own notices go to example-co's Slack or Discord", r.stdout)
+        for bad in (("--outside", "money"), ("--outside", ""), ("--outside", "tags,nope"), ("--outside-every", "daily"),
+                    ("--outside-every", "hourly"), ("--outside", "off", "--outside-every", "now")):
+            r = self.run_bin("notify", "set", "example-co", *bad)
+            self.assertEqual(r.returncode, 2, bad)
+        self.assertIn("Add --outside KINDS", self.run_bin("notify", "set", "example-co", "--outside-every", "now").stderr)
+
+    @unittest.skipIf(D.S is None, "the shift's reader isn't in this checkout")
+    def test_must_see_is_the_companys_switch(self):
+        r = self.run_bin("notify", "set", "example-co", "--must-see", "stuck", "off")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("example-co's must-see stuck notices are off, for every founder, on the record.", r.stdout)
+        self.assertNotIn("Saved", r.stdout, "a company switch alone leaves your own settings as they are")
+        for bad in (("--must-see", "stuck"), ("--must-see", "tags", "on"), ("--must-see", "money", "maybe")):
+            self.assertEqual(self.run_bin("notify", "set", "example-co", *bad).returncode, 2, bad)
+
+
+class OutsideSettingTest(unittest.TestCase):
+    """What `notify set` sends the store: the founder's other settings kept, `outbound` set."""
+
+    @classmethod
+    def setUpClass(cls):
+        from importlib.machinery import SourceFileLoader
+        import types
+        loader = SourceFileLoader("bromigos_shift_cmd", BIN)
+        cls.M = types.ModuleType(loader.name)
+        cls.M.__file__ = BIN
+        loader.exec_module(cls.M)
+
+    class Src:
+        def __init__(self, tenants):
+            self.tenants, self.put = tenants, None
+
+        def notify_prefs(self):
+            return {"tenants": json.loads(json.dumps(self.tenants))}
+
+        def set_notify_prefs(self, tenants):
+            self.put = tenants
+
+        def set_must_see(self, tenant, kind, on):
+            self.switched = (tenant, kind, on)
+            return {"status": "switched"}
+
+    def set(self, tenants, *args):
+        src = self.Src(tenants)
+        with mock.patch("sys.stdout"), mock.patch("sys.stderr"):
+            code = self.M.notify_set(src, ["example-co", *args])
+        return code, src.put
+
+    def test_kinds_in_the_stores_order_and_now_by_default(self):
+        code, put = self.set({"example-co": {"completions": "digest"}}, "--outside", "tags,reserved")
+        self.assertEqual(code, 0)
+        self.assertEqual(put["example-co"], {"completions": "digest", "outbound": {"what": ["reserved", "tags"], "cadence": "now"}})
+
+    def test_all_and_every(self):
+        code, put = self.set({}, "--outside", "all", "--outside-every", "digest")
+        self.assertEqual(put["example-co"]["outbound"], {"what": ["reserved", "tags", "lead_decided", "digest"], "cadence": "digest"})
+
+    def test_every_alone_keeps_the_kinds_and_kinds_alone_keep_the_cadence(self):
+        was = {"example-co": {"outbound": {"what": ["tags"], "cadence": "hourly"}}}
+        self.assertEqual(self.set(was, "--outside-every", "now")[1]["example-co"]["outbound"], {"what": ["tags"], "cadence": "now"})
+        self.assertEqual(self.set(was, "--outside", "digest")[1]["example-co"]["outbound"], {"what": ["digest"], "cadence": "hourly"})
+
+    def test_off_is_null_and_nothing_is_sent_on_a_bad_value(self):
+        was = {"example-co": {"outbound": {"what": ["tags"], "cadence": "hourly"}}, "other-co": {"completions": "off"}}
+        code, put = self.set(was, "--outside", "off")
+        self.assertIsNone(put["example-co"]["outbound"])
+        self.assertEqual(put["other-co"], {"completions": "off"}, "other companies' settings go back as they were")
+        self.assertEqual(self.set(was, "--outside", "money"), (2, None))
+        self.assertEqual(self.set({}, "--outside-every", "now"), (2, None))
+
+    def test_must_see_with_your_own_setting(self):
+        src = self.Src({})
+        with mock.patch("sys.stdout"), mock.patch("sys.stderr"):
+            code = self.M.notify_set(src, ["example-co", "--must-see", "money", "on", "--outside", "tags"])
+        self.assertEqual(code, 0)
+        self.assertEqual(src.switched, ("example-co", "money", True))
+        self.assertEqual(src.put["example-co"]["outbound"], {"what": ["tags"], "cadence": "now"})
+
+    def test_listing_words(self):
+        self.assertEqual(self.M.outside_words(None), "off")
+        self.assertEqual(self.M.outside_words({"what": ["lead_decided", "reserved"], "cadence": "hourly"}),
+                         "reserved, lead_decided (hourly)")
+
 
 if __name__ == "__main__":
     unittest.main()

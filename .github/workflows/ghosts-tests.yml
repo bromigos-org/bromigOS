@@ -17,6 +17,7 @@ on:
       - "bin/bromigos-company"
       # a new command in bin/ needs its install line (tests/ghosts/test_packaged.py)
       - "bin/bromigos-*"
+      - "desktop/bin/bromigos-*"
       - "packaging/*/PKGBUILD"
       - "homelab/lib/bromigos_homelab/ghostsdoctor.py"
       - "tests/ghosts/**"
