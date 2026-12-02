@@ -1,0 +1,74 @@
+# Gruvbox's colours (docs/theming.md, "colors.toml"). Each hex is a colour of Gruvbox's dark
+# palette (morhetz/gruvbox, https://github.com/morhetz/gruvbox, MIT licence), named in its
+# comment, except where the comment says how it is made from them: the dark surfaces behind
+# a warning or an error, and the selected error. The terminal is Gruvbox's own dark
+# terminal palette, the neutral colours for 0 to 7 and the bright ones for 8 to 15.
+
+# ---- surfaces, darkest first
+background = "#282828"     # bg0
+void = "#1d2021"           # bg0_h, below the background
+panel = "#3c3836"          # bg1: a panel sits lighter than the background
+selection = "#504945"      # bg2
+
+# ---- ink
+primary = "#fabd2f"        # bright yellow
+soft = "#8ec07c"           # bright aqua
+dim = "#a89984"            # fg4
+text = "#ebdbb2"           # fg1, Gruvbox's main ink
+muted = "#bdae93"          # fg3
+faint = "#928374"          # gray, about 4:1 on bg0
+
+# ---- signals
+warn = "#fe8019"           # bright orange
+danger = "#fb4934"         # bright red
+warn_surface = "#533a25"   # bg0 with 20% bright orange
+danger_surface = "#522f2a" # bg0 with 20% bright red
+danger_text = "#fbf1c7"    # fg0
+
+[colors]
+cyan = "#83a598"           # bright blue
+gold = "#fabd2f"           # bright yellow
+white = "#fbf1c7"          # fg0: Gruvbox's lightest ink
+rust = "#72342c"           # bg0 with 35% bright red, behind a selected error
+
+[holo]
+line = "primary"
+glow = "soft"
+label = "text"
+highlight = "white"
+
+[widgets]
+frame = "dim"
+header = "primary"
+value = "soft"
+graph = "cyan"
+track = "selection"
+
+[terminal]
+foreground = "text"
+background = "background"
+color0 = "#282828"         # bg0
+color1 = "#cc241d"         # red
+color2 = "#98971a"         # green
+color3 = "#d79921"         # yellow
+color4 = "#458588"         # blue
+color5 = "#b16286"         # purple
+color6 = "#689d6a"         # aqua
+color7 = "#a89984"         # fg4
+color8 = "#928374"         # gray
+color9 = "danger"
+color10 = "#b8bb26"        # bright green
+color11 = "gold"
+color12 = "cyan"
+color13 = "#d3869b"        # bright purple
+color14 = "soft"
+color15 = "text"
+
+[qt]
+view = "#282828"           # bg0
+view_alt = "#32302f"       # bg0_s
+header = "#3c3836"         # bg1
+window_alt = "#3c3836"     # bg1
+button = "#504945"         # bg2
+neutral_on_selection = "#726041"   # bg2 with 20% bright yellow
+negative_on_selection = "rust"

@@ -42,8 +42,8 @@ An AI program that writes code for you in a terminal. bromigOS shows agents that
 ## Colour theme
 
 A [theme](#theme) that changes the colours of everything and shows the [den](#den) in
-those colours. bromigOS has eight: Cinder, Lowtown, Highwind, Deepvein, Catppuccin Mocha,
-Nord, and Wick · Tidewell and Wick · Mire, the den in Tidewell's and Mire's colours.
+those colours. bromigOS has nine: Cinder, Lowtown, Highwind, Deepvein, Catppuccin Mocha,
+Nord, Gruvbox, and Wick · Tidewell and Wick · Mire, the den in Tidewell's and Mire's colours.
 
 ## Creation tools
 

@@ -1,0 +1,6 @@
+# Gruvbox (docs/theming.md): a colour theme in Gruvbox's dark palette. Colours only, with
+# the den behind them. The palette is Gruvbox's (https://github.com/morhetz/gruvbox, MIT
+# licence; docs/ASSETS.md).
+name = "Gruvbox"
+description = "Gruvbox's dark palette: warm retro yellows on a dark brown-grey."
+mode = "dark"
