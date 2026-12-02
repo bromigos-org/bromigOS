@@ -124,6 +124,9 @@ command only shows what it would write. Before the first run, make the workspace
 projects in Plane, and store the bot's key where your lab keeps secrets. The command
 reminds you.
 
+[Plane in your lab](plane.md) walks through it from the first sign-in, and says what Plane's
+licence (AGPL-3.0) asks of you if you change Plane or offer it to others.
+
 Linear is hosted by Linear, so there's nothing to set up in your lab. Your lab only needs
 the key.
 

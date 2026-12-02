@@ -42,6 +42,7 @@
     - [Lab models](lab-models.md)
     - [Your lab's private network](lab-network.md)
     - [Business manifests](business.md)
+        - [Plane in your lab](plane.md)
     - [Your ghosts](ghosts.md)
     - [The shift](shift.md)
     - [The Command Center](command-center.md)
