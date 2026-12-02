@@ -97,6 +97,41 @@ class ConnectGoogle(Connect):
         flow = next(iter(self.store.command.flows.values()))
         self.assertEqual(flow["body"]["customer_data"], {"folders": ["1Abc", "1Def"], "calendars": ["c_1@group.calendar.google.com"]})
 
+    def test_mail_is_an_opt_in_with_its_own_customer_answer(self):
+        code, out, err = self.run_connect("google", "--company", "example-co", "--customer-data", "none", "--mail",
+                                          "--customer-mail", "domains=Customer.Example addresses=jane@customer.example labels=Customers/Acme",
+                                          "--no-browser")
+        self.assertEqual((code, err), (0, ""), out)
+        flow = next(iter(self.store.command.flows.values()))
+        self.assertIs(flow["body"]["mail"], True)
+        self.assertEqual(flow["body"]["customer_data"], {"none": True, "mail": {"domains": ["customer.example"], "addresses": ["jane@customer.example"],
+                                                                                 "labels": ["Customers/Acme"]}})
+
+    def test_mail_none_is_empty_lists(self):
+        code, _out, err = self.run_connect("google", "--company", "example-co", "--customer-data", "none", "--mail", "--customer-mail", "none",
+                                           "--no-browser")
+        self.assertEqual((code, err), (0, ""))
+        flow = next(iter(self.store.command.flows.values()))
+        self.assertEqual(flow["body"]["customer_data"]["mail"], {"domains": [], "addresses": [], "labels": []})
+
+    def test_without_mail_the_request_is_as_before(self):
+        self.run_connect("google", "--company", "example-co", "--customer-data", "none", "--no-browser")
+        flow = next(iter(self.store.command.flows.values()))
+        self.assertNotIn("mail", flow["body"], "a lab from before mail takes it as it always did")
+        self.assertNotIn("mail", flow["body"]["customer_data"])
+
+    def test_the_mail_question_is_never_skipped_and_never_alone(self):
+        code, _out, err = self.run_connect("google", "--company", "example-co", "--customer-data", "none", "--mail", "--no-browser")
+        self.assertEqual(code, G.BAD)
+        self.assertIn("Whose mail is customers'", err)
+        code, _out, err = self.run_connect("google", "--company", "example-co", "--customer-data", "none", "--customer-mail", "none", "--no-browser")
+        self.assertEqual(code, G.BAD)
+        self.assertIn("goes with --mail", err)
+        code, _out, err = self.run_connect("google", "--company", "example-co", "--customer-data", "none", "--mail",
+                                           "--customer-mail", "senders=x.example", "--no-browser")
+        self.assertEqual(code, G.BAD)
+        self.assertEqual(self.store.command.flows, {}, "nothing started on a refused answer")
+
     def test_googles_refusal_in_the_labs_words(self):
         self.store.command.connect_refusal = "Not every permission was allowed (drive): connect again and tick every box."
         code, _out, err = self.run_connect("google", "--company", "example-co", "--customer-data", "none", "--no-browser")

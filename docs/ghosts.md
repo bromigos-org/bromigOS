@@ -219,6 +219,18 @@ bromigos connect google --company example-co --customer-data none
 
 Every screen shows the connection within a few minutes. The token never reaches this computer.
 
+**The account's mailbox, as an opt-in.** Add `--mail` to the same sign-in to connect the account's mail too:
+
+```text
+bromigos connect google --company example-co --customer-data none --mail --customer-mail none
+```
+
+- Google asks for two more permissions, to read and organise mail (labels, filters, archiving, drafts). Allow both: the lab refuses a sign-in that left one out.
+- It asks first whose mail is customers': it will not be read. Answer `none`, or `domains=example.com addresses=name@example.com labels=Customers`. Nothing starts without an answer.
+- Nothing is ever deleted for good: the lab never asks for the one permission that would allow that. Sending stays off.
+- Without `--mail`, nothing about mail is asked or connected, as before. `bromigos connect` lists the mailbox as its own line, "Email".
+- A Google Workspace that limits Gmail access to trusted apps needs its admin to trust the company's sign-in client first.
+
 **Another Google account of the company.** A company can connect more than one Google account: its own, and a founder's own, so the agents also see the calls that founder organises (Google Meet lists only the calls an account organised). Name the account with `--connection`:
 
 ```text
