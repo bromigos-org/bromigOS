@@ -67,6 +67,14 @@ class FakeTools:
             bindings = [{"role": r, "members": [f"serviceAccount:{EMAIL}"]} for r in
                         ("roles/monitoring.viewer", "roles/run.viewer", "projects/example-prod/roles/labOperator")] if self.set_up else []
             return 0, json.dumps({"bindings": bindings}), ""
+        if argv[:4] == ["gcloud", "run", "services", "list"]:
+            return 0, json.dumps([{"spec": {"template": {"spec": {"serviceAccountName": "api-runtime@example-prod.iam.gserviceaccount.com"}}}},
+                                  {"spec": {"template": {"spec": {}}}}]), ""
+        if argv[:4] == ["gcloud", "run", "jobs", "list"]:
+            return 0, json.dumps([{"spec": {"template": {"spec": {"template": {"spec": {"serviceAccountName": "job-runtime@example-prod.iam.gserviceaccount.com"}}}}}}]), ""
+        if argv[:4] == ["gcloud", "iam", "service-accounts", "get-iam-policy"] and EMAIL not in argv:
+            users = [{"role": "roles/iam.serviceAccountUser", "members": [f"serviceAccount:{EMAIL}"]}] if "job-runtime" in " ".join(argv) else []
+            return 0, json.dumps({"bindings": users}), ""
         if argv[:4] == ["gcloud", "iam", "service-accounts", "get-iam-policy"]:
             return 0, json.dumps({"bindings": [{"role": "roles/iam.workloadIdentityUser", "members": [PRINCIPAL]}] if self.set_up else []}), ""
         if argv[:4] == ["gcloud", "pubsub", "subscriptions", "get-iam-policy"]:
@@ -86,7 +94,7 @@ class FakeTools:
                                                                                    "add-iam-policy-binding", "remove-iam-policy-binding", "undelete"))]
 
 
-class ConnectGcloud(unittest.TestCase):
+class GcloudCase(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
@@ -109,6 +117,8 @@ class ConnectGcloud(unittest.TestCase):
             code = CONNECT.gcloud(["--company", "example-co", "--project", "example-prod", "--lab-repo", self.lab, *argv], run=tools)
         return code, out.getvalue(), err.getvalue()
 
+
+class ConnectGcloud(GcloudCase):
     def test_check_shows_every_change_and_makes_none(self):
         tools = FakeTools()
         code, out, err = self.run_cli(tools, "--check")
@@ -210,3 +220,39 @@ class ConnectGcloud(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RuntimeAccounts(GcloudCase):
+    """roles.run_as: restart and scale make a new revision, which needs
+    iam.serviceAccountUser on the service's runtime account."""
+
+    def with_run_as(self, *names):
+        doc = copy.deepcopy(FILE)
+        doc["roles"]["run_as"] = list(names)
+        self.write(doc)
+
+    def test_auto_gives_each_runtime_account_but_the_default_compute_one(self):
+        self.with_run_as("auto")
+        code, out, _err = self.run_cli(FakeTools(set_up=True), "--check")
+        self.assertEqual(code, 0)
+        self.assertIn("make Cloud Run revisions as api-runtime@example-prod.iam.gserviceaccount.com", out)
+        self.assertNotIn("revisions as job-runtime", out, "already given: not again")
+        self.assertNotIn("revisions as 123456789012-compute@developer.gserviceaccount.com", out)
+        self.assertIn("run as the default", out)
+
+    def test_default_compute_only_when_named(self):
+        self.with_run_as("default-compute")
+        code, out, _err = self.run_cli(FakeTools(set_up=True), "--check")
+        self.assertEqual(code, 0)
+        self.assertIn("revisions as 123456789012-compute@developer.gserviceaccount.com", out)
+        self.with_run_as("someone@gmail.com")
+        self.assertEqual(self.run_cli(FakeTools(set_up=True), "--check")[0], G.BAD)
+
+    def test_secret_managers_viewer_is_metadata_and_allowed(self):
+        doc = copy.deepcopy(FILE)
+        doc["roles"]["read"] = ["roles/secretmanager.viewer"]
+        self.write(doc)
+        self.assertEqual(self.run_cli(FakeTools(), "--check")[0], 0)
+        doc["roles"]["read"] = ["roles/secretmanager.secretAccessor"]
+        self.write(doc)
+        self.assertEqual(self.run_cli(FakeTools(), "--check")[0], G.BAD)

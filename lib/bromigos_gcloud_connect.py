@@ -46,6 +46,11 @@ _SUBJECT = re.compile(r"system:serviceaccount:[a-z0-9-]{1,63}:[a-z0-9-]{1,253}")
 _ISSUER = re.compile(r"https://[A-Za-z0-9.-]{1,200}(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]{0,200})?")
 _TOPIC = re.compile(r"[A-Za-z][A-Za-z0-9._~+%-]{2,254}")
 _EMAIL = re.compile(r"[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com")
+_RUNTIME = re.compile(r"[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com|[0-9]{6,20}-compute@developer\.gserviceaccount\.com")
+# Roles that a word below would refuse but that read metadata only: Secret
+# Manager's viewer lists secrets and their versions' times, and has no access
+# to a value.
+_METADATA_ONLY = ("roles/secretmanager.viewer",)
 # Never granted by this command, whatever a file says: the founders' areas.
 _NEVER = re.compile(r"(owner|editor|admin|iam\.|securityAdmin|secretmanager|billing\.(admin|user)|serviceAccountKeyAdmin|"
                     r"serviceAccountTokenCreator|workloadIdentityPoolAdmin|resourcemanager|\.setIamPolicy|\.delete$|\.create$|"
@@ -104,7 +109,7 @@ def load_file(lab_repo: str, company: str) -> tuple[str, dict]:
                 or not all(isinstance(p, str) and _PERMISSION.fullmatch(p) for p in act.get("permissions") or [])):
         raise Problem(f"{path}: roles.act is {{id, title, description, permissions}}", 2)
     for name in read + list(act.get("permissions") or []):
-        if _NEVER.search(name):
+        if _NEVER.search(name) and name not in _METADATA_ONLY:
             raise Problem(f"{path}: {name} is never given to the agents' identity (the founders' areas: IAM, secrets, billing, "
                           "creating or deleting anything)", 2)
     for key in ("run_as", "subscriptions"):
@@ -180,6 +185,34 @@ class Plan:
 
     def g(self, *args) -> list:
         return ["gcloud", *args, f"--project={self.project}"]
+
+    def runtime_accounts(self, listed: list) -> list:
+        """The runtime accounts `roles.run_as` names: addresses as given; `auto`, every
+        account the project's Cloud Run services and jobs run as now, except the
+        default compute account; `default-compute`, that account, named on purpose
+        (it often holds Editor: acting as it is acting as Editor)."""
+        default = f"{self.number}-compute@developer.gserviceaccount.com"
+        out = []
+        for item in listed:
+            if item == "default-compute":
+                out.append(default)
+            elif item == "auto":
+                found = []
+                for job in (False, True):
+                    items = _json(self.run, self.g("run", "jobs" if job else "services", "list", "--format=json")) or []
+                    found += [_runtime_of(i, job) or default for i in items if isinstance(i, dict)]
+                for account in sorted(set(found)):
+                    if account == default:
+                        self.notes.append(f"Some of the project's Cloud Run services or jobs run as the default compute account ({default}). "
+                                          "It is not given by `auto`: acting as it is often acting as Editor. Name `default-compute` in roles.run_as "
+                                          "to give it on purpose, or give those services a runtime account of their own.")
+                    elif _RUNTIME.fullmatch(account):
+                        out.append(account)
+            elif isinstance(item, str) and _RUNTIME.fullmatch(item):
+                out.append(item)
+            else:
+                raise Problem(f"roles.run_as: {str(item)[:80]} is not a service account's address, auto or default-compute", 2)
+        return list(dict.fromkeys(out))
 
     def read(self) -> "Plan":
         run, p = self.run, self.project
@@ -269,10 +302,11 @@ class Plan:
         if others:
             self.notes.append(f"Others may also act as {self.email} (roles/iam.workloadIdentityUser): {', '.join(others)}. "
                               "Left as they are; take them away in the console if they should not.")
-        for runtime in roles.get("run_as") or []:
-            if not isinstance(runtime, str) or not _EMAIL.fullmatch(runtime):
-                raise Problem(f"roles.run_as: {str(runtime)[:80]} is not a service account's address", 2)
-            self.steps.append((f"let it deploy Cloud Run revisions as {runtime} (restart and scale need it)",
+        for runtime in self.runtime_accounts(roles.get("run_as") or []):
+            runtime_policy = _json(run, self.g("iam", "service-accounts", "get-iam-policy", runtime, "--format=json")) or {}
+            if any(b.get("role") == "roles/iam.serviceAccountUser" and member in (b.get("members") or []) for b in runtime_policy.get("bindings") or []):
+                continue
+            self.steps.append((f"let it make Cloud Run revisions as {runtime} (restart and scale need it)",
                                self.g("iam", "service-accounts", "add-iam-policy-binding", runtime, "--role=roles/iam.serviceAccountUser",
                                       f"--member={member}", "--format=none")))
         for sub in roles.get("subscriptions") or []:
@@ -290,6 +324,13 @@ class Plan:
         self.notes.append("Billing at the billing-account level (roles/billing.viewer) is not given: it sees every project on the account. "
                           "A founder gives it separately if wanted.")
         return self
+
+
+def _runtime_of(item: dict, job: bool) -> str:
+    spec = (item.get("spec") or {}).get("template") or {}
+    if job:
+        spec = (spec.get("spec") or {}).get("template") or {}
+    return str((spec.get("spec") or {}).get("serviceAccountName") or "")
 
 
 def apply(plan: Plan, say) -> None:
