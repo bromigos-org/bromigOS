@@ -158,54 +158,17 @@ rules = [{ mime = "image/{png,jpeg", fg = "#39ff14" }]
 name = "a filetype rule with an unclosed brace"
 yazi = "error"
 
-[rendered.catppuccin-mocha]
-sha256 = "9b749fa4a4266386feb50bb3c307b3ce4a12e3ee31d245d4a1748fd21cf8f864"
-yazi = "ok"
-
-[rendered.cinder]
-sha256 = "ca97b6aaf7724a78e888f6cf814967d19cd73bc02af7bcaca9bb147483092ef8"
-yazi = "ok"
-
-[rendered.deepvein]
-sha256 = "b15217f490c5d6146ca05d3f62c14c82198424bb41c64a6e753fdccf4521b30a"
-yazi = "ok"
-
-[rendered.highwind]
-sha256 = "1e3dec37b0e2cf68dab90e0842b918624dde4f3ef911ab7af463dc27da8d8a8b"
-yazi = "ok"
-
-[rendered.lowtown]
-sha256 = "5a469fb119aca50e83400da305aa7d09afeb430e6d888d703cf542a1c5198750"
-yazi = "ok"
-
-[rendered.mire]
-sha256 = "1ae1ac39eab10f0029c6fcf7f993ea26eaef0a1271ee958e23e15eefb88fb660"
-yazi = "ok"
-
-[rendered.nord]
-sha256 = "117c65389cd7a2530a4c4ba26cace07fa78db53ac1b1083b263376aa44e5f748"
-yazi = "ok"
-
-[rendered.rime]
-sha256 = "a2cab0caeed64b1a63cb1b7872d393d59cb5eabfc3cc6141b44cbaff534ff6ae"
-yazi = "ok"
-
-[rendered.sunder]
-sha256 = "ebafd27d42dfb87617da3e3994698af7bdb3969f833f98e0ec19f6ec232bce96"
-yazi = "ok"
-
-[rendered.tidewell]
-sha256 = "cf916b026ccf7d0d1289eb720f65617253bd38b73b01794eee3542af92d4edc7"
-yazi = "ok"
-
-[rendered.wick]
-sha256 = "98844827db3c51de889a5376399887026c158b1d694901e2270893bc5db6ea53"
-yazi = "ok"
-
-[rendered.wick-mire]
-sha256 = "62523fa52c8662acb5829eac85338c08a1ae9f41e8fa2fe42d710048ba1c009a"
-yazi = "ok"
-
-[rendered.wick-tidewell]
-sha256 = "dd3643606dcf4cc70c99f80300fc06413b13b932b8ebe7af5fe0a6c6dc0ab076"
-yazi = "ok"
+[rendered]
+catppuccin-mocha = "ok 9b749fa4a4266386feb50bb3c307b3ce4a12e3ee31d245d4a1748fd21cf8f864"
+cinder = "ok ca97b6aaf7724a78e888f6cf814967d19cd73bc02af7bcaca9bb147483092ef8"
+deepvein = "ok b15217f490c5d6146ca05d3f62c14c82198424bb41c64a6e753fdccf4521b30a"
+highwind = "ok 1e3dec37b0e2cf68dab90e0842b918624dde4f3ef911ab7af463dc27da8d8a8b"
+lowtown = "ok 5a469fb119aca50e83400da305aa7d09afeb430e6d888d703cf542a1c5198750"
+mire = "ok 1ae1ac39eab10f0029c6fcf7f993ea26eaef0a1271ee958e23e15eefb88fb660"
+nord = "ok 117c65389cd7a2530a4c4ba26cace07fa78db53ac1b1083b263376aa44e5f748"
+rime = "ok a2cab0caeed64b1a63cb1b7872d393d59cb5eabfc3cc6141b44cbaff534ff6ae"
+sunder = "ok ebafd27d42dfb87617da3e3994698af7bdb3969f833f98e0ec19f6ec232bce96"
+tidewell = "ok cf916b026ccf7d0d1289eb720f65617253bd38b73b01794eee3542af92d4edc7"
+wick = "ok 98844827db3c51de889a5376399887026c158b1d694901e2270893bc5db6ea53"
+wick-mire = "ok 62523fa52c8662acb5829eac85338c08a1ae9f41e8fa2fe42d710048ba1c009a"
+wick-tidewell = "ok dd3643606dcf4cc70c99f80300fc06413b13b932b8ebe7af5fe0a6c6dc0ab076"
