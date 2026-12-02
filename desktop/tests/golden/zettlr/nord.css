@@ -15,7 +15,7 @@
   --bromigos-dim: #81a1c1;
   --bromigos-text: #d8dee9;
   --bromigos-muted: #aeb5c3;
-  --bromigos-faint: #4c566a;
+  --bromigos-faint: #7d8696;
   --bromigos-warn: #d08770;
   --bromigos-danger: #bf616a;
   --bromigos-link: #88c0d0;
@@ -29,7 +29,7 @@
   --grey-0: #d8dee9 !important;
   --grey-1: #8fbcbb !important;
   --grey-2: #aeb5c3 !important;
-  --grey-3: #4c566a !important;
+  --grey-3: #7d8696 !important;
   --grey-4: #81a1c1 !important;
   --grey-5: #434c5e !important;
   --grey-6: #3b4252 !important;
@@ -130,7 +130,7 @@ body div.tree-item-container .tree-item .display-text.highlight { background-col
 body div.tree-item-container .tree-item.active .display-text { background-color: #81a1c1 !important; color: #2e3440 !important; }
 body div.tree-item-container .tree-item.selected .display-text { background-color: #434c5e !important; color: #88c0d0 !important; }
 body div.tree-item-container .tree-item input.filename-input { background-color: #242933 !important; color: #d8dee9 !important; }
-body ::placeholder { color: #4c566a !important; }
+body ::placeholder { color: #7d8696 !important; }
 
 /* ---- the sidebar: contents, related files, references */
 body div#sidebar, body.dark div#sidebar {
@@ -192,7 +192,7 @@ body .cm-editor, body.dark .cm-editor {
   --zettlr-editor-code-base-2: #8fbcbb !important;
   --zettlr-editor-code-base-3: #2e3440 !important;
   --zettlr-editor-code-base-00: #aeb5c3 !important;
-  --zettlr-editor-code-base-01: #4c566a !important;
+  --zettlr-editor-code-base-01: #7d8696 !important;
   --zettlr-editor-code-base-02: #d8dee9 !important;
   --zettlr-editor-code-base-03: #3b4252 !important;
   --zettlr-editor-code-yellow: #ebcb8b !important;
@@ -209,8 +209,8 @@ body .cm-editor, body.dark .cm-editor {
 body .main-editor-wrapper, body.dark .main-editor-wrapper { background-color: #2e3440 !important; }
 body .editor-pane .editor-container .empty-pane { background-color: #2e3440 !important; }
 body .cm-editor .cm-scroller { background-color: #2e3440 !important; color: #d8dee9 !important; }
-body .cm-editor .cm-gutters { background-color: #2e3440 !important; color: #4c566a !important; border-right-color: transparent !important; }
-body .cm-editor .cm-heading-gutter .cm-gutterElement, body .cm-editor .cm-heading-gutter .cm-gutterElement div { color: #4c566a !important; }
+body .cm-editor .cm-gutters { background-color: #2e3440 !important; color: #7d8696 !important; border-right-color: transparent !important; }
+body .cm-editor .cm-heading-gutter .cm-gutterElement, body .cm-editor .cm-heading-gutter .cm-gutterElement div { color: #7d8696 !important; }
 body .cm-editor .cm-cursor, body .cm-editor .cm-cursor-primary { border-left-color: #88c0d0 !important; background: #88c0d0 !important; }
 body .cm-editor .cm-selectionBackground, body .cm-editor.cm-focused .cm-selectionBackground { background: #434c5ecc !important; }
 body .cm-editor .cm-activeLine { background-color: transparent !important; }
@@ -272,7 +272,7 @@ body div.application-menu, body.dark div.application-menu {
   font-family: var(--bromigos-font) !important;
 }
 body div.application-menu div.menu-item:not(.separator):not(.disabled):hover { background-color: #434c5e !important; color: #88c0d0 !important; }
-body div.application-menu div.menu-item.disabled, body div.application-menu div.menu-item div.after-element { color: #4c566a !important; }
+body div.application-menu div.menu-item.disabled, body div.application-menu div.menu-item div.after-element { color: #7d8696 !important; }
 body div.application-menu div.menu-item.separator { background-color: #434c5e !important; border-color: #434c5e !important; }
 body .tippy-box { background-color: #242933 !important; color: #d8dee9 !important; border: 1px solid #81a1c1 !important; }
 body .tippy-box .tippy-arrow { color: #81a1c1 !important; }

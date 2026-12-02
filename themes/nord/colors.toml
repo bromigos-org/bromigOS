@@ -1,7 +1,7 @@
 # Nord's colours (docs/theming.md, "colors.toml"). Each hex is a colour of the Nord palette
 # (nord0 to nord15, https://www.nordtheme.com/docs/colors-and-palettes), named in its
 # comment, except where the comment says how it is made from them: the void below the
-# background, the muted ink, and the dark surfaces behind a warning or an error.
+# background, the muted and faint ink, and the dark surfaces behind a warning or an error.
 # The terminal follows Nord's own terminal ports: nord1 for black, nord5 and nord6 for
 # white, nord3 for bright black and nord7 for bright cyan.
 
@@ -17,7 +17,7 @@ soft = "#8fbcbb"           # nord7
 dim = "#81a1c1"            # nord9
 text = "#d8dee9"           # nord4
 muted = "#aeb5c3"          # nord4 with 30% nord3
-faint = "#4c566a"          # nord3
+faint = "#7d8696"          # nord3 with 35% nord4, about 3.4:1 on nord0
 
 # ---- signals
 warn = "#d08770"           # nord12
@@ -56,7 +56,7 @@ color4 = "#81a1c1"         # nord9
 color5 = "#b48ead"         # nord15
 color6 = "cyan"
 color7 = "#e5e9f0"         # nord5
-color8 = "faint"
+color8 = "#4c566a"         # nord3
 color9 = "danger"
 color10 = "#a3be8c"
 color11 = "gold"
