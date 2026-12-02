@@ -11,6 +11,7 @@ on:
       - "lib/bromigos_ghosts.py"
       - "lib/bromigos_ghostwords.py"
       - "lib/bromigos_ghostmail.py"
+      - "lib/bromigos_gcloud_connect.py"
       - "bin/bromigos-ghosts"
       - "bin/bromigos-ghosts-mcp"
       - "bin/bromigos-connect"
@@ -81,4 +82,5 @@ jobs:
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_schedule_acts.py'"
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_connect.py'"
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_connect_tools.py'"
+          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_connect_gcloud.py'"
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_company.py'"
