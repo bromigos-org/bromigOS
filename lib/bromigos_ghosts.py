@@ -613,23 +613,38 @@ def _seq(e):
 # ------------------------------------------------------------------ how things are said
 
 def capability_lines(caps, keys=None):
-    """Each capability as `  Label:  say [open]`, the store's own sentence verbatim."""
+    """The store's capability guidance and what an offered Stop does."""
     caps = caps if isinstance(caps, dict) else {}
     known = [k for k, _ in CAPABILITIES]
     order = [(k, label) for k, label in CAPABILITIES if k in caps] + \
             [(k, clean(k, 20).replace("_", " ").capitalize()) for k in sorted(caps) if k not in known]
     lines = []
+    control = "control" if isinstance(caps.get("control"), dict) else "steer"
     for key, label in order:
         if keys is not None and key not in keys:
             continue
-        lines += wrap(cap_words(caps[key]), " " * 15, first=f"  {label + ':':<13}")
+        indent, first = " " * 15, f"  {label + ':':<13}"
+        cap = caps[key]
+        if key == control and isinstance(cap, dict) and W.can_stop(cap):
+            lines += wrap(W.STOP_WORDS, indent, first=first)
+            address = W.stop_destination(cap["open"])
+            say = capability_say(cap).replace(address, "").strip()
+            if say:
+                lines += wrap(say, indent)
+            lines.append(indent + address)
+        else:
+            lines += wrap(cap_words(cap), indent, first=first)
     return lines
+
+
+def capability_say(c):
+    return clean(c.get("say"), 300) or _STATE_WORDS.get(c.get("state"), "Not said.")
 
 
 def cap_words(c):
     if not isinstance(c, dict):
         return clean(c, 200) or "Not said."
-    say = clean(c.get("say"), 300) or _STATE_WORDS.get(c.get("state"), "Not said.")
+    say = capability_say(c)
     url = link(c.get("open"))
     other = clean(c.get("open"), 200) if c.get("open") and not url else ""
     where = url or other

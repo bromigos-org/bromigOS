@@ -106,7 +106,7 @@ checkbutton.sw-opt check { border-radius: 50%; }
 .sw-search { margin-bottom: 6px; }
 list.sw-lanes, list.sw-events { background: transparent; background-color: transparent; }
 list.sw-lanes > row, list.sw-events > row { background-image: none; }
-list.sw-events > row.ghost-row { padding: 5px 8px; min-height: 0; border-radius: 12px; }
+list.sw-events > row.ghost-row { padding: 3px 8px; min-height: 0; border-radius: 12px; }
 list.sw-lanes > row:not(.ghost-row) { background: transparent; padding: 0 2px; }
 list.sw-lanes > row:not(.ghost-row):hover { background: transparent; }
 """
@@ -339,7 +339,7 @@ class Window:
 
         mid = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, hexpand=True)
         mid.add_css_class("sw-session")
-        self.top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        self.top = Gtk.Box(spacing=12)
         mid.append(self.top)
         rscroll = Gtk.ScrolledWindow(vexpand=True)
         rscroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -349,7 +349,7 @@ class Window:
         mid.append(rscroll)
         self.said_line = self._label("", "sw-meta", "What the last action said", wrap=True)
         mid.append(self.said_line)
-        self.composer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.composer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         self.composer.add_css_class("ghost-composer")
         mid.append(self.composer)
         shift_page.append(mid)
@@ -832,10 +832,9 @@ class Window:
         steps = S.plan(s)
         if steps:
             self.pane.append(self._plan(steps))
-        self.pane.append(self._work(seq))
+        self.pane.append(self._work(s, r, seq))
         if self.box is not None:
             self.pane.append(self._mailbox())
-        self.pane.append(self._details(s, r))
         self._said()
         self._session_composer(s, r)
         self._proof_pane(s)
@@ -843,8 +842,12 @@ class Window:
     def _header(self, s, r):
         Gtk = self.Gtk
         _clear(self.top)
+        header = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True)
+        self.top.append(header)
+        head = Gtk.Box(spacing=12)
+        header.append(head)
         ghost = (s.get("ghost") or {}) if isinstance(s.get("ghost"), dict) else s.get("ghost")
-        self.top.append(self._face(ghost or None, LANE_STATE.get(r["lane"], "idle"), 44))
+        head.append(self._face(ghost or None, LANE_STATE.get(r["lane"], "idle"), 44))
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True, valign=Gtk.Align.CENTER)
         text.append(self._label(r["title"], "ghost-cardTitle", wrap=True))
         refs = [x for x in s.get("provider_refs") or [] if isinstance(x, dict)]
@@ -855,7 +858,7 @@ class Window:
             bits.append(f"from {S.clean(refs[0].get('display'), 40)}")
         text.append(self._label(" · ".join(b for b in bits if b), "sw-meta",
                                 "Who's on it and its role, the company, and where the work came from", wrap=True))
-        self.top.append(text)
+        head.append(text)
         acts = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, valign=Gtk.Align.CENTER)
         acts.append(self._pill("", "", f"Watch: follow its events as they happen, in a terminal (bromigos ghosts watch "
                                        f"{r['short']}). Watching never takes control", lambda: self._watch(r),
@@ -870,18 +873,39 @@ class Window:
             wheel.set_sensitive(False)
             wheel.set_tooltip_text("Take the wheel: this session names no place you can drive it from")
         acts.append(wheel)
-        ctl = next((c for c in S.capabilities(s) if c["name"] == "control"), None)
-        stop = self._pill("", "danger", "", None, icon="media-playback-stop-symbolic")
-        if ctl and ctl["open"]:
-            p = {"open": ctl["open"], "label": "where it stops", "place": S.place_of(ctl["open"]), "why": ctl["say"]}
-            stop.connect("clicked", lambda *_: self._open(p))
-            stop.set_tooltip_text(f"Stop: {ctl['say']}")
+        ctl = next(c for c in S.capabilities(s) if c["name"] == "control")
+        enabled = S.W.can_stop(ctl)
+        destination = self._stop_destination(ctl) if enabled else ""
+        stop = self._pill(f"Stop · {destination}" if enabled else "Stop", "danger", self._stop_tip(ctl),
+                          (lambda: self._open_stop(ctl)) if enabled else None, icon="media-playback-stop-symbolic")
+        stop.set_sensitive(enabled)
+        head.append(acts)
+        if enabled:
+            stop_row = Gtk.Box(spacing=10)
+            stop.set_valign(Gtk.Align.CENTER)
+            stop_row.append(stop)
+            stop_row.append(self._label(S.W.STOP_WORDS, "ghost-body", wrap=True, hexpand=True))
+            header.append(stop_row)
         else:
-            stop.set_sensitive(False)
-            stop.set_tooltip_text(f"Stop: {ctl['say'] if ctl else 'the store names no way to stop it from here'}")
-        stop.update_property([Gtk.AccessibleProperty.LABEL], ["Stop"])
-        acts.append(stop)
-        self.top.append(acts)
+            acts.append(stop)
+
+    def _stop_destination(self, ctl):
+        address = ctl["open"]
+        place = S.place_of(address)
+        if place == "github":
+            issue = address.split("#", 1)[0].split("?", 1)[0].rstrip("/").rsplit("/", 2)
+            if len(issue) == 3 and issue[1] == "issues" and issue[2].isdigit():
+                return f"GitHub #{issue[2]}"
+        return next((label for key, label, _ in S.PLACES if key == place), "Web")
+
+    def _stop_tip(self, ctl):
+        say = ctl["say"] or "The store names no way to stop it from here."
+        return f"{S.W.STOP_WORDS}\n{ctl['say']}".rstrip() if S.W.can_stop(ctl) else say
+
+    def _open_stop(self, ctl):
+        if S.W.can_stop(ctl):
+            self._open({"open": ctl["open"], "label": "where it stops", "place": S.place_of(ctl["open"]),
+                        "why": ctl["say"]})
 
     def _decision(self, v):
         """A ghost's open question, as v2's decision card: the question as the title, why in two
@@ -964,7 +988,7 @@ class Window:
             box.append(row)
         return box
 
-    def _work(self, seq=None):
+    def _work(self, s, r, seq=None):
         """The session's work, one line a step (verb, what, how it went), folded under "Worked …".
         A failed step stays red; Ctrl+O shows the raw stream."""
         Gtk = self.Gtk
@@ -978,7 +1002,13 @@ class Window:
         fold.set_halign(Gtk.Align.START)
         fold.set_tooltip_text("Its work, one line a step: fold or open it")
         fold.connect("clicked", lambda *_: self._toggle_fold())
-        box.append(fold)
+        head = Gtk.Box(spacing=10)
+        head.append(fold)
+        if not self.folded:
+            head.append(self._label("Ctrl+O · " + ("the folded work" if self.raw else "the raw event stream"),
+                                    "sw-meta", "Switch between steps and the raw event stream", hexpand=True))
+        box.append(head)
+        box.append(self._details(s, r))
         if self.folded:
             return box
         self.evlist = Gtk.ListBox()
@@ -987,10 +1017,6 @@ class Window:
         self.evlist.connect("row-activated", self._event_clicked)
         box.append(self.evlist)
         self._fill_events(seq)
-        hint = self._label("Ctrl+O · " + ("the folded work" if self.raw else "the raw event stream"), "sw-meta",
-                           "Switch between one line a step and the stream exactly as the store sends it",
-                           margin_start=6, margin_top=4)
-        box.append(hint)
         return box
 
     def _toggle_fold(self):
@@ -1031,7 +1057,8 @@ class Window:
                 line.append(self._label(ln["verb"], "sw-work-verb"))
                 who = G.known(ln["who"])["callsign"]
                 text = (f"{who.title()} · " if who and e.get("type") == "review.verdict" else "") + ln["text"]
-                line.append(self._label(text, "sw-work-text", ellipsize=3, hexpand=True))
+                review = e.get("type") == "review.verdict"
+                line.append(self._label(text, "sw-work-text", ellipsize=0 if review else 3, wrap=review, hexpand=True))
                 line.append(self._label("blocking" if bad and e.get("type") == "review.verdict" else ln["when"],
                                         "sw-work-when", e.get("occurred_at") or ""))
                 row.set_child(line)
@@ -1077,8 +1104,11 @@ class Window:
                                    "elsewhere": "In another place", "unavailable": "Not available",
                                    "not_enabled": "Not switched on"}[c["state"]]))
             row.append(self._label(c["label"], "sw-meta", width_chars=12))
-            row.append(self._label(c["say"], "sw-meta", wrap=True, hexpand=True))
-            if c["open"]:
+            is_control = c["name"] == "control"
+            enabled = S.W.can_stop(c) if is_control else bool(c["open"])
+            say = f"{S.W.STOP_WORDS}\n{c['say']}" if is_control and enabled else c["say"]
+            row.append(self._label(say, "sw-meta", wrap=True, hexpand=True))
+            if enabled:
                 p = {"open": c["open"], "label": c["label"], "place": S.place_of(c["open"]), "why": c["say"]}
                 row.append(self._pill("Open", "line", f"Open it where it lives: {c['open']}", lambda p=p: self._open(p),
                                       small=True))
@@ -1156,15 +1186,20 @@ class Window:
         name = (r["ghost"].title() if r["ghost"] and r["ghost"].isupper() else r["ghost"]) or "your session"
         caps = {c["name"]: c for c in S.capabilities(s)}
         msg, ctl = caps.get("message") or {}, caps.get("control") or {}
+        can_stop = S.W.can_stop(ctl)
+        if self.mode == "stop" and not can_stop:
+            self.mode = "queue"
+        controls = Gtk.Box(spacing=6)
+        self.composer.append(controls)
         self.note_entry = Gtk.Entry(hexpand=True)
         self.note_entry.connect("activate", lambda *_: self._compose(s, r))
-        self.composer.append(self.note_entry)
+        controls.append(self.note_entry)
         seg = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         seg.add_css_class("ghost-seg")
         first = None
         tips = {"queue": f"Queue: a note for {name}, read between turns. " + (msg.get("say") or ""),
                 "steer": f"Steer: {ctl.get('say') or 'steering happens in the place the session names'}",
-                "stop": f"Stop: {ctl.get('say') or 'the store names no way to stop it from here'}"}
+                "stop": self._stop_tip(ctl)}
         for m, label, icon in (("queue", "Queue", "view-list-symbolic"), ("steer", "Steer", "document-edit-symbolic"),
                                ("stop", "Stop", "media-playback-stop-symbolic")):
             b = Gtk.ToggleButton()
@@ -1173,6 +1208,10 @@ class Window:
             inner.append(Gtk.Label(label=label))
             b.set_child(inner)
             b.set_tooltip_text(tips[m])
+            if m == "stop":
+                b.set_sensitive(can_stop)
+                if can_stop:
+                    b.update_property([Gtk.AccessibleProperty.DESCRIPTION], [S.W.STOP_WORDS])
             b.set_active(self.mode == m)
             if first is None:
                 first = b
@@ -1180,13 +1219,17 @@ class Window:
                 b.set_group(first)
             b.connect("toggled", lambda b, m=m: b.get_active() and self._set_mode(m, s, r))
             seg.append(b)
-        self.composer.append(seg)
+        controls.append(seg)
         send = Gtk.Button()
         send.set_child(G.icon(Gtk, "go-up-symbolic", 15))
         send.add_css_class("ghost-send")
         send.connect("clicked", lambda *_: self._compose(s, r))
         self.send_btn = send
-        self.composer.append(send)
+        controls.append(send)
+        self.stop_hint = self._label(S.W.STOP_WORDS if can_stop else "", "ghost-body", wrap=True)
+        self.composer.append(self.stop_hint)
+        self.stop_instructions = self._label(ctl["say"] if can_stop else "", "sw-meta", wrap=True)
+        self.composer.append(self.stop_instructions)
         self._set_mode(self.mode, s, r, rebuild=False)
 
     def _set_mode(self, m, s, r, rebuild=False):
@@ -1194,6 +1237,14 @@ class Window:
         name = (r["ghost"].title() if r["ghost"] and r["ghost"].isupper() else r["ghost"]) or "your session"
         caps = {c["name"]: c for c in S.capabilities(s)}
         msg, ctl = caps.get("message") or {}, caps.get("control") or {}
+        stopping = m == "stop" and S.W.can_stop(ctl)
+        self.stop_hint.set_visible(stopping)
+        self.stop_instructions.set_visible(stopping and bool(ctl["say"]))
+        self.note_entry.set_visible(not stopping)
+        if stopping:
+            self.send_btn.set_label(f"Open {self._stop_destination(ctl)}")
+        else:
+            self.send_btn.set_child(G.icon(self.Gtk, "go-up-symbolic", 15))
         if m == "queue":
             ok = msg.get("state") in ("available", None) and msg.get("state") != "not_enabled"
             self.note_entry.set_placeholder_text(f"Tell {name}, without stopping it…" if ok else
@@ -1204,7 +1255,7 @@ class Window:
         else:
             self.note_entry.set_placeholder_text(ctl.get("say") or "Steering happens in the place the session names")
             self.note_entry.set_sensitive(False)
-            self.send_btn.set_sensitive(bool(ctl.get("open")))
+            self.send_btn.set_sensitive(stopping if m == "stop" else bool(ctl.get("open")))
             self.send_btn.set_tooltip_text(f"Open where you {m} it: {ctl.get('open')}" if ctl.get("open") else
                                            ctl.get("say") or "Nowhere to do it from here")
         self.send_btn.update_property([self.Gtk.AccessibleProperty.LABEL], [self.send_btn.get_tooltip_text() or ""])
@@ -1212,6 +1263,9 @@ class Window:
     def _compose(self, s, r):
         caps = {c["name"]: c for c in S.capabilities(s)}
         ctl = caps.get("control") or {}
+        if self.mode == "stop":
+            self._open_stop(ctl)
+            return
         if self.mode != "queue":
             if ctl.get("open"):
                 self._open({"open": ctl["open"], "label": "its place", "place": S.place_of(ctl["open"]),

@@ -51,6 +51,21 @@ SURFACES = ("phone", "watch", "desktop", "tui", "cli")
 CURRENCY = {"USD": ("$", 2), "CAD": ("CA$", 2), "AUD": ("A$", 2), "EUR": ("€", 2), "GBP": ("£", 2),
             "JPY": ("¥", 0)}
 LOCK_TEXT = "A shift needs you"      # all a locked screen ever shows
+STOP_WORDS = "Stop ends the run now. The work goes to checks and review. Restart the ticket manually."
+
+
+def can_stop(capability):
+    """A control capability with a usable destination, here or in another app."""
+    return capability.get("state") in ("available", "elsewhere") and bool(stop_destination(capability.get("open")))
+
+
+def stop_destination(address):
+    """Accept the same web and native destinations as the Shift controls."""
+    return address if isinstance(address, str) and _CONTROL_ADDRESS.fullmatch(address) else ""
+
+
+_CONTROL_ADDRESS = re.compile(r"https?://[^\s<>\"'`\x00-\x1f\x7f]{1,2000}|(?:herdr|brodec):[A-Za-z0-9_./:#-]{1,200}")
+
 
 _ESCAPE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[PX^_][^\x1b]*(?:\x1b\\)?|\x1b\[[0-?]*[ -/]*[@-~]"
                      r"|\x9b[0-?]*[ -/]*[@-~]|\x1b[ -/]*[0-~]")
