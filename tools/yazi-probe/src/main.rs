@@ -3,7 +3,7 @@
 //! flavor where yazi looks for one, load the theme the way yazi does when it starts (its
 //! dark preset, then the flavor theme.toml names, then theme.toml), and note "ok" or
 //! "error". Prints the file again, as TOML: each case's `yazi` filled in, and in
-//! `[rendered.<world>]` the SHA-256 of that world's flavor and yazi's verdict on it.
+//! `[rendered]`, for each world, yazi's verdict and the SHA-256 of its flavor ("ok <hex>").
 //! record.sh runs it.
 
 use sha2::{Digest, Sha256};
@@ -54,10 +54,8 @@ fn main() {
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
-        let mut r = toml::Table::new();
-        r.insert("sha256".into(), sha.into());
-        r.insert("yazi".into(), load(world, &text).into());
-        rendered.insert(world.into(), r.into());
+        let verdict = load(world, &text);
+        rendered.insert(world.into(), format!("{verdict} {sha}").into());
     }
     if !rendered.is_empty() {
         doc.insert("rendered".into(), rendered.into());

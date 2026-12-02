@@ -6,8 +6,8 @@
 //! (a style's keys), `src/theme/filetype_rule.rs`, `src/selector.rs` and `src/theme/is.rs`
 //! (a filetype rule), and `src/theme/custom_section.rs` (a section yazi doesn't know). The
 //! validator is checked in turn against yazi's own loader: `yazi_loader.toml` holds cases
-//! and the verdict yazi-config 26.5.6 gave on each, and in `[rendered.<world>]` its verdict
-//! on every world's flavor, with the SHA-256 of that flavor's bytes.
+//! and the verdict yazi-config 26.5.6 gave on each, and in `[rendered]` its verdict on
+//! every world's flavor with the SHA-256 of that flavor's bytes (`wick = "ok <hex>"`).
 //! `tools/yazi-probe/record.sh` records it. A changed template, palette or renderer, or a
 //! world added or removed, needs a new recording. Where
 //! the validator doesn't model a part of yazi's theme (`[icon]`, `[flavor]`, the symbol
@@ -271,11 +271,8 @@ fn the_validator_agrees_with_yazis_loader_on_every_recorded_case() {
     assert!(cases.iter().any(|c| c.2) && cases.iter().any(|c| !c.2));
     for (name, input, yazi_ok) in cases {
         let v = check(&input);
-        assert_eq!(
-            v.errors.is_empty(),
-            yazi_ok,
-            "{name}: yazi ok = {yazi_ok}, {v:?}"
-        );
+        let ok = v.errors.is_empty();
+        assert_eq!(ok, yazi_ok, "{name}: {v:?}");
     }
 }
 
@@ -308,9 +305,9 @@ fn yazi_loaded_every_world_exactly_as_it_renders_now() {
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
-        let r = &rendered[&name];
-        assert_eq!(r["sha256"].as_str(), Some(sha.as_str()), "{name}: {msg}");
-        assert_eq!(r["yazi"].as_str(), Some("ok"), "{name}: yazi refused it");
+        let want = format!("ok {sha}");
+        let got = rendered[&name].as_str();
+        assert_eq!(got, Some(want.as_str()), "{name}: {msg}");
     }
 }
 
@@ -319,24 +316,14 @@ fn every_repository_world_renders_a_yazi_flavor_from_its_palette() {
     let dir = tempfile::tempdir().unwrap();
     let loc = locations(dir.path());
     let names = theme::names(&loc);
-    assert!(
-        names.len() > 1,
-        "expected the repository's worlds, got {names:?}"
-    );
+    assert!(names.len() > 1, "only {names:?}");
     for name in names {
         let t = theme::load(&loc, &name).unwrap();
         let text = render(&loc, &t);
         let v = check(&text);
-        assert!(
-            v.errors.is_empty(),
-            "{name}: yazi would refuse it: {:?}",
-            v.errors
-        );
-        assert!(
-            v.ignored.is_empty(),
-            "{name}: keys yazi never reads: {:?}",
-            v.ignored
-        );
+        let (errors, ignored) = (&v.errors, &v.ignored);
+        assert!(errors.is_empty(), "{name}: yazi would refuse: {errors:?}");
+        assert!(ignored.is_empty(), "{name}: never read: {ignored:?}");
 
         let doc: toml::Table = toml::from_str(&text).unwrap();
         let role = |r: &str| t.colors.get(r).unwrap().to_owned();
