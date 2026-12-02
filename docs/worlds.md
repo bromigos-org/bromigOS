@@ -617,18 +617,23 @@ idle, and closes the lid and rests her head on it when the screen locks.
 ### Highwind
 
 A cloud city in a gas giant's storm bands: airy, vast and gentle. Banded cloud in ambers
-and creams, airship envelopes, and the dark bulk of the station's rings above.
+and creams, airships moored at the station's rings, and the dark bulk of those rings
+above. Its names are working names: they are settled when the world ships.
 
-**Scene.** From the kite-mast gondola trailing below the station, looking across the cloud
-bands. The kite's canvas, with the flame painted on it, flies overhead.
+**Scene.** From the kite-mast gondola, looking across the cloud bands. The relay trails
+beneath the station on the kite-mast, and the gondola hangs at the end of its cable. The
+kite's canvas, with the flame painted on it, flies overhead. The Petrel, Pip's courier
+craft, is moored to the gondola, with its cargo pod and ribbon pennant in frame.
 
-**Keeper.** Pip Arro in the gondola, checking cargo manifests and the cable. Pip works
-while you work, hangs a leg over the side when you're idle, and sleeps in a hammock when
-the screen locks.
+**Keeper.** Pip Arro, a sky courier who flies parts between the posts in the Petrel and
+never stays long anywhere. The gondola is Pip's stop between runs, with the Petrel moored.
+While you work, Pip checks cargo manifests and the cable. When you're idle, Pip hangs a
+leg over the side. When the screen locks, Pip sleeps in a hammock.
 
 - **Agents:** airships crossing the bands. One that needs you circles the gondola,
-  flashing its signal lamp. A finished one moors at the station.
-- **Network:** sky-whales, more of them with more traffic.
+  flashing its signal lamp. A finished one moors at the station's rings.
+- **Network:** sky-whales far out in the bands, more of them with more traffic. They
+  never come close to the station.
 - **Notifications:** lightning in the clouds.
 - **CPU:** wind and cloud bands, from still to racing.
 - **Lab health:** a storm-eye forms and darkens as things get worse.

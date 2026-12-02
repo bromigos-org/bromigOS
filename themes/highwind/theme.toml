@@ -3,7 +3,9 @@ name = "Highwind"
 description = "Kite-lantern gold on a dusk sky, sky-whales below."
 mode = "dark"
 canon = """
-Highwind is a station on a kite-mast above the cloud deck, where Pip Arro keeps the post \
-and the Petrel. Sky-whales pass under it at dusk. These are its colours: the lantern on \
-the mast, the last gold on the clouds, the indigo coming up behind them, and the red \
-of a storm light."""
+Highwind is a station drifting through a gas giant's storm bands, with airships moored at \
+its rings. Its post trails beneath the station on a kite-mast, with a gondola at the end of the \
+cable and the flame painted on the kite's canvas. Pip Arro keeps it, a sky courier who \
+flies parts between the posts in the Petrel and stays long nowhere. Sky-whales \
+drift in the bands, never close to the station, and kite-birds ride the updrafts. These \
+are its colours: lamplight gold, the last light on the clouds, the indigo coming up behind them, and the red of a storm light."""
