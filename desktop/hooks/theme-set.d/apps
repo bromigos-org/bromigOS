@@ -2,8 +2,8 @@
 # theme-set hook (bromigos-desktop): the apps the theme reaches past the desktop pick the
 # new colours up. `bromigos theme set` renders btop.theme, tmux.conf, nvim.lua,
 # chromium.theme, userChrome.css, ghostty.theme, alacritty.toml, fuzzel.ini, foot.ini,
-# wezterm.toml and fastfetch.jsonc into the current theme (docs/theming.md, "Templates");
-# this makes the running apps read them. Every step is skipped where its app isn't there.
+# wezterm.toml, fastfetch.jsonc and starship.toml into the current theme (docs/theming.md,
+# "Templates"); this makes the running apps read them. Every step is skipped where its app isn't there.
 #
 #   btop      ~/.config/btop/themes/bromigos.theme -> the rendered theme (btop.conf:
 #             color_theme = "bromigos"; btop reads it when it starts)
@@ -28,6 +28,10 @@
 #   fastfetch ~/.config/fastfetch/config.jsonc -> the rendered config, made only where
 #             nothing is there yet (fastfetch has no include, so a config of the user's
 #             own is left alone; fastfetch reads it each time it runs)
+#   starship  $STARSHIP_CONFIG, or else ~/.config/starship.toml (starship's own lookup; it
+#             doesn't follow XDG_CONFIG_HOME) -> the rendered config, made only where
+#             nothing is there yet (starship has no include either; it reads the file
+#             each time it draws a prompt)
 #   tmux      a running server re-sources the rendered colours
 #   neovim    nothing to do: bromigos-apps' colors/bromigos.lua watches the file
 #   Chromium  a running Chromium/Chrome takes the frame colour (--set-theme-color,
@@ -99,6 +103,15 @@ if [ -f "$dir/fastfetch.jsonc" ] && command -v fastfetch >/dev/null; then
     if [ ! -e "$target" ] && [ ! -L "$target" ]; then
         mkdir -p "$cfg/fastfetch"
         ln -s "$dir/fastfetch.jsonc" "$target"
+    fi
+fi
+
+# starship: the same kind of link, as its whole config, at the path starship reads
+if [ -f "$dir/starship.toml" ] && command -v starship >/dev/null; then
+    target=${STARSHIP_CONFIG:-$HOME/.config/starship.toml}
+    if [ ! -e "$target" ] && [ ! -L "$target" ]; then
+        mkdir -p "$(dirname "$target")"
+        ln -s "$dir/starship.toml" "$target"
     fi
 fi
 

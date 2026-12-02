@@ -281,6 +281,7 @@ and nothing is written.
 | `fuzzel.ini.tpl` | The fuzzel launcher's colours | `~/.config/fuzzel/bromigos.ini`, a link the `apps` hook makes; `fuzzel.ini` includes it |
 | `wezterm.toml.tpl` | The terminal palette, as a WezTerm colour scheme named `bromigos` | `~/.config/wezterm/colors/bromigos.toml`, a link the `apps` hook makes; `wezterm.lua` picks the scheme |
 | `fastfetch.jsonc.tpl` | A whole fastfetch config: its keys, title, values, bars and logo in the theme's colours | `~/.config/fastfetch/config.jsonc`, a link the `apps` hook makes where you have no config of your own |
+| `starship.toml.tpl` | A whole starship prompt config: a palette named `bromigos` of the theme's colours, and the prompt's modules styled with it | `~/.config/starship.toml` (or `$STARSHIP_CONFIG`), a link the `apps` hook makes where you have no config of your own |
 | `dunst.conf.tpl` | Notification colours | a drop-in in `~/.config/dunst/dunstrc.d/` |
 | `hyprland.lua.tpl` | Border and shadow colours, and a table of every colour | `hyprland.lua`, by `dofile` |
 | `kde.colors.tpl` | The Qt colour scheme, named `Bromigos` | `~/.local/share/color-schemes/Bromigos.colors` |
@@ -401,6 +402,18 @@ colours, and fastfetch's usual list of modules. When fastfetch is installed and
 `current/fastfetch.jsonc`. fastfetch reads it each time it runs. If you have a config of
 your own, the hook leaves it alone. Copy the `display` and `logo` colours into it, or run
 `fastfetch -c ~/.local/state/bromigos/theme/current/fastfetch.jsonc`.
+
+starship can't include another file either, so `starship.toml` is a whole config. It
+holds a palette named `bromigos` (the theme's `primary`, `soft`, `dim`, `text`, `muted`,
+`warn` and `danger`, and `cyan` as `accent`) and styles the prompt's symbol, folder, git
+and other modules with those names. When starship is installed and nothing is at its
+config path, the `apps` hook links that path to `current/starship.toml`. The path is
+`$STARSHIP_CONFIG` if it's set, or else `~/.config/starship.toml`; starship doesn't look
+in `XDG_CONFIG_HOME`. starship reads the file each time it draws a prompt, so the next
+prompt has the new colours. If you have a config of your own, the hook leaves it alone.
+Copy the `[palettes.bromigos]` table and the line `palette = "bromigos"` into it, and use
+the names in your styles, such as `style = "bold primary"`. Pick starship as your prompt
+with `bromigos shell prompt starship`.
 
 ```lua
 -- Hyprland
@@ -558,7 +571,7 @@ status 1, but the theme stays set.
 
 | Hook | What it does |
 |---|---|
-| `apps` | Makes running apps take the new colours: tmux, btop, Neovim, Chromium's frame and Firefox. Links fastfetch's config where you have none of your own |
+| `apps` | Makes running apps take the new colours: tmux, btop, Neovim, Chromium's frame and Firefox. Links fastfetch's and starship's configs where you have none of your own |
 | `boot` | Updates the boot menu's theme, if bromigOS's GRUB theme is on ([boot.md](boot.md)) |
 | `emblem` | Points `~/.local/state/bromigos/emblem` at the theme's emblem kit |
 | `gtk` | Builds a GTK theme from the colours and switches GTK apps to it |
