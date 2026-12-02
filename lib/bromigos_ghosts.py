@@ -2609,10 +2609,11 @@ def github_start(store, company, check):
                 raise NotFound(f"your lab doesn't know {company} as one of your companies. `bromigos connect` lists yours "
                                "by their short names.", e.status, e.body)
             raise NotFound("your lab's receiver doesn't make GitHub Apps yet (it is older than this bromigos).", e.status, e.body)
-        if e.reason in ("picking_up", "github_unchecked", "retire_refused", "unknown_base"):
-            # The lab's own words: wait and run again, try again, or what its operator does.
+        if e.reason in ("picking_up", "github_unchecked", "retire_unproven", "retire_refused", "app_unreadable", "unknown_base"):
+            # The lab's own words: wait and run again, try again, or what its operator does
+            # (app_unreadable: the lab's copy of the App's id or key can't be read; nothing changed).
             p = Problem(connect_error(e), e.status, e.body)
-            p.code = DENIED if e.reason in ("unknown_base", "retire_refused") else UNREACHABLE
+            p.code = DENIED if e.reason in ("unknown_base", "retire_refused", "app_unreadable") else UNREACHABLE
             raise p
         if e.status == 409:
             raise Denied(f"your lab isn't set up to make a GitHub App for {company} yet: its settings name the company's "

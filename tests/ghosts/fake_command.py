@@ -551,6 +551,11 @@ class CommandRoutes:
                     self.send_json(503, {"schema": 1, "error": {"code": "github_unchecked", "message": "The lab couldn't check with GitHub "
                                          "whether it holds an App for this company already, so nothing was started. Try again in a minute: "
                                          f"`bromigos connect github --company {body['company']}`."}})
+                elif st.github_mode == "unreadable":
+                    self.send_json(503, {"schema": 1, "error": {"code": "app_unreadable", "message": "The lab's copy of this company's GitHub "
+                                         "App (its id or key) can't be read, so nothing was checked with GitHub, retired or started. The lab's "
+                                         "operator looks at the broker's copy of the App's entries; then run "
+                                         f"`bromigos connect github --company {body['company']}` again."}})
                 elif st.github_mode == "resumed":
                     flow = f"gfl_{len(st.github_flows):022d}"
                     st.github_flows[flow] = {"by": token, "polls": 0, "company": body["company"]}

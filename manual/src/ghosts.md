@@ -244,7 +244,9 @@ nothing. If something went wrong on the way, running it again picks up where it 
 - **The App was deleted on GitHub**: your lab checks with GitHub, retires the App it held,
   and makes a new one in the same run. If GitHub says the name is taken, an App of that name
   is still in your organisation's settings: delete it there, or add a number to the name.
-- **Your lab couldn't reach GitHub just then**: nothing changes, and it says to try again. Only an owner (a founder) of the company can do this, on a computer that can reach
+- **Your lab couldn't reach GitHub just then**: nothing changes, and it says to try again.
+- **Your lab's own copy of the App can't be read**: nothing changes, and it says the lab's
+  operator looks at it. Your lab replaces an App only when GitHub itself says it's gone. Only an owner (a founder) of the company can do this, on a computer that can reach
 your lab. It ends with 0 when it's done, 3 when you aren't allowed or GitHub's
 step was refused (it says why), 4 when your lab didn't answer, and 5 when it ran out of time.
 

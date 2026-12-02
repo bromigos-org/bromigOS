@@ -263,6 +263,13 @@ class ConnectGitHub(Base):
         self.assertEqual(code, G.UNREACHABLE)
         self.assertIn("couldn't check with GitHub", err)
         self.assertNotIn("didn't answer", err)
+        # The lab's copy of the App can't be read: its words, and nothing to retry by itself.
+        self.store.command.github_mode = "unreadable"
+        code, out, err = self.run_connect("github", "--company", "example-co", fetch_page=False)
+        self.assertEqual((code, out), (G.DENIED, ""))
+        said = " ".join(err.split())
+        self.assertIn("can't be read, so nothing was checked with GitHub, retired or started. The lab's operator looks", said)
+        self.assertNotIn("didn't answer", said)
 
     def test_bad_options(self):
         for argv in (("github",), ("github", "--company"), ("github", "--company", "Not A Slug"), ("github", "--company", "example-co", "--frob")):

@@ -305,6 +305,7 @@ A second run says each part is **already there**, with what the App reads, and s
 - **not installed**: the start's answer is the App's own install page with the lab's state (`status: install`), which the command opens, then waits as after Create;
 - **gone** (GitHub's own 404 or 401 to the App's signed key, as when it was deleted): the lab retires it and the start goes on to Create in the same run (`retired`);
 - **GitHub couldn't be asked** (a timeout, an error, a rate limit): nothing changes, and the lab's words say to try again (exit 4). So does a run while the lab is still picking up an App made minutes before.
+- **the lab's copy of the App can't be read** (its id or key, a half-synced or cut copy): GitHub isn't asked, nothing is retired or started, and the lab's words say its operator looks at the copy (`app_unreadable`, exit 3). Only GitHub's own answer that the App is gone ever retires one.
 
 What the App reads also says whether it's installed on **all repositories** (a loud warning, with the exact list to tick, the company's project list, and the fix: Configure, then **Only select repositories**), and whether it can read the company's control repository when that isn't one of its work repositories (a warning: the lab never gives a ghost's shell a token for it). `--check` says, for each part, whether the lab could keep it (**would be made**) or not (**failed**), and what the App would ask for. A tab left open from an older try gets a plain page from the lab saying to run the command again.
 
