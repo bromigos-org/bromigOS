@@ -36,7 +36,10 @@ COLOUR = "|".join(re.escape(n) for n in sorted(PALETTE, key=len, reverse=True))
 
 # One `key = "value"  # comment` line, the value in either kind of TOML string quote.
 LINE = re.compile(r"""^\s*([\w-]+)\s*=\s*(["'])(#[^"']*)\2\s*(?:#\s*(.*))?$""")
-MIX = re.compile(r"(%s) with (\d+)%% (%s|black)\b" % (COLOUR, COLOUR))
+# A colour name ends at the end of the comment, a space or a , : ; . ) after it, never at a
+# hyphen or a letter: "comment-teal" is not comment.
+END = r"(?=$|[\s,:;.)])"
+MIX = re.compile(r"(%s) with (\d+)%% (%s|black)%s" % (COLOUR, COLOUR, END))
 
 
 def rgb(h):
@@ -59,7 +62,7 @@ def expected(comment):
     if m or "%" in comment or re.match(r"(%s) with\b" % COLOUR, comment):
         return None
     for name in sorted(PALETTE, key=len, reverse=True):
-        if re.match(re.escape(name) + r"\b", comment):
+        if re.match(re.escape(name) + END, comment):
             return PALETTE[name]
     return None
 
@@ -189,6 +192,13 @@ class Palette(unittest.TestCase):
         self.assertIsNone(expected("purple with 150% comment"))
         self.assertIsNone(expected("purple with comment"))
         self.assertEqual(expected("purple with 100% comment"), "#6272a4")
+        # A colour name must be whole: a hyphen or letters after it make another colour.
+        self.assertIsNone(expected("purple with 20% comment-teal"))
+        self.assertIsNone(expected("background with 18% blackish"))
+        self.assertIsNone(expected("purple-ish"))
+        self.assertIsNone(expected("comment-teal"))
+        self.assertEqual(expected("purple with 20% comment, a softer accent"), "#ab8ce8")
+        self.assertNotEqual(problems('gold = "#ab8ce8"  # purple with 20% comment-teal\n'), [])
 
 
 if __name__ == "__main__":
