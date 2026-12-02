@@ -744,20 +744,13 @@ bromigos lab shift
 > your fleet's work. bromigOS ships only the reader. Until your lab runs a session store,
 > the tab says that none is set up, and shows nothing else.
 
-Tell bromigOS where your session store is in `~/.config/bromigos/ghosts.toml`:
+To set it up, give bromigOS your session store's address and sign in, as
+[The shift](shift.md#what-you-need) describes.
 
-```toml
-url = "https://sessions.example.com"
-company = "example-co"
-```
-
-Then sign in with `bromigos login`.
-
-If you belong to more than one company, the top of the tab is the **Command Center**: a line
-each for what needs you, what's running now, what's coming up this week (a bar a day, and the
-next job) and what finished since you last looked, across every company at once, each with
-its company's name in its colour. Press <kbd>c</kbd> to open it wider (a few items each, and
-the rest of today's jobs) or close it.
+The top of the tab is a band with the [Command Center](command-center.md), one line for
+each of its four parts. That page says what they show and when the band appears. Press
+<kbd>c</kbd> to open it wider (a few items each, and the rest of today's jobs) or close it. A
+session store that has no Command Center yet shows only the sessions.
 
 On the left are the sessions, grouped by who moves next:
 
@@ -812,84 +805,16 @@ The proof shelf is the run's files cut for the people you choose; see [Share the
 proof](ghosts.md#share-the-proof).
 
 The Shift tab writes only your answers, how far you've read, your notes, your sessions'
-mailboxes and your editions. To steer or stop a ghost, attach and use the place it lives in. Each ghost shows by its callsign, such as DEEPWIRE; a
+mailboxes and your editions. You answer and leave notes right here. To take over a session or
+stop it, attach and use the place it lives in. See [Steer a ghost](steering.md). Each ghost shows by its callsign, such as DEEPWIRE; a
 ghost that isn't on the public roster shows as `◇`.
 
 ### On the desktop
 
-The same shift is on the desktop, and every way in opens the same session. Each ghost shows
-its face in a circle. Its ring shows its state: amber when it needs you, the theme's accent
-when it's at work, dimmed while it waits.
-
-![The bar's island beside VECTOR, Peek open under it with a ghost's question at the top, and a ghost's notice with its face](images/shift-desk.webp)
-
-- **The bar.** A small dark pill beside VECTOR counts what needs you (amber dot, in every
-  company you belong to), what's being worked on (green) and what has news you haven't read
-  (cyan). It says "all clear"
-  when nothing does, and stays hidden until a session store is set up. Hover over it for
-  the same in words. A screen reader reads that sentence too.
-- **Peek.** Click the pill. A ghost's question comes first, as a card with **Open** and
-  **Later**. Below it are faces, grouped **Needs you**, **Working** and **Unread**. Click one
-  to open it. With no question waiting, the card shows the session that matters most and
-  its latest finding, with **Attach** to open it where it lives.
-- **The Command Center.** Right-click the pill, or run `bromigos shift`. The window opens
-  here, on every company at once. **Needs you** is on the left, most urgent first: answer a
-  ghost's question right there (pick an option, then **Answer**), see a job VECTOR drafted for
-  you (when it runs, what it reads, what it may write, which model, and the pull request) and
-  say **Add it** or **Not now**, or open a failed job or stuck work. On the right: **Going on
-  now** (who's on what, and for how long), **Coming up** (today, and the week as bars: click
-  for the calendar) and **Done since you last looked**, where 👍 and 👎 tell VECTOR how it went
-  and 💬 adds a few words. Feedback changes nothing by itself; when the same thing keeps coming
-  up, VECTOR drafts a change and asks you here first. Along the bottom, the bar to tell VECTOR
-  something ("pause the research job", "tell GS-12 to skip the docs"): it goes to the company
-  on the pill at its left, the same as saying it in your BRODEC chat. The company pills at the
-  top show one company; **All companies** shows them all again.
-
-  ![The Command Center: what needs you on the left, with an answer in place and a job to approve; what's going on, coming up and done on the right; the bar to tell VECTOR along the bottom](images/shift-command-center.webp)
-
-  ![A short loop: the Command Center, the calendar's week, the crew, then one session](images/command-center-tour.webp)
-- **The calendar and the crew.** The rail's calendar icon shows every company's scheduled
-  jobs for the week (or a day, or a month): each a card edged in its company's colour, with
-  what ran, what failed and what's next. The crew icon shows each company's ghosts: their
-  role, the jobs they own, this week's work, how often their work lands, and what they cost
-  to run (plan tokens, a free local model, or a metered frontier model).
-- **The shift window.** The rail's list icon. Your company's ghosts are on the left, as faces grouped by who moves next, with your ghosts' questions at
-  the top of **Needs you**. In the middle is the one you chose: its latest finding, its plan
-  and its work, one line a step. **Watch** follows it in a terminal, **Take the wheel** opens
-  it where it lives, and **Stop** goes where it can be stopped. Its ids and engines are under
-  **Details**. On the right is what it can show you and **Proof so far**: its checks, and its
-  proof shelf with **Preview**, **Seal** and **Revoke**. A question opens as a card with its
-  options, a note and **Answer**. Click a ghost's face for its profile. For a session
-  registered on this computer, **Mailbox** turns its notes off, on preview or on. Type in
-  the box at the bottom left to give VECTOR work.
-
-  ![The shift window: faces on the left, a session's finding, plan and work in the middle, its proof on the right](images/shift-window.webp)
-- **Notices.** A banner when a ghost asks you something, when work you asked for finishes,
-  and when something fails. It shows the ghost's face, its question and why. Click it to
-  open the request or session. It
-  goes away by itself once it's answered or you've read it, here or on your phone. While
-  your screen is locked it says only "A shift needs you". While you're at the desktop, your
-  phone holds back what you'll see here.
-- **The Shift panel.** Add it to your desktop in edit mode: your ghosts' faces by who moves next. Click
-  one to open it. At its smallest it's one line.
-- **The Swarm deck.** Select a ship. **OPEN SESSION** opens its session when the session
-  store knows its pane.
-- **The Lab deck.** On the Tasks card, click a task to open its session.
-
-The first time the shift window opens, it offers a short tour of five steps. Each step
-compares how a task goes today with how it goes with the shift, and **Try it** opens the real
-thing. Skip it with <kbd>Esc</kbd>. The tour button in the window brings it back.
-
-Set it up in **Settings › Lab › Shift**: the session store's address, the company, and
-whether the bar shows the shift and its unread count. **Settings › Notifications › Ghosts**
-sets quiet hours, whether finished work tells you or waits for the daily digest, when the
-digest comes, and whether a request may come through quiet hours. These are kept on your
-session store, so your phone and watch keep the same hours. What each company's ghosts may
-do on their own is set in its [business manifest](business.md), not here.
-
-Other apps can open a session too, with a `bromigos-shift:` link such as
-`bromigos-shift:/c/example-co/s/GS-226`, or a request with
-`bromigos-shift:/c/example-co/s/GS-226/request/Q-41`.
+The same shift is on the desktop: a pill on the bar, Peek, the shift window, notices and the
+Shift panel. Every way in opens the same session. See [The shift](shift.md) for each of them,
+[The Command Center](command-center.md) for the view the window opens on, and
+[Steer a ghost](steering.md) for what you can change from where.
 
 ## Shortcuts to other commands
 

@@ -279,6 +279,7 @@ and nothing is written.
 | `alacritty.toml.tpl` | The terminal palette, in Alacritty's TOML | `~/.config/alacritty/bromigos.toml`, a link the `apps` hook makes; `alacritty.toml` imports it |
 | `foot.ini.tpl` | The terminal palette, in foot's INI | `~/.config/foot/bromigos.ini`, a link the `apps` hook makes; `foot.ini` includes it |
 | `fuzzel.ini.tpl` | The fuzzel launcher's colours | `~/.config/fuzzel/bromigos.ini`, a link the `apps` hook makes; `fuzzel.ini` includes it |
+| `wezterm.toml.tpl` | The terminal palette, as a WezTerm colour scheme named `bromigos` | `~/.config/wezterm/colors/bromigos.toml`, a link the `apps` hook makes; `wezterm.lua` picks the scheme |
 | `fastfetch.jsonc.tpl` | A whole fastfetch config: its keys, title, values, bars and logo in the theme's colours | `~/.config/fastfetch/config.jsonc`, a link the `apps` hook makes where you have no config of your own |
 | `dunst.conf.tpl` | Notification colours | a drop-in in `~/.config/dunst/dunstrc.d/` |
 | `hyprland.lua.tpl` | Border and shadow colours, and a table of every colour | `hyprland.lua`, by `dofile` |
@@ -347,6 +348,11 @@ An app's config reads its colours from `current/` and keeps everything else of i
 # Ghostty   theme = bromigos
 ```
 
+```lua
+-- WezTerm, in wezterm.lua
+config.color_scheme = "bromigos"
+```
+
 ```toml
 # Alacritty, in alacritty.toml. If it has a [general] section already, add the
 # import line there: a TOML file can't hold the same section twice.
@@ -358,7 +364,10 @@ For Ghostty, the `apps` hook links `~/.config/ghostty/themes/bromigos` to
 `current/ghostty.theme`, so the line above is all its config needs. For Alacritty, it
 links `~/.config/alacritty/bromigos.toml` to `current/alacritty.toml`, when Alacritty is
 installed and nothing is at that path yet. Alacritty reloads its imported files by itself
-(its `live_config_reload` option); the hook never starts or signals it.
+(its `live_config_reload` option); the hook never starts or signals it. For WezTerm, it
+links `~/.config/wezterm/colors/bromigos.toml` to `current/wezterm.toml`, when WezTerm is
+installed and nothing is at that path yet. WezTerm reads the scheme when it starts or
+reloads its config; the hook never signals it.
 
 ```ini
 # foot, in foot.ini, at the top, before any [section]
@@ -385,6 +394,7 @@ time it opens, so the next launch has the new colours. The file sets only fuzzel
 the colour names fuzzel 1.9 already had, because fuzzel stops on a name it doesn't know.
 A fuzzel too old for `include=` can read the file alone with
 `fuzzel --config ~/.config/fuzzel/bromigos.ini`.
+
 fastfetch can't include another file, so `fastfetch.jsonc` is a whole config: the
 colours, and fastfetch's usual list of modules. When fastfetch is installed and
 `~/.config/fastfetch/config.jsonc` doesn't exist, the `apps` hook links it to
@@ -548,7 +558,7 @@ status 1, but the theme stays set.
 
 | Hook | What it does |
 |---|---|
-| `apps` | Makes running apps take the new colours: tmux, btop, Neovim, Chromium's frame and Firefox. Links the Ghostty, Alacritty and fastfetch files where nothing is there yet |
+| `apps` | Makes running apps take the new colours: tmux, btop, Neovim, Chromium's frame and Firefox. Links the Ghostty, Alacritty, WezTerm and fastfetch files where nothing is there yet |
 | `boot` | Updates the boot menu's theme, if bromigOS's GRUB theme is on ([boot.md](boot.md)) |
 | `emblem` | Points `~/.local/state/bromigos/emblem` at the theme's emblem kit |
 | `gtk` | Builds a GTK theme from the colours and switches GTK apps to it |

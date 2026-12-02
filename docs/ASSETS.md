@@ -459,17 +459,17 @@ no likeness and no lab hosts.
 - **`den-tv-guide.webp`**, on the Themes and worlds page. The standalone Den TV channel guide with made-up channels and generated stripe posters from a stand-in Jellyfin, drawn in
   a headless weston (`desktop/tests/test_den_tv_guide.py`), cropped. The same picture as
   the docs'.
-- **`shift-command-center.webp`**, on the Your lab page. The shift window's Command Center on
+- **`shift-command-center.webp`**, on The Command Center page. The shift window's Command Center on
   the made-up example-co and other-co fixture (`bromigos shift render window --route command`, in
   a headless weston). The same picture as the docs'.
-- **`command-center-tour.webp`**, on the Your lab page. The Command Center, the calendar's week,
+- **`command-center-tour.webp`**, on The Command Center page. The Command Center, the calendar's week,
   the crew and one session as a short animated loop, cut from the docs' pictures by
   `tools/media/clip.py` (`tools/media/clips/clip-command-center.json`). The same picture as the
   docs'.
-- **`shift-window.webp`**, on the Your lab page. The shift window on the made-up example-co
+- **`shift-window.webp`**, on The shift page. The shift window on the made-up example-co
   fixture (`bromigos shift render window`, in a headless weston). The same picture as the
   docs'.
-- **`shift-desk.webp`**, on the Your lab page. The shift on the desktop: the bar's island,
+- **`shift-desk.webp`**, on The shift page. The shift on the desktop: the bar's island,
   Peek and a ghost's notice, on the made-up example-co shift, over the Wick
   (`tools/screenshots/render.py`, `shift-desk`). The same picture as the docs'. The faces
   are the public roster's portraits, which are fictional ghosts.

@@ -115,8 +115,10 @@ own.
   four columns:
   - **Needs you**: what the ghosts asked you to decide, first, as cards with the question, what
     exactly it would do, what it costs and when it expires. A lock marks one only the owner can
-    answer. The board never answers: each says to answer on your phone or with
-    `bromigos ghosts answer`. Then the sessions only you can move on.
+    answer. If you're the lab's owner, signed in with your Bromigos account, its options are
+    buttons that send your answer, as you. Anyone else is told to answer on the phone or with
+    `bromigos ghosts answer`. See [Steer a ghost](steering.md). Then the sessions only you can
+    move on.
   - **Working**, with **Waiting** under it: each session's face, title and latest finding.
   - **Proof shelf**: finished work with the evidence for it and its sealed editions (what each
     is, never its files, who it's for or a link).

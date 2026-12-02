@@ -45,6 +45,12 @@ A [theme](#theme) that changes the colours of everything and shows the [den](#de
 those colours. bromigOS has eight: Cinder, Lowtown, Highwind, Deepvein, Catppuccin Mocha,
 Nord, and Wick · Tidewell and Wick · Mire, the den in Tidewell's and Mire's colours.
 
+## Command Center
+
+The view of every company you belong to at once: what needs you, what's going on, what's
+coming up and what finished since you last looked. The shift window opens on it. See
+[The Command Center](command-center.md).
+
 ## Creation tools
 
 The AI tools that make images, edits, cutouts (a picture with its background removed),
@@ -220,12 +226,18 @@ yours.
 
 Your company's [ghosts](#ghost) on duty, and their work. VECTOR runs the shift. The bar's
 SHIFT item, the shift window, the lab console's Shift tab and BRODEC show it. See
-[The shift](lab.md#the-shift).
+[The shift](shift.md).
 
 ## Snapshot
 
 A saved copy of the system's files. If your system disk uses btrfs, bromigOS takes one
 before and after every update, so you can undo the update. See [Updating and rolling back](update-and-rollback.md).
+
+## Steer
+
+To change what a [ghost](#ghost) does: answer its question, leave it a note, tell VECTOR
+what you want, rate its work, or take over and stop it where it lives. See
+[Steer a ghost](steering.md).
 
 ## Super
 
