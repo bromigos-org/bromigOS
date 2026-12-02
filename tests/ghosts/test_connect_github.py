@@ -117,6 +117,38 @@ class ConnectGitHub(Base):
         self.assertEqual(code, G.DENIED)
         self.assertIn("your lab doesn't know other-co", err)
 
+    def test_events_two_clicks_then_what_works(self):
+        code, out, err = self.run_connect("github", "--company", "example-co", "--events", "--no-browser")
+        self.assertEqual((code, err), (G.OK, ""), out)
+        self.assertEqual(self.store.command.github_starts[-1], {"company": "example-co", "check": False, "surface": "cli", "events": True,
+                                                                "base": self.url.lower()})
+        (_address, page), = self.pages
+        form = re.search(r'<input type=hidden name=manifest value="([^"]+)">', page)
+        manifest = json.loads(html.unescape(form.group(1)))
+        self.assertEqual(manifest["hook_attributes"], {"url": "https://events.example.org/in/example-co/github", "active": True})
+        self.assertEqual(set(manifest["default_permissions"].values()), {"read"})
+        flat = " ".join(out.split())
+        self.assertIn("Making example-co's events App in example-org. It sends GitHub's events to the lab's relay", flat)
+        self.assertIn("the company's relay key", flat)
+        self.assertIn("its planner wakes on them within seconds", flat)
+        self.assertNotIn("can read 2 repositories", flat, "the events App reads nothing for the lab to list")
+        self.assert_nothing_secret(out, err, page)
+
+    def test_events_check_and_the_labs_refusals_in_plain_words(self):
+        code, out, err = self.run_connect("github", "--company", "example-co", "--events", "--check", fetch_page=False)
+        self.assertEqual((code, err), (G.OK, ""), out)
+        self.assertEqual(self.store.command.github_starts[-1]["events"], True)
+        self.assertIn("its webhook secret", out)
+        self.assertIn("None of them can write.", " ".join(out.split()))
+        self.store.command.github["example-co"] = {"org": "example-org", "site": "https://example.com"}
+        code, out, err = self.run_connect("github", "--company", "example-co", "--events", fetch_page=False)
+        self.assertEqual(code, G.DENIED)
+        self.assertIn("no relay address for example-co's GitHub events yet", err)
+        self.store.command.github_no_events = True
+        code, out, err = self.run_connect("github", "--company", "example-co", "--events", fetch_page=False)
+        self.assertEqual(code, G.DENIED)
+        self.assertIn("doesn't make the events App yet", err)
+
     def test_a_company_the_lab_isnt_set_up_for_and_an_older_receiver(self):
         code, _out, err = self.run_connect("github", "--company", "other-co", fetch_page=False)
         self.assertEqual(code, G.DENIED)

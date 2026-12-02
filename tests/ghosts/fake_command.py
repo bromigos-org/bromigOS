@@ -213,7 +213,8 @@ class Command:
         self.no_setup_route = False   # True: a receiver older than company setup (404)
         # `bromigos connect github`: the companies the lab is set up for (their GitHub organisation), the
         # flows started, what the App can read once the lab has it, and how a flow ends
-        self.github = {"example-co": {"org": "example-org", "site": "https://example.com"}}
+        self.github = {"example-co": {"org": "example-org", "site": "https://example.com", "events_hook": "https://events.example.org/in/example-co/github"}}
+        self.github_no_events = False  # True: a receiver from before the events App (refuses the field, 400)
         self.github_starts, self.github_flows = [], {}
         self.github_reads = {"listed": True, "repositories": ["app", "docs"], "missing": ["site"], "compared": True,
                              "permissions": {"contents": "read", "metadata": "read"}}
@@ -268,6 +269,17 @@ class CommandRoutes:
                 return True
             flow["polls"] += 1
             app = {"name": "Example Co lab reader", "slug": "example-co-lab-reader"}
+            if flow.get("events"):
+                names = ("github-events-app-id", "github-events-app-key", "github-events-webhook-secret", "event-relay-key",
+                         "github-events-app-installation")
+                app = {"name": "Example Co lab events", "slug": "example-co-lab-events"}
+                body = ({"state": "pending", "app": None, "entries": [], "words": "Waiting for GitHub: press Create GitHub App."} if flow["polls"] == 1 else
+                        {"state": "installing", "app": app, "entries": [{"name": n, "state": "made"} for n in names[:4]],
+                         "words": "GitHub made Example Co lab events, and the lab stored it."} if flow["polls"] == 2 else
+                        {"state": "done", "app": app, "kind": "events", "entries": [{"name": n, "state": "made"} for n in names],
+                         "words": "Example Co lab events is installed."})
+                self.send_json(200, dict({"schema": 1, "flow": parts[4], "company": flow["company"]}, **body))
+                return True
             if flow["polls"] == 1:
                 body = {"state": "pending", "app": None, "entries": [], "words": "Waiting for GitHub: press Create GitHub App."}
             elif flow["polls"] == 2:
@@ -523,7 +535,7 @@ class CommandRoutes:
             site = st.github.get(body.get("company"))
             if st.no_github_route:
                 self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
-            elif st.github_no_base and "base" in body:
+            elif (st.github_no_base and "base" in body) or (st.github_no_events and "events" in body):
                 self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "The body is {company, check: true or false}."}})
             elif token in st.readers:
                 self.send_json(403, {"schema": 1, "error": {"code": "scope_missing",
@@ -543,6 +555,29 @@ class CommandRoutes:
                                          "words": "The lab doesn't have the App yet: its copy of the entries takes up to about 10 minutes."})
                 else:
                     self.send_json(200, dict({"schema": 1, "company": body["company"]}, **st.github_reads))
+            elif body.get("events"):
+                st.github_starts.append(body)
+                names = ("github-events-app-id", "github-events-app-key", "github-events-webhook-secret", "github-events-app-installation", "event-relay-key")
+                perms = {"actions": "read", "checks": "read", "contents": "read", "issues": "read", "metadata": "read", "pull_requests": "read"}
+                if not site.get("events_hook"):
+                    self.send_json(409, {"schema": 1, "error": {"code": "no_events_hook", "message": "The lab's settings have no relay address "
+                                         "for this company's GitHub events yet (github.events_hook), so nothing was started."}})
+                elif body.get("check"):
+                    self.send_json(200, {"schema": 1, "company": body["company"], "check": True, "kind": "events", "org": site["org"],
+                                         "permissions": perms, "entries": [{"name": n, "state": "would_make"} for n in names],
+                                         "words": "Checked: the lab would make 5 of the events App's 5 entries if missing. Nothing was written."})
+                else:
+                    flow = f"gfl_{len(st.github_flows):022d}"
+                    st.github_flows[flow] = {"by": token, "polls": 0, "company": body["company"], "events": True}
+                    manifest = {"name": f"{body['company']} lab events", "url": site["site"], "public": False, "default_permissions": perms,
+                                "default_events": ["check_run", "check_suite", "issues", "pull_request", "release", "workflow_run"],
+                                "hook_attributes": {"url": site["events_hook"], "active": True},
+                                "redirect_url": "https://lab.example/v1/connect/github/created",
+                                "setup_url": "https://lab.example/v1/connect/github/installed"}
+                    self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "started", "kind": "events",
+                                         "flow": flow, "org": site["org"], "permissions": perms, "manifest": manifest, "words": "GitHub opens next.",
+                                         "post_url": f"https://github.com/organizations/{site['org']}/settings/apps/new?state=" + "s" * 43,
+                                         "expires_at": "2026-11-28T10:00:00Z"})
             else:
                 st.github_starts.append(body)
                 names = ("github-app-id", "github-app-key", "github-app-installation")
