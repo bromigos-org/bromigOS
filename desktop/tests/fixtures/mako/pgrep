@@ -1,0 +1,26 @@
+#!/bin/sh
+# A stand-in pgrep (test_apps_hook_mako), so a test doesn't see the processes of the
+# machine it runs on. It writes each call down and takes only the forms the apps hook
+# uses: `-x NAME` and `-u UID -x NAME`, with a numeric UID. The processes are the lines
+# "<uid> <name>" of $MAKO_FIXTURE_RUNNING. Exit status as procps-ng's pgrep(1) gives it:
+# 0 one or more matched, 1 none matched, 2 a syntax error (anything else it's given).
+echo "pgrep $*" >>"${MAKO_FIXTURE_LOG:?}"
+user=
+if [ "${1-}" = -u ]; then
+    case "${2-}" in "" | *[!0-9]*) echo "pgrep stand-in: -u takes a numeric uid here" >&2; exit 2 ;; esac
+    user=$2
+    shift 2
+fi
+if [ $# -ne 2 ] || [ "$1" != -x ] || [ -z "$2" ]; then
+    echo "pgrep stand-in: only -x NAME and -u UID -x NAME" >&2
+    exit 2
+fi
+[ -f "${MAKO_FIXTURE_RUNNING-}" ] || exit 1
+found=1
+while read -r uid name; do
+    [ "$name" = "$2" ] || continue
+    [ -z "$user" ] || [ "$uid" = "$user" ] || continue
+    echo "$$"
+    found=0
+done <"$MAKO_FIXTURE_RUNNING"
+exit $found

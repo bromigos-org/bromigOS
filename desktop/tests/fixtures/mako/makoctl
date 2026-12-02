@@ -1,0 +1,35 @@
+#!/bin/sh
+# A stand-in makoctl (test_apps_hook_mako). It writes each call down, then answers the way
+# the real makoctl 1.8.0 answered when tried on 2 Dec 2026 (Ubuntu's mako-notifier
+# 1.8.0-2build2): no command prints the usage and exits 1; a command it doesn't know is
+# "makoctl: unrecognized command '<cmd>'", exit 1; a known command with no mako to talk
+# to fails, exit 1 (the real one says "Failed to connect to bus" without a session bus;
+# with one, the call could start mako through mako's D-Bus service file, which this
+# stand-in never does). Only `reload` to a running mako succeeds: a running mako is a line
+# "<uid> mako" in $MAKO_FIXTURE_RUNNING for this user's uid. Every other known command is
+# refused too, because nothing here pretends it.
+echo "makoctl $*" >>"${MAKO_FIXTURE_LOG:?}"
+case "${1-}" in
+"")
+    echo "Usage: makoctl <command> [options...]" >&2
+    exit 1 ;;
+dismiss | restore | invoke | menu | list | history | reload | mode | help) ;;
+*)
+    echo "makoctl: unrecognized command '$1'" >&2
+    exit 1 ;;
+esac
+running=no
+if [ -f "${MAKO_FIXTURE_RUNNING-}" ]; then
+    while read -r uid name; do
+        [ "$uid" = "$(id -u)" ] && [ "$name" = mako ] && running=yes
+    done <"$MAKO_FIXTURE_RUNNING"
+fi
+if [ "$running" = no ]; then
+    echo "Failed to connect to bus: No such file or directory" >&2
+    exit 1
+fi
+if [ "$1" != reload ]; then
+    echo "makoctl stand-in: $1 isn't pretended" >&2
+    exit 1
+fi
+exit 0

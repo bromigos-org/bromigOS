@@ -280,6 +280,7 @@ and nothing is written.
 | `alacritty.toml.tpl` | The terminal palette, in Alacritty's TOML | `~/.config/alacritty/bromigos.toml`, a link the `apps` hook makes; `alacritty.toml` imports it |
 | `foot.ini.tpl` | The terminal palette, in foot's INI | `~/.config/foot/bromigos.ini`, a link the `apps` hook makes; `foot.ini` includes it |
 | `fuzzel.ini.tpl` | The fuzzel launcher's colours | `~/.config/fuzzel/bromigos.ini`, a link the `apps` hook makes; `fuzzel.ini` includes it |
+| `mako.ini.tpl` | The mako notifier's colours, as a whole mako config | `~/.config/mako/config`, a link the `apps` hook makes where you have no mako config of your own |
 | `wezterm.toml.tpl` | The terminal palette, as a WezTerm colour scheme named `bromigos` | `~/.config/wezterm/colors/bromigos.toml`, a link the `apps` hook makes; `wezterm.lua` picks the scheme |
 | `fastfetch.jsonc.tpl` | A whole fastfetch config: its keys, title, values, bars and logo in the theme's colours | `~/.config/fastfetch/config.jsonc`, a link the `apps` hook makes where you have no config of your own |
 | `starship.toml.tpl` | A whole starship prompt config: a palette named `bromigos` of the theme's colours, and the prompt's modules styled with it | `~/.config/starship.toml` (or `$STARSHIP_CONFIG`), a link the `apps` hook makes where you have no config of your own |
@@ -396,6 +397,20 @@ time it opens, so the next launch has the new colours. The file sets only fuzzel
 the colour names fuzzel 1.9 already had, because fuzzel stops on a name it doesn't know.
 A fuzzel too old for `include=` can read the file alone with
 `fuzzel --config ~/.config/fuzzel/bromigos.ini`.
+
+mako is a notifier some people use instead of dunst. `mako.ini` is a whole mako config
+that sets only colours: the pop-up's background, text, border and progress bar, a quieter
+look for low urgency and the theme's danger colours for critical. Everything else stays
+at mako's default. Under high contrast the border is 2 pixels wide and brighter. When mako
+is installed and you have no mako config, the `apps` hook links `~/.config/mako/config`
+(under `XDG_CONFIG_HOME` if it's set) to `current/mako.ini`. mako reads
+`~/.mako/config` first, so the hook links nothing when that exists either. When a mako
+of yours is already running, the hook runs `makoctl reload`, so it reads the new colours.
+The hook never starts mako.
+
+If you have a mako config of your own, the hook leaves it alone. Copy the colour lines of
+`~/.local/state/bromigos/theme/current/mako.ini` into it. The file uses no `include=`,
+because mako 1.8 doesn't have it and stops on a line it doesn't know.
 
 fastfetch can't include another file, so `fastfetch.jsonc` is a whole config: the
 colours, and fastfetch's usual list of modules. When fastfetch is installed and

@@ -2,9 +2,9 @@
 # theme-set hook (bromigos-desktop): the apps the theme reaches past the desktop pick the
 # new colours up. `bromigos theme set` renders btop.theme, tmux.conf, nvim.lua,
 # chromium.theme, userChrome.css, ghostty.theme, alacritty.toml, fuzzel.ini, foot.ini,
-# wezterm.toml, fastfetch.jsonc and starship.toml into the current theme (docs/theming.md,
-# "Templates"); this makes the running apps read them. Every step is skipped where its
-# app isn't there.
+# wezterm.toml, fastfetch.jsonc, starship.toml and mako.ini into the current theme
+# (docs/theming.md, "Templates"); this makes the running apps read them. Every step is
+# skipped where its app isn't there.
 #
 #   btop      ~/.config/btop/themes/bromigos.theme -> the rendered theme (btop.conf:
 #             color_theme = "bromigos"; btop reads it when it starts)
@@ -33,6 +33,9 @@
 #             doesn't follow XDG_CONFIG_HOME) -> the rendered config, made only where
 #             nothing is there yet, and never for an empty or relative STARSHIP_CONFIG
 #             (starship has no include either; it reads the file at each prompt)
+#   mako      ~/.config/mako/config -> the rendered config, made only where neither it
+#             nor ~/.mako/config is there yet (mako 1.8 has no include=); a mako of
+#             this user's that's running gets `makoctl reload`, and none is started
 #   tmux      a running server re-sources the rendered colours
 #   neovim    nothing to do: bromigos-apps' colors/bromigos.lua watches the file
 #   Chromium  a running Chromium/Chrome takes the frame colour (--set-theme-color,
@@ -117,6 +120,22 @@ if [ -f "$dir/starship.toml" ] && command -v starship >/dev/null; then
     if [ -n "$target" ] && [ ! -e "$target" ] && [ ! -L "$target" ]; then
         mkdir -p "$(dirname "$target")"
         ln -s "$dir/starship.toml" "$target"
+    fi
+fi
+
+# mako: the same kind of link, as its whole config (mako 1.8 has no include=), at the
+# path mako reads when ~/.mako/config isn't there. A mako of this user's that's already
+# running reloads it; makoctl is never run otherwise, because a call on the bus with no
+# mako running could start one (mako's D-Bus service file)
+if [ -f "$dir/mako.ini" ] && command -v mako >/dev/null; then
+    target="$cfg/mako/config"
+    if [ ! -e "$HOME/.mako/config" ] && [ ! -L "$HOME/.mako/config" ] \
+        && [ ! -e "$target" ] && [ ! -L "$target" ]; then
+        mkdir -p "$cfg/mako"
+        ln -s "$dir/mako.ini" "$target"
+    fi
+    if command -v makoctl >/dev/null && pgrep -u "$UID" -x mako >/dev/null 2>&1; then
+        makoctl reload >/dev/null 2>&1 || true
     fi
 fi
 
