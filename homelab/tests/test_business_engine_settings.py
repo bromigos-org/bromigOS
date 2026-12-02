@@ -180,6 +180,46 @@ def rendered():
 LIVE = (FIX / "github" / "business.yml").read_text()
 
 
+RECORDED = json.loads((FIX / "gh-recorded.json").read_text())
+
+
+class RecordedGh(unittest.TestCase):
+    """The stand-in's create-and-read-back held to a recorded exchange with the real gh and
+    GitHub (fixtures/business/gh-recorded.json: gh 2.106.0, 2 Dec 2026): what `gh pr create`
+    prints and what `gh pr view --json state,headRefOid` answers, so the code that reads them
+    is tested on the real answers and the stand-in can't drift from their shape."""
+
+    def test_the_code_reads_the_real_answers(self):
+        url = RECORDED["pr_create"]["stdout"].strip().splitlines()[-1]   # as engine.take reads it
+        self.assertRegex(url, r"^https://github\.com/[^/]+/[^/]+/pull/[0-9]+$")
+        for view in RECORDED["pr_view"]:
+            state = json.loads(view["stdout"])
+            self.assertEqual(set(state), {"state", "headRefOid"})
+            self.assertIn(state["state"], ("OPEN", "MERGED", "CLOSED"))
+            self.assertRegex(state["headRefOid"], r"^[0-9a-f]{40}$")
+
+    def test_the_stand_in_answers_in_the_recorded_shape(self):
+        with tempfile.TemporaryDirectory() as root:
+            gh = StrictGh(root, {"README.md": "x\n"})
+            seed = os.path.join(root, "seed")
+            git("checkout", "-q", "-b", "agent/take", cwd=seed)
+            Path(seed, "a.txt").write_text("a\n")
+            git("add", "-A", cwd=seed)
+            git("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-qm", "a", cwd=seed)
+            git("push", "-q", gh.origin, "agent/take", cwd=seed)
+            made = gh(["gh", "pr", "create", "--repo", "example-org/agents", "--base", "main", "--head", "agent/take", "--title", "t", "--body", "b"])
+            self.assertEqual(made.returncode, 0)
+            self.assertRegex(made.stdout, r"^https://github\.com/[^/]+/[^/]+/pull/[0-9]+\n$")
+            self.assertRegex(RECORDED["pr_create"]["stdout"], r"^https://github\.com/[^/]+/[^/]+/pull/[0-9]+\n$")
+            url = made.stdout.strip()
+            seen = json.loads(gh(["gh", "pr", "view", url, "--repo", "example-org/agents", "--json", "state,headRefOid"]).stdout)
+            real = json.loads(RECORDED["pr_view"][-1]["stdout"])
+            self.assertEqual(set(seen), set(real))
+            self.assertEqual({k: type(v) for k, v in seen.items()}, {k: type(v) for k, v in real.items()})
+            self.assertEqual(seen["headRefOid"], git("--git-dir", gh.origin, "rev-parse", "agent/take").strip(),
+                             "read back: the head GitHub has, not what was meant to be pushed")
+
+
 class AddSettings(unittest.TestCase):
     """add_settings(): the file's own lines kept, what the render has and the file lacks added."""
 
@@ -230,6 +270,16 @@ class AddSettings(unittest.TestCase):
         self.assertIn("timezone", added)
         self.assertEqual(yamltext.load(new)[0], yamltext.load(text)[0])
         self.assertEqual(differs, [])
+
+    def test_an_explicit_null_is_not_a_file_of_comments(self):
+        # A file that loads as null but says so (`null`, `~`) is not comments only: appending a
+        # mapping to it would not be the file the business wrote. It is refused, nothing changed.
+        for text in ("null\n", "~\n", "# the business's own note\n---\nnull\n"):
+            with self.assertRaises(E.A.ReadError, msg=repr(text)):
+                E.add_settings(text, rendered()["business.yml"])
+        new, added, _ = E.add_settings("# only a note\n\n# and another\n", rendered()["business.yml"])
+        self.assertTrue(new.startswith("# only a note\n"))
+        self.assertTrue(added)
 
     def test_a_one_line_mapping_is_compared_not_skipped(self):
         full, _, _ = E.add_settings(LIVE, rendered()["business.yml"])

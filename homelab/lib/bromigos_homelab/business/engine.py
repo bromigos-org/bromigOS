@@ -176,7 +176,19 @@ def add_settings(text, rendered, name="business.yml"):
     except yamltext.YamlError as e:
         raise A.ReadError("failed", f"the control repository's {name} isn't YAML this can read: {e}") from None
     if live is None:
-        return text.rstrip("\n") + "\n\n" + rendered, [yamltext.path_text((k,)) for k in want], []
+        if node is not None:
+            # An explicit null (`null`, `~`) is not a file of comments only: a mapping
+            # appended to it would not be the file the business wrote.
+            raise A.ReadError("failed", f"the control repository's {name} isn't a mapping")
+        out = text.rstrip("\n") + "\n\n" + rendered
+        try:
+            got, _ = yamltext.load(out)
+        except yamltext.YamlError as e:
+            got = e
+        if got != want:
+            raise A.ReadError("failed", f"adding the settings to {name}, a file of comments only, would not give them: "
+                                        "nothing was changed; add them by hand")
+        return out, [yamltext.path_text((k,)) for k in want], []
     if not isinstance(live, dict) or not isinstance(node, yaml.MappingNode):
         raise A.ReadError("failed", f"the control repository's {name} isn't a mapping")
     inserts, added, differs = {}, [], []

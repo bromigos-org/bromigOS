@@ -1,0 +1,48 @@
+{
+ "recorded": "2026-12-02 by the coordinator's builder with gh 2.106.0 against github.com (bromigos-org), read-only reads plus one real create of the evening's work",
+ "pr_create": {
+  "argv": [
+   "gh",
+   "pr",
+   "create",
+   "--repo",
+   "bromigos-org/agents",
+   "--base",
+   "main",
+   "--head",
+   "control-split",
+   "--title",
+   "...",
+   "--body-file",
+   "..."
+  ],
+  "returncode": 0,
+  "stdout": "https://github.com/bromigos-org/agents/pull/612\n"
+ },
+ "pr_view": [
+  {
+   "argv": [
+    "gh",
+    "pr",
+    "view",
+    "https://github.com/bromigos-org/agents/pull/612",
+    "--json",
+    "state,headRefOid"
+   ],
+   "returncode": 0,
+   "stdout": "{\"headRefOid\":\"62ff2ba2b7c38ef357715ce9aeffee2ad68e2310\",\"state\":\"MERGED\"}\n"
+  },
+  {
+   "argv": [
+    "gh",
+    "pr",
+    "view",
+    "https://github.com/bromigos-org/bromigOS/pull/321",
+    "--json",
+    "state,headRefOid"
+   ],
+   "returncode": 0,
+   "stdout": "{\"headRefOid\":\"95de49a31230ecc7653891de738ef8a4445e0047\",\"state\":\"OPEN\"}\n"
+  }
+ ]
+}
