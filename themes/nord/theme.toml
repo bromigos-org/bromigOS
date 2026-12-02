@@ -1,0 +1,6 @@
+# Nord (docs/theming.md): a colour theme in the Nord palette. Colours only, with the den
+# behind them. The palette is Nord's (https://www.nordtheme.com, MIT licence;
+# docs/ASSETS.md).
+name = "Nord"
+description = "The Nord palette: frosty blues on a dark slate."
+mode = "dark"

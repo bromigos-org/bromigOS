@@ -1,0 +1,1962 @@
+{
+ "schema": 1,
+ "configured": true,
+ "following": true,
+ "companies": [
+  {
+   "tenant": "example-co",
+   "headline": "1 needs you · 6 working · 1 waiting · 10 unread",
+   "stopped": [],
+   "counts": {
+    "needs_you": 1,
+    "working": 6,
+    "waiting": 1,
+    "finished": 2
+   },
+   "lanes": [
+    {
+     "id": "needs_you",
+     "title": "Needs you",
+     "rows": [
+      {
+       "id": "ses_e0000000000000000000000124",
+       "short": "GS-292",
+       "title": "Search: index the archive",
+       "lane": "needs_you",
+       "phrase": "Stuck · The reviewer has turned down 2 attempts at this issue since `agent-read…",
+       "next": "you",
+       "ghost": "SABLE",
+       "kind": "fleet_task",
+       "last_seq": 9,
+       "updated_at": "2026-11-30T15:40:00Z",
+       "route": "/c/example-co/s/ses_e0000000000000000000000124",
+       "finding": {
+        "verb": "Now",
+        "text": "Stuck · The reviewer has turned down 2 attempts at this issue since `agent-ready` went on",
+        "who": "",
+        "seq": 9
+       },
+       "last_event": {
+        "verb": "Now",
+        "text": "Stuck · The reviewer has turned down 2 attempts at this issue since `agent-ready` went on",
+        "who": "",
+        "seq": 9,
+        "at": "2026-11-30T15:40:00Z"
+       },
+       "proof": [],
+       "answered": null,
+       "attempts": [],
+       "refs": [],
+       "places": [],
+       "plain_title": "Search: index the archive",
+       "plain": "The reviewer turned down 2 tries.",
+       "ask": {
+        "question": "Try again, or stop here?",
+        "choices": [
+         {
+          "id": "retry",
+          "kind": "retry",
+          "label": "Try again",
+          "does": "SABLE starts a fresh try.",
+          "direction": "Try GS-292 again."
+         },
+         {
+          "id": "handoff",
+          "kind": "handoff",
+          "label": "Hand to the coordinator",
+          "does": "The coordinator decides how to finish it and tells you.",
+          "direction": "Hand GS-292 to the coordinator to finish."
+         },
+         {
+          "id": "drop",
+          "kind": "drop",
+          "label": "Drop it",
+          "does": "Closes the ticket. Nothing merges; you can reopen it later.",
+          "direction": "Drop GS-292: close the ticket."
+         }
+        ]
+       },
+       "card": null,
+       "purpose": null,
+       "choice": null,
+       "counts": {
+        "tries": 2,
+        "reviews": 0,
+        "turned_down": 0,
+        "sent_back": 0
+       },
+       "said": "",
+       "points": [],
+       "verdict": null,
+       "timeline": [
+        {
+         "at": "2026-11-30T09:25:00Z",
+         "tone": "",
+         "text": "The ticket was filed."
+        },
+        {
+         "at": "2026-11-30T09:30:00Z",
+         "tone": "",
+         "text": "Started."
+        },
+        {
+         "at": "2026-11-30T11:50:00Z",
+         "tone": "",
+         "text": "Try 2 started."
+        },
+        {
+         "at": "2026-11-30T15:40:00Z",
+         "tone": "wait",
+         "text": "Stopped: it needs your call."
+        }
+       ],
+       "change": {
+        "pr": null,
+        "branch": null,
+        "issue": null,
+        "decisions": [],
+        "done_means": "",
+        "what": "",
+        "why": ""
+       },
+       "checks": [],
+       "files": [],
+       "what": "",
+       "why": "",
+       "phases": [
+        {
+         "at": "2026-11-30T09:30:00Z",
+         "phase": "preparing"
+        },
+        {
+         "at": "2026-11-30T09:40:00Z",
+         "phase": "writing"
+        },
+        {
+         "at": "2026-11-30T11:00:00Z",
+         "phase": "checks"
+        },
+        {
+         "at": "2026-11-30T11:20:00Z",
+         "phase": "review"
+        },
+        {
+         "at": "2026-11-30T11:50:00Z",
+         "phase": "fixing"
+        },
+        {
+         "at": "2026-11-30T15:40:00Z",
+         "phase": "stuck"
+        }
+       ],
+       "editions": []
+      }
+     ]
+    },
+    {
+     "id": "working",
+     "title": "Working",
+     "rows": [
+      {
+       "id": "ses_e0000000000000000000000122",
+       "short": "GS-290",
+       "title": "Docs: what each room on the station is for",
+       "lane": "working",
+       "phrase": "Merging",
+       "next": "the ghost",
+       "ghost": "NIGHTSHADE",
+       "kind": "fleet_task",
+       "last_seq": 7,
+       "updated_at": "2026-11-30T17:45:00Z",
+       "route": "/c/example-co/s/ses_e0000000000000000000000122",
+       "finding": {
+        "verb": "Now",
+        "text": "Merging",
+        "who": "",
+        "seq": 7
+       },
+       "last_event": {
+        "verb": "Now",
+        "text": "Merging",
+        "who": "",
+        "seq": 7,
+        "at": "2026-11-30T17:45:00Z"
+       },
+       "proof": [],
+       "answered": null,
+       "attempts": [],
+       "refs": [],
+       "places": [],
+       "plain_title": "Docs: what each room on the station is for",
+       "plain": "Approved; merging now.",
+       "ask": null,
+       "card": null,
+       "purpose": null,
+       "choice": null,
+       "counts": {
+        "tries": 1,
+        "reviews": 0,
+        "turned_down": 0,
+        "sent_back": 0
+       },
+       "said": "",
+       "points": [],
+       "verdict": null,
+       "timeline": [
+        {
+         "at": "2026-11-30T08:55:00Z",
+         "tone": "",
+         "text": "The ticket was filed."
+        },
+        {
+         "at": "2026-11-30T09:00:00Z",
+         "tone": "",
+         "text": "Started."
+        }
+       ],
+       "change": {
+        "pr": null,
+        "branch": null,
+        "issue": null,
+        "decisions": [],
+        "done_means": "",
+        "what": "",
+        "why": ""
+       },
+       "checks": [],
+       "files": [],
+       "what": "",
+       "why": "",
+       "phases": [
+        {
+         "at": "2026-11-30T09:00:00Z",
+         "phase": "preparing"
+        },
+        {
+         "at": "2026-11-30T09:10:00Z",
+         "phase": "writing"
+        },
+        {
+         "at": "2026-11-30T12:40:00Z",
+         "phase": "checks"
+        },
+        {
+         "at": "2026-11-30T13:00:00Z",
+         "phase": "review"
+        },
+        {
+         "at": "2026-11-30T17:45:00Z",
+         "phase": "merging"
+        }
+       ],
+       "editions": []
+      },
+      {
+       "id": "ses_e000000000000000000000012a",
+       "short": "GS-298",
+       "title": "Checkout: the redirect after paying",
+       "lane": "working",
+       "phrase": "Checks running",
+       "next": "the ghost",
+       "ghost": "REDLINE",
+       "kind": "fleet_task",
+       "last_seq": 5,
+       "updated_at": "2026-11-30T17:20:00Z",
+       "route": "/c/example-co/s/ses_e000000000000000000000012a",
+       "finding": {
+        "verb": "Now",
+        "text": "Checks running",
+        "who": "",
+        "seq": 5
+       },
+       "last_event": {
+        "verb": "Now",
+        "text": "Checks running",
+        "who": "",
+        "seq": 5,
+        "at": "2026-11-30T17:20:00Z"
+       },
+       "proof": [],
+       "answered": null,
+       "attempts": [],
+       "refs": [],
+       "places": [],
+       "plain_title": "Checkout: the redirect after paying",
+       "plain": "Checks are running on the change.",
+       "ask": null,
+       "card": null,
+       "purpose": null,
+       "choice": null,
+       "counts": {
+        "tries": 1,
+        "reviews": 0,
+        "turned_down": 0,
+        "sent_back": 0
+       },
+       "said": "",
+       "points": [],
+       "verdict": null,
+       "timeline": [
+        {
+         "at": "2026-11-30T14:00:00Z",
+         "tone": "",
+         "text": "The ticket was filed."
+        },
+        {
+         "at": "2026-11-30T14:05:00Z",
+         "tone": "",
+         "text": "Started."
+        }
+       ],
+       "change": {
+        "pr": null,
+        "branch": null,
+        "issue": null,
+        "decisions": [],
+        "done_means": "",
+        "what": "",
+        "why": ""
+       },
+       "checks": [],
+       "files": [],
+       "what": "",
+       "why": "",
+       "phases": [
+        {
+         "at": "2026-11-30T14:05:00Z",
+         "phase": "preparing"
+        },
+        {
+         "at": "2026-11-30T14:15:00Z",
+         "phase": "writing"
+        },
+        {
+         "at": "2026-11-30T17:20:00Z",
+         "phase": "checks"
+        }
+       ],
+       "editions": []
+      },
+      {
+       "id": "ses_e0000000000000000000000128",
+       "short": "GS-296",
+       "title": "Shift window: the week calendar",
+       "lane": "working",
+       "phrase": "Reviewing · gate",
+       "next": "a reviewer",
+       "ghost": "FANDROID",
+       "kind": "fleet_task",
+       "last_seq": 10,
+       "updated_at": "2026-11-30T17:12:00Z",
+       "route": "/c/example-co/s/ses_e0000000000000000000000128",
+       "finding": {
+        "verb": "Now",
+        "text": "Reviewing · gate",
+        "who": "",
+        "seq": 10
+       },
+       "last_event": {
+        "verb": "Now",
+        "text": "Reviewing · gate",
+        "who": "",
+        "seq": 10,
+        "at": "2026-11-30T17:12:00Z"
+       },
+       "proof": [],
+       "answered": null,
+       "attempts": [],
+       "refs": [],
+       "places": [],
+       "plain_title": "Shift window: the week calendar",
+       "plain": "The reviewer is checking it.",
+       "ask": null,
+       "card": null,
+       "purpose": null,
+       "choice": null,
+       "counts": {
+        "tries": 2,
+        "reviews": 0,
+        "turned_down": 0,
+        "sent_back": 0
+       },
+       "said": "",
+       "points": [],
+       "verdict": null,
+       "timeline": [
+        {
+         "at": "2026-11-30T10:55:00Z",
+         "tone": "",
+         "text": "The ticket was filed."
+        },
+        {
+         "at": "2026-11-30T11:00:00Z",
+         "tone": "",
+         "text": "Started."
+        },
+        {
+         "at": "2026-11-30T14:20:00Z",
+         "tone": "",
+         "text": "Try 2 started."
+        }
+       ],
+       "change": {
+        "pr": null,
+        "branch": null,
+        "issue": null,
+        "decisions": [],
+        "done_means": "",
+        "what": "",
+        "why": ""
+       },
+       "checks": [],
+       "files": [],
+       "what": "",
+       "why": "",
+       "phases": [
+        {
+         "at": "2026-11-30T11:00:00Z",
+         "phase": "preparing"
+        },
+        {
+         "at": "2026-11-30T11:10:00Z",
+         "phase": "writing"
+        },
+        {
+         "at": "2026-11-30T13:30:00Z",
+         "phase": "checks"
+        },
+        {
+         "at": "2026-11-30T13:50:00Z",
+         "phase": "review"
+        },
+        {
+         "at": "2026-11-30T14:20:00Z",
+         "phase": "fixing"
+        },
+        {
+         "at": "2026-11-30T16:30:00Z",
+         "phase": "checks"
+        },
+        {
+         "at": "2026-11-30T17:12:00Z",
+         "phase": "review"
+        }
+       ],
+       "editions": []
+      },
+      {
+       "id": "ses_e000000000000000000000012d",
+       "short": "GS-301",
+       "title": "Calendar: drag a job to another day",
+       "lane": "working",
+       "phrase": "Writing",
+       "next": "the ghost",
+       "ghost": "KOSCHEI",
+       "kind": "fleet_task",
+       "last_seq": 4,
+       "updated_at": "2026-11-30T16:52:00Z",
+       "route": "/c/example-co/s/ses_e000000000000000000000012d",
+       "finding": {
+        "verb": "Now",
+        "text": "Writing",
+        "who": "",
+        "seq": 4
+       },
+       "last_event": {
+        "verb": "Now",
+        "text": "Writing",
+        "who": "",
+        "seq": 4,
+        "at": "2026-11-30T16:52:00Z"
+       },
+       "proof": [],
+       "answered": null,
+       "attempts": [],
+       "refs": [],
+       "places": [],
+       "plain_title": "Calendar: drag a job to another day",
+       "plain": "Writing the change.",
+       "ask": null,
+       "card": null,
+       "purpose": null,
+       "choice": null,
+       "counts": {
+        "tries": 1,
+        "reviews": 0,
+        "turned_down": 0,
+        "sent_back": 0
+       },
+       "said": "",
+       "points": [],
+       "verdict": null,
+       "timeline": [
+        {
+         "at": "2026-11-30T16:35:00Z",
+         "tone": "",
+         "text": "The ticket was filed."
+        },
+        {
+         "at": "2026-11-30T16:40:00Z",
+         "tone": "",
+         "text": "Started."
+        }
+       ],
+       "change": {
+        "pr": null,
+        "branch": null,
+        "issue": null,
+        "decisions": [],
+        "done_means": "",
+        "what": "",
+        "why": ""
+       },
+       "checks": [],
+       "files": [],
+       "what": "",
+       "why": "",
+       "phases": [
+        {
+         "at": "2026-11-30T16:40:00Z",
+         "phase": "preparing"
+        },
+        {
+         "at": "2026-11-30T16:52:00Z",
+         "phase": "writing"
+        }
+       ],
+       "editions": []
+      },
+      {
+       "id": "ses_e0000000000000000000000126",
+       "short": "GS-294",
+       "title": "Board: sprites flicker on resize",
+       "lane": "working",
+       "phrase": "Writing · fix round 1 of 2",
+       "next": "the ghost",
+       "ghost": "PROFESSOR ARC",
+       "kind": "fleet_task",
+       "last_seq": 8,
+       "updated_at": "2026-11-30T15:50:00Z",
+       "route": "/c/example-co/s/ses_e0000000000000000000000126",
+       "finding": {
+        "verb": "Now",
+        "text": "Writing · fix round 1 of 2",
+        "who": "",
+        "seq": 8
+       },
+       "last_event": {
+        "verb": "Now",
+        "text": "Writing · fix round 1 of 2",
+        "who": "",
+        "seq": 8,
+        "at": "2026-11-30T15:50:00Z"
+       },
+       "proof": [],
+       "answered": null,
+       "attempts": [],
+       "refs": [],
+       "places": [],
+       "plain_title": "Board: sprites flicker on resize",
+       "plain": "Fixing what the review found (round 1 of 2).",
+       "ask": null,
+       "card": null,
+       "purpose": null,
+       "choice": null,
+       "counts": {
+        "tries": 2,
+        "reviews": 0,
+        "turned_down": 0,
+        "sent_back": 0
+       },
+       "said": "",
+       "points": [],
+       "verdict": null,
+       "timeline": [
+        {
+         "at": "2026-11-30T11:55:00Z",
+         "tone": "",
+         "text": "The ticket was filed."
+        },
+        {
+         "at": "2026-11-30T12:00:00Z",
+         "tone": "",
+         "text": "Started."
+        },
+        {
+         "at": "2026-11-30T15:50:00Z",
+         "tone": "",
+         "text": "Try 2 started."
+        }
+       ],
+       "change": {
+        "pr": null,
+        "branch": null,
+        "issue": null,
+        "decisions": [],
+        "done_means": "",
+        "what": "",
+        "why": ""
+       },
+       "checks": [],
+       "files": [],
+       "what": "",
+       "why": "",
+       "phases": [
+        {
+         "at": "2026-11-30T12:00:00Z",
+         "phase": "preparing"
+        },
+        {
+         "at": "2026-11-30T12:10:00Z",
+         "phase": "writing"
+        },
+        {
+         "at": "2026-11-30T15:00:00Z",
+         "phase": "checks"
+        },
+        {
+         "at": "2026-11-30T15:20:00Z",
+         "phase": "review"
+        },
+        {
+         "at": "2026-11-30T15:50:00Z",
+         "phase": "fixing"
+        }
+       ],
+       "editions": []
+      },
+      {
+       "id": "ses_e000000000000000000000012b",
+       "short": "GS-299",
+       "title": "Upgrade the image library",
+       "lane": "working",
+       "phrase": "Calibrating · step 3 of 5",
+       "next": "the ghost",
+       "ghost": "DEEPWIRE",
+       "kind": "fleet_task",
+       "last_seq": 3,
+       "updated_at": "2026-11-30T15:10:00Z",
+       "route": "/c/example-co/s/ses_e000000000000000000000012b",
+       "finding": {
+        "verb": "Now",
+        "text": "Calibrating · step 3 of 5",
+        "who": "",
+        "seq": 3
+       },
+       "last_event": {
+        "verb": "Now",
+        "text": "Calibrating · step 3 of 5",
+        "who": "",
+        "seq": 3,
+        "at": "2026-11-30T15:10:00Z"
+       },
+       "proof": [],
+       "answered": null,
+       "attempts": [],
+       "refs": [],
+       "places": [],
+       "plain_title": "Upgrade the image library",
+       "plain": "Calibrating · step 3 of 5",
+       "ask": null,
+       "card": null,
+       "purpose": null,
+       "choice": null,
+       "counts": {
+        "tries": 1,
+        "reviews": 0,
+        "turned_down": 0,
+        "sent_back": 0
+       },
+       "said": "",
+       "points": [],
+       "verdict": null,
+       "timeline": [
+        {
+         "at": "2026-11-30T15:05:00Z",
+         "tone": "",
+         "text": "The ticket was filed."
+        },
+        {
+         "at": "2026-11-30T15:10:00Z",
+         "tone": "",
+         "text": "Started."
+        }
+       ],
+       "change": {
+        "pr": null,
+        "branch": null,
+        "issue": null,
+        "decisions": [],
+        "done_means": "",
+        "what": "",
+        "why": ""
+       },
+       "checks": [],
+       "files": [],
+       "what": "",
+       "why": "",
+       "phases": [
+        {
+         "at": "2026-11-30T15:10:00Z",
+         "phase": "unknown"
+        }
+       ],
+       "editions": []
+      }
+     ]
+    },
+    {
+     "id": "waiting",
+     "title": "Waiting",
+     "rows": [
+      {
+       "id": "ses_e000000000000000000000012e",
+       "short": "GS-302",
+       "title": "Weekly numbers: add the churn line",
+       "lane": "waiting",
+       "phrase": "Queued · no free work slot",
+       "next": "the planner",
+       "ghost": "SIBYL",
+       "kind": "fleet_task",
+       "last_seq": 2,
+       "updated_at": "2026-11-30T17:30:00Z",
+       "route": "/c/example-co/s/ses_e000000000000000000000012e",
+       "finding": {
+        "verb": "Now",
+        "text": "Queued · no free work slot",
+        "who": "",
+        "seq": 2
+       },
+       "last_event": {
+        "verb": "Now",
+        "text": "Queued · no free work slot",
+        "who": "",
+        "seq": 2,
+        "at": "2026-11-30T17:30:00Z"
+       },
+       "proof": [],
+       "answered": null,
+       "attempts": [],
+       "refs": [],
+       "places": [],
+       "plain_title": "Weekly numbers: add the churn line",
+       "plain": "Waiting for a free work slot.",
+       "ask": null,
+       "card": null,
+       "purpose": null,
+       "choice": null,
+       "counts": {
+        "tries": 0,
+        "reviews": 0,
+        "turned_down": 0,
+        "sent_back": 0
+       },
+       "said": "",
+       "points": [],
+       "verdict": null,
+       "timeline": [
+        {
+         "at": "2026-11-30T17:25:00Z",
+         "tone": "",
+         "text": "The ticket was filed."
+        },
+        {
+         "at": "2026-11-30T17:30:00Z",
+         "tone": "wait",
+         "text": "It waited for a free work slot."
+        }
+       ],
+       "change": {
+        "pr": null,
+        "branch": null,
+        "issue": null,
+        "decisions": [],
+        "done_means": "",
+        "what": "",
+        "why": ""
+       },
+       "checks": [],
+       "files": [],
+       "what": "",
+       "why": "",
+       "phases": [
+        {
+         "at": "2026-11-30T17:30:00Z",
+         "phase": "waiting"
+        }
+       ],
+       "editions": []
+      }
+     ]
+    },
+    {
+     "id": "finished",
+     "title": "Finished",
+     "rows": [
+      {
+       "id": "ses_e000000000000000000000011e",
+       "short": "GS-286",
+       "title": "Settings: the theme picker remembers",
+       "lane": "finished",
+       "phrase": "",
+       "next": "",
+       "ghost": "REDLINE",
+       "kind": "fleet_task",
+       "last_seq": 8,
+       "updated_at": "2026-11-30T13:25:00Z",
+       "route": "/c/example-co/s/ses_e000000000000000000000011e",
+       "finding": {
+        "verb": "Now",
+        "text": "Merging",
+        "who": "",
+        "seq": 7
+       },
+       "last_event": {
+        "verb": "Merged",
+        "text": "Settings: the theme picker remembers",
+        "who": "",
+        "seq": 8,
+        "at": "2026-11-30T13:25:00Z"
+       },
+       "proof": [
+        {
+         "kind": "pr",
+         "label": "merged app#286",
+         "url": "",
+         "who": ""
+        }
+       ],
+       "answered": null,
+       "attempts": [],
+       "refs": [],
+       "places": [],
+       "plain_title": "Settings: the theme picker remembers",
+       "plain": "",
+       "ask": null,
+       "card": null,
+       "purpose": null,
+       "choice": null,
+       "counts": {
+        "tries": 1,
+        "reviews": 0,
+        "turned_down": 0,
+        "sent_back": 0
+       },
+       "said": "",
+       "points": [],
+       "verdict": null,
+       "timeline": [
+        {
+         "at": "2026-11-30T08:35:00Z",
+         "tone": "",
+         "text": "The ticket was filed."
+        },
+        {
+         "at": "2026-11-30T08:40:00Z",
+         "tone": "",
+         "text": "Started."
+        },
+        {
+         "at": "2026-11-30T13:25:00Z",
+         "tone": "ok",
+         "text": "Merged as app#286."
+        }
+       ],
+       "change": {
+        "pr": {
+         "display": "app#286",
+         "url": ""
+        },
+        "branch": null,
+        "issue": null,
+        "decisions": [],
+        "done_means": "",
+        "what": "",
+        "why": ""
+       },
+       "checks": [],
+       "files": [],
+       "what": "",
+       "why": "",
+       "phases": [
+        {
+         "at": "2026-11-30T08:40:00Z",
+         "phase": "preparing"
+        },
+        {
+         "at": "2026-11-30T08:50:00Z",
+         "phase": "writing"
+        },
+        {
+         "at": "2026-11-30T11:30:00Z",
+         "phase": "checks"
+        },
+        {
+         "at": "2026-11-30T12:00:00Z",
+         "phase": "review"
+        },
+        {
+         "at": "2026-11-30T13:10:00Z",
+         "phase": "merging"
+        },
+        {
+         "at": "2026-11-30T13:25:00Z",
+         "phase": "done"
+        }
+       ],
+       "editions": []
+      },
+      {
+       "id": "ses_e0000000000000000000000120",
+       "short": "GS-288",
+       "title": "Parser: empty input no longer crashes",
+       "lane": "finished",
+       "phrase": "",
+       "next": "",
+       "ghost": "FANDROID",
+       "kind": "fleet_task",
+       "last_seq": 8,
+       "updated_at": "2026-11-30T10:40:00Z",
+       "route": "/c/example-co/s/ses_e0000000000000000000000120",
+       "finding": {
+        "verb": "Now",
+        "text": "Merging",
+        "who": "",
+        "seq": 7
+       },
+       "last_event": {
+        "verb": "Merged",
+        "text": "Parser: empty input no longer crashes",
+        "who": "",
+        "seq": 8,
+        "at": "2026-11-30T10:40:00Z"
+       },
+       "proof": [
+        {
+         "kind": "pr",
+         "label": "merged app#288",
+         "url": "",
+         "who": ""
+        }
+       ],
+       "answered": null,
+       "attempts": [],
+       "refs": [],
+       "places": [],
+       "plain_title": "Parser: empty input no longer crashes",
+       "plain": "",
+       "ask": null,
+       "card": null,
+       "purpose": null,
+       "choice": null,
+       "counts": {
+        "tries": 1,
+        "reviews": 0,
+        "turned_down": 0,
+        "sent_back": 0
+       },
+       "said": "",
+       "points": [],
+       "verdict": null,
+       "timeline": [
+        {
+         "at": "2026-11-30T08:15:00Z",
+         "tone": "",
+         "text": "The ticket was filed."
+        },
+        {
+         "at": "2026-11-30T08:20:00Z",
+         "tone": "",
+         "text": "Started."
+        },
+        {
+         "at": "2026-11-30T10:40:00Z",
+         "tone": "ok",
+         "text": "Merged as app#288."
+        }
+       ],
+       "change": {
+        "pr": {
+         "display": "app#288",
+         "url": ""
+        },
+        "branch": null,
+        "issue": null,
+        "decisions": [],
+        "done_means": "",
+        "what": "",
+        "why": ""
+       },
+       "checks": [],
+       "files": [],
+       "what": "",
+       "why": "",
+       "phases": [
+        {
+         "at": "2026-11-30T08:20:00Z",
+         "phase": "preparing"
+        },
+        {
+         "at": "2026-11-30T08:30:00Z",
+         "phase": "writing"
+        },
+        {
+         "at": "2026-11-30T09:40:00Z",
+         "phase": "checks"
+        },
+        {
+         "at": "2026-11-30T10:00:00Z",
+         "phase": "review"
+        },
+        {
+         "at": "2026-11-30T10:30:00Z",
+         "phase": "merging"
+        },
+        {
+         "at": "2026-11-30T10:40:00Z",
+         "phase": "done"
+        }
+       ],
+       "editions": []
+      }
+     ]
+    }
+   ],
+   "shelf": [
+    {
+     "id": "ses_e000000000000000000000011e",
+     "short": "GS-286",
+     "title": "Settings: the theme picker remembers",
+     "lane": "finished",
+     "phrase": "",
+     "next": "",
+     "ghost": "REDLINE",
+     "kind": "fleet_task",
+     "last_seq": 8,
+     "updated_at": "2026-11-30T13:25:00Z",
+     "route": "/c/example-co/s/ses_e000000000000000000000011e",
+     "finding": {
+      "verb": "Now",
+      "text": "Merging",
+      "who": "",
+      "seq": 7
+     },
+     "last_event": {
+      "verb": "Merged",
+      "text": "Settings: the theme picker remembers",
+      "who": "",
+      "seq": 8,
+      "at": "2026-11-30T13:25:00Z"
+     },
+     "proof": [
+      {
+       "kind": "pr",
+       "label": "merged app#286",
+       "url": "",
+       "who": ""
+      }
+     ],
+     "answered": null,
+     "attempts": [],
+     "refs": [],
+     "places": [],
+     "plain_title": "Settings: the theme picker remembers",
+     "plain": "",
+     "ask": null,
+     "card": null,
+     "purpose": null,
+     "choice": null,
+     "counts": {
+      "tries": 1,
+      "reviews": 0,
+      "turned_down": 0,
+      "sent_back": 0
+     },
+     "said": "",
+     "points": [],
+     "verdict": null,
+     "timeline": [
+      {
+       "at": "2026-11-30T08:35:00Z",
+       "tone": "",
+       "text": "The ticket was filed."
+      },
+      {
+       "at": "2026-11-30T08:40:00Z",
+       "tone": "",
+       "text": "Started."
+      },
+      {
+       "at": "2026-11-30T13:25:00Z",
+       "tone": "ok",
+       "text": "Merged as app#286."
+      }
+     ],
+     "change": {
+      "pr": {
+       "display": "app#286",
+       "url": ""
+      },
+      "branch": null,
+      "issue": null,
+      "decisions": [],
+      "done_means": "",
+      "what": "",
+      "why": ""
+     },
+     "checks": [],
+     "files": [],
+     "what": "",
+     "why": "",
+     "phases": [
+      {
+       "at": "2026-11-30T08:40:00Z",
+       "phase": "preparing"
+      },
+      {
+       "at": "2026-11-30T08:50:00Z",
+       "phase": "writing"
+      },
+      {
+       "at": "2026-11-30T11:30:00Z",
+       "phase": "checks"
+      },
+      {
+       "at": "2026-11-30T12:00:00Z",
+       "phase": "review"
+      },
+      {
+       "at": "2026-11-30T13:10:00Z",
+       "phase": "merging"
+      },
+      {
+       "at": "2026-11-30T13:25:00Z",
+       "phase": "done"
+      }
+     ],
+     "editions": []
+    },
+    {
+     "id": "ses_e0000000000000000000000120",
+     "short": "GS-288",
+     "title": "Parser: empty input no longer crashes",
+     "lane": "finished",
+     "phrase": "",
+     "next": "",
+     "ghost": "FANDROID",
+     "kind": "fleet_task",
+     "last_seq": 8,
+     "updated_at": "2026-11-30T10:40:00Z",
+     "route": "/c/example-co/s/ses_e0000000000000000000000120",
+     "finding": {
+      "verb": "Now",
+      "text": "Merging",
+      "who": "",
+      "seq": 7
+     },
+     "last_event": {
+      "verb": "Merged",
+      "text": "Parser: empty input no longer crashes",
+      "who": "",
+      "seq": 8,
+      "at": "2026-11-30T10:40:00Z"
+     },
+     "proof": [
+      {
+       "kind": "pr",
+       "label": "merged app#288",
+       "url": "",
+       "who": ""
+      }
+     ],
+     "answered": null,
+     "attempts": [],
+     "refs": [],
+     "places": [],
+     "plain_title": "Parser: empty input no longer crashes",
+     "plain": "",
+     "ask": null,
+     "card": null,
+     "purpose": null,
+     "choice": null,
+     "counts": {
+      "tries": 1,
+      "reviews": 0,
+      "turned_down": 0,
+      "sent_back": 0
+     },
+     "said": "",
+     "points": [],
+     "verdict": null,
+     "timeline": [
+      {
+       "at": "2026-11-30T08:15:00Z",
+       "tone": "",
+       "text": "The ticket was filed."
+      },
+      {
+       "at": "2026-11-30T08:20:00Z",
+       "tone": "",
+       "text": "Started."
+      },
+      {
+       "at": "2026-11-30T10:40:00Z",
+       "tone": "ok",
+       "text": "Merged as app#288."
+      }
+     ],
+     "change": {
+      "pr": {
+       "display": "app#288",
+       "url": ""
+      },
+      "branch": null,
+      "issue": null,
+      "decisions": [],
+      "done_means": "",
+      "what": "",
+      "why": ""
+     },
+     "checks": [],
+     "files": [],
+     "what": "",
+     "why": "",
+     "phases": [
+      {
+       "at": "2026-11-30T08:20:00Z",
+       "phase": "preparing"
+      },
+      {
+       "at": "2026-11-30T08:30:00Z",
+       "phase": "writing"
+      },
+      {
+       "at": "2026-11-30T09:40:00Z",
+       "phase": "checks"
+      },
+      {
+       "at": "2026-11-30T10:00:00Z",
+       "phase": "review"
+      },
+      {
+       "at": "2026-11-30T10:30:00Z",
+       "phase": "merging"
+      },
+      {
+       "at": "2026-11-30T10:40:00Z",
+       "phase": "done"
+      }
+     ],
+     "editions": []
+    }
+   ],
+   "answered": [],
+   "requests": [],
+   "ghosts": [
+    {
+     "callsign": "SABLE",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-292"
+     ],
+     "lanes": {
+      "needs_you": 1
+     },
+     "now": "Stuck · The reviewer has turned down 2 attempts at this issue since `agent-read…"
+    },
+    {
+     "callsign": "DEEPWIRE",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-299"
+     ],
+     "lanes": {
+      "working": 1
+     },
+     "now": "Calibrating · step 3 of 5"
+    },
+    {
+     "callsign": "FANDROID",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-296",
+      "GS-288"
+     ],
+     "lanes": {
+      "working": 1,
+      "finished": 1
+     },
+     "now": "Reviewing · gate"
+    },
+    {
+     "callsign": "KOSCHEI",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-301"
+     ],
+     "lanes": {
+      "working": 1
+     },
+     "now": "Writing"
+    },
+    {
+     "callsign": "NIGHTSHADE",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-290"
+     ],
+     "lanes": {
+      "working": 1
+     },
+     "now": "Merging"
+    },
+    {
+     "callsign": "PROFESSOR ARC",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-294"
+     ],
+     "lanes": {
+      "working": 1
+     },
+     "now": "Writing · fix round 1 of 2"
+    },
+    {
+     "callsign": "REDLINE",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-298",
+      "GS-286"
+     ],
+     "lanes": {
+      "working": 1,
+      "finished": 1
+     },
+     "now": "Checks running"
+    },
+    {
+     "callsign": "SIBYL",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-302"
+     ],
+     "lanes": {
+      "waiting": 1
+     },
+     "now": "Queued · no free work slot"
+    }
+   ],
+   "set_aside": {
+    "schedules": 0,
+    "other": 0
+   },
+   "source": "example-co",
+   "state": "ok",
+   "words": "",
+   "read_at": 1796061600000,
+   "acts": false,
+   "accounts": [],
+   "schedules": [],
+   "report_age": null
+  },
+  {
+   "tenant": "night-block",
+   "headline": "Nothing needs you · 3 working · 4 unread",
+   "stopped": [],
+   "counts": {
+    "needs_you": 0,
+    "working": 3,
+    "waiting": 0,
+    "finished": 1
+   },
+   "lanes": [
+    {
+     "id": "needs_you",
+     "title": "Needs you",
+     "rows": []
+    },
+    {
+     "id": "working",
+     "title": "Working",
+     "rows": [
+      {
+       "id": "ses_n000000000000000000000002c",
+       "short": "GS-44",
+       "title": "Hours: the holiday opening times",
+       "lane": "working",
+       "phrase": "Starting",
+       "next": "the ghost",
+       "ghost": "TSARINA",
+       "kind": "fleet_task",
+       "last_seq": 3,
+       "updated_at": "2026-11-30T17:50:00Z",
+       "route": "/c/night-block/s/ses_n000000000000000000000002c",
+       "finding": {
+        "verb": "Now",
+        "text": "Starting",
+        "who": "",
+        "seq": 3
+       },
+       "last_event": {
+        "verb": "Now",
+        "text": "Starting",
+        "who": "",
+        "seq": 3,
+        "at": "2026-11-30T17:50:00Z"
+       },
+       "proof": [],
+       "answered": null,
+       "attempts": [],
+       "refs": [],
+       "places": [],
+       "plain_title": "Hours: the holiday opening times",
+       "plain": "Starting.",
+       "ask": null,
+       "card": null,
+       "purpose": null,
+       "choice": null,
+       "counts": {
+        "tries": 1,
+        "reviews": 0,
+        "turned_down": 0,
+        "sent_back": 0
+       },
+       "said": "",
+       "points": [],
+       "verdict": null,
+       "timeline": [
+        {
+         "at": "2026-11-30T17:45:00Z",
+         "tone": "",
+         "text": "The ticket was filed."
+        },
+        {
+         "at": "2026-11-30T17:50:00Z",
+         "tone": "",
+         "text": "Started."
+        }
+       ],
+       "change": {
+        "pr": null,
+        "branch": null,
+        "issue": null,
+        "decisions": [],
+        "done_means": "",
+        "what": "",
+        "why": ""
+       },
+       "checks": [],
+       "files": [],
+       "what": "",
+       "why": "",
+       "phases": [
+        {
+         "at": "2026-11-30T17:50:00Z",
+         "phase": "preparing"
+        }
+       ],
+       "editions": []
+      },
+      {
+       "id": "ses_n000000000000000000000002b",
+       "short": "GS-43",
+       "title": "Gift cards: the balance page",
+       "lane": "working",
+       "phrase": "Checks running",
+       "next": "the ghost",
+       "ghost": "NIGHTSHADE",
+       "kind": "fleet_task",
+       "last_seq": 5,
+       "updated_at": "2026-11-30T17:40:00Z",
+       "route": "/c/night-block/s/ses_n000000000000000000000002b",
+       "finding": {
+        "verb": "Now",
+        "text": "Checks running",
+        "who": "",
+        "seq": 5
+       },
+       "last_event": {
+        "verb": "Now",
+        "text": "Checks running",
+        "who": "",
+        "seq": 5,
+        "at": "2026-11-30T17:40:00Z"
+       },
+       "proof": [],
+       "answered": null,
+       "attempts": [],
+       "refs": [],
+       "places": [],
+       "plain_title": "Gift cards: the balance page",
+       "plain": "Checks are running on the change.",
+       "ask": null,
+       "card": null,
+       "purpose": null,
+       "choice": null,
+       "counts": {
+        "tries": 1,
+        "reviews": 0,
+        "turned_down": 0,
+        "sent_back": 0
+       },
+       "said": "",
+       "points": [],
+       "verdict": null,
+       "timeline": [
+        {
+         "at": "2026-11-30T16:05:00Z",
+         "tone": "",
+         "text": "The ticket was filed."
+        },
+        {
+         "at": "2026-11-30T16:10:00Z",
+         "tone": "",
+         "text": "Started."
+        }
+       ],
+       "change": {
+        "pr": null,
+        "branch": null,
+        "issue": null,
+        "decisions": [],
+        "done_means": "",
+        "what": "",
+        "why": ""
+       },
+       "checks": [],
+       "files": [],
+       "what": "",
+       "why": "",
+       "phases": [
+        {
+         "at": "2026-11-30T16:10:00Z",
+         "phase": "preparing"
+        },
+        {
+         "at": "2026-11-30T16:20:00Z",
+         "phase": "writing"
+        },
+        {
+         "at": "2026-11-30T17:40:00Z",
+         "phase": "checks"
+        }
+       ],
+       "editions": []
+      },
+      {
+       "id": "ses_n0000000000000000000000029",
+       "short": "GS-41",
+       "title": "Menu: allergen tags on every dish",
+       "lane": "working",
+       "phrase": "Writing · fix round 1 of 2",
+       "next": "the ghost",
+       "ghost": "KOSCHEI",
+       "kind": "fleet_task",
+       "last_seq": 8,
+       "updated_at": "2026-11-30T16:50:00Z",
+       "route": "/c/night-block/s/ses_n0000000000000000000000029",
+       "finding": {
+        "verb": "Now",
+        "text": "Writing · fix round 1 of 2",
+        "who": "",
+        "seq": 8
+       },
+       "last_event": {
+        "verb": "Now",
+        "text": "Writing · fix round 1 of 2",
+        "who": "",
+        "seq": 8,
+        "at": "2026-11-30T16:50:00Z"
+       },
+       "proof": [],
+       "answered": null,
+       "attempts": [],
+       "refs": [],
+       "places": [],
+       "plain_title": "Menu: allergen tags on every dish",
+       "plain": "Fixing what the review found (round 1 of 2).",
+       "ask": null,
+       "card": null,
+       "purpose": null,
+       "choice": null,
+       "counts": {
+        "tries": 2,
+        "reviews": 0,
+        "turned_down": 0,
+        "sent_back": 0
+       },
+       "said": "",
+       "points": [],
+       "verdict": null,
+       "timeline": [
+        {
+         "at": "2026-11-30T12:55:00Z",
+         "tone": "",
+         "text": "The ticket was filed."
+        },
+        {
+         "at": "2026-11-30T13:00:00Z",
+         "tone": "",
+         "text": "Started."
+        },
+        {
+         "at": "2026-11-30T16:50:00Z",
+         "tone": "",
+         "text": "Try 2 started."
+        }
+       ],
+       "change": {
+        "pr": null,
+        "branch": null,
+        "issue": null,
+        "decisions": [],
+        "done_means": "",
+        "what": "",
+        "why": ""
+       },
+       "checks": [],
+       "files": [],
+       "what": "",
+       "why": "",
+       "phases": [
+        {
+         "at": "2026-11-30T13:00:00Z",
+         "phase": "preparing"
+        },
+        {
+         "at": "2026-11-30T13:10:00Z",
+         "phase": "writing"
+        },
+        {
+         "at": "2026-11-30T16:00:00Z",
+         "phase": "checks"
+        },
+        {
+         "at": "2026-11-30T16:20:00Z",
+         "phase": "review"
+        },
+        {
+         "at": "2026-11-30T16:50:00Z",
+         "phase": "fixing"
+        }
+       ],
+       "editions": []
+      }
+     ]
+    },
+    {
+     "id": "waiting",
+     "title": "Waiting",
+     "rows": []
+    },
+    {
+     "id": "finished",
+     "title": "Finished",
+     "rows": [
+      {
+       "id": "ses_n0000000000000000000000027",
+       "short": "GS-39",
+       "title": "Bookings: a table for eight",
+       "lane": "finished",
+       "phrase": "",
+       "next": "",
+       "ghost": "REDLINE",
+       "kind": "fleet_task",
+       "last_seq": 8,
+       "updated_at": "2026-11-30T15:40:00Z",
+       "route": "/c/night-block/s/ses_n0000000000000000000000027",
+       "finding": {
+        "verb": "Now",
+        "text": "Merging",
+        "who": "",
+        "seq": 7
+       },
+       "last_event": {
+        "verb": "Merged",
+        "text": "Bookings: a table for eight",
+        "who": "",
+        "seq": 8,
+        "at": "2026-11-30T15:40:00Z"
+       },
+       "proof": [
+        {
+         "kind": "pr",
+         "label": "merged app#39",
+         "url": "",
+         "who": ""
+        }
+       ],
+       "answered": null,
+       "attempts": [],
+       "refs": [],
+       "places": [],
+       "plain_title": "Bookings: a table for eight",
+       "plain": "",
+       "ask": null,
+       "card": null,
+       "purpose": null,
+       "choice": null,
+       "counts": {
+        "tries": 1,
+        "reviews": 0,
+        "turned_down": 0,
+        "sent_back": 0
+       },
+       "said": "",
+       "points": [],
+       "verdict": null,
+       "timeline": [
+        {
+         "at": "2026-11-30T09:55:00Z",
+         "tone": "",
+         "text": "The ticket was filed."
+        },
+        {
+         "at": "2026-11-30T10:00:00Z",
+         "tone": "",
+         "text": "Started."
+        },
+        {
+         "at": "2026-11-30T15:40:00Z",
+         "tone": "ok",
+         "text": "Merged as app#39."
+        }
+       ],
+       "change": {
+        "pr": {
+         "display": "app#39",
+         "url": ""
+        },
+        "branch": null,
+        "issue": null,
+        "decisions": [],
+        "done_means": "",
+        "what": "",
+        "why": ""
+       },
+       "checks": [],
+       "files": [],
+       "what": "",
+       "why": "",
+       "phases": [
+        {
+         "at": "2026-11-30T10:00:00Z",
+         "phase": "preparing"
+        },
+        {
+         "at": "2026-11-30T10:10:00Z",
+         "phase": "writing"
+        },
+        {
+         "at": "2026-11-30T14:30:00Z",
+         "phase": "checks"
+        },
+        {
+         "at": "2026-11-30T14:50:00Z",
+         "phase": "review"
+        },
+        {
+         "at": "2026-11-30T15:30:00Z",
+         "phase": "merging"
+        },
+        {
+         "at": "2026-11-30T15:40:00Z",
+         "phase": "done"
+        }
+       ],
+       "editions": []
+      }
+     ]
+    }
+   ],
+   "shelf": [
+    {
+     "id": "ses_n0000000000000000000000027",
+     "short": "GS-39",
+     "title": "Bookings: a table for eight",
+     "lane": "finished",
+     "phrase": "",
+     "next": "",
+     "ghost": "REDLINE",
+     "kind": "fleet_task",
+     "last_seq": 8,
+     "updated_at": "2026-11-30T15:40:00Z",
+     "route": "/c/night-block/s/ses_n0000000000000000000000027",
+     "finding": {
+      "verb": "Now",
+      "text": "Merging",
+      "who": "",
+      "seq": 7
+     },
+     "last_event": {
+      "verb": "Merged",
+      "text": "Bookings: a table for eight",
+      "who": "",
+      "seq": 8,
+      "at": "2026-11-30T15:40:00Z"
+     },
+     "proof": [
+      {
+       "kind": "pr",
+       "label": "merged app#39",
+       "url": "",
+       "who": ""
+      }
+     ],
+     "answered": null,
+     "attempts": [],
+     "refs": [],
+     "places": [],
+     "plain_title": "Bookings: a table for eight",
+     "plain": "",
+     "ask": null,
+     "card": null,
+     "purpose": null,
+     "choice": null,
+     "counts": {
+      "tries": 1,
+      "reviews": 0,
+      "turned_down": 0,
+      "sent_back": 0
+     },
+     "said": "",
+     "points": [],
+     "verdict": null,
+     "timeline": [
+      {
+       "at": "2026-11-30T09:55:00Z",
+       "tone": "",
+       "text": "The ticket was filed."
+      },
+      {
+       "at": "2026-11-30T10:00:00Z",
+       "tone": "",
+       "text": "Started."
+      },
+      {
+       "at": "2026-11-30T15:40:00Z",
+       "tone": "ok",
+       "text": "Merged as app#39."
+      }
+     ],
+     "change": {
+      "pr": {
+       "display": "app#39",
+       "url": ""
+      },
+      "branch": null,
+      "issue": null,
+      "decisions": [],
+      "done_means": "",
+      "what": "",
+      "why": ""
+     },
+     "checks": [],
+     "files": [],
+     "what": "",
+     "why": "",
+     "phases": [
+      {
+       "at": "2026-11-30T10:00:00Z",
+       "phase": "preparing"
+      },
+      {
+       "at": "2026-11-30T10:10:00Z",
+       "phase": "writing"
+      },
+      {
+       "at": "2026-11-30T14:30:00Z",
+       "phase": "checks"
+      },
+      {
+       "at": "2026-11-30T14:50:00Z",
+       "phase": "review"
+      },
+      {
+       "at": "2026-11-30T15:30:00Z",
+       "phase": "merging"
+      },
+      {
+       "at": "2026-11-30T15:40:00Z",
+       "phase": "done"
+      }
+     ],
+     "editions": []
+    }
+   ],
+   "answered": [],
+   "requests": [],
+   "ghosts": [
+    {
+     "callsign": "KOSCHEI",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-41"
+     ],
+     "lanes": {
+      "working": 1
+     },
+     "now": "Writing · fix round 1 of 2"
+    },
+    {
+     "callsign": "NIGHTSHADE",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-43"
+     ],
+     "lanes": {
+      "working": 1
+     },
+     "now": "Checks running"
+    },
+    {
+     "callsign": "TSARINA",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-44"
+     ],
+     "lanes": {
+      "working": 1
+     },
+     "now": "Starting"
+    },
+    {
+     "callsign": "REDLINE",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-39"
+     ],
+     "lanes": {
+      "finished": 1
+     },
+     "now": ""
+    }
+   ],
+   "set_aside": {
+    "schedules": 0,
+    "other": 0
+   },
+   "source": "night-block",
+   "state": "ok",
+   "words": "",
+   "read_at": 1796061600000,
+   "acts": false,
+   "accounts": [],
+   "schedules": [],
+   "report_age": null
+  }
+ ],
+ "errors": {}
+}
