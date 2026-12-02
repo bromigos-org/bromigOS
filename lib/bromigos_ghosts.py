@@ -2573,14 +2573,31 @@ _REPO_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
 _ORG_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}")
 
 
+def return_base(url):
+    """The address this computer reaches the lab on (`https://host`, from the store's own address):
+    where GitHub sends the browser back, so it is one this computer can open."""
+    parts = urllib.parse.urlsplit(url or "")
+    return f"{parts.scheme}://{parts.netloc}".lower() if parts.scheme and parts.netloc else ""
+
+
 def github_start(store, company, check):
-    """POST /v1/connect/github/start {"company", "check"}: the App's description (`manifest`) and
-    where this computer's page posts it (`post_url`, with the lab's one-use state), or `already`
-    with what the App reads, or with `check` each entry's would_make|failed. Raises Problem in
-    plain words for an owner check that fails, a company the lab doesn't know as yours, one the
-    lab isn't set up for, and a receiver older than the route."""
+    """POST /v1/connect/github/start {"company", "check", "base"}: the App's description
+    (`manifest`) and where this computer's page posts it (`post_url`, with the lab's one-use
+    state), or `already` with what the App reads, or with `check` each entry's would_make|failed.
+    `base` is the address this computer reaches the lab on, so GitHub sends the browser back to
+    one it can open; a receiver from before `base` refuses the field, and is asked again without
+    it. Raises Problem in plain words for an owner check that fails, a company the lab doesn't
+    know as yours, one the lab isn't set up for, a return address the lab isn't served at, and a
+    receiver older than the route."""
+    body = {"company": company, "check": bool(check), "surface": "cli"}
+    base = return_base(store.url)
     try:
-        return store.send("POST", "/v1/connect/github/start", {"company": company, "check": bool(check), "surface": "cli"})
+        try:
+            return store.send("POST", "/v1/connect/github/start", dict(body, base=base) if base else body)
+        except Problem as e:
+            if not (base and e.status == 400 and e.reason == "bad_request"):
+                raise
+            return store.send("POST", "/v1/connect/github/start", body)
     except Problem as e:
         if e.status == 403:
             if e.reason == "not_company_owner" or not e.reason:
@@ -2600,6 +2617,42 @@ def github_start(store, company, check):
 
 def github_flow(store, flow):
     return store.get(f"/v1/connect/github/flows/{q(flow)}", cached=False)
+
+
+def browser_back_words(store):
+    """What to do when the browser can't open the lab's page after GitHub's Create or Install."""
+    host = urllib.parse.urlsplit(store.url or "").netloc or "your store's address"
+    return (f"If your browser can't open the lab's page after GitHub, change the address's host to {host} and "
+            "load it again; the code in it is good for an hour.")
+
+
+SIGN_IN_RENEWING = ("Your Bromigos sign-in didn't renew just now. Still waiting: GitHub's pages keep working. If "
+                    "this lasts, run `bromigos login` in another terminal, and this goes on with it.")
+LAB_QUIET = "The lab didn't answer just now ({why}). Still waiting."
+
+
+def keep_asking(store, ask, deadline, tell, pause=5):
+    """ask(store) through what a long wait meets, until `deadline`: the sign-in is read again before
+    every ask, so an access token is renewed before it ends (they last minutes, a wait can last an
+    hour), and a renewal made elsewhere (another program, `bromigos login`) counts at once. A sign-in
+    that doesn't renew, or a lab that doesn't answer, is said once (`tell`) and asked again, never
+    the end of the wait; only the deadline is. Other refusals end it as before."""
+    said = set()
+    while True:
+        store._token = None                     # read again: renewed ahead of its end
+        store.down = None                       # one answer missed isn't the lab gone
+        try:
+            return ask(store)
+        except (SignedOut, Unreachable, Denied) as e:
+            if isinstance(e, Denied) and not isinstance(e, SignedOut) and e.status != 401:
+                raise
+            kind = "lab" if isinstance(e, Unreachable) else "sign-in"
+            if now() + pause >= deadline:
+                raise
+            if kind not in said:
+                said.add(kind)
+                tell(LAB_QUIET.format(why=clean(e.words, 120)) if kind == "lab" else SIGN_IN_RENEWING)
+            sleep(pause)
 
 
 def github_reads(store, company):

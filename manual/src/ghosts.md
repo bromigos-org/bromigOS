@@ -220,9 +220,19 @@ Then it waits until your lab has the App, about ten minutes at most, and says:
 - what works now: the lead reads the company's files when it answers a ghost, and each ghost's
   shell gets a read-only token for its own repository through the lab's egress proxy.
 
+GitHub sends your browser back to your lab at the same address this computer uses for it (the
+`url` in your settings), so the page after each click opens on this computer. If your browser
+still can't open the lab's page after GitHub (a lab from before this), change the host in the
+address bar to your store's address and load it again; the code in it is good for an hour. The
+command says this under step 1, with your store's address.
+
+You can take your time on GitHub's pages: the command renews your sign-in while it waits. If
+the renewal doesn't work for a while, it says so once and keeps waiting; `bromigos login` in
+another terminal lets it go on.
+
 Run it again later and it says the App is **already there**, with what it reads, and starts
 nothing. Only an owner (a founder) of the company can do this, on a computer that can reach
-your lab's private network. It ends with 0 when it's done, 3 when you aren't allowed or GitHub's
+your lab. It ends with 0 when it's done, 3 when you aren't allowed or GitHub's
 step was refused (it says why), 4 when your lab didn't answer, and 5 when it ran out of time.
 
 ### Notices in Slack or Discord

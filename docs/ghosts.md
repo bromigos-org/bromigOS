@@ -277,10 +277,14 @@ bromigos connect github --company example-co            # make it
 bromigos connect github --company example-co --check    # write nothing, start nothing
 ```
 
-1. It asks the receiver to start (`POST /v1/connect/github/start` with `{"company", "check"}`, the same sign-in as `connect`). The answer is the App's description (`manifest`) and GitHub's address for the company's organisation, with the lab's one-use state (`post_url`). Both come from the lab, never from this repository.
+1. It asks the receiver to start (`POST /v1/connect/github/start` with `{"company", "check", "base"}`, the same sign-in as `connect`). `base` is the address this computer reaches the lab on (`https://host` of the configured store `url`): GitHub's two redirects go back there, so they open on this computer even when it can't look up the lab's other names. A lab that doesn't serve the receiver at that address refuses it (`unknown_base`, naming the addresses it does serve) and nothing starts; a receiver from before `base` refuses the field, and the command asks again without it. The answer is the App's description (`manifest`) and GitHub's address for the company's organisation, with the lab's one-use state (`post_url`). Both come from the lab, never from this repository.
 2. It serves one page on `127.0.0.1` at a random path, which posts the description to that address (a browser form post, as GitHub requires), and opens it (`--no-browser` prints it). On GitHub, press **Create GitHub App**. GitHub sends the browser to the lab, which keeps the App's id and key.
 3. GitHub opens the App's install page. Choose **Only select repositories**, tick the company's repositories (not its control repository) and press **Install**. GitHub sends the browser to the lab, which keeps the installation.
 4. It follows the lab's flow (`GET /v1/connect/github/flows/<flow>`) until it's done, then asks what the App can read (`POST /v1/connect/github/reads`) until the lab has the App, about ten minutes at most.
+
+Under step 1 it prints what to do if the browser can't open the lab's page after GitHub's Create or Install (a lab from before `base`): change the address's host to the store's own host and load it again. The code and the state in it are good for an hour.
+
+The waits last up to an hour, and an access token lasts minutes. So before every ask the command reads the sign-in again, which renews it ahead of its end, and a renewal made by another program or by `bromigos login` counts at once. A renewal that fails, or a lab that misses an answer, is said once on stderr and asked again; only the hour ends the wait. The flow is the owner's, not the token's, so a renewed token follows it.
 
 The App is read-only by construction: its only permissions are contents and metadata, read, with no webhook and no events, and only its own organisation can install it. Its key never reaches this computer. The last lines say which repositories it can read (GitHub's own answer, through the company's broker), warn by name about each repository of the company's list it can't read, say whether any permission can write, and say what works now:
 

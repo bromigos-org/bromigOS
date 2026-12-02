@@ -289,11 +289,12 @@ def make_app(store, company, org, post_url, manifest, flow, no_browser):
         print(("Your browser opened GitHub. If it did not, open:" if opened else "Open this in your browser on this computer:")
               + f"\n\n  {address}\n")
         print("1. On GitHub, press Create GitHub App.")
+        print("\n".join(G.wrap(G.browser_back_words(store), "   ")))
         deadline, said = G.now() + 3600, "pending"
         state = {}
         while G.now() < deadline:
             G.sleep(2)
-            state = G.github_flow(store, flow)
+            state = G.keep_asking(store, lambda s: G.github_flow(s, flow), deadline, say)
             now_ = state.get("state")
             if now_ == "installing" and said != "installing":
                 said = "installing"
@@ -319,7 +320,7 @@ def make_app(store, company, org, post_url, manifest, flow, no_browser):
     print("Waiting for the lab to pick up the App (up to about 10 minutes)...")
     deadline = G.now() + 720
     while True:
-        reads = G.github_reads(store, company)
+        reads = G.keep_asking(store, lambda s: G.github_reads(s, company), deadline, say)
         if reads.get("listed"):
             print("\n".join(G.render_github_reads(reads, company, org, name)))
             print("\n".join(G.wrap(G.GITHUB_WORKS, "")))

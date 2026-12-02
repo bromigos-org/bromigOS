@@ -5,6 +5,9 @@ Open this in your browser on this computer:
   http://127.0.0.1:PORT/PAGE
 
 1. On GitHub, press Create GitHub App.
+   If your browser can't open the lab's page after GitHub, change the address's
+   host to store.test and load it again; the code in it is good for an
+   hour.
 GitHub made Example Co lab reader, and the lab kept its id and key.
 2. Now install it: choose Only select repositories, tick the company's
    repositories (not its control repository), and press Install.
