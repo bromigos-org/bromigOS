@@ -88,7 +88,8 @@ while the computer starts.
 
 ## The themes
 
-bromigOS comes with eleven themes.
+bromigOS comes with twelve themes. The picture shows eleven of them: Catppuccin Mocha
+is newer than the picture.
 
 ![All eleven themes, as the theme switcher previews them: Wick, Wick · Mire, Wick · Tidewell, Mire, Tidewell, Cinder, Deepvein, Highwind, Lowtown, Rime and Sunder](images/themes-grid.webp)
 
@@ -103,6 +104,7 @@ bromigOS comes with eleven themes.
 | Lowtown | colour | Neon on wet asphalt. |
 | Highwind | colour | Lantern gold on a dusk sky. |
 | Deepvein | colour | Amethyst on cavern black. |
+| Catppuccin Mocha | colour | [Catppuccin](https://catppuccin.com)'s dark Mocha palette: soft pastels on a deep blue-grey. |
 | Wick · Tidewell | colour | The den in Tidewell's colours: cyan on deep water. |
 | Wick · Mire | colour | The den in Mire's colours: firefly green and moss on black water. |
 
