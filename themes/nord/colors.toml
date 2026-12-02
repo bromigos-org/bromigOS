@@ -1,0 +1,75 @@
+# Nord's colours (docs/theming.md, "colors.toml"). Each hex is a colour of the Nord palette
+# (nord0 to nord15, https://www.nordtheme.com/docs/colors-and-palettes), named in its
+# comment, except where the comment says how it is made from them: the void below the
+# background, the muted ink, and the dark surfaces behind a warning or an error.
+# The terminal follows Nord's own terminal ports: nord1 for black, nord5 and nord6 for
+# white, nord3 for bright black and nord7 for bright cyan.
+
+# ---- surfaces, darkest first
+background = "#2e3440"     # nord0
+void = "#242933"           # nord0 darkened, below the background
+panel = "#3b4252"          # nord1: a panel sits lighter than the background
+selection = "#434c5e"      # nord2
+
+# ---- ink
+primary = "#88c0d0"        # nord8, Nord's main accent
+soft = "#8fbcbb"           # nord7
+dim = "#81a1c1"            # nord9
+text = "#d8dee9"           # nord4
+muted = "#aeb5c3"          # nord4 with 30% nord3
+faint = "#4c566a"          # nord3
+
+# ---- signals
+warn = "#d08770"           # nord12
+danger = "#bf616a"         # nord11
+warn_surface = "#4e454a"   # nord0 with 20% nord12
+danger_surface = "#4b3d48" # nord0 with 20% nord11
+danger_text = "#eceff4"    # nord6
+
+[colors]
+cyan = "#88c0d0"           # nord8
+gold = "#ebcb8b"           # nord13
+white = "#eceff4"          # nord6: Nord's lightest ink
+rust = "#61444f"           # nord0 with 35% nord11, behind a selected error
+
+[holo]
+line = "primary"
+glow = "soft"
+label = "text"
+highlight = "white"
+
+[widgets]
+frame = "dim"
+header = "primary"
+value = "soft"
+graph = "cyan"
+track = "selection"
+
+[terminal]
+foreground = "text"
+background = "background"
+color0 = "#3b4252"         # nord1
+color1 = "danger"
+color2 = "#a3be8c"         # nord14
+color3 = "gold"
+color4 = "#81a1c1"         # nord9
+color5 = "#b48ead"         # nord15
+color6 = "cyan"
+color7 = "#e5e9f0"         # nord5
+color8 = "faint"
+color9 = "danger"
+color10 = "#a3be8c"
+color11 = "gold"
+color12 = "#81a1c1"
+color13 = "#b48ead"
+color14 = "#8fbcbb"        # nord7
+color15 = "white"
+
+[qt]
+view = "#2e3440"           # nord0
+view_alt = "#3b4252"       # nord1
+header = "#3b4252"
+window_alt = "#3b4252"     # nord1
+button = "#434c5e"         # nord2
+neutral_on_selection = "#656567"   # nord2 with 20% nord13
+negative_on_selection = "rust"

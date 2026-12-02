@@ -39,6 +39,7 @@ There are three kinds of theme:
 | `highwind` | colour | Kite-lantern gold on a dusk sky. |
 | `deepvein` | colour | Amethyst on cavern black. |
 | `catppuccin-mocha` | colour | [Catppuccin](https://catppuccin.com)'s Mocha palette: pastels on a deep blue-grey. |
+| `nord` | colour | [Nord](https://www.nordtheme.com)'s palette: frosty blues on a dark slate. |
 | `wick-tidewell` | colour | The den in Tidewell's colours: cyan on deep water. |
 | `wick-mire` | colour | The den in Mire's colours: firefly green and moss on black water. |
 
