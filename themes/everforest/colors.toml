@@ -59,14 +59,14 @@ color9 = "danger"
 color10 = "primary"
 color11 = "gold"
 color12 = "cyan"
-color13 = "#d699b6"
+color13 = "#d699b6"        # purple
 color14 = "soft"
 color15 = "white"
 
 [qt]
 view = "#2d353b"           # bg0
 view_alt = "#343f44"       # bg1
-header = "#343f44"
+header = "#343f44"         # bg1
 window_alt = "#343f44"     # bg1
 button = "#3d484d"         # bg2
 neutral_on_selection = "#4d4c43"   # bg_yellow
