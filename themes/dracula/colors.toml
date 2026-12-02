@@ -1,0 +1,75 @@
+# Dracula's colours (docs/theming.md, "colors.toml"). Each hex is a colour of Dracula's
+# classic palette (https://draculatheme.com/spec), named in its comment, except where the
+# comment says how it is made from them: the void below the background, the panel, the
+# muted and faint ink, and the dark surfaces behind a warning or an error. The terminal
+# follows Dracula's own terminal spec: purple for blue, comment for bright black, and
+# black just below the background.
+
+# ---- surfaces, darkest first
+background = "#282a36"     # background
+void = "#1c1d26"           # background with 30% black, below the background
+panel = "#323443"          # background with 35% current line: a panel sits lighter
+selection = "#44475a"      # current line
+
+# ---- ink
+primary = "#bd93f9"        # purple, Dracula's own accent
+soft = "#ff79c6"           # pink
+dim = "#6272a4"            # comment
+text = "#f8f8f2"           # foreground
+muted = "#cbd0db"          # foreground with 30% comment
+faint = "#535c7f"          # current line with 50% comment
+
+# ---- signals
+warn = "#ffb86c"           # orange
+danger = "#ff5555"         # red
+warn_surface = "#534641"   # background with 20% orange
+danger_surface = "#48303b" # background with 15% red
+danger_text = "#f8f8f2"    # foreground
+
+[colors]
+cyan = "#8be9fd"           # cyan
+gold = "#f1fa8c"           # yellow
+white = "#f8f8f2"          # foreground: Dracula's lightest ink
+rust = "#5e353e"           # background with 25% red, behind a selected error
+
+[holo]
+line = "primary"
+glow = "soft"
+label = "text"
+highlight = "white"
+
+[widgets]
+frame = "dim"
+header = "primary"
+value = "soft"
+graph = "cyan"
+track = "selection"
+
+[terminal]
+foreground = "text"
+background = "background"
+color0 = "#21222c"         # background with 18% black: the spec's ANSI black
+color1 = "danger"
+color2 = "#50fa7b"         # green
+color3 = "gold"
+color4 = "primary"
+color5 = "soft"
+color6 = "cyan"
+color7 = "text"
+color8 = "#6272a4"         # comment
+color9 = "danger"
+color10 = "#50fa7b"        # green
+color11 = "gold"
+color12 = "primary"
+color13 = "soft"
+color14 = "cyan"
+color15 = "white"
+
+[qt]
+view = "#282a36"           # background
+view_alt = "#323443"       # background with 35% current line
+header = "#323443"         # background with 35% current line
+window_alt = "#44475a"     # current line
+button = "#44475a"         # current line
+neutral_on_selection = "#60585d"   # current line with 15% orange
+negative_on_selection = "rust"
