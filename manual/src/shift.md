@@ -47,9 +47,13 @@ Each place says something different while no session store is set up:
 | The bar's pill | Nothing. It stays hidden. |
 | Peek (`bromigos shift peek`) | "No session store is set up", and how to add one. |
 | The shift window | "No session store is set up", with where to set it. |
+| Notices | Nothing. No banner comes until a store is set up. |
 | The Shift panel | "No session store yet", with an **Open Settings** button. |
+| The Swarm deck | A selected ship's button reads **SHIFT**, not **OPEN SESSION**. It opens the shift window, which says none is set up. |
+| The Lab deck | Clicking a task on the Tasks card opens the shift window, which says none is set up. |
 | The lab console's Shift tab | That none is set up, and nothing else. |
 | `bromigos ghosts` | That the address isn't set. It exits with status 2. |
+| The Lab board | It has its own settings. Until it has read a company's store, a banner says so. See [The Lab board](lab-board.md). |
 
 Once the store is set up, the pill says **Sign in again** when your sign-in has expired. It
 shows a dash (–) when the store can't be read. Hover over it to see why.

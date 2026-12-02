@@ -747,12 +747,10 @@ bromigos lab shift
 To set it up, give bromigOS your session store's address and sign in, as
 [The shift](shift.md#what-you-need) describes.
 
-The top of the tab is the [Command Center](command-center.md): a line each for what needs
-you, what's running now, what's coming up this week (a bar a day, and the next job) and what
-finished since you last looked, across every company you belong to at once. Each item has its
-company's name in its colour. Press <kbd>c</kbd> to open it wider (a few items each, and the
-rest of today's jobs) or close it. A session store that has no Command Center yet shows only
-the sessions.
+The top of the tab is a band with the [Command Center](command-center.md), one line for
+each of its four parts. That page says what they show and when the band appears. Press
+<kbd>c</kbd> to open it wider (a few items each, and the rest of today's jobs) or close it. A
+session store that has no Command Center yet shows only the sessions.
 
 On the left are the sessions, grouped by who moves next:
 

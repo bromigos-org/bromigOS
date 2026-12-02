@@ -17,9 +17,11 @@ It reads the same session store as [the shift](shift.md). Set that up first.
 | The lab console | `bromigos lab shift`. The Command Center is a band across the top of the Shift tab. |
 | The Lab board | Open its **Shift** place. See [The Lab board](lab-board.md). |
 
-The lab console's band shows whether you belong to one company or several. It needs a
-session store that has the Command Center. An older store has none, and then each place
-shows one company's shift instead, as before.
+The lab console shows its band whenever the session store answers the Command Center's
+read. That's the same whether you belong to one company or several. It hides the band when
+the read fails, such as on an older store that has no Command Center. Then each place shows
+one company's shift instead, as before. If your account belongs to no company, the Shift tab
+says "This account isn't a member of any company in the store." in place of the shift.
 
 ![The Command Center: what needs you on the left, with an answer in place and a job to approve; what's going on, coming up and done on the right; the bar to tell VECTOR along the bottom](images/shift-command-center.webp)
 
@@ -40,9 +42,9 @@ On the left of the window, the most urgent first:
   window.
 - **A proposal**, and your own tickets that are due within two days or overdue.
 
-On a request card, a ghost's question or a job VECTOR drafted, the due date is when the
-request expires. If nobody answers in time, the work waits. Nothing goes ahead because time
-ran out. On a ticket, the due date is the ticket's own.
+On a ghost's question, the due date is when the question expires. If nobody answers in
+time, the work waits. Nothing goes ahead because time ran out. On a ticket, the due date is
+the ticket's own.
 
 ### Going on now
 
