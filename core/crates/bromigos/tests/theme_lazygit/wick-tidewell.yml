@@ -1,0 +1,19 @@
+# lazygit colours: theme "wick-tidewell" (Wick · Tidewell), written by `bromigos theme set`.
+# Don't edit; the theme-set hook links it to ~/.config/lazygit/bromigos.yml. lazygit has no
+# include, so it reads this file through LG_CONFIG_FILE, after your own config.yml:
+#   export LG_CONFIG_FILE="$HOME/.config/lazygit/config.yml,$HOME/.config/lazygit/bromigos.yml"
+# Only gui.theme is here; the later file wins key by key, so the rest of config.yml stays yours.
+gui:
+  theme:
+    activeBorderColor: ["#3fd8e8", bold]
+    inactiveBorderColor: ["#2a7488"]
+    searchingActiveBorderColor: ["#f0b850", bold]
+    optionsTextColor: ["#3fd8e8"]
+    selectedLineBgColor: ["#12283a"]
+    inactiveViewSelectedLineBgColor: ["#08131d"]
+    cherryPickedCommitFgColor: ["#02070d"]
+    cherryPickedCommitBgColor: ["#3fd8e8"]
+    markedBaseCommitFgColor: ["#02070d"]
+    markedBaseCommitBgColor: ["#f0b850"]
+    unstagedChangesColor: ["#ff6b6b"]
+    defaultFgColor: ["#c6dce6"]

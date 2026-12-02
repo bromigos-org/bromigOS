@@ -1,0 +1,19 @@
+# lazygit colours: theme "catppuccin-mocha" (Catppuccin Mocha), written by `bromigos theme set`.
+# Don't edit; the theme-set hook links it to ~/.config/lazygit/bromigos.yml. lazygit has no
+# include, so it reads this file through LG_CONFIG_FILE, after your own config.yml:
+#   export LG_CONFIG_FILE="$HOME/.config/lazygit/config.yml,$HOME/.config/lazygit/bromigos.yml"
+# Only gui.theme is here; the later file wins key by key, so the rest of config.yml stays yours.
+gui:
+  theme:
+    activeBorderColor: ["#cba6f7", bold]
+    inactiveBorderColor: ["#7f849c"]
+    searchingActiveBorderColor: ["#fab387", bold]
+    optionsTextColor: ["#89dceb"]
+    selectedLineBgColor: ["#45475a"]
+    inactiveViewSelectedLineBgColor: ["#313244"]
+    cherryPickedCommitFgColor: ["#1e1e2e"]
+    cherryPickedCommitBgColor: ["#89dceb"]
+    markedBaseCommitFgColor: ["#1e1e2e"]
+    markedBaseCommitBgColor: ["#fab387"]
+    unstagedChangesColor: ["#f38ba8"]
+    defaultFgColor: ["#cdd6f4"]
