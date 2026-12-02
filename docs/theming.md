@@ -42,6 +42,7 @@ There are three kinds of theme:
 | `nord` | colour | [Nord](https://www.nordtheme.com)'s palette: frosty blues on a dark slate. |
 | `everforest` | colour | [Everforest](https://github.com/sainnhe/everforest)'s dark palette: soft greens on a forest grey. |
 | `rose-pine` | colour | [Rosé Pine](https://rosepinetheme.com)'s main palette: rose and iris on a deep pine night. |
+| `dracula` | colour | [Dracula](https://draculatheme.com)'s classic palette: purple and pink on a dark night. |
 | `wick-tidewell` | colour | The den in Tidewell's colours: cyan on deep water. |
 | `wick-mire` | colour | The den in Mire's colours: firefly green and moss on black water. |
 

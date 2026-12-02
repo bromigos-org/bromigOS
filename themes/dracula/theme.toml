@@ -1,0 +1,7 @@
+# Dracula (docs/theming.md): a colour theme in Dracula's classic palette. Colours only, with
+# the den behind them. The palette is Dracula's (https://draculatheme.com/spec, MIT licence;
+# docs/ASSETS.md), checked against the npm package tailwind-dracula 1.1.1 by
+# desktop/tests/test_theme_dracula.py.
+name = "Dracula"
+description = "The Dracula palette: purple and pink on a dark night."
+mode = "dark"
