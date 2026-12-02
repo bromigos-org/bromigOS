@@ -2365,6 +2365,42 @@ def customer_marking(text):
     return doc
 
 
+# Mail is an opt-in on a Google sign-in (`--mail`): the lab then also asks Google for the mailbox,
+# and needs to know whose mail is customers' (it will not be read): by sender domain, sender
+# address or Gmail label, or none.
+MAIL_ASK = ("Whose mail is customers'? It will not be read. Answer `none`, or "
+            "domains=example.com addresses=name@example.com labels=Customers (comma-separated lists).")
+MAIL_MARK = {"domains": re.compile(r"(?=.{3,253}$)[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})+"),
+             "addresses": re.compile(r"[a-z0-9._%+-]{1,64}@[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})+"),
+             "labels": re.compile(r"[A-Za-z0-9_@.&()+/-]([A-Za-z0-9 _@.&()+/-]{0,98}[A-Za-z0-9_@.&()+/-])?")}
+
+
+def mail_marking(text):
+    """--customer-mail: `none`, or `domains=A,B addresses=X labels=L` or JSON, as the lab takes it:
+    {"domains": [...], "addresses": [...], "labels": [...]} with empty lists for none."""
+    text = (text or "").strip()
+    if not text:
+        raise Bad("--customer-mail is needed with --mail. " + MAIL_ASK)
+    doc = {key: [] for key in MAIL_MARK}
+    if text.lower() == "none":
+        return doc
+    try:
+        given = json.loads(text)
+    except ValueError:
+        given = {}
+        for part in text.split():
+            key, _, items = part.partition("=")
+            given.setdefault(key, []).extend(i for i in items.split(",") if i)
+    if not isinstance(given, dict) or not given or set(given) - set(MAIL_MARK):
+        raise Bad("--customer-mail is `none`, or domains=…, addresses=…, labels=…. " + MAIL_ASK)
+    for key, items in given.items():
+        items = [i.strip().lower() if key != "labels" else i.strip() for i in items] if isinstance(items, list) else None
+        if items is None or len(items) > 50 or not all(isinstance(i, str) and MAIL_MARK[key].fullmatch(i) for i in items):
+            raise Bad(f"--customer-mail: {key} must be a list of at most 50 {key} the lab can read. " + MAIL_ASK)
+        doc[key] = items
+    return doc
+
+
 def client_file(path):
     """(kind, {client_id, client_secret}) from a client file Google offered when the client was made:
     `web` for a Web application client, `desktop` for a Desktop app client."""
@@ -2395,15 +2431,19 @@ def connect_clients(store, company, files):
     return store.send("POST", "/v1/connect/google/clients", body)
 
 
-def connect_start(store, company, customer, redirect="web", connection="", use="all", replace=False):
+def connect_start(store, company, customer, redirect="web", connection="", use="all", replace=False, mail=False):
     """Start a Google sign-in at the lab's receiver. `web`: Google sends the browser back to the
     lab on its private network. `loopback`: back to this computer (127.0.0.1, the port the lab
     picked), for when the lab's private-network names don't resolve here. `connection` names a
     further account of the company (its default one without), `use` who may use it, `replace`
-    that the person said yes to replacing an account of that name."""
+    that the person said yes to replacing an account of that name. `mail`: the sign-in asks for the
+    mailbox too (`customer` then carries whose mail is customers', under `mail`); left out without
+    it, so a lab from before mail takes the request as it always did."""
     body = {"company": company, "customer_data": customer, "redirect": redirect, "surface": "cli"}
     if connection:
         body.update(connection=connection, use=use, replace=bool(replace))
+    if mail:
+        body["mail"] = True
     return store.send("POST", "/v1/connect/google/start", body)
 
 
