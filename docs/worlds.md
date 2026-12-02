@@ -632,7 +632,8 @@ rests her head on it.
   ([A world's TV](#a-worlds-tv)).
 
 Della Ash and the Low Note are working names. The public lore export marks both as
-proposed. The post's mark and motto aren't part of this design. They are settled outside this repository.
+proposed. The post's mark and motto aren't part of this design. They are settled outside
+this repository.
 
 <!-- site:world:highwind -->
 ### Highwind
