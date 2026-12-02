@@ -807,8 +807,8 @@ The proof shelf is the run's files cut for the people you choose; see [Share the
 proof](ghosts.md#share-the-proof).
 
 The Shift tab writes only your answers, how far you've read, your notes, your sessions'
-mailboxes and your editions. To steer or stop a ghost, attach and use the place it lives in. See
-[Steer a ghost](steering.md). Each ghost shows by its callsign, such as DEEPWIRE; a
+mailboxes and your editions. You answer and leave notes right here. To take over a session or
+stop it, attach and use the place it lives in. See [Steer a ghost](steering.md). Each ghost shows by its callsign, such as DEEPWIRE; a
 ghost that isn't on the public roster shows as `◇`.
 
 ### On the desktop

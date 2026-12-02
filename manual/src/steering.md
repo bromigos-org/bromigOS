@@ -169,5 +169,7 @@ things](ghosts.md#run-a-job-now-and-stop-making-things).
 | Rate finished work | An owner of the company. Members don't see the buttons. |
 | Choose on the Lab board | The lab's owner, signed in with their Bromigos account. |
 
-The shift writes only these things of yours to the session store. It never starts, stops or
-changes a ghost's work behind your back.
+To steer, the shift writes only these things of yours to the session store. It also keeps
+how far you've read, your sessions' mailboxes and your proof editions, as
+[Your ghosts](ghosts.md) describes. It never starts, stops or changes a ghost's work behind
+your back.
