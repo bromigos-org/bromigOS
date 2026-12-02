@@ -6,9 +6,10 @@
 //! (a style's keys), `src/theme/filetype_rule.rs`, `src/selector.rs` and `src/theme/is.rs`
 //! (a filetype rule), and `src/theme/custom_section.rs` (a section yazi doesn't know). The
 //! validator is checked in turn against yazi's own loader: `yazi_loader.toml` holds cases
-//! and the verdict yazi-config 26.5.6 gave on each, and in `[rendered]` its verdict on
-//! every world as the template rendered them, with the template's SHA-256.
-//! `tools/yazi-probe/record.sh` records it; a changed template needs a new recording. Where
+//! and the verdict yazi-config 26.5.6 gave on each, and in `[rendered.<world>]` its verdict
+//! on every world's flavor, with the SHA-256 of that flavor's bytes.
+//! `tools/yazi-probe/record.sh` records it. A changed template, palette or renderer, or a
+//! world added or removed, needs a new recording. Where
 //! the validator doesn't model a part of yazi's theme (`[icon]`, `[flavor]`, the symbol
 //! keys), it refuses it: it may be stricter than yazi, never more lenient.
 //!
@@ -289,27 +290,28 @@ fn render(loc: &Locations, t: &Theme) -> String {
 }
 
 #[test]
-fn yazi_loaded_every_world_as_this_template_renders_it() {
+fn yazi_loaded_every_world_exactly_as_it_renders_now() {
     use sha2::{Digest, Sha256};
-    let tpl = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../theme/templates/yazi.toml.tpl");
-    let sha: String = Sha256::digest(std::fs::read(tpl).unwrap())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let dir = tempfile::tempdir().unwrap();
+    let loc = locations(dir.path());
     let rec = recording();
-    let r = rec["rendered"].as_table().unwrap();
-    let msg = "the template changed: run tools/yazi-probe/record.sh";
-    assert_eq!(r["template_sha256"].as_str(), Some(sha.as_str()), "{msg}");
-    assert_eq!(
-        r["yazi"].as_str(),
-        Some("ok"),
-        "yazi refused a rendered world"
-    );
-    let worlds = r["worlds"].as_array().unwrap();
-    assert!(
-        worlds.iter().any(|w| w.as_str() == Some("wick")),
-        "{worlds:?}"
-    );
+    let rendered = rec["rendered"].as_table().unwrap();
+    let msg = "run tools/yazi-probe/record.sh";
+    let mut recorded: Vec<&String> = rendered.keys().collect();
+    let mut names = theme::names(&loc);
+    recorded.sort();
+    names.sort();
+    assert_eq!(recorded, names.iter().collect::<Vec<_>>(), "{msg}");
+    for name in names {
+        let text = render(&loc, &theme::load(&loc, &name).unwrap());
+        let sha: String = Sha256::digest(text.as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        let r = &rendered[&name];
+        assert_eq!(r["sha256"].as_str(), Some(sha.as_str()), "{name}: {msg}");
+        assert_eq!(r["yazi"].as_str(), Some("ok"), "{name}: yazi refused it");
+    }
 }
 
 #[test]

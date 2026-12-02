@@ -25,10 +25,10 @@
 #             only where nothing is there yet (wezterm.lua: config.color_scheme =
 #             "bromigos"; never signalled, WezTerm reads it when it starts or reloads
 #             its config)
-#   yazi      ~/.config/yazi/flavors/bromigos.yazi/flavor.toml -> the rendered flavor,
-#             made only where nothing is there yet (yazi's theme.toml: [flavor]
-#             dark = "bromigos" and light = "bromigos"; never run or signalled, yazi
-#             reads it when it starts)
+#   yazi      ~/.config/yazi/flavors/bromigos.yazi/flavor.toml, or under YAZI_CONFIG_HOME
+#             when that's set -> the rendered flavor, made only where nothing is there
+#             yet (yazi's theme.toml: [flavor] dark = "bromigos" and light =
+#             "bromigos"; never run or signalled, yazi reads it when it starts)
 #   tmux      a running server re-sources the rendered colours
 #   neovim    nothing to do: bromigos-apps' colors/bromigos.lua watches the file
 #   Chromium  a running Chromium/Chrome takes the frame colour (--set-theme-color,
@@ -94,11 +94,16 @@ if [ -f "$dir/wezterm.toml" ] && command -v wezterm >/dev/null; then
     fi
 fi
 
-# yazi: the same kind of link, as the flavor.toml of a flavor named "bromigos"
+# yazi: the same kind of link, as the flavor.toml of a flavor named "bromigos", in the
+# folder yazi reads its config from: YAZI_CONFIG_HOME, else $XDG_CONFIG_HOME/yazi, else
+# ~/.config/yazi, each only when absolute (yazi-fs's Xdg::config_dir)
 if [ -f "$dir/yazi.toml" ] && command -v yazi >/dev/null; then
-    target="$cfg/yazi/flavors/bromigos.yazi/flavor.toml"
+    ycfg=$HOME/.config/yazi
+    case ${XDG_CONFIG_HOME:-} in /*) ycfg=$XDG_CONFIG_HOME/yazi ;; esac
+    case ${YAZI_CONFIG_HOME:-} in /*) ycfg=$YAZI_CONFIG_HOME ;; esac
+    target="$ycfg/flavors/bromigos.yazi/flavor.toml"
     if [ ! -e "$target" ] && [ ! -L "$target" ]; then
-        mkdir -p "$cfg/yazi/flavors/bromigos.yazi"
+        mkdir -p "$ycfg/flavors/bromigos.yazi"
         ln -s "$dir/yazi.toml" "$target"
     fi
 fi
