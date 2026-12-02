@@ -1,0 +1,10 @@
+Secrets for example-co:
+  ● signing_key     made
+  ● webhook_secret  already there
+  ✕ relay_key       failed: the receiver's policy does not let it make this one
+                    (403)
+
+Still to do, outside this command:
+  - the gateway key: made by the lab's own key play
+
+Made 1, 1 there already, 1 failed.

@@ -60,6 +60,7 @@ RESULTS = ("running", "filed", "failed", "missed")
 TIERS = ("local", "frontier", "subscription")
 TOOLS = ("github-read", "web", "lab-read", "tracker-read")
 NEXT = ("owner", "ghost", "reviewer", "planner", "schedule", "quota", "nobody")
+WAITING_ON = ("free_slot", "reviewer", "account_reset", "owner", "ghost", "schedule", "other")
 CATEGORIES = ("direction", "clarify", "priority", "design", "money", "arming", "funds", "legal", "secret", "send_as_person")
 # The project keeper's health per project, on its job's record (the store's `projects`): numbers
 # and states only (the engine's docs/schedules.md, "The project keeper").
@@ -231,7 +232,11 @@ def clean_command(doc):
         if not mine(n):
             continue
         att = n.get("attempt") if isinstance(n.get("attempt"), dict) else None
+        mode = _re(att.get("mode"), _WORD) if att else None
         now.append({"company": n["company"], "short_id": _re(n.get("short_id"), _SHORT), "kind": _text(n.get("kind"), 20),
+                    # where its work is (shift.PHASES), from the store's raw words before they are made plain
+                    "phase": S.phase_of(n.get("lane"), n.get("phrase"), n.get("next_actor"), n.get("kind"), mode),
+                    "waiting_on": _one(n.get("waiting_on"), WAITING_ON),
                     "title": _text(n.get("title"), 160), "ghost": _ghost(n.get("ghost")), "lane": _re(n.get("lane"), _WORD),
                     "phrase": S.plain_phrase(n.get("phrase")) if _text(n.get("phrase"), 120) else "", "next_actor": _one(n.get("next_actor"), NEXT), "since": _time(n.get("since")),
                     "attempt": {"number": _int(att.get("number"), 1, 999), "mode": _re(att.get("mode"), _WORD)} if att else None,

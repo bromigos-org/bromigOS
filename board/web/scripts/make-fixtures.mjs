@@ -78,6 +78,20 @@ const shiftBusy = { ...shiftDoc, companies: shiftDoc.companies.map((c) => {
 const older = (o) => { const { card: _c, purpose: _p, ...rest } = o; return rest; };
 const shiftOlder = { ...shiftDoc, companies: shiftDoc.companies.map((c) => ({ ...c, requests: c.requests.map(older),
   lanes: c.lanes.map((l) => ({ ...l, rows: l.rows.map(older) })), shelf: c.shelf.map(older) })) };
+// The station's sample day (scripts/make-station-contract.py): two made-up companies, Example Co and Night
+// Block, whose ghosts are at every kind of work at once, and the rooms whose events the replay plays.
+// The page labels it sample data.
+const stationOverview = JSON.parse(readFileSync(new URL("../tests/contract/station-overview.json", import.meta.url), "utf8"));
+const stationShift = JSON.parse(readFileSync(new URL("../tests/contract/station-shift.json", import.meta.url), "utf8"));
+// Night Block's store stopped answering: the follower keeps what it last gave, and its health says so
+const stationDown = { ...stationOverview, errors: { "https://sessions.example.com (night-block)": "Can't reach the session store (refused).: this is the last it gave" },
+  health: stationOverview.health.map((h) => (h.company === "night-block" ? { ...h, state: "down", words: "Can't reach the session store (refused)." } : h)) };
+// the store's words are hostile, and it names a phase, a ghost and a card the page doesn't know
+const stationOdd = { ...stationOverview,
+  now: stationOverview.now.map((n, i) => (i === 0 ? { ...n, phase: "teleporting", title: "<img src=x onerror=alert(1)> Phase the page doesn't know" }
+    : i === 1 ? { ...n, ghost: "../../etc/passwd", title: "A ghost id that is no id" } : i === 2 ? { ...n, ghost: "not_on_roster" } : n)),
+  needs_you: [...stationOverview.needs_you, { ...stationOverview.needs_you[0], kind: "summon", title: "A card kind the page doesn't know" }] };
+
 // GET /api/overview, every company at once, made by the service's own code from placeholder data
 // (scripts/make-overview-contract.py): two example companies' Command Center, week, jobs and crew
 const overviewDoc = JSON.parse(readFileSync(new URL("../tests/contract/overview.json", import.meta.url), "utf8"));
@@ -362,6 +376,12 @@ const F = {
   post: { about: "Signed in; four jobs for the post's three crew: a disk asks, a backup runs, the lab's ComfyUI makes a picture and a pipeline run is on its second step; others are queued or ended (the jobs fixture's records and the making fixture's, together).",
     door: doorOf(healthy), session: session(), board: board("jobs_controls"),
     activity: [...real.boards.jobs_controls.activity.jobs, ...labMade.filter((j) => j.lab)], lab: labStatus },
+  station: { about: "Signed in; sample data: two made-up companies' ghosts at every kind of work at once (writing, checks, review, a fix, a merge going out, a scheduled run, the lead, a question for you, a stuck ticket, a failed run, something the page doesn't know), and today's events for the replay.",
+    door: doorOf(healthy), session: session(), board: healthy, activity: [], overview: stationOverview, shift: stationShift },
+  "station-down": { about: "Signed in; sample data; Night Block's store stopped answering: its deck stands still as it last was and says so.",
+    door: doorOf(healthy), session: session(), board: healthy, activity: [], overview: stationDown, shift: stationShift },
+  "station-odd": { about: "Signed in; sample data whose words are hostile, with a phase, a ghost and a card kind the page doesn't know.",
+    door: doorOf(healthy), session: session(), board: healthy, activity: [], overview: stationOdd, shift: stationShift },
   cameras: { about: "Signed in; a machine runs the Cameras app, so Cameras is in the rail.", door: doorOf(healthy), session: session(),
     board: { ...healthy, apps: [...healthy.apps, { ...healthy.apps.find((t) => t.id === "photos"), id: "cameras", job: "Cameras", app: "Frigate", holo: "", group: "cameras",
       version: "0.16.2", reading: null, update: null, open: { url: "https://cameras-myserver.local", port: 5000 } }] }, activity: [] },
