@@ -42,8 +42,8 @@ An AI program that writes code for you in a terminal. bromigOS shows agents that
 ## Colour theme
 
 A [theme](#theme) that changes the colours of everything and shows the [den](#den) in
-those colours. bromigOS has nine: Rime, Sunder, Cinder, Lowtown, Highwind, Deepvein,
-Catppuccin Mocha, and Wick · Tidewell and Wick · Mire, the den in the two worlds' colours.
+those colours. bromigOS has seven: Cinder, Lowtown, Highwind, Deepvein, Catppuccin Mocha,
+and Wick · Tidewell and Wick · Mire, the den in Tidewell's and Mire's colours.
 
 ## Creation tools
 
@@ -260,5 +260,5 @@ A separate screenful of windows. There are ten. See
 ## World
 
 A theme with its own living scene instead of a still wallpaper. Everything that moves in
-it shows something real: your coding agents, your network, your homelab. bromigOS has two
-worlds, Mire and Tidewell. See [The worlds](themes-and-worlds.md#the-worlds).
+it shows something real: your coding agents, your network, your homelab. bromigOS has four
+worlds: Mire, Tidewell, Rime and Sunder. See [The worlds](themes-and-worlds.md#the-worlds).
