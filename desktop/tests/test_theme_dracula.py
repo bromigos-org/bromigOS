@@ -51,10 +51,12 @@ def mix(a, b, share):
 def expected(comment):
     """The hex a comment names, or None when it names nothing."""
     m = MIX.match(comment)
-    if m:
+    if m and int(m[2]) <= 100:
         other = "#000000" if m[3] == "black" else PALETTE[m[3]]
         return mix(PALETTE[m[1]], other, int(m[2]) / 100)
-    if re.search(r"\bwith \d+%", comment):    # a mix of something off the palette
+    # Anything else that reads like a mix (a share over 100%, a fraction, a colour off the
+    # palette) names nothing: it must not fall back to its first colour.
+    if m or "%" in comment or re.match(r"(%s) with\b" % COLOUR, comment):
         return None
     for name in sorted(PALETTE, key=len, reverse=True):
         if re.match(re.escape(name) + r"\b", comment):
@@ -108,7 +110,8 @@ def assignment(text, n):
 
 def problems(text):
     """What is wrong with a colors.toml's colours, as a list of sentences; [] when nothing."""
-    parsed = {p: v for p, v in strings(tomllib.loads(text)) if v.startswith("#")}
+    # strip(): a colour padded with spaces is still a colour that needs its own checked line.
+    parsed = {p: v for p, v in strings(tomllib.loads(text)) if v.strip().startswith("#")}
     claimed = set()
     wrong = []
     for n, key, colour, comment in annotated(text):
@@ -156,7 +159,9 @@ class Palette(unittest.TestCase):
                     # colour of the same value written elsewhere
                     'note = """\ngold = "#f1fa8c"  # yellow\n"""\nink = { gold = "#f1fa8c" }\n',
                     'note = """\ngold = "#f1fa8c"  # yellow\n"""\ninks = ["#f1fa8c"]\n',
-                    'gold = "#f6c"  # yellow\n'):             # short hex
+                    'gold = "#f6c"  # yellow\n',              # short hex
+                    'gold = " #123456 "\n',                  # padded with spaces
+                    'gold = " #f1fa8c "  # yellow\n'):       # padded, even when on the palette
             with self.subTest(bad=bad):
                 self.assertNotEqual(problems(bad), [])
 
@@ -179,6 +184,11 @@ class Palette(unittest.TestCase):
         self.assertEqual(expected("current line with 50% comment"), "#535c7f")
         self.assertIsNone(expected("a nice violet"))
         self.assertIsNone(expected("background with 20% teal"))
+        self.assertIsNone(expected("purple with 12.5% teal"))
+        self.assertIsNone(expected("purple with 12.5% comment"))
+        self.assertIsNone(expected("purple with 150% comment"))
+        self.assertIsNone(expected("purple with comment"))
+        self.assertEqual(expected("purple with 100% comment"), "#6272a4")
 
 
 if __name__ == "__main__":
