@@ -87,7 +87,14 @@ Or pipe it in, as in `bromigos login --with-token < token.txt`. bromigOS keeps t
 in your keyring and never prints it.
 
 For one script, or a computer without a keyring, set `BROMIGOS_TOKEN` instead. While it's
-set, bromigOS uses it in place of a stored sign-in.
+set, commands like `bromigos ghosts` and `bromigos whoami` use only that token. They don't
+look in your keyring or change what's stored there. If the token is refused, the command stops
+and says the token in `BROMIGOS_TOKEN` was refused. It doesn't switch to whoever is signed in
+on this computer.
+
+Two commands are different, because the sign-in kept in your keyring is their job:
+`bromigos login` stores one and `bromigos logout` deletes it, even while `BROMIGOS_TOKEN` is
+set. Both remind you that `BROMIGOS_TOKEN` is still the token in use.
 
 Treat a token like a password. Delete it on the website when you no longer need it.
 

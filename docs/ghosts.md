@@ -41,7 +41,10 @@ or credential of any lab is in this repository.
 
 The bearer token is `bromigos login`'s: `token()` in `lib/bromigos_login.py`, so
 `BROMIGOS_TOKEN` stands in for it as everywhere else. On a `401` the client refreshes the
-sign-in once (`bromigos_account.refresh`) and asks again.
+sign-in once (`bromigos_account.refresh`) and asks again. With `BROMIGOS_TOKEN` set, that token
+is used alone: a `401` isn't refreshed, the keyring isn't read or written, and the command stops
+with exit code 3 and "the store refused your sign-in: the token in BROMIGOS_TOKEN".
+`tests/ghosts/test_env_token.py` checks this with a keyring that holds another person's sign-in.
 
 ## The store's read API
 

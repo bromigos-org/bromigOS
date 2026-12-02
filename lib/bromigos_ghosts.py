@@ -120,6 +120,17 @@ class SignedOut(Denied):
 
 SIGNED_OUT = "you're not signed in. Run `bromigos login` first."
 SIGN_IN_EXPIRED = "your Bromigos sign-in expired. Run `bromigos login` to sign in again."
+ENV_TOKEN_REFUSED = ("the store refused your sign-in: the token in BROMIGOS_TOKEN. Make a new one, or unset "
+                     "BROMIGOS_TOKEN to use `bromigos login`'s.")
+
+
+def _env_token():
+    """BROMIGOS_TOKEN, when it's set: the only token used then, never refreshed."""
+    try:
+        import bromigos_account
+        return bromigos_account._env_token("bromigos")
+    except Exception:
+        return os.environ.get("BROMIGOS_TOKEN", "").strip() or None
 
 
 def _signed_out_words():
@@ -402,10 +413,14 @@ class Store:
                 said = _error_words(raw)
                 if e.code == 401 and attempt == 0:
                     used, self._token = self._token, None
+                    # (with BROMIGOS_TOKEN set the default refresh is None: that token is used
+                    # alone, and the keyring isn't read)
                     fresh = self._refresh_fn(used) if self._own_sign_in else self._refresh_fn()
                     if fresh:
                         self._token = fresh
                         continue
+                    if self._own_sign_in and used and used == _env_token():
+                        raise Denied(ENV_TOKEN_REFUSED, 401, _refusal(e.code, said, raw, e.headers).body)
                     if self._own_sign_in and _signed_out_words() == SIGN_IN_EXPIRED:
                         raise SignedOut(SIGN_IN_EXPIRED, 401, {})
                 raise _refusal(e.code, said, raw, e.headers)
