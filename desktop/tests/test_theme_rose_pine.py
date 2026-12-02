@@ -87,15 +87,16 @@ def expected(comment):
     return None
 
 
-def colours(value):
-    """Every string in a parsed TOML value that starts with "#": the colours it holds."""
+def strings(value, path=()):
+    """(key path, string) for every string in a parsed TOML value."""
     if isinstance(value, str):
-        return [value] if value.startswith("#") else []
-    if isinstance(value, dict):
-        return [c for v in value.values() for c in colours(v)]
-    if isinstance(value, list):
-        return [c for v in value for c in colours(v)]
-    return []
+        yield path, value
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            yield from strings(v, path + (k,))
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            yield from strings(v, path + (i,))
 
 
 def annotated(text):
@@ -108,15 +109,39 @@ def annotated(text):
     return found
 
 
+SENTINEL = "#sentinel"
+
+
+def assignment(text, n):
+    """The key path that line n's colour is assigned to in the parsed TOML, or None when the
+    line assigns nothing of its own (it sits inside a multi-line string, say). Found by
+    swapping the line's colour for SENTINEL and seeing which one value changes."""
+    lines = text.splitlines(keepends=True)
+    line = lines[n - 1]
+    m = LINE.match(line.rstrip("\r\n"))
+    lines[n - 1] = line[:m.start(3)] + SENTINEL + line[m.end(3):]
+    try:
+        after = dict(strings(tomllib.loads("".join(lines))))
+    except tomllib.TOMLDecodeError:
+        return None
+    before = dict(strings(tomllib.loads(text)))
+    changed = [p for p in before.keys() | after.keys() if before.get(p) != after.get(p)]
+    if len(changed) == 1 and before.get(changed[0]) == m[3] and after.get(changed[0]) == SENTINEL:
+        return changed[0]
+    return None
+
+
 def problems(text):
     """What is wrong with a colors.toml's colours, as a list of sentences; [] when nothing."""
-    parsed = colours(tomllib.loads(text))
-    lines = annotated(text)
+    parsed = {p: v for p, v in strings(tomllib.loads(text)) if v.startswith("#")}
+    claimed = set()
     wrong = []
-    if sorted(parsed) != sorted(c for _, _, c, _ in lines):
-        wrong.append(f"the colours in the TOML, {sorted(parsed)}, are not each on a line of their own"
-                     f" with a comment: {sorted(c for _, _, c, _ in lines)}")
-    for n, key, colour, comment in lines:
+    for n, key, colour, comment in annotated(text):
+        path = assignment(text, n)
+        if path is None:
+            wrong.append(f"line {n}, {key}: not a TOML assignment of its own")
+            continue
+        claimed.add(path)
         want = expected(comment)
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", colour):
             wrong.append(f"line {n}, {key}: {colour} is not a six-digit hex")
@@ -124,7 +149,16 @@ def problems(text):
             wrong.append(f"line {n}, {key}: the comment names no Rosé Pine colour")
         elif colour.lower() != want:
             wrong.append(f"line {n}, {key}: {colour} is not {want}, the colour its comment names")
+    for path in sorted(parsed.keys() - claimed, key=str):
+        wrong.append(f"{'.'.join(map(str, path))} = {parsed[path]!r} is not on a line of its own"
+                     " with a comment")
     return wrong
+
+
+def hexes(text):
+    """Every string in a TOML file, however it is quoted or escaped, that is a hex colour."""
+    return [v for _, v in strings(tomllib.loads(text))
+            if re.fullmatch(r"#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})", v.strip())]
 
 
 class Palette(unittest.TestCase):
@@ -143,12 +177,24 @@ class Palette(unittest.TestCase):
                     'ink = { gold = "#123456" }  # gold\n',  # inline table
                     'golds = ["#f6c177", "#123456"]  # gold\n',
                     '"gold" = "#123456"  # gold\n',         # quoted key
+                    # an annotated line inside a multi-line string can't vouch for a real
+                    # colour of the same value written elsewhere
+                    'note = """\ngold = "#f6c177"  # gold\n"""\nink = { gold = "#f6c177" }\n',
+                    'note = """\ngold = "#f6c177"  # gold\n"""\ninks = ["#f6c177"]\n',
                     'gold = "#f6c"  # gold\n'):             # short hex
             with self.subTest(bad=bad):
                 self.assertNotEqual(problems(bad), [])
 
     def test_theme_toml_holds_no_hex_of_its_own(self):
-        self.assertIsNone(re.search(r'"#[0-9a-fA-F]{6}"', (THEME / "theme.toml").read_text()))
+        self.assertEqual(hexes((THEME / "theme.toml").read_text()), [])
+
+    def test_a_hex_in_theme_toml_is_caught_however_it_is_written(self):
+        self.assertEqual(hexes('name = "Rosé Pine"\nmode = "dark"\n'), [])
+        for bad in ('accent = "#ebbcba"\n', "accent = '#ebbcba'\n", 'accent = "\\u0023ebbcba"\n',
+                    'accent = "#EBC"\n', 'accent = """#ebbcba"""\n', 'ink = { accent = "#ebbcba" }\n',
+                    'inks = ["#ebbcba"]\n', "accent = '#ebbcba80'\n"):
+            with self.subTest(bad=bad):
+                self.assertNotEqual(hexes(bad), [])
 
     def test_a_wrong_hex_or_an_unnamed_one_is_caught(self):
         self.assertEqual(expected("rose"), "#ebbcba")
