@@ -1,0 +1,24 @@
+Making example-co's GitHub App in example-org. It can only read: contents and
+metadata, read-only, no webhook.
+Open this in your browser on this computer:
+
+  http://127.0.0.1:PORT/PAGE
+
+1. On GitHub, press Create GitHub App.
+GitHub made Example Co lab reader, and the lab kept its id and key.
+2. Now install it: choose Only select repositories, tick the company's
+   repositories (not its control repository), and press Install.
+Example Co lab reader is installed. The lab picks it up within 10 minutes; the
+terminal says what it can read.
+  ● the App's id                  made
+  ● the App's private key         made
+  ● the App's installation        made
+Waiting for the lab to pick up the App (up to about 10 minutes)...
+Example Co lab reader can read 2 repositories of example-org: app, docs.
+  ⚠ example-co's ghosts work on site, and the App can't read it. Add it to the
+    App's installation (the organisation's settings, GitHub Apps, Configure),
+    then run this again to check.
+Its permissions: contents: read, metadata: read. None of them can write.
+What works now: the lead reads the company's files when it answers a ghost's
+question, and each ghost's shell gets a read-only token for its own repository
+through the lab's egress proxy.

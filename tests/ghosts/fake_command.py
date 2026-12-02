@@ -210,6 +210,16 @@ class Command:
         self.setups = []              # bodies of every setup asked
         self.readers = set()          # tokens that may read but not act (the receiver refuses them, 403)
         self.no_setup_route = False   # True: a receiver older than company setup (404)
+        # `bromigos connect github`: the companies the lab is set up for (their GitHub organisation), the
+        # flows started, what the App can read once the lab has it, and how a flow ends
+        self.github = {"example-co": {"org": "example-org", "site": "https://example.com"}}
+        self.github_starts, self.github_flows = [], {}
+        self.github_reads = {"listed": True, "repositories": ["app", "docs"], "missing": ["site"], "compared": True,
+                             "permissions": {"contents": "read", "metadata": "read"}}
+        self.github_waits = 1         # how many asks answer `no_app` before the lab has the App
+        self.github_already = False   # True: the company's broker holds an App already
+        self.github_refusal = None    # the words of a flow that ends refused (an App stored already, say)
+        self.no_github_route = False  # True: a receiver older than the egress App (404)
 
 
 class CommandRoutes:
@@ -225,6 +235,26 @@ class CommandRoutes:
 
     def command_get(self, parts, qs):
         st = self.store.command
+        if parts[:4] == ["v1", "connect", "github", "flows"] and len(parts) == 5:
+            flow = st.github_flows.get(parts[4])
+            if flow is None or flow["by"] != self.headers.get("Authorization", ""):
+                self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "No such connect."}})
+                return True
+            flow["polls"] += 1
+            app = {"name": "Example Co lab reader", "slug": "example-co-lab-reader"}
+            if flow["polls"] == 1:
+                body = {"state": "pending", "app": None, "entries": [], "words": "Waiting for GitHub: press Create GitHub App."}
+            elif flow["polls"] == 2:
+                body = {"state": "installing", "app": app, "entries": [{"name": "github-app-id", "state": "made"}, {"name": "github-app-key", "state": "made"}],
+                        "words": "GitHub made Example Co lab reader, and the lab stored its id and key."}
+            elif st.github_refusal:
+                body = {"state": "refused", "error": "already", "app": app, "entries": [{"name": "github-app-id", "state": "already"}],
+                        "words": st.github_refusal}
+            else:
+                body = {"state": "done", "app": app, "entries": [{"name": n, "state": "made"} for n in ("github-app-id", "github-app-key", "github-app-installation")],
+                        "words": "Example Co lab reader is installed. The lab picks it up within 10 minutes; the terminal says what it can read."}
+            self.send_json(200, dict({"schema": 1, "flow": parts[4], "company": flow["company"]}, **body))
+            return True
         if parts[:3] == ["v1", "connect", "flows"] and len(parts) == 4:
             flow = st.flows.get(parts[3])
             if flow is None or flow["by"] != self.headers.get("Authorization", ""):
@@ -357,6 +387,55 @@ class CommandRoutes:
                 st.tools[(body["company"], row)] = fields
                 self.send_json(200, {"schema": 1, "stored": [{"field": k, "ends_in": "••••" + v[-4:]} for k, v in fields.items()], "row": row,
                                      "synced_within_s": 420, "words": "Stored. The lab uses it within about 7 minutes."})
+            return True
+        if rest[:2] == ["connect", "github"] and len(rest) == 3 and rest[2] in ("start", "reads"):
+            # the receiver's checks, in its order: the sign-in's scope, the company, the owner, the settings
+            token = self.headers.get("Authorization", "").removeprefix("Bearer ")
+            role = self._co_roles().get(body.get("company"))
+            site = st.github.get(body.get("company"))
+            if st.no_github_route:
+                self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+            elif token in st.readers:
+                self.send_json(403, {"schema": 1, "error": {"code": "scope_missing",
+                                                            "message": "This sign-in can read but not connect: sign in again from the app or `bromigos login`."}})
+            elif role is None:
+                self.send_json(404, {"schema": 1, "error": {"code": "unknown_company", "message": "No such company."}})
+            elif role != "owner":
+                self.send_json(403, {"schema": 1, "error": {"code": "not_company_owner",
+                                                            "message": "Only a founder of this business can connect, change or disconnect its accounts."}})
+            elif site is None:
+                self.send_json(409, {"schema": 1, "error": {"code": "unknown_company",
+                                                            "message": "This company isn't set up for GitHub in the lab yet."}})
+            elif rest[2] == "reads":
+                if st.github_waits > 0:
+                    st.github_waits -= 1
+                    self.send_json(200, {"schema": 1, "company": body["company"], "listed": False, "why": "no_app",
+                                         "words": "The lab doesn't have the App yet: its copy of the entries takes up to about 10 minutes."})
+                else:
+                    self.send_json(200, dict({"schema": 1, "company": body["company"]}, **st.github_reads))
+            else:
+                st.github_starts.append(body)
+                names = ("github-app-id", "github-app-key", "github-app-installation")
+                perms = {"contents": "read", "metadata": "read"}
+                if body.get("check"):
+                    self.send_json(200, {"schema": 1, "company": body["company"], "check": True, "org": site["org"], "permissions": perms,
+                                         "entries": [{"name": n, "state": "would_make"} for n in names],
+                                         "words": "Checked: the lab would make 3 of the App's 3 entries if missing. Nothing was written."})
+                elif st.github_already:
+                    self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "already", "org": site["org"],
+                                         "entries": [{"name": n, "state": "already"} for n in names], "reads": st.github_reads,
+                                         "words": "This company's egress App is there already: nothing was started. Replacing it means deleting its three entries first."})
+                else:
+                    flow = f"gfl_{len(st.github_flows):022d}"
+                    st.github_flows[flow] = {"by": self.headers.get("Authorization", ""), "polls": 0, "company": body["company"]}
+                    manifest = {"name": f"{body['company']} lab reader", "url": site["site"], "public": False, "default_permissions": perms,
+                                "default_events": [], "hook_attributes": {"url": site["site"], "active": False},
+                                "redirect_url": "https://lab.example/v1/connect/github/created",
+                                "setup_url": "https://lab.example/v1/connect/github/installed"}
+                    self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "started", "flow": flow,
+                                         "org": site["org"], "permissions": perms, "manifest": manifest,
+                                         "post_url": f"https://github.com/organizations/{site['org']}/settings/apps/new?state=" + "s" * 43,
+                                         "expires_at": "2026-11-28T10:00:00Z", "words": "GitHub opens next."})
             return True
         if rest == ["connect", "company", "setup"]:
             # the receiver's checks, in its order: the sign-in's scope, the company, the owner, the settings

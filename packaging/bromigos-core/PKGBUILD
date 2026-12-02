@@ -290,7 +290,8 @@ package() {
   # its MCP server (stdio) for an interactive session's send, ask and inbox (`bromigos ghosts mcp`)
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-ghosts-mcp
   # `bromigos connect` (docs/ghosts.md): what each company has connected for its agents, and how
-  # each stands, from the lab's session store (reads only)
+  # each stands, from the lab's session store; a founder's connects through the lab's receiver,
+  # among them `connect github` (the company's GitHub App; its code is this launcher and lib/*.py)
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-connect
   # `bromigos company` (docs/ghosts.md): have your lab make a company's generated secrets, the
   # ones nobody has to choose, or check whether it could (it asks the same receiver as connect)
