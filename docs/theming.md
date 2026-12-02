@@ -385,6 +385,7 @@ time it opens, so the next launch has the new colours. The file sets only fuzzel
 the colour names fuzzel 1.9 already had, because fuzzel stops on a name it doesn't know.
 A fuzzel too old for `include=` can read the file alone with
 `fuzzel --config ~/.config/fuzzel/bromigos.ini`.
+
 lazygit has no include, so it reads the theme through `LG_CONFIG_FILE`, a list of config
 files where a later file wins key by key. Put this in your shell's startup file:
 

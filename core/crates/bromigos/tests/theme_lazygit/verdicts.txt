@@ -1,0 +1,25 @@
+# What real lazygit said about each file beside this one: every world's rendered
+# lazygit.yml when this was recorded, and two broken ones. Run with no terminal and
+# LG_CONFIG_FILE=config.yml,<file> (see ../theme_lazygit.rs).
+# loaded: it read the config and stopped only at opening /dev/tty.
+# refused: it stopped at the config ("couldn't be parsed" / "failed to parse YAML").
+# Recorded with lazygit v0.66.3 (go install github.com/jesseduffield/lazygit@v0.66.3)
+# on 2026-12-02 (--version: commit=, build date=, build source=unknown, version=unversioned, os=linux, arch=amd64, git version=2.56.1).
+# Record again: LAZYGIT=<path> BROMIGOS_RECORD_LAZYGIT=<which> BROMIGOS_RECORD_DATE=<date> \
+#   cargo test -p bromigos --test theme_lazygit lazygit_itself
+# name verdict
+catppuccin-mocha loaded
+cinder loaded
+deepvein loaded
+highwind loaded
+lowtown loaded
+mire loaded
+nord loaded
+rime loaded
+sunder loaded
+tidewell loaded
+wick loaded
+wick-mire loaded
+wick-tidewell loaded
+broken-not-a-list refused
+broken-unquoted refused

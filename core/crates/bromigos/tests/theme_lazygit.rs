@@ -297,23 +297,19 @@ fn the_apps_hook_never_replaces_the_users_own_file() {
 // ------------------------------------------------------------------ lazygit's own loader
 //
 // `parse` above is a stand-in for lazygit's loader. These tests tie it to the real one.
-// `theme_lazygit.recorded.txt`, beside this file, is what lazygit v0.66.3 itself said about
-// every world's rendered file and about two broken ones. `lazygit_itself_loads_every_world`
-// runs a real lazygit when there is one (`$LAZYGIT`, else `lazygit` on PATH) and checks it
-// says the same; with `BROMIGOS_RECORD_LAZYGIT=<which lazygit, how got>` and
-// `BROMIGOS_RECORD_DATE=<yyyy-mm-dd>` it writes the recording again.
+// `theme_lazygit/`, beside this file, holds the exact files lazygit v0.66.3 was asked about
+// (every world's rendered lazygit.yml when it was recorded, and two broken ones), and
+// `verdicts.txt`, what lazygit said about each. The stand-in must agree with every verdict.
+// The files are kept as they were, so a later palette edit, a new world or a comment in the
+// template doesn't stale the recording: the current renders are checked by `parse`, which
+// these verdicts hold to lazygit's rules. `lazygit_itself_loads_every_world` runs a real
+// lazygit when there is one (`$LAZYGIT`, else `lazygit` on PATH): every current world must
+// load and every recorded file must get its recorded verdict. With
+// `BROMIGOS_RECORD_LAZYGIT=<which lazygit, how got>` and `BROMIGOS_RECORD_DATE=<yyyy-mm-dd>`
+// it records the current files and verdicts again.
 
-const RECORDED: &str = "theme_lazygit.recorded.txt";
-
-/// FNV-1a, 64 bits: a fixed, dependency-free fingerprint of a rendered file, so the
-/// recording goes stale (and the test fails) the moment the template or a palette changes.
-fn fingerprint(bytes: &[u8]) -> String {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(*b);
-        h = h.wrapping_mul(0x0100_0000_01b3);
-    }
-    format!("{h:016x}")
+fn recorded_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/theme_lazygit")
 }
 
 /// Two broken versions of wick's file, each refused by lazygit 0.66.3 (see the recording):
@@ -333,8 +329,7 @@ fn broken(wick: &str) -> [(&'static str, String); 2] {
     ]
 }
 
-/// Every file lazygit is asked about: each world's rendered lazygit.yml, then the two
-/// broken ones. (name, text)
+/// Each world's current rendered lazygit.yml, then the two broken ones. (name, text)
 fn cases() -> Vec<(String, String)> {
     let mut out = Vec::new();
     let mut wick = None;
@@ -353,39 +348,51 @@ fn cases() -> Vec<(String, String)> {
     out
 }
 
-/// The recording's lines that aren't comments: name -> (fingerprint, verdict).
-fn recorded() -> HashMap<String, (String, String)> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests")
-        .join(RECORDED);
-    std::fs::read_to_string(&path)
+/// The recorded files and lazygit's verdict on each: (name, text, verdict).
+fn recorded() -> Vec<(String, String, String)> {
+    let dir = recorded_dir();
+    let path = dir.join("verdicts.txt");
+    let rec: Vec<_> = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("{}: {e}", path.display()))
         .lines()
         .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
         .map(|l| {
             let f: Vec<&str> = l.split_whitespace().collect();
-            assert_eq!(f.len(), 3, "{l:?}");
-            (f[0].to_owned(), (f[1].to_owned(), f[2].to_owned()))
+            assert_eq!(f.len(), 2, "{l:?}");
+            let file = dir.join(format!("{}.yml", f[0]));
+            let text = std::fs::read_to_string(&file)
+                .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+            (f[0].to_owned(), text, f[1].to_owned())
         })
-        .collect()
+        .collect();
+    // every file kept there has a verdict, and both kinds are there
+    let files = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter(|e| {
+            e.as_ref()
+                .unwrap()
+                .path()
+                .extension()
+                .is_some_and(|x| x == "yml")
+        })
+        .count();
+    assert_eq!(
+        files,
+        rec.len(),
+        "a .yml in {} has no verdict",
+        dir.display()
+    );
+    for want in ["loaded", "refused"] {
+        assert!(rec.iter().any(|r| r.2 == want), "no {want} file recorded");
+    }
+    rec
 }
 
 #[test]
 fn the_parser_agrees_with_lazygits_recorded_verdicts() {
-    let rec = recorded();
-    let cases = cases();
-    assert_eq!(rec.len(), cases.len(), "recording: {:?}", rec.keys());
-    for (name, text) in &cases {
-        let (print, verdict) = rec
-            .get(name)
-            .unwrap_or_else(|| panic!("{name} isn't in {RECORDED}: record it again"));
-        assert_eq!(
-            print,
-            &fingerprint(text.as_bytes()),
-            "{name} changed since lazygit was asked about it: record {RECORDED} again"
-        );
+    for (name, text, verdict) in recorded() {
         // the stand-in refuses exactly what lazygit refused
-        let ours = std::panic::catch_unwind(|| parse(name, text)).is_ok();
+        let ours = std::panic::catch_unwind(|| parse(&name, &text)).is_ok();
         match verdict.as_str() {
             "loaded" => assert!(ours, "{name}: lazygit loaded it, our parser refused it"),
             "refused" => assert!(!ours, "{name}: lazygit refused it, our parser took it"),
@@ -394,32 +401,47 @@ fn the_parser_agrees_with_lazygits_recorded_verdicts() {
     }
 }
 
+/// `$LAZYGIT`, else `lazygit` on PATH, made absolute: the tests run lazygit from inside a
+/// throwaway repository, where `./bin/lazygit` or a relative PATH entry would miss it.
 fn find_lazygit() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("LAZYGIT") {
-        return Some(PathBuf::from(p));
-    }
-    std::env::var_os("PATH").and_then(|path| {
-        std::env::split_paths(&path)
+    let found = if let Some(p) = std::env::var_os("LAZYGIT") {
+        PathBuf::from(p)
+    } else {
+        std::env::split_paths(&std::env::var_os("PATH")?)
             .map(|d| d.join("lazygit"))
-            .find(|p| p.is_file())
-    })
+            .find(|p| p.is_file())?
+    };
+    Some(
+        std::fs::canonicalize(&found)
+            .unwrap_or_else(|e| panic!("lazygit at {}: {e}", found.display())),
+    )
+}
+
+/// The PATH lazygit runs with (it runs git), each entry made absolute for the same reason.
+fn absolute_path_var() -> std::ffi::OsString {
+    let here = std::env::current_dir().unwrap();
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::join_paths(std::env::split_paths(&path).map(|d| here.join(d))).unwrap()
 }
 
 /// How long lazygit gets to load its config and stop at the terminal; far more than it needs.
 const LAZYGIT_DEADLINE: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// What a real lazygit says about one file, with no terminal. lazygit loads its config
-/// before it opens /dev/tty, so a file it accepts gets as far as the terminal, and one it
-/// refuses stops at the config with "couldn't be parsed" or "failed to parse YAML"
-/// (lazygit 0.66.3, `pkg/config/app_config.go`, `loadUserConfig`).
-///
-/// lazygit runs in a session of its own (`setsid`), so it has no controlling terminal and
-/// can't open the one this test was started from, and it is killed after
-/// `LAZYGIT_DEADLINE`, so a lazygit that waits on anything fails the test instead of hanging it.
-/// Runs `cmd` in a new session with no controlling terminal, kills it if it outlives
-/// `deadline`, and panics then, with what it printed so far left to the caller's message.
-fn detached_with_deadline(cmd: &mut Command, deadline: std::time::Duration) -> Output {
+/// Runs `cmd` in a new session of its own (`setsid`), so it has no controlling terminal and
+/// can't open the one this test was started from. Its output goes to files, not pipes, so
+/// nothing it leaves behind can hold the test up after it exits. If it outlives `deadline`,
+/// its whole session is killed and the test fails with what it printed so far.
+/// Returns (exit status, stdout and stderr together).
+fn detached_with_deadline(
+    cmd: &mut Command,
+    deadline: std::time::Duration,
+) -> (std::process::ExitStatus, String) {
     use std::os::unix::process::CommandExt;
+    let out = tempfile::tempdir().unwrap();
+    let (o, e) = (out.path().join("out"), out.path().join("err"));
+    cmd.stdin(std::process::Stdio::null())
+        .stdout(std::fs::File::create(&o).unwrap())
+        .stderr(std::fs::File::create(&e).unwrap());
     // SAFETY: setsid is async-signal-safe and touches nothing in the parent.
     unsafe {
         cmd.pre_exec(|| {
@@ -429,29 +451,40 @@ fn detached_with_deadline(cmd: &mut Command, deadline: std::time::Duration) -> O
             Ok(())
         });
     }
-    let child = cmd.spawn().unwrap();
-    let pid = child.id() as libc::pid_t;
-    let (done, wait) = std::sync::mpsc::channel::<()>();
-    let killer = std::thread::spawn(move || {
-        let late = wait.recv_timeout(deadline).is_err();
-        if late {
-            // the whole session: lazygit and anything it started
-            unsafe { libc::kill(-pid, libc::SIGKILL) };
+    let mut child = cmd.spawn().unwrap();
+    let start = std::time::Instant::now();
+    let status = loop {
+        if let Some(s) = child.try_wait().unwrap() {
+            break Some(s);
         }
-        late
-    });
-    let out = child.wait_with_output().unwrap();
-    let _ = done.send(());
-    let late = killer.join().unwrap();
+        if start.elapsed() > deadline {
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    let late = status.is_none();
+    if late {
+        // the whole session: lazygit and anything it started
+        unsafe { libc::kill(-(child.id() as libc::pid_t), libc::SIGKILL) };
+        let _ = child.kill();
+    }
+    let status = status.unwrap_or_else(|| child.wait().unwrap());
+    let printed = format!(
+        "{}{}",
+        String::from_utf8_lossy(&std::fs::read(&o).unwrap()),
+        String::from_utf8_lossy(&std::fs::read(&e).unwrap())
+    );
     assert!(
         !late,
-        "lazygit was still running after {deadline:?} and was killed: {}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
+        "{cmd:?} was still running after {deadline:?} and was killed: {printed}"
     );
-    out
+    (status, printed)
 }
 
+/// What a real lazygit says about one file, with no terminal. lazygit loads its config
+/// before it opens /dev/tty, so a file it accepts gets as far as the terminal, and one it
+/// refuses stops at the config with "couldn't be parsed" or "failed to parse YAML"
+/// (lazygit 0.66.3, `pkg/config/app_config.go`, `loadUserConfig`).
 fn lazygit_says(lazygit: &Path, home: &Path, text: &str) -> String {
     let cfg = home.join(".config/lazygit");
     std::fs::create_dir_all(&cfg).unwrap();
@@ -469,7 +502,7 @@ fn lazygit_says(lazygit: &Path, home: &Path, text: &str) -> String {
     lg.current_dir(&repo)
         .env_clear()
         .env("HOME", home)
-        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        .env("PATH", absolute_path_var())
         .env(
             "LG_CONFIG_FILE",
             format!(
@@ -477,16 +510,8 @@ fn lazygit_says(lazygit: &Path, home: &Path, text: &str) -> String {
                 cfg.join("config.yml").display(),
                 cfg.join("bromigos.yml").display()
             ),
-        )
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped());
-    let o = detached_with_deadline(&mut lg, LAZYGIT_DEADLINE);
-    let all = format!(
-        "{}{}",
-        String::from_utf8_lossy(&o.stdout),
-        String::from_utf8_lossy(&o.stderr)
-    );
+        );
+    let (_, all) = detached_with_deadline(&mut lg, LAZYGIT_DEADLINE);
     if all.contains("couldn't be parsed") || all.contains("failed to parse YAML") {
         "refused".into()
     } else if all.contains("/dev/tty") {
@@ -499,56 +524,55 @@ fn lazygit_says(lazygit: &Path, home: &Path, text: &str) -> String {
 #[test]
 fn lazygit_itself_loads_every_world() {
     let Some(lazygit) = find_lazygit() else {
-        eprintln!("no lazygit here (set LAZYGIT=<path>); {RECORDED} stands in for it");
+        eprintln!("no lazygit here (set LAZYGIT=<path>); theme_lazygit/ stands in for it");
         return;
     };
-    let cases = cases();
+    let ask = |text: &str| lazygit_says(&lazygit, tempfile::tempdir().unwrap().path(), text);
     let mut said = Vec::new();
-    for (name, text) in &cases {
-        let d = tempfile::tempdir().unwrap();
-        said.push((
-            name,
-            fingerprint(text.as_bytes()),
-            lazygit_says(&lazygit, d.path(), text),
-        ));
-    }
-    for (name, _, verdict) in &said {
+    for (name, text) in cases() {
+        let verdict = ask(&text);
         let want = if name.starts_with("broken-") {
             "refused"
         } else {
             "loaded"
         };
         assert_eq!(verdict, want, "{name}");
+        said.push((name, text, verdict));
     }
     if let Ok(which) = std::env::var("BROMIGOS_RECORD_LAZYGIT") {
-        let version = Command::new(&lazygit).arg("--version").output().unwrap();
+        let (_, version) =
+            detached_with_deadline(Command::new(&lazygit).arg("--version"), LAZYGIT_DEADLINE);
+        let dir = recorded_dir();
+        if dir.exists() {
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
+        std::fs::create_dir_all(&dir).unwrap();
         let mut out = format!(
-            "# What real lazygit said about each world's rendered lazygit.yml and two broken ones,\n\
-             # run with no terminal and LG_CONFIG_FILE=config.yml,<file> (see theme_lazygit.rs).\n\
+            "# What real lazygit said about each file beside this one: every world's rendered\n\
+             # lazygit.yml when this was recorded, and two broken ones. Run with no terminal and\n\
+             # LG_CONFIG_FILE=config.yml,<file> (see ../theme_lazygit.rs).\n\
              # loaded: it read the config and stopped only at opening /dev/tty.\n\
              # refused: it stopped at the config (\"couldn't be parsed\" / \"failed to parse YAML\").\n\
              # Recorded with lazygit {which}\n\
              # on {} (--version: {}).\n\
              # Record again: LAZYGIT=<path> BROMIGOS_RECORD_LAZYGIT=<which> BROMIGOS_RECORD_DATE=<date> \\\n\
              #   cargo test -p bromigos --test theme_lazygit lazygit_itself\n\
-             # name fingerprint verdict\n",
+             # name verdict\n",
             std::env::var("BROMIGOS_RECORD_DATE").unwrap_or_else(|_| "(date not given)".into()),
-            String::from_utf8_lossy(&version.stdout).trim()
+            version.trim()
         );
-        for (name, print, verdict) in &said {
-            out.push_str(&format!("{name} {print} {verdict}\n"));
+        for (name, text, verdict) in &said {
+            std::fs::write(dir.join(format!("{name}.yml")), text).unwrap();
+            out.push_str(&format!("{name} {verdict}\n"));
         }
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests")
-            .join(RECORDED);
-        std::fs::write(path, out).unwrap();
+        std::fs::write(dir.join("verdicts.txt"), out).unwrap();
     } else {
-        let rec = recorded();
-        for (name, print, verdict) in &said {
+        // lazygit still says of each recorded file what it said then
+        for (name, text, verdict) in recorded() {
             assert_eq!(
-                rec.get(name.as_str()),
-                Some(&(print.clone(), verdict.clone())),
-                "{name}: lazygit's verdict differs from {RECORDED}"
+                ask(&text),
+                verdict,
+                "{name}: lazygit's verdict differs from theme_lazygit/"
             );
         }
     }
