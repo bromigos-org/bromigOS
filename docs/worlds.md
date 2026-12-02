@@ -648,8 +648,11 @@ the screen locks.
 Caverns miles down that sing: dark, glittering and close. Black rock, crystals in cold
 blues and violets, warm headlamp light, and the soft glow of crab shells.
 
-**Scene.** The resonance chamber, with the relay among the crystals. The lift head is at
-the edge of the frame, with the flame carved into the stone.
+**Scene.** The resonance chamber, with the relay among crystal formations taller than the
+lift towers. The lift head is at the edge of the frame, with the flame carved into the
+stone. Near Ora's instruments, a cluster of crystals glows steadily while the rest of the
+chamber flickers: that's where she keeps the network's deep archive. The scene shows where
+the archive is, and never how it's kept.
 
 **Keeper.** Ora Slate at her instruments among the crystals. She works while you work,
 sits listening to the crystals when you're idle, and sleeps on a cot by the lift when the
@@ -657,18 +660,26 @@ screen locks.
 
 - **Agents:** miners' headlamps moving through the tunnels. One that needs you swings its
   lamp toward you. A finished miner rides the lift up.
-- **Network:** crystals lighting in sequence, faster with more traffic.
+- **Network:** the crystals ring and light in sequence as the relay transmits, faster with
+  more traffic.
 - **Notifications:** a chime, and a crystal flaring.
 - **CPU:** from a slow drip to falling dust.
-- **Lab health:** dust and loose stone when degraded, a tunnel caving in when something is
-  down.
+- **Lab health:** dust and loose stone when degraded. When something is down, a tunnel
+  caves in, the lamps fail, and the miners follow the cave crabs' glowing shells out.
 - **Fills:** an ore vein glints for a win, or shows a dull seam for a loss.
 - **VECTOR:** a glowing probe drifting among the crystals.
 - **Activity:** cave crabs crawl the walls while you work, and keep still when you're
   idle.
-- **Sound:** the crystals' resonance, dripping water, the lift's chain, distant picks, the
-  click of crab legs.
+- **Sound:** the crystals' resonance when the relay transmits, dripping water, the lift's
+  chain, distant picks, the click of crab legs.
 - **Lock screen:** the emblem grows in crystal.
+- **TV:** none. The chamber's only light is the crystals', the lamps' and the crabs', and
+  the crystals carry the network and notification readings. A lit screen would compete
+  with them, so Deepvein gets no `[tv]` ([A world's TV](#a-worlds-tv)).
+
+When the relay transmits, the crystals resonate, and the miners say the caves sing back.
+That's all the singing is in this scene: the relay on air. Nothing in the scene ties it to
+the Echo.
 
 ### Cradle
 
