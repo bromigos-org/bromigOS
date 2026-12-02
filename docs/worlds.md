@@ -618,7 +618,7 @@ idle, and closes the lid and rests her head on it when the screen locks.
 
 A cloud city in a gas giant's storm bands: airy, vast and gentle. Banded cloud in ambers
 and creams, airships moored at the station's rings, and the dark bulk of those rings
-above.
+above. Its names are working names: they are settled when the world ships.
 
 **Scene.** From the kite-mast gondola, looking across the cloud bands. The relay trails
 beneath the station on the kite-mast, and the gondola hangs at the end of its cable. The
