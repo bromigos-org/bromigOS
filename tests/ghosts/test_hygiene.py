@@ -34,11 +34,9 @@ SHAPES = [
     ("a company other than example-co", re.compile(r"/v1/t/(?!example-co\b|other-co\b|\{)[a-z0-9-]+")),
 ]
 # sha256(private_words.SALT + two neighbouring words run together) -> why: a name of two words,
-# spelled with a space, a dash or none
-PAIRS = {
-    "22ef9e15347e580283979926a8e3c8a0eb7650fc32e2d972a596a79686eee0f8":
-        "the fleet product's working name (not public until its trademark check)",
-}
+# spelled with a space, a dash or none. Empty: Ghost Shift, once listed here, is the in-product
+# name of the ghost system inside BRODEC and Bromigos, and public text may use it.
+PAIRS = {}
 
 
 def files():
@@ -112,10 +110,9 @@ class Hygiene(unittest.TestCase):
                      "the 10.0.4.2 address"]:                                       # privacy: allow
             self.assertTrue(findings(line, rules, finder), line)
         self.assertEqual(findings("GET /v1/t/example-co/sessions from sessions.example.org", rules, finder), [])
-        # the two-word name, built here from its halves so this file never spells it
-        halves = ("gh" + "ost", "sh" + "ift")
-        for joined in (" ".join(halves).title(), "-".join(halves), "".join(halves).upper()):
-            self.assertTrue(findings(f"the {joined} app", rules, finder), "the hashed pair is caught")
+        # Ghost Shift is the in-product name of the ghost system: public text may use it
+        for joined in ("Ghost Shift", "ghost-shift", "GHOSTSHIFT"):
+            self.assertEqual(findings(f"the {joined} app", rules, finder), [], joined)
         self.assertEqual(findings("a ghost on the night shift", rules, finder), [])
 
 
