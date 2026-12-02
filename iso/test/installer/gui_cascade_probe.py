@@ -1,7 +1,7 @@
 """The probe test_gui_cascade.py runs in a headless weston: the installer's sheets loaded as its
 window loads them (gui.settings_css, then glass.css, then look.installer_css, through
 look.window_css and a provider at the application's priority), a card, a button, the progress
-bar, an off switch and a card of text drawn with them, and what was drawn written out as JSON: the
+bar and its fill on its own, an off switch and a card of text drawn with them, and what was drawn written out as JSON: the
 pixels of each part, the text colours GTK computed, and the text's colours as drawn on the card.
 
   python3 gui_cascade_probe.py settings|fallback COLORS.json SETTINGS_DIR OUT.json [hc]
@@ -88,6 +88,21 @@ def contrast(a, b):
     return (hi + 0.05) / (lo + 0.05)
 
 
+def node(wid, name):
+    """The first widget under wid (itself included) whose CSS name is name: a progress bar's
+    trough and fill are widgets of their own, so each can be drawn without the other."""
+    todo = [wid]
+    while todo:
+        w = todo.pop(0)
+        if w.get_css_name() == name:
+            return w
+        ch = w.get_first_child()
+        while ch:
+            todo.append(ch)
+            ch = ch.get_next_sibling()
+    raise LookupError(f"no {name} under the {wid.get_css_name()}")
+
+
 def subtitle(row):
     """An Adw.ActionRow's subtitle label (its .subtitle child)."""
     todo = [row]
@@ -132,6 +147,7 @@ def main():
     parts["button"] = Gtk.Button(label="Next", css_classes=["bi-big", "suggested-action"])
     parts["trough"] = Gtk.ProgressBar(fraction=0.0, width_request=320)
     parts["progress"] = Gtk.ProgressBar(fraction=1.0, width_request=320)
+    parts["fill"] = node(parts["progress"], "progress")   # the fill alone: the bar's own pixels include the trough's
     holder = Gtk.Box(css_classes=["bi-card"])
     parts["switch"] = Gtk.Switch(active=False, halign=Gtk.Align.START, valign=Gtk.Align.CENTER)
     holder.append(parts["switch"])

@@ -1,7 +1,8 @@
 """The installer's sheets in the window's real order, drawn (issue #262): the Settings sheet or its
 fallback, then DRIFTGLASS's glass.css, then the installer's Ghost UI sheet (look.window_css). A
 card, a choice card (square in glass.css), the big button and the progress bar come out with
-rounded corners of bromigos_ghostui.RADIUS, read from the pixels GTK drew, and an off switch's
+rounded corners of bromigos_ghostui.RADIUS, read from the pixels GTK drew (the progress bar's fill
+also drawn on its own, so a square fill can't hide behind its rounded trough), and an off switch's
 track stands out from its card. Both cases say which Settings sheet they loaded.
 
 Each in normal and in high contrast, with the palette and sheets the window uses
@@ -157,7 +158,7 @@ class Cascade(unittest.TestCase):
     def test_rounded_from_radius(self):
         R = G.RADIUS
         want = {"card": R["cardLarge"], "choice": R["cardLarge"], "button": R["pill"],
-                "trough": R["pill"], "progress": R["pill"]}
+                "trough": R["pill"], "progress": R["pill"], "fill": R["pill"]}
         for mode, run in self.runs.items():
             for part, r in want.items():
                 with self.subTest(mode=mode, part=part):
