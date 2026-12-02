@@ -159,6 +159,16 @@ class NoticeChannels(Base):
         self.assertIn("○ money (must-see), on, but nothing goes out: no channel delivers", block)
         self.assertIn("○ your own: tags (now): on, but nothing goes out: no channel delivers", block)
 
+    def test_a_change_with_no_name_is_an_owners(self):
+        """The store may send who changed a must-see kind as an id alone: never the id, never
+        "someone", but "an owner" (only an owner switches one)."""
+        self.store.command.must_see["example-co"]["stuck"] = (False, {"kind": "person", "id": "prs_5k7m9p1r3t5v7x9z1b3d5f7h9j"},
+                                                              "2026-11-27T17:30:00Z")
+        block = flat(self.block())
+        self.assertIn("○ stuck (must-see), turned off by an owner on 2026-11-27 17:30 UTC", block)
+        self.assertNotIn("prs_", block)
+        self.assertNotIn("someone", block)
+
     def test_the_last_delivered_time_names_its_zone(self):
         with mock.patch.dict("os.environ", {"TZ": "PST8PDT,M3.2.0,M11.1.0"}):
             time.tzset()

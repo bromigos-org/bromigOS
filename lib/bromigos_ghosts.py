@@ -2871,7 +2871,8 @@ def _at(t):
 
 def _who_when(changed_by, changed_at):
     who = changed_by.get("name") if isinstance(changed_by, dict) else None
-    who = clean(who, 60) or ("someone" if isinstance(changed_by, dict) else "")
+    # a store that sends no name (only the person's id) says "an owner": only an owner switches one
+    who = clean(who, 60) or ("an owner" if isinstance(changed_by, dict) else "")
     at = moment(changed_at)
     return (f" by {who}" if who else "") + (f" on {_at(at)}" if at else "")
 
