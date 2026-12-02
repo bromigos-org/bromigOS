@@ -625,7 +625,9 @@ The same three views as a short loop, made from the pictures above by `tools/med
     takes control.
   - **Take the wheel** opens the session's own place, such as its Herdr pane, BRODEC or
     GitHub.
-  - **Stop** opens where the store says stopping happens, or says why it can't.
+  - **Stop** opens the place the store gives for stopping. Where Stop is offered, the
+    window says that it ends the run now and sends the work to checks and review.
+    Restart the ticket manually.
 
   Below them come a ghost's open question as a decision card, the top finding (red when the
   last attempt failed or a review blocks), the result card of finished work (Done, what was

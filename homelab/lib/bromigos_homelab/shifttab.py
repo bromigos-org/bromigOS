@@ -957,6 +957,8 @@ class ShiftPane(Vertical):
         for c in S.capabilities(s):
             caps.append(f"{S.CAP_GLYPH[c['state']]} ", style=CAP_STYLE[c["state"]])
             caps.append(f"{c['label']}: ", style="bold" if c["state"] == "available" else "")
+            if c["name"] == "control" and S.W.can_stop(c):
+                caps.append(f"{S.W.STOP_WORDS}\n  ")
             caps.append(f"{c['say']}\n", style="" if c["state"] in ("available", "elsewhere") else "dim")
         self.query_one("#shift-caps", Static).update(caps)
         self._render_log()

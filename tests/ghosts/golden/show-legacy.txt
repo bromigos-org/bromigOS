@@ -32,7 +32,9 @@ What you can do, and where
   Receipt:     No receipt (before 2026-11-28).
   Terminal:    No live terminal for fleet runs.
   Screen:      Screen isn't recorded for fleet runs.
-  Stop:        In GitHub: take the agent-ready label off to stop.
+  Stop:        Stop ends the run now. The work goes to checks and review.
+               Restart the ticket manually.
+               In GitHub: take the agent-ready label off to stop.
                https://github.com/example-co/widgets/issues/34
   Message:     Messages aren't enabled yet.
 

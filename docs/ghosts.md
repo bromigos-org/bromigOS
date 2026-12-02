@@ -92,8 +92,11 @@ the owner's brodecd instead. See [BRODEC jobs](#brodec-jobs).
 A session's `capabilities` is an object of entries `{state, say, open}`. `state` is
 `available`, `elsewhere`, `unavailable` or `not_enabled`. `say` is the sentence to print,
 and `open` is the native place, a URL or null. The client prints `say` verbatim, cleaned
-of control characters, then `open` when `say` doesn't already contain it. It shows these
-keys in this order, then any others it doesn't know:
+of control characters, then `open` when `say` doesn't already contain it. When the store
+offers Stop and gives a destination, the session view first explains what Stop does.
+It then shows the store's guidance and puts the destination on its own line.
+
+These keys appear in order, followed by any others the store sends.
 
 | Key | Shown as |
 |---|---|
