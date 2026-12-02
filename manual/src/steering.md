@@ -18,8 +18,11 @@ This page lists each way to steer, and where you can do it. It assumes you've se
 | [Rate finished work](#rate-finished-work) | 👍, 👎, 💬 | No | `bromigos ghosts feedback` | No |
 | [Take the wheel or stop it](#take-the-wheel-or-stop-it) | **Take the wheel**, **Stop** | <kbd>s</kbd>, <kbd>Enter</kbd> | `bromigos ghosts show` says where | No |
 
-Peek, the bar's pill and the notices don't steer anything. They open the right place in the
-shift window. Your phone can answer questions too.
+The bar's pill, Peek and the notices don't steer anything themselves. Clicking the pill opens
+[Peek](shift.md#peek). Its **Open** takes you to the right place in the shift window, its
+**Attach** opens a session where it lives, such as its terminal pane, and **Later** closes
+Peek. Clicking a [notice](shift.md#notices) opens the request or the session. Your phone can
+answer questions too.
 
 Some of these are an owner's alone. See [Who can do what](#who-can-do-what).
 

@@ -40,8 +40,9 @@ On the left of the window, the most urgent first:
   window.
 - **A proposal**, and your own tickets that are due within two days or overdue.
 
-A due date on a card is when the question expires. If nobody answers in time, the work
-waits. Nothing goes ahead because time ran out.
+On a request card, a ghost's question or a job VECTOR drafted, the due date is when the
+request expires. If nobody answers in time, the work waits. Nothing goes ahead because time
+ran out. On a ticket, the due date is the ticket's own.
 
 ### Going on now
 
