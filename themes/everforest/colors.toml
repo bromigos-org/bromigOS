@@ -1,0 +1,73 @@
+# Everforest's colours (docs/theming.md, "colors.toml"). Each hex is a colour of Everforest's
+# dark palette at medium contrast (https://github.com/sainnhe/everforest, palette.md), named
+# in its comment. Everforest's own tinted backgrounds (bg_yellow, bg_red, bg_visual) sit
+# behind a warning, an error and a selected error.
+
+# ---- surfaces, darkest first
+background = "#2d353b"     # bg0
+void = "#232a2e"           # bg_dim, below the background
+panel = "#343f44"          # bg1: a panel sits lighter than the background
+selection = "#475258"      # bg3
+
+# ---- ink
+primary = "#a7c080"        # green, Everforest's main accent
+soft = "#83c092"           # aqua
+dim = "#859289"            # grey1
+text = "#d3c6aa"           # fg
+muted = "#9da9a0"          # grey2
+faint = "#7a8478"          # grey0
+
+# ---- signals
+warn = "#dbbc7f"           # yellow, Everforest's warning colour
+danger = "#e67e80"         # red
+warn_surface = "#4d4c43"   # bg_yellow
+danger_surface = "#514045" # bg_red
+danger_text = "#d3c6aa"    # fg
+
+[colors]
+cyan = "#7fbbb3"           # blue, Everforest's teal blue
+gold = "#dbbc7f"           # yellow
+white = "#d3c6aa"          # fg: Everforest's lightest ink on dark
+rust = "#543a48"           # bg_visual, behind a selected error
+
+[holo]
+line = "primary"
+glow = "soft"
+label = "text"
+highlight = "white"
+
+[widgets]
+frame = "dim"
+header = "primary"
+value = "soft"
+graph = "cyan"
+track = "selection"
+
+[terminal]
+foreground = "text"
+background = "background"
+color0 = "#475258"         # bg3
+color1 = "danger"
+color2 = "primary"
+color3 = "gold"
+color4 = "cyan"
+color5 = "#d699b6"         # purple
+color6 = "soft"
+color7 = "text"
+color8 = "#7a8478"         # grey0
+color9 = "danger"
+color10 = "primary"
+color11 = "gold"
+color12 = "cyan"
+color13 = "#d699b6"        # purple
+color14 = "soft"
+color15 = "white"
+
+[qt]
+view = "#2d353b"           # bg0
+view_alt = "#343f44"       # bg1
+header = "#343f44"         # bg1
+window_alt = "#343f44"     # bg1
+button = "#3d484d"         # bg2
+neutral_on_selection = "#4d4c43"   # bg_yellow
+negative_on_selection = "rust"

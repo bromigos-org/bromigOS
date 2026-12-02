@@ -1,0 +1,6 @@
+# Everforest (docs/theming.md): a colour theme in Everforest's dark palette. Colours only,
+# with the den behind them. The palette is Everforest's (https://github.com/sainnhe/everforest,
+# MIT licence; docs/ASSETS.md).
+name = "Everforest"
+description = "The Everforest palette: soft greens on a forest grey."
+mode = "dark"

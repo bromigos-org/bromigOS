@@ -40,6 +40,7 @@ There are three kinds of theme:
 | `deepvein` | colour | Amethyst on cavern black. |
 | `catppuccin-mocha` | colour | [Catppuccin](https://catppuccin.com)'s Mocha palette: pastels on a deep blue-grey. |
 | `nord` | colour | [Nord](https://www.nordtheme.com)'s palette: frosty blues on a dark slate. |
+| `everforest` | colour | [Everforest](https://github.com/sainnhe/everforest)'s dark palette: soft greens on a forest grey. |
 | `wick-tidewell` | colour | The den in Tidewell's colours: cyan on deep water. |
 | `wick-mire` | colour | The den in Mire's colours: firefly green and moss on black water. |
 
