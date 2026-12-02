@@ -448,7 +448,7 @@ def show_outside(store, company):
     try:
         print(G.render_outside(G.notify_outside(store, company), company))
     except G.Problem as e:
-        print("\n".join(G.wrap(f"What goes to {company}'s Slack or Discord: unknown ({e.words})", "")))
+        print("\n".join(G.wrap(f"What will and will not be sent to {company}'s Slack or Discord: unknown ({e.words})", "")))
 
 
 def notice_test(company, channel):

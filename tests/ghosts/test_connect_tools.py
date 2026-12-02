@@ -7,6 +7,8 @@ stand-in store (fake_command.py). No value is ever printed or put in an argument
 import contextlib
 import io
 import itertools
+import os
+import time
 from unittest import mock
 
 from test_connect import CONNECT
@@ -111,14 +113,63 @@ class NoticeChannels(Base):
         self.assertIn("Slack took the test message for example-co (notify_slack)", flat(out))
         test = next(iter(self.store.command.notify_tests.values()))
         self.assertEqual(test["polls"], 1, "it followed the lab's poll until the message was sent")
+        self.assertIn("What will and will not be sent to example-co's Slack or Discord:", out)
         self.assertIn("● Slack (notify_slack, the company's channel): connected, delivering", flat(out))
         self.assertIn("✕ Discord (notify_discord, the company's channel): not delivering: the last 3 messages failed (http_500)", flat(out))
-        self.assertIn("● money: on", flat(out))
-        self.assertIn("○ stuck: off, turned off by Sam Rivera on 2026-11-27 17:30 UTC", flat(out))
+        self.assertIn("● money (must-see, for every founder): every model account", flat(out))
+        self.assertIn("○ stuck (must-see), turned off by Sam Rivera on 2026-11-27 17:30 UTC", flat(out))
         self.assertNotIn("prs_", out, "a person by name, never an id")
-        self.assertIn("Your own notices: off. Turn them on with `bromigos shift notify set example-co --outside", flat(out))
-        self.assertIn("decisions stay on the Lab board", flat(out))
+        self.assertIn("○ your own, all off: reserved, tags, lead_decided, digest. Turn them on with "
+                      "`bromigos shift notify set example-co --outside", flat(out))
         self.assertFalse(self.store.command.tools, "a test stores nothing")
+
+    def block(self, *argv):
+        code, out, err = self.run_connect("token", "--company", "example-co", "--name", "notify_slack", "--test", *argv)
+        self.assertEqual((code, err), (0, ""), out)
+        return out[out.index("What will and will not be sent"):]
+
+    def test_each_line_of_the_block_is_said_once(self):
+        """The lab's `says` repeats its fields in sentences: the block prints the fields once and
+        not the sentences, so nothing is said twice."""
+        self.store.prefs["tenants"]["example-co"]["outbound"] = {"what": ["reserved", "digest"], "cadence": "hourly"}
+        block = self.block()
+        lines = [line.strip() for line in block.splitlines() if line.strip()]
+        self.assertEqual(len(lines), len(set(lines)), block)
+        for said in ("is connected and delivering", "notices are on", "notices are off", "Your own notices:", "  - "):
+            self.assertNotIn(said, block)
+        for once in ("notify_slack", "notify_discord", "money", "stuck", "alert", "reserved, digest", "Sam Rivera", "never, whatever is on:"):
+            self.assertEqual(flat(block).count(once), 1, once)
+        self.assertLess(block.index("Will be sent:"), block.index("Will not be sent:"))
+
+    def test_what_will_not_be_sent_is_said(self):
+        self.store.prefs["tenants"]["example-co"]["outbound"] = {"what": ["reserved", "lead_decided"], "cadence": "now"}
+        block = flat(self.block())
+        wont = block[block.index("Will not be sent:"):]
+        for never in ("a call's words", "customer details", "secrets", "anyone's free text"):
+            self.assertIn(never, wont)
+        self.assertIn("○ stuck (must-see), turned off by Sam Rivera on 2026-11-27 17:30 UTC", wont)
+        self.assertIn("○ your own, off: tags, digest", wont)
+        self.assertIn("● your own: reserved, lead_decided (now)", block[:block.index("Will not be sent:")])
+
+    def test_kinds_that_are_on_but_no_channel_delivers_will_not_be_sent(self):
+        self.store.command.delivering["notify_slack"] = False
+        self.store.prefs["tenants"]["example-co"]["outbound"] = {"what": ["tags"], "cadence": "now"}
+        block = flat(self.block())
+        self.assertIn("Will be sent: nothing.", block)
+        self.assertIn("○ money (must-see), on, but nothing goes out: no channel delivers", block)
+        self.assertIn("○ your own: tags (now): on, but nothing goes out: no channel delivers", block)
+
+    def test_the_last_delivered_time_names_its_zone(self):
+        with mock.patch.dict("os.environ", {"TZ": "PST8PDT,M3.2.0,M11.1.0"}):
+            time.tzset()
+            try:
+                block = flat(self.block())
+            finally:
+                os.environ["TZ"] = "UTC"
+                time.tzset()
+        # 2026-11-28T11:00:00Z, on a Pacific clock
+        self.assertIn("(last delivered 2026-11-28 03:00 PST)", block)
+        self.assertIn("turned off by Sam Rivera on 2026-11-27 09:30 PST", block)
 
     def test_why_not_in_plain_words(self):
         for why, words in (("not_yet_in_broker", "about seven minutes after storing"), ("http_404", "doesn't exist (404)"),
@@ -166,8 +217,8 @@ class NoticeChannels(Base):
         self.assertEqual((code, err), (0, ""), out)
         self.assertNotIn(WEBHOOK, out)
         self.assertEqual(self.store.command.tools[("example-co", "tool.notify_slack")], {"token": WEBHOOK})
-        self.assertLess(out.index("Connected: the lab reports"), out.index("What goes to example-co's Slack or Discord:"))
-        self.assertIn("● Your own notices: reserved, lead_decided (hourly)", flat(out))
+        self.assertLess(out.index("Connected: the lab reports"), out.index("What will and will not be sent to example-co's Slack or Discord:"))
+        self.assertIn("● your own: reserved, lead_decided (hourly)", flat(out))
         self.assertIn("`bromigos connect token --company example-co --name notify_slack --test`", flat(out))
 
     def test_a_lab_that_cant_say_what_goes_there_is_one_line(self):
@@ -175,7 +226,7 @@ class NoticeChannels(Base):
         code, out, _err = self.run_connect("token", "--company", "example-co", "--name", "notify_slack", "--no-wait",
                                            stdin=Pipe(WEBHOOK + "\n"))
         self.assertEqual(code, 0)
-        self.assertIn("What goes to example-co's Slack or Discord: unknown (your lab can't say yet", flat(out))
+        self.assertIn("What will and will not be sent to example-co's Slack or Discord: unknown (your lab can't say yet", flat(out))
 
     def test_the_company_switch_is_an_owners(self):
         store = G.Store(self.url, cache=G.Cache(G.cache_dir(), self.url))

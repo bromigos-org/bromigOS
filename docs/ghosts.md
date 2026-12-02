@@ -347,28 +347,32 @@ Asking the lab to post a test message to example-co's Slack (notify_slack); this
 Slack took the test message for example-co (notify_slack): look for it in the
 channel.
 
-What goes to example-co's Slack or Discord:
+What will and will not be sent to example-co's Slack or Discord:
   ● Slack (notify_slack, the company's channel): connected, delivering (last
-      delivered 2026-11-28 11:00)
+      delivered 2026-11-28 03:00 PST)
   ✕ Discord (notify_discord, the company's channel): not delivering: the last 3
       messages failed (http_500)
-  The company's must-see notices (for every founder, on by default):
-    ● money: on (every model account of an engine resting, or a budget spent)
-    ○ stuck: off, turned off by Sam Rivera on 2026-11-27 17:30 UTC (work that
-        reached a person after the retries and the lead both failed)
-    ● alert: on (a connection its service refused, or one that expires soon)
-  ○ Your own notices: off. Turn them on with `bromigos shift notify set
-      example-co --outside reserved,lead_decided` (the kinds: reserved, tags,
-      lead_decided, digest; or all).
-  - Nothing said in Slack or Discord comes back: decisions stay on the Lab
-    board.
+  Will be sent:
+    ● money (must-see, for every founder): every model account of an engine
+        resting, or a budget spent
+    ● alert (must-see, for every founder): a connection its service refused, or
+        one that expires soon
+    ● your own: reserved, digest (hourly)
+  Will not be sent:
+    ○ stuck (must-see), turned off by Sam Rivera on 2026-11-27 09:30 PST: work
+        that reached a person after the retries and the lead both failed
+    ○ your own, off: tags, lead_decided
+    ✕ never, whatever is on: a call's words, customer details, secrets, or
+        anyone's free text
 ```
+
+Each thing is said once. What will be sent: the must-see kinds that are on while a channel delivers, and your own kinds that are on. What will not: a must-see kind an owner turned off, with who and when; a kind that is on while no channel delivers; your own kinds that are off; and, whatever is on, never a call's words, customer details, secrets, or anyone's free text. Times are on this computer's clock, with its zone's short name.
 
 When Slack (or Discord) doesn't take it, the command says why in plain words: the webhook was deleted or copied wrong (404), turned off (403), rate limited, the lab couldn't reach Slack, no webhook is stored yet, the lab hasn't picked the address up yet (about seven minutes after storing), the lab's settings don't send this company's notices to that channel, or the lab's sender isn't taking messages. A person is named, never by an id.
 
-It asks the same receiver as `bromigos connect`, with the same sign-in: `POST /v1/connect/notify/test {"company", "channel"}`, then the answer's `poll` (`POST /v1/connect/notify/test/result {"company", "test_id"}`) while the message is on its way, for at most 90 seconds. What will and won't be sent is `GET /v1/t/{tenant}/notify/outside` (owners and members; a viewer is refused), and the must-see switch `POST /v1/t/{tenant}/notify/company {"kind", "on"}` (owners). Every channel, state, name and sentence comes from the lab's answers.
+It asks the same receiver as `bromigos connect`, with the same sign-in: `POST /v1/connect/notify/test {"company", "channel"}`, then the answer's `poll` (`POST /v1/connect/notify/test/result {"company", "test_id"}`) while the message is on its way, for at most 90 seconds. What will and won't be sent is `GET /v1/t/{tenant}/notify/outside` (owners and members; a viewer is refused), and the must-see switch `POST /v1/t/{tenant}/notify/company {"kind", "on"}` (owners). Every channel, state and name comes from the lab's answer's fields; its `says`, the same again in sentences, isn't printed.
 
-Exit status of `--test`: 0 Slack or Discord took it; 2 a bad option (`--test` goes with a notice channel's name only); 3 it wasn't taken, you aren't an owner of the company, the sign-in can only read, or the lab doesn't know the company or the channel; 4 the lab didn't answer, or its session store is older than the command; 5 nothing said whether the message got there within 90 seconds.
+Exit status of `--test`: 0 Slack or Discord took it; 2 a bad option (`--test` goes with a notice channel's name only); 3 it wasn't taken, you aren't an owner of the company, the sign-in can only read, or the lab doesn't know the company or the channel; 4 the lab didn't answer, or its session store is older than the command; 5 nothing said whether Slack or Discord took it within 90 seconds.
 
 ## Is everything on
 
@@ -730,7 +734,7 @@ A new field may appear in schema 1. A change to an existing one means schema 2.
 | 2 | Bad input: an unknown option, a REF of no known form, a bad `--limit`, or no `url` in `ghosts.toml`. |
 | 3 | Denied: not signed in, the sign-in refused, `403`, `404` (no such session that you can see), `410` (an edition withdrawn), a note the mailbox refused, or a lab that doesn't publish editions. |
 | 4 | The store didn't answer (the kept answer is shown with its age, if there is one), or it refused with a `409`: answered first, a newer version, expired, a fourth hop, an edition not previewed. |
-| 5 | `acts stop` or `start`: the lab didn't report the change within the time it promises. `connect token --test`: nothing said whether the test message got there in time. |
+| 5 | `acts stop` or `start`: the lab didn't report the change within the time it promises. `connect token --test`: nothing said whether Slack or Discord took the test message in time. |
 
 ## Tests
 

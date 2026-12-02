@@ -394,8 +394,16 @@ class CommandRoutes:
         mine = {"what": what, "cadence": (out or {}).get("cadence"),
                 "kinds": [{"kind": k, "on": bool(what and k in what)} for k in ("reserved", "tags", "lead_decided", "digest")],
                 "will_send": bool(what) and live}
+        # `says`: the same again in the store's sentences (the engine's sessions.notify_outside),
+        # which the command doesn't print, so nothing is said twice
+        says = [f"{c['connection']} ({c['provider'].capitalize()}) is connected and delivering." if c["delivering"] else
+                f"{c['connection']} ({c['provider'].capitalize()}) is connected but not delivering: its last {c['failures']} "
+                f"messages failed ({c['why']})." for c in channels]
+        says += [f"The company's {k['kind']} notices are {'on' if k['on'] else 'off'}" +
+                 ("." if k["on"] or not k["changed_at"] else f", turned off at {k['changed_at']}.") for k in kinds]
+        says.append(f"Your own notices: {', '.join(what)}, {mine['cadence']}." if what else "Your own notices are off.")
         return {"schema": 1, "company": company, "channels": channels, "channels_heard": True, "company_kinds": kinds,
-                "mine": mine, "says": ["Nothing said in Slack or Discord comes back: decisions stay on the Lab board."]}
+                "mine": mine, "says": says}
 
     def notify_answer(self, tid):
         st = self.store.command

@@ -250,7 +250,28 @@ bromigos connect token --company example-co --name notify_slack --test
 ```
 
 It says whether Slack took it, or why not in plain words, for example "the lab hasn't picked up
-the address yet; it takes about seven minutes after storing". Then what goes to the channel.
+the address yet; it takes about seven minutes after storing". Then what will and will not be sent
+there, each thing once:
+
+```
+What will and will not be sent to example-co's Slack or Discord:
+  ● Slack (notify_slack, the company's channel): connected, delivering (last
+      delivered 2026-11-28 03:00 PST)
+  Will be sent:
+    ● money (must-see, for every founder): every model account of an engine
+        resting, or a budget spent
+    ● alert (must-see, for every founder): a connection its service refused, or
+        one that expires soon
+    ● your own: reserved, digest (hourly)
+  Will not be sent:
+    ○ stuck (must-see), turned off by Sam Rivera on 2026-11-27 09:30 PST: work
+        that reached a person after the retries and the lead both failed
+    ○ your own, off: tags, lead_decided
+    ✕ never, whatever is on: a call's words, customer details, secrets, or
+        anyone's free text
+```
+
+Times are on your computer's clock, with its zone (PST here).
 
 **What goes there.**
 
