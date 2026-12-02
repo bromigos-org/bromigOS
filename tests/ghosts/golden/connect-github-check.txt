@@ -1,0 +1,11 @@
+Checked example-co: nothing was written and nothing was started. This only
+checks whether the lab could keep each part of the App; it can't tell which are
+there already.
+  ○ the App's id                  would be made
+  ○ the App's private key         would be made
+  ○ the App's installation        would be made
+
+The App would ask for: contents: read, metadata: read. None of them can write.
+
+Checked: the lab would make 3 of the App's 3 entries if missing. Nothing was
+written.
