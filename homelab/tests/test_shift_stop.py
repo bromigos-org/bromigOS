@@ -15,8 +15,30 @@ class StopOf(unittest.TestCase):
                                         "open": "https://github.com/example-co/app/issues/9"})
 
     def test_a_desktop_place_is_named_but_never_linked(self):
-        s = {"capabilities": {"steer": {"state": "elsewhere", "say": "Stop it in BRODEC (signed).", "open": "brodec:job/1"}}}
+        s = {"capabilities": {"control": {"state": "elsewhere", "say": "Stop it in BRODEC (signed).", "open": "brodec:job/1"}}}
         self.assertEqual(S.stop_of(s), {"state": "elsewhere", "say": "Stop it in BRODEC (signed).", "place": "BRODEC", "open": ""})
+
+    def test_control_decides_when_it_is_there_whatever_steer_says(self):
+        # steer offers Stop, control doesn't: the store's control capability wins
+        s = {"provider_refs": [ISSUE], "capabilities": {
+            "steer": {"state": "elsewhere", "say": "Take agent-ready off to stop.", "open": ISSUE["url"]},
+            "control": {"state": "not_enabled", "say": "Type in the pane yourself.", "open": None}}}
+        got = S.stop_of(s)
+        self.assertEqual((got["state"], got["place"], got["open"]), ("not_enabled", "", ""))
+
+    def test_another_capability_somewhere_is_no_stop(self):
+        # a session whose transcript and messages live on GitHub, and no control: no Stop there
+        s = {"provider_refs": [ISSUE], "capabilities": {
+            "transcript": {"state": "elsewhere", "say": "On GitHub.", "open": ISSUE["url"]},
+            "message": {"state": "available", "say": "Comment on the issue.", "open": ISSUE["url"]}}}
+        got = S.stop_of(s)
+        self.assertEqual((got["state"], got["place"], got["open"]), ("not_enabled", "", ""))
+
+    def test_steer_is_read_only_as_an_older_writers_name_for_control(self):
+        # the store contract (docs/shift.md, `capabilities.control`): an older writer named the
+        # control capability `steer`, and it is read only when `control` is absent (shift.CAP_FALLBACK)
+        s = {"capabilities": {"steer": {"state": "elsewhere", "say": "Stop it in BRODEC (signed).", "open": "brodec:job/1"}}}
+        self.assertEqual(S.stop_of(s)["place"], "BRODEC")
 
     def test_an_issue_link_is_no_stop(self):
         for caps in ({}, {"control": {"state": "not_enabled", "say": "Type in the pane yourself.", "open": None}},
