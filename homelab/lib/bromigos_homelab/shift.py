@@ -422,6 +422,10 @@ class Source:
     def set_notify_prefs(self, tenants):
         raise ShiftError("Notification settings need bromigos-core and a signed-in store.", 4)
 
+    def set_must_see(self, tenant, kind, on):
+        """An owner turns one of the company's must-see notices (money, stuck, alert) on or off."""
+        raise ShiftError("Notification settings need bromigos-core and a signed-in store.", 4)
+
     # the Command Center (every company at once): GET /v1/command, /v1/calendar, /v1/crew, and
     # the owner's feedback and direction. A source without them raises NoCommandCenter, and a
     # screen falls back to the one-company shift.
@@ -688,6 +692,16 @@ class StoreSource(Source):
             return G.set_notify_prefs(store, tenants)
         except G.Problem as e:
             raise self._problem(e) from None
+
+    def set_must_see(self, tenant, kind, on):
+        G, store = self._g, self._writer()
+        try:
+            return G.set_must_see(store, tenant, kind, on)
+        except G.Problem as e:
+            if e.status == 401:
+                raise self._problem(e) from None
+            words = clean(e.words, 300)     # the plain words set_must_see gives each refusal
+            raise ShiftError(words[:1].upper() + words[1:], e.code if e.code in (2, 3, 4) else 4) from None
 
     # slice 2b, through bromigos_ghostmail (bromigos-core) with your own sign-in
     def _mail(self):
@@ -999,6 +1013,13 @@ class FixtureSource(Source):
     def set_notify_prefs(self, tenants):
         self.data["notify"] = dict(tenants)
         return {"tenants": tenants}
+
+    def set_must_see(self, tenant, kind, on):
+        kinds = self.data.setdefault("must_see", {}).setdefault(tenant, {})
+        was = kinds.get(kind, True)
+        kinds[kind] = bool(on)
+        return {"status": "unchanged" if was == bool(on) else "switched", "kind": kind, "on": bool(on),
+                "changed_by": None, "changed_at": None}
 
     # slice 2b: kept in memory only, never written anywhere
     def local_sessions(self, tenant):

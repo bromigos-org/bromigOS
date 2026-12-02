@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # bromigos:summary=The shift on the desktop: the window (opening on the Command Center, every company at once, with its calendar and crew), the bar's Peek and the item's reading, all opening the same session routes
-# bromigos:args=[open [ROUTE | command | calendar[/day|/month] | crew | --ref REF]] | peek [pin|close] | bar | status [--json] | notices [--once] | notify [--json] | notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off] [--digest-at HH:MM] [--requests-in-quiet on|off] | render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]] [--profile GHOST] [--crew]
-# bromigos:examples=bromigos shift; bromigos shift open calendar; bromigos shift open crew; bromigos shift open /c/example-co/s/GS-226; bromigos shift open /c/example-co/s/GS-231/request/Q-41; bromigos shift open --ref example-co/app#211; bromigos shift peek; bromigos shift status --json; bromigos shift notify set example-co --quiet 22:00-07:00 --completions digest
+# bromigos:args=[open [ROUTE | command | calendar[/day|/month] | crew | --ref REF]] | peek [pin|close] | bar | status [--json] | notices [--once] | notify [--json] | notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off] [--digest-at HH:MM] [--requests-in-quiet on|off] [--outside KINDS|all|off] [--outside-every now|hourly|digest] [--must-see money|stuck|alert on|off] | render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]] [--profile GHOST] [--crew]
+# bromigos:examples=bromigos shift; bromigos shift open calendar; bromigos shift open crew; bromigos shift open /c/example-co/s/GS-226; bromigos shift open /c/example-co/s/GS-231/request/Q-41; bromigos shift open --ref example-co/app#211; bromigos shift peek; bromigos shift status --json; bromigos shift notify set example-co --quiet 22:00-07:00 --completions digest; bromigos shift notify set example-co --outside reserved,lead_decided --outside-every now
 """bromigos-shift (`bromigos shift`): what your companies' ghosts are doing, on the desktop
 (docs/shift.md, "On the desktop"), from the session store your
 ~/.config/bromigos/ghosts.toml names. The only writes are yours: an answer to a ghost's
@@ -34,9 +34,23 @@ and your words to VECTOR.
   bromigos shift notify [--json]     your notification settings, per company
   bromigos shift notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off]
                         [--digest-at HH:MM] [--requests-in-quiet on|off]
+                        [--outside KINDS|all|off] [--outside-every now|hourly|digest]
+                        [--must-see money|stuck|alert on|off]
                                      change them: quiet hours (in this computer's time zone),
                                      what finished work does, when the digest comes, and
-                                     whether a request may come through quiet hours
+                                     whether a request may come through quiet hours.
+                                     --outside: which of your notices also go to the company's
+                                     Slack or Discord, comma-separated: reserved (a question
+                                     only you may decide), tags (you were tagged), lead_decided
+                                     (the lead answered a card for you), digest (the morning
+                                     and evening list of what waits on you); all, or off (the
+                                     default). --outside-every: now (within 30 seconds), hourly
+                                     (at the top of the hour) or digest (only in the digests).
+                                     --must-see (an owner): the company's own notices for every
+                                     founder, on by default: money (an engine's model accounts
+                                     all resting, or a budget spent), stuck (work the retries
+                                     and the lead couldn't finish), alert (a connection refused
+                                     or expiring)
   bromigos shift render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]] [--profile GHOST] [--crew]
                                      draw it from a fixture file, for docs and reviews (--tour:
                                      with the first-run tour over it, at STEP; --route also
@@ -138,22 +152,62 @@ def notify(args):
         q = p.get("quiet") or {}
         print(f"{slug}: quiet " + (f"{q.get('from')}-{q.get('to')} ({q.get('tz')})" if q.get("from") else "off")
               + f" · finished work: {p.get('completions', 'notify')} · digest at {p.get('digest_at') or '-'}"
-              + f" · requests in quiet hours: {'yes' if p.get('critical_through_quiet') else 'no'}")
+              + f" · requests in quiet hours: {'yes' if p.get('critical_through_quiet') else 'no'}"
+              + f" · to Slack or Discord: {outside_words(p.get('outbound'))}")
     return 0
+
+
+# Your own notices that may also go to the company's Slack or Discord: the store's `outbound`
+# setting, {what, cadence} or None for off (docs/ghosts.md, "Notices in Slack or Discord").
+OUTSIDE_KINDS = ("reserved", "tags", "lead_decided", "digest")
+OUTSIDE_EVERY = ("now", "hourly", "digest")
+# The company's own must-see notices, for every founder: on once a channel is connected; an owner
+# may turn one off (and on again), on the record.
+MUST_SEE = ("money", "stuck", "alert")
+
+
+def outside_words(out):
+    """`reserved, tags (now)`, or `off`."""
+    if not isinstance(out, dict):
+        return "off"
+    what = [k for k in OUTSIDE_KINDS if k in (out.get("what") or OUTSIDE_KINDS)]
+    return f"{', '.join(what)} ({out.get('cadence') or 'now'})" if what else "off"
+
+
+def outside_kinds(val):
+    """--outside's value as the store's `what`, in its order; None for off; ValueError if bad."""
+    if val == "off":
+        return None
+    if val == "all":
+        return list(OUTSIDE_KINDS)
+    asked = [k.strip() for k in val.split(",") if k.strip()]
+    if not asked or any(k not in OUTSIDE_KINDS for k in asked):
+        raise ValueError(val)
+    return [k for k in OUTSIDE_KINDS if k in asked]
 
 
 def notify_set(src, args):
     if not args or args[0].startswith("-"):
         print("bromigos shift notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off] "
-              "[--digest-at HH:MM] [--requests-in-quiet on|off]", file=sys.stderr)
+              "[--digest-at HH:MM] [--requests-in-quiet on|off] [--outside KINDS|all|off] "
+              "[--outside-every now|hourly|digest] [--must-see money|stuck|alert on|off]", file=sys.stderr)
         return 2
     slug, rest = args[0], args[1:]
     prefs = src.notify_prefs()["tenants"]
     cur = dict(prefs.get(slug) or {})
+    every, outside, switches, personal = None, False, [], False
     while rest:
         flag = rest.pop(0)
         val = rest.pop(0) if rest else ""
-        if flag == "--quiet":
+        personal = personal or flag != "--must-see"
+        if flag == "--must-see":
+            onoff = rest.pop(0) if rest else ""
+            if val not in MUST_SEE or onoff not in ("on", "off"):
+                print("--must-see takes a kind (money, stuck or alert) and on or off, such as --must-see stuck on",
+                      file=sys.stderr)
+                return 2
+            switches.append((val, onoff == "on"))
+        elif flag == "--quiet":
             if val == "off":
                 cur["quiet"] = None
             else:
@@ -168,12 +222,42 @@ def notify_set(src, args):
             cur["digest_at"] = val
         elif flag == "--requests-in-quiet" and val in ("on", "off"):
             cur["critical_through_quiet"] = val == "on"
+        elif flag == "--outside":
+            try:
+                what = outside_kinds(val)
+            except ValueError:
+                print("--outside takes kinds separated by commas (" + ", ".join(OUTSIDE_KINDS) + "), all, or off",
+                      file=sys.stderr)
+                return 2
+            old = cur.get("outbound") if isinstance(cur.get("outbound"), dict) else {}
+            cur["outbound"] = None if what is None else {"what": what, "cadence": old.get("cadence") or "now"}
+            outside = True
+        elif flag == "--outside-every" and val in OUTSIDE_EVERY:
+            every, outside = val, True
         else:
             print(f"bromigos shift notify set: {flag} {val!r} isn't a setting it knows", file=sys.stderr)
             return 2
-    prefs[slug] = cur
-    src.set_notify_prefs(prefs)
-    print(f"Saved {slug}'s notification settings.")
+    if every is not None:
+        if not isinstance(cur.get("outbound"), dict):
+            print(f"--outside-every needs kinds to send: nothing of yours goes to {slug}'s Slack or Discord yet. "
+                  "Add --outside KINDS (or all).", file=sys.stderr)
+            return 2
+        cur["outbound"] = dict(cur["outbound"], cadence=every)
+    if personal or not switches:
+        prefs[slug] = cur
+        src.set_notify_prefs(prefs)
+        print(f"Saved {slug}'s notification settings.")
+    if outside:
+        out = cur["outbound"]
+        if out is None:
+            print(f"None of your own notices go to {slug}'s Slack or Discord.")
+        else:
+            print(f"To {slug}'s Slack or Discord, when the company has a notice channel: {outside_words(out)}. "
+                  f"`bromigos connect token --company {slug} --name notify_slack --test` checks the channel.")
+    for kind, on in switches:
+        done = src.set_must_see(slug, kind, on) or {}
+        print(f"{slug}'s must-see {kind} notices are {'on' if on else 'off'}"
+              + (" (they were already)." if done.get("status") == "unchanged" else ", for every founder, on the record."))
     return 0
 
 

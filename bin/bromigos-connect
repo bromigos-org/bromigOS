@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # bromigos:summary=What each of your companies has connected for its agents (Google Workspace, mail, the tracker, GitHub, the model accounts, its own tools, budgets and switches, social accounts) and how each stands, from your lab's session store
-# bromigos:args=[--company NAME] [--json] | github --company NAME [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait]
-# bromigos:examples=bromigos connect; bromigos connect --company example-co; bromigos connect --json; bromigos connect github --company example-co; bromigos connect github --company example-co --check; bromigos connect google --company example-co --customer-data none; bromigos connect google --company example-co --connection sam --use meeting; bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co; bromigos connect admin --company example-co --name funnel; bromigos connect token --company example-co --name studio --project drafts
+# bromigos:args=[--company NAME] [--json] | github --company NAME [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test
+# bromigos:examples=bromigos connect; bromigos connect --company example-co; bromigos connect --json; bromigos connect github --company example-co; bromigos connect github --company example-co --check; bromigos connect google --company example-co --customer-data none; bromigos connect google --company example-co --connection sam --use meeting; bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co; bromigos connect admin --company example-co --name funnel; bromigos connect token --company example-co --name studio --project drafts; bromigos connect token --company example-co --name notify_slack; bromigos connect token --company example-co --name notify_slack --test
 """bromigos-connect (`bromigos connect`): your companies' connections for their agents (docs/ghosts.md).
 
 Your ghosts work through accounts their company connects: its Google Workspace, its tracker,
@@ -72,6 +72,13 @@ and the Lab board show the same list.
                                       the project its drafts are filed into. Then waits the same
       --no-wait                       hand it over and stop: `bromigos connect` shows the row
                                       when the lab reports it
+  bromigos connect token --company NAME --name notify_slack
+                                      the company's Slack incoming webhook for notices
+                                      (notify_discord: Discord's; notify_slack_NAME: another).
+                                      Afterwards it says what will and won't be sent there
+      --test                          store nothing: ask the lab to post one fixed test message
+                                      through the stored webhook and say whether Slack (or
+                                      Discord) took it, or why not. An owner only
   Which names a company takes is the lab's to say; an unknown one is refused by name.
 
 Marks: ● connected or on, ◐ benched until its window resets, ▲ expires soon, ✕ needs signing in
@@ -79,9 +86,11 @@ again (or refused, or stopped), ○ not connected or off, · not available yet.
 
 Never a key or a token: the store has no field for one.
 
-Exit status: 0 listed or connected, 1 (github --check) a part the lab couldn't keep, 2 a bad option,
-3 not signed in, not allowed or refused, 4 the store didn't answer (the last list kept on this
-computer is shown, with its age), 5 the lab didn't report a new connection in the time it takes.
+Exit status: 0 listed, connected or a test message taken, 1 (github --check) a part the lab
+couldn't keep, 2 a bad option, 3 not signed in, not allowed or refused (a test message Slack or
+Discord didn't take, too), 4 the store didn't answer (the last list kept on this computer is
+shown, with its age), 5 the lab didn't report a new connection, or a test message's outcome, in
+the time it takes.
 """
 import json
 import os
@@ -355,7 +364,7 @@ def tool(kind, argv):
                 say(f"{a} needs a value")
                 return G.BAD
             got[a] = args.pop(0)
-        elif a == "--no-wait":
+        elif a in ("--no-wait", "--test"):
             got[a] = True
         else:
             say(f"unknown option {G.clean(a, 30)}. `bromigos connect --help` lists them. A secret is never an option: it is asked.")
@@ -370,6 +379,12 @@ def tool(kind, argv):
     if "--project" in got and (kind != "token" or not G.PROJECT_ID.fullmatch(got["--project"])):
         say("--project goes with a token: the product's id of the project its drafts are filed into")
         return G.BAD
+    notice = kind == "token" and bool(G.NOTIFY_CHANNEL.fullmatch(name))
+    if "--test" in got:
+        if not notice or "--project" in got:
+            say("--test is for a notice channel: --name notify_slack, notify_discord, or notify_slack_NAME, with no --project")
+            return G.BAD
+        return notice_test(company, name)
     label = f"the {name} connection" if name else "the admin system"
     try:
         cfg = G.load_config()
@@ -394,24 +409,66 @@ def tool(kind, argv):
         ends = ", ".join(f"{G.clean(x.get('field'), 20)} ending {G.clean(x.get('ends_in'), 12)}" for x in res.get("stored") or [])
         print("\n".join(G.wrap(G.clean(res.get("words"), 300) or "Stored.", "")) + (f" ({ends})" if ends else ""))
         if "--no-wait" in got:
-            return G.OK
+            return after_notice(store, company, name, G.OK) if notice else G.OK
         settle = int(res.get("synced_within_s") or 420)
         print(f"Waiting for the lab to report it (up to about {settle // 60 + 10} minutes)...")
         state, row = G.wait_for_report(store, company, G.clean(res.get("row"), 80) or ("tool." + name if name else "admin"), since, settle)
         if state == "connected":
             detail = G.connection_line(row, G.now())
             print(f"Connected: the lab reports {label} of {company} connected" + (f" ({detail})." if detail else "."))
-            return G.OK
-        if state == "refused":
+            code = G.OK
+        elif state == "refused":
             say(f"the lab tried it and it was refused: {G.clean((row or {}).get('refused_reason'), 120) or 'no reason given'}. "
                 "Check the value and run this again.")
-            return G.DENIED
-        say(f"the lab hasn't reported {label} yet (it says {G.clean((row or {}).get('state'), 20) or 'nothing'}). "
-            f"`bromigos connect --company {company}` shows it when it does; `bromigos lab doctor` checks why.")
-        return 5
+            code = G.DENIED
+        else:
+            say(f"the lab hasn't reported {label} yet (it says {G.clean((row or {}).get('state'), 20) or 'nothing'}). "
+                f"`bromigos connect --company {company}` shows it when it does; `bromigos lab doctor` checks why.")
+            code = 5
+        return after_notice(store, company, name, code) if notice else code
     except G.Problem as e:
         say(G.connect_error(e))
         return e.code
+
+
+def after_notice(store, company, channel, code):
+    """After a notice webhook is stored: what will and won't go there, and how to test it, so
+    nobody believes a channel is live when it is silent."""
+    show_outside(store, company)
+    print()
+    print("\n".join(G.wrap(f"To check it, send a test message: `bromigos connect token --company {company} "
+                           f"--name {channel} --test`.", "")))
+    return code
+
+
+def show_outside(store, company):
+    """What will and won't go to the company's Slack or Discord, after a blank line; a lab that
+    can't say is said in one line, never a failure of the command that asked."""
+    print()
+    try:
+        print(G.render_outside(G.notify_outside(store, company), company))
+    except G.Problem as e:
+        print("\n".join(G.wrap(f"What goes to {company}'s Slack or Discord: unknown ({e.words})", "")))
+
+
+def notice_test(company, channel):
+    """`connect token --name notify_… --test`: one fixed test message through the stored webhook."""
+    provider = G.channel_provider(channel)
+    try:
+        cfg = G.load_config()
+        store = G.Store(cfg["url"], cache=G.Cache(G.cache_dir(), cfg["url"]))
+        print(f"Asking the lab to post a test message to {company}'s {provider} ({channel}); this can take a minute...")
+        doc = G.notify_test(store, company, channel)
+    except G.Unreachable as e:
+        say(G.lab_unreachable(e) if not e.status else e.words)
+        return e.code
+    except G.Problem as e:
+        say(e.words)
+        return e.code
+    words, code = G.render_test(doc, company, channel)
+    print("\n".join(G.wrap(words, "")))
+    show_outside(store, company)
+    return code
 
 
 def main(argv):

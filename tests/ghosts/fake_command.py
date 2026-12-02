@@ -4,6 +4,7 @@ POST /v1/t/{company}/feedback and /direction, written to the store's documented 
 (docs/ghosts.md "The Command Center"). Every name is made up: two companies, example-co and
 other-co; the accounts are fake.py's. The time is the tests' NOW, Saturday 2026-11-28 12:00 UTC."""
 import json
+import re
 import urllib.parse
 
 ROLES = {"test-token": {"example-co": "owner", "other-co": "owner"}, "member-token": {"example-co": "member"}}
@@ -200,7 +201,7 @@ class Command:
         self.stop_reported = True     # False: the lab never reports the switch (a broker that stopped)
         self.no_stop_route = False    # True: a receiver older than the stop switch
         self.tools = {}               # (company, row) -> the fields the receiver took (the test reads them)
-        self.tools_names = {"example-co": {"admin": True, "connections": {"funnel": "client", "studio": "token"}}}
+        self.tools_names = {"example-co": {"admin": True, "connections": {"funnel": "client", "studio": "token", "notify_slack": "token"}}}
         self.tool_report = "connected"  # what the lab reports for a stored row: connected, refused, or None (never reports)
         # `bromigos company setup`: what the lab's settings say it makes per company, each with what its write
         # comes to (made, already, or a failure's reason), and what it can't make; a company not here answers 409
@@ -220,6 +221,22 @@ class Command:
         self.github_already = False   # True: the company's broker holds an App already
         self.github_refusal = None    # the words of a flow that ends refused (an App stored already, say)
         self.no_github_route = False  # True: a receiver older than the egress App (404)
+        # Notices to Slack or Discord: each company's notice channels the lab's settings name, how
+        # they deliver, the company's must-see kinds (on, who changed it, when), and the test
+        # messages asked for. A test takes `notify_test_polls` answers to come back with
+        # `notify_test_outcome` (state, took, why), or never when that is None.
+        self.notify_channels = {"example-co": ["notify_slack", "notify_discord"]}
+        self.delivering = {"notify_slack": True, "notify_discord": False}
+        self.must_see = {"example-co": {"money": (True, None, None),
+                                        "stuck": (False, {"kind": "person", "person_id": "prs_5k7m9p1r3t5v7x9z1b3d5f7h9j",
+                                                          "name": "Sam Rivera"}, "2026-11-27T17:30:00Z"),
+                                        "alert": (True, None, None)}}
+        self.notify_tests = {}
+        self.notify_test_polls = 1
+        self.notify_test_outcome = ("sent", True, None)
+        self.no_notify_routes = False # True: a receiver and store older than these routes (404)
+        self.notify_store_old = False # True: a receiver newer than its store (502 store_too_old)
+        self.switches = []            # bodies of every must-see switch taken
 
 
 class CommandRoutes:
@@ -266,6 +283,15 @@ class CommandRoutes:
                     "words": (st.connect_refusal or "Connected as agents@example.com. Every screen shows it within about six minutes.") if done
                     else "Waiting for Google's sign-in.", "as_whom": "agents@example.com" if done and not st.connect_refusal else None}
             self.send_json(200, body)
+            return True
+        if parts[:2] == ["v1", "t"] and len(parts) == 5 and parts[3:] == ["notify", "outside"]:
+            role = self._co_roles().get(parts[2])
+            if st.no_notify_routes or role is None:
+                self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+            elif role == "viewer":
+                self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "a viewer reads the shift only"}})
+            else:
+                self.send_json(200, self.outside(parts[2]))
             return True
         if parts[:2] == ["v1", "t"] and len(parts) == 5 and parts[3] == "choices":
             ch = st.choices.get(parts[4])
@@ -352,8 +378,93 @@ class CommandRoutes:
         self.send_json(200, body)
         return True
 
+    def outside(self, company):
+        """GET /v1/t/{company}/notify/outside, as the store answers it for the caller."""
+        st = self.store.command
+        channels = [{"connection": c, "provider": "discord" if c.startswith("notify_discord") else "slack", "company": True,
+                     "connected": True, "delivering": st.delivering.get(c), "failures": 0 if st.delivering.get(c) else 3,
+                     "why": None if st.delivering.get(c) else "http_500", "last_ok": "2026-11-28T11:00:00Z" if st.delivering.get(c) else None,
+                     "last_refused": None if st.delivering.get(c) else "2026-11-28T11:30:00Z", "seen_at": "2026-11-28T11:59:00Z"}
+                    for c in st.notify_channels.get(company, [])]
+        live = any(c["delivering"] for c in channels)
+        kinds = [{"kind": k, "on": on, "changed_by": by, "changed_at": at, "will_send": on and live}
+                 for k, (on, by, at) in st.must_see.get(company, {}).items()]
+        out = ((self.store.prefs.get("tenants") or {}).get(company) or {}).get("outbound")
+        what = (out or {}).get("what")
+        mine = {"what": what, "cadence": (out or {}).get("cadence"),
+                "kinds": [{"kind": k, "on": bool(what and k in what)} for k in ("reserved", "tags", "lead_decided", "digest")],
+                "will_send": bool(what) and live}
+        return {"schema": 1, "company": company, "channels": channels, "channels_heard": True, "company_kinds": kinds,
+                "mine": mine, "says": ["Nothing said in Slack or Discord comes back: decisions stay on the Lab board."]}
+
+    def notify_answer(self, tid):
+        st = self.store.command
+        t = st.notify_tests[tid]
+        done = st.notify_test_outcome is not None and t["polls"] >= st.notify_test_polls
+        state, took, why = st.notify_test_outcome if done else ("taken" if t["polls"] else "queued", None, None)
+        body = {"schema": 1, "company": t["company"], "channel": t["channel"], "test_id": tid, "state": state, "took": took,
+                "why": why, "channel_state": "delivering" if took else ("not_delivering" if done else "unknown"),
+                "failures": 0 if took else 1, "words": "Slack took it." if took else ("Not sent." if done else "On its way.")}
+        if not done:
+            body["poll"] = {"path": "/v1/connect/notify/test/result", "body": {"company": t["company"], "test_id": tid}}
+        return body
+
     def command_write(self, rest, body):
         st = self.store.command
+        if rest[:3] == ["connect", "notify", "test"] and len(rest) in (3, 4):
+            # the receiver's checks, in its order: the route, the store, the body, the scope, the company, the owner
+            token = self.headers.get("Authorization", "").removeprefix("Bearer ")
+            role = self._co_roles().get(body.get("company"))
+            if st.no_notify_routes or (len(rest) == 4 and rest[3] != "result"):
+                self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+            elif st.notify_store_old:
+                self.send_json(502, {"schema": 1, "error": {"code": "store_too_old", "message": "The session store is older than this route."}})
+            elif set(body) - {"company", "channel", "surface", "test_id"}:
+                self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "The body is {company, channel}."}})
+            elif token in st.readers:
+                self.send_json(403, {"schema": 1, "error": {"code": "scope_missing",
+                                                            "message": "This sign-in can read but not connect: sign in again from the app or `bromigos login`."}})
+            elif role is None:
+                self.send_json(404, {"schema": 1, "error": {"code": "unknown_company", "message": "No such company."}})
+            elif role != "owner":
+                self.send_json(403, {"schema": 1, "error": {"code": "not_company_owner",
+                                                            "message": "Only a founder of this business can connect, change or disconnect its accounts."}})
+            elif len(rest) == 3 and not re.fullmatch(r"notify_(slack|discord)(_[a-z0-9_]{1,40})?", str(body.get("channel"))):
+                self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "channel is notify_slack or notify_discord."}})
+            elif len(rest) == 3 and body["channel"] not in st.notify_channels.get(body["company"], []):
+                self.send_json(404, {"schema": 1, "error": {"code": "unknown_connection",
+                                                            "message": f"The lab's settings name no channel {body['channel']!r} for this business."}})
+            elif len(rest) == 3:
+                tid = f"ntt_{len(st.notify_tests):026d}"
+                st.notify_tests[tid] = {"company": body["company"], "channel": body["channel"], "polls": 0}
+                self.send_json(200, self.notify_answer(tid))
+            elif st.notify_tests.get(body.get("test_id"), {}).get("company") != body["company"]:
+                self.send_json(404, {"schema": 1, "error": {"code": "unknown_test", "message": "No such test."}})
+            else:
+                st.notify_tests[body["test_id"]]["polls"] += 1
+                self.send_json(200, self.notify_answer(body["test_id"]))
+            return True
+        if rest[:1] == ["t"] and len(rest) == 4 and rest[2:] == ["notify", "company"]:
+            role = self._co_roles().get(rest[1])
+            if st.no_notify_routes or role is None:
+                self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+            elif role != "owner":
+                self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "an owner's switch"}})
+            elif body.get("kind") not in ("money", "stuck", "alert") or not isinstance(body.get("on"), bool):
+                self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "kind is money, stuck or alert; on is true or false."}})
+            else:
+                st.switches.append(body)
+                kinds = st.must_see.setdefault(rest[1], {})
+                was = kinds.get(body["kind"], (True, None, None))
+                by = {"kind": "person", "person_id": "prs_2b4d6f8h0j2m4p6r8t0v2x4z6b", "name": "Pat Example"}
+                if was[0] == body["on"]:
+                    self.send_json(200, {"schema": 1, "status": "unchanged", "kind": body["kind"], "on": body["on"],
+                                         "changed_by": was[1], "changed_at": was[2]})
+                else:
+                    kinds[body["kind"]] = (body["on"], by, "2026-11-28T12:00:00Z")
+                    self.send_json(200, {"schema": 1, "status": "switched", "kind": body["kind"], "on": body["on"],
+                                         "changed_by": by, "changed_at": "2026-11-28T12:00:00Z"})
+            return True
         if rest[:3] == ["connect", "google", "finish"]:
             # the same founder who started it (the receiver binds the state to the token's account)
             flow = next((f for f in st.flows.values() if f.get("state") == body.get("state")), None)
