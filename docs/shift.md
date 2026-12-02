@@ -5,8 +5,9 @@ and each piece of work is a *session*: one lasting record of that work across it
 its pull requests and the devices that look at it. bromigOS reads sessions from the
 *session store*, a small service in your lab, and shows the same picture everywhere.
 
-This page is for contributors. The manual's [Lab chapter](../manual/src/lab.md) covers
-using it.
+This page is for contributors. In the manual, [The shift](../manual/src/shift.md), [The
+Command Center](../manual/src/command-center.md) and [Steer a ghost](../manual/src/steering.md)
+cover using it.
 
 ## What reads the shift
 
