@@ -1,0 +1,6 @@
+# Rosé Pine (docs/theming.md): a colour theme in Rosé Pine's main palette. Colours only, with
+# the den behind them. The palette is Rosé Pine's (https://github.com/rose-pine/palette,
+# MIT licence; LICENSE-rose-pine beside this file; docs/ASSETS.md).
+name = "Rosé Pine"
+description = "The Rosé Pine palette: rose and iris on a deep pine night."
+mode = "dark"

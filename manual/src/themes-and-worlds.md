@@ -88,8 +88,8 @@ while the computer starts.
 
 ## The themes
 
-bromigOS comes with fourteen themes. The picture shows eleven of them: Catppuccin Mocha,
-Nord and Everforest are newer than the picture.
+bromigOS comes with fifteen themes. The picture shows eleven of them: Catppuccin Mocha,
+Nord, Everforest and Rosé Pine are newer than the picture.
 
 ![All eleven themes, as the theme switcher previews them: Wick, Wick · Mire, Wick · Tidewell, Mire, Tidewell, Cinder, Deepvein, Highwind, Lowtown, Rime and Sunder](images/themes-grid.webp)
 
@@ -107,6 +107,7 @@ Nord and Everforest are newer than the picture.
 | Catppuccin Mocha | colour | [Catppuccin](https://catppuccin.com)'s dark Mocha palette: soft pastels on a deep blue-grey. |
 | Nord | colour | [Nord](https://www.nordtheme.com)'s palette: frosty blues on a dark slate. |
 | Everforest | colour | [Everforest](https://github.com/sainnhe/everforest)'s dark palette: soft greens on a forest grey. |
+| Rosé Pine | colour | [Rosé Pine](https://rosepinetheme.com)'s main palette: rose and iris on a deep pine night. |
 | Wick · Tidewell | colour | The den in Tidewell's colours: cyan on deep water. |
 | Wick · Mire | colour | The den in Mire's colours: firefly green and moss on black water. |
 
