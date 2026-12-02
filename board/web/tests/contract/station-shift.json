@@ -48,6 +48,12 @@
        "attempts": [],
        "refs": [],
        "places": [],
+       "stop": {
+        "state": "not_enabled",
+        "say": "The store doesn't say.",
+        "place": "",
+        "open": ""
+       },
        "plain_title": "Search: index the archive",
        "plain": "The reviewer turned down 2 tries.",
        "ask": {
@@ -187,6 +193,12 @@
        "attempts": [],
        "refs": [],
        "places": [],
+       "stop": {
+        "state": "not_enabled",
+        "say": "The store doesn't say.",
+        "place": "",
+        "open": ""
+       },
        "plain_title": "Docs: what each room on the station is for",
        "plain": "Approved; merging now.",
        "ask": null,
@@ -281,6 +293,12 @@
        "attempts": [],
        "refs": [],
        "places": [],
+       "stop": {
+        "state": "not_enabled",
+        "say": "The store doesn't say.",
+        "place": "",
+        "open": ""
+       },
        "plain_title": "Checkout: the redirect after paying",
        "plain": "Checks are running on the change.",
        "ask": null,
@@ -367,6 +385,12 @@
        "attempts": [],
        "refs": [],
        "places": [],
+       "stop": {
+        "state": "not_enabled",
+        "say": "The store doesn't say.",
+        "place": "",
+        "open": ""
+       },
        "plain_title": "Shift window: the week calendar",
        "plain": "The reviewer is checking it.",
        "ask": null,
@@ -474,6 +498,12 @@
        "attempts": [],
        "refs": [],
        "places": [],
+       "stop": {
+        "state": "not_enabled",
+        "say": "The store doesn't say.",
+        "place": "",
+        "open": ""
+       },
        "plain_title": "Calendar: drag a job to another day",
        "plain": "Writing the change.",
        "ask": null,
@@ -556,6 +586,12 @@
        "attempts": [],
        "refs": [],
        "places": [],
+       "stop": {
+        "state": "not_enabled",
+        "say": "The store doesn't say.",
+        "place": "",
+        "open": ""
+       },
        "plain_title": "Board: sprites flicker on resize",
        "plain": "Fixing what the review found (round 1 of 2).",
        "ask": null,
@@ -655,6 +691,12 @@
        "attempts": [],
        "refs": [],
        "places": [],
+       "stop": {
+        "state": "not_enabled",
+        "say": "The store doesn't say.",
+        "place": "",
+        "open": ""
+       },
        "plain_title": "Upgrade the image library",
        "plain": "Calibrating · step 3 of 5",
        "ask": null,
@@ -739,6 +781,12 @@
        "attempts": [],
        "refs": [],
        "places": [],
+       "stop": {
+        "state": "not_enabled",
+        "say": "The store doesn't say.",
+        "place": "",
+        "open": ""
+       },
        "plain_title": "Weekly numbers: add the churn line",
        "plain": "Waiting for a free work slot.",
        "ask": null,
@@ -830,6 +878,12 @@
        "attempts": [],
        "refs": [],
        "places": [],
+       "stop": {
+        "state": "not_enabled",
+        "say": "The store doesn't say.",
+        "place": "",
+        "open": ""
+       },
        "plain_title": "Settings: the theme picker remembers",
        "plain": "",
        "ask": null,
@@ -943,6 +997,12 @@
        "attempts": [],
        "refs": [],
        "places": [],
+       "stop": {
+        "state": "not_enabled",
+        "say": "The store doesn't say.",
+        "place": "",
+        "open": ""
+       },
        "plain_title": "Parser: empty input no longer crashes",
        "plain": "",
        "ask": null,
@@ -1060,6 +1120,12 @@
      "attempts": [],
      "refs": [],
      "places": [],
+     "stop": {
+      "state": "not_enabled",
+      "say": "The store doesn't say.",
+      "place": "",
+      "open": ""
+     },
      "plain_title": "Settings: the theme picker remembers",
      "plain": "",
      "ask": null,
@@ -1173,6 +1239,12 @@
      "attempts": [],
      "refs": [],
      "places": [],
+     "stop": {
+      "state": "not_enabled",
+      "say": "The store doesn't say.",
+      "place": "",
+      "open": ""
+     },
      "plain_title": "Parser: empty input no longer crashes",
      "plain": "",
      "ask": null,
@@ -1417,6 +1489,12 @@
        "attempts": [],
        "refs": [],
        "places": [],
+       "stop": {
+        "state": "not_enabled",
+        "say": "The store doesn't say.",
+        "place": "",
+        "open": ""
+       },
        "plain_title": "Hours: the holiday opening times",
        "plain": "Starting.",
        "ask": null,
@@ -1495,6 +1573,12 @@
        "attempts": [],
        "refs": [],
        "places": [],
+       "stop": {
+        "state": "not_enabled",
+        "say": "The store doesn't say.",
+        "place": "",
+        "open": ""
+       },
        "plain_title": "Gift cards: the balance page",
        "plain": "Checks are running on the change.",
        "ask": null,
@@ -1581,6 +1665,12 @@
        "attempts": [],
        "refs": [],
        "places": [],
+       "stop": {
+        "state": "not_enabled",
+        "say": "The store doesn't say.",
+        "place": "",
+        "open": ""
+       },
        "plain_title": "Menu: allergen tags on every dish",
        "plain": "Fixing what the review found (round 1 of 2).",
        "ask": null,
@@ -1698,6 +1788,12 @@
        "attempts": [],
        "refs": [],
        "places": [],
+       "stop": {
+        "state": "not_enabled",
+        "say": "The store doesn't say.",
+        "place": "",
+        "open": ""
+       },
        "plain_title": "Bookings: a table for eight",
        "plain": "",
        "ask": null,
@@ -1815,6 +1911,12 @@
      "attempts": [],
      "refs": [],
      "places": [],
+     "stop": {
+      "state": "not_enabled",
+      "say": "The store doesn't say.",
+      "place": "",
+      "open": ""
+     },
      "plain_title": "Bookings: a table for eight",
      "plain": "",
      "ask": null,
