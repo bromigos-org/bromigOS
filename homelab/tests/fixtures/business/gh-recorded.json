@@ -1,23 +1,23 @@
 {
- "recorded": "2026-12-02 by the coordinator's builder with gh 2.106.0 against github.com (bromigos-org), read-only reads plus one real create of the evening's work",
+ "recorded": "the shape of gh 2.106.0's answers, recorded on 2026-12-02; names and numbers replaced",
  "pr_create": {
   "argv": [
    "gh",
    "pr",
    "create",
    "--repo",
-   "bromigos-org/agents",
+   "example-org/example-repo",
    "--base",
    "main",
    "--head",
-   "control-split",
+   "feature-branch",
    "--title",
    "...",
    "--body-file",
    "..."
   ],
   "returncode": 0,
-  "stdout": "https://github.com/bromigos-org/agents/pull/612\n"
+  "stdout": "https://github.com/example-org/example-repo/pull/12\n"
  },
  "pr_view": [
   {
@@ -25,24 +25,24 @@
     "gh",
     "pr",
     "view",
-    "https://github.com/bromigos-org/agents/pull/612",
+    "https://github.com/example-org/example-repo/pull/12",
     "--json",
     "state,headRefOid"
    ],
    "returncode": 0,
-   "stdout": "{\"headRefOid\":\"62ff2ba2b7c38ef357715ce9aeffee2ad68e2310\",\"state\":\"MERGED\"}\n"
+   "stdout": "{\"headRefOid\":\"3f1c2a9e8b7d6c5f4e3a2b1c0d9e8f7a6b5c4d3e\",\"state\":\"MERGED\"}\n"
   },
   {
    "argv": [
     "gh",
     "pr",
     "view",
-    "https://github.com/bromigos-org/bromigOS/pull/321",
+    "https://github.com/example-org/example-repo/pull/13",
     "--json",
     "state,headRefOid"
    ],
    "returncode": 0,
-   "stdout": "{\"headRefOid\":\"95de49a31230ecc7653891de738ef8a4445e0047\",\"state\":\"OPEN\"}\n"
+   "stdout": "{\"headRefOid\":\"9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b\",\"state\":\"OPEN\"}\n"
   }
  ]
 }
