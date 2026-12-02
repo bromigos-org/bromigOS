@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+# bromigos:summary=Have your lab make a company's generated secrets (the ones nobody has to choose), or check whether it could, and say what is still to do by hand
+# bromigos:args=setup COMPANY [--check] [--json]
+# bromigos:examples=bromigos company setup example-co; bromigos company setup example-co --check; bromigos company setup example-co --json
+"""bromigos-company (`bromigos company`): what your lab does for one of your companies (docs/ghosts.md).
+
+  bromigos company setup COMPANY      ask your lab to make the company's generated secrets: the
+                                      ones nobody has to choose, such as a signing key or a
+                                      webhook's shared secret. Which ones is the lab's to say.
+                                      An owner (a founder) of the company only
+      --check                         write nothing: only check whether each one could be made
+      --json                          the lab's answer as it is
+
+One line per secret, by name:
+  made            the lab made it just now
+  already there   it was made before; the lab never changes it
+  would be made   (--check) the lab may make it; a check can't tell whether it's there already
+  failed          the lab couldn't make it, with the lab's reason
+
+Then what is still to do outside this command, as the lab says it, and the lab's own words.
+It uses the sign-in `bromigos login` keeps and the lab `bromigos connect` uses. No secret is
+ever shown: the lab's answer has no field for one.
+
+Exit status: 0 nothing failed, 1 a secret failed, 2 a bad option, 3 not signed in, not an owner
+of that company, or the lab has nothing set up to make for it, 4 the lab didn't answer.
+"""
+import json
+import os
+import sys
+
+here = os.path.dirname(os.path.realpath(__file__))
+for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib/bromigos/lib")):
+    if os.path.isdir(candidate):
+        sys.path.insert(0, candidate)
+
+import bromigos_ghosts as G  # noqa: E402
+
+USAGE = __doc__.split("\n\n", 1)[1]
+FAILED = 1
+
+
+def say(words):
+    print("bromigos company: " + words, file=sys.stderr)
+
+
+def setup(argv):
+    args, got, company = list(argv), {}, None
+    while args:
+        a = args.pop(0)
+        if a in ("--check", "--json"):
+            got[a] = True
+        elif not a.startswith("-") and company is None:
+            company = a
+        else:
+            say(f"unknown option {G.clean(a, 30)}. `bromigos company --help` lists them.")
+            return G.BAD
+    if not company or not G._SLUG.fullmatch(company):
+        say("name the company by its short name, as `bromigos connect` lists it: bromigos company setup example-co")
+        return G.BAD
+    try:
+        cfg = G.load_config()
+        store = G.Store(cfg["url"], cache=G.Cache(G.cache_dir(), cfg["url"]))
+        doc = G.company_setup(store, company, "--check" in got)
+    except G.Unreachable as e:
+        say(f"your lab didn't answer ({G.lab_unreachable(e)}). Nothing was made.")
+        return e.code
+    except G.Problem as e:
+        say(e.words)
+        return e.code
+    if "--json" in got:
+        print(json.dumps(doc, indent=1, ensure_ascii=False))
+    else:
+        print(G.render_setup(doc, company))
+    return FAILED if G.setup_failed(doc) else G.OK
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help") or any(a in ("-h", "--help") for a in argv):
+        print(USAGE)
+        return G.OK if argv else G.BAD
+    if argv[0] == "setup":
+        return setup(argv[1:])
+    say(f"unknown action {G.clean(argv[0], 30)}: `setup` is the one there is. `bromigos company --help` says more.")
+    return G.BAD
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        sys.exit(141)

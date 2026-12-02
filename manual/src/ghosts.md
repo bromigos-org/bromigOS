@@ -162,6 +162,34 @@ To connect your company's own tools, a founder runs `bromigos connect admin --co
 product's token). It asks for the secret without showing it, and waits until your lab says it's
 connected, about seven minutes.
 
+### Make a company's secrets
+
+Some secrets a company needs are ones nobody has to choose, such as a signing key or a
+webhook's shared secret. Your lab makes them for you:
+
+```
+bromigos company setup example-co             # make what's missing
+bromigos company setup example-co --check     # write nothing, only check
+```
+
+Only an owner (a founder) of the company can do this. Which secrets a company gets is your
+lab's to say. The command shows one line per secret, by name:
+
+| It says | What it means |
+|---|---|
+| **made** | Your lab made it just now. |
+| **already there** | It was made before. Your lab never changes or replaces it. |
+| **would be made** | With `--check`: your lab may make it. A check can't tell whether it's there already. |
+| **failed** | Your lab couldn't make it. The line says why. |
+
+Then, under "Still to do, outside this command", whatever your lab can't make this way, in
+its own words, and a short summary. No secret is ever shown. `--json` prints your lab's
+answer as it is.
+
+It ends with 0 when nothing failed and 1 when a secret failed. It ends with 3 when you aren't
+signed in, aren't an owner of that company, or your lab has nothing set up to make for it yet.
+It ends with 4 when your lab didn't answer.
+
 ### Is everything on
 
 ```

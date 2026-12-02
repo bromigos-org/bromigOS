@@ -237,6 +237,39 @@ bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads
 
 These are the files Google offered when the Web application and Desktop app clients were made. It prints only how each secret ends.
 
+**Making a company's secrets.** The secrets a company needs that nobody has to choose (a signing key, a webhook's shared secret) are made by the lab's own code, on an owner's word:
+
+```text
+bromigos company setup example-co            # make what's missing
+bromigos company setup example-co --check    # write nothing: could each one be made?
+```
+
+It asks the same receiver as `bromigos connect`, with the same sign-in (`POST /v1/connect/company/setup` with `{"company", "check"}`). Which secrets, and what the lab can't make, come from the lab's answer, never from this repository. It prints one line per secret, by name, then the lab's `remains` lines under "Still to do, outside this command", then the lab's own `words`:
+
+```text
+Secrets for example-co:
+  ● signing_key     made
+  ● webhook_secret  already there
+  ✕ relay_key       failed: the receiver's policy does not let it make this one
+                    (403)
+
+Still to do, outside this command:
+  - the gateway key: made by the lab's own key play
+
+Made 1, 1 there already, 1 failed.
+```
+
+| State | Meaning |
+| --- | --- |
+| made (`made`) | the lab made it just now |
+| already there (`already`) | it was made before; the lab writes each one once and never changes it |
+| would be made (`would_make`) | `--check` only: the lab may make it. The lab can't read its secrets back, so a check can't tell whether one is there already |
+| failed (`failed`) | the lab couldn't make it; the line ends with the lab's reason |
+
+`--check` writes nothing. `--json` prints the lab's answer as it is. The answer never holds a value, and the command never prints the request's headers or the sign-in.
+
+Exit status: 0 when nothing failed, 1 when a secret failed, 2 a bad option, 3 not signed in, a sign-in that can only read, not an owner of that company (the lab's 403), a company the lab doesn't know as yours (404), or one the lab has nothing set up to make for yet (409), and 4 when the lab didn't answer. A receiver older than the route answers 404, and the command says so.
+
 ## Is everything on
 
 `bromigos ghosts status` answers that for each of your companies, on one screen, from the same answers every surface reads with your own sign-in (`GET /v1/connections`, `GET /v1/schedules` and the Command Center):
