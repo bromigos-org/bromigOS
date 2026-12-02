@@ -237,6 +237,68 @@ bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads
 
 These are the files Google offered when the Web application and Desktop app clients were made. It prints only how each secret ends.
 
+**Making a company's secrets.** The secrets a company needs that nobody has to choose (a signing key, a webhook's shared secret) are made by the lab's own code, on an owner's word:
+
+```text
+bromigos company setup example-co            # make what's missing
+bromigos company setup example-co --check    # write nothing: could each one be made?
+```
+
+It asks the same receiver as `bromigos connect`, with the same sign-in (`POST /v1/connect/company/setup` with `{"company", "check"}`). Which secrets, and what the lab can't make, come from the lab's answer, never from this repository. It prints one line per secret, by name, then the lab's `remains` lines under "Still to do, outside this command", then the lab's own `words`:
+
+```text
+Secrets for example-co:
+  ● signing_key     made
+  ● webhook_secret  already there
+  ✕ relay_key       failed: the receiver's policy does not let it make this one
+                    (403)
+
+Still to do, outside this command:
+  - the gateway key: made by the lab's own key play
+
+Made 1, 1 there already, 1 failed.
+```
+
+| State | Meaning |
+| --- | --- |
+| made (`made`) | the lab made it just now |
+| already there (`already`) | it was made before; the lab writes each one once and never changes it |
+| would be made (`would_make`) | `--check` only: the lab may make it. The lab can't read its secrets back, so a check can't tell whether one is there already |
+| failed (`failed`) | the lab couldn't make it; the line ends with the lab's reason |
+
+`--check` writes nothing. `--json` prints the lab's answer as it is. The answer never holds a value, and the command never prints the request's headers or the sign-in.
+
+Exit status: 0 when nothing failed, 1 when a secret failed, 2 a bad option, 3 not signed in, a sign-in that can only read, not an owner of that company (the lab's 403), a company the lab doesn't know as yours (404), or one the lab has nothing set up to make for yet (409), and 4 when the lab didn't answer. A receiver older than the route answers 404, and the command says so.
+
+**Making the company's GitHub App.** The lab reads a company's private repositories with the company's own GitHub App, its egress App: the lead reads named files when it answers a ghost's question, and each ghost's shell gets a read-only token for its own repository through the lab's egress proxy. Without it both say `no_app`. A founder makes it with GitHub's App-manifest flow, two clicks, nothing copied:
+
+```text
+bromigos connect github --company example-co            # make it
+bromigos connect github --company example-co --check    # write nothing, start nothing
+```
+
+1. It asks the receiver to start (`POST /v1/connect/github/start` with `{"company", "check"}`, the same sign-in as `connect`). The answer is the App's description (`manifest`) and GitHub's address for the company's organisation, with the lab's one-use state (`post_url`). Both come from the lab, never from this repository.
+2. It serves one page on `127.0.0.1` at a random path, which posts the description to that address (a browser form post, as GitHub requires), and opens it (`--no-browser` prints it). On GitHub, press **Create GitHub App**. GitHub sends the browser to the lab, which keeps the App's id and key.
+3. GitHub opens the App's install page. Choose **Only select repositories**, tick the company's repositories (not its control repository) and press **Install**. GitHub sends the browser to the lab, which keeps the installation.
+4. It follows the lab's flow (`GET /v1/connect/github/flows/<flow>`) until it's done, then asks what the App can read (`POST /v1/connect/github/reads`) until the lab has the App, about ten minutes at most.
+
+The App is read-only by construction: its only permissions are contents and metadata, read, with no webhook and no events, and only its own organisation can install it. Its key never reaches this computer. The last lines say which repositories it can read (GitHub's own answer, through the company's broker), warn by name about each repository of the company's list it can't read, say whether any permission can write, and say what works now:
+
+```text
+Example Co lab reader can read 2 repositories of example-org: app, docs.
+  ⚠ example-co's ghosts work on site, and the App can't read it. Add it to the
+    App's installation (the organisation's settings, GitHub Apps, Configure),
+    then run this again to check.
+Its permissions: contents: read, metadata: read. None of them can write.
+What works now: the lead reads the company's files when it answers a ghost's
+question, and each ghost's shell gets a read-only token for its own repository
+through the lab's egress proxy.
+```
+
+A second run says each part is **already there**, with what the App reads, and starts nothing. `--check` says, for each part, whether the lab could keep it (**would be made**) or not (**failed**), and what the App would ask for. A tab left open from an older try gets a plain page from the lab saying to run the command again.
+
+Exit status: 0 done (or, with `--check`, nothing failed), 1 a part the lab couldn't keep (`--check`), 2 a bad option, 3 not signed in, not an owner, a company the lab doesn't know as yours or isn't set up for, or GitHub's step refused (in the lab's words), 4 the lab didn't answer, 5 GitHub or the lab didn't finish in time. A receiver older than the route answers 404, and the command says so.
+
 ## Is everything on
 
 `bromigos ghosts status` answers that for each of your companies, on one screen, from the same answers every surface reads with your own sign-in (`GET /v1/connections`, `GET /v1/schedules` and the Command Center):

@@ -162,6 +162,69 @@ To connect your company's own tools, a founder runs `bromigos connect admin --co
 product's token). It asks for the secret without showing it, and waits until your lab says it's
 connected, about seven minutes.
 
+### Make a company's secrets
+
+Some secrets a company needs are ones nobody has to choose, such as a signing key or a
+webhook's shared secret. Your lab makes them for you:
+
+```
+bromigos company setup example-co             # make what's missing
+bromigos company setup example-co --check     # write nothing, only check
+```
+
+Only an owner (a founder) of the company can do this. Which secrets a company gets is your
+lab's to say. The command shows one line per secret, by name:
+
+| It says | What it means |
+|---|---|
+| **made** | Your lab made it just now. |
+| **already there** | It was made before. Your lab never changes or replaces it. |
+| **would be made** | With `--check`: your lab may make it. A check can't tell whether it's there already. |
+| **failed** | Your lab couldn't make it. The line says why. |
+
+Then, under "Still to do, outside this command", whatever your lab can't make this way, in
+its own words, and a short summary. No secret is ever shown. `--json` prints your lab's
+answer as it is.
+
+It ends with 0 when nothing failed and 1 when a secret failed. It ends with 3 when you aren't
+signed in, aren't an owner of that company, or your lab has nothing set up to make for it yet.
+It ends with 4 when your lab didn't answer.
+
+### Give your ghosts read access to your code
+
+Your lab reads a company's private repositories with the company's own GitHub App. Until the
+company has one, the lead can't open a file when it answers a ghost's question, and a ghost's
+shell gets no GitHub token. One command makes it:
+
+```
+bromigos connect github --company example-co            # make it: two clicks on GitHub
+bromigos connect github --company example-co --check    # write nothing, only check
+```
+
+1. Your browser opens GitHub with the App's description filled in. Press **Create GitHub App**.
+2. GitHub then asks where to install it. Choose **Only select repositories**, tick the
+   repositories your ghosts work on (not the company's control repository), and press
+   **Install**.
+
+The App can only read: its permissions are contents and metadata, read-only, and nothing else.
+It has no webhook, and only your company's organisation can install it. Your lab keeps its id,
+its key and its installation, each once. The key never reaches your computer, and you never
+copy anything.
+
+Then it waits until your lab has the App, about ten minutes at most, and says:
+
+- which repositories the App can read, by GitHub's own answer;
+- a warning, by name, for any repository your ghosts work on that it can't read. Add it in the
+  organisation's settings (GitHub Apps, Configure), then run the command again to check;
+- that none of its permissions can write;
+- what works now: the lead reads the company's files when it answers a ghost, and each ghost's
+  shell gets a read-only token for its own repository through the lab's egress proxy.
+
+Run it again later and it says the App is **already there**, with what it reads, and starts
+nothing. Only an owner (a founder) of the company can do this, on a computer that can reach
+your lab's private network. It ends with 0 when it's done, 3 when you aren't allowed or GitHub's
+step was refused (it says why), 4 when your lab didn't answer, and 5 when it ran out of time.
+
 ### Is everything on
 
 ```
@@ -389,7 +452,7 @@ bromigos ghosts mailbox                  # how each of your sessions' mailboxes 
 ```
 
 You can set it on screen too: the shift window's **MAILBOX** (OFF, PREVIEW, ON) on a
-session registered on this computer, or <kbd>b</kbd> in the lab console's
+session registered on this computer, or <kbd>m</kbd> in the lab console's
 [Shift tab](lab.md#the-shift).
 
 With `preview`, Claude Code shows you the note when you send your next message, and Claude
@@ -414,7 +477,7 @@ bromigos ghosts messages GS-214           # the notes to and from it
 
 Inside a registered session, the note is from that session, so the answer comes back to it.
 Anywhere else it's from you. A note can go only to a session of your own company. In the
-lab console's Shift tab, <kbd>m</kbd> leaves the session under the cursor a note or an ask
+lab console's Shift tab, <kbd>q</kbd> leaves the session under the cursor a note or an ask
 from you.
 
 ### Let Claude talk to your ghosts

@@ -2486,3 +2486,243 @@ def catch_loopback(port, state, wait_s=600):
 
 def connect_flow(store, flow):
     return store.get(f"/v1/connect/flows/{q(flow)}", cached=False)
+
+
+# ------------------------------------------------------------------ company setup
+# `bromigos company setup`: the secrets a company needs that nobody has to choose (a signing key,
+# a webhook's shared secret), made by the lab's own code on an owner's word (the engine's
+# docs/connections.md, "Company setup"). Which ones, and what the lab can't make, come from the
+# lab's answer: nothing about them is in this repository. The answer never holds a value.
+
+SETUP_STATES = {"made": ("●", "made"), "already": ("●", "already there"), "would_make": ("○", "would be made"),
+                "failed": ("✕", "failed")}
+
+
+def company_setup(store, company, check):
+    """POST /v1/connect/company/setup {"company", "check"}: {"schema", "company", "check",
+    "secrets": [{"name", "state", "why"?}], "remains": [lines], "words"}. Raises Problem with
+    plain words for an owner check that fails (403), a company the lab doesn't know as yours
+    (404), one with nothing to make yet (409), and a receiver older than the route (404)."""
+    try:
+        return store.send("POST", "/v1/connect/company/setup", {"company": company, "check": bool(check), "surface": "cli"})
+    except Problem as e:
+        if e.status == 403:
+            if e.reason == "not_company_owner" or not e.reason:
+                raise Denied(f"you're not an owner of {company}: only an owner (a founder) of a company can have its "
+                             "secrets made.", e.status, e.body)
+            raise Denied(connect_error(e), e.status, e.body)
+        if e.status == 404:
+            if e.reason == "unknown_company":
+                raise NotFound(f"your lab doesn't know {company} as one of your companies. `bromigos connect` lists yours "
+                               "by their short names.", e.status, e.body)
+            raise NotFound("your lab's receiver doesn't make companies' secrets yet (it is older than this bromigos).",
+                           e.status, e.body)
+        if e.status == 409:
+            raise Denied(f"the lab has nothing set up to make for {company} yet: its settings name no secrets for this "
+                         "company. Nothing was made.", e.status, e.body)
+        raise
+
+
+def setup_failed(doc):
+    """Whether any secret in the lab's answer failed."""
+    return any(isinstance(s, dict) and s.get("state") == "failed" for s in doc.get("secrets") or [])
+
+
+def render_setup(doc, company):
+    """`bromigos company setup`: one line per secret by name, what remains outside the command,
+    then the lab's own words. Names, reasons and lines are the lab's, cleaned for the terminal."""
+    check = bool(doc.get("check"))
+    out = wrap(f"Checked {company}: nothing was written. This only checks whether each secret could be made; the "
+               "lab can't tell which are there already." if check else f"Secrets for {company}:", "")
+    rows = [s for s in doc.get("secrets") or [] if isinstance(s, dict)]
+    width = min(32, max([len(clean(s.get("name"), 32)) for s in rows] + [4]))
+    for s in rows:
+        state = s.get("state")
+        mark, words = SETUP_STATES.get(state, ("·", clean(state, 20) or "no answer"))
+        line = f"  {mark} {clean(s.get('name'), 32):<{width}}  {words}"
+        why = clean(s.get("why"), 300)
+        out += wrap(why, " " * (width + 6), first=f"{line}: ") if why else [line]
+    if not rows:
+        out.append("  The lab named no secrets to make.")
+    remains = [clean(r, 300) for r in doc.get("remains") or [] if clean(r, 300)]
+    if remains:
+        out += ["", "Still to do, outside this command:"]
+        for r in remains:
+            out += wrap(r, "    ", first="  - ")
+    words = clean(doc.get("words"), 400)
+    if words:
+        out += [""] + wrap(words, "")
+    return "\n".join(out)
+
+
+# ------------------------------------------------------------------ the egress App
+# `bromigos connect github`: the company's egress App, the GitHub App the lab reads the company's
+# private repositories with (the engine's docs/connections.md, "The egress App"). GitHub's
+# App-manifest flow: this computer's own page posts the App's description to GitHub, the owner
+# presses Create, then Install, and the lab keeps the App's id, key and installation, each once.
+# The organisation, the App's description and every address come from the lab's answer: nothing
+# about any lab is in this repository. No key ever reaches this computer.
+
+GITHUB_ENTRIES = {"github-app-id": "the App's id", "github-app-key": "the App's private key",
+                  "github-app-installation": "the App's installation"}
+GITHUB_STATES = {"made": ("●", "made"), "already": ("●", "already there"), "would_make": ("○", "would be made"),
+                 "failed": ("✕", "failed")}
+GITHUB_WORKS = ("What works now: the lead reads the company's files when it answers a ghost's question, and each ghost's "
+                "shell gets a read-only token for its own repository through the lab's egress proxy.")
+_REPO_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
+_ORG_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}")
+
+
+def github_start(store, company, check):
+    """POST /v1/connect/github/start {"company", "check"}: the App's description (`manifest`) and
+    where this computer's page posts it (`post_url`, with the lab's one-use state), or `already`
+    with what the App reads, or with `check` each entry's would_make|failed. Raises Problem in
+    plain words for an owner check that fails, a company the lab doesn't know as yours, one the
+    lab isn't set up for, and a receiver older than the route."""
+    try:
+        return store.send("POST", "/v1/connect/github/start", {"company": company, "check": bool(check), "surface": "cli"})
+    except Problem as e:
+        if e.status == 403:
+            if e.reason == "not_company_owner" or not e.reason:
+                raise Denied(f"you're not an owner of {company}: only an owner (a founder) of a company can connect its "
+                             "GitHub App.", e.status, e.body)
+            raise Denied(connect_error(e), e.status, e.body)
+        if e.status == 404:
+            if e.reason == "unknown_company":
+                raise NotFound(f"your lab doesn't know {company} as one of your companies. `bromigos connect` lists yours "
+                               "by their short names.", e.status, e.body)
+            raise NotFound("your lab's receiver doesn't make GitHub Apps yet (it is older than this bromigos).", e.status, e.body)
+        if e.status == 409:
+            raise Denied(f"your lab isn't set up to make a GitHub App for {company} yet: its settings name the company's "
+                         "GitHub organisation and site first. Nothing was started.", e.status, e.body)
+        raise
+
+
+def github_flow(store, flow):
+    return store.get(f"/v1/connect/github/flows/{q(flow)}", cached=False)
+
+
+def github_reads(store, company):
+    """POST /v1/connect/github/reads {"company"}: what the App can read, by GitHub's own answer through
+    the company's broker: {"listed": true, "repositories", "missing", "compared", "permissions"}, or
+    {"listed": false, "why", "words"} until the lab has the App."""
+    return store.send("POST", "/v1/connect/github/reads", {"company": company, "surface": "cli"})
+
+
+def manifest_page(post_url, manifest):
+    """This computer's page that posts the App's description to GitHub (a browser form post, as
+    GitHub's manifest flow requires): it sends itself, and has a button for a browser that runs
+    no script."""
+    import html
+    action = html.escape(post_url, quote=True)
+    value = html.escape(json.dumps(manifest, separators=(",", ":")), quote=True)
+    return ("<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+            "<meta name=referrer content=no-referrer><title>bromigos connect github</title>"
+            "<body style='font:16px/1.5 system-ui,sans-serif;max-width:34em;margin:3em auto;padding:0 1em'>"
+            f"<form id=manifest method=post action=\"{action}\"><input type=hidden name=manifest value=\"{value}\">"
+            "<p>Sending the App's description to GitHub. On GitHub, press <b>Create GitHub App</b>.</p>"
+            "<p><button type=submit>Continue to GitHub</button></p></form>"
+            "<script>document.getElementById('manifest').submit()</script></body></html>").encode("utf-8")
+
+
+def serve_page(body):
+    """Serve `body` once per request at a random path on 127.0.0.1 (a port the system picks), until
+    the returned stop() is called: (address, stop)."""
+    import http.server
+    import secrets as _secrets
+    import threading
+    path = "/" + _secrets.token_urlsafe(16)
+
+    class Page(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_a):
+            pass
+
+        def do_GET(self):  # noqa: N802
+            ok = self.path == path
+            data = body if ok else b"not found"
+            self.send_response(200 if ok else 404)
+            self.send_header("Content-Type", "text/html; charset=utf-8" if ok else "text/plain")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    def stop():
+        srv.shutdown()
+        srv.server_close()
+    return f"http://127.0.0.1:{srv.server_address[1]}{path}", stop
+
+
+def github_failed(doc):
+    """Whether any entry in the lab's answer failed."""
+    return any(isinstance(e, dict) and e.get("state") == "failed" for e in doc.get("entries") or [])
+
+
+def render_github_entries(doc, company):
+    """One line per entry the lab keeps (made, already there, would be made, failed), by what it is."""
+    rows = [e for e in doc.get("entries") or [] if isinstance(e, dict)]
+    out = []
+    for e in rows:
+        name = clean(e.get("name"), 40)
+        mark, words = GITHUB_STATES.get(e.get("state"), ("·", clean(e.get("state"), 20) or "no answer"))
+        what = GITHUB_ENTRIES.get(name, name)
+        line = f"  {mark} {what:<28}  {words}"
+        why = clean(e.get("why"), 300)
+        out += wrap(why, " " * 32, first=f"{line}: ") if why else [line]
+    return out
+
+
+def permissions_line(permissions):
+    """The App's permissions in words, and whether any can write."""
+    pairs = [(clean(k, 40).replace("_", " "), clean(v, 10)) for k, v in sorted((permissions or {}).items())]
+    if not pairs:
+        return "GitHub didn't say the App's permissions."
+    said = ", ".join(f"{k}: {v}" for k, v in pairs)
+    if any(v != "read" for _k, v in pairs):
+        return f"Its permissions: {said}. Not every one is read-only: it should be contents and metadata, read, and nothing else."
+    return f"Its permissions: {said}. None of them can write."
+
+
+def render_github_check(doc, company):
+    out = wrap(f"Checked {company}: nothing was written and nothing was started. This only checks whether the lab could keep "
+               "each part of the App; it can't tell which are there already.", "")
+    out += render_github_entries(doc, company)
+    asks = permissions_line(doc.get("permissions")).replace("Its permissions:", "The App would ask for:")
+    out += [""] + wrap(asks, "")
+    words = clean(doc.get("words"), 400)
+    if words:
+        out += [""] + wrap(words, "")
+    return "\n".join(out)
+
+
+def render_github_reads(reads, company, org="", app=""):
+    """The last lines: the repositories the App can read (GitHub's own answer), a warning by name for
+    each of the company's repositories it can't, its permissions, and what works now."""
+    names = [clean(n, 100) for n in reads.get("repositories") or [] if isinstance(n, str) and _REPO_NAME.fullmatch(n)]
+    missing = [clean(n, 100) for n in reads.get("missing") or [] if isinstance(n, str) and _REPO_NAME.fullmatch(n)]
+    who = app or "The App"
+    where = f" of {org}" if org else ""
+    if names:
+        out = wrap(f"{who} can read {len(names)} repositor{'y' if len(names) == 1 else 'ies'}{where}: {', '.join(names)}.", "")
+    else:
+        out = wrap(f"{who} can read no repository{where} yet.", "")
+    for name in missing:
+        out += wrap(f"{company}'s ghosts work on {name}, and the App can't read it. Add it to the App's installation "
+                    f"(the organisation's settings, GitHub Apps, Configure), then run this again to check.", "    ", first="  ⚠ ")
+    if not reads.get("compared"):
+        out += wrap("The lab had no list of the company's repositories to compare with (its status feed), so nothing was "
+                    "checked against it.", "    ", first="  · ")
+    out += wrap(permissions_line(reads.get("permissions")), "")
+    return out
+
+
+def lab_unreachable(e):
+    """The words for a lab whose receiver didn't answer, as `bromigos connect` says them: the reason,
+    and how to fix a private-network name this computer can't look up."""
+    words = connect_error(e)
+    if "resolv" in str(e.words).lower() or "Name or service" in str(e.words):
+        words += " " + PRIVATE_NAMES
+    return words

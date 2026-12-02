@@ -18,7 +18,10 @@
 .room.gx .chip:disabled { opacity: 0.4; cursor: default; }
 .ov-tabs.sh-tabs { margin: 0; border: 0; }
 .ov-tabs .sh-tab { padding-inline: 10px; }
-.ov .gx-sub { flex-basis: 100%; }
+/* the status line takes what the row has left (at least 300px) rather than asking for its whole width
+   first: with five tabs, asking for all of it put it on a line of its own on a big screen, 31px the
+   Command Center doesn't have (the busy week fits one screen at 2000×1125) */
+.ov .gx-sub { flex: 1 1 0; min-width: min(100%, 300px); }
 
 /* the crew strip: each face carries its company's dot */
 .ov-facewrap { position: relative; display: inline-grid; }

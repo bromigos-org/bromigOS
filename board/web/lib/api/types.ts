@@ -555,6 +555,8 @@ export interface ShiftRow {
   points: ShiftPoint[];
   verdict: { round: number | null; word: string; url: string | null } | null;
   timeline: { at: string | null; tone: "ok" | "bad" | "wait" | ""; text: string }[];
+  /** Its phases through the events the room read, oldest first: what the station's replay plays. */
+  phases: { at: string; phase: ShiftPhase }[];
   /** The change: its pull request, else the branch the store names (a compare page), the ticket,
    *  what the ghost decided, and what changed and why for the summary. */
   change: { pr: ShiftRef | null; branch: ShiftRef | null; issue: ShiftRef | null; decisions: { what: string; why: string }[]; done_means: string;
@@ -792,6 +794,10 @@ export interface OvNeed {
   purpose: ShiftPurpose | null;
 }
 
+/** Where a session's work is (bromigos_homelab.shift.PHASES): the station draws its ghost at the place for it. */
+export const SHIFT_PHASES = ["preparing", "writing", "fixing", "checks", "review", "merging", "scheduled", "lead", "waiting", "asks", "stuck", "elsewhere", "done", "unknown"] as const;
+export type ShiftPhase = (typeof SHIFT_PHASES)[number];
+
 export interface OvNow {
   company: string;
   short_id: string;
@@ -804,6 +810,9 @@ export interface OvNow {
   attempt: { number: number | null; mode: string } | null;
   schedule_id: string | null;
   open: string | null;
+  /** Where its work is, from the store's raw words ("unknown" for a word the page doesn't know). */
+  phase: ShiftPhase;
+  waiting_on: string | null;
 }
 
 export type OvDoneKind = "merged" | "closed" | "digest" | "finding" | "failed";

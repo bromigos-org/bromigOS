@@ -42,8 +42,14 @@ An AI program that writes code for you in a terminal. bromigOS shows agents that
 ## Colour theme
 
 A [theme](#theme) that changes the colours of everything and shows the [den](#den) in
-those colours. bromigOS has eight: Rime, Sunder, Cinder, Lowtown, Highwind, Deepvein, and
-Wick · Tidewell and Wick · Mire, the den in the two worlds' colours.
+those colours. bromigOS has eight: Cinder, Lowtown, Highwind, Deepvein, Catppuccin Mocha,
+Nord, and Wick · Tidewell and Wick · Mire, the den in Tidewell's and Mire's colours.
+
+## Command Center
+
+The view of every company you belong to at once: what needs you, what's going on, what's
+coming up and what finished since you last looked. The shift window opens on it. See
+[The Command Center](command-center.md).
 
 ## Creation tools
 
@@ -220,12 +226,18 @@ yours.
 
 Your company's [ghosts](#ghost) on duty, and their work. VECTOR runs the shift. The bar's
 SHIFT item, the shift window, the lab console's Shift tab and BRODEC show it. See
-[The shift](lab.md#the-shift).
+[The shift](shift.md).
 
 ## Snapshot
 
 A saved copy of the system's files. If your system disk uses btrfs, bromigOS takes one
 before and after every update, so you can undo the update. See [Updating and rolling back](update-and-rollback.md).
+
+## Steer
+
+To change what a [ghost](#ghost) does: answer its question, leave it a note, tell VECTOR
+what you want, rate its work, or take over and stop it where it lives. See
+[Steer a ghost](steering.md).
 
 ## Super
 
@@ -260,5 +272,5 @@ A separate screenful of windows. There are ten. See
 ## World
 
 A theme with its own living scene instead of a still wallpaper. Everything that moves in
-it shows something real: your coding agents, your network, your homelab. bromigOS has two
-worlds, Mire and Tidewell. See [The worlds](themes-and-worlds.md#the-worlds).
+it shows something real: your coding agents, your network, your homelab. bromigOS has four
+worlds: Mire, Tidewell, Rime and Sunder. See [The worlds](themes-and-worlds.md#the-worlds).
