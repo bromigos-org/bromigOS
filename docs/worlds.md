@@ -587,7 +587,7 @@ when the screen locks.
 - **VECTOR:** the relay hanging from the crane. Its signal lamp lights when he speaks.
 - **Activity:** cinder-crows wheel over the stacks while you work, and roost when you're
   idle.
-- **Sound:** furnace roar, hammers, the hiss of the pour, chain and cable, crows.
+- **Sound:** furnace roar, hammers, chain and cable, crows.
 - **Lock screen:** the emblem is cast in molten metal and cools. The flame cools to true
   black, as the emblem's rules require.
 - **TV:** none. A monitor of the foundry floor in the cab was weighed, but the scene
