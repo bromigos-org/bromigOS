@@ -12,8 +12,7 @@ background-color={{ s1 }}
 text-color={{ text }}
 progress-color={{ primary }}
 {%- if a11y.contrast == "high" %}
-# high contrast (bromigos accessibility): a heavier, brighter border
-border-size=2
+# high contrast (bromigos accessibility): a brighter border
 border-color={{ muted }}
 {%- else %}
 border-color={{ s3 }}

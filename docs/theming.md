@@ -401,12 +401,14 @@ A fuzzel too old for `include=` can read the file alone with
 mako is a notifier some people use instead of dunst. `mako.ini` is a whole mako config
 that sets only colours: the pop-up's background, text, border and progress bar, a quieter
 look for low urgency and the theme's danger colours for critical. Everything else stays
-at mako's default. Under high contrast the border is 2 pixels wide and brighter. When mako
-is installed and you have no mako config, the `apps` hook links `~/.config/mako/config`
+at mako's default. Under high contrast the border's colour is brighter; its width stays
+mako's. When mako is installed and you have no mako config, the `apps` hook links `~/.config/mako/config`
 (under `XDG_CONFIG_HOME` if it's set) to `current/mako.ini`. mako reads
 `~/.mako/config` first, so the hook links nothing when that exists either. When a mako
-of yours is already running, the hook runs `makoctl reload`, so it reads the new colours.
-The hook never starts mako.
+of yours is already running, the hook asks it to reload, so it reads the new colours. It
+sends the same call as `makoctl reload`, through `busctl` with D-Bus activation off. A
+plain `makoctl reload` would start mako when none answers on this session's bus. The hook
+never starts mako.
 
 If you have a mako config of your own, the hook leaves it alone. Copy the colour lines of
 `~/.local/state/bromigos/theme/current/mako.ini` into it. The file uses no `include=`,

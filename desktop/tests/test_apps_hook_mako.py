@@ -1,10 +1,12 @@
 """The `apps` theme-set hook installs mako's rendered colours as ~/.config/mako/config (under
 XDG_CONFIG_HOME): only where mako is installed and the user has no mako config, which mako
-looks for at ~/.mako/config first. A mako of this user's that's already running gets
-`makoctl reload`; the hook never runs mako, and never runs makoctl without a running mako.
+looks for at ~/.mako/config first. A mako of this user's that's already running gets the
+call `makoctl reload` makes, through busctl with D-Bus activation off, so a mako that isn't
+on this session's bus (another session's, or one that just exited) is never started. The
+hook never runs mako, and calls nothing on the bus without a running mako.
 
 The hook runs in a throwaway home with a PATH of only what it needs: a few coreutils and
-the stand-ins in fixtures/mako/ (mako, makoctl, pgrep), which write down every call and
+the stand-ins in fixtures/mako/ (mako, busctl, pgrep), which write down every call and
 refuse what the real programs refuse. Nothing of the machine's own is on that PATH, so no
 tmux, browser or notifier of the person running the tests is reached."""
 
@@ -20,6 +22,8 @@ HOOK = HERE.parent / "hooks" / "theme-set.d" / "apps"
 FIXTURE = HERE / "fixtures" / "mako"
 TOOLS = ("bash", "sh", "mkdir", "ln", "tr", "readlink", "id")
 RENDERED = "background-color=#0b100b\ntext-color=#c4f5bb\n"
+RELOAD = ("busctl --user --auto-start=no call org.freedesktop.Notifications "
+          "/fr/emersion/Mako fr.emersion.Mako Reload")
 
 
 class AppsHookMako(unittest.TestCase):
@@ -40,20 +44,27 @@ class AppsHookMako(unittest.TestCase):
         (self.bin / "pgrep").symlink_to(FIXTURE / "pgrep")
         self.log = self.tmp / "calls.log"
         self.running = self.tmp / "running"
+        self.bus = self.tmp / "bus"
         self.env = {"HOME": str(self.tmp / "home"), "XDG_CONFIG_HOME": str(self.cfg),
                     "BROMIGOS_THEME_DIR": str(self.theme), "PATH": str(self.bin),
                     "MAKO_FIXTURE_LOG": str(self.log),
-                    "MAKO_FIXTURE_RUNNING": str(self.running)}
+                    "MAKO_FIXTURE_RUNNING": str(self.running),
+                    "MAKO_FIXTURE_BUS": str(self.bus)}
         (self.tmp / "home").mkdir()
 
-    def install_mako(self, makoctl=True):
+    def install_mako(self, busctl=True):
         (self.bin / "mako").symlink_to(FIXTURE / "mako")
-        if makoctl:
-            (self.bin / "makoctl").symlink_to(FIXTURE / "makoctl")
+        if busctl:
+            (self.bin / "busctl").symlink_to(FIXTURE / "busctl")
 
-    def start_mako(self, uid=None):
+    def start_mako(self, uid=None, on_this_bus=True):
+        """A mako process; on_this_bus: it owns the notification name on this session's
+        bus (a mako of this user's on another session's bus doesn't)."""
         with self.running.open("a") as f:
             f.write(f"{os.getuid() if uid is None else uid} mako\n")
+        if on_this_bus and uid is None:
+            with self.bus.open("a") as f:
+                f.write("org.freedesktop.Notifications\n")
 
     def calls(self):
         return self.log.read_text().splitlines() if self.log.exists() else []
@@ -73,7 +84,7 @@ class AppsHookMako(unittest.TestCase):
     def test_the_path_has_nothing_of_the_machines_own(self):
         self.install_mako()
         names = sorted(p.name for p in self.bin.iterdir())
-        self.assertEqual(names, sorted(TOOLS + ("pgrep", "mako", "makoctl")))
+        self.assertEqual(names, sorted(TOOLS + ("pgrep", "mako", "busctl")))
         self.assertNotIn("tmux", names)
 
     def test_the_mako_sentinel_records_a_run_and_fails(self):
@@ -82,21 +93,40 @@ class AppsHookMako(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertEqual(self.calls(), ["mako --config x"])
 
-    def test_makoctl_refuses_an_unknown_command_and_no_command(self):
+    def test_busctl_refuses_an_unknown_verb_and_too_few_arguments(self):
         self.install_mako()
         self.start_mako()
-        r = self.run_tool("makoctl", "reloads")
+        r = self.run_tool("busctl", "calls", "x")
         self.assertEqual(r.returncode, 1)
-        self.assertIn("unrecognized command 'reloads'", r.stderr)
-        self.assertEqual(self.run_tool("makoctl").returncode, 1)
+        self.assertIn("Unknown command verb 'calls'", r.stderr)
+        r = self.run_tool("busctl", "--user", "--auto-start=no", "call",
+                          "org.freedesktop.Notifications")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("Too few arguments.", r.stderr)
 
-    def test_makoctl_fails_with_no_mako_running(self):
+    def test_busctl_refuses_another_call_or_the_system_bus(self):
         self.install_mako()
-        self.assertEqual(self.run_tool("makoctl", "reload").returncode, 1)
-        self.start_mako(uid=os.getuid() + 1)  # another user's mako isn't on this bus
-        self.assertEqual(self.run_tool("makoctl", "reload").returncode, 1)
         self.start_mako()
-        self.assertEqual(self.run_tool("makoctl", "reload").returncode, 0)
+        reload = RELOAD.split()[1:]
+        self.assertEqual(self.run_tool(*RELOAD.split()).returncode, 0)
+        no_user = [a for a in reload if a != "--user"]
+        self.assertEqual(self.run_tool("busctl", *no_user).returncode, 1)
+        self.assertEqual(self.run_tool("busctl", *reload[:-1], "Reloads").returncode, 1)
+
+    def test_busctl_reload_without_mako_on_this_bus(self):
+        self.install_mako()
+        self.start_mako(on_this_bus=False)
+        r = self.run_tool(*RELOAD.split())
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('Name "org.freedesktop.Notifications" does not exist', r.stderr)
+        self.assertEqual(self.calls(), [RELOAD])
+
+    def test_busctl_with_activation_on_starts_mako(self):
+        # what the real bus does with mako's D-Bus service file, and what makoctl would do
+        self.install_mako()
+        argv = [a for a in RELOAD.split() if a != "--auto-start=no"]
+        self.assertEqual(self.run_tool(*argv).returncode, 1)
+        self.assertEqual(self.calls(), [" ".join(argv), "mako "])
 
     def test_pgrep_refuses_a_form_the_hook_doesnt_use(self):
         self.start_mako()
@@ -114,7 +144,7 @@ class AppsHookMako(unittest.TestCase):
         self.assertEqual(os.readlink(self.target), str(self.theme / "mako.ini"))
         self.assertEqual(self.target.read_text(), RENDERED)
 
-    def test_no_makoctl_without_a_running_mako(self):
+    def test_no_bus_call_without_a_running_mako(self):
         self.install_mako()
         self.hook()
         self.assertEqual(self.calls(), [f"pgrep -u {os.getuid()} -x mako"])
@@ -123,13 +153,21 @@ class AppsHookMako(unittest.TestCase):
         self.install_mako()
         self.start_mako()
         self.hook()
-        self.assertEqual(self.calls(), [f"pgrep -u {os.getuid()} -x mako", "makoctl reload"])
+        self.assertEqual(self.calls(), [f"pgrep -u {os.getuid()} -x mako", RELOAD])
+
+    def test_a_mako_of_this_users_not_on_this_bus_isnt_started(self):
+        # pgrep sees this user's mako (another session's, or one exiting), but nothing owns
+        # the name on this bus: the reload is refused instead of starting a mako
+        self.install_mako()
+        self.start_mako(on_this_bus=False)
+        self.hook()
+        self.assertEqual(self.calls(), [f"pgrep -u {os.getuid()} -x mako", RELOAD])
 
     def test_another_users_mako_isnt_reloaded(self):
         self.install_mako()
         self.start_mako(uid=os.getuid() + 1)
         self.hook()
-        self.assertNotIn("makoctl reload", self.calls())
+        self.assertNotIn(RELOAD, self.calls())
 
     def test_a_second_switch_keeps_the_link(self):
         self.install_mako()
@@ -145,7 +183,7 @@ class AppsHookMako(unittest.TestCase):
         self.hook()
         self.assertFalse(self.target.is_symlink())
         self.assertEqual(self.target.read_text(), "background-color=#ff0000\n")
-        self.assertIn("makoctl reload", self.calls())
+        self.assertIn(RELOAD, self.calls())
 
     def test_a_link_of_the_users_own_stays_even_broken(self):
         self.install_mako()
@@ -177,8 +215,8 @@ class AppsHookMako(unittest.TestCase):
         self.assertFalse((self.cfg / "mako").exists())
         self.assertEqual(self.calls(), [])
 
-    def test_mako_without_makoctl_links_and_asks_nothing(self):
-        self.install_mako(makoctl=False)
+    def test_mako_without_busctl_links_and_asks_nothing(self):
+        self.install_mako(busctl=False)
         self.start_mako()
         self.hook()
         self.assertTrue(self.target.is_symlink())

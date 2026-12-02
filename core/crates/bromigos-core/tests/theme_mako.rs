@@ -13,14 +13,14 @@ use bromigos_core::theme::{self, Locations};
 /// contrast, got past the real mako 1.8.0's config parsing (`mako -c <file>` stopped only at
 /// "Failed to connect to user bus"); that mako refuses a name it doesn't know ("Failed to
 /// parse option") and a colour without the `#` the same way. Its `mako --help` lists these
-/// as `--background-color`, `--text-color`, `--border-color`, `--progress-color` and
-/// `--border-size`.
-const OPTIONS: [&str; 5] = [
+/// as `--background-color`, `--text-color`, `--border-color` and `--progress-color`. Only
+/// colour options: the template changes nothing else of mako's, not even under high
+/// contrast.
+const OPTIONS: [&str; 4] = [
     "background-color",
     "text-color",
     "border-color",
     "progress-color",
-    "border-size",
 ];
 
 /// The sections: the top (no header) and mako's urgency criteria, whose values are low,
@@ -64,7 +64,7 @@ fn parse(name: &str, text: &str) -> HashMap<String, String> {
             .unwrap_or_else(|| panic!("{name}: not name=value: {line:?}"));
         assert!(
             OPTIONS.contains(&k),
-            "{name}: an option mako 1.8 doesn't know: {k}"
+            "{name}: not one of mako 1.8's colour options: {k}"
         );
         assert!(
             out.insert(format!("{section}/{k}"), v.to_owned()).is_none(),
@@ -124,11 +124,7 @@ fn every_repository_theme_writes_a_valid_mako_config() {
                 assert!(c.contains_key(&format!("/{k}")), "{name}: no {k}");
             }
             for (k, v) in &c {
-                if k.ends_with("/border-size") {
-                    assert!(v.parse::<u32>().is_ok(), "{name}: {k}={v}");
-                } else {
-                    assert!(is_mako_colour(v), "{name}: {k}={v}");
-                }
+                assert!(is_mako_colour(v), "{name}: {k}={v}");
             }
         }
     }
@@ -147,20 +143,20 @@ fn wick_paints_mako_from_its_palette() {
     for (k, v) in want {
         assert_eq!(c.get(k).map(String::as_str), Some(v), "{k}");
     }
-    assert!(
-        !c.contains_key("/border-size"),
-        "a border size at normal contrast"
-    );
 }
 
 #[test]
-fn high_contrast_gives_mako_a_heavier_border() {
+fn high_contrast_gives_mako_a_brighter_border_colour() {
     let dir = tempfile::tempdir().unwrap();
     let loc = locations(dir.path());
     let normal = mako(&loc, "wick");
     let c = mako_with(&loc, "wick", &high());
-    assert_eq!(c.get("/border-size").map(String::as_str), Some("2"));
     assert_ne!(c["/border-color"], normal["/border-color"]);
+    let mut keys: Vec<_> = c.keys().collect();
+    let mut normal_keys: Vec<_> = normal.keys().collect();
+    keys.sort();
+    normal_keys.sort();
+    assert_eq!(keys, normal_keys, "high contrast sets other options");
 }
 
 #[test]

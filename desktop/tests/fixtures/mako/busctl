@@ -1,0 +1,67 @@
+#!/bin/sh
+# A stand-in busctl (test_apps_hook_mako). It writes each call down, then answers the way
+# the real busctl (systemd 255.4-1ubuntu8.18) answered on 2 Dec 2026 on a session bus of
+# dbus-run-session with Ubuntu's mako-notifier 1.8.0-2build2 installed, whose D-Bus
+# service file (fr.emersion.mako.service) starts /usr/bin/mako for the name
+# org.freedesktop.Notifications. makoctl 1.8.0's binary names the call `makoctl reload`
+# makes: org.freedesktop.Notifications, /fr/emersion/Mako, fr.emersion.Mako, Reload.
+#   busctl calls x            "Unknown command verb 'calls', did you mean 'call'?", exit 1
+#   busctl ... call NAME      "Too few arguments.", exit 1
+#   --auto-start=no, nothing owns the name:
+#                             'Call failed: Name "org.freedesktop.Notifications" does not
+#                             exist', exit 1, and no mako started
+#   no --auto-start=no, nothing owns the name: the bus starts mako ("Activating service
+#                             name='org.freedesktop.Notifications'"), which died there
+#                             without a display: "Call failed: Message recipient
+#                             disconnected from message bus without replying", exit 1
+# This stand-in starts the sentinel mako in that last case, so the test sees it. The
+# names this session's bus has are the lines of $MAKO_FIXTURE_BUS. Only the session bus
+# (--user) and only mako's Reload are pretended; anything else is refused with exit 1
+# (a Reload to a mako that owns the name wasn't recorded: no mako runs without Wayland).
+echo "busctl $*" >>"${MAKO_FIXTURE_LOG:?}"
+user=no autostart=yes
+while :; do
+    case "${1-}" in
+    --user) user=yes ;;
+    --auto-start=no) autostart=no ;;
+    --auto-start=yes) autostart=yes ;;
+    -*) echo "busctl stand-in: option $1 isn't pretended" >&2; exit 1 ;;
+    *) break ;;
+    esac
+    shift
+done
+case "${1-}" in
+call) ;;
+"") echo "busctl stand-in: no verb (the real one lists names)" >&2; exit 1 ;;
+status | list | tree | introspect | get-property | set-property | emit | monitor | wait | capture | help)
+    echo "busctl stand-in: $1 isn't pretended" >&2; exit 1 ;;
+*) echo "Unknown command verb '$1', did you mean 'call'?" >&2; exit 1 ;;
+esac
+shift
+if [ $# -lt 4 ]; then
+    echo "Too few arguments." >&2
+    exit 1
+fi
+if [ "$user" = no ]; then
+    echo "busctl stand-in: only the session bus (--user) is pretended" >&2
+    exit 1
+fi
+if [ "$*" != "org.freedesktop.Notifications /fr/emersion/Mako fr.emersion.Mako Reload" ]; then
+    echo "busctl stand-in: only mako's Reload is pretended, not: $*" >&2
+    exit 1
+fi
+owned=no
+if [ -f "${MAKO_FIXTURE_BUS-}" ]; then
+    while read -r name; do
+        [ "$name" = org.freedesktop.Notifications ] && owned=yes
+    done <"$MAKO_FIXTURE_BUS"
+fi
+[ "$owned" = yes ] && exit 0
+if [ "$autostart" = no ]; then
+    echo 'Call failed: Name "org.freedesktop.Notifications" does not exist' >&2
+    exit 1
+fi
+# D-Bus activation: the bus runs mako's service file's Exec
+mako >/dev/null 2>&1
+echo "Call failed: Message recipient disconnected from message bus without replying" >&2
+exit 1

@@ -35,7 +35,8 @@
 #             (starship has no include either; it reads the file at each prompt)
 #   mako      ~/.config/mako/config -> the rendered config, made only where neither it
 #             nor ~/.mako/config is there yet (mako 1.8 has no include=); a mako of
-#             this user's that's running gets `makoctl reload`, and none is started
+#             this user's that's running reloads it (the call `makoctl reload` makes,
+#             through busctl with D-Bus activation off), and none is started
 #   tmux      a running server re-sources the rendered colours
 #   neovim    nothing to do: bromigos-apps' colors/bromigos.lua watches the file
 #   Chromium  a running Chromium/Chrome takes the frame colour (--set-theme-color,
@@ -125,8 +126,11 @@ fi
 
 # mako: the same kind of link, as its whole config (mako 1.8 has no include=), at the
 # path mako reads when ~/.mako/config isn't there. A mako of this user's that's already
-# running reloads it; makoctl is never run otherwise, because a call on the bus with no
-# mako running could start one (mako's D-Bus service file)
+# running reloads it, with the call `makoctl reload` makes (fr.emersion.Mako.Reload on
+# /fr/emersion/Mako) sent with D-Bus activation off: makoctl itself would start mako
+# through mako's D-Bus service file when no mako owns the name on this session's bus (a
+# mako of another session, or one that has just exited), and --auto-start=no makes the
+# bus refuse that call instead
 if [ -f "$dir/mako.ini" ] && command -v mako >/dev/null; then
     target="$cfg/mako/config"
     if [ ! -e "$HOME/.mako/config" ] && [ ! -L "$HOME/.mako/config" ] \
@@ -134,8 +138,9 @@ if [ -f "$dir/mako.ini" ] && command -v mako >/dev/null; then
         mkdir -p "$cfg/mako"
         ln -s "$dir/mako.ini" "$target"
     fi
-    if command -v makoctl >/dev/null && pgrep -u "$UID" -x mako >/dev/null 2>&1; then
-        makoctl reload >/dev/null 2>&1 || true
+    if command -v busctl >/dev/null && pgrep -u "$UID" -x mako >/dev/null 2>&1; then
+        busctl --user --auto-start=no call org.freedesktop.Notifications \
+            /fr/emersion/Mako fr.emersion.Mako Reload >/dev/null 2>&1 || true
     fi
 fi
 
