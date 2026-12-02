@@ -38,6 +38,7 @@ There are three kinds of theme:
 | `lowtown` | colour | Neon on wet asphalt. |
 | `highwind` | colour | Kite-lantern gold on a dusk sky. |
 | `deepvein` | colour | Amethyst on cavern black. |
+| `catppuccin-mocha` | colour | [Catppuccin](https://catppuccin.com)'s Mocha palette: pastels on a deep blue-grey. |
 | `wick-tidewell` | colour | The den in Tidewell's colours: cyan on deep water. |
 | `wick-mire` | colour | The den in Mire's colours: firefly green and moss on black water. |
 
