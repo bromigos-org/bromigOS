@@ -75,6 +75,7 @@ and the Lab board show the same list.
   bromigos connect token --company NAME --name notify_slack
                                       the company's Slack incoming webhook for notices
                                       (notify_discord: Discord's; notify_slack_NAME: another).
+                                      A value that isn't a webhook address is refused here.
                                       Afterwards it says what will and won't be sent there
       --test                          store nothing: ask the lab to post one fixed test message
                                       through the stored webhook and say whether Slack (or
@@ -400,7 +401,11 @@ def tool(kind, argv):
                 return G.BAD
             fields = {"client_id": client_id, "client_secret": G.read_secret("Client secret (not shown): ")}
         else:
-            fields = {"token": G.read_secret("Token (not shown): ")}
+            fields = {"token": G.read_secret("Webhook address (not shown): " if notice else "Token (not shown): ")}
+            if notice and not G.is_webhook(name, fields["token"]):
+                fields = None
+                say(G.not_a_webhook(name))
+                return G.BAD
             if got.get("--project"):
                 fields["project_id"] = got["--project"]
         since = G.now()

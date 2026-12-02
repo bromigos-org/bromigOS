@@ -240,7 +240,9 @@ without being shown:
 bromigos connect token --company example-co --name notify_slack
 ```
 
-Use `notify_discord` for Discord. Your lab picks it up within about seven minutes. Then the command
+Use `notify_discord` for Discord. It must be the webhook's address: a Slack one starts
+`https://hooks.slack.com/`, a Discord one `https://discord.com/api/webhooks/`. Anything else is
+refused before it reaches your lab, and never shown. Your lab picks it up within about seven minutes. Then the command
 says what will and won't be sent there.
 
 **Test it.** An owner asks the lab to post one test message:

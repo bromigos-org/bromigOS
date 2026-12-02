@@ -310,7 +310,7 @@ bromigos connect token --company example-co --name notify_slack      # Slack's i
 bromigos connect token --company example-co --name notify_discord    # Discord's
 ```
 
-`notify_slack_NAME` (and `notify_discord_NAME`) is a further channel, a founder's own, when the lab's settings name it. The lab picks the address up within about seven minutes. Then the command says plainly what will and won't be sent there, so nobody takes a silent channel for a live one, and how to test it.
+It is asked as a webhook address, and a value that isn't one by its shape is refused before anything reaches the lab, without showing it: a Slack one starts `https://hooks.slack.com/`, a Discord one `https://discord.com/api/webhooks/` (or `discordapp.com`), as the lab's sender takes them. `notify_slack_NAME` (and `notify_discord_NAME`) is a further channel, a founder's own, when the lab's settings name it. The lab picks the address up within about seven minutes. Then the command says plainly what will and won't be sent there, so nobody takes a silent channel for a live one, and how to test it.
 
 **What goes there.** Two kinds of notices:
 
@@ -368,7 +368,7 @@ What will and will not be sent to example-co's Slack or Discord:
 
 Each thing is said once. What will be sent: the must-see kinds that are on while a channel delivers, and your own kinds that are on. What will not: a must-see kind an owner turned off, with who and when; a kind that is on while no channel delivers; your own kinds that are off; and, whatever is on, never a call's words, customer details, secrets, or anyone's free text. Times are on this computer's clock, with its zone's short name.
 
-When Slack (or Discord) doesn't take it, the command says why in plain words: the webhook was deleted or copied wrong (404), turned off (403), rate limited, the lab couldn't reach Slack, no webhook is stored yet, the lab hasn't picked the address up yet (about seven minutes after storing), the lab's settings don't send this company's notices to that channel, or the lab's sender isn't taking messages. A person is named, never by an id.
+When Slack (or Discord) doesn't take it, the command says why in plain words: the webhook was deleted or copied wrong (404), turned off (403), rate limited, the lab couldn't reach Slack, what is stored is not a webhook address (today's lab says this and "none is stored" alike, so the command says both), no webhook is stored yet, the lab hasn't picked the address up yet (about seven minutes after storing), the lab's settings don't send this company's notices to that channel, or the lab's sender isn't taking messages. A person is named, never by an id.
 
 It asks the same receiver as `bromigos connect`, with the same sign-in: `POST /v1/connect/notify/test {"company", "channel"}`, then the answer's `poll` (`POST /v1/connect/notify/test/result {"company", "test_id"}`) while the message is on its way, for at most 90 seconds. What will and won't be sent is `GET /v1/t/{tenant}/notify/outside` (owners and members; a viewer is refused), and the must-see switch `POST /v1/t/{tenant}/notify/company {"kind", "on"}` (owners). Every channel, state and name comes from the lab's answer's fields; its `says`, the same again in sentences, isn't printed.
 

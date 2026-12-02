@@ -231,6 +231,44 @@ class NoticeChannels(Base):
         self.assertIn("● your own: reserved, lead_decided (hourly)", flat(out))
         self.assertIn("`bromigos connect token --company example-co --name notify_slack --test`", flat(out))
 
+    def test_a_value_that_isnt_a_webhook_address_is_refused_before_the_lab(self):
+        for name, value in (("notify_slack", "abcdef123456"),                                  # a twelve-character value
+                            ("notify_slack", "http://hooks.slack.com/services/T0000/B0000/x"),  # not https
+                            ("notify_slack", "https://hooks.slack.com.example.net/services/x"),
+                            ("notify_slack", "https://discord.com/api/webhooks/1/abc"),          # Discord's, for Slack
+                            ("notify_discord", WEBHOOK),                                         # Slack's, for Discord
+                            ("notify_discord", "https://discord.com/channels/1/2")):
+            code, out, err = self.run_connect("token", "--company", "example-co", "--name", name, stdin=Pipe(value + "\n"))
+            self.assertEqual(code, G.BAD, (name, value))
+            provider = "Discord" if name == "notify_discord" else "Slack"
+            looks = "https://discord.com/api/webhooks/" if provider == "Discord" else "https://hooks.slack.com/services/"
+            self.assertIn(f"that isn't a {provider} webhook address: one starts {looks}", flat(err))
+            self.assertIn("Nothing was stored.", err)
+            self.assertNotIn(value, out + err, "the value is never shown")
+        self.assertFalse(self.store.command.tools, "nothing reached the lab")
+
+    def test_webhook_addresses_by_their_shape(self):
+        self.assertTrue(G.is_webhook("notify_slack", WEBHOOK))
+        self.assertTrue(G.is_webhook("notify_slack_ops", WEBHOOK))
+        self.assertTrue(G.is_webhook("notify_discord", "https://discord.com/api/webhooks/123/abc_DEF-9"))
+        self.assertTrue(G.is_webhook("notify_discord", "https://discordapp.com/api/webhooks/123/abc"))
+        self.assertFalse(G.is_webhook("notify_discord", "https://discord.com/api/webhookz/123/abc"))
+        self.assertFalse(G.is_webhook("notify_slack", "https://hooks.slack.com/services/a b"))
+        self.assertFalse(G.is_webhook("notify_slack", ""))
+
+    def test_a_test_says_what_is_stored_is_not_a_webhook_address(self):
+        # a lab that tells the two apart
+        self.store.command.notify_test_outcome = ("failed", False, "not_a_webhook")
+        code, out, _err = self.run_connect("token", "--company", "example-co", "--name", "notify_slack", "--test")
+        self.assertEqual(code, G.DENIED)
+        self.assertIn("what is stored is not a webhook address: a Slack one starts https://hooks.slack.com/services/", flat(out))
+        # today's lab: its sender says `no_address` for no value and for one of the wrong shape alike
+        self.store.command.notify_test_outcome = ("failed", False, "no_webhook_stored")
+        code, out, _err = self.run_connect("token", "--company", "example-co", "--name", "notify_slack", "--test")
+        self.assertEqual(code, G.DENIED)
+        self.assertIn("none is stored, or what is stored is not a webhook address", flat(out))
+        self.assertIn("`bromigos connect token --company example-co --name notify_slack`", flat(out))
+
     def test_a_lab_that_cant_say_what_goes_there_is_one_line(self):
         self.store.command.no_notify_routes = True
         code, out, _err = self.run_connect("token", "--company", "example-co", "--name", "notify_slack", "--no-wait",

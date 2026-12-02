@@ -2752,6 +2752,35 @@ def channel_provider(channel):
     return "Discord" if str(channel or "").startswith("notify_discord") else "Slack"
 
 
+# A webhook address by its shape, as the lab's sender takes it (the engine's broker/notify.py:
+# https, the provider's host, a plain path): anything else it never posts to, so the command
+# refuses it before it reaches the lab. Discord's also starts /api/webhooks/.
+WEBHOOK_HOSTS = {"Slack": ("hooks.slack.com",), "Discord": ("discord.com", "discordapp.com")}
+WEBHOOK_LOOKS = {"Slack": "https://hooks.slack.com/services/…", "Discord": "https://discord.com/api/webhooks/…"}
+_WEBHOOK_URL = re.compile(r"https://[A-Za-z0-9.-]{1,200}(:[0-9]{1,5})?/[A-Za-z0-9._~/%-]{1,400}")
+
+
+def is_webhook(channel, value):
+    """Whether `value` has the shape of the webhook address `channel` (notify_slack…, notify_discord…) takes."""
+    provider = channel_provider(channel)
+    value = str(value or "").strip()
+    if not _WEBHOOK_URL.fullmatch(value):
+        return False
+    parts = urllib.parse.urlsplit(value)
+    if parts.hostname not in WEBHOOK_HOSTS[provider]:
+        return False
+    return provider != "Discord" or parts.path.startswith("/api/webhooks/")
+
+
+def not_a_webhook(channel):
+    """The refusal of a value that isn't a webhook address: what one looks like, never the value."""
+    provider = channel_provider(channel)
+    where = ("Slack: your app's Incoming Webhooks, Copy" if provider == "Slack"
+             else "Discord: the channel's Integrations, Webhooks, Copy Webhook URL")
+    return (f"that isn't a {provider} webhook address: one starts {WEBHOOK_LOOKS[provider]} ({where}). "
+            "Nothing was stored.")
+
+
 def test_why(why, provider, company, channel):
     """A failed or unsent test's reason in plain words."""
     why = clean(why, 40)
@@ -2765,8 +2794,14 @@ def test_why(why, provider, company, channel):
         return f"{provider} is taking messages more slowly right now (rate limited). Try the test again in a minute."
     if why == "unreachable":
         return f"the lab couldn't reach {provider} from its network. Try again; `bromigos lab doctor` checks the lab."
+    if why == "not_a_webhook":
+        return (f"what is stored is not a webhook address: a {provider} one starts {WEBHOOK_LOOKS[provider]}. Store the "
+                f"channel's webhook again with `bromigos connect token --company {company} --name {channel}`.")
     if why == "no_webhook_stored":
-        return (f"no webhook is stored for {channel} yet. Store one with "
+        # The lab's sender says the same (`no_address`) for no value and for a value that isn't a
+        # webhook address, so both are said.
+        return (f"the lab holds no webhook address it can use for {channel}: none is stored, or what is stored is not "
+                f"a webhook address (a {provider} one starts {WEBHOOK_LOOKS[provider]}). Store it with "
                 f"`bromigos connect token --company {company} --name {channel}`.")
     if why == "not_yet_in_broker":
         return "the lab hasn't picked up the address yet; it takes about seven minutes after storing. Try the test again then."
