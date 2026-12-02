@@ -1,0 +1,5 @@
+#!/bin/sh
+# A sentinel mako (test_apps_hook_mako): the theme-set hook only looks mako up and must
+# never start it, so any run writes its arguments down and fails.
+echo "mako $*" >>"${MAKO_FIXTURE_LOG:?}"
+exit 1
