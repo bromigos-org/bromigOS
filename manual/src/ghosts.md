@@ -268,6 +268,29 @@ reaches your lab. Your lab keeps the App's id, key, webhook secret and installat
 and makes the company's relay key. You never copy anything. About ten minutes later your
 ghosts' planner wakes on GitHub's events within seconds.
 
+### Your company's Google Cloud
+
+Your ghosts can watch and act on your company's Google Cloud project as its own service
+account, never as you: read its services, alerts and errors, roll a service back, shift its
+traffic, restart it or scale it within your limits, run a job. Nothing is stored for it: no key,
+no password. Your project trusts your lab's own identity, once, and your lab gets tokens that
+last an hour at most. A founder who owns the project sets it up once, with their own gcloud
+sign-in, on their own computer:
+
+```
+bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab --check   # show every change, make none
+bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab           # make them, on your yes
+bromigos connect gcloud --company example-co --project example-prod --show                      # what it may do now
+```
+
+`~/lab` is your lab repository's checkout: your company's file there says what the identity may
+do. The command reads your lab's public keys with `kubectl` (read-only), shows each change in
+plain words, and makes them only when you say yes. Then it fills in your company's file and
+opens the lab repository's pull request; merged, it works. Your sign-in is used for that one run
+and never again. It never gives the identity billing, access control, secrets, or the right to
+create or delete anything: those stay yours. To change what it may do, change the file and run
+it again; it changes only what differs.
+
 ### Notices in Slack or Discord
 
 Your lab can post notices to your company's Slack or Discord channel, so the founders see money

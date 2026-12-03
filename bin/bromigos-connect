@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # bromigos:summary=What each of your companies has connected for its agents (Google Workspace, mail, the tracker, GitHub, the model accounts, its own tools, budgets and switches, social accounts) and how each stands, from your lab's session store
-# bromigos:args=[--company NAME] [--json] | github --company NAME [--events] [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test
-# bromigos:examples=bromigos connect; bromigos connect --company example-co; bromigos connect --json; bromigos connect github --company example-co; bromigos connect github --company example-co --check; bromigos connect github --company example-co --events; bromigos connect google --company example-co --customer-data none; bromigos connect google --company example-co --customer-data none --mail --customer-mail none; bromigos connect google --company example-co --connection sam --use meeting; bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co; bromigos connect admin --company example-co --name funnel; bromigos connect token --company example-co --name studio --project drafts; bromigos connect token --company example-co --name notify_slack; bromigos connect token --company example-co --name notify_slack --test
+# bromigos:args=[--company NAME] [--json] | github --company NAME [--events] [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test | gcloud --company NAME --project ID [--lab-repo DIR] [--check] [--yes] [--show] [--jwks FILE] [--no-pr]
+# bromigos:examples=bromigos connect; bromigos connect --company example-co; bromigos connect --json; bromigos connect github --company example-co; bromigos connect github --company example-co --check; bromigos connect github --company example-co --events; bromigos connect google --company example-co --customer-data none; bromigos connect google --company example-co --customer-data none --mail --customer-mail none; bromigos connect google --company example-co --connection sam --use meeting; bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co; bromigos connect admin --company example-co --name funnel; bromigos connect token --company example-co --name studio --project drafts; bromigos connect token --company example-co --name notify_slack; bromigos connect token --company example-co --name notify_slack --test; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab --check; bromigos connect gcloud --company example-co --project example-prod --show
 """bromigos-connect (`bromigos connect`): your companies' connections for their agents (docs/ghosts.md).
 
 Your ghosts work through accounts their company connects: its Google Workspace, its tracker,
@@ -92,6 +92,23 @@ and the Lab board show the same list.
       --test                          store nothing: ask the lab to post one fixed test message
                                       through the stored webhook and say whether Slack (or
                                       Discord) took it, or why not. An owner only
+  bromigos connect gcloud --company NAME --project ID --lab-repo DIR
+                                      the company's own Google Cloud identity for its agents, set
+                                      up once, by a founder who owns the project, with this
+                                      computer's own gcloud sign-in, for this one run: the lab
+                                      then gets short-lived tokens of a service account of the
+                                      project with no key and no sign-in (the project trusts the
+                                      lab cluster's own public keys, which kubectl reads here).
+                                      What it may do is the company's file in the lab repository
+                                      (DIR, its checkout). Every change is shown first and made
+                                      only on your yes; then the file is filled in and the lab
+                                      repository's pull request opened. Run again, it changes only
+                                      what differs
+      --check                         show what it would change, and change nothing
+      --yes                           make the changes without asking
+      --show                          what the identity may do now, by Google's own answers
+      --jwks FILE                     the cluster's public keys from a file instead of kubectl
+      --no-pr                         fill in the file, but open no pull request
   Which names a company takes is the lab's to say; an unknown one is refused by name.
 
 Marks: ● connected or on, ◐ benched until its window resets, ▲ expires soon, ✕ needs signing in
@@ -115,6 +132,7 @@ for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib
         sys.path.insert(0, candidate)
 
 import bromigos_ghosts as G  # noqa: E402
+import bromigos_gcloud_connect as GC  # noqa: E402
 
 USAGE = __doc__.split("\n\n", 1)[1]
 
@@ -564,7 +582,85 @@ def notice_test(company, channel):
     return code
 
 
+def gcloud(argv, run=None):
+    """`bromigos connect gcloud`: the company's Google Cloud identity (lib/bromigos_gcloud_connect.py)."""
+    run = run or GC.run_program
+    args, got = list(argv), {}
+    while args:
+        a = args.pop(0)
+        if a in ("--company", "--project", "--lab-repo", "--jwks"):
+            if not args:
+                say(f"{a} needs a value")
+                return G.BAD
+            got[a] = args.pop(0)
+        elif a in ("--check", "--yes", "--show", "--no-pr"):
+            got[a] = True
+        else:
+            say(f"unknown option {G.clean(a, 30)}. `bromigos connect --help` lists them.")
+            return G.BAD
+    company, project = got.get("--company", ""), got.get("--project", "")
+    if not G._SLUG.fullmatch(company):
+        say("--company names the company (its short name)")
+        return G.BAD
+    if not GC._PROJECT.fullmatch(project):
+        say("--project is the Google Cloud project's id (lower case, digits and dashes)")
+        return G.BAD
+    lab = os.path.expanduser(got.get("--lab-repo") or os.environ.get("BROMIGOS_LAB_REPO") or os.getcwd())
+    try:
+        path, doc = GC.load_file(lab, company)
+        if doc["broker"].get("project") not in (None, project):
+            raise GC.Problem(f"{company}'s file is for the project {doc['broker']['project']}, not {project}", G.BAD)
+        if got.get("--show"):
+            print("\n".join(GC.show(run, doc, project)))
+            return G.OK
+        status, account, _err = run(["gcloud", "config", "get-value", "account"])
+        account = account.strip() if status == 0 else ""
+        if not account:
+            raise GC.Problem("this computer's gcloud is not signed in: `gcloud auth login` as an owner of the project, then run this again", G.DENIED)
+        issuer, jwks = GC.lab_keys(run, got.get("--jwks", ""), doc["setup"]["issuer"])
+        if issuer != doc["setup"]["issuer"]:
+            raise GC.Problem(f"the cluster's issuer is {issuer}, but {company}'s file says {doc['setup']['issuer']}: fix the file first", G.BAD)
+        plan = GC.Plan(run, doc, project, issuer, jwks).read()
+        print(f"{company}'s Google Cloud identity in {project} (signed in here as {account}, for this run only):")
+        print(f"  the lab's broker, {plan.subject}, acting as {plan.email}")
+        if plan.steps:
+            print(f"{len(plan.steps)} change(s):")
+            for n, (words, _argv) in enumerate(plan.steps, 1):
+                print(f"  {n}. {words}")
+        else:
+            print("Nothing to change in the project: it is set up as the file says.")
+        for note in plan.notes:
+            print("\n".join(G.wrap("Note: " + note, "  ")))
+        if got.get("--check"):
+            print("Checked only: nothing was changed.")
+            return G.OK
+        if plan.steps and not got.get("--yes"):
+            if not sys.stdin.isatty():
+                raise GC.Problem("nothing was changed: run it in a terminal to answer, or with --yes", G.DENIED)
+            if input("Make these changes? [y/N] ").strip().lower() not in ("y", "yes"):
+                print("Nothing was changed.")
+                return G.DENIED
+        GC.apply(plan, print)
+        before = json.dumps(doc["broker"], sort_keys=True)
+        GC.record(path, doc, plan)
+        if json.dumps(doc["broker"], sort_keys=True) == before:
+            print(f"{company}'s file already says so: nothing to commit.")
+            return G.OK
+        print(f"Recorded in {os.path.relpath(path, lab)}: project number {plan.number}, {plan.email}, key ids {', '.join(plan.kids)}.")
+        if got.get("--no-pr"):
+            print("Commit that file and open the lab repository's pull request; merged, the broker's pod gets its token.")
+            return G.OK
+        url = GC.pull_request(run, lab, path, company, plan)
+        print(f"Opened the lab repository's pull request{': ' + url if url else ''}. Merged, the broker's pod gets its token and the identity works.")
+        return G.OK
+    except GC.Problem as e:
+        say(e.words)
+        return e.code
+
+
 def main(argv):
+    if argv[:1] == ["gcloud"] and not any(a in ("-h", "--help") for a in argv):
+        return gcloud(argv[1:])
     if argv[:1] in (["admin"], ["token"]) and not any(a in ("-h", "--help") for a in argv):
         return tool(argv[0], argv[1:])
     if argv[:1] == ["google"] and not any(a in ("-h", "--help") for a in argv):

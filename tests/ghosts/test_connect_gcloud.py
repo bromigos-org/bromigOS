@@ -1,0 +1,212 @@
+"""`bromigos connect gcloud`: a company's own Google Cloud identity, set up once, against a
+stand-in gcloud, kubectl, git and gh (no project, no cluster, no network).
+
+    PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p test_connect_gcloud.py
+"""
+import contextlib
+import copy
+import io
+import json
+import os
+import tempfile
+import unittest
+
+from test_connect import CONNECT
+from test_ghosts import G  # noqa: F401
+
+import bromigos_gcloud_connect as GC
+
+SUBJECT = "system:serviceaccount:agent-broker:agent-broker"
+ISSUER = "https://kubernetes.default.svc.cluster.local"
+JWKS = {"keys": [{"kty": "RSA", "alg": "RS256", "use": "sig", "kid": "key-one", "n": "AQAB" * 8, "e": "AQAB"}]}
+FILE = {
+    "company": "example-co", "namespace": "agent-broker",
+    "setup": {"pool": "lab-pool", "provider": "example-co-broker", "service_account": "lab-operator", "issuer": ISSUER, "subject": SUBJECT},
+    "roles": {"read": ["roles/monitoring.viewer", "roles/run.viewer"],
+              "act": {"id": "labOperator", "title": "Lab operator", "description": "acts", "permissions": ["run.services.update", "run.services.get"]},
+              "run_as": [], "billing_dataset": "", "subscriptions": ["alerts-lab"]},
+    "broker": {"project": "example-prod", "pool": "lab-pool", "provider": "example-co-broker", "managed": "lab", "held": True, "jwks_kids": [],
+               "acts": {"switch": "on", "topics": ["lab-events"]}},
+}
+EMAIL = "lab-operator@example-prod.iam.gserviceaccount.com"
+PRINCIPAL = f"principal://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/lab-pool/subject/{SUBJECT}"
+
+
+class FakeTools:
+    """gcloud, kubectl, git and gh as the command runs them: a project that starts empty
+    (or set up), and every call kept."""
+
+    def __init__(self, set_up=False):
+        self.calls = []
+        self.set_up = set_up
+        self.fail = None
+        self.signed_in = "founder@example.com"
+
+    def __call__(self, argv, stdin=None):
+        self.calls.append(argv)
+        line = " ".join(argv)
+        if self.fail and self.fail in line:
+            return 1, "", "PERMISSION_DENIED: not allowed"
+        if argv[:3] == ["kubectl", "get", "--raw"]:
+            return 0, json.dumps({"issuer": ISSUER} if "openid-configuration" in argv[3] else JWKS), ""
+        if argv[:4] == ["gcloud", "config", "get-value", "account"]:
+            return 0, self.signed_in + "\n", ""
+        if argv[:3] == ["gcloud", "projects", "describe"]:
+            return 0, json.dumps({"projectNumber": "123456789012"}), ""
+        if argv[:3] == ["gcloud", "services", "list"]:
+            names = ["iam.googleapis.com", "iamcredentials.googleapis.com", "sts.googleapis.com"] if self.set_up else ["iam.googleapis.com"]
+            return 0, json.dumps([{"config": {"name": n}} for n in names]), ""
+        if "describe" in argv and not self.set_up:
+            return 1, "", "NOT_FOUND"
+        if argv[:5] == ["gcloud", "iam", "workload-identity-pools", "providers", "describe"]:
+            return 0, json.dumps({"oidc": {"issuerUri": ISSUER, "jwksJson": json.dumps(JWKS)}, "attributeCondition": f"assertion.sub == '{SUBJECT}'",
+                                  "attributeMapping": {"google.subject": "assertion.sub"}}), ""
+        if argv[:4] == ["gcloud", "iam", "roles", "describe"]:
+            return 0, json.dumps({"includedPermissions": ["run.services.get", "run.services.update"]}), ""
+        if argv[:3] == ["gcloud", "projects", "get-iam-policy"]:
+            bindings = [{"role": r, "members": [f"serviceAccount:{EMAIL}"]} for r in
+                        ("roles/monitoring.viewer", "roles/run.viewer", "projects/example-prod/roles/labOperator")] if self.set_up else []
+            return 0, json.dumps({"bindings": bindings}), ""
+        if argv[:4] == ["gcloud", "iam", "service-accounts", "get-iam-policy"]:
+            return 0, json.dumps({"bindings": [{"role": "roles/iam.workloadIdentityUser", "members": [PRINCIPAL]}] if self.set_up else []}), ""
+        if argv[:4] == ["gcloud", "pubsub", "subscriptions", "get-iam-policy"]:
+            return 0, json.dumps({"bindings": [{"role": "roles/pubsub.subscriber", "members": [f"serviceAccount:{EMAIL}"]}] if self.set_up else []}), ""
+        if argv[:5] == ["gcloud", "iam", "service-accounts", "keys", "list"]:
+            return 0, "[]", ""
+        if argv[:2] == ["git", "-C"] and "remote" in argv:
+            return 0, "git@github.com:example-org/lab.git\n", ""
+        if argv[:3] == ["gh", "pr", "create"]:
+            return 0, "https://github.com/example-org/lab/pull/7\n", ""
+        if "describe" in argv:
+            return 0, "{}", ""
+        return 0, "", ""
+
+    def changes(self):
+        return [c for c in self.calls if c[0] == "gcloud" and any(w in c for w in ("create", "create-oidc", "update-oidc", "enable", "update",
+                                                                                   "add-iam-policy-binding", "remove-iam-policy-binding", "undelete"))]
+
+
+class ConnectGcloud(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.lab = self.dir.name
+        os.makedirs(os.path.join(self.lab, GC.FILE_DIR))
+        self.write(FILE)
+
+    def write(self, doc):
+        self.path = os.path.join(self.lab, GC.FILE_DIR, "example-co.json")
+        with open(self.path, "w", encoding="utf-8") as handle:
+            json.dump(doc, handle)
+
+    def read(self):
+        with open(self.path, encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def run_cli(self, tools, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = CONNECT.gcloud(["--company", "example-co", "--project", "example-prod", "--lab-repo", self.lab, *argv], run=tools)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_check_shows_every_change_and_makes_none(self):
+        tools = FakeTools()
+        code, out, err = self.run_cli(tools, "--check")
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(tools.changes(), [], "a dry run changes nothing")
+        for words in ("turn on iamcredentials.googleapis.com, sts.googleapis.com", "make the workload identity pool lab-pool",
+                      "make the OIDC provider example-co-broker", "key-one", "make the service account " + EMAIL, "make the custom role labOperator",
+                      "give it roles/monitoring.viewer", "give it projects/example-prod/roles/labOperator", "roles/iam.workloadIdentityUser for " + PRINCIPAL,
+                      "pull the subscription alerts-lab", "make the topic lab-events", "Checked only: nothing was changed", "founder@example.com",
+                      "roles/billing.viewer"):
+            self.assertIn(words, out)
+        self.assertEqual(self.read(), FILE, "and the file is as it was")
+
+    def test_yes_makes_them_records_them_and_opens_the_pull_request(self):
+        tools = FakeTools()
+        code, out, err = self.run_cli(tools, "--yes")
+        self.assertEqual((code, err), (0, ""), out)
+        provider = next(c for c in tools.calls if "create-oidc" in c)
+        self.assertIn(f"--attribute-condition=assertion.sub == '{SUBJECT}'", provider)
+        self.assertIn("--attribute-mapping=google.subject=assertion.sub", provider)
+        self.assertIn(f"--issuer-uri={ISSUER}", provider)
+        jwk_flag = next(a for a in provider if a.startswith("--jwk-json-path="))
+        self.assertNotIn("{jwks}", jwk_flag, "the public keys went in a file of their own")
+        binding = next(c for c in tools.calls if "add-iam-policy-binding" in c and "--role=roles/iam.workloadIdentityUser" in c)
+        self.assertIn(f"--member={PRINCIPAL}", binding, "one principal, never a principalSet")
+        role = next(c for c in tools.calls if c[:4] == ["gcloud", "iam", "roles", "create"])
+        self.assertIn("--permissions=run.services.get,run.services.update", role)
+        broker = self.read()["broker"]
+        self.assertEqual((broker["held"], broker["project_number"], broker["service_account"], broker["jwks_kids"]),
+                         (False, "123456789012", EMAIL, ["key-one"]))
+        self.assertIn(["gh", "pr", "create", "--repo", "example-org/lab", "--head", "gcp-connect-example-co", "--title",
+                       "example-co: its Google Cloud identity is connected (example-prod)"], [c[:9] for c in tools.calls])
+        self.assertIn("https://github.com/example-org/lab/pull/7", out)
+
+    def test_run_again_on_a_project_that_is_set_up_changes_nothing(self):
+        tools = FakeTools(set_up=True)
+        code, out, _err = self.run_cli(tools, "--yes", "--no-pr")
+        self.assertEqual(code, 0)
+        self.assertIn("Nothing to change in the project", out)
+        self.assertEqual(tools.changes(), [])
+
+    def test_a_role_the_file_no_longer_lists_is_taken_away_and_rotated_keys_are_uploaded(self):
+        doc = copy.deepcopy(FILE)
+        doc["roles"]["read"] = ["roles/monitoring.viewer"]
+        self.write(doc)
+        tools = FakeTools(set_up=True)
+        rotated = {"keys": [dict(JWKS["keys"][0], kid="key-two")]}
+        jwks = os.path.join(self.lab, "jwks.json")
+        with open(jwks, "w", encoding="utf-8") as handle:
+            json.dump(rotated, handle)
+        code, out, _err = self.run_cli(tools, "--check", "--jwks", jwks)
+        self.assertEqual(code, 0)
+        self.assertIn("take roles/run.viewer away", out)
+        self.assertIn("keys key-one to key-two", out)
+
+    def test_refusals(self):
+        tools = FakeTools()
+        tools.signed_in = ""
+        self.assertEqual(self.run_cli(tools, "--check")[0], G.DENIED, "no gcloud sign-in on this computer")
+        for bad_role in ("roles/owner", "roles/iam.serviceAccountAdmin", "roles/secretmanager.secretAccessor", "roles/billing.admin"):
+            doc = copy.deepcopy(FILE)
+            doc["roles"]["read"] = [bad_role]
+            self.write(doc)
+            code, _out, err = self.run_cli(FakeTools(), "--check")
+            self.assertEqual(code, G.BAD, bad_role)
+            self.assertIn("never given", err)
+        doc = copy.deepcopy(FILE)
+        doc["roles"]["act"]["permissions"] = ["run.services.delete"]
+        self.write(doc)
+        self.assertEqual(self.run_cli(FakeTools(), "--check")[0], G.BAD)
+        self.write(dict(FILE, broker=dict(FILE["broker"], managed="external")))
+        self.assertIn("own Terraform", self.run_cli(FakeTools(), "--check")[2])
+        self.write(FILE)
+        private = os.path.join(self.lab, "private.json")
+        with open(private, "w", encoding="utf-8") as handle:
+            json.dump({"keys": [dict(JWKS["keys"][0], d="secret")]}, handle)
+        self.assertIn("private key", self.run_cli(FakeTools(), "--check", "--jwks", private)[2])
+        self.assertEqual(CONNECT.gcloud(["--company", "example-co", "--project", "Bad_Project"], run=FakeTools()), G.BAD)
+        code, _out, err = self.run_cli(FakeTools(), "--check", "--lab-repo", os.path.join(self.lab, "nowhere"))
+        self.assertEqual(code, G.BAD)
+        self.assertIn("give --lab-repo", err)
+
+    def test_a_failed_step_stops_and_says_what_is_left(self):
+        tools = FakeTools()
+        tools.fail = "roles create"
+        code, _out, err = self.run_cli(tools, "--yes")
+        self.assertEqual(code, 3)
+        self.assertIn("make the custom role labOperator (2 permissions), failed", err)
+        self.assertIn("run the command again", err)
+        self.assertTrue(self.read()["broker"]["held"], "nothing recorded until every step is made")
+
+    def test_show_says_what_it_may_do(self):
+        code, out, _err = self.run_cli(FakeTools(set_up=True), "--show")
+        self.assertEqual(code, 0)
+        self.assertIn("roles on the project: projects/example-prod/roles/labOperator, roles/monitoring.viewer, roles/run.viewer", out)
+        self.assertIn("who may act as it: " + PRINCIPAL, out)
+        self.assertIn("keys: none", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

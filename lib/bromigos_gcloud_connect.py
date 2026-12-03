@@ -1,0 +1,372 @@
+"""`bromigos connect gcloud`: a company's own Google Cloud identity for its agents, set up once.
+
+A company's agents act on its Google Cloud project as a service account of that project,
+reached from the lab with no stored key and no sign-in: the project's workload identity
+provider trusts the lab cluster's own service-account tokens (its public keys uploaded with
+the provider, so the lab needs no public address), for exactly one subject, the lab's
+account broker. This command makes those pieces in the project, once, with the founder's
+own gcloud sign-in on this computer, which is used for this one run and never again:
+
+  * the APIs the exchange needs (IAM, IAM Credentials, Security Token Service);
+  * the workload identity pool and its OIDC provider: the lab's issuer, its public keys
+    (JWKS), `google.subject=assertion.sub`, and the condition that the subject is the
+    broker's;
+  * the service account, its read roles, one custom role for its operational acts, and
+    the one roles/iam.workloadIdentityUser binding for the broker's principal;
+  * the Pub/Sub topics it may publish to and the subscriptions it may pull, when listed.
+
+What to make comes from the company's file in the lab's repository
+(`helm/agent-broker/gcp/<company>.json`: `setup`, `roles`, `broker`). The issuer and the
+public keys come from the lab (`kubectl get --raw`, read-only). Everything is read first and
+printed as a plan; nothing changes until the founder says yes. Run again, it changes only
+what differs: a role the file no longer lists is removed from the service account.
+
+Afterwards it records the project number, the service account and the key ids in the
+company's file, marks it connected, and opens the lab repository's pull request; once that
+is merged, the broker's pod gets its token and the identity works.
+
+Standard library only; gcloud, kubectl, git and gh are run as programs.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import tempfile
+
+EXCHANGE_APIS = ("iam.googleapis.com", "iamcredentials.googleapis.com", "sts.googleapis.com")
+FILE_DIR = os.path.join("helm", "agent-broker", "gcp")
+_PROJECT = re.compile(r"[a-z][a-z0-9-]{4,28}[a-z0-9]")
+_NAME = re.compile(r"[a-z][a-z0-9-]{2,30}[a-z0-9]")
+_ROLE = re.compile(r"roles/[a-zA-Z0-9_.]{3,100}")
+_ROLE_ID = re.compile(r"[a-zA-Z0-9_.]{3,64}")
+_PERMISSION = re.compile(r"[a-z][a-zA-Z0-9]*\.[a-zA-Z0-9]+\.[a-zA-Z0-9]+")
+_SUBJECT = re.compile(r"system:serviceaccount:[a-z0-9-]{1,63}:[a-z0-9-]{1,253}")
+_ISSUER = re.compile(r"https://[A-Za-z0-9.-]{1,200}(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]{0,200})?")
+_TOPIC = re.compile(r"[A-Za-z][A-Za-z0-9._~+%-]{2,254}")
+_EMAIL = re.compile(r"[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com")
+# Never granted by this command, whatever a file says: the founders' areas.
+_NEVER = re.compile(r"(owner|editor|admin|iam\.|securityAdmin|secretmanager|billing\.(admin|user)|serviceAccountKeyAdmin|"
+                    r"serviceAccountTokenCreator|workloadIdentityPoolAdmin|resourcemanager|\.setIamPolicy|\.delete$|\.create$|"
+                    r"actAs$|getData$|objects\.get$)")
+
+
+class Problem(Exception):
+    """Something the founder must know; `code` is the command's exit status."""
+
+    def __init__(self, words: str, code: int = 3):
+        super().__init__(words)
+        self.words = words
+        self.code = code
+
+
+def run_program(argv: list, stdin: str | None = None) -> tuple[int, str, str]:
+    """(status, stdout, stderr) of a program. The default runner; tests pass their own."""
+    try:
+        done = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=300, check=False)
+    except FileNotFoundError:
+        return 127, "", f"{argv[0]} is not installed"
+    except subprocess.TimeoutExpired:
+        return 124, "", f"{argv[0]} took longer than five minutes"
+    return done.returncode, done.stdout, done.stderr
+
+
+def load_file(lab_repo: str, company: str) -> tuple[str, dict]:
+    """(path, document) of the company's file, checked."""
+    path = os.path.join(lab_repo, FILE_DIR, f"{company}.json")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            doc = json.load(handle)
+    except FileNotFoundError as error:
+        raise Problem(f"there is no {os.path.join(FILE_DIR, company + '.json')} in {lab_repo}: give --lab-repo the lab repository's checkout, "
+                      "where the company's Google Cloud file is", 2) from error
+    except ValueError as error:
+        raise Problem(f"{path} is not JSON", 2) from error
+    if not isinstance(doc, dict) or doc.get("company") != company:
+        raise Problem(f"{path} is not {company}'s file", 2)
+    setup, roles, broker = doc.get("setup"), doc.get("roles"), doc.get("broker")
+    if not all(isinstance(x, dict) for x in (setup, roles, broker)):
+        raise Problem(f"{path} needs its setup, roles and broker parts", 2)
+    if broker.get("managed", "lab") != "lab":
+        raise Problem(f"{company}'s identity is set up by the company's own Terraform (managed: external), not by this command", 2)
+    checks = ((_NAME, setup.get("pool"), "setup.pool"), (_NAME, setup.get("provider"), "setup.provider"),
+              (re.compile(r"[a-z][a-z0-9-]{4,28}[a-z0-9]"), setup.get("service_account"), "setup.service_account"),
+              (_ISSUER, setup.get("issuer"), "setup.issuer"), (_SUBJECT, setup.get("subject"), "setup.subject"))
+    for rx, value, where in checks:
+        if not isinstance(value, str) or not rx.fullmatch(value):
+            raise Problem(f"{path}: {where} is not of its shape", 2)
+    read = roles.get("read") or []
+    act = roles.get("act") or {}
+    if not isinstance(read, list) or not all(isinstance(r, str) and _ROLE.fullmatch(r) for r in read):
+        raise Problem(f"{path}: roles.read is a list of roles/…", 2)
+    if act and (not isinstance(act, dict) or not _ROLE_ID.fullmatch(str(act.get("id") or ""))
+                or not all(isinstance(p, str) and _PERMISSION.fullmatch(p) for p in act.get("permissions") or [])):
+        raise Problem(f"{path}: roles.act is {{id, title, description, permissions}}", 2)
+    for name in read + list(act.get("permissions") or []):
+        if _NEVER.search(name):
+            raise Problem(f"{path}: {name} is never given to the agents' identity (the founders' areas: IAM, secrets, billing, "
+                          "creating or deleting anything)", 2)
+    for key in ("run_as", "subscriptions"):
+        if not isinstance(roles.get(key, []), list):
+            raise Problem(f"{path}: roles.{key} is a list", 2)
+    return path, doc
+
+
+def lab_keys(run, jwks_file: str = "", issuer: str = "") -> tuple[str, dict]:
+    """(issuer, JWKS) of the lab cluster's service-account tokens: from the cluster with
+    kubectl (read-only), or from a file of its public keys."""
+    if jwks_file:
+        try:
+            with open(jwks_file, encoding="utf-8") as handle:
+                jwks = json.load(handle)
+        except (OSError, ValueError) as error:
+            raise Problem(f"{jwks_file} is not a JWKS file", 2) from error
+    else:
+        status, out, err = run(["kubectl", "get", "--raw", "/.well-known/openid-configuration"])
+        if status != 0:
+            raise Problem("kubectl could not read the lab cluster's issuer (is this computer's kubeconfig the lab's?); "
+                          f"or give --jwks with the cluster's public keys. kubectl said: {err.strip()[:200]}", 4)
+        try:
+            issuer = json.loads(out).get("issuer") or ""
+        except ValueError as error:
+            raise Problem("the cluster's OpenID configuration is not JSON", 4) from error
+        status, out, err = run(["kubectl", "get", "--raw", "/openid/v1/jwks"])
+        if status != 0:
+            raise Problem(f"kubectl could not read the lab cluster's public keys: {err.strip()[:200]}", 4)
+        try:
+            jwks = json.loads(out)
+        except ValueError as error:
+            raise Problem("the cluster's JWKS is not JSON", 4) from error
+    keys = jwks.get("keys") if isinstance(jwks, dict) else None
+    if not isinstance(keys, list) or not keys or not all(isinstance(k, dict) and isinstance(k.get("kid"), str) for k in keys):
+        raise Problem("the cluster's JWKS has no keys", 4)
+    if any("d" in k or "p" in k or "q" in k for k in keys):
+        raise Problem("that JWKS holds a private key: only the cluster's public keys go to Google", 2)
+    return issuer, {"keys": [{k: v for k, v in key.items() if k in ("kty", "alg", "use", "kid", "n", "e", "crv", "x", "y")} for key in keys]}
+
+
+def _json(run, argv: list):
+    status, out, _err = run(argv)
+    if status != 0:
+        return None
+    try:
+        return json.loads(out) if out.strip() else {}
+    except ValueError:
+        return None
+
+
+class Plan:
+    """What is there and what to change, read with the founder's gcloud."""
+
+    def __init__(self, run, doc: dict, project: str, issuer: str, jwks: dict):
+        self.run, self.doc, self.project, self.issuer, self.jwks = run, doc, project, issuer, jwks
+        setup = doc["setup"]
+        self.pool, self.provider, self.subject = setup["pool"], setup["provider"], setup["subject"]
+        self.email = f"{setup['service_account']}@{project}.iam.gserviceaccount.com"
+        self.number = ""
+        self.steps: list = []      # (words, argv)
+        self.notes: list = []      # what it will not do, said once
+        self.kids = sorted(k["kid"] for k in jwks["keys"])
+
+    @property
+    def principal(self) -> str:
+        return (f"principal://iam.googleapis.com/projects/{self.number}/locations/global/workloadIdentityPools/{self.pool}"
+                f"/subject/{self.subject}")
+
+    @property
+    def condition(self) -> str:
+        return f"assertion.sub == '{self.subject}'"
+
+    def g(self, *args) -> list:
+        return ["gcloud", *args, f"--project={self.project}"]
+
+    def read(self) -> "Plan":
+        run, p = self.run, self.project
+        found = _json(run, ["gcloud", "projects", "describe", p, "--format=json"])
+        if not found or not str(found.get("projectNumber") or "").isdigit():
+            raise Problem(f"gcloud could not read the project {p}: is it the right id, and is this computer's gcloud signed in as one "
+                          "of its owners (gcloud auth login)?", 3)
+        self.number = str(found["projectNumber"])
+        enabled = _json(run, self.g("services", "list", "--enabled", "--format=json")) or []
+        have = {str((s.get("config") or {}).get("name") or s.get("name", "").rsplit("/", 1)[-1]) for s in enabled if isinstance(s, dict)}
+        missing = [a for a in EXCHANGE_APIS if a not in have]
+        if missing:
+            self.steps.append((f"turn on {', '.join(missing)} (the token exchange)", self.g("services", "enable", *missing)))
+        if _json(run, self.g("iam", "workload-identity-pools", "describe", self.pool, "--location=global", "--format=json")) is None:
+            self.steps.append((f"make the workload identity pool {self.pool}",
+                               self.g("iam", "workload-identity-pools", "create", self.pool, "--location=global",
+                                      "--display-name=Lab agents", "--description=The lab's account broker, by its own service-account tokens")))
+        provider = _json(run, self.g("iam", "workload-identity-pools", "providers", "describe", self.provider, "--location=global",
+                                     f"--workload-identity-pool={self.pool}", "--format=json"))
+        common = ["--location=global", f"--workload-identity-pool={self.pool}", f"--issuer-uri={self.issuer}",
+                  "--attribute-mapping=google.subject=assertion.sub", f"--attribute-condition={self.condition}", "--jwk-json-path={jwks}"]
+        if provider is None:
+            self.steps.append((f"make the OIDC provider {self.provider}: issuer {self.issuer}, the lab's public keys {', '.join(self.kids)}, "
+                               f"only the subject {self.subject}", self.g("iam", "workload-identity-pools", "providers", "create-oidc", self.provider, *common)))
+        else:
+            oidc = provider.get("oidc") or {}
+            try:
+                uploaded = sorted(k.get("kid") for k in json.loads(oidc.get("jwksJson") or "{}").get("keys", []))
+            except (ValueError, AttributeError):
+                uploaded = []
+            differs = [w for w, bad in (("issuer", oidc.get("issuerUri") != self.issuer), ("keys", uploaded != self.kids),
+                                        ("condition", provider.get("attributeCondition") != self.condition),
+                                        ("mapping", (provider.get("attributeMapping") or {}) != {"google.subject": "assertion.sub"}),
+                                        ("disabled", provider.get("disabled") is True)) if bad]
+            if differs:
+                self.steps.append((f"bring the provider {self.provider} up to date ({', '.join(differs)}"
+                                   + (f": keys {', '.join(uploaded) or 'none'} to {', '.join(self.kids)}" if "keys" in differs else "") + ")",
+                                   self.g("iam", "workload-identity-pools", "providers", "update-oidc", self.provider, *common)))
+        if _json(run, self.g("iam", "service-accounts", "describe", self.email, "--format=json")) is None:
+            self.steps.append((f"make the service account {self.email}",
+                               self.g("iam", "service-accounts", "create", self.doc["setup"]["service_account"], "--display-name=Lab agents",
+                                      "--description=The company's agents, through the lab's account broker. No key: workload identity only.")))
+        roles = self.doc["roles"]
+        wanted = list(dict.fromkeys(roles.get("read") or []))
+        act = roles.get("act") or {}
+        if act:
+            role_name = f"projects/{p}/roles/{act['id']}"
+            wanted.append(role_name)
+            permissions = sorted(set(act.get("permissions") or []))
+            current = _json(run, self.g("iam", "roles", "describe", act["id"], "--format=json"))
+            flags = [f"--title={act.get('title') or act['id']}", f"--description={act.get('description') or ''}",
+                     f"--permissions={','.join(permissions)}", "--stage=GA"]
+            if current is None:
+                self.steps.append((f"make the custom role {act['id']} ({len(permissions)} permissions)", self.g("iam", "roles", "create", act["id"], *flags)))
+            else:
+                if current.get("deleted"):
+                    self.steps.append((f"bring back the custom role {act['id']}", self.g("iam", "roles", "undelete", act["id"])))
+                have_p = sorted(current.get("includedPermissions") or [])
+                if have_p != permissions:
+                    added, gone = sorted(set(permissions) - set(have_p)), sorted(set(have_p) - set(permissions))
+                    self.steps.append((f"change the custom role {act['id']}: " + "; ".join(x for x in (
+                        f"add {', '.join(added)}" if added else "", f"remove {', '.join(gone)}" if gone else "") if x),
+                        self.g("iam", "roles", "update", act["id"], *flags[:3])))
+        if roles.get("billing_dataset"):
+            wanted.append("roles/bigquery.jobUser")
+            self.notes.append(f"Give {self.email} roles/bigquery.dataViewer on the billing export dataset {roles['billing_dataset']} only "
+                              "(BigQuery's dataset sharing, or bq add-iam-policy-binding); this command does not change a dataset's access.")
+        policy = _json(run, ["gcloud", "projects", "get-iam-policy", p, "--format=json"]) or {}
+        member = f"serviceAccount:{self.email}"
+        bound = sorted({b.get("role") for b in policy.get("bindings") or [] if member in (b.get("members") or []) and not b.get("condition")})
+        for role in wanted:
+            if role not in bound:
+                self.steps.append((f"give it {role}", ["gcloud", "projects", "add-iam-policy-binding", p, f"--member={member}", f"--role={role}",
+                                                       "--condition=None", "--format=none"]))
+        for role in bound:
+            if role not in wanted:
+                self.steps.append((f"take {role} away (the file no longer lists it)",
+                                   ["gcloud", "projects", "remove-iam-policy-binding", p, f"--member={member}", f"--role={role}", "--condition=None",
+                                    "--format=none"]))
+        sa_policy = _json(run, self.g("iam", "service-accounts", "get-iam-policy", self.email, "--format=json")) or {}
+        users = {m for b in sa_policy.get("bindings") or [] if b.get("role") == "roles/iam.workloadIdentityUser" for m in b.get("members") or []}
+        if self.principal not in users:
+            self.steps.append((f"let the lab's broker act as it: roles/iam.workloadIdentityUser for {self.principal} alone",
+                               self.g("iam", "service-accounts", "add-iam-policy-binding", self.email, "--role=roles/iam.workloadIdentityUser",
+                                      f"--member={self.principal}", "--format=none")))
+        others = sorted(users - {self.principal})
+        if others:
+            self.notes.append(f"Others may also act as {self.email} (roles/iam.workloadIdentityUser): {', '.join(others)}. "
+                              "Left as they are; take them away in the console if they should not.")
+        for runtime in roles.get("run_as") or []:
+            if not isinstance(runtime, str) or not _EMAIL.fullmatch(runtime):
+                raise Problem(f"roles.run_as: {str(runtime)[:80]} is not a service account's address", 2)
+            self.steps.append((f"let it deploy Cloud Run revisions as {runtime} (restart and scale need it)",
+                               self.g("iam", "service-accounts", "add-iam-policy-binding", runtime, "--role=roles/iam.serviceAccountUser",
+                                      f"--member={member}", "--format=none")))
+        for sub in roles.get("subscriptions") or []:
+            if not isinstance(sub, str) or not _TOPIC.fullmatch(sub):
+                raise Problem(f"roles.subscriptions: {str(sub)[:80]} is not a subscription's name", 2)
+            sub_policy = _json(run, self.g("pubsub", "subscriptions", "get-iam-policy", sub, "--format=json")) or {}
+            if not any(b.get("role") == "roles/pubsub.subscriber" and member in (b.get("members") or []) for b in sub_policy.get("bindings") or []):
+                self.steps.append((f"let it pull the subscription {sub}", self.g("pubsub", "subscriptions", "add-iam-policy-binding", sub,
+                                                                                 f"--member={member}", "--role=roles/pubsub.subscriber", "--format=none")))
+        for topic in ((self.doc["broker"].get("acts") or {}).get("topics") or []):
+            if not isinstance(topic, str) or not _TOPIC.fullmatch(topic):
+                raise Problem(f"broker.acts.topics: {str(topic)[:80]} is not a topic's name", 2)
+            if _json(run, self.g("pubsub", "topics", "describe", topic, "--format=json")) is None:
+                self.steps.append((f"make the topic {topic} (its agents may publish to it)", self.g("pubsub", "topics", "create", topic)))
+        self.notes.append("Billing at the billing-account level (roles/billing.viewer) is not given: it sees every project on the account. "
+                          "A founder gives it separately if wanted.")
+        return self
+
+
+def apply(plan: Plan, say) -> None:
+    """Each step in order, with the public keys in a file of their own for the provider's."""
+    with tempfile.TemporaryDirectory(prefix="bromigos-gcloud-") as tmp:
+        jwks_path = os.path.join(tmp, "jwks.json")
+        with open(jwks_path, "w", encoding="utf-8") as handle:
+            json.dump(plan.jwks, handle)
+        for n, (words, argv) in enumerate(plan.steps, 1):
+            argv = [a.replace("{jwks}", jwks_path) for a in argv]
+            status, _out, err = plan.run(argv)
+            if status != 0:
+                left = len(plan.steps) - n
+                raise Problem(f"step {n}, {words}, failed: {err.strip()[:400]}. {left} step(s) not made; run the command again once it is fixed "
+                              "(it reads what is there and goes on).", 3)
+            say(f"  done: {words}")
+
+
+def record(path: str, doc: dict, plan: Plan) -> dict:
+    """The company's file with what the broker needs, connected."""
+    broker = doc["broker"]
+    broker.update(project=plan.project, project_number=plan.number, pool=plan.pool, provider=plan.provider, service_account=plan.email,
+                  jwks_kids=plan.kids, held=False)
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(doc, handle, indent=2)
+        handle.write("\n")
+    return doc
+
+
+def pull_request(run, lab_repo: str, path: str, company: str, plan: Plan) -> str:
+    """A branch, one commit and the lab repository's pull request; its address, or ''."""
+    branch = f"gcp-connect-{company}"
+    rel = os.path.relpath(path, lab_repo)
+    title = f"{company}: its Google Cloud identity is connected ({plan.project})"
+    body = (f"`bromigos connect gcloud --company {company} --project {plan.project}` made the company's Google Cloud identity and recorded it "
+            f"here: project number {plan.number}, service account `{plan.email}`, the lab's key ids {', '.join(plan.kids)}. Merging this gives "
+            "the account broker's pod its projected token, and the identity works.")
+    for argv in (["git", "-C", lab_repo, "checkout", "-B", branch], ["git", "-C", lab_repo, "add", rel],
+                 ["git", "-C", lab_repo, "commit", "-m", title, "--", rel], ["git", "-C", lab_repo, "push", "-u", "origin", branch, "--force-with-lease"]):
+        status, _out, err = run(argv)
+        if status != 0:
+            raise Problem(f"the file is written but the pull request was not opened ({argv[3] if len(argv) > 3 else argv[0]}: {err.strip()[:200]}): "
+                          f"commit {rel} and open it yourself", 5)
+    status, out, err = run(["gh", "pr", "create", "--repo", _origin(run, lab_repo), "--head", branch, "--title", title, "--body", body])
+    if status != 0:
+        raise Problem(f"the branch {branch} is pushed but gh could not open the pull request: {err.strip()[:200]}", 5)
+    return out.strip().splitlines()[-1] if out.strip() else ""
+
+
+def _origin(run, lab_repo: str) -> str:
+    status, out, _err = run(["git", "-C", lab_repo, "remote", "get-url", "origin"])
+    found = re.search(r"github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?$", out.strip()) if status == 0 else None
+    if not found:
+        raise Problem("the lab repository's origin is not a GitHub repository", 5)
+    return found.group(1)
+
+
+def show(run, doc: dict, project: str) -> list:
+    """What the identity may do now, by Google's own answers (read-only)."""
+    email = f"{doc['setup']['service_account']}@{project}.iam.gserviceaccount.com"
+    member = f"serviceAccount:{email}"
+    lines = [f"{email}:"]
+    policy = _json(run, ["gcloud", "projects", "get-iam-policy", project, "--format=json"])
+    if policy is None:
+        raise Problem(f"gcloud could not read {project}'s access: is this computer's gcloud signed in as one of its owners?", 3)
+    roles = sorted({b.get("role") for b in policy.get("bindings") or [] if member in (b.get("members") or [])})
+    lines.append("  roles on the project: " + (", ".join(roles) if roles else "none"))
+    act = (doc.get("roles") or {}).get("act") or {}
+    if act:
+        role = _json(run, ["gcloud", "iam", "roles", "describe", act["id"], f"--project={project}", "--format=json"])
+        perms = sorted((role or {}).get("includedPermissions") or [])
+        lines.append(f"  its acts ({act['id']}): " + (", ".join(perms) if perms else "the custom role is not there"))
+    sa_policy = _json(run, ["gcloud", "iam", "service-accounts", "get-iam-policy", email, f"--project={project}", "--format=json"]) or {}
+    users = sorted({m for b in sa_policy.get("bindings") or [] if b.get("role") == "roles/iam.workloadIdentityUser" for m in b.get("members") or []})
+    lines.append("  who may act as it: " + (", ".join(users) if users else "nobody"))
+    keys = _json(run, ["gcloud", "iam", "service-accounts", "keys", "list", f"--iam-account={email}", f"--project={project}",
+                       "--managed-by=user", "--format=json"]) or []
+    lines.append("  keys: none (workload identity only)" if not keys else f"  keys: {len(keys)} user-managed key(s): remove them, nothing needs one")
+    lines.append("To change what it may do: change the company's file in the lab's repository, then run this command without --show.")
+    return lines
