@@ -41,6 +41,8 @@ class FakeTools:
         self.set_up = set_up
         self.fail = None
         self.fail_said = "PERMISSION_DENIED: not allowed"
+        self.testable = [{"name": "run.services.get", "customRolesSupportLevel": "SUPPORTED"},
+                         {"name": "run.services.update", "customRolesSupportLevel": "TESTING"}]
         self.signed_in = "founder@example.com"
 
     def __call__(self, argv, stdin=None):
@@ -90,6 +92,8 @@ class FakeTools:
         if argv[:3] == ["gcloud", "essential-contacts", "list"]:
             return 0, json.dumps([{"name": "projects/123456789012/contacts/77", "email": "agents@example.org",
                                    "notificationCategorySubscriptions": ["BILLING", "LEGAL"]}] if self.set_up else []), ""
+        if argv[:3] == ["gcloud", "iam", "list-testable-permissions"]:
+            return 0, json.dumps(self.testable), ""
         if argv[:5] == ["gcloud", "iam", "service-accounts", "keys", "list"]:
             return 0, "[]", ""
         if argv[:2] == ["git", "-C"] and "remote" in argv:
@@ -370,6 +374,41 @@ class GcloudSaysWhy(GcloudCase):
         self.assertEqual(GC.said("WARNING: x\nERROR: why\nmore\nand more\nlast"), "ERROR: why / more / and more", "from gcloud's ERROR line on")
         self.assertEqual(GC.said("token: eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.sig"), "<hidden>")
         self.assertEqual(GC.said(""), "")
+
+
+class NeverWaitsUnseen(GcloudCase):
+    """The owner's run sat at `gcloud iam roles create`: gcloud asked "Do you want to continue (Y/n)?"
+    about permissions in testing, on a terminal it couldn't show. Now gcloud never reads this
+    terminal, every call is --quiet, the plan says which permissions are in testing (and leaves out
+    any a custom role can't hold), and each step says it is under way."""
+
+    def test_every_gcloud_call_is_quiet_and_each_step_says_working(self):
+        tools = FakeTools()
+        code, out, _err = self.run_cli(tools, "--yes", "--no-pr")
+        self.assertEqual(code, 0, out)
+        for call in tools.calls:
+            if call[0] == "gcloud":
+                self.assertIn("--quiet", call, call)
+        self.assertIn("  working: make the custom role labOperator", out)
+        self.assertLess(out.index("  working: make the custom role"), out.index("  done: make the custom role"))
+
+    def test_permissions_in_testing_are_said_and_unsupported_ones_left_out(self):
+        tools = FakeTools()
+        tools.testable = [{"name": "run.services.get", "customRolesSupportLevel": "NOT_SUPPORTED"},
+                          {"name": "run.services.update", "customRolesSupportLevel": "TESTING"}]
+        code, out, _err = self.run_cli(tools, "--yes", "--no-pr")
+        self.assertEqual(code, 0, out)
+        self.assertIn("In testing for custom roles", out)
+        self.assertIn("run.services.update", out)
+        self.assertIn("Left out of the custom role", out)
+        role = next(c for c in tools.calls if c[:4] == ["gcloud", "iam", "roles", "create"])
+        self.assertIn("--permissions=run.services.update", role, "run.services.get is left out")
+
+    def test_the_runner_never_reads_this_terminal(self):
+        status, out, _err = GC.run_program(["cat"])      # waits for input, unless it has none
+        self.assertEqual((status, out), (0, ""))
+        status, out, _err = GC.run_program(["cat"], stdin="given")
+        self.assertEqual(out, "given")
 
 
 class RuntimeAccounts(GcloudCase):

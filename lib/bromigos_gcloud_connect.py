@@ -108,14 +108,30 @@ class Problem(Exception):
 
 
 def run_program(argv: list, stdin: str | None = None) -> tuple[int, str, str]:
-    """(status, stdout, stderr) of a program. The default runner; tests pass their own."""
+    """(status, stdout, stderr) of a program. The default runner; tests pass their own. Never this
+    terminal's input: a prompt the program shows would be captured, unseen, and wait for ever (the
+    owner's run sat at `gcloud iam roles create`), so its input is empty unless `stdin` is given."""
     try:
-        done = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=300, check=False)
+        if stdin is None:
+            done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300, check=False)
+        else:
+            done = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=300, check=False)
     except FileNotFoundError:
         return 127, "", f"{argv[0]} is not installed"
     except subprocess.TimeoutExpired:
         return 124, "", f"{argv[0]} took longer than five minutes"
     return done.returncode, done.stdout, done.stderr
+
+
+def quiet(run):
+    """The runner with `--quiet` on every gcloud call: gcloud asks nothing and takes each prompt's
+    default (a custom role with permissions in testing asks "Do you want to continue (Y/n)?"); the
+    plan has said what each step does and the founder said yes to all of it."""
+    def runner(argv, stdin=None):
+        if argv and argv[0] == "gcloud" and "--quiet" not in argv:
+            argv = [*argv, "--quiet"]
+        return run(argv, stdin) if stdin is not None else run(argv)
+    return runner
 
 
 def load_file(lab_repo: str, company: str) -> tuple[str, dict]:
@@ -382,6 +398,19 @@ class Plan:
             role_name = f"projects/{p}/roles/{act['id']}"
             wanted.append(role_name)
             permissions = sorted(set(act.get("permissions") or []))
+            # What Google says of each permission in a custom role of this project: one in testing
+            # makes gcloud ask before it is used (said here, so the yes covers it); one a custom role
+            # can't hold would fail the step, so it is left out, and said.
+            testable = _json(run, ["gcloud", "iam", "list-testable-permissions", f"//cloudresourcemanager.googleapis.com/projects/{p}",
+                                   "--format=json", f"--billing-project={p}"])
+            levels = {str(t.get("name")): str(t.get("customRolesSupportLevel") or "SUPPORTED") for t in testable or [] if isinstance(t, dict)}
+            testing = [x for x in permissions if levels.get(x) == "TESTING"]
+            unsupported = [x for x in permissions if levels.get(x) == "NOT_SUPPORTED"]
+            if testing:
+                self.notes.append(f"In testing for custom roles, so Google may change them: {', '.join(testing)}. The custom role takes them all the same.")
+            if unsupported:
+                self.notes.append(f"Left out of the custom role (Google doesn't let a custom role in this project hold them): {', '.join(unsupported)}.")
+                permissions = [x for x in permissions if x not in unsupported]
             current = _json(run, self.g("iam", "roles", "describe", act["id"], "--format=json"))
             flags = [f"--title={act.get('title') or act['id']}", f"--description={act.get('description') or ''}",
                      f"--permissions={','.join(permissions)}", "--stage=GA"]
@@ -515,6 +544,7 @@ def apply(plan: Plan, say) -> None:
             json.dump(plan.jwks, handle)
         for n, (words, argv) in enumerate(plan.steps, 1):
             argv = [a.replace("{jwks}", jwks_path) for a in argv]
+            say(f"  working: {words}")              # a slow step is seen to be under way
             status, _out, err = plan.run(argv)
             if status != 0:
                 left = len(plan.steps) - n

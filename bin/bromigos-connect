@@ -657,7 +657,7 @@ def notice_test(company, channel):
 
 def gcloud(argv, run=None):
     """`bromigos connect gcloud`: the company's Google Cloud identity (lib/bromigos_gcloud_connect.py)."""
-    run = run or GC.run_program
+    run = GC.quiet(run or GC.run_program)
     args, got = list(argv), {}
     while args:
         a = args.pop(0)
