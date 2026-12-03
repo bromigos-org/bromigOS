@@ -223,6 +223,10 @@ class Command:
         # actions: write and variables: read: its permissions page), "review" (its installation hasn't approved
         # them: the installation's page), "already" (nothing to do), or "foreign" (an update page elsewhere).
         self.github_events_mode = None
+        # The pin bot App (`--lab-pins`): its repository in the lab's settings, and what Start answers
+        # (None: Create; "already": installed; "old": a receiver from before it, 400).
+        self.github_lab_pins_repository = "lab"
+        self.github_lab_pins_mode = None
         self.github_starts, self.github_flows = [], {}
         self.github_reads = {"listed": True, "repositories": ["app", "docs"], "missing": ["site"], "compared": True,
                              "permissions": {"contents": "read", "metadata": "read"}}
@@ -277,6 +281,17 @@ class CommandRoutes:
                 return True
             flow["polls"] += 1
             app = {"name": "Example Co lab reader", "slug": "example-co-lab-reader"}
+            if flow.get("lab_pins"):
+                names = ("github-lab-pins-app-id", "github-lab-pins-app-key", "github-lab-pins-app-installation")
+                app = {"name": "Example Co lab pins", "slug": "example-co-lab-pins"}
+                body = ({"state": "pending", "app": None, "entries": [], "words": "Waiting for GitHub: press Create GitHub App."} if flow["polls"] == 1 else
+                        {"state": "installing", "app": app, "entries": [{"name": n, "state": "made"} for n in names[:2]],
+                         "words": "GitHub made Example Co lab pins, and the lab stored it."} if flow["polls"] == 2 else
+                        {"state": "done", "app": app, "kind": "lab-pins", "entries": [{"name": n, "state": "made"} for n in names],
+                         "words": "Example Co lab pins is installed. The lab picks it up within 10 minutes; the pin bot's next round then "
+                                  "opens its pull request."})
+                self.send_json(200, dict({"schema": 1, "flow": parts[4], "company": flow["company"]}, **body))
+                return True
             if flow.get("events"):
                 names = ("github-events-app-id", "github-events-app-key", "github-events-webhook-secret", "event-relay-key",
                          "github-events-app-installation")
@@ -584,6 +599,36 @@ class CommandRoutes:
                                          "words": "The lab doesn't have the App yet: its copy of the entries takes up to about 10 minutes."})
                 else:
                     self.send_json(200, dict({"schema": 1, "company": body["company"]}, **st.github_reads))
+            elif body.get("lab_pins"):
+                st.github_starts.append(body)
+                names = ("github-lab-pins-app-id", "github-lab-pins-app-key", "github-lab-pins-app-installation")
+                perms = {"contents": "write", "metadata": "read", "pull_requests": "write"}
+                repo = st.github_lab_pins_repository
+                if st.github_lab_pins_mode == "old":
+                    self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "The body is {company, check, base, events}."}})
+                elif not repo:
+                    self.send_json(409, {"schema": 1, "error": {"code": "no_lab_pins_repository", "message": "The lab's settings name no "
+                                         "repository for this company's pin bot yet (github.lab_pins_repository), so nothing was started."}})
+                elif body.get("check"):
+                    self.send_json(200, {"schema": 1, "company": body["company"], "check": True, "kind": "lab-pins", "org": site["org"],
+                                         "repository": repo, "permissions": perms, "entries": [{"name": n, "state": "would_make"} for n in names],
+                                         "words": "Checked: the lab would make 3 of the pin bot's App's 3 entries if missing. Nothing was written."})
+                elif st.github_lab_pins_mode == "already":
+                    self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "already", "kind": "lab-pins",
+                                         "org": site["org"], "repository": repo, "app": {"name": "Example Co lab pins", "slug": "example-co-lab-pins"},
+                                         "words": f"{body['company']}'s pin bot App is there already and installed: nothing was started."})
+                else:
+                    flow = f"gfl_{len(st.github_flows):022d}"
+                    st.github_flows[flow] = {"by": token, "polls": 0, "company": body["company"], "lab_pins": True}
+                    manifest = {"name": f"{body['company']} lab pins", "url": site["site"], "public": False, "default_permissions": perms,
+                                "default_events": [], "hook_attributes": {"url": site["site"], "active": False},
+                                "redirect_url": "https://lab.example/v1/connect/github/created",
+                                "setup_url": "https://lab.example/v1/connect/github/installed"}
+                    self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "started", "kind": "lab-pins",
+                                         "flow": flow, "org": site["org"], "repository": repo, "permissions": perms, "manifest": manifest,
+                                         "words": "GitHub opens next.",
+                                         "post_url": f"https://github.com/organizations/{site['org']}/settings/apps/new?state=" + "s" * 43,
+                                         "expires_at": "2026-11-28T10:00:00Z"})
             elif body.get("events"):
                 st.github_starts.append(body)
                 names = ("github-events-app-id", "github-events-app-key", "github-events-webhook-secret", "github-events-app-installation", "event-relay-key")

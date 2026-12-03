@@ -2706,7 +2706,10 @@ GITHUB_ENTRIES = {"github-app-id": "the App's id", "github-app-key": "the App's 
                   # The events App (`--events`): the engine's docs/events.md, "The events App".
                   "github-events-app-id": "the events App's id", "github-events-app-key": "the events App's private key",
                   "github-events-webhook-secret": "its webhook secret", "github-events-app-installation": "the events App's installation",
-                  "event-relay-key": "the company's relay key"}
+                  "event-relay-key": "the company's relay key",
+                  # The lab's pin bot's App (`--lab-pins`): the engine's docs/lab-pins.md.
+                  "github-lab-pins-app-id": "the pin bot App's id", "github-lab-pins-app-key": "the pin bot App's private key",
+                  "github-lab-pins-app-installation": "the pin bot App's installation"}
 GITHUB_STATES = {"made": ("●", "made"), "already": ("●", "already there"), "would_make": ("○", "would be made"),
                  "failed": ("✕", "failed")}
 GITHUB_WORKS = ("What works now: the lead reads the company's files when it answers a ghost's question, and each ghost's "
@@ -2725,6 +2728,19 @@ GITHUB_EVENTS_WHY = ("Actions: read and write lets the lab start the planner's h
 GITHUB_EVENTS_INSTALL = ("Now install it: choose Only select repositories, tick the same repositories as the company's GitHub App "
                          "(the ones its ghosts work in) and also the company's control repository (the one the lab's planner "
                          "runs in), and press Install. Not All repositories.")
+# The lab's pin bot's App (`--lab-pins`; the engine's docs/lab-pins.md): it pushes the lab's "Lab
+# follows main" branch and writes its pull request, on the lab's infrastructure repository alone.
+GITHUB_LAB_PINS_PERMISSIONS = {"contents": "write", "metadata": "read", "pull_requests": "write"}
+GITHUB_LAB_PINS_WORKS = ("What works now: once the lab has picked up the App (about ten minutes), its pin bot opens or updates "
+                         "one \"Lab follows main\" pull request that moves the lab's images to their newest builds. A person "
+                         "merges it; the App never merges, and writes nowhere but that one repository.")
+
+
+def lab_pins_install_words(repository):
+    return (f"Now install it: choose Only select repositories, tick {repository} alone, and press Install. Not All "
+            "repositories.")
+
+
 _REPO_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
 _ORG_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}")
 # A GitHub App's slug, and an organisation's installation page (the events App made before).
@@ -2739,7 +2755,7 @@ def return_base(url):
     return f"{parts.scheme}://{parts.netloc}".lower() if parts.scheme and parts.netloc else ""
 
 
-def github_start(store, company, check, events=False):
+def github_start(store, company, check, events=False, lab_pins=False):
     """POST /v1/connect/github/start {"company", "check", "base", "events"}: the App's description
     (`manifest`) and where this computer's page posts it (`post_url`, with the lab's one-use
     state), or `already` with what the App reads, or with `check` each entry's would_make|failed.
@@ -2753,6 +2769,8 @@ def github_start(store, company, check, events=False):
     body = {"company": company, "check": bool(check), "surface": "cli"}
     if events:
         body["events"] = True
+    if lab_pins:
+        body["lab_pins"] = True
     base = return_base(store.url)
     try:
         try:
@@ -2762,6 +2780,14 @@ def github_start(store, company, check, events=False):
                 raise
             return store.send("POST", "/v1/connect/github/start", body)
     except Problem as e:
+        if lab_pins and e.status == 400 and e.reason == "bad_request":
+            raise NotFound("your lab's receiver doesn't make the pin bot's App yet (it is older than this bromigos). Nothing was "
+                           "started.", 404, e.body)
+        if lab_pins and e.status == 409 and e.reason == "no_lab_pins_repository":
+            raise Denied(f"your lab's settings name no repository for {company}'s pin bot yet, so nothing was started. The lab's "
+                         "operator adds it first.", e.status, e.body)
+        if lab_pins and e.reason == "lab_pins_app_unusable":
+            raise Denied(connect_error(e), e.status, e.body)
         if events and e.status == 400 and e.reason == "bad_request":
             raise NotFound("your lab's receiver doesn't make the events App yet (it is older than this bromigos). Nothing was "
                            "started.", 404, e.body)
@@ -2914,6 +2940,19 @@ def permissions_line(permissions):
     return f"Its permissions: {said}. None of them can write."
 
 
+def lab_pins_permissions_line(permissions):
+    """The pin bot App's permissions in words: exactly contents and pull requests, write, and
+    metadata, read; anything more is said, never passed over."""
+    pairs = [(clean(k, 40), clean(v, 10)) for k, v in sorted((permissions or {}).items())]
+    if not pairs:
+        return "GitHub didn't say the App's permissions."
+    said = ", ".join(f"{k.replace('_', ' ')}: {v}" for k, v in pairs)
+    if dict(pairs) != GITHUB_LAB_PINS_PERMISSIONS:
+        return f"Its permissions: {said}. Not what it should hold: contents and pull requests, write, and metadata, read, nothing else."
+    return (f"Its permissions: {said}. It pushes one branch and writes one pull request, on the one repository it is installed "
+            "on, and never merges.")
+
+
 def events_permissions_line(permissions):
     """The events App's permissions in words: reads, plus the two it holds for the planner's
     heartbeat (GITHUB_EVENTS_WRITES); any other write is said, never passed over."""
@@ -2932,7 +2971,7 @@ def render_github_check(doc, company):
     out = wrap(f"Checked {company}: nothing was written and nothing was started. This only checks whether the lab could keep "
                "each part of the App; it can't tell which are there already.", "")
     out += render_github_entries(doc, company)
-    line = events_permissions_line if doc.get("kind") == "events" else permissions_line
+    line = {"events": events_permissions_line, "lab-pins": lab_pins_permissions_line}.get(doc.get("kind"), permissions_line)
     asks = line(doc.get("permissions")).replace("Its permissions:", "The App would ask for:")
     out += [""] + wrap(asks, "")
     words = clean(doc.get("words"), 400)

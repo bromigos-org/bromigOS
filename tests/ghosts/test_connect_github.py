@@ -142,6 +142,46 @@ class ConnectGitHub(Base):
         self.assertNotIn("can read 2 repositories", flat, "the events App reads nothing for the lab to list")
         self.assert_nothing_secret(out, err, page)
 
+    def test_lab_pins_two_clicks_on_one_repository_then_what_works(self):
+        code, out, err = self.run_connect("github", "--company", "example-co", "--lab-pins", "--no-browser")
+        self.assertEqual((code, err), (G.OK, ""), out)
+        self.assertEqual(self.store.command.github_starts[-1], {"company": "example-co", "check": False, "surface": "cli", "lab_pins": True,
+                                                                "base": self.url.lower()})
+        (_address, page), = self.pages
+        manifest = json.loads(html.unescape(re.search(r'<input type=hidden name=manifest value="([^"]+)">', page).group(1)))
+        self.assertEqual(manifest["default_permissions"], {"contents": "write", "metadata": "read", "pull_requests": "write"})
+        self.assertEqual((manifest["default_events"], manifest["hook_attributes"]["active"]), ([], False))
+        flat = " ".join(out.split())
+        self.assertIn("Making the lab's pin bot App for example-co in example-org.", flat)
+        self.assertIn("on lab alone, and never merges", flat)
+        self.assertIn("Now install it: choose Only select repositories, tick lab alone, and press Install.", flat)
+        self.assertIn("the pin bot App's installation", flat)
+        self.assertIn("one \"Lab follows main\" pull request", flat)
+        self.assertNotIn("can read 2 repositories", flat, "the pin bot App reads nothing for the lab to list")
+        self.assert_nothing_secret(out, err, page)
+
+    def test_lab_pins_check_already_and_the_labs_refusals(self):
+        code, out, err = self.run_connect("github", "--company", "example-co", "--lab-pins", "--check", fetch_page=False)
+        self.assertEqual((code, err), (G.OK, ""), out)
+        flat = " ".join(out.split())
+        self.assertIn("The App would ask for: contents: write, metadata: read, pull requests: write.", flat)
+        self.assertIn("never merges", flat)
+        self.store.command.github_lab_pins_mode = "already"
+        code, out, err = self.run_connect("github", "--company", "example-co", "--lab-pins", fetch_page=False)
+        self.assertEqual(code, G.OK)
+        self.assertIn("pin bot App is there already", out)
+        self.store.command.github_lab_pins_mode = "old"
+        code, out, err = self.run_connect("github", "--company", "example-co", "--lab-pins", fetch_page=False)
+        self.assertEqual(code, G.DENIED)
+        self.assertIn("doesn't make the pin bot's App yet", err)
+        self.store.command.github_lab_pins_mode = None
+        self.store.command.github_lab_pins_repository = ""
+        code, out, err = self.run_connect("github", "--company", "example-co", "--lab-pins", fetch_page=False)
+        self.assertEqual(code, G.DENIED)
+        self.assertIn("name no repository for example-co's pin bot yet", err)
+        code, out, err = self.run_connect("github", "--company", "example-co", "--lab-pins", "--events", fetch_page=False)
+        self.assertEqual(code, G.BAD)
+
     def test_events_check_and_the_labs_refusals_in_plain_words(self):
         code, out, err = self.run_connect("github", "--company", "example-co", "--events", "--check", fetch_page=False)
         self.assertEqual((code, err), (G.OK, ""), out)
