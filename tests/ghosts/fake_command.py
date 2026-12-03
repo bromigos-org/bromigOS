@@ -219,6 +219,10 @@ class Command:
         # flows started, what the App can read once the lab has it, and how a flow ends
         self.github = {"example-co": {"org": "example-org", "site": "https://example.com", "events_hook": "https://events.example.org/in/example-co/github"}}
         self.github_no_events = False  # True: a receiver from before the events App (refuses the field, 400)
+        # What the lab's events start answers for an events App made before: None (Create), "update" (it lacks
+        # actions: write and variables: read: its permissions page), "review" (its installation hasn't approved
+        # them: the installation's page), "already" (nothing to do), or "foreign" (an update page elsewhere).
+        self.github_events_mode = None
         self.github_starts, self.github_flows = [], {}
         self.github_reads = {"listed": True, "repositories": ["app", "docs"], "missing": ["site"], "compared": True,
                              "permissions": {"contents": "read", "metadata": "read"}}
@@ -583,7 +587,10 @@ class CommandRoutes:
             elif body.get("events"):
                 st.github_starts.append(body)
                 names = ("github-events-app-id", "github-events-app-key", "github-events-webhook-secret", "github-events-app-installation", "event-relay-key")
-                perms = {"actions": "read", "checks": "read", "contents": "read", "issues": "read", "metadata": "read", "pull_requests": "read"}
+                perms = {"actions": "write", "checks": "read", "contents": "read", "issues": "read", "metadata": "read", "pull_requests": "read",
+                         "variables": "read"}
+                app = {"name": "Example Co lab events", "slug": "example-co-lab-events"}
+                mode = st.github_events_mode
                 if not site.get("events_hook"):
                     self.send_json(409, {"schema": 1, "error": {"code": "no_events_hook", "message": "The lab's settings have no relay address "
                                          "for this company's GitHub events yet (github.events_hook), so nothing was started."}})
@@ -591,6 +598,21 @@ class CommandRoutes:
                     self.send_json(200, {"schema": 1, "company": body["company"], "check": True, "kind": "events", "org": site["org"],
                                          "permissions": perms, "entries": [{"name": n, "state": "would_make"} for n in names],
                                          "words": "Checked: the lab would make 5 of the events App's 5 entries if missing. Nothing was written."})
+                elif mode in ("update", "foreign"):
+                    org = site["org"] if mode == "update" else "someone-else"
+                    self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "update", "kind": "events",
+                                         "org": site["org"], "app": app, "adds": {"actions": "write", "variables": "read"},
+                                         "update_url": f"https://github.com/organizations/{org}/settings/apps/{app['slug']}/permissions",
+                                         "words": "The lab picks up the new permissions by itself once GitHub has them."})
+                elif mode == "review":
+                    self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "review", "kind": "events",
+                                         "org": site["org"], "app": app,
+                                         "review_url": f"https://github.com/organizations/{site['org']}/settings/installations/4242",
+                                         "words": "The lab picks up the new permissions by itself once GitHub has them."})
+                elif mode == "already":
+                    self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "already", "kind": "events",
+                                         "org": site["org"], "app": app,
+                                         "words": "This company's events App is there already, with every permission it needs: nothing was started."})
                 else:
                     flow = f"gfl_{len(st.github_flows):022d}"
                     st.github_flows[flow] = {"by": token, "polls": 0, "company": body["company"], "events": True}

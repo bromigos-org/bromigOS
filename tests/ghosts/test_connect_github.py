@@ -126,11 +126,19 @@ class ConnectGitHub(Base):
         form = re.search(r'<input type=hidden name=manifest value="([^"]+)">', page)
         manifest = json.loads(html.unescape(form.group(1)))
         self.assertEqual(manifest["hook_attributes"], {"url": "https://events.example.org/in/example-co/github", "active": True})
-        self.assertEqual(set(manifest["default_permissions"].values()), {"read"})
+        writes = {k: v for k, v in manifest["default_permissions"].items() if v != "read"}
+        self.assertEqual(writes, {"actions": "write"}, "the heartbeat's start is its one write")
+        self.assertEqual(manifest["default_permissions"]["variables"], "read")
         flat = " ".join(out.split())
         self.assertIn("Making example-co's events App in example-org. It sends GitHub's events to the lab's relay", flat)
+        self.assertIn("start the planner's heartbeat again when it has stopped (actions: write)", flat)
+        self.assertIn("whether the company's agents are switched on (variables: read)", flat)
+        self.assertNotIn("every permission read-only", flat)
+        # The install step names the control repository, by what it is (the lab knows which it is).
+        self.assertIn("and also the company's control repository (the one the lab's planner runs in)", flat)
         self.assertIn("the company's relay key", flat)
         self.assertIn("its planner wakes on them within seconds", flat)
+        self.assertIn("If the planner's heartbeat ever stops, the lab starts it again by itself.", flat)
         self.assertNotIn("can read 2 repositories", flat, "the events App reads nothing for the lab to list")
         self.assert_nothing_secret(out, err, page)
 
@@ -139,7 +147,11 @@ class ConnectGitHub(Base):
         self.assertEqual((code, err), (G.OK, ""), out)
         self.assertEqual(self.store.command.github_starts[-1]["events"], True)
         self.assertIn("its webhook secret", out)
-        self.assertIn("None of them can write.", " ".join(out.split()))
+        flat = " ".join(out.split())
+        self.assertIn("The App would ask for: actions: write, checks: read, contents: read, issues: read, metadata: read, "
+                      "pull requests: read, variables: read.", flat)
+        self.assertIn("Actions: read and write lets the lab start the planner's heartbeat workflow again", flat)
+        self.assertNotIn("Not every one is read-only", flat)
         self.store.command.github["example-co"] = {"org": "example-org", "site": "https://example.com"}
         code, out, err = self.run_connect("github", "--company", "example-co", "--events", fetch_page=False)
         self.assertEqual(code, G.DENIED)
@@ -148,6 +160,52 @@ class ConnectGitHub(Base):
         code, out, err = self.run_connect("github", "--company", "example-co", "--events", fetch_page=False)
         self.assertEqual(code, G.DENIED)
         self.assertIn("doesn't make the events App yet", err)
+
+    def test_an_events_app_made_before_without_the_new_permissions_opens_its_permissions_page(self):
+        self.store.command.github_events_mode = "update"
+        code, out, err = self.run_connect("github", "--company", "example-co", "--events", "--no-browser", fetch_page=False)
+        self.assertEqual((code, err), (G.OK, ""), out)
+        flat = " ".join(out.split())
+        self.assertIn("https://github.com/organizations/example-org/settings/apps/example-co-lab-events/permissions", out)
+        self.assertIn("Example Co lab events was made before, without the two permissions the lab now asks of it.", flat)
+        self.assertIn("1. On that page, set Actions to Read and write, and Variables to Read-only.", flat)
+        self.assertIn("press Save changes", flat)
+        self.assertIn("2. GitHub then asks once to approve the new permissions for the App's installation on example-org: "
+                      "press Review request, then Accept new permissions.", flat)
+        self.assertIn("its webhook, its events and its other permissions stay as they are", flat)
+        self.assertIn("The lab picks up the new permissions by itself", flat)
+        self.assertEqual((self.pages, self.store.command.github_flows), ([], {}), "nothing is created")
+
+    def test_an_events_app_whose_installation_hasnt_approved_opens_the_installation(self):
+        self.store.command.github_events_mode = "review"
+        code, out, err = self.run_connect("github", "--company", "example-co", "--events", "--no-browser", fetch_page=False)
+        self.assertEqual((code, err), (G.OK, ""), out)
+        flat = " ".join(out.split())
+        self.assertIn("https://github.com/organizations/example-org/settings/installations/4242", out)
+        self.assertIn("its installation on example-org hasn't approved them yet", flat)
+        self.assertIn("1. Press Review request, then Accept new permissions.", flat)
+        self.assertNotIn("Save changes", flat)
+
+    def test_an_events_app_with_everything_is_already_there(self):
+        self.store.command.github_events_mode = "already"
+        code, out, err = self.run_connect("github", "--company", "example-co", "--events", "--no-browser", fetch_page=False)
+        self.assertEqual((code, err), (G.OK, ""), out)
+        self.assertIn("with every permission it needs: nothing was started", " ".join(out.split()))
+        self.assertNotIn("https://github.com", out)
+
+    def test_an_events_page_of_another_organisation_is_never_opened(self):
+        self.store.command.github_events_mode = "foreign"
+        with mock.patch("webbrowser.open") as opened:
+            code, out, err = self.run_connect("github", "--company", "example-co", "--events", fetch_page=False)
+        self.assertEqual(code, G.UNREACHABLE)
+        self.assertIn("without the events App's page on GitHub", err)
+        self.assertNotIn("someone-else", out)
+        opened.assert_not_called()
+
+    def test_an_events_app_with_another_write_is_said(self):
+        line = G.events_permissions_line({"actions": "write", "contents": "write", "variables": "read"})
+        self.assertIn("More than it should hold: contents.", line)
+        self.assertIn("every other one read", line)
 
     def test_a_company_the_lab_isnt_set_up_for_and_an_older_receiver(self):
         code, _out, err = self.run_connect("github", "--company", "other-co", fetch_page=False)
