@@ -1895,7 +1895,7 @@ def connection_line(e, t):
     if e.get("borrowed_from"):
         bits.append(f"borrowed from {clean(e['borrowed_from'], 40)}")
     if e.get("as_whom"):
-        bits.append("as " + clean(e["as_whom"], 120))
+        bits.append(("" if is_pool_row(e) else "as ") + clean(e["as_whom"], 120))   # a pool account's as_whom is its label
     refused, used = moment(e.get("last_refused")), moment(e.get("last_ok"))
     if state == "needs_signin" and refused:
         bits.append(f"refused {ago(t - refused)}")
@@ -1908,16 +1908,80 @@ def connection_line(e, t):
     return " · ".join(bits)
 
 
+def is_pool_row(e):
+    """A Claude account of the Claude pool every company shares (the engine's docs/accounts.md):
+    shown once, apart from the companies (render_pool)."""
+    return e.get("group") == "models" and (str(e.get("id") or "") == "claude" or str(e.get("id") or "").startswith("claude_"))
+
+
+def pool_line(e, t):
+    """An account's line in the pool: its label, when its token was made and when it expires, then
+    its use."""
+    bits = []
+    if e.get("as_whom"):
+        bits.append(clean(e["as_whom"], 40))
+    made, ends = moment(e.get("since")), moment(e.get("expires_at"))
+    if made:
+        bits.append("issued " + time.strftime("%Y-%m-%d", time.gmtime(made)))
+    if ends:
+        bits.append("expires " + time.strftime("%Y-%m-%d", time.gmtime(ends)))
+    rest = connection_line(dict(e, as_whom=None, borrowed_from=None), t)
+    return " · ".join(bits + ([rest] if rest else []))
+
+
+def render_pool(doc, t):
+    """The Claude pool, once: every company's broker reports the same subscriptions, so each
+    account is listed by its number with its label, its issued and expiry dates and its state,
+    and the companies that use it."""
+    cos = {c.get("slug"): c for c in doc.get("companies") or [] if isinstance(c, dict)}
+    accounts, users, gap = {}, {}, None
+    for c in doc.get("connections") or []:
+        if not isinstance(c, dict):
+            continue
+        name = clean((cos.get(c.get("company")) or {}).get("name"), 40) or clean(c.get("company"), 40)
+        for e in c.get("entries") or []:
+            if not isinstance(e, dict) or not is_pool_row(e):
+                continue
+            if e.get("id") == "claude":
+                gap = gap or e
+                continue
+            number = str(e.get("account") or e.get("id", "")[len("claude_"):])
+            users.setdefault(number, [])
+            if name not in users[number]:
+                users[number].append(name)
+            if number not in accounts or (accounts[number].get("borrowed_from") and not e.get("borrowed_from")):
+                accounts[number] = e
+    if not accounts and gap is None:
+        return []
+    every = sorted({u for names in users.values() for u in names})
+    out = ["The Claude pool" + (f": every company's ({', '.join(every)})" if every else "")]
+    if not accounts:
+        out += wrap("No subscription in it yet: bromigos connect claude", "    ")
+    for number in sorted(accounts, key=lambda n: int(n) if n.isdigit() else 0):
+        e = accounts[number]
+        state = e.get("state")
+        out.append(cut(f"    {CONN_MARK.get(state, '?')} {('Claude account ' + number):<29} {CONN_STATE_WORDS.get(state, clean(state, 20))}", WIDTH))
+        detail = pool_line(e, t)
+        if sorted(users.get(number) or []) != every:
+            detail += (" · " if detail else "") + "used by " + ", ".join(users.get(number) or [])
+        if detail:
+            out += wrap(detail, "        ")
+    out += wrap("Add one for every company: bromigos connect claude --label NAME. A new token for one: "
+                "bromigos connect claude --rotate N.", "")
+    return out + [""]
+
+
 def render_connections(doc, t):
     """`bromigos connect`: each company's connections, grouped, one line a row: a mark, the name,
-    its state in words, and as whom or what it takes."""
+    its state in words, and as whom or what it takes. The Claude pool, shared by every company,
+    comes once at the end (render_pool)."""
     cos = {c.get("slug"): c for c in doc.get("companies") or [] if isinstance(c, dict)}
     out = []
     for c in doc.get("connections") or []:
         if not isinstance(c, dict):
             continue
         name = clean((cos.get(c.get("company")) or {}).get("name"), 40) or clean(c.get("company"), 40)
-        rows = [e for e in c.get("entries") or [] if isinstance(e, dict)]
+        rows = [e for e in c.get("entries") or [] if isinstance(e, dict) and not is_pool_row(e)]
         gaps = sum(1 for e in rows if e.get("state") in CONN_GAPS)
         head = f"{name}: " + (f"{gaps} need{'s' if gaps == 1 else ''} you" if gaps else "all connected")
         if c.get("stale"):
@@ -1939,6 +2003,7 @@ def render_connections(doc, t):
                 if detail:
                     out += wrap(detail, "        ")
         out.append("")
+    out += render_pool(doc, t)
     if any(c.get("can_change") for c in doc.get("connections") or [] if isinstance(c, dict)):
         out += wrap("To connect a company's Google Workspace: bromigos connect google --company NAME. Every other row that isn't "
                     "connected says what it takes.", "")

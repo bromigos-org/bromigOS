@@ -34,10 +34,12 @@ CONNECTIONS = {
         conn("mail", "mail", "Email", "not_available", connect="later", needs="A decision first: what the lab may read from a company inbox."),
         conn("plane", "tracker", "Plane", "connected", connect="token", last_ok="2026-11-28T10:00:00Z"),
         conn("github", "code", "GitHub", "not_connected", connect="token", needs="Install the business's GitHub App on its organisation."),
-        conn("claude_1", "models", "Claude account 1", "benched", account="1",
+        conn("claude_1", "models", "Claude account 1", "benched", account="1", as_whom="personal", since="2026-03-01T00:00:00Z",
+             expires_at="2027-03-01T00:00:00Z",
              usage={"state": "resting", "used_pct": 100, "window": "seven_day", "resets_at": "2026-11-28T20:00:00Z", "until": "2026-11-28T20:00:00Z",
                     "as_of": "2026-11-28T11:40:00Z"}),
-        conn("claude_2", "models", "Claude account 2", "connected", account="2", last_ok="2026-11-28T11:00:00Z",
+        conn("claude_2", "models", "Claude account 2", "connected", account="2", last_ok="2026-11-28T11:00:00Z", as_whom="company address",
+             since="2026-11-20T00:00:00Z", expires_at="2027-11-20T00:00:00Z",
              usage={"state": "available", "used_pct": 18, "window": "seven_day", "resets_at": None, "until": None, "as_of": "2026-11-28T11:40:00Z"}),
         conn("switches", "budgets", "Making things", "on", connect="settings", switches={"acts": "on", "outward": "off", "stop": False}),
         conn("budget.studio", "budgets", "Budget: studio", "on", connect="settings",
@@ -201,6 +203,8 @@ class Command:
         self.stop_reported = True     # False: the lab never reports the switch (a broker that stopped)
         self.no_stop_route = False    # True: a receiver older than the stop switch
         self.tools = {}               # (company, row) -> the fields the receiver took (the test reads them)
+        self.claude = []              # what POST /v1/connect/claude/store took, in order (the test reads it)
+        self.no_claude_route = False  # a receiver older than the Claude pool
         self.tools_names = {"example-co": {"admin": True, "connections": {"funnel": "client", "studio": "token", "notify_slack": "token"}}}
         self.tool_report = "connected"  # what the lab reports for a stored row: connected, refused, or None (never reports)
         # `bromigos company setup`: what the lab's settings say it makes per company, each with what its write
@@ -506,6 +510,27 @@ class CommandRoutes:
                 flow["used"] = True
                 self.send_json(200, {"schema": 1, "status": "connected", "account": "agents@example.com", "synced_within_s": 420,
                                  "words": "Connected as agents@example.com. Every screen shows it within about six minutes."})
+        if rest == ["connect", "claude", "store"]:
+            # The Claude pool (the engine's sessions/connect.py store_claude): the pool's business is the lab's setting.
+            role = self._co_roles().get("example-co")
+            if st.no_claude_route:
+                self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+            elif role != "owner":
+                self.send_json(403, {"schema": 1, "error": {"code": "not_company_owner",
+                                                            "message": "Only a founder of this business can connect, change or disconnect its accounts."}})
+            elif set(body) - {"number", "token", "rotate", "label", "issued", "surface"} or not isinstance(body.get("number"), int):
+                self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "The body is {number, token, rotate, label, issued, surface}."}})
+            elif "token" in body and not re.fullmatch(r"sk-ant-oat[0-9]{2}-[A-Za-z0-9_-]{40,400}", str(body["token"])):
+                self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "That is not a token from `claude setup-token`."}})
+            else:
+                st.claude.append(dict(body))
+                n = body["number"]
+                self.send_json(200, {"schema": 1, "stored": [{"field": f"claude_{n}", "ends_in": "••••" + body["token"][-4:]}] if "token" in body else [],
+                                     "row": f"claude_{n}", "number": n, "issued": "2026-11-28" if "token" in body else None, "label": body.get("label"),
+                                     "companies": ["example-co", "other-co"], "synced_within_s": 600,
+                                     "words": f"Added Claude account {n} of the Claude pool. Every company's broker (example-co, other-co) has it "
+                                              "within about 10 minutes, and the planner counts it from then on."})
+            return True
         if rest == ["connect", "tools", "store"]:
             role = self._co_roles().get(body.get("company"))
             names = st.tools_names.get(body.get("company"))
