@@ -386,6 +386,11 @@ Variables to Read-only, and press **Save changes**; GitHub then asks once to app
 permissions for the installation (**Review request**, then **Accept new permissions**). Nothing
 else about the App changes.
 
+An events App made before December 2026 also sends an event for every CI job and step (Check run
+and Workflow run), more than your lab's event relay may answer in a day; its check suites already
+say when CI ends. Run the same command: on the same page, under **Subscribe to events**, untick
+**Check run** and **Workflow run** and press **Save changes**. GitHub asks no approval for that.
+
 ### Your Claude subscriptions
 
 Every Claude subscription your ghosts work on is in one pool that all your companies share. Add one once, for all of them:

@@ -645,12 +645,17 @@ class CommandRoutes:
                     self.send_json(200, {"schema": 1, "company": body["company"], "check": True, "kind": "events", "org": site["org"],
                                          "permissions": perms, "entries": [{"name": n, "state": "would_make"} for n in names],
                                          "words": "Checked: the lab would make 5 of the events App's 5 entries if missing. Nothing was written."})
-                elif mode in ("update", "foreign"):
-                    org = site["org"] if mode == "update" else "someone-else"
-                    self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "update", "kind": "events",
-                                         "org": site["org"], "app": app, "adds": {"actions": "write", "variables": "read"},
-                                         "update_url": f"https://github.com/organizations/{org}/settings/apps/{app['slug']}/permissions",
-                                         "words": "The lab picks up the new permissions by itself once GitHub has them."})
+                elif mode in ("update", "foreign", "drops", "update+drops"):
+                    org = site["org"] if mode != "foreign" else "someone-else"
+                    answer = {"schema": 1, "company": body["company"], "check": False, "status": "update", "kind": "events",
+                              "org": site["org"], "app": app, "adds": {} if mode == "drops" else {"actions": "write", "variables": "read"},
+                              "update_url": f"https://github.com/organizations/{org}/settings/apps/{app['slug']}/permissions",
+                              "words": "The lab picks up the new permissions by itself once GitHub has them."}
+                    if "drops" in mode:
+                        answer["drops"] = ["check_run", "workflow_run"]
+                        if mode == "drops":
+                            answer["words"] = "The relay answers those two `ignored` until then."
+                    self.send_json(200, answer)
                 elif mode == "review":
                     self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "review", "kind": "events",
                                          "org": site["org"], "app": app,
@@ -664,7 +669,7 @@ class CommandRoutes:
                     flow = f"gfl_{len(st.github_flows):022d}"
                     st.github_flows[flow] = {"by": token, "polls": 0, "company": body["company"], "events": True}
                     manifest = {"name": f"{body['company']} lab events", "url": site["site"], "public": False, "default_permissions": perms,
-                                "default_events": ["check_run", "check_suite", "issues", "pull_request", "release", "workflow_run"],
+                                "default_events": ["check_suite", "issues", "pull_request", "release"],
                                 "hook_attributes": {"url": site["events_hook"], "active": True},
                                 "redirect_url": "https://lab.example/v1/connect/github/created",
                                 "setup_url": "https://lab.example/v1/connect/github/installed"}
