@@ -286,6 +286,7 @@ and nothing is written.
 | `foot.ini.tpl` | The terminal palette, in foot's INI | `~/.config/foot/bromigos.ini`, a link the `apps` hook makes; `foot.ini` includes it |
 | `fuzzel.ini.tpl` | The fuzzel launcher's colours | `~/.config/fuzzel/bromigos.ini`, a link the `apps` hook makes; `fuzzel.ini` includes it |
 | `mako.ini.tpl` | The mako notifier's colours, as a whole mako config | `~/.config/mako/config`, a link the `apps` hook makes where you have no mako config of your own |
+| `i3.conf.tpl` | The X11 session's colours: `set $bromigos_<role>` variables and i3's `client.*` lines | included by the X11 session's i3 config ([x11.md](x11.md)); the `x11` hook reloads a running i3 |
 | `wezterm.toml.tpl` | The terminal palette, as a WezTerm colour scheme named `bromigos` | `~/.config/wezterm/colors/bromigos.toml`, a link the `apps` hook makes; `wezterm.lua` picks the scheme |
 | `fastfetch.jsonc.tpl` | A whole fastfetch config: its keys, title, values, bars and logo in the theme's colours | `~/.config/fastfetch/config.jsonc`, a link the `apps` hook makes where you have no config of your own |
 | `starship.toml.tpl` | A whole starship prompt config: a palette named `bromigos` of the theme's colours, and the prompt's modules styled with it | `~/.config/starship.toml` (or `$STARSHIP_CONFIG`), a link the `apps` hook makes where you have no config of your own |

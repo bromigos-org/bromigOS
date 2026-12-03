@@ -27,7 +27,8 @@ makedepends=('cargo' 'git' 'python')
 checkdepends=('desktop-file-utils' 'rsync' 'npm' 'openssh' 'python-qrcode' 'python-pillow' 'python-numpy'
               'zbar' 'zxing-cpp'
               'python-rich'    # tests/drift: the shapes come out as rich Text
-              'python-mcp')    # tests/ghosts: bromigos-ghosts-mcp over stdio
+              'python-mcp'     # tests/ghosts: bromigos-ghosts-mcp over stdio
+              'i3-wm')         # tests/theme_i3: i3 -C checks the X11 session's config with each theme's colours
 optdepends=('python: bromigos private, secrets, emblem, console, power menu, splash and local storage'
             'python-mcp: bromigos-ghosts-mcp, for a Claude Code or Codex session to talk to your ghosts'
             'qrencode: the pairing QR in the console welcome tour (bromigos welcome-console)'
