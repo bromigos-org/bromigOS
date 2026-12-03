@@ -294,5 +294,77 @@ class KeyTest(Fixture):
             self.assertEqual(A.main(["index", "--check"]), 2)
 
 
+class FakeLabStore:
+    """The lab's session store as `bromigos assets icon` calls it (bromigos_ghosts.Store.send)."""
+
+    def __init__(self, refuse=None):
+        self.sent, self.refuse = [], refuse
+
+    def send(self, method, path, body, params=None):
+        if self.refuse:
+            raise self.refuse
+        self.sent.append((method, path, body))
+        return {"schema": 1, "status": "removed" if body.get("remove") else "set", "etag": "0123456789abcdef"}
+
+
+class IconTest(KeyTest):
+    def run_icon(self, *args, store=None):
+        open_, _ = self.opener()
+        store = store or FakeLabStore()
+        out, err = io.StringIO(), io.StringIO()
+        words = [a for a in args if not a.startswith("--")]
+        with unittest.mock.patch.dict(os.environ, {"VAULT_TOKEN": "t"}), redirect_stdout(out), redirect_stderr(err):
+            try:
+                code = A.icon_command(words[0], words[1] if len(words) > 1 else None, self.config, "--json" in args, store, open_)
+            except A.AssetsError as error:
+                code, _ = 1, err.write(str(error))
+        return code, out.getvalue(), err.getvalue(), store
+
+    def test_a_mark_from_the_library_becomes_the_companys_icon(self):
+        mark = png(512, 512)
+        self.store.objects["/bromigos-assets/bromigos/pictures/logo/mark 512.png"] = (mark, "image/png")
+        code, out, err, store = self.run_icon("bromigos", "pictures/logo/mark 512.png", "--json")
+        self.assertEqual(code, 0, err)
+        (method, path, body), = store.sent
+        self.assertEqual((method, path, body["content_type"]), ("POST", "/v1/t/bromigos/icon", "image/png"))
+        import base64
+        self.assertEqual(base64.b64decode(body["data"]), mark)
+        self.assertEqual(json.loads(out)["status"], "set")
+        self.assertNotIn(SECRET, out + err)
+        self.assertEqual(self.run_icon("bromigos", "bromigos/pictures/logo/mark 512.png")[0], 0, "the company's own prefix is fine")
+
+    def test_letters_takes_it_off(self):
+        code, out, _, store = self.run_icon("bromigos")
+        self.assertEqual((code, store.sent[0][2]), (0, {"remove": True}))
+        self.assertIn("letter", out)
+
+    def test_only_an_image_the_store_takes(self):
+        self.store.objects["/bromigos-assets/bromigos/pictures/big.png"] = (png(1, 1) + b"0" * (300 * 1024), "image/png")
+        self.store.objects["/bromigos-assets/bromigos/pictures/fake.jpg"] = (png(1, 1), "image/jpeg")
+        for path, words in (("pictures/emblem.svg", "PNG, WebP or JPEG"), ("pictures/big.png", "at most 256 KiB"),
+                            ("pictures/fake.jpg", "isn't a JPEG"), ("pictures/none.png", "has no bromigos/pictures/none.png"),
+                            ("../nolgia/logo.png", "path in the company's library")):
+            code, _, err, store = self.run_icon("bromigos", path)
+            self.assertEqual((code, store.sent), (1, []), path)
+            self.assertIn(words, err, path)
+
+    def test_the_stores_refusals_in_plain_words(self):
+        import bromigos_ghosts as G
+        self.store.objects["/bromigos-assets/bromigos/pictures/m.webp"] = (webp_vp8x(64, 64), "image/webp")
+        for refusal, words in ((G.Denied("no", 403, {"error": {"code": "scope_missing"}}), "bromigos login"),
+                               (G.Denied("no", 403, {"error": {"code": "forbidden"}}), "only an owner"),
+                               (G.NotFound("no", 404), "no company")):
+            code, _, err, _ = self.run_icon("bromigos", "pictures/m.webp", store=FakeLabStore(refusal))
+            self.assertEqual(code, 1)
+            self.assertIn(words, err)
+
+    def test_bad_icon_options_exit_2(self):
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            self.assertEqual(A.main(["icon"]), 2)
+            self.assertEqual(A.main(["icon", "bromigos"]), 2)
+            self.assertEqual(A.main(["icon", "bromigos", "a.png", "--letters"]), 2)
+            self.assertEqual(A.main(["icon", "Not A Company", "a.png"]), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
