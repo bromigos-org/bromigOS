@@ -9,6 +9,7 @@ import importlib.util
 import io
 import json
 import os
+from unittest import mock
 
 from test_ghosts import REPO, Base, G  # noqa: F401
 
@@ -163,10 +164,34 @@ class AnotherGoogleAccount(Connect):
         code, out, err = self.run_connect("google", "--company", "example-co", "--connection", "sam", "--use", "meeting",
                                           "--customer-data", "folders=1Own", "--no-browser")
         self.assertEqual((code, err), (0, ""), out)
-        self.assertIn("A personal account's mailbox and Drive hold more than company material.", out)
+        self.assertNotIn("personal account", out, "a company's own account is not called personal")
         flow = next(iter(self.store.command.flows.values()))
         self.assertEqual((flow["body"]["connection"], flow["body"]["use"], flow["body"]["replace"], flow["body"]["customer_data"]),
                          ("sam", "meeting", False, {"folders": ["1Own"]}))
+
+    def test_customer_mail_none_asks_nothing_more(self):
+        """The owner, 2026-12-02: `--connection vector --mail --customer-mail none` for the company's new
+        agent account asked the folders question anyway, calling it a personal account. With
+        --customer-mail none nothing more is asked, and the account is the company's."""
+        with mock.patch("sys.stdin") as stdin:
+            stdin.isatty.return_value = True
+            with mock.patch("builtins.input", side_effect=AssertionError("asked")):
+                code, out, err = self.run_connect("google", "--company", "example-co", "--connection", "vector", "--mail", "--customer-mail", "none",
+                                                  "--no-browser")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertNotIn("personal", out)
+        self.assertNotIn("Which folders", out)
+        self.assertIn("--customer-mail none answers for its Drive", out)
+        flow = next(iter(self.store.command.flows.values()))
+        self.assertEqual(flow["body"]["customer_data"], {"none": True, "mail": {"domains": [], "addresses": [], "labels": []}})
+
+    def test_the_question_names_the_companys_account(self):
+        with mock.patch("sys.stdin") as stdin:
+            stdin.isatty.return_value = True
+            with mock.patch("builtins.input", return_value="none"):
+                code, out, _err = self.run_connect("google", "--company", "example-co", "--connection", "vector", "--no-browser")
+        self.assertEqual(code, 0, out)
+        self.assertIn("This is the company's vector account: name what in it holds customers' material", out)
 
     def test_the_default_account_sends_no_new_keys(self):
         self.run_connect("google", "--company", "example-co", "--customer-data", "none", "--no-browser")

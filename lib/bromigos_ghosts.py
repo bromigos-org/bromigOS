@@ -2421,7 +2421,10 @@ CUSTOMER_ASK = ("Which folders, drives or calendars hold customers' material? Th
 _ITEM = re.compile(r"[A-Za-z0-9_@.-]{1,200}")
 # A further Google account of a company (a founder's own), by a short name, beside its default one.
 CONNECTION = re.compile(r"[a-z][a-z0-9-]{0,30}")
-PERSONAL_ACCOUNT = "A personal account's mailbox and Drive hold more than company material."
+def another_account_words(name):
+    """Said before the customer-material question for another Google account of a company: the
+    company's own (an agent's address) as much as a founder's, so it is called what it is."""
+    return f"This is the company's {name} account: name what in it holds customers' material, if anything."
 USES = {"all": "every agent of this company", "meeting": "only the meeting agent"}
 
 
