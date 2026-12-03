@@ -94,6 +94,7 @@ This page lists the commands by task first, then each one in full.
 | [`bromigos ghosts`](#bromigos-ghosts) | See what [your ghosts](ghosts.md), your AI coding agents, are doing: every session, one in full with `show GS-12`, one live with `watch`, and the BRODEC jobs and Claude Code sessions on this computer with `local`. `requests` lists what they've asked you and `answer Q-41 --choice ID` answers one; `inbox` is what needs you. `register` lets ghosts leave notes in your Claude Code session, `send` and `ask` leave one yourself, `mailbox accept` decides what reaches a session, and `edition` shares a run's proof. |
 | [`bromigos connect`](#bromigos-connect) | What each of your companies has connected for [its ghosts](ghosts.md#connections): Google Workspace, mail, the tracker, GitHub, the model accounts (benched or not), its own tools, budgets and switches. A row that isn't connected says what it takes. `github --company example-co` makes [the company's GitHub App](ghosts.md#give-your-ghosts-read-access-to-your-code), which lets the lab read its private code: two clicks on GitHub. For a company's owners. `token --name notify_slack` stores the company's Slack webhook for [notices](ghosts.md#notices-in-slack-or-discord), and `--test` posts a test message to it. |
 | [`bromigos company`](#bromigos-company) | Have your lab make [a company's generated secrets](ghosts.md#make-a-companys-secrets), the ones nobody has to choose, and see what's still to do by hand. `setup example-co --check` only checks whether each could be made. For a company's owners. |
+| [`bromigos traces`](#bromigos-traces) | Open [the lab's trace store](traces.md), where you see what every ghost, company, ticket and model spent: `sign-in` opens it and puts its admin password on your clipboard, read from the cluster with your own kube access. |
 | [`bromigos ghosts mcp`](#bromigos-ghosts-mcp) | The MCP server that lets a Claude Code or Codex session [talk to your ghosts](ghosts.md#let-claude-talk-to-your-ghosts): `send`, `ask` and `inbox`. Add it with `claude mcp add`. |
 | [`bromigos shift`](#bromigos-shift) | Open [the shift](lab.md#the-shift) on the desktop: the shift window, or Peek with `peek`. `open /c/example-co/s/GS-226` opens one session, and `open --ref example-co/app#211` the session for an issue or pull request. `notify set` sets a company's quiet hours, how finished work is told, and which of your notices also go to its [Slack or Discord](ghosts.md#notices-in-slack-or-discord) (`--outside`). |
 | [`bromigos business`](#bromigos-business) | Check a [business manifest](business.md), render the files it makes, and compare them with what's live. `adopt` writes one for a business you set up by hand. `provision tickets` sets up its tracker in your lab, as a pull request to your lab repository. |
@@ -2964,6 +2965,22 @@ bromigos theme previews
 ```
 
 From the `bromigos-desktop` package.
+
+### bromigos traces
+
+The lab's trace store: open it and put its admin password on your clipboard.
+
+```text
+bromigos traces sign-in [--namespace NS] [--no-open] [--clear-after SECONDS]
+```
+
+For example:
+
+```text
+bromigos traces sign-in
+```
+
+From the `bromigos-core` package.
 
 ### bromigos tv guide
 
