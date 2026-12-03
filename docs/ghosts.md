@@ -425,6 +425,22 @@ It asks the same receiver as `bromigos connect`, with the same sign-in: `POST /v
 
 Exit status of `--test`: 0 Slack or Discord took it; 2 a bad option (`--test` goes with a notice channel's name only); 3 it wasn't taken, you aren't an owner of the company, the sign-in can only read, or the lab doesn't know the company or the channel; 4 the lab didn't answer, or its session store is older than the command; 5 nothing said whether Slack or Discord took it within 90 seconds.
 
+## Pages
+
+`bromigos ghosts pages [WORDS] [--company NAME] [--json]` and `bromigos ghosts page WORDS [--company NAME] [--json]`
+(`lib/bromigos_pages.py`; BROMI-597, BROMI-598). Read-only, with your own sign-in:
+
+- **pages** reads `GET /v1/t/{company}/pages?limit=100` (with `q=WORDS`) for each company, and lists them pinned first, then
+  the newest: title, about line, when it changed, and the company when there is more than one. Never a page id.
+- **page** finds one page by words of its title, about line or topics. An exact title wins; several matches are named and it
+  stops, asking for more of the title or `--company`. It reads `GET /v1/t/{company}/pages/{id}/live` and prints each widget as
+  plain lines: its title, `[state, age]` for one that reads a source, the store's `why` when it is not ok, each `unavailable`
+  reason as `blank: …`, then what it shows. That is a number with its change (money in the page's own units: cents drawn in
+  dollars, per-credit figures to the page's decimals), a series' latest point, the top bars, a table's first five rows (a blank
+  cell is `–`, never `0`), a list's titles, a note's first lines, a checklist with `[x]`, and a board's columns, a timeline's last
+  moments, the email cards' subjects. An interactive part says to open it on the desktop.
+- **--json** gives `ghosts.pages` (each page with its company) and `ghosts.page` (the page and its widgets as the store answered).
+
 ## Is everything on
 
 `bromigos ghosts status` answers that for each of your companies, on one screen, from the same answers every surface reads with your own sign-in (`GET /v1/connections`, `GET /v1/schedules` and the Command Center):

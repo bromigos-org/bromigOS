@@ -139,6 +139,20 @@ yours that is due within two days, or overdue, under Needs you; the calendar sho
 when each cycle ends. A ticket's due date links to the ticket in your tracker: on the Lab board
 and in the shift window, click it; in `bromigos ghosts calendar`, its address is on the next line.
 
+### Pages
+
+```bash
+bromigos ghosts pages
+bromigos ghosts pages money
+bromigos ghosts page money
+```
+
+Your company's pages (its Dossiers) as your lab's session store keeps them: `pages` lists them, pinned first, with each one's
+about line and when it last changed; a few words narrow the list. `page` shows one page, found by words of its title, as plain
+lines: each widget with its state and how old its numbers are, a number and its change, the first rows of a table, a list, a
+note, a checklist. A figure the company's systems can't give yet shows as a dash with its reason, never as a zero. It reads
+with your own sign-in and changes nothing; open the page on the desktop to work in it.
+
 ### Connections
 
 What each of your companies has connected for its ghosts, and how each stands:

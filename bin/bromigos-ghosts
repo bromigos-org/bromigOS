@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # bromigos:summary=What your ghosts (AI coding agents) are doing and asking, across every company: the Command Center (what needs you, what's running, what's coming up, what finished), the calendar of scheduled jobs, the crew, their sessions from your lab's session store, one in full, one live, their requests and your answers, and the BRODEC jobs and Claude Code sessions on this computer
-# bromigos:args=[--company NAME] [--json] | status [--company NAME] [--json] | schedule [status] [--company NAME] [--json] | schedule run ID [--company NAME] [--no-wait] [--json] | acts [status] [--company NAME] [--json] | acts stop|start --company NAME [--no-wait] | calendar [--day|--week|--month] [--company NAME] [--json] | crew [--company NAME] [--json] | tracker [--mine|--ghost ID|--assignee NAME] [--all] [--company NAME] [--json] | feedback REF|--schedule ID|--ghost ID up|down|none [--comment TEXT] | direct TEXT [--company NAME] | list [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish
-# bromigos:examples=bromigos ghosts; bromigos ghosts status; bromigos ghosts status --company example-co; bromigos ghosts schedule; bromigos ghosts schedule run morning-brief --company example-co; bromigos ghosts acts; bromigos ghosts acts stop --company example-co; bromigos ghosts calendar; bromigos ghosts calendar --month --company example-co; bromigos ghosts crew; bromigos ghosts tracker --mine; bromigos ghosts feedback GS-12 down --comment "too long"; bromigos ghosts direct "pause the research job" --company example-co; bromigos ghosts list; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json; bromigos ghosts requests; bromigos ghosts requests show Q-41; bromigos ghosts answer Q-41 --choice house; bromigos ghosts inbox; bromigos ghosts seen GS-12; bromigos ghosts notices --follow; bromigos ghosts register; bromigos ghosts mailbox accept preview; bromigos ghosts send GS-214 "the API moved to v2"; bromigos ghosts edition new GS-214 --to owner,member
+# bromigos:args=[--company NAME] [--json] | status [--company NAME] [--json] | schedule [status] [--company NAME] [--json] | schedule run ID [--company NAME] [--no-wait] [--json] | acts [status] [--company NAME] [--json] | acts stop|start --company NAME [--no-wait] | calendar [--day|--week|--month] [--company NAME] [--json] | crew [--company NAME] [--json] | tracker [--mine|--ghost ID|--assignee NAME] [--all] [--company NAME] [--json] | pages [WORDS] [--company NAME] [--json] | page WORDS [--company NAME] [--json] | feedback REF|--schedule ID|--ghost ID up|down|none [--comment TEXT] | direct TEXT [--company NAME] | list [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish
+# bromigos:examples=bromigos ghosts; bromigos ghosts status; bromigos ghosts status --company example-co; bromigos ghosts schedule; bromigos ghosts schedule run morning-brief --company example-co; bromigos ghosts acts; bromigos ghosts acts stop --company example-co; bromigos ghosts calendar; bromigos ghosts calendar --month --company example-co; bromigos ghosts crew; bromigos ghosts tracker --mine; bromigos ghosts pages; bromigos ghosts page money; bromigos ghosts feedback GS-12 down --comment "too long"; bromigos ghosts direct "pause the research job" --company example-co; bromigos ghosts list; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json; bromigos ghosts requests; bromigos ghosts requests show Q-41; bromigos ghosts answer Q-41 --choice house; bromigos ghosts inbox; bromigos ghosts seen GS-12; bromigos ghosts notices --follow; bromigos ghosts register; bromigos ghosts mailbox accept preview; bromigos ghosts send GS-214 "the API moved to v2"; bromigos ghosts edition new GS-214 --to owner,member
 """bromigos-ghosts (`bromigos ghosts`): what your ghosts are doing (docs/ghosts.md).
 
 A ghost is an AI coding agent that works for you. Each piece of its work is a session, kept
@@ -44,6 +44,14 @@ read place, your own coding sessions, your notes, your mailboxes and your editio
       --assignee NAME                 only a person's, by their name in the tracker
       --all                           also what closed lately, and proposals in intake
       --company NAME[,NAME], --json   as above
+  bromigos ghosts pages [WORDS]       each company's pages (Dossiers), pinned first: title, about
+                                      line and when it last changed; WORDS narrows them by title,
+                                      about line or topics
+      --company NAME, --json          as above
+  bromigos ghosts page WORDS          one page, found by words of its title, as plain lines: each
+                                      widget with its state and how old its reading is, a number
+                                      and its change, the first rows of a table, a list, a note
+      --company NAME, --json          as above
   bromigos ghosts schedule            each company's scheduled jobs: on or paused, the model each
                                       runs on, and its next run
       --company NAME[,NAME], --json   as above
@@ -224,6 +232,7 @@ for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib
 
 import bromigos_ghostmail as M  # noqa: E402
 import bromigos_ghosts as G  # noqa: E402
+import bromigos_pages as P  # noqa: E402
 import bromigos_ghostwords as W  # noqa: E402
 
 USAGE = __doc__.split("\n\n", 1)[1]
@@ -1336,6 +1345,49 @@ def cmd_tracker(args):
     return G.UNREACHABLE if stale_head else G.OK
 
 
+def cmd_pages(args):
+    """A company's pages (Dossiers), pinned first (docs/ghosts.md, "Pages")."""
+    got, rest = options(args, ("--json",), ("--company",))
+    q = " ".join(rest).strip() or None
+    if q and (len(q) > 80 or any(ord(ch) < 32 for ch in q)):
+        raise G.Bad("pages takes a few words of a title (at most 80 characters)")
+    cfg = G.load_config()
+    store = store_for(cfg)
+    slugs = G.companies(store, cfg, got.get("--company"))
+    rows = P.pages(store, slugs, q)
+    if "--json" in got:
+        dump(dict({"kind": "ghosts.pages", "pages": [dict(p, company=slug) for slug, p in rows]}, **stale_fields(store)))
+    else:
+        print(P.render_list(rows, G.now(), len(slugs)))
+    return G.OK
+
+
+def cmd_page(args):
+    """One page's widgets as plain lines, found by words of its title (docs/ghosts.md, "Pages")."""
+    got, rest = options(args, ("--json",), ("--company",))
+    q = " ".join(rest).strip()
+    if not q or len(q) > 80 or any(ord(ch) < 32 for ch in q):
+        raise G.Bad("page takes words of the page's title, like: bromigos ghosts page money")
+    cfg = G.load_config()
+    store = store_for(cfg)
+    rows = P.pages(store, G.companies(store, cfg, got.get("--company")), q)
+    if not rows:
+        raise G.Bad(f"no page's title, about line or topics have {G.clean(q, 40)!r}. `bromigos ghosts pages` lists them.")
+    exact = [r for r in rows if (r[1].get("title") or "").strip().lower() == q.lower()]
+    if len(exact) == 1:
+        rows = exact
+    elif len(rows) > 1:
+        names = "; ".join(f"{G.clean(p.get('title'), 50)} ({slug})" for slug, p in rows[:6])
+        raise G.Bad(f"more than one page matches: {names}. Give more of the title, or --company.")
+    slug, found = rows[0]
+    doc = P.live(store, slug, found["page_id"])
+    if "--json" in got:
+        dump({"kind": "ghosts.page", "company": slug, "page": doc.get("page"), "widgets": doc.get("widgets")})
+    else:
+        print(P.render_page(doc, G.now()))
+    return G.OK
+
+
 _GHOST_ID = __import__("re").compile(r"[a-z][a-z0-9_]{0,40}")
 _JOB_ID = __import__("re").compile(r"[a-z0-9][a-z0-9-]{0,62}")
 
@@ -1525,7 +1577,7 @@ VERBS = {"list": cmd_list, "show": cmd_show, "watch": cmd_watch, "local": cmd_lo
          "register": cmd_register, "hook": cmd_hook, "send": cmd_send, "ask": cmd_ask, "messages": cmd_messages,
          "mailbox": cmd_mailbox, "edition": cmd_edition, "command": cmd_command, "calendar": cmd_calendar,
          "crew": cmd_crew, "tracker": cmd_tracker, "status": cmd_status, "feedback": cmd_feedback, "direct": cmd_direct}
-VERBS.update(schedule=cmd_schedule, acts=cmd_acts)
+VERBS.update(schedule=cmd_schedule, acts=cmd_acts, pages=cmd_pages, page=cmd_page)
 
 
 def main(argv):

@@ -41,7 +41,7 @@ PAIRS = {}
 
 def files():
     out = [REPO / "bin" / "bromigos-ghosts", REPO / "lib" / "bromigos_ghosts.py", REPO / "lib" / "bromigos_ghostwords.py",
-           REPO / "docs" / "ghosts.md",
+           REPO / "lib" / "bromigos_pages.py", REPO / "docs" / "ghosts.md",
            # the Lab board's company room: its follower's reader token, open requests and ghost cards
            REPO / "board" / "web" / "views" / "Room.tsx", REPO / "board" / "web" / "tests" / "room.spec.ts",
            REPO / "board" / "web" / "tests" / "contract" / "shift.json", REPO / "board" / "tests" / "test_shift.py",
