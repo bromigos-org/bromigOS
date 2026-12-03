@@ -275,12 +275,23 @@ bromigos connect github --company example-co --events --check    # write nothing
 ```
 
 The same two clicks: **Create GitHub App**, then **Install** on the same repositories as the
-first App. It can only read, and it sends GitHub's events (checks finished, merges, labels, new
-issues) to your lab's relay, a small service outside your lab that keeps only which event
-happened, never what it said. Your lab collects from the relay itself; nothing outside ever
-reaches your lab. Your lab keeps the App's id, key, webhook secret and installation, each once,
-and makes the company's relay key. You never copy anything. About ten minutes later your
-ghosts' planner wakes on GitHub's events within seconds.
+first App, and also on the company's control repository (the one your lab's planner runs in).
+It sends GitHub's events (checks finished, merges, labels, new issues) to your lab's relay, a
+small service outside your lab that keeps only which event happened, never what it said. Your
+lab collects from the relay itself; nothing outside ever reaches your lab. Your lab keeps the
+App's id, key, webhook secret and installation, each once, and makes the company's relay key.
+You never copy anything. About ten minutes later your ghosts' planner wakes on GitHub's events
+within seconds.
+
+It reads, and holds two more permissions: **Actions: read and write**, so your lab can start the
+planner's heartbeat again if it ever stops, and **Variables: read**, so it starts it only while
+your agents are switched on. Both work only in the repositories you install it on.
+
+An events App made before these two permissions: run the same command. It opens the App's
+permissions page on GitHub instead of making a new App. Set Actions to Read and write and
+Variables to Read-only, and press **Save changes**; GitHub then asks once to approve the new
+permissions for the installation (**Review request**, then **Accept new permissions**). Nothing
+else about the App changes.
 
 ### Your Claude subscriptions
 

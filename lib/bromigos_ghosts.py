@@ -2713,9 +2713,23 @@ GITHUB_WORKS = ("What works now: the lead reads the company's files when it answ
                 "shell gets a read-only token for its own repository through the lab's egress proxy.")
 GITHUB_EVENTS_WORKS = ("What works now: GitHub sends the company's events (checks finished, merges, labels, new issues) to the "
                        "lab's relay, and once the lab has picked up the App (about ten minutes) its planner wakes on them within "
-                       "seconds instead of waiting for its next beat. The App can only read.")
+                       "seconds instead of waiting for its next beat. If the planner's heartbeat ever stops, the lab starts it "
+                       "again by itself. Besides that one start, the App can only read.")
+# What the events App may do beyond reading, in words (`--events`; the engine's docs/events.md): start
+# the planner's heartbeat workflow when it has stopped, and read whether the company's agents are
+# switched on. Only in the repositories the App is installed on.
+GITHUB_EVENTS_WRITES = {"actions": "write", "variables": "read"}
+GITHUB_EVENTS_WHY = ("Actions: read and write lets the lab start the planner's heartbeat workflow again when it has stopped, "
+                     "and Variables: read lets it read whether the company's agents are switched on; both only in the "
+                     "repositories the App is installed on. Every other permission is read-only.")
+GITHUB_EVENTS_INSTALL = ("Now install it: choose Only select repositories, tick the same repositories as the company's GitHub App "
+                         "(the ones its ghosts work in) and also the company's control repository (the one the lab's planner "
+                         "runs in), and press Install. Not All repositories.")
 _REPO_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
 _ORG_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}")
+# A GitHub App's slug, and an organisation's installation page (the events App made before).
+_APP_SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,60}")
+_INSTALLATION_URL = re.compile(r"https://github\.com/organizations/[A-Za-z0-9][A-Za-z0-9-]{0,38}/settings/installations/[1-9][0-9]{0,14}")
 
 
 def return_base(url):
@@ -2900,11 +2914,26 @@ def permissions_line(permissions):
     return f"Its permissions: {said}. None of them can write."
 
 
+def events_permissions_line(permissions):
+    """The events App's permissions in words: reads, plus the two it holds for the planner's
+    heartbeat (GITHUB_EVENTS_WRITES); any other write is said, never passed over."""
+    pairs = [(clean(k, 40), clean(v, 10)) for k, v in sorted((permissions or {}).items())]
+    if not pairs:
+        return "GitHub didn't say the App's permissions."
+    said = ", ".join(f"{k.replace('_', ' ')}: {v}" for k, v in pairs)
+    other = [k.replace("_", " ") for k, v in pairs if v != "read" and GITHUB_EVENTS_WRITES.get(k) != v]
+    if other:
+        return (f"Its permissions: {said}. More than it should hold: {', '.join(other)}. It should be actions: write and "
+                "variables: read, and every other one read.")
+    return f"Its permissions: {said}. " + GITHUB_EVENTS_WHY
+
+
 def render_github_check(doc, company):
     out = wrap(f"Checked {company}: nothing was written and nothing was started. This only checks whether the lab could keep "
                "each part of the App; it can't tell which are there already.", "")
     out += render_github_entries(doc, company)
-    asks = permissions_line(doc.get("permissions")).replace("Its permissions:", "The App would ask for:")
+    line = events_permissions_line if doc.get("kind") == "events" else permissions_line
+    asks = line(doc.get("permissions")).replace("Its permissions:", "The App would ask for:")
     out += [""] + wrap(asks, "")
     words = clean(doc.get("words"), 400)
     if words:
