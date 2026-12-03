@@ -114,7 +114,7 @@ class ConnectGcloud(unittest.TestCase):
         code, out, err = self.run_cli(tools, "--check")
         self.assertEqual((code, err), (0, ""))
         self.assertEqual(tools.changes(), [], "a dry run changes nothing")
-        for words in ("turn on iamcredentials.googleapis.com, sts.googleapis.com", "make the workload identity pool lab-pool",
+        for words in ("turn on 2 Google API(s): iamcredentials.googleapis.com, sts.googleapis.com (the token exchange)", "make the workload identity pool lab-pool",
                       "make the OIDC provider example-co-broker", "key-one", "make the service account " + EMAIL, "make the custom role labOperator",
                       "give it roles/monitoring.viewer", "give it projects/example-prod/roles/labOperator", "roles/iam.workloadIdentityUser for " + PRINCIPAL,
                       "pull the subscription alerts-lab", "make the topic lab-events", "Checked only: nothing was changed", "founder@example.com",
@@ -210,3 +210,54 @@ class ConnectGcloud(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Apis(unittest.TestCase):
+    """The Google APIs the company's reads and acts call are turned on in the
+    same run, once, and said; never one that would turn Compute Engine on."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        os.makedirs(os.path.join(self.dir.name, GC.FILE_DIR))
+        doc = copy.deepcopy(FILE)
+        doc["broker"]["reads"] = ["traces", "image_cves", "scc_findings", "secret_ages", "gke_health", "edge_reads"]
+        doc["broker"]["acts"] = {"switch": "on", "verbs": ["run_job", "pause_scheduler_job"], "topics": ["lab-events"]}
+        with open(os.path.join(self.dir.name, GC.FILE_DIR, "example-co.json"), "w", encoding="utf-8") as handle:
+            json.dump(doc, handle)
+
+    def run_cli(self, tools, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = CONNECT.gcloud(["--company", "example-co", "--project", "example-prod", "--lab-repo", self.dir.name, *argv], run=tools)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_the_reads_and_acts_apis_in_one_step_without_compute(self):
+        tools = FakeTools(set_up=True)
+        code, out, _err = self.run_cli(tools, "--yes", "--no-pr")
+        self.assertEqual(code, 0, out)
+        [enable] = [c for c in tools.calls if c[:3] == ["gcloud", "services", "enable"]]
+        apis = [a for a in enable[3:] if not a.startswith("--")]
+        self.assertEqual(apis, ["certificatemanager.googleapis.com", "cloudscheduler.googleapis.com", "cloudtrace.googleapis.com",
+                                "containeranalysis.googleapis.com", "dns.googleapis.com", "run.googleapis.com", "secretmanager.googleapis.com",
+                                "securitycenter.googleapis.com"])
+        self.assertIn("cloudtrace for traces", out)
+        self.assertIn("done: turn on 8 Google API(s)", out, "and the run says what it turned on")
+        self.assertIn("Not turned on: compute.googleapis.com, container.googleapis.com", out)
+
+    def test_already_on_is_not_asked_again(self):
+        tools = FakeTools(set_up=True)
+        on = ["iam.googleapis.com", "iamcredentials.googleapis.com", "sts.googleapis.com", "compute.googleapis.com", "container.googleapis.com",
+              "certificatemanager.googleapis.com", "cloudscheduler.googleapis.com", "cloudtrace.googleapis.com", "containeranalysis.googleapis.com",
+              "dns.googleapis.com", "run.googleapis.com", "secretmanager.googleapis.com", "securitycenter.googleapis.com"]
+        real = tools.__call__
+
+        def answer(argv, stdin=None):
+            if argv[:3] == ["gcloud", "services", "list"]:
+                tools.calls.append(argv)
+                return 0, json.dumps([{"config": {"name": n}} for n in on]), ""
+            return real(argv, stdin)
+        code, out, _err = self.run_cli(answer, "--check")
+        self.assertEqual(code, 0)
+        self.assertNotIn("Google API(s)", out)
+        self.assertNotIn("Not turned on", out)

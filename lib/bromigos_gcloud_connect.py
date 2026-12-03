@@ -36,6 +36,32 @@ import subprocess
 import tempfile
 
 EXCHANGE_APIS = ("iam.googleapis.com", "iamcredentials.googleapis.com", "sts.googleapis.com")
+# The Google APIs each of the broker's reads and acts calls (the engine's
+# broker/gcp.py), turned on in the same run so a founder never opens the
+# console for them. Only for what the company's file turns on.
+READ_APIS = {
+    "billing_costs": ("bigquery.googleapis.com",),
+    "run_errors": ("logging.googleapis.com",),
+    "edge_reads": ("compute.googleapis.com", "certificatemanager.googleapis.com", "dns.googleapis.com"),
+    "search_console": ("searchconsole.googleapis.com",),
+    "traces": ("cloudtrace.googleapis.com",),
+    "image_cves": ("containeranalysis.googleapis.com",),
+    "scc_findings": ("securitycenter.googleapis.com",),
+    "secret_ages": ("secretmanager.googleapis.com",),
+    "gke_health": ("container.googleapis.com",),
+}
+ACT_APIS = {
+    "rollback_revision": ("run.googleapis.com",), "shift_traffic": ("run.googleapis.com",), "scale_service": ("run.googleapis.com",),
+    "restart_service": ("run.googleapis.com",), "run_job": ("run.googleapis.com",),
+    "set_error_group_status": ("clouderrorreporting.googleapis.com",), "set_alert_policy_enabled": ("monitoring.googleapis.com",),
+    "pause_scheduler_job": ("cloudscheduler.googleapis.com",), "resume_scheduler_job": ("cloudscheduler.googleapis.com",),
+    "run_scheduler_job": ("cloudscheduler.googleapis.com",), "publish_event": ("pubsub.googleapis.com",),
+}
+# Turning one of these on while Compute Engine is off turns Compute Engine on,
+# which makes the project's default compute account, often with Editor. So
+# they are never turned on here: with Compute Engine off there is nothing for
+# the read to see, and a founder who starts using it turns it on.
+COMPUTE_BOUND = ("compute.googleapis.com", "container.googleapis.com")
 FILE_DIR = os.path.join("helm", "agent-broker", "gcp")
 _PROJECT = re.compile(r"[a-z][a-z0-9-]{4,28}[a-z0-9]")
 _NAME = re.compile(r"[a-z][a-z0-9-]{2,30}[a-z0-9]")
@@ -190,9 +216,34 @@ class Plan:
         self.number = str(found["projectNumber"])
         enabled = _json(run, self.g("services", "list", "--enabled", "--format=json")) or []
         have = {str((s.get("config") or {}).get("name") or s.get("name", "").rsplit("/", 1)[-1]) for s in enabled if isinstance(s, dict)}
+        broker = self.doc["broker"]
+        uses = {}
+        for read in broker.get("reads") or []:
+            for api in READ_APIS.get(read, ()):
+                uses.setdefault(api, []).append(read)
+        for verb in ((broker.get("acts") or {}).get("verbs") or []) if (broker.get("acts") or {}).get("switch") == "on" else []:
+            for api in ACT_APIS.get(verb, ()):
+                uses.setdefault(api, []).append(verb)
         missing = [a for a in EXCHANGE_APIS if a not in have]
+        held = []
+        for api in sorted(uses):
+            if api in have or api in missing:
+                continue
+            if api in COMPUTE_BOUND and "compute.googleapis.com" not in have:
+                held.append(api)
+                continue
+            missing.append(api)
         if missing:
-            self.steps.append((f"turn on {', '.join(missing)} (the token exchange)", self.g("services", "enable", *missing)))
+            why = ["the token exchange"] if any(a in EXCHANGE_APIS for a in missing) else []
+            for api in missing:
+                if api in uses:
+                    why.append(f"{api.split('.')[0]} for {', '.join(sorted(set(uses[api])))}")
+            self.steps.append((f"turn on {len(missing)} Google API(s): {', '.join(missing)} ({'; '.join(why)})",
+                               self.g("services", "enable", *missing)))
+        if held:
+            self.notes.append(f"Not turned on: {', '.join(held)} (for {', '.join(sorted({u for a in held for u in uses[a]}))}). Compute Engine is off "
+                              "in this project, and turning these on would turn it on and make the default compute account, often with Editor. "
+                              "With it off there is nothing for those reads to see; they answer that the API is off.")
         if _json(run, self.g("iam", "workload-identity-pools", "describe", self.pool, "--location=global", "--format=json")) is None:
             self.steps.append((f"make the workload identity pool {self.pool}",
                                self.g("iam", "workload-identity-pools", "create", self.pool, "--location=global",
