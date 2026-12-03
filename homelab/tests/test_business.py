@@ -415,6 +415,51 @@ class AdoptTests(unittest.TestCase):
         self.assertEqual(M.check(m), [])
         self.assertTrue(D.equal(D.compare(M.with_defaults(m), live, ("lab",))))
 
+    def lab_with_instance(self, d, values_entry, instance_entry, more=None):
+        """The fixture lab, with example-co's broker entry moved (or split) into a second
+        instance of the chart, as a business with a broker of its own has it."""
+        lab = Path(d) / "lab"
+        shutil.copytree(LAB, lab)
+        values = lab / "helm/agent-broker/values.yaml"
+        doc = Y.load(values.read_text())[0]
+        doc["businesses"] = dict(doc["businesses"])
+        if values_entry is None:
+            doc["businesses"].pop("example-co")
+        else:
+            doc["businesses"]["example-co"] = values_entry
+        values.write_text(Y.dump(doc))
+        (lab / "helm/agent-broker/instances").mkdir()
+        (lab / "helm/agent-broker/instances/example-co.yaml").write_text(
+            "# a second instance of the chart\n" + Y.dump({"businesses": {"other": None, "example-co": instance_entry}}))
+        for name, entry in (more or {}).items():
+            (lab / f"helm/agent-broker/instances/{name}.yaml").write_text(Y.dump({"businesses": {"example-co": entry}}))
+        return lab
+
+    def test_a_broker_instance_of_its_own_is_read_as_helm_lays_it_over(self):
+        entry = Y.load((LAB / "helm/agent-broker/values.yaml").read_text())[0]["businesses"]["example-co"]
+        with FakeGh(), tempfile.TemporaryDirectory() as d:
+            lab = self.lab_with_instance(d, None, entry)
+            live = A.read_live("example-co", "example-org/agents", str(lab))
+            self.assertEqual(live.broker_entry, entry)
+            self.assertEqual(live.broker_file, "helm/agent-broker/instances/example-co.yaml")
+            m, _notes = A.adopt("example-co", live)
+            self.assertTrue(M.with_defaults(m)["lab"]["broker"])
+            items = D.compare(M.with_defaults(m), live, ("lab",))
+            self.assertTrue(D.equal(items), [i.diff for i in items if not i.equal])
+            self.assertTrue(any("instances/example-co.yaml" in i.name for i in items))
+        # an instance over the chart's own entry: merged key by key, null removes
+        with FakeGh(), tempfile.TemporaryDirectory() as d:
+            over = {"plane": {"property": "token"}, "workflows": None}
+            lab = self.lab_with_instance(d, entry, over)
+            got = A.read_live("example-co", None, str(lab), installations=False).broker_entry
+            self.assertEqual(got["plane"], dict(entry["plane"], property="token"))
+            self.assertNotIn("workflows", got)
+            self.assertEqual(got["vaultPath"], entry["vaultPath"])
+        with FakeGh(), tempfile.TemporaryDirectory() as d:
+            lab = self.lab_with_instance(d, None, entry, more={"again": entry})
+            with self.assertRaisesRegex(A.ReadError, "more than one instance"):
+                A.read_live("example-co", None, str(lab), installations=False)
+
     def test_adopt_reports_what_gh_cant_read(self):
         with FakeGh():
             with self.assertRaises(A.ReadError) as e:
