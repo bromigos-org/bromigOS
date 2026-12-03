@@ -211,6 +211,7 @@ Commands:
   status    The settings and how the current theme's colours measure (the default)
   motion    How much the desktop moves: full, reduced or still
   contrast  The colours' contrast: normal or high
+  effects   The Lite look, for older or slower machines: full or lite
   check     Measure a theme's colours, normal and high contrast, against high contrast's targets
   help      Print this message or the help of the given subcommand(s)
 
@@ -268,6 +269,30 @@ Arguments:
           Possible values:
           - normal: The theme's own colours
           - high:   Every colour the theme renders raised to WCAG AAA (text 7:1), panels opaque
+
+Options:
+      --no-reload
+          Write the setting and render the theme, but tell no running app
+
+      --json
+          Print the JSON document (schema in core/README.md)
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+#### bromigos accessibility effects
+
+```text
+The Lite look, for older or slower machines: full or lite
+
+Usage: bromigos accessibility effects [OPTIONS] <LEVEL>
+
+Arguments:
+  <LEVEL>
+          Possible values:
+          - full: Every effect as designed: animations, blur, shadows, the live background
+          - lite: The Lite look: the theme's colours held still, no blur, shadows or rounded corners
 
 Options:
       --no-reload
@@ -2841,6 +2866,7 @@ Commands:
   set      Render NAME (default: the current theme) into ~/.local/state/bromigos/theme/current and tell the running apps
   install  Install a theme from a git URL, a folder or the catalog: `bromigos ext install` (a git checkout that `bromigos ext update` updates)
   remove   Remove a theme: an extension's (`bromigos ext remove`) or one of yours (never a first-party one, never the one in force)
+  lite     The Lite look of every theme, for older or slower machines: the same colours and fonts, held still, with no blur, shadows or rounded corners (`on`, `off`; no word: say which). The same switch as `bromigos accessibility effects lite|full`
   new      A new theme to make your own, as an extension in ./NAME: from the starter, or a copy of an installed theme (--from)
   help     Print this message or the help of the given subcommand(s)
 
@@ -2919,6 +2945,22 @@ Arguments:
 Options:
       --json  Print the JSON document (schema in core/README.md)
   -h, --help  Print help
+```
+
+#### bromigos theme lite
+
+```text
+The Lite look of every theme, for older or slower machines: the same colours and fonts, held still, with no blur, shadows or rounded corners (`on`, `off`; no word: say which). The same switch as `bromigos accessibility effects lite|full`
+
+Usage: bromigos theme lite [OPTIONS] [STATE]
+
+Arguments:
+  [STATE]  [possible values: on, off]
+
+Options:
+      --json       Print the JSON document (schema in core/README.md)
+      --no-reload  Write the setting and render the theme, but tell no running app
+  -h, --help       Print help
 ```
 
 #### bromigos theme new
