@@ -604,8 +604,17 @@ class StreamOpensTest(unittest.TestCase):
         d = tv.decks["big"]
         d.player.has_frame = True
         d.loaded_at -= 20                                                # long since opened, and 0 s in: drifted
-        t_end = time.time() + 2.5
-        while time.time() < t_end:                                       # 30 frames a second
+        # frames at 30 a second until the player puts itself back (its first seek): on a
+        # loaded machine the player may take a while to start, so only an overall bound,
+        # never a fixed span, decides whether it came
+        t_end = time.time() + 20
+        while time.time() < t_end and not getattr(d.player, "seeks", 0):
+            self.frames(tv, 1)
+            time.sleep(1 / 30)
+        self.assertEqual(getattr(d.player, "seeks", 0), 1, "the drifted player was never put back")
+        # then two more seconds of frames: still that one seek, not one a frame
+        t_end = time.time() + 2
+        while time.time() < t_end:
             self.frames(tv, 1)
             time.sleep(1 / 30)
         self.assertEqual(getattr(d.player, "seeks", 0), 1)               # one seek, not one a frame
