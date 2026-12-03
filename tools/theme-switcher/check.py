@@ -5,9 +5,8 @@
     1280x720, drawn from every piece (the live layer's frame, the bar, the SYSTEM and
     NETWORK panels, the terminal) and not blank; a nested one captured at the size it
     asked for (the whole desktop, not its top-left corner);
-  - every preview differs from every other where the theme shows: the bar and the SYSTEM
-    panel (the den is the same behind every colour theme, so the whole picture can be
-    close between two of them);
+  - declared shared palettes match in colors.toml. All other pairs differ where the
+    theme shows: the bar and the SYSTEM panel;
   - the switcher was drawn at each size given, at that size.
 
   tools/theme-switcher/check.py OUTDIR [WxH …]     (default sizes: render.sh's four)
@@ -18,10 +17,10 @@ import glob
 import itertools
 import json
 import os
+from pathlib import Path
 import re
 import sys
-
-from PIL import Image, ImageChops, ImageStat
+import tomllib
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", ".."))
 SIZES = ["1366x768", "1920x1080", "2560x1440", "3440x1440"]
@@ -29,9 +28,38 @@ PIECES = {"background", "bar", "panel:system", "panel:network", "terminal"}
 # where a preview wears the theme, in the saved 1280x720 picture: the bar, the SYSTEM panel
 REGIONS = [(0, 0, 1280, 22), (19, 34, 331, 345)]
 MIN_DIFF = 2.0
+# Keep these in sync with "The den in a world's colours" in docs/theming.md.
+SHARED_PALETTES = {("mire", "wick-mire"), ("tidewell", "wick-tidewell")}
+
+
+def palette_pair_checks(themes_dir, preview_names, measure_difference):
+    for a, b in sorted(SHARED_PALETTES):
+        first_path = themes_dir / a / "colors.toml"
+        second_path = themes_dir / b / "colors.toml"
+        try:
+            with first_path.open("rb") as first, second_path.open("rb") as second:
+                matches = tomllib.load(first) == tomllib.load(second)
+        except (OSError, UnicodeError, tomllib.TOMLDecodeError) as error:
+            yield False, f"{a} and {b}: could not compare shared palettes ({error})"
+            continue
+        yield matches, f"{a} and {b}: shared palettes match in colors.toml"
+
+    worst = None
+    for a, b in itertools.combinations(sorted(preview_names), 2):
+        if (a, b) in SHARED_PALETTES:
+            continue
+        diff = measure_difference(a, b)
+        if worst is None or diff < worst[0]:
+            worst = (diff, a, b)
+    if worst:
+        diff, a, b = worst
+        yield diff >= MIN_DIFF, ("every undeclared pair differs in the theme's colours "
+                                 f"(closest: {a} and {b}, {diff:.1f} >= {MIN_DIFF})")
 
 
 def main():
+    from PIL import Image, ImageChops, ImageStat
+
     out = sys.argv[1]
     sizes = sys.argv[2:] or SIZES
     fails = []
@@ -68,15 +96,13 @@ def main():
                                                         f"{'; '.join(meta.get('notes', []))})" if missing else
                                                         f" ({meta.get('background')}, {meta.get('seconds')} s)"))
         previews[t] = im
-    worst = None
-    for a, b in itertools.combinations(sorted(previews), 2):
-        d = min(sum(ImageStat.Stat(ImageChops.difference(previews[a].crop(r), previews[b].crop(r))).mean) / 3
-                for r in REGIONS)
-        if worst is None or d < worst[0]:
-            worst = (d, a, b)
-    if worst:
-        check(worst[0] >= MIN_DIFF, f"every preview differs from every other in the theme's colours "
-                                    f"(closest: {worst[1]} and {worst[2]}, {worst[0]:.1f} >= {MIN_DIFF})")
+
+    def measure_difference(a, b):
+        return min(sum(ImageStat.Stat(ImageChops.difference(previews[a].crop(r), previews[b].crop(r))).mean) / 3
+                   for r in REGIONS)
+
+    for ok, what in palette_pair_checks(Path(ROOT) / "themes", previews, measure_difference):
+        check(ok, what)
     for s in sizes:
         p = os.path.join(out, f"switcher-{s}.png")
         if not os.path.exists(p):

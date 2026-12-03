@@ -1502,8 +1502,10 @@ bromigos-live world rollcall               # play the login roll call
   [--backdrop IMAGE]`. `--backdrop` is the desktop behind the switcher, instead of the
   theme in force's preview: a full-size `bromigos theme previews … --size WxH --out` picture.
 - **Checking the renders.** `tools/theme-switcher/check.py` then checks that every
-  shipped theme has a preview, drawn from every piece and not blank, and different from
-  the others where the theme shows. A preview drawn in the nested desktop must have been
+  shipped theme has a preview, drawn from every piece and not blank. The checker uses
+  Pillow to compare the colours in the bar and SYSTEM panel. Mire and Wick · Mire,
+  and Tidewell and Wick · Tidewell, must have matching `colors.toml` files. All other
+  pairs must differ in the preview. A preview drawn in the nested desktop must have been
   captured at the size it asked for. The switcher fails a render if any part of it has no
   hover hint. `--previews DIR` reuses an earlier run's previews.
 - **The den's recolouring.** `live/tests/test_retint.py` and
