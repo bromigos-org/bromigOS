@@ -40,13 +40,14 @@ class FakeTools:
         self.calls = []
         self.set_up = set_up
         self.fail = None
+        self.fail_said = "PERMISSION_DENIED: not allowed"
         self.signed_in = "founder@example.com"
 
     def __call__(self, argv, stdin=None):
         self.calls.append(argv)
         line = " ".join(argv)
         if self.fail and self.fail in line:
-            return 1, "", "PERMISSION_DENIED: not allowed"
+            return 1, "", self.fail_said
         if argv[:3] == ["kubectl", "get", "--raw"]:
             return 0, json.dumps({"issuer": ISSUER} if "openid-configuration" in argv[3] else JWKS), ""
         if argv[:4] == ["gcloud", "config", "get-value", "account"]:
@@ -300,6 +301,75 @@ class ConnectGcloud(GcloudCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GcloudSaysWhy(GcloudCase):
+    """The owner, 2026-12-03: "gcloud could not read the project" twice, with the id right and a fresh
+    `gcloud auth login`, and nobody could see why. Every gcloud failure now quotes gcloud's own last
+    lines, with anything token-shaped cut out; the project check names the account and, when gcloud
+    speaks of its sign-in, says to sign in again with --force."""
+
+    REAUTH = ("WARNING: Could not open the configuration file\n"
+              "ERROR: (gcloud.projects.describe) There was a problem refreshing your current auth tokens: Reauthentication failed. "
+              "cannot prompt during non-interactive execution.\n"
+              "Please run:\n\n  $ gcloud auth login\n\nto obtain new credentials. ya29.a0AfB_byC" + "x" * 60 + "\n")
+
+    def test_the_project_check_names_the_account_quotes_gcloud_and_says_force(self):
+        tools = FakeTools()
+        tools.fail, tools.fail_said = "projects describe", self.REAUTH
+        code, _out, err = self.run_cli(tools, "--check")
+        self.assertEqual(code, 3)
+        self.assertIn("gcloud could not read the project example-prod, signed in as founder@example.com", err)
+        self.assertIn("Reauthentication failed", err)
+        self.assertIn("gcloud auth login --force", err)
+        self.assertNotIn("ya29", err, "never a token")
+        self.assertNotIn("WARNING: Could not open", err, "the last three lines only")
+
+    def test_another_refusal_says_whose_project_it_may_be(self):
+        tools = FakeTools()
+        tools.fail, tools.fail_said = "projects describe", "ERROR: (gcloud.projects.describe) [founder@example.com] does not have permission to access projects instance [example-prod]"
+        tools.signed_in = ""
+        code, _out, err = self.run_cli(tools, "--check")
+        self.assertNotEqual(code, 0)
+        self.assertTrue("does not have permission" in err or "not signed in" in err, err)
+
+    def test_a_failed_step_quotes_gcloud_without_a_token(self):
+        tools = FakeTools()
+        tools.fail, tools.fail_said = "roles create", "line one\nline two\nERROR: (gcloud.iam.roles.create) Bearer abc.def.ghi PERMISSION_DENIED\nfinal: refresh_token=1//0gSECRET"
+        code, _out, err = self.run_cli(tools, "--yes")
+        self.assertEqual(code, 3)
+        self.assertIn("gcloud said: ERROR: (gcloud.iam.roles.create) <hidden> PERMISSION_DENIED / final: <hidden>", err)
+        for secret in ("abc.def.ghi", "1//0gSECRET", "line one"):
+            self.assertNotIn(secret, err)
+
+    def test_every_call_bills_the_named_project_never_the_computers_default(self):
+        """The owner's gcloud had another company's project as its default, and gcloud billed the project
+        read to it: USER_PROJECT_DENIED. Every gcloud call now names the project for billing and quota."""
+        tools = FakeTools()
+        self.assertEqual(self.run_cli(tools, "--yes", "--no-pr")[0], 0)
+        gcloud = [c for c in tools.calls if c[0] == "gcloud" and c[1:4] != ["config", "get-value", "account"]]
+        self.assertTrue(gcloud)
+        for call in gcloud:
+            self.assertIn("--billing-project=example-prod", call, call)
+        self.assertIn("--billing-project=example-prod", next(c for c in tools.calls if c[1:3] == ["projects", "describe"]))
+
+    def test_another_default_project_is_said_in_plain_words(self):
+        tools = FakeTools()
+        tools.fail = "projects describe"
+        tools.fail_said = ("ERROR: (gcloud.projects.describe) User [founder@example.com] does not have permission to access projects instance "
+                           "[example-prod] (or it may not exist): Caller does not have required permission to use project other-prod. Grant the caller "
+                           "the roles/serviceusage.serviceUsageConsumer role. reason: USER_PROJECT_DENIED")
+        code, _out, err = self.run_cli(tools, "--check")
+        self.assertEqual(code, 3)
+        self.assertIn("gcloud billed the call to a project this account may not use", err)
+        self.assertIn("its own default project", err)
+        self.assertIn("now every call names example-prod", err)
+
+    def test_said_keeps_the_last_lines_and_hides_tokens(self):
+        self.assertEqual(GC.said("a\n\nb\nc\nd"), "b / c / d")
+        self.assertEqual(GC.said("WARNING: x\nERROR: why\nmore\nand more\nlast"), "ERROR: why / more / and more", "from gcloud's ERROR line on")
+        self.assertEqual(GC.said("token: eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.sig"), "<hidden>")
+        self.assertEqual(GC.said(""), "")
 
 
 class RuntimeAccounts(GcloudCase):
