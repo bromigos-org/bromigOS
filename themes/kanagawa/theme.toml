@@ -1,0 +1,6 @@
+# Kanagawa (docs/theming.md): a colour theme in Kanagawa's Wave palette. Colours only, with
+# the den behind them. The palette is Kanagawa's (https://github.com/rebelot/kanagawa.nvim,
+# MIT licence; docs/ASSETS.md).
+name = "Kanagawa"
+description = "Kanagawa's Wave palette: crystal blue and old ink on a deep night."
+mode = "dark"

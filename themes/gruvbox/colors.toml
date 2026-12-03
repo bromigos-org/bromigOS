@@ -1,0 +1,75 @@
+# Gruvbox's colours (docs/theming.md, "colors.toml"). Each hex is a colour of Gruvbox's
+# palette (https://github.com/morhetz/gruvbox, the palette in its README), named in its
+# comment by upstream's name, except where the comment says how it is made from them: the
+# dark surfaces behind a warning, an error and a selected error. The dark mode at medium
+# contrast: dark0 is the background. The terminal follows Gruvbox's own: the neutral colours
+# for 1 to 6 and the bright ones for 9 to 14, with dark1 for black so it shows on dark0.
+
+# ---- surfaces, darkest first
+background = "#282828"     # dark0
+void = "#1d2021"           # dark0_hard, below the background
+panel = "#32302f"          # dark0_soft: a panel sits lighter than the background
+selection = "#504945"      # dark2
+
+# ---- ink
+primary = "#fe8019"        # bright_orange, Gruvbox's warm accent
+soft = "#fabd2f"           # bright_yellow
+dim = "#7c6f64"            # dark4
+text = "#ebdbb2"           # light1, Gruvbox's foreground on dark
+muted = "#a89984"          # light4
+faint = "#665c54"          # dark3
+
+# ---- signals
+warn = "#d79921"           # neutral_yellow
+danger = "#fb4934"         # bright_red
+warn_surface = "#4b3f27"   # dark0 with 20% neutral_yellow
+danger_surface = "#482d2a" # dark0 with 15% bright_red
+danger_text = "#ebdbb2"    # light1
+
+[colors]
+cyan = "#83a598"           # bright_blue, Gruvbox's grey-teal blue
+gold = "#fabd2f"           # bright_yellow
+white = "#fbf1c7"          # light0: Gruvbox's lightest ink on dark
+rust = "#512725"           # dark0 with 25% neutral_red, behind a selected error
+
+[holo]
+line = "primary"
+glow = "soft"
+label = "text"
+highlight = "white"
+
+[widgets]
+frame = "dim"
+header = "primary"
+value = "soft"
+graph = "cyan"
+track = "selection"
+
+[terminal]
+foreground = "text"
+background = "background"
+color0 = "#3c3836"         # dark1
+color1 = "#cc241d"         # neutral_red
+color2 = "#98971a"         # neutral_green
+color3 = "#d79921"         # neutral_yellow
+color4 = "#458588"         # neutral_blue
+color5 = "#b16286"         # neutral_purple
+color6 = "#689d6a"         # neutral_aqua
+color7 = "#a89984"         # light4
+color8 = "#928374"         # gray_245
+color9 = "danger"
+color10 = "#b8bb26"        # bright_green
+color11 = "gold"
+color12 = "cyan"
+color13 = "#d3869b"        # bright_purple
+color14 = "#8ec07c"        # bright_aqua
+color15 = "text"
+
+[qt]
+view = "#282828"           # dark0
+view_alt = "#32302f"       # dark0_soft
+header = "#32302f"         # dark0_soft
+window_alt = "#3c3836"     # dark1
+button = "#3c3836"         # dark1
+neutral_on_selection = "#423927"   # dark0 with 15% neutral_yellow
+negative_on_selection = "rust"

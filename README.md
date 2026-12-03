@@ -152,20 +152,20 @@ and `bromigos bluetooth` (with `bromigos bluetooth tui` in the terminal). See
 [Hardware](manual/src/hardware.md#for-power-users) and
 [Bluetooth](manual/src/bluetooth.md#for-power-users).
 
-## Sixteen themes
+## Nineteen themes
 
 ![The eleven themes as the theme switcher previews them, in a grid of three across: the
 Wick, Wick · Mire, Wick · Tidewell, Mire, Tidewell, Cinder, Deepvein, Highwind, Lowtown,
 Rime and Sunder](docs/images/themes-grid.webp)
 
-bromigOS comes with sixteen themes (the picture shows the first eleven):
+bromigOS comes with nineteen themes (the picture shows the first eleven):
 
 - **The Wick**, phosphor green on black. It's the default.
 - **Four worlds**, Mire (a night bayou), Tidewell (the sea at night), Rime (an ice moon
   at night) and Sunder (a salvage desert at night).
-- **Eleven colour themes**: Cinder, Lowtown, Highwind, Deepvein, Catppuccin Mocha, Nord,
-  Everforest, Rosé Pine and Dracula, and the den in two worlds' colours, Wick · Tidewell and
-  Wick · Mire.
+- **Fourteen colour themes**: Cinder, Lowtown, Highwind, Deepvein, Catppuccin Mocha, Nord,
+  Everforest, Rosé Pine, Dracula, Gruvbox, Tokyo Night and Kanagawa, and the den in two
+  worlds' colours, Wick · Tidewell and Wick · Mire.
 
 To switch, press **Super+Ctrl+Shift+Space**, or run `bromigos theme set <name>`. You can
 make your own, or install one from a Git repository.

@@ -1,0 +1,68 @@
+# Tokyo Night's Night variant (https://github.com/folke/tokyonight.nvim).
+# The terminal follows the upstream Kitty palette. Mixed colours are noted below.
+
+background = "#1a1b26"
+void = "#16161e"
+panel = "#24283b"
+selection = "#33467c"
+
+primary = "#7aa2f7"
+soft = "#a9b1d6"
+dim = "#7dcfff"           # cyan keeps dark text readable in Zettlr's active row
+text = "#c0caf5"
+muted = "#a9b1d6"
+faint = "#737ca2"         # comment mixed toward the foreground
+
+warn = "#e0af68"
+danger = "#f7768e"
+warn_surface = "#42392c"  # background mixed toward yellow
+danger_surface = "#462d3b" # background mixed toward red
+danger_text = "text"
+
+[colors]
+cyan = "#7dcfff"
+gold = "warn"
+white = "text"
+rust = "danger_surface"
+
+[holo]
+line = "primary"
+glow = "soft"
+label = "text"
+highlight = "white"
+
+[widgets]
+frame = "dim"
+header = "primary"
+value = "soft"
+graph = "cyan"
+track = "selection"
+
+[terminal]
+foreground = "text"
+background = "background"
+color0 = "#15161e"
+color1 = "danger"
+color2 = "#9ece6a"
+color3 = "gold"
+color4 = "primary"
+color5 = "#bb9af7"
+color6 = "cyan"
+color7 = "soft"
+color8 = "#414868"
+color9 = "#ff899d"
+color10 = "#9fe044"
+color11 = "#faba4a"
+color12 = "#8db0ff"
+color13 = "#c7a9ff"
+color14 = "#a4daff"
+color15 = "text"
+
+[qt]
+view = "background"
+view_alt = "panel"
+header = "panel"
+window_alt = "panel"
+button = "selection"
+neutral_on_selection = "#676675" # selection mixed toward yellow
+negative_on_selection = "rust"
