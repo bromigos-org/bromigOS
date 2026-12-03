@@ -176,18 +176,81 @@ To connect your company's own tools, a founder runs `bromigos connect admin --co
 product's token). It asks for the secret without showing it, and waits until your lab says it's
 connected, about seven minutes.
 
-To connect a company's Google Workspace the first time, a founder runs one command:
+To connect a company's Google Workspace the first time, a founder runs
+`bromigos connect google setup` ([below](#set-up-a-companys-google-sign-in)).
+
+### Set up a company's Google sign-in
+
+One command makes the company's Google Cloud project and turns on its Calendar, Drive, Docs
+and Meet APIs, as the account you name and no other. It shows each change first and makes it
+when you say yes. Then it opens Google's pages for the two steps gcloud can't do, the consent
+screen and the two sign-in clients, and says what to choose on each. It finds the two files
+you download, hands them to your lab, and goes on into the sign-in.
+
+Run it once for each company, before its first `bromigos connect google`. Run it too when a
+sign-in stops because your lab has no sign-in clients for the company yet. That message names
+this command. Run it again any time: it does only what is missing.
+
+You need two things:
+
+- gcloud on this computer (the `google-cloud-cli` package).
+- The company's Google account, an address of the company's own domain.
+
+See what it would do first:
+
+```
+bromigos connect google setup --company example-co --account you@example.com --check
+```
+
+It lists the changes it would make and the client files it found, then says
+`Checked only: nothing was changed.`
+
+Then run it for real:
 
 ```
 bromigos connect google setup --company example-co --account you@example.com
 ```
 
-It makes the company's Google Cloud project and turns on its Calendar, Drive, Docs and Meet
-APIs, as that account and no other. It shows each change first and makes it when you say yes.
-Then it opens Google's pages for the two steps gcloud can't do, the consent screen and the two
-sign-in clients, and says what to choose on each. Download both files. It finds them in your
-downloads folder, hands them to your lab, and goes on into the sign-in. Run it again any time:
-it does only what is missing.
+1. It says `Using you@example.com, project example-co-agents.` If gcloud here isn't signed in
+   as that account, Google's page opens first so you can sign it in.
+2. It lists the changes, such as making the project and turning on the APIs, and asks
+   `Make these changes? [y/N]`. Type `y`. Each one prints `done:` when it's made. If the
+   project and its APIs are already there, it says so and goes on.
+3. Unless the two client files are in your downloads folder already, it prints two of
+   Google's pages and opens them: the consent screen and the clients. Under each it says what
+   to choose. Choose **Internal** for the audience. Make a **Web application** client with
+   the one redirect address it prints, then a **Desktop app** client. Download the JSON file
+   of each as soon as you make it.
+4. Press Enter when both files are in your downloads folder. It prints `Found the web
+   client`, `Found the desktop client`, and `Handed the lab the web client (secret ending
+   …)` for each. Only the last few characters of a secret are shown.
+5. It goes straight on into the sign-in, as the company's account.
+
+Add `--mail` to turn on the Gmail API too, for a sign-in with `--mail`. `--project ID` uses
+another project id than `example-co-agents`. `--from DIR` looks for the files in another
+folder. `--no-browser` prints Google's pages without opening them.
+
+If it stops, it says why, and nothing after that point was changed:
+
+- **gcloud isn't installed.** Install the `google-cloud-cli` package and run it again.
+- **Name the company's Google account with --account.** gcloud here holds no account of the
+  company's domain, or several and it can't ask which. Add `--account you@example.com`.
+- **The account isn't one of the company's domain.** Use an address of the company's own
+  domain. This keeps it from making anything in another company's Google.
+- **The project id is taken.** Someone else's project has it. Choose another with
+  `--project`, such as `--project example-co-ghosts`.
+- **The project is deleted.** Restore it in the Google Cloud console, or choose another with
+  `--project`.
+- **It couldn't make one change.** It names the change and Google's reason. Fix that, then
+  run the command again. It does only what is still missing.
+- **No client file there yet.** The file must be the JSON you downloaded for this project, a
+  `client_secret_….json` file. Download it again, or point `--from` at the folder it's in.
+- **Your lab doesn't list the company.** `bromigos connect` lists your companies by their
+  short names. Use one of those with `--company`.
+
+Outside a terminal, it can't ask you anything. Add `--yes` to make the changes without
+asking. It stops after printing Google's pages, and tells you to run it again once the files
+are downloaded.
 
 ### Make a company's secrets
 
@@ -466,6 +529,32 @@ bromigos ghosts acts stop --company example-co --check     # change nothing: wou
 
 A run now goes to the next tick, which starts it on a Claude account that has room and tells
 you what happened. A stop waits until your lab reports it.
+
+#### Check a stop before you need it
+
+Only a founder of the company can stop its acts. Check that your stop would work before the
+day you need it, with `--check`. It sends nothing, and the ghosts keep working:
+
+```
+bromigos ghosts acts stop --company example-co --check
+```
+
+It prints the switch now, such as `Making things is on: the ghosts may make things within
+the budgets.` If the company is stopped already, it says that `acts stop` would change
+nothing. Then your lab answers the same question a real stop would ask. It checks your
+sign-in, that you're a founder of the company, and that the lab takes this company's stop. It
+says how fast the stop would hold. The last line is `Checked only: nothing was sent.`
+`acts start --check` checks lifting a stop the same way.
+
+If the lab would refuse your stop, it says why, such as a sign-in to do again or an account
+that isn't a founder's. Fix that, then check again. If it says your lab's receiver can't
+check a stop without making it, your lab runs an older version. Your lab's operator can
+update it. Until then, only a real stop shows whether yours is taken.
+
+A real stop prints `The lab reports making things stopped: every act is refused.` once the
+lab reports it, usually within a few minutes. If the lab hasn't reported it after ten
+minutes, the command says what the lab reports now. `bromigos ghosts acts --company
+example-co` shows it when the lab catches up, and `bromigos lab doctor` checks why it hasn't.
 
 ### Tell them how they did
 
