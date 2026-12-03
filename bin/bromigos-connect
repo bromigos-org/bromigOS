@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # bromigos:summary=What each of your companies has connected for its agents (Google Workspace, mail, the tracker, GitHub, the model accounts, its own tools, budgets and switches, social accounts) and how each stands, from your lab's session store
-# bromigos:args=[--company NAME] [--json] | github --company NAME [--events] [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test | gcloud --company NAME --project ID [--lab-repo DIR] [--check] [--yes] [--show] [--jwks FILE] [--no-pr] | claude [--label NAME] | claude --rotate N [--label NAME] | claude --number N --label NAME
-# bromigos:examples=bromigos connect; bromigos connect --company example-co; bromigos connect --json; bromigos connect github --company example-co; bromigos connect github --company example-co --check; bromigos connect github --company example-co --events; bromigos connect google --company example-co --customer-data none; bromigos connect google --company example-co --customer-data none --mail --customer-mail none; bromigos connect google --company example-co --connection sam --use meeting; bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co; bromigos connect admin --company example-co --name funnel; bromigos connect token --company example-co --name studio --project drafts; bromigos connect token --company example-co --name notify_slack; bromigos connect token --company example-co --name notify_slack --test; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab --check; bromigos connect gcloud --company example-co --project example-prod --show; bromigos connect claude --label personal; bromigos connect claude --rotate 2; bromigos connect claude --number 1 --label personal
+# bromigos:args=[--company NAME] [--json] | github --company NAME [--events] [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test | gcloud --company NAME --project ID [--lab-repo DIR] [--check] [--yes] [--show] [--jwks FILE] [--no-pr] | claude [--label NAME] | claude --rotate N [--label NAME] | claude --number N --label NAME | media --company NAME [--check]
+# bromigos:examples=bromigos connect; bromigos connect --company example-co; bromigos connect --json; bromigos connect github --company example-co; bromigos connect github --company example-co --check; bromigos connect github --company example-co --events; bromigos connect google --company example-co --customer-data none; bromigos connect google --company example-co --customer-data none --mail --customer-mail none; bromigos connect google --company example-co --connection sam --use meeting; bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co; bromigos connect admin --company example-co --name funnel; bromigos connect token --company example-co --name studio --project drafts; bromigos connect token --company example-co --name notify_slack; bromigos connect token --company example-co --name notify_slack --test; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab --check; bromigos connect gcloud --company example-co --project example-prod --show; bromigos connect claude --label personal; bromigos connect claude --rotate 2; bromigos connect claude --number 1 --label personal; bromigos connect media --company example-co; bromigos connect media --company example-co --check
 """bromigos-connect (`bromigos connect`): your companies' connections for their agents (docs/ghosts.md).
 
 Your ghosts work through accounts their company connects: its Google Workspace, its tracker,
@@ -122,6 +122,11 @@ and the Lab board show the same list.
       --label NAME                    a short name for the account (personal, a company's address)
       --rotate N                      a new token for account N, which the pool has
       --number N --label NAME         only name account N; no new token
+  bromigos connect media --company NAME
+                                      the company's media writer key for its ghosts' shell media kit:
+                                      your lab makes it (the user name and a random secret), once;
+                                      one that is there is kept. Never shown here. A founder only
+      --check                         make nothing: say only whether the lab would make it
   Which names a company takes is the lab's to say; an unknown one is refused by name.
 
 Marks: ● connected or on, ◐ benched until its window resets, ▲ expires soon, ✕ needs signing in
@@ -807,7 +812,62 @@ def claude(argv, setup=None, check=None):
         return e.code
 
 
+POLICY_WORDS = ("Your lab's Vault doesn't let its receiver make media keys yet: its policy isn't applied. Once, with your own "
+                "Vault token, in your lab repository's ansible directory, see what it would change, then apply it; then run this again:")
+POLICY_PLAY = ("    ansible-playbook playbooks/services/vault.yml --tags connections --check --diff",
+               "    ansible-playbook playbooks/services/vault.yml --tags connections")
+
+
+def say_policy():
+    print("\n".join(G.wrap(POLICY_WORDS, "")))
+    print("\n".join(POLICY_PLAY))
+
+
+def media(argv):
+    """`bromigos connect media`: the company's media writer key, made by the lab's receiver."""
+    args, got = list(argv), {}
+    while args:
+        a = args.pop(0)
+        if a == "--company":
+            if not args:
+                say("--company needs a value")
+                return G.BAD
+            got[a] = args.pop(0)
+        elif a == "--check":
+            got[a] = True
+        else:
+            say(f"unknown option {G.clean(a, 30)}. `bromigos connect --help` lists them. A key is never an option: the lab makes it.")
+            return G.BAD
+    company = got.get("--company", "")
+    if not G._SLUG.fullmatch(company):
+        say("--company names the company (its short name, as `bromigos connect` lists it)")
+        return G.BAD
+    try:
+        cfg = G.load_config()
+        store = G.Store(cfg["url"], cache=G.Cache(G.cache_dir(), cfg["url"]))
+        doc = G.media_setup(store, company, "--check" in got)
+    except G.Problem as e:
+        body = getattr(e, "body", None) or {}
+        code = ((body.get("error") or {}).get("code") if isinstance(body, dict) and isinstance(body.get("error"), dict) else "") or ""
+        if code == "vault_refused":
+            say_policy()
+            return G.DENIED
+        say(e.words)
+        return e.code
+    state = doc.get("state")
+    mark = {"made": "●", "already": "●", "would_make": "○", "failed": "✕"}.get(state, "?")
+    names = ", ".join(G.clean(f, 20) for f in doc.get("fields") or [])
+    print(f"{mark} {company}'s media writer key ({names}): {G.clean(state, 12).replace('_', ' ')}")
+    print("\n".join(G.wrap(G.clean(doc.get("words"), 400), "  ")))
+    if state == "failed":
+        say_policy()
+        return G.DENIED
+    return G.OK
+
+
 def main(argv):
+    if argv[:1] == ["media"] and not any(a in ("-h", "--help") for a in argv):
+        return media(argv[1:])
     if argv[:1] == ["claude"] and not any(a in ("-h", "--help") for a in argv):
         return claude(argv[1:])
     if argv[:1] == ["gcloud"] and not any(a in ("-h", "--help") for a in argv):

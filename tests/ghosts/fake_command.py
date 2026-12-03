@@ -205,6 +205,9 @@ class Command:
         self.tools = {}               # (company, row) -> the fields the receiver took (the test reads them)
         self.claude = []              # what POST /v1/connect/claude/store took, in order (the test reads it)
         self.no_claude_route = False  # a receiver older than the Claude pool
+        self.media = {}               # company -> the media key the receiver made (the test reads it)
+        self.media_policy = True      # the lab's Vault policy for media keys is applied
+        self.no_media_route = False   # a receiver older than `connect media`
         self.tools_names = {"example-co": {"admin": True, "connections": {"funnel": "client", "studio": "token", "notify_slack": "token"}}}
         self.tool_report = "connected"  # what the lab reports for a stored row: connected, refused, or None (never reports)
         # `bromigos company setup`: what the lab's settings say it makes per company, each with what its write
@@ -514,6 +517,32 @@ class CommandRoutes:
                 flow["used"] = True
                 self.send_json(200, {"schema": 1, "status": "connected", "account": "agents@example.com", "synced_within_s": 420,
                                  "words": "Connected as agents@example.com. Every screen shows it within about six minutes."})
+        if rest == ["connect", "media", "setup"]:
+            # The engine's sessions/connect.py media_setup: create-only, never said back.
+            role = self._co_roles().get(body.get("company"))
+            if st.no_media_route:
+                self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+            elif set(body) - {"company", "check", "surface"}:
+                self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "The body is {company, check}."}})
+            elif role is None:
+                self.send_json(404, {"schema": 1, "error": {"code": "unknown_company", "message": "No such company."}})
+            elif role != "owner":
+                self.send_json(403, {"schema": 1, "error": {"code": "not_company_owner",
+                                                            "message": "Only a founder of this business can connect, change or disconnect its accounts."}})
+            elif not st.media_policy and not body.get("check"):
+                self.send_json(502, {"schema": 1, "error": {"code": "vault_refused", "message": "The lab couldn't make it (its Vault refused): nothing was saved."}})
+            else:
+                company = body["company"]
+                if body.get("check"):
+                    state = "would_make" if st.media_policy else "failed"
+                elif company in st.media:
+                    state = "already"
+                else:
+                    st.media[company] = {"s3_access_key": f"agent-media-{company}", "s3_secret_key": "f" * 64}
+                    state = "made"
+                self.send_json(200, {"schema": 1, "company": company, "check": bool(body.get("check")), "state": state, "entry": "media",
+                                     "fields": ["s3_access_key", "s3_secret_key"], "words": f"{state} for {company}."})
+            return True
         if rest == ["connect", "claude", "store"]:
             # The Claude pool (the engine's sessions/connect.py store_claude): the pool's business is the lab's setting.
             role = self._co_roles().get("example-co")

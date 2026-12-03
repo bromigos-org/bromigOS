@@ -2661,6 +2661,31 @@ def company_setup(store, company, check):
         raise
 
 
+def media_setup(store, company, check):
+    """POST /v1/connect/media/setup {"company", "check"} (`bromigos connect media`; the engine's
+    docs/connections.md, "A company's media key"): {"schema", "company", "check", "state":
+    made|already|would_make|failed, "entry", "fields", "words"}. The lab's receiver makes the
+    company's media writer key once; nothing of it comes back here. Plain words for an owner check
+    that fails, a company the lab doesn't know as yours, and a receiver older than the route."""
+    try:
+        return store.send("POST", "/v1/connect/media/setup", {"company": company, "check": bool(check), "surface": "cli"})
+    except Problem as e:
+        if e.status == 403:
+            if e.reason == "not_company_owner" or not e.reason:
+                raise Denied(f"you're not an owner of {company}: only an owner (a founder) of a company can have its media key made.",
+                             e.status, e.body)
+            raise Denied(connect_error(e), e.status, e.body)
+        if e.status == 404:
+            if e.reason == "unknown_company":
+                raise NotFound(f"your lab doesn't know {company} as one of your companies. `bromigos connect` lists yours "
+                               "by their short names.", e.status, e.body)
+            raise NotFound("your lab's receiver doesn't make media keys yet (it is older than this bromigos). Nothing was made.",
+                           e.status, e.body)
+        if e.status == 502:
+            raise Denied(connect_error(e), e.status, e.body)
+        raise
+
+
 def setup_failed(doc):
     """Whether any secret in the lab's answer failed."""
     return any(isinstance(s, dict) and s.get("state") == "failed" for s in doc.get("secrets") or [])

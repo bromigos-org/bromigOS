@@ -340,6 +340,12 @@ The start carries `"events": true`; the rest is the same flow (the page, Create,
 
 An events App the lab holds already answers instead of a new description: `update` when it lacks the two permissions (the command opens `update_url`, the App's permissions page in the organisation's settings, and says what to set: Actions to Read and write, Variables to Read-only, Save changes; GitHub then asks once to approve them on the installation, Review request, Accept new permissions), `review` when it has them and its installation hasn't approved them (the command opens `review_url`, the installation's page), and `already` when there is nothing to do. Each address must be on the organisation the lab named (`update_url` exactly `https://github.com/organizations/<org>/settings/apps/<slug>/permissions`, `review_url` that organisation's installation page); any other, and the command opens nothing and says so (exit 4). No App is created in these cases. A lab whose settings have no relay address for the company answers 409 (`no_events_hook`), and a receiver from before the events App refuses the field; the command says each in plain words and starts nothing (exit 3).
 
+### A company's media key
+
+`bromigos connect media --company NAME [--check]` (a founder): the company's writer key for its ghosts' shell media kit, made by the lab's connections receiver (`POST /v1/connect/media/setup`; the engine's docs/connections.md, "A company's media key"), once. The lab makes the user name (`agent-media-<company>`) and a random secret itself; one that is there is kept, never overwritten; nothing of it reaches this computer. `--check` makes nothing and says only whether the lab would make it. It replaced the lab's one-off script. When the lab's Vault policy for it isn't applied yet, the command says so and prints the two lines of the lab's Vault play to run once, with the operator's own Vault token, in the lab repository's ansible directory.
+
+Exit status: 0 made, kept or checked, 2 a bad option, 3 not an owner, a company the lab doesn't know as yours, a receiver older than the route, or the policy not applied.
+
 ### The Claude pool
 
 Every Claude subscription the agents work on is in one development pool that every company shares (the engine's docs/accounts.md). `bromigos connect claude` (`lib/bromigos_claude_connect.py`) adds one, once, for every company; `--rotate N` gives account N a new token; `--number N --label NAME` only names one; `--label NAME` names a new one. There is no `--company`.
