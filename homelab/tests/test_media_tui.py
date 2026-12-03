@@ -294,24 +294,36 @@ class TUI(Stack):
         self.run_app(fn)
 
     def test_tab_bar_vim_keys_match_arrows_and_keep_focus(self):
+        async def settled(pilot):
+            # a key on the tab bar activates a tab, and the tabbed content follows it in
+            # further messages (and the underline's animation): wait for the app to settle,
+            # never a fixed delay (a merge-queue run once read the tab before it followed)
+            await pilot.pause()
+            await pilot.wait_for_scheduled_animations()
+            await pilot.pause()
+
         async def fn(app, pilot):
             bar = app.query_one("#tabs Tabs", T.Tabs)
             for tid in app.TABS:
                 for right, left in (("right", "left"), ("l", "h")):
                     with self.subTest(tab=tid, right=right):
                         app.action_tab(tid)
-                        await pilot.pause()
+                        await settled(pilot)
                         bar.focus()
+                        await settled(pilot)
                         await pilot.press(right)
+                        await settled(pilot)
                         self.assertEqual(app.query_one("#tabs").active,
                                          app.TABS[(app.TABS.index(tid) + 1) % len(app.TABS)])
                         self.assertIs(app.focused, bar)
                         await pilot.press(left)
+                        await settled(pilot)
                         self.assertEqual(app.query_one("#tabs").active, tid)
                         self.assertIs(app.focused, bar)
             app.action_tab("search")
-            await pilot.pause()
+            await settled(pilot)
             await pilot.press("h", "l")
+            await settled(pilot)
             self.assertEqual(app.query_one("#search-q").value, "hl")
             self.assertEqual(app.query_one("#tabs").active, "search")
         self.run_app(fn)
