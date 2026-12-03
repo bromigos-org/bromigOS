@@ -1,5 +1,5 @@
-"""Model servers: LiteLLM, Ollama, and any OpenAI-compatible server (vLLM, llama.cpp,
-LM Studio, …). Capability: models.
+"""Model servers: LiteLLM, Ollama, llama.cpp's llama-server, and any OpenAI-compatible
+server (vLLM, LM Studio, …). Capability: models.
 
 Load (requests/min, tokens/s) comes from the server itself where it says (Ollama: the
 models it holds loaded), else from its Prometheus metrics through the metrics capability
@@ -98,3 +98,53 @@ class Ollama(Adapter):
         # Ollama has no request counters: a loaded model reads as up, its load unknown
         return [{"name": n, "model": n, "up": n in loaded, "requests_per_min": None, "tokens_per_s": None,
                  "loaded": n in loaded} for n in tags]
+
+
+def router_models(doc):
+    """llama-server's router list (GET /models) as [{id, state}]: `data` (or a bare list)
+    of {id, status: {value: loaded|unloaded|loading|sleeping|downloading|incomplete}}."""
+    items = doc.get("data") if isinstance(doc, dict) else doc
+    out = []
+    for m in items if isinstance(items, list) else []:
+        if not isinstance(m, dict):
+            continue
+        name = m.get("id") or m.get("name") or m.get("model")
+        status = m.get("status")
+        state = status.get("value") if isinstance(status, dict) else status
+        if name:
+            out.append({"id": str(name), "state": str(state or "unloaded"), "failed": bool(isinstance(status, dict) and status.get("failed"))})
+    return out
+
+
+@register
+class LlamaCpp(Adapter):
+    """llama.cpp's llama-server in router mode (`llama-server --models-dir DIR`, or its
+    cache): many GGUF models, each loaded and unloaded by request, with no restart:
+    GET /models (each with its status), POST /models/load and /models/unload
+    {"model": id}. A llama-server started with one model (-m) has no /models: it is
+    the `openai` type instead (served for its life)."""
+    type = "llamacpp"
+    provides = ("models",)
+    default_ports = (8080,)
+
+    def probe(self):
+        try:
+            doc = self.get_json("/models", timeout=3)
+        except Exception:
+            return False
+        items = doc.get("data") if isinstance(doc, dict) else doc
+        return isinstance(items, list) and any(isinstance(m, dict) and "status" in m for m in items)
+
+    def router(self):
+        return router_models(self.get_json("/models", timeout=6))
+
+    def models(self):
+        # llama-server's own counters need ?model= in router mode: the load is left unknown here
+        return [{"name": m["id"], "model": m["id"], "up": m["state"] == "loaded", "loaded": m["state"] == "loaded",
+                 "state": m["state"], "requests_per_min": None, "tokens_per_s": None} for m in self.router()]
+
+    def load(self, model):
+        return self.request("/models/load", data={"model": model}, method="POST", timeout=600)
+
+    def unload(self, model):
+        return self.request("/models/unload", data={"model": model}, method="POST", timeout=60)
