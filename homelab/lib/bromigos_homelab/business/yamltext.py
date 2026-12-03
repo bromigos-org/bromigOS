@@ -5,7 +5,9 @@
     canonical(value)        the same, with every mapping's keys sorted: what diffs compare
 
 Reading uses PyYAML's safe loader, made strict: one document, string keys only, and no key
-twice in a mapping (PyYAML alone keeps the last one silently). Writing is our own, because
+twice in a mapping (PyYAML alone keeps the last one silently). YAML's merge key (`<<: *a`,
+`<<: [*a, *b]`) is read as Helm reads it: the merged mappings' keys where the mapping doesn't
+set them itself. Writing is our own, because
 two readers must agree on every file: PyYAML, and the control repository's small parser,
 which takes a subset of YAML (mappings, lists of plain values, strings, numbers, true and
 false). `subset=True` writes only that subset, and says where a value falls outside it.
@@ -37,6 +39,9 @@ def path_text(path):
     return out or "(top)"
 
 
+MERGE = "tag:yaml.org,2002:merge"
+
+
 def _walk(node, path, lines, inside=frozenset()):
     if id(node) in inside:
         raise YamlError("an alias (*) refers to a value it is part of", node.start_mark.line + 1, path or None)
@@ -44,7 +49,17 @@ def _walk(node, path, lines, inside=frozenset()):
     inside = inside | {id(node)}
     if isinstance(node, yaml.MappingNode):
         seen = set()
+        merged = []
         for key, value in node.value:
+            if isinstance(key, yaml.ScalarNode) and key.tag == MERGE:
+                # YAML's merge key (`<<: *a`, `<<: [*a, *b]`), as Helm and PyYAML read it: the
+                # mappings' keys come in where this mapping doesn't set them itself
+                parts = value.value if isinstance(value, yaml.SequenceNode) else [value]
+                if not parts or not all(isinstance(m, yaml.MappingNode) for m in parts):
+                    raise YamlError("a merge key (<<) takes a mapping, or a list of mappings (such as *anchor)",
+                                    key.start_mark.line + 1, path or None)
+                merged += parts
+                continue
             if not isinstance(key, yaml.ScalarNode) or key.tag != "tag:yaml.org,2002:str":
                 raise YamlError(f"keys must be plain words (quote {key.value!r} if it is one)",
                                 key.start_mark.line + 1, path or None)
@@ -52,6 +67,8 @@ def _walk(node, path, lines, inside=frozenset()):
                 raise YamlError("appears twice", key.start_mark.line + 1, path + (key.value,))
             seen.add(key.value)
             _walk(value, path + (key.value,), lines, inside)
+        for m in merged:              # after this mapping's own keys: their lines are the ones kept
+            _walk(m, path, lines, inside)
     elif isinstance(node, yaml.SequenceNode):
         for i, item in enumerate(node.value):
             _walk(item, path + (i,), lines, inside)
