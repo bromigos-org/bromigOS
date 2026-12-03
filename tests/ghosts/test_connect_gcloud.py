@@ -79,6 +79,16 @@ class FakeTools:
             return 0, json.dumps({"bindings": [{"role": "roles/iam.workloadIdentityUser", "members": [PRINCIPAL]}] if self.set_up else []}), ""
         if argv[:4] == ["gcloud", "pubsub", "subscriptions", "get-iam-policy"]:
             return 0, json.dumps({"bindings": [{"role": "roles/pubsub.subscriber", "members": [f"serviceAccount:{EMAIL}"]}] if self.set_up else []}), ""
+        if argv[:4] == ["gcloud", "pubsub", "topics", "get-iam-policy"]:
+            sender = ("serviceAccount:gmail-api-push@system.gserviceaccount.com" if "mail" in argv[4]
+                      else "serviceAccount:service-123456789012@gcp-sa-monitoring-notification.iam.gserviceaccount.com")
+            return 0, json.dumps({"bindings": [{"role": "roles/pubsub.publisher", "members": [sender]}] if self.set_up else []}), ""
+        if argv[:5] == ["gcloud", "beta", "monitoring", "channels", "list"]:
+            return 0, json.dumps([{"name": "projects/example-prod/notificationChannels/9", "type": "pubsub",
+                                   "labels": {"topic": "projects/example-prod/topics/agent-alerts"}}] if self.set_up else []), ""
+        if argv[:3] == ["gcloud", "essential-contacts", "list"]:
+            return 0, json.dumps([{"name": "projects/123456789012/contacts/77", "email": "agents@example.org",
+                                   "notificationCategorySubscriptions": ["BILLING", "LEGAL"]}] if self.set_up else []), ""
         if argv[:5] == ["gcloud", "iam", "service-accounts", "keys", "list"]:
             return 0, "[]", ""
         if argv[:2] == ["git", "-C"] and "remote" in argv:
@@ -209,6 +219,76 @@ class ConnectGcloud(GcloudCase):
         self.assertIn("make the custom role labOperator (2 permissions), failed", err)
         self.assertIn("run the command again", err)
         self.assertTrue(self.read()["broker"]["held"], "nothing recorded until every step is made")
+
+    def events_file(self):
+        doc = copy.deepcopy(FILE)
+        doc["roles"]["events"] = [{"topic": "agent-alerts", "subscription": "agent-alerts-lab", "sender": "monitoring", "channel": True},
+                                  {"topic": "agents-mail", "subscription": "agents-mail-lab", "sender": "gmail", "channel": False}]
+        self.write(doc)
+
+    def test_the_event_bus_plumbing_is_made_here_never_by_the_identity(self):
+        self.events_file()
+        tools = FakeTools()
+        code, out, err = self.run_cli(tools, "--yes", "--no-pr")
+        self.assertEqual((code, err), (0, ""), out)
+        made = [" ".join(c) for c in tools.changes()]
+        for words in ("pubsub topics create agent-alerts", "pubsub topics create agents-mail",
+                      "pubsub subscriptions create agent-alerts-lab --topic=agent-alerts --ack-deadline=60 --message-retention-duration=7d "
+                      "--expiration-period=never",
+                      "pubsub topics add-iam-policy-binding agent-alerts --member=serviceAccount:service-123456789012@gcp-sa-monitoring-notification"
+                      ".iam.gserviceaccount.com --role=roles/pubsub.publisher",
+                      "pubsub topics add-iam-policy-binding agents-mail --member=serviceAccount:gmail-api-push@system.gserviceaccount.com "
+                      "--role=roles/pubsub.publisher",
+                      f"pubsub subscriptions add-iam-policy-binding agents-mail-lab --member=serviceAccount:{EMAIL} --role=roles/pubsub.subscriber",
+                      "beta monitoring channels create --display-name=Agents' event bus --type=pubsub "
+                      "--channel-labels=topic=projects/example-prod/topics/agent-alerts"):
+            self.assertTrue(any(words in m for m in made), words)
+        self.assertEqual(sum(1 for m in made if "channels create" in m), 1, "a channel only for the alerts")
+        role = next(c for c in tools.calls if c[:4] == ["gcloud", "iam", "roles", "create"])
+        self.assertIn("--permissions=run.services.get,run.services.update", role, "the identity's own role gains nothing")
+        self.assertIn("make the alerts' Pub/Sub notification channel to agent-alerts", out)
+
+    def test_the_event_bus_set_up_changes_nothing_again(self):
+        self.events_file()
+        tools = FakeTools(set_up=True)
+        code, out, _err = self.run_cli(tools, "--yes", "--no-pr")
+        self.assertEqual(code, 0)
+        self.assertEqual([c for c in tools.changes() if "pubsub" in c or "channels" in c], [], out)
+
+    def test_a_loose_event_entry_is_refused(self):
+        for entry in ({"topic": "agent-alerts", "subscription": "agent-alerts-lab", "sender": "anyone"},
+                      {"topic": "agents-mail", "subscription": "agents-mail-lab", "sender": "gmail", "channel": True},
+                      {"topic": "a b", "subscription": "agent-alerts-lab", "sender": "monitoring"}):
+            doc = copy.deepcopy(FILE)
+            doc["roles"]["events"] = [entry]
+            self.write(doc)
+            code, _out, err = self.run_cli(FakeTools(), "--check")
+            self.assertEqual(code, G.BAD, entry)
+            self.assertIn("roles.events", err)
+
+    def test_the_essential_contacts_are_the_files(self):
+        doc = copy.deepcopy(FILE)
+        doc["roles"]["contacts"] = [{"email": "agents@example.org", "categories": ["billing", "legal", "technical"]}]
+        self.write(doc)
+        tools = FakeTools()
+        code, out, err = self.run_cli(tools, "--yes", "--no-pr")
+        self.assertEqual((code, err), (0, ""), out)
+        made = [" ".join(c) for c in tools.changes()]
+        self.assertTrue(any("services enable" in m and "essentialcontacts.googleapis.com" in m for m in made), made)
+        self.assertTrue(any("essential-contacts create --email=agents@example.org --notification-categories=billing,legal,technical --language=en" in m
+                            for m in made), made)
+        tools = FakeTools(set_up=True)
+        self.run_cli(tools, "--yes", "--no-pr")
+        made = [" ".join(c) for c in tools.changes()]
+        self.assertTrue(any("essential-contacts update 77 --notification-categories=billing,legal,technical" in m for m in made), made)
+        doc["roles"]["contacts"] = [{"email": "agents@example.org", "categories": ["billing", "legal"]}]
+        self.write(doc)
+        tools = FakeTools(set_up=True)
+        self.run_cli(tools, "--yes", "--no-pr")
+        self.assertFalse([c for c in tools.changes() if "essential-contacts" in c], "the same categories again: nothing")
+        doc["roles"]["contacts"] = [{"email": "agents@example.org", "categories": ["everything"]}]
+        self.write(doc)
+        self.assertEqual(self.run_cli(FakeTools(), "--check")[0], G.BAD)
 
     def test_show_says_what_it_may_do(self):
         code, out, _err = self.run_cli(FakeTools(set_up=True), "--show")
