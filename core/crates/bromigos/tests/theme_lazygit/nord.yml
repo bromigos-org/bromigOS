@@ -1,0 +1,19 @@
+# lazygit colours: theme "nord" (Nord), written by `bromigos theme set`.
+# Don't edit; the theme-set hook links it to ~/.config/lazygit/bromigos.yml. lazygit has no
+# include, so it reads this file through LG_CONFIG_FILE, after your own config.yml:
+#   export LG_CONFIG_FILE="$HOME/.config/lazygit/config.yml,$HOME/.config/lazygit/bromigos.yml"
+# Only gui.theme is here; the later file wins key by key, so the rest of config.yml stays yours.
+gui:
+  theme:
+    activeBorderColor: ["#88c0d0", bold]
+    inactiveBorderColor: ["#81a1c1"]
+    searchingActiveBorderColor: ["#d08770", bold]
+    optionsTextColor: ["#88c0d0"]
+    selectedLineBgColor: ["#434c5e"]
+    inactiveViewSelectedLineBgColor: ["#3b4252"]
+    cherryPickedCommitFgColor: ["#2e3440"]
+    cherryPickedCommitBgColor: ["#88c0d0"]
+    markedBaseCommitFgColor: ["#2e3440"]
+    markedBaseCommitBgColor: ["#d08770"]
+    unstagedChangesColor: ["#bf616a"]
+    defaultFgColor: ["#d8dee9"]

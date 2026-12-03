@@ -1,0 +1,24 @@
+# Asks yazi's own config loader (yazi-config 26.5.6) which flavors it accepts, to record
+# core/crates/bromigos-core/tests/yazi_loader.toml (record.sh). Outside the core workspace
+# on purpose: no test builds yazi.
+[package]
+name = "yazi-probe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Every yazi crate pinned to the same release: left to themselves, the others resolve to
+# a newer one that doesn't build against yazi-config 26.5.6.
+[dependencies]
+yazi-config = "=26.5.6"
+yazi-codegen = "=26.5.6"
+yazi-fs = "=26.5.6"
+yazi-macro = "=26.5.6"
+yazi-shared = "=26.5.6"
+yazi-shim = "=26.5.6"
+yazi-tty = "=26.5.6"
+toml = "1"
+sha2 = "0.11"
+tempfile = "3"
+
+[workspace]

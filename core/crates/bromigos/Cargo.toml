@@ -28,3 +28,4 @@ toml.workspace = true
 [dev-dependencies]
 unicode-width = "0.2"
 tempfile.workspace = true
+sha2.workspace = true

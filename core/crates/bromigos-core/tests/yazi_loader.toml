@@ -1,0 +1,177 @@
+[[case]]
+input = ""
+name = "empty"
+yazi = "ok"
+
+[[case]]
+input = """
+[mgr]
+cwd = { fg = "#39ff14", bg = "#000500", bold = true, dim = false, italic = true, underline = true, blink = false, blink_rapid = false, reversed = true, hidden = false, crossed = false }
+"""
+name = "a style with every key"
+yazi = "ok"
+
+[[case]]
+input = """
+[mgr]
+cwd = { fg = "lightcyan" }
+"""
+name = "a named colour"
+yazi = "ok"
+
+[[case]]
+input = """
+[filetype]
+rules = [
+    { mime = "image/*", fg = "#f0d36a" },
+    { url = "*", is = "exec", fg = "#39ff14" },
+    { url = "*/", fg = "#5aa9e6" },
+]
+"""
+name = "filetype rules"
+yazi = "ok"
+
+[[case]]
+input = """
+[bromigos]
+anything = 1
+"""
+name = "a section yazi doesn't know"
+yazi = "error"
+
+[[case]]
+input = """
+[mgr]
+not_a_key = { fg = "#39ff14" }
+"""
+name = "a key yazi doesn't know, in a known section"
+yazi = "ok"
+
+[[case]]
+input = """
+[mgr]
+cwd = { fg = "#39ff14", glow = true }
+"""
+name = "a key yazi doesn't know, in a style"
+yazi = "ok"
+
+[[case]]
+input = """
+[manager]
+cwd = { fg = "#39ff14" }
+"""
+name = "the old section name, manager"
+yazi = "ok"
+
+[[case]]
+input = """
+[filetype]
+rules = {}
+"""
+name = "filetype rules as a table"
+yazi = "error"
+
+[[case]]
+input = """
+[filetype]
+rules = [{ fg = "#39ff14" }]
+"""
+name = "a filetype rule with neither url nor mime"
+yazi = "error"
+
+[[case]]
+input = """
+[filetype]
+rules = [{ url = "*", is = "shiny", fg = "#39ff14" }]
+"""
+name = "a filetype rule with an unknown is"
+yazi = "error"
+
+[[case]]
+input = """
+[mgr]
+cwd = "#39ff14"
+"""
+name = "a style as a string"
+yazi = "error"
+
+[[case]]
+input = """
+[mgr]
+cwd = { fg = "#39ff1" }
+"""
+name = "a five-digit hex colour"
+yazi = "error"
+
+[[case]]
+input = """
+[mode]
+normal_main = { bg = "phosphor" }
+"""
+name = "a colour name yazi doesn't know"
+yazi = "error"
+
+[[case]]
+input = """
+[mgr]
+cwd = { bold = "yes" }
+"""
+name = "a modifier that isn't a boolean"
+yazi = "error"
+
+[[case]]
+input = """
+mgr = "green"
+"""
+name = "a section that isn't a table"
+yazi = "error"
+
+[[case]]
+input = """
+[which]
+cols = 5
+"""
+name = "which cols out of range"
+yazi = "error"
+
+[[case]]
+input = """
+[mgr]
+cwd = { fg = "#39FF14" }
+"""
+name = "an upper-case hex colour"
+yazi = "ok"
+
+[[case]]
+input = """
+[filetype]
+rules = [{ url = "*.[ch", fg = "#39ff14" }]
+"""
+name = "a filetype rule with an unclosed bracket"
+yazi = "error"
+
+[[case]]
+input = """
+[filetype]
+rules = [{ mime = "image/{png,jpeg", fg = "#39ff14" }]
+"""
+name = "a filetype rule with an unclosed brace"
+yazi = "error"
+
+[rendered]
+catppuccin-mocha = "ok 9b749fa4a4266386feb50bb3c307b3ce4a12e3ee31d245d4a1748fd21cf8f864"
+cinder = "ok ca97b6aaf7724a78e888f6cf814967d19cd73bc02af7bcaca9bb147483092ef8"
+deepvein = "ok b15217f490c5d6146ca05d3f62c14c82198424bb41c64a6e753fdccf4521b30a"
+dracula = "ok 027804bd3c13dd23e92bb2ebfc5a7cbade7fa598f59ca56b0ed0429928431545"
+everforest = "ok 3e7478ac795c46e336d271ad005f85c5dccdb91d1db9d29011e2fb923dc1f56a"
+highwind = "ok 1e3dec37b0e2cf68dab90e0842b918624dde4f3ef911ab7af463dc27da8d8a8b"
+lowtown = "ok 5a469fb119aca50e83400da305aa7d09afeb430e6d888d703cf542a1c5198750"
+mire = "ok 1ae1ac39eab10f0029c6fcf7f993ea26eaef0a1271ee958e23e15eefb88fb660"
+nord = "ok 117c65389cd7a2530a4c4ba26cace07fa78db53ac1b1083b263376aa44e5f748"
+rime = "ok a2cab0caeed64b1a63cb1b7872d393d59cb5eabfc3cc6141b44cbaff534ff6ae"
+rose-pine = "ok 882168dd0757c3980f71be484ea6c727224c8c584b4aacbe8539708602bb7600"
+sunder = "ok ebafd27d42dfb87617da3e3994698af7bdb3969f833f98e0ec19f6ec232bce96"
+tidewell = "ok cf916b026ccf7d0d1289eb720f65617253bd38b73b01794eee3542af92d4edc7"
+wick = "ok 98844827db3c51de889a5376399887026c158b1d694901e2270893bc5db6ea53"
+wick-mire = "ok 62523fa52c8662acb5829eac85338c08a1ae9f41e8fa2fe42d710048ba1c009a"
+wick-tidewell = "ok dd3643606dcf4cc70c99f80300fc06413b13b932b8ebe7af5fe0a6c6dc0ab076"

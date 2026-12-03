@@ -286,12 +286,14 @@ and nothing is written.
 | `wezterm.toml.tpl` | The terminal palette, as a WezTerm colour scheme named `bromigos` | `~/.config/wezterm/colors/bromigos.toml`, a link the `apps` hook makes; `wezterm.lua` picks the scheme |
 | `fastfetch.jsonc.tpl` | A whole fastfetch config: its keys, title, values, bars and logo in the theme's colours | `~/.config/fastfetch/config.jsonc`, a link the `apps` hook makes where you have no config of your own |
 | `starship.toml.tpl` | A whole starship prompt config: a palette named `bromigos` of the theme's colours, and the prompt's modules styled with it | `~/.config/starship.toml` (or `$STARSHIP_CONFIG`), a link the `apps` hook makes where you have no config of your own |
+| `yazi.toml.tpl` | The yazi file manager's colours, as a yazi flavor named `bromigos` | `~/.config/yazi/flavors/bromigos.yazi/flavor.toml`, a link the `apps` hook makes; yazi's `theme.toml` picks the flavor |
 | `dunst.conf.tpl` | Notification colours | a drop-in in `~/.config/dunst/dunstrc.d/` |
 | `hyprland.lua.tpl` | Border and shadow colours, and a table of every colour | `hyprland.lua`, by `dofile` |
 | `kde.colors.tpl` | The Qt colour scheme, named `Bromigos` | `~/.local/share/color-schemes/Bromigos.colors` |
 | `waybar-markup.jsonc.tpl` | Colours in waybar's Pango markup | waybar's `config`, by `"include"` |
 | `startpage.css.tpl` | The start page's colours | the start page's `index.html` |
 | `btop.theme.tpl` | A btop theme | `~/.config/btop/themes/bromigos.theme` |
+| `lazygit.yml.tpl` | lazygit's `gui.theme` colours | `~/.config/lazygit/bromigos.yml`, a link the `apps` hook makes; `LG_CONFIG_FILE` lists it after `config.yml` |
 | `tmux.conf.tpl` | tmux's status, pane and message colours | `tmux.conf`, by `source-file` |
 | `nvim.lua.tpl` | A Neovim colour scheme | `bromigos-apps`' `colors/bromigos.lua` |
 | `chromium.theme.tpl` | The browser frame colour, as `r,g,b` | the `apps` hook |
@@ -374,6 +376,19 @@ links `~/.config/wezterm/colors/bromigos.toml` to `current/wezterm.toml`, when W
 installed and nothing is at that path yet. WezTerm reads the scheme when it starts or
 reloads its config; the hook never signals it.
 
+```toml
+# yazi, in ~/.config/yazi/theme.toml
+[flavor]
+dark = "bromigos"
+light = "bromigos"
+```
+
+For yazi, the `apps` hook links `~/.config/yazi/flavors/bromigos.yazi/flavor.toml` to
+`current/yazi.toml`, when yazi is installed and nothing is at that path yet. If you set
+`YAZI_CONFIG_HOME`, or `XDG_CONFIG_HOME`, the link goes in that folder instead, as yazi
+reads it. The flavor sets only colours, so yazi's own icons and symbols stay. yazi reads it
+when it starts. The hook never runs or signals yazi.
+
 ```ini
 # foot, in foot.ini, at the top, before any [section]
 include=~/.config/foot/bromigos.ini
@@ -437,6 +452,19 @@ you have a config of your own, the hook leaves it alone. Copy the `[palettes.bro
 table and the line `palette = "bromigos"` into it, and use the names in your styles,
 such as `style = "bold primary"`. Pick starship as your prompt with
 `bromigos shell prompt starship`.
+
+lazygit has no include, so it reads the theme through `LG_CONFIG_FILE`, a list of config
+files where a later file wins key by key. Put this in your shell's startup file:
+
+```sh
+# lazygit: your config.yml, then the theme's colours
+export LG_CONFIG_FILE="$HOME/.config/lazygit/config.yml,$HOME/.config/lazygit/bromigos.yml"
+```
+
+The `apps` hook links `~/.config/lazygit/bromigos.yml` to `current/lazygit.yml`, when
+lazygit is installed and nothing is at that path yet. The file holds only `gui.theme`, so
+the rest of your `config.yml` stays as it is. lazygit reads it when it starts. A running
+lazygit reads it again when its terminal gets focus back. The hook never signals it.
 
 ```lua
 -- Hyprland
