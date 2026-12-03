@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Re-run, once, a job whose lab runner was stopped under it.
+
+The lab lets ghost work take a full node's room from CI runners (preemption),
+and a node can go down: the job then fails with "The runner has received a
+shutdown signal" or "lost communication with the server". GitHub writes those
+as an error line only when the runner process itself was stopped. rerun-stopped.yml
+runs this when a run ends red.
+
+The rules, all of them:
+  - the job failed (or was cancelled) on a lab runner: an ARC runner pod,
+    `<scale set>-<5>-runner-<5>` (GitHub's own runners are never named so);
+  - one of those two lines is the runner's own error line in the job's log
+    (`##[error]The runner has received a shutdown signal...`; GitHub writes
+    it only when the runner process itself was stopped, never for a test or
+    build failure; the annotations often show only "The operation was
+    canceled."), or one of its annotations;
+  - it is the job's first attempt: a job re-run once and stopped again is a
+    person's question, never a loop;
+  - the run came from this repository, not a fork.
+One such job per call (GitHub reruns one part of a run at a time; its
+dependents, such as "CI ok", re-run with it); the next red end of the run
+brings the next. Never a job that failed for any other reason. One plain
+note on the pull request for each job re-run.
+
+Standard library only. Environment: GH_TOKEN (actions: write, pull-requests:
+write), GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_EVENT_PATH.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+
+RUNNER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*-[a-z0-9]{5}-runner-[a-z0-9]{5}$")
+STOPPED = ("The runner has received a shutdown signal", "lost communication with the server")
+# The runner's own error line in a job's log (a test printing the words has no such prefix).
+LOG_LINE = re.compile(r"^(?:\S+Z )?##\[error\](.*(?:The runner has received a shutdown signal|lost communication with the server).*)$", re.M)
+LOG_TAIL = 64 * 1024
+
+
+class _NoAuthOnRedirect(urllib.request.HTTPRedirectHandler):
+    """A job's log is a redirect to storage that must not get our token."""
+
+
+def _request(method: str, path: str, body=None) -> bytes:
+    request = urllib.request.Request(os.environ.get("GITHUB_API_URL", "https://api.github.com") + path, method=method,
+                                     data=json.dumps(body).encode() if body is not None else None,
+                                     headers={"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+                                              "Content-Type": "application/json"})
+    request.add_unredirected_header("Authorization", f"Bearer {os.environ['GH_TOKEN']}")
+    with urllib.request.build_opener(_NoAuthOnRedirect).open(request, timeout=60) as answer:
+        return answer.read()
+
+
+def call(method: str, path: str, body=None):
+    text = _request(method, path, body)
+    return json.loads(text) if text else None
+
+
+def log_tail(repo: str, job_id: int) -> str:
+    return _request("GET", f"/repos/{repo}/actions/jobs/{job_id}/logs")[-LOG_TAIL:].decode("utf-8", "replace")
+
+
+def _read(what: str, fetch, default):
+    """A read that can't be made (a permission, a log or a job that's gone)
+    is no signal, said as a warning: this helper never fails a run over it."""
+    try:
+        return fetch()
+    except (OSError, ValueError) as error:
+        print(f"::warning::could not read {what}: {error}")
+        return default
+
+
+def stopped_line(job_id: int, annotations_of, log_of) -> str:
+    """The line that says the runner was stopped, or ''. The job's log first
+    (the runner's own error line); its annotations only when the log has none."""
+    found = LOG_LINE.search(_read(f"the log of job {job_id}", lambda: log_of(job_id), "") or "")
+    if found:
+        return found.group(1).strip()[:200]
+    annotations = _read(f"the annotations of job {job_id}", lambda: annotations_of(job_id), []) or []
+    return next((str(a.get("message") or "")[:200] for a in annotations if isinstance(a, dict)
+                 and any(line in str(a.get("message") or "") for line in STOPPED)), "")
+
+
+def pick(jobs: list, annotations_of, log_of) -> tuple[dict, str] | None:
+    """The first job to re-run, with the line that says its runner was
+    stopped, or None."""
+    for job in jobs:
+        if job.get("conclusion") not in ("failure", "cancelled") or not RUNNER.match(job.get("runner_name") or ""):
+            continue
+        if int(job.get("run_attempt") or 1) != 1:
+            continue
+        line = stopped_line(job["id"], annotations_of, log_of)
+        if line:
+            return job, line
+    return None
+
+
+def main() -> int:
+    repo = os.environ["GITHUB_REPOSITORY"]
+    with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as handle:
+        run = json.load(handle)["workflow_run"]
+    if ((run.get("head_repository") or {}).get("full_name") or "").lower() != repo.lower():
+        print("A fork's run: not re-run.")
+        return 0
+    jobs = (_read(f"the jobs of run {run['id']}", lambda: call("GET", f"/repos/{repo}/actions/runs/{run['id']}/jobs?filter=latest&per_page=100"), {})
+            or {}).get("jobs") or []
+    chosen = pick(jobs, lambda job_id: call("GET", f"/repos/{repo}/check-runs/{job_id}/annotations?per_page=50") or [],
+                  lambda job_id: log_tail(repo, job_id))
+    if chosen is None:
+        print(f"{run.get('name')} run {run['id']}: no job whose lab runner was stopped (or each was re-run once already).")
+        return 0
+    job, line = chosen
+    try:
+        call("POST", f"/repos/{repo}/actions/jobs/{job['id']}/rerun")
+    except OSError as error:
+        # the run is already re-running, or it went: a warning, never a red run
+        print(f"::warning::could not re-run {job.get('name')} ({job['id']}) of run {run['id']}: {error}")
+        return 0
+    print(f"Re-ran {job.get('name')} ({job['id']}) of run {run['id']}: its runner {job.get('runner_name')} said \"{line}\".")
+    for pull in (run.get("pull_requests") or [])[:1]:
+        _read(f"a note on pull request #{pull.get('number')}", lambda: call("POST", f"/repos/{repo}/issues/{int(pull['number'])}/comments",
+              {"body": f"Re-ran `{job.get('name')}`: a lab runner was taken for ghost work, so the job stopped; the code did not fail it. "
+                       "It is re-run once."}), None)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
