@@ -1275,7 +1275,13 @@ fn session_cmd(paths: &Paths, a: SessionArgs) -> Result<i32> {
             }
         }
         Some(SessionMode::Import) | None => {}
-        Some(SessionMode::ShellEnv | SessionMode::Hold { .. } | SessionMode::Release { .. }) => {
+        Some(
+            SessionMode::ShellEnv
+            | SessionMode::Hold { .. }
+            | SessionMode::Release { .. }
+            | SessionMode::Doctor
+            | SessionMode::Fix { .. },
+        ) => {
             unreachable!()
         }
     }
