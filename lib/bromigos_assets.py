@@ -468,8 +468,69 @@ def human_bytes(n: int) -> str:
     return f"{n} B"
 
 
+# ── A company's icon from the library ───────────────────────────────────────
+# The store keeps one icon per company (agents docs/sessions.md, "The company's icon"): a PNG, WebP or JPEG of at most
+# 256 KiB whose bytes are of that type. Screens draw the company's letter when there is none.
+ICON_TYPES = {"png": "image/png", "webp": "image/webp", "jpg": "image/jpeg", "jpeg": "image/jpeg"}
+MAX_ICON_BYTES = 256 * 1024
+
+
+def icon_bytes_ok(kind: str, raw: bytes) -> bool:
+    if kind == "image/webp":
+        return raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"
+    return raw.startswith(b"\x89PNG\r\n\x1a\n" if kind == "image/png" else b"\xff\xd8\xff")
+
+
+def icon_from_library(company: str, path: str, bucket: Bucket) -> tuple[str, bytes]:
+    """(content type, bytes) of <company>/<path> in the library, held to what the store takes."""
+    path = path.strip().lstrip("/")
+    if path.startswith(company + "/"):
+        path = path[len(company) + 1:]
+    if not path or ".." in path.split("/") or any(ord(ch) < 32 for ch in path):
+        raise AssetsError("give the icon's path in the company's library, like: pictures/logo/mark-512.png")
+    kind = ICON_TYPES.get(path.rsplit(".", 1)[-1].lower() if "." in path else "")
+    if kind is None:
+        raise AssetsError(f"{path}: an icon is a PNG, WebP or JPEG (an SVG or anything else isn't taken)")
+    raw = bucket.get(f"{company}/{path}")
+    if raw is None:
+        raise AssetsError(f"the library has no {company}/{path}: `bromigos assets index --json` lists what each source holds")
+    if len(raw) > MAX_ICON_BYTES:
+        raise AssetsError(f"{path} is {human_bytes(len(raw))}: an icon is at most {MAX_ICON_BYTES // 1024} KiB (a 512 px PNG is plenty)")
+    if not icon_bytes_ok(kind, raw):
+        raise AssetsError(f"{path} isn't a {kind.split('/')[1].upper()} inside")
+    return kind, raw
+
+
+def set_icon(company: str, store, kind: str | None = None, raw: bytes | None = None) -> dict:
+    """POST it to the company's store with your own sign-in (an owner's, `ghosts:answer`); no bytes takes it off."""
+    import base64
+    import bromigos_ghosts as G
+    body = {"remove": True} if raw is None else {"content_type": kind, "data": base64.b64encode(raw).decode()}
+    try:
+        return store.send("POST", f"/v1/t/{urllib.parse.quote(company, safe='')}/icon", body)
+    except G.NotFound:
+        raise AssetsError(f"no company {company} that you can see, or its store keeps no icon yet") from None
+    except G.SignedOut as error:
+        raise AssetsError(str(error)) from None
+    except G.Denied as error:
+        if getattr(error, "reason", "") == "scope_missing":
+            raise AssetsError("your sign-in can't set the company's icon yet. Run `bromigos login` again: it asks for ghosts:answer.") from None
+        if getattr(error, "status", 0) == 403:
+            raise AssetsError(f"only an owner of {company} sets its icon") from None
+        raise AssetsError(str(error)) from None
+    except G.Problem as error:
+        raise AssetsError(f"the store said: {error}") from None
+
+
+def lab_store():
+    import bromigos_ghosts as G
+    return G.Store(G.load_config()["url"])
+
+
 USAGE = """usage: bromigos assets index [--config FILE] [--json]
        bromigos assets sync [--config FILE] [--check] [--json]
+       bromigos assets icon COMPANY PATH [--config FILE] [--json]
+       bromigos assets icon COMPANY --letters [--json]
 
 The company asset library: every company's art and files in one bucket on the
 lab's object storage, with an index the fleet searches (docs/asset-library.md).
@@ -480,6 +541,12 @@ lab's object storage, with an index the fleet searches (docs/asset-library.md).
            changed) and write each company's index.jsonl. Never deletes: a
            file gone from its folder keeps its object, its line marked
            "present": false. --check says what it would send and sends nothing.
+
+  icon     set COMPANY's icon from PATH in its library (like
+           pictures/logo/mark-512.png): a PNG, WebP or JPEG of at most 256 KiB.
+           It's read with the library's key and sent with your own sign-in,
+           which must be an owner's. --letters takes the icon off, so screens
+           draw the company's letter. The desktop's company settings do the same.
 
 Settings: ~/.config/bromigos/assets.toml (--config another), for example
 
@@ -506,13 +573,30 @@ in this process and never shown. The token is VAULT_TOKEN, else ~/.vault-token.
 Exit status: 0 done, 1 a failure (said in plain words), 2 a bad option."""
 
 
+def icon_command(company: str, path: str | None, config: Path, as_json: bool, store=None, opener=urllib.request.urlopen) -> int:
+    kind = raw = None
+    if path is not None:
+        settings = load_settings(config)
+        access, secret = sync_key(settings, opener)
+        kind, raw = icon_from_library(company, path, Bucket(settings, access, secret))
+    res = set_icon(company, store if store is not None else lab_store(), kind, raw)
+    if as_json:
+        print(json.dumps({"company": company, "status": res.get("status"), "path": path, "content_type": kind,
+                          "bytes": len(raw) if raw else 0, "etag": res.get("etag")}))
+    elif raw is None:
+        print(f"{company}: icon taken off; screens draw its letter.")
+    else:
+        print(f"{company}: icon set from {path} ({kind}, {human_bytes(len(raw))}). Screens pick it up the next time they look.")
+    return 0
+
+
 def main(argv=None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if not args or args[0] in ("-h", "--help", "help"):
         print(USAGE)
         return 0 if args else 2
     command, rest = args[0], args[1:]
-    config, as_json, check = CONFIG, False, False
+    config, as_json, check, letters, words = CONFIG, False, False, False, []
     i = 0
     while i < len(rest):
         if rest[i] == "--config" and i + 1 < len(rest):
@@ -523,14 +607,23 @@ def main(argv=None) -> int:
             as_json = True
         elif rest[i] == "--check" and command == "sync":
             check = True
+        elif rest[i] == "--letters" and command == "icon":
+            letters = True
+        elif command == "icon" and not rest[i].startswith("-") and len(words) < 2:
+            words.append(rest[i])
         else:
             print(f"bromigos assets: unknown option {rest[i]}\n\n{USAGE}", file=sys.stderr)
             return 2
         i += 1
-    if command not in ("index", "sync"):
+    if command not in ("index", "sync", "icon"):
         print(f"bromigos assets: unknown command {command}\n\n{USAGE}", file=sys.stderr)
         return 2
+    if command == "icon" and (not words or not NAME_RE.fullmatch(words[0]) or (len(words) == 2) == letters):
+        print(f"bromigos assets: icon takes a company and a path in its library, or a company and --letters\n\n{USAGE}", file=sys.stderr)
+        return 2
     try:
+        if command == "icon":
+            return icon_command(words[0], None if letters else words[1], config, as_json)
         settings = load_settings(config)
         if command == "index":
             for source in settings.sources:

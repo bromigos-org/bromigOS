@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # bromigos:summary=The company asset library: read your companies' art folders, and send what the lab's library lacks with an index the ghosts search
-# bromigos:args=index [--config FILE] [--json] | sync [--config FILE] [--check] [--json]
-# bromigos:examples=bromigos assets index; bromigos assets sync --check; bromigos assets sync
+# bromigos:args=index [--config FILE] [--json] | sync [--config FILE] [--check] [--json] | icon COMPANY PATH [--config FILE] [--json] | icon COMPANY --letters [--json]
+# bromigos:examples=bromigos assets index; bromigos assets sync --check; bromigos assets sync; bromigos assets icon bromigos pictures/logo/mark-512.png
 """bromigos-assets (`bromigos assets`): the company asset library (docs/asset-library.md). Run --help."""
 import os
 import sys

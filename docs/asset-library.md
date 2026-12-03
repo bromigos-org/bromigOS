@@ -90,7 +90,17 @@ never prints the key and never writes it to a file. The Vault token comes from
 Your lab's owner makes the bucket, its sync user and that Vault entry. In the Bromigos
 lab, the homelab repository does this.
 
-## Exit status
+## A company's icon
+
+`bromigos assets icon COMPANY PATH` sets the company's icon from its library: `PATH` is the file's path under the company,
+like `pictures/logo/mark-512.png` (as `bromigos assets index --json` lists it). It must be a PNG, WebP or JPEG of at most
+256 KiB whose bytes match its type. An SVG or a larger file is refused before anything is sent. The file is read with the
+library's key and sent to the company's session store (`POST /v1/t/{company}/icon`) with your own sign-in, which must be an
+owner's with `ghosts:answer` (`bromigos login` asks for it). `bromigos assets icon COMPANY --letters` takes it off, and screens
+draw the company's letter again. The desktop's company settings ("Change icon", "Use letters") do the same for anyone who
+isn't at a terminal. VECTOR can make the first fill itself from the same library through the account broker.
+
+
 
 | Status | Meaning |
 |---|---|
