@@ -240,7 +240,7 @@ bromigos connect google --company example-co --customer-data none --mail --custo
 bromigos connect google --company example-co --connection sam --use all --customer-data none
 ```
 
-- It says first that a personal account's mailbox and Drive hold more than company material, and asks the customer-material question again, for this account.
+- It asks the customer-material question again, for this account, calling it the company's `<name>` account (an agent's own address as much as a founder's). With `--mail --customer-mail none` and no `--customer-data`, nothing more is asked: `none` answers for the account's Drive and calendars too.
 - `--use all` lets every agent of the company use it (the default). `--use meeting` keeps it for the meeting agent alone (VECTOR in your calls, and the call's notes).
 - The same client and the same domain check as the company's own account.
 - A name that is connected already asks before its sign-in is replaced (`--yes` answers yes).

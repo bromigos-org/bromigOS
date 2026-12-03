@@ -200,7 +200,6 @@ def google(argv):
                 if not replace:
                     say(f"kept {name} as it is: nothing was started (--yes replaces it)")
                     return G.DENIED
-            print("\n".join(G.wrap(G.PERSONAL_ACCOUNT + " Name what holds customers' material in this account too.", "")))
         if files:
             got_back = G.connect_clients(store, company, files)
             for s in got_back.get("stored") or []:
@@ -208,7 +207,14 @@ def google(argv):
             print("\n".join(G.wrap(G.clean(got_back.get("words"), 300) or "Stored.", "")))
             return G.OK
         answer = got.get("--customer-data")
+        if answer is None and got.get("--mail") and str(got.get("--customer-mail", "")).strip().lower() == "none":
+            # `--customer-mail none` answers for the account as a whole: nothing in it is customers'.
+            answer = "none"
+            print("\n".join(G.wrap(f"No customer material in {'this account' if name else 'it'}: --customer-mail none answers for its Drive "
+                                    "and calendars too (--customer-data names some).", "")))
         if answer is None and sys.stdin.isatty():
+            if name:
+                print("\n".join(G.wrap(G.another_account_words(name), "")))
             print("\n".join(G.wrap(G.CUSTOMER_ASK, "")))
             answer = input("> ")
         customer = G.customer_marking(answer)
