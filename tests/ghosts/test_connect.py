@@ -37,7 +37,8 @@ class Connect(Base):
         self.golden("connect.txt", out)
         self.assertIn("Example Co: 1 needs you", out)                       # GitHub isn't connected
         self.assertIn("as agents@example.com", out)
-        self.assertIn("borrowed from example-co", out)
+        self.assertIn("The Claude pool: every company's (Example Co, Other Co)", out)        # once, not per company
+        self.assertIn("company address · issued 2026-11-20 · expires 2027-11-20", out)
         self.assertIn("needs signing in again", out)
         self.assertIn("140 of 500 credits this week", out)
         self.assertIn("may be old", out)                                  # other-co's broker went quiet

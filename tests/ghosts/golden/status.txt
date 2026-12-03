@@ -6,7 +6,7 @@ Example Co (you own it): 1 thing needs a look
                 Budget: studio
   Not connected GitHub
   Models        ◐ Claude account 1 · until 2026-11-28 20:00 · 100% used
-                ● Claude account 2 · used 1 h ago · 18% used
+                ● Claude account 2 · company address · used 1 h ago · 18% used
   Jobs          Docs keeper · the lab's model · next 11-28 18:00
                 Morning brief · Claude · next 11-29 07:00
                 1 paused

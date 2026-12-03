@@ -11,11 +11,6 @@ Example Co: 1 needs you
   Code
     ○ GitHub                        not connected
         Install the business's GitHub App on its organisation.
-  Models
-    ◐ Claude account 1              benched
-        until 2026-11-28 20:00 · 100% used
-    ● Claude account 2              connected
-        used 1 h ago · 18% used
   Making things
     ● Making things                 on
         acts on · outward off
@@ -26,13 +21,20 @@ Other Co: 2 need you · may be old: the lab hasn't reported in half an hour
   Workspace
     ✕ Google Workspace              needs signing in again
         as founder@other.example · refused 3 h ago
-  Models
-    ● Claude account 1              connected
-        borrowed from example-co
   Its own tools
     ○ The business's own tools      not connected
         List the product's connection, its reads and its acts in the lab's
         settings, then store its token.
+
+The Claude pool: every company's (Example Co, Other Co)
+    ◐ Claude account 1              benched
+        personal · issued 2026-03-01 · expires 2027-03-01 · until 2026-11-28
+        20:00 · 100% used
+    ● Claude account 2              connected
+        company address · issued 2026-11-20 · expires 2027-11-20 · used 1 h ago
+        · 18% used · used by Example Co
+Add one for every company: bromigos connect claude --label NAME. A new token for
+one: bromigos connect claude --rotate N.
 
 To connect a company's Google Workspace: bromigos connect google --company NAME.
 Every other row that isn't connected says what it takes.

@@ -282,6 +282,18 @@ reaches your lab. Your lab keeps the App's id, key, webhook secret and installat
 and makes the company's relay key. You never copy anything. About ten minutes later your
 ghosts' planner wakes on GitHub's events within seconds.
 
+### Your Claude subscriptions
+
+Every Claude subscription your ghosts work on is in one pool that all your companies share. Add one once, for all of them:
+
+```
+bromigos connect claude --label "personal"     # the next free number
+bromigos connect claude --rotate 2             # a new token for account 2
+bromigos connect claude --number 1 --label personal   # only rename account 1
+```
+
+Your browser opens Claude's sign-in: sign in with the subscription's account. The token it makes is never shown on your screen or saved on your computer; the command checks it works, then hands it to your lab, which gives it to every company within about ten minutes. `bromigos connect` lists the pool once, with each account's label and when its token expires (a year after it was made; rotate it before then).
+
 ### Your company's Google Cloud
 
 Your ghosts can watch and act on your company's Google Cloud project as its own service
