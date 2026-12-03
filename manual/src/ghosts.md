@@ -283,6 +283,23 @@ App's id, key, webhook secret and installation, each once, and makes the company
 You never copy anything. About ten minutes later your ghosts' planner wakes on GitHub's events
 within seconds.
 
+### Let your lab follow main by itself
+
+Your lab runs each of its own images by an exact build, written down in its infrastructure
+repository. Its pin bot opens one "Lab follows main" pull request that moves them all to the
+newest builds; you (or your coordinator) merge it. The bot writes that pull request with a
+third App, made the same way:
+
+```
+bromigos connect github --company example-co --lab-pins            # two clicks on GitHub
+bromigos connect github --company example-co --lab-pins --check    # write nothing, only check
+```
+
+**Create GitHub App**, then **Install** on the one repository the command names (Only select
+repositories). The App may push a branch and write a pull request there, and nothing else
+anywhere; it never merges. Your lab keeps its id, key and installation, each once. You never
+copy anything, and no key reaches your computer.
+
 It reads, and holds two more permissions: **Actions: read and write**, so your lab can start the
 planner's heartbeat again if it ever stops, and **Variables: read**, so it starts it only while
 your agents are switched on. Both work only in the repositories you install it on.

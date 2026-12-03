@@ -340,6 +340,15 @@ The start carries `"events": true`; the rest is the same flow (the page, Create,
 
 An events App the lab holds already answers instead of a new description: `update` when it lacks the two permissions (the command opens `update_url`, the App's permissions page in the organisation's settings, and says what to set: Actions to Read and write, Variables to Read-only, Save changes; GitHub then asks once to approve them on the installation, Review request, Accept new permissions), `review` when it has them and its installation hasn't approved them (the command opens `review_url`, the installation's page), and `already` when there is nothing to do. Each address must be on the organisation the lab named (`update_url` exactly `https://github.com/organizations/<org>/settings/apps/<slug>/permissions`, `review_url` that organisation's installation page); any other, and the command opens nothing and says so (exit 4). No App is created in these cases. A lab whose settings have no relay address for the company answers 409 (`no_events_hook`), and a receiver from before the events App refuses the field; the command says each in plain words and starts nothing (exit 3).
 
+**The pin bot's App** (`--lab-pins`; the engine's docs/lab-pins.md). A third App per company, for the lab's "Lab follows main" bot, which moves the lab's image pins to their newest builds in one pull request:
+
+```text
+bromigos connect github --company example-co --lab-pins            # make it
+bromigos connect github --company example-co --lab-pins --check    # write nothing, start nothing
+```
+
+The start carries `"lab_pins": true`; the rest is the same flow. The lab's answer names the one repository (`repository`, from the lab's settings) and a description with exactly `contents: write`, `pull_requests: write` and `metadata: read`, no webhook and no events; the command starts nothing for any other. The install step names that repository alone. An App the lab holds already answers `already` (installed) or `install` (its install page). A lab whose settings name no repository answers 409 (`no_lab_pins_repository`), and a receiver from before the App refuses the field; the command says each in plain words and starts nothing (exit 3). `--events` and `--lab-pins` together are a bad option (exit 2).
+
 ### The Claude pool
 
 Every Claude subscription the agents work on is in one development pool that every company shares (the engine's docs/accounts.md). `bromigos connect claude` (`lib/bromigos_claude_connect.py`) adds one, once, for every company; `--rotate N` gives account N a new token; `--number N --label NAME` only names one; `--label NAME` names a new one. There is no `--company`.
