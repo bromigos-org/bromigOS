@@ -178,7 +178,8 @@ pub fn write_effects(paths: &Paths, effects: &str) -> Result<Settings, String> {
     write_all(paths, None, None, Some(effects))
 }
 
-fn write_all(
+/// Sets any of `motion`, `contrast` and `effects` (None leaves one as it is), as [`write`].
+pub fn write_all(
     paths: &Paths,
     motion: Option<&str>,
     contrast: Option<&str>,
@@ -737,4 +738,57 @@ mod tests {
         assert_eq!(l.settings.contrast, "high");
         assert_eq!(l.problems.len(), 1);
     }
+}
+
+// ------------------------------------------------------------------ the Lite look, advised
+
+/// Memory under which the Lite look is offered (8 GiB, in KiB as /proc/meminfo says it).
+pub const LITE_BELOW_KIB: u64 = 8 * 1024 * 1024;
+
+/// Why this computer would run smoother with the Lite look, one plain line each (none:
+/// the full effects suit it). The installer's first run and Settings › Accessibility offer
+/// Lite with these reasons; `bromigos theme lite` says them. `mem_kib` is MemTotal.
+///
+/// - little memory: under [`LITE_BELOW_KIB`];
+/// - no graphics card with a working driver (a virtual machine's display adapter, or no
+///   driver bound): the desktop is drawn in software;
+/// - an older built-in graphics chip as the best card (from 2015 or before), or any card
+///   from before 2014.
+pub fn lite_reasons(d: &crate::hw::Detection, mem_kib: Option<u64>) -> Vec<String> {
+    use crate::hw::graphics;
+    let mut out = vec![];
+    if let Some(k) = mem_kib.filter(|k| *k < LITE_BELOW_KIB) {
+        out.push(format!(
+            "{:.1} GB of memory: the effects take part of it",
+            k as f64 * 1024.0 / 1e9
+        ));
+    }
+    match graphics::strongest(d, None) {
+        None => out.push(match &d.machine.virt {
+            Some(v) => format!(
+                "a virtual machine ({v}) with no graphics card of its own: the desktop is drawn in software"
+            ),
+            None => "no graphics card with a working driver: the desktop is drawn in software".into(),
+        }),
+        Some(g) => {
+            let era = graphics::era(g);
+            let name = if g.name.is_empty() { g.vendor.as_str() } else { g.name.as_str() };
+            if era > 0 && (era < 2014 || (graphics::integrated(g, d) && era <= 2015)) {
+                out.push(format!("an older graphics chip ({name}): blur and animations cost it the most"));
+            }
+        }
+    }
+    out
+}
+
+/// [`lite_reasons`] for this computer: its hardware as detected, its memory.
+pub fn lite_reasons_here() -> Vec<String> {
+    let files = crate::snapshot::RootFs;
+    let d = crate::hw::detect(&files);
+    let mem = fs::read_to_string("/proc/meminfo").ok().and_then(|t| {
+        t.lines()
+            .find_map(|l| l.strip_prefix("MemTotal:"))
+            .and_then(|v| v.trim().trim_end_matches("kB").trim().parse().ok())
+    });
+    lite_reasons(&d, mem)
 }

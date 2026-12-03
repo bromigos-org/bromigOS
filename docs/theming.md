@@ -993,6 +993,20 @@ colours and fonts stay the theme's; everything else holds still:
   and GTK apps get `enable-animations` off.
 - `palette.json` carries `"effects": "lite"` for an app that draws effects of its own.
 
+**Where bromigOS offers it.** On slow hardware (`bromigos_core::accessibility::lite_reasons`:
+under 8 GB of memory, no graphics card with a working driver, as in a virtual machine
+drawn in software, or an older built-in graphics chip as the best card), the first run's
+Lite step is selected, with the reasons; **Settings › Accessibility** shows them with a
+**Turn on Lite** button; `bromigos theme lite` lists them.
+
+**What it saves.** The den background at 2560×1440 on an RTX 5070 (`live/tools/offscreen.py
+bench 40 bg`, `OFF_MOTION=full` and `still`, 2 Dec 2026): full motion draws 30 frames a
+second for 3.4% of one CPU core and 0.49 ms of GPU a frame (about 15 ms of GPU every
+second); Lite draws one frame in 40 s (a cheap check every 2 s), 0.0% CPU and 0.01 ms of
+GPU a second. On a machine that draws in software the full background costs far more, which
+is why it is offered there. `live/tests/offscreen_motion.py` checks that still motion holds
+one frame (identical pixels).
+
 It is one switch for every theme, so there is nothing for a theme to provide. It applies at
 once in a running session, with no logout. `bromigos theme lite off` brings every effect back,
 and your own motion setting with it. The same switch is the **Lite** toggle in the theme

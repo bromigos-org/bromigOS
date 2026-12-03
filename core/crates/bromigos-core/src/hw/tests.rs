@@ -1521,3 +1521,44 @@ fn stacks_serialize_as_the_tables_kinds() {
     assert_eq!(j(Stack::Nvidia470xx), "\"nvidia-470xx\"");
     assert_eq!(j(Stack::IntelCrocus), "\"intel-crocus\"");
 }
+
+/// The Lite look, offered on slow hardware (accessibility::lite_reasons): little memory,
+/// software rendering (a VM's display adapter), an older built-in graphics chip; never
+/// on a desktop with a strong card and plenty of memory.
+#[test]
+fn lite_is_offered_on_slow_hardware_only() {
+    use crate::accessibility::lite_reasons;
+    let gib = |n: u64| Some(n * 1024 * 1024);
+    // the operator's desktop: an RTX 5070, 32 GB
+    let d = detect(&operator_desktop());
+    assert_eq!(lite_reasons(&d, gib(32)), Vec::<String>::new());
+    // the same with 4 GB: memory alone
+    let r = lite_reasons(&d, gib(4));
+    assert_eq!(r.len(), 1);
+    assert!(r[0].starts_with("4.3 GB of memory"), "{r:?}");
+    // a virtual machine whose only display is virtio: drawn in software
+    let vm = gpu(
+        base(1, "QEMU", "Standard PC (Q35 + ICH9, 2009)"),
+        "0000:00:01.0",
+        "1af4:1050",
+        Some("virtio-pci"),
+        true,
+        Some(("card0", &["Virtual-1"])),
+    )
+    .with("/proc/cpuinfo", "processor\t: 0\nflags\t\t: fpu hypervisor\n");
+    let r = lite_reasons(&detect(&vm), gib(16));
+    assert_eq!(r.len(), 1);
+    assert!(r[0].contains("virtual machine") && r[0].contains("software"), "{r:?}");
+    // a laptop whose only working driver is an older built-in Intel chip (UHD 630, 2015 era)
+    let old = gpu(
+        base(10, "Dell Inc.", "Latitude"),
+        "0000:00:02.0",
+        "8086:3e9b",
+        Some("i915"),
+        true,
+        Some(("card0", &["eDP-1"])),
+    );
+    let r = lite_reasons(&detect(&old), gib(16));
+    assert_eq!(r.len(), 1);
+    assert!(r[0].starts_with("an older graphics chip ("), "{r:?}");
+}

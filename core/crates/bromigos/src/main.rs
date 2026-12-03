@@ -356,6 +356,9 @@ enum Cmd {
         /// Unattended answers: the colours' contrast: normal or high
         #[arg(long, value_name = "LEVEL")]
         contrast: Option<String>,
+        /// Unattended answers: the Lite look: lite or full
+        #[arg(long, value_name = "LEVEL")]
+        effects: Option<String>,
         /// Unattended answers: the theme
         #[arg(long)]
         theme: Option<String>,
@@ -939,6 +942,7 @@ fn run(paths: &Paths, dirs: &[std::path::PathBuf], cmd: Cmd) -> Result<i32> {
             nolgia_token_file,
             motion,
             contrast,
+            effects,
             theme,
             den,
             vector,
@@ -1000,10 +1004,11 @@ fn run(paths: &Paths, dirs: &[std::path::PathBuf], cmd: Cmd) -> Result<i32> {
                 }),
                 aur: aur.map(|mode| setup::AurAnswer { mode }),
                 hardware: hardware.map(|mode| setup::HardwareAnswer { mode }),
-                accessibility: (motion.is_some() || contrast.is_some()).then(|| {
+                accessibility: (motion.is_some() || contrast.is_some() || effects.is_some()).then(|| {
                     setup::AccessibilityAnswer {
                         motion: motion.clone(),
                         contrast: contrast.clone(),
+                        effects: effects.clone(),
                     }
                 }),
                 // extensions come from an answers file only: it's what approves code
@@ -1433,19 +1438,33 @@ fn theme_cmd(paths: &Paths, a: ThemeArgs) -> Result<i32> {
                 }
                 None => {
                     let s = bromigos_core::accessibility::read(paths);
+                    // why this computer would run smoother with it (none: the full effects suit it)
+                    let advised = bromigos_core::accessibility::lite_reasons_here();
                     if a.json {
                         println!(
                             "{}",
                             json!({"schema": SCHEMA, "lite": s.lite(), "effects": s.effects,
-                                   "motion_in_force": s.in_force().motion, "theme": cur.name})
-                        );
-                    } else if s.lite() {
-                        println!(
-                            "lite on: {} held still, no blur, shadows or rounded corners",
-                            cur.name
+                                   "motion_in_force": s.in_force().motion, "theme": cur.name,
+                                   "advised": advised})
                         );
                     } else {
-                        println!("lite off: {} with every effect", cur.name);
+                        if s.lite() {
+                            println!(
+                                "lite on: {} held still, no blur, shadows or rounded corners",
+                                cur.name
+                            );
+                        } else {
+                            println!("lite off: {} with every effect", cur.name);
+                        }
+                        if !advised.is_empty() {
+                            println!("this computer would run smoother with Lite:");
+                            for r in &advised {
+                                println!("  {r}");
+                            }
+                            if !s.lite() {
+                                println!("turn it on: bromigos theme lite on");
+                            }
+                        }
                     }
                     Ok(0)
                 }
@@ -3105,6 +3124,7 @@ fn setup_cmd(
             gpu: Path::new("/dev/nvidia0").exists() || Path::new("/dev/dri/renderD128").exists(),
             peripherals: peripherals_here(paths),
             accessibility: bromigos_core::accessibility::read(paths),
+            lite_reasons: bromigos_core::accessibility::lite_reasons_here(),
         };
         match setup_tui::run(setup_tui::pages(&cx, &sections))? {
             Some(a) => a,

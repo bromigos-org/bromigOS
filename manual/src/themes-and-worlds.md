@@ -25,7 +25,9 @@ read what the theme is.
 Turn on **Lite** in the theme switcher, above the themes, or run `bromigos theme lite on`.
 Every theme keeps its colours and fonts, but nothing moves: no window animations, no blur,
 no shadows, no rounded corners, and the live background holds a still picture. It takes
-less work from the computer. It applies at once. Turn it off the same way, or with
+less work from the computer. It applies at once. On a slower computer, bromigOS suggests
+it: the first-run setup offers it, and Settings › Accessibility says why, with a button
+that turns it on. Turn it off the same way, or with
 `bromigos theme lite off`.
 
 ## Apps the theme colours

@@ -92,6 +92,16 @@ class AccessibilityPage:
         row._bromigos_key = "effects"
         g.add(row)
         self.ctx.advanced(g, row, {"file": A11Y_TOML, "key": "effects", "runs": "bromigos theme lite on|off"})
+        # the Fix: on slow hardware, why Lite would help, and Lite on in one click
+        self.lite_group = g
+        self.lite_offer = None
+        lite = self.ctx.json_now(["bromigos", "theme", "lite", "--json"]) or {}
+        if lite.get("advised") and not lite.get("lite"):
+            self.lite_offer = self.ctx.row(
+                g, "This computer would run smoother with Lite", "; ".join(lite["advised"]),
+                hint="What bromigOS found about this computer's memory and graphics (bromigos theme lite)",
+                key="lite-advised",
+                buttons=[("Turn on Lite", self._lite_fix, "Every theme held still: bromigos theme lite on")])
 
     def _contrast(self):
         g = self.ctx.group(self.page, "Contrast")
@@ -235,6 +245,12 @@ class AccessibilityPage:
         if new != old:
             self.apply(["contrast", new], f"Contrast: {new}", ["contrast", old])
 
+
+    def _lite_fix(self):
+        self.apply(["effects", "lite"], "Lite on", ["effects", "full"])
+        if self.lite_offer is not None:
+            self.lite_group.remove(self.lite_offer)
+            self.lite_offer = None
 
     def _lite_switched(self, row, _p):
         if self.syncing:

@@ -694,6 +694,7 @@ fn setup_accessibility_writes_the_settings_and_renders_the_theme() {
         accessibility: Some(setup::AccessibilityAnswer {
             motion: Some("still".into()),
             contrast: Some("high".into()),
+            effects: Some("lite".into()),
         }),
         ..Default::default()
     };
@@ -702,7 +703,7 @@ fn setup_accessibility_writes_the_settings_and_renders_the_theme() {
     assert!(done[0].ok, "{}", done[0].detail);
     assert_eq!(done[0].section, "accessibility");
     let s = bromigos_core::accessibility::read(&paths);
-    assert_eq!((s.motion.as_str(), s.contrast.as_str()), ("still", "high"));
+    assert_eq!((s.motion.as_str(), s.contrast.as_str(), s.effects.as_str()), ("still", "high", "lite"));
     let pal =
         fs::read_to_string(paths.state_home.join("bromigos/theme/current/palette.json")).unwrap();
     let p: serde_json::Value = serde_json::from_str(&pal).unwrap();
@@ -715,6 +716,7 @@ fn setup_accessibility_writes_the_settings_and_renders_the_theme() {
         accessibility: Some(setup::AccessibilityAnswer {
             motion: Some("fast".into()),
             contrast: None,
+            effects: None,
         }),
         ..Default::default()
     };
