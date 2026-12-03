@@ -7,6 +7,7 @@
 //! ```toml
 //! motion = "reduced"   # "full" (default) | "reduced" | "still"
 //! contrast = "high"    # "normal" (default) | "high"
+//! effects = "lite"     # "full" (default) | "lite"
 //! ```
 //!
 //! - **motion** is read by the live layer (it calms or stills its worlds, the den and its
@@ -17,6 +18,10 @@
 //!   the menus, the notifications, the terminal, the widgets and the holograms all follow.
 //!   The targets are WCAG 2.1's: text 7:1 (AAA), quiet text 4.5:1, borders and selection 3:1.
 //!   Colour maths (OKLCH, relative luminance and contrast) is the `palette` crate's.
+//! - **effects** `lite` is the Lite look of every theme (docs/theming.md, "Lite"): the same
+//!   colours and fonts, held still, for older or slower machines. Motion is `still` whatever
+//!   `motion` says ([`Settings::in_force`]), and Hyprland draws no blur, shadows or rounded
+//!   corners (the theme's `hyprland.lua` carries `effects`).
 
 use std::fs;
 use std::path::PathBuf;
@@ -33,6 +38,8 @@ use crate::theme::Colors;
 pub const MOTIONS: &[&str] = &["full", "reduced", "still"];
 /// The contrast settings.
 pub const CONTRASTS: &[&str] = &["normal", "high"];
+/// The effects settings: everything as designed, or Lite (still, no blur or shadows).
+pub const EFFECTS: &[&str] = &["full", "lite"];
 
 /// What the user chose (the defaults when the file says nothing).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -41,6 +48,8 @@ pub struct Settings {
     pub motion: String,
     /// `normal` or `high`.
     pub contrast: String,
+    /// `full` or `lite`.
+    pub effects: String,
 }
 
 impl Default for Settings {
@@ -48,6 +57,7 @@ impl Default for Settings {
         Settings {
             motion: "full".into(),
             contrast: "normal".into(),
+            effects: "full".into(),
         }
     }
 }
@@ -55,6 +65,21 @@ impl Default for Settings {
 impl Settings {
     pub fn high_contrast(&self) -> bool {
         self.contrast == "high"
+    }
+
+    /// The Lite look: still, no blur, shadows or rounded corners.
+    pub fn lite(&self) -> bool {
+        self.effects == "lite"
+    }
+
+    /// What the desktop renders and follows: Lite holds everything still, whatever
+    /// `motion` says (the file keeps the user's own `motion` for when Lite is off).
+    pub fn in_force(&self) -> Settings {
+        let mut s = self.clone();
+        if s.lite() {
+            s.motion = "still".into();
+        }
+        s
     }
 }
 
@@ -101,16 +126,18 @@ pub fn load(paths: &Paths) -> Loaded {
             return out;
         }
     };
-    for (key, choices) in [("motion", MOTIONS), ("contrast", CONTRASTS)] {
+    for (key, choices) in [
+        ("motion", MOTIONS),
+        ("contrast", CONTRASTS),
+        ("effects", EFFECTS),
+    ] {
         match doc.get(key) {
             None => {}
-            Some(toml::Value::String(v)) if choices.contains(&v.as_str()) => {
-                if key == "motion" {
-                    out.settings.motion = v.clone();
-                } else {
-                    out.settings.contrast = v.clone();
-                }
-            }
+            Some(toml::Value::String(v)) if choices.contains(&v.as_str()) => match key {
+                "motion" => out.settings.motion = v.clone(),
+                "contrast" => out.settings.contrast = v.clone(),
+                _ => out.settings.effects = v.clone(),
+            },
             Some(v) => out.problems.push(format!(
                 "{key} = {v}: not one of {} (read as {:?})",
                 choices.join(", "),
@@ -132,6 +159,7 @@ const HEADER: &str = "\
 #   motion   = \"full\" | \"reduced\" (calmer and slower: no parallax, flicker or flashes)
 #              | \"still\" (the live background holds a still frame)
 #   contrast = \"normal\" | \"high\" (every colour the theme renders, raised to WCAG AAA)
+#   effects  = \"full\" | \"lite\" (every theme held still: no animations, blur or shadows)
 ";
 
 /// Sets `motion` and/or `contrast` (None leaves one as it is) and returns the settings
@@ -142,6 +170,25 @@ pub fn write(
     motion: Option<&str>,
     contrast: Option<&str>,
 ) -> Result<Settings, String> {
+    write_all(paths, motion, contrast, None)
+}
+
+/// Sets `effects` (`full` or `lite`, the Lite look) as [`write`] sets the others.
+pub fn write_effects(paths: &Paths, effects: &str) -> Result<Settings, String> {
+    write_all(paths, None, None, Some(effects))
+}
+
+fn write_all(
+    paths: &Paths,
+    motion: Option<&str>,
+    contrast: Option<&str>,
+    effects: Option<&str>,
+) -> Result<Settings, String> {
+    if let Some(e) = effects
+        && !EFFECTS.contains(&e)
+    {
+        return Err(format!("effects {e:?}: one of {}", EFFECTS.join(", ")));
+    }
     if let Some(m) = motion
         && !MOTIONS.contains(&m)
     {
@@ -169,6 +216,9 @@ pub fn write(
     }
     if let Some(c) = contrast {
         doc["contrast"] = toml_edit::value(c);
+    }
+    if let Some(e) = effects {
+        doc["effects"] = toml_edit::value(e);
     }
     let target = fs::canonicalize(&p).unwrap_or_else(|_| p.clone());
     if let Some(d) = target.parent() {

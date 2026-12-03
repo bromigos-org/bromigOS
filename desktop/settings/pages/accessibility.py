@@ -45,6 +45,7 @@ class AccessibilityPage:
         self.page.set_reset(self.reset_defaults, what="Motion back to Full and high contrast off (the theme as "
                                                       "designed). Undo puts yours back.")
         self._motion()
+        self._lite()
         self._contrast()
         self._check()
         self._animations()
@@ -77,6 +78,20 @@ class AccessibilityPage:
         self.ctx.advanced(box, self.motion_row, {"file": A11Y_TOML, "key": "motion",
                                                  "runs": "bromigos accessibility motion full|reduced|still"})
         g.add(box)
+
+    def _lite(self):
+        g = self.ctx.group(self.page, "Lite", key="lite")
+        row = Adw.SwitchRow(title="Lite look",
+                            subtitle="Every theme in its own colours, held still: no animations, blur, shadows or "
+                                     "rounded corners. Lighter work for older or slower computers.")
+        row.set_subtitle_lines(0)
+        self.ctx.hint(row, "bromigos theme lite on|off (the same as bromigos accessibility effects lite|full): motion "
+                           "is Still while it's on, and your own motion setting comes back when it's off")
+        row.connect("notify::active", self._lite_switched)
+        self.lite_row = row
+        row._bromigos_key = "effects"
+        g.add(row)
+        self.ctx.advanced(g, row, {"file": A11Y_TOML, "key": "effects", "runs": "bromigos theme lite on|off"})
 
     def _contrast(self):
         g = self.ctx.group(self.page, "Contrast")
@@ -124,6 +139,7 @@ class AccessibilityPage:
             self.motion_row.set_title(MOTION_NAMES.get(m, m))
             self.motion_row.set_subtitle(dict((k, h) for k, _, h in MOTION).get(m, ""))
             self.contrast_row.set_active(acc.get("contrast") == "high")
+            self.lite_row.set_active(acc.get("effects") == "lite")
         finally:
             self.syncing = False
         for r in self.problem_rows:
@@ -218,6 +234,15 @@ class AccessibilityPage:
         old = self.doc.get("contrast", "normal")
         if new != old:
             self.apply(["contrast", new], f"Contrast: {new}", ["contrast", old])
+
+
+    def _lite_switched(self, row, _p):
+        if self.syncing:
+            return
+        new = "lite" if row.get_active() else "full"
+        old = self.doc.get("effects", "full")
+        if new != old:
+            self.apply(["effects", new], "Lite on" if new == "lite" else "Lite off", ["effects", old])
 
 
 def build(ctx):

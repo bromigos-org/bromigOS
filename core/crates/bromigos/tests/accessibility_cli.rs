@@ -128,6 +128,46 @@ fn motion_and_contrast_write_the_file_and_render_the_theme() {
 }
 
 #[test]
+fn lite_holds_every_theme_still_and_off_gives_the_motion_back() {
+    let d = tempfile::tempdir().unwrap();
+    let home = d.path();
+    // the user's own motion, kept under Lite
+    json(&run(
+        home,
+        &["accessibility", "motion", "reduced", "--no-reload", "--json"],
+    ));
+    let doc = json(&run(home, &["theme", "lite", "on", "--no-reload", "--json"]));
+    assert_eq!(doc["ok"], true);
+    assert_eq!(doc["accessibility"]["effects"], "lite");
+    assert_eq!(doc["accessibility"]["motion"], "reduced");
+    assert_eq!(doc["accessibility"]["motion_in_force"], "still");
+    assert_eq!(doc["theme"]["motion"], "still");
+    let p = palette(home);
+    assert_eq!((p["motion"].as_str(), p["effects"].as_str()), (Some("still"), Some("lite")));
+    let hypr = std::fs::read_to_string(home.join(".local/state/bromigos/theme/current/hyprland.lua")).unwrap();
+    assert!(hypr.contains("effects  = \"lite\""), "{hypr}");
+    assert!(hypr.contains("motion   = \"still\""), "{hypr}");
+    // every theme set while it's on is Lite too
+    let set = json(&run(home, &["theme", "set", "nord", "--no-reload", "--json"]));
+    assert_eq!(set["motion"], "still");
+    let status = json(&run(home, &["theme", "lite", "--json"]));
+    assert_eq!((status["lite"].as_bool(), status["theme"].as_str()), (Some(true), Some("nord")));
+    // `accessibility effects` is the same switch; off brings the user's motion back
+    let doc = json(&run(
+        home,
+        &["accessibility", "effects", "full", "--no-reload", "--json"],
+    ));
+    assert_eq!(doc["accessibility"]["effects"], "full");
+    assert_eq!(doc["theme"]["motion"], "reduced");
+    let hypr = std::fs::read_to_string(home.join(".local/state/bromigos/theme/current/hyprland.lua")).unwrap();
+    assert!(hypr.contains("effects  = \"full\""), "{hypr}");
+    let file = std::fs::read_to_string(home.join(".config/bromigos/accessibility.toml")).unwrap();
+    assert!(file.contains("effects = \"full\"") && file.contains("motion = \"reduced\""), "{file}");
+    // a word that isn't on or off is refused, and nothing changes
+    assert_eq!(run(home, &["theme", "lite", "maybe"]).status.code(), Some(2));
+}
+
+#[test]
 fn bad_levels_are_refused() {
     let d = tempfile::tempdir().unwrap();
     let o = run(d.path(), &["accessibility", "motion", "sideways"]);
@@ -143,8 +183,17 @@ fn bad_levels_are_refused() {
 fn check_measures_every_repository_theme() {
     let d = tempfile::tempdir().unwrap();
     for name in [
-        "wick", "mire", "tidewell", "rime", "sunder", "cinder", "lowtown", "highwind", "deepvein",
-        "wick-tidewell", "wick-mire",
+        "wick",
+        "mire",
+        "tidewell",
+        "rime",
+        "sunder",
+        "cinder",
+        "lowtown",
+        "highwind",
+        "deepvein",
+        "wick-tidewell",
+        "wick-mire",
     ] {
         let o = run(d.path(), &["accessibility", "check", name, "--json"]);
         assert!(

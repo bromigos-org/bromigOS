@@ -527,6 +527,16 @@ enum ThemeVerb {
     /// Remove a theme: an extension's (`bromigos ext remove`) or one of yours (never a
     /// first-party one, never the one in force)
     Remove { name: String },
+    /// The Lite look of every theme, for older or slower machines: the same colours and
+    /// fonts, held still, with no blur, shadows or rounded corners (`on`, `off`; no word: say
+    /// which). The same switch as `bromigos accessibility effects lite|full`
+    Lite {
+        #[arg(value_enum)]
+        state: Option<LiteState>,
+        /// Write the setting and render the theme, but tell no running app
+        #[arg(long)]
+        no_reload: bool,
+    },
     /// A new theme to make your own, as an extension in ./NAME: from the starter, or a
     /// copy of an installed theme (--from)
     New {
@@ -538,6 +548,12 @@ enum ThemeVerb {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum LiteState {
+    On,
+    Off,
 }
 
 #[derive(clap::Args)]
@@ -1403,6 +1419,35 @@ fn theme_cmd(paths: &Paths, a: ThemeArgs) -> Result<i32> {
                 Err(e) => {
                     eprintln!("bromigos theme new: {e}");
                     Ok(1)
+                }
+            }
+        }
+        ThemeVerb::Lite { state, no_reload } => {
+            use accessibility::Effects;
+            match state {
+                Some(LiteState::On) => {
+                    accessibility::change_effects(paths, Effects::Lite, no_reload, a.json)
+                }
+                Some(LiteState::Off) => {
+                    accessibility::change_effects(paths, Effects::Full, no_reload, a.json)
+                }
+                None => {
+                    let s = bromigos_core::accessibility::read(paths);
+                    if a.json {
+                        println!(
+                            "{}",
+                            json!({"schema": SCHEMA, "lite": s.lite(), "effects": s.effects,
+                                   "motion_in_force": s.in_force().motion, "theme": cur.name})
+                        );
+                    } else if s.lite() {
+                        println!(
+                            "lite on: {} held still, no blur, shadows or rounded corners",
+                            cur.name
+                        );
+                    } else {
+                        println!("lite off: {} with every effect", cur.name);
+                    }
+                    Ok(0)
                 }
             }
         }

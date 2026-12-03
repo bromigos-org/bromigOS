@@ -1,5 +1,5 @@
-//! `bromigos accessibility` (alias `a11y`): reduced motion and high contrast
-//! (docs/accessibility.md). The settings are the user's, in
+//! `bromigos accessibility` (alias `a11y`): reduced motion, high contrast and the Lite
+//! look (docs/accessibility.md; `bromigos theme lite` is the same switch). The settings are the user's, in
 //! `~/.config/bromigos/accessibility.toml`; this writes them and makes them take effect:
 //! the current theme is rendered again (high contrast is a transform of its colours; the
 //! motion setting goes into its `hyprland.lua` and `palette.json`), then the running pieces
@@ -35,6 +35,23 @@ pub enum Contrast {
     High,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum Effects {
+    /// Every effect as designed: animations, blur, shadows, the live background
+    Full,
+    /// The Lite look: the theme's colours held still, no blur, shadows or rounded corners
+    Lite,
+}
+
+impl Effects {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Effects::Full => "full",
+            Effects::Lite => "lite",
+        }
+    }
+}
+
 #[derive(Subcommand, Debug)]
 pub enum Verb {
     /// The settings and how the current theme's colours measure (the default)
@@ -51,6 +68,14 @@ pub enum Verb {
     Contrast {
         #[arg(value_enum)]
         level: Contrast,
+        /// Write the setting and render the theme, but tell no running app
+        #[arg(long)]
+        no_reload: bool,
+    },
+    /// The Lite look, for older or slower machines: full or lite
+    Effects {
+        #[arg(value_enum)]
+        level: Effects,
         /// Write the setting and render the theme, but tell no running app
         #[arg(long)]
         no_reload: bool,
@@ -73,7 +98,8 @@ pub struct AccessibilityArgs {
 
 fn settings_json(paths: &Paths) -> Value {
     let l = accessibility::load(paths);
-    json!({"motion": l.settings.motion, "contrast": l.settings.contrast, "path": l.path,
+    json!({"motion": l.settings.motion, "contrast": l.settings.contrast, "effects": l.settings.effects,
+           "motion_in_force": l.settings.in_force().motion, "path": l.path,
            "exists": l.exists, "problems": l.problems})
 }
 
@@ -131,7 +157,7 @@ fn apply(paths: &Paths, contrast_changed: bool, no_reload: bool) -> (Value, Vec<
         });
         reloads.push(live_reload(paths));
     }
-    let motion = accessibility::read(paths).motion;
+    let motion = accessibility::read(paths).in_force().motion;
     reloads.push(gtk_animations(&sess, motion == "full"));
     let ok = reloads.iter().all(|r| r.ok);
     (rendered, reloads, ok)
@@ -246,6 +272,15 @@ pub fn accessibility_cmd(paths: &Paths, a: AccessibilityArgs) -> Result<i32> {
                 println!("motion    {}", l.settings.motion);
                 println!("contrast  {}", l.settings.contrast);
                 println!(
+                    "effects   {}{}",
+                    l.settings.effects,
+                    if l.settings.lite() {
+                        " (Lite: everything still, no blur or shadows)"
+                    } else {
+                        ""
+                    }
+                );
+                println!(
                     "file      {}{}",
                     l.path.display(),
                     if l.exists {
@@ -309,7 +344,32 @@ pub fn accessibility_cmd(paths: &Paths, a: AccessibilityArgs) -> Result<i32> {
             };
             change(paths, None, Some(v), no_reload, a.json)
         }
+        Verb::Effects { level, no_reload } => change_effects(paths, level, no_reload, a.json),
     }
+}
+
+/// Sets the Lite look and applies it as a motion change does (Hyprland reloaded with the
+/// theme's new table, the live layer told, GTK's animations switched): also
+/// `bromigos theme lite`.
+pub fn change_effects(
+    paths: &Paths,
+    level: Effects,
+    no_reload: bool,
+    json_out: bool,
+) -> Result<i32> {
+    let before: Settings = accessibility::read(paths);
+    let after = match accessibility::write_effects(paths, level.as_str()) {
+        Ok(s) => s,
+        Err(e) => {
+            if json_out {
+                println!("{}", json!({"schema": SCHEMA, "ok": false, "error": e}));
+            } else {
+                eprintln!("bromigos: {e}");
+            }
+            return Ok(1);
+        }
+    };
+    report(paths, &before, &after, no_reload, json_out)
 }
 
 /// Writes a setting and applies it (also `bromigos setup accessibility`'s path, through
@@ -333,6 +393,18 @@ fn change(
             return Ok(1);
         }
     };
+    report(paths, &before, &after, no_reload, json_out)
+}
+
+/// The settings written: the theme rendered again, the running pieces told, and what
+/// happened said.
+fn report(
+    paths: &Paths,
+    before: &Settings,
+    after: &Settings,
+    no_reload: bool,
+    json_out: bool,
+) -> Result<i32> {
     let (rendered, reloads, ok) = apply(paths, before.contrast != after.contrast, no_reload);
     if json_out {
         println!(
@@ -341,7 +413,10 @@ fn change(
                    "theme": rendered, "reloads": reloads})
         );
     } else {
-        println!("motion {}, contrast {}", after.motion, after.contrast);
+        println!(
+            "motion {}, contrast {}, effects {}",
+            after.motion, after.contrast, after.effects
+        );
         match rendered.get("error") {
             Some(e) => println!("  theme: {} not rendered: {}", rendered["name"], e),
             None => println!("  theme {} rendered again", rendered["name"]),

@@ -582,6 +582,7 @@ pub fn palette_json_with(
         "colors": colors,
         "tables": theme.colors.tables,
         "motion": a11y.motion,
+        "effects": a11y.effects,
         "contrast": {"mode": contrast.mode, "ok": contrast.ok, "lowest": contrast.lowest},
     });
     let mut text = serde_json::to_string_pretty(&doc).unwrap_or_default();
@@ -789,7 +790,8 @@ pub fn set(paths: &Paths, name: &str) -> Result<SetReport, ThemeError> {
     let mut theme = load(&loc, name)?;
     // the user's accessibility settings: high contrast renders every output from the
     // theme's colours made high-contrast (docs/accessibility.md)
-    let a11y = accessibility::read(paths);
+    // (Lite holds every theme still: its motion is `still` whatever the file's `motion` says)
+    let a11y = accessibility::read(paths).in_force();
     if a11y.high_contrast() {
         theme.colors = accessibility::high_contrast(&theme.colors);
     }

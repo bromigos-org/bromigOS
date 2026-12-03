@@ -144,9 +144,13 @@ def _motion(cfg):
     g = cfg.setdefault("general", {})
     try:
         with open(A11Y, "rb") as f:
-            m = tomllib.load(f).get("motion")
+            a11y = tomllib.load(f)
+        m = a11y.get("motion")
         if m in motion.MODES:
             g["motion"] = m
+        # the Lite look (effects = "lite", `bromigos theme lite`): everything still, whatever motion says
+        if a11y.get("effects") == "lite":
+            g["motion"] = "still"
     except FileNotFoundError:
         pass
     except (OSError, tomllib.TOMLDecodeError) as e:

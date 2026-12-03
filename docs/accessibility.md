@@ -19,7 +19,11 @@ Both settings live in `~/.config/bromigos/accessibility.toml`. An update never t
 ```toml
 motion = "reduced"     # "full" (the default), "reduced" or "still"
 contrast = "high"      # "normal" (the default) or "high"
+effects = "lite"       # "full" (the default) or "lite": the Lite look (theming.md, "Lite")
 ```
+
+With `effects = "lite"`, motion is `still` whatever `motion` says (the file keeps your
+`motion` for when Lite is off), and Hyprland draws no blur, shadows or rounded corners.
 
 ## Changing them
 
@@ -27,6 +31,7 @@ contrast = "high"      # "normal" (the default) or "high"
 bromigos accessibility                      the settings, and how the theme's colours measure
 bromigos accessibility motion reduced       full, reduced or still
 bromigos accessibility contrast high        normal or high
+bromigos accessibility effects lite         full or lite (the same as bromigos theme lite on|off)
 bromigos accessibility check [THEME]        a theme's colours against the targets
 bromigos a11y …                             the same command, shorter
 bromigos setup accessibility                the first run's two pages
