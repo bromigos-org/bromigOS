@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+# bromigos:summary=The lab's trace store: open it and put its admin password on your clipboard
+# bromigos:args=sign-in [--namespace NS] [--no-open] [--clear-after SECONDS]
+# bromigos:examples=bromigos traces sign-in
+"""bromigos-traces (`bromigos traces …`, package bromigos-core): lib/bromigos_traces.py from the
+command line (docs/traces.md)."""
+import os
+import sys
+
+for d in ("/usr/lib/bromigos/lib", os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib")):
+    if os.path.isfile(os.path.join(d, "bromigos_traces.py")):
+        sys.path.insert(0, d)
+        break
+import bromigos_traces  # noqa: E402
+
+sys.exit(bromigos_traces.main(sys.argv[1:]))

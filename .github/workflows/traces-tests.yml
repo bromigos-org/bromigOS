@@ -1,0 +1,38 @@
+name: traces tests
+
+# `bromigos traces` (manual/src/traces.md) on a pull request: the package build runs these tests
+# too (packaging/bromigos-core/PKGBUILD, check()), but only once a change is on main.
+
+on:
+  pull_request:
+    paths:
+      - "lib/bromigos_traces.py"
+      - "bin/bromigos-traces"
+      - "tests/traces/**"
+      - ".github/workflows/traces-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: traces-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Trace store sign-in unit tests
+    # the paid runner CI_RUNNER names, never the lab's; a fork's pull request gets GitHub's (packaging/README.md)
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    container: archlinux:base
+    timeout-minutes: 10
+    steps:
+      - name: tools
+        run: pacman -Syu --noconfirm --needed git python >/dev/null
+      - uses: actions/checkout@v5
+      - name: unittest
+        # a stand-in kubectl and clipboard: nothing reaches a cluster
+        run: |
+          useradd -m builder
+          chown -R builder "$GITHUB_WORKSPACE"
+          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/traces -v"
