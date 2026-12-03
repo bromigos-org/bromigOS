@@ -188,6 +188,7 @@ class Command:
 
     def __init__(self):
         self.flows, self.clients, self.connect_refusal = {}, [], None
+        self.no_client = False        # True: the company's Google clients aren't in the lab yet (start refuses no_client)
         self.removed, self.uses = [], []      # further Google accounts removed, and who-may-use changes
         # the lab's callback on its private network: a name that resolves in these tests, unless a test says otherwise
         self.callback, self.loopback_code = "https://localhost/v1/connect/google/callback", "4/0A-loopback-code"
@@ -824,6 +825,8 @@ class CommandRoutes:
                     self.send_json(200, {"schema": 1, "status": "changed", "connection": f"google.{name}", "use": body["use"],
                                          "words": f"Now only the meeting agent may use \"{name}\"." if body["use"] == "meeting"
                                          else f"Now every agent of this company may use \"{name}\"."})
+            elif rest[2] == "start" and st.no_client:
+                self.send_json(409, {"schema": 1, "error": {"code": "no_client", "message": "The business's Google sign-in (web client) isn't set up in the lab yet: hand it the client file first (bromigos connect google --clients ...); it counts within a minute."}})
             elif rest[2] == "start" and body.get("redirect") == "loopback":
                 if not body.get("customer_data"):
                     self.send_json(400, {"schema": 1, "error": {"code": "customer_data_needed", "message": "Which folders, drives or calendars hold customers' material? They will not be read."}})
