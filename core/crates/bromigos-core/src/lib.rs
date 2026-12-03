@@ -56,6 +56,7 @@ pub mod targets;
 pub mod theme;
 pub mod update;
 pub mod whats_new;
+pub mod x11;
 
 use std::process::{Command, Stdio};
 

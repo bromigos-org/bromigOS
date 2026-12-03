@@ -470,6 +470,19 @@ enum SessionMode {
     },
     /// At login: import, and stop VECTOR's daemon if it belongs to another session
     Adopt,
+    /// Whether the X11 session would serve this computer better than Wayland, and why
+    /// (docs/x11.md): NVIDIA's driver, a VM without 3D graphics, Hyprland's crash reports
+    Doctor,
+    /// Make the X11 session the one the login screen starts (--wayland: Hyprland again); asks
+    /// for the password (sudo at a terminal, pkexec from Settings)
+    Fix {
+        /// Back to the Wayland session (Hyprland)
+        #[arg(long)]
+        wayland: bool,
+        /// Even when the doctor finds no reason
+        #[arg(long)]
+        yes: bool,
+    },
     /// Hold Hyprland's config reloads: auto-reload off in every running Hyprland (as root,
     /// every user's), what it was remembered. pacman runs it before a transaction that
     /// changes the desktop's default config (docs/update.md)
@@ -1003,7 +1016,7 @@ fn run(paths: &Paths, dirs: &[std::path::PathBuf], cmd: Cmd) -> Result<i32> {
                     refresh,
                 }),
                 aur: aur.map(|mode| setup::AurAnswer { mode }),
-                hardware: hardware.map(|mode| setup::HardwareAnswer { mode }),
+                hardware: hardware.map(|mode| setup::HardwareAnswer { mode, session: None }),
                 accessibility: (motion.is_some() || contrast.is_some() || effects.is_some()).then(|| {
                     setup::AccessibilityAnswer {
                         motion: motion.clone(),
@@ -1123,6 +1136,87 @@ fn session_json(d: &Discovery) -> Value {
     })
 }
 
+/// `bromigos session doctor`: the X11 session's reasons here, and what fix would do.
+fn x11_doctor(paths: &Paths, json_out: bool) -> Result<i32> {
+    use bromigos_core::x11;
+    let d = bromigos_core::hw::detect(&bromigos_core::snapshot::RootFs);
+    let reasons = x11::reasons(&d, x11::recent_crashes(paths));
+    let installed = x11::installed(&hw_graphics::root_path("/"));
+    if json_out {
+        println!(
+            "{}",
+            json!({"schema": SCHEMA, "x11_advised": !reasons.is_empty(), "reasons": reasons,
+                   "x11_installed": installed, "session_now": std::env::var("XDG_SESSION_TYPE").ok()})
+        );
+        return Ok(0);
+    }
+    if reasons.is_empty() {
+        println!("Wayland (Hyprland) suits this computer: nothing to change.");
+    } else {
+        println!("The X11 session would serve this computer better:");
+        for r in &reasons {
+            println!("  {r}");
+        }
+        if installed {
+            println!("Make it the login screen's choice: bromigos session fix");
+        } else {
+            println!("Install it, then make it the login screen's choice:");
+            println!("  sudo pacman -S i3-wm i3status xorg-server xwallpaper");
+            println!("  bromigos session fix");
+        }
+    }
+    Ok(0)
+}
+
+/// `bromigos session fix [--wayland]`: the X11 session (or Hyprland) as the login screen's
+/// next and default session, as root.
+fn x11_fix(paths: &Paths, wayland: bool, yes: bool, json_out: bool) -> Result<i32> {
+    use bromigos_core::x11;
+    let root = hw_graphics::root_path("/");
+    if !wayland {
+        let d = bromigos_core::hw::detect(&bromigos_core::snapshot::RootFs);
+        let reasons = x11::reasons(&d, x11::recent_crashes(paths));
+        if reasons.is_empty() && !yes {
+            let words = "Wayland (Hyprland) suits this computer: nothing changed (--yes makes X11 the choice anyway)";
+            if json_out {
+                println!("{}", json!({"schema": SCHEMA, "ok": true, "changed": false, "words": words}));
+            } else {
+                println!("{words}");
+            }
+            return Ok(0);
+        }
+        if !x11::installed(&root) {
+            let words = "the X11 session isn't installed: sudo pacman -S i3-wm i3status xorg-server xwallpaper";
+            if json_out {
+                println!("{}", json!({"schema": SCHEMA, "ok": false, "error": words}));
+            } else {
+                eprintln!("bromigos session fix: {words}");
+            }
+            return Ok(1);
+        }
+    }
+    match x11::make_default(&root, !wayland) {
+        Ok(()) => {
+            let words = if wayland {
+                "The login screen starts Hyprland (Wayland) next time."
+            } else {
+                "The login screen starts bromigOS (X11) next time: log out to use it."
+            };
+            if json_out {
+                println!("{}", json!({"schema": SCHEMA, "ok": true, "changed": true, "session": if wayland { "wayland" } else { "x11" }, "words": words}));
+            } else {
+                println!("{words}");
+            }
+            Ok(0)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied && !hw_graphics::is_root() => hw_graphics::elevate(),
+        Err(e) => {
+            eprintln!("bromigos session fix: {e}");
+            Ok(1)
+        }
+    }
+}
+
 fn session_cmd(paths: &Paths, a: SessionArgs) -> Result<i32> {
     match a.mode {
         Some(SessionMode::ShellEnv) => {
@@ -1139,6 +1233,8 @@ fn session_cmd(paths: &Paths, a: SessionArgs) -> Result<i32> {
             return Ok(0);
         }
         Some(SessionMode::Hold { pacman }) => return hold_cmd(paths, pacman, a.json),
+        Some(SessionMode::Doctor) => return x11_doctor(paths, a.json),
+        Some(SessionMode::Fix { wayland, yes }) => return x11_fix(paths, wayland, yes, a.json),
         Some(SessionMode::Release { pacman, after }) => {
             return release_cmd(paths, pacman, after.as_deref(), a.json);
         }
@@ -3122,6 +3218,10 @@ fn setup_cmd(
             nolgia_installed: bromigos_core::create::nolgia_installed(),
             servers: servers.clone(),
             gpu: Path::new("/dev/nvidia0").exists() || Path::new("/dev/dri/renderD128").exists(),
+            x11_reasons: bromigos_core::x11::reasons(
+                &bromigos_core::hw::detect(&bromigos_core::snapshot::RootFs),
+                bromigos_core::x11::recent_crashes(paths),
+            ),
             peripherals: peripherals_here(paths),
             accessibility: bromigos_core::accessibility::read(paths),
             lite_reasons: bromigos_core::accessibility::lite_reasons_here(),

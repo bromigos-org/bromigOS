@@ -303,6 +303,11 @@ pub struct AurAnswer {
 #[serde(deny_unknown_fields)]
 pub struct HardwareAnswer {
     pub mode: String,
+    /// "x11": make the X11 session the login screen's choice (`bromigos session fix`; the
+    /// first run offers it where x11::reasons finds Wayland suits worse); "wayland" or none:
+    /// leave it.
+    #[serde(default)]
+    pub session: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
@@ -838,6 +843,27 @@ pub fn apply_hardware(paths: &Paths, a: &HardwareAnswer, interactive: bool) -> A
     }
     if r.ok && r.reboot {
         detail.push_str("; reboot for it to take effect");
+    }
+    // the X11 session as the login screen's choice (docs/x11.md), as root
+    if a.session.as_deref() == Some("x11") {
+        if !crate::x11::installed(std::path::Path::new("/")) {
+            let mut argv: Vec<String> = ["sudo", "pacman", "-S", "--needed"].map(String::from).to_vec();
+            if !interactive {
+                argv.push("--noconfirm".into());
+            }
+            argv.extend(crate::x11::PACKAGES.iter().map(|p| p.to_string()));
+            match runner.run(&argv, interactive) {
+                Ok((0, _)) => {}
+                Ok((c, _)) => detail.push_str(&format!("; the X11 session's packages didn't install (pacman exited {c})")),
+                Err(e) => detail.push_str(&format!("; the X11 session's packages didn't install: {e}")),
+            }
+        }
+        let argv: Vec<String> = ["sudo", "bromigos", "session", "fix", "--yes"].map(String::from).to_vec();
+        match runner.run(&argv, interactive) {
+            Ok((0, _)) => detail.push_str("; the login screen starts bromigOS (X11) next time"),
+            Ok((c, _)) => detail.push_str(&format!("; the X11 session wasn't made the choice (bromigos session fix exited {c})")),
+            Err(e) => detail.push_str(&format!("; the X11 session wasn't made the choice: {e}")),
+        }
     }
     if r.ok {
         ok("hardware", detail)
