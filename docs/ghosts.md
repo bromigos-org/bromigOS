@@ -247,7 +247,21 @@ bromigos connect google --company example-co --connection sam --use all --custom
 - `bromigos connect` lists it as its own line, "Google Workspace (sam)".
 - `--connection sam --remove` removes it. `--connection sam --change-use meeting` changes who may use it, with no new sign-in.
 
-Before the first connect, hand the lab the company's sign-in clients, once:
+**Setting up the company's Google sign-in, once.** Before its first connect, a company needs its own Google Cloud project with an Internal consent screen and two sign-in clients the lab holds. One command does it, with your gcloud sign-in on this computer:
+
+```text
+bromigos connect google setup --company example-co --account you@example.com
+```
+
+1. It says "Using you@example.com, project example-co-agents" first. Every gcloud call names that account, never this computer's default one, and an account outside the company's domain is refused. Without `--account` it takes the one account of the company's domain gcloud holds here, asks which when there are several, and signs gcloud in as the named account when it isn't yet.
+2. It lists what it would make: the project (`<company>-agents`, or `--project ID`, under the account's organisation) and the APIs it lacks, Calendar, Drive, Docs and Meet (`--mail`: Gmail too). Nothing changes until you say yes (`--yes` says it; `--check` changes nothing). When gcloud's default quota project refuses a call, the project itself is billed for it.
+3. The consent screen and the clients have no gcloud command, so it opens the console's own pages for the project and says what to choose on each: **Internal** for the audience; a **Web application** client whose one redirect is your lab's (`<your lab's address>/v1/connect/google/callback`, printed), and a **Desktop app** client. Download each JSON.
+4. It finds the two files in your downloads folder by their project id, newest first (`--from DIR` looks elsewhere), hands them to the lab, and prints only how each secret ends.
+5. In a terminal it goes straight on into the sign-in, as `bromigos connect google` does. Run again, it does only what is missing.
+
+A sign-in the lab refuses because the clients aren't there yet names this command.
+
+To hand the lab the clients yourself instead:
 
 ```text
 bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co

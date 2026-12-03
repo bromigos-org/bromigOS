@@ -176,6 +176,19 @@ To connect your company's own tools, a founder runs `bromigos connect admin --co
 product's token). It asks for the secret without showing it, and waits until your lab says it's
 connected, about seven minutes.
 
+To connect a company's Google Workspace the first time, a founder runs one command:
+
+```
+bromigos connect google setup --company example-co --account you@example.com
+```
+
+It makes the company's Google Cloud project and turns on its Calendar, Drive, Docs and Meet
+APIs, as that account and no other. It shows each change first and makes it when you say yes.
+Then it opens Google's pages for the two steps gcloud can't do, the consent screen and the two
+sign-in clients, and says what to choose on each. Download both files. It finds them in your
+downloads folder, hands them to your lab, and goes on into the sign-in. Run it again any time:
+it does only what is missing.
+
 ### Make a company's secrets
 
 Some secrets a company needs are ones nobody has to choose, such as a signing key or a
