@@ -2140,8 +2140,49 @@ def status_view(store, slugs=None):
                     "not_connected": [{"id": e.get("id"), "name": e.get("name"), "needs": e.get("needs")} for e in rows
                                       if e.get("state") == "not_connected" and not e.get("pending")],
                     "connections": rows, "jobs": mine, "work": _counts(command, slug),
-                    "heard_at": c.get("heard_at"), "stale": bool(c.get("stale")), "not_seen": list(NOT_SEEN)})
+                    "heard_at": c.get("heard_at"), "stale": bool(c.get("stale")),
+                    # the fleet row (the broker reports it: on or off, the last tick, what starts it, the
+                    # timer, the shells' egress, the engine commit); an older broker's company has none, and
+                    # then what the sign-in can't see is said
+                    "fleet": _fleet_of(rows),
+                    "not_seen": [] if _fleet_of(rows) else list(NOT_SEEN)})
     return {"companies": out, "generated_at": t}
+
+
+def _fleet_of(rows):
+    """The fleet row's facts ({"state", "detail", "enabled", "heard_at", "driver", "timer", "egress",
+    "engine"}), or None when the broker reports no fleet row."""
+    e = next((e for e in rows if e.get("id") == "fleet"), None)
+    if e is None:
+        return None
+    f = e.get("fleet") if isinstance(e.get("fleet"), dict) else {}
+    engine = f.get("engine") if isinstance(f.get("engine"), str) and re.fullmatch(r"[0-9a-f]{40}", f["engine"]) else None
+    return {"state": e.get("state"), "detail": clean(e.get("detail"), 200), "enabled": f.get("enabled"),
+            "heard_at": f.get("heard_at"), "driver": f.get("driver") if f.get("driver") in ("heartbeat", "schedule", "event") else None,
+            "timer": f.get("timer") if isinstance(f.get("timer"), bool) else None,
+            "egress": f.get("egress") if f.get("egress") in ("observe", "enforce") else None, "engine": engine}
+
+
+FLEET_DRIVER_WORDS = {"heartbeat": "its own clock", "schedule": "GitHub's schedule", "event": "an event"}
+FLEET_EGRESS_WORDS = {"observe": "shells' traffic watched", "enforce": "shells' traffic held to the allowed sites"}
+
+
+def _fleet_line(f, t):
+    """The fleet in one line: on or off (the switch), the last tick, what starts it, the timer, the
+    shells' egress, the engine commit."""
+    parts = ["on" if f.get("enabled") else "switched off" if f.get("enabled") is False else "not heard from"]
+    heard = moment(f.get("heard_at"))
+    if heard:
+        parts.append("last tick " + ago(t - heard))
+    if f.get("driver"):
+        parts.append("started by " + FLEET_DRIVER_WORDS[f["driver"]])
+    if f.get("timer") is not None:
+        parts.append("timer pool " + ("on" if f["timer"] else "off"))
+    if f.get("egress"):
+        parts.append(FLEET_EGRESS_WORDS[f["egress"]])
+    if f.get("engine"):
+        parts.append("engine " + f["engine"][:7])
+    return " · ".join(parts)
 
 
 def _job_line(j, t):
@@ -2167,8 +2208,10 @@ def render_status(doc, t):
             out += wrap(g["words"], "    ", first=f"  {'✕' if g['severity'] == 'fail' else '▲'} ")
             if g.get("fix"):
                 out += wrap(g["fix"], "         ", first="    Fix: ")
-        on = [e for e in rows if e.get("state") in ("connected", "on", "expiring") and e.get("group") != "models"]
-        off = [e for e in rows if e.get("state") in ("off", "stopped")]
+        # the fleet has a line of its own (below), not a name in On or Off
+        listed = [e for e in rows if e.get("id") != "fleet"]
+        on = [e for e in listed if e.get("state") in ("connected", "on", "expiring") and e.get("group") != "models"]
+        off = [e for e in listed if e.get("state") in ("off", "stopped")]
         if on:
             out += wrap(", ".join(clean(e.get("name"), 40) + (f" as {clean(e['as_whom'], 60)}" if e.get("as_whom") else "") for e in on),
                         "                ", first="  On            ")
@@ -2203,9 +2246,14 @@ def render_status(doc, t):
                        f"{w['upcoming']} coming up within a day")
         heard = moment(co.get("heard_at"))
         out.append("  Lab report    " + (ago(t - heard) if heard else "none yet"))
+        if co.get("fleet"):
+            out += wrap(_fleet_line(co["fleet"], t), "                ", first="  Fleet         ")
+            if co["fleet"].get("state") != "on" and co["fleet"].get("detail"):
+                out += wrap(co["fleet"]["detail"], "                ", first="                ")
         out.append("")
-    if doc.get("companies"):
+    if any(co.get("not_seen") for co in doc.get("companies") or []):
         out += wrap(NOT_SEEN_WORDS, "")
+    if doc.get("companies"):
         if any(co["not_connected"] for co in doc["companies"]):
             out += wrap("`bromigos connect --company NAME` says what each row that isn't connected takes.", "")
     else:

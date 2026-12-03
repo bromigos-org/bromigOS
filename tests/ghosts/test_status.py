@@ -87,6 +87,44 @@ class Status(Base):
             for e in co["connections"]:
                 self.assertFalse({"token", "refresh_token", "secret", "value"} & set(e))
 
+    def fleet(self, company, state, enabled, **extra):
+        f = {"enabled": enabled, "heard_at": "2026-11-28T11:57:00Z", "driver": "heartbeat", "timer": True, "egress": "enforce",
+             "engine": "1a2b3c4d" * 5}
+        f.update(extra)
+        return {"id": "fleet", "group": "code", "name": "The fleet", "kind": "github", "state": state, "connect": "settings",
+                "may": ["act"], "fleet": f,
+                "detail": "Switched off: the tick runs nothing (AGENTS_ENABLED)." if not enabled else "Ticking: started by its own clock."}
+
+    def test_the_fleet_row_shows_the_switch_the_timer_the_egress_and_the_engine(self):
+        """The broker's fleet row (on or off, the last tick, what starts it, the timer pool, the
+        shells' egress, the engine commit) is a line of its own, and what it shows is no longer
+        among what the sign-in can't see (BROMI-315)."""
+        conns = copy.deepcopy(fake_command.CONNECTIONS)
+        for slug in conns:
+            conns[slug]["entries"].append(self.fleet(slug, "on", True))
+        with mock.patch.dict(fake_command.CONNECTIONS, conns):
+            out = self.run_cli("status")[1]
+        self.assertIn("Fleet on · last tick 3 min ago · started by its own clock · timer pool on · "
+                      "shells' traffic held to the allowed sites · engine 1a2b3c4", self.text)
+        self.assertNotIn("Not visible with your sign-in", out)
+        self.assertNotIn("The fleet", out, "a line of its own, not a name in On")
+        # switched off: said, with the broker's words
+        conns["example-co"]["entries"][-1] = self.fleet("example-co", "off", False, timer=False)
+        with mock.patch.dict(fake_command.CONNECTIONS, conns):
+            self.run_cli("status", "--company", "example-co")
+        self.assertIn("Fleet switched off · last tick 3 min ago · started by its own clock · timer pool off", self.text)
+        self.assertIn("Switched off: the tick runs nothing (AGENTS_ENABLED).", self.text)
+        # and in the JSON
+        with mock.patch.dict(fake_command.CONNECTIONS, conns):
+            doc = json.loads(self.run_cli("status", "--json", "--company", "example-co")[1])
+        [co] = doc["companies"]
+        self.assertEqual((co["fleet"]["enabled"], co["fleet"]["timer"], co["fleet"]["egress"], co["not_seen"]), (False, False, "enforce", []))
+
+    def test_without_a_fleet_row_what_the_sign_in_cannot_see_is_said(self):
+        out = self.run_cli("status", "--company", "example-co")[1]
+        self.assertIn("Not visible with your sign-in", out)
+        self.assertNotIn("Fleet ", out)
+
     def test_bad_option(self):
         self.assertEqual(self.run_cli("status", "--frobnicate")[0], G.BAD)
         self.assertEqual(self.run_cli("status", "--company", "Not A Slug")[0], G.BAD)
