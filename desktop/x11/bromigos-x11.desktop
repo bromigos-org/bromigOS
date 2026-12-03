@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=bromigOS (X11)
+Comment=bromigOS on X11 (i3), for hardware and apps that need it; the Wayland session is the default
+Exec=/usr/lib/bromigos/desktop/x11/bromigos-x11-session
+TryExec=i3
+X-LightDM-DesktopName=bromigOS-X11

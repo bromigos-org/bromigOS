@@ -14,6 +14,7 @@
 - [Getting around](desktop.md)
     - [The menu](menu.md)
     - [Windows and workspaces](windows.md)
+    - [The X11 session](x11.md)
 - [Common tasks](common-tasks.md)
 
 # Using bromigOS

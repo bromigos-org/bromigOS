@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# bromigOS's X11 session (docs/x11.md): i3 with the bromigOS look. The login screen starts
+# it from /usr/share/xsessions/bromigos-x11.desktop; the Wayland session stays the default.
+#
+#   bromigos-x11-session            start the session (from the display manager, on X)
+#   bromigos-x11-session terminal   the session's terminal (i3's $mod+Shift+Return)
+#   bromigos-x11-session check      validate the i3 config it would start, and exit
+set -u
+share=${BROMIGOS_SHARE_DIR:-/usr/share/bromigos}
+config=$share/x11/i3.conf
+state=${XDG_STATE_HOME:-$HOME/.local/state}/bromigos/theme/current
+mine=${XDG_CONFIG_HOME:-$HOME/.config}/bromigos/i3.conf
+
+ensure_files() {
+    # The theme's colours: rendered by `bromigos theme set` (into every session's current
+    # theme); render the current one when nothing has been yet. Your own file may be empty.
+    if [ ! -f "$state/i3.conf" ] && command -v bromigos >/dev/null; then
+        bromigos theme set --no-reload >/dev/null 2>&1 || true
+    fi
+    mkdir -p "$(dirname "$mine")"
+    [ -e "$mine" ] || : >"$mine"
+}
+
+case "${1:-start}" in
+terminal)
+    for t in kitty foot alacritty wezterm xterm; do
+        command -v "$t" >/dev/null && exec "$t"
+    done
+    exit 1
+    ;;
+check)
+    ensure_files
+    exec i3 -C -c "$config"
+    ;;
+start) ;;
+*)
+    echo "usage: bromigos-x11-session [terminal|check]" >&2
+    exit 2
+    ;;
+esac
+
+export XDG_CURRENT_DESKTOP=bromigOS-X11:i3
+export XDG_SESSION_TYPE=x11
+export XDG_SESSION_DESKTOP=bromigos-x11
+# GTK and Qt apps pick the theme as under Wayland (the theme renders their settings)
+export QT_QPA_PLATFORMTHEME=${QT_QPA_PLATFORMTHEME:-kde}
+ensure_files
+
+# The pieces the Wayland session gets from Hyprland's exec-once: notifications (dunst runs
+# on X11 as well), the user's systemd environment, and the wallpaper (a still picture: the
+# live layer is Wayland-only).
+systemctl --user import-environment DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE 2>/dev/null || true
+dbus-update-activation-environment --systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP 2>/dev/null || true
+command -v dunst >/dev/null && { dunst >/dev/null 2>&1 & }
+# wall.jpg: what swaybg shows under Wayland (bromigos-wallpaper keeps it the theme's)
+wall=${XDG_STATE_HOME:-$HOME/.local/state}/bromigos/wallpaper/wall.jpg
+[ -e "$wall" ] || wall=$share/wallpaper/bromigos-den-empty-2560x1440.jpg
+if [ -e "$wall" ] && command -v xwallpaper >/dev/null; then
+    xwallpaper --zoom "$wall" 2>/dev/null || true
+fi
+# A compositor only when you want one and Lite is off (bromigos theme lite): i3 needs none.
+lite=$(sed -n 's/^effects *= *"\(.*\)"/\1/p' "${XDG_CONFIG_HOME:-$HOME/.config}/bromigos/accessibility.toml" 2>/dev/null)
+if [ "${BROMIGOS_X11_PICOM:-0}" = 1 ] && [ "$lite" != lite ] && command -v picom >/dev/null; then
+    picom --daemon 2>/dev/null || true
+fi
+exec i3 -c "$config"

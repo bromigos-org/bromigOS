@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# theme-set hook (bromigos-desktop): bromigOS's X11 session (docs/x11.md) takes the theme's
+# colours. A running i3 of this user reads the newly rendered
+# ~/.local/state/bromigos/theme/current/i3.conf again (its config includes it), and the
+# wallpaper follows the theme's (bromigos-wallpaper keeps wall.jpg current). Nothing
+# happens without a running i3: the Wayland session has its own hooks.
+set -eu
+command -v i3-msg >/dev/null 2>&1 || exit 0
+pgrep -x -u "$(id -u)" i3 >/dev/null 2>&1 || exit 0
+i3-msg -q reload >/dev/null 2>&1 || true
+wall=${XDG_STATE_HOME:-$HOME/.local/state}/bromigos/wallpaper/wall.jpg
+if [ -e "$wall" ] && command -v xwallpaper >/dev/null 2>&1 && [ -n "${DISPLAY:-}" ]; then
+    xwallpaper --zoom "$wall" >/dev/null 2>&1 || true
+fi
+exit 0

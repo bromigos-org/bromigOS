@@ -58,6 +58,11 @@ optdepends=('starship: optional zsh prompt'
             'wf-recorder: screen recording (bromigos-rec)'
             'brightnessctl: the brightness keys'
             'pavucontrol: the bar volume click'
+            'i3-wm: the X11 session (docs/x11.md), chosen at the login screen'
+            'i3status: the X11 session'"'"'s bar'
+            'xorg-server: the X11 session'
+            'xwallpaper: the X11 session'"'"'s wallpaper'
+            'picom: a compositor for the X11 session, when BROMIGOS_X11_PICOM=1 (never in Lite)'
             'bluez: Bluetooth (the bar icon and its panel need only bluetoothd)'
             'bluez-utils: Settings › Bluetooth (bluetoothctl)'
             'nm-connection-editor: Settings › Network › More settings (802.1X, WEP, proxies)'
@@ -111,7 +116,7 @@ check() {
     lib/bromigos_zettlr.py
   sh -n systemd/theme-previews-hook
   sh -n rofi/scripts/power-menu rofi/scripts/quick-note waybar/scripts/copy-ip bin/bromigos-dispatch
-  bash -n bin/bromigos-shot bin/bromigos-rec bin/bromigos-wallpaper bin/bromigos-bar hooks/theme-set.d/*
+  bash -n bin/bromigos-shot bin/bromigos-rec bin/bromigos-wallpaper bin/bromigos-bar hooks/theme-set.d/* x11/bromigos-x11-session
   python -m py_compile bin/bromigos-windows
   python -m py_compile settings/bromigos-settings settings/bromigos-tv-guide settings/bromigos_tvguide.py settings/bromigos_settings/*.py settings/pages/*.py waybar/scripts/idle.py bin/bromigos-peripherals lib/bromigos_peripherals.py
   python -m py_compile bin/bromigos-keys lib/bromigos_keys.py lib/bromigos_keycapture.py lib/bromigos_cli.py lib/bromigos_extlist.py
@@ -187,6 +192,10 @@ package() {
   install -Dm0644 lib/bromigos_peripherals.py "$lib/lib/bromigos_peripherals.py"
   install -Dm0755 bin/bromigos-peripherals "$lib/desktop/bin/bromigos-peripherals"
   install -Dm0644 systemd/bromigos-peripherals.service "$pkgdir/usr/lib/systemd/user/bromigos-peripherals.service"
+  # the X11 session (docs/x11.md): i3's config, its launcher and the login screen's entry
+  install -Dm0644 x11/i3.conf "$pkgdir/usr/share/bromigos/x11/i3.conf"
+  install -Dm0755 x11/bromigos-x11-session "$lib/desktop/x11/bromigos-x11-session"
+  install -Dm0644 x11/bromigos-x11.desktop "$pkgdir/usr/share/xsessions/bromigos-x11.desktop"
   # the theme-set hooks `bromigos theme set` runs (a user hook of the same name replaces one)
   install -Dm0755 -t "$pkgdir/usr/share/bromigos/hooks/theme-set.d/" hooks/theme-set.d/*
   # the Wick's den: bromigOS's own, chair empty (a user's other variants: ~/.config/wallpaper)
