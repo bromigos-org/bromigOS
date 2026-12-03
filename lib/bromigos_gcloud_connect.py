@@ -18,7 +18,10 @@ own gcloud sign-in on this computer, which is used for this one run and never ag
     subscription, publish on the topic for its sender alone (Cloud Monitoring's
     notification agent, or Gmail's push account), the service account subscribe on the
     subscription, and an alert topic's Pub/Sub notification channel. Made here, with the
-    founder's sign-in; the service account gets no permission to make or grant them.
+    founder's sign-in; the service account gets no permission to make or grant them;
+  * the project's essential contacts (`roles.contacts`): who Google writes to about
+    billing, legal terms, suspensions and technical notices (the agents' mailbox, so
+    those notices reach the company's agents and the money ones its founders).
 
 What to make comes from the company's file in the lab's repository
 (`helm/agent-broker/gcp/<company>.json`: `setup`, `roles`, `broker`). The issuer and the
@@ -68,6 +71,9 @@ ACT_APIS = {
 # the read to see, and a founder who starts using it turns it on.
 COMPUTE_BOUND = ("compute.googleapis.com", "container.googleapis.com")
 # Who publishes to an event topic (roles.events `sender`), by the project's number.
+# Essential Contacts' notification categories a file may name.
+CONTACT_CATEGORIES = ("billing", "legal", "suspension", "technical", "technical-incidents", "security", "product-updates")
+_CONTACT = re.compile(r"[a-z0-9][a-z0-9._+-]{0,63}@[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})+")
 SENDERS = {"monitoring": "serviceAccount:service-{number}@gcp-sa-monitoring-notification.iam.gserviceaccount.com",
            "gmail": "serviceAccount:gmail-api-push@system.gserviceaccount.com"}
 CHANNEL_NAME = "Agents' event bus"
@@ -147,7 +153,13 @@ def load_file(lab_repo: str, company: str) -> tuple[str, dict]:
         if _NEVER.search(name) and name not in _METADATA_ONLY:
             raise Problem(f"{path}: {name} is never given to the agents' identity (the founders' areas: IAM, secrets, billing, "
                           "creating or deleting anything)", 2)
-    for key in ("run_as", "subscriptions", "events"):
+    for entry in roles.get("contacts") or []:
+        cats = entry.get("categories") if isinstance(entry, dict) else None
+        if (not isinstance(entry, dict) or set(entry) - {"email", "categories"} or not isinstance(entry.get("email"), str)
+                or not _CONTACT.fullmatch(entry["email"]) or not isinstance(cats, list) or not cats
+                or not all(c in CONTACT_CATEGORIES for c in cats)):
+            raise Problem(f"{path}: roles.contacts is [{{email, categories: [{', '.join(CONTACT_CATEGORIES)}]}}]", 2)
+    for key in ("run_as", "subscriptions", "events", "contacts"):
         if not isinstance(roles.get(key, []), list):
             raise Problem(f"{path}: roles.{key} is a list", 2)
     for entry in roles.get("events") or []:
@@ -272,6 +284,14 @@ class Plan:
         for verb in ((broker.get("acts") or {}).get("verbs") or []) if (broker.get("acts") or {}).get("switch") == "on" else []:
             for api in ACT_APIS.get(verb, ()):
                 uses.setdefault(api, []).append(verb)
+        # The event bus's plumbing and the essential contacts need their APIs too (BROMI-1188).
+        roles = self.doc["roles"]
+        if roles.get("events"):
+            uses.setdefault("pubsub.googleapis.com", []).append("the event bus")
+            if any(e.get("channel") for e in roles["events"]):
+                uses.setdefault("monitoring.googleapis.com", []).append("the alerts' channel")
+        if roles.get("contacts"):
+            uses.setdefault("essentialcontacts.googleapis.com", []).append("essential contacts")
         missing = [a for a in EXCHANGE_APIS if a not in have]
         held = []
         for api in sorted(uses):
@@ -375,6 +395,7 @@ class Plan:
             self.steps.append((f"let it make Cloud Run revisions as {runtime} (restart and scale need it)",
                                self.g("iam", "service-accounts", "add-iam-policy-binding", runtime, "--role=roles/iam.serviceAccountUser",
                                       f"--member={member}", "--format=none")))
+        self._contacts(roles.get("contacts") or [])
         events = roles.get("events") or []
         for entry in events:
             self._event(entry, member)
@@ -393,6 +414,29 @@ class Plan:
         self.notes.append("Billing at the billing-account level (roles/billing.viewer) is not given: it sees every project on the account. "
                           "A founder gives it separately if wanted.")
         return self
+
+    def _contacts(self, wanted: list) -> None:
+        """The project's essential contacts the file lists: made, or their
+        categories brought to the file's. Contacts it does not list are left."""
+        if not wanted:
+            return
+        run = self.run
+        have = _json(run, self.g("essential-contacts", "list", "--format=json"))
+        have = [c for c in have if isinstance(c, dict)] if isinstance(have, list) else []
+        for entry in wanted:
+            cats = sorted(set(entry["categories"]))
+            gcloud_cats = ",".join(cats)
+            found = next((c for c in have if str(c.get("email") or "").lower() == entry["email"].lower()), None)
+            if found is None:
+                self.steps.append((f"make {entry['email']} the project's contact for {', '.join(cats)}",
+                                   self.g("essential-contacts", "create", f"--email={entry['email']}", f"--notification-categories={gcloud_cats}",
+                                          "--language=en")))
+                continue
+            current = sorted(str(c).lower().replace("_", "-") for c in found.get("notificationCategorySubscriptions") or [])
+            if current != cats and found.get("name"):
+                self.steps.append((f"bring {entry['email']}'s categories to {', '.join(cats)}",
+                                   self.g("essential-contacts", "update", str(found["name"]).rsplit("/", 1)[-1],
+                                          f"--notification-categories={gcloud_cats}")))
 
     def _event(self, entry: dict, member: str) -> None:
         """One `roles.events` entry: its topic, the sender's publish right, its

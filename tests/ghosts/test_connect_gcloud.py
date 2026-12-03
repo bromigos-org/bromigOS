@@ -86,6 +86,9 @@ class FakeTools:
         if argv[:5] == ["gcloud", "beta", "monitoring", "channels", "list"]:
             return 0, json.dumps([{"name": "projects/example-prod/notificationChannels/9", "type": "pubsub",
                                    "labels": {"topic": "projects/example-prod/topics/agent-alerts"}}] if self.set_up else []), ""
+        if argv[:3] == ["gcloud", "essential-contacts", "list"]:
+            return 0, json.dumps([{"name": "projects/123456789012/contacts/77", "email": "agents@example.org",
+                                   "notificationCategorySubscriptions": ["BILLING", "LEGAL"]}] if self.set_up else []), ""
         if argv[:5] == ["gcloud", "iam", "service-accounts", "keys", "list"]:
             return 0, "[]", ""
         if argv[:2] == ["git", "-C"] and "remote" in argv:
@@ -262,6 +265,30 @@ class ConnectGcloud(GcloudCase):
             code, _out, err = self.run_cli(FakeTools(), "--check")
             self.assertEqual(code, G.BAD, entry)
             self.assertIn("roles.events", err)
+
+    def test_the_essential_contacts_are_the_files(self):
+        doc = copy.deepcopy(FILE)
+        doc["roles"]["contacts"] = [{"email": "agents@example.org", "categories": ["billing", "legal", "technical"]}]
+        self.write(doc)
+        tools = FakeTools()
+        code, out, err = self.run_cli(tools, "--yes", "--no-pr")
+        self.assertEqual((code, err), (0, ""), out)
+        made = [" ".join(c) for c in tools.changes()]
+        self.assertTrue(any("services enable" in m and "essentialcontacts.googleapis.com" in m for m in made), made)
+        self.assertTrue(any("essential-contacts create --email=agents@example.org --notification-categories=billing,legal,technical --language=en" in m
+                            for m in made), made)
+        tools = FakeTools(set_up=True)
+        self.run_cli(tools, "--yes", "--no-pr")
+        made = [" ".join(c) for c in tools.changes()]
+        self.assertTrue(any("essential-contacts update 77 --notification-categories=billing,legal,technical" in m for m in made), made)
+        doc["roles"]["contacts"] = [{"email": "agents@example.org", "categories": ["billing", "legal"]}]
+        self.write(doc)
+        tools = FakeTools(set_up=True)
+        self.run_cli(tools, "--yes", "--no-pr")
+        self.assertFalse([c for c in tools.changes() if "essential-contacts" in c], "the same categories again: nothing")
+        doc["roles"]["contacts"] = [{"email": "agents@example.org", "categories": ["everything"]}]
+        self.write(doc)
+        self.assertEqual(self.run_cli(FakeTools(), "--check")[0], G.BAD)
 
     def test_show_says_what_it_may_do(self):
         code, out, _err = self.run_cli(FakeTools(set_up=True), "--show")
