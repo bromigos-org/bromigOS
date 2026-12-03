@@ -1,0 +1,98 @@
+name: X11 session
+# The X11 session starts (docs/x11.md): in an Arch container, a virtual X server (Xvfb)
+# and bromigOS's own launcher (desktop/x11/bromigos-x11-session) with the Wick's colours,
+# rendered as `bromigos theme set` renders them. It passes when i3 is up with bromigOS's
+# config: it answers on its socket, its bar is configured, the theme's colours are in its
+# config, and it leaves cleanly. `bromigos-x11-session check` (i3 -C) first.
+on:
+  pull_request:
+    paths:
+      - "desktop/x11/**"
+      - "theme/templates/i3.conf.tpl"
+      - "tools/x11/**"
+      - ".github/workflows/x11-session.yml"
+  push:
+    branches: [main]
+    paths:
+      - "desktop/x11/**"
+      - "theme/templates/i3.conf.tpl"
+      - "tools/x11/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  starts:
+    name: The X11 session starts (Xvfb)
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    container: archlinux:base
+    timeout-minutes: 10
+    steps:
+      - name: Packages (the session's optional dependencies, a virtual X server)
+        run: pacman -Syu --noconfirm --needed i3-wm i3status xorg-server-xvfb dunst python >/dev/null
+      - uses: actions/checkout@v5
+      - name: The Wick's colours, where the session includes them
+        run: |
+          mkdir -p "$HOME/.local/state/bromigos/theme/current"
+          python3 tools/x11/render-colours.py themes/wick > "$HOME/.local/state/bromigos/theme/current/i3.conf"
+      - name: i3 accepts the config (bromigos-x11-session check)
+        env:
+          BROMIGOS_SHARE_DIR: ${{ github.workspace }}/desktop
+        run: bash desktop/x11/bromigos-x11-session check
+      - name: The session starts, runs and leaves
+        env:
+          BROMIGOS_SHARE_DIR: ${{ github.workspace }}/desktop
+        run: |
+          Xvfb :99 -screen 0 1920x1080x24 >/tmp/xvfb.log 2>&1 &
+          for _ in $(seq 50); do [ -e /tmp/.X11-unix/X99 ] && break; sleep 0.2; done
+          export DISPLAY=:99
+          bash desktop/x11/bromigos-x11-session >/tmp/session.log 2>&1 &
+          session=$!
+          up=no
+          for _ in $(seq 50); do
+            if i3-msg -t get_version >/dev/null 2>&1; then up=yes; break; fi
+            sleep 0.2
+          done
+          [ "$up" = yes ] || { echo "::error::i3 did not come up"; cat /tmp/session.log; exit 1; }
+          i3-msg -t get_version
+          # bromigOS's config, not i3's default: the theme's file included, its keys, and
+          # its bar in the Wick's colours as i3 resolved them
+          # -r: the reply as i3 sent it (JSON); without it i3-msg prints get_config's text
+          i3-msg -r -t get_config > /tmp/config.json || true
+          i3-msg -r -t get_bar_config > /tmp/bars.json || true
+          bar=$(python3 -c 'import json; print((json.load(open("/tmp/bars.json")) or [""])[0])' 2>/dev/null || true)
+          i3-msg -r -t get_bar_config "$bar" > /tmp/bar.json || true
+          python3 - <<'PY'
+          import json, sys
+          def reply(path):
+              raw = open(path).read()
+              try:
+                  return json.loads(raw)
+              except ValueError:
+                  print(f"FAIL i3's reply in {path} isn't JSON; it was:\n{raw[:2000]!r}")
+                  sys.exit(1)
+          cfg = reply("/tmp/config.json")
+          bars = reply("/tmp/bars.json")
+          bar = reply("/tmp/bar.json")
+          print("bars:", bars)
+          included = cfg.get("included_configs") or []
+          texts = [cfg.get("config", "")] + [i.get("raw_contents", "") for i in included]
+          ok = True
+          def check(what, cond):
+              global ok
+              print(("ok   " if cond else "FAIL ") + what)
+              ok &= bool(cond)
+          check("the theme's colours are included", any(i.get("path", "").endswith("theme/current/i3.conf") for i in included))
+          check("bromigOS's keys", any("bindsym $super+space exec --no-startup-id bromigos-menu" in t for t in texts))
+          check("the bar's focused workspace in the Wick's phosphor", bar.get("colors", {}).get("focused_workspace_border", "").lower() == "#39ff14")
+          check("the bar's background the Wick's panel", bar.get("colors", {}).get("background", "").lower() == "#001300")
+          check("no colour i3 couldn't read", "Could not parse color" not in open("/tmp/session.log").read())
+          if not ok:
+              print(open("/tmp/session.log").read()[-3000:])
+          sys.exit(0 if ok else 1)
+          PY
+          i3-msg exit >/dev/null 2>&1 || true
+          for _ in $(seq 25); do kill -0 "$session" 2>/dev/null || break; sleep 0.2; done
+          ! kill -0 "$session" 2>/dev/null || { echo "::error::the session didn't leave"; exit 1; }
+          echo "i3 started with bromigOS's config and left cleanly"

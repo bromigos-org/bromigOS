@@ -308,6 +308,31 @@ fn test_paths() -> (tempfile::TempDir, Paths) {
     (t, p)
 }
 
+// ------------------------------------------------------------------------------ the X11 session
+
+/// The X11 session, offered where Wayland suits worse (crate::x11::reasons): NVIDIA's
+/// driver without modesetting or before 535, a VM without 3D graphics, Hyprland's crash
+/// reports; never on a desktop whose driver runs Wayland well.
+#[test]
+fn x11_is_offered_where_wayland_suits_worse() {
+    use crate::x11::reasons;
+    let good = detect(&operator_desktop());
+    assert_eq!(reasons(&good, 0), Vec::<String>::new());
+    let r = reasons(&good, 3);
+    assert_eq!(r, ["Hyprland stopped with a crash report 3 times in the last two days"]);
+    let old = detect(
+        &operator_desktop()
+            .with("/sys/module/nvidia/version", "470.256.02\n")
+            .with("/sys/module/nvidia_drm/parameters/modeset", "N\n"),
+    );
+    let r = reasons(&old, 0);
+    assert!(r.iter().any(|l| l.contains("nvidia_drm.modeset=0")), "{r:?}");
+    assert!(r.iter().any(|l| l.contains("470 is older than 535")), "{r:?}");
+    let r = reasons(&detect(&qemu_vm()), 0);
+    assert_eq!(r.len(), 1);
+    assert!(r[0].starts_with("a virtual machine (") && r[0].contains("without 3D"), "{r:?}");
+}
+
 // ------------------------------------------------------------------------------ tables
 
 #[test]

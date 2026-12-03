@@ -39,6 +39,8 @@ class StartupPage:
         ctx.loading(g, "Reading what starts…")
         self.refresh()
         ctx.json(["bromigos", "defaults", "apps", "--json"], self._got_apps)
+        self.x11 = None                 # bromigos session doctor --json: whether X11 would serve better
+        ctx.json(["bromigos", "session", "doctor", "--json"], self._got_x11)
 
     def refresh(self):
         self.ctx.json(CMD + ["--json"], self._got)
@@ -73,6 +75,39 @@ class StartupPage:
                      hint="Something stopped it and it didn't come back; Fix starts it again",
                      key="running", buttons=[("Fix", lambda: self._fix(argv), "Starts it again now (" + " ".join(argv) + ")")],
                      advanced={"runs": " ".join(argv)})
+
+    def _got_x11(self, doc, _err):
+        self.x11 = doc if isinstance(doc, dict) else None
+        if self.doc:
+            self.sync(self.doc)
+
+    def _x11_rows(self):
+        """Where the X11 session would serve this computer better (docs/x11.md), a row that
+        says why and makes it the login screen's choice in one click."""
+        doc = self.x11
+        if not doc or not doc.get("x11_advised") or doc.get("session_now") == "x11":
+            return
+        g = self._group("The X11 session")
+        why = "; ".join(doc.get("reasons") or [])
+        if doc.get("x11_installed"):
+            self.ctx.row(g, "This computer would run better on X11", why,
+                         hint="What bromigos session doctor found; Fix makes bromigOS (X11) the login screen's "
+                              "choice (it asks for your password)",
+                         key="x11", buttons=[("Fix", self._x11_fix, "bromigos session fix: X11 from the next login")],
+                         advanced={"runs": "bromigos session fix"})
+        else:
+            self.ctx.row(g, "This computer would run better on X11", why + ". Install it first: sudo pacman -S "
+                         "i3-wm i3status xorg-server xwallpaper, then come back here.",
+                         hint="What bromigos session doctor found", key="x11",
+                         advanced={"runs": "bromigos session doctor"})
+
+    def _x11_fix(self):
+        def done(doc, err):
+            if doc and doc.get("ok"):
+                self.ctx.toast(doc.get("words") or "X11 from the next login")
+            else:
+                self.ctx.toast(f"Not changed: {(doc or {}).get('error') or err or 'failed'}")
+        self.ctx.json(["bromigos", "session", "fix", "--json"], done)
 
     def _fix(self, argv):
         def done(ok, _out, err):
@@ -149,6 +184,7 @@ class StartupPage:
         g = self._group("bromigOS's own", "What bromigOS starts at every login. These come with it.", key="own",
                         hint=f"Read from {d['defaults']}")
         self._running_row(g)
+        self._x11_rows()
         for o in d["own"]:
             title, rest = _split(o["what"], o["command"])
             sub = o["command"] + (f"  ·  {rest}" if rest else "") + (f"  ·  {o['when']}" if o.get("when") else "")

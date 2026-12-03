@@ -82,7 +82,7 @@ pub enum VfioAction {
 }
 
 /// `BROMIGOS_FS_ROOT` moves `/` (tests, fixtures), as for reading.
-fn root_path(p: &str) -> PathBuf {
+pub(crate) fn root_path(p: &str) -> PathBuf {
     std::env::var_os("BROMIGOS_FS_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/"))
@@ -146,7 +146,7 @@ fn write_system(c: &SystemChoice) -> std::io::Result<()> {
 
 /// The same command as root: sudo at a terminal, pkexec otherwise (the session's polkit
 /// agent asks for the password). Its exit status and output are this command's.
-fn elevate() -> Result<i32> {
+pub(crate) fn elevate() -> Result<i32> {
     let exe = std::env::current_exe()?;
     let args: Vec<String> = std::env::args().skip(1).collect();
     let tty = std::io::stdin().is_terminal();
@@ -177,7 +177,7 @@ fn save_or_elevate(c: &SystemChoice, json: bool, doc: Value, text: &str) -> Resu
     }
 }
 
-fn is_root() -> bool {
+pub(crate) fn is_root() -> bool {
     // SAFETY: geteuid has no preconditions and can't fail
     unsafe { libc::geteuid() == 0 }
 }

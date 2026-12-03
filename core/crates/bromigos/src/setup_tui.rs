@@ -95,6 +95,9 @@ pub struct Context {
     pub homelab_ai: bool,
     pub nolgia_installed: bool,
     pub gpu: bool,
+    /// Why the X11 session would serve this computer better than Wayland (x11::reasons);
+    /// none: Wayland.
+    pub x11_reasons: Vec<String>,
     /// The ComfyUI instances that answered (bromigos_core::create).
     pub servers: Vec<Server>,
     /// Peripheral modules whose device is connected.
@@ -202,6 +205,26 @@ pub fn pages(cx: &Context, sections: &[&str]) -> Vec<Page> {
                     sel: 0,
                     focus: None,
                 });
+                // the X11 session, offered first where Wayland suits this computer worse
+                if !cx.x11_reasons.is_empty() {
+                    out.push(Page {
+                        section: "hardware",
+                        item: "session".into(),
+                        title: "The X11 session",
+                        help: format!(
+                            "The X11 session (i3 with the bromigOS look) would serve this computer better than \
+                             Wayland: {}. The login screen then starts it; choose Hyprland there any time, or \
+                             run bromigos session fix --wayland.",
+                            cx.x11_reasons.join("; ")
+                        ),
+                        choices: vec![
+                            choice("Start in the X11 session", "x11"),
+                            choice("Keep Wayland (Hyprland)", "wayland"),
+                        ],
+                        sel: 0,
+                        focus: None,
+                    });
+                }
             }
             "accessibility" => {
                 let motion = [("full", "Full motion: everything moves as designed"),
@@ -588,7 +611,15 @@ pub fn answers(pages: &[Page], skipped: &[&str]) -> Answers {
                 })
             }
             "aur" => a.aur = Some(AurAnswer { mode: v }),
-            "hardware" => a.hardware = Some(HardwareAnswer { mode: v }),
+            "hardware" if p.item == "session" => {
+                a.hardware
+                    .get_or_insert_with(|| HardwareAnswer { mode: "skip".into(), session: None })
+                    .session = Some(v)
+            }
+            "hardware" => {
+                let session = a.hardware.as_ref().and_then(|h| h.session.clone());
+                a.hardware = Some(HardwareAnswer { mode: v, session })
+            }
             "accessibility" => {
                 let x = a
                     .accessibility
@@ -1051,6 +1082,7 @@ mod tests {
             homelab_ai: false,
             nolgia_installed: false,
             gpu: false,
+            x11_reasons: vec![],
             servers: vec![],
             peripherals: vec![],
             accessibility: Settings::default(),
