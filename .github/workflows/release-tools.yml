@@ -4,11 +4,15 @@
 name: release-tools
 
 on:
+  # merge-queue/**: the coordinator's merge queue tests each queued pull request merged
+  # onto main with the ones ahead of it, before it squash-merges; merge_group: GitHub's
+  # own, if it is turned on. Both are tested like a pull request: nothing is published.
   push:
-    branches: [main]
+    branches: [main, "merge-queue/**"]
     paths: ["tools/release/**", ".github/workflows/release*.yml", "packaging/ci/publish.sh"]
   pull_request:
     paths: ["tools/release/**", ".github/workflows/release*.yml", "packaging/ci/publish.sh"]
+  merge_group:
   workflow_dispatch:
     inputs:
       hosted:

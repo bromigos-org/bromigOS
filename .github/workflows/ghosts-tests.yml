@@ -44,6 +44,49 @@ on:
       - "homelab/tests/fixtures/shift/example-co.command.json"
       - "desktop/lib/bromigos_shift*.py"
       - ".github/workflows/ghosts-tests.yml"
+  # merge-queue/**: the coordinator's merge queue tests each queued pull request merged
+  # onto main with the ones ahead of it, before it squash-merges; merge_group: GitHub's
+  # own, if it is turned on. Both are tested like a pull request: nothing is published.
+  push:
+    branches: ["merge-queue/**"]
+    paths:
+      - "lib/bromigos_ghosts.py"
+      - "lib/bromigos_ghostwords.py"
+      - "lib/bromigos_ghostmail.py"
+      - "lib/bromigos_claude_connect.py"
+      - "lib/bromigos_gcloud_connect.py"
+      - "bin/bromigos-ghosts"
+      - "bin/bromigos-ghosts-mcp"
+      - "bin/bromigos-connect"
+      - "bin/bromigos-company"
+      # a new command in bin/ needs its install line (tests/ghosts/test_packaged.py)
+      - "bin/bromigos-*"
+      - "desktop/bin/bromigos-*"
+      - "packaging/*/PKGBUILD"
+      - "homelab/lib/bromigos_homelab/ghostsdoctor.py"
+      - "tests/ghosts/**"
+      - "docs/ghosts.md"
+      - "manual/src/ghosts.md"
+      # the token it reuses, and the rules the hygiene check reads
+      - "lib/bromigos_login.py"
+      - "lib/bromigos_account.py"
+      - "tools/privacy/**"
+      - "tools/release/privacy_guard.py"
+      # files the hygiene check reads beyond the client's own: the Lab board's company room
+      - "board/web/views/Room.tsx"
+      - "board/web/tests/room.spec.ts"
+      - "board/web/tests/contract/shift.json"
+      - "board/tests/test_shift.py"
+      - "docs/shift.md"
+      - "manual/src/lab-board.md"
+      # the desktop's and the lab console's shift, which show requests, notes, mailboxes and editions
+      - "homelab/lib/bromigos_homelab/shift.py"
+      - "homelab/lib/bromigos_homelab/shifttab.py"
+      - "homelab/tests/fixtures/shift/example-co.json"
+      - "homelab/tests/fixtures/shift/example-co.command.json"
+      - "desktop/lib/bromigos_shift*.py"
+      - ".github/workflows/ghosts-tests.yml"
+  merge_group:
   workflow_dispatch:
 
 permissions:

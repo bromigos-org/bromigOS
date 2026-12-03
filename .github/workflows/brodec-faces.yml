@@ -22,6 +22,16 @@ on:
       - "packaging/ci/brodec-faces.sh"
       - "packaging/ci/test-brodec-faces.sh"
       - ".github/workflows/brodec-faces.yml"
+  # merge-queue/**: the coordinator's merge queue tests each queued pull request merged
+  # onto main with the ones ahead of it, before it squash-merges; merge_group: GitHub's
+  # own, if it is turned on. Both are tested like a pull request: nothing is published.
+  push:
+    branches: ["merge-queue/**"]
+    paths:
+      - "packaging/ci/brodec-faces.sh"
+      - "packaging/ci/test-brodec-faces.sh"
+      - ".github/workflows/brodec-faces.yml"
+  merge_group:
   workflow_dispatch:
     inputs:
       republish:
@@ -30,7 +40,7 @@ on:
         default: false
 
 concurrency:
-  group: brodec-faces-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
+  group: brodec-faces-${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group' || startsWith(github.ref, 'refs/heads/merge-queue/')) && github.ref || 'publish' }}
   cancel-in-progress: false
 
 permissions:
@@ -39,7 +49,7 @@ permissions:
 jobs:
   tests:
     name: Tests
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || startsWith(github.ref, 'refs/heads/merge-queue/')
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
@@ -51,7 +61,7 @@ jobs:
 
   publish:
     name: Publish a new release
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.event_name != 'merge_group' && !startsWith(github.ref, 'refs/heads/merge-queue/')
     # GitHub's hosted runner for now: a publish job stays there until a release on the paid runner is proven
     runs-on: ubuntu-latest
     timeout-minutes: 15

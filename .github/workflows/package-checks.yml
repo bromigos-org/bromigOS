@@ -34,6 +34,36 @@ on:
       - "desktop/wallpaper/**"
       - "packaging/bromigos-boot/**"
       - "packaging/bromigos-settings/**"
+  # merge-queue/**: the coordinator's merge queue tests each queued pull request merged
+  # onto main with the ones ahead of it, before it squash-merges; merge_group: GitHub's
+  # own, if it is turned on. Both are tested like a pull request: nothing is published.
+  push:
+    branches: ["merge-queue/**"]
+    paths:
+      - "packaging/check.sh"
+      - ".github/workflows/package-checks.yml"
+      # bromigos-widgets: its panels, and the shared helpers its tests import
+      - "widgets/**"
+      - "packaging/bromigos-widgets/**"
+      - "lib/**"
+      - "homelab/lib/**"
+      - "tools/launcher/**"
+      # bromigos-server, bromigos-lab-catalog, bromigos-mascot-art, bromigos-apps-terminal
+      - "server/**"
+      - "packaging/bromigos-server/**"
+      - "homelab/share/lab/models.toml"
+      - "packaging/bromigos-lab-catalog/**"
+      - "mascot/**"
+      - "packaging/bromigos-mascot-art/**"
+      - "apps/**"
+      - "packaging/bromigos-apps-terminal/**"
+      # bromigos-boot, bromigos-settings: the boot menu, console, splash and sign-in themes
+      - "settings/**"
+      - "themes/**"
+      - "desktop/wallpaper/**"
+      - "packaging/bromigos-boot/**"
+      - "packaging/bromigos-settings/**"
+  merge_group:
   workflow_dispatch:
 
 permissions:

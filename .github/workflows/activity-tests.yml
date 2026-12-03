@@ -22,6 +22,29 @@ on:
       - "iso/profile/airootfs/usr/local/**"
       - "iso/test/provision-stub"
       - ".github/workflows/activity-tests.yml"
+  # merge-queue/**: the coordinator's merge queue tests each queued pull request merged
+  # onto main with the ones ahead of it, before it squash-merges; merge_group: GitHub's
+  # own, if it is turned on. Both are tested like a pull request: nothing is published.
+  push:
+    branches: ["merge-queue/**"]
+    paths:
+      - "lib/bromigos_activity.py"
+      - "lib/bromigos_labjobs.py"
+      - "core/crates/bromigos-art/comfyui-relay/**"
+      - "lib/bromigos_alerts.py"
+      - "lib/bromigos_alerts_checks.py"
+      - "bin/bromigos-activity"
+      - "bin/bromigos-welcome-console"
+      - "tests/activity/**"
+      # what reads a fleet's feed for the job follower (docs/activity.md, "A fleet's tasks")
+      - "homelab/lib/bromigos_homelab/fleet.py"
+      - "homelab/tests/fixtures/fleet-mirror.json"
+      # the commands whose progress lines the parser must know
+      - "homelab/lib/bromigos_homelab/localprovision.py"
+      - "iso/profile/airootfs/usr/local/**"
+      - "iso/test/provision-stub"
+      - ".github/workflows/activity-tests.yml"
+  merge_group:
   workflow_dispatch:
 
 permissions:

@@ -7,11 +7,15 @@
 name: iso-check
 
 on:
+  # merge-queue/**: the coordinator's merge queue tests each queued pull request merged
+  # onto main with the ones ahead of it, before it squash-merges; merge_group: GitHub's
+  # own, if it is turned on. Both are tested like a pull request: nothing is published.
   push:
-    branches: [main]
+    branches: [main, "merge-queue/**"]
     paths: ["iso/**", "homelab/share/provision-catalogue.toml", "settings/plymouth/**", "settings/grub/**", "lib/bromigos_guide.py", "lib/guide/**", "tests/voice-guide/**", "tools/voice/**", ".github/workflows/iso-check.yml"]
   pull_request:
     paths: ["iso/**", "homelab/share/provision-catalogue.toml", "settings/plymouth/**", "settings/grub/**", "lib/bromigos_guide.py", "lib/guide/**", "tests/voice-guide/**", "tools/voice/**", ".github/workflows/iso-check.yml"]
+  merge_group:
   workflow_dispatch:
     inputs:
       hosted:

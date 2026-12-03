@@ -1,0 +1,91 @@
+# bromigos-core's Rust tests (`cargo test --all-features` in core/), the part of its
+# PKGBUILD's check() that only packages.yml ran, on main, after a merge. On 2026-12-02 two
+# pull requests that each passed every check here (#381, Gruvbox/Tokyo Night/Kanagawa themes,
+# and #383, yazi and lazygit recoloured from the active world) broke main together: the
+# package build's theme_yazi_cli test, which no pull request ran. Now it runs on pull
+# requests and in the merge queue, where a queued change is tested merged onto main with the
+# ones ahead of it. The rest of check() has its own checks (launcher.yml, live-tests.yml).
+name: core tests
+
+on:
+  pull_request:
+    paths:
+      - "core/**"
+      - "themes/**"
+      - "theme/**"
+      - "desktop/**"
+      - "live/**"
+      - "tools/launcher/**"
+      - "packaging/bromigos-core/**"
+      - ".github/workflows/core-tests.yml"
+  # merge-queue/**: the coordinator's merge queue tests each queued pull request merged
+  # onto main with the ones ahead of it, before it squash-merges; merge_group: GitHub's
+  # own, if it is turned on. Nothing here publishes.
+  push:
+    branches: ["merge-queue/**"]
+    paths:
+      - "core/**"
+      - "themes/**"
+      - "theme/**"
+      - "desktop/**"
+      - "live/**"
+      - "tools/launcher/**"
+      - "packaging/bromigos-core/**"
+      - ".github/workflows/core-tests.yml"
+  merge_group:
+  workflow_dispatch:
+    inputs:
+      hosted:
+        description: "Run on GitHub's hosted runner, as once the repositories are public (docs/public.md)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: core-tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  cargo-test:
+    name: bromigos-core cargo test
+    # As docs.yml's cargo build: pull requests on GitHub's runner with its cache, the rest on
+    # the package builder with a cargo cache of its own on the node.
+    runs-on: ${{ github.event_name != 'pull_request' && !inputs.hosted && vars.CI_RUNNER_PACKAGES || 'ubuntu-latest' }}
+    container:
+      image: archlinux:base-devel
+      volumes: ${{ github.event_name != 'pull_request' && !inputs.hosted && vars.CI_RUNNER_PACKAGES && fromJSON('["/ci-cache:/ci-cache"]') || fromJSON('[]') }}
+    timeout-minutes: 45
+    steps:
+      - name: tools
+        run: pacman -Syu --noconfirm --needed git rust python openssl >/dev/null
+      - uses: actions/checkout@v5
+      - name: cargo cache (GitHub's runners; the homelab's node keeps its own)
+        if: github.event_name == 'pull_request'
+        uses: actions/cache@v4
+        with:
+          path: |
+            core/.cargo-home/registry
+            core/.cargo-home/git
+            core/target
+          key: core-tests-cargo-${{ hashFiles('core/Cargo.lock') }}
+          restore-keys: core-tests-cargo-
+      - name: cargo test
+        env:
+          CARGO_BUILD_JOBS: "4"
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_INCREMENTAL: "0"
+        run: |
+          if [[ -d /ci-cache ]]; then              # not the package build's cache: its files are the builder's
+            home=/ci-cache/cargo-core-tests/home target=/ci-cache/cargo-core-tests/target
+            mkdir -p "$home" "$target"
+            [[ $(du -sm "$target" | cut -f1) -lt 6144 ]] || rm -rf "${target:?}"/*
+          else
+            home=$PWD/core/.cargo-home target=$PWD/core/target
+            mkdir -p "$home" "$target"
+          fi
+          # as makepkg runs check(): a normal user (some tests rely on read-only directories)
+          useradd -m builder 2>/dev/null || true
+          chown -R builder "$GITHUB_WORKSPACE" "$home" "$target"
+          su builder -c "cd '$GITHUB_WORKSPACE/core' && CARGO_HOME='$home' CARGO_TARGET_DIR='$target' CARGO_BUILD_JOBS=4 CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo test --locked --all-features"
