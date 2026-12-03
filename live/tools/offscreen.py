@@ -8,7 +8,9 @@ real readings, without touching the desktop. For screenshots and tuning.
   offscreen.py world OUT ...              a theme's world (OFF_WORLD = the theme directory, default
                                           the current theme), with real readings unless scripted
   offscreen.py bench SECONDS [world|bg]   render in real time at 30 fps and report the cost
-                                          (OFF_BENCH_W="event flyby; set cpu 0.1": world verbs first)
+                                          (OFF_BENCH_W="event flyby; set cpu 0.1": world verbs first);
+                                          OFF_MOTION=still: as the daemon schedules a still background
+                                          (live/app.py _still_frame), a frame only when it is due
 
 OFF_SCRIPT drives it with timed steps ("at verb args; ..."): burst, select, cmd (a VECTOR
 verb), event, key, part, notes, scan, pin, radial, and for the zoomable maps
@@ -351,6 +353,37 @@ def bench(cfg, data):
     n = 0
     nxt = t0
     frame_cpu = 0.0
+    still = os.environ.get("OFF_MOTION") == "still" and hasattr(r, "still_due")
+    if still:
+        # the daemon under still motion (the Lite look's): no frame timer, a check every
+        # STILL_CHECK s, and a frame only when what it shows changed or STILL_EVERY passed
+        from live import motion as _motion
+        checks = 0
+        while time.monotonic() - t0 < secs:
+            checks += 1
+            c0 = time.thread_time()
+            if r.still_due():
+                r.still_tick()
+                GL.glQueryCounter(q0, GL.GL_TIMESTAMP)
+                r.render(tgt.fbo, 30)
+                GL.glQueryCounter(q1, GL.GL_TIMESTAMP)
+                GL.glFinish()
+                a, b = ctypes.c_uint64(0), ctypes.c_uint64(0)
+                GL.glGetQueryObjectui64v(q0, GL.GL_QUERY_RESULT, ctypes.byref(a))
+                GL.glGetQueryObjectui64v(q1, GL.GL_QUERY_RESULT, ctypes.byref(b))
+                gpu.append((b.value - a.value) / 1e6)
+                n += 1
+            frame_cpu += time.thread_time() - c0
+            time.sleep(_motion.STILL_CHECK)
+        ru1, t1 = resource.getrusage(resource.RUSAGE_SELF), time.monotonic()
+        cpu = (ru1.ru_utime - ru0.ru_utime + ru1.ru_stime - ru0.ru_stime) / (t1 - t0) * 100
+        print(f"{what} {W}x{H} still: {n} frames in {t1 - t0:.0f} s ({checks} checks), process CPU {cpu:.1f}% "
+              f"of one core (frames and checks alone {frame_cpu / (t1 - t0) * 100:.2f}%), GPU "
+              f"{sum(gpu) / (t1 - t0):.3f} ms a second")
+        data.stop.set()
+        if hasattr(r, "close"):
+            r.close()
+        return
     while time.monotonic() - t0 < secs:
         if tv is not None and n % 15 == 0:
             tv.tick(motion="full")

@@ -109,6 +109,10 @@ pub struct AccessibilityAnswer {
     /// "normal" or "high".
     #[serde(default)]
     pub contrast: Option<String>,
+    /// "full" or "lite": the Lite look (docs/theming.md, "Lite"); the first run offers it
+    /// on slow hardware (accessibility::lite_reasons).
+    #[serde(default)]
+    pub effects: Option<String>,
 }
 
 /// Extensions to install (`bromigos ext`; docs/extensions.md), before the theme, which
@@ -846,11 +850,16 @@ pub fn apply_hardware(paths: &Paths, a: &HardwareAnswer, interactive: bool) -> A
 /// theme again with them and, inside a live session only, tells the running apps (as
 /// `bromigos theme set` does).
 pub fn apply_accessibility(paths: &Paths, a: &AccessibilityAnswer, render: bool) -> Applied {
-    let s = match crate::accessibility::write(paths, a.motion.as_deref(), a.contrast.as_deref()) {
+    let s = match crate::accessibility::write_all(
+        paths,
+        a.motion.as_deref(),
+        a.contrast.as_deref(),
+        a.effects.as_deref(),
+    ) {
         Ok(s) => s,
         Err(e) => return err("accessibility", e),
     };
-    let what = format!("motion {}, contrast {}", s.motion, s.contrast);
+    let what = format!("motion {}, contrast {}, effects {}", s.motion, s.contrast, s.effects);
     if !render {
         return ok("accessibility", what);
     }

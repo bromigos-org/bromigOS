@@ -101,6 +101,9 @@ pub struct Context {
     pub peripherals: Vec<PeripheralHere>,
     /// The accessibility settings now (bromigos_core::accessibility).
     pub accessibility: Settings,
+    /// Why this computer would run smoother with the Lite look (accessibility::lite_reasons);
+    /// none: the full effects suit it.
+    pub lite_reasons: Vec<String>,
 }
 
 /// A peripheral module whose device is here (bromigos_core::peripheral).
@@ -229,6 +232,30 @@ pub fn pages(cx: &Context, sections: &[&str]) -> Vec<Page> {
                         .into(),
                     choices: contrast.iter().map(|(v, l)| choice(*l, v)).collect(),
                     sel: contrast.iter().position(|(v, _)| *v == cx.accessibility.contrast).unwrap_or(0),
+                    focus: None,
+                });
+                // the Lite look: offered first (selected) where the hardware is slow, with why
+                let lite = [("lite", "Lite: the theme's colours, still; no animations, blur, shadows or rounded corners"),
+                            ("full", "Full effects: animations, blur, shadows and the live background")];
+                let advised = !cx.lite_reasons.is_empty();
+                out.push(Page {
+                    section: "accessibility",
+                    item: "effects".into(),
+                    title: "Lite look",
+                    help: if advised {
+                        format!(
+                            "This computer would run smoother with the Lite look: {}. Every theme keeps its \
+                             colours and fonts. bromigos theme lite on|off changes it any time.",
+                            cx.lite_reasons.join("; ")
+                        )
+                    } else {
+                        "Every theme held still, for older or slower computers: no animations, blur, shadows \
+                         or rounded corners, the same colours and fonts. bromigos theme lite on|off changes it \
+                         any time."
+                            .to_string()
+                    },
+                    choices: lite.iter().map(|(v, l)| choice(*l, v)).collect(),
+                    sel: if cx.accessibility.lite() || (advised && cx.accessibility.effects == "full") { 0 } else { 1 },
                     focus: None,
                 });
             }
@@ -566,10 +593,10 @@ pub fn answers(pages: &[Page], skipped: &[&str]) -> Answers {
                 let x = a
                     .accessibility
                     .get_or_insert_with(AccessibilityAnswer::default);
-                if p.item == "motion" {
-                    x.motion = Some(v);
-                } else {
-                    x.contrast = Some(v);
+                match p.item.as_str() {
+                    "motion" => x.motion = Some(v),
+                    "effects" => x.effects = Some(v),
+                    _ => x.contrast = Some(v),
                 }
             }
             "theme" => {
@@ -688,9 +715,10 @@ pub fn summary(a: &Answers) -> Vec<String> {
     }
     if let Some(x) = &a.accessibility {
         out.push(format!(
-            "access.   motion {}, contrast {}",
+            "access.   motion {}, contrast {}, effects {}",
             x.motion.as_deref().unwrap_or("as is"),
-            x.contrast.as_deref().unwrap_or("as is")
+            x.contrast.as_deref().unwrap_or("as is"),
+            x.effects.as_deref().unwrap_or("as is")
         ));
     }
     if let Some(t) = &a.theme {
@@ -1026,6 +1054,7 @@ mod tests {
             servers: vec![],
             peripherals: vec![],
             accessibility: Settings::default(),
+            lite_reasons: vec![],
         }
     }
 
