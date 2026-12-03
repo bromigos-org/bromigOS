@@ -202,6 +202,7 @@ class Command:
         self.stopped = {}             # company -> the stop switch the receiver took
         self.stop_reported = True     # False: the lab never reports the switch (a broker that stopped)
         self.no_stop_route = False    # True: a receiver older than the stop switch
+        self.no_stop_check = False    # True: a receiver with the stop but not its check (refuses "check" as bad_request)
         self.tools = {}               # (company, row) -> the fields the receiver took (the test reads them)
         self.claude = []              # what POST /v1/connect/claude/store took, in order (the test reads it)
         self.no_claude_route = False  # a receiver older than the Claude pool
@@ -773,8 +774,13 @@ class CommandRoutes:
             elif role != "owner":
                 self.send_json(403, {"schema": 1, "error": {"code": "not_company_owner",
                                                             "message": "Only a founder of this business can connect, change or disconnect its accounts."}})
-            elif not isinstance(body.get("stopped"), bool):
+            elif not isinstance(body.get("stopped"), bool) or ("check" in body and (st.no_stop_check or not isinstance(body["check"], bool))):
                 self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "stopped is true or false."}})
+            elif body.get("check"):
+                self.send_json(200, {"schema": 1, "check": True, "status": "would_stop" if body["stopped"] else "would_lift",
+                                     "row": "switches", "bell": True,
+                                     "words": f"Pat may {'stop every act of' if body['stopped'] else 'lift the stop on acts of'} "
+                                              f"{body['company']} from here. It would take effect in seconds. Nothing was changed."})
             else:
                 st.stopped[body["company"]] = body["stopped"]
                 self.send_json(200, {"schema": 1, "status": "stored", "stopped": body["stopped"], "synced_within_s": 120,

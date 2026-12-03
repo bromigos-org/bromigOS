@@ -448,6 +448,7 @@ bromigos ghosts schedule                                   # every job, its mode
 bromigos ghosts schedule run morning-brief --company example-co
 bromigos ghosts acts                                       # the budgets: spent, left, the caps
 bromigos ghosts acts stop --company example-co             # stop every act now; acts start undoes it
+bromigos ghosts acts stop --company example-co --check     # change nothing: would the lab take my stop?
 ```
 
 A run now goes to the next tick, which starts it on a Claude account that has room and tells

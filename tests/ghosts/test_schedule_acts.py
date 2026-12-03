@@ -101,6 +101,24 @@ class Acts(Base):
         self.assertIn("bromigos lab doctor", out)
         self.assertTrue(self_now)
 
+    def test_check_says_what_a_stop_would_do_and_sends_nothing(self):
+        code, out, err = self.run_cli("acts", "stop", "--company", "example-co", "--check")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("Making things is on", out)
+        self.assertIn("may stop every act of example-co from here", out)
+        self.assertIn("Checked only: nothing was sent.", out)
+        self.assertNotIn("example-co", self.store.command.stopped)
+        doc = json.loads(self.run_cli("acts", "start", "--company", "example-co", "--check", "--json")[1])
+        self.assertEqual((doc["would"], doc["already"], doc["changed"]), ("would_lift", True, False))
+
+    def test_check_meets_the_same_refusals(self):
+        self.assertEqual(self.run_cli("acts", "stop", "--company", "nobody-co", "--check")[0], G.DENIED)
+        self.store.command.no_stop_check = True
+        code, out, _err = self.run_cli("acts", "stop", "--company", "example-co", "--check")
+        self.assertEqual(code, 1)
+        self.assertIn("can't check a stop without making it", out)
+        self.assertNotIn("example-co", self.store.command.stopped)
+
     def test_stop_refusals(self):
         self.assertEqual(self.run_cli("acts", "stop")[0], G.BAD)                  # one company, named
         self.assertEqual(self.run_cli("acts", "stop", "--company", "nobody-co")[0], G.DENIED)

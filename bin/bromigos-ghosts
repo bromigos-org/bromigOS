@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # bromigos:summary=What your ghosts (AI coding agents) are doing and asking, across every company: the Command Center (what needs you, what's running, what's coming up, what finished), the calendar of scheduled jobs, the crew, their sessions from your lab's session store, one in full, one live, their requests and your answers, and the BRODEC jobs and Claude Code sessions on this computer
-# bromigos:args=[--company NAME] [--json] | status [--company NAME] [--json] | schedule [status] [--company NAME] [--json] | schedule run ID [--company NAME] [--no-wait] [--json] | acts [status] [--company NAME] [--json] | acts stop|start --company NAME [--no-wait] | calendar [--day|--week|--month] [--company NAME] [--json] | crew [--company NAME] [--json] | tracker [--mine|--ghost ID|--assignee NAME] [--all] [--company NAME] [--json] | pages [WORDS] [--company NAME] [--json] | page WORDS [--company NAME] [--json] | feedback REF|--schedule ID|--ghost ID up|down|none [--comment TEXT] | direct TEXT [--company NAME] | list [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish
+# bromigos:args=[--company NAME] [--json] | status [--company NAME] [--json] | schedule [status] [--company NAME] [--json] | schedule run ID [--company NAME] [--no-wait] [--json] | acts [status] [--company NAME] [--json] | acts stop|start --company NAME [--no-wait|--check] | calendar [--day|--week|--month] [--company NAME] [--json] | crew [--company NAME] [--json] | tracker [--mine|--ghost ID|--assignee NAME] [--all] [--company NAME] [--json] | pages [WORDS] [--company NAME] [--json] | page WORDS [--company NAME] [--json] | feedback REF|--schedule ID|--ghost ID up|down|none [--comment TEXT] | direct TEXT [--company NAME] | list [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish
 # bromigos:examples=bromigos ghosts; bromigos ghosts status; bromigos ghosts status --company example-co; bromigos ghosts schedule; bromigos ghosts schedule run morning-brief --company example-co; bromigos ghosts acts; bromigos ghosts acts stop --company example-co; bromigos ghosts calendar; bromigos ghosts calendar --month --company example-co; bromigos ghosts crew; bromigos ghosts tracker --mine; bromigos ghosts pages; bromigos ghosts page money; bromigos ghosts feedback GS-12 down --comment "too long"; bromigos ghosts direct "pause the research job" --company example-co; bromigos ghosts list; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json; bromigos ghosts requests; bromigos ghosts requests show Q-41; bromigos ghosts answer Q-41 --choice house; bromigos ghosts inbox; bromigos ghosts seen GS-12; bromigos ghosts notices --follow; bromigos ghosts register; bromigos ghosts mailbox accept preview; bromigos ghosts send GS-214 "the API moved to v2"; bromigos ghosts edition new GS-214 --to owner,member
 """bromigos-ghosts (`bromigos ghosts`): what your ghosts are doing (docs/ghosts.md).
 
@@ -70,6 +70,9 @@ read place, your own coding sessions, your notes, your mailboxes and your editio
                                       only), through your lab; then waits until the lab itself
                                       reports it stopped (or started), a few minutes at most
       --no-wait                       print what the lab took and stop
+      --check                         change nothing: say the switch now, and whether the lab
+                                      would take your stop (a founder, the lab taking this
+                                      company's stop, how fast it would hold); nothing is sent
   bromigos ghosts feedback REF up|down
                                       thumbs up or down on a result (REF: GS-12 or ses_…).
                                       Owners only. It changes nothing by itself: when feedback
@@ -1521,11 +1524,13 @@ def cmd_acts(args):
         return G.UNREACHABLE if stale_head else G.OK
     if verb not in ("stop", "start"):
         raise G.Bad(f"acts takes status, stop or start, not {G.clean(verb, 30)!r}")
-    got, rest = options(rest_args, ("--json", "--no-wait"), ("--company",))
+    got, rest = options(rest_args, ("--json", "--no-wait", "--check"), ("--company",))
     if rest or not got.get("--company") or not G._SLUG.fullmatch(got["--company"]):
         raise G.Bad(f"acts {verb} takes --company NAME, and nothing else: a stop is for one company, named")
     slug, stopping = got["--company"], verb == "stop"
     store = store_for(G.load_config())
+    if "--check" in got:
+        return acts_check(store, slug, stopping, "--json" in got)
     res = G.acts_stop(store, slug, stopping)
     if "--json" not in got:
         print("\n".join(G.wrap(G.clean(res.get("words"), 300) or ("Stop stored." if stopping else "Stop lifted."), "")))
@@ -1544,6 +1549,35 @@ def cmd_acts(args):
         print(f"The lab hasn't reported it yet (it says {G.clean((row or {}).get('state'), 20) or 'nothing'}). "
               f"`bromigos ghosts acts --company {slug}` shows it when it does; `bromigos lab doctor` checks why.")
     return G.OK if ok else 5
+
+
+def acts_check(store, slug, stopping, as_json):
+    """`acts stop|start --check`: the switch now (the company's switches row), and the lab's
+    receiver meeting every refusal a stop would (the sign-in, a founder, the lab taking this
+    company's stop) without changing anything. Exit 0 it would be taken, 3 refused, 1 a receiver
+    that can't check (older than this bromigos)."""
+    view = next((c for c in G.acts_view(G.connections(store, [slug])) if c.get("company") == slug), None)
+    if view is None:
+        raise G.Denied(f"your lab doesn't list {slug} as one of your companies (`bromigos ghosts acts` lists yours).")
+    now = view["state"]
+    already = (now == "stopped") == stopping and now != "not_reported"
+    try:
+        res = G.acts_stop(store, slug, stopping, check=True)
+        checked, words = True, G.clean(res.get("words"), 400)
+    except G.Bad:
+        checked, res = False, {}
+        words = ("Your lab's receiver can't check a stop without making it (it is older than this bromigos): it takes the stop, "
+                 "but whether it would take yours shows only when you stop for real.")
+    if as_json:
+        dump({"kind": "ghosts.acts_check", "company": slug, "stopping": stopping, "now": now, "already": already, "checked": checked,
+              "would": res.get("status"), "bell": res.get("bell"), "words": words, "changed": False})
+    else:
+        print(f"Making things is {G.ACTS_STATE_WORDS.get(now, G.clean(now, 20))}.")
+        if already:
+            print("It is already " + ("stopped" if stopping else "going") + f": `acts {'stop' if stopping else 'start'}` would change nothing.")
+        print("\n".join(G.wrap(words, "")))
+        print("Checked only: nothing was sent." if checked else "Nothing was sent.")
+    return G.OK if checked else 1
 
 
 def cmd_direct(args):
