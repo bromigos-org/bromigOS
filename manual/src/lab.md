@@ -108,6 +108,22 @@ explains the profile format.
 
 Plans and run journals stay in `~/.local/state/bromigos/lab/maintenance/`. A completed
 checklist records your confirmations. It does not certify that every device is off.
+
+### A lab change in one reviewed step
+
+Your profile can also name lab changes, such as the play that writes new tokens into
+Vault. Plan one by its name:
+
+```bash
+bromigos lab maintenance plan vault-tokens
+bromigos lab maintenance run <plan-id>
+```
+
+The plan shows what each playbook would change, from a check-mode run, so you say yes
+once to exactly that. After a step runs, the command checks Vault for each secret the
+step must leave behind. It reads only whether each one is there, never its value. If one
+is missing, the run stops and says which. [The contributor reference](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#lab-changes-preview-then-verify)
+explains the two fields.
 If a runbook fails or is interrupted, inspect the hardware before doing anything else.
 Resume refuses to repeat a step whose result is uncertain. Create a new reviewed
 plan after inspecting that state.
