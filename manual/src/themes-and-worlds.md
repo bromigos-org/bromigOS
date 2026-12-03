@@ -20,6 +20,14 @@ that reacts to what your machine is doing.
 Press <kbd>Esc</kbd> to close the switcher without changing anything. Hover over a card to
 read what the theme is.
 
+## Lite: a lighter look for older computers
+
+Turn on **Lite** in the theme switcher, above the themes, or run `bromigos theme lite on`.
+Every theme keeps its colours and fonts, but nothing moves: no window animations, no blur,
+no shadows, no rounded corners, and the live background holds a still picture. It takes
+less work from the computer. It applies at once. Turn it off the same way, or with
+`bromigos theme lite off`.
+
 ## Apps the theme colours
 
 These change as soon as you choose a theme:

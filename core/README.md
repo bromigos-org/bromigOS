@@ -1545,7 +1545,7 @@ One entry per section applied, in the order they ran.
 
 ```json
 {"schema": 1,
- "accessibility": {"motion": "reduced", "contrast": "high", "path": "/home/u/.config/bromigos/accessibility.toml",
+ "accessibility": {"motion": "reduced", "contrast": "high", "effects": "full", "motion_in_force": "reduced", "path": "/home/u/.config/bromigos/accessibility.toml",
                    "exists": true, "problems": []},
  "theme": "mire", "contrast": {"mode": "high", "ok": true, "lowest": {"…": "…"}, "checks": ["…"]}}
 ```

@@ -35,6 +35,7 @@ import os
 import subprocess
 import sys
 import threading
+import tomllib
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 for _p in (os.path.join(HERE, "..", "lib"), os.path.join(HERE, "..", "..", "lib"), "/usr/lib/bromigos/lib"):
@@ -60,6 +61,16 @@ TABS = (("themes", "THEMES", "Every theme as a preview of your desktop wearing i
 
 
 # ------------------------------------------------------------------ the monitor and the grid
+def lite_on():
+    """The Lite look is on: effects = "lite" in ~/.config/bromigos/accessibility.toml."""
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    try:
+        with open(os.path.join(base, "bromigos", "accessibility.toml"), "rb") as f:
+            return tomllib.load(f).get("effects") == "lite"
+    except (OSError, ValueError):
+        return False
+
+
 def focused_monitor():
     """(width, height, name) of the monitor Hyprland has focused, in logical px, or None."""
     try:
@@ -360,6 +371,16 @@ class Switcher:
         tool.set_margin_start(g.PAD)
         tool.set_margin_end(g.PAD)
         tool.set_margin_top(10)
+        # Lite: every theme held still, no blur or shadows (bromigos theme lite; docs/theming.md, "Lite")
+        lite = Gtk.Box(spacing=8)
+        lite.set_tooltip_text("Lite: every theme in its own colours, held still, with no animations, blur, shadows "
+                              "or rounded corners; lighter work for older or slower computers (bromigos theme lite)")
+        lite_l = Gtk.Label(label="Lite")
+        self.lite_sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=lite_on())
+        self.lite_sw.connect("notify::active", lambda sw, _p: self.set_lite(sw.get_active()))
+        lite.append(lite_l)
+        lite.append(self.lite_sw)
+        tool.append(lite)
         tool.append(Gtk.Box(hexpand=True))
         self.make_b = self.ctx.button("Make your own…", self.make_theme, "A new theme of yours, a copy of the one "
                                       "selected to change as you like (bromigos theme new --from)")
@@ -545,6 +566,14 @@ class Switcher:
         self.sheet(f, heading)
 
     # ---------------------------------------------------------------- the Themes tab's tools
+    def set_lite(self, on):
+        """The Lite look on or off, for every theme: written and applied by bromigos theme lite."""
+        if on == lite_on():
+            return
+        self.ctx.change(["bromigos", "theme", "lite", "on" if on else "off", "--json"],
+                        "Lite on: everything still, no blur or shadows" if on else "Lite off: every effect back",
+                        failed=lambda *_: self.lite_sw.set_active(lite_on()))
+
     def install_theme(self):
         from bromigos_settings.widgetform import InstallFromURL
         self.sheet(InstallFromURL(self.ctx, done=self._reload_themes), "ADD A THEME FROM A URL")

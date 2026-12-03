@@ -27,6 +27,7 @@ Other ways:
   bromigos accessibility                  # what's set, and how your theme's colours measure
   bromigos accessibility motion reduced   # full, reduced or still
   bromigos accessibility contrast high    # normal or high
+  bromigos accessibility effects lite     # full or lite: everything still, no blur or shadows
   bromigos accessibility check mire       # measure a theme's colours, normal and high
   ```
 

@@ -192,6 +192,9 @@ do
     local ok, t = pcall(dofile, state .. "/bromigos/theme/current/hyprland.lua")
     if ok and type(t) == "table" then theme = t end
 end
+-- The Lite look (bromigos theme lite; docs/theming.md, "Lite"): the theme's colours, still,
+-- with no blur, shadows or rounded corners, for older or slower machines.
+local lite = theme.effects == "lite"
 
 -- `bromigos.config` merged over this table: yours wins, key by key.
 local function merge(into, over)
@@ -232,23 +235,25 @@ hl.config(merge({
     },
 
     decoration = {
-        -- square corners, the theme's shadow (the Ghost UI's windows round theirs: the rule below)
+        -- square corners, the theme's shadow (the Ghost UI's windows round theirs: the rule below).
+        -- Lite (bromigos theme lite) draws no shadow and no blur.
         rounding = 0,
         shadow = {
-            enabled        = true,
+            enabled        = not lite,
             range          = 16,
             render_power   = 3,
             color          = theme.shadow,
             color_inactive = theme.shadow_inactive,
         },
         blur = {
-            enabled = true,
+            enabled = not lite,
             size    = 3,
             passes  = 1,
         },
     },
 
-    -- off when you asked for a still desktop (bromigos accessibility motion still)
+    -- off when you asked for a still desktop (bromigos accessibility motion still), and in
+    -- Lite, which renders motion "still" into the theme's table
     animations = {
         enabled = theme.motion ~= "still",
     },
@@ -286,9 +291,12 @@ hl.animation({ leaf = "workspaces", enabled = true, speed = 3, bezier = "crisp",
 -- Layer rules: blur behind the translucent bar, launcher, notifications and desktop
 -- panels (ignore_alpha keeps it off their fully transparent pixels), and VECTOR's console
 -- and hologram gallery.
-for _, namespace in ipairs({ "waybar", "rofi", "notifications", "bromigos-widgets",
-                             "bromigos-vector", "bromigos-holo-gallery", "bromigos-bluetooth" }) do
-    hl.layer_rule({ match = { namespace = namespace }, blur = true, ignore_alpha = 0.2 })
+-- None in Lite.
+if not lite then
+    for _, namespace in ipairs({ "waybar", "rofi", "notifications", "bromigos-widgets",
+                                 "bromigos-vector", "bromigos-holo-gallery", "bromigos-bluetooth" }) do
+        hl.layer_rule({ match = { namespace = namespace }, blur = true, ignore_alpha = 0.2 })
+    end
 end
 -- The bar's popups (bromigos bluetooth panel and menu, and the clear surface behind them that
 -- closes them on a click) appear at once: no fade.
@@ -319,7 +327,7 @@ hl.window_rule({ match = { class = "Rofi" }, opacity = "0.80" })
 hl.window_rule({ match = { class = "Rofi" }, center = true })
 -- The Ghost UI's windows (docs/DRIFTGLASS.md, "Shape and type"): the shift window, Settings and
 -- BRODEC round their corners like their cards; every other window keeps the square edge above.
-hl.window_rule({ match = { class = "^(org\\.bromigos\\.(Shift|Settings)|ai\\.brodec\\.Desktop)$" }, rounding = 14 })
+hl.window_rule({ match = { class = "^(org\\.bromigos\\.(Shift|Settings)|ai\\.brodec\\.Desktop)$" }, rounding = lite and 0 or 14 })
 
 -- Workspaces: on the monitors you named.
 for _, w in ipairs(B.workspaces or {}) do

@@ -980,6 +980,25 @@ A theme needs nothing to support this. To measure one, normal and high, run
 `bromigos accessibility check <name>`. [accessibility.md](accessibility.md) explains how
 it works and lists the targets.
 
+## Lite
+
+`bromigos theme lite on` gives every theme its Lite look, for older or slower machines. The
+colours and fonts stay the theme's; everything else holds still:
+
+- Hyprland draws no window or workspace animations, no blur and no shadows, and the Ghost
+  UI's windows lose their rounded corners (`desktop/hypr/hyprland.lua` reads `effects`
+  from the theme's `hyprland.lua`).
+- Motion is `still` whatever your own `motion` setting says: the live background holds a
+  still frame, the widgets, VECTOR and the decks read `motion: "still"` from `palette.json`,
+  and GTK apps get `enable-animations` off.
+- `palette.json` carries `"effects": "lite"` for an app that draws effects of its own.
+
+It is one switch for every theme, so there is nothing for a theme to provide. It applies at
+once in a running session, with no logout. `bromigos theme lite off` brings every effect back,
+and your own motion setting with it. The same switch is the **Lite** toggle in the theme
+switcher, **Lite look** in Settings › Accessibility, and `bromigos accessibility effects
+lite|full`. It is stored as `effects = "lite"` in `~/.config/bromigos/accessibility.toml`.
+
 ## Make a world
 
 A world is a theme with `live/world.toml`. The live layer (package `bromigos-live`) draws

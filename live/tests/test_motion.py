@@ -41,6 +41,10 @@ class ModeTest(unittest.TestCase):
                 self.assertEqual(cfg["general"]["motion"], "still")
                 self.assertTrue(cfg["general"]["reduced_motion"])     # older readers follow too
                 with open(path, "w") as f:
+                    f.write('motion = "full"\neffects = "lite"\n')
+                cfg = config._motion({"general": {"motion": "full", "reduced_motion": False}})
+                self.assertEqual(cfg["general"]["motion"], "still")     # Lite holds everything still
+                with open(path, "w") as f:
                     f.write('motion = "sideways"\n')
                 cfg = config._motion({"general": {"motion": "reduced", "reduced_motion": False}})
                 self.assertEqual(cfg["general"]["motion"], "reduced")  # a bad value: config.toml's

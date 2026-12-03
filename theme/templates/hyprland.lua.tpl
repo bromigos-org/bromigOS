@@ -18,6 +18,9 @@ return {
     -- "still" (the defaults' window animations follow it), "normal" or "high"
     motion   = "{{ a11y.motion }}",
     contrast = "{{ a11y.contrast }}",
+    -- "full", or "lite": the Lite look (bromigos theme lite), no blur, shadows or rounded
+    -- corners, and motion "still"
+    effects  = "{{ a11y.effects | default("full") }}",
 
     -- every colour of the theme, as Hyprland colour values
     colors = {
