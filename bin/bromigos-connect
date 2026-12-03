@@ -563,12 +563,25 @@ INSTALL_STEP = ("Now install it: choose Only select repositories, tick the repos
                 "and press Install. Not All repositories: that covers every repository the organisation will ever have.")
 
 
+# The events an events App made before may still send, and the box each is on GitHub's page
+# (the lab's receiver asks the App to drop them: one delivery per CI job and step, more than
+# the relay's free Cloudflare plan answers; agents docs/events.md, "The events App").
+EVENTS_DROPPED = {"check_run": "Check run", "workflow_run": "Workflow run"}
+
+
 def events_app_made_before(company, org, doc, no_browser):
-    """An events App the lab holds already: `update` (it lacks the permissions the heartbeat's start
-    needs: its permissions page, where the owner adds them, and GitHub asks once to approve them on
-    the installation), `review` (it has them, and the installation hasn't approved them yet: that
-    page), or `already` (nothing to do). Every address is checked against the organisation."""
+    """An events App the lab holds already: `update` (its permissions page: it lacks the permissions
+    the heartbeat's start needs, which the owner adds and GitHub asks once to approve on the
+    installation; or it still sends events the lab no longer takes (`drops`), which the owner
+    unticks, with no approval after), `review` (it has them, and the installation hasn't approved
+    them yet: that page), or `already` (nothing to do). Every address is checked against the
+    organisation."""
     status = doc.get("status")
+    adds = doc.get("adds") if isinstance(doc.get("adds"), dict) else None
+    drops = [EVENTS_DROPPED[e] for e in (doc.get("drops") or []) if isinstance(e, str) and e in EVENTS_DROPPED] \
+        if isinstance(doc.get("drops"), list) else []
+    # A lab from before `drops` always meant permissions to add.
+    adding = adds is None or bool(adds)
     words = G.clean(doc.get("words"), 500)
     if status == "already":
         print("\n".join(G.wrap(words or f"{company}'s events App is there already, with every permission it needs: nothing was "
@@ -587,10 +600,13 @@ def events_app_made_before(company, org, doc, no_browser):
     if not good:
         say("the lab answered without the events App's page on GitHub: nothing was started")
         return G.UNREACHABLE
-    if status == "update":
+    if status == "update" and adding:
         print("\n".join(G.wrap(f"{name} was made before, without the two permissions the lab now asks of it. They let the lab "
                                 "start the planner's heartbeat again when it has stopped, and read whether the company's agents "
                                 "are switched on.", "")))
+    elif status == "update":
+        print("\n".join(G.wrap(f"{name} was made before, and still sends GitHub's events for every CI job and step: more than "
+                                "the lab's event relay may answer in a day. Its check suites already say when CI ends.", "")))
     else:
         print("\n".join(G.wrap(f"{name} has the permissions the lab asks of it, but its installation on {org} hasn't approved "
                                 "them yet.", "")))
@@ -599,13 +615,19 @@ def events_app_made_before(company, org, doc, no_browser):
         import webbrowser
         opened = webbrowser.open(url)
     print(("Your browser opened GitHub. If it did not, open:" if opened else "Open this in your browser:") + f"\n\n  {url}\n")
-    if status == "update":
-        print("\n".join(G.wrap("On that page, set Actions to Read and write, and Variables to Read-only. Leave everything else "
-                                "as it is, and press Save changes.", "   ", first="1. ")))
+    untick = (f" Under Subscribe to events, untick {' and '.join(drops)}." if drops else "")
+    if status == "update" and adding:
+        print("\n".join(G.wrap(f"On that page, set Actions to Read and write, and Variables to Read-only.{untick} Leave everything "
+                                "else as it is, and press Save changes.", "   ", first="1. ")))
         print("\n".join(G.wrap(f"GitHub then asks once to approve the new permissions for the App's installation on {org}: "
                                 "press Review request, then Accept new permissions.", "   ", first="2. ")))
-        print("\n".join(G.wrap("Nothing else about the App changes: its webhook, its events and its other permissions stay "
-                                "as they are.", "")))
+        print("\n".join(G.wrap("Nothing else about the App changes: its webhook, " + ("its other events " if drops else "its events ")
+                                + "and its other permissions stay as they are.", "")))
+    elif status == "update":
+        print("\n".join(G.wrap(f"On that page, under Subscribe to events, untick {' and '.join(drops) or 'Check run and Workflow run'}. "
+                                "Leave everything else as it is, and press Save changes.", "   ", first="1. ")))
+        print("\n".join(G.wrap("GitHub asks no approval for this: nothing is granted. Its webhook, its permissions and its "
+                                "other events stay as they are.", "")))
     else:
         print("\n".join(G.wrap("Press Review request, then Accept new permissions.", "   ", first="1. ")))
     if words:

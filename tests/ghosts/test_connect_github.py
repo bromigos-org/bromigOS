@@ -216,6 +216,32 @@ class ConnectGitHub(Base):
         self.assertIn("The lab picks up the new permissions by itself", flat)
         self.assertEqual((self.pages, self.store.command.github_flows), ([], {}), "nothing is created")
 
+    def test_an_events_app_that_still_sends_every_ci_job_is_asked_to_untick_them(self):
+        """agents #1378: an events App made with check_run and workflow_run is asked to drop them
+        (one delivery per CI job and step, more than the relay's free plan answers). Its permissions
+        page; untick, save; no approval follows."""
+        self.store.command.github_events_mode = "drops"
+        code, out, err = self.run_connect("github", "--company", "example-co", "--events", "--no-browser", fetch_page=False)
+        self.assertEqual((code, err), (G.OK, ""), out)
+        flat = " ".join(out.split())
+        self.assertIn("https://github.com/organizations/example-org/settings/apps/example-co-lab-events/permissions", out)
+        self.assertIn("still sends GitHub's events for every CI job and step", flat)
+        self.assertIn("1. On that page, under Subscribe to events, untick Check run and Workflow run. Leave everything else as it is, "
+                      "and press Save changes.", flat)
+        self.assertIn("GitHub asks no approval for this", flat)
+        self.assertNotIn("Actions to Read and write", flat)
+        self.assertNotIn("Review request", flat)
+        self.assertIn("The relay answers those two `ignored` until then.", flat)
+        self.assertEqual((self.pages, self.store.command.github_flows), ([], {}), "nothing is created")
+        # Permissions to add as well: one page, both steps.
+        self.store.command.github_events_mode = "update+drops"
+        code, out, err = self.run_connect("github", "--company", "example-co", "--events", "--no-browser", fetch_page=False)
+        flat = " ".join(out.split())
+        self.assertIn("set Actions to Read and write, and Variables to Read-only. Under Subscribe to events, untick Check run and "
+                      "Workflow run. Leave everything else as it is, and press Save changes.", flat)
+        self.assertIn("press Review request, then Accept new permissions", flat)
+        self.assertIn("its other events and its other permissions stay as they are", flat)
+
     def test_an_events_app_whose_installation_hasnt_approved_opens_the_installation(self):
         self.store.command.github_events_mode = "review"
         code, out, err = self.run_connect("github", "--company", "example-co", "--events", "--no-browser", fetch_page=False)
