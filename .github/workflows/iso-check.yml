@@ -127,8 +127,10 @@ jobs:
           python -c 'import json; c = json.load(open("/tmp/a/hw.json")); assert {"nvidia-open", "nvidia-utils", "power-profiles-daemon", "bromigos"} <= set(c["packages"]) and "lib32-nvidia-utils" not in c["packages"]; assert "power-profiles-daemon" in c["services"] and "grub-btrfsd" in c["services"]; print("hardware merge ok")'
       - name: the installers (both, on recorded disks; an alongside layout archinstall parses)
         run: |
-          pacman -S --noconfirm --needed python-textual qrencode zbar python-pillow >/dev/null
-          python -m unittest discover -s iso/test/installer -v
+          # weston, GTK 4 and libadwaita: the installer's GUI drawn headless, its rendered cascade in
+          # normal and high contrast (test_gui_cascade.py), required here (BROMI-396)
+          pacman -S --noconfirm --needed python-textual qrencode zbar python-pillow weston python-gobject gtk4 libadwaita noto-fonts >/dev/null
+          BROMIGOS_REQUIRE_GUI=1 python -m unittest discover -s iso/test/installer -v
           # iso/ci-test.sh's lanes, with a stand-in for iso/test.sh: no VM
           python -m unittest discover -s iso/test -p 'test_ci_*.py' -v
           # VECTOR's voice guide (docs/voice-guide.md): every line has a clip that says its words,

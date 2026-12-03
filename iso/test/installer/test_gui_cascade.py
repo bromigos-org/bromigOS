@@ -96,12 +96,16 @@ def hexed(px):
     return "#" + "".join(f"{v:02x}" for v in px[:3])
 
 
-@unittest.skipUnless(shutil.which("weston"), "needs weston")
+# The ISO check (iso-check.yml) sets BROMIGOS_REQUIRE_GUI=1 and installs weston, GTK 4 and
+# libadwaita: there a missing one fails the cascade instead of skipping it (BROMI-396).
+@unittest.skipUnless(shutil.which("weston") or os.environ.get("BROMIGOS_REQUIRE_GUI") == "1", "needs weston")
 class Cascade(unittest.TestCase):
     """Four probes: the Settings sheet and its fallback, each in normal and in high contrast."""
 
     @classmethod
     def setUpClass(cls):
+        if not shutil.which("weston"):
+            raise AssertionError("BROMIGOS_REQUIRE_GUI=1, but weston isn't installed")
         cls.rt = tempfile.mkdtemp(prefix="bgc.")
         cls.addClassCleanup(shutil.rmtree, cls.rt, True)
         os.chmod(cls.rt, 0o700)
