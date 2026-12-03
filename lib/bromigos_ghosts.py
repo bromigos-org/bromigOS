@@ -2370,11 +2370,16 @@ def render_acts(view, names, t):
     return "\n".join(out).rstrip()
 
 
-def acts_stop(store, slug, stopped):
+def acts_stop(store, slug, stopped, check=False):
     """The company's stop switch, through the lab's receiver (a founder only): every act of the
-    company refused within about two minutes of it landing; lifted the same way."""
+    company refused within about two minutes of it landing; lifted the same way. `check`: the
+    receiver meets every refusal a stop would and says what it would do, changing nothing; a
+    receiver from before the check refuses the word (Bad, `bad_request`)."""
+    body = {"company": slug, "stopped": bool(stopped), "surface": "cli"}
+    if check:
+        body["check"] = True
     try:
-        return store.send("POST", "/v1/connect/acts/stop", {"company": slug, "stopped": bool(stopped), "surface": "cli"})
+        return store.send("POST", "/v1/connect/acts/stop", body)
     except NotFound as e:
         body = getattr(e, "body", None) or {}
         err = body.get("error") if isinstance(body, dict) else None

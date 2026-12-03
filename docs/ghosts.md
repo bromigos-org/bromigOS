@@ -540,6 +540,8 @@ The secret is asked without being shown (or read from a pipe, one value a line).
 
 **`bromigos ghosts acts stop --company NAME`** stops every act of one company at once; `acts start` lifts the stop. Only a founder can do this. The lab's receiver writes the stop (`POST /v1/connect/acts/stop` with `{"company", "stopped"}`), and the broker refuses every act within about two minutes. The command then waits until the lab itself reports the switch as stopped or started. If the lab hasn't reported it within ten minutes, the command exits 5 and points at `bromigos lab doctor`. A receiver older than this route answers 404, and the command says so.
 
+**`--check`** changes nothing. It prints the switch now (from the company's `switches` row) and says when `stop` or `start` would change nothing. Then it asks the receiver the same question with `"check": true`, which meets every refusal a real stop meets (your sign-in, a founder of the company, the lab taking this company's stop) and says whether the broker would hold it in seconds (the lab rings it) or within about ten minutes. Nothing is written, rung or recorded. Exit 0 when the lab would take it, 3 refused, 1 a receiver older than the check (it refuses the word; only a real stop would show it).
+
 ## watch
 
 `watch` keeps one number, the last `seq` it printed, and shows each event once:
