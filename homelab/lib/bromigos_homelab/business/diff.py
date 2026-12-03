@@ -106,7 +106,7 @@ def _lab(doc, live, site):
         rendered = _parsed(r["files"][path], path)
         out.append(_item("lab", path, _parsed(text, path), rendered,
                          "" if text is not None else "the lab repository has no such file"))
-    name = f"{paths['broker']} businesses.{doc['id']}"
+    name = f"{getattr(live, 'broker_file', None) or paths['broker']} businesses.{doc['id']}"
     out.append(_item("lab", name, live.broker_entry, r["broker_entry"],
                      "" if live.broker_entry is not None or r["broker_entry"] is not None else "no broker entry on either side"))
     return out

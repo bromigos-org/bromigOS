@@ -94,6 +94,8 @@ class Live:
     app: dict | None = None
     app_text: str | None = None
     broker_entry: dict | None = None
+    # where the entry was read: the chart's values, or an instance's file beside them (instances/)
+    broker_file: str | None = None
     notes: list = field(default_factory=list)
 
 
@@ -146,7 +148,53 @@ def read_lab(live, root):
     broker_text = _read_text(root, live.site.broker_values)
     broker = _yaml(broker_text, live.site.broker_values) if broker_text is not None else None
     entry = ((broker or {}).get("businesses") or {}).get(live.bid) if isinstance(broker, dict) else None
-    live.broker_entry = entry if isinstance(entry, dict) else None
+    entry = entry if isinstance(entry, dict) else None
+    live.broker_file = live.site.broker_values if entry is not None else None
+    # A business with an account broker of its own is a second instance of the chart: its values
+    # file in instances/ beside the chart's values, laid over them by Helm (the Argo CD app's
+    # valueFiles). Its entry is the chart's (if any) with the instance's merged in.
+    found = broker_instances(root, live.site.broker_values, live.bid)
+    if len(found) > 1:
+        raise ReadError("failed", f"{live.bid} has a broker entry in more than one instance ({', '.join(p for p, _ in found)}): "
+                                  "say which by removing the others")
+    if found:
+        path, over = found[0]
+        entry = helm_merge(entry or {}, over)
+        live.broker_file = path
+    live.broker_entry = entry
+
+
+def helm_merge(base, over):
+    """Helm's values layering: a mapping merges key by key, null removes a key, anything else
+    replaces."""
+    out = dict(base)
+    for k, v in over.items():
+        if v is None:
+            out.pop(k, None)
+        elif isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = helm_merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def broker_instances(root, values_rel, bid):
+    """[(path, entry)] for each instance values file (`instances/*.yaml` beside the chart's
+    values) whose `businesses` has a mapping for `bid`."""
+    rel_dir = os.path.join(os.path.dirname(values_rel), "instances")
+    folder = os.path.join(root, rel_dir)
+    out = []
+    try:
+        names = sorted(n for n in os.listdir(folder) if n.endswith((".yaml", ".yml")))
+    except OSError:
+        return out
+    for name in names:
+        rel = os.path.join(rel_dir, name)
+        doc = _yaml(_read_text(root, rel) or "", rel)
+        entry = ((doc or {}).get("businesses") or {}).get(bid) if isinstance(doc, dict) else None
+        if isinstance(entry, dict):
+            out.append((rel, entry))
+    return out
 
 
 def read_installations(live, gh, org):
