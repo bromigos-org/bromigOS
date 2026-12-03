@@ -166,6 +166,28 @@ RESOLVE = {"GS-12": SES, "example-co/widgets#34": SES, "example-co/widgets#35": 
            "lead:4f9c2a7e1b3d5f6a8c0e2b4d6f8a1c3e": SES, "GS-13": SES2, "GS-11": SES3}
 
 
+PAGE_A, PAGE_B = "pg_" + "a" * 26, "pg_" + "b" * 26
+PAGES = [{"page_id": PAGE_B, "title": "Weekly notes", "about": "What we said", "pinned": False, "updated_at": "2026-11-28T11:00:00Z", "topics": ["notes"]},
+         {"page_id": PAGE_A, "title": "Money", "about": "Revenue, costs and margins", "pinned": True, "updated_at": "2026-11-27T09:00:00Z",
+          "topics": ["money"]}]
+PAGE_LIVE = {PAGE_A: {"schema": 1, "page": {"page_id": PAGE_A, "title": "Money", "about": "Revenue, costs and margins"}, "widgets": [
+    {"id": "mrr", "kind": "number", "title": "MRR", "source": {"name": "admin.money_counts", "params": {}}, "options": {"format": "money", "cents": True},
+     "reading": {"state": "ok", "age_s": 300, "data": {"value": 412300, "previous": 380000, "delta": 32300}}},
+    {"id": "signups", "kind": "number", "title": "Signups", "source": {"name": "store.stats", "params": {}}, "options": {},
+     "reading": {"state": "ok", "age_s": 60, "data": {"value": 412, "previous": 400, "delta": 12}}},
+    {"id": "pnl", "kind": "table", "title": "Monthly P&L", "source": {"name": "admin.money_counts", "params": {}}, "options": {"format": "money", "cents": True},
+     "reading": {"state": "ok", "age_s": 300, "data": {"columns": ["month", "revenue", "net"], "rows": [["2026-10", 318000, None], ["2026-11", 389000, 209100]]}}},
+    {"id": "cac", "kind": "number", "title": "CAC", "source": {"name": "admin.money_counts", "params": {}}, "options": {"format": "money", "cents": True},
+     "reading": {"state": "ok", "age_s": 300, "data": {"value": None, "previous": None, "delta": None},
+                 "unavailable": [{"section": "unit_economics.cac", "reason": "No acquisition spend is counted yet."}]}},
+    {"id": "gone", "kind": "bars", "title": "Old bars", "source": {"name": "admin.old", "params": {}}, "options": {},
+     "reading": {"state": "broken", "why": "no field \"x\" in what the source answers", "data": None}},
+    {"id": "how", "kind": "note", "title": "How to read this", "options": {"text": "Every number is in cents.\nMargins below zero lose money."},
+     "reading": {"state": "ok", "data": None}},
+    {"id": "todo", "kind": "checklist", "title": "To do", "options": {"items": [{"text": "Price the studio plan", "done": True}, {"text": "Ship", "done": False}]},
+     "reading": {"state": "ok", "data": None}}]}}
+
+
 class Store:
     """The fake store's state. Tests change it directly."""
 
@@ -196,6 +218,8 @@ class Store:
         self.events_written = 0       # request.answered events the store wrote
         self.mail = Mail()            # slice 2b: own sessions, mailboxes, messages, editions
         self.command = Command()      # the Command Center, calendar, crew, feedback and direction
+        self.pages = [dict(p) for p in PAGES]   # the company's pages (bromigos ghosts pages)
+        self.page_live = json.loads(json.dumps(PAGE_LIVE))
 
     def log(self, path, headers):
         with self.lock:
@@ -252,6 +276,13 @@ class Handler(CommandRoutes, MailRoutes, BaseHTTPRequestHandler):
         rest = parts[3:]
         if self.mail_get(rest, qs):
             return
+        if rest == ["pages"]:
+            words = (qs.get("q") or "").lower().split()
+            rows = [p for p in st.pages if all(w in (p["title"] + " " + p.get("about", "") + " " + " ".join(p.get("topics", []))).lower() for w in words)]
+            return self.send_json(200, {"schema": 1, "company": COMPANY, "pages": rows})
+        if len(rest) == 3 and rest[0] == "pages" and rest[2] == "live":
+            doc = st.page_live.get(rest[1])
+            return self.send_json(200, doc) if doc else self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
         if rest == ["sessions"]:
             limit = int(qs.get("limit") or 50)
             start = int(qs.get("cursor") or 0)
