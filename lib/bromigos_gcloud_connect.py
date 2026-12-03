@@ -13,7 +13,12 @@ own gcloud sign-in on this computer, which is used for this one run and never ag
     broker's;
   * the service account, its read roles, one custom role for its operational acts, and
     the one roles/iam.workloadIdentityUser binding for the broker's principal;
-  * the Pub/Sub topics it may publish to and the subscriptions it may pull, when listed.
+  * the Pub/Sub topics it may publish to and the subscriptions it may pull, when listed;
+  * the event bus's plumbing (`roles.events`, BROMI-1188): each source's topic and pull
+    subscription, publish on the topic for its sender alone (Cloud Monitoring's
+    notification agent, or Gmail's push account), the service account subscribe on the
+    subscription, and an alert topic's Pub/Sub notification channel. Made here, with the
+    founder's sign-in; the service account gets no permission to make or grant them.
 
 What to make comes from the company's file in the lab's repository
 (`helm/agent-broker/gcp/<company>.json`: `setup`, `roles`, `broker`). The issuer and the
@@ -62,6 +67,10 @@ ACT_APIS = {
 # they are never turned on here: with Compute Engine off there is nothing for
 # the read to see, and a founder who starts using it turns it on.
 COMPUTE_BOUND = ("compute.googleapis.com", "container.googleapis.com")
+# Who publishes to an event topic (roles.events `sender`), by the project's number.
+SENDERS = {"monitoring": "serviceAccount:service-{number}@gcp-sa-monitoring-notification.iam.gserviceaccount.com",
+           "gmail": "serviceAccount:gmail-api-push@system.gserviceaccount.com"}
+CHANNEL_NAME = "Agents' event bus"
 FILE_DIR = os.path.join("helm", "agent-broker", "gcp")
 _PROJECT = re.compile(r"[a-z][a-z0-9-]{4,28}[a-z0-9]")
 _NAME = re.compile(r"[a-z][a-z0-9-]{2,30}[a-z0-9]")
@@ -138,9 +147,15 @@ def load_file(lab_repo: str, company: str) -> tuple[str, dict]:
         if _NEVER.search(name) and name not in _METADATA_ONLY:
             raise Problem(f"{path}: {name} is never given to the agents' identity (the founders' areas: IAM, secrets, billing, "
                           "creating or deleting anything)", 2)
-    for key in ("run_as", "subscriptions"):
+    for key in ("run_as", "subscriptions", "events"):
         if not isinstance(roles.get(key, []), list):
             raise Problem(f"{path}: roles.{key} is a list", 2)
+    for entry in roles.get("events") or []:
+        if (not isinstance(entry, dict) or set(entry) - {"topic", "subscription", "sender", "channel"} or entry.get("sender") not in SENDERS
+                or not all(isinstance(entry.get(k), str) and _TOPIC.fullmatch(entry[k]) for k in ("topic", "subscription"))
+                or not isinstance(entry.get("channel", False), bool) or (entry.get("channel") and entry["sender"] != "monitoring")):
+            raise Problem(f"{path}: roles.events is [{{topic, subscription, sender: monitoring | gmail, channel: true | false}}] "
+                          "(a channel only for Cloud Monitoring's alerts)", 2)
     return path, doc
 
 
@@ -360,7 +375,10 @@ class Plan:
             self.steps.append((f"let it make Cloud Run revisions as {runtime} (restart and scale need it)",
                                self.g("iam", "service-accounts", "add-iam-policy-binding", runtime, "--role=roles/iam.serviceAccountUser",
                                       f"--member={member}", "--format=none")))
-        for sub in roles.get("subscriptions") or []:
+        events = roles.get("events") or []
+        for entry in events:
+            self._event(entry, member)
+        for sub in list(dict.fromkeys(list(roles.get("subscriptions") or []) + [e["subscription"] for e in events])):
             if not isinstance(sub, str) or not _TOPIC.fullmatch(sub):
                 raise Problem(f"roles.subscriptions: {str(sub)[:80]} is not a subscription's name", 2)
             sub_policy = _json(run, self.g("pubsub", "subscriptions", "get-iam-policy", sub, "--format=json")) or {}
@@ -375,6 +393,33 @@ class Plan:
         self.notes.append("Billing at the billing-account level (roles/billing.viewer) is not given: it sees every project on the account. "
                           "A founder gives it separately if wanted.")
         return self
+
+    def _event(self, entry: dict, member: str) -> None:
+        """One `roles.events` entry: its topic, the sender's publish right, its
+        subscription and, for an alert topic, its notification channel (the
+        subscriber's right comes with roles.subscriptions)."""
+        run, p = self.run, self.project
+        topic, sub = entry["topic"], entry["subscription"]
+        if _json(run, self.g("pubsub", "topics", "describe", topic, "--format=json")) is None:
+            self.steps.append((f"make the event topic {topic}", self.g("pubsub", "topics", "create", topic)))
+        sender = SENDERS[entry["sender"]].format(number=self.number)
+        policy = _json(run, self.g("pubsub", "topics", "get-iam-policy", topic, "--format=json")) or {}
+        if not any(b.get("role") == "roles/pubsub.publisher" and sender in (b.get("members") or []) for b in policy.get("bindings") or []):
+            self.steps.append((f"let {sender.split(':', 1)[1]} publish to {topic} (and nobody new else)",
+                               self.g("pubsub", "topics", "add-iam-policy-binding", topic, f"--member={sender}", "--role=roles/pubsub.publisher",
+                                      "--format=none")))
+        if _json(run, self.g("pubsub", "subscriptions", "describe", sub, "--format=json")) is None:
+            self.steps.append((f"make the subscription {sub} on {topic} (7 days, never expiring)",
+                               self.g("pubsub", "subscriptions", "create", sub, f"--topic={topic}", "--ack-deadline=60",
+                                      "--message-retention-duration=7d", "--expiration-period=never")))
+        if entry.get("channel"):
+            full = f"projects/{p}/topics/{topic}"
+            channels = _json(run, self.g("beta", "monitoring", "channels", "list", '--filter=type="pubsub"', "--format=json"))
+            found = [c for c in channels if isinstance(c, dict) and (c.get("labels") or {}).get("topic") == full] if isinstance(channels, list) else []
+            if not found:
+                self.steps.append((f"make the alerts' Pub/Sub notification channel to {topic} (the broker adds it to the alerting policies)",
+                                   self.g("beta", "monitoring", "channels", "create", f"--display-name={CHANNEL_NAME}", "--type=pubsub",
+                                          f"--channel-labels=topic={full}")))
 
 
 def _runtime_of(item: dict, job: bool) -> str:
