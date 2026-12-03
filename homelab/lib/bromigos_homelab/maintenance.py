@@ -1,4 +1,14 @@
-"""Reviewed maintenance checklists and optional private Ansible runbooks."""
+"""Reviewed maintenance checklists and optional private Ansible runbooks.
+
+Two kinds of plan, from the operator's profile: the rack's `shutdown` and `startup`
+checklists (with their fixed checkpoints), and named lab changes (`steps.<name>`, such as a
+Vault play), which carry only their own steps. A runbook step may be previewed when the plan
+is made (`preview = "check"`: `ansible-playbook --check`, and only which tasks would change on
+which hosts is kept; never a value) and verified after it ran (`verify = {kind =
+"vault-metadata", paths = [...]}`: each path's metadata must show a live version, read with
+the operator's own Vault login; `fresh = true`: written since the step started). Values are
+never read.
+"""
 import argparse
 import contextlib
 import datetime as dt
@@ -160,17 +170,39 @@ def _git(repo, args):
     return result.stdout.strip()
 
 
+RACK = ('shutdown', 'startup')
+NAME = re.compile(r'[a-z][a-z0-9-]{0,63}')
+VAULT_PATH = re.compile(r'[A-Za-z0-9_.-]{1,100}(/[A-Za-z0-9_.@-]{1,100}){1,12}')
+
+
+def _verify_spec(verify):
+    if verify is None:
+        return
+    if not isinstance(verify, dict) or set(verify) - {'kind', 'paths', 'fresh'} or verify.get('kind') != 'vault-metadata':
+        raise MaintenanceError('A step\'s verify must be {kind = "vault-metadata", paths = [...]}')
+    paths = verify.get('paths')
+    if not isinstance(paths, list) or not 1 <= len(paths) <= 50 or not all(isinstance(p, str) and VAULT_PATH.fullmatch(p) and '..' not in p.split('/') for p in paths):
+        raise MaintenanceError('verify paths must be 1 to 50 Vault paths such as secret/team/app (mount first)')
+    if not isinstance(verify.get('fresh', False), bool):
+        raise MaintenanceError('verify fresh is true or false')
+
+
 def _steps(profile, mode):
     configured = profile.get('steps', {})
-    if not isinstance(configured, dict) or set(configured) - {'shutdown', 'startup'}:
-        raise MaintenanceError('Profile steps must contain shutdown or startup lists')
-    steps = configured.get(mode, builtin_steps(mode))
+    if not isinstance(configured, dict) or not all(isinstance(k, str) and NAME.fullmatch(k) for k in configured):
+        raise MaintenanceError('Profile steps must be named lists: shutdown, startup, or a lab change such as vault-tokens')
+    if mode not in RACK and mode not in configured:
+        raise MaintenanceError('Choose shutdown, startup or a lab change your profile names under steps')
+    steps = configured.get(mode, builtin_steps(mode) if mode in RACK else None)
     if not isinstance(steps, list) or not steps:
         raise MaintenanceError('A maintenance plan needs an ordered list of steps')
-    steps = _guards(mode) + steps + [_manual('checkpoint-record', 'Record the actual equipment state', 'Inspect the equipment and record your confirmation. This checklist records operator acknowledgements; it does not verify that equipment is powered off.' if mode == 'shutdown' else 'Inspect the equipment and confirm the expected services are ready. This records your acknowledgement, not an automatic health verification.')]
+    if mode not in RACK:
+        steps = list(steps)
+    else:
+        steps = _guards(mode) + steps + [_manual('checkpoint-record', 'Record the actual equipment state', 'Inspect the equipment and record your confirmation. This checklist records operator acknowledgements; it does not verify that equipment is powered off.' if mode == 'shutdown' else 'Inspect the equipment and confirm the expected services are ready. This records your acknowledgement, not an automatic health verification.')]
     ids = set()
     for step in steps:
-        if not isinstance(step, dict) or set(step) - {'id', 'title', 'detail', 'kind', 'playbook', 'timeout'}:
+        if not isinstance(step, dict) or set(step) - {'id', 'title', 'detail', 'kind', 'playbook', 'timeout', 'preview', 'verify'}:
             raise MaintenanceError('Invalid maintenance step fields')
         ident = step.get('id', '')
         if not isinstance(ident, str) or not re.fullmatch(r'[a-z][a-z0-9-]{0,63}', ident) or ident in ids:
@@ -180,6 +212,9 @@ def _steps(profile, mode):
             raise MaintenanceError('Each step needs a kind, title and instructions')
         if step['kind'] == 'ansible' and (type(step.get('timeout', 600)) is not int or not 1 <= step.get('timeout', 600) <= 7200):
             raise MaintenanceError('Runbook timeout must be 1 through 7200 seconds')
+        if 'preview' in step and (step['kind'] != 'ansible' or step['preview'] != 'check'):
+            raise MaintenanceError('preview = "check" is for a runbook (ansible) step only')
+        _verify_spec(step.get('verify'))
     return steps
 
 
@@ -204,12 +239,15 @@ def _binding(profile, steps):
 
 
 def plan(mode, profile_name='default', profile_file=None):
-    if mode not in ('shutdown', 'startup'):
-        raise MaintenanceError('Choose shutdown or startup')
+    if not isinstance(mode, str) or not NAME.fullmatch(mode):
+        raise MaintenanceError('Choose shutdown, startup or a lab change your profile names under steps')
     profile, origin = load_profile(profile_name, profile_file)
     steps = _steps(profile, mode)
     binding = _binding(profile, steps)
+    previews = {step['id']: _preview(profile, step) for step in steps if step.get('preview') == 'check'}
     record = dict(id='plan-' + secrets.token_hex(8), mode=mode, created=_now(), origin=origin, steps=steps, binding_digest=_digest(binding), state='planned', equipment_state='not verified')
+    if previews:
+        record['previews'] = previews
     record['digest'] = _digest(record)
     _write(_path('plans', record['id']), record)
     return record
@@ -230,17 +268,145 @@ def _validated(record):
 
 def render(record):
     print(f"{record['id']} · {record['mode']} · {record['state']}")
-    print('Equipment state: not automatically verified. Manual steps record operator confirmations.')
+    if record['mode'] in RACK:
+        print('Equipment state: not automatically verified. Manual steps record operator confirmations.')
+    previews = record.get('previews', {})
     for index, step in enumerate(record['steps'], 1):
         print(f"{index}. [{step['kind']}] {step['title']} ({step['id']})\n   {step['detail']}")
+        seen = previews.get(step['id'])
+        if seen is not None:
+            changed = seen.get('changed', [])
+            hosts = sorted({c['host'] for c in changed})
+            if changed:
+                print(f"   Preview (ansible --check): {len(changed)} change(s) on {', '.join(hosts)}")
+                for c in changed[:20]:
+                    print(f"     - {c['task']} ({c['host']})")
+                if len(changed) > 20:
+                    print(f"     - and {len(changed) - 20} more")
+            else:
+                print('   Preview (ansible --check): nothing would change')
+        if step.get('verify'):
+            v = step['verify']
+            print(f"   Then checks Vault has {len(v['paths'])} path(s){' written by this step' if v.get('fresh') else ''}: " + ', '.join(v['paths'][:5]) + (' …' if len(v['paths']) > 5 else ''))
+
+
+def _ansible_env(profile, repo):
+    return dict(os.environ, ANSIBLE_CONFIG=str(repo / 'ansible.cfg') if (repo / 'ansible.cfg').is_file() else os.devnull, ANSIBLE_HOST_KEY_CHECKING='True', ANSIBLE_NO_LOG='true', BROMIGOS_KUBE_CONTEXT=profile['context'], KUBE_CONTEXT=profile['context'])
+
+
+_TASK = re.compile(r'^TASK \[(.{1,300}?)\] \**\s*$')
+_CHANGED = re.compile(r'^changed: \[([^\]\s]{1,200})\]')
+_FAILED = re.compile(r'^(?:fatal|failed): \[([^\]\s]{1,200})\]')
+_UNREACHABLE = re.compile(r'^fatal: \[([^\]\s]{1,200})\]: UNREACHABLE')
+_PRINTABLE = re.compile(r'[^ -~]')
+
+
+def parse_check(output):
+    """From `ansible-playbook --check`'s default output, only which tasks would change on which
+    hosts, and which hosts failed or were unreachable: never a result, a diff or a value (the
+    run has ANSIBLE_NO_LOG on, and nothing after a host's name is kept)."""
+    changed, failed, unreachable, task = [], set(), set(), ''
+    for line in (output or '').splitlines():
+        m = _TASK.match(line)
+        if m:
+            task = _PRINTABLE.sub('', m.group(1))[:120]
+            continue
+        m = _CHANGED.match(line)
+        if m and task:
+            entry = dict(task=task, host=_PRINTABLE.sub('', m.group(1)))
+            if entry not in changed:
+                changed.append(entry)
+            continue
+        m = _UNREACHABLE.match(line)
+        if m:
+            unreachable.add(_PRINTABLE.sub('', m.group(1)))
+            continue
+        m = _FAILED.match(line)
+        if m:
+            failed.add(_PRINTABLE.sub('', m.group(1)))
+    return dict(changed=changed, failed=sorted(failed), unreachable=sorted(unreachable))
+
+
+def _preview(profile, step):
+    """The step's runbook in check mode, when the plan is made: what would change, kept in the
+    plan (and so in its digest). A preview that fails or can't reach a host saves no plan."""
+    repo = Path(profile['repo']).expanduser().resolve()
+    inventory, playbook = _inside(repo, profile['inventory']), _inside(repo, step['playbook'])
+    env = dict(_ansible_env(profile, repo), ANSIBLE_STDOUT_CALLBACK='default', ANSIBLE_NOCOLOR='1', ANSIBLE_DISPLAY_SKIPPED_HOSTS='false', ANSIBLE_DISPLAY_OK_HOSTS='false')
+    try:
+        result = subprocess.run(['ansible-playbook', '--check', '-i', str(inventory), str(playbook)], cwd=repo, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=step.get('timeout', 600))
+    except subprocess.TimeoutExpired:
+        raise MaintenanceError(f"The preview of {step['id']} timed out; no plan was saved") from None
+    except OSError:
+        raise MaintenanceError('The preview could not start; check the installed Ansible tools and authentication') from None
+    seen = parse_check(result.stdout)
+    if result.returncode or seen['failed'] or seen['unreachable']:
+        where = ', '.join(seen['unreachable'] + seen['failed'])
+        raise MaintenanceError(f"The preview (ansible --check) of {step['id']} failed" + (f" on {where}" if where else '') + '; no plan was saved. Run the runbook in check mode yourself to see why')
+    return seen
+
+
+def _vault_time(text):
+    m = re.fullmatch(r'(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?(Z|[+-]\d\d:\d\d)', text or '')
+    if not m:
+        return None
+    frac = (m.group(2) or '.0')[:7]
+    return dt.datetime.fromisoformat(m.group(1) + frac + ('+00:00' if m.group(3) == 'Z' else m.group(3)))
+
+
+def vault_metadata(path):
+    """A KV v2 path's metadata (`vault kv metadata get`), with the operator's own Vault login:
+    never its value. None when Vault has no such path or won't say."""
+    try:
+        result = subprocess.run(['vault', 'kv', 'metadata', 'get', '-format=json', path], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode:
+        return None
+    try:
+        data = json.loads(result.stdout).get('data') or {}
+    except (ValueError, AttributeError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def verify(step, started, read=None):
+    """Each of the step's Vault paths: (path, ok, words). Live means the current version is
+    neither deleted nor destroyed; `fresh` also wants it written since `started`."""
+    read = read or vault_metadata
+    spec = step.get('verify') or {}
+    since = _vault_time(started.replace('+00:00', 'Z')) if started else None
+    out = []
+    for path in spec.get('paths', []):
+        data = read(path)
+        if not data:
+            out.append((path, False, 'not in Vault (or your Vault login may not read its metadata)'))
+            continue
+        version = data.get('current_version') or 0
+        live = (data.get('versions') or {}).get(str(version)) or {}
+        if not version or live.get('destroyed') or live.get('deletion_time'):
+            out.append((path, False, 'no live version'))
+            continue
+        written = _vault_time(data.get('updated_time'))
+        if spec.get('fresh') and (written is None or since is None or written < since):
+            out.append((path, False, f'version {version}, but not written by this step'))
+            continue
+        out.append((path, True, f'version {version}'))
+    return out
+
+
+def _check_verify(step, started):
+    results = verify(step, started)
+    missing = [f'{path}: {words}' for path, ok, words in results if not ok]
+    if missing:
+        raise MaintenanceError('Verify failed: ' + '; '.join(missing[:10]) + ('' if len(missing) <= 10 else f'; and {len(missing) - 10} more'))
+    return f"Vault has all {len(results)} path(s) (metadata only)"
 
 
 def _runbook(profile, step):
     repo = Path(profile['repo']).expanduser().resolve()
     inventory, playbook = _inside(repo, profile['inventory']), _inside(repo, step['playbook'])
-    env = dict(os.environ, ANSIBLE_CONFIG=str(repo / 'ansible.cfg') if (repo / 'ansible.cfg').is_file() else os.devnull, ANSIBLE_HOST_KEY_CHECKING='True', ANSIBLE_NO_LOG='true', BROMIGOS_KUBE_CONTEXT=profile['context'], KUBE_CONTEXT=profile['context'])
-    if (repo / 'ansible.cfg').is_file():
-        env['ANSIBLE_CONFIG'] = str(repo / 'ansible.cfg')
+    env = _ansible_env(profile, repo)
     try:
         result = subprocess.run(['ansible-playbook', '-i', str(inventory), str(playbook)], cwd=repo, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=step.get('timeout', 600))
     except subprocess.TimeoutExpired:
@@ -268,7 +434,7 @@ def execute(ident, resume=False, approved=False):
                     raise MaintenanceError('This plan already has an execution record. Resume its paused run, or inspect the equipment and create a new reviewed plan; run will not repeat it')
             journal = dict(id='run-' + secrets.token_hex(8), plan_id=ident, mode=record['mode'], created=_now(), state='awaiting approval', equipment_state='not verified', steps=[])
         profile = _validated(record)
-        if any(step['state'] in ('started', 'unknown') for step in journal['steps']):
+        if any(step['state'] in ('started', 'unknown', 'unverified') for step in journal['steps']):
             raise MaintenanceError('A previous step has an uncertain result. Inspect the equipment and create a new reviewed plan; resume will not repeat it')
         render(record)
         if not sys.stdin.isatty():
@@ -299,7 +465,15 @@ def execute(ident, resume=False, approved=False):
                     _write(path, journal)
                     print('Paused. Equipment state remains unverified. Resume with ' + journal['id'])
                     return journal
-                journal['steps'].append(dict(id=step['id'], state='completed', evidence='recorded operator confirmation', finished=_now()))
+                entry = dict(id=step['id'], state='completed', evidence='recorded operator confirmation', finished=_now())
+                if step.get('verify'):
+                    try:
+                        entry['evidence'] += '; ' + _check_verify(step, journal.get('created'))
+                    except MaintenanceError:
+                        journal['state'] = 'paused'
+                        _write(path, journal)
+                        raise
+                journal['steps'].append(entry)
                 _write(path, journal)
                 continue
             try:
@@ -318,11 +492,22 @@ def execute(ident, resume=False, approved=False):
                 journal['state'] = 'stopped'
                 _write(path, journal)
                 raise
-            entry.update(state='completed', evidence='runbook exited successfully; equipment state not independently verified', finished=_now())
+            evidence = 'runbook exited successfully; equipment state not independently verified'
+            if step.get('verify'):
+                try:
+                    evidence = 'runbook exited successfully; ' + _check_verify(step, entry['started'])
+                except MaintenanceError:
+                    entry.update(state='unverified', evidence='runbook exited successfully; its verify failed', finished=_now())
+                    journal['state'] = 'stopped'
+                    _write(path, journal)
+                    raise
+                print('  ' + evidence)
+            entry.update(state='completed', evidence=evidence, finished=_now())
             _write(path, journal)
         journal['state'] = 'completed'
         _write(path, journal)
-        print('Checklist completed. Operator confirmations recorded; equipment power state is not automatically verified.')
+        print('Checklist completed. Operator confirmations recorded; equipment power state is not automatically verified.' if record['mode'] in RACK
+              else 'Change completed' + (' and verified.' if any(s.get('verify') for s in record['steps']) else '.'))
         return journal
 
 
@@ -345,8 +530,8 @@ def main(argv=None):
     checking.add_argument('--json', action='store_true')
     status_parser = sub.add_parser('status', help='Show saved plans and execution records; equipment state is not inferred')
     status_parser.add_argument('--json', action='store_true')
-    planning = sub.add_parser('plan', help='Save and show a checklist without executing runbooks')
-    planning.add_argument('mode', choices=('shutdown', 'startup'))
+    planning = sub.add_parser('plan', help='Save and show a checklist (and each previewed runbook\'s check-mode changes) without executing runbooks')
+    planning.add_argument('mode', help='shutdown, startup, or a lab change your profile names under steps (such as vault-tokens)')
     planning.add_argument('--profile', default='default')
     planning.add_argument('--profile-file', help='Private TOML profile; relative repository paths resolve beside this file')
     planning.add_argument('--json', action='store_true')

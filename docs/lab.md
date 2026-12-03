@@ -31,7 +31,7 @@ shows *unreachable*, and nothing crashes.
 | `bromigos lab provision …` | Generate and apply Core or Advanced on your own target ([lab-provision.md](lab-provision.md)). |
 | `bromigos lab network setup`, `join`, `connect`, `status`, `approve`, `remove`, `rotate` | Run the lab's own private network, Headscale, and join machines to it ([lab-network.md](lab-network.md)). |
 | `bromigos lab power …` | Read supported PDU outlets and plan reviewed changes ([below](#pdu-power)). |
-| `bromigos lab maintenance …` | Plan, follow and resume an ordered shutdown or startup ([below](#rack-maintenance)). |
+| `bromigos lab maintenance …` | Plan, follow and resume an ordered shutdown or startup, or a named lab change with its runbooks previewed and its Vault paths verified ([below](#rack-maintenance)). |
 | `bromigos lab apps`, `show`, `add`, `remove`, `restart`, `logs`, `budget` | On bromigOS Server: the apps it runs, each one's state, memory, data and page; add and remove them ([below](#apps-on-a-server)). |
 | `bromigos lab backups`, `list`, `show`, `restore`, `test` | On bromigOS Server: whether its backups are healthy, what's in them, getting files back, and a test restore ([server.md](server.md#backups)). |
 | `bromigos lab backups go-bag`, `drives`, `setup`, `run`, `forget` | On bromigOS Server: the Go Bag, a copy of the backup on a USB drive you carry away ([server.md](server.md#the-go-bag)). |
@@ -61,7 +61,7 @@ See the manual’s [rack maintenance instructions](../manual/src/lab.md#rack-mai
 
 ### Maintenance profiles
 
-The command accepts `plan shutdown|startup [--profile NAME] [--profile-file PATH] [--json]`,
+The command accepts `plan shutdown|startup|CHANGE [--profile NAME] [--profile-file PATH] [--json]`,
 `check [--json]`, `status [--json]`, `run PLAN_ID [--yes]` and `resume RUN_ID [--yes]`.
 `check` reads the configured doctor checks; it does not verify backups or power.
 With no subcommand,
@@ -105,6 +105,34 @@ Git repository and an explicit context. Plan creation binds the profile, reposit
 commit and referenced files. A changed binding requires a new plan. Use existing
 Ansible authentication; never put credentials in profile fields or journal notes.
 Runbook timeouts default to 600 seconds and must be between 1 and 7200 seconds.
+
+### Lab changes: preview, then verify
+
+A profile can also name lab changes beside `shutdown` and `startup`: any other list under
+`steps` (such as `steps.vault-tokens`) is a plan of its own, `plan vault-tokens`, with only
+its own steps (no rack checkpoints). Two step fields make such a change one reviewed yes:
+
+```toml
+[[steps.vault-tokens]]
+id = "vault-play"
+title = "The Vault play"
+detail = "Writes the receiver's and broker's tokens and policies."
+kind = "ansible"
+playbook = "ansible/vault.yml"
+preview = "check"
+verify = { kind = "vault-metadata", paths = ["secret/team/receiver", "secret/team/broker"], fresh = true }
+```
+
+- `preview = "check"` (runbook steps): `plan` runs the playbook with `--check` and keeps
+  only which tasks would change on which hosts (`ANSIBLE_NO_LOG` stays on; no result, diff
+  or value is read). They are saved in the plan, so its digest covers them, and shown
+  before the one yes. A preview that fails or can't reach a host saves no plan.
+- `verify = {kind = "vault-metadata", paths = [...]}` (any step): after the step, each path's
+  metadata (`vault kv metadata get`, with your own Vault login; the mount first) must show a
+  current version that is neither deleted nor destroyed. `fresh = true` also wants it written
+  since the step started (a manual step: since the run started). Values are never read. A
+  runbook whose verify fails is recorded `unverified` and the run stops; resume refuses to
+  repeat it. A manual step's failed verify pauses the run.
 
 Saved JSON plans and run journals use mode `0600` below
 `$XDG_STATE_HOME/bromigos/lab/maintenance/` (the default is

@@ -212,3 +212,124 @@ class Maintenance(unittest.TestCase):
             self.assertEqual(M.main(['check']), 0)
         self.assertIn('1 fail', self.out.getvalue())
         self.assertIn('Unreachable: No connection', self.out.getvalue())
+
+
+CHECK_OUTPUT = """
+PLAY [vault] *******************************************************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [vault-1]
+
+TASK [Write the receiver's token] **********************************************
+changed: [vault-1] => {"censored": "TEST-SECRET-VALUE"}
+
+TASK [Write the broker's policy] ***********************************************
+changed: [vault-1]
+changed: [vault-1]
+
+PLAY RECAP *********************************************************************
+vault-1                    : ok=3    changed=2    unreachable=0    failed=0    skipped=0
+"""
+
+
+class LabChange(Maintenance):
+    """A named lab change: a runbook previewed in check mode when planned, then verified in
+    Vault (metadata only) after it ran."""
+
+    def change(self, verify=None, preview=True):
+        repo = self.automated()
+        (repo / 'vault.yml').write_text('---\n- hosts: vault\n  tasks: []\n')
+        step = dict(id='vault-play', title='The Vault play', detail='Writes the new tokens.', kind='ansible', playbook='vault.yml', timeout=30)
+        if preview:
+            step['preview'] = 'check'
+        step['verify'] = verify or {'kind': 'vault-metadata', 'paths': ['secret/homelab/arc/receiver', 'secret/homelab/arc/broker'], 'fresh': True}
+        self.settings['profile']['steps']['vault-tokens'] = [step]
+        return step
+
+    def metadata(self, when='2999-01-01T00:00:00.123456789Z', version=2, **live):
+        return {'current_version': version, 'updated_time': when, 'versions': {str(version): {'deletion_time': '', 'destroyed': False, **live}}}
+
+    def test_the_preview_keeps_only_which_tasks_would_change(self):
+        self.change()
+        with mock.patch.object(M.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, stdout=CHECK_OUTPUT, stderr='TEST-SECRET-VALUE')) as run:
+            record = M.plan('vault-tokens')
+        args, kwargs = run.call_args
+        self.assertEqual(args[0][:2], ['ansible-playbook', '--check'])
+        self.assertEqual(kwargs['env']['ANSIBLE_NO_LOG'], 'true')
+        self.assertEqual(record['previews']['vault-play'], {'changed': [{'task': "Write the receiver's token", 'host': 'vault-1'},
+                                                                      {'task': "Write the broker's policy", 'host': 'vault-1'}],
+                                                         'failed': [], 'unreachable': []})
+        self.assertNotIn('TEST-SECRET-VALUE', json.dumps(record))
+        self.assertEqual([s['id'] for s in record['steps']], ['vault-play'])          # a lab change: no rack checkpoints
+        M.render(record)
+        self.assertIn('Preview (ansible --check): 2 change(s) on vault-1', self.out.getvalue())
+        self.assertIn("Write the receiver's token (vault-1)", self.out.getvalue())
+        self.assertIn('Then checks Vault has 2 path(s) written by this step', self.out.getvalue())
+
+    def test_a_failed_preview_saves_no_plan(self):
+        self.change()
+        failed = CHECK_OUTPUT + 'fatal: [vault-2]: UNREACHABLE! => {"msg": "TEST-SECRET-VALUE"}\n'
+        with mock.patch.object(M.subprocess, 'run', return_value=subprocess.CompletedProcess([], 4, stdout=failed, stderr='')):
+            with self.assertRaisesRegex(M.MaintenanceError, 'failed on vault-2; no plan was saved') as caught:
+                M.plan('vault-tokens')
+        self.assertNotIn('TEST-SECRET-VALUE', str(caught.exception))
+        self.assertEqual(M.status()['plans'], [])
+
+    def test_run_then_verify_reads_metadata_only(self):
+        self.change()
+        with mock.patch.object(M.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, stdout=CHECK_OUTPUT, stderr='')):
+            record = M.plan('vault-tokens')
+        with mock.patch.object(M, '_runbook') as run, mock.patch.object(M, 'vault_metadata', side_effect=lambda p: self.metadata()) as meta:
+            journal = M.execute(record['id'], approved=True)
+        run.assert_called_once()
+        self.assertEqual([c.args[0] for c in meta.call_args_list], ['secret/homelab/arc/receiver', 'secret/homelab/arc/broker'])
+        self.assertEqual(journal['state'], 'completed')
+        self.assertIn('Vault has all 2 path(s)', journal['steps'][0]['evidence'])
+        self.assertIn('Change completed and verified.', self.out.getvalue())
+
+    def test_a_failed_verify_stops_and_resume_never_repeats(self):
+        self.change()
+        with mock.patch.object(M.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, stdout=CHECK_OUTPUT, stderr='')):
+            record = M.plan('vault-tokens')
+        stale = self.metadata(when='2000-01-01T00:00:00Z')
+        with mock.patch.object(M, '_runbook'), mock.patch.object(M, 'vault_metadata', side_effect=lambda p: stale if p.endswith('receiver') else None):
+            with self.assertRaisesRegex(M.MaintenanceError, 'receiver: version 2, but not written by this step; secret/homelab/arc/broker: not in Vault'):
+                M.execute(record['id'], approved=True)
+        journal = M._read('runs', M.status()['runs'][0]['id'])
+        self.assertEqual((journal['state'], journal['steps'][0]['state']), ('stopped', 'unverified'))
+        with mock.patch.object(M, '_runbook') as run, self.assertRaisesRegex(M.MaintenanceError, 'uncertain'):
+            M.execute(journal['id'], resume=True)
+        run.assert_not_called()
+
+    def test_a_deleted_or_destroyed_version_isnt_live(self):
+        step = {'verify': {'kind': 'vault-metadata', 'paths': ['secret/a/b', 'secret/a/c', 'secret/a/d']}}
+        answers = {'secret/a/b': self.metadata(), 'secret/a/c': self.metadata(destroyed=True), 'secret/a/d': self.metadata(deletion_time='2026-01-01T00:00:00Z')}
+        self.assertEqual([ok for _p, ok, _w in M.verify(step, M._now(), read=answers.get)], [True, False, False])
+
+    def test_vault_metadata_never_reads_a_value(self):
+        with mock.patch.object(M.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, stdout=json.dumps({'data': self.metadata()}), stderr='')) as run:
+            self.assertEqual(M.vault_metadata('secret/a/b')['current_version'], 2)
+        self.assertEqual(run.call_args.args[0], ['vault', 'kv', 'metadata', 'get', '-format=json', 'secret/a/b'])
+
+    def test_bad_steps_are_refused(self):
+        self.change(verify={'kind': 'vault-values', 'paths': ['secret/a/b']})
+        with self.assertRaisesRegex(M.MaintenanceError, 'vault-metadata'):
+            M.plan('vault-tokens')
+        self.settings['profile']['steps']['vault-tokens'][0]['verify'] = {'kind': 'vault-metadata', 'paths': ['secret/../root']}
+        with self.assertRaisesRegex(M.MaintenanceError, 'Vault paths'):
+            M.plan('vault-tokens')
+        self.settings['profile']['steps']['vault-tokens'] = [M._manual('look', 'Look', 'Look yourself.') | {'preview': 'check'}]
+        with self.assertRaisesRegex(M.MaintenanceError, 'runbook'):
+            M.plan('vault-tokens')
+        with self.assertRaisesRegex(M.MaintenanceError, 'lab change your profile names'):
+            M.plan('not-named')
+
+    def test_a_manual_step_can_be_verified_too(self):
+        self.profile()
+        self.settings['profile']['steps']['hand-token'] = [M._manual('paste', 'Paste the token', 'With vault kv put, yourself.') | {'verify': {'kind': 'vault-metadata', 'paths': ['secret/a/b']}}]
+        record = M.plan('hand-token')
+        with mock.patch.object(M.sys.stdin, 'isatty', return_value=True), mock.patch('builtins.input', side_effect=['yes', 'done paste']), \
+                mock.patch.object(M, 'vault_metadata', return_value=None):
+            with self.assertRaisesRegex(M.MaintenanceError, 'secret/a/b: not in Vault'):
+                M.execute(record['id'])
+        self.assertEqual(M._read('runs', M.status()['runs'][0]['id'])['state'], 'paused')
