@@ -10,15 +10,16 @@ Read from the capabilities, whatever runs the lab:
     llama.cpp's llama-server (router mode: its GGUF models and which are loaded), the
     OpenAI-compatible and LiteLLM servers' served models.
 
-Load and unload go through the server's own API, never a restart: ComfyUI's POST /free
+Remote load and unload go through the server's own API: ComfyUI's POST /free
 (the same call its idle-unload sidecar makes, applied between prompts so no job is cut),
 Ollama's keep_alive, llama-server's POST /models/load and /models/unload. The voice service's models are never unloaded from here: VECTOR
 speaks through them. Adding or removing models changes the lab (Phase 2: the homelab repo).
+Local GGUF paths start or stop a llama-server user service.
 """
 import json
 import re
 
-from . import caps, registry
+from . import caps, llamaserver, registry
 
 GIB = 1024 ** 3
 MIB = 1024 ** 2
@@ -255,6 +256,13 @@ class Refused(Exception):
     pass
 
 
+def _local_llama(action, name):
+    try:
+        return action(name)
+    except llamaserver.Refused as e:
+        raise Refused(str(e)) from None
+
+
 def _find(name, source=None):
     """(adapter, kind) for a model name or a source name."""
     for a in registry.instances():
@@ -301,6 +309,8 @@ def _find(name, source=None):
 
 def unload(name, source=None):
     """-> a plain-words result. Raises Refused for what can't or mustn't be unloaded."""
+    if llamaserver.selected(name, source):
+        return _local_llama(llamaserver.unload, name)
     a, kind = _find(name, source)
     if a is None:
         raise Refused(f"no model or server named {name!r} (bromigos lab models lists them)")
@@ -341,6 +351,8 @@ def _llama(call, name, verb):
 
 
 def load(name, source=None, keep="30m"):
+    if llamaserver.selected(name, source):
+        return _local_llama(llamaserver.load, name)
     a, kind = _find(name, source)
     if a is None:
         raise Refused(f"no model named {name!r} (bromigos lab models lists them)")

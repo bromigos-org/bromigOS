@@ -414,10 +414,25 @@ in [the developer docs](https://github.com/bromigos-org/bromigOS/blob/main/docs/
 
 ```bash
 bromigos lab models                   # what each machine holds
-bromigos lab models load NAME         # load an Ollama model
+bromigos lab models load NAME         # load a model from Ollama or a llama-server router
 bromigos lab models unload comfyui    # free what ComfyUI holds
 bromigos lab models recommend         # better models that fit your graphics cards
 ```
+
+With llama.cpp's `llama-server` on your PATH and an active systemd user session,
+you can serve one GGUF file on this machine at a time.
+
+```bash
+bromigos lab models load ./model.gguf
+curl http://127.0.0.1:8080/health
+bromigos lab models unload ./model.gguf
+```
+
+The server listens only on this machine, on port 8080. Once the model is ready,
+the health check returns HTTP 200. If it fails to start, see
+`journalctl --user -u bromigos-llama-server.service`. Pass `--source NAME` to
+load or unload a model on a configured server by name, including names ending
+in `.gguf`.
 
 ## YouTube downloads
 
