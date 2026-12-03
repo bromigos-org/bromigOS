@@ -87,7 +87,7 @@ class Fleet(Base):
         self.assertEqual((one["business"], one["state"], one["fresh"], one["headline"]),
                          ("Example", "fresh", True, "3 need you · 2 proposed · 3 working · 1 waiting · 4 merged today"))
         self.assertEqual([(lane["id"], lane["title"], lane["count"]) for lane in one["lanes"]],
-                         [("needs_you", "Needs you", 3), ("proposed", "Proposed", 2), ("working", "Working", 3),
+                         [("needs_you", "Needs you", 3), ("lead", "With VECTOR", 0), ("proposed", "Proposed", 2), ("working", "Working", 3),
                           ("waiting", "Waiting", 1), ("done", "Done", 5)])
         self.assertEqual(one["lanes"][0]["rows"][0]["phrase"], "Stuck · 3 fix rounds and a clean restart did not make it green")
         self.assertEqual([a["phrase"] for a in one["accounts"]], ["Available", "Resting until 15:45"])

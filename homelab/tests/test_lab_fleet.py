@@ -187,7 +187,7 @@ class ViewTest(unittest.TestCase):
         v = fleet.view(feed(), NOW)
         self.assertEqual(v["headline"], "2 need you · 3 working · 1 waiting · 4 merged today")
         self.assertEqual([(lane["id"], lane["title"], lane["count"]) for lane in v["lanes"]],
-                         [("needs_you", "Needs you", 2), ("proposed", "Proposed", 0), ("working", "Working", 3),
+                         [("needs_you", "Needs you", 2), ("lead", "With VECTOR", 0), ("proposed", "Proposed", 0), ("working", "Working", 3),
                           ("waiting", "Waiting", 1), ("done", "Done", 5)])
         self.assertEqual((v["schema"], v["noun"], v["business"], v["control_repo"], v["timezone"], v["updated"]),
                          (1, "task", "Example", "my-org/agents", "Europe/Berlin", "12:40"))
@@ -285,7 +285,7 @@ class ViewTest(unittest.TestCase):
         v = fleet.view(f, NOW)
         by = lanes(v)
         self.assertEqual([lane["title"] for lane in v["lanes"]],
-                         ["Needs you", "Proposed", "Working", "Waiting", "Done", "On hold"])
+                         ["Needs you", "With VECTOR", "Proposed", "Working", "Waiting", "Done", "On hold"])
         self.assertEqual([(r["label"], r["phrase"]) for r in by["needs_you"]["rows"]],
                          [("site#9", "Blocked · the task needs a production credential the agents do not hold"),
                           ("app#49", "Wants a decision")])
@@ -598,13 +598,37 @@ class WordedFeedTest(unittest.TestCase):
     """A feed that names each task's lane and phrase, the lanes' counts and the headline: shown as
     it says, with nothing mapped again here."""
 
+    def test_what_vector_decides_is_with_vector_never_needs_you(self):
+        """A stop the fleet's lead decides: the feed's `lead` lane, or (a feed from before it) a
+        Needs-you task whose owner_level is false. Never shown, counted or told as Needs you."""
+        f = worded()
+        stop = dict(f["needs_person"][0])
+        f["needs_person"] = [dict(stop, issue=501, lane="lead", owner_level=False, title="VECTOR's"),
+                             dict(stop, issue=502, lane="needs_you", owner_level=False, title="VECTOR's too"),
+                             dict(stop, issue=503, lane="needs_you", owner_level=True, title="Yours")]
+        f["lanes"] = [dict(lane, count=1) if lane["id"] == "needs_you" else lane for lane in f["lanes"]]
+        f["lanes"].insert(1, {"id": "lead", "title": "With VECTOR", "count": 2})
+        f["headline"] = "1 needs you · 2 with VECTOR"
+        v = fleet.view(f, NOW)
+        by = lanes(v)
+        mine = [r["title"] for r in by["needs_you"]["rows"]]
+        self.assertIn("Yours", mine)
+        self.assertFalse({"VECTOR's", "VECTOR's too"} & set(mine))
+        self.assertEqual(sorted(r["title"] for r in by["lead"]["rows"]), ["VECTOR's", "VECTOR's too"])
+        self.assertEqual((by["lead"]["title"], v["counts"]["needs_you"], v["counts"]["lead"]), ("With VECTOR", len(mine), 2))
+        self.assertNotIn("other:lead", by, "a lane this version knows")
+        self.assertIn("WITH VECTOR (2)", fleet.render_text(v))
+        f.pop("headline")
+        self.assertEqual(fleet.view(f, NOW)["headline"].split(" · ")[:2], [f"{len(mine)} need you", "2 with VECTOR"])
+
     def test_the_lanes_the_counts_and_the_headline_are_the_feeds_own(self):
         f = worded()
         v = fleet.view(f, NOW)
         self.assertEqual(v["headline"], f["headline"])
         self.assertEqual(v["headline"], "3 need you · 2 proposed · 3 working · 1 waiting · 4 merged today")
         self.assertEqual([(lane["id"], lane["title"], lane["count"], len(lane["rows"]), len(lane["events"])) for lane in v["lanes"]],
-                         [("needs_you", "Needs you", 3, 3, 0), ("proposed", "Proposed", 2, 2, 0), ("working", "Working", 3, 3, 0),
+                         [("needs_you", "Needs you", 3, 3, 0), ("lead", "With VECTOR", 0, 0, 0), ("proposed", "Proposed", 2, 2, 0),
+                          ("working", "Working", 3, 3, 0),
                           ("waiting", "Waiting", 1, 1, 0), ("done", "Done", 5, 5, 3)])
         self.assertEqual((v["driver"], v["ignored"], v["counts"]["needs_you"]), ("heartbeat", 1, 3))
         by = lanes(v)
@@ -1036,7 +1060,7 @@ class CommandTest(unittest.TestCase):
                          {"schema": 1, "configured": True, "state": "warn", "errors": {}, "generatedAt": int(NOW.timestamp())})
         (one,) = doc["fleets"]
         self.assertEqual(one, dict(fleet.view(feed(), NOW), source="tasks"))
-        self.assertEqual([lane["id"] for lane in one["lanes"]], ["needs_you", "proposed", "working", "waiting", "done"])
+        self.assertEqual([lane["id"] for lane in one["lanes"]], ["needs_you", "lead", "proposed", "working", "waiting", "done"])
 
     def test_exit_codes(self):
         quiet = dict(feed(), needs_person=[])

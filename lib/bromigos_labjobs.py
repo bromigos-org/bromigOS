@@ -1452,6 +1452,7 @@ def _task_record(env, src_name, business, view, row, now, seen):
     no number. `view` and `row` are bromigos_homelab.fleet.view's: every text in them is cleaned.
 
       needs you   -> needs-you (no question: it is answered in the repository, not here)
+      with VECTOR -> waiting (stopped, but the lead decides it: never needs-you)
       working     -> running
       waiting     -> queued when its phrase says Queued, else waiting
       done        -> succeeded (only what was merged today is given)
@@ -1547,7 +1548,7 @@ def task_records(env, sources, now=None, seen=None):
                 if since is None or now - since > FLEET_KEEP_MS:
                     continue
             lanes = {lane["id"]: lane for lane in view["lanes"]}
-            rows = [r for lane in ("needs_you", "working", "waiting") for r in lanes[lane]["rows"]]
+            rows = [r for lane in ("needs_you", "lead", "working", "waiting") for r in lanes[lane]["rows"]]
             rows += [r for r in lanes["done"]["rows"] if r.get("today")]
             for row in rows:
                 rec = _task_record(env, str(src.get("name") or "fleet"), entry.get("business") or view["business"], view,
