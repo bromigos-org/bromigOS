@@ -71,9 +71,10 @@ MAX_BYTES = 4 * 1024 * 1024
 # the lanes, in the order a screen shows them: who moves next first
 LANES = (("needs_you", "Needs you"), ("working", "Working"), ("waiting", "Waiting"), ("finished", "Finished"))
 LANE_TITLE = dict(LANES)
-# the store keeps the feed's own lane words in snapshot.lane; these map them onto the four lanes
+# the store keeps the feed's own lane words in snapshot.lane; these map them onto the four lanes.
+# `lead` ("With VECTOR") stopped for a person but isn't yours to decide: it waits on VECTOR.
 _LANE_OF = {"needs_you": "needs_you", "needs you": "needs_you", "proposed": "needs_you", "working": "working",
-            "waiting": "waiting", "queued": "waiting", "done": "finished", "finished": "finished",
+            "waiting": "waiting", "queued": "waiting", "lead": "waiting", "done": "finished", "finished": "finished",
             "merged": "finished", "closed": "finished"}
 # capabilities, in the order a session pane lists them, with a short label and an icon name
 CAPS = (("events", "Events", "list"), ("transcript", "Transcript", "comms"), ("diff", "Diff", "diff"),
@@ -1213,6 +1214,8 @@ def lane_of(s):
     lane = str(snap.get("lane") or "").lower().replace("-", " ").replace("_", " ").strip()
     if s.get("closed_at") and lane not in ("needs you",):
         return "finished"
+    if lane in ("needs you", "proposed") and snap.get("owner_level") is False:
+        return "waiting"                            # someone else's to decide (an older state of the lead's lane)
     return _LANE_OF.get(lane, _LANE_OF.get(lane.replace(" ", "_"), "working" if lane else "waiting"))
 
 

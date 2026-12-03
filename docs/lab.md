@@ -713,15 +713,18 @@ When the feed can't be read, the card is *unreachable* and says why in plain wor
 
 ### The words
 
-Every surface uses the same words. The noun is *task*. A task sits in one of five
-*lanes*, in this order, and its *phrase* says where it is: Needs you, Proposed, Working,
-Waiting, Done.
+Every surface uses the same words. The noun is *task*. A task sits in one of six
+*lanes*, in this order, and its *phrase* says where it is: Needs you, With VECTOR, Proposed,
+Working, Waiting, Done. With VECTOR holds work that stopped for a person but isn't yours to
+decide (the fleet's lead, VECTOR, decides it): it is never shown, counted or told as Needs
+you. A feed from before that lane says the same with a Needs-you task whose `owner_level` is
+false, and bromigOS puts that task under With VECTOR too.
 
 **The words are the fleet's own.** A feed gives each task its `lane` and its `phrase`, the
 lanes' titles and counts, and a `headline`. bromigOS shows them as given and maps nothing
 again. So a task of the feed's `waiting` list can stand under Needs you ("Not started ·
 re-apply agent-ready yourself"), and new wording shows without a new bromigOS. A lane
-bromigOS doesn't know goes after the five.
+bromigOS doesn't know goes after the six.
 
 Three rules bromigOS adds:
 

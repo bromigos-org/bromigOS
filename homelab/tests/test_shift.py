@@ -61,6 +61,16 @@ class ViewTest(unittest.TestCase):
         ids = [r["id"] for r in v["rows"]]
         self.assertEqual(len(ids), len(set(ids)))
 
+    def test_what_vector_decides_never_needs_you(self):
+        """A stop the lead decides (the store's `lead` lane, or a Needs-you state whose
+        owner_level is false) waits on VECTOR: never under Needs you, never Working."""
+        mk = lambda snap, open_requests=0: {"session_id": "s", "snapshot": snap, "open_requests": open_requests}
+        self.assertEqual(S.lane_of(mk({"lane": "lead", "owner_level": False})), "waiting")
+        self.assertEqual(S.lane_of(mk({"lane": "needs_you", "owner_level": False})), "waiting")
+        self.assertEqual(S.lane_of(mk({"lane": "needs_you", "owner_level": True})), "needs_you")
+        self.assertEqual(S.lane_of(mk({"lane": "needs_you"})), "needs_you")
+        self.assertEqual(S.lane_of(mk({"lane": "lead"}, open_requests=1)), "needs_you", "a question for you still is")
+
     def test_quiet_shift_says_so(self):
         self.assertEqual(S.headline({"needs_you": 0}), "Nothing needs you")
 

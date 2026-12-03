@@ -25,7 +25,9 @@ module reads that feed and makes the one picture every surface prints: the Tasks
 The words are the fleet's own, so every surface says the same thing: a feed gives each task its
 `lane` and its `phrase` ("Stuck · …", "Writing", "Checks running", "Fixing · round 2", "Queued ·
 …", "Merged"), the lanes' counts and a `headline`, and this module shows them as given. The noun
-is *task*. The lanes, in this order: Needs you, Proposed, Working, Waiting, Done. A feed written
+is *task*. The lanes, in this order: Needs you, With VECTOR, Proposed, Working, Waiting, Done.
+With VECTOR holds what stopped for a person but isn't the owner's to decide (the lead decides
+it); it is never shown, counted or told as Needs you. A feed written
 before it carried those words gets them from the mapping here (working_phrase, _derive), and
 nowhere else.
 
@@ -63,9 +65,10 @@ MAX_BYTES = 2 * 1024 * 1024             # of a mirror's answer
 NO_REPORT = ("no report yet: your lab's status mirror holds no feed until the fleet's next run, about ten minutes "
              "after the mirror started")
 
-LANES = (("needs_you", "Needs you"), ("proposed", "Proposed"), ("working", "Working"), ("waiting", "Waiting"),
-         ("done", "Done"))
-_LANE_WORDS = {title.lower(): lane for lane, title in LANES}
+LANES = (("needs_you", "Needs you"), ("lead", "With VECTOR"), ("proposed", "Proposed"), ("working", "Working"),
+         ("waiting", "Waiting"), ("done", "Done"))
+# a lane as a feed names it (its id) or titles it, to the lane
+_LANE_WORDS = {word: lane for lane, title in LANES for word in (title.lower(), lane.replace("_", " "))}
 SEP = " \u00b7 "                          # between a phrase's words and its reason, and the headline's parts
 # the feed's lists, the lane each fills when an entry names none, and the field that says since when
 _LISTS = (("needs_person", "needs_you", "since"), ("proposed", "proposed", "filed_at"),
@@ -237,6 +240,8 @@ def headline(counts, chk, said=None):
         return said
     need = counts.get("needs_you") or 0
     parts = [f"{need} need{'s' if need == 1 else ''} you" if need else "Nothing needs you"]
+    if counts.get("lead"):
+        parts.append(f"{counts['lead']} with VECTOR")
     if counts.get("proposed"):
         parts.append(f"{counts['proposed']} proposed")
     parts += [f"{counts.get('working') or 0} working", f"{counts.get('waiting') or 0} waiting"]
@@ -435,6 +440,8 @@ def view(feed, now=None):
                     to = "other:" + named.lower()
                     extra.setdefault(to, {"id": to, "title": named, "count": 0, "omitted": 0, "rows": [], "events": []})
                 row["lane"] = to
+            if row["lane"] == "needs_you" and entry.get("owner_level") is False:
+                row["lane"] = "lead"             # a feed from before that lane: someone else's to decide, not yours
             box = lanes.get(row["lane"]) or extra[row["lane"]]
             # in `recent`, only a merge is finished work: the rest are events under Done
             box["events" if key == "recent" and outcome != "merged" and row["lane"] == "done" else "rows"].append(row)
@@ -677,7 +684,7 @@ def card(result, visible=None):
                       "url": v["url"], "hint": _fleet_hint(v)})
         by = {lane["id"]: lane for lane in v["lanes"]}
         left = {lane: by[lane]["count"] - sum(1 for r in by[lane]["rows"] if not ok(r))
-                for lane in ("needs_you", "proposed", "working", "waiting")}
+                for lane in ("needs_you", "lead", "proposed", "working", "waiting")}
         for r in [r for lane in ("needs_you", "proposed", "working") for r in by[lane]["rows"] if ok(r)][:CARD_ROWS]:
             left[r["lane"]] -= 1
             items.append({"name": r["label"], "task": r["label"], "phrase": r["phrase"], "title": r["title"],
@@ -686,7 +693,8 @@ def card(result, visible=None):
                           "number": r["number"], "url": r["url"], "hint": _task_hint(r)})
         n = sum(left.values())
         if n > 0:
-            words = " · ".join(f"{left[lane]} {word}" for lane, word in (("needs_you", "need you"), ("proposed", "proposed"),
+            words = " · ".join(f"{left[lane]} {word}" for lane, word in (("needs_you", "need you"), ("lead", "with VECTOR"),
+                                                                        ("proposed", "proposed"),
                                                                         ("working", "working"), ("waiting", "waiting"))
                                if left[lane] > 0)
             items.append({"name": f"+{n} more", "task": f"+{n} more", "phrase": words, "title": "bromigos lab tasks",
@@ -698,7 +706,7 @@ def card(result, visible=None):
     elif read and len(read) == len(fleets) and not errors and all(v["fresh"] for v in read):
         # several businesses, every one read and fresh: their tasks added up
         total = {k: sum(v["counts"].get(k) or 0 for v in read)
-                 for k in ("needs_you", "proposed", "working", "waiting", "merged_today")}
+                 for k in ("needs_you", "lead", "proposed", "working", "waiting", "merged_today")}
         summary = f"{headline(total, _FRESH)} · {len(read)} businesses"
     else:                                           # each says its own; "Nothing needs you" is never added up
         summary = "; ".join([f"{v['business']}: {v['headline']}" for v in read] +
