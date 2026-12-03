@@ -502,7 +502,7 @@ What needs a look comes first, each with the command or the step that fixes it:
 
 A row that simply isn't connected is listed under "Not connected", not as a finding: a company may not use it. `bromigos connect --company NAME` says what each takes.
 
-Some things your sign-in can't see, and the screen says so: the stop-all switch and the timer that starts the fleet, the egress mode of its shells, and which engine version its control repository carries. Your lab's operator sees them. `bromigos lab doctor` runs the same findings as its `ghosts.status` check, beside `ghosts.names`, which checks that the names a sign-in needs resolve on this computer ([lab.md](lab.md#the-doctor)).
+The **Fleet** line says what the lab's broker reports about the company's fleet: on or switched off (the stop-all switch, `AGENTS_ENABLED`), when the last tick was heard, what starts it (its own clock, GitHub's schedule or an event), whether its timer pool runs, the shells' egress mode (watched, or held to the allowed sites), and the engine commit its control repository carries. When it is off or quiet, the broker's own words say why. A lab whose broker is older than that row says instead what your sign-in can't see, and your lab's operator sees it. `bromigos lab doctor` runs the same findings as its `ghosts.status` check, beside `ghosts.names`, which checks that the names a sign-in needs resolve on this computer ([lab.md](lab.md#the-doctor)).
 
 `--company NAME[,NAME]` narrows it; `--json` prints every company with its `gaps` (`id`, `severity`, `words`, `fix`), its rows, its jobs and its work counts. Exit status: 0 when everything is on, 1 when something needs a look, and the usual 2, 3 and 4.
 
