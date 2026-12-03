@@ -25,6 +25,32 @@ on:
       # `bromigos server board` runs the board's own commands
       - "server/bromigos-server"
       - ".github/workflows/board-tests.yml"
+  # merge-queue/**: the coordinator's merge queue tests each queued pull request merged
+  # onto main with the ones ahead of it, before it squash-merges; merge_group: GitHub's
+  # own, if it is turned on. Both are tested like a pull request: nothing is published.
+  push:
+    branches: ["merge-queue/**"]
+    paths:
+      - "board/**"
+      - "docs/board.md"
+      - "packaging/bromigos-board/**"
+      # what the board reads: the activity records, and the catalogue its door falls back to
+      - "lib/bromigos_activity.py"
+      - "lib/bromigos_labjobs.py"
+      - "bin/bromigos-activity"
+      # a fleet's tasks: the feed's reader, and the recorded feed the tests read
+      - "homelab/lib/bromigos_homelab/fleet.py"
+      - "homelab/tests/fixtures/fleet-mirror.json"
+      # a company's shift: the session store's reader, and the store fixture the tests read
+      - "homelab/lib/bromigos_homelab/shift.py"
+      - "homelab/tests/fixtures/shift/**"
+      - "homelab/lib/bromigos_homelab/provcatalog.py"
+      - "homelab/lib/bromigos_homelab/localprovision.py"
+      - "homelab/share/provision-catalogue.toml"
+      # `bromigos server board` runs the board's own commands
+      - "server/bromigos-server"
+      - ".github/workflows/board-tests.yml"
+  merge_group:
   workflow_dispatch:
 
 permissions:

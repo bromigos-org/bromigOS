@@ -8,6 +8,16 @@ on:
       - "live/**"
       - "packaging/bromigos-live/**"
       - ".github/workflows/live-tests.yml"
+  # merge-queue/**: the coordinator's merge queue tests each queued pull request merged
+  # onto main with the ones ahead of it, before it squash-merges; merge_group: GitHub's
+  # own, if it is turned on. Both are tested like a pull request: nothing is published.
+  push:
+    branches: ["merge-queue/**"]
+    paths:
+      - "live/**"
+      - "packaging/bromigos-live/**"
+      - ".github/workflows/live-tests.yml"
+  merge_group:
   workflow_dispatch:
 
 permissions:

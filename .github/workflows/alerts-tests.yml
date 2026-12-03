@@ -18,6 +18,24 @@ on:
       - "packaging/bromigos-core/*alerts*"
       - "fieldkit/**"
       - ".github/workflows/alerts-tests.yml"
+  # merge-queue/**: the coordinator's merge queue tests each queued pull request merged
+  # onto main with the ones ahead of it, before it squash-merges; merge_group: GitHub's
+  # own, if it is turned on. Both are tested like a pull request: nothing is published.
+  push:
+    branches: ["merge-queue/**"]
+    paths:
+      - "lib/bromigos_alerts.py"
+      - "lib/bromigos_alerts_checks.py"
+      - "lib/bromigos_notify.py"
+      - "lib/bromigos_drives.py"
+      - "lib/bromigos_backups.py"
+      - "lib/bromigos_activity.py"
+      - "bin/bromigos-alerts"
+      - "tests/alerts/**"
+      - "packaging/bromigos-core/*alerts*"
+      - "fieldkit/**"
+      - ".github/workflows/alerts-tests.yml"
+  merge_group:
   workflow_dispatch:
 
 permissions:
