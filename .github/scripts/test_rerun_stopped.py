@@ -1,0 +1,108 @@
+"""rerun_stopped.py's choice, over recorded shapes (a run whose desktop job's
+lab runner was stopped under it, 2026-11-30, 19:32 UTC).
+
+    python3 -m unittest discover -s .github/scripts -p 'test_rerun_stopped.py'
+"""
+
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import rerun_stopped as R  # noqa: E402
+
+LAB = "homelab-amd64-ci-docker-8qh92-runner-xrgc9"
+SHUTDOWN = ("2026-11-30T19:32:51.0886571Z ##[error]The runner has received a shutdown signal. This can happen when the runner "
+            "service is stopped, or a manually started runner is canceled.\n2026-11-30T19:32:51.0957394Z ##[error]The operation was canceled.\n")
+LOST = "2026-11-30T19:40:02.1Z ##[error]The self-hosted runner: x lost communication with the server. Verify the machine is running.\n"
+TEST_FAILED = "test session::tests::rolls ... FAILED\n2026-11-30T19:41:00.1Z ##[error]Process completed with exit code 101.\n"
+
+
+def job(id_, name, log, runner=LAB, conclusion="failure", attempt=1):
+    return {"id": id_, "name": name, "runner_name": runner, "conclusion": conclusion, "run_attempt": attempt, "_log": log}
+
+
+def choose(jobs, annotations=None):
+    logs = {j["id"]: j["_log"] for j in jobs}
+    picked = R.pick(jobs, lambda i: (annotations or {}).get(i, [{"message": "The operation was canceled."}]), lambda i: logs[i])
+    return (picked[0]["name"], picked[1][:40]) if picked else None
+
+
+class Unreadable(unittest.TestCase):
+    """2026-11-30 20:21 and 20:29 UTC: the token had no `checks: read`, the
+    annotations answered 403, and the helper's own run went red over it (on
+    run 46494934162 it re-ran nothing though five jobs' runners were stopped)."""
+
+    def forbidden(self, *_):
+        raise R.urllib.error.HTTPError("https://api.github.com/x", 403, "Forbidden", {}, None)
+
+    def test_a_refused_read_is_no_signal_never_a_failure(self):
+        jobs = [job(1, "Flutter — tests 1/2", TEST_FAILED)]
+        self.assertIsNone(R.pick(jobs, self.forbidden, lambda i: TEST_FAILED))
+        self.assertIsNone(R.pick(jobs, self.forbidden, self.forbidden))
+
+    def test_the_log_alone_finds_it_without_asking_for_annotations(self):
+        asked = []
+        picked = R.pick([job(2, "HQ site", SHUTDOWN)], lambda i: asked.append(i) or [], lambda i: SHUTDOWN)
+        self.assertEqual((picked[0]["name"], asked), ("HQ site", []))
+
+
+class Choice(unittest.TestCase):
+    def test_a_shutdown_signal_is_re_run(self):
+        self.assertEqual(choose([job(1, "CI ok", TEST_FAILED, runner="homelab-amd64-w1-vzdzm-runner-cxglb"), job(2, "Desktop", SHUTDOWN)]),
+                         ("Desktop", "The runner has received a shutdown signa"))
+
+    def test_lost_communication_is_re_run(self):
+        self.assertEqual(choose([job(3, "Watch", LOST)]), ("Watch", "The self-hosted runner: x lost communica"))
+
+    def test_the_annotation_alone_is_enough(self):
+        self.assertEqual(choose([job(4, "HQ site", "")], {4: [{"message": "The runner has received a shutdown signal."}]})[0], "HQ site")
+
+    def test_a_real_test_failure_is_never_re_run(self):
+        self.assertIsNone(choose([job(5, "Engine — unit tests", TEST_FAILED)]))
+        # the words in a test's own output are not the runner's error line
+        self.assertIsNone(choose([job(6, "Engine — unit tests", "assert msg == 'The runner has received a shutdown signal'\n" + TEST_FAILED)]))
+
+    def test_the_arm64_machines_runners_count_too(self):
+        # homelab-arm64's ARC pods (CI_RUNNER_ARM64): the same pod name shape
+        self.assertEqual(choose([job(11, "Flutter — tests 1/2", SHUTDOWN, runner="homelab-arm64-7xk2p-runner-q9z4m")])[0], "Flutter — tests 1/2")
+
+    def test_only_once_only_lab_runners_only_red_jobs(self):
+        self.assertIsNone(choose([job(7, "Desktop", SHUTDOWN, attempt=2)]), "a second stop is a person's question")
+        self.assertIsNone(choose([job(8, "Desktop", SHUTDOWN, runner="GitHub Actions 12")]))
+        self.assertIsNone(choose([job(9, "Desktop", SHUTDOWN, conclusion="success")]))
+        self.assertEqual(choose([job(10, "Desktop", SHUTDOWN, conclusion="cancelled")])[0], "Desktop")
+
+
+class WatchList(unittest.TestCase):
+    """Every workflow that runs on the lab's runners is watched: the helper
+    once missed a cut-off package publish (2026-11-30) because that workflow
+    was not in its list."""
+
+    def test_every_lab_workflow_is_watched(self):
+        import glob
+        import re
+        here = os.path.dirname(os.path.abspath(__file__))
+        flows = os.path.join(here, "..", "workflows")
+        with open(os.path.join(flows, "rerun-stopped.yml"), encoding="utf-8") as handle:
+            text = handle.read()
+        watched = set(re.findall(r"^      - (.+?)\s*$", text.split("types: [completed]")[0], re.M))
+        missing = []
+        for path in sorted(glob.glob(os.path.join(flows, "*.yml"))):
+            with open(path, encoding="utf-8") as handle:
+                body = handle.read()
+            # a workflow without a name is called by its path, as GitHub names it
+            found = re.search(r"^name:\s*(.+?)\s*$", body, re.M)
+            name = found.group(1).strip("\"'") if found else os.path.relpath(path, os.path.join(here, "..", ".."))
+            on = body.split("\non:", 1)[1].split("\n\n", 1)[0] if "\non:" in body else ""
+            runs_on_lab = re.search(r"runs-on:.*(vars\.CI_RUNNER|homelab-)", body)
+            # called by another workflow, or run only by hand: not a red end anyone waits on
+            called_only = not re.search(r"^  (push|pull_request|schedule):", on, re.M)
+            if (runs_on_lab and not called_only and name not in watched and os.path.basename(path) not in ("rerun-stopped.yml", "main-watch.yml", "main-bisect.yml")):
+                missing.append(f"{os.path.basename(path)} ({name})")
+        self.assertEqual(missing, [], "a workflow on the lab's runners that the re-run helper does not watch")
+
+
+if __name__ == "__main__":
+    unittest.main()

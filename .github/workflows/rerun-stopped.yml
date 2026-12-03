@@ -1,0 +1,93 @@
+# Re-run, once, a job whose lab runner was stopped under it (.github/scripts/rerun_stopped.py):
+# the lab lets ghost work take a full node's room from CI runners, and the job then fails
+# with "The runner has received a shutdown signal" or "lost communication with the server",
+# which no code causes. Within a minute of the run ending red, not at the shift doctor's next
+# hourly pass. Never a job that failed for any other reason, never twice, never a fork's run;
+# one plain note on the pull request. Publishes and deploys too: a stopped one is re-run once, as a person would.
+name: re-run stopped jobs
+
+on:
+  workflow_run:
+    workflows:
+      # every workflow whose jobs run where CI_RUNNER (or CI_RUNNER_SMOKE, _PACKAGES,
+      # _ISO) points, which can be a lab runner set; publishes included
+      - activity tests
+      - alerts tests
+      - asset library tests
+      - assets
+      - board image
+      - board tests
+      - board web
+      - brodec-desktop
+      - brodec-faces
+      - brodec-lab
+      - brodec-machine
+      - core tests
+      - desktop tests
+      - diagrams
+      - docs
+      - ghosts tests
+      - homelab tests
+      - install-smoke
+      - iso-check
+      - iso
+      - lab-catalog
+      - launcher
+      - live tests
+      - manual
+      - media
+      - package checks
+      - packages
+      - release-tools
+      - release
+      - traces tests
+      - X11 session
+    types: [completed]
+  # its tests, on a change to it
+  pull_request:
+    paths:
+      - ".github/scripts/rerun_stopped.py"
+      - ".github/scripts/test_rerun_stopped.py"
+      - ".github/workflows/rerun-stopped.yml"
+
+permissions:
+  contents: read
+  actions: write
+  # the jobs' annotations (check runs): without it GitHub answers 403
+  checks: read
+  pull-requests: write
+
+# one run's red ends one at a time: each re-run waits for the run's next end
+concurrency:
+  group: rerun-stopped-${{ github.event.workflow_run.id || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Re-run helper tests
+    if: github.event_name == 'pull_request'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s .github/scripts -p 'test_rerun_stopped.py' -v
+
+  rerun:
+    name: Re-run a job whose runner was stopped
+    if: >-
+      github.event_name == 'workflow_run' &&
+      (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled')
+    # the paid runner CI_RUNNER names (GitHub's without it), never the lab's: a lab runner can be the one taken
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      # the default branch's script only (workflow_run runs main's files), never the PR's
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts/rerun_stopped.py
+          sparse-checkout-cone-mode: false
+      - run: python3 .github/scripts/rerun_stopped.py
+        env:
+          GH_TOKEN: ${{ github.token }}
