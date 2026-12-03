@@ -17,10 +17,12 @@ runner machines in your lab that runs only that business's jobs.
 > `render --diff` read a business that already runs on them, so without one they have
 > nothing to read.
 
-> **It only reads, except for one command.** `provision tickets` writes to your lab
-> repository: an edit of your copy of it, or a pull request. Nothing changes GitHub's
-> settings or your secret store, and nothing is applied to your cluster until you merge.
-> `--out` writes files to a folder on your computer, nothing more.
+> **It only reads, except for three commands.** `provision tickets` writes to your lab
+> repository: an edit of your copy of it, or a pull request. `engine take` opens a pull
+> request in the control repository. `setup` guides you through GitHub's own pages, then
+> writes the App it made to your secret store and its ids to your manifest
+> ([below](#the-github-steps-only-an-owner-can-take)). Nothing is applied to your cluster until
+> you merge. `--out` writes files to a folder on your computer, nothing more.
 
 ## What you need
 
@@ -142,6 +144,91 @@ and tests stay yours. Then it adds the settings your manifest has and your contr
 repository lacks, and keeps every setting already there. Both go in one pull request, whose
 checks run everything. `--check` lists the settings it would add.
 
+## The GitHub steps only an owner can take
+
+A few steps happen on GitHub's own pages, and only an owner of the business's GitHub
+organisation can take them. `bromigos business setup` guides you through each one. It opens
+the right page, waits while you work there, then reads GitHub again to see that it was done.
+
+You need:
+
+- `gh` signed in as an owner of the organisation (`gh auth login`).
+- For `runner-app`, the `vault` command signed in to your lab's Vault (`vault login`). It
+  writes with your own login.
+
+### Make the runner App
+
+Run this when a business's lane needs its own GitHub App to register its runners, instead
+of the lab's shared one. See what is there first:
+
+```bash
+bromigos business setup example-co.yaml runner-app --check
+```
+
+It says who you are acting as, then marks each part: `●` when it's there, `○` when it
+isn't. The parts are the App on the organisation, its two permissions, and its keys in
+Vault. The last line is `Checked only: nothing was changed.`
+
+Then run it for real:
+
+```bash
+bromigos business setup example-co.yaml runner-app
+```
+
+1. It prints `Acting as … (an owner of …) with your own gh login.`
+2. If the App isn't there, GitHub's page to make it opens, filled in. Do three things there:
+   - Press **Create GitHub App**.
+   - Under **Private keys**, generate a private key. Your browser saves a `.pem` file.
+   - **Install App** on the organisation.
+
+   Then press Enter. It reads GitHub until the App is there.
+3. If the App lacks a permission, it opens the page to add it, as `app-permission` does
+   (below).
+4. It finds the key file in your downloads folder and writes the App's id, installation and
+   key to the place in Vault your manifest names. The key is never printed. If Vault already
+   has something there, it asks before it replaces it. It reads Vault back and prints the new
+   version.
+5. It offers to delete the key file from your computer. Vault keeps the key.
+6. It adds the App's name and ids to your manifest, then ends with `Done. Next:` and the
+   `render --diff` to run. Make the lab's pull request from that, and merge it.
+
+If your manifest says the lane uses the lab's own runner App, it says there's nothing to set
+up.
+
+### Give an App a permission it lacks
+
+When an App of the organisation needs a permission it doesn't have:
+
+```bash
+bromigos business setup example-co.yaml app-permission
+```
+
+It checks the runner App for self-hosted runners: write. `--app` names another App, and
+`--permission NAME=LEVEL` another permission. You can repeat `--permission`. It opens two
+pages:
+
+1. The App's permissions page. Set what it names, then **Save changes**.
+2. The organisation's page for the App. Choose **Review request**, then **Accept new
+   permissions**.
+
+Press Enter. When GitHub reports the new permission, it prints it with a `●`.
+
+### If a step stops
+
+Each step says why it stopped. Run it again to carry on. It does only what is still missing.
+
+- **gh isn't signed in.** Run `gh auth login`, then the step again.
+- **You aren't an owner of the organisation.** Ask an owner to run the step.
+- **GitHub doesn't show it yet.** Finish the step on GitHub's page, then press Enter again.
+- **No private key in your downloads folder.** It prints the App's page. Generate a key there
+  and press Enter. If your browser saves files elsewhere, add `--from` and that folder. When
+  it has just made the App, it only takes a key saved during this run.
+- **Vault refused the write.** Sign in with `vault login` as someone who may write that
+  place, then run the step again.
+- **The manifest says otherwise.** A `▲` line names a value in your manifest that differs
+  from what GitHub says. It never changes that value. Correct it in the manifest yourself.
+- **No App of that name is installed.** Make it with `runner-app` first, or check `--app`.
+
 ## For power users
 
 - Every command takes `--json`.
@@ -153,6 +240,9 @@ checks run everything. `--check` lists the settings it would add.
   run on an engine of its own.
 - `provision tickets --out DIR` writes the lab's values to a folder; `--write` edits your
   lab repository's copy without committing.
+- `setup` exits 0 when done, 1 when something is missing (with `--check`) or the manifest
+  says otherwise, 2 for a bad manifest, 3 when refused or stopped, and 4 when GitHub or
+  Vault didn't answer.
 
 The file's format, every key and what each command reads are in the contributor docs:
 [business manifests](https://github.com/bromigos-org/bromigOS/blob/main/docs/business.md).

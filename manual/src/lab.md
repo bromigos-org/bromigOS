@@ -108,25 +108,73 @@ explains the profile format.
 
 Plans and run journals stay in `~/.local/state/bromigos/lab/maintenance/`. A completed
 checklist records your confirmations. It does not certify that every device is off.
+If a runbook fails or is interrupted, inspect the hardware before doing anything else.
+Resume refuses to repeat a step whose result is uncertain. Create a new reviewed
+plan after inspecting that state.
 
 ### A lab change in one reviewed step
 
 Your profile can also name lab changes, such as the play that writes new tokens into
-Vault. Plan one by its name:
+Vault. Use one when a change runs a playbook you want to see before it runs, and then
+check that it left the right secrets behind. Commit your lab repository first. A plan
+refuses uncommitted changes.
+
+Plan one by its name, read it, then run it:
 
 ```bash
 bromigos lab maintenance plan vault-tokens
 bromigos lab maintenance run <plan-id>
 ```
 
-The plan shows what each playbook would change, from a check-mode run, so you say yes
-once to exactly that. After a step runs, the command checks Vault for each secret the
-step must leave behind. It reads only whether each one is there, never its value. If one
-is missing, the run stops and says which. [The contributor reference](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#lab-changes-preview-then-verify)
-explains the two fields.
-If a runbook fails or is interrupted, inspect the hardware before doing anything else.
-Resume refuses to repeat a step whose result is uncertain. Create a new reviewed
-plan after inspecting that state.
+**The preview.** Planning runs each playbook in check mode, which changes nothing. The
+plan keeps only which tasks would change on which machines, never a value. It prints them
+under the step:
+
+```text
+plan-1a2b3c4d5e6f7a8b · vault-tokens · planned
+1. [ansible] The Vault play (vault-play)
+   Writes the receiver's and broker's tokens and policies.
+   Preview (ansible --check): 2 change(s) on host-a
+     - Write the receiver's token (host-a)
+     - Write the broker's token (host-a)
+   Then checks Vault has 2 path(s) written by this step: secret/team/receiver, secret/team/broker
+```
+
+`nothing would change` means the playbook found everything as it should be. The first line
+starts with the plan's ID. `run` shows the same plan again and asks you to type `yes`, so you
+say yes once to exactly what you read.
+
+**The check afterwards.** After a step runs, the command checks Vault for each secret the
+step must leave behind. It uses your own Vault login and reads only whether each one is
+there, never its value. When all are there, it prints `Vault has all 2 path(s) (metadata
+only)`. The run ends with `Change completed and verified.`
+
+If something goes wrong, it starts with `Maintenance stopped:` and says what:
+
+- **Choose shutdown, startup or a lab change your profile names.** Your profile has no
+  change by that name. Check the name, or `--profile` and `--profile-file`.
+- **The preview failed.** `The preview (ansible --check) of vault-play failed on host-a; no
+  plan was saved.` Run the playbook in check mode yourself, from your lab repository, to see
+  why. Fix it, then plan again.
+- **Commit or save changes in the reviewed repository.** Commit your lab repository, then
+  plan again.
+- **The profile or reviewed repository changed.** Something changed since you planned. Make
+  a new plan and read it again.
+- **Verify failed.** It names each secret it couldn't find, and why:
+  - `not in Vault (or your Vault login may not read its metadata)`. Check that you're signed
+    in with `vault login`, as someone who may read it.
+  - `no live version`. The secret was deleted.
+  - `not written by this step`. The secret is there, but the playbook didn't write it.
+
+  The step is recorded as unverified, and resume won't repeat it. Find out why, then make a
+  new plan and run it. A step you do yourself, such as pasting a token, pauses the run
+  instead. Put the secret in place, then `bromigos lab maintenance resume <run-id>`.
+- **The runbook failed.** Its result is unknown. Look at what it changed, then make a new
+  plan.
+
+`bromigos lab maintenance status` lists your plans and runs, and how each one ended.
+[The contributor reference](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#lab-changes-preview-then-verify)
+explains the two profile fields, `preview` and `verify`.
 
 ## PDU power
 
