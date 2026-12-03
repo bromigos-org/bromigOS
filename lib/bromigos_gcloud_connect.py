@@ -108,14 +108,30 @@ class Problem(Exception):
 
 
 def run_program(argv: list, stdin: str | None = None) -> tuple[int, str, str]:
-    """(status, stdout, stderr) of a program. The default runner; tests pass their own."""
+    """(status, stdout, stderr) of a program. The default runner; tests pass their own. Never this
+    terminal's input: a prompt the program shows would be captured, unseen, and wait for ever (the
+    owner's run sat at `gcloud iam roles create`), so its input is empty unless `stdin` is given."""
     try:
-        done = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=300, check=False)
+        if stdin is None:
+            done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300, check=False)
+        else:
+            done = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=300, check=False)
     except FileNotFoundError:
         return 127, "", f"{argv[0]} is not installed"
     except subprocess.TimeoutExpired:
         return 124, "", f"{argv[0]} took longer than five minutes"
     return done.returncode, done.stdout, done.stderr
+
+
+def quiet(run):
+    """The runner with `--quiet` on every gcloud call: gcloud asks nothing and takes each prompt's
+    default (a custom role with permissions in testing asks "Do you want to continue (Y/n)?"); the
+    plan has said what each step does and the founder said yes to all of it."""
+    def runner(argv, stdin=None):
+        if argv and argv[0] == "gcloud" and "--quiet" not in argv:
+            argv = [*argv, "--quiet"]
+        return run(argv, stdin) if stdin is not None else run(argv)
+    return runner
 
 
 def load_file(lab_repo: str, company: str) -> tuple[str, dict]:
@@ -184,14 +200,14 @@ def lab_keys(run, jwks_file: str = "", issuer: str = "") -> tuple[str, dict]:
         status, out, err = run(["kubectl", "get", "--raw", "/.well-known/openid-configuration"])
         if status != 0:
             raise Problem("kubectl could not read the lab cluster's issuer (is this computer's kubeconfig the lab's?); "
-                          f"or give --jwks with the cluster's public keys. kubectl said: {err.strip()[:200]}", 4)
+                          f"or give --jwks with the cluster's public keys. kubectl said: {said(err) or 'nothing'}", 4)
         try:
             issuer = json.loads(out).get("issuer") or ""
         except ValueError as error:
             raise Problem("the cluster's OpenID configuration is not JSON", 4) from error
         status, out, err = run(["kubectl", "get", "--raw", "/openid/v1/jwks"])
         if status != 0:
-            raise Problem(f"kubectl could not read the lab cluster's public keys: {err.strip()[:200]}", 4)
+            raise Problem(f"kubectl could not read the lab cluster's public keys. kubectl said: {said(err) or 'nothing'}", 4)
         try:
             jwks = json.loads(out)
         except ValueError as error:
@@ -204,9 +220,34 @@ def lab_keys(run, jwks_file: str = "", issuer: str = "") -> tuple[str, dict]:
     return issuer, {"keys": [{k: v for k, v in key.items() if k in ("kty", "alg", "use", "kid", "n", "e", "crv", "x", "y")} for key in keys]}
 
 
+# What a program last said when it failed (the last lines of its stderr, tokens cut out): every
+# refusal here quotes it, so a founder and whoever helps them see gcloud's own reason.
+_LAST_ERROR = {"text": "", "denied_project": False}
+_SECRET_RE = re.compile(r"ya29\.[A-Za-z0-9._-]+|1//[A-Za-z0-9._-]+|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_.-]+|sk-[A-Za-z0-9_-]{20,}"
+                        r"|(?i:bearer)\s+\S+|(?i:(?:access|refresh|id)_token|client_secret|password|token)[\"']?\s*[:=]\s*[\"']?[^\s\"',]+"
+                        r"|[A-Za-z0-9+/_-]{40,}")
+_REAUTH_RE = re.compile(r"reauth|credential|invalid_grant|token has been expired|login|not currently have an active account", re.I)
+
+
+def said(err: str, lines: int = 3) -> str:
+    """The last `lines` lines a program wrote to stderr, one line each, joined, with anything
+    token-shaped cut out (an access or refresh token, a JWT, a bearer header, a long key)."""
+    every = [line.strip() for line in (err or "").splitlines() if line.strip()]
+    errors = [i for i, line in enumerate(every) if line.startswith("ERROR")]
+    kept = every[errors[-1]:errors[-1] + lines] if errors else every[-lines:]
+    return " / ".join(_SECRET_RE.sub("<hidden>", line)[:300] for line in kept)[:900]
+
+
+def last_error() -> str:
+    return _LAST_ERROR["text"]
+
+
 def _json(run, argv: list):
-    status, out, _err = run(argv)
+    status, out, err = run(argv)
     if status != 0:
+        _LAST_ERROR["text"] = said(err)
+        # gcloud billed the call to another project (its default): the reason word, from the whole of what it said.
+        _LAST_ERROR["denied_project"] = "USER_PROJECT_DENIED" in (err or "")
         return None
     try:
         return json.loads(out) if out.strip() else {}
@@ -237,7 +278,7 @@ class Plan:
         return f"assertion.sub == '{self.subject}'"
 
     def g(self, *args) -> list:
-        return ["gcloud", *args, f"--project={self.project}"]
+        return ["gcloud", *args, f"--project={self.project}", f"--billing-project={self.project}"]
 
     def runtime_accounts(self, listed: list) -> list:
         """The runtime accounts `roles.run_as` names: addresses as given; `auto`, every
@@ -269,10 +310,19 @@ class Plan:
 
     def read(self) -> "Plan":
         run, p = self.run, self.project
-        found = _json(run, ["gcloud", "projects", "describe", p, "--format=json"])
+        found = _json(run, ["gcloud", "projects", "describe", p, "--format=json", f"--billing-project={p}"])
         if not found or not str(found.get("projectNumber") or "").isdigit():
-            raise Problem(f"gcloud could not read the project {p}: is it the right id, and is this computer's gcloud signed in as one "
-                          "of its owners (gcloud auth login)?", 3)
+            error = last_error() if found is None else "its answer has no project number"
+            status, account, _err = run(["gcloud", "config", "get-value", "account"])
+            account = account.strip() if status == 0 and account.strip() else "no account"
+            hint = ("gcloud billed the call to a project this account may not use. Before this version gcloud used its own default "
+                    f"project for that (`gcloud config get-value project`), which can be another company's; now every call names {p}. If "
+                    f"this still appears, the account needs to be an owner of {p}."
+                    if _LAST_ERROR["denied_project"] and found is None else
+                    "Its stored sign-in needs a fresh one: run `gcloud auth login --force` (and `gcloud auth application-default login` "
+                    "if it names application-default credentials), then this again." if _REAUTH_RE.search(error) else
+                    "Is it the right id, and is that account one of its owners? `gcloud auth login --force` signs in again.")
+            raise Problem(f"gcloud could not read the project {p}, signed in as {account}. gcloud said: {error or 'nothing'}. {hint}", 3)
         self.number = str(found["projectNumber"])
         enabled = _json(run, self.g("services", "list", "--enabled", "--format=json")) or []
         have = {str((s.get("config") or {}).get("name") or s.get("name", "").rsplit("/", 1)[-1]) for s in enabled if isinstance(s, dict)}
@@ -348,6 +398,19 @@ class Plan:
             role_name = f"projects/{p}/roles/{act['id']}"
             wanted.append(role_name)
             permissions = sorted(set(act.get("permissions") or []))
+            # What Google says of each permission in a custom role of this project: one in testing
+            # makes gcloud ask before it is used (said here, so the yes covers it); one a custom role
+            # can't hold would fail the step, so it is left out, and said.
+            testable = _json(run, ["gcloud", "iam", "list-testable-permissions", f"//cloudresourcemanager.googleapis.com/projects/{p}",
+                                   "--format=json", f"--billing-project={p}"])
+            levels = {str(t.get("name")): str(t.get("customRolesSupportLevel") or "SUPPORTED") for t in testable or [] if isinstance(t, dict)}
+            testing = [x for x in permissions if levels.get(x) == "TESTING"]
+            unsupported = [x for x in permissions if levels.get(x) == "NOT_SUPPORTED"]
+            if testing:
+                self.notes.append(f"In testing for custom roles, so Google may change them: {', '.join(testing)}. The custom role takes them all the same.")
+            if unsupported:
+                self.notes.append(f"Left out of the custom role (Google doesn't let a custom role in this project hold them): {', '.join(unsupported)}.")
+                permissions = [x for x in permissions if x not in unsupported]
             current = _json(run, self.g("iam", "roles", "describe", act["id"], "--format=json"))
             flags = [f"--title={act.get('title') or act['id']}", f"--description={act.get('description') or ''}",
                      f"--permissions={','.join(permissions)}", "--stage=GA"]
@@ -366,17 +429,17 @@ class Plan:
             wanted.append("roles/bigquery.jobUser")
             self.notes.append(f"Give {self.email} roles/bigquery.dataViewer on the billing export dataset {roles['billing_dataset']} only "
                               "(BigQuery's dataset sharing, or bq add-iam-policy-binding); this command does not change a dataset's access.")
-        policy = _json(run, ["gcloud", "projects", "get-iam-policy", p, "--format=json"]) or {}
+        policy = _json(run, ["gcloud", "projects", "get-iam-policy", p, "--format=json", f"--billing-project={p}"]) or {}
         member = f"serviceAccount:{self.email}"
         bound = sorted({b.get("role") for b in policy.get("bindings") or [] if member in (b.get("members") or []) and not b.get("condition")})
         for role in wanted:
             if role not in bound:
-                self.steps.append((f"give it {role}", ["gcloud", "projects", "add-iam-policy-binding", p, f"--member={member}", f"--role={role}",
+                self.steps.append((f"give it {role}", ["gcloud", "projects", "add-iam-policy-binding", p, f"--billing-project={p}", f"--member={member}", f"--role={role}",
                                                        "--condition=None", "--format=none"]))
         for role in bound:
             if role not in wanted:
                 self.steps.append((f"take {role} away (the file no longer lists it)",
-                                   ["gcloud", "projects", "remove-iam-policy-binding", p, f"--member={member}", f"--role={role}", "--condition=None",
+                                   ["gcloud", "projects", "remove-iam-policy-binding", p, f"--billing-project={p}", f"--member={member}", f"--role={role}", "--condition=None",
                                     "--format=none"]))
         sa_policy = _json(run, self.g("iam", "service-accounts", "get-iam-policy", self.email, "--format=json")) or {}
         users = {m for b in sa_policy.get("bindings") or [] if b.get("role") == "roles/iam.workloadIdentityUser" for m in b.get("members") or []}
@@ -481,10 +544,11 @@ def apply(plan: Plan, say) -> None:
             json.dump(plan.jwks, handle)
         for n, (words, argv) in enumerate(plan.steps, 1):
             argv = [a.replace("{jwks}", jwks_path) for a in argv]
+            say(f"  working: {words}")              # a slow step is seen to be under way
             status, _out, err = plan.run(argv)
             if status != 0:
                 left = len(plan.steps) - n
-                raise Problem(f"step {n}, {words}, failed: {err.strip()[:400]}. {left} step(s) not made; run the command again once it is fixed "
+                raise Problem(f"step {n}, {words}, failed. gcloud said: {said(err) or 'nothing'}. {left} step(s) not made; run the command again once it is fixed "
                               "(it reads what is there and goes on).", 3)
             say(f"  done: {words}")
 
@@ -512,11 +576,11 @@ def pull_request(run, lab_repo: str, path: str, company: str, plan: Plan) -> str
                  ["git", "-C", lab_repo, "commit", "-m", title, "--", rel], ["git", "-C", lab_repo, "push", "-u", "origin", branch, "--force-with-lease"]):
         status, _out, err = run(argv)
         if status != 0:
-            raise Problem(f"the file is written but the pull request was not opened ({argv[3] if len(argv) > 3 else argv[0]}: {err.strip()[:200]}): "
+            raise Problem(f"the file is written but the pull request was not opened ({argv[3] if len(argv) > 3 else argv[0]}: {said(err)}): "
                           f"commit {rel} and open it yourself", 5)
     status, out, err = run(["gh", "pr", "create", "--repo", _origin(run, lab_repo), "--head", branch, "--title", title, "--body", body])
     if status != 0:
-        raise Problem(f"the branch {branch} is pushed but gh could not open the pull request: {err.strip()[:200]}", 5)
+        raise Problem(f"the branch {branch} is pushed but gh could not open the pull request: {said(err)}", 5)
     return out.strip().splitlines()[-1] if out.strip() else ""
 
 
@@ -533,20 +597,22 @@ def show(run, doc: dict, project: str) -> list:
     email = f"{doc['setup']['service_account']}@{project}.iam.gserviceaccount.com"
     member = f"serviceAccount:{email}"
     lines = [f"{email}:"]
-    policy = _json(run, ["gcloud", "projects", "get-iam-policy", project, "--format=json"])
+    policy = _json(run, ["gcloud", "projects", "get-iam-policy", project, "--format=json", f"--billing-project={project}"])
     if policy is None:
-        raise Problem(f"gcloud could not read {project}'s access: is this computer's gcloud signed in as one of its owners?", 3)
+        raise Problem(f"gcloud could not read {project}'s access. gcloud said: {last_error() or 'nothing'}. Is this computer's gcloud signed in "
+                      "as one of its owners? `gcloud auth login --force` signs in again.", 3)
     roles = sorted({b.get("role") for b in policy.get("bindings") or [] if member in (b.get("members") or [])})
     lines.append("  roles on the project: " + (", ".join(roles) if roles else "none"))
     act = (doc.get("roles") or {}).get("act") or {}
     if act:
-        role = _json(run, ["gcloud", "iam", "roles", "describe", act["id"], f"--project={project}", "--format=json"])
+        role = _json(run, ["gcloud", "iam", "roles", "describe", act["id"], f"--project={project}", f"--billing-project={project}", "--format=json"])
         perms = sorted((role or {}).get("includedPermissions") or [])
         lines.append(f"  its acts ({act['id']}): " + (", ".join(perms) if perms else "the custom role is not there"))
-    sa_policy = _json(run, ["gcloud", "iam", "service-accounts", "get-iam-policy", email, f"--project={project}", "--format=json"]) or {}
+    sa_policy = _json(run, ["gcloud", "iam", "service-accounts", "get-iam-policy", email, f"--project={project}", f"--billing-project={project}",
+                            "--format=json"]) or {}
     users = sorted({m for b in sa_policy.get("bindings") or [] if b.get("role") == "roles/iam.workloadIdentityUser" for m in b.get("members") or []})
     lines.append("  who may act as it: " + (", ".join(users) if users else "nobody"))
-    keys = _json(run, ["gcloud", "iam", "service-accounts", "keys", "list", f"--iam-account={email}", f"--project={project}",
+    keys = _json(run, ["gcloud", "iam", "service-accounts", "keys", "list", f"--iam-account={email}", f"--project={project}", f"--billing-project={project}",
                        "--managed-by=user", "--format=json"]) or []
     lines.append("  keys: none (workload identity only)" if not keys else f"  keys: {len(keys)} user-managed key(s): remove them, nothing needs one")
     lines.append("To change what it may do: change the company's file in the lab's repository, then run this command without --show.")
