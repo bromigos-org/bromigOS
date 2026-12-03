@@ -429,11 +429,23 @@ class Handler(CommandRoutes, MailRoutes, BaseHTTPRequestHandler):
         self.wfile.flush()
 
 
+class QuietServer(ThreadingHTTPServer):
+    """The stand-in's server. A client that hangs up before its answer is written (the command
+    stopped waiting once it had what it needed, as a real store sees too) is not an error: without
+    this, socketserver printed a traceback to stderr, which the tests capture and compare."""
+
+    def handle_error(self, request, client_address):
+        import sys
+        if isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)):
+            return
+        super().handle_error(request, client_address)
+
+
 def serve():
     """(the server, its Store, its base URL). Stop it with server.shutdown()."""
     st = Store()
     handler = type("H", (Handler,), {"store": st})
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    srv = QuietServer(("127.0.0.1", 0), handler)
     srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
     return srv, st, f"http://127.0.0.1:{srv.server_address[1]}"
