@@ -541,7 +541,7 @@ Options:
 The company asset library: read your companies' art folders, and send what the lab's library lacks with an index the ghosts search.
 
 ```text
-bromigos assets index [--config FILE] [--json] | sync [--config FILE] [--check] [--json]
+bromigos assets index [--config FILE] [--json] | sync [--config FILE] [--check] [--json] | icon COMPANY PATH [--config FILE] [--json] | icon COMPANY --letters [--json]
 ```
 
 For example:
@@ -550,6 +550,7 @@ For example:
 bromigos assets index
 bromigos assets sync --check
 bromigos assets sync
+bromigos assets icon bromigos pictures/logo/mark-512.png
 ```
 
 From the `bromigos-core` package.
