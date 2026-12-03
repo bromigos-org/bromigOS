@@ -460,7 +460,8 @@ def cmd_doctor(a):
     if a.json:
         dump(doc)
         return 0
-    if not doc.get("configured") and not any(f["check"] == "ghosts" for f in doc["findings"]):
+    if not doc.get("configured") and not any(f["check"] == "ghosts" or f["id"] == "dns.tailnet"
+                                             for f in doc["findings"]):
         print("No homelab connected: bromigos lab connect.")
         return 0
     last = None

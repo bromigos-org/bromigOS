@@ -120,7 +120,7 @@ The stick carries `homelab.toml` already ([fieldkit.md](fieldkit.md)), so a bund
 
 ```text
 tailscale up --reset --login-server=URL --auth-key=file:KEYFILE \
-  --accept-routes=false --exit-node= --advertise-exit-node=false --advertise-routes= [--hostname=NAME]
+  --accept-dns=true --accept-routes=false --exit-node= --advertise-exit-node=false --advertise-routes= [--hostname=NAME]
 ```
 
 The key is in a 0600 temporary file, removed afterwards. It never appears on a command line.
@@ -128,6 +128,12 @@ As root it runs directly. Otherwise it uses `sudo` in a terminal and `pkexec` el
 `$BROMIGOS_TAILSCALE` replaces the `tailscale` command. The tests use this to point it at a
 container or a stand-in. A machine already on another network needs `--force`, which adds
 `--force-reauth`.
+
+The running system and the first-start join accept the lab's DNS settings. If the
+system cannot resolve its private name and already uses systemd-resolved, the join
+tries routing the lab's DNS suffix through the Tailscale interface. Other DNS names
+still use the computer's ordinary resolver. Run `bromigos lab doctor --all` to see
+whether the computer can resolve its own private name.
 
 ## For the installer and bromigOS Server's setup
 

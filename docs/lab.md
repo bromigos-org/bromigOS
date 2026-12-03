@@ -1130,6 +1130,7 @@ fix. It only reads.
 | `tokens` | your Vault login's expiry, and each `[console] tokens` entry's `expires` metadata |
 | `targets` | `targets.toml` points at services that answer |
 | `ghosts.names` | with a `ghosts.toml`: the session store's name resolves here, and so does this computer's own name on your lab's private network (Tailscale or Headscale). When the private network is up but its names don't resolve, the fix gives the two commands for this computer's interface and that network's domain, as `tailscale status` reports them |
+| `dns.tailnet` | without a session store configured, Doctor checks whether this computer's own name on the private network resolves. Use `--all` to see a healthy result |
 | `ghosts.status` | each of your companies, as `bromigos ghosts status` sees it with your own sign-in: a connection that needs signing in again, one connected but not picked up by the lab within the time it promises, Google with no customer-material marking, jobs on the lab's models with no gateway key, every Claude account resting, a broker that went quiet ([ghosts.md](ghosts.md#is-everything-on)) |
 | an adapter's own | anything a source checks about itself, such as certificates, the NAS or dynamic DNS |
 

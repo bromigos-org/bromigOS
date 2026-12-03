@@ -219,7 +219,8 @@ def up_args(bundle, key_ref, hostname=None, force=False):
     """`tailscale up`'s arguments for a bundle. No exit node, no subnet routes, nothing accepted
     from other machines' routes; --reset so settings from an earlier network don't carry over."""
     args = ["up", "--reset", "--login-server=" + bundle["server"], "--auth-key=" + key_ref,
-            "--accept-routes=false", "--exit-node=", "--advertise-exit-node=false", "--advertise-routes="]
+            "--accept-dns=true", "--accept-routes=false", "--exit-node=", "--advertise-exit-node=false",
+            "--advertise-routes="]
     if hostname:
         args.append("--hostname=" + re.sub(r"[^A-Za-z0-9-]", "-", hostname)[:63].strip("-"))
     if force:
@@ -231,6 +232,49 @@ def _elevate():
     if os.environ.get("BROMIGOS_TAILSCALE") or os.geteuid() == 0:
         return []
     return ["sudo"] if sys.stdin.isatty() else ["pkexec"]
+
+
+def _uses_resolved():
+    if os.path.realpath("/etc/resolv.conf") == "/run/systemd/resolve/stub-resolv.conf":
+        return True
+    try:
+        with open("/etc/nsswitch.conf") as f:
+            return any(line.startswith("hosts:") and "resolve" in line.split()[1:] for line in f)
+    except OSError:
+        return False
+
+
+def _setup_dns(root=(), run=subprocess.run):
+    """Return a warning if MagicDNS is advertised but the system can't resolve its names."""
+    from .ghostsdoctor import TAILNET_RESOLVER, tailnet
+
+    net = tailnet()
+    if not net or not net["running"] or not net["magic_dns"] or not net["self"] or not net["suffix"]:
+        return ""
+
+    def succeeds(argv):
+        try:
+            return run(argv, capture_output=True, check=False, timeout=10).returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+
+    lookup = ["getent", "ahosts", net["self"] + "."]
+    if succeeds(lookup):
+        return ""
+    iface, suffix = net["interface"], net["suffix"]
+    resolvectl = shutil.which("resolvectl")
+    if (resolvectl and iface == "tailscale0" and os.path.exists("/sys/class/net/tailscale0")
+            and re.fullmatch(r"[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*", suffix)
+            and net["self"].lower().endswith("." + suffix.lower())
+            and _uses_resolved()):
+        # A routing-only domain keeps ordinary DNS on the machine's existing resolver.
+        cmd = [*root, resolvectl]
+        if (succeeds(cmd + ["default-route", iface, "no"])
+                and succeeds(cmd + ["domain", iface, "~" + suffix])
+                and succeeds(cmd + ["dns", iface, TAILNET_RESOLVER])
+                and succeeds(lookup)):
+            return ""
+    return "The lab's private names don't resolve here yet. Run bromigos lab doctor to check DNS."
 
 
 def join_now(bundle, hostname=None, force=False, run=subprocess.run, timeout=90):
@@ -272,7 +316,12 @@ def join_now(bundle, hostname=None, force=False, run=subprocess.run, timeout=90)
         return {"ok": False, "words": "Joining didn't finish: " + (out.strip().splitlines() or ["no answer"])[-1][:200]}
     ip = run(root + ts + ["ip", "-4"], capture_output=True, text=True, check=False)
     addr = (ip.stdout or "").strip().splitlines()[0] if ip.returncode == 0 and (ip.stdout or "").strip() else ""
-    return {"ok": True, "ip": addr, "words": "This machine is on your lab's network" + (f" as {addr}." if addr else ".")}
+    words = "This machine is on your lab's network" + (f" as {addr}." if addr else ".")
+    if not os.environ.get("BROMIGOS_TAILSCALE"):
+        warning = _setup_dns(root, run)
+        if warning:
+            words += " " + warning
+    return {"ok": True, "ip": addr, "words": words}
 
 
 # ------------------------------------------------------------------ the installer: a join at first start
@@ -314,6 +363,8 @@ def join_unit(server=None, hostname=None):
     args = up_args({"server": server} if server else {"server": ""}, "file:" + KEY_PATH, hostname)
     if not server:
         args = [a for a in args if not a.startswith("--login-server=")]
+    dns_setup = ("Environment=PYTHONPATH=/usr/lib/bromigos/lib\n"
+                 "ExecStartPost=/usr/bin/python3 -m bromigos_homelab.reach setup-dns\n") if server else ""
     return ("[Unit]\n"
             "Description=Join the lab's private network, once (bromigos: Reach it from anywhere)\n"
             "Wants=network-online.target tailscaled.service\n"
@@ -322,6 +373,7 @@ def join_unit(server=None, hostname=None):
             "[Service]\n"
             "Type=oneshot\n"
             f"ExecStart=/usr/bin/tailscale {shlex.join(args)}\n"
+            f"{dns_setup}"
             f"ExecStopPost=/usr/bin/rm -f {KEY_PATH}\n"
             "TimeoutStartSec=180\n\n"
             "[Install]\n"
@@ -435,6 +487,7 @@ def main(argv=None):
     s.add_argument("--json", action="store_true")
     s = sub.add_parser("found")
     s.add_argument("--json", action="store_true")
+    sub.add_parser("setup-dns")
     for name in ("stage", "apply"):
         s = sub.add_parser(name)
         s.add_argument("--answer", required=name == "stage", help="a JSON file: {mode, bundle, wireguard, tailscale_key}")
@@ -444,6 +497,11 @@ def main(argv=None):
             s.add_argument("--root", required=True)
     a = p.parse_args(argv)
     try:
+        if a.verb == "setup-dns":
+            warning = _setup_dns()
+            if warning:
+                print(warning, file=sys.stderr)
+            return 0
         if a.verb == "choices":
             print(json.dumps(CHOICES, indent=1) if a.json else "\n".join(f"{c['id']:<12} {c['title']}" for c in CHOICES))
             return 0

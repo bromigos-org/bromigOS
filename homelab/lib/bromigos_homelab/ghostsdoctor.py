@@ -14,7 +14,7 @@ Two checks, both read-only, both from what this computer already has:
                   account resting, a broker that went quiet. The same gaps, the same words.
 
 They read with your own `bromigos login` and nothing else: no secret store, no stored sign-in of
-anyone else's. A computer with no ghosts.toml skips them.
+anyone else's. Without ghosts.toml, only the local tailnet DNS check runs.
 """
 import json
 import os
@@ -96,6 +96,23 @@ def resolver_fix(net):
                      f"sudo resolvectl domain {net['interface']} '~{net['suffix']}'")
     lines.append(f"Then run bromigos lab doctor again ({ISSUE_SELF_REPAIR}).")
     return " ".join(lines)
+
+
+@doctor.check("dns.tailnet", "Private lab names resolve", order=11)
+def tailnet_dns():
+    G = _ghosts()
+    if G and _store_url(G):
+        return  # ghosts.names already reports local tailnet DNS alongside the store name.
+    net = tailnet()
+    if not net or not net["running"] or not net["suffix"] or not net["self"]:
+        return
+    title = "This computer's name on the lab's private network resolves"
+    if not net["magic_dns"]:
+        yield doctor.finding("dns.tailnet", title, "warn", "the tailnet's MagicDNS is off")
+    elif _resolves(net["self"]):
+        yield doctor.finding("dns.tailnet", title, "ok", net["self"])
+    else:
+        yield doctor.finding("dns.tailnet", title, "fail", f"{net['self']} doesn't resolve here", resolver_fix(net))
 
 
 @doctor.check("ghosts.names", "Names a sign-in needs resolve here", order=12)
