@@ -2598,6 +2598,7 @@ Options:
       --nolgia-token-file <FILE>       Unattended answers: sign in to nolgia with the personal access token in FILE (stored 0600 for bromigos art, never printed)
       --motion <LEVEL>                 Unattended answers: how much the desktop moves: full, reduced or still (bromigos accessibility)
       --contrast <LEVEL>               Unattended answers: the colours' contrast: normal or high
+      --effects <LEVEL>                Unattended answers: the Lite look: lite or full
       --theme <THEME>                  Unattended answers: the theme
       --den <DEN>                      Unattended answers: the Wick's den variant
       --vector <VECTOR>                Unattended answers: VECTOR's brain: ollama, openai or none
