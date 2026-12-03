@@ -22,6 +22,7 @@ import subprocess
 import sys
 
 from . import adopt as A, diff as D, engine as E, manifest as M, provision as P, render_github, render_lab, yamltext
+from . import setup as SETUP
 from .. import fleet
 
 __all__ = ["main"]
@@ -371,7 +372,7 @@ def cmd_engine(args):
 # ------------------------------------------------------------------ parser
 def parser():
     ap = argparse.ArgumentParser(prog="bromigos business", description=(__doc__ or "").split("\n\n")[0])
-    sub = ap.add_subparsers(dest="cmd", metavar="validate|render|adopt|provision|engine")
+    sub = ap.add_subparsers(dest="cmd", metavar="validate|render|adopt|provision|engine|setup")
 
     v = sub.add_parser("validate", help="check a manifest: every problem, with its path and line")
     v.add_argument("file", metavar="FILE")
@@ -422,6 +423,8 @@ def parser():
     tk.add_argument("--check", action="store_true", help="say what would change; change nothing")
     tk.add_argument("--json", action="store_true")
     tk.set_defaults(func=cmd_engine)
+
+    SETUP.add_parser(sub, _load)
     return ap
 
 

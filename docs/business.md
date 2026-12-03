@@ -46,6 +46,7 @@ once. The rendered files follow from it.
 | `bromigos business adopt ID --control-repo OWNER/NAME --lab-repo PATH` | Read a business set up by hand and write its manifest. `--out FILE` writes it to a file. |
 | `bromigos business provision tickets FILE` | What the business's tracker needs in its lab: Plane's bot member, its projects and their labels ([below](#provision-tickets)). Prints it; `--out DIR` writes files; `--lab-repo PATH --write` edits that checkout; `--lab-repo PATH --pr` opens a pull request there. |
 | `bromigos business engine take FILE --to REF` | Take a newer engine into the control repository as a pull request, with the settings the copy lacks ([below](#engine-take)). `--check` says what would change and changes nothing. |
+| `bromigos business setup FILE runner-app\|app-permission` | An owner's GitHub steps, guided: open GitHub's page, wait, then read GitHub (and Vault) to see it was done ([below](#owner-steps)). `--check` says what is there and changes nothing. |
 
 Every command takes `--json`. `render` takes `--target github`, `--target lab` or
 `--target all` (the default). `--lab-repo PATH` is a local checkout of the lab
@@ -312,6 +313,43 @@ prints that.
 The engine's take runs on the fresh clone before any setting is added, so its own checks in the copy (step 3) see the settings as they were. The pull request's CI checks the added settings.
 
 `--engine OWNER/NAME` names the engine's repository (default: the manifest's `engine.source`); `--control-repo OWNER/NAME` overrides the manifest's. `--check` stops after step 4, says which settings it would add, and changes nothing. A business with `engine.form: external` has nothing of ours to take. Exit 0 taken (or nothing to take or add), 1 a check failed in the copy, 2 refused or couldn't be read.
+
+## Owner steps
+
+Some steps only an owner of the business's GitHub organisation can take, on GitHub's own pages.
+`bromigos business setup FILE STEP` guides each one: it says who it acts as (your `gh` login,
+refused unless you are an owner of the organisation), checks what is there, opens the exact
+page, waits for you, then reads GitHub again to see that it was done. Nothing is taken on trust.
+
+**`runner-app`**: the App the business's runner lane registers with (`github.runner_app`, when
+it isn't the lab's shared one).
+
+1. When no App of that slug (default `<id>-runners`) is installed on the organisation, it opens
+   GitHub's new-App page filled in: private, no webhook, and exactly two permissions,
+   self-hosted runners: write and metadata: read. You press Create, generate a private key (your
+   browser saves the `.pem`), and install the App on the organisation.
+2. It reads the organisation's installations until the App is there with both permissions. One
+   it lacks goes through `app-permission` (below).
+3. It finds the key GitHub offered in your downloads folder (`--from DIR`), newest first and
+   only one saved during this run, and writes the App's id, installation and key to the Vault path
+   `github.runner_app.secret` names (`vault kv put`, with your own Vault login; the key goes as
+   a file argument, never printed), as the three keys the lane reads (`github_app_id`,
+   `github_app_installation_id`, `github_app_private_key`). A path that has a version already is
+   replaced only on your yes. Then it reads the path's metadata to see the new version, and offers
+   to delete the downloaded key.
+4. It adds the App's `slug`, `app_id` and `installation_id` to the manifest where it lacks them.
+   It says, and doesn't change, a value there that differs. A manifest that lacks only those three
+   is accepted for this step. Then `render --target lab --diff` and the lab's pull request.
+
+**`app-permission`**: an App of the organisation lacks a permission (`--app SLUG`, default the
+runner App; `--permission NAME=LEVEL`, repeatable, default
+`organization_self_hosted_runners=write`). It opens the App's permissions page, then the
+organisation's installation page, where the change must be accepted, and reads the
+installation until GitHub reports it.
+
+`--check` says what is there and what isn't, and changes nothing (exit 1 when something is
+missing). Exit 0 done, 1 missing (with `--check`) or a manifest value that differs, 2 a bad
+manifest, 3 refused or stopped (run it again to carry on), 4 GitHub or Vault didn't answer.
 
 ## Adopt
 
