@@ -25,10 +25,12 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: tools
-        # bromigos-desktop's makedepends and checkdepends (packaging/bromigos-desktop/PKGBUILD)
+        # bromigos-desktop's makedepends and checkdepends (packaging/bromigos-desktop/PKGBUILD).
+        # With weston here, the suites that start their own headless Weston (the den TV guide,
+        # the widget keyboard form) run too, and they need libadwaita's typelib (Adw).
         run: >-
           pacman -Syu --noconfirm --needed git python lua zsh python-pillow desktop-file-utils
-          python-cairo python-psutil python-gobject pango libxkbcommon gtk4 weston noto-fonts >/dev/null
+          python-cairo python-psutil python-gobject pango libxkbcommon gtk4 libadwaita weston noto-fonts >/dev/null
       - uses: actions/checkout@v5
       - name: unittest
         # as a normal user, like makepkg's check(): root ignores the read-only dirs some
