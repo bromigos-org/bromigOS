@@ -776,7 +776,7 @@ Options:
 Business manifests: one file per company for its coding agents, the files rendered from it, and what its trackers need in its lab.
 
 ```text
-bromigos business validate FILE | render FILE [--target github|lab|all] [--out DIR] [--lab-repo PATH] | render FILE --diff --control-repo OWNER/NAME --lab-repo PATH | adopt ID --control-repo OWNER/NAME --lab-repo PATH [--out FILE] [--secrets auto|cli|store|off] | provision tickets FILE [--lab-repo PATH [--write | --pr]] [--out DIR] [--json] | engine take FILE --to REF [--engine OWNER/NAME] [--control-repo OWNER/NAME] [--check] [--json]
+bromigos business validate FILE | render FILE [--target github|lab|all] [--out DIR] [--lab-repo PATH] | render FILE --diff --control-repo OWNER/NAME --lab-repo PATH | adopt ID --control-repo OWNER/NAME --lab-repo PATH [--out FILE] [--secrets auto|cli|store|off] | provision tickets FILE [--lab-repo PATH [--write | --pr]] [--out DIR] [--json] | engine take FILE --to REF [--engine OWNER/NAME] [--control-repo OWNER/NAME] [--check] [--json] | setup FILE runner-app|app-permission [--app SLUG] [--permission NAME=LEVEL] [--from DIR] [--check]
 ```
 
 For example:
@@ -788,6 +788,7 @@ bromigos business adopt example-co --control-repo example-org/agents --lab-repo 
 bromigos business render example-co.yaml --diff --control-repo example-org/agents --lab-repo ~/src/lab
 bromigos business provision tickets example-co.yaml --lab-repo ~/src/lab --pr
 bromigos business engine take example-co.yaml --to main --check
+bromigos business setup example-co.yaml runner-app
 ```
 
 From the `bromigos-homelab` package.
