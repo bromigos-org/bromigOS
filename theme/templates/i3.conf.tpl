@@ -18,3 +18,22 @@ client.focused_inactive {{ dim }} {{ panel }} {{ muted }} {{ dim }} {{ dim }}
 client.unfocused        {{ selection }} {{ background }} {{ muted }} {{ selection }} {{ selection }}
 client.urgent           {{ warn }} {{ warn_surface }} {{ text }} {{ warn }} {{ warn }}
 client.background       {{ background }}
+
+# The bar: i3bar with i3status. Here and not in the session's own file because i3 can't use
+# a variable set in an included file back in the file that includes it.
+bar {
+    position top
+    status_command i3status
+    tray_output primary
+    font pango:Geist Mono 10
+    colors {
+        background {{ panel }}
+        statusline {{ text }}
+        separator {{ dim }}
+        #                  border      background    text
+        focused_workspace  {{ primary }} {{ selection }} {{ text }}
+        active_workspace   {{ dim }} {{ panel }} {{ text }}
+        inactive_workspace {{ panel }} {{ panel }} {{ muted }}
+        urgent_workspace   {{ warn }} {{ panel }} {{ warn }}
+    }
+}

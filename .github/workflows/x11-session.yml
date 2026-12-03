@@ -58,13 +58,24 @@ jobs:
           i3-msg -t get_version
           # bromigOS's config, not i3's default: the theme's file included, its keys, and
           # its bar in the Wick's colours as i3 resolved them
-          i3-msg -t get_config > /tmp/config.json
-          bar=$(i3-msg -t get_bar_config | python3 -c 'import json,sys; print(json.load(sys.stdin)[0])')
-          i3-msg -t get_bar_config "$bar" > /tmp/bar.json
+          # -r: the reply as i3 sent it (JSON); without it i3-msg prints get_config's text
+          i3-msg -r -t get_config > /tmp/config.json || true
+          i3-msg -r -t get_bar_config > /tmp/bars.json || true
+          bar=$(python3 -c 'import json; print((json.load(open("/tmp/bars.json")) or [""])[0])' 2>/dev/null || true)
+          i3-msg -r -t get_bar_config "$bar" > /tmp/bar.json || true
           python3 - <<'PY'
           import json, sys
-          cfg = json.load(open("/tmp/config.json"))
-          bar = json.load(open("/tmp/bar.json"))
+          def reply(path):
+              raw = open(path).read()
+              try:
+                  return json.loads(raw)
+              except ValueError:
+                  print(f"FAIL i3's reply in {path} isn't JSON; it was:\n{raw[:2000]!r}")
+                  sys.exit(1)
+          cfg = reply("/tmp/config.json")
+          bars = reply("/tmp/bars.json")
+          bar = reply("/tmp/bar.json")
+          print("bars:", bars)
           included = cfg.get("included_configs") or []
           texts = [cfg.get("config", "")] + [i.get("raw_contents", "") for i in included]
           ok = True
@@ -76,6 +87,9 @@ jobs:
           check("bromigOS's keys", any("bindsym $super+space exec --no-startup-id bromigos-menu" in t for t in texts))
           check("the bar's focused workspace in the Wick's phosphor", bar.get("colors", {}).get("focused_workspace_border", "").lower() == "#39ff14")
           check("the bar's background the Wick's panel", bar.get("colors", {}).get("background", "").lower() == "#001300")
+          check("no colour i3 couldn't read", "Could not parse color" not in open("/tmp/session.log").read())
+          if not ok:
+              print(open("/tmp/session.log").read()[-3000:])
           sys.exit(0 if ok else 1)
           PY
           i3-msg exit >/dev/null 2>&1 || true
