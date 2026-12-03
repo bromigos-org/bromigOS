@@ -88,13 +88,39 @@ class Full(unittest.TestCase):
         self.assertEqual(self.tv.screens["big"]["volume"],74)
         self.assertFalse(os.path.exists(self.session.folder))
 
+    def until_property(self,name,pred,timeout=20):
+        """mpv's own word: observe `name` on one IPC connection and wait for the
+        property-change event whose value satisfies `pred` (mpv sends the value at once,
+        then on every change), instead of polling it: on a loaded machine the change
+        arrives when mpv gets to it, and only the overall timeout bounds the wait.
+        Returns the value, or None at the timeout."""
+        end=time.monotonic()+timeout
+        with socket.socket(socket.AF_UNIX) as s:
+            s.connect(self.session.sock_path)
+            s.sendall(json.dumps(dict(command=["observe_property",77,name])).encode()+b"\n")
+            buf=b""
+            while time.monotonic()<end:
+                s.settimeout(max(.05,end-time.monotonic()))
+                try: data=s.recv(65536)
+                except socket.timeout: break
+                if not data: break
+                buf+=data
+                while b"\n" in buf:
+                    line,buf=buf.split(b"\n",1)
+                    try: doc=json.loads(line)
+                    except ValueError: continue
+                    if doc.get("event")=="property-change" and doc.get("id")==77 and doc.get("data") is not None and pred(doc["data"]):
+                        return doc["data"]
+        return None
+
     def test_palette_refresh_without_restarting_mpv(self):
         pid=self.session.proc.pid
         first=self.query("get_property","user-data/den/controller")["palette"]["phosphor"]
         with open(self.theme,"w") as f: json.dump(dict(colors={"primary":"#ff7a2a"}),f)
-        self.assertTrue(wait(lambda:self.query("get_property","user-data/den/controller")["palette"]["phosphor"]!=first))
+        state=self.until_property("user-data/den/controller",lambda v:v.get("palette",{}).get("phosphor")!=first)
+        self.assertIsNotNone(state,"the controller's palette never changed")
+        self.assertEqual(state["palette"]["phosphor"],"FF7A2A")
         self.assertEqual(self.session.proc.pid,pid)
-        self.assertEqual(self.query("get_property","user-data/den/controller")["palette"]["phosphor"],"FF7A2A")
 
 
 SECRET = "s3cr3t-den-key"
