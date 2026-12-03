@@ -331,6 +331,25 @@ class YamlTextTests(unittest.TestCase):
         with self.assertRaises(Y.YamlError):
             Y.load("a: 1\n---\nb: 2\n")
 
+    def test_merge_keys_are_read_as_helm_reads_them(self):
+        # the shape of a lab values file: a runner template anchored once, merged into a list item
+        text = ("runner: &runner\n  name: runner\n  image: ghcr.io/example/runner:1\n  resources: {cpu: 2}\n"
+                "limits: &limits\n  memory: 4Gi\n  cpu: 4\n"
+                "shell:\n  template:\n    spec:\n      containers:\n"
+                "        - <<: *runner\n          image: ghcr.io/example/runner:2\n"
+                "        - <<: [*runner, *limits]\n          name: second\n")
+        doc, lines = Y.load(text)
+        first, second = doc["shell"]["template"]["spec"]["containers"]
+        self.assertEqual(first, {"name": "runner", "image": "ghcr.io/example/runner:2", "resources": {"cpu": 2}})
+        self.assertEqual(second, {"name": "second", "image": "ghcr.io/example/runner:1", "resources": {"cpu": 2},
+                                  "memory": "4Gi", "cpu": 4})
+        # a key the item sets itself keeps its own line; a merged one has the anchor's
+        self.assertEqual(lines[("shell", "template", "spec", "containers", 0, "image")], 13)
+        self.assertEqual(lines[("shell", "template", "spec", "containers", 0, "name")], 2)
+        for bad in ("a: &x 1\nb:\n  <<: *x\n", "a: &x [1]\nb:\n  <<: [*x]\n"):
+            with self.assertRaisesRegex(Y.YamlError, "merge key"):
+                Y.load(bad)
+
     def test_canonical_ignores_order_and_comments(self):
         a = Y.load("# x\nb: 1\na: [1, 2]\n")[0]
         b = Y.load("a:\n  - 1\n  - 2\nb: 1  # y\n")[0]
