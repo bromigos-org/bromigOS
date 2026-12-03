@@ -7,13 +7,15 @@ Read from the capabilities, whatever runs the lab:
     it); else the media servers' own device (ComfyUI's /system_stats).
   * models: ComfyUI's model files (installed) and what it holds in VRAM, the voice
     service's resident TTS and STT models, Ollama's pulled and loaded models (with VRAM),
-    the OpenAI-compatible and LiteLLM servers' served models.
+    llama.cpp's llama-server (router mode: its GGUF models and which are loaded), the
+    OpenAI-compatible and LiteLLM servers' served models.
 
 Load and unload go through the server's own API, never a restart: ComfyUI's POST /free
 (the same call its idle-unload sidecar makes, applied between prompts so no job is cut),
-Ollama's keep_alive. The voice service's models are never unloaded from here: VECTOR
+Ollama's keep_alive, llama-server's POST /models/load and /models/unload. The voice service's models are never unloaded from here: VECTOR
 speaks through them. Adding or removing models changes the lab (Phase 2: the homelab repo).
 """
+import json
 import re
 
 from . import caps, registry
@@ -221,6 +223,16 @@ def inventory():
                          "note": ""} for t in tags]
                 servers.append({"source": a.name, "kind": "Ollama", "up": True,
                                 "detail": f"{len(ps)} loaded of {len(tags)}", "models": rows})
+            elif a.type == "llamacpp":
+                ms = a.router()
+                loaded = sum(1 for m in ms if m["state"] == "loaded")
+                rows = [{"name": m["id"], "installed": m["state"] not in ("downloading", "incomplete"),
+                         "loaded": m["state"] == "loaded", "state": m["state"], "vram": None, "where": a.name,
+                         "can": ["unload"] if m["state"] in ("loaded", "loading", "sleeping")
+                         else ["load"] if m["state"] == "unloaded" else [],
+                         "note": "its last load failed" if m["failed"] else ""} for m in ms]
+                servers.append({"source": a.name, "kind": "llama.cpp", "up": True,
+                                "detail": f"{loaded} loaded of {len(rows)}", "models": rows})
             else:
                 ms = a.models()
                 rows = [{"name": m.get("name"), "installed": True, "loaded": bool(m.get("up")), "vram": None,
@@ -262,6 +274,12 @@ def _find(name, source=None):
                 continue
             if name in tags or name + ":latest" in tags:
                 return a, "ollama"
+        elif a.type == "llamacpp":
+            try:
+                if name in [m["id"] for m in a.router()]:
+                    return a, "llamacpp"
+            except Exception:
+                continue
         else:
             try:
                 if name in [m.get("name") for m in a.models()]:
@@ -299,7 +317,27 @@ def unload(name, source=None):
     if kind == "ollama":
         a.request("/api/generate", data={"model": name, "keep_alive": 0}, method="POST", timeout=60, raw=True)
         return f"{name} unloaded from {a.name}"
+    if kind == "llamacpp":
+        _llama(a.unload, name, "unload")
+        return f"{name} unloaded from {a.name}"
     raise Refused(f"{name}: nothing to unload")
+
+
+def _llama(call, name, verb):
+    """llama-server's answer to a load or unload: {"success": true}, else Refused with its
+    own words (an unknown model, one already in that state)."""
+    import urllib.error
+    try:
+        doc = call(name)
+    except urllib.error.HTTPError as e:
+        try:
+            why = (json.loads(e.read() or b"{}").get("error") or {})
+            why = why.get("message") if isinstance(why, dict) else why
+        except ValueError:
+            why = None
+        raise Refused(f"{name}: llama-server refused to {verb} it ({e.code}{': ' + str(why) if why else ''})") from None
+    if isinstance(doc, dict) and doc.get("success") is False:
+        raise Refused(f"{name}: llama-server did not {verb} it")
 
 
 def load(name, source=None, keep="30m"):
@@ -309,6 +347,9 @@ def load(name, source=None, keep="30m"):
     if kind == "ollama":
         a.request("/api/generate", data={"model": name, "keep_alive": keep}, method="POST", timeout=600, raw=True)
         return f"{name} loaded on {a.name} (kept {keep} after its last use)"
+    if kind == "llamacpp":
+        _llama(a.load, name, "load")
+        return f"{name} loaded on {a.name} (llama-server keeps it until it is unloaded or it needs the room)"
     if kind in ("source", "comfy-file"):
         raise Refused("ComfyUI loads a model when a job needs it; there's nothing to load ahead (a cold start "
                       "costs little: the weights come off the node's NVMe). Submit the job: bromigos lab run …")

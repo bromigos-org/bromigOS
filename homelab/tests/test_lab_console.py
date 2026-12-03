@@ -3,6 +3,7 @@
     PYTHONPATH=lib:../lib python -m unittest discover -s tests
 """
 import unittest
+from unittest import mock
 import urllib.parse
 
 import labfake
@@ -237,6 +238,71 @@ class ModelsTest(unittest.TestCase):
             with self.assertRaises(labmodels.Refused):
                 labmodels.unload("no-such-model")
         self.assertFalse([p for p in lab.posts if p[0] == "voice"], "nothing is ever sent to the voice service")
+
+
+LLAMA = """
+[[source]]
+name = "llama"
+type = "llamacpp"
+endpoint = "http://desk.lab.example:8080"
+"""
+# llama-server's router list (tools/server/README.md, "Using multiple models"): each with its status.
+LLAMA_MODELS = {"data": [
+    {"id": "ggml-org/gemma-3-4b-it-GGUF:Q4_K_M", "object": "model", "status": {"value": "loaded", "args": ["llama-server", "-ctx", "4096"]}},
+    {"id": "qwen3-8b-q4_k_m", "object": "model", "status": {"value": "unloaded"}},
+    {"id": "big-one", "object": "model", "status": {"value": "unloaded", "failed": True, "exit_code": 1}},
+    {"id": "half-there", "object": "model", "status": {"value": "downloading"}},
+]}
+
+
+class LlamaCppTest(unittest.TestCase):
+    """bromigos lab models with llama.cpp's llama-server in router mode (BROMI-339)."""
+
+    def lab(self):
+        lab = labfake.Lab(extra_toml=LLAMA)
+        lab.http["llama"] = {"/models": LLAMA_MODELS}
+        return lab
+
+    def test_its_models_and_what_each_can_do(self):
+        with self.lab():
+            inv = labmodels.inventory()
+        llama = next(s for s in inv["servers"] if s["source"] == "llama")
+        self.assertEqual((llama["kind"], llama["up"], llama["detail"]), ("llama.cpp", True, "1 loaded of 4"))
+        rows = {m["name"]: m for m in llama["models"]}
+        self.assertEqual(rows["ggml-org/gemma-3-4b-it-GGUF:Q4_K_M"]["can"], ["unload"])
+        self.assertIs(rows["ggml-org/gemma-3-4b-it-GGUF:Q4_K_M"]["loaded"], True)
+        self.assertEqual(rows["qwen3-8b-q4_k_m"]["can"], ["load"])
+        self.assertEqual(rows["big-one"]["note"], "its last load failed")
+        self.assertEqual((rows["half-there"]["installed"], rows["half-there"]["can"]), (False, []))
+
+    def test_load_and_unload_go_through_its_own_routes(self):
+        with self.lab() as lab:
+            msg = labmodels.load("qwen3-8b-q4_k_m")
+            self.assertIn("loaded on llama", msg)
+            labmodels.unload("ggml-org/gemma-3-4b-it-GGUF:Q4_K_M")
+            with self.assertRaises(labmodels.Refused):
+                labmodels.load("not-on-it")
+        self.assertEqual([p for p in lab.posts if p[0] == "llama"],
+                         [("llama", "/models/load", {"model": "qwen3-8b-q4_k_m"}),
+                          ("llama", "/models/unload", {"model": "ggml-org/gemma-3-4b-it-GGUF:Q4_K_M"})])
+
+    def test_a_refusal_says_llama_servers_own_words(self):
+        import io
+        import urllib.error
+        err = urllib.error.HTTPError("http://desk.lab.example:8080/models/load", 400, "Bad Request", {},
+                                     io.BytesIO(b'{"error": {"message": "model is already loaded"}}'))
+        with self.lab(), mock.patch("bromigos_homelab.adapters.models.LlamaCpp.load", side_effect=err):
+            with self.assertRaises(labmodels.Refused) as e:
+                labmodels.load("qwen3-8b-q4_k_m")
+        self.assertIn("model is already loaded", str(e.exception))
+
+    def test_probe_tells_a_router_from_a_one_model_server(self):
+        from bromigos_homelab.adapters.models import LlamaCpp
+        a = LlamaCpp({"name": "x", "endpoint": "http://x:8080"})
+        with mock.patch.object(LlamaCpp, "get_json", return_value=LLAMA_MODELS):
+            self.assertTrue(a.probe())
+        with mock.patch.object(LlamaCpp, "get_json", return_value={"data": [{"id": "only", "object": "model"}]}):
+            self.assertFalse(a.probe(), "-m one model: /v1/models-like, no status: the openai type")
 
 
 if __name__ == "__main__":

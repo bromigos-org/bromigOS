@@ -368,7 +368,8 @@ bromigos homelab adapters
 | `flux` | deployments | Kustomizations and HelmReleases, through a Kubernetes source |
 | `litellm` | models | `http://host:4000`. Load comes from its Prometheus metrics. `auth_ref` is only for `/v1/models`. |
 | `ollama` | models | `http://host:11434`. Loaded models read as up. |
-| `openai` | models | anything with `/v1/models`, such as vLLM, a llama.cpp server or LM Studio |
+| `llamacpp` | models | llama.cpp's `llama-server` in router mode (`llama-server --models-dir DIR`, `http://host:8080`): its GGUF models with their state, loaded and unloaded by `bromigos lab models load`/`unload` through its `/models/load` and `/models/unload`, with no restart |
+| `openai` | models | anything with `/v1/models`, such as vLLM, a llama-server started with one model (`-m`) or LM Studio |
 | `vault` | secrets | `https://host:8200`. It reads `sys/health` only. |
 | `herdr` | agents | the herdr command on this machine |
 | `github` | ci | your `gh` login. `orgs = [...]` for open pull requests, `repos = [...]` for the latest runs. |

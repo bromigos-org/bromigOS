@@ -10,8 +10,8 @@
                                     nodes, GPUs, services, models, GitOps apps, storage, alerts,
                                     jobs: one card per thing your lab has
   bromigos lab models [--json]      what's installed and loaded where, with VRAM
-  bromigos lab models load NAME     load a model (Ollama); ComfyUI loads what a job needs
-  bromigos lab models unload NAME   unload one (an Ollama model; `comfyui`: what ComfyUI holds)
+  bromigos lab models load NAME     load a model (Ollama, llama.cpp's llama-server); ComfyUI loads what a job needs
+  bromigos lab models unload NAME   unload one (an Ollama or llama-server model; `comfyui`: what ComfyUI holds)
   bromigos lab models add|remove|replace
                                     Phase 2: changes the lab, through your homelab repo
   bromigos lab models recommend|plan|upgrades|review …
