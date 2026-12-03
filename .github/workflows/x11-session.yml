@@ -56,10 +56,28 @@ jobs:
           done
           [ "$up" = yes ] || { echo "::error::i3 did not come up"; cat /tmp/session.log; exit 1; }
           i3-msg -t get_version
-          # bromigOS's config, not i3's default: its bar, and the Wick's focused border
-          i3-msg -t get_bar_config | grep -q . || { echo "::error::no bar"; exit 1; }
-          i3-msg -t get_config | grep -q 'client.focused *#39ff14' || { echo "::error::not the theme's colours"; exit 1; }
-          i3-msg -t get_config | grep -q 'bindsym \$super+space exec --no-startup-id bromigos-menu' || { echo "::error::not bromigOS's keys"; exit 1; }
+          # bromigOS's config, not i3's default: the theme's file included, its keys, and
+          # its bar in the Wick's colours as i3 resolved them
+          i3-msg -t get_config > /tmp/config.json
+          bar=$(i3-msg -t get_bar_config | python3 -c 'import json,sys; print(json.load(sys.stdin)[0])')
+          i3-msg -t get_bar_config "$bar" > /tmp/bar.json
+          python3 - <<'PY'
+          import json, sys
+          cfg = json.load(open("/tmp/config.json"))
+          bar = json.load(open("/tmp/bar.json"))
+          included = cfg.get("included_configs") or []
+          texts = [cfg.get("config", "")] + [i.get("raw_contents", "") for i in included]
+          ok = True
+          def check(what, cond):
+              global ok
+              print(("ok   " if cond else "FAIL ") + what)
+              ok &= bool(cond)
+          check("the theme's colours are included", any(i.get("path", "").endswith("theme/current/i3.conf") for i in included))
+          check("bromigOS's keys", any("bindsym $super+space exec --no-startup-id bromigos-menu" in t for t in texts))
+          check("the bar's focused workspace in the Wick's phosphor", bar.get("colors", {}).get("focused_workspace_border", "").lower() == "#39ff14")
+          check("the bar's background the Wick's panel", bar.get("colors", {}).get("background", "").lower() == "#001300")
+          sys.exit(0 if ok else 1)
+          PY
           i3-msg exit >/dev/null 2>&1 || true
           for _ in $(seq 25); do kill -0 "$session" 2>/dev/null || break; sleep 0.2; done
           ! kill -0 "$session" 2>/dev/null || { echo "::error::the session didn't leave"; exit 1; }

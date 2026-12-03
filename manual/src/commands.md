@@ -2469,6 +2469,8 @@ Commands:
   import     Also push WAYLAND_DISPLAY and HYPRLAND_INSTANCE_SIGNATURE to systemd --user and D-Bus
   exec       Import, then exec CMD with the session's values
   adopt      At login: import, and stop VECTOR's daemon if it belongs to another session
+  doctor     Whether the X11 session would serve this computer better than Wayland, and why (docs/x11.md): NVIDIA's driver, a VM without 3D graphics, Hyprland's crash reports
+  fix        Make the X11 session the one the login screen starts (--wayland: Hyprland again); asks for the password (sudo at a terminal, pkexec from Settings)
   hold       Hold Hyprland's config reloads: auto-reload off in every running Hyprland (as root, every user's), what it was remembered. pacman runs it before a transaction that changes the desktop's default config (docs/update.md)
   release    Let go of a hold: each held Hyprland's config verified (Hyprland --verify-config), reloaded once when it verifies, auto-reload back as it was. pacman runs it after the transaction
   help       Print this message or the help of the given subcommand(s)
@@ -2527,6 +2529,32 @@ Usage: bromigos session adopt [OPTIONS]
 Options:
       --json  Print the JSON document (schema in core/README.md)
   -h, --help  Print help
+```
+
+#### bromigos session doctor
+
+```text
+Whether the X11 session would serve this computer better than Wayland, and why (docs/x11.md): NVIDIA's driver, a VM without 3D graphics, Hyprland's crash reports
+
+Usage: bromigos session doctor [OPTIONS]
+
+Options:
+      --json  Print the JSON document (schema in core/README.md)
+  -h, --help  Print help
+```
+
+#### bromigos session fix
+
+```text
+Make the X11 session the one the login screen starts (--wayland: Hyprland again); asks for the password (sudo at a terminal, pkexec from Settings)
+
+Usage: bromigos session fix [OPTIONS]
+
+Options:
+      --json     Print the JSON document (schema in core/README.md)
+      --wayland  Back to the Wayland session (Hyprland)
+      --yes      Even when the doctor finds no reason
+  -h, --help     Print help
 ```
 
 #### bromigos session hold
