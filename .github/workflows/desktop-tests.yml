@@ -34,26 +34,31 @@ jobs:
       - uses: actions/checkout@v5
       - name: unittest
         # as a normal user, like makepkg's check(): root ignores the read-only dirs some
-        # tests rely on (test_power's lid change that has to ask through pkexec)
+        # tests rely on (test_power's lid change that has to ask through pkexec). On a headless
+        # Weston (pixman, no GPU), as on a desktop: with GTK 4 and libadwaita here, the settings
+        # pages' tests build real widgets in-process, and GTK without a display crashes the run
+        # (test_settings_bluetooth: a segmentation fault).
         run: |
           useradd -m builder
           chown -R builder "$GITHUB_WORKSPACE"
-          su builder -c "cd '$GITHUB_WORKSPACE/desktop' && PYTHONPATH=lib python -m unittest discover -s tests"
-      - name: the shift calendar's clicks on real GTK 4
-        # BROMI-404: the four real-widget tests on a headless Weston (pixman, no GPU), required:
-        # a missing GTK or display fails them here instead of skipping them.
-        run: |
-          cat > /tmp/gtk-calendar.sh <<'EOF'
+          cat > /tmp/on-weston.sh <<'EOF'
           set -e
           cd "$1/desktop"
+          shift
           XDG_RUNTIME_DIR=$(mktemp -d)
           export XDG_RUNTIME_DIR
           chmod 700 "$XDG_RUNTIME_DIR"
           weston --backend=headless --renderer=pixman --socket=wl-ci --no-config --idle-time=0 >"$XDG_RUNTIME_DIR/weston.log" 2>&1 &
           weston=$!
           for _ in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/wl-ci" ] && break; sleep 0.1; done
-          WAYLAND_DISPLAY=wl-ci GDK_BACKEND=wayland GSK_RENDERER=cairo BROMIGOS_REQUIRE_GTK=1 PYTHONPATH=lib \
-            python -m unittest -v tests/test_shift_calendar_gtk.py
+          status=0
+          WAYLAND_DISPLAY=wl-ci GDK_BACKEND=wayland GSK_RENDERER=cairo PYTHONPATH=lib "$@" || status=$?
           kill "$weston"
+          exit "$status"
           EOF
-          su builder -c "bash /tmp/gtk-calendar.sh '$GITHUB_WORKSPACE'"
+          su builder -c "bash /tmp/on-weston.sh '$GITHUB_WORKSPACE' python -m unittest discover -s tests"
+      - name: the shift calendar's clicks on real GTK 4
+        # BROMI-404: the four real-widget tests, required: a missing GTK or display fails them
+        # here instead of skipping them.
+        run: |
+          su builder -c "BROMIGOS_REQUIRE_GTK=1 bash /tmp/on-weston.sh '$GITHUB_WORKSPACE' python -m unittest -v tests/test_shift_calendar_gtk.py"
