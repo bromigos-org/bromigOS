@@ -46,11 +46,6 @@ on:
       - ".github/workflows/docs.yml"
   merge_group:
   workflow_dispatch:
-    inputs:
-      hosted:
-        description: "Run on GitHub's hosted runner, as once the repositories are public (docs/public.md)"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -58,19 +53,20 @@ permissions:
 jobs:
   commands:
     name: The command reference is current
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     # A cargo build: the package builder (the small runners' container jobs get 512 MiB),
     # with a cargo cache of its own on the node, so after the first run only what changed
     # compiles.
-    runs-on: ${{ github.event_name != 'pull_request' && !inputs.hosted && vars.CI_RUNNER_PACKAGES || 'ubuntu-latest' }}
+    runs-on: ${{ vars.CI_RUNNER_PACKAGES || 'homelab-amd64-ci-docker' }}
     container:
       image: archlinux:base-devel
-      volumes: ${{ github.event_name != 'pull_request' && !inputs.hosted && vars.CI_RUNNER_PACKAGES && fromJSON('["/ci-cache:/ci-cache"]') || fromJSON('[]') }}
+      options: ${{ github.event_name != 'pull_request' && '--volume /ci-cache:/ci-cache' || '' }}
     timeout-minutes: 30
     steps:
       - name: tools
         run: pacman -Syu --noconfirm --needed git rust python >/dev/null
       - uses: actions/checkout@v5
-      - name: cargo cache (GitHub's runners; the homelab's node keeps its own)
+      - name: cargo cache (pull requests have no node cache)
         if: github.event_name == 'pull_request'
         uses: actions/cache@v4
         with:
@@ -100,8 +96,8 @@ jobs:
 
   docs:
     name: Keys and packages, manual, links
-    # light: the small amd64 runners when the variable names them
-    runs-on: ${{ github.event_name != 'pull_request' && !inputs.hosted && vars.CI_RUNNER_SMOKE || 'ubuntu-latest' }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ vars.CI_RUNNER_SMOKE || 'homelab-amd64-ci-docker' }}
     container: archlinux:base
     timeout-minutes: 15
     steps:
