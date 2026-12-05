@@ -1,0 +1,97 @@
+name: Jetson Server
+
+on:
+  pull_request:
+    paths: ["server/jetson/**", "server/tests/test_jetson.py", "manual/src/server-jetson.md", ".github/workflows/jetson.yml"]
+  push:
+    branches: [main, "merge-queue/**"]
+    paths: ["server/jetson/**", "server/tests/test_jetson.py", "manual/src/server-jetson.md", ".github/workflows/jetson.yml"]
+  merge_group:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Debian preview version, for example 0.1.0~jetson1"
+        default: "0.1.0~jetson1"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jetson-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Test and build ARM64 package
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    container: ubuntu:24.04
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+      tag: ${{ steps.build.outputs.tag }}
+    steps:
+      - name: Build tools
+        run: apt-get update -qq && apt-get install -y --no-install-recommends git ca-certificates python3 dpkg-dev
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Platform and workload tests
+        run: python3 -B -m unittest discover -s server/tests -p test_jetson.py -v
+      - name: Build package and checksums
+        id: build
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version || '0.1.0~jetson1' }}
+        run: |
+          set -euo pipefail
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+~jetson[1-9][0-9]*$ ]] || exit 2
+          tag="jetson-v${VERSION/~jetson/-preview}"
+          bash server/jetson/build-deb.sh "$VERSION" dist
+          cp manual/src/server-jetson.md dist/INSTALL.md
+          printf 'Source: https://github.com/%s/tree/%s\nVersion: %s\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$VERSION" > dist/BUILD.txt
+          (cd dist && sha256sum ./*.deb INSTALL.md BUILD.txt > SHA256SUMS)
+          printf 'version=%s\ntag=%s\n' "$VERSION" "$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jetson-server
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish experimental Jetson download
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    container: ubuntu:24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Release tools
+        run: apt-get update -qq && apt-get install -y --no-install-recommends ca-certificates gh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: jetson-server
+          path: dist
+      - name: Publish preview
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum --check SHA256SUMS)
+          {
+            printf '# bromigOS Server for Jetson TX2\n\nExperimental ARM64 package %s.\n\n' "$VERSION"
+            printf 'Requires JetPack 4.6.6 / L4T 32.7.6 and Ubuntu 18.04 on Tegra186. Install over JetPack; this is not a flashable ISO.\n\n'
+            printf 'Includes status, runtime checks and one supervised NVIDIA Docker workload. Models and camera software are not bundled. Physical TX2 GPU/camera qualification is still pending.\n\n'
+            printf '[Installation guide](https://pkgs.bromigos.org/bromigos/manual/server-jetson.html). Download the .deb and SHA256SUMS below; INSTALL.md is the offline guide.\n\n'
+            printf 'Built from [%s](https://github.com/%s/commit/%s). The regular bromigOS release remains unchanged.\n' "$GITHUB_SHA" "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          } > notes.md
+          gh release create "$TAG" dist/* --repo "$GH_REPO" --target "$GITHUB_SHA" \
+            --title "Jetson TX2 preview $VERSION" --prerelease --latest=false --notes-file notes.md

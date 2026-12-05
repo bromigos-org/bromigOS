@@ -58,18 +58,14 @@ permissions:
 jobs:
   commands:
     name: The command reference is current
-    # A cargo build: the package builder (the small runners' container jobs get 512 MiB),
-    # with a cargo cache of its own on the node, so after the first run only what changed
-    # compiles.
-    runs-on: ${{ github.event_name != 'pull_request' && !inputs.hosted && vars.CI_RUNNER_PACKAGES || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !inputs.hosted && (vars.CI_RUNNER_PACKAGES || vars.CI_RUNNER) || 'ubuntu-latest' }}
     container:
       image: archlinux:base-devel
-      volumes: ${{ github.event_name != 'pull_request' && !inputs.hosted && vars.CI_RUNNER_PACKAGES && fromJSON('["/ci-cache:/ci-cache"]') || fromJSON('[]') }}
     timeout-minutes: 30
     steps:
       - name: tools
         run: pacman -Syu --noconfirm --needed git rust python >/dev/null
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: cargo cache (GitHub's runners; the homelab's node keeps its own)
         if: github.event_name == 'pull_request'
         uses: actions/cache@v4
@@ -101,13 +97,13 @@ jobs:
   docs:
     name: Keys and packages, manual, links
     # light: the small amd64 runners when the variable names them
-    runs-on: ${{ github.event_name != 'pull_request' && !inputs.hosted && vars.CI_RUNNER_SMOKE || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !inputs.hosted && (vars.CI_RUNNER_SMOKE || vars.CI_RUNNER) || 'ubuntu-latest' }}
     container: archlinux:base
     timeout-minutes: 15
     steps:
       - name: tools
         run: pacman -Syu --noconfirm --needed git lua python mdbook lychee >/dev/null
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: generated keys and packages are current
         run: python3 tools/docs/generate.py --check keys packages
       - name: the manual builds

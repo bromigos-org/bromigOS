@@ -31,16 +31,16 @@ permissions:
 jobs:
   manual:
     name: Build and publish
-    runs-on: ${{ github.event_name != 'pull_request' && !inputs.hosted && vars.CI_RUNNER_PACKAGES || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !inputs.hosted && (vars.CI_RUNNER_PACKAGES || vars.CI_RUNNER) || 'ubuntu-latest' }}
     container:
       image: archlinux:base-devel
     timeout-minutes: 15
     steps:
       - name: mdBook and rclone
         run: pacman -Syu --noconfirm --needed git mdbook rclone >/dev/null
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build
-        run: manual/publish.sh --build-only "$RUNNER_TEMP/book" && ls "$RUNNER_TEMP/book" | head
+        run: manual/publish.sh --build-only "$RUNNER_TEMP/book"
       - name: Publish
         if: github.event_name != 'pull_request' && github.event_name != 'merge_group' && !startsWith(github.ref, 'refs/heads/merge-queue/')
         env:
