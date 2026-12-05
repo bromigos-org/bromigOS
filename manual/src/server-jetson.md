@@ -16,13 +16,13 @@ Start with a working [JetPack 4.6.6 installation](https://developer.nvidia.com/j
 Check that SSH and your camera work before adding bromigOS. JetPack 4 is NVIDIA's final
 TX2 software series. This profile does not upgrade or extend support for that platform.
 
-Download the experimental [ARM64 package and SHA256SUMS](https://github.com/bromigos-org/bromigOS/releases/tag/jetson-v0.1.0-preview1).
+Download the experimental [ARM64 package and SHA256SUMS](https://github.com/bromigos-org/bromigOS/releases/tag/jetson-v0.1.0-preview2).
 The release also includes this guide as `INSTALL.md` and the source commit in `BUILD.txt`.
 Put the downloaded files in one folder. Check the package before installing:
 
 ```bash
 sha256sum --check --ignore-missing SHA256SUMS
-sudo apt install ./bromigos-server_0.1.0~jetson1_arm64.deb
+sudo apt install ./bromigos-server_0.1.0-jetson2_arm64.deb
 bromigos server status
 sudo bromigos server doctor --json
 ```
@@ -31,14 +31,14 @@ To build it yourself, use a reviewed bromigOS checkout on a Linux computer with 
 `dpkg-deb`. No compilation or GPU is needed:
 
 ```bash
-bash server/jetson/build-deb.sh 0.1.0~jetson1 ./jetson-package
+bash server/jetson/build-deb.sh 0.1.0~jetson2 ./jetson-package
 ```
 
-Copy `jetson-package/bromigos-server_0.1.0~jetson1_arm64.deb` to the TX2. From that folder
+Copy `jetson-package/bromigos-server_0.1.0-jetson2_arm64.deb` to the TX2. From that folder
 on the TX2, install it:
 
 ```bash
-sudo apt install ./bromigos-server_0.1.0~jetson1_arm64.deb
+sudo apt install ./bromigos-server_0.1.0-jetson2_arm64.deb
 bromigos server status
 sudo bromigos server doctor --json
 ```

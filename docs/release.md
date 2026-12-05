@@ -4,10 +4,12 @@
 
 Jetson Server has a separate experimental ARM64 Debian package. After its source is
 reviewed and merged, run **Jetson Server** (`jetson.yml`) on `main` with a version such
-as `0.1.0~jetson1`. It tests and builds the package, records the source commit and
-publishes a GitHub prerelease tagged `jetson-v0.1.0-preview1`. The assets are the `.deb`,
+as `0.1.0~jetson2`. It tests and builds the package, records the source commit and
+publishes a GitHub prerelease tagged `jetson-v0.1.0-preview2`. The assets are the `.deb`,
 `SHA256SUMS`, `INSTALL.md` and `BUILD.txt`. A repeat release needs a new preview number;
 published files are not overwritten. The regular OS release and latest tag stay intact.
+The download filename uses a hyphen in place of the Debian version's tilde, which
+GitHub rewrites in uploaded asset names. The package metadata keeps the Debian version.
 
 Pull requests and main pushes build downloadable CI artifacts without publishing a
 release. The [Jetson guide](../manual/src/server-jetson.md) describes the supported
