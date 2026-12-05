@@ -1,5 +1,20 @@
 # Releasing bromigOS
 
+## Jetson previews
+
+Jetson Server has a separate experimental ARM64 Debian package. After its source is
+reviewed and merged, run **Jetson Server** (`jetson.yml`) on `main` with a version such
+as `0.1.0~jetson1`. It tests and builds the package, records the source commit and
+publishes a GitHub prerelease tagged `jetson-v0.1.0-preview1`. The assets are the `.deb`,
+`SHA256SUMS`, `INSTALL.md` and `BUILD.txt`. A repeat release needs a new preview number;
+published files are not overwritten. The regular OS release and latest tag stay intact.
+
+Pull requests and main pushes build downloadable CI artifacts without publishing a
+release. The [Jetson guide](../manual/src/server-jetson.md) describes the supported
+vendor platform and installation. Physical GPU and camera qualification remains pending.
+
+## Desktop and Arch Server releases
+
 A release is a version number, a tag, notes for the people who use bromigOS, and the
 packages of that tag on a channel. bromigOS and VECTOR are released together: the same
 version, tagged in both repositories, published to the same channel, with VECTOR's notes as

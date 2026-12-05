@@ -1,0 +1,11 @@
+#!/bin/sh
+# The Jetson Server package exposes the same command as the other editions.
+case "${1:---help}" in
+    server) shift; exec /usr/bin/python3 -B -E -s /usr/lib/bromigos/server/jetson/server.py "$@" ;;
+    --help|-h)
+        printf '%s\n' 'bromigOS Server for Jetson TX2 (experimental)' \
+            'Usage: bromigos server [status|doctor] [--json]' \
+            '       bromigos server workload start|stop|logs' \
+            'JetPack owns system updates, the kernel and GPU drivers on this edition.' ;;
+    *) printf '%s\n' 'This Jetson profile provides bromigos server. Use bromigos --help.' >&2; exit 2 ;;
+esac

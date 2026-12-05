@@ -57,6 +57,7 @@
 - [Activity](activity.md)
 - [Field Kit](fieldkit.md)
     - [bromigOS Server](server.md)
+        - [Jetson TX2](server-jetson.md)
 - [Hardware](hardware.md)
     - [Bluetooth](bluetooth.md)
     - [Keyboards and peripherals](peripherals.md)

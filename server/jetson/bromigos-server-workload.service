@@ -1,0 +1,21 @@
+[Unit]
+Description=bromigOS Server GPU workload
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/bromigos server workload run
+ExecStop=/usr/bin/bromigos server workload halt
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=45
+UMask=0077
+RuntimeDirectory=bromigos-server-workload
+RuntimeDirectoryMode=0700
+
+[Install]
+WantedBy=multi-user.target

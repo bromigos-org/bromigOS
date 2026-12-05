@@ -25,6 +25,9 @@ console, the terminal apps, and [Field Kit](fieldkit.md)'s repairs. It adds:
 
 ## Install it
 
+For a Jetson TX2, use the experimental [Jetson Server profile](server-jetson.md). It
+installs over NVIDIA JetPack and has a smaller feature set than the edition below.
+
 Start the bromigOS USB stick and choose **Install bromigOS Server** in its boot menu, or
 **bromigOS Server** at **What kind of computer is this?** ([The installer](installer.md)).
 Or start [Field Kit](fieldkit.md) from its USB stick and choose **Install bromigOS Server**

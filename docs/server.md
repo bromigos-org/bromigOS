@@ -1,5 +1,13 @@
 # bromigOS Server
 
+The experimental Jetson TX2 profile lives in `server/jetson/`. Its Debian package and
+Python 3.6 backend provide the `bromigos server` interface over JetPack 4.6.6. It does
+not install this page's Arch services or packages. See the
+[Jetson manual](../manual/src/server-jetson.md) for its supported commands and limits.
+`host.py` owns platform eligibility, including the generated package pre-install check.
+`workload.py` owns container validation and lifecycle; `server.py` dispatches commands.
+The package checks run `server/tests/test_jetson.py` with the other Server tests.
+
 > **For the installer's Server screens:** the role cards read the role files described in
 > [Roles](#roles) (their keys are in [the table](#the-role-files-keys)). On the Field Kit
 > stick, the same data is in `edition.json`'s `roles`. What the installer writes and runs is
