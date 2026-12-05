@@ -61,9 +61,12 @@ def _words(w):
     return " ".join(x.get_label() for x in _walk(w) if isinstance(x, Gtk.Label))
 
 
-@unittest.skipUnless(HAVE_GTK, "needs GTK 4's Python bindings and a display")
+# CI (desktop-tests.yml) sets BROMIGOS_REQUIRE_GTK=1 and gives it a display: there a missing GTK
+# or display fails the four tests instead of skipping them, so the real widgets are always run.
+@unittest.skipUnless(HAVE_GTK or os.environ.get("BROMIGOS_REQUIRE_GTK") == "1", "needs GTK 4's Python bindings and a display")
 class CalendarClicksOnGtk(unittest.TestCase):
     def setUp(self):
+        self.assertTrue(HAVE_GTK, "BROMIGOS_REQUIRE_GTK=1, but GTK 4's Python bindings or a display are missing")
         with open(FIXTURE, encoding="utf-8") as f:
             cal = json.load(f)["calendar"]
         cal = dict(cal, items=[i for i in cal["items"] if i.get("kind") == "due"])   # the month shows 3 a day
