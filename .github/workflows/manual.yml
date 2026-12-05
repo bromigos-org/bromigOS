@@ -31,7 +31,7 @@ permissions:
 jobs:
   manual:
     name: Build and publish
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !inputs.hosted && (vars.CI_RUNNER_PACKAGES || vars.CI_RUNNER) || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !inputs.hosted && (vars.CI_RUNNER_PACKAGES || vars.CI_RUNNER) || 'ubuntu-24.04' }}
     container:
       image: archlinux:base-devel
     timeout-minutes: 15
@@ -53,6 +53,6 @@ jobs:
           PKGS_PUBLIC_ACCESS_KEY_ID: ${{ secrets.PKGS_PUBLIC_ACCESS_KEY_ID }}
           PKGS_PUBLIC_SECRET_ACCESS_KEY: ${{ secrets.PKGS_PUBLIC_SECRET_ACCESS_KEY }}
           # as packages.yml: the private bucket only where the job can reach it
-          PKGS_PRIMARY: ${{ !inputs.hosted && vars.CI_RUNNER_PACKAGES && 's3' || 'public' }}
+          PKGS_PRIMARY: ${{ github.event.repository.private && !inputs.hosted && vars.CI_RUNNER_PACKAGES && 's3' || 'public' }}
           PKGS_ROOT: ${{ inputs.prefix }}
         run: manual/publish.sh

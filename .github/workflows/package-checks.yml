@@ -72,8 +72,7 @@ permissions:
 jobs:
   check:
     name: check() of ${{ matrix.package }}
-    # the paid runner CI_RUNNER names, never the lab's; a fork's pull request gets GitHub's (packaging/README.md)
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-24.04' }}
     container: archlinux:base
     timeout-minutes: 20
     strategy:
@@ -83,7 +82,7 @@ jobs:
     steps:
       - name: git
         run: pacman -Syu --noconfirm --needed git >/dev/null
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # pkgver() and some checks read history
           fetch-depth: 0
@@ -99,7 +98,7 @@ jobs:
           while read -r p; do
             [[ -n $p ]] || continue
             if pacman -Si "$p" >/dev/null 2>&1; then want+=("$p"); else missing+=("$p"); fi
-          done < <(sed 's/[<>=].*//' <<<"$deps" | sort -u)
+          done < <(awk -F '[<>=]' '{print $1}' <<<"$deps" | sort -u)
           echo "installing: ${want[*]}"
           [[ ${#missing[@]} -eq 0 ]] || echo "not in Arch's repositories, left out: ${missing[*]}"
           [[ ${#want[@]} -eq 0 ]] || pacman -S --noconfirm --needed "${want[@]}" >/dev/null
