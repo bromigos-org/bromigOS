@@ -43,4 +43,5 @@ install -m755 "$here/postinst" "$stage/DEBIAN/postinst"
 install -m755 "$here/prerm" "$stage/DEBIAN/prerm"
 install -m755 "$here/postrm" "$stage/DEBIAN/postrm"
 chmod 755 "$stage/DEBIAN/preinst"
-dpkg-deb --root-owner-group -Zxz --build "$stage" "$out/bromigos-server_${version}_arm64.deb"
+filename_version=${version//\~/-}
+dpkg-deb --root-owner-group -Zxz --build "$stage" "$out/bromigos-server_${filename_version}_arm64.deb"

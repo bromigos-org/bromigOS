@@ -10,8 +10,8 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Debian preview version, for example 0.1.0~jetson1"
-        default: "0.1.0~jetson1"
+        description: "Debian preview version, for example 0.1.0~jetson2"
+        default: "0.1.0~jetson2"
         required: true
         type: string
 
@@ -43,7 +43,7 @@ jobs:
         id: build
         shell: bash
         env:
-          VERSION: ${{ inputs.version || '0.1.0~jetson1' }}
+          VERSION: ${{ inputs.version || '0.1.0~jetson2' }}
         run: |
           set -euo pipefail
           [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+~jetson[1-9][0-9]*$ ]] || exit 2
