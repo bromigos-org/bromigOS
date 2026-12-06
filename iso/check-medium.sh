@@ -72,7 +72,8 @@ check "not a test build's label" bash -c "! grep -qrs BROMIGOS_TEST '$w'/iso/boo
 check "no root SSH key (Field Kit)" test ! -e "$R/root/.ssh/authorized_keys"
 prop=$(for f in "$offline"/*/os/x86_64/*.pkg.tar.zst "$offline"/bromigos/x86_64/*.pkg.tar.zst; do
            [[ -f $f ]] || continue
-           bsdtar -xOf "$f" .PKGINFO 2>/dev/null | grep -qiE '^license = .*(proprietary|custom:commercial)' && basename "$f"; true
+           pkginfo=$(bsdtar -xOf "$f" .PKGINFO 2>/dev/null) \
+               && grep -qiE '^license = .*(proprietary|custom:commercial)' <<<"$pkginfo" && basename "$f"; true
        done | sort -u || true)
 check "no proprietary licence in the offline repository" test -z "$prop"
 [[ -z $prop ]] || printf '     %s\n' $prop

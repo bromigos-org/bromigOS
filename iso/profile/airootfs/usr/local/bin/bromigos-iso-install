@@ -434,8 +434,10 @@ else
     say "the root is $root_fs: no snapshots (they need btrfs)"
 fi
 # the initramfs with the splash theme: setup made it again when it added the hook; if it had
-# nothing to add, now
-if (( ! dry && desktop )) && ! lsinitcpio "$target/boot/initramfs-linux.img" 2>/dev/null | grep -q 'usr/share/plymouth/themes/bromigos/'; then
+# nothing to add, now. The listing is read whole before grep: in a pipe, grep -q stopping early
+# could kill lsinitcpio with SIGPIPE and pipefail would read that as "no theme" (SC2337).
+if (( ! dry && desktop )) && ! { listing=$(lsinitcpio "$target/boot/initramfs-linux.img" 2>/dev/null) \
+        && grep -q 'usr/share/plymouth/themes/bromigos/' <<<"$listing"; }; then
     in_target mkinitcpio -P
 fi
 [[ $root_fs != btrfs ]] || in_target sudo -u "${user:-user}" -H bromigos rollback status

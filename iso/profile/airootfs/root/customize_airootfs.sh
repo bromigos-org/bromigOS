@@ -30,7 +30,7 @@ sudo -u live -H bromigos install --yes --no-services --no-setup --theme wick \
 sudo -u live -H bromigos setup --answers /usr/local/share/bromigos-iso/live-answers.toml
 test -f /home/live/.config/hypr/hyprland.lua -a -f /home/live/.config/waybar/config \
     || { echo "customize_airootfs: the live user's configs weren't seeded" >&2; exit 1; }
-sudo -u live -H bromigos theme current | grep -qx wick \
+theme_now=$(sudo -u live -H bromigos theme current) && grep -qx wick <<<"$theme_now" \
     || { echo "customize_airootfs: the theme isn't set" >&2; exit 1; }
 # nothing idles over someone trying or installing bromigOS (docs/idle.md): no screensaver
 # and no lock on the live session (the live user has no password to unlock with). The

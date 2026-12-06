@@ -61,7 +61,7 @@ pacman -S --noconfirm --needed ttf-geist-mono >/dev/null          # the boot men
 say "the profile"
 profile=$work/profile
 rm -rf "$profile"
-cp -r /usr/share/archiso/configs/releng "$profile"
+cp -R /usr/share/archiso/configs/releng "$profile"
 rm -f "$profile/airootfs/root/.automated_script.sh" "$profile/airootfs/root/.zlogin"
 rm -f "$profile/airootfs/usr/local/bin/Installation_guide"
 if [[ $edition == fieldkit ]]; then
@@ -70,7 +70,7 @@ if [[ $edition == fieldkit ]]; then
     a=$profile/airootfs
     mkdir -p "$a/usr/local/bin" "$a/usr/local/lib" "$a/usr/local/share" "$a/etc/systemd/system"
     cp /src/iso/profile/airootfs/etc/pacman.conf "$a/etc/pacman.conf"
-    cp -r /src/iso/profile/airootfs/etc/systemd/system/systemd-time-wait-sync.service.d "$a/etc/systemd/system/"
+    cp -R /src/iso/profile/airootfs/etc/systemd/system/systemd-time-wait-sync.service.d "$a/etc/systemd/system/"
     cp /src/iso/profile/airootfs/usr/local/bin/{bromigos-iso-install,bromigos-iso-text-console} "$a/usr/local/bin/"
     # the text installer on the console for the menu's "Install bromigOS Server" (on tty1 Field
     # Kit's own console runs it: iso/fieldkit/airootfs/root/.zlogin)
@@ -79,12 +79,12 @@ if [[ $edition == fieldkit ]]; then
     ln -sf ../bromigos-iso-text-check.service "$a/etc/systemd/system/multi-user.target.wants/bromigos-iso-text-check.service"
     # the stick's settings at every start: the package leaves its service off (an installed
     # system never starts it), each medium turns it on and has it wait for NetworkManager
-    cp -r /src/iso/profile/airootfs/etc/systemd/system/bromigos-fieldkit-stick.service.d "$a/etc/systemd/system/"
+    cp -R /src/iso/profile/airootfs/etc/systemd/system/bromigos-fieldkit-stick.service.d "$a/etc/systemd/system/"
     cp -P /src/iso/profile/airootfs/etc/systemd/system/multi-user.target.wants/bromigos-fieldkit-stick.service "$a/etc/systemd/system/multi-user.target.wants/"
-    cp -r /src/iso/profile/airootfs/usr/local/lib/bromigos-iso "$a/usr/local/lib/"
-    cp -r /src/iso/profile/airootfs/usr/local/share/bromigos-iso "$a/usr/local/share/"
+    cp -R /src/iso/profile/airootfs/usr/local/lib/bromigos-iso "$a/usr/local/lib/"
+    cp -R /src/iso/profile/airootfs/usr/local/share/bromigos-iso "$a/usr/local/share/"
     rm -f "$a/usr/local/share/bromigos-iso/live-answers.toml"
-    cp -r "$profile_src"/{profiledef.sh,grub,syslinux,airootfs} "$profile"/
+    cp -R "$profile_src"/{profiledef.sh,grub,syslinux,airootfs} "$profile"/
     # the medium's packages: iso/fieldkit/packages.toml (docs/fieldkit-packages.md)
     { echo "# made by iso/fieldkit/manifest.py from iso/fieldkit/packages.toml"; python3 /src/iso/fieldkit/manifest.py live; } > "$profile/packages.x86_64"
     # if_available: on the medium once a repository has it (brodec-machine before its first
@@ -111,7 +111,7 @@ if [[ $edition == fieldkit ]]; then
     rm -rf "$a/etc/systemd/network" "$a/etc/systemd/networkd.conf.d"
     heading="BROMIGOS // FIELD KIT"
 else
-    cp -r "$profile_src"/. "$profile"/
+    cp -R "$profile_src"/. "$profile"/
     # SDDM has tty1: releng's root autologin goes; the Field Kit entry's (bromigos-fieldkit.conf) stays
     rm -f "$profile/airootfs/etc/systemd/system/getty@tty1.service.d/autologin.conf"
     heading=''

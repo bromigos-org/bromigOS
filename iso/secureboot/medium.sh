@@ -44,7 +44,7 @@ case ${1:-} in
         install -m0644 "$x"/usr/lib/efi/shim/16.1-10/EFI/fedora/{shimx64,mmx64}.efi "$SHIM_DIR"/
         rm -rf "$x"
         printf '%s  %s\n' "$SHIM_SHA256" "$SHIM_DIR/shimx64.efi" "$MM_SHA256" "$SHIM_DIR/mmx64.efi" | sha256sum -c --quiet
-        sbverify --list "$SHIM_DIR/shimx64.efi" | grep -q 'CN=Microsoft Corporation UEFI CA 2011' \
+        signers=$(sbverify --list "$SHIM_DIR/shimx64.efi") && grep -q 'CN=Microsoft Corporation UEFI CA 2011' <<<"$signers" \
             || { echo "shim isn't signed by Microsoft's UEFI CA" >&2; exit 1; }
         say "shim 16.1 (Microsoft-signed), MokManager"
         ;;
