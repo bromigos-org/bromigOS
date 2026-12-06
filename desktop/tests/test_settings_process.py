@@ -1,4 +1,8 @@
+import sys
 import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "settings"))
 
 from bromigos_settings.context import Context
 from gi.repository import GLib

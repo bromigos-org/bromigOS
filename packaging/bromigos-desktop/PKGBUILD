@@ -75,7 +75,8 @@ optdepends=('starship: optional zsh prompt'
 makedepends=('git' 'python' 'lua' 'zsh' 'python-pillow')
 checkdepends=('desktop-file-utils'
              # the widget gallery's tests (bromigos panels gallery reads the panels: cairo, psutil)
-             'python-cairo' 'python-psutil' 'python-gobject' 'pango'
+             'python-cairo' 'python-psutil' 'python-gobject' 'pango' 'gtk4' 'libadwaita'
+             'xorg-server-xvfb' 'xorg-xauth'
              # compile dictation's literal Unicode keyboard map without a desktop
              'libxkbcommon'
              # the bar's Bluetooth against a stand-in bluez on a private bus (tests/fake_bluez.py)
@@ -131,7 +132,7 @@ check() {
   luac -p hypr/bromigos/peripherals.lua 2>/dev/null || lua -e "assert(loadfile('hypr/bromigos/peripherals.lua'))"
   # the peripheral modules: the dial, the lighting, the Hyprland loader; the shortcut
   # picker: blocks, clashes, the safe save and its restore, the capture window (tests/)
-  PYTHONPATH=lib python -m unittest discover -s tests
+  xvfb-run -a env PYTHONPATH=lib python -m unittest discover -s tests
   zsh -n bin/bromigos-banner zsh/bromigos.zsh
   python -m py_compile bin/bromigos-extensions
   python -m py_compile bin/bromigos-game-setup bin/bromigos-game-proton bin/bromigos-game-check \
