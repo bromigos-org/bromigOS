@@ -85,7 +85,8 @@ case $cmd in
         # verified with the published key alone, as someone downloading it would
         GNUPGHOME=$(mktemp -d); chmod 700 "$GNUPGHOME"
         gpg --batch --quiet --import "$root/packaging/keys/bromigos.asc" 2>/dev/null
-        gpg --batch --status-fd 1 --verify "$iso.sig" "$iso" 2>/dev/null | grep -q "^\[GNUPG:\] VALIDSIG $FPR " \
+        sigstatus=$(gpg --batch --status-fd 1 --verify "$iso.sig" "$iso" 2>/dev/null) \
+            && grep -q "^\[GNUPG:\] VALIDSIG $FPR " <<<"$sigstatus" \
             || die "the signature doesn't verify against packaging/keys/bromigos.asc"
         echo "signed: $(basename "$iso").sig ($FPR)"
         ;;
@@ -102,10 +103,12 @@ case $cmd in
         url="$public/$path/$name"
         # Secure Boot: the medium carries shim and the certificate to enroll (docs/secureboot.md)
         sb=false
-        xorriso -indev "$iso" -find / -name ENROLL_THIS_KEY_IN_MOKMANAGER.cer 2>/dev/null | grep -q MOKMANAGER && sb=true
+        mokfiles=$(xorriso -indev "$iso" -find / -name ENROLL_THIS_KEY_IN_MOKMANAGER.cer 2>/dev/null) \
+            && grep -q MOKMANAGER <<<"$mokfiles" && sb=true
         # ... and its installer sets the installed system up for it (SECURE_BOOT.txt, medium.sh)
         sbi=false
-        xorriso -indev "$iso" -find / -name SECURE_BOOT.txt 2>/dev/null | grep -q SECURE_BOOT && sbi=true
+        sbifiles=$(xorriso -indev "$iso" -find / -name SECURE_BOOT.txt 2>/dev/null) \
+            && grep -q SECURE_BOOT <<<"$sbifiles" && sbi=true
         python3 - "$iso" "$edition" "$version" "$channel" "$sum" "$url" "${tag:-}" "${GITHUB_SHA:-}" "$sb" "$sbi" > "$iso.json" <<'PY'
 import json, os, sys, time
 iso, edition, version, channel, sha, url, tag, commit, sb, sbi = sys.argv[1:11]
@@ -134,7 +137,8 @@ PY
         echo "==> checking $url"
         got=$(curl -fsSL --retry 3 "$url" | sha256sum | awk '{print $1}')
         [[ $got == "$sum" ]] || die "the published $name has the checksum $got, not $sum"
-        curl -fsSL --retry 3 "$url.sha256" | grep -q "^$sum " || die "the published .sha256 isn't the ISO's"
+        published_sum=$(curl -fsSL --retry 3 "$url.sha256") && grep -q "^$sum " <<<"$published_sum" \
+            || die "the published .sha256 isn't the ISO's"
         echo "published: $url"
         echo "url=$url" >> "${GITHUB_OUTPUT:-/dev/null}"
         ;;
