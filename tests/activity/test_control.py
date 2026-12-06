@@ -135,7 +135,8 @@ class Questions(Control):
         # the answer: the job carries on, with what was answered in its record
         code, out, err = self.m.cli("answer", job_id, "swapped")
         self.assertEqual((code, out, err), (0, "Answered: I've swapped the drive\n", ""))
-        rec = self.rec(TITLE, lambda r: r["state"] == "running" and r["cancel_note"])
+        rec = self.rec(TITLE, lambda r: r["state"] == "running" and r["cancel_note"]
+                       and any(s["id"] == "rebuild" and s["state"] == "running" for s in r["steps"]))
         self.assertEqual((rec["question"], rec["waiting_for"], rec["can"]), (None, None, []))
         self.assertEqual([(n["id"], n["words"]) for n in rec["notes"]], [("swapped", "Answered: I've swapped the drive")])
         self.assertEqual([(s["id"], s["state"]) for s in rec["steps"]][1:], [("swap", "done"), ("rebuild", "running")])
