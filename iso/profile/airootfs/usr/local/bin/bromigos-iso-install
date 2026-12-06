@@ -179,9 +179,11 @@ args=(--config "$config" --creds "$creds" --skip-ntp --skip-wkd --skip-version-c
 # from the medium: the live system copied at archinstall's first package step (its plugin), the
 # store's packages after it; online, every package from the mirrors as before
 copy=0
+unset BROMIGOS_COPY_ENABLED
+args+=(--plugin "$lib/archinstall_prepare.py")
 if (( ! online )) && [[ -f /run/archiso/airootfs/$copy_manifest || -f /$copy_manifest ]]; then
     copy=1
-    args+=(--plugin "$lib/archinstall_copy.py")
+    export BROMIGOS_COPY_ENABLED=1
     rm -f "$strapped"
     export BROMIGOS_COPY_TARGET=$target BROMIGOS_COPY_STRAPPED=$strapped
 fi

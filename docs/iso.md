@@ -381,12 +381,22 @@ the progress bar and one `::error words` line if it stops. Everything else it pr
 
 ### How installing works
 
+Before archinstall erases a disk, `archinstall_prepare.py` checks its final disk
+choices, including edits in archinstall's menu. `bromigos_installer/erase.py` releases
+unused LVM volumes only when every physical volume in their group is on that disk.
+It refuses mounted volumes, active swap, groups spanning disks, and unknown holders.
+It also protects the live medium and checks that the kernel can reread the partition
+table before any wipe. A refusal leaves the disk contents unchanged. Close whatever
+is using the disk and release it before trying again. Alongside installs and
+reinstalls do not release LVM groups.
+
 The live system is the system the medium installs, so the installer copies it onto the
 disk, as Fedora, Ubuntu, Pop!_OS and EndeavourOS do. The store adds only what the live
 system lacks. Nothing needs the network.
 
 archinstall still lays out the disk, the encryption, GRUB, the users, the locale and
-`fstab`. bromigOS loads a plugin into it (`archinstall_copy.py`). At archinstall's first
+`fstab`. bromigOS loads `archinstall_prepare.py`, which delegates copying to
+`archinstall_copy.py` when installing from the medium. At archinstall's first
 package step, the plugin runs `copyroot.py`'s copy onto the new system's mounts:
 
 1. **The image as built.** `rsync` copies archiso's squashfs (`/run/archiso/airootfs`),
