@@ -2,6 +2,7 @@
  "variables": {
   "AGENT_BOT_USER_ID": "3",
   "AGENT_LANE": "example-co-agents",
+  "AGENT_SHELL": "example-co-agents-shell",
   "AGENT_TIMER": "example-co-agents-timer",
   "AGENT_BROKER_URL": "http://agent-broker.agent-broker.svc.cluster.local:8080"
  },

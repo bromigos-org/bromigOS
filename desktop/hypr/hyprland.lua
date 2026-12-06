@@ -152,6 +152,8 @@ hl.on("hyprland.start", function()
     -- the welcome tour, once, after an install (it exits at once unless the installer left
     -- ~/.local/state/bromigos/welcome-pending; Settings › About opens it again)
     hl.exec_cmd("bromigos welcome --if-pending")
+    -- Offer fleet setup once when the installer saved setup intent; no workers start here.
+    hl.exec_cmd("bromigos fleet setup --if-pending")
     -- the on-screen display (volume, brightness, mute), in the theme's colours
     -- (hooks/theme-set.d/osd starts it again on a theme switch)
     local osd = io.open("/usr/bin/swayosd-server", "r")

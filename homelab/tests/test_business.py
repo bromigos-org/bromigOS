@@ -191,7 +191,7 @@ class ManifestTests(unittest.TestCase):
         self.assertFalse(M.SCHEMA["additionalProperties"])
         top = set(M.SCHEMA["properties"])
         self.assertEqual(top, {"schema", "id", "name", "timezone", "people", "github", "repos", "engine", "lab", "accounts",
-                               "models", "review", "limits", "tickets", "policy", "commits", "connections", "records",
+                           "models", "writers", "review", "limits", "tickets", "policy", "commits", "connections", "records",
                                "data", "budgets", "brodec", "desktop"})
 
 

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: bromigos-fleet-gateway
+version: 0.1.0
+description: One company's own ChatGPT account and explicitly selected local models
+type: application

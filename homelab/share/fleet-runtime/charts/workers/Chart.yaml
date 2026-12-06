@@ -1,0 +1,17 @@
+apiVersion: v2
+name: fleet-workers
+version: 0.1.0
+description: Company-scoped GitHub Actions runners in Kata virtual machines
+dependencies:
+  - name: gha-runner-scale-set-controller
+    alias: controller
+    version: 0.14.2
+  - name: gha-runner-scale-set
+    alias: agents
+    version: 0.14.2
+  - name: gha-runner-scale-set
+    alias: timer
+    version: 0.14.2
+  - name: gha-runner-scale-set
+    alias: shell
+    version: 0.14.2

@@ -1,0 +1,6 @@
+image: ghcr.io/berriai/litellm-database:v1.108.20@sha256:20857d7d41a66ab79afb947ed21992b9cc533d99ac58622ee5ea1c40009849df
+storageClass: local-path
+secretName: fleet-gateway
+runtimeSecretName: fleet-runtime
+workerNamespace: ""
+modelList: []

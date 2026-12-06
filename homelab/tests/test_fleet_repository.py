@@ -1,0 +1,218 @@
+import hashlib
+import json
+from pathlib import Path
+from typing import assert_never
+
+import pytest
+from bromigos_homelab.business import manifest, render_github
+from bromigos_homelab.business.render_lab import LabSite
+from bromigos_homelab.fleetsetup import repository, repositoryapi
+from bromigos_homelab.fleetsetup.config import SetupConfig, SetupError
+from test_fleetsetup import runtime_bundle
+
+
+class GitHub:
+    def __init__(self):
+        self.base = 'b' * 40
+        self.repo = {'id': 456, 'owner': {'id': 123}, 'default_branch': 'main', 'permissions': {'admin': True}}
+        self.tree = {'sha': 'c' * 40, 'tree': [{'path': 'README.md', 'mode': '100644', 'type': 'blob', 'sha': 'd' * 40}]}
+        self.variables = {}
+        self.environment = None
+        self.policies = []
+        self.refs = []
+        self.pulls = []
+        self.commits = {}
+        self.trees = {}
+        self.calls = []
+        self.interrupt = ''
+
+    def request(self, path, method='GET', payload=None):
+        self.calls.append((method, path, payload))
+        path = path.removeprefix('repos/example-org/agents')
+        if self.interrupt and path == self.interrupt and method == 'POST':
+            self.interrupt = ''
+            raise SetupError('Interrupted')
+        match path, method:
+            case '', 'GET': return self.repo
+            case '/commits/main', 'GET': return {'sha': self.base}
+            case p, 'GET' if p.startswith('/git/trees/'): return self.tree
+            case '/actions/variables?per_page=100', 'GET':
+                return {'total_count': len(self.variables), 'variables': [{'name': k, 'value': v} for k, v in self.variables.items()]}
+            case p, m if p.startswith('/actions/variables') and m in ('POST', 'PATCH'):
+                self.variables[payload['name']] = payload['value']
+                return None
+            case '/environments?per_page=100', 'GET':
+                return {'total_count': int(self.environment is not None), 'environments': [self.environment] if self.environment else []}
+            case '/environments/agents', 'GET': return self.environment
+            case '/environments/agents', 'PUT':
+                self.environment = {'name': 'agents', **payload}
+                return self.environment
+            case '/environments/agents/deployment-branch-policies?per_page=100', 'GET':
+                return {'total_count': len(self.policies), 'branch_policies': self.policies}
+            case '/environments/agents/deployment-branch-policies', 'POST':
+                self.policies.append(payload)
+                return payload
+            case '/git/trees', 'POST':
+                self.created_tree = payload
+                digest = hashlib.sha1(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+                self.trees[digest] = {**self.trees.get(payload['base_tree'], {row['path']: 'unrelated' for row in self.tree['tree']}),
+                                      **{row['path']: row for row in payload['tree']}}
+                return {'sha': digest}
+            case p, 'GET' if p.startswith('/git/matching-refs/'): return self.refs
+            case '/git/commits', 'POST':
+                digest = hashlib.sha1(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+                self.commits[digest] = {'sha': digest, 'tree': {'sha': payload['tree']}, 'parents': [{'sha': sha} for sha in payload['parents']]}
+                return self.commits[digest]
+            case p, 'GET' if p.startswith('/git/commits/'): return self.commits[p.rsplit('/', 1)[1]]
+            case '/git/refs', 'POST':
+                self.refs.append({'ref': payload['ref'], 'object': {'sha': payload['sha']}})
+                return self.refs[-1]
+            case p, 'GET' if p.startswith('/git/ref/'): return self.refs[0]
+            case p, 'GET' if p.startswith('/pulls?'): return self.pulls
+            case '/pulls', 'POST':
+                pull = {'number': 7, 'state': 'open', 'head': {'sha': self.refs[0]['object']['sha']}}
+                self.pulls.append(pull)
+                return pull
+            case unreachable:
+                assert_never(unreachable)
+
+
+@pytest.fixture
+def prepared(tmp_path, monkeypatch):
+    company = Path(__file__).parent / 'fixtures/business/example-co.yaml'
+    root = runtime_bundle(tmp_path)
+    engine = root / 'engine'
+    rendered = render_github.render(manifest.load(company), LabSite(broker_url='http://fleet-broker.fleet-example-co.svc.cluster.local:8080'))
+    files = {**rendered['files'], '.engine.json': json.dumps({'commit': 'a' * 40}),
+             '.github/workflows/heartbeat.yml': 'name: heartbeat\n', 'scripts/run.sh': '#!/bin/sh\nexit 0\n'}
+    for name, content in files.items():
+        path = engine / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    (engine / 'scripts/run.sh').chmod(0o755)
+    data = json.loads((root / 'release.json').read_text())
+    data['files'] = {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob('*') if p.is_file() and p.name != 'release.json'}
+    (root / 'release.json').write_text(json.dumps(data))
+    github = GitHub()
+    monkeypatch.setattr(repositoryapi, 'request', github.request)
+    monkeypatch.setattr(repository.os, 'geteuid', lambda: 1000)
+    return SetupConfig(company, root), github
+
+
+def test_review_is_read_only_and_publication_preserves_tree_modes_and_retries(prepared):
+    config, github = prepared
+    review = repository.review(config)
+    assert all(method == 'GET' for method, _, _ in github.calls)
+    assert review.files
+    result = repository.publish(config, review.fingerprint)
+    assert result.actions[0] == 'https://github.com/example-org/agents/pull/7'
+    assert github.created_tree['base_tree'] == 'c' * 40
+    assert not any(row['path'] == 'README.md' for row in github.created_tree['tree'])
+    assert next(row for row in github.created_tree['tree'] if row['path'] == 'scripts/run.sh')['mode'] == '100755'
+    assert github.variables['AGENTS_ENABLED'] == 'false'
+    assert github.policies == [{'name': 'main', 'type': 'branch'}]
+    assert next(payload for method, _, payload in github.calls if method != 'GET') == {'name': 'AGENTS_ENABLED', 'value': 'false'}
+    repository.publish(config, repository.review(config).fingerprint)
+    assert len(github.refs) == len(github.pulls) == len(github.commits) == 1
+
+
+@pytest.mark.parametrize('change', ['identity', 'admin', 'active', 'settings', 'symlink', 'truncated', 'environment'])
+def test_unsafe_repository_is_refused_before_any_write(prepared, change):
+    config, github = prepared
+    match change:
+        case 'identity': github.repo['id'] = 999
+        case 'admin': github.repo['permissions']['admin'] = False
+        case 'active': github.variables['AGENTS_ENABLED'] = 'true'
+        case 'settings': github.tree['tree'].append({'path': 'business.yml', 'type': 'blob', 'mode': '100644', 'sha': 'e' * 40})
+        case 'symlink': github.tree['tree'].append({'path': 'scripts', 'type': 'blob', 'mode': '120000', 'sha': 'e' * 40})
+        case 'truncated': github.tree['truncated'] = True
+        case 'environment': github.environment = {'name': 'agents', 'deployment_branch_policy': None}
+        case unreachable: assert_never(unreachable)
+    with pytest.raises(SetupError):
+        repository.review(config)
+    assert all(method == 'GET' for method, _, _ in github.calls)
+
+
+def test_review_fingerprint_rejects_remote_drift_and_local_checksum_drift(prepared):
+    config, github = prepared
+    fingerprint = repository.review(config).fingerprint
+    github.base = 'f' * 40
+    with pytest.raises(SetupError, match='changed'):
+        repository.publish(config, fingerprint)
+    github.base = 'b' * 40
+    (config.runtime_bundle / 'engine/scripts/run.sh').write_text('changed')
+    with pytest.raises(SetupError, match='checksum'):
+        repository.publish(config, fingerprint)
+    assert all(method == 'GET' for method, _, _ in github.calls)
+
+
+def test_interrupted_environment_and_pr_creation_retry_preserve_stricter_rules(prepared):
+    config, github = prepared
+    fingerprint = repository.review(config).fingerprint
+    github.interrupt = '/environments/agents/deployment-branch-policies'
+    with pytest.raises(SetupError, match='Interrupted'):
+        repository.publish(config, fingerprint)
+    github.environment['protection_rules'] = [{'type': 'required_reviewers', 'reviewers': [{'id': 77}]}]
+    fingerprint = repository.review(config).fingerprint
+    github.interrupt = '/pulls'
+    with pytest.raises(SetupError, match='Interrupted'):
+        repository.publish(config, fingerprint)
+    repository.publish(config, repository.review(config).fingerprint)
+    assert len(github.refs) == len(github.commits) == len(github.pulls) == 1
+    assert github.environment['protection_rules'][0]['reviewers'][0]['id'] == 77
+    assert sum(method == 'PUT' for method, _, _ in github.calls) == 1
+
+
+def test_modified_review_branch_is_never_overwritten(prepared):
+    config, github = prepared
+    fingerprint = repository.review(config).fingerprint
+    repository.publish(config, fingerprint)
+    github.commits[github.refs[0]['object']['sha']]['tree']['sha'] = 'f' * 40
+    with pytest.raises(SetupError, match='another writer'):
+        repository.publish(config, repository.review(config).fingerprint)
+    assert len(github.refs) == len(github.pulls) == 1
+
+
+@pytest.mark.parametrize('setting', ['variables', 'environment'])
+def test_remote_settings_change_requires_new_review(prepared, setting):
+    config, github = prepared
+    fingerprint = repository.review(config).fingerprint
+    if setting == 'variables':
+        github.variables['AGENT_SHELL'] = 'different-pool'
+    else:
+        github.environment = {'name': 'agents', 'deployment_branch_policy': {'protected_branches': False, 'custom_branch_policies': True}, 'protection_rules': [{'type': 'wait_timer', 'wait_timer': 30}]}
+        github.policies = [{'name': 'main', 'type': 'branch'}]
+    with pytest.raises(SetupError, match='changed'):
+        repository.publish(config, fingerprint)
+    assert all(method == 'GET' for method, _, _ in github.calls)
+
+
+def test_large_inventory_composes_bounded_trees_and_failure_creates_no_branch(prepared, monkeypatch):
+    config, github = prepared
+    root = config.runtime_bundle
+    for name in ('one', 'two', 'three'):
+        (root / 'engine' / name).write_text(name * 400000)
+    data = json.loads((root / 'release.json').read_text())
+    data['files'] = {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob('*') if p.is_file() and p.name != 'release.json'}
+    (root / 'release.json').write_text(json.dumps(data))
+    original = github.request
+    batches = []
+    def interrupted(path, method='GET', payload=None):
+        if path.endswith('/git/trees') and method == 'POST':
+            batches.append(payload)
+            if len(batches) == 2:
+                raise SetupError('Interrupted second batch')
+        return original(path, method, payload)
+    monkeypatch.setattr(repositoryapi, 'request', interrupted)
+    with pytest.raises(SetupError, match='second batch'):
+        repository.publish(config, repository.review(config).fingerprint)
+    assert github.refs == [] and github.commits == {} and github.pulls == []
+    monkeypatch.setattr(repositoryapi, 'request', original)
+    repository.publish(config, repository.review(config).fingerprint)
+    tree = github.trees[next(iter(github.commits.values()))['tree']['sha']]
+    assert tree['README.md'] == 'unrelated'
+    for name in ('one', 'two', 'three'):
+        assert tree[name]['content'] == name * 400000
+    writes = [payload for method, path, payload in github.calls if method == 'POST' and path.endswith('/git/trees')]
+    assert all(len(json.dumps(payload).encode()) <= 4 * 1024 * 1024 + 100 for payload in writes)
+    assert len(github.refs) == len(github.pulls) == 1

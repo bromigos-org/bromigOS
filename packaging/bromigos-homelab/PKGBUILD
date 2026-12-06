@@ -13,7 +13,7 @@ depends=('bromigos-core' 'bromigos-lab' 'bromigos-lab-catalog')
 # VECTOR's terminal must know `bromigos lab`'s aliases (target, connect) and refuse what
 # changes the lab before they exist: vector c5f67cb (r33)
 conflicts=('bromigos-vector<0.1.0.r33')
-checkdepends=('python-textual' 'desktop-file-utils' 'python-cairo' 'python-gobject' 'pango' 'python-psutil' 'python-zeroconf'
+checkdepends=('python-pytest' 'helm' 'kubectl' 'python-textual' 'desktop-file-utils' 'python-cairo' 'python-gobject' 'pango' 'python-psutil' 'python-zeroconf'
               'python-tomlkit'    # the homelab widgets drawn in their tests; Find my lab's recorded mDNS answer; the catalog review's edits
               'python-yaml' 'python-jsonschema')   # bromigos-lab's, for bromigos business's tests
 optdepends=('ansible-core: apply a reviewed lab provision plan'
@@ -59,13 +59,13 @@ pkgver() {
 check() {
   cd "$_root/homelab"
   python -m py_compile lib/bromigos_homelab/*.py lib/bromigos_homelab/adapters/*.py lib/bromigos_homelab/business/*.py \
-    live/*.py widgets/*.py vector/*.py bin/bromigos-homelab bin/bromigos-setup-homelab bin/bromigos-lab bin/bromigos-media bin/bromigos-hw-salvage bin/bromigos-business
+    live/*.py widgets/*.py vector/*.py bin/bromigos-homelab bin/bromigos-setup-homelab bin/bromigos-lab bin/bromigos-media bin/bromigos-hw-salvage bin/bromigos-business bin/bromigos-fleet
   # with no sources every capability is empty and nothing raises
   BROMIGOS_HOMELAB_CONFIG=/nonexistent BROMIGOS_SHARE_DIR=/nonexistent PYTHONPATH=lib \
     python -c 'import bromigos_homelab as H; assert not H.configured(); assert H.snapshot() is None; assert H.hosts()["items"] == []'
   # the adapters, the console, the doctor, the job queue and the dashboard against recorded
   # API answers (tests/fixtures)
-  PYTHONPATH=lib python -m unittest discover -s tests
+  PYTHONPATH=lib:../lib:tests python -m pytest -q tests
   # the app launcher's entries (homelab/applications): desktop-file-validate, the keys every
   # entry needs, their icons (tools/launcher/check.py; CI's launcher.yml runs all of it)
   python "$_root/tools/launcher/check.py" --static --only homelab

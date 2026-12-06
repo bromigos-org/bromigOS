@@ -97,6 +97,8 @@ This page lists the commands by task first, then each one in full.
 | [`bromigos traces`](#bromigos-traces) | Open [the lab's trace store](traces.md), where you see what every ghost, company, ticket and model spent: `sign-in` opens it and puts its admin password on your clipboard, read from the cluster with your own kube access. |
 | [`bromigos ghosts mcp`](#bromigos-ghosts-mcp) | The MCP server that lets a Claude Code or Codex session [talk to your ghosts](ghosts.md#let-claude-talk-to-your-ghosts): `send`, `ask` and `inbox`. Add it with `claude mcp add`. |
 | [`bromigos shift`](#bromigos-shift) | Open [the shift](lab.md#the-shift) on the desktop: the shift window, or Peek with `peek`. `open /c/example-co/s/GS-226` opens one session, and `open --ref example-co/app#211` the session for an issue or pull request. `notify set` sets a company's quiet hours, how finished work is told, and which of your notices also go to its [Slack or Discord](ghosts.md#notices-in-slack-or-discord) (`--outside`). |
+| [`bromigos fleet`](#bromigos-fleet) | Set up and check a local AI worker fleet. `init` saves a request, `plan` lists prerequisites, `apply` installs a reviewed runtime bundle, and `status` checks service readiness. See [Fleet setup](fleet.md). |
+| [`bromigos fleet setup`](#bromigos-fleet-setup) | Open the native [Fleet setup](fleet.md) page in Settings. |
 | [`bromigos business`](#bromigos-business) | Check a [business manifest](business.md), render the files it makes, and compare them with what's live. `adopt` writes one for a business you set up by hand. `provision tickets` sets up its tracker in your lab, as a pull request to your lab repository. |
 | [`bromigos hw salvage`](#bromigos-hw-salvage) | See what this computer could run as a home server, before you [install bromigOS Server](server-setup.md#check-the-computer-first) on it. It reads the hardware and changes nothing. |
 
@@ -776,7 +778,7 @@ Options:
 Business manifests: one file per company for its coding agents, the files rendered from it, and what its trackers need in its lab.
 
 ```text
-bromigos business validate FILE | render FILE [--target github|lab|all] [--out DIR] [--lab-repo PATH] | render FILE --diff --control-repo OWNER/NAME --lab-repo PATH | adopt ID --control-repo OWNER/NAME --lab-repo PATH [--out FILE] [--secrets auto|cli|store|off] | provision tickets FILE [--lab-repo PATH [--write | --pr]] [--out DIR] [--json] | engine take FILE --to REF [--engine OWNER/NAME] [--control-repo OWNER/NAME] [--check] [--json] | setup FILE runner-app|app-permission [--app SLUG] [--permission NAME=LEVEL] [--from DIR] [--check]
+bromigos business discover --org ORG --control-repo NAME --app SLUG [--json] | validate FILE | render FILE [--target github|lab|all] [--out DIR] [--lab-repo PATH] | render FILE --diff --control-repo OWNER/NAME --lab-repo PATH | adopt ID --control-repo OWNER/NAME --lab-repo PATH [--out FILE] [--secrets auto|cli|store|off] | provision tickets FILE [--lab-repo PATH [--write | --pr]] [--out DIR] [--json] | engine take FILE --to REF [--engine OWNER/NAME] [--control-repo OWNER/NAME] [--check] [--json] | setup FILE runner-app|app-permission [--app SLUG] [--permission NAME=LEVEL] [--from DIR] [--check]
 ```
 
 For example:
@@ -1239,6 +1241,33 @@ Usage: bromigos fieldkit [ARGS]...
 Arguments:
   [ARGS]...
 ```
+
+### bromigos fleet
+
+Set up and inspect your own local coding fleet.
+
+```text
+bromigos fleet init FILE --company-manifest PATH --runtime-bundle PATH [--kubeconfig PATH --context NAME] [--json] | plan [FILE] [--trust-local-bundle] [--json] | apply [FILE] --expected-plan DIGEST [--trust-local-bundle] [--json] | status [FILE] [--refresh-cluster] [--json] | activate [FILE] --expected-plan DIGEST [--json] | prepare COMPANY --out DIR [--local-endpoint URL] [--json] | cluster {plan,apply} [--expected-plan DIGEST] [--json] | github-app {check,import-runner,publish-agent} COMPANY --key-file PATH --role {runner,agent} [--expected-plan DIGEST] [--json] | bundle COMPANY --settings FILE --out DIR [--json] | releases [--json] | repository plan FILE [--json] | repository publish FILE --expected-plan DIGEST [--json] | repository app-links --org ORG --slug SLUG --role {runner,agent} [--json] | provider {status,login,probe,keys} [FILE] [--json]
+```
+
+For example:
+
+```text
+bromigos fleet status --json
+bromigos fleet plan fleet.json --json
+```
+
+From the `bromigos-homelab` package.
+
+### bromigos fleet setup
+
+Open native fleet setup; installer setup intent is offered once per user.
+
+```text
+bromigos fleet setup [--if-pending]
+```
+
+From the `bromigos-desktop` package.
 
 ### bromigos game
 

@@ -1,0 +1,144 @@
+# Fleet setup
+
+A fleet runs coding workers for your company using your own GitHub and model
+provider accounts. Open **Settings → Lab → Fleet setup**, or run
+`bromigos fleet setup`. The Welcome tour opens the same page.
+
+## Prepare the computer and company
+
+Choose **Review cluster setup**, then **Install local cluster**. Installation
+needs administrator authorization. It uses the existing lab provisioner to
+install K3s, Helm and the GitHub CLI. The runtime requires an x86-64 Linux
+computer with hardware virtualization enabled. It installs Kata to isolate
+workers in virtual machines. A computer already joined to another cluster is
+not replaced.
+
+Create your company with your own GitHub organisation, control repository and
+App slugs. **Create App**, **Install App** and **App settings** open GitHub for
+the selected organisation and role. The control repository holds the fleet's settings and workflows.
+Sign in to GitHub, then choose **Check GitHub identity**. This reads your own
+account and fills verified IDs. Choose a separate runner App, or explicitly
+reuse an App that has both required permission sets. Missing identity details
+produce a draft. A draft cannot start workers.
+
+Select an available public runtime version. The installed catalog includes
+Ghost Shift 0.1.0. The company keeps that explicit version.
+**Prepare public runtime** verifies the source archive against the
+operating system's release catalog, then compiles it for your company. It
+starts no services. If the catalog has no matching release, setup stops and
+explains that nothing was downloaded.
+
+The fleet gateway address is derived from your company ID. For a local model,
+enter its server's OpenAI-compatible API URL separately under **Public runtime**.
+That URL must be reachable from the gateway container. Host loopback addresses
+such as `127.0.0.1` cannot reach a server on the host from that container.
+Reviewer aliases need an explicit GPT or local model family. GPT routes use your
+ChatGPT account. Local routes use the server you selected, with no paid API
+fallback added by setup.
+
+The current engine needs at least one Claude or GPT author. Local models can
+join those writers, but a local-only author configuration is unsupported.
+These are coding workers using the engine's supported workflows. Selecting a
+provider is not a guarantee that every engine recovery path uses only that
+provider.
+
+## Install and connect your accounts
+
+Under **Your GitHub App keys**, select your own runner App private-key PEM and
+verify it. Import the runner key into this computer's encrypted store before
+applying the runtime. The runner controller needs this key during installation.
+
+Save the setup request and choose **Review plan**. Resolve its blockers before
+applying. The plan identifies the company, local cluster and services. Applying
+requires the exact reviewed fingerprint. Changed files require a new review.
+Every compiled bundle requires explicit trust after review, including one
+prepared from the verified public catalog. Its company settings are local
+inputs. The advanced bundle command is a separate path for reviewed local
+source and image pins.
+
+Applying starts persistent services but leaves scheduling disabled. Publish the
+prepared engine to your own control repository through the repository setup
+step. Review and merge its pull request. The `agents` environment must allow
+only that repository's default branch before agent App keys are published.
+Existing broader environment policies need your review.
+
+Return to **Your GitHub App keys**, select the agent App and verify its PEM.
+Publish its key only to the protected `agents` environment. Setup verifies the App,
+installation and repository before saving a key. It does not copy someone
+else's credentials.
+
+Under **Your provider accounts**, open ChatGPT or Claude sign-in in a terminal.
+The gateway must be installed before ChatGPT sign-in. Claude accounts are
+numbered consecutively from 1. **Prepare keys** gives authors and reviewers
+separate model-restricted gateway keys. **Probe model** sends a small request
+using your account quota and records the result. **Refresh providers** reads
+cached results without making model calls.
+
+**Refresh cluster** performs administrator-only cluster checks.
+**Refresh status** combines those checks with your GitHub identity, repository,
+runner registration and provider receipts. Old or missing checks do not count
+as ready. Setup also requires both agent App secrets in the default-branch-only
+`agents` environment. **Activate scheduler** becomes available only when prerequisites
+pass. It names the exact repository where autonomous work will start. Readiness
+then requires a recent successful heartbeat on your company's runner.
+
+## Terminal commands
+
+The same backend supports terminal setup:
+
+```bash
+bromigos fleet cluster plan --json
+sudo bromigos fleet cluster apply --expected-plan REVIEWED_DIGEST --json
+bromigos fleet releases --json
+bromigos fleet repository app-links --org YOUR_ORG --slug YOUR_RUNNER_APP --role runner --json
+bromigos fleet prepare company.yaml --out runtime --json
+bromigos fleet github-app check company.yaml --key-file own-runner.pem --role runner --json
+sudo bromigos fleet github-app import-runner company.yaml --key-file own-runner.pem --role runner --expected-plan REVIEWED_DIGEST --json
+bromigos fleet init fleet.json --company-manifest company.yaml --runtime-bundle runtime
+bromigos fleet plan fleet.json --trust-local-bundle --json
+sudo bromigos fleet apply fleet.json --trust-local-bundle --expected-plan REVIEWED_DIGEST --json
+```
+
+Use `--local-endpoint URL` with `prepare` when selecting local models. Replace
+`REVIEWED_DIGEST` with the fingerprint from the corresponding plan. After apply,
+use the installed company request reported by the command:
+
+```bash
+sudo bromigos fleet provider login chatgpt /etc/bromigos/fleets/example-co.json
+sudo bromigos fleet provider login claude /etc/bromigos/fleets/example-co.json
+sudo bromigos fleet provider keys /etc/bromigos/fleets/example-co.json --json
+sudo bromigos fleet provider probe /etc/bromigos/fleets/example-co.json --family gateway --model your-alias --json
+bromigos fleet status /etc/bromigos/fleets/example-co.json --json
+bromigos fleet activate /etc/bromigos/fleets/example-co.json --expected-plan REVIEWED_DIGEST --json
+```
+
+Publish the prepared engine with a separately reviewed repository plan:
+
+```bash
+bromigos fleet repository plan /etc/bromigos/fleets/example-co.json --json
+bromigos fleet repository publish /etc/bromigos/fleets/example-co.json --expected-plan REVIEWED_DIGEST --json
+```
+
+Review and merge the returned pull request in GitHub, then refresh fleet status.
+Publication keeps scheduling disabled. It does not merge the pull request.
+
+Use your own company ID in the installed path. App keys use `bromigos fleet
+github-app check`, followed by `import-runner` or `publish-agent`, with the
+reviewed fingerprint. Each command's `--help` lists its required inputs.
+
+## Installer and later changes
+
+Select **Fleet** in the installer's lab setup choices. This saves setup intent.
+After login, the desktop opens the same setup page.
+Credentials are supplied after installation. Server users can use the commands
+above.
+
+Each company gets separate services, storage and secret names. Adding another
+company reuses the verified shared Kata installation. A different Kata version,
+configuration or an older container runtime needs a separately reviewed cluster
+update. Setup does not restart the shared runtime just to add a company.
+
+The local setup uses your operating-system account. It does not require an
+external identity provider. The session service's person API is disabled by
+default. Saving a request, a healthy pod or a successful provider probe alone
+never means that a fleet is ready.

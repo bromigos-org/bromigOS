@@ -11,7 +11,7 @@ class StandaloneTest(unittest.TestCase):
     def test_runtime_dependencies_do_not_pull_in_the_desktop(self):
         text = (ROOT / 'packaging/bromigos-lab/PKGBUILD').read_text()
         depends = re.search(r'^depends=\((.*)\)$', text, re.M)[1]
-        self.assertEqual(depends, "'python' 'python-textual'")
+        self.assertEqual(depends, "'python' 'python-textual' 'python-yaml' 'python-jsonschema'")
         desktop = (ROOT / 'packaging/bromigos-homelab/PKGBUILD').read_text()
         self.assertIn("'bromigos-lab'", re.search(r'^depends=\((.*)\)$', desktop, re.M)[1])
         self.assertNotIn('install -Dm0755', desktop)

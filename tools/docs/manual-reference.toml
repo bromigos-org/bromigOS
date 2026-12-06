@@ -269,6 +269,8 @@ rows = [
   { route = "traces", text = "Open [the lab's trace store](traces.md), where you see what every ghost, company, ticket and model spent: `sign-in` opens it and puts its admin password on your clipboard, read from the cluster with your own kube access." },
   { route = "ghosts mcp", text = "The MCP server that lets a Claude Code or Codex session [talk to your ghosts](ghosts.md#let-claude-talk-to-your-ghosts): `send`, `ask` and `inbox`. Add it with `claude mcp add`." },
   { route = "shift", text = "Open [the shift](lab.md#the-shift) on the desktop: the shift window, or Peek with `peek`. `open /c/example-co/s/GS-226` opens one session, and `open --ref example-co/app#211` the session for an issue or pull request. `notify set` sets a company's quiet hours, how finished work is told, and which of your notices also go to its [Slack or Discord](ghosts.md#notices-in-slack-or-discord) (`--outside`)." },
+  { route = "fleet", text = "Set up and check a local AI worker fleet. `init` saves a request, `plan` lists prerequisites, `apply` installs a reviewed runtime bundle, and `status` checks service readiness. See [Fleet setup](fleet.md)." },
+  { route = "fleet setup", text = "Open the native [Fleet setup](fleet.md) page in Settings." },
   { route = "business", text = "Check a [business manifest](business.md), render the files it makes, and compare them with what's live. `adopt` writes one for a business you set up by hand. `provision tickets` sets up its tracker in your lab, as a pull request to your lab repository." },
   { route = "hw salvage", text = "See what this computer could run as a home server, before you [install bromigOS Server](server-setup.md#check-the-computer-first) on it. It reads the hardware and changes nothing." },
 ]

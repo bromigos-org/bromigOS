@@ -46,18 +46,18 @@ jobs:
         # python-tomlkit for the catalog review's edits),
         # and rsync and restic, bromigos-lab's: the app data move's tests copy with the real
         # rsync, and test_lab_backups.py restores from a real repository. python-yaml and
-        # python-jsonschema are bromigos-lab's optional ones, for bromigos business
+        # python-jsonschema are bromigos-lab dependencies for company and fleet setup
         run: >-
-          pacman -Syu --noconfirm --needed git python python-textual desktop-file-utils
+          pacman -Syu --noconfirm --needed git python python-pytest helm kubectl python-textual desktop-file-utils
           python-cairo python-gobject pango python-psutil python-zeroconf python-tomlkit rsync restic
           python-yaml python-jsonschema >/dev/null
       - uses: actions/checkout@v5
-      - name: unittest
+      - name: tests
         # as a normal user, like makepkg's check()
         run: |
           useradd -m builder
           chown -R builder "$GITHUB_WORKSPACE"
-          su builder -c "cd '$GITHUB_WORKSPACE/homelab' && PYTHONPATH=lib python -m unittest discover -s tests"
+          su builder -c "cd '$GITHUB_WORKSPACE/homelab' && PYTHONPATH=lib:../lib:tests python -m pytest -q tests"
 
   apps:
     name: Apps on a Server (Podman)

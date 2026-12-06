@@ -1,0 +1,10 @@
+{
+  "version": "4.4.0",
+  "chart": "charts/kata-deploy-4.4.0.tgz",
+  "sha256": "eab4e1e75c344d828c932309607014248688fd2e3b76c8e1a57701a93af2d637",
+  "source": "https://github.com/kata-containers/kata-containers/releases/tag/4.4.0",
+  "license": "Apache-2.0",
+  "runtime_class": "kata-qemu-runtime-rs",
+  "architecture": "amd64",
+  "minimum_containerd": "2.3"
+}

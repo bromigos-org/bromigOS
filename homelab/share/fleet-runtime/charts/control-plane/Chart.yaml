@@ -1,0 +1,5 @@
+apiVersion: v2
+name: bromigos-fleet-control-plane
+version: 0.1.0
+description: Local persistent session store and account broker for one company
+type: application

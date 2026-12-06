@@ -1,0 +1,16 @@
+{
+  "schema": "bromigos.fleet-channel/v1",
+  "releases": [
+    {
+      "version": "0.1.0",
+      "repository": "bromigos-org/ghost-shift",
+      "archive_url": "https://github.com/bromigos-org/ghost-shift/releases/download/v0.1.0/ghost-shift-0.1.0.tar.gz",
+      "archive_sha256": "bfb8235fb9b35f28e16ab3c8242f6c6eb0a4563204576ebf6dcdfcdbbfee6a95",
+      "source_commit": "e97e6104cd7f81fa1a212849ec594feca92c12a3",
+      "images": {
+        "broker": "ghcr.io/bromigos-org/ghost-shift/broker@sha256:6fa4ab725f1f4f372573ae7a07335b31aa4534178db70e41f06fe76c3ffa76a1",
+        "sessions": "ghcr.io/bromigos-org/ghost-shift/sessions@sha256:947a53ef00a1246205992fb27a77f2535ca3af076eb1892262c244663adabf60"
+      }
+    }
+  ]
+}

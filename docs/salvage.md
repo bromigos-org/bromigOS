@@ -81,10 +81,10 @@ WHAT IT'S GOOD FOR
     no        Media: Together these need about 7.2 GB of memory, and this server has 3.8 GB.
     yes       Just a server
 
-  Apps and services (55 in the catalogue)
-    Fit comfortably (39): all of Network (2), Storage (4) and BRODEC (1); Lab core except
-    Argo CD and External Secrets; in AI, VECTOR's lab bridge; Home apps except Photos
-    (Immich); Media except Requests (Seerr), Autoscan, Tautulli and YouTube library.
+  Apps and services (56 in the catalogue)
+    Fit comfortably (40): all of Network (2), Storage (4) and BRODEC (1); Lab core except
+    Argo CD and External Secrets; in AI, VECTOR's lab bridge and Fleet; Home apps except
+    Photos (Immich); Media except Requests (Seerr), Autoscan, Tautulli and YouTube library.
     Fit with a trade-off (4):
       - Memory would be tight, with 3.8 GB here: External Secrets (3.2 GB), Requests (Seerr)
         (3.5 GB), Tautulli (3.2 GB) and YouTube library (3.5 GB). Each figure counts the 1

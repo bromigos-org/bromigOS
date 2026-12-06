@@ -27,7 +27,7 @@ import re
 import textwrap
 from dataclasses import dataclass, field
 
-from . import yamltext
+from . import routing, yamltext
 from .manifest import SCHEMA_ID
 from .render_github import (DEFAULT_HIGH_RISK, LABELS, LIMIT_DEFAULTS, TRACKER_STATES, TRACKERS, UNMANAGED_VARIABLES,
                             normalize_business)
@@ -275,10 +275,7 @@ def _github_part(live, notes):
     actors = list(biz.get("allowed_actors") or [])
     people = {"owners": actors[:] or ["unknown"], "start_work": actors, "lead_owner": (actors or ["unknown"])[0]}
     notes.append("people.owners and lead_owner: copied from allowed_actors (business.yml has no owners); check them")
-    models = {"gateway": review.get("gateway_url", ""), "prefilter": review.get("prefilter_model", ""),
-              "gate": [review.get("gate_model", "")] + list(review.get("gate_fallback_models") or []),
-              "second_reviewer": review.get("second_reviewer", ""), "author": ["claude"],
-              "agent_model": biz.get("agent_model", "")}
+    models = routing.adopt_models(biz)
     limits = biz.get("limits") or {}
     others = {k: v for k, v in limits.items() if k not in ("max_parallel_work", "tick_minutes") and LIMIT_DEFAULTS.get(k) != v}
     if others:
@@ -383,6 +380,8 @@ def adopt(bid, live, engine_version="0.0.0"):
         if lab:
             m["lab"] = lab
         m["models"] = models
+        if any(key in biz for key in ("writers", "work_gpt", "work_local")):
+            m["writers"] = routing.adopt_writers(biz)
         m["review"] = {"high_risk_paths": high, "ai_approvals": "allowed", "external_gates": []}
         m["limits"] = {"max_parallel_work": limits.get("max_parallel_work", 2), "tick_minutes": limits.get("tick_minutes", 10)}
         tickets = _tickets_part(biz, live, bid, notes)

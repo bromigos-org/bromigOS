@@ -1,0 +1,41 @@
+{{- if not (regexMatch "^[a-z0-9][a-z0-9-]{0,62}$" .Values.companyId) }}{{ fail "companyId is required" }}{{ end }}
+{{- range $role, $image := .Values.images }}
+{{- if not (regexMatch "^[^[:space:]@]+@sha256:[a-f0-9]{64}$" $image) }}
+{{- fail (printf "%s image needs a SHA256 digest" $role) }}
+{{- end }}
+{{- end }}
+{{- if not .Values.sessionsConfig.tenants }}{{ fail "sessionsConfig needs the company's tenants" }}{{ end }}
+{{- if not .Values.sessionsConfig.issuer }}{{ fail "sessionsConfig needs your identity issuer" }}{{ end }}
+{{- if not .Values.sessionsConfig.jwks_url }}{{ fail "sessionsConfig needs your identity JWKS URL" }}{{ end }}
+{{- if not .Values.brokerConfig.businesses }}{{ fail "brokerConfig needs the company's GitHub identity" }}{{ end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fleet-service-config
+  namespace: {{ .Release.Namespace }}
+data:
+  sessions.json: {{ .Values.sessionsConfig | toJson | quote }}
+  broker.json: {{ .Values.brokerConfig | toJson | quote }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fleet-postgres-init
+  namespace: {{ .Release.Namespace }}
+data:
+  10-sessions.sh: |
+    #!/bin/sh
+    set -eu
+    psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres --set=pw="$SESSIONS_DB_PASSWORD" --set=gateway_pw="$LITELLM_DB_PASSWORD" <<'SQL'
+    CREATE ROLE sessions_app NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+    CREATE ROLE sessions LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD :'pw';
+    GRANT sessions_app TO sessions;
+    CREATE DATABASE sessions OWNER sessions;
+    REVOKE ALL ON DATABASE sessions FROM PUBLIC;
+    GRANT CONNECT ON DATABASE sessions TO sessions;
+    CREATE ROLE litellm LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD :'gateway_pw';
+    CREATE DATABASE litellm OWNER litellm;
+    REVOKE ALL ON DATABASE litellm FROM PUBLIC;
+    GRANT CONNECT ON DATABASE litellm TO litellm;
+    ALTER ROLE postgres PASSWORD NULL;
+    SQL

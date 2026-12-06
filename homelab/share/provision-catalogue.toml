@@ -1814,3 +1814,24 @@ ports = []
 internet = true
 install = { pacman = ["brodec-machine"] }
 note = "Pair it in the welcome tour."
+
+# Fleet credentials are supplied on the installed system, never in ISO answers.
+[[item]]
+id = "fleet-setup"
+group = "ai"
+name = "Fleet"
+job = "Fleet setup invitation"
+line = "Create your company and connect your own model accounts after the first login."
+hint = "Opens Fleet setup on the installed desktop. On a server use bromigos fleet. This saves setup intent only; no workers start during installation."
+icon = "network-server-symbolic"
+glyph = "computer"
+holo = "cluster"
+needs = []
+conflicts = []
+roles = ["lab-node", "base"]
+default = false
+requires = {}
+size_text = "setup intent only; runtime downloads are reviewed later"
+ports = []
+internet = false
+install = { step = "fleet-setup" }

@@ -85,7 +85,7 @@ options=('!debug')
 _root="${startdir%/packaging/*}"
 # the small commands Settings drives (bromigos sound, …; desktop/bin/bromigos-<name>), installed
 # to /usr/lib/bromigos/bin where `bromigos <name>` finds them (docs/settings.md)
-_settings_cmds=(shell sound scene dictate display net bluetooth power clock notifications defaults startup panels memory about avatar welcome shift)
+_settings_cmds=(shell sound scene dictate display net bluetooth power clock notifications defaults startup panels memory about avatar welcome shift fleet-setup)
 _paths=(desktop peripherals packaging/bromigos-desktop LICENSE-MIT LICENSE-APACHE)
 
 # <workspace version>.r<commits touching the package>.g<last such commit> (as bromigos-core)
@@ -274,6 +274,7 @@ package() {
   for f in "${_settings_cmds[@]}"; do
     install -Dm0755 "bin/bromigos-$f" "$lib/bin/bromigos-$f"
   done
+  ln -s /usr/lib/bromigos/bin/bromigos-fleet-setup "$pkgdir/usr/bin/bromigos-fleet-setup"
   ln -s /usr/lib/bromigos/settings/bromigos-settings "$pkgdir/usr/bin/bromigos-settings"
   python -m compileall -q -o 0 -o 1 -s "$pkgdir" -p / "$lib/settings" >/dev/null
   # the app launcher's entries (docs/menu.md, "In the app launcher")
