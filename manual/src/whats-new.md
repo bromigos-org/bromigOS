@@ -30,6 +30,57 @@ game installers, NAS share discovery and public DNS setup are not built yet. See
 
 <!-- releases: tools/release/release.py adds each release below this line, newest first -->
 
+## 0.1.8
+<!-- release: 0.1.8 -->
+
+*6 December 2026 · On the stable channel.*
+
+This release adds Fleet setup: create your own company and run coding workers with your own GitHub and model accounts. It also brings more themes, a lighter look for slow machines, an X11 session option, and a fix for erasing disks that held old LVM volumes.
+
+### Before you update
+
+Nothing to do: `bromigos update` takes care of everything.
+
+### New
+
+- Eight new colour themes—Catppuccin Mocha, Nord, Everforest, Rosé Pine, Dracula, Gruvbox, Tokyo Night, and Kanagawa—appear in the theme switcher. New worlds such as Deepvein, Highwind, Cinder, and Lowtown are also available.
+- More apps follow the active theme, including WezTerm, starship, fastfetch, lazygit, and yazi when they are installed.
+- `bromigos theme lite` turns off animations, blur, shadows, and rounded corners while keeping theme colours. The change applies live, and slow hardware gets an offer in the first run and Settings > Accessibility.
+- A bromigOS-styled X11 session is available at the login screen for hardware or apps that need X11. `bromigos session doctor` and `bromigos session fix` can recommend and set it up.
+- Fleet setup runs coding workers for your own company, with your own GitHub organisation and model accounts. Choose **Fleet** in the installer's lab choices to open it after the first login, or open **Settings → Lab → Fleet setup**, or use `bromigos fleet` in a terminal or on a server. The installer saves only that choice: it asks for no credentials and starts nothing. See [Fleet setup](fleet.md).
+- `bromigos connect token` can test a Slack or Discord webhook and show which notice kinds will be sent. `bromigos shift notify set` chooses your own kinds.
+- `bromigos connect github` can set up read-only, events, and pin-bot GitHub Apps in a guided flow.
+- `bromigos connect google` can include a mailbox, and `bromigos connect google setup` can create a company's Google sign-in from scratch.
+- `bromigos connect gcloud` can set up a company's Google Cloud identity, service accounts, roles, and event routing. `--check` previews changes.
+- `bromigos connect claude` can add, rotate, or label Claude subscription tokens. The command also shows the shared pool.
+- `bromigos assets` can index and sync a company's art files without deleting anything. `bromigos assets icon` can set or remove the company's icon.
+- `bromigos ghosts pages` lists company pages. `bromigos ghosts page` prints one page as plain lines.
+- `bromigos lab models` can list, load, and unload local lab models. Loading and unloading does not restart the lab.
+- `bromigos company setup` can create or check a company's generated secrets. The command reports what happened for each secret.
+
+### Improved
+
+- The graphical installer now uses rounded cards, pill buttons, and Ghost UI colours. High contrast gives solid edges and keeps the round shapes.
+- `bromigos ghosts status` now shows fleet information. The status output no longer says that information is not visible.
+- The lab board shows work waiting on VECTOR under With VECTOR. It no longer puts that work under Needs you.
+
+### Fixed
+
+- Erasing a disk that still holds unused LVM volumes from an earlier Linux install no longer fails. The installer releases only volumes on the disk you chose, and refuses if any are mounted or in use.
+
+### VECTOR
+
+This release adds a way to save VECTOR's memory as a new version and return to an earlier one.
+
+#### New
+
+- VECTOR's memory can be consolidated into a new version with `memory consolidate`; `memory use N` returns to an earlier version.
+
+### Known issues
+
+- A fleet needs at least one Claude or GPT account for its writers. Local models can join as extra lanes, but a fleet with local models only is not supported yet.
+- Fleet setup needs an x86-64 computer with hardware virtualization turned on.
+
 ## 0.1.7
 <!-- release: 0.1.7-rc2 -->
 
