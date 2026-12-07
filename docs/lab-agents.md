@@ -145,7 +145,9 @@ upstream managed Docker/OpenShell gateway is not an ordinary application Helm ch
 
 A *connector* is an entry in the [connector catalogue](lab-connectors.md) that is a remote
 MCP server. Hermes and OpenClaw can be given the connectors that need nothing or an API
-key. The agent gets those servers' tools and no other new tool.
+key. Hermes can also be given a connector that needs a sign-in in your browser, once
+bromigOS's sign-in has been proven with it: Notion, so far. See [Sign-ins](#sign-ins). The
+agent gets those servers' tools and no other new tool.
 
 ### Choose connectors
 
@@ -172,6 +174,7 @@ after it, `--connectors` removes them all.
 | `--allow-acting <id>…` | Also allow a chosen connector that can spend money or contact people. |
 | `--allow-unanswered <id>…` | Also allow a chosen connector whose address didn't answer the catalogue's check. |
 | `--trust-connector <id>…` | Let Hermes run a chosen connector's write calls without asking first. |
+| `--sign-in-again <id>…` | Sign in again to a chosen connector the plan already has a sign-in for. |
 
 The plan's summary lists each connector with its address, at plan and again before apply.
 
@@ -184,7 +187,8 @@ apply. It stops, and says why, for any of these:
 |---|---|
 | Isn't in the catalogue | No connector has that id. It names close ones. |
 | Is a key platform | Key platforms come in a later change. |
-| Needs a sign-in in a browser | Sign-in connectors come in a later change. |
+| Needs a sign-in in a browser | bromigOS signs in to the connectors it lists alone so far (`SIGN_IN_READY`: `notion`). |
+| Needs a sign-in, for OpenClaw | Sign-in connectors are given to Hermes alone for now. |
 | Is `listed only` | The entry's own reason. |
 | Has no address, or runs on your own machine | An agent in your lab can't reach it. |
 | Didn't answer the catalogue's check | The day and the answer. `--allow-unanswered <id>` allows it. |
@@ -247,13 +251,64 @@ change restarts each agent once.
 Vault keeps a secret's earlier versions, and your repository's history keeps the earlier
 ciphertext. Revoke a key at its service when you no longer want it to work.
 
+### Sign-ins
+
+A connector that needs a sign-in (`auth = "sign-in"`) is signed in to while you plan, by you,
+with your own account, in your own browser on this computer. bromigOS never signs in with
+anyone else's account, and never asks for a password. The sign-in follows the MCP
+2026-07-28 authorization rules (`homelab/lib/bromigos_homelab/connectorauth.py`, standard
+library only):
+
+1. **Discovery.** The planner asks the server with no credentials. Its 401 names its
+   protected-resource metadata (RFC 9728), or the well-known address is tried. That
+   metadata names the *resource*, which must be the server's own address, and the
+   *authorization server*. The authorization server's metadata is read (RFC 8414, then
+   OpenID discovery, in MCP's order), and its `issuer` must be the address it was read for.
+2. **Client identity.** bromigOS lab's client is a Client ID Metadata Document (CIMD):
+   the `client_id` is `https://bromigos.org/oauth/lab-connectors.json`, which the
+   authorization server fetches for the client's name and redirect URIs. There's no
+   registration with each server (dynamic client registration is deprecated) and no client
+   secret. A server that doesn't take a client document, or doesn't offer PKCE S256, is
+   refused with that reason.
+3. **The browser.** The authorization request carries PKCE S256, a fresh `state` and the
+   `resource` (RFC 8707). The browser comes back to a listener on `127.0.0.1`, on one of
+   the five ports the document lists (27960 to 27964), within five minutes.
+4. **The answer.** Its `state` must match. Its `iss` (RFC 9207) must be the issuer: it's
+   required when the server says it sends one, and checked whenever it's there. Only then
+   is the code redeemed, at the issuer's token endpoint, with the verifier and the
+   resource.
+
+The *grant* (the tokens, the resource, the issuer and the issuer's metadata) is kept like
+a key. It goes into sops through stdin, and into the agent's env file or Kubernetes Secret
+through stdin, as `CONNECTOR_<ID>_SIGNIN`. Planning again reuses it while it's for the
+same address. `--sign-in-again <id>` signs in anew, for example after you revoked access
+at the service.
+
+Hermes uses its own MCP OAuth client for the server (`auth: oauth`). When a plan has a
+sign-in connector, Hermes's container command starts with a short seed step
+(`HERMES_SEED` in `agentprovision.py`). It runs as the user Hermes runs as, and writes each
+grant into Hermes's token store: `mcp-tokens/connector_<id>.json`, `.client.json` and
+`.meta.json` under `HERMES_HOME`, at mode 0600. It writes them once: a marker holds the
+grant's hash, so a restart never puts back a refresh token that Hermes has since rotated.
+The step then drops the `CONNECTOR_*_SIGNIN` variables and starts Hermes. Hermes refreshes
+the token itself, as the same client, at the issuer that granted it. It sends a refresh
+token to no other issuer (the token file records the issuer).
+
+When the agent's data volume is new, or the service has revoked the sign-in, Hermes can't
+refresh. Run `bromigos lab provision plan … --sign-in-again <id>` and apply.
+
+OpenClaw keeps its MCP sign-ins in its own database, and signs in from inside itself
+(`openclaw mcp login`). Seeding that store isn't built, so a sign-in connector is refused
+for a plan with OpenClaw.
+
 ### Generated settings
 
 Each connector becomes a server named `connector_<id>`, with hyphens as underscores. The
 prefix keeps a server's name apart from an agent's own tool groups.
 
 For Hermes, `config.yaml` gets an `mcp_servers` entry for each server: its `url`, and for
-a key an `Authorization: Bearer` header, or the header the catalogue names. Sampling and
+a key an `Authorization: Bearer` header, or the header the catalogue names. A sign-in
+connector gets `auth: oauth` and no header. Sampling and
 elicitation are off, so a server can't use the agent's model or question the person. Its
 `trust` is `untrusted`, or `full` for a connector you trusted. Each
 surface's `platform_toolsets` list names the servers. Hermes would offer them without
@@ -274,7 +329,8 @@ network allows.
 
 ### What isn't built
 
-> **Planned.** Sign-in connectors and key platforms can't be given to an agent yet.
+> **Planned.** Key platforms can't be given to an agent yet. Sign-in connectors are
+> given to Hermes alone, and only those whose sign-in has been proven (Notion, so far).
 > NemoClaw is given no connectors. Choosing one tool of a server, instead of all of them,
 > isn't built either.
 
@@ -296,7 +352,18 @@ goldens, tool restrictions, sender rules and credential handling. Its metadata t
 ensures extra payload fields cannot enter a console row. For connectors it checks host and
 cluster goldens with two connectors, each refusal, the `trust` each server gets, that
 every other setting stays as it was, and that a key appears in no generated file, argument
-or output.
+or output. For sign-ins it checks that a sign-in happens once and is reused, that
+`--sign-in-again` and a changed address sign in anew, that OpenClaw is refused, that the
+seed step comes before Hermes on both targets, and that no token is in a generated file.
+
+`test_connectorauth.py` signs in against a made-up MCP server and authorization server on
+127.0.0.1. It checks the discovery order, the client document, PKCE, the resource, and
+that a wrong `state`, a wrong or missing `iss`, a wrong issuer, a foreign resource, and a
+server without PKCE S256 or client documents are all refused before any code is redeemed.
+It runs the seed step on a temporary Hermes home: the files and their modes, a rotated
+refresh token kept across a restart, a new sign-in replacing it, and Hermes starting
+without the variables. With the `mcp` SDK installed, it also checks the seed against the
+SDK's own token, client and metadata models.
 
 `test/vm/lab-agents-e2e.py` boots a fresh Debian guest. It installs real Hermes and
 OpenClaw containers against a local OpenAI-compatible stub, checks health and a real

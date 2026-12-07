@@ -353,8 +353,9 @@ class ChosenTest(unittest.TestCase):
     def test_a_key_platform_a_sign_in_and_a_listed_row(self):
         self.assertEqual(self.refused(["printify"]), "Printify (printify) can't be given to an agent: it's a key "
                                                      "platform, not a connector, and key platforms come in a later change.")
-        self.assertEqual(self.refused(["notion"]), "Notion (notion) can't be given to an agent: it needs a sign-in in "
-                                                   "a browser, and sign-in connectors come in a later change.")
+        self.assertEqual(self.refused(["linear"]), "Linear (linear) can't be given to an agent: it needs a sign-in in "
+                                                   "a browser, and bromigOS signs in to notion alone so far.")
+        self.assertEqual([r["id"] for r in C.chosen(self.cat, ["notion"])], ["notion"])     # its sign-in is proven
         self.assertIn("GitHub (github) can't be given to an agent: it's listed only. GitHub's server doesn't register",
                       self.refused(["github"]))
         self.assertIn("its server runs on your own machine", self.refused(["unreal-engine"]))
@@ -501,7 +502,9 @@ class CliTest(unittest.TestCase):
         say = lambda rid: " ".join(self.cli("show", rid, "--kind", "one-click")[1].split())     # noqa: E731
         self.assertIn("Agents bromigos lab provision … --connectors tavily gives it to an agent.", say("tavily"))
         self.assertIn("--connectors zapier --allow-acting zapier gives it", say("zapier"))
-        self.assertIn("Can't be given to an agent yet: it needs a sign-in in a browser", say("notion"))
+        self.assertIn("Can't be given to an agent yet: it needs a sign-in in a browser", say("linear"))
+        self.assertIn("--connectors notion gives it to an agent. It gives it to Hermes, after you sign in with your "
+                      "own account in your browser.", say("notion"))
         self.assertIn("Can't be given to an agent yet: it's listed only. GitHub's server", say("github"))
         self.assertIn("Can't be given to an agent yet: its server runs on your own machine", say("unreal-engine"))
         self.assertIn("Can't be given to an agent yet: it has no address of its own", say("atlassian"))

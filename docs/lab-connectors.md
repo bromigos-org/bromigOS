@@ -11,11 +11,12 @@ such as the ones in [Agents in your lab](lab-agents.md).
 
 The catalogue itself never signs in to a service, asks for a key, keeps a key or sends
 anything to a service. `bromigos lab provision` gives an agent the connectors you choose
-from it: the one-click entries that need nothing or an API key. See
-[Connectors](lab-agents.md#connectors).
+from it: the one-click entries that need nothing or an API key, and, for Hermes, those that
+need a sign-in and whose sign-in bromigOS has proven (Notion, so far). See
+[Connectors](lab-agents.md#connectors) and [Sign-ins](lab-agents.md#sign-ins).
 
-> **Planned.** One-click entries that need a sign-in, and key platforms, can't be given
-> to an agent yet.
+> **Planned.** Key platforms can't be given to an agent yet. Neither can the other
+> sign-in entries, until a sign-in to each has been proven.
 
 ## Two kinds of entry
 
@@ -98,7 +99,9 @@ with its state.
 
 "On offer" doesn't mean an agent can be given it. Today an agent can be given an offered
 one-click entry that needs nothing or a key, and whose server doesn't run on your own
-machine. The rest wait for sign-ins and key platforms to be built.
+machine. Hermes can also be given Notion, which needs a sign-in. The other sign-in entries
+join one at a time, each after a sign-in to it has been proven. Key platforms wait to be
+built.
 
 The nine `listed only` entries are these:
 
@@ -111,7 +114,11 @@ The nine `listed only` entries are these:
   its own sign-in, so it needs a GitHub sign-in that bromigOS registers.
 
 The source lists the other sign-in entries as servers that register a sign-in by
-themselves, so they should need nothing from us. bromigOS hasn't checked that yet.
+themselves. bromigOS's sign-in doesn't register at all: it names itself with a client
+document (CIMD) instead. On 2026-12-07, 17 of the 41 sign-in entries whose address answered
+said in their authorization server's metadata that they take one, including Notion,
+Linear, Sentry, Vercel, Neon and Todoist. The others would need a registration, which bromigOS
+doesn't do.
 
 Jira & Confluence has no address. Its `via` key names Zapier, the connector that reaches
 it.
