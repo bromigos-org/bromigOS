@@ -684,31 +684,22 @@ cd your-project && ghost
 
 ghost can file work it finds as tickets in your company's tracker, the same way your
 company's own ghosts do. It asks you first. To file one yourself, run `ghost ticket`.
-For this, your company's lab runs a ticket service, and you have a key of your own
-for it. The same `bromigos ghost setup` connects it when your private overlay names
-the service:
+When your company's lab runs a ticket service, the same `bromigos ghost setup` connects
+it, with nothing to fill in. Run `vault login` and `gh auth login` first. Then it:
 
-```yaml
-endpoints:
-  ghost_tickets: https://tickets.example     # your company's ticket service
-vault:
-  paths:
-    ghost_tickets: secret/path/to/your/tickets/key   # the field token; or PATH#FIELD
-ghost:
-  companies: your-org/your-control-repo      # the repository with ghost-companies.json
-```
+1. finds your company map, `ghost-companies.json`, with your own GitHub login. The map
+   says which of your company's repositories file into which project, and your name in
+   the company's tracker;
+2. makes your own tickets key in Vault with your own Vault login, if you don't have one
+   yet. Nobody sees the key, and an existing key is never replaced;
+3. hands both to `ghost tickets setup`.
 
-`bromigos ghost setup` then does three things:
-
-1. It fetches your company map with your own GitHub login (`gh auth login` first). The
-   map, `ghost-companies.json`, says which of your company's repositories file into
-   which project.
-2. It reads your tickets key from Vault with your own Vault login.
-3. It hands both to `ghost tickets setup`. The key is never shown.
-
-`ghost tickets where` then tells you, in any folder, where its tickets go. Use
-`--tickets URL`, `--tickets-vault PATH#FIELD` and `--companies OWNER/REPO` to set these
-for one run, and `--no-tickets` to skip tickets.
+`ghost tickets where` then tells you, in any folder, where its tickets go. To make or
+check your key on its own, run `bromigos ghost tickets-key` (`--check` only says whether
+you have one). If your lab differs from the usual, you can set things for one run with
+`--tickets URL`, `--tickets-vault PATH#FIELD` and `--companies OWNER/REPO`. You can also
+set them in your private overlay, as `endpoints.ghost_tickets`, `vault.paths.ghost_tickets`
+and `ghost.companies`. `--no-tickets` skips tickets.
 
 ## On this computer
 

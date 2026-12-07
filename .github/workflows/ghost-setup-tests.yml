@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - "bin/bromigos-ghost-setup"
+      - "bin/bromigos-ghost-tickets-key"
       - "lib/bromigos_private.py"
       - "tests/ghost-setup/**"
       - "packaging/bromigos-ghost/**"
@@ -19,6 +20,7 @@ on:
     branches: ["merge-queue/**"]
     paths:
       - "bin/bromigos-ghost-setup"
+      - "bin/bromigos-ghost-tickets-key"
       - "lib/bromigos_private.py"
       - "tests/ghost-setup/**"
       - "packaging/bromigos-ghost/**"

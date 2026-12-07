@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+# bromigos:summary=Make your own key for your company's ticket service in Vault, with your own login, never shown
+# bromigos:args=[--check] [--tickets-vault PATH#FIELD] [--companies OWNER/REPO]
+"""bromigos-ghost-tickets-key (`bromigos ghost tickets-key`, package bromigos-core): your own key
+for your company's ticket service, which lets ghost file tickets as you.
+
+    bromigos ghost tickets-key            make it when you have none (32 random bytes, never shown)
+    bromigos ghost tickets-key --check    say whether you have one (never its value)
+
+It finds where the key goes the way `bromigos ghost setup` does (it makes the key itself too, so
+this is only for making or checking it apart): your company map with your own GitHub login, your
+name in the company's tracker from the map's `people`, and Vault
+<vault.root>/arc/ghost-tickets/<company>/<your name>, field token, with your own Vault login.
+--tickets-vault and --companies name them instead. An existing key is never replaced.
+"""
+import importlib.machinery
+import importlib.util
+import os
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+# bromigos-ghost-setup holds the lookups (one file of code for both commands).
+_spec = importlib.util.spec_from_loader("ghost_setup", importlib.machinery.SourceFileLoader(
+    "ghost_setup", os.path.join(HERE, "bromigos-ghost-setup")))
+S = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(S)
+
+USAGE = "usage: bromigos ghost tickets-key [--check] [--tickets-vault PATH#FIELD] [--companies OWNER/REPO]"
+
+
+def parse(argv):
+    opts = {"check": False, "tickets-vault": "", "companies": ""}
+    args = list(argv)
+    while args:
+        a = args.pop(0)
+        if a in ("-h", "--help"):
+            raise SystemExit(print(__doc__) or 0)
+        if a == "--check":
+            opts["check"] = True
+            continue
+        name, eq, value = a.partition("=")
+        if name not in ("--tickets-vault", "--companies"):
+            raise S.Stop(f"unknown option {a}\n{USAGE}")
+        if not eq:
+            if not args:
+                raise S.Stop(f"{name} needs a value\n{USAGE}")
+            value = args.pop(0)
+        opts[name[2:]] = value
+    return opts
+
+
+def main(argv):
+    try:
+        opts = parse(argv)
+        addr = S.vault_addr()
+        token = S.vault_token()
+        _, data = S.find_map(opts["companies"])
+        company, member = S.whose(data)
+        path, field = S.tickets_key_ref(opts["tickets-vault"], company, member)
+        have = S.read_entry(addr, token, path, field) is not None
+        if opts["check"]:
+            print(f"{'kept' if have else 'missing'}: {path} {field} ({company} as {member})")
+            return 0
+        print(f"{'kept' if have else S.make_key(addr, token, path, field)}: {path} {field} ({company} as {member})")
+        return 0
+    except S.Stop as e:
+        print(f"bromigos ghost tickets-key: {e}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

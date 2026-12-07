@@ -32,6 +32,7 @@ exit "${GHOST_EXIT:-0}"
 class Vault(http.server.BaseHTTPRequestHandler):
     entries = {}
     seen = []
+    read_only = set()
 
     def do_GET(self):
         Vault.seen.append((self.path, self.headers.get("X-Vault-Token")))
@@ -41,6 +42,16 @@ class Vault(http.server.BaseHTTPRequestHandler):
         if data is None:
             return self.reply(404, {"errors": []})
         self.reply(200, {"data": {"data": data, "metadata": {"version": 1}}})
+
+    def do_POST(self):
+        Vault.seen.append(("POST " + self.path, self.headers.get("X-Vault-Token")))
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        if self.headers.get("X-Vault-Token") != TOKEN or self.path in Vault.read_only:
+            return self.reply(403, {"errors": ["permission denied"]})
+        if self.path in Vault.entries and body.get("options", {}).get("cas") == 0:
+            return self.reply(400, {"errors": ["check-and-set parameter did not match the current version"]})
+        Vault.entries[self.path] = body["data"]
+        self.reply(200, {"data": {"version": 1}})
 
     def reply(self, code, body):
         raw = json.dumps(body).encode()
@@ -83,6 +94,7 @@ class Base(unittest.TestCase):
                             "vault": {"paths": {"ghost_gateway": "secret/lab/ghost/me"}}})
         Vault.entries = {"/v1/secret/data/lab/ghost/me": {"gateway_key": KEY, "other": "x"}}
         Vault.seen = []
+        Vault.read_only = set()
 
     def write_overlay(self, data):
         with open(self.overlay, "w") as f:
@@ -199,18 +211,53 @@ if __name__ == "__main__":
 
 
 TICKETS_KEY = "fixture-tickets-key"
-MAP = {"schema": 1, "companies": [{"id": "acme", "name": "Acme", "orgs": ["acme-org"], "projects": [{"id": "ACME"}]}]}
+MAP = {"schema": 1, "companies": [{"id": "acme", "name": "Acme", "orgs": ["acme-org"], "projects": [{"id": "ACME"}],
+                                   "people": {"octo-cat": "octo"}}]}
 FAKE_GH = """#!/bin/sh
-# `gh api ... repos/<owner>/<repo>/contents/ghost-companies.json`: the map, or GH_FAIL's message
+# Your own GitHub login, as gh answers for it: `api user`, `api user/orgs`, and
+# `api -H ... repos/<owner>/<repo>/contents/ghost-companies.json` (the map for GH_MAP_REPO only)
 printf '%s\\n' "$*" >> "$GH_LOG"
-if [ -n "$GH_FAIL" ]; then echo "$GH_FAIL" >&2; exit 1; fi
-cat "$GH_MAP"
+case "$*" in
+  "api user --jq .login") echo "${GH_LOGIN:-octo-cat}";;
+  "api user/orgs --jq .[].login") printf 'other-org\\nacme-org\\n';;
+  *"repos/$GH_MAP_REPO/contents/ghost-companies.json")
+    if [ -n "$GH_FAIL" ]; then echo "$GH_FAIL" >&2; exit 1; fi
+    cat "$GH_MAP";;
+  *) echo "HTTP 404: Not Found" >&2; exit 1;;
+esac
 """
 
 
+class Service(http.server.BaseHTTPRequestHandler):
+    """A ticket service: its hello asks for a key."""
+
+    def do_GET(self):
+        self.send_response(401 if self.path == "/v1/ghost/hello" else 404)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, *_):
+        pass
+
+
 class Tickets(Base):
-    """Step 4: with a ticket service in the overlay, the company map with the person's own GitHub
-    login (`gh`), their own tickets key from Vault, both to `ghost tickets setup`."""
+    """Step 4, with nothing filled in: the company map found with the person's own GitHub login
+    (`gh`), their name from its `people`, their own key made in Vault when missing, both to
+    `ghost tickets setup`."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.service = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Service)
+        threading.Thread(target=cls.service.serve_forever, daemon=True).start()
+        cls.service_url = f"http://127.0.0.1:{cls.service.server_port}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.service.shutdown()
+        super().tearDownClass()
+
+    KEY_PATH = "/v1/secret/data/lab/arc/ghost-tickets/acme/octo"
 
     def setUp(self):
         super().setUp()
@@ -224,61 +271,85 @@ class Tickets(Base):
         with open(self.map, "w") as f:
             json.dump(MAP, f)
         self.gh_log = os.path.join(t, "gh.log")
-        self.write_overlay({"endpoints": {"vault": self.vault, "litellm": "https://gateway.example", "ghost_tickets": "https://tickets.example/"},
-                            "vault": {"paths": {"ghost_gateway": "secret/lab/ghost/me", "ghost_tickets": "secret/lab/ghost-tickets/acme/me"}},
-                            "ghost": {"companies": "acme-org/agents"}})
-        Vault.entries["/v1/secret/data/lab/ghost-tickets/acme/me"] = {"token": TICKETS_KEY}
+        # The overlay as a lab has it: Vault, the gateway, vault.root, the LAN's domain. Nothing about tickets.
+        self.write_overlay({"endpoints": {"vault": self.vault, "litellm": "https://gateway.example", "ghost_tickets": self.service_url},
+                            "vault": {"root": "secret/lab", "paths": {"ghost_gateway": "secret/lab/ghost/me"}}})
+        Vault.entries[self.KEY_PATH] = {"token": TICKETS_KEY}
 
     def run_tickets(self, *args, env=None):
-        e = {"PATH": self.bin + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"), "GH_LOG": self.gh_log, "GH_MAP": self.map}
+        e = {"PATH": self.bin + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"), "GH_LOG": self.gh_log, "GH_MAP": self.map,
+             "GH_MAP_REPO": "acme-org/agents"}
         e.update(env or {})
         return self.run_setup(*args, env=e)
 
-    def kept_map(self):
-        return os.path.join(self.home, ".config", "ghost-shift", "companies", "acme-org-agents.json")
+    def kept_map(self, repo="acme-org-agents"):
+        return os.path.join(self.home, ".config", "ghost-shift", "companies", f"{repo}.json")
 
-    def test_the_map_and_the_key_go_to_ghost_tickets_setup(self):
+    def tickets_calls(self):
+        return [c for c in self.calls() if c.startswith(("ARGS tickets", "STDIN", "CA"))][-3:]
+
+    def test_nothing_to_fill_in_the_map_found_and_the_key_handed_over(self):
         with open(os.path.join(self.home, ".config/homelab/homelab-ca.crt"), "w") as f:
             f.write("ca")
         p = self.run_tickets()
         self.assertEqual(p.returncode, 0, p.stderr)
-        calls = self.calls()
-        self.assertEqual(calls[-3:], [f"ARGS tickets setup --url https://tickets.example --companies {self.kept_map()} --key-stdin",
-                                      f"STDIN {TICKETS_KEY}",
-                                      f"CA {os.path.join(self.home, '.config/homelab/homelab-ca.crt')}"])
+        self.assertEqual(self.tickets_calls(), [f"ARGS tickets setup --url {self.service_url} --companies {self.kept_map()} --key-stdin",
+                                                f"STDIN {TICKETS_KEY}",
+                                                f"CA {os.path.join(self.home, '.config/homelab/homelab-ca.crt')}"])
         with open(self.kept_map()) as f:
             self.assertEqual(json.load(f), MAP)
-        with open(self.gh_log) as f:
-            self.assertEqual(f.read().split(), ["api", "-H", "Accept:", "application/vnd.github.raw", "repos/acme-org/agents/contents/ghost-companies.json"])
+        self.assertIn("acme as octo", p.stdout)
         self.assertNotIn(TICKETS_KEY, p.stdout + p.stderr)
-        self.assertIn(("/v1/secret/data/lab/ghost-tickets/acme/me", TOKEN), Vault.seen)
+        self.assertIn((self.KEY_PATH, TOKEN), Vault.seen)
+        self.assertFalse(any(path.startswith("POST") for path, _ in Vault.seen), "a key that exists is never replaced")
 
-    def test_options_override_the_overlay(self):
-        Vault.entries["/v1/secret/data/other/path"] = {"k": TICKETS_KEY}
-        p = self.run_tickets("--tickets", "https://other.example", "--tickets-vault", "secret/other/path#k", "--companies", "acme-org/other", "--store", "file")
-        self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIn(f"ARGS tickets setup --url https://other.example --companies {os.path.join(self.home, '.config/ghost-shift/companies/acme-org-other.json')} --key-stdin --store file",
-                      self.calls())
-
-    def test_no_ticket_service_says_so_and_stops_after_the_gateway(self):
-        self.write_overlay({"endpoints": {"vault": self.vault, "litellm": "https://gateway.example"},
-                            "vault": {"paths": {"ghost_gateway": "secret/lab/ghost/me"}}})
+    def test_a_missing_key_is_made_with_your_own_login_and_never_shown(self):
+        del Vault.entries[self.KEY_PATH]
         p = self.run_tickets()
         self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIn("tickets aren't set up", p.stdout)
+        made = Vault.entries[self.KEY_PATH]["token"]
+        self.assertRegex(made, r"^[0-9a-f]{64}$")
+        self.assertIn(f"STDIN {made}", self.calls())
+        self.assertIn(("POST " + self.KEY_PATH, TOKEN), Vault.seen)
+        self.assertIn("made now", p.stdout)
+        self.assertNotIn(made, p.stdout + p.stderr)
+
+    def test_a_login_that_may_not_write_its_key_says_whose_step_it_is(self):
+        del Vault.entries[self.KEY_PATH]
+        Vault.read_only = {self.KEY_PATH}
+        p = self.run_tickets()
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("--tags ghost-tickets", p.stderr)
         self.assertFalse(any(c.startswith("ARGS tickets") for c in self.calls()))
-        self.assertFalse(os.path.exists(self.gh_log))
+
+    def test_the_service_at_the_lans_own_name_when_the_overlay_names_none(self):
+        self.write_overlay({"endpoints": {"vault": self.vault, "litellm": "https://gateway.example"},
+                            "vault": {"root": "secret/lab", "paths": {"ghost_gateway": "secret/lab/ghost/me"}},
+                            "lan": {"domain": "lab.invalid"}})
+        p = self.run_tickets()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("no ticket service at https://ghost-tickets.lab.invalid", p.stdout)
+        self.assertFalse(any(c.startswith("ARGS tickets") for c in self.calls()))
+        self.assertFalse(os.path.exists(self.gh_log), "nothing asked of GitHub without a service")
+
+    def test_options_override_what_it_finds(self):
+        Vault.entries["/v1/secret/data/other/path"] = {"k": TICKETS_KEY}
+        p = self.run_tickets("--tickets", self.service_url + "/", "--tickets-vault", "secret/other/path#k", "--companies", "acme-org/other",
+                             "--store", "file", env={"GH_MAP_REPO": "acme-org/other"})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn(f"ARGS tickets setup --url {self.service_url} --companies {self.kept_map('acme-org-other')} --key-stdin --store file",
+                      self.calls())
 
     def test_no_tickets_skips_them(self):
         p = self.run_tickets("--no-tickets")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertFalse(any(c.startswith("ARGS tickets") for c in self.calls()))
-        self.assertNotIn("tickets aren't set up", p.stdout)
+        self.assertFalse(os.path.exists(self.gh_log))
 
-    def test_a_map_github_refuses_or_that_is_not_a_map(self):
-        p = self.run_tickets(env={"GH_FAIL": "HTTP 404: Not Found"})
+    def test_no_map_in_any_of_your_organisations_or_one_that_is_not_a_map(self):
+        p = self.run_tickets(env={"GH_MAP_REPO": "nobody/agents"})
         self.assertEqual(p.returncode, 2)
-        self.assertIn("couldn't fetch ghost-companies.json from acme-org/agents", p.stderr)
+        self.assertIn("none of your GitHub organisations has a company map", p.stderr)
         with open(self.map, "w") as f:
             f.write('{"companies": "x"}')
         p = self.run_tickets()
@@ -286,13 +357,42 @@ class Tickets(Base):
         self.assertIn("isn't a company map", p.stderr)
         self.assertFalse(any(c.startswith("ARGS tickets") for c in self.calls()))
 
-    def test_a_ticket_service_needs_the_key_and_the_map_named_before_anything_runs(self):
-        self.write_overlay({"endpoints": {"vault": self.vault, "litellm": "https://gateway.example", "ghost_tickets": "https://tickets.example"},
-                            "vault": {"paths": {"ghost_gateway": "secret/lab/ghost/me"}}})
-        p = self.run_tickets()
+    def test_a_map_that_does_not_name_you(self):
+        p = self.run_tickets(env={"GH_LOGIN": "stranger"})
         self.assertEqual(p.returncode, 2)
-        self.assertIn("vault.paths.ghost_tickets", p.stderr)
-        p = self.run_tickets("--tickets-vault", "secret/lab/ghost-tickets/acme/me")
+        self.assertIn("doesn't name you (stranger)", p.stderr)
+        self.assertFalse(any(path.startswith("POST") for path, _ in Vault.seen))
+
+
+class TicketsKey(Tickets):
+    """`bromigos ghost tickets-key`: the same lookups, the key made or checked apart, never shown."""
+
+    def key(self, *args, env=None):
+        e = {"PATH": self.bin + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"), "GH_LOG": self.gh_log, "GH_MAP": self.map,
+             "GH_MAP_REPO": "acme-org/agents", "HOME": self.home, "BROMIGOS_PRIVATE_CONFIG": self.overlay,
+             "PYTHONPATH": os.path.join(ROOT, "lib"), "VAULT_TOKEN": TOKEN}
+        e.update(env or {})
+        return subprocess.run([sys.executable, os.path.join(ROOT, "bin", "bromigos-ghost-tickets-key"), *args],
+                              env=e, capture_output=True, text=True, timeout=30)
+
+    def test_check_make_and_keep(self):
+        del Vault.entries[self.KEY_PATH]
+        p = self.key("--check")
+        self.assertEqual((p.returncode, p.stdout.strip()), (0, "missing: secret/lab/arc/ghost-tickets/acme/octo token (acme as octo)"))
+        p = self.key()
+        self.assertEqual((p.returncode, p.stdout.strip()), (0, "made: secret/lab/arc/ghost-tickets/acme/octo token (acme as octo)"))
+        made = Vault.entries[self.KEY_PATH]["token"]
+        self.assertNotIn(made, p.stdout + p.stderr)
+        p = self.key()
+        self.assertEqual(p.stdout.strip(), "kept: secret/lab/arc/ghost-tickets/acme/octo token (acme as octo)")
+        self.assertEqual(Vault.entries[self.KEY_PATH]["token"], made)
+
+    def test_bad_options(self):
+        p = self.key("--nope")
         self.assertEqual(p.returncode, 2)
-        self.assertIn("ghost.companies", p.stderr)
-        self.assertEqual(self.calls(), [])
+        self.assertIn("unknown option", p.stderr)
+
+
+# The step-4 tests run once, under Tickets; TicketsKey adds its own.
+for _name in [n for n in vars(Tickets) if n.startswith("test_")]:
+    setattr(TicketsKey, _name, None)
