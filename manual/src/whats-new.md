@@ -30,6 +30,56 @@ game installers, NAS share discovery and public DNS setup are not built yet. See
 
 <!-- releases: tools/release/release.py adds each release below this line, newest first -->
 
+## 0.1.8
+<!-- release: 0.1.8 -->
+
+*6 December 2026 · On the stable channel.*
+
+This release gives you more themes, a lighter look for slow machines, and an X11 session option. It also adds many commands for setting up companies, GitHub, Google, and lab services.
+
+### Before you update
+
+Nothing to do: `bromigos update` takes care of everything.
+
+### New
+
+- Eight new colour themes—Catppuccin Mocha, Nord, Everforest, Rosé Pine, Dracula, Gruvbox, Tokyo Night, and Kanagawa—appear in the theme switcher. New worlds such as Deepvein, Highwind, Cinder, and Lowtown are also available.
+- More apps follow the active theme, including WezTerm, starship, fastfetch, lazygit, and yazi when they are installed.
+- `bromigos theme lite` turns off animations, blur, shadows, and rounded corners while keeping theme colours. The change applies live, and slow hardware gets an offer in the first run and Settings > Accessibility.
+- A bromigOS-styled X11 session is available at the login screen for hardware or apps that need X11. `bromigos session doctor` and `bromigos session fix` can recommend and set it up.
+- The installer and Settings can set up an independent company.
+- `bromigos connect token` can test a Slack or Discord webhook and show which notice kinds will be sent. `bromigos shift notify set` chooses your own kinds.
+- `bromigos connect github` can set up read-only, events, and pin-bot GitHub Apps in a guided flow.
+- `bromigos connect google` can include a mailbox, and `bromigos connect google setup` can create a company's Google sign-in from scratch.
+- `bromigos connect gcloud` can set up a company's Google Cloud identity, service accounts, roles, and event routing. `--check` previews changes.
+- `bromigos connect claude` can add, rotate, or label Claude subscription tokens. The command also shows the shared pool.
+- `bromigos assets` can index and sync a company's art files without deleting anything. `bromigos assets icon` can set or remove the company's icon.
+- `bromigos ghosts pages` lists company pages. `bromigos ghosts page` prints one page as plain lines.
+- `bromigos lab models` can list, load, and unload local lab models. Loading and unloading does not restart the lab.
+- `bromigos company setup` can create or check a company's generated secrets. The command reports what happened for each secret.
+
+### Improved
+
+- The graphical installer now uses rounded cards, pill buttons, and Ghost UI colours. High contrast gives solid edges and keeps the round shapes.
+- `bromigos ghosts status` now shows fleet information. The status output no longer says that information is not visible.
+- The lab board shows work waiting on VECTOR under With VECTOR. It no longer puts that work under Needs you.
+
+### Fixed
+
+- Installing over an unused logical volume now releases it before erasing the disk.
+
+### VECTOR
+
+This release adds a way to save VECTOR's memory as a new version and return to an earlier one.
+
+#### New
+
+- VECTOR's memory can be consolidated into a new version with `memory consolidate`; `memory use N` returns to an earlier version.
+
+### Known issues
+
+None known.
+
 ## 0.1.7
 <!-- release: 0.1.7-rc2 -->
 

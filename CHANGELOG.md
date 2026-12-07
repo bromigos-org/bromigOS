@@ -25,6 +25,105 @@ when it's cut.
 
 <!-- releases: tools/release/release.py adds each release below this line, newest first -->
 
+## [0.1.8] - 2026-12-06
+<!-- release: 0.1.8 -->
+
+Since v0.1.7. In plain words: the manual's What's new (manual/src/whats-new.md).
+
+### Boot and the ISO
+
+- iso: release unused target LVM before erasing a disk (#425) ([ae32558](https://github.com/bromigos-org/bromigOS/commit/ae3255814fcd28f12038f8c9fa9c7cbffd01f627))
+- iso: read command output whole before grep -q; cp -R (BROMI-1582) (#430) ([525bdc9](https://github.com/bromigos-org/bromigOS/commit/525bdc92cf0b6b6b2c70ea6d976504e9ad02b66e))
+
+### Themes and art
+
+- theme: a WezTerm colour scheme from the active world, linked by the apps hook (#323) ([823f1ac](https://github.com/bromigos-org/bromigOS/commit/823f1acded71092e694f6a2f4c32a8cc78b2df65))
+- theme: a fastfetch config from the active world, linked by the apps hook (#322) ([f662241](https://github.com/bromigos-org/bromigOS/commit/f6622413ca7e49040e01dd6bdd1a6604cf11ccc2))
+- theme: recolour starship from the active world, linked by the apps hook (#342) ([af25a1c](https://github.com/bromigos-org/bromigOS/commit/af25a1ca1cab3251c3ca8962a3a2eebc8d7191a9))
+- theme: yazi's recorded verdicts for Gruvbox, Tokyo Night and Kanagawa (tools/yazi-probe/record.sh) (#389) ([9be04eb](https://github.com/bromigos-org/bromigOS/commit/9be04eb2101ff7d7fa39b94ec459892f1a8ad777))
+
+### Homelab
+
+- lab maintenance: named lab changes, previewed in check mode and verified in Vault (BROMI-315, part) (#403) ([60cbacc](https://github.com/bromigos-org/bromigOS/commit/60cbacc67fceab006fcd20a8a3fe26c0c412880d))
+
+### Other
+
+- Ghost UI tests: check what every shipped world must have, not how many there are (#326) ([b214529](https://github.com/bromigos-org/bromigOS/commit/b21452922b3c246deba946cb3a9c421156a838c5))
+- Theme: add Catppuccin Mocha, a colour theme in Catppuccin's dark palette (#330) ([0aec441](https://github.com/bromigos-org/bromigOS/commit/0aec441c49f9df56ed22cfccc14d9fec659d7566))
+- bromigos company setup: ask the lab to make a company's generated secrets, and say plainly what happened (#331) ([d3afb1a](https://github.com/bromigos-org/bromigOS/commit/d3afb1afcfec8a4259f434c7790b1fe9a0968ad3))
+- Theme: add Nord, a colour theme in the Nord palette (#333) ([2fca32e](https://github.com/bromigos-org/bromigOS/commit/2fca32ee6f4c16944b00e891a4bb4d7731e31704))
+- Packaged: bromigos company reaches the package, and a test that every command does (#334) ([58326fd](https://github.com/bromigos-org/bromigOS/commit/58326fd3909c2baf6313c1aec15cd2fb2e1b4466))
+- Manual: a page each for the shift, the Command Center and steering a ghost (#332) ([4d889f0](https://github.com/bromigos-org/bromigOS/commit/4d889f04c026f58ba1a3e936ef0e5c8760066704))
+- bromigos connect github: make a company's read-only GitHub App in two clicks, and say what it can read (#335) ([7b70a68](https://github.com/bromigos-org/bromigOS/commit/7b70a689351ea4af108a365a00ee940ade28bca0))
+- Business: engine take adds the settings the control repository lacks, in the same pull request (#338) ([162221a](https://github.com/bromigos-org/bromigOS/commit/162221ac2e460c55b84ececd323ead872a20ab27))
+- Notices in Slack or Discord: test a channel, see what goes there, choose your own kinds (#336) ([e134539](https://github.com/bromigos-org/bromigOS/commit/e134539c9be4980eeadd02dcd20cd23b1dcd92c1))
+- Give the graphical installer the rounded Ghost UI look (#266) ([9b2bbf7](https://github.com/bromigos-org/bromigOS/commit/9b2bbf7215266e04aafa486d4facc69637be6ed3))
+- Theme: add Everforest, a colour theme in Everforest's dark palette (#341) ([dbbd146](https://github.com/bromigos-org/bromigOS/commit/dbbd1466b810424ce21b735d555a453ddc1356b5))
+- Slack or Discord notices: say each thing once, say what won't be sent, refuse a value that isn't a webhook (#344) ([be3ed14](https://github.com/bromigos-org/bromigOS/commit/be3ed14e444f7e61304484b4729adaf7cc3698fa))
+- Finish Deepvein's world design: the archive, the singing and no TV (#345) ([62f857f](https://github.com/bromigos-org/bromigOS/commit/62f857f195538dfa1624d2a925787469f90dbddf))
+- connect github: come back to the lab address this computer uses, resume or replace an App made before, keep waiting through a sign-in renewal (#343) ([6c1294b](https://github.com/bromigos-org/bromigOS/commit/6c1294bd83c3016bfbc3a5826b3b06a3805a5d31))
+- Worlds: Highwind's design, with Pip Arro in the gondola between runs and the Petrel moored (#303) ([499adde](https://github.com/bromigos-org/bromigOS/commit/499addeb64b46d456f06c4d3a12ea934ea0fe683))
+- Write Cinder's world design from the lore export: lava rivers, a VECTOR line, no TV (#346) ([b8e4b05](https://github.com/bromigos-org/bromigOS/commit/b8e4b057e2108143712f33aebb0ef202f45e5a99))
+- Lowtown: finish its world design from the public lore export (#348) ([2a98a45](https://github.com/bromigos-org/bromigOS/commit/2a98a45cbf4a7a439039faac7d51cd5fb7ada53e))
+- Recolour mako from the active world: a mako template the apps hook installs (#352) ([6390342](https://github.com/bromigos-org/bromigOS/commit/63903420d50a8496e8614148d5eb14981708b212))
+- Decision record: a new colour theme is not held to the den pairs' shared-palette failure (#353) ([80c92bc](https://github.com/bromigos-org/bromigOS/commit/80c92bc182f60331d4e581b8adf7161ce5022125))
+- Use BROMIGOS_TOKEN alone: never refresh from the keyring after it is refused (#356) ([ab16a81](https://github.com/bromigos-org/bromigOS/commit/ab16a81b371fc48113bdf82b7cfcb606cd95d7b3))
+- Ghost Shift is the in-product name (#355) ([83503bb](https://github.com/bromigos-org/bromigOS/commit/83503bbea11bd73c7736fb66f30f05cbe62d7200))
+- Theme: add Rosé Pine, a colour theme in Rosé Pine's main palette (#351) ([b77f634](https://github.com/bromigos-org/bromigOS/commit/b77f6344cd2d13093063927299083ad0673a2161))
+- connect google --mail: connect the account's mailbox too, as an opt-in, with whose mail is customers' (#357) ([4324aaa](https://github.com/bromigos-org/bromigOS/commit/4324aaad90c87a8ac4e7edac98114f8d38c4ed9a))
+- Theme: add Dracula, a colour theme in Dracula's classic palette (#361) ([670b9e0](https://github.com/bromigos-org/bromigOS/commit/670b9e04ce06a8406d7ee46e2933e2c48e40b178))
+- Explain what Stop does across Ghost Shift (#359) ([c0365a3](https://github.com/bromigos-org/bromigOS/commit/c0365a3dfbbcfb1df3474509243cfba508d8ef1f))
+- connect github --events: make the company's events App, so GitHub's events reach the lab's relay at once (#365) ([fc76fdf](https://github.com/bromigos-org/bromigOS/commit/fc76fdfc565cc243853b37d62b7ca7bb18dabe0b))
+- bromigos assets: the company asset library's index and sync, which never deletes (BROMI-796) (#366) ([38644db](https://github.com/bromigos-org/bromigOS/commit/38644dbacb7ded5aab72ab057cefae32d5f1afab))
+- manual: Plane in your lab, with what Plane's AGPL-3.0 licence asks of you (#367) ([c73af0c](https://github.com/bromigos-org/bromigOS/commit/c73af0c984bdb8622cf1b1e50d1790574f76cc7b))
+- bromigos connect gcloud: a company's own Google Cloud identity, set up once (BROMI-483) (#368) ([8dc5a56](https://github.com/bromigos-org/bromigOS/commit/8dc5a563118acf7a23d7416ccce76ffb34cb5662))
+- bromigos traces sign-in: open the lab's trace store and put its admin password on your clipboard (BROMI-638, part) (#369) ([9aaf18e](https://github.com/bromigos-org/bromigOS/commit/9aaf18e8ead95b6cb1132cdd45a88fceed8add05))
+- ghosts: a company's pages in the terminal, and one page as plain lines (BROMI-597, BROMI-598) (#370) ([d461b13](https://github.com/bromigos-org/bromigOS/commit/d461b13dd4521e37a28e2ee2a3f66c043584b043))
+- assets: set a company's icon from its library (BROMI-797, part) (#372) ([d12e255](https://github.com/bromigos-org/bromigOS/commit/d12e2554dbff0528460e4e70ffc9c06e39129214))
+- bromigos connect gcloud: runtime accounts for restart and scale (roles.run_as) (BROMI-483) (#371) ([583f94f](https://github.com/bromigos-org/bromigOS/commit/583f94fcdce3c1fe54369e36c14fdd9467efea44))
+- bromigos connect gcloud makes the event bus's topics, subscriptions and alert channel (BROMI-1188) (#373) ([9c66abf](https://github.com/bromigos-org/bromigOS/commit/9c66abfa96222059c70e0e1f6fa614ce3762a619))
+- bromigos connect claude: a subscription into the Claude pool every company shares (#375) ([993b123](https://github.com/bromigos-org/bromigOS/commit/993b123fb3307dd68168ed4ef3ada4715385c967))
+- connect google: a company's own account is not "personal", and --customer-mail none asks nothing more (#376) ([f5289a2](https://github.com/bromigos-org/bromigOS/commit/f5289a2b6786f577f2e62809c3b219af4b1fc9ef))
+- connect github --events: the events App may start the planner's heartbeat again, and an App made before is asked for it (#380) ([8ab948b](https://github.com/bromigos-org/bromigOS/commit/8ab948b95a7082c448d84fa27ad69d3373fa5a58))
+- ISO check: the installer's rendered cascade runs, in normal and high contrast (BROMI-396) (#378) ([6f3018e](https://github.com/bromigos-org/bromigOS/commit/6f3018ecb478adeacf5743b38f6f94d93729c9d0))
+- Theme: recolour lazygit and yazi from the active world (#383) ([0b6588c](https://github.com/bromigos-org/bromigOS/commit/0b6588cc197a081e4ca6dfff8cf0334a6706dc66))
+- Themes: add Gruvbox, Tokyo Night and Kanagawa (#381) ([a9705b3](https://github.com/bromigos-org/bromigOS/commit/a9705b35358f67839c61fcfc0c4951779c403327))
+- connect gcloud: every call bills the named project, and every refusal quotes gcloud's own reason (#382) ([76d74ab](https://github.com/bromigos-org/bromigOS/commit/76d74ab3d5b3076ce12b5800f63790cc2b928cb3))
+- Lab models: llama.cpp's llama-server, its models loaded and unloaded with no restart (BROMI-339) (#388) ([ef562c6](https://github.com/bromigos-org/bromigOS/commit/ef562c627795f6b43163b191a684bd21e01b7ff8))
+- An X11 session beside Wayland: i3 with the bromigOS look (BROMI-1119, part) (#391) ([b7a1ad2](https://github.com/bromigos-org/bromigOS/commit/b7a1ad2cffa407c2ab2fad156d4779874c9cb2c2))
+- Lite: every theme's still look, for older or slower machines (BROMI-1118, part) (#390) ([29e5f69](https://github.com/bromigos-org/bromigOS/commit/29e5f6982be9f4e5239421283cec7ac79d265524))
+- Den TV tests: wait on what mpv and the player did, not a fixed span (BROMI-1241) (#394) ([3315c18](https://github.com/bromigos-org/bromigOS/commit/3315c182a544ac7eeca74494452314f8f7f97237))
+- bromigos connect github --lab-pins: the lab's pin bot App, two clicks, installed on one repository (#393) ([f6f8bfe](https://github.com/bromigos-org/bromigOS/commit/f6f8bfef46cf66e5aa0a2aac3136e5468db55e25))
+- Lite: offered on slow hardware by the first run and Settings, with what it saves (BROMI-1118) (#395) ([4d8fc3e](https://github.com/bromigos-org/bromigOS/commit/4d8fc3e9d4a1bb20e10490fb660a3164372465bd))
+- CI: run the checks on the merge queue's branches, and test bromigos-core on pull requests (#392) ([84acd6c](https://github.com/bromigos-org/bromigOS/commit/84acd6cb6a72b669dc827748642c08b5431c8603))
+- ghosts status: the fleet's line, from the broker's fleet row (BROMI-315, part) (#399) ([3215a35](https://github.com/bromigos-org/bromigOS/commit/3215a35cbad06009e60c73cf9fbdd4e415f89936))
+- X11: doctor, Fix and the first run offer the X11 session where Wayland suits worse, and a CI smoke test (BROMI-1119) (#396) ([1f44e0c](https://github.com/bromigos-org/bromigOS/commit/1f44e0c9cc267ca99ce8400ef0528cc259280c6d))
+- bromigos connect google setup: a company's Google sign-in from nothing (BROMI-315, part) (#400) ([9ab9faa](https://github.com/bromigos-org/bromigOS/commit/9ab9faa46281ced5e73155ea71472ed9d1594f92))
+- bromigos business setup: the owner's GitHub steps, guided and checked (BROMI-315, part) (#404) ([4f20cca](https://github.com/bromigos-org/bromigOS/commit/4f20cca14ff36e6161fd68a5b7f43c5bf3888b7b))
+- business YAML reader: merge keys, as Helm reads them (BROMI-315, part) (#408) ([07123fb](https://github.com/bromigos-org/bromigOS/commit/07123fbb9dc283531cf5a1df577f50167aec15a9))
+- business adopt: a broker entry in the chart's instances/, as Helm lays it over (BROMI-315, part) (#410) ([2c38044](https://github.com/bromigos-org/bromigOS/commit/2c380443c66dd194bf45e9c0132f9f24ba2cf65e))
+- ghosts acts stop|start --check: what a stop would do, nothing sent (BROMI-315, part) (#409) ([60352f6](https://github.com/bromigos-org/bromigOS/commit/60352f6377edabe4e4a598026fd410596b71e117))
+- media TUI test: wait for the tab bar to settle, not a fixed moment (#411) ([63004be](https://github.com/bromigos-org/bromigOS/commit/63004beb671f93f6a05a68ff1a2533182f82ef54))
+- CI: re-run, once, a job whose lab runner was stopped (BROMI-1244) (#412) ([1d9b505](https://github.com/bromigos-org/bromigOS/commit/1d9b505924a27d159368ef88ae9afcb5c3b382f4))
+- Manual: the guided owner steps, as you run them (docs as we go) (#413) ([cc65f43](https://github.com/bromigos-org/bromigOS/commit/cc65f43dae24928dd3852728297ab9521a805857))
+- Lab board: what VECTOR decides shows under With VECTOR, never Needs you (#414) ([c6ae957](https://github.com/bromigos-org/bromigOS/commit/c6ae957884d3ce203842376d94c4c337fac364d4))
+- connect github --events: an App that still sends check_run and workflow_run is told to untick them (#417) ([07f3586](https://github.com/bromigos-org/bromigOS/commit/07f35867bd09909ff212757631078fb393fffe72))
+- Server: publish experimental Jetson TX2 support and installation docs (#423) ([f3e0061](https://github.com/bromigos-org/bromigOS/commit/f3e00613debe31b593b2a0688570cba93b484bf6))
+- server: preserve Jetson download filenames on GitHub Releases (#424) ([ce4f1d3](https://github.com/bromigos-org/bromigOS/commit/ce4f1d39e540e75fa4226b7d89a298a97a568cb2))
+- Fleet: set up an independent company from the installer and Settings (#426) ([2565867](https://github.com/bromigos-org/bromigOS/commit/2565867b2a71b0197dd021a49c1709a2411ec570))
+
+### VECTOR (bromigos-vector)
+
+#### Added
+
+- Memory consolidate writes a new version of VECTOR's memory; memory use N undoes it (#38) ([8f765b7](https://github.com/bromigos-org/vector/commit/8f765b79a05d64e4cc84d1e3fd14c6d53ffb902a))
+
+#### Other
+
+- Offline tests: VECTOR's memory versions on every pull request (BROMI-620, BROMI-431) (#41) ([5323ddc](https://github.com/bromigos-org/vector/commit/5323ddcb97bdd22c380c390be0e744b97f3c1508))
+- Record the evidence missing from the memory correction attempt (#44) ([8e496c7](https://github.com/bromigos-org/vector/commit/8e496c723889842f90c0e839298a7c52fd8a11db))
+- CI: re-run, once, a job whose lab runner was stopped (BROMI-1244) (#46) ([caea2d8](https://github.com/bromigos-org/vector/commit/caea2d8b5c752c6296a84d6fb2a07b0d4afba7dc))
+
 ## [0.1.7] - 2026-12-01
 <!-- release: 0.1.7-rc2 -->
 
