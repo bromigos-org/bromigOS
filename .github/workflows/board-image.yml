@@ -54,7 +54,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: shellcheck
-        run: shellcheck board/container/bromigos-board-container board/container/test.sh
+        # one pinned ShellCheck on every runner: the self-hosted one has none installed, and a
+        # runner's own copy can be newer than the scripts were checked with (BROMI-1596)
+        run: >-
+          docker run --rm -v "$PWD:/src:ro" -w /src koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149
+          board/container/bromigos-board-container board/container/test.sh
       - name: Build from the published packages
         run: docker build -f board/container/Containerfile -t bromigos-board:test board/container
       - name: Start it and use it, with this checkout's board
