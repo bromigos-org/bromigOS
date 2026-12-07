@@ -6,10 +6,12 @@
 #   iso/publish.sh sign ISO
 #       ISO.sig: a detached, armoured signature by the package signing key, in a throwaway
 #       GnuPG home, then verified against packaging/keys/bromigos.asc alone
-#   iso/publish.sh upload ISO --channel stable|edge [--tag TAG]
+#   iso/publish.sh upload ISO --channel stable|edge [--tag TAG] [--commit SHA]
 #       the ISO, its .sha256 and .sig, and ISO.json (what the Download page and the release
 #       notes read) into the version's folder; then downloads it back, as a stranger, and
-#       checks the checksum
+#       checks the checksum. ISO.json's "commit" is the source the medium was built from:
+#       --commit; without it, the tag's commit when this checkout has the tag; else
+#       GITHUB_SHA. A --commit that isn't a tag's own commit is refused.
 #   iso/publish.sh pointers --channel stable|edge [--keep N] [--out DIR]
 #       every version's index.json (every ISO of that version), and the channel's latest.json:
 #       the newest version that has the desktop medium; then removes all but the newest N
@@ -35,11 +37,12 @@ FPR=393E7D54F7DE58FE75B97214947C9D6193D3DD8B
 
 die() { echo "iso/publish.sh: $*" >&2; exit 1; }
 cmd=${1:-}; shift || true
-iso='' channel='' tag='' keep='' out=''
+iso='' channel='' tag='' keep='' out='' commit=''
 while (($#)); do
     case $1 in
         --channel) channel=$2; shift 2 ;; --tag) tag=$2; shift 2 ;; --keep) keep=$2; shift 2 ;; --out) out=$2; shift 2 ;;
-        -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --commit) commit=$2; shift 2 ;;
+        -h|--help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) die "unknown option $1" ;;
         *) iso=$1; shift ;;
     esac
@@ -94,6 +97,17 @@ case $cmd in
         [[ -f $iso && -f $iso.sig ]] || die "upload ISO: the ISO and its .sig (sign first)"
         [[ $channel == stable || $channel == edge ]] || die "--channel is stable or edge"
         name=$(basename "$iso"); parse_name "$name"
+        # the source it was built from: a release's medium is built from its tag, while the
+        # workflow's GITHUB_SHA is main's head when the build started (0.1.8 said 5021fc5f, not
+        # the tag's 1b3b1f42)
+        tagged=''
+        [[ -z $tag ]] || tagged=$(git -C "$root" rev-parse -q --verify "refs/tags/$tag^{commit}" 2>/dev/null) || tagged=''
+        if [[ -n $commit && -n $tagged && $commit != "$tagged" ]]; then
+            die "--commit ${commit:0:12} isn't $tag's commit (${tagged:0:12})"
+        fi
+        commit=${commit:-${tagged:-${GITHUB_SHA:-}}}
+        [[ -z $commit || $commit =~ ^[0-9a-f]{40}$ ]] || die "--commit is a full commit hash: $commit"
+        echo "==> $name: built from ${commit:-an unknown commit}"
         dir=$(dirname "$iso")
         [[ -f $iso.sha256 ]] || (cd "$dir" && sha256sum "$name" > "$name.sha256")
         sum=$(awk '{print $1; exit}' "$iso.sha256")
@@ -109,7 +123,7 @@ case $cmd in
         sbi=false
         sbifiles=$(xorriso -indev "$iso" -find / -name SECURE_BOOT.txt 2>/dev/null) \
             && grep -q SECURE_BOOT <<<"$sbifiles" && sbi=true
-        python3 - "$iso" "$edition" "$version" "$channel" "$sum" "$url" "${tag:-}" "${GITHUB_SHA:-}" "$sb" "$sbi" > "$iso.json" <<'PY'
+        python3 - "$iso" "$edition" "$version" "$channel" "$sum" "$url" "${tag:-}" "$commit" "$sb" "$sbi" > "$iso.json" <<'PY'
 import json, os, sys, time
 iso, edition, version, channel, sha, url, tag, commit, sb, sbi = sys.argv[1:11]
 json.dump({
@@ -195,5 +209,5 @@ PY
         echo "version=$newest" >> "${GITHUB_OUTPUT:-/dev/null}"
         echo "index=$out/$newest/index.json" >> "${GITHUB_OUTPUT:-/dev/null}"
         ;;
-    *) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+    *) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

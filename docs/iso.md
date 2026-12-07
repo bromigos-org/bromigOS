@@ -1087,8 +1087,9 @@ iso/publish.sh pointers --channel stable --out <dir>/index
 iso/release-notes.py --tag v0.1.3 --index <dir>/index/0.1.3/index.json
 ```
 
-`publish.sh` reads the bucket's and the signing key's secrets from the environment
-(its header lists them); the Secure Boot key is in the deployment's secret store
+`publish.sh` records in the ISO's `.json` the commit the medium was built from: the tag's,
+when the checkout has the tag, or `--commit SHA`; a `--commit` that isn't the tag's is refused.
+It reads the bucket's and the signing key's secrets from the environment (its header lists them); the Secure Boot key is in the deployment's secret store
 ([secureboot.md](secureboot.md#the-key)).
 
 ### Downloading it
