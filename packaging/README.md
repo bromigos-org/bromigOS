@@ -29,6 +29,7 @@ packaging/
                            software Arch's repositories don't carry, built from upstream
                            sources pinned by checksum
   oo7/                     the keyring, newer than Arch's own (below)
+  bromigos-ghost/          ghost, the coding agent in your terminal, from bromigos-org/ghost (below)
   ci/publish.sh            build, sign, add to the database, upload, prune
   ci/prepare-container.sh  sets up the build container for publish.sh
   ci/brodec-desktop.sh     fetches and checks BRODEC's desktop app for publish.sh
@@ -74,6 +75,7 @@ packages. That table is generated from these PKGBUILDs.
 | `bromigos-board-web` | The Lab board's page in `/usr/share/bromigos-board/web/`, a static export the server's Caddy serves (docs/board.md) | `board/web/` |
 | `herdr`, `ttf-geist`, `ttf-geist-mono`, `mediamtx`, `1password`, `paru`, `xpadneo-dkms` | Upstream software, built here so no install needs an AUR helper (`1password` stays off the public mirror) | upstream sources, pinned by checksum |
 | `oo7` | The keyring that keeps sign-ins: the Secret Service and the PAM module that unlocks it at login | upstream's source at a pinned commit |
+| `bromigos-ghost` | ghost, the coding agent in your terminal: `/usr/bin/ghost` and `/usr/lib/ghost-shift/harness/` | [bromigos-org/ghost](https://github.com/bromigos-org/ghost) at a pinned commit |
 
 Some packages need a closer look.
 
@@ -130,6 +132,20 @@ Some packages need a closer look.
     When Arch ships 0.7.0, Arch's takes over, and this recipe can go.
   - It conflicts with gnome-keyring, as Arch's does. It adds the D-Bus activation file
     Arch's 0.6 had, and leaves out the Python bindings.
+- **bromigos-ghost** is ghost, the coding agent you run in your terminal
+  ([bromigos-org/ghost](https://github.com/bromigos-org/ghost)).
+  - It's its own package, not part of `bromigos-core`, because ghost is its own project with
+    its own releases. `bromigos` depends on it, so an existing install gets it on its next
+    update and a fresh install has it from the start.
+  - It's built from upstream's source at a pinned commit, checked by its checksum. The files
+    are exactly what ghost publishes to npm (`npm pack`, its `files` list), in
+    `/usr/lib/ghost-shift/harness/`, with `/usr/bin/ghost` linked to its `bin/ghost.mjs`.
+    `check()` runs ghost's own tests. It needs Node.js 22 or later, npm and libsecret.
+  - OpenCode, the program a ghost session runs in, stays per user: `ghost host pin` fetches
+    ghost's pinned build into `~/.local/share/ghost-shift/`. `bromigos ghost setup`
+    (bromigos-core) runs it, then connects ghost to the lab's gateway
+    ([manual](../manual/src/ghosts.md#ghost-the-coding-agent-you-drive)).
+  - Moving the pin: the new commit in `_commit`, its date in `pkgver`, then `updpkgsums`.
 - **mediamtx** is the media server a BRODEC lab can run for BROADCAST (live streams in,
   WebRTC and HLS out, recordings to the lab's storage). It's MediaMTX's own linux amd64
   release, MIT, checked against the `checksums.sha256` upstream publishes beside it; its

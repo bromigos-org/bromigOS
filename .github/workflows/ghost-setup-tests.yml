@@ -1,0 +1,71 @@
+name: ghost setup tests
+
+# `bromigos ghost setup` (manual/src/ghosts.md) and the bromigos-ghost package on a pull
+# request: the package builds run these too (packaging/bromigos-core/PKGBUILD and
+# packaging/bromigos-ghost/PKGBUILD, check()), but only once a change is on main.
+
+on:
+  pull_request:
+    paths:
+      - "bin/bromigos-ghost-setup"
+      - "lib/bromigos_private.py"
+      - "tests/ghost-setup/**"
+      - "packaging/bromigos-ghost/**"
+      - ".github/workflows/ghost-setup-tests.yml"
+  # merge-queue/**: the coordinator's merge queue tests each queued pull request merged
+  # onto main with the ones ahead of it, before it squash-merges; merge_group: GitHub's
+  # own, if it is turned on. Both are tested like a pull request: nothing is published.
+  push:
+    branches: ["merge-queue/**"]
+    paths:
+      - "bin/bromigos-ghost-setup"
+      - "lib/bromigos_private.py"
+      - "tests/ghost-setup/**"
+      - "packaging/bromigos-ghost/**"
+      - ".github/workflows/ghost-setup-tests.yml"
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ghost-setup-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: bromigos ghost setup against a stand-in Vault
+    # the paid runner CI_RUNNER names, never the lab's; a fork's pull request gets GitHub's (packaging/README.md)
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    container: archlinux:base
+    timeout-minutes: 10
+    steps:
+      - name: tools
+        run: pacman -Syu --noconfirm --needed git python >/dev/null
+      - uses: actions/checkout@v5
+      - name: unittest
+        # a stand-in Vault on 127.0.0.1 and a stand-in ghost: nothing reaches a lab
+        run: |
+          useradd -m builder
+          chown -R builder "$GITHUB_WORKSPACE"
+          su builder -c "cd '$GITHUB_WORKSPACE' && python -m unittest discover -s tests/ghost-setup -v"
+
+  package:
+    name: The bromigos-ghost package builds, passes ghost's tests and runs
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    container: archlinux:base-devel
+    timeout-minutes: 20
+    steps:
+      - name: tools
+        run: pacman -Syu --noconfirm --needed git nodejs npm libsecret >/dev/null
+      - uses: actions/checkout@v5
+      - name: makepkg, then install it and run ghost
+        run: |
+          useradd -m builder
+          chown -R builder "$GITHUB_WORKSPACE"
+          su builder -c "cd '$GITHUB_WORKSPACE/packaging/bromigos-ghost' && makepkg --noconfirm"
+          pacman -U --noconfirm "$GITHUB_WORKSPACE"/packaging/bromigos-ghost/bromigos-ghost-*.pkg.tar.zst
+          test "$(readlink /usr/bin/ghost)" = /usr/lib/ghost-shift/harness/bin/ghost.mjs
+          su builder -c "ghost --help" | grep -q "ghost setup --gateway"
+          pacman -Qlq bromigos-ghost | grep -q /usr/share/licenses/bromigos-ghost/LICENSE-APACHE
