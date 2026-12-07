@@ -719,30 +719,40 @@ def default_store(rec):
 
 # ------------------------------------------------------------------ the MCP server's tools
 
-def mcp_inbox(store, rec, uuid):
-    """The `inbox` tool: this session's notes. With the mailbox on, each is marked delivered
-    and given as its block; with preview, the owner sees them first (at the start of a turn);
-    off, nothing."""
+def inbox_result(store, rec, uuid):
+    """The `inbox` tool's answer as data: {mailbox, waiting, notes, text}. mailbox is
+    "unregistered", "moved", "off", "preview" or "on"; with the mailbox on, each note is marked
+    delivered and given as its block (`notes`); with preview, the owner sees them first (at the
+    start of a turn), so only how many wait; off, nothing. `text` says it in words."""
     if not rec:
-        return ("This session isn't registered, so it has no mailbox. Its owner can run "
-                "`bromigos ghosts register` in it.")
+        return {"mailbox": "unregistered", "waiting": 0, "notes": [],
+                "text": ("This session isn't registered, so it has no mailbox. Its owner can run "
+                         "`bromigos ghosts register` in it.")}
     try:
         page = mailbox(store, rec["company"], dict(rec, engine_session=uuid))
     except G.Problem as e:
         if moved_on(e):
-            return "This session's pane moved on to another session: its mailbox is closed until it registers again."
+            return {"mailbox": "moved", "waiting": 0, "notes": [],
+                    "text": "This session's pane moved on to another session: its mailbox is closed until it "
+                            "registers again."}
         raise
     accept, notes = page.get("accept"), notes_of(page)
     short = rec.get("short_id") or "This session"
     if accept == "off":
-        return f"{short}'s mailbox is off: nothing reaches it. Only its owner turns it on."
+        return {"mailbox": "off", "waiting": 0, "notes": [],
+                "text": f"{short}'s mailbox is off: nothing reaches it. Only its owner turns it on."}
     if accept == "preview":
-        return (f"{short}'s mailbox is on preview: {len(notes)} note{'' if len(notes) == 1 else 's'} waiting. "
-                "The owner sees each one first and adds it at the start of a turn.")
+        return {"mailbox": "preview", "waiting": len(notes), "notes": [],
+                "text": (f"{short}'s mailbox is on preview: {len(notes)} note{'' if len(notes) == 1 else 's'} "
+                         "waiting. The owner sees each one first and adds it at the start of a turn.")}
     blocks = take(store, rec, notes)
-    if not blocks:
-        return f"No notes for {short}."
-    return "\n\n".join(blocks)
+    return {"mailbox": "on", "waiting": 0, "notes": blocks,
+            "text": "\n\n".join(blocks) if blocks else f"No notes for {short}."}
+
+
+def mcp_inbox(store, rec, uuid):
+    """The `inbox` tool's answer in words (inbox_result's text)."""
+    return inbox_result(store, rec, uuid)["text"]
 
 
 # ------------------------------------------------------------------ editions

@@ -751,7 +751,19 @@ else the one whose `pid` is the server's parent process (Claude Code started it)
 (notes are from the person). `inbox` follows the mailbox: `off` says so, `preview` says how
 many wait (the owner adds them at the start of a turn), `on` marks each delivered and gives
 its block. Errors come back as words in the tool's answer, never as a crash. It needs
-`python-mcp` (an optional dependency of `bromigos-core`).
+`python-mcp` 2.3 or later (an optional dependency of `bromigos-core`).
+
+- **Protocol.** It speaks MCP 2026-07-28 (`server/discover`, no handshake) and the older
+  `initialize` handshake from the same program. The client picks.
+- **Hints.** Each tool carries MCP's annotations, which a host reads to decide what to ask the
+  person first. None is read-only: `send` and `ask` leave a note, and `inbox` marks the notes it
+  gives delivered. None is destructive or idempotent. All are closed-world: they reach only your
+  company's session store.
+- **Answers.** Each tool declares an `outputSchema` and answers with that object as
+  `structuredContent`. `send` and `ask` give `{sent, to, message_id, state, duplicate, text}`.
+  `inbox` gives `{mailbox, waiting, notes, text}`, where `mailbox` is `on`, `preview`, `off`,
+  `unregistered`, `moved` or `unreadable`. The text block is `text`, the answer in words, not
+  the object as JSON, because notes are fenced prose that a model reads as is.
 
 ## The cache
 
