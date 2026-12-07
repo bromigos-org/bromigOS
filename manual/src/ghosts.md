@@ -680,6 +680,36 @@ Then, in any project:
 cd your-project && ghost
 ```
 
+### Tickets from ghost
+
+ghost can file work it finds as tickets in your company's tracker, the same way your
+company's own ghosts do. It asks you first. To file one yourself, run `ghost ticket`.
+For this, your company's lab runs a ticket service, and you have a key of your own
+for it. The same `bromigos ghost setup` connects it when your private overlay names
+the service:
+
+```yaml
+endpoints:
+  ghost_tickets: https://tickets.example     # your company's ticket service
+vault:
+  paths:
+    ghost_tickets: secret/path/to/your/tickets/key   # the field token; or PATH#FIELD
+ghost:
+  companies: your-org/your-control-repo      # the repository with ghost-companies.json
+```
+
+`bromigos ghost setup` then does three things:
+
+1. It fetches your company map with your own GitHub login (`gh auth login` first). The
+   map, `ghost-companies.json`, says which of your company's repositories file into
+   which project.
+2. It reads your tickets key from Vault with your own Vault login.
+3. It hands both to `ghost tickets setup`. The key is never shown.
+
+`ghost tickets where` then tells you, in any folder, where its tickets go. Use
+`--tickets URL`, `--tickets-vault PATH#FIELD` and `--companies OWNER/REPO` to set these
+for one run, and `--no-tickets` to skip tickets.
+
 ## On this computer
 
 ```bash

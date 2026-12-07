@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-# bromigos:summary=Connect ghost, the coding agent in your terminal, to your lab's model gateway in one step
-# bromigos:args=[--gateway URL] [--vault PATH#FIELD] [--store keyring|file] [--no-doctor]
+# bromigos:summary=Connect ghost, the coding agent in your terminal, to your lab's model gateway and your company's tickets in one step
+# bromigos:args=[--gateway URL] [--vault PATH#FIELD] [--tickets URL] [--tickets-vault PATH#FIELD] [--companies OWNER/REPO] [--no-tickets] [--store keyring|file] [--no-doctor]
 """bromigos-ghost-setup (`bromigos ghost setup`, package bromigos-core): connect ghost (package
 bromigos-ghost) to your lab's model gateway.
 
-    bromigos ghost setup [--gateway URL] [--vault PATH#FIELD] [--store keyring|file] [--no-doctor]
+    bromigos ghost setup [--gateway URL] [--vault PATH#FIELD] [--tickets URL] [--tickets-vault PATH#FIELD]
+                         [--companies OWNER/REPO] [--no-tickets] [--store keyring|file] [--no-doctor]
 
 What it does, in order:
   1. reads your gateway key from Vault, with your own Vault login ($VAULT_TOKEN, else
@@ -13,6 +14,12 @@ What it does, in order:
   3. hands the key to `ghost setup` on its standard input, never on the command line.
      ghost checks it against the gateway and keeps it in the keyring (or a 0600 file with
      --store file), never in its config file; then `ghost doctor --models` lists the models.
+  4. tickets, when your overlay names a ticket service (endpoints.ghost_tickets): fetches your
+     company's map (ghost-companies.json, which says which repositories file into which project)
+     with your own GitHub login (`gh`), reads your own tickets key from Vault the same way as the
+     gateway key, and hands both to `ghost tickets setup`, the key on standard input. Then ghost
+     can file the work it finds as tickets in your company's tracker. Without a ticket service it
+     says so and stops after step 3; --no-tickets skips it.
 
 Where things are, from the private overlay (bromigos-private edit), so nothing of your lab
 is in this public code:
@@ -24,11 +31,19 @@ is in this public code:
   Vault         endpoints.vault; its CA is $VAULT_CACERT or ~/.config/homelab/homelab-ca.crt,
                 and that CA is handed to ghost for the gateway too.
 
-The key is never printed, logged or written anywhere but where ghost keeps it. Run it
-again after the key changes: it replaces the saved one.
+  the ticket service   endpoints.ghost_tickets                        or --tickets URL
+  your tickets key     vault.paths.ghost_tickets, PATH#FIELD (FIELD defaults to token)
+                                                                       or --tickets-vault PATH#FIELD
+  the company map      ghost.companies, the OWNER/REPO that holds ghost-companies.json
+                                                                       or --companies OWNER/REPO
+                       kept at ~/.config/ghost-shift/companies/OWNER-REPO.json
+
+The keys are never printed, logged or written anywhere but where ghost keeps them. Run it
+again after a key changes: it replaces the saved one.
 """
 import json
 import os
+import re
 import shutil
 import ssl
 import subprocess
@@ -43,7 +58,11 @@ import bromigos_private as PRIV  # noqa: E402
 DEFAULT_FIELD = "gateway_key"
 # Under the overlay's vault.root (the KV prefix of your lab's own secrets) when nothing names the key.
 DEFAULT_UNDER_ROOT = "ghost/gateway"
-USAGE = "usage: bromigos ghost setup [--gateway URL] [--vault PATH#FIELD] [--store keyring|file] [--no-doctor]"
+TICKETS_FIELD = "token"
+MAP_FILE = "ghost-companies.json"
+USAGE = ("usage: bromigos ghost setup [--gateway URL] [--vault PATH#FIELD] [--tickets URL] [--tickets-vault PATH#FIELD]\n"
+         "                            [--companies OWNER/REPO] [--no-tickets] [--store keyring|file] [--no-doctor]")
+VALUED = ("--gateway", "--vault", "--store", "--tickets", "--tickets-vault", "--companies")
 
 
 class Stop(Exception):
@@ -56,7 +75,7 @@ def ca_file():
 
 
 def parse(argv):
-    opts = {"gateway": "", "vault": "", "store": "", "doctor": True}
+    opts = {"gateway": "", "vault": "", "store": "", "doctor": True, "tickets": "", "tickets-vault": "", "companies": "", "no-tickets": False}
     args = list(argv)
     while args:
         a = args.pop(0)
@@ -65,8 +84,11 @@ def parse(argv):
         if a == "--no-doctor":
             opts["doctor"] = False
             continue
+        if a == "--no-tickets":
+            opts["no-tickets"] = True
+            continue
         name, eq, value = a.partition("=")
-        if name not in ("--gateway", "--vault", "--store"):
+        if name not in VALUED:
             raise Stop(f"unknown option {a}\n{USAGE}")
         if not eq:
             if not args:
@@ -92,11 +114,15 @@ def vault_ref(given):
     if not ref:
         raise Stop("where is your gateway key in Vault? Give --vault PATH#FIELD, or add "
                    "vault.paths.ghost_gateway (or vault.root) to your private overlay (bromigos-private edit)")
+    return split_ref(ref, DEFAULT_FIELD)
+
+
+def split_ref(ref, default_field):
     path, _, field = ref.partition("#")
     path = path.strip("/")
     if "/" not in path:
         raise Stop(f"{path}: a Vault path starts with its KV mount, such as secret/...")
-    return path, field or DEFAULT_FIELD
+    return path, field or default_field
 
 
 def vault_token():
@@ -136,6 +162,51 @@ def read_key(addr, token, path, field):
     return value.strip()
 
 
+def tickets_plan(opts):
+    """(url, (path, field), owner/repo) for the tickets step, or None when no ticket service is named."""
+    if opts["no-tickets"]:
+        return None
+    url = (opts["tickets"] or PRIV.url("ghost_tickets")).rstrip("/")
+    if not url:
+        return None
+    ref = opts["tickets-vault"] or PRIV.vault("ghost_tickets")
+    if not ref:
+        raise Stop("where is your tickets key in Vault? Give --tickets-vault PATH#FIELD, or add "
+                   "vault.paths.ghost_tickets to your private overlay (bromigos-private edit); --no-tickets skips tickets")
+    repo = opts["companies"] or str(PRIV.get("ghost.companies", "") or "")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[A-Za-z0-9._-]{1,100}", repo):
+        raise Stop("which repository holds your company map (ghost-companies.json)? Give --companies OWNER/REPO, "
+                   "or add ghost.companies to your private overlay (bromigos-private edit)")
+    return url, split_ref(ref, TICKETS_FIELD), repo
+
+
+def fetch_map(repo):
+    """ghost-companies.json from OWNER/REPO with the person's own GitHub login, checked and kept; its path."""
+    gh = shutil.which("gh")
+    if not gh:
+        raise Stop("the company map is fetched with your own GitHub login: install gh and run `gh auth login`")
+    got = subprocess.run([gh, "api", "-H", "Accept: application/vnd.github.raw", f"repos/{repo}/contents/{MAP_FILE}"],
+                         capture_output=True, text=True, timeout=60)
+    if got.returncode != 0:
+        raise Stop(f"couldn't fetch {MAP_FILE} from {repo} with your GitHub login "
+                   f"({(got.stderr.strip().splitlines() or ['gh failed'])[-1]})")
+    try:
+        data = json.loads(got.stdout)
+        ok = data.get("schema") == 1 and isinstance(data.get("companies"), list) and data["companies"]
+    except (ValueError, AttributeError):
+        ok = False
+    if not ok:
+        raise Stop(f"{repo}'s {MAP_FILE} isn't a company map ({{\"schema\": 1, \"companies\": [...]}})")
+    folder = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "ghost-shift", "companies")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, repo.replace("/", "-") + ".json")
+    with open(path + ".tmp", "w") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    os.replace(path + ".tmp", path)
+    return path
+
+
 def ghost_bin():
     g = os.environ.get("BROMIGOS_GHOST") or shutil.which("ghost")
     if not g:
@@ -149,10 +220,12 @@ def main(argv):
         ghost = ghost_bin()
         url = gateway_url(opts["gateway"])
         path, field = vault_ref(opts["vault"])
+        tickets = tickets_plan(opts)
         addr = PRIV.url("vault")
         if not addr:
             raise Stop("no Vault: add endpoints.vault to your private overlay (bromigos-private edit)")
-        key = read_key(addr, vault_token(), path, field)
+        token = vault_token()
+        key = read_key(addr, token, path, field)
     except Stop as e:
         print(f"bromigos ghost setup: {e}", file=sys.stderr)
         return 2
@@ -169,7 +242,31 @@ def main(argv):
         cmd += ["--store", opts["store"]]
     if not opts["doctor"]:
         cmd += ["--no-doctor"]
-    return subprocess.run(cmd, input=key + "\n", text=True).returncode
+    done = subprocess.run(cmd, input=key + "\n", text=True).returncode
+    if done != 0 or tickets is None:
+        if done == 0 and not opts["no-tickets"]:
+            print("bromigos ghost setup: tickets aren't set up (no ticket service: endpoints.ghost_tickets "
+                  "in your private overlay, or --tickets URL)")
+        return done
+    return setup_tickets(ghost, addr, token, tickets, opts, ca)
+
+
+def setup_tickets(ghost, addr, token, tickets, opts, ca):
+    url, (path, field), repo = tickets
+    try:
+        companies = fetch_map(repo)
+        key = read_key(addr, token, path, field)
+    except Stop as e:
+        print(f"bromigos ghost setup: tickets: {e}", file=sys.stderr)
+        return 2
+    print(f"bromigos ghost setup: tickets: the map from {repo}, the key from Vault {path} ({field}); the service {url}")
+    cmd = [ghost, "tickets", "setup", "--url", url, "--companies", companies, "--key-stdin"]
+    if opts["store"]:
+        cmd += ["--store", opts["store"]]
+    env = dict(os.environ)
+    if ca and not env.get("NODE_EXTRA_CA_CERTS"):
+        env["NODE_EXTRA_CA_CERTS"] = ca   # the lab's CA, for ghost's own requests to the ticket service
+    return subprocess.run(cmd, input=key + "\n", text=True, env=env).returncode
 
 
 if __name__ == "__main__":
