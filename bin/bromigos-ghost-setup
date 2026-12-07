@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+# bromigos:summary=Connect ghost, the coding agent in your terminal, to your lab's model gateway in one step
+# bromigos:args=[--gateway URL] [--vault PATH#FIELD] [--store keyring|file] [--no-doctor]
+"""bromigos-ghost-setup (`bromigos ghost setup`, package bromigos-core): connect ghost (package
+bromigos-ghost) to your lab's model gateway.
+
+    bromigos ghost setup [--gateway URL] [--vault PATH#FIELD] [--store keyring|file] [--no-doctor]
+
+What it does, in order:
+  1. reads your gateway key from Vault, with your own Vault login ($VAULT_TOKEN, else
+     ~/.vault-token: run `vault login` first). Nothing else's login is tried;
+  2. fetches OpenCode, the program a ghost session runs in (`ghost host pin`; once per user);
+  3. hands the key to `ghost setup` on its standard input, never on the command line.
+     ghost checks it against the gateway and keeps it in the keyring (or a 0600 file with
+     --store file), never in its config file; then `ghost doctor --models` lists the models.
+
+Where things are, from the private overlay (bromigos-private edit), so nothing of your lab
+is in this public code:
+  the gateway   endpoints.litellm, with /v1 added      or --gateway URL
+  the key       vault.paths.ghost_gateway, PATH#FIELD  or --vault PATH#FIELD
+                (PATH starts with the KV mount, such as secret/...; FIELD defaults to gateway_key);
+                without either, <vault.root>/ghost/gateway: the overlay's KV prefix, then
+                ghost/gateway, field gateway_key
+  Vault         endpoints.vault; its CA is $VAULT_CACERT or ~/.config/homelab/homelab-ca.crt,
+                and that CA is handed to ghost for the gateway too.
+
+The key is never printed, logged or written anywhere but where ghost keeps it. Run it
+again after the key changes: it replaces the saved one.
+"""
+import json
+import os
+import shutil
+import ssl
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+HOME = os.path.expanduser("~")
+sys.path[:0] = ["/usr/lib/bromigos/lib", os.path.join(HOME, ".config/bromigos/lib")]   # package bromigos-core
+import bromigos_private as PRIV  # noqa: E402
+
+DEFAULT_FIELD = "gateway_key"
+# Under the overlay's vault.root (the KV prefix of your lab's own secrets) when nothing names the key.
+DEFAULT_UNDER_ROOT = "ghost/gateway"
+USAGE = "usage: bromigos ghost setup [--gateway URL] [--vault PATH#FIELD] [--store keyring|file] [--no-doctor]"
+
+
+class Stop(Exception):
+    """A plain reason to stop, said on stderr."""
+
+
+def ca_file():
+    ca = os.environ.get("VAULT_CACERT") or os.path.join(HOME, ".config/homelab/homelab-ca.crt")
+    return ca if os.path.isfile(ca) else ""
+
+
+def parse(argv):
+    opts = {"gateway": "", "vault": "", "store": "", "doctor": True}
+    args = list(argv)
+    while args:
+        a = args.pop(0)
+        if a in ("-h", "--help"):
+            raise SystemExit(print(__doc__) or 0)
+        if a == "--no-doctor":
+            opts["doctor"] = False
+            continue
+        name, eq, value = a.partition("=")
+        if name not in ("--gateway", "--vault", "--store"):
+            raise Stop(f"unknown option {a}\n{USAGE}")
+        if not eq:
+            if not args:
+                raise Stop(f"{name} needs a value\n{USAGE}")
+            value = args.pop(0)
+        opts[name[2:]] = value
+    if opts["store"] not in ("", "keyring", "file"):
+        raise Stop("--store is keyring or file")
+    return opts
+
+
+def gateway_url(given):
+    url = (given or PRIV.url("litellm")).rstrip("/")
+    if not url:
+        raise Stop("no gateway: give --gateway URL, or add endpoints.litellm to your private "
+                   "overlay (bromigos-private edit)")
+    return url if given or url.endswith("/v1") else url + "/v1"
+
+
+def vault_ref(given):
+    root = PRIV.vault_root().strip("/")
+    ref = given or PRIV.vault("ghost_gateway") or (f"{root}/{DEFAULT_UNDER_ROOT}" if root else "")
+    if not ref:
+        raise Stop("where is your gateway key in Vault? Give --vault PATH#FIELD, or add "
+                   "vault.paths.ghost_gateway (or vault.root) to your private overlay (bromigos-private edit)")
+    path, _, field = ref.partition("#")
+    path = path.strip("/")
+    if "/" not in path:
+        raise Stop(f"{path}: a Vault path starts with its KV mount, such as secret/...")
+    return path, field or DEFAULT_FIELD
+
+
+def vault_token():
+    t = os.environ.get("VAULT_TOKEN", "").strip()
+    if t:
+        return t
+    try:
+        with open(os.path.join(HOME, ".vault-token")) as f:
+            t = f.read().strip()
+    except OSError:
+        t = ""
+    if not t:
+        raise Stop("you aren't logged in to Vault: run `vault login`, then this again")
+    return t
+
+
+def read_key(addr, token, path, field):
+    """The field's value from a KV v2 entry; never printed."""
+    mount, _, sub = path.partition("/")
+    req = urllib.request.Request(f"{addr.rstrip('/')}/v1/{mount}/data/{sub}", headers={"X-Vault-Token": token})
+    try:
+        ca = ca_file() if addr.startswith("https:") else ""
+        ctx = ssl.create_default_context(cafile=ca or None) if addr.startswith("https:") else None
+        with urllib.request.urlopen(req, timeout=15, context=ctx) as r:
+            data = json.load(r)["data"]["data"]
+    except urllib.error.HTTPError as e:
+        if e.code == 403:
+            raise Stop(f"your Vault login may not read {path} (or it has expired: `vault login`)") from None
+        if e.code == 404:
+            raise Stop(f"nothing in Vault at {path} yet") from None
+        raise Stop(f"Vault answered {e.code} for {path}") from None
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise Stop(f"couldn't read {path} from Vault at {addr} ({type(e).__name__})") from None
+    value = data.get(field) if isinstance(data, dict) else None
+    if not isinstance(value, str) or not value.strip():
+        raise Stop(f"{path} has no field {field}")
+    return value.strip()
+
+
+def ghost_bin():
+    g = os.environ.get("BROMIGOS_GHOST") or shutil.which("ghost")
+    if not g:
+        raise Stop("ghost isn't installed: sudo pacman -S bromigos-ghost (bromigos update brings it too)")
+    return g
+
+
+def main(argv):
+    try:
+        opts = parse(argv)
+        ghost = ghost_bin()
+        url = gateway_url(opts["gateway"])
+        path, field = vault_ref(opts["vault"])
+        addr = PRIV.url("vault")
+        if not addr:
+            raise Stop("no Vault: add endpoints.vault to your private overlay (bromigos-private edit)")
+        key = read_key(addr, vault_token(), path, field)
+    except Stop as e:
+        print(f"bromigos ghost setup: {e}", file=sys.stderr)
+        return 2
+    print(f"bromigos ghost setup: the key from Vault {path} ({field}); the gateway {url}")
+    pin = subprocess.run([ghost, "host", "pin"])
+    if pin.returncode != 0:
+        print("bromigos ghost setup: `ghost host pin` failed (above); fix that, then run this again", file=sys.stderr)
+        return pin.returncode
+    cmd = [ghost, "setup", "--gateway", url, "--key-stdin"]
+    ca = ca_file()
+    if ca:
+        cmd += ["--ca", ca]
+    if opts["store"]:
+        cmd += ["--store", opts["store"]]
+    if not opts["doctor"]:
+        cmd += ["--no-doctor"]
+    return subprocess.run(cmd, input=key + "\n", text=True).returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

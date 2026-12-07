@@ -641,6 +641,45 @@ bromigos ghosts watch GS-13 --after 40
 
 When the session ends, watching ends too.
 
+## ghost, the coding agent you drive
+
+Your ghosts work without you. `ghost` is the one you drive yourself: a coding agent in
+your terminal that hands each job to the right model, starting with your lab's own. It
+comes with bromigOS in the `bromigos-ghost` package, and system updates keep it current.
+Its own guide is [ghost's first session](https://github.com/bromigos-org/ghost/blob/main/docs/first-session.md).
+
+To connect it to your lab's model gateway, run this once:
+
+```bash
+bromigos ghost setup
+```
+
+It reads your gateway key from Vault with your own Vault login (run `vault login` first),
+fetches OpenCode, the program a ghost session runs in, and hands the key to `ghost setup`.
+ghost checks the key against the gateway and keeps it in your keyring, never in its
+config file. Then it lists the models the key can use. The key is never shown.
+
+It finds the gateway and the key through your private overlay (`bromigos-private edit`).
+The gateway is `endpoints.litellm`, with `/v1` added. The key is in the field
+`gateway_key` at `ghost/gateway` under `vault.root`, your lab's own Vault folder. If your
+key is somewhere else, name it in the overlay:
+
+```yaml
+vault:
+  paths:
+    ghost_gateway: secret/path/to/your/key   # the field gateway_key; or PATH#FIELD
+```
+
+`--gateway URL` and `--vault PATH#FIELD` do the same for one run. Without a lab, use
+ghost's own `ghost setup --gateway URL`, for example with Ollama on this computer:
+`ghost setup --gateway http://127.0.0.1:11434/v1 --no-key`.
+
+Then, in any project:
+
+```bash
+cd your-project && ghost
+```
+
 ## On this computer
 
 ```bash
