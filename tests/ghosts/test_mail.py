@@ -14,6 +14,7 @@ import os
 import pathlib
 import re
 import stat
+import subprocess
 import sys
 import unittest
 from unittest import mock
@@ -472,6 +473,86 @@ class McpServer(MailBase):
         self.assertIn("Sent to GS-13", said)
         body = [b for m, p, b in self.store.posts if p.endswith("/messages")][-1]
         self.assertEqual((body["text"], body["from_session"]), ("over stdio", rec["session_id"]))
+
+    def test_hints_and_schemas(self):
+        """Every tool says what it does (nothing here is read-only: inbox marks notes delivered)
+        and the shape of its answer; each answer is that shape, and its words are the text."""
+        srv = MCP.server(self.tools())
+        listed = {t.name: t for t in asyncio.run(srv.list_tools())}
+        for name, tool in listed.items():
+            a = tool.annotations
+            self.assertEqual((a.read_only_hint, a.destructive_hint, a.idempotent_hint, a.open_world_hint),
+                             (False, False, False, False), name)
+            self.assertTrue(tool.title)
+            self.assertEqual(tool.output_schema["type"], "object", name)
+            self.assertIn("text", tool.output_schema["required"], name)
+        self.assertEqual(set(listed["inbox"].output_schema["properties"]["mailbox"]["enum"]),
+                         {"on", "preview", "off", "unregistered", "moved", "unreadable"})
+
+        def struct(name, args):
+            res = asyncio.run(srv.call_tool(name, args))
+            text = "".join(getattr(c, "text", "") for c in res.content)
+            self.assertEqual(res.structured_content["text"], text)
+            return res.structured_content
+
+        self.assertEqual(struct("inbox", {})["mailbox"], "unregistered")
+        rec = self.registered()
+        got = struct("send", {"to": "GS-13", "text": "schemas"})
+        self.assertTrue(got["sent"])
+        self.assertTrue(got["message_id"].startswith("msg_"))
+        self.assertEqual((got["to"], got["state"], got["duplicate"]), ("GS-13", "queued", False))
+        self.assertFalse(struct("send", {"to": "GS-999", "text": "x"})["sent"])
+        self.run_cli("mailbox", "accept", "preview")
+        self.note(rec["session_id"])
+        self.assertEqual({k: v for k, v in struct("inbox", {}).items() if k != "text"},
+                         {"mailbox": "preview", "waiting": 1, "notes": []})
+        self.run_cli("mailbox", "accept", "on")
+        got = struct("inbox", {})
+        self.assertEqual((got["mailbox"], len(got["notes"])), ("on", 1))
+        self.assertIn(HEAD, got["notes"][0])
+        self.assertEqual(struct("inbox", {})["notes"], [])
+
+    def test_both_protocol_eras_over_stdio(self):
+        """MCP 2026-07-28 (server/discover, no handshake) and the older initialize, from the same program."""
+        self.registered()
+        meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {"name": "test", "version": "0"}}
+
+        def session(*requests):
+            """Each request in turn on one live pipe, waiting for its answer (a notification has none)."""
+            p = subprocess.Popen([sys.executable, str(REPO / "bin" / "bromigos-ghosts-mcp")], stdin=subprocess.PIPE,
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=dict(os.environ))
+            got = {}
+            try:
+                for r in requests:
+                    p.stdin.write(json.dumps(r) + "\n")
+                    p.stdin.flush()
+                    while "id" in r and r["id"] not in got:
+                        line = p.stdout.readline()
+                        if not line:
+                            break
+                        m = json.loads(line)
+                        if "id" in m:
+                            got[m["id"]] = m
+            finally:
+                p.stdin.close()
+                p.wait(timeout=30)
+            return got
+
+        got = session({"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": meta}},
+                      {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {"_meta": meta}},
+                      {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                       "params": {"name": "send", "arguments": {"to": "GS-13", "text": "2026-07-28"}, "_meta": meta}})
+        self.assertIn("2026-07-28", got[1]["result"]["supportedVersions"])
+        self.assertEqual(sorted(t["name"] for t in got[2]["result"]["tools"]), ["ask", "inbox", "send"])
+        self.assertTrue(got[3]["result"]["structuredContent"]["sent"])
+        got = session({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+                          "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}},
+                      {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                      {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
+        self.assertEqual(got[1]["result"]["protocolVersion"], "2025-11-25")
+        self.assertEqual(len(got[2]["result"]["tools"]), 3)
 
     def test_the_parent_process_finds_its_session(self):
         rec = self.registered()
