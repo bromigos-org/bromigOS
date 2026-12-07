@@ -35,7 +35,7 @@ game installers, NAS share discovery and public DNS setup are not built yet. See
 
 *6 December 2026 · On the stable channel.*
 
-This release gives you more themes, a lighter look for slow machines, and an X11 session option. It also adds many commands for setting up companies, GitHub, Google, and lab services.
+This release adds Fleet setup: create your own company and run coding workers with your own GitHub and model accounts. It also brings more themes, a lighter look for slow machines, an X11 session option, and a fix for erasing disks that held old LVM volumes.
 
 ### Before you update
 
@@ -47,7 +47,7 @@ Nothing to do: `bromigos update` takes care of everything.
 - More apps follow the active theme, including WezTerm, starship, fastfetch, lazygit, and yazi when they are installed.
 - `bromigos theme lite` turns off animations, blur, shadows, and rounded corners while keeping theme colours. The change applies live, and slow hardware gets an offer in the first run and Settings > Accessibility.
 - A bromigOS-styled X11 session is available at the login screen for hardware or apps that need X11. `bromigos session doctor` and `bromigos session fix` can recommend and set it up.
-- The installer and Settings can set up an independent company.
+- Fleet setup runs coding workers for your own company, with your own GitHub organisation and model accounts. Choose **Fleet** in the installer's lab choices to open it after the first login, or open **Settings → Lab → Fleet setup**, or use `bromigos fleet` in a terminal or on a server. The installer saves only that choice: it asks for no credentials and starts nothing. See [Fleet setup](fleet.md).
 - `bromigos connect token` can test a Slack or Discord webhook and show which notice kinds will be sent. `bromigos shift notify set` chooses your own kinds.
 - `bromigos connect github` can set up read-only, events, and pin-bot GitHub Apps in a guided flow.
 - `bromigos connect google` can include a mailbox, and `bromigos connect google setup` can create a company's Google sign-in from scratch.
@@ -66,7 +66,7 @@ Nothing to do: `bromigos update` takes care of everything.
 
 ### Fixed
 
-- Installing over an unused logical volume now releases it before erasing the disk.
+- Erasing a disk that still holds unused LVM volumes from an earlier Linux install no longer fails. The installer releases only volumes on the disk you chose, and refuses if any are mounted or in use.
 
 ### VECTOR
 
@@ -78,7 +78,8 @@ This release adds a way to save VECTOR's memory as a new version and return to a
 
 ### Known issues
 
-None known.
+- A fleet needs at least one Claude or GPT account for its writers. Local models can join as extra lanes, but a fleet with local models only is not supported yet.
+- Fleet setup needs an x86-64 computer with hardware virtualization turned on.
 
 ## 0.1.7
 <!-- release: 0.1.7-rc2 -->
