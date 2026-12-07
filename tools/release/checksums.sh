@@ -67,7 +67,9 @@ while :; do
     echo "checksums: the $channel channel has no database at $prefix" >&2
     exit 1
   fi
-  if ! gpg --batch --quiet --status-fd 1 --verify "$db.sig" "$db" 2>/dev/null | grep -q "VALIDSIG $want "; then
+  # captured, not piped: grep -q stops early and pipefail could read gpg's SIGPIPE as a failure
+  if ! { dbstatus=$(gpg --batch --quiet --status-fd 1 --verify "$db.sig" "$db" 2>/dev/null) \
+         && grep -q "VALIDSIG $want " <<<"$dbstatus"; }; then
     echo "checksums: the $channel database isn't signed by packaging/keys/bromigos.asc" >&2
     exit 1
   fi

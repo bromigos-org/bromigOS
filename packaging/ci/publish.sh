@@ -494,7 +494,7 @@ printf 'publish: published %s\n' "${built[@]##*/}"
 # `bromigos lab models refresh` fetches <server>/lab/models.toml and its detached signature
 # (checked with the keyring bromigos-keyring installs), so a catalog update reaches every
 # channel's users on demand, whatever their package versions. Only when its package was built.
-if printf '%s\n' "${built[@]##*/}" | grep -q '^bromigos-lab-catalog-'; then
+if grep -q '^bromigos-lab-catalog-' < <(printf '%s\n' "${built[@]##*/}"); then
   cp "$root/homelab/share/lab/models.toml" "$work/models.toml"
   gpg --batch --quiet --detach-sign --no-armor --use-agent -u "$fpr" "$work/models.toml"
   rcl copyto "${meta[@]}" "$work/models.toml" "$dest/lab/models.toml"

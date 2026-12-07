@@ -78,7 +78,8 @@ fi
 [ "$(get /api/board)" = 401 ] || fail "the board answered a browser that isn't signed in"
 
 code=$(docker exec "$name" bromigos-board code --json | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["code"])')
-docker exec "$name" bromigos-board code | grep -q "Open https://$addr " || fail "the code's own words don't name https://$addr"
+{ words=$(docker exec "$name" bromigos-board code) && grep -q "Open https://$addr " <<<"$words"; } \
+    || fail "the code's own words don't name https://$addr"
 page=(-H "X-Bromigos-Board: 1" -H "Content-Type: application/json" -d "{\"code\": \"$code\"}")
 [ "$(curl -s --max-time 10 -o "$work/body" -w '%{http_code}' -H "Host: evil.mylab.example" -H "Origin: https://evil.mylab.example" "${page[@]}" "$url/api/session")" = 403 ] || fail "another name signed in"
 [ "$(get /api/session -H "Origin: https://evil.example.org" "${page[@]}")" = 403 ] || fail "another site's page signed in"
