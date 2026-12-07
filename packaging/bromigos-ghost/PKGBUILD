@@ -5,7 +5,7 @@
 # is its own project with its own releases; the `bromigos` meta-package depends on it, so
 # an existing install gets it on its next update and a fresh one has it from the start.
 #
-# Built from upstream's source at a pinned commit (checked by its checksum). The files are
+# Built from upstream's source at a release's commit (checked by its checksum). The files are
 # exactly what ghost publishes to npm (`npm pack`, its package.json `files` list), in
 # /usr/lib/ghost-shift/harness, the system layout ghost documents (docs/control-socket.md);
 # /usr/bin/ghost links to it. ghost has no npm dependencies of its own.
@@ -16,11 +16,12 @@
 # this package. Connecting to a gateway is per user too: `ghost setup`, or on a lab with
 # a key in Vault `bromigos ghost setup` (bromigos-core, bin/bromigos-ghost-setup).
 #
-# Moving the pin: the new commit, its date in pkgver, then `updpkgsums`.
+# Moving the pin: a release tag's commit and its version in pkgver (pkgrel back to 1),
+# then `updpkgsums`.
 
 pkgname=bromigos-ghost
-_commit=7825e399d1ca5b30cdee74714bc5f24cc4c04c90   # 2026-12-06
-pkgver=0.1.0.r20261206.7825e39
+_commit=dcb3b847c0beadb4fb1fba167f769f3d539778f6   # v0.1.0 (2026-12-07)
+pkgver=0.1.0
 pkgrel=1
 pkgdesc='ghost: a coding agent for your terminal that hands each job to the right model'
 arch=('any')
@@ -34,7 +35,7 @@ checkdepends=('git')
 provides=('ghost')
 options=('!debug' '!strip' '!emptydirs')
 source=("ghost-${_commit}.tar.gz::https://github.com/bromigos-org/ghost/archive/${_commit}.tar.gz")
-sha256sums=('01550f314c39cc58ab155ba25734522206d8da25ebff358c058a31b882eb0f43')
+sha256sums=('d9bd9f09e91498fa69bcbeec722fe50fd355a6a2e11a40caaff95daecef0d127')
 
 build() {
   cd "ghost-$_commit"
