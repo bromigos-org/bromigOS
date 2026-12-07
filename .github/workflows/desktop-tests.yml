@@ -51,3 +51,8 @@ jobs:
           useradd -m builder
           chown -R builder "$GITHUB_WORKSPACE"
           su builder -c "cd '$GITHUB_WORKSPACE/desktop' && xvfb-run -a env PYTHONPATH=lib python -m unittest discover -s tests"
+      - name: the shift calendar's clicks on real GTK 4
+        # BROMI-404: the four real-widget tests, required: a missing GTK or display fails them
+        # here instead of skipping them, and -v lists each one as it runs.
+        run: |
+          su builder -c "cd '$GITHUB_WORKSPACE/desktop' && xvfb-run -a env BROMIGOS_REQUIRE_GTK=1 PYTHONPATH=lib python -m unittest -v tests/test_shift_calendar_gtk.py"
