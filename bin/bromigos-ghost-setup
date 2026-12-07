@@ -14,12 +14,13 @@ What it does, in order:
   3. hands the key to `ghost setup` on its standard input, never on the command line.
      ghost checks it against the gateway and keeps it in the keyring (or a 0600 file with
      --store file), never in its config file; then `ghost doctor --models` lists the models.
-  4. tickets, when your overlay names a ticket service (endpoints.ghost_tickets): fetches your
-     company's map (ghost-companies.json, which says which repositories file into which project)
-     with your own GitHub login (`gh`), reads your own tickets key from Vault the same way as the
-     gateway key, and hands both to `ghost tickets setup`, the key on standard input. Then ghost
-     can file the work it finds as tickets in your company's tracker. Without a ticket service it
-     says so and stops after step 3; --no-tickets skips it.
+  4. your company's tickets, when your lab has a ticket service (it answers at
+     ghost-tickets.<lan.domain>): finds your company map (ghost-companies.json) with your own GitHub
+     login, and your name in the company's tracker from it; makes your own tickets key in Vault with
+     your own Vault login when you have none yet (32 random bytes, never shown; also
+     `bromigos ghost tickets-key`); and hands the map and the key to `ghost tickets setup`, the key
+     on standard input. Then ghost can file the work it finds as tickets in your company's
+     tracker. Without a ticket service it says so and stops after step 3; --no-tickets skips it.
 
 Where things are, from the private overlay (bromigos-private edit), so nothing of your lab
 is in this public code:
@@ -31,12 +32,17 @@ is in this public code:
   Vault         endpoints.vault; its CA is $VAULT_CACERT or ~/.config/homelab/homelab-ca.crt,
                 and that CA is handed to ghost for the gateway too.
 
-  the ticket service   endpoints.ghost_tickets                        or --tickets URL
-  your tickets key     vault.paths.ghost_tickets, PATH#FIELD (FIELD defaults to token)
-                                                                       or --tickets-vault PATH#FIELD
-  the company map      ghost.companies, the OWNER/REPO that holds ghost-companies.json
+Tickets need nothing filled in; each of these is only for a lab that differs:
+  the ticket service   endpoints.ghost_tickets, else https://ghost-tickets.<lan.domain>
+                                                                       or --tickets URL
+  the company map      ghost.companies (OWNER/REPO), else the first of your GitHub
+                       organisations' <org>/agents with ghost-companies.json
                                                                        or --companies OWNER/REPO
                        kept at ~/.config/ghost-shift/companies/OWNER-REPO.json
+  your name            the map's `people` by your GitHub login, else ghost.member
+  your tickets key     vault.paths.ghost_tickets (PATH#FIELD), else
+                       <vault.root>/arc/ghost-tickets/<company>/<your name>, field token
+                                                                       or --tickets-vault PATH#FIELD
 
 The keys are never printed, logged or written anywhere but where ghost keeps them. Run it
 again after a key changes: it replaces the saved one.
@@ -44,6 +50,7 @@ again after a key changes: it replaces the saved one.
 import json
 import os
 import re
+import secrets
 import shutil
 import ssl
 import subprocess
@@ -139,57 +146,89 @@ def vault_token():
     return t
 
 
-def read_key(addr, token, path, field):
-    """The field's value from a KV v2 entry; never printed."""
-    mount, _, sub = path.partition("/")
-    req = urllib.request.Request(f"{addr.rstrip('/')}/v1/{mount}/data/{sub}", headers={"X-Vault-Token": token})
+def _vault(addr, token, method, path, body=None):
+    """(status, JSON) of one Vault call, the lab's CA trusted; never prints a value."""
+    req = urllib.request.Request(f"{addr.rstrip('/')}{path}", method=method, headers={"X-Vault-Token": token},
+                                 data=None if body is None else json.dumps(body).encode())
+    if body is not None:
+        req.add_header("Content-Type", "application/json")
+    ca = ca_file() if addr.startswith("https:") else ""
+    ctx = ssl.create_default_context(cafile=ca or None) if addr.startswith("https:") else None
     try:
-        ca = ca_file() if addr.startswith("https:") else ""
-        ctx = ssl.create_default_context(cafile=ca or None) if addr.startswith("https:") else None
         with urllib.request.urlopen(req, timeout=15, context=ctx) as r:
-            data = json.load(r)["data"]["data"]
+            raw = r.read()
+            return r.status, (json.loads(raw) if raw else {})
     except urllib.error.HTTPError as e:
-        if e.code == 403:
-            raise Stop(f"your Vault login may not read {path} (or it has expired: `vault login`)") from None
-        if e.code == 404:
-            raise Stop(f"nothing in Vault at {path} yet") from None
-        raise Stop(f"Vault answered {e.code} for {path}") from None
-    except (OSError, ValueError, KeyError, TypeError) as e:
-        raise Stop(f"couldn't read {path} from Vault at {addr} ({type(e).__name__})") from None
-    value = data.get(field) if isinstance(data, dict) else None
+        return e.code, {}
+    except (OSError, ValueError) as e:
+        raise Stop(f"couldn't reach Vault at {addr} ({type(e).__name__})") from None
+
+
+def kv_path(path, part):
+    mount, _, sub = path.partition("/")
+    return f"/v1/{mount}/{part}/{sub}"
+
+
+def read_entry(addr, token, path, field):
+    """The field's value from a KV v2 entry, or None when there is no such entry; never printed."""
+    status, body = _vault(addr, token, "GET", kv_path(path, "data"))
+    if status == 404:
+        return None
+    if status == 403:
+        raise Stop(f"your Vault login may not read {path} (or it has expired: `vault login`)")
+    if status != 200:
+        raise Stop(f"Vault answered {status} for {path}")
+    try:
+        value = body["data"]["data"].get(field)
+    except (KeyError, TypeError, AttributeError):
+        value = None
     if not isinstance(value, str) or not value.strip():
         raise Stop(f"{path} has no field {field}")
     return value.strip()
 
 
-def tickets_plan(opts):
-    """(url, (path, field), owner/repo) for the tickets step, or None when no ticket service is named."""
-    if opts["no-tickets"]:
-        return None
-    url = (opts["tickets"] or PRIV.url("ghost_tickets")).rstrip("/")
-    if not url:
-        return None
-    ref = opts["tickets-vault"] or PRIV.vault("ghost_tickets")
-    if not ref:
-        raise Stop("where is your tickets key in Vault? Give --tickets-vault PATH#FIELD, or add "
-                   "vault.paths.ghost_tickets to your private overlay (bromigos-private edit); --no-tickets skips tickets")
-    repo = opts["companies"] or str(PRIV.get("ghost.companies", "") or "")
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[A-Za-z0-9._-]{1,100}", repo):
-        raise Stop("which repository holds your company map (ghost-companies.json)? Give --companies OWNER/REPO, "
-                   "or add ghost.companies to your private overlay (bromigos-private edit)")
-    return url, split_ref(ref, TICKETS_FIELD), repo
+def read_key(addr, token, path, field):
+    value = read_entry(addr, token, path, field)
+    if value is None:
+        raise Stop(f"nothing in Vault at {path} yet")
+    return value
 
 
-def fetch_map(repo):
-    """ghost-companies.json from OWNER/REPO with the person's own GitHub login, checked and kept; its path."""
+def make_key(addr, token, path, field):
+    """A new random key in a new entry (never over one that exists: cas 0), with your own login. 'made' or 'kept'."""
+    status, _ = _vault(addr, token, "POST", kv_path(path, "data"),
+                       {"options": {"cas": 0}, "data": {field: secrets.token_hex(32)}})
+    if status in (200, 204):
+        return "made"
+    if status == 400:        # cas 0: an entry is already there
+        return "kept"
+    if status == 403:
+        raise Stop(f"your Vault login may not write {path}: the owner's policy for it is homelab's "
+                   "`ansible-playbook ansible/playbooks/services/vault.yml --tags ghost-tickets`")
+    raise Stop(f"Vault answered {status} writing {path}")
+
+
+REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[A-Za-z0-9._-]{1,100}")
+# The control repository's name a fleet's business gets by default (its company map is there).
+CONTROL_REPO = "agents"
+
+
+def gh_bin():
     gh = shutil.which("gh")
     if not gh:
         raise Stop("the company map is fetched with your own GitHub login: install gh and run `gh auth login`")
-    got = subprocess.run([gh, "api", "-H", "Accept: application/vnd.github.raw", f"repos/{repo}/contents/{MAP_FILE}"],
-                         capture_output=True, text=True, timeout=60)
+    return gh
+
+
+def gh_api(*args):
+    return subprocess.run([gh_bin(), "api", *args], capture_output=True, text=True, timeout=60)
+
+
+def fetch_map(repo):
+    """ghost-companies.json from OWNER/REPO with the person's own GitHub login, checked; (data, None) or (None, why)."""
+    got = gh_api("-H", "Accept: application/vnd.github.raw", f"repos/{repo}/contents/{MAP_FILE}")
     if got.returncode != 0:
-        raise Stop(f"couldn't fetch {MAP_FILE} from {repo} with your GitHub login "
-                   f"({(got.stderr.strip().splitlines() or ['gh failed'])[-1]})")
+        return None, (got.stderr.strip().splitlines() or ["gh failed"])[-1]
     try:
         data = json.loads(got.stdout)
         ok = data.get("schema") == 1 and isinstance(data.get("companies"), list) and data["companies"]
@@ -197,6 +236,33 @@ def fetch_map(repo):
         ok = False
     if not ok:
         raise Stop(f"{repo}'s {MAP_FILE} isn't a company map ({{\"schema\": 1, \"companies\": [...]}})")
+    return data, None
+
+
+def find_map(given):
+    """(OWNER/REPO, map): the one named (--companies, else the overlay's ghost.companies), else the first
+    of your GitHub organisations' <org>/agents that has one."""
+    repo = given or str(PRIV.get("ghost.companies", "") or "")
+    if repo:
+        if not REPO.fullmatch(repo):
+            raise Stop(f"{repo}: the company map's repository is OWNER/REPO")
+        data, why = fetch_map(repo)
+        if data is None:
+            raise Stop(f"couldn't fetch {MAP_FILE} from {repo} with your GitHub login ({why})")
+        return repo, data
+    got = gh_api("user/orgs", "--jq", ".[].login")
+    if got.returncode != 0:
+        raise Stop("couldn't list your GitHub organisations with your login (`gh auth login` first)")
+    for org in got.stdout.split():
+        if REPO.fullmatch(f"{org}/{CONTROL_REPO}"):
+            data, _ = fetch_map(f"{org}/{CONTROL_REPO}")
+            if data is not None:
+                return f"{org}/{CONTROL_REPO}", data
+    raise Stop(f"none of your GitHub organisations has a company map ({MAP_FILE} in <org>/{CONTROL_REPO}); "
+               "give --companies OWNER/REPO")
+
+
+def keep_map(repo, data):
     folder = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "ghost-shift", "companies")
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, repo.replace("/", "-") + ".json")
@@ -207,11 +273,75 @@ def fetch_map(repo):
     return path
 
 
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+
+
+def whose(data, member=""):
+    """(company id, your name in its tracker): from the map's `people` and your GitHub login, unless named."""
+    companies = [c for c in data["companies"] if isinstance(c, dict)]
+    member = member or str(PRIV.get("ghost.member", "") or "")
+    login = ""
+    if not member:
+        got = gh_api("user", "--jq", ".login")
+        login = got.stdout.strip() if got.returncode == 0 else ""
+        if not login:
+            raise Stop("couldn't read your GitHub login (`gh auth login` first)")
+    for company in companies:
+        people = company.get("people") if isinstance(company.get("people"), dict) else {}
+        name = member if member and (not people or member in people.values()) else people.get(login, "")
+        if name and NAME.fullmatch(str(name)) and NAME.fullmatch(str(company.get("id", ""))):
+            return company["id"], name
+    raise Stop(f"the company map doesn't name you ({login or member}): your GitHub login goes in the company's "
+               "business.yml `people`, with your name in its tracker")
+
+
+def tickets_key_ref(given, company, member):
+    """(path, field) of your tickets key: --tickets-vault, else the overlay's vault.paths.ghost_tickets, else
+    <vault.root>/arc/ghost-tickets/<company>/<your name in its tracker>, field token."""
+    ref = given or PRIV.vault("ghost_tickets")
+    if not ref:
+        root = PRIV.vault_root().strip("/")
+        if not root:
+            raise Stop("where is your tickets key in Vault? Give --tickets-vault PATH#FIELD, or add vault.root "
+                       "to your private overlay")
+        ref = f"{root}/arc/ghost-tickets/{company}/{member}"
+    return split_ref(ref, TICKETS_FIELD)
+
+
+def service_answers(url):
+    """True when a ticket service is at url: its hello asks for a key (401/403). Nothing is sent but the request."""
+    ca = ca_file() if url.startswith("https:") else ""
+    ctx = ssl.create_default_context(cafile=ca or None) if url.startswith("https:") else None
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"{url}/v1/ghost/hello"), timeout=10, context=ctx):
+            return True
+    except urllib.error.HTTPError as e:
+        return e.code in (401, 403)
+    except (OSError, ValueError):
+        return False
+
+
+def tickets_url(opts):
+    """(url, named): --tickets, else the overlay's endpoints.ghost_tickets, else ghost-tickets.<lan.domain>."""
+    named = (opts["tickets"] or PRIV.url("ghost_tickets")).rstrip("/")
+    if named:
+        return named, True
+    lan = PRIV.lan_domain().strip(".")
+    return (f"https://ghost-tickets.{lan}" if lan else ""), False
+
+
 def ghost_bin():
     g = os.environ.get("BROMIGOS_GHOST") or shutil.which("ghost")
     if not g:
         raise Stop("ghost isn't installed: sudo pacman -S bromigos-ghost (bromigos update brings it too)")
     return g
+
+
+def vault_addr():
+    addr = PRIV.url("vault")
+    if not addr:
+        raise Stop("no Vault: add endpoints.vault to your private overlay (bromigos-private edit)")
+    return addr
 
 
 def main(argv):
@@ -220,10 +350,7 @@ def main(argv):
         ghost = ghost_bin()
         url = gateway_url(opts["gateway"])
         path, field = vault_ref(opts["vault"])
-        tickets = tickets_plan(opts)
-        addr = PRIV.url("vault")
-        if not addr:
-            raise Stop("no Vault: add endpoints.vault to your private overlay (bromigos-private edit)")
+        addr = vault_addr()
         token = vault_token()
         key = read_key(addr, token, path, field)
     except Stop as e:
@@ -243,23 +370,30 @@ def main(argv):
     if not opts["doctor"]:
         cmd += ["--no-doctor"]
     done = subprocess.run(cmd, input=key + "\n", text=True).returncode
-    if done != 0 or tickets is None:
-        if done == 0 and not opts["no-tickets"]:
-            print("bromigos ghost setup: tickets aren't set up (no ticket service: endpoints.ghost_tickets "
-                  "in your private overlay, or --tickets URL)")
+    if done != 0 or opts["no-tickets"]:
         return done
-    return setup_tickets(ghost, addr, token, tickets, opts, ca)
+    return setup_tickets(ghost, addr, token, opts, ca)
 
 
-def setup_tickets(ghost, addr, token, tickets, opts, ca):
-    url, (path, field), repo = tickets
+def setup_tickets(ghost, addr, token, opts, ca):
+    """Step 4: your company's tickets, with nothing to fill in when your lab serves them."""
+    url, named = tickets_url(opts)
+    if not url or (not named and not service_answers(url)):
+        print("bromigos ghost setup: tickets aren't set up: your lab has no ticket service"
+              + (f" at {url}" if url else "") + " (or give --tickets URL)")
+        return 0
     try:
-        companies = fetch_map(repo)
+        repo, data = find_map(opts["companies"])
+        company, member = whose(data)
+        path, field = tickets_key_ref(opts["tickets-vault"], company, member)
+        made = make_key(addr, token, path, field) if read_entry(addr, token, path, field) is None else "kept"
         key = read_key(addr, token, path, field)
+        companies = keep_map(repo, data)
     except Stop as e:
         print(f"bromigos ghost setup: tickets: {e}", file=sys.stderr)
         return 2
-    print(f"bromigos ghost setup: tickets: the map from {repo}, the key from Vault {path} ({field}); the service {url}")
+    print(f"bromigos ghost setup: tickets: {company} as {member}; the map from {repo}; your key in Vault {path} "
+          f"({field}{', made now' if made == 'made' else ''}); the service {url}")
     cmd = [ghost, "tickets", "setup", "--url", url, "--companies", companies, "--key-stdin"]
     if opts["store"]:
         cmd += ["--store", opts["store"]]
