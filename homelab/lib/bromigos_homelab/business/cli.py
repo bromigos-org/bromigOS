@@ -22,7 +22,7 @@ import subprocess
 import sys
 
 from . import adopt as A, diff as D, engine as E, manifest as M, provision as P, render_github, render_lab, yamltext
-from . import setup as SETUP
+from . import setup as SETUP, initializer as INIT, discovery as DISCOVERY
 from .. import fleet
 
 __all__ = ["main"]
@@ -372,7 +372,9 @@ def cmd_engine(args):
 # ------------------------------------------------------------------ parser
 def parser():
     ap = argparse.ArgumentParser(prog="bromigos business", description=(__doc__ or "").split("\n\n")[0])
-    sub = ap.add_subparsers(dest="cmd", metavar="validate|render|adopt|provision|engine|setup")
+    sub = ap.add_subparsers(dest="cmd", metavar="init|discover|validate|render|adopt|provision|engine|setup")
+    INIT.add_parser(sub)
+    DISCOVERY.register(sub)
 
     v = sub.add_parser("validate", help="check a manifest: every problem, with its path and line")
     v.add_argument("file", metavar="FILE")

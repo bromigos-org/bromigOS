@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+# bromigos:summary=Set up and inspect your own local coding fleet
+# bromigos:args=init FILE --company-manifest PATH --runtime-bundle PATH [--kubeconfig PATH --context NAME] [--json] | plan [FILE] [--trust-local-bundle] [--json] | apply [FILE] --expected-plan DIGEST [--trust-local-bundle] [--json] | status [FILE] [--refresh-cluster] [--json] | activate [FILE] --expected-plan DIGEST [--json] | prepare COMPANY --out DIR [--local-endpoint URL] [--json] | cluster {plan,apply} [--expected-plan DIGEST] [--json] | github-app {check,import-runner,publish-agent} COMPANY --key-file PATH --role {runner,agent} [--expected-plan DIGEST] [--json] | bundle COMPANY --settings FILE --out DIR [--json] | releases [--json] | repository plan FILE [--json] | repository publish FILE --expected-plan DIGEST [--json] | repository app-links --org ORG --slug SLUG --role {runner,agent} [--json] | provider {status,login,probe,keys} [FILE] [--json]
+# bromigos:examples=bromigos fleet status --json; bromigos fleet plan fleet.json --json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+for path in reversed((os.path.join(os.path.dirname(HERE), "lib"), "/usr/lib/bromigos/lib")):
+    if os.path.isdir(path):
+        sys.path.insert(0, path)
+
+from bromigos_homelab.fleetsetup.cli import main
+
+sys.exit(main())

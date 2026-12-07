@@ -18,6 +18,7 @@ names, in backticks, with an explicit decision: **yes** (who, date) or **no**
 
 | Asset | Source | Ships? | Notes |
 |---|---|---|---|
+| Fleet setup UI, installer intent and command (`desktop/settings/pages/fleet.py`, `desktop/settings/pages/_fleet_company.py`, `desktop/settings/pages/_fleet_providers.py`, `desktop/settings/pages/_fleet_github.py`, `desktop/settings/pages/_fleet_cluster.py`, `desktop/bin/bromigos-fleet-setup`, `homelab/lib/bromigos_homelab/fleetintent.py`) | Written for bromigOS | yes | `MIT OR Apache-2.0`; native controls, no new art or bundled credentials |
 | Den TV controller (`live/live/tvosc.lua`) and MEDIA rotary dial | Drawn and written for bromigOS | yes | `MIT OR Apache-2.0`; no vendored mpv scripts or art |
 | STATIC's placeholder: the code-drawn rig and terminal pixel head (`lib/bromigos_static.py`, `lib/bromigos_static_term.py`) | Drawn in code for bromigOS, from lab concept sheets | yes, until his rendered art ships | No generated pixels. The concepts were Qwen-Image 2.1 (non-commercial); [see the notes](#static-the-mascot) |
 | STATIC's painted shells hosting Den TV's guide (`mascot/static/`: five short looping WebPs and `manifest.json`) | Cut from the lab's clips of the locked scene boards: painted with Qwen-Image-Edit-2511, animated with Wan 2.2 I2V-A14B, upscaled with SeedVR2 7B, smoothed with RIFE 4.9 | **yes** (BLACKFLAME, 2026-11-01), from the locked boards | Apache-2.0 and MIT models only, made on the lab for 0 credits. Every clip's line is in `mascot/provenance.jsonl`. [See the notes](#static-the-mascot) |
@@ -660,3 +661,13 @@ models used to split and cut the paintings.
 - **mehshell prompt wordmark and width data**: **yes**. The `bromigOS` wordmark is
   plain original text. Unicode 17 East Asian Width ranges use Unicode License V3;
   mehshell's package includes the upstream `LICENSE-UNICODE` notice.
+
+- **Fleet runtime charts and compiler assets** (`homelab/share/fleet-runtime/`):
+  **yes**. Control-plane and gateway templates are original code. The worker
+  chart bundles unmodified GitHub Actions Runner Controller 0.14.2 charts under
+  Apache 2.0, with upstream license and archive provenance beside them.
+  The unmodified Kata Containers 4.4.0 deploy chart is Apache 2.0, with its
+  license, pinned archive checksum, image digests and source URL alongside it.
+- **Fleet company identity discovery** (`business/discovery.py`): **yes**.
+  Original code. It reads the user's GitHub identity and grants without outside
+  graphics, credentials or organisation data in the shipped files.

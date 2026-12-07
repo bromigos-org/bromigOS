@@ -1,0 +1,13 @@
+images:
+  postgres: ""
+  sessions: ""
+  broker: ""
+storageClass: local-path
+storageSize: 10Gi
+sessionsConfig: {}
+brokerConfig: {}
+secretName: fleet-runtime
+accountSecretName: fleet-accounts
+workerNamespace: fleet-workers
+companyId: ""
+postgresUid: 70

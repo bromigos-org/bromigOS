@@ -40,7 +40,7 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 
-from . import appdata as AD, provcatalog as PC, secretstore as S
+from . import appdata as AD, provcatalog as PC, secretstore as S, fleetintent
 
 ROOT = os.environ.get("BROMIGOS_ROOT", "/")
 STATE = "var/lib/bromigos/lab/provision-local.json"
@@ -1281,7 +1281,7 @@ def step_den_tv(host, it):
     host.run(["systemctl", "try-reload-or-restart", "avahi-daemon.service"])
 
 
-STEPS = {"k3s": step_k3s, "helm-chart": _helm, "openbao": step_openbao, "monitoring": step_monitoring,
+STEPS = {"fleet-setup": fleetintent.install, "k3s": step_k3s, "helm-chart": _helm, "openbao": step_openbao, "monitoring": step_monitoring,
          "backups": step_backups, "caddy": step_caddy, "passwords": step_passwords, "file-sync": step_file_sync,
          "adblock": step_adblock, "smb": step_smb, "backup-target": step_backup_target, "wings": step_wings,
          "models": step_models, "lab-network": step_lab_network, "media-library": step_media_library,

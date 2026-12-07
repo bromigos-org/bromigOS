@@ -1,0 +1,118 @@
+{{- range $name := list "sessions" "broker" }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fleet-{{ $name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: fleet-{{ $name }}}
+  template:
+    metadata:
+      labels: {app: fleet-{{ $name }}}
+      annotations:
+        checksum/config: {{ dict "sessions.json" ($.Values.sessionsConfig | toJson) "broker.json" ($.Values.brokerConfig | toJson) | toJson | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsUser: 65532
+        runAsGroup: 65532
+        runAsNonRoot: true
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: {{ $name }}
+          image: {{ index $.Values.images $name | quote }}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+          env:
+          {{- if eq $name "sessions" }}
+            - {name: SESSIONS_CONFIG, value: /config/sessions.json}
+            - {name: SESSIONS_DB_HOST, value: fleet-postgres}
+            - {name: SESSIONS_DB_PASSWORD_FILE, value: /runtime-secrets/db_password}
+          {{- else }}
+            - {name: BROKER_CONFIG, value: /config/broker.json}
+            - {name: BROKER_STATE_DIR, value: /state}
+            - {name: BROKER_SESSIONS_URL, value: "http://fleet-sessions:8091/v1/append"}
+            - {name: BROKER_SESSIONS_TOKEN_FILE, value: /runtime-secrets/writer_broker}
+          {{- end }}
+          readinessProbe:
+            httpGet:
+              path: {{ if eq $name "sessions" }}/readyz{{ else }}/healthz{{ end }}
+              port: {{ if eq $name "sessions" }}8093{{ else }}8081{{ end }}
+            initialDelaySeconds: 5
+            timeoutSeconds: 5
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: {{ if eq $name "sessions" }}8093{{ else }}8081{{ end }}
+            failureThreshold: 120
+            periodSeconds: 5
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: runtime-secrets, mountPath: /runtime-secrets, readOnly: true}
+            - {name: temporary, mountPath: /tmp}
+          {{- if eq $name "broker" }}
+            - {name: accounts, mountPath: /accounts/{{ $.Values.companyId }}, readOnly: true}
+            - {name: state, mountPath: /state}
+          {{- end }}
+      volumes:
+        - name: config
+          configMap: {name: fleet-service-config}
+        - name: runtime-secrets
+          secret:
+            secretName: {{ $.Values.secretName }}
+            defaultMode: 0440
+            items:
+            {{- if eq $name "sessions" }}
+              - {key: db_password, path: db_password}
+            {{- end }}
+              - {key: writer_broker, path: writer_broker}
+              - {key: writer_broker_ghosts, path: writer_broker_ghosts}
+        - name: temporary
+          emptyDir: {sizeLimit: 64Mi}
+      {{- if eq $name "broker" }}
+        - name: accounts
+          secret: {secretName: {{ $.Values.accountSecretName }}, defaultMode: 0440, optional: true}
+        - name: state
+          persistentVolumeClaim: {claimName: fleet-broker}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fleet-{{ $name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  selector: {app: fleet-{{ $name }}}
+  ports:
+  {{- if eq $name "sessions" }}
+    - {name: writer, port: 8091, targetPort: 8091}
+  {{- else }}
+    - {name: broker, port: 8080, targetPort: 8080}
+    - {name: media, port: 8084, targetPort: 8084}
+    - {name: wake, port: 8087, targetPort: 8087}
+  {{- end }}
+{{- end }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: fleet-broker
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: {{ .Values.storageClass | quote }}
+  resources:
+    requests: {storage: 1Gi}

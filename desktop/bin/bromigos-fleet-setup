@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+# bromigos:summary=Open native fleet setup; installer setup intent is offered once per user
+# bromigos:args=[--if-pending]
+"""First-login handoff to the same Fleet setup page available in Settings."""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--if-pending", action="store_true")
+    args = parser.parse_args()
+    state = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state"))) / "bromigos/fleet-setup-offered"
+    if args.if_pending and (not Path("/var/lib/bromigos/fleet/setup-pending").exists() or state.exists()):
+        return 0
+    subprocess.Popen(["bromigos", "settings", "fleet"], start_new_session=True)
+    if args.if_pending:
+        state.parent.mkdir(parents=True, exist_ok=True)
+        state.touch(mode=0o600)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -25,12 +25,13 @@ settings today:
   machines that run only that business's agent jobs, and its entry in the *account
   broker*, the service that hands an agent job the sign-in for the account it runs on.
 
-**What's public.** The manifest, its schema, the loader, the renderers and the
-`bromigos business` command are all in this repository. The things the rendered files
-configure are not published yet: the fleet engine (the control repository's workflows),
-the lane chart, and the account broker chart with its status mirror. `validate` and `render`
-work without them. `adopt` and `render --diff` need a business that already runs on them.
-The rendered files' formats below are those the engine and charts read today.
+**What's public.** The manifest, schema, loader and renderers are in this repository.
+[Ghost Shift](https://github.com/bromigos-org/ghost-shift) publishes the fleet engine
+and signed broker and session-service images. The local runtime charts ship with
+`bromigos-lab`. [Fleet setup](../manual/src/fleet.md) prepares the version pinned by
+the installed release catalog for a company's own accounts. The GitOps renderer
+below also supports existing lab repositories. `validate` and `render` need no
+running fleet; `adopt` and `render --diff` read a business already running one.
 
 The same facts, such as the GitHub organisation, the lane's name and the control
 repository's id, appear in several of those files. A business manifest holds each fact
@@ -40,6 +41,7 @@ once. The rendered files follow from it.
 
 | Command | What it does |
 |---|---|
+| `bromigos business init FILE --json` | Read company details as JSON on stdin. Create a private manifest, or a separate draft listing missing identity fields. `--replace-draft` updates only the draft. |
 | `bromigos business validate FILE` | Check a manifest. Lists every problem at once, each with its path and line. |
 | `bromigos business render FILE` | Print the files the manifest renders. `--out DIR` writes them under `DIR` instead. |
 | `bromigos business render FILE --diff --control-repo OWNER/NAME --lab-repo PATH` | Compare the rendered files with what's live. Exit 0 when nothing would change. |
@@ -61,12 +63,7 @@ Exit codes are the same for all of them:
 | 1 | Invalid, or different from what's live |
 | 2 | Something couldn't be read, or the arguments were wrong |
 
-The command needs PyYAML and jsonschema, which are optional parts of the `bromigos-lab`
-package:
-
-```bash
-sudo pacman -S --needed python-yaml python-jsonschema
-```
+The command needs PyYAML and jsonschema. Both are dependencies of `bromigos-lab`.
 
 ## The manifest
 
@@ -145,6 +142,97 @@ tests hold two complete examples: `homelab/tests/fixtures/business/example-co.ya
 
 "No" means the key is checked but nothing is rendered from it yet. Later versions render
 those keys too.
+
+### Create a company
+
+The desktop company form and the CLI share `business init`. Give the command a JSON
+object with the manifest's keys on standard input:
+
+```bash
+bromigos business init company.yaml --json < company-details.json
+```
+
+Supply the company's real GitHub organization id, repository id, App slug, App id,
+installation id and bot user id. The initializer does not create GitHub resources or
+invent these identities. Model names are your gateway's aliases. `engine.version` is a
+version such as `1.0.0`, not a Git commit.
+
+Complete details produce `company.yaml`, validated with the same checks as `validate`.
+Missing fields produce `company.yaml.draft.json` instead. The JSON response has `status`
+(`ready` or `draft`), `ready`, `path`, `missing` and `next_actions`. A saved draft exits
+successfully but cannot be used by the fleet. Its schema is `bromigos.business-draft/v1`.
+Fill in the draft and submit it again to create the real manifest:
+
+```bash
+bromigos business init company.yaml --replace-draft --json < company.yaml.draft.json
+```
+
+Both files are published atomically with owner-only permissions (`0600`). Existing
+manifests are never overwritten. `--replace-draft` replaces only the draft. Unknown keys
+and invalid values are errors; no file is written for them. Credentials belong in provider
+sign-in or the secret store, never in company details.
+
+### Writers and independent reviewers
+
+`models.author` selects the initial writer families: `claude`, `gpt`, and `local`.
+Existing manifests default to Claude. GPT needs `models.work_gpt.model`; local writing
+needs `models.work_local.model`. These blocks use the engine's keys:
+
+```yaml
+models:
+  gateway: http://gateway.example.internal:4000
+  gate: [review-gate]
+  author: [gpt, local]
+  second_reviewer: gateway
+  second_models: [review-local, claude-review]
+  model_families: {review-gate: lab, review-local: lab}
+  work_gpt:
+    model: gpt-writer
+    fallback_models: [gpt-backup]
+    merge: after_review
+  work_local:
+    model: local-code
+    context_tokens: 65536
+    merge: after_review
+writers:
+  weights: {claude: 0, gpt: 100}
+  second_try: important
+  schedules_on_claude: false
+  lanes:
+    small:
+      families: [lab, gpt]
+      labels: [small-change]
+```
+
+This example uses placeholder aliases: configure each named model at the gateway first.
+The renderer writes `work_gpt`, `work_local`, and `writers` at the engine file's top
+level, and reviewer settings under `review`. GPT fallbacks are at most two distinct
+GPT-family aliases with the Codex harness. The engine recognizes names beginning with
+`gpt-`, `chatgpt-`, `codex`, or `o` followed by a digit, optionally prefixed `openai/`.
+Copilot routing is not configured by this manifest. Local context is 8,192 to 2,000,000
+tokens. New writer blocks default to `merge: after_review`, which requires a second
+reviewer. Adoption retains the engine's existing merge policy instead.
+
+Gateway second review needs one to four distinct `second_models`. The engine chooses
+a reviewer from another model family; an unknown family cannot establish independence.
+Use `model_families` for aliases whose names do not identify their family. Values are
+`claude`, `gpt`, `lab`, or `gemini`; local models use `lab`. Reviewers run separately
+from the writing session. `second_reviewer: claude` remains supported, without
+`second_models`.
+
+Without explicit `writers.weights`, Claude and GPT each get share 1 if selected, 0
+otherwise. Explicit weights must give both cloud families values from 0 to 100, with
+at least one positive share. Lanes name families in preference order and need matching
+`labels`, `words`, or `paths`. A lane uses `lab` for the local family. Local work can
+also be selected with the engine's `model:local` label.
+
+The current engine cannot schedule general work with only a local writer: a local-only
+author list is rejected. Configure local alongside a cloud family and select its work
+explicitly. Author selection controls initial routing; it is not an absolute provider
+allowlist. The engine's escalation ladder can still offer Claude after a stopped run,
+even with Claude's initial share at zero. Fully local scheduling and a strict provider
+allowlist need engine changes. Adoption preserves writer shares, lane order, fallback
+models, reviewer candidates and family mappings.
 
 ### Secret references
 

@@ -1589,6 +1589,11 @@ button.bw-link:hover {{ color: {t['ink']}; }}
                 hint(cell, f"{G.known(gid)['callsign']}: one of the public roster's ghosts. Its ring says what it's doing")
                 strip.append(cell)
             page.append(strip)
+            setup = Gtk.Button(label="Set up a fleet on this computer…")
+            hint(setup, "Open Fleet setup to review provisioning, providers and service readiness")
+            setup.connect("clicked", lambda *_: subprocess.Popen(["bromigos", "settings", "fleet"])
+                          if not self.render else None)
+            page.append(setup)
             page.append(lab("A face's ring says what its ghost is doing: amber when it needs you, the accent while it "
                             "works. The pill on the bar counts them; click it for Peek, right-click for the shift "
                             "window.", "bw-intro"))

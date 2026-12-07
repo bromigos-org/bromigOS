@@ -1,0 +1,124 @@
+{{- if not (regexMatch "^[^[:space:]@]+@sha256:[a-f0-9]{64}$" .Values.image) }}{{ fail "gateway image needs a SHA256 digest" }}{{ end }}
+{{- if not .Values.modelList }}{{ fail "Select at least one explicit own-account or local model" }}{{ end }}
+{{- $models := deepCopy .Values.modelList }}
+{{- range $models }}
+{{- $model := .litellm_params.model | default "" }}
+{{- if not (or (hasPrefix "chatgpt/" $model) (and (hasPrefix "openai/" $model) .litellm_params.api_base)) }}
+{{- fail "Only direct chatgpt models or explicit local OpenAI endpoints are supported" }}
+{{- end }}
+{{- if .litellm_params.api_key }}{{ fail "Do not put provider API keys in gateway values" }}{{ end }}
+{{- if hasPrefix "openai/" $model }}
+{{- $_ := set .litellm_params "api_key" "bromigos-local-no-auth" }}
+{{- end }}
+{{- end }}
+{{- $config := dict "model_list" $models "general_settings" (dict "master_key" "os.environ/LITELLM_MASTER_KEY") "litellm_settings" (dict "telemetry" false "set_verbose" false) | toYaml }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fleet-gateway
+  namespace: {{ .Release.Namespace }}
+data:
+  config.yaml: |
+    {{- $config | nindent 4 }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: fleet-gateway-accounts
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: {{ .Values.storageClass | quote }}
+  resources:
+    requests: {storage: 1Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fleet-gateway
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: fleet-gateway}
+  template:
+    metadata:
+      labels: {app: fleet-gateway}
+      annotations:
+        checksum/config: {{ $config | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: gateway
+          image: {{ .Values.image | quote }}
+          args: [--config, /config/config.yaml, --port, "4000", --host, 0.0.0.0]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          env:
+            - {name: CHATGPT_TOKEN_DIR, value: /var/lib/litellm/chatgpt}
+            - {name: HOME, value: /var/lib/litellm}
+            - name: LITELLM_MASTER_KEY
+              valueFrom: {secretKeyRef: {name: {{ .Values.secretName }}, key: master_key}}
+            - name: GATEWAY_DB_PASSWORD
+              valueFrom: {secretKeyRef: {name: {{ .Values.runtimeSecretName }}, key: gateway_db_password}}
+            - {name: DATABASE_URL, value: "postgresql://litellm:$(GATEWAY_DB_PASSWORD)@fleet-postgres:5432/litellm"}
+          ports: [{name: http, containerPort: 4000}]
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {memory: 2Gi}
+          readinessProbe:
+            httpGet: {path: /health/liveliness, port: http}
+            initialDelaySeconds: 10
+            timeoutSeconds: 5
+          startupProbe:
+            httpGet: {path: /health/liveliness, port: http}
+            periodSeconds: 5
+            failureThreshold: 120
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: accounts, mountPath: /var/lib/litellm}
+            - {name: temporary, mountPath: /tmp}
+      volumes:
+        - name: config
+          configMap: {name: fleet-gateway}
+        - name: accounts
+          persistentVolumeClaim: {claimName: fleet-gateway-accounts}
+        - name: temporary
+          emptyDir: {sizeLimit: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fleet-gateway
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector: {app: fleet-gateway}
+  ports: [{name: http, port: 4000, targetPort: http}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: fleet-gateway
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels: {app: fleet-gateway}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app: fleet-broker}}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ required "workerNamespace is required" .Values.workerNamespace | quote }}
+      ports: [{protocol: TCP, port: 4000}]

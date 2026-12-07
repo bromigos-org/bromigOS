@@ -647,3 +647,10 @@ Add your own script there and it counts too.
 Booting a snapshot from the boot menu needs the classic initramfs, so a server unlocked by
 its chip has no snapshot entries there. Field Kit, in the same boot menu, rolls back
 instead.
+
+## Run your own coding fleet
+
+[Fleet setup](fleet.md) also works from the terminal after installation.
+Review the local cluster plan, create your company, then prepare an available
+public runtime. Supply your own GitHub Apps and provider accounts after the
+operating system is installed. Saving installer intent does not start workers.

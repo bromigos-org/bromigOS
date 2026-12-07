@@ -361,6 +361,34 @@ reads the provisioning catalogue instead of the Core and Advanced presets; `--pr
 those onto catalogue items (`provcatalog.TIERS`), and the SSH and cluster targets above work
 as before.
 
+### Fleet setup handoff
+
+The `fleet-setup` catalogue item records intent through `fleetintent.py`.
+It leaves account entry to the installed operating system. The desktop launcher
+opens the same native Settings page used for later setup. The user workflow is
+in [Fleet setup](../manual/src/fleet.md).
+
+`fleetsetup/cluster.py` reuses the local provisioner for the reviewed K3s step.
+It adds Helm and the GitHub CLI through the same package helper. It refuses to
+replace a machine's membership in another cluster. Runtime apply selects an
+explicit loopback kubeconfig and context. It installs the pinned Kata archive
+before company services and waits for installation and the runtime restart.
+An existing matching Kata release is reused. A different shared configuration
+needs separate review.
+
+`fleetsetup/channel.py` reads the operating system's pinned public release
+catalog. It verifies the engine archive, runs the engine's company compiler,
+and builds company-specific Helm values. The shipped catalog can be empty.
+That state blocks public preparation without downloading anything. The separate
+expert bundle command accepts a reviewed local source tree and explicit image
+pins. Neither preparation path activates scheduling.
+
+The compiler keeps PostgreSQL, sessions, broker and gateway state on persistent
+claims. Worker scale sets use Kata. Plan fingerprints bind file contents and
+execution modes. Apply stages an immutable administrator-owned copy before
+starting services. Provider checks and repository publication are separate
+steps, and activation requires current evidence for both.
+
 ### The catalogue
 
 `homelab/share/provision-catalogue.toml`, installed by bromigos-lab as

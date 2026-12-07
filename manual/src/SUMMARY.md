@@ -43,6 +43,7 @@
     - [Lab models](lab-models.md)
     - [Your lab's private network](lab-network.md)
     - [Business manifests](business.md)
+    - [Fleet setup](fleet.md)
         - [Plane in your lab](plane.md)
     - [Your ghosts](ghosts.md)
     - [The trace store](traces.md)

@@ -1,0 +1,76 @@
+import hashlib
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from types import SimpleNamespace
+
+from bromigos_homelab.business import manifest, render_github
+from bromigos_homelab.business.render_lab import LabSite
+from bromigos_homelab.fleetsetup import scheduler
+from bromigos_homelab.fleetsetup.config import SetupConfig
+
+COMPANY = Path(__file__).parent / 'fixtures/business/example-co.yaml'
+
+
+def git_blob(data: bytes) -> str:
+    return hashlib.sha1(b'blob ' + str(len(data)).encode() + b'\0' + data).hexdigest()
+
+
+def test_reviewed_source_and_company_binding_reject_remote_drift(monkeypatch, tmp_path: Path) -> None:
+    company = manifest.load(COMPANY)
+    engine = tmp_path / 'engine'
+    (engine / '.github/workflows').mkdir(parents=True)
+    (engine / '.engine.json').write_text(json.dumps({'commit': 'a' * 40}))
+    (engine / '.github/workflows/heartbeat.yml').write_text('reviewed engine heartbeat\n')
+    rendered = render_github.render(company, LabSite(broker_url='http://fleet-broker.fleet-example-co.svc.cluster.local:8080'))
+    files = {path.relative_to(engine).as_posix(): path.read_bytes() for path in engine.rglob('*') if path.is_file()}
+    files.update({path: value.encode() for path, value in rendered['files'].items()})
+    tree = [{'path': path, 'sha': git_blob(value), 'type': 'blob', 'mode': '100644'} for path, value in files.items()]
+    repository = company['github']['org'] + '/' + company['github']['control_repo']['name']
+    monkeypatch.setattr(scheduler, 'load', lambda path: SimpleNamespace(control_repo=repository, source_commit='a' * 40))
+    runs = []
+    secret_names = ['AGENT_APP_ID', 'AGENT_APP_PRIVATE_KEY']
+    environment_ok = True
+    def require_environment(repository, branch):
+        if not environment_ok:
+            raise scheduler.SetupError('agents environment policy does not restrict the default branch')
+    monkeypatch.setattr(scheduler, 'require_environment', require_environment)
+    def api(path):
+        if '/environments/agents/secrets?' in path:
+            return {'total_count': len(secret_names), 'secrets': [{'name': name} for name in secret_names]}
+        if '/git/trees/' in path:
+            return {'tree': tree, 'truncated': False}
+        if '/commits/' in path:
+            return {'sha': 'b' * 40}
+        if '/actions/variables' in path:
+            return {'total_count': len(rendered['variables']), 'variables': [{'name': key, 'value': value} for key, value in rendered['variables'].items()]}
+        if '/runs?' in path:
+            return {'workflow_runs': runs}
+        if '/jobs?' in path:
+            return {'jobs': [{'conclusion': 'success', 'labels': ['example-co-agents-timer'], 'runner_id': 123}]}
+        return {'id': int(company['github']['control_repo']['id']), 'owner': {'id': int(company['github']['org_id'])},
+                'default_branch': company['github']['control_repo']['default_branch'], 'permissions': {'admin': True}}
+    monkeypatch.setattr(scheduler, '_api', api)
+    config = SetupConfig(COMPANY, tmp_path)
+    healthy = scheduler.inspect(config)
+    assert healthy.blockers == ()
+    assert not healthy.enabled and not healthy.witnessed
+    secret_names.pop()
+    assert 'protected agents environment' in scheduler.inspect(config).blockers[0]
+    secret_names.append('AGENT_APP_PRIVATE_KEY')
+    environment_ok = False
+    assert 'environment policy' in scheduler.inspect(config).blockers[0]
+    environment_ok = True
+    assert not scheduler.inspect(config).blockers
+    tree[0]['mode'] = '120000'
+    assert 'reviewed engine source' in scheduler.inspect(config).blockers[0]
+    tree[0]['mode'] = '100644'
+    runs.append({'head_sha': 'b' * 40, 'conclusion': 'success', 'id': 3, 'updated_at': datetime.now(UTC).isoformat()})
+    assert scheduler.inspect(config).witnessed
+    runs[0]['updated_at'] = (datetime.now(UTC) - timedelta(days=1)).isoformat()
+    assert not scheduler.inspect(config).witnessed
+    next(row for row in tree if row['path'].endswith('heartbeat.yml'))['sha'] = 'c' * 40
+    assert 'reviewed engine source' in scheduler.inspect(config).blockers[0]
+    next(row for row in tree if row['path'].endswith('heartbeat.yml'))['sha'] = git_blob(files['.github/workflows/heartbeat.yml'])
+    next(row for row in tree if row['path'] == 'business.yml')['sha'] = 'd' * 40
+    assert 'rendered company settings' in scheduler.inspect(config).blockers[0]

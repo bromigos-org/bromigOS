@@ -41,12 +41,13 @@ jobs:
         # bromigos-desktop's makedepends and checkdepends (packaging/bromigos-desktop/PKGBUILD)
         run: >-
           pacman -Syu --noconfirm --needed git python lua zsh python-pillow desktop-file-utils
-          python-cairo python-psutil python-gobject pango libxkbcommon >/dev/null
-      - uses: actions/checkout@v5
+          python-cairo python-psutil python-gobject pango libxkbcommon gtk4 libadwaita
+          xorg-server-xvfb xorg-xauth >/dev/null
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: unittest
         # as a normal user, like makepkg's check(): root ignores the read-only dirs some
         # tests rely on (test_power's lid change that has to ask through pkexec)
         run: |
           useradd -m builder
           chown -R builder "$GITHUB_WORKSPACE"
-          su builder -c "cd '$GITHUB_WORKSPACE/desktop' && PYTHONPATH=lib python -m unittest discover -s tests"
+          su builder -c "cd '$GITHUB_WORKSPACE/desktop' && xvfb-run -a env PYTHONPATH=lib python -m unittest discover -s tests"

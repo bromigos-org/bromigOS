@@ -7,10 +7,8 @@ pkgdesc='Standalone homelab console, adapters, model catalog and reviewed provis
 arch=('any')
 url='https://github.com/bromigos-org/bromigOS'
 license=('MIT OR Apache-2.0')
-depends=('python' 'python-textual')
+depends=('python' 'python-textual' 'python-yaml' 'python-jsonschema')
 optdepends=('gnupg: verify signed model catalog updates'
-            'python-yaml: bromigos business reads business manifests'
-            'python-jsonschema: bromigos business checks business manifests'
             'ansible-core: apply a reviewed lab provision plan'
             'libvirt-python: manage VMs on a local libvirt host'
             'qemu-base: run local KVM guests and manage their disks'
@@ -30,9 +28,9 @@ optdepends=('gnupg: verify signed model catalog updates'
             'python-boto3: s3 sources: bucket sizes (with a read-only key)'
             'poppler: the ocr job kind: PDF pages')
 makedepends=('python' 'gnupg')
-checkdepends=('python-textual' 'python-cairo' 'python-gobject' 'pango' 'python-psutil' 'python-zeroconf'
+checkdepends=('python-pytest' 'helm' 'kubectl' 'python-textual' 'python-cairo' 'python-gobject' 'pango' 'python-psutil' 'python-zeroconf'
               'python-yaml' 'python-jsonschema'   # bromigos business (tests/test_business.py)
-              'restic')   # bromigos lab backups, restoring from a real repository (tests/test_lab_backups.py)
+              'rsync' 'restic')   # app data moves and restores use the real tools
 options=('!debug')
 _tag=@TAG@
 source=("$pkgname-$_tag.tar.gz::$url/archive/refs/tags/$_tag.tar.gz")
@@ -41,7 +39,7 @@ _source_root() { printf '%s' "$srcdir/bromigOS-${_tag#v}"; }
 check() {
   _root=$(_source_root)
   cd "$_root/homelab"
-  BROMIGOS_HOMELAB_CONFIG=/nonexistent PYTHONPATH=lib:../lib:tests python -m unittest discover -s tests
+  BROMIGOS_HOMELAB_CONFIG=/nonexistent PYTHONPATH=lib:../lib:tests python -m pytest -q tests
 }
 package() {
   _root=$(_source_root)

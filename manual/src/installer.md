@@ -127,6 +127,13 @@ itself. See [The text installer](#the-text-installer).
     ![bromigOS is installed: what happens next, the four-digit code for the blue screen with
     its steps, and Restart now](images/installer-done.webp)
 
+## Set up coding workers later
+
+Choose **Fleet** in the lab setup choices to open
+[Fleet setup](fleet.md) after the first desktop login. The installer saves only
+that choice. It does not ask for provider credentials or start autonomous work.
+The same setup is available later in Settings or with `bromigos fleet`.
+
 ## Installing alongside Windows
 
 The installer won't change Windows' drive when that isn't safe. It says so, and what to

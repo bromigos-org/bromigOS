@@ -1,0 +1,35 @@
+{
+  "deploymentMode": "job",
+  "k8sDistribution": "k3s",
+  "image": {
+    "reference": "quay.io/kata-containers/kata-deploy@sha256:f72fe199568540ced0bab9f593ba6a758afe0b46c4bb523938881df01d5fb873"
+  },
+  "kubectlImage": {
+    "reference": "quay.io/kata-containers/kubectl@sha256:7b6cdd024257669d212b7120930fcf5195fddd92c98356880857c5882718f25a"
+  },
+  "job": {
+    "dispatcherImage": {
+      "reference": "ghcr.io/kata-containers/k8s-job-dispatcher@sha256:b2540bc9c85d52c4ad96b82d4b2579d2169069f2f77725df50e0278373c1927e"
+    },
+    "nodes": [],
+    "parallelism": 1
+  },
+  "shims": {
+    "disableAll": true,
+    "qemu-runtime-rs": {
+      "enabled": true
+    }
+  },
+  "node-feature-discovery": {
+    "enabled": false
+  },
+  "nodeSelector": {
+    "kubernetes.io/arch": "amd64",
+    "kubernetes.io/os": "linux"
+  },
+  "tolerations": [
+    {
+      "operator": "Exists"
+    }
+  ]
+}

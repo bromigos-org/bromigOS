@@ -581,7 +581,7 @@ class Context:
             p = Gio.Subprocess.new(argv, flags)
         except GLib.Error as e:
             if done:
-                GLib.idle_add(lambda: (done(False, "", e.message), False)[1])
+                GLib.idle_add(lambda message=e.message: (done(False, "", message), False)[1])
             return
         self.pending += 1
 

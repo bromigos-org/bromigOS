@@ -157,14 +157,267 @@
     "models": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["gateway", "gate"],
+      "required": [
+        "gateway",
+        "gate"
+      ],
       "properties": {
-        "gateway": {"type": "string", "pattern": "^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._/-]*)?$"},
-        "prefilter": {"$ref": "#/$defs/model_or_empty", "default": ""},
-        "gate": {"type": "array", "items": {"$ref": "#/$defs/model"}, "minItems": 1, "maxItems": 4, "uniqueItems": true},
-        "second_reviewer": {"enum": ["", "claude"], "default": ""},
-        "author": {"type": "array", "items": {"enum": ["claude"]}, "minItems": 1, "uniqueItems": true, "default": ["claude"]},
-        "agent_model": {"$ref": "#/$defs/model_or_empty", "default": ""}
+        "gateway": {
+          "type": "string",
+          "pattern": "^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._/-]*)?$"
+        },
+        "prefilter": {
+          "$ref": "#/$defs/model_or_empty",
+          "default": ""
+        },
+        "gate": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/model"
+          },
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true
+        },
+        "second_reviewer": {
+          "enum": [
+            "",
+            "claude",
+            "gateway"
+          ],
+          "default": ""
+        },
+        "author": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "claude",
+              "gpt",
+              "local"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "default": [
+            "claude"
+          ]
+        },
+        "agent_model": {
+          "$ref": "#/$defs/model_or_empty",
+          "default": ""
+        },
+        "second_models": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "maxItems": 4,
+          "uniqueItems": true
+        },
+        "model_families": {
+          "type": "object",
+          "maxProperties": 40,
+          "propertyNames": {
+            "$ref": "#/$defs/model"
+          },
+          "additionalProperties": {
+            "enum": [
+              "claude",
+              "gpt",
+              "lab",
+              "gemini"
+            ]
+          }
+        },
+        "work_gpt": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "model": {
+              "$ref": "#/$defs/model_or_empty"
+            },
+            "fallback_models": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/model"
+              },
+              "maxItems": 2,
+              "uniqueItems": true
+            },
+            "merge": {
+              "enum": [
+                "after_claude",
+                "after_review",
+                "on_gate"
+              ],
+              "default": "after_review"
+            },
+            "harness": {
+              "enum": [
+                "codex",
+                "opencode"
+              ]
+            },
+            "claude_for": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 50
+                  },
+                  "maxItems": 50
+                },
+                "words": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 50
+                  },
+                  "maxItems": 50
+                }
+              }
+            }
+          },
+          "required": [
+            "model"
+          ]
+        },
+        "work_local": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "model": {
+              "$ref": "#/$defs/model_or_empty"
+            },
+            "merge": {
+              "enum": [
+                "after_claude",
+                "after_review"
+              ],
+              "default": "after_review"
+            },
+            "context_tokens": {
+              "type": "integer",
+              "minimum": 8192,
+              "maximum": 2000000
+            },
+            "layer": {
+              "enum": [
+                "none",
+                "ours"
+              ]
+            }
+          },
+          "required": [
+            "model"
+          ]
+        }
+      }
+    },
+    "writers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "weights": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "claude": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "gpt": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          "required": [
+            "claude",
+            "gpt"
+          ]
+        },
+        "second_try": {
+          "enum": [
+            "other_family",
+            "important"
+          ]
+        },
+        "schedules_on_claude": {
+          "type": "boolean"
+        },
+        "account_five_hour_pct": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "account_week_pct": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "lanes": {
+          "type": "object",
+          "maxProperties": 12,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]{0,14}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "families": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "claude",
+                    "gpt",
+                    "lab"
+                  ]
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "share": {
+                "type": "boolean"
+              },
+              "labels": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9:._ /-]{0,49}$"
+                },
+                "maxItems": 40
+              },
+              "words": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9 ._-]{0,39}$"
+                },
+                "maxItems": 40
+              },
+              "paths": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.*/-][A-Za-z0-9_.*/{},-]{0,119}$"
+                },
+                "maxItems": 40
+              }
+            },
+            "required": [
+              "families"
+            ]
+          }
+        }
       }
     },
     "review": {

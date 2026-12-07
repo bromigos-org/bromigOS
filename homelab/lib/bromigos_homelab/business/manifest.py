@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import jsonschema
 
-from . import yamltext
+from . import routing, yamltext
 
 __all__ = ["SCHEMA", "SCHEMA_ID", "Problem", "ManifestError", "load", "loads", "check", "with_defaults", "lane_name"]
 
@@ -151,7 +151,7 @@ def with_defaults(doc):
 
 # ------------------------------------------------------------------ the checks beyond the schema
 def _semantic(doc):
-    out = []
+    out = [Problem(path, message) for path, message in routing.problems(doc)]
     p = Problem
     try:
         ZoneInfo(doc["timezone"])

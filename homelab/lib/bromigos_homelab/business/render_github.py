@@ -20,7 +20,7 @@ defaults below are the engine's, for comparing a live file that spells them out.
 """
 import copy
 
-from . import yamltext
+from . import routing, yamltext
 from .manifest import lane_name
 
 __all__ = ["render", "normalize_business", "tickets_data", "TRACKERS", "TRACKER_STATES", "LABELS", "LIMIT_DEFAULTS", "DEFAULT_HIGH_RISK", "MANAGED_VARIABLES",
@@ -52,7 +52,7 @@ NO_LAB_RUNNER = "ubuntu-latest"
 # The account broker's address inside a lab's cluster (its chart's Service), when the lab
 # repository doesn't say otherwise.
 DEFAULT_BROKER_URL = "http://agent-broker.agent-broker.svc.cluster.local:8080"
-MANAGED_VARIABLES = ("AGENT_BOT_USER_ID", "AGENT_LANE", "AGENT_TIMER", "AGENT_BROKER_URL")
+MANAGED_VARIABLES = ("AGENT_BOT_USER_ID", "AGENT_LANE", "AGENT_TIMER", "AGENT_SHELL", "AGENT_BROKER_URL")
 # Switches and counts that are run-time state, not settings: the kill switch, and how many
 # account environments exist (the accounts slice manages those).
 UNMANAGED_VARIABLES = ("AGENTS_ENABLED", "AGENT_ACCOUNT_COUNT")
@@ -124,6 +124,9 @@ def business_data(doc, site=None):
         review["gate_fallback_models"] = list(models["gate"][1:])
     if models["second_reviewer"]:
         review["second_reviewer"] = models["second_reviewer"]
+    for key in ("second_models", "model_families"):
+        if models.get(key):
+            review[key] = copy.deepcopy(models[key])
     hr = doc["review"]["high_risk_paths"]
     if not (hr["use_default"] and not hr["add"]):
         review["high_risk_paths"] = _high_risk(doc)
@@ -147,6 +150,7 @@ def business_data(doc, site=None):
     if tickets:
         data["tickets"] = tickets
     data["agent_model"] = models["agent_model"]
+    data.update(routing.render(doc))
     data["timezone"] = doc["timezone"]
     return data
 
@@ -157,6 +161,7 @@ def variables(doc, site=None):
     out = {"AGENT_BOT_USER_ID": str(doc["github"]["agent_app"]["bot_user_id"])}
     if lab:
         out["AGENT_LANE"] = lane_name(doc)
+        out["AGENT_SHELL"] = lane_name(doc) + "-shell"
         if lab["timer"]:
             out["AGENT_TIMER"] = lane_name(doc) + "-timer"
         if lab["broker"]:
