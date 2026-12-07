@@ -632,6 +632,76 @@ fn update_check_then_migrations() {
     assert_eq!(run()["report"]["migrations"], serde_json::json!([]));
 }
 
+#[test]
+fn update_check_on_a_desktop_without_the_meta_package_says_it_installs_it_and_what_comes() {
+    // the owner's case: core, desktop, settings, widgets, vector installed one by one; no
+    // `bromigos` meta package, so nothing pulls in what bromigOS added since (ghost)
+    let s = Sandbox::new();
+    for (name, version) in [
+        ("bromigos-core", "0.1.8.r40-1"),
+        ("bromigos-desktop", "0.1.8.r30-1"),
+        ("bromigos-settings", "0.1.8.r12-1"),
+        ("bromigos-widgets", "0.1.8.r8-1"),
+        ("bromigos-vector", "0.1.8.r5-1"),
+    ] {
+        let d = s.p(&format!("pacman/{name}-{version}"));
+        fs::create_dir_all(&d).unwrap();
+        fs::write(
+            d.join("desc"),
+            format!("%NAME%\n{name}\n\n%VERSION%\n{version}\n\n%INSTALLDATE%\n1\n"),
+        )
+        .unwrap();
+    }
+    // a stand-in pacman: -Sp resolves the meta package against its sync database
+    s.script(
+        "bin",
+        "pacman",
+        "#!/bin/sh\necho \"$*\" >> \"$HOME/pacman.log\"\n\
+         case \"$*\" in\n\
+         *'-Sp --needed --print-format %n %v bromigos'*) printf 'bromigos 0.1.8.r9.g5e8bb159-1\\nbromigos-ghost 0.1.0-1\\nbromigos-manual 0.1.8.r3-1\\n' ;;\n\
+         *) exit 1 ;;\nesac\n",
+    );
+    let check = |json: bool| {
+        let mut c = s.cmd(if json {
+            &["update", "--check", "--json"][..]
+        } else {
+            &["update", "--check"][..]
+        });
+        c.env("BROMIGOS_PACMAN_LOCAL", s.p("pacman"));
+        let o = output(c);
+        assert!(o.status.success(), "{}", stderr(&o));
+        String::from_utf8(o.stdout).unwrap()
+    };
+    let doc: serde_json::Value = serde_json::from_str(&check(true)).unwrap();
+    assert_eq!(
+        doc["check"]["adds"]["packages"],
+        serde_json::json!(["bromigos"])
+    );
+    assert_eq!(
+        doc["check"]["adds"]["brings"][1],
+        serde_json::json!(["bromigos-ghost", "0.1.0-1"])
+    );
+    let text = check(false);
+    assert!(
+        text.contains("installs (not here yet; in the same transaction, with --needed): bromigos"),
+        "{text}"
+    );
+    assert!(text.contains("bromigos-ghost"), "{text}");
+    // with the meta package installed: nothing to add, and pacman isn't asked
+    let d = s.p("pacman/bromigos-0.1.8.r9-1");
+    fs::create_dir_all(&d).unwrap();
+    fs::write(
+        d.join("desc"),
+        "%NAME%\nbromigos\n\n%VERSION%\n0.1.8.r9-1\n",
+    )
+    .unwrap();
+    fs::remove_file(s.p("home/pacman.log")).unwrap();
+    let doc: serde_json::Value = serde_json::from_str(&check(true)).unwrap();
+    assert_eq!(doc["check"]["adds"]["packages"], serde_json::json!([]));
+    let asked = fs::read_to_string(s.p("home/pacman.log")).unwrap_or_default();
+    assert!(!asked.contains("-Sp"), "{asked}");
+}
+
 const WHATS_NEW: &str = "# What's new\n\nIntro.\n\n<!-- releases: … -->\n\n## 0.1.3\n\
 <!-- release: 0.1.3-rc1 -->\n\n*rc*\n\n### New\n\n- the newest\n\n## 0.1.2\n<!-- release: 0.1.2 -->\n\n- older\n";
 

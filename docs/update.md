@@ -16,7 +16,11 @@ Update now button, the last update, and what an update would do now](images/sett
 `bromigos update` runs these steps in order:
 
 1. It takes a snapshot of `/`, where the root is btrfs with snapper.
-2. It upgrades the packages with `sudo pacman -Syu`.
+2. It upgrades the packages with `sudo pacman -Syu`. On a desktop that doesn't have the
+   `bromigos` package, which is how bromigOS adds new packages to every install, the same
+   command installs it: `sudo pacman -Syu --needed bromigos`. A desktop installed package
+   by package before that package carried everything gets what it's missing this way,
+   ghost included. `bromigos update --check` lists what that brings.
 3. It updates the packages you installed from the AUR, with `paru -Sua`. This step runs
    only when step 2 succeeded, the AUR is on, and `paru -Qua` lists an update
    ([aur.md](aur.md)).
