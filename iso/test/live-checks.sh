@@ -132,6 +132,7 @@ check "the theme is wick" bash -c "bromigos theme current | grep -qx wick"
 check "the splash theme is bromigos" bash -c "plymouth-set-default-theme | grep -qx bromigos"
 check "Hyprland config verifies" Hyprland --verify-config -c "$HOME/.config/hypr/hyprland.lua"
 check "VECTOR is installed" pacman -Q bromigos-vector
+check "ghost is installed and starts" bash -c "pacman -Q bromigos-ghost && ghost --help | grep -q 'ghost setup'"
 if [[ $mode == desktop ]]; then       # the installed system (docs/iso-encryption.md's checks)
     check "the root is btrfs" bash -c "findmnt -no FSTYPE / | grep -qx btrfs"
     check "the subvolumes (@, @home, @.snapshots)" bash -c "sudo btrfs subvolume list / | grep -qE 'path @\$' && sudo btrfs subvolume list / | grep -q 'path @home' && findmnt -no FSTYPE /.snapshots | grep -qx btrfs"
