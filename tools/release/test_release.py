@@ -161,6 +161,18 @@ class Bodies(unittest.TestCase):
         self.assertIn("SHA256SUMS", b)
         self.assertIn("/blob/v0.1.2-rc1/manual/src/whats-new.md", b)
 
+    def test_manual_links_are_absolute(self):
+        sec = ("See [Fleet setup](fleet.md). [Choose a card](hardware.md#choose-what-each-card-is-for), "
+               "[elsewhere](https://example.org/a.md) and [a file](docs/iso.md) stay.")
+        self.assertEqual(release.absolute_links(sec),
+                         f"See [Fleet setup]({release.MANUAL}/fleet.html). "
+                         f"[Choose a card]({release.MANUAL}/hardware.html#choose-what-each-card-is-for), "
+                         "[elsewhere](https://example.org/a.md) and [a file](docs/iso.md) stay.")
+        # the body is built from the section with them made absolute
+        with mock.patch.object(release, "absolute_links", wraps=release.absolute_links) as made:
+            self.body()
+        made.assert_called_once()
+
     def test_promoted_and_vector(self):
         b = self.body(tag="v0.1.2", ref="v0.1.2-rc1", promoted_from="v0.1.2-rc1")
         self.assertIn("v0.1.2 is v0.1.2-rc1, promoted to the stable channel unchanged", b)

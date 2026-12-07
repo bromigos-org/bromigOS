@@ -38,6 +38,8 @@ import guard  # noqa: E402
 
 REPOS = {"bromigos": "bromigos-org/bromigOS", "vector": "bromigos-org/vector"}
 URL = {k: f"https://github.com/{v}" for k, v in REPOS.items()}
+# the web manual (manual/publish.sh): where the notes' links to its pages point on GitHub
+MANUAL = "https://pkgs.bromigos.org/bromigos/manual"
 MODEL = os.environ.get("RELEASE_MODEL", "qwen3.8-flash-next")
 TZ = "America/Los_Angeles"
 STABLE_TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
@@ -600,6 +602,13 @@ def section_of(text, version=None):
     return None
 
 
+def absolute_links(text):
+    """The notes' links to other manual pages ("[Fleet setup](fleet.md#prepare)") as the web
+    manual's pages: they're relative in manual/src, which a GitHub Release isn't. Others stay."""
+    return re.sub(r"\]\(([a-z0-9][a-z0-9_-]*)\.md(#[^)\s]*)?\)",
+                  lambda m: f"]({MANUAL}/{m.group(1)}.html{m.group(2) or ''})", text)
+
+
 def vector_part(sec):
     m = re.search(r"(?ms)^### VECTOR\n(.*?)(?=^### |\Z)", sec)
     return re.sub(r"(?m)^#### ", "### ", m.group(1).strip()) if m else ""
@@ -616,6 +625,7 @@ def body_cmd(a):
     if not found:
         die(f"{ref}: whats-new.md has no section for {version}")
     _, rid, sec = found
+    sec = absolute_links(sec)
     rc = "-rc" in a.tag
     channel = "rc" if rc else "stable"
     lines = []

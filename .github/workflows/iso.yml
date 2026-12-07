@@ -345,7 +345,8 @@ jobs:
           set -euo pipefail
           iso=${{ steps.build.outputs.iso }}
           ci/iso/publish.sh sign "$iso"
-          ci/iso/publish.sh upload "$iso" --channel "$CHANNEL" ${TAG:+--tag "$TAG"}
+          # ISO.json's "commit": the source the medium was built from (src/), not GITHUB_SHA
+          ci/iso/publish.sh upload "$iso" --channel "$CHANNEL" ${TAG:+--tag "$TAG"} --commit "$(git -C src rev-parse HEAD)"
 
       - name: Forget the Secure Boot key
         if: always()
@@ -385,7 +386,8 @@ jobs:
           export GNUPGHOME=$(mktemp -d); gpg --batch --quiet --import "$GITHUB_WORKSPACE/packaging/keys/bromigos.asc"
           gpg --batch --status-fd 1 --verify "$name.sig" "$name" 2>/dev/null | grep -q '^\[GNUPG:\] VALIDSIG 393E7D54F7DE58FE75B97214947C9D6193D3DD8B '
           touch -d "$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq ".assets[] | select(.name == \"$name.sha256\") | .createdAt")" "$name"
-          "$GITHUB_WORKSPACE/iso/publish.sh" upload "$d/$name" --channel stable --tag "$TAG"
+          "$GITHUB_WORKSPACE/iso/publish.sh" upload "$d/$name" --channel stable --tag "$TAG" \
+            --commit "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)"
           # the bucket has it, checked as a stranger downloads it: the parts go
           for p in $(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq ".assets[].name | select(startswith(\"$name.part\"))"); do
             gh release delete-asset "$TAG" "$p" -R "$GITHUB_REPOSITORY" --yes
