@@ -147,7 +147,7 @@ ci_switch() {
   code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "${url%/}/health/liveliness" || true)
   [[ $code == 200 ]] || die "the model's public address doesn't answer (/health/liveliness: ${code:-no answer})"
   say "  the model's public address answers"
-  gh secret list -R "$OS_REPO" --json name -q '.[].name' | grep -qx LITELLM_API_KEY \
+  secret_names=$(gh secret list -R "$OS_REPO" --json name -q '.[].name') && grep -qx LITELLM_API_KEY <<<"$secret_names" \
     || die "$OS_REPO has no LITELLM_API_KEY secret: the public address needs the key"
   for r in "$OS_REPO" "$VECTOR_REPO"; do
     for n in $(vars_of "$r" | jq -r '.[] | select(.name | startswith("CI_RUNNER_")) | .name'); do
