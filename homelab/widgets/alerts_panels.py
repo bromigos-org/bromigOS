@@ -147,13 +147,21 @@ class AlertsPanel(K.KitPanel):
         r = self.result()
         if r and r.get("ok") and r.get("sources") and not (r.get("items") or []):
             return 120
-        return super().natural_height(width, cls)
+        self.overflow = 0
+        nat = super().natural_height(width, cls)
+        c = panels.class_of(type(self), cls or self.size_class(width, getattr(self, "height", 0)))
+        if nat is not None and c is not None and self.overflow:
+            # drawn at the class's tallest, some rows were still left out ("+N MORE"): it needs
+            # all of that height, whatever the font makes the last mark's bottom
+            return int(c[2][1])
+        return nat
     settings = [{"key": "show_pending", "label": "Show pending alerts", "kind": "bool", "default": True,
                  "hint": "Pending: the condition holds but hasn't lasted long enough to fire"}]
 
     def __init__(self, cfg=None, wake=None):
         super().__init__(cfg, wake)
         self.res = None
+        self.overflow = 0                  # rows the last draw left out ("+N MORE")
         self.read_at = 0
         if K.demo():
             self.res = demo_result()
@@ -358,6 +366,7 @@ class AlertsPanel(K.KitPanel):
                 self.region(cx, y, cw, 18, f"{n} alert(s) {'pending' if group == 'PENDING' else group.lower() + ', firing'}")
                 y += 22
             y += self._row(cr, a, cx, cx + cw, y, wrap, labels) + 4
+        self.overflow = hidden
         if hidden:
             D.label(cr, x1, bottom - 12, f"+{hidden} MORE", "static", size=10, align="right")
             self.region(x1 - 90, bottom - 14, 90, 14, f"{hidden} more alert(s); make the panel larger to see them")
