@@ -2684,6 +2684,22 @@ fn update_cmd(paths: &Paths, f: &UpdateFlags, channel: Option<&str>) -> Result<i
                 }
             }
         }
+        if !c.adds.packages.is_empty() {
+            println!(
+                "installs (not here yet; in the same transaction, with --needed): {}",
+                c.adds.packages.join(" ")
+            );
+            match &c.adds.brings {
+                None => println!(
+                    "  can't tell what that brings (pacman -Sp failed; pacman -Sy fetches the package lists)"
+                ),
+                Some(v) => {
+                    for (n, ver) in v {
+                        println!("  {n:<28} (new) -> {ver}");
+                    }
+                }
+            }
+        }
         for l in update::aur_check_lines(&c.aur) {
             println!("{l}");
         }

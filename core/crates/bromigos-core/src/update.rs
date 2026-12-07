@@ -152,24 +152,32 @@ pub fn parse_checkupdates(text: &str) -> Vec<Available> {
 /// returns its exit code. With `skip_snap_pac` (the update made its own pre snapshot)
 /// snap-pac's hooks skip this transaction (`SNAP_PAC_SKIP=y`, which sudo passes on for an
 /// admin: SETENV comes with ALL).
-pub fn pacman_upgrade(downgrade: bool, skip_snap_pac: bool, yes: bool) -> std::io::Result<i32> {
+pub fn pacman_upgrade(
+    downgrade: bool,
+    skip_snap_pac: bool,
+    yes: bool,
+    adds: &[String],
+) -> std::io::Result<i32> {
     let s = Command::new("sudo")
         .args(pacman_command(
             downgrade,
             skip_snap_pac,
             yes,
             &upgrade_overwrites(),
+            adds,
         ))
         .status()?;
     Ok(s.code().unwrap_or(1))
 }
 
-/// `sudo`'s arguments for the repositories' transaction.
+/// `sudo`'s arguments for the repositories' transaction. `adds`: packages the update
+/// installs in the same transaction, with `--needed` ([`adds`]).
 pub fn pacman_command(
     downgrade: bool,
     skip_snap_pac: bool,
     yes: bool,
     overwrites: &[String],
+    adds: &[String],
 ) -> Vec<String> {
     let mut args = vec![];
     if skip_snap_pac {
@@ -181,7 +189,55 @@ pub fn pacman_command(
         args.push("--noconfirm".to_string());
     }
     args.extend(overwrites.iter().cloned());
+    if !adds.is_empty() {
+        args.push("--needed".to_string());
+        args.extend(adds.iter().cloned());
+    }
     args
+}
+
+/// The `bromigos` meta package: what bromigOS is made of (packaging/bromigos). A package
+/// added to bromigOS joins it as a dependency, so a machine gets it with the meta package.
+pub const META: &str = "bromigos";
+
+/// The packages an update installs that aren't there: the meta package, on a bromigOS
+/// desktop (bromigos-desktop installed) that doesn't have it, as a desktop installed from
+/// the packages one by one, before the meta package carried everything, doesn't. With it
+/// come whatever of its dependencies are missing (ghost, the manual, ...). A server or a
+/// machine with only some of the packages is left as it is.
+pub fn adds(installed: &BTreeMap<String, Installed>) -> Vec<String> {
+    if installed.contains_key("bromigos-desktop") && !installed.contains_key(META) {
+        vec![META.to_string()]
+    } else {
+        vec![]
+    }
+}
+
+/// What installing `adds` would bring, as pacman resolves it from the sync databases
+/// (`pacman -Sp --needed`): name and version, the added packages and their missing
+/// dependencies. None: pacman couldn't tell (no sync database yet: `pacman -Sy` first).
+pub fn adds_bring(adds: &[String]) -> Option<Vec<(String, String)>> {
+    if adds.is_empty() {
+        return Some(vec![]);
+    }
+    let o = Command::new("pacman")
+        .args(["-Sp", "--needed", "--print-format", "%n %v"])
+        .args(adds)
+        .output()
+        .ok()?;
+    if !o.status.success() {
+        return None;
+    }
+    Some(parse_bring(&String::from_utf8_lossy(&o.stdout)))
+}
+
+pub fn parse_bring(text: &str) -> Vec<(String, String)> {
+    text.lines()
+        .filter_map(|l| {
+            let mut w = l.split_whitespace();
+            Some((w.next()?.to_string(), w.next()?.to_string()))
+        })
+        .collect()
 }
 
 /// `--overwrite` for the theme files a hand install put in /usr/share before a package
@@ -981,7 +1037,13 @@ pub trait PackageIo {
     /// The pre snapshot (None: no snapshots here).
     fn snapshot_before(&mut self) -> Result<Option<crate::snapshot::Marker>, String>;
     /// `sudo pacman -Syu`: its exit code.
-    fn pacman(&mut self, downgrade: bool, skip_snap_pac: bool, yes: bool) -> std::io::Result<i32>;
+    fn pacman(
+        &mut self,
+        downgrade: bool,
+        skip_snap_pac: bool,
+        yes: bool,
+        adds: &[String],
+    ) -> std::io::Result<i32>;
     /// The AUR updates waiting (`paru -Qua`).
     fn aur_pending(&mut self, helper: crate::aur::Helper) -> Result<Vec<Available>, String>;
     /// The AUR step's command: its exit code.
@@ -1065,15 +1127,26 @@ pub fn packages(io: &mut dyn PackageIo, o: &PackageOpts) -> Result<Packages, Str
         Some(_) => io.say("== snapshot: the transaction's own"),
         None => io.say(&format!("== snapshot: none ({})", o.snapshots)),
     }
+    let adds = adds(&out.before);
     io.say(&format!(
-        "== packages: sudo pacman {}{}",
+        "== packages: sudo pacman {}{}{}",
         if o.downgrade { "-Syuu" } else { "-Syu" },
-        if o.yes { " --noconfirm" } else { "" }
+        if o.yes { " --noconfirm" } else { "" },
+        if adds.is_empty() {
+            String::new()
+        } else {
+            format!(" --needed {}", adds.join(" "))
+        }
     ));
+    if !adds.is_empty() {
+        io.say(&format!(
+            "== packages: the {META} package isn't installed here; this update installs it, and with it what bromigOS has that this computer is missing (bromigos update --check lists it)"
+        ));
+    }
     if let Some(note) = keyring_note(&out.before, o.yes) {
         io.say(&note);
     }
-    let code = match io.pacman(o.downgrade, skip_snap_pac, o.yes) {
+    let code = match io.pacman(o.downgrade, skip_snap_pac, o.yes, &adds) {
         Ok(c) => c,
         Err(e) => {
             out.warnings.push(format!("sudo pacman: {e}"));
@@ -1152,8 +1225,14 @@ impl PackageIo for SystemIo<'_> {
     fn snapshot_before(&mut self) -> Result<Option<crate::snapshot::Marker>, String> {
         crate::snapshot::before(self.env, &mut crate::install::System)
     }
-    fn pacman(&mut self, downgrade: bool, skip_snap_pac: bool, yes: bool) -> std::io::Result<i32> {
-        pacman_upgrade(downgrade, skip_snap_pac, yes)
+    fn pacman(
+        &mut self,
+        downgrade: bool,
+        skip_snap_pac: bool,
+        yes: bool,
+        adds: &[String],
+    ) -> std::io::Result<i32> {
+        pacman_upgrade(downgrade, skip_snap_pac, yes, adds)
     }
     fn aur_pending(&mut self, helper: crate::aur::Helper) -> Result<Vec<Available>, String> {
         crate::aur::pending(&mut crate::install::System, helper)
@@ -1478,6 +1557,16 @@ pub struct Check {
     pub boot: String,
     /// The AUR: the helper, whether the update uses it, the AUR updates waiting.
     pub aur: AurCheck,
+    /// What the update installs that isn't there ([`adds`]), and what that brings.
+    pub adds: Adds,
+}
+
+/// Packages `bromigos update` installs in its transaction ([`adds`]).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Adds {
+    pub packages: Vec<String>,
+    /// What they bring, name and version (None: pacman couldn't tell).
+    pub brings: Option<Vec<(String, String)>>,
 }
 
 /// The AUR in `bromigos update --check`.
@@ -1575,6 +1664,11 @@ pub fn check(paths: &Paths, no_aur: bool) -> Check {
             crate::aur::found(&mut sys),
             |h| crate::aur::pending(&mut crate::install::System, h),
         ),
+        adds: {
+            let packages = adds(&installed(paths));
+            let brings = adds_bring(&packages);
+            Adds { packages, brings }
+        },
     }
 }
 
@@ -1903,10 +1997,16 @@ mod tests {
                 own_pre: Some(11),
             }))
         }
-        fn pacman(&mut self, downgrade: bool, skip: bool, yes: bool) -> std::io::Result<i32> {
+        fn pacman(
+            &mut self,
+            downgrade: bool,
+            skip: bool,
+            yes: bool,
+            adds: &[String],
+        ) -> std::io::Result<i32> {
             self.log.push(format!(
                 "sudo {}",
-                pacman_command(downgrade, skip, yes, &[]).join(" ")
+                pacman_command(downgrade, skip, yes, &[], adds).join(" ")
             ));
             let sets = self.pacman_sets.clone();
             self.set(&sets);
@@ -1970,6 +2070,74 @@ mod tests {
                 .contains("without --yes")
         );
         assert_eq!(keyring_note(&Fake::new().pkgs, false), None);
+    }
+
+    #[test]
+    fn a_desktop_without_the_meta_package_gets_it_in_the_same_transaction() {
+        // a desktop installed package by package, before the meta package carried everything
+        let mut f = Fake::new();
+        for p in ["bromigos-core", "bromigos-desktop", "bromigos-settings"] {
+            f.pkgs.insert(p.into(), inst("0.1.8-1", 1));
+        }
+        f.pacman_sets = vec![("bromigos", "0.1.8.r9-1"), ("bromigos-ghost", "0.1.0-1")];
+        let r = packages(&mut f, &opts(AurPlan::Skip { why: "off".into() })).unwrap();
+        assert_eq!(
+            f.log,
+            vec![
+                "snapper pre",
+                "sudo SNAP_PAC_SKIP=y pacman -Syu --needed bromigos",
+                "snapper post",
+            ]
+        );
+        assert!(
+            f.said
+                .iter()
+                .any(|l| l == "== packages: sudo pacman -Syu --needed bromigos"),
+            "{:?}",
+            f.said
+        );
+        assert!(
+            f.said
+                .iter()
+                .any(|l| l.contains("the bromigos package isn't installed here")),
+            "{:?}",
+            f.said
+        );
+        assert_eq!(r.pacman, Some(0));
+        // the next update: it's there, so nothing is added
+        let mut again = f;
+        again.log.clear();
+        packages(&mut again, &opts(AurPlan::Skip { why: "off".into() })).unwrap();
+        assert_eq!(again.log[1], "sudo SNAP_PAC_SKIP=y pacman -Syu");
+    }
+
+    #[test]
+    fn only_a_desktop_without_the_meta_package_gets_it() {
+        let with = |names: &[&str]| -> BTreeMap<String, Installed> {
+            names
+                .iter()
+                .map(|n| (n.to_string(), inst("1-1", 1)))
+                .collect()
+        };
+        assert_eq!(
+            adds(&with(&["bromigos-core", "bromigos-desktop"])),
+            vec!["bromigos"]
+        );
+        assert!(adds(&with(&["bromigos", "bromigos-core", "bromigos-desktop"])).is_empty());
+        // a server, or a machine with only the CLI: left as it is
+        assert!(adds(&with(&["bromigos-core"])).is_empty());
+        assert!(adds(&with(&["bromigos-core", "bromigos-homelab"])).is_empty());
+        assert_eq!(
+            pacman_command(false, false, true, &[], &["bromigos".into()]),
+            vec!["pacman", "-Syu", "--noconfirm", "--needed", "bromigos"]
+        );
+        assert_eq!(
+            parse_bring("bromigos 0.1.8.r9.g5e8bb159-1\nbromigos-ghost 0.1.0-1\n\n"),
+            vec![
+                ("bromigos".to_string(), "0.1.8.r9.g5e8bb159-1".to_string()),
+                ("bromigos-ghost".to_string(), "0.1.0-1".to_string())
+            ]
+        );
     }
 
     #[test]
