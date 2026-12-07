@@ -307,7 +307,7 @@ class AgentConnectors(unittest.TestCase):
     def test_each_refusal_says_why(self):
         self.assertIn("No connector has the id 'nothing'", self.refused(connectors=['nothing']))
         self.assertIn("Example Shop (shop) can't be given to an agent: it's a key platform, not a connector, and key platforms come in a later change.", self.refused(connectors=['shop']))
-        self.assertIn('it needs a sign-in in a browser, and sign-in connectors come in a later change', self.refused(connectors=['notes']))
+        self.assertIn('it needs a sign-in in a browser, and bromigOS signs in to notion alone so far', self.refused(connectors=['notes']))
         self.assertIn("it's listed only. It needs mail tools of our own", self.refused(connectors=['mail']))
         self.assertIn("Example Quiet (quiet) didn't answer when its address was checked on 2026-11-17 (timed out). To choose it anyway, add --allow-unanswered quiet.", self.refused(connectors=['quiet']))
         self.assertIn('Example Bridge (bridge) can act for you. It can send email from the accounts you connect to it. To give it to an agent anyway, add --allow-acting bridge.', self.refused(connectors=['docs', 'bridge']))
@@ -544,6 +544,109 @@ class ShippedConnectors(unittest.TestCase):
                 self.assertIn(why, str(error.exception))
         composio = dict(OPTIONS, connectors=['composio'], allow_acting=['composio'])
         self.assertEqual({'x-consumer-api-key': '${CONNECTOR_COMPOSIO_KEY}'}, A.configuration('hermes', composio)['mcp_servers']['connector_composio']['headers'])
+
+
+class SignInConnectors(unittest.TestCase):
+    """A connector that needs a sign-in: the person's own, in their browser, given to Hermes once."""
+    setUpClass = classmethod(AgentConnectors.setUpClass.__func__)
+    tearDownClass = classmethod(AgentConnectors.tearDownClass.__func__)
+    refused = AgentConnectors.refused
+    GRANT = {'connector': 'notes', 'url': 'https://notes.example.org/mcp', 'resource': 'https://notes.example.org/mcp',
+             'issuer': 'https://auth.example.org', 'client_id': 'https://bromigos.org/oauth/lab-connectors.json',
+             'redirect_uri': 'http://127.0.0.1:27960/callback', 'scope': '', 'obtained_at': 1800000000,
+             'metadata': {'issuer': 'https://auth.example.org', 'token_endpoint': 'https://auth.example.org/token'},
+             'tokens': {'access_token': 'fake-access-0000', 'token_type': 'Bearer', 'refresh_token': 'fake-refresh-0000'}}
+    SIGNED = dict(OPTIONS, connectors=['docs', 'notes'])
+    ENV = {'LLM_API_KEY': 'test-secret-value', 'AGENT_API_KEY': 'test-api-key', 'TELEGRAM_BOT_TOKEN': 'fake-bot', 'DISCORD_BOT_TOKEN': 'fake-discord'}
+
+    def setUp(self):
+        patch = mock.patch.object(C, 'SIGN_IN_READY', ('notes',))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def configure(self, saved=None, again=(), picked=('hermes',)):
+        calls = []
+
+        def sign_in(row):
+            calls.append(row['id'])
+            return dict(self.GRANT, tokens=dict(self.GRANT['tokens'], access_token='fake-access-%d' % len(calls)))
+        with mock.patch('getpass.getpass', side_effect=AssertionError('A sign-in asks for no key')):
+            _, values = A.configure(list(picked), dict(self.SIGNED), saved or {'hermes-env': dict(self.ENV)}, again=again, sign_in=sign_in)
+        return calls, values
+
+    def test_the_sign_in_happens_once_and_is_kept(self):
+        calls, values = self.configure()
+        self.assertEqual(['notes'], calls)
+        grant = json.loads(values['hermes-env'][A.signin_variable('notes')])
+        self.assertEqual('fake-access-1', grant['tokens']['access_token'])
+        calls, kept = self.configure(values)
+        self.assertEqual([], calls)                                    # the plan has it: no browser
+        self.assertEqual(values, kept)
+        calls, renewed = self.configure(values, again=['Notes'])
+        self.assertEqual(['notes'], calls)
+        with self.assertRaises(P.ProvisionError) as error:
+            self.configure(values, again=['docs'])
+        self.assertIn("--sign-in-again names docs, which isn't a chosen connector that needs a sign-in", str(error.exception))
+        # A sign-in saved for another address is done again.
+        moved = {'hermes-env': dict(values['hermes-env'], CONNECTOR_NOTES_SIGNIN=json.dumps(dict(self.GRANT, url='https://old.example.org/mcp')))}
+        self.assertEqual(['notes'], self.configure(moved)[0])
+
+    def test_a_failed_sign_in_stops_the_plan(self):
+        from bromigos_homelab import connectorauth as O
+
+        def refuse(row):
+            raise O.SignInError("The sign-in was refused: access_denied.")
+        with self.assertRaises(P.ProvisionError) as error:
+            A.configure(['hermes'], dict(self.SIGNED), {'hermes-env': dict(self.ENV)}, sign_in=refuse)
+        self.assertEqual('The notes connector needs a sign-in: The sign-in was refused: access_denied.', str(error.exception))
+
+    def test_hermes_alone_and_its_own_oauth_client(self):
+        self.assertIn('are given to Hermes alone for now; choose them without OpenClaw', self.refused(['hermes', 'openclaw'], **self.SIGNED))
+        A.validate(dict(self.SIGNED), ['hermes'], TARGET)
+        server = A.configuration('hermes', self.SIGNED)['mcp_servers']['connector_notes']
+        self.assertEqual({'url': 'https://notes.example.org/mcp', 'auth': 'oauth', 'sampling': {'enabled': False},
+                          'elicitation': {'enabled': False}, 'trust': 'untrusted'}, server)
+        self.assertNotIn('headers', server)
+
+    def test_the_seed_runs_before_hermes_and_the_tokens_stay_out_of_the_plan(self):
+        for target in (TARGET, CLUSTER):
+            with self.subTest(target=target['kind']):
+                files, _ = P.plan_files(target, ['hermes'], FACTS, age_recipient='age1example', agents=self.SIGNED)
+                text = ''.join(files.values())
+                self.assertNotIn('fake-access', text)
+                self.assertIn('CONNECTOR_[A-Z0-9_]+_SIGNIN', text)
+                self.assertNotIn('$', A.HERMES_SEED)                   # compose would read it as a variable
+                self.assertNotIn('{{', A.HERMES_SEED)                  # helm would read it as a template
+                if target is TARGET:
+                    import yaml
+                    command = yaml.safe_load(files['agents/compose.yaml'])['services']['hermes']['command']
+                else:
+                    import yaml
+                    docs = [d for d in yaml.safe_load_all(files['helm/agents/templates/agents.yaml']) if d and d['kind'] == 'Deployment']
+                    command = docs[0]['spec']['template']['spec']['containers'][0]['command']
+                self.assertEqual(['python3', '-c', A.HERMES_SEED, 'hermes', '-p', 'default', 'gateway', 'run'], command)
+        # Without a sign-in connector the command is Hermes's own, as before.
+        files, _ = P.plan_files(TARGET, ['hermes'], FACTS, age_recipient='age1example', agents=CONNECTED)
+        self.assertNotIn('_SIGNIN', ''.join(files.values()))
+
+    def test_the_sign_in_reaches_hermes_as_its_seed_through_stdin(self):
+        _, values = self.configure()
+        state = {'selected': ['hermes'], 'target': TARGET, 'agents': self.SIGNED}
+        with mock.patch.object(P, 'run') as run, contextlib.redirect_stdout(io.StringIO()) as out:
+            A.runtime_secrets(state, values)
+        (argv, data), = [call.args for call in run.call_args_list if len(call.args) > 1]
+        import shlex
+        line = next(l for l in data.splitlines() if l.startswith('CONNECTOR_NOTES_SIGNIN='))
+        seed = json.loads(shlex.split(line.split('=', 1)[1])[0])
+        self.assertEqual(('connector_notes', 'https://auth.example.org'), (seed['server'], seed['tokens']['hermes_issuer']))
+        self.assertNotIn('fake-access', repr([call.args[0] for call in run.call_args_list]) + out.getvalue())
+        with mock.patch.object(P, 'run'), self.assertRaises(P.ProvisionError) as error:
+            A.runtime_secrets(state, {'hermes-env': dict(self.ENV)})
+        self.assertIn('The sign-in for the notes connector is missing', str(error.exception))
+        _, resolved = P.plan_files(TARGET, ['hermes'], FACTS, age_recipient='age1example', agents=self.SIGNED)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            P.summary(S.load(), resolved, FACTS, '/tmp/example-repo', self.SIGNED)
+        self.assertIn('(notes) at https://notes.example.org/mcp; your own sign-in, given to Hermes once and refreshed by it;', out.getvalue())
 
 
 if __name__ == '__main__':

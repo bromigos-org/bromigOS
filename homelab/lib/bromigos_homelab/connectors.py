@@ -57,6 +57,10 @@ CONNECTOR_NEEDS = ("id", "name", "category", "auth", "official", "homepage", "su
 PLATFORM_NEEDS = ("id", "name", "category", "env", "docs", "api_base", "summary")
 _SHAPES = {str: "words", bool: "true or false", list: "a list of words"}
 MOST = 8                                 # the most connectors one plan gives its agents
+# The sign-in connectors bromigOS signs in to (connectorauth.py), each after its sign-in was proven
+# end to end: a server that takes our client document, PKCE S256 and the resource, and answers with
+# its issuer. A row joins this list once a sign-in to it has been done and its tools answered.
+SIGN_IN_READY = ("notion",)
 
 
 class CatalogueError(ValueError):
@@ -286,8 +290,9 @@ def why_not(row):
         return f"it has no address of its own: it's reached through the {row['via']} connector"
     if row.get("local"):
         return "its server runs on your own machine, where an agent in your lab can't reach it"
-    if row["auth"] == "sign-in":
-        return "it needs a sign-in in a browser, and sign-in connectors come in a later change"
+    if row["auth"] == "sign-in" and row["id"] not in SIGN_IN_READY:
+        return ("it needs a sign-in in a browser, and bromigOS signs in to "
+                + ", ".join(SIGN_IN_READY) + " alone so far")
     return None
 
 
@@ -497,7 +502,9 @@ def print_show(cat, r, used=None):
     else:
         extra = (f" --allow-acting {r['id']}" if r.get("acts") else "") + \
                 (f" --allow-unanswered {r['id']}" if r.get("answered") is False else "")
-        _field("Agents", f"bromigos lab provision … --connectors {r['id']}{extra} gives it to an agent.")
+        signed = (" It gives it to Hermes, after you sign in with your own account in your browser."
+                  if r.get("auth") == "sign-in" else "")
+        _field("Agents", f"bromigos lab provision … --connectors {r['id']}{extra} gives it to an agent.{signed}")
         if (used or {}).get(r["id"]):
             _field("In use", f"Your lab's plan gives it to {' and '.join(used[r['id']])}.")
 

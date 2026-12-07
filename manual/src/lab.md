@@ -1403,7 +1403,7 @@ The file's format and how it's made are in
 ### Give an agent a service
 
 Hermes Agent and OpenClaw can use the one-click connectors that need nothing or an API
-key. Name them when you set the agent up, by the ids `bromigos lab connectors` prints:
+key. Hermes Agent can also use Notion, which you sign in to (see below). Name them when you set the agent up, by the ids `bromigos lab connectors` prints:
 
 ```bash
 bromigos lab provision --services hermes --ssh <user>@<host> \
@@ -1437,8 +1437,29 @@ tools without asking.
 To change an agent's services later, plan again with a new `--connectors` list. To take
 them all away, pass `--connectors` with nothing after it.
 
-> **Planned.** Services that need a sign-in in your browser, and services reached with
-> an API key alone, can't be given to an agent yet. NVIDIA NemoClaw is given none.
+#### Services you sign in to
+
+Hermes Agent can also use Notion, which needs you to sign in:
+
+```bash
+bromigos lab provision … --services hermes --connectors notion
+```
+
+While you plan, your browser opens Notion's sign-in page. Sign in with your own account
+and allow access. The browser then says you can go back to the terminal. Nobody else's
+account is used, and bromigOS never sees your password. The sign-in is encrypted with your
+other credentials and reaches the agent the same way. The agent keeps it fresh by itself.
+
+If you take access away at Notion, or the agent's data is wiped, sign in again:
+
+```bash
+bromigos lab provision … --connectors notion --sign-in-again notion
+```
+
+More services that need a sign-in join one at a time, as each is tested.
+
+> **Planned.** Services reached with an API key alone can't be given to an agent yet.
+> OpenClaw can't be given a service you sign in to yet. NVIDIA NemoClaw is given none.
 
 What the agent's settings get, and where a key is kept, are in the
 [agent installer notes](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab-agents.md#connectors).

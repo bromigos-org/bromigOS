@@ -26,6 +26,11 @@ def key_variable(connector):
     return 'CONNECTOR_' + connector.upper().replace('-', '_') + '_KEY'
 
 
+def signin_variable(connector):
+    """The environment variable a connector's sign-in reaches the agent in (once: see HERMES_SEED)."""
+    return 'CONNECTOR_' + connector.upper().replace('-', '_') + '_SIGNIN'
+
+
 def connector_rows(options, picked=()):
     """The catalogue rows for the connectors a plan gives its agents ([]: none), checked on every call."""
     from .provision import ProvisionError
@@ -38,9 +43,15 @@ def connector_rows(options, picked=()):
     if 'nemoclaw' in picked:
         raise ProvisionError('NemoClaw is given no connectors; choose them for Hermes or OpenClaw alone')
     try:
-        return C.chosen(C.load(), *lists)
+        rows = C.chosen(C.load(), *lists)
     except (C.CatalogueError, C.Refused) as error:
         raise ProvisionError(str(error)) from None
+    signed = [row['id'] for row in rows if row['auth'] == 'sign-in']
+    if signed and 'openclaw' in picked:
+        # OpenClaw keeps its MCP sign-ins in its own database and signs in from inside itself.
+        raise ProvisionError('Connectors that need a sign-in (' + ', '.join(signed) + ') are given to Hermes alone '
+                             'for now; choose them without OpenClaw')
+    return rows
 
 
 def connector_servers(agent, options):
@@ -53,6 +64,13 @@ def connector_servers(agent, options):
         if row['auth'] == 'key':
             reference = '${' + key_variable(row['id']) + '}'
             server['headers'] = {row['key_header']: reference} if row.get('key_header') else {'Authorization': 'Bearer ' + reference}
+        if row['auth'] == 'sign-in':
+            if agent != 'hermes':
+                from .provision import ProvisionError
+                raise ProvisionError('Only Hermes is given connectors that need a sign-in')
+            # Hermes's own MCP OAuth client: it reads the sign-in HERMES_SEED put in its token store and
+            # refreshes it at the issuer that granted it, as bromigOS lab's client (connectorauth.CLIENT_ID).
+            server['auth'] = 'oauth'
         if agent == 'hermes':
             # The server gets its tools and nothing more: it may not ask the agent's model or the person for anything.
             server.update(sampling={'enabled': False}, elicitation={'enabled': False})
@@ -100,8 +118,10 @@ def validate(options, picked, target):
             raise ProvisionError('NemoClaw messaging remains disabled until its managed image tool restrictions can be enforced')
 
 
-def configure(picked, options, saved=None):
-    """Hidden prompts; caller encrypts the returned values before any plan write."""
+def configure(picked, options, saved=None, again=(), sign_in=None):
+    """Hidden prompts, and the browser sign-ins a plan's connectors need; caller encrypts the
+    returned values before any plan write. `again`: connector ids to sign in to anew even when the
+    plan has a sign-in for them (`bromigos lab provision --sign-in-again`)."""
     from . import catalog
     if not any(s in picked for s in AGENTS):
         return options, {}
@@ -140,10 +160,33 @@ def configure(picked, options, saved=None):
         # Connectors go with the tools question. A plan that had answered it already keeps none.
         choice = input('Connectors by id, separated by spaces; bromigos lab connectors lists them [none]: ').replace(',', ' ').split() if asked_tools else []
         options['connectors'] = [] if choice == ['none'] else choice
-    keyed = [row for row in connector_rows(options, picked) if row['auth'] == 'key']
+    rows = connector_rows(options, picked)
+    keyed = [row for row in rows if row['auth'] == 'key']
     credentials = dict(saved or {})
     # One key serves every agent in the plan. A connector no longer chosen loses its key.
     keys = {k: v for a in AGENTS for k, v in credentials.get(a + '-env', {}).items() if k.startswith('CONNECTOR_') and v}
+    again = {str(i).casefold().strip() for i in again}
+    stray = again - {row['id'] for row in rows if row['auth'] == 'sign-in'}
+    if stray:
+        from .provision import ProvisionError
+        raise ProvisionError('--sign-in-again names ' + ', '.join(sorted(stray)) + ", which isn't a chosen connector that needs a sign-in")
+    for row in rows:
+        if row['auth'] != 'sign-in':
+            continue
+        # The person signs in with their own account, in their browser, here: never anyone else's.
+        from . import connectorauth as O
+        variable = signin_variable(row['id'])
+        try:
+            grant = json.loads(keys.get(variable) or 'null')
+        except ValueError:
+            grant = None
+        if row['id'] in again or not O.valid_grant(grant, row):
+            try:
+                grant = (sign_in or O.sign_in)(row)
+            except O.SignInError as error:
+                from .provision import ProvisionError
+                raise ProvisionError('The ' + row['id'] + ' connector needs a sign-in: ' + str(error)) from None
+        keys[variable] = json.dumps(grant, separators=(',', ':'), sort_keys=True)
     for agent in picked:
         if agent not in AGENTS:
             continue
@@ -167,6 +210,9 @@ def configure(picked, options, saved=None):
                     from .provision import ProvisionError
                     raise ProvisionError('The ' + row['id'] + ' connector needs its key')
             env[variable] = keys[variable]
+        for row in rows:
+            if row['auth'] == 'sign-in':
+                env[signin_variable(row['id'])] = keys[signin_variable(row['id'])]
         credentials[name] = env
     return options, credentials
 
@@ -208,6 +254,11 @@ def configuration(agent, options):
 
 def environment(agent, options, credentials):
     env = dict(credentials)
+    from . import connectorauth as O
+    for row in connector_rows(options):
+        variable = signin_variable(row['id'])
+        if row['auth'] == 'sign-in' and agent == 'hermes':
+            env[variable] = json.dumps(O.hermes_seed(json.loads(env[variable]), server_name(row['id'])), separators=(',', ':'))
     if agent == 'hermes':
         env.update(OPENAI_API_KEY=env['LLM_API_KEY'], CUSTOM_API_KEY=env['LLM_API_KEY'], CUSTOM_BASE_URL=options['endpoint'],
                    API_SERVER_ENABLED='true', API_SERVER_HOST='0.0.0.0', API_SERVER_KEY=env['AGENT_API_KEY'])
@@ -235,6 +286,8 @@ def plan(files, state, roles):
         files[f'agents/{agent}/{name}'] = P.dump(config)
         files[f'helm/{agent}/values.yaml'] = P.dump({agent: {'image': IMAGES[agent]}})
         command = ['hermes', '-p', 'default', 'gateway', 'run'] if agent == 'hermes' else ['node', 'openclaw.mjs', 'gateway', '--allow-unconfigured']
+        if agent == 'hermes' and any(row['auth'] == 'sign-in' for row in connector_rows(opts)):
+            command = ['python3', '-c', HERMES_SEED] + command
         home = '/opt/data/' + opts.get('profile', 'assistant') if agent == 'hermes' else '/home/node/.openclaw'
         # An agent reads its settings and its credentials when it starts. Changed settings change this
         # mark, which restarts it: a dropped connector's server and key then leave the running agent
@@ -341,6 +394,8 @@ def runtime_secrets(state, values):
         for row in connector_rows(opts, chosen):
             if row['auth'] == 'key' and not credentials.get(key_variable(row['id'])):
                 raise P.ProvisionError('The key for the ' + row['id'] + ' connector is missing; run plan with your age identity available')
+            if row['auth'] == 'sign-in' and not credentials.get(signin_variable(row['id'])):
+                raise P.ProvisionError('The sign-in for the ' + row['id'] + ' connector is missing; run plan with your age identity available')
         env = environment(agent, opts, credentials)
         if agent == 'nemoclaw':
             env = {'COMPATIBLE_API_KEY': credentials['LLM_API_KEY']}
@@ -356,6 +411,45 @@ def runtime_secrets(state, values):
             exists = P.kubectl(target, ['-n', 'lab-agents', 'get', 'secret', agent + '-env', '--ignore-not-found', '-o', 'name']).strip()
             P.kubectl(target, ['replace' if exists else 'create', '-f', '-'], P.dump({'apiVersion': 'v1', 'kind': 'Secret', 'metadata': {'name': agent + '-env', 'namespace': 'lab-agents'}, 'type': 'Opaque', 'stringData': env}))
 
+
+# Runs as Hermes's command when a connector needs a sign-in, as the user Hermes runs as, before it.
+# Each CONNECTOR_<ID>_SIGNIN (connectorauth.hermes_seed) becomes the server's files in Hermes's token
+# store (HERMES_HOME/mcp-tokens/<server>.json, .client.json, .meta.json), once: a marker holds the
+# seed's hash, so a restart never puts back a refresh token Hermes has since rotated. Signing in again
+# changes the seed. The variables are then dropped and Hermes starts without them.
+HERMES_SEED = '''import hashlib, json, os, re, sys
+home = os.environ.get("HERMES_HOME") or "/opt/data"
+store = os.path.join(home, "mcp-tokens")
+os.makedirs(store, mode=0o700, exist_ok=True)
+os.chmod(store, 0o700)
+for name in sorted(k for k in os.environ if re.fullmatch(r"CONNECTOR_[A-Z0-9_]+_SIGNIN", k)):
+    raw = os.environ.pop(name)
+    seed = json.loads(raw)
+    server = seed["server"]
+    if not re.fullmatch(r"connector_[a-z0-9_]+", server):
+        raise SystemExit("bad connector server name in " + name)
+    mark = hashlib.sha256(raw.encode()).hexdigest()
+    marker = os.path.join(store, server + ".seed")
+    try:
+        with open(marker) as f:
+            if f.read().strip() == mark:
+                continue
+    except OSError:
+        pass
+    for suffix, part in ((".client.json", "client"), (".meta.json", "meta"), (".json", "tokens")):
+        path = os.path.join(store, server + suffix)
+        fd = os.open(path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(seed[part], f)
+        os.replace(path + ".tmp", path)
+    try:
+        os.unlink(os.path.join(store, server + ".cimd-off"))
+    except OSError:
+        pass
+    with open(marker, "w") as f:
+        f.write(mark)
+os.execvp(sys.argv[1], sys.argv[1:])
+'''
 
 # Whitelist metadata at the source. Never read messages, logs, env files or Secret values.
 HERMES_METADATA = '''import json, os

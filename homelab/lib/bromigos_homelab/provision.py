@@ -418,7 +418,7 @@ def summary(cat, resolved, facts, repo, agents=None, backup_path=""):
         print("  Profile: " + agents.get("profile", "assistant") + "; gateways: " + (", ".join(agents.get("gateways", [])) or "none") + "; tools: " + agents.get("tools", "memory"))
         trusted = {c.casefold().strip() for c in agents.get("trust_connectors") or []}
         for row in A.connector_rows(agents):
-            print("  Connector: " + row["name"] + " (" + row["id"] + ") at " + row["url"] + "; " + ("its key comes from the agent's environment" if row["auth"] == "key" else "no key")
+            print("  Connector: " + row["name"] + " (" + row["id"] + ") at " + row["url"] + "; " + {"key": "its key comes from the agent's environment", "sign-in": "your own sign-in, given to Hermes once and refreshed by it"}.get(row["auth"], "no key")
                   + ("; trusted: Hermes runs its write calls without asking" if row["id"] in trusted else "; Hermes asks before its write calls"))
             if row.get("acts"):
                 print("    Allowed to act. " + row["acts"])
@@ -742,7 +742,8 @@ def main(argv=None):
     parser.add_argument("--services", nargs="+", choices=SUPPORTED, help="Selection from the dashboard tree")
     parser.add_argument("--llm-url", default="", help="Existing LiteLLM, Ollama or vLLM OpenAI-compatible URL, including /v1")
     parser.add_argument("--agent-model", default="", help="Model ID served by the endpoint; otherwise choose interactively")
-    parser.add_argument("--connectors", nargs="*", metavar="ID", help="Connectors for Hermes and OpenClaw, from bromigos lab connectors: ones that need nothing or a key. None: --connectors with no ID")
+    parser.add_argument("--connectors", nargs="*", metavar="ID", help="Connectors for Hermes and OpenClaw, from bromigos lab connectors: ones that need nothing, a key, or (Hermes alone) a sign-in in your browser. None: --connectors with no ID")
+    parser.add_argument("--sign-in-again", nargs="+", default=[], metavar="ID", help="Sign in again to a chosen connector the plan already has a sign-in for")
     parser.add_argument("--allow-acting", nargs="+", default=[], metavar="ID", help="Also give a chosen connector that can spend money or contact people")
     parser.add_argument("--allow-unanswered", nargs="+", default=[], metavar="ID", help="Also give a chosen connector whose address didn't answer when the catalogue was checked")
     parser.add_argument("--trust-connector", nargs="+", default=[], metavar="ID", help="Let Hermes run a chosen connector's write calls without asking you first")
@@ -770,7 +771,7 @@ def main(argv=None):
                 picked = spec.get('services', [])
                 spec['services'] = list(dict.fromkeys(picked + [args.service])) if args.verb == 'add' else [s for s in picked if s != args.service]
                 if any(a in spec['services'] for a in A.AGENTS):
-                    spec['agents'], credentials = A.configure(spec['services'], connector_options(args, spec.get('agents', {})), decrypt(Path(args.repo)))
+                    spec['agents'], credentials = A.configure(spec['services'], connector_options(args, spec.get('agents', {})), decrypt(Path(args.repo)), again=args.sign_in_again)
                 files, _ = infrastructure.plan(spec, state.get('storage_inventory'))
                 repo = generate(args.repo, files)
                 if credentials: encrypt(repo, spec['age_recipient'], credentials)
@@ -801,7 +802,7 @@ def main(argv=None):
                 raise ProvisionError("Commit changes in your lab repository before changing its plan")
             saved = decrypt(existing_repo) if (existing_repo / "secrets.enc.json").exists() else {}
             agent_opts = connector_options(args, options.get("agents") or dict(endpoint=args.llm_url, model=args.agent_model))
-            agent_opts, credentials = A.configure(picked, agent_opts, saved)
+            agent_opts, credentials = A.configure(picked, agent_opts, saved, again=args.sign_in_again)
             options["agents"] = agent_opts
         facts = inventory(target)
         if target["kind"] == "ssh" and args.verb == "plan" and not args.no_account_keys and sys.stdin.isatty():
