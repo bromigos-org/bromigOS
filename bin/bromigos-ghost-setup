@@ -18,7 +18,9 @@ Where things are, from the private overlay (bromigos-private edit), so nothing o
 is in this public code:
   the gateway   endpoints.litellm, with /v1 added      or --gateway URL
   the key       vault.paths.ghost_gateway, PATH#FIELD  or --vault PATH#FIELD
-                (PATH starts with the KV mount, such as secret/...; FIELD defaults to gateway_key)
+                (PATH starts with the KV mount, such as secret/...; FIELD defaults to gateway_key);
+                without either, <vault.root>/ghost/gateway: the overlay's KV prefix, then
+                ghost/gateway, field gateway_key
   Vault         endpoints.vault; its CA is $VAULT_CACERT or ~/.config/homelab/homelab-ca.crt,
                 and that CA is handed to ghost for the gateway too.
 
@@ -39,6 +41,8 @@ sys.path[:0] = ["/usr/lib/bromigos/lib", os.path.join(HOME, ".config/bromigos/li
 import bromigos_private as PRIV  # noqa: E402
 
 DEFAULT_FIELD = "gateway_key"
+# Under the overlay's vault.root (the KV prefix of your lab's own secrets) when nothing names the key.
+DEFAULT_UNDER_ROOT = "ghost/gateway"
 USAGE = "usage: bromigos ghost setup [--gateway URL] [--vault PATH#FIELD] [--store keyring|file] [--no-doctor]"
 
 
@@ -83,10 +87,11 @@ def gateway_url(given):
 
 
 def vault_ref(given):
-    ref = given or PRIV.vault("ghost_gateway")
+    root = PRIV.vault_root().strip("/")
+    ref = given or PRIV.vault("ghost_gateway") or (f"{root}/{DEFAULT_UNDER_ROOT}" if root else "")
     if not ref:
         raise Stop("where is your gateway key in Vault? Give --vault PATH#FIELD, or add "
-                   "vault.paths.ghost_gateway to your private overlay (bromigos-private edit)")
+                   "vault.paths.ghost_gateway (or vault.root) to your private overlay (bromigos-private edit)")
     path, _, field = ref.partition("#")
     path = path.strip("/")
     if "/" not in path:

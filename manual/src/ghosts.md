@@ -659,11 +659,12 @@ fetches OpenCode, the program a ghost session runs in, and hands the key to `gho
 ghost checks the key against the gateway and keeps it in your keyring, never in its
 config file. Then it lists the models the key can use. The key is never shown.
 
-It finds the gateway and the key in your private overlay (`bromigos-private edit`):
+It finds the gateway and the key through your private overlay (`bromigos-private edit`).
+The gateway is `endpoints.litellm`, with `/v1` added. The key is in the field
+`gateway_key` at `ghost/gateway` under `vault.root`, your lab's own Vault folder. If your
+key is somewhere else, name it in the overlay:
 
 ```yaml
-endpoints:
-  litellm: https://gateway.example.org      # /v1 is added
 vault:
   paths:
     ghost_gateway: secret/path/to/your/key   # the field gateway_key; or PATH#FIELD

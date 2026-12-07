@@ -157,6 +157,15 @@ class GhostSetup(unittest.TestCase):
         self.run_setup()
         self.assertIn("ARGS setup --gateway https://gateway.example/v1 --key-stdin", self.calls())
 
+    def test_the_default_path_is_under_the_overlays_vault_root(self):
+        self.write_overlay({"endpoints": {"vault": self.vault, "litellm": "https://gateway.example"},
+                            "vault": {"root": "secret/lab/"}})
+        Vault.entries["/v1/secret/data/lab/ghost/gateway"] = {"gateway_key": "fixture-default"}
+        p = self.run_setup()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("STDIN fixture-default", self.calls())
+        self.assertEqual(Vault.seen, [("/v1/secret/data/lab/ghost/gateway", TOKEN)])
+
     def test_without_the_overlay_it_says_what_to_add(self):
         self.write_overlay({})
         p = self.run_setup()
