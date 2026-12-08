@@ -10,6 +10,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 from test_connect import CONNECT
 from test_ghosts import G  # noqa: F401
@@ -426,6 +427,33 @@ class NeverWaitsUnseen(GcloudCase):
         code, out, err = self.run_cli(FakeTools(), "--check")               # and the command prints them before its plan
         self.assertEqual((code, err), (0, ""), out)
         self.assertLess(out.index("  reading: which permissions"), out.index("change(s):"))
+
+    def test_an_enter_typed_during_the_quiet_reads_doesnt_answer_the_yes(self):
+        # The owner, 2026-12-08: an Enter pressed while the plan read for a minute answered
+        # "Make these changes? [y/N]" with no. A real terminal (a pty) with that Enter typed ahead.
+        import pty
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        tty = os.fdopen(slave, "r", encoding="utf-8")
+        self.addCleanup(tty.close)
+        os.write(master, b"\n")                                            # typed ahead, before the question
+
+        def answer(prompt=""):
+            os.write(master, b"y\n")                                       # typed once the question is asked
+            return tty.readline()
+        tools = FakeTools()
+        with mock.patch("sys.stdin", tty), mock.patch("builtins.input", answer):
+            code, out, err = self.run_cli(tools, "--no-pr")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertNotIn("Nothing was changed", out)
+        self.assertTrue(tools.changes(), "the yes after the question is the answer, not the Enter before it")
+
+    def test_a_piped_answer_is_never_thrown_away(self):
+        tools = FakeTools()
+        with mock.patch("sys.stdin", io.StringIO("y\n")), mock.patch("termios.tcflush") as flush:
+            code, _out, err = self.run_cli(tools, "--no-pr")
+        flush.assert_not_called()
+        self.assertNotEqual(code, 0)                                         # no terminal: it says so, asks nothing
 
     def test_permissions_in_testing_are_said_and_unsupported_ones_left_out(self):
         tools = FakeTools()
