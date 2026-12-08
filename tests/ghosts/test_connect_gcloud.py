@@ -400,6 +400,33 @@ class NeverWaitsUnseen(GcloudCase):
         self.assertIn("  working: make the custom role labOperator", out)
         self.assertLess(out.index("  working: make the custom role"), out.index("  done: make the custom role"))
 
+    def test_the_plan_says_each_read_before_it_runs(self):
+        # The owner, 2026-12-08: the plan printed nothing while list-testable-permissions took a minute, and looked hung.
+        tools = FakeTools()
+        events = []
+        real = tools.__call__
+
+        def run(argv, stdin=None):
+            events.append(("call", argv))
+            return real(argv, stdin)
+        _path, doc = GC.load_file(self.lab, "example-co")
+        jwks = {"keys": [{"kid": "key-one"}]}
+        GC.Plan(run, doc, "example-prod", doc["setup"]["issuer"], jwks, say=lambda words: events.append(("say", words))).read()
+        reads = [i for i, (kind, argv) in enumerate(events) if kind == "call" and argv[0] == "gcloud" and argv[1:3] != ["config", "get-value"]]
+        self.assertTrue(reads)
+        for i in reads:                                                     # each read has its line, said just before it
+            self.assertEqual(events[i - 1][0], "say", events[i][1])
+            self.assertTrue(events[i - 1][1].startswith("  reading: "), events[i - 1][1])
+        said = [w for kind, w in events if kind == "say"]
+        self.assertEqual(len(said), len(reads))
+        self.assertIn("  reading: which permissions a custom role may hold (about a minute)", said)
+        for words in ("the project example-prod", "its APIs", "the workload identity pool lab-pool", "the OIDC provider example-co-broker",
+                      f"the service account {EMAIL}", "the project's role bindings", "the topic lab-events"):
+            self.assertIn(f"  reading: {words}", said)
+        code, out, err = self.run_cli(FakeTools(), "--check")               # and the command prints them before its plan
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertLess(out.index("  reading: which permissions"), out.index("change(s):"))
+
     def test_permissions_in_testing_are_said_and_unsupported_ones_left_out(self):
         tools = FakeTools()
         tools.testable = [{"name": "run.services.get", "customRolesSupportLevel": "NOT_SUPPORTED"},

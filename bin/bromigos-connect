@@ -1049,7 +1049,8 @@ def gcloud(argv, run=None):
         issuer, jwks = GC.lab_keys(run, got.get("--jwks", ""), doc["setup"]["issuer"])
         if issuer != doc["setup"]["issuer"]:
             raise GC.Problem(f"the cluster's issuer is {issuer}, but {company}'s file says {doc['setup']['issuer']}: fix the file first", G.BAD)
-        plan = GC.Plan(run, doc, project, issuer, jwks).read()
+        print(f"Reading what {project} has, as {account} (a minute or two):")
+        plan = GC.Plan(run, doc, project, issuer, jwks, say=print).read()
         print(f"{company}'s Google Cloud identity in {project} (signed in here as {account}, for this run only):")
         print(f"  the lab's broker, {plan.subject}, acting as {plan.email}")
         if plan.steps:

@@ -259,8 +259,9 @@ def _json(run, argv: list):
 class Plan:
     """What is there and what to change, read with the founder's gcloud."""
 
-    def __init__(self, run, doc: dict, project: str, issuer: str, jwks: dict):
+    def __init__(self, run, doc: dict, project: str, issuer: str, jwks: dict, say=None):
         self.run, self.doc, self.project, self.issuer, self.jwks = run, doc, project, issuer, jwks
+        self.say = say or (lambda words: None)
         setup = doc["setup"]
         self.pool, self.provider, self.subject = setup["pool"], setup["provider"], setup["subject"]
         self.email = f"{setup['service_account']}@{project}.iam.gserviceaccount.com"
@@ -268,6 +269,12 @@ class Plan:
         self.steps: list = []      # (words, argv)
         self.notes: list = []      # what it will not do, said once
         self.kids = sorted(k["kid"] for k in jwks["keys"])
+
+    def _read(self, words: str, argv: list):
+        """One read of the plan, said first ("reading: ..."): some take a minute (the testable
+        permissions), and a plan that prints nothing looks hung. Like apply's "working:"."""
+        self.say(f"  reading: {words}")
+        return _json(self.run, argv)
 
     @property
     def principal(self) -> str:
@@ -295,7 +302,8 @@ class Plan:
             elif item == "auto":
                 found = []
                 for job in (False, True):
-                    items = _json(self.run, self.g("run", "jobs" if job else "services", "list", "--format=json"))
+                    items = self._read(f"the project's Cloud Run {'jobs' if job else 'services'} (their runtime accounts)",
+                                       self.g("run", "jobs" if job else "services", "list", "--format=json"))
                     if items is None:
                         self.runtimes_known = False
                     found += [_runtime_of(i, job) or default for i in items or [] if isinstance(i, dict)]
@@ -314,7 +322,7 @@ class Plan:
 
     def read(self) -> "Plan":
         run, p = self.run, self.project
-        found = _json(run, ["gcloud", "projects", "describe", p, "--format=json", f"--billing-project={p}"])
+        found = self._read(f"the project {p}", ["gcloud", "projects", "describe", p, "--format=json", f"--billing-project={p}"])
         if not found or not str(found.get("projectNumber") or "").isdigit():
             error = last_error() if found is None else "its answer has no project number"
             status, account, _err = run(["gcloud", "config", "get-value", "account"])
@@ -328,7 +336,7 @@ class Plan:
                     "Is it the right id, and is that account one of its owners? `gcloud auth login --force` signs in again.")
             raise Problem(f"gcloud could not read the project {p}, signed in as {account}. gcloud said: {error or 'nothing'}. {hint}", 3)
         self.number = str(found["projectNumber"])
-        enabled = _json(run, self.g("services", "list", "--enabled", "--format=json")) or []
+        enabled = self._read("its APIs", self.g("services", "list", "--enabled", "--format=json")) or []
         have = {str((s.get("config") or {}).get("name") or s.get("name", "").rsplit("/", 1)[-1]) for s in enabled if isinstance(s, dict)}
         broker = self.doc["broker"]
         uses = {}
@@ -366,11 +374,13 @@ class Plan:
             self.notes.append(f"Not turned on: {', '.join(held)} (for {', '.join(sorted({u for a in held for u in uses[a]}))}). Compute Engine is off "
                               "in this project, and turning these on would turn it on and make the default compute account, often with Editor. "
                               "With it off there is nothing for those reads to see; they answer that the API is off.")
-        if _json(run, self.g("iam", "workload-identity-pools", "describe", self.pool, "--location=global", "--format=json")) is None:
+        if self._read(f"the workload identity pool {self.pool}",
+                      self.g("iam", "workload-identity-pools", "describe", self.pool, "--location=global", "--format=json")) is None:
             self.steps.append((f"make the workload identity pool {self.pool}",
                                self.g("iam", "workload-identity-pools", "create", self.pool, "--location=global",
                                       "--display-name=Lab agents", "--description=The lab's account broker, by its own service-account tokens")))
-        provider = _json(run, self.g("iam", "workload-identity-pools", "providers", "describe", self.provider, "--location=global",
+        provider = self._read(f"the OIDC provider {self.provider}",
+                              self.g("iam", "workload-identity-pools", "providers", "describe", self.provider, "--location=global",
                                      f"--workload-identity-pool={self.pool}", "--format=json"))
         common = ["--location=global", f"--workload-identity-pool={self.pool}", f"--issuer-uri={self.issuer}",
                   "--attribute-mapping=google.subject=assertion.sub", f"--attribute-condition={self.condition}", "--jwk-json-path={jwks}"]
@@ -391,7 +401,7 @@ class Plan:
                 self.steps.append((f"bring the provider {self.provider} up to date ({', '.join(differs)}"
                                    + (f": keys {', '.join(uploaded) or 'none'} to {', '.join(self.kids)}" if "keys" in differs else "") + ")",
                                    self.g("iam", "workload-identity-pools", "providers", "update-oidc", self.provider, *common)))
-        if _json(run, self.g("iam", "service-accounts", "describe", self.email, "--format=json")) is None:
+        if self._read(f"the service account {self.email}", self.g("iam", "service-accounts", "describe", self.email, "--format=json")) is None:
             self.steps.append((f"make the service account {self.email}",
                                self.g("iam", "service-accounts", "create", self.doc["setup"]["service_account"], "--display-name=Lab agents",
                                       "--description=The company's agents, through the lab's account broker. No key: workload identity only.")))
@@ -405,7 +415,8 @@ class Plan:
             # What Google says of each permission in a custom role of this project: one in testing
             # makes gcloud ask before it is used (said here, so the yes covers it); one a custom role
             # can't hold would fail the step, so it is left out, and said.
-            testable = _json(run, ["gcloud", "iam", "list-testable-permissions", f"//cloudresourcemanager.googleapis.com/projects/{p}",
+            testable = self._read("which permissions a custom role may hold (about a minute)",
+                                  ["gcloud", "iam", "list-testable-permissions", f"//cloudresourcemanager.googleapis.com/projects/{p}",
                                    "--format=json", f"--billing-project={p}"])
             levels = {str(t.get("name")): str(t.get("customRolesSupportLevel") or "SUPPORTED") for t in testable or [] if isinstance(t, dict)}
             testing = [x for x in permissions if levels.get(x) == "TESTING"]
@@ -415,7 +426,7 @@ class Plan:
             if unsupported:
                 self.notes.append(f"Left out of the custom role (Google doesn't let a custom role in this project hold them): {', '.join(unsupported)}.")
                 permissions = [x for x in permissions if x not in unsupported]
-            current = _json(run, self.g("iam", "roles", "describe", act["id"], "--format=json"))
+            current = self._read(f"the custom role {act['id']}", self.g("iam", "roles", "describe", act["id"], "--format=json"))
             flags = [f"--title={act.get('title') or act['id']}", f"--description={act.get('description') or ''}",
                      f"--permissions={','.join(permissions)}", "--stage=GA"]
             if current is None:
@@ -433,7 +444,7 @@ class Plan:
             wanted.append("roles/bigquery.jobUser")
             self.notes.append(f"Give {self.email} roles/bigquery.dataViewer on the billing export dataset {roles['billing_dataset']} only "
                               "(BigQuery's dataset sharing, or bq add-iam-policy-binding); this command does not change a dataset's access.")
-        policy = _json(run, ["gcloud", "projects", "get-iam-policy", p, "--format=json", f"--billing-project={p}"]) or {}
+        policy = self._read("the project's role bindings", ["gcloud", "projects", "get-iam-policy", p, "--format=json", f"--billing-project={p}"]) or {}
         member = f"serviceAccount:{self.email}"
         bound = sorted({b.get("role") for b in policy.get("bindings") or [] if member in (b.get("members") or []) and not b.get("condition")})
         for role in wanted:
@@ -445,7 +456,7 @@ class Plan:
                 self.steps.append((f"take {role} away (the file no longer lists it)",
                                    ["gcloud", "projects", "remove-iam-policy-binding", p, f"--billing-project={p}", f"--member={member}", f"--role={role}", "--condition=None",
                                     "--format=none"]))
-        sa_policy = _json(run, self.g("iam", "service-accounts", "get-iam-policy", self.email, "--format=json")) or {}
+        sa_policy = self._read("who may act as the service account", self.g("iam", "service-accounts", "get-iam-policy", self.email, "--format=json")) or {}
         users = {m for b in sa_policy.get("bindings") or [] if b.get("role") == "roles/iam.workloadIdentityUser" for m in b.get("members") or []}
         if self.principal not in users:
             self.steps.append((f"let the lab's broker act as it: roles/iam.workloadIdentityUser for {self.principal} alone",
@@ -457,7 +468,7 @@ class Plan:
                               "Left as they are; take them away in the console if they should not.")
         runtimes = self.runtime_accounts(roles.get("run_as") or [])
         for runtime in runtimes:
-            runtime_policy = _json(run, self.g("iam", "service-accounts", "get-iam-policy", runtime, "--format=json")) or {}
+            runtime_policy = self._read(f"who may act as {runtime}", self.g("iam", "service-accounts", "get-iam-policy", runtime, "--format=json")) or {}
             if any(b.get("role") == "roles/iam.serviceAccountUser" and member in (b.get("members") or []) for b in runtime_policy.get("bindings") or []):
                 continue
             self.steps.append((f"let it make Cloud Run revisions as {runtime} (restart and scale need it)",
@@ -471,14 +482,14 @@ class Plan:
         for sub in list(dict.fromkeys(list(roles.get("subscriptions") or []) + [e["subscription"] for e in events])):
             if not isinstance(sub, str) or not _TOPIC.fullmatch(sub):
                 raise Problem(f"roles.subscriptions: {str(sub)[:80]} is not a subscription's name", 2)
-            sub_policy = _json(run, self.g("pubsub", "subscriptions", "get-iam-policy", sub, "--format=json")) or {}
+            sub_policy = self._read(f"who may pull the subscription {sub}", self.g("pubsub", "subscriptions", "get-iam-policy", sub, "--format=json")) or {}
             if not any(b.get("role") == "roles/pubsub.subscriber" and member in (b.get("members") or []) for b in sub_policy.get("bindings") or []):
                 self.steps.append((f"let it pull the subscription {sub}", self.g("pubsub", "subscriptions", "add-iam-policy-binding", sub,
                                                                                  f"--member={member}", "--role=roles/pubsub.subscriber", "--format=none")))
         for topic in ((self.doc["broker"].get("acts") or {}).get("topics") or []):
             if not isinstance(topic, str) or not _TOPIC.fullmatch(topic):
                 raise Problem(f"broker.acts.topics: {str(topic)[:80]} is not a topic's name", 2)
-            if _json(run, self.g("pubsub", "topics", "describe", topic, "--format=json")) is None:
+            if self._read(f"the topic {topic}", self.g("pubsub", "topics", "describe", topic, "--format=json")) is None:
                 self.steps.append((f"make the topic {topic} (its agents may publish to it)", self.g("pubsub", "topics", "create", topic)))
         self.notes.append("Billing at the billing-account level (roles/billing.viewer) is not given: it sees every project on the account. "
                           "A founder gives it separately if wanted.")
@@ -515,8 +526,7 @@ class Plan:
         categories brought to the file's. Contacts it does not list are left."""
         if not wanted:
             return
-        run = self.run
-        have = _json(run, self.g("essential-contacts", "list", "--format=json"))
+        have = self._read("the project's essential contacts", self.g("essential-contacts", "list", "--format=json"))
         have = [c for c in have if isinstance(c, dict)] if isinstance(have, list) else []
         for entry in wanted:
             cats = sorted(set(entry["categories"]))
@@ -537,23 +547,24 @@ class Plan:
         """One `roles.events` entry: its topic, the sender's publish right, its
         subscription and, for an alert topic, its notification channel (the
         subscriber's right comes with roles.subscriptions)."""
-        run, p = self.run, self.project
+        p = self.project
         topic, sub = entry["topic"], entry["subscription"]
-        if _json(run, self.g("pubsub", "topics", "describe", topic, "--format=json")) is None:
+        if self._read(f"the event topic {topic}", self.g("pubsub", "topics", "describe", topic, "--format=json")) is None:
             self.steps.append((f"make the event topic {topic}", self.g("pubsub", "topics", "create", topic)))
         sender = SENDERS[entry["sender"]].format(number=self.number)
-        policy = _json(run, self.g("pubsub", "topics", "get-iam-policy", topic, "--format=json")) or {}
+        policy = self._read(f"who may publish to {topic}", self.g("pubsub", "topics", "get-iam-policy", topic, "--format=json")) or {}
         if not any(b.get("role") == "roles/pubsub.publisher" and sender in (b.get("members") or []) for b in policy.get("bindings") or []):
             self.steps.append((f"let {sender.split(':', 1)[1]} publish to {topic} (and nobody new else)",
                                self.g("pubsub", "topics", "add-iam-policy-binding", topic, f"--member={sender}", "--role=roles/pubsub.publisher",
                                       "--format=none")))
-        if _json(run, self.g("pubsub", "subscriptions", "describe", sub, "--format=json")) is None:
+        if self._read(f"the subscription {sub}", self.g("pubsub", "subscriptions", "describe", sub, "--format=json")) is None:
             self.steps.append((f"make the subscription {sub} on {topic} (7 days, never expiring)",
                                self.g("pubsub", "subscriptions", "create", sub, f"--topic={topic}", "--ack-deadline=60",
                                       "--message-retention-duration=7d", "--expiration-period=never")))
         if entry.get("channel"):
             full = f"projects/{p}/topics/{topic}"
-            channels = _json(run, self.g("beta", "monitoring", "channels", "list", '--filter=type="pubsub"', "--format=json"))
+            channels = self._read("the alerts' notification channels",
+                                  self.g("beta", "monitoring", "channels", "list", '--filter=type="pubsub"', "--format=json"))
             found = [c for c in channels if isinstance(c, dict) and (c.get("labels") or {}).get("topic") == full] if isinstance(channels, list) else []
             if not found:
                 self.steps.append((f"make the alerts' Pub/Sub notification channel to {topic} (the broker adds it to the alerting policies)",
