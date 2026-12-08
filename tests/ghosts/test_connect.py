@@ -362,6 +362,27 @@ class AskedOnce(ConnectGoogle):
         self.assertEqual(list(self.store.command.flows.values())[-1]["body"]["customer_data"],
                          {"none": True, "mail": {"domains": ["customer.example"], "addresses": [], "labels": []}})
 
+    def test_the_lab_says_its_clients_are_missing_before_anything_is_asked(self):
+        # BROMI-1840: the receiver's Ready, asked first; the real receiver checks clients only after the answer.
+        self.store.command.no_client = True
+        code, _out, err, asked = self.tty("--mail")
+        self.assertEqual((code, asked), (G.DENIED, []))
+        self.assertIn("isn't set up in the lab yet", err)
+        self.assertIn("bromigos connect google setup --company example-co", err)
+        self.assertEqual(self.store.command.flows, {})
+        self.assertFalse(any("/v1/connect/google/start" in p for p, _ in self.store.requests))
+
+    def test_a_receiver_from_before_ready_goes_on_quietly(self):
+        self.store.command.no_ready = True
+        code, out, err, asked = self.tty(answers=["none"])
+        self.assertEqual((code, err, len(asked)), (0, "", 1), out)
+        self.assertIn("Connected as agents@example.com", out)
+
+    def test_ready_is_asked_once_and_the_flow_goes_on(self):
+        code, out, err, _asked = self.tty(answers=["none"])
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(self.store.command.readies, 1)
+
     def test_kept_answers_are_per_account(self):
         self.store.command.connect_refusal = True
         self.tty(answers=["none"])
@@ -422,6 +443,14 @@ class Loopback(ConnectGoogle):
         self.assertIn("This computer can't reach the lab's sign-in address, so Google will hand the sign-in back here instead.", out)
         loop = [f for f in self.store.command.flows.values() if f.get("port")]
         self.assertEqual((loop[0]["body"]["redirect"], loop[0]["used"]), ("loopback", True))
+
+    def test_no_desktop_client_stops_before_the_loopback(self):
+        self.store.command.callback = "https://lab-callback.invalid/v1/connect/google/callback"
+        self.store.command.no_desktop = True
+        code, out, err = self.run_connect("google", "--company", "example-co", "--customer-data", "none", "--no-browser")
+        self.assertEqual(code, G.DENIED, out)
+        self.assertIn("the lab has no desktop client", err)
+        self.assertEqual([f for f in self.store.command.flows.values() if f.get("port")], [])
 
     def test_a_wrong_code_is_the_labs_refusal(self):
         self.store.command.callback = "https://lab-callback.invalid/v1/connect/google/callback"
