@@ -307,6 +307,9 @@ package() {
   # `bromigos company` (docs/ghosts.md): have your lab make a company's generated secrets, the
   # ones nobody has to choose, or check whether it could (it asks the same receiver as connect)
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-company
+  # `bromigos import claude-export` (docs/ghosts.md): a Claude Team export read here, masked, and
+  # handed to the lab's session store one conversation at a time (lib/bromigos_claude_export.py)
+  install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-import
   # Hyprland's auto-reload held off while a transaction replaces the desktop's default
   # config, then one verified reload (bromigos session hold|release; docs/update.md)
   install -Dm0644 -t "$pkgdir/usr/share/libalpm/hooks/" \

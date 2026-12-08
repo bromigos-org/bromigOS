@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+# bromigos:summary=Bring what your company made with Claude (a Claude Team export's conversations, the pages Claude made in them and its artifacts list) into your lab, as the company's documents its ghosts turn into work
+# bromigos:args=claude-export ZIP... --company NAME [--check] [--json]
+# bromigos:examples=bromigos import claude-export ~/Downloads/data-2026-12-08-batch-0000.zip --company example-co; bromigos import claude-export ~/Downloads/data-*.zip --company example-co --check; bromigos import claude-export export.zip --company example-co --json
+"""bromigos-import (`bromigos import`): bring what your company made elsewhere into your lab (docs/ghosts.md).
+
+  bromigos import claude-export ZIP... --company NAME
+                                      a Claude Team data export, each of its zips (or a loose
+                                      conversations file from one): every conversation, with the
+                                      pages Claude made in it, becomes one of the company's
+                                      documents, linked to the call it came from; the export's
+                                      list of artifacts becomes one more. The company's ghosts
+                                      then turn the plans in them into tickets, goals and work.
+                                      An owner (a founder) of the company only
+      --check                         read the export and say what it holds; send nothing
+      --json                          the result as JSON
+
+Get the export first, on claude.ai as the Team's Primary Owner: the initials at the lower left,
+Organization settings > Data and privacy > Export data. Claude mails a link that works for 24
+hours, signed in to claude.ai; it downloads one zip or several. Run this on them.
+
+The zip is read here, in memory, never unpacked. Each file in it is known by what it holds, not
+its name. The members' list is counted and never sent; secrets (keys, tokens, passwords), e-mail
+addresses and phone numbers are masked before anything leaves this computer. People are only
+"person" and "Claude". The same export again sends nothing; a later export sends only the
+conversations that went on, and each is rewritten in its own document. The export holds no
+artifact's own text, only its title and link (Anthropic's choice): open the link on claude.ai.
+
+It uses the sign-in `bromigos login` keeps and the lab `bromigos connect` uses.
+
+Exit status: 0 everything sent (or, with --check, read), 1 an item the lab refused, 2 a bad
+option or a file that is not an export, 3 not signed in or not an owner of that company,
+4 the lab didn't answer.
+"""
+import json
+import os
+import sys
+import urllib.parse
+
+here = os.path.dirname(os.path.realpath(__file__))
+for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib/bromigos/lib")):
+    if os.path.isdir(candidate):
+        sys.path.insert(0, candidate)
+
+import bromigos_claude_export as X  # noqa: E402
+import bromigos_ghosts as G  # noqa: E402
+
+USAGE = __doc__.split("\n\n", 1)[1]
+REFUSED = 1
+MAX_FILE_BYTES = 512 * 1024 * 1024
+
+
+class BadFile(G.Problem):
+    """A file that is not an export, or one this command won't read."""
+    code = G.BAD
+
+
+def say(words):
+    print("bromigos import: " + words, file=sys.stderr)
+
+
+def read(paths):
+    """{conversations, artifacts, members, projects, files, passed} over every file named."""
+    out = {"conversations": {}, "artifacts": [], "members": 0, "projects": 0, "files": [], "passed": []}
+    for path in paths:
+        try:
+            if os.path.getsize(path) > MAX_FILE_BYTES:
+                raise BadFile(f"{G.clean(os.path.basename(path), 80)} is larger than {MAX_FILE_BYTES >> 20} MiB; "
+                              "a large export comes as several zips: name each one")
+            with open(path, "rb") as handle:
+                raw = handle.read(MAX_FILE_BYTES + 1)
+        except OSError as e:
+            raise BadFile(f"can't read {G.clean(path, 120)}: {e.strerror}")
+        try:
+            found = X.read_export(raw)
+        except ValueError:
+            raise BadFile(f"{G.clean(os.path.basename(path), 80)} is not a Claude export (neither a zip nor a JSON file of one)")
+        for conversation in found["conversations"]:
+            key = str(conversation.get("uuid") or "")
+            if key:
+                out["conversations"][key] = conversation     # a later part wins
+        out["artifacts"] += found["artifacts"]
+        out["members"] += found["members"]
+        out["projects"] += found["projects"]
+        out["files"] += found["files"]
+        out["passed"] += [{"file": name, "why": why} for name, why in found["passed"]]
+    return out
+
+
+def items(found):
+    """[(label, body)]: each conversation with anything in it, then the artifacts list."""
+    out = []
+    for key, conversation in found["conversations"].items():
+        if not X.UUID_RE.fullmatch(key):
+            continue
+        item = X.flatten(conversation)
+        if item is not None:
+            out.append((item.get("name") or "a conversation", {"schema": 1, "kind": "conversation", "key": key, "item": item}))
+    rows = X.flat_artifacts(found["artifacts"])
+    if rows:
+        out.append(("the artifacts list", {"schema": 1, "kind": "artifacts", "key": "list", "item": {"artifacts": rows}}))
+    return out
+
+
+def send(store, company, body):
+    """The store's answer to one item: {status, import_id, version, counts}."""
+    try:
+        return store.send("POST", f"/v1/t/{urllib.parse.quote(company, safe='')}/imports/claude", body)
+    except G.Problem as e:
+        if e.status == 403:
+            raise G.Denied(f"you're not an owner of {company}, or this sign-in can't answer for you: only an owner (a founder) "
+                           "brings the company's Claude export in, from a computer signed in with `bromigos login`.", e.status, e.body)
+        if e.status == 404:
+            raise G.NotFound(f"your lab doesn't know {company} as one of your companies, or its session store is older than this "
+                             "bromigos (it has no Claude imports). `bromigos connect` lists your companies by their short names.",
+                             e.status, e.body)
+        raise
+
+
+def claude_export(argv):
+    args, got, paths, company = list(argv), {}, [], None
+    while args:
+        a = args.pop(0)
+        if a in ("--check", "--json"):
+            got[a] = True
+        elif a == "--company" and args:
+            company = args.pop(0)
+        elif a.startswith("--company="):
+            company = a.split("=", 1)[1]
+        elif not a.startswith("-"):
+            paths.append(a)
+        else:
+            say(f"unknown option {G.clean(a, 30)}. `bromigos import --help` lists them.")
+            return G.BAD
+    if not paths:
+        say("name the export's zip, or each of its zips: bromigos import claude-export ~/Downloads/data-*.zip --company example-co")
+        return G.BAD
+    if not company or not G._SLUG.fullmatch(company):
+        say("name the company by its short name, as `bromigos connect` lists it: --company example-co")
+        return G.BAD
+    try:
+        found = read(paths)
+    except G.Problem as e:
+        say(e.words)
+        return e.code
+    todo = items(found)
+    doc = {"schema": 1, "company": company, "check": bool(got.get("--check")), "files": found["files"], "passed": found["passed"],
+           "conversations": len(found["conversations"]), "artifacts": len(found["artifacts"]), "members_dropped": found["members"],
+           "projects": found["projects"], "items": len(todo), "sent": {"queued": 0, "replaced": 0, "unchanged": 0}, "refused": []}
+    if not todo:
+        say("nothing in it to bring in: no conversation with anything said, and no artifacts. "
+            + (f"Files passed over: {', '.join(G.clean(p['file'], 60) + ' (' + p['why'] + ')' for p in found['passed'][:5])}." if found["passed"] else ""))
+        return G.BAD
+    if not got.get("--check"):
+        try:
+            cfg = G.load_config()
+            store = G.Store(cfg["url"], cache=G.Cache(G.cache_dir(), cfg["url"]))
+            for label, body in todo:
+                try:
+                    answer = send(store, company, body)
+                except G.Problem as e:
+                    if e.status in (400, 413):
+                        doc["refused"].append({"item": G.clean(label, 80), "why": G.clean(str((e.body or {}).get("reason") or e.words), 120)})
+                        continue
+                    raise
+                status = answer.get("status")
+                if status in doc["sent"]:
+                    doc["sent"][status] += 1
+                if answer.get("counts"):
+                    doc["lab"] = answer["counts"]
+        except G.Unreachable as e:
+            say(f"your lab didn't answer ({G.lab_unreachable(e)}). Run the same command again: what it took already is kept once.")
+            return e.code
+        except G.Problem as e:
+            say(e.words)
+            return e.code
+    if got.get("--json"):
+        print(json.dumps(doc, indent=1, ensure_ascii=False))
+    else:
+        print(render(doc))
+    return REFUSED if doc["refused"] else G.OK
+
+
+def render(doc):
+    lines = [f"Claude export for {doc['company']}: {doc['conversations']} conversations, {doc['artifacts']} artifacts listed, "
+             f"{doc['projects']} projects (not brought in), the members' list ({doc['members_dropped']}) dropped."]
+    if doc["passed"]:
+        lines.append("Passed over: " + ", ".join(f"{G.clean(p['file'], 60)} ({p['why']})" for p in doc["passed"][:8]) + ".")
+    if doc["check"]:
+        lines.append(f"Would send {doc['items']} items: each conversation with anything said in it, and the artifacts list. Nothing sent (--check).")
+        return "\n".join(lines)
+    sent = doc["sent"]
+    lines.append(f"Sent: {sent['queued']} new, {sent['replaced']} changed, {sent['unchanged']} already there.")
+    for refused in doc["refused"]:
+        lines.append(f"  ✕ {refused['item']}: refused by the lab ({refused['why']})")
+    lines.append("Your lab writes each as one of the company's documents within about 15 minutes (the Documents screen, "
+                 "folder \"Claude conversations\"), linked to its call; the next morning its ghosts turn the plans in them into "
+                 "tickets and work, on the Dossier \"From Claude: plans and briefs into work\".")
+    lines.append("The export holds no artifact's own text, only its title and link: open those on claude.ai.")
+    return "\n".join(lines)
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help") or any(a in ("-h", "--help") for a in argv):
+        print(USAGE)
+        return G.OK if argv else G.BAD
+    if argv[0] == "claude-export":
+        return claude_export(argv[1:])
+    say(f"unknown kind {G.clean(argv[0], 30)}: `claude-export` is the one there is. `bromigos import --help` says more.")
+    return G.BAD
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        sys.exit(141)

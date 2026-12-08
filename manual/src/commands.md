@@ -94,6 +94,7 @@ This page lists the commands by task first, then each one in full.
 | [`bromigos ghosts`](#bromigos-ghosts) | See what [your ghosts](ghosts.md), your AI coding agents, are doing: every session, one in full with `show GS-12`, one live with `watch`, and the BRODEC jobs and Claude Code sessions on this computer with `local`. `requests` lists what they've asked you and `answer Q-41 --choice ID` answers one; `inbox` is what needs you. `register` lets ghosts leave notes in your Claude Code session, `send` and `ask` leave one yourself, `mailbox accept` decides what reaches a session, and `edition` shares a run's proof. |
 | [`bromigos connect`](#bromigos-connect) | What each of your companies has connected for [its ghosts](ghosts.md#connections): Google Workspace, mail, the tracker, GitHub, the model accounts (benched or not), its own tools, budgets and switches. A row that isn't connected says what it takes. `github --company example-co` makes [the company's GitHub App](ghosts.md#give-your-ghosts-read-access-to-your-code), which lets the lab read its private code: two clicks on GitHub. For a company's owners. `token --name notify_slack` stores the company's Slack webhook for [notices](ghosts.md#notices-in-slack-or-discord), and `--test` posts a test message to it. |
 | [`bromigos company`](#bromigos-company) | Have your lab make [a company's generated secrets](ghosts.md#make-a-companys-secrets), the ones nobody has to choose, and see what's still to do by hand. `setup example-co --check` only checks whether each could be made. For a company's owners. |
+| [`bromigos import`](#bromigos-import) | Bring what your company made with Claude into your lab: `claude-export ZIP --company example-co` takes [a Claude Team export](ghosts.md#bring-in-what-you-made-with-claude), and each conversation becomes one of the company's documents, linked to its call, that its ghosts turn into tickets and work. `--check` only reads it. For a company's owners. |
 | [`bromigos traces`](#bromigos-traces) | Open [the lab's trace store](traces.md), where you see what every ghost, company, ticket and model spent: `sign-in` opens it and puts its admin password on your clipboard, read from the cluster with your own kube access. |
 | [`bromigos ghost setup`](#bromigos-ghost-setup) | Connect [ghost](ghosts.md#ghost-the-coding-agent-you-drive), the coding agent in your terminal, to your lab's model gateway: your key from Vault with your own Vault login, into your keyring, never shown. When your lab has a ticket service, also [your company's tickets](ghosts.md#tickets-from-ghost), with nothing to fill in: your company map with your own GitHub login, and your own tickets key, made when you have none. Run `vault login` and `gh auth login` first. |
 | [`bromigos ghost tickets-key`](#bromigos-ghost-tickets-key) | Make your own key for [your company's ticket service](ghosts.md#tickets-from-ghost) in Vault, with your own Vault login, never shown. `--check` only says whether you have one. `bromigos ghost setup` does this too. |
@@ -1772,6 +1773,24 @@ Options:
       --no-restart  Write and render only: don't restart hypridle
   -h, --help        Print help
 ```
+
+### bromigos import
+
+Bring what your company made with Claude (a Claude Team export's conversations, the pages Claude made in them and its artifacts list) into your lab, as the company's documents its ghosts turn into work.
+
+```text
+bromigos import claude-export ZIP... --company NAME [--check] [--json]
+```
+
+For example:
+
+```text
+bromigos import claude-export ~/Downloads/data-2026-12-08-batch-0000.zip --company example-co
+bromigos import claude-export ~/Downloads/data-*.zip --company example-co --check
+bromigos import claude-export export.zip --company example-co --json
+```
+
+From the `bromigos-core` package.
 
 ### bromigos install
 

@@ -207,6 +207,7 @@ class Store:
         self.reqs = json.loads(json.dumps(REQUESTS))
         self.answers = {}             # answer_key -> (request id, the resolution)
         self.posts = []               # (method, path, body) of every write
+        self.claude_imports = {}      # "<kind>:<key>" -> the item's SHA-256 (bromigos import claude-export)
         self.answer_script = []       # what the next answers do: "drop" (take it, then no reply), "503"
         self.seen = {}                # session id -> seen_seq
         self.notices = list(NOTICES)
@@ -371,9 +372,28 @@ class Handler(CommandRoutes, MailRoutes, BaseHTTPRequestHandler):
             return self.send_json(200, {"schema": 1, "seen_seq": st.seen[rest[1]]})
         if len(rest) == 3 and rest[0] == "requests" and rest[2] == "answer" and self.command == "POST":
             return self._answer(rest[1], body)
+        if rest == ["imports", "claude"] and self.command == "POST":
+            return self._claude_import(body)
         if self.mail_write(rest, body):
             return
         return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+
+    def _claude_import(self, body):
+        """The store's POST /v1/t/{t}/imports/claude: owners only, once per key and version."""
+        st = self.store
+        if self.headers.get("Authorization", "").removeprefix("Bearer ") != TOKEN:
+            return self.send_json(403, {"error": "forbidden", "reason": "an owner hands the lab the company's Claude export"})
+        if body.get("kind") not in ("conversation", "artifacts") or not isinstance(body.get("item"), dict) or not body.get("key"):
+            return self.send_json(400, {"error": "bad_request", "reason": "claude_import_item_not_valid"})
+        import hashlib
+        version = hashlib.sha256(json.dumps(body["item"], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+        key = f"{body['kind']}:{body['key']}"
+        with st.lock:
+            held = st.claude_imports.get(key)
+            st.claude_imports[key] = version
+        status = "queued" if held is None else "unchanged" if held == version else "replaced"
+        return self.send_json(200, {"schema": 1, "status": status, "import_id": "cim_" + version[:24], "version": version,
+                                    "counts": {"queued": len(st.claude_imports)}})
 
     do_POST = _write  # noqa: N815
     do_PUT = _write  # noqa: N815

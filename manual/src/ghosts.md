@@ -280,6 +280,43 @@ It ends with 0 when nothing failed and 1 when a secret failed. It ends with 3 wh
 signed in, aren't an owner of that company, or your lab has nothing set up to make for it yet.
 It ends with 4 when your lab didn't answer.
 
+### Bring in what you made with Claude
+
+When you plan with Claude on claude.ai (your Claude Team account, in a call or on your own),
+the plans, briefs and pages it makes stay on claude.ai. Bring them into your company, where
+its ghosts read them and turn them into work:
+
+1. On claude.ai, as the Team's Primary Owner: your initials at the lower left, **Organization
+   settings > Data and privacy > Export data**.
+2. Claude mails you a link. Open it within 24 hours, signed in to claude.ai. One zip
+   downloads, or several for a large export.
+3. Run:
+
+```
+bromigos import claude-export ~/Downloads/data-*.zip --company example-co
+bromigos import claude-export ~/Downloads/data-*.zip --company example-co --check   # only read it
+```
+
+The zip is read on your computer and never unpacked. The members' list is dropped, and keys,
+passwords, e-mail addresses and phone numbers are masked before anything leaves your computer;
+people are only "Person" and "Claude". Each conversation, with the pages Claude made in it,
+becomes one of the company's documents within about 15 minutes (the Documents screen, folder
+"Claude conversations"), linked to the call it came from. The next morning the company's
+ghosts read what came in: open items become tickets, goals are matched to the quarter's
+objectives or suggested to you, and the Dossier "From Claude: plans and briefs into work"
+shows each plan beside the live work it started. Only what your company's rules let start
+by itself starts; anything about money, a sign-in, legal terms or sending outside waits for
+you.
+
+Run it again on a later export: only the conversations that went on are sent, and each is
+rewritten in its own document. Anthropic's export holds no artifact's own text, only its
+title and link, so the artifacts list has links to open on claude.ai. Anthropic offers no way
+to make the export by itself on the Team plan: the Primary Owner's click is needed each time.
+
+It ends with 0 when everything was sent (or read, with `--check`), 1 when the lab refused an
+item, 2 for a bad option or a file that isn't an export, 3 when you aren't signed in or
+aren't an owner of that company, and 4 when your lab didn't answer.
+
 ### Give your ghosts read access to your code
 
 Your lab reads a company's private repositories with the company's own GitHub App. Until the

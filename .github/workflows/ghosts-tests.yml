@@ -19,6 +19,8 @@ on:
       - "bin/bromigos-ghosts-mcp"
       - "bin/bromigos-connect"
       - "bin/bromigos-company"
+      - "bin/bromigos-import"
+      - "lib/bromigos_claude_export.py"
       # a new command in bin/ needs its install line (tests/ghosts/test_packaged.py)
       - "bin/bromigos-*"
       - "desktop/bin/bromigos-*"
@@ -63,6 +65,8 @@ on:
       - "bin/bromigos-ghosts-mcp"
       - "bin/bromigos-connect"
       - "bin/bromigos-company"
+      - "bin/bromigos-import"
+      - "lib/bromigos_claude_export.py"
       # a new command in bin/ needs its install line (tests/ghosts/test_packaged.py)
       - "bin/bromigos-*"
       - "desktop/bin/bromigos-*"
@@ -135,3 +139,4 @@ jobs:
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_connect_gcloud.py'"
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_connect_gsetup.py'"
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_company.py'"
+          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_import.py'"
