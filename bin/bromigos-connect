@@ -174,6 +174,7 @@ import bromigos_ghosts as G  # noqa: E402
 import bromigos_claude_connect as CC  # noqa: E402
 import bromigos_gcloud_connect as GC  # noqa: E402
 import bromigos_gsetup as GS  # noqa: E402
+import bromigos_term as T  # noqa: E402
 
 USAGE = __doc__.split("\n\n", 1)[1]
 
@@ -296,15 +297,16 @@ def google(argv):
         print(("Your browser opened Google's page. If it did not, open:" if opened else "Open this in your browser on this computer:") + f"\n\n  {url}\n")
         print("Waiting for Google (10 minutes)...")
         deadline = G.now() + 600
-        while G.now() < deadline:
-            G.sleep(2)
-            flow = G.connect_flow(store, started.get("flow", ""))
-            if flow.get("state") == "done":
-                print("\n".join(G.wrap(G.clean(flow.get("words"), 300), "")))
-                return G.OK
-            if flow.get("state") == "refused":
-                say(G.clean(flow.get("words"), 300) or "not connected")
-                return G.DENIED
+        with T.waiting():
+            while G.now() < deadline:
+                G.sleep(2)
+                flow = G.connect_flow(store, started.get("flow", ""))
+                if flow.get("state") == "done":
+                    print("\n".join(G.wrap(G.clean(flow.get("words"), 300), "")))
+                    return G.OK
+                if flow.get("state") == "refused":
+                    say(G.clean(flow.get("words"), 300) or "not connected")
+                    return G.DENIED
         say("no answer from Google within 10 minutes; nothing was connected. Run this again.")
         return G.UNREACHABLE
     except G.Unreachable as e:
@@ -681,7 +683,13 @@ def install_app(store, company, org, doc, no_browser):
 
 
 def wait_flow(store, flow, said, events=False, lab_pins=""):
-    """The lab's flow until it's done or refused, or the hour ends ({} then)."""
+    """The lab's flow until it's done or refused, or the hour ends ({} then). Ctrl-C ends it, however
+    the terminal sends it (lib/bromigos_term.py)."""
+    with T.waiting():
+        return _wait_flow(store, flow, said, events, lab_pins)
+
+
+def _wait_flow(store, flow, said, events, lab_pins):
     deadline = G.now() + 3600
     while G.now() < deadline:
         G.sleep(2)
@@ -719,17 +727,20 @@ def after_flow(store, company, org, state, events=False, lab_pins=False):
 
 
 def wait_reads(store, company, org, name):
+    """Until the lab says what the App reads, or about 12 minutes. Ctrl-C ends it, however the
+    terminal sends it (lib/bromigos_term.py)."""
     print("Waiting for the lab to pick up the App (up to about 10 minutes)...")
     deadline = G.now() + 720
-    while True:
-        reads = G.keep_asking(store, lambda s: G.github_reads(s, company), deadline, say)
-        if reads.get("listed"):
-            print("\n".join(G.render_github_reads(reads, company, org, name)))
-            print("\n".join(G.wrap(G.GITHUB_WORKS, "")))
-            return G.OK
-        if reads.get("why") not in ("no_app",) or G.now() >= deadline:
-            break
-        G.sleep(15)
+    with T.waiting():
+        while True:
+            reads = G.keep_asking(store, lambda s: G.github_reads(s, company), deadline, say)
+            if reads.get("listed"):
+                print("\n".join(G.render_github_reads(reads, company, org, name)))
+                print("\n".join(G.wrap(G.GITHUB_WORKS, "")))
+                return G.OK
+            if reads.get("why") not in ("no_app",) or G.now() >= deadline:
+                break
+            G.sleep(15)
     say(f"the lab kept the App, but couldn't yet say what it reads: {G.clean(reads.get('words'), 200) or 'no answer'} "
         f"Run `bromigos connect github --company {company}` again later to see it.")
     return 5
@@ -748,7 +759,8 @@ def loopback(store, url, state, port, no_browser):
     print("Choose the company's Google account and allow every permission it asks for.")
     open_google(url, no_browser)
     print("Waiting for Google (10 minutes)...")
-    code, why = G.catch_loopback(port, state)
+    with T.waiting():
+        code, why = G.catch_loopback(port, state)
     if code is None:
         say(why)
         return G.UNREACHABLE if "minutes" in why or "busy" in why else G.DENIED
@@ -819,7 +831,8 @@ def tool(kind, argv):
             return after_notice(store, company, name, G.OK) if notice else G.OK
         settle = int(res.get("synced_within_s") or 420)
         print(f"Waiting for the lab to report it (up to about {settle // 60 + 10} minutes)...")
-        state, row = G.wait_for_report(store, company, G.clean(res.get("row"), 80) or ("tool." + name if name else "admin"), since, settle)
+        with T.waiting():
+            state, row = G.wait_for_report(store, company, G.clean(res.get("row"), 80) or ("tool." + name if name else "admin"), since, settle)
         if state == "connected":
             detail = G.connection_line(row, G.now())
             print(f"Connected: the lab reports {label} of {company} connected" + (f" ({detail})." if detail else "."))
@@ -1007,7 +1020,8 @@ def claude(argv, setup=None, check=None):
         if not CC.TOKEN_RE.fullmatch(token):
             raise CC.Problem(f"what `claude setup-token` printed isn't a setup token ({len(token)} characters after cleaning): nothing was stored",
                              G.DENIED)
-        ok, why = (check or CC.signs_in)(token)
+        with T.waiting():
+            ok, why = (check or CC.signs_in)(token)
         if not ok:
             raise CC.Problem(f"the token did not sign in: {G.clean(why, 300)}. Nothing was stored", G.DENIED)
         length = len(token)
@@ -1087,6 +1101,11 @@ def main(argv):
 if __name__ == "__main__":
     try:
         sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        T.reset()
+        print(file=sys.stderr)
+        say("stopped (Ctrl-C). Run the same command again to go on.")
+        sys.exit(130)
     except BrokenPipeError:
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
         sys.exit(141)

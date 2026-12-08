@@ -103,54 +103,60 @@ def token_in(output: str) -> str:
     return clean("".join(out))
 
 
-def run_setup_token(shield: Shield, argv=("claude", "setup-token")) -> int:
+def run_setup_token(shield: Shield, argv=("claude", "setup-token"), in_fd=None, out_fd=None) -> int:
     """`claude setup-token` in a terminal of its own (it opens the browser and waits for the
     sign-in): what it prints goes through `shield` to this terminal, what is typed here goes to
-    it. Its exit status."""
+    it. Its exit status. However it ends (done, an error, Ctrl-C, SIGTERM), this terminal is put
+    back (lib/bromigos_term.py): Claude Code's screen turns on keyboard modes it turns off only in
+    what it prints after the token, which the shield never shows."""
     import pty
     import select
     import sys
-    import termios
     import tty
 
-    try:
-        pid, fd = pty.fork()
-    except OSError as error:
-        raise Problem(f"could not open a terminal for `claude setup-token`: {error.strerror}", 2) from error
-    if pid == 0:                                   # the child: claude in the new terminal
+    import bromigos_term as T
+
+    if in_fd is None:
+        in_fd = sys.stdin.fileno() if sys.stdin and sys.stdin.isatty() else None
+    if out_fd is None:
+        out_fd = sys.stdout.fileno()
+    stdin = in_fd if T.is_tty(in_fd) else None
+    with T.child_screen(stdin, out_fd) as modes:
         try:
-            os.execvp(argv[0], list(argv))
-        except OSError:
-            os._exit(127)
-    stdin = sys.stdin.fileno() if sys.stdin and sys.stdin.isatty() else None
-    saved = termios.tcgetattr(stdin) if stdin is not None else None
-    try:
-        if stdin is not None:
-            tty.setraw(stdin)
-        while True:
-            ready, _w, _x = select.select([fd] + ([stdin] if stdin is not None else []), [], [])
-            if fd in ready:
-                try:
-                    data = os.read(fd, 4096)
-                except OSError:                    # the child's terminal closed: it ended
-                    break
-                if not data:
-                    break
-                out = shield.feed(data)
-                if out:
-                    os.write(sys.stdout.fileno(), out)
-            if stdin is not None and stdin in ready:
-                typed = os.read(stdin, 1024)
-                if typed:
-                    os.write(fd, typed)
-    finally:
-        if saved is not None:
-            termios.tcsetattr(stdin, termios.TCSAFLUSH, saved)
+            pid, fd = pty.fork()
+        except OSError as error:
+            raise Problem(f"could not open a terminal for `claude setup-token`: {error.strerror}", 2) from error
+        if pid == 0:                               # the child: claude in the new terminal
+            try:
+                os.execvp(argv[0], list(argv))
+            except OSError:
+                os._exit(127)
         try:
-            os.close(fd)
-        except OSError:
-            pass
-    _pid, status = os.waitpid(pid, 0)
+            if stdin is not None:
+                tty.setraw(stdin)
+            while True:
+                ready, _w, _x = select.select([fd] + ([stdin] if stdin is not None else []), [], [])
+                if fd in ready:
+                    try:
+                        data = os.read(fd, 4096)
+                    except OSError:                # the child's terminal closed: it ended
+                        break
+                    if not data:
+                        break
+                    out = shield.feed(data)
+                    if out:
+                        modes.feed(out)            # what reached this terminal, not what was hidden
+                        os.write(out_fd, out)
+                if stdin is not None and stdin in ready:
+                    typed = os.read(stdin, 1024)
+                    if typed:
+                        os.write(fd, typed)
+        finally:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        _pid, status = os.waitpid(pid, 0)
     code = os.waitstatus_to_exitcode(status)
     if code == 127:
         raise Problem("there is no `claude` on this computer: install Claude Code, then run this again", 2)

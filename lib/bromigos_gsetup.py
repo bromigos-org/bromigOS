@@ -198,9 +198,13 @@ def client_files(project: str, folder: str) -> dict:
 
 
 def login(account: str) -> int:
-    """`gcloud auth login ACCOUNT` in this terminal: Google's page in the browser, for that account."""
+    """`gcloud auth login ACCOUNT` in this terminal: Google's page in the browser, for that account.
+    The terminal is put back after, however it ends (lib/bromigos_term.py)."""
+    import bromigos_term as T
+
     try:
-        return subprocess.run(["gcloud", "auth", "login", account], check=False).returncode
+        with T.child_screen():
+            return subprocess.run(["gcloud", "auth", "login", account], check=False).returncode
     except FileNotFoundError:
         return 127
 

@@ -154,6 +154,10 @@ on the bar.
 3. To put every key back as bromigOS set them, run `bromigos keys reset`. It also removes
    your own shortcuts, and asks first.
 
+## Keys in a terminal print codes like `^[[99;5u`
+
+If keys print codes like `^[[99;5u` (and Ctrl-C does nothing), run `reset` or `printf '\e[<u\e[?1004l'`.
+
 ## Signing in says there's no keyring, or it's locked
 
 bromigOS keeps sign-ins in your keyring, and your login password unlocks it.
