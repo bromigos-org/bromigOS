@@ -1300,9 +1300,14 @@ def cmd_status(args):
     got, rest = options(args, ("--json",), ("--company",))
     if rest:
         raise G.Bad(f"status takes no {G.clean(rest[0], 30)!r}")
-    cfg = G.load_config()
+    companies = narrow(got.get("--company"))
+    cfg = G.load_config(need_url=False)
+    if not cfg["url"]:
+        raise G.Bad("no supported session reader is available. The person API is disabled by default on "
+                    "independent fleets, so status cannot read runs. If your fleet provides a reader, "
+                    f"set its url in {G.home_short(G.config_path())}.")
     store = store_for(cfg)
-    doc = G.status_view(store, narrow(got.get("--company")))
+    doc = G.status_view(store, companies)
     stale_head = store.stale is not None
     if "--json" in got:
         dump(dict({"kind": "ghosts.status", "companies": doc["companies"]}, **stale_fields(store)))
