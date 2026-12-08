@@ -2537,6 +2537,75 @@ def mail_marking(text):
     return doc
 
 
+# The customer-material answers typed for a sign-in, kept on this computer (mode 600) by company and
+# connection, so they are asked once: `pending` from a try that then stopped (no clients in the
+# lab yet, Google refused, no answer in time), `sent` once the lab took the sign-in. The lab
+# lists only whether an account is marked (`customer_data`: marked | not_marked), never the
+# answer, so a sent answer is reused only while the lab still says marked.
+ANSWERS = "connect-answers.json"
+
+
+def answers_path(environ=os.environ):
+    return os.path.join(cache_dir(environ), ANSWERS)
+
+
+def _answers(environ=os.environ):
+    try:
+        with open(answers_path(environ), encoding="utf-8") as f:
+            doc = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return doc if isinstance(doc, dict) else {}
+
+
+def kept_answer(company, connection, environ=os.environ):
+    """{"customer_data": {...}, "mail"?: {...}, "state": pending|sent, "at": YYYY-MM-DD}, or {}."""
+    item = _answers(environ).get(f"{company}/{connection or 'default'}")
+    if not isinstance(item, dict) or not isinstance(item.get("customer_data"), dict) or item.get("state") not in ("pending", "sent"):
+        return {}
+    try:
+        if item["customer_data"] != {"none": True}:
+            customer_marking(json.dumps(item["customer_data"]))
+        if "mail" in item:
+            mail_marking(json.dumps(item["mail"]))
+    except Problem:
+        return {}
+    return item
+
+
+def keep_answer(company, connection, customer, state, environ=os.environ):
+    """Keep the answers sent with a sign-in (`customer`, the lab's marking with mail under `mail`),
+    only readable by this account. Best effort: a computer that can't write it just asks again."""
+    doc = _answers(environ)
+    doc[f"{company}/{connection or 'default'}"] = {
+        "customer_data": {k: v for k, v in customer.items() if k != "mail"},
+        **({"mail": customer["mail"]} if "mail" in customer else {}),
+        "state": state, "at": time.strftime("%Y-%m-%d")}
+    path = answers_path(environ)
+    try:
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        tmp = f"{path}.{os.getpid()}.tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(doc, f, indent=1, sort_keys=True)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def marking_words(customer):
+    """`none`, or `folders=A,B calendars=C`: an answer to the customer-material question, as typed."""
+    if customer.get("none"):
+        return "none"
+    return " ".join(f"{k}={','.join(v)}" for k, v in sorted(customer.items()) if k != "mail" and isinstance(v, list)) or "none"
+
+
+def mail_words(mail):
+    """`none`, or `domains=A addresses=B labels=C`: an answer to whose mail is customers'."""
+    return " ".join(f"{k}={','.join(mail.get(k) or [])}" for k in MAIL_MARK if mail.get(k)) or "none"
+
+
 def client_file(path):
     """(kind, {client_id, client_secret}) from a client file Google offered when the client was made:
     `web` for a Web application client, `desktop` for a Desktop app client."""
@@ -2583,6 +2652,24 @@ def connect_start(store, company, customer, redirect="web", connection="", use="
     return store.send("POST", "/v1/connect/google/start", body)
 
 
+def connect_probe(store, company, connection="", use="all", replace=False, mail=False):
+    """Every refusal the lab's receiver can give before the customer question, with no typing:
+    a start sent without `customer_data`, which the receiver refuses (`customer_data_needed`)
+    only once it has checked the founder, the company and the account. Any other refusal is
+    raised. (The receiver checks its clients after the answer, so `no_client` can still come at
+    the real start; the answers typed for it are kept, keep_answer.)"""
+    body = {"company": company, "redirect": "web", "surface": "cli"}
+    if connection:
+        body.update(connection=connection, use=use, replace=bool(replace))
+    if mail:
+        body["mail"] = True
+    try:
+        store.send("POST", "/v1/connect/google/start", body)
+    except Problem as e:
+        if e.reason not in ("customer_data_needed", "customer_mail_needed"):
+            raise
+
+
 def connect_remove(store, company, connection):
     """Remove a further Google account of the company (the default one is disconnected, not removed)."""
     return store.send("POST", "/v1/connect/google/remove", {"company": company, "connection": connection, "surface": "cli"})
@@ -2594,11 +2681,13 @@ def connect_use(store, company, connection, use):
 
 
 def google_row(store, company, connection):
-    """The company's row for that Google account in the list (`google.<name>`), or None."""
+    """The company's row for that Google account in the list (`google.<name>`, or `google` for its
+    main one when `connection` is empty), or None."""
     doc = connections(store, [company])
+    want = f"google.{connection}" if connection else "google"
     for c in doc.get("connections") or []:
         if c.get("company") == company:
-            return next((e for e in c.get("entries") or [] if e.get("id") == f"google.{connection}"), None)
+            return next((e for e in c.get("entries") or [] if e.get("id") == want), None)
     return None
 
 
@@ -2622,6 +2711,31 @@ def resolves(host):
         socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)
         return True
     except (OSError, UnicodeError):
+        return False
+
+
+REACH_TIMEOUT = 4.0
+
+
+def reachable(host, port=443, timeout=None):
+    """Whether Google's redirect back to `host` can land: the name resolves here AND it takes a TLS
+    connection (TCP, then the handshake; no request) within REACH_TIMEOUT seconds. 2026-12-08: the
+    lab's tailnet name resolved through MagicDNS but port 443 hung, and the browser span for ever
+    after Allow. The certificate isn't judged here (the browser does that); only that it answers."""
+    import socket
+    import ssl
+    if not resolves(host):
+        return False
+    timeout = REACH_TIMEOUT if timeout is None else timeout
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    try:
+        with socket.create_connection((host, int(port or 443)), timeout=timeout) as raw:
+            raw.settimeout(timeout)
+            with ctx.wrap_socket(raw, server_hostname=host):
+                return True
+    except (OSError, ValueError, UnicodeError):
         return False
 
 

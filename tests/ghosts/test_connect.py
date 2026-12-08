@@ -25,7 +25,18 @@ def load_connect():
 CONNECT = load_connect()
 
 
+REACHABLE = G.reachable
+
+
 class Connect(Base):
+    def setUp(self):
+        super().setUp()
+        # The fake lab's callback name resolves but serves no TLS: in these tests a name that
+        # resolves is the lab's reachable one, unless a test puts the real check back (Unreachable).
+        p = mock.patch.object(G, "reachable", lambda host, port=443, timeout=None: G.resolves(host))
+        p.start()
+        self.addCleanup(p.stop)
+
     def run_connect(self, *argv):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -230,6 +241,135 @@ class AnotherGoogleAccount(Connect):
         self.assertEqual(self.store.command.flows, {})
 
 
+class Reachable(Base):
+    """G.reachable: resolves, and takes a TLS handshake within the time."""
+
+    def test_a_closed_port_and_a_silent_one_are_unreachable(self):
+        import socket
+        import time
+        closed = socket.socket()
+        closed.bind(("127.0.0.1", 0))
+        port = closed.getsockname()[1]
+        closed.close()
+        self.assertFalse(REACHABLE("localhost", port, timeout=0.5))
+        hang = socket.socket()
+        hang.bind(("127.0.0.1", 0))
+        hang.listen(8)
+        self.addCleanup(hang.close)
+        began = time.monotonic()
+        self.assertFalse(REACHABLE("localhost", hang.getsockname()[1], timeout=0.5))
+        self.assertLess(time.monotonic() - began, 3)
+        self.assertFalse(REACHABLE("lab-callback.invalid", 443, timeout=0.5))
+
+    def test_a_port_that_answers_tls_is_reachable(self):
+        import shutil
+        import socket
+        import ssl
+        import subprocess
+        import threading
+        if not shutil.which("openssl"):
+            self.skipTest("no openssl to make a certificate")
+        key, cert = self.root / "key.pem", self.root / "cert.pem"
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out", str(cert),
+                        "-days", "1", "-subj", "/CN=localhost"], check=True, capture_output=True)
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(str(cert), str(key))
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+        self.addCleanup(srv.close)
+
+        def serve():
+            conn, _ = srv.accept()
+            try:
+                ctx.wrap_socket(conn, server_side=True).close()
+            except OSError:
+                conn.close()
+        threading.Thread(target=serve, daemon=True).start()
+        self.assertTrue(REACHABLE("localhost", srv.getsockname()[1], timeout=3))
+
+
+class AskedOnce(ConnectGoogle):
+    """The owner, 2026-12-08, typed `none`/`none` five times: every retry and every refused try asked both
+    customer questions again, before the lab had even said it was ready. Now they are asked once."""
+
+    def tty(self, *argv, answers=()):
+        asked = []
+        given = list(answers)
+
+        def ask(prompt=""):
+            asked.append(prompt)
+            if not given:
+                raise AssertionError("asked again")
+            return given.pop(0)
+        with mock.patch("sys.stdin") as stdin, mock.patch("builtins.input", ask):
+            stdin.isatty.return_value = True
+            code, out, err = self.run_connect("google", "--company", "example-co", "--no-browser", *argv)
+        return code, out, err, asked
+
+    def mark(self, state="marked"):
+        import fake_command
+        row = next(e for e in fake_command.CONNECTIONS["example-co"]["entries"] if e["id"] == "google")
+        was = row["customer_data"]
+        row["customer_data"] = state
+        self.addCleanup(row.__setitem__, "customer_data", was)
+
+    def test_a_lab_that_refuses_costs_no_typing(self):
+        self.store.command.no_client = True
+        code, _out, err, asked = self.tty("--mail")
+        self.assertNotEqual(code, 0)
+        self.assertEqual(asked, [])                                          # (a) refused before any question
+        self.assertIn("bromigos connect google setup --company example-co", err)
+
+    def test_answers_typed_for_a_try_that_stopped_are_kept_for_the_next(self):
+        self.store.command.connect_refusal = True
+        code, _out, _err, asked = self.tty("--mail", answers=["none", "none"])
+        self.assertEqual((code, len(asked)), (G.DENIED, 2))
+        path = G.answers_path()
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)               # (c) only this account reads it
+        self.store.command.connect_refusal = False
+        code, out, err, asked = self.tty("--mail")
+        self.assertEqual((code, err, asked), (0, "", []), out)               # not asked twice in a row
+        self.assertIn("Customers' material: none (answered", out)
+        self.assertIn("kept from the try that stopped", out)
+        self.assertIn("Customers' mail: none", out)
+        flow = list(self.store.command.flows.values())[-1]
+        self.assertEqual(flow["body"]["customer_data"], {"none": True, "mail": {"domains": [], "addresses": [], "labels": []}})
+
+    def test_an_answer_the_lab_holds_is_shown_and_reused(self):
+        code, _out, _err, asked = self.tty(answers=["folders=1Abc"])
+        self.assertEqual((code, len(asked)), (0, 1))
+        code, _out, _err, asked = self.tty(answers=["folders=1Abc"])         # the lab doesn't list it as marked: asked
+        self.assertEqual((code, len(asked)), (0, 1))
+        self.mark()
+        code, out, err, asked = self.tty()                                   # (b) marked in the lab: shown, reused
+        self.assertEqual((code, err, asked), (0, "", []), out)
+        self.assertIn("Customers' material: folders=1Abc (answered ", out)
+        self.assertNotIn("kept from the try", out)
+        self.assertEqual(list(self.store.command.flows.values())[-1]["body"]["customer_data"], {"folders": ["1Abc"]})
+        code, _out, _err, asked = self.tty("--ask-again", answers=["none"])  # asked only when asked for
+        self.assertEqual((code, len(asked)), (0, 1))
+        self.assertEqual(list(self.store.command.flows.values())[-1]["body"]["customer_data"], {"none": True})
+        code, _out, _err, asked = self.tty("--customer-data", "drives=0Drv")
+        self.assertEqual((code, asked), (0, []))
+        self.assertEqual(list(self.store.command.flows.values())[-1]["body"]["customer_data"], {"drives": ["0Drv"]})
+
+    def test_a_new_mail_question_is_the_only_one_asked(self):
+        self.mark()
+        self.tty(answers=["none"])
+        code, out, _err, asked = self.tty("--mail", answers=["domains=customer.example"])
+        self.assertEqual((code, len(asked)), (0, 1), out)
+        self.assertEqual(list(self.store.command.flows.values())[-1]["body"]["customer_data"],
+                         {"none": True, "mail": {"domains": ["customer.example"], "addresses": [], "labels": []}})
+
+    def test_kept_answers_are_per_account(self):
+        self.store.command.connect_refusal = True
+        self.tty(answers=["none"])
+        self.store.command.connect_refusal = False
+        code, _out, _err, asked = self.tty("--connection", "sam", answers=["folders=1Own"])
+        self.assertEqual((code, len(asked)), (0, 1))
+
+
 class Loopback(ConnectGoogle):
     """The lab's private-network name doesn't resolve on this computer: Google hands the sign-in back
     to this computer's loopback instead, and the code goes to the lab, which redeems it."""
@@ -262,6 +402,24 @@ class Loopback(ConnectGoogle):
         self.assertEqual((code, err), (0, ""), out)
         self.assertIn("This computer can't reach the lab's sign-in address, so Google will hand the sign-in back here instead.", out)
         self.assertIn("Connected as agents@example.com", out)
+        loop = [f for f in self.store.command.flows.values() if f.get("port")]
+        self.assertEqual((loop[0]["body"]["redirect"], loop[0]["used"]), ("loopback", True))
+
+    def test_a_name_that_resolves_but_hangs_signs_in_through_this_computer(self):
+        # The owner, 2026-12-08: sessions.ts.bromigos.org resolved through MagicDNS but 443 hung, so
+        # Google's redirect after Allow span for ever. A port that takes TCP and never answers TLS.
+        import socket
+        hang = socket.socket()
+        hang.bind(("127.0.0.1", 0))
+        hang.listen(8)                                   # the kernel completes TCP; nobody ever speaks TLS
+        self.addCleanup(hang.close)
+        self.store.command.callback = f"https://localhost:{hang.getsockname()[1]}/v1/connect/google/callback"
+        t = self.browser(self.store.command.loopback_code)
+        with mock.patch.object(G, "reachable", REACHABLE), mock.patch.object(G, "REACH_TIMEOUT", 0.5):
+            code, out, err = self.run_connect("google", "--company", "example-co", "--customer-data", "none", "--no-browser")
+        t.join(5)
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("This computer can't reach the lab's sign-in address, so Google will hand the sign-in back here instead.", out)
         loop = [f for f in self.store.command.flows.values() if f.get("port")]
         self.assertEqual((loop[0]["body"]["redirect"], loop[0]["used"]), ("loopback", True))
 

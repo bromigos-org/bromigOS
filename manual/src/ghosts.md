@@ -179,6 +179,22 @@ connected, about seven minutes.
 To connect a company's Google Workspace the first time, a founder runs
 `bromigos connect google setup` ([below](#set-up-a-companys-google-sign-in)).
 
+When you connect a Google account, `bromigos connect google` asks which of its folders and
+mail hold customers' material. It asks once:
+
+- It checks with your lab first. If your lab would refuse the sign-in anyway, it says so before
+  asking you anything.
+- It keeps your answers on this computer. If the sign-in then stops, the next try uses them
+  without asking again.
+- Once your lab has the sign-in, later runs show the answer and use it again, for example
+  `Customers' material: none (answered 12-08)`.
+- To answer again, add `--ask-again`. Or give the answer with `--customer-data` and
+  `--customer-mail`.
+
+If this computer can't reach your lab's sign-in page within a few seconds, it says so. Google
+then sends the sign-in back to this computer, which passes it to your lab. So the page never
+waits forever after you choose **Allow**.
+
 ### Set up a company's Google sign-in
 
 One command makes the company's Google Cloud project and turns on its Calendar, Drive, Docs
@@ -212,19 +228,36 @@ bromigos connect google setup --company example-co --account you@example.com
 ```
 
 1. It says `Using you@example.com, project example-co-agents.` If gcloud here isn't signed in
-   as that account, Google's page opens first so you can sign it in.
+   as that account, Google's page opens first so you can sign it in. Afterwards gcloud's own
+   active account is put back as it was, so your other gcloud work isn't changed.
 2. It lists the changes, such as making the project and turning on the APIs, and asks
    `Make these changes? [y/N]`. Type `y`. Each one prints `done:` when it's made. If the
    project and its APIs are already there, it says so and goes on.
 3. Unless the two client files are in your downloads folder already, it prints two of
    Google's pages and opens them: the consent screen and the clients. Under each it says what
    to choose. Choose **Internal** for the audience. Make a **Web application** client with
-   the one redirect address it prints, then a **Desktop app** client. Download the JSON file
+   the one redirect address it prints, then a **Desktop app** client. The redirect is your
+   lab's public address, such as `https://sessions.ts.bromigos.org/v1/connect/google/callback`,
+   even when this computer reaches the lab at a `.local` name: Google refuses a `.local`
+   redirect. Download the JSON file
    of each as soon as you make it.
 4. Press Enter when both files are in your downloads folder. It prints `Found the web
    client`, `Found the desktop client`, and `Handed the lab the web client (secret ending
    …)` for each. Only the last few characters of a secret are shown.
-5. It goes straight on into the sign-in, as the company's account.
+5. It goes straight on into the sign-in, as the company's account. If the company's main
+   Google connection is another account's already, it stops here instead and prints the two
+   next commands: connect your account beside it, or sign the main one in again.
+
+**Set up as one account, connect another.** The person who makes the project and the clients
+doesn't have to be the account the agents use. Add `--connection NAME` and, after handing over
+the clients, it signs in that account of the company instead of the main one:
+
+```
+bromigos connect google setup --company example-co --account admin@example.com --mail --connection sam
+```
+
+Here admin@example.com makes the project and the clients, then Google's page opens for the
+account named `sam` (sign in as it there), with its mailbox because of `--mail`.
 
 Add `--mail` to turn on the Gmail API too, for a sign-in with `--mail`. `--project ID` uses
 another project id than `example-co-agents`. `--from DIR` looks for the files in another
@@ -237,8 +270,14 @@ If it stops, it says why, and nothing after that point was changed:
   company's domain, or several and it can't ask which. Add `--account you@example.com`.
 - **The account isn't one of the company's domain.** Use an address of the company's own
   domain. This keeps it from making anything in another company's Google.
-- **The project id is taken.** Someone else's project has it. Choose another with
-  `--project`, such as `--project example-co-ghosts`.
+- **The project exists but your account can't open it.** Another account made it: one of the
+  company's, or someone else's. Google says the same thing about an id nobody has, so it
+  first reads the project as the company's other accounts gcloud here is signed in as. When
+  one of them can open it, it names that account. Otherwise it names the company's main
+  Google connection, if your lab knows it. Then do one of these:
+  - Run again as the account that made it, such as `--account admin@example.com`.
+  - Have that account give yours the Owner role on the project.
+  - Choose another id with `--project`, such as `--project example-co-ghosts`.
 - **The project is deleted.** Restore it in the Google Cloud console, or choose another with
   `--project`.
 - **It couldn't make one change.** It names the change and Google's reason. Fix that, then

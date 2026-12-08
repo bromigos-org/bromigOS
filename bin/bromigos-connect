@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # bromigos:summary=What each of your companies has connected for its agents (Google Workspace, mail, the tracker, GitHub, the model accounts, its own tools, budgets and switches, social accounts) and how each stands, from your lab's session store
-# bromigos:args=[--company NAME] [--json] | github --company NAME [--events|--lab-pins] [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | google setup --company NAME [--account ADDRESS] [--project ID] [--mail] [--from DIR] [--check] [--yes] [--no-browser] | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test | gcloud --company NAME --project ID [--lab-repo DIR] [--check] [--yes] [--show] [--jwks FILE] [--no-pr] | claude [--label NAME] | claude --rotate N [--label NAME] | claude --number N --label NAME
-# bromigos:examples=bromigos connect; bromigos connect --company example-co; bromigos connect --json; bromigos connect github --company example-co; bromigos connect github --company example-co --check; bromigos connect github --company example-co --events; bromigos connect github --company example-co --lab-pins; bromigos connect google --company example-co --customer-data none; bromigos connect google --company example-co --customer-data none --mail --customer-mail none; bromigos connect google --company example-co --connection sam --use meeting; bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co; bromigos connect google setup --company example-co --account you@example.com; bromigos connect admin --company example-co --name funnel; bromigos connect token --company example-co --name studio --project drafts; bromigos connect token --company example-co --name notify_slack; bromigos connect token --company example-co --name notify_slack --test; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab --check; bromigos connect gcloud --company example-co --project example-prod --show; bromigos connect claude --label personal; bromigos connect claude --rotate 2; bromigos connect claude --number 1 --label personal
+# bromigos:args=[--company NAME] [--json] | github --company NAME [--events|--lab-pins] [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--ask-again] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | google setup --company NAME [--account ADDRESS] [--project ID] [--mail] [--connection NAME] [--from DIR] [--check] [--yes] [--no-browser] | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test | gcloud --company NAME --project ID [--lab-repo DIR] [--check] [--yes] [--show] [--jwks FILE] [--no-pr] | claude [--label NAME] | claude --rotate N [--label NAME] | claude --number N --label NAME
+# bromigos:examples=bromigos connect; bromigos connect --company example-co; bromigos connect --json; bromigos connect github --company example-co; bromigos connect github --company example-co --check; bromigos connect github --company example-co --events; bromigos connect github --company example-co --lab-pins; bromigos connect google --company example-co --customer-data none; bromigos connect google --company example-co --customer-data none --mail --customer-mail none; bromigos connect google --company example-co --connection sam --use meeting; bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co; bromigos connect google setup --company example-co --account you@example.com; bromigos connect google setup --company example-co --account admin@example.com --mail --connection sam; bromigos connect admin --company example-co --name funnel; bromigos connect token --company example-co --name studio --project drafts; bromigos connect token --company example-co --name notify_slack; bromigos connect token --company example-co --name notify_slack --test; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab --check; bromigos connect gcloud --company example-co --project example-prod --show; bromigos connect claude --label personal; bromigos connect claude --rotate 2; bromigos connect claude --number 1 --label personal
 """bromigos-connect (`bromigos connect`): your companies' connections for their agents (docs/ghosts.md).
 
 Your ghosts work through accounts their company connects: its Google Workspace, its tracker,
@@ -60,12 +60,19 @@ and the Lab board show the same list.
                                       hands the sign-in to the lab
       --customer-data none|IDS        which folders, drives or calendars hold customers' material
                                       (they will not be read): none, or folders=ID,ID
-                                      calendars=ID drives=ID. Asked when not given
+                                      calendars=ID drives=ID. Asked when not given, once: only
+                                      after the lab has said every refusal it can without it, and
+                                      the answer is kept on this computer (by company and
+                                      account) for the next try, then reused and shown while the
+                                      lab lists the account as marked
       --mail                          also connect the account's mailbox (an opt-in): Google asks
                                       for two more permissions, to read and organise mail; nothing
                                       is ever sent or deleted for good
       --customer-mail none|LIST       with --mail: whose mail is customers' (it will not be read):
-                                      none, or domains=A,B addresses=X labels=L. Asked when not given
+                                      none, or domains=A,B addresses=X labels=L. Asked when not
+                                      given, once, and kept as --customer-data is
+      --ask-again                     ask both customer questions again instead of reusing the
+                                      kept answers
       --no-browser                    print Google's address instead of opening it
       --connection NAME               another Google account of the company beside its default one
                                       (a founder's own), by a short name: a-z, 0-9 and dashes. It
@@ -95,9 +102,17 @@ and the Lab board show the same list.
       --account ADDRESS               the company's Google account, which every gcloud call names
                                       (never this computer's default one); one of the company's
                                       domain. Asked when gcloud here holds more than one, and
-                                      signed in to gcloud first when it holds none
+                                      signed in to gcloud first when it holds none (gcloud's own
+                                      active account is put back after). A project id the account
+                                      can't open is read as the company's other accounts gcloud
+                                      holds, and it says which one can, or the ways on
       --project ID                    another project id than NAME-agents
       --mail                          the Gmail API too, for `--mail`'s sign-in
+      --connection NAME               after handing the lab the clients, sign in that account of
+                                      the company (as `google --connection NAME`) rather than the
+                                      main one: set up as one account, connect another. Without
+                                      it, when the main one is another account's already, it
+                                      stops there and prints both next commands
       --from DIR                      look for the client files there instead of your downloads
       --check                         show what it would change, and change nothing
       --yes                           make the changes without asking
@@ -192,7 +207,7 @@ def google(argv):
                 say(f"{a} needs a value")
                 return G.BAD
             got[a] = args.pop(0)
-        elif a in ("--no-browser", "--yes", "--remove", "--mail"):
+        elif a in ("--no-browser", "--yes", "--remove", "--mail", "--ask-again"):
             got[a] = True
         elif a == "--clients":
             while args and not args[0].startswith("--"):
@@ -248,67 +263,18 @@ def google(argv):
                 print(f"Stored the {G.clean(s.get('client'), 10)} client (secret ending {G.clean(s.get('ends_in'), 12)}).")
             print("\n".join(G.wrap(G.clean(got_back.get("words"), 300) or "Stored.", "")))
             return G.OK
-        answer = got.get("--customer-data")
-        if answer is None and got.get("--mail") and str(got.get("--customer-mail", "")).strip().lower() == "none":
-            # `--customer-mail none` answers for the account as a whole: nothing in it is customers'.
-            answer = "none"
-            print("\n".join(G.wrap(f"No customer material in {'this account' if name else 'it'}: --customer-mail none answers for its Drive "
-                                    "and calendars too (--customer-data names some).", "")))
-        if answer is None and sys.stdin.isatty():
-            if name:
-                print("\n".join(G.wrap(G.another_account_words(name), "")))
-            print("\n".join(G.wrap(G.CUSTOMER_ASK, "")))
-            answer = input("> ")
-        customer = G.customer_marking(answer)
-        if got.get("--mail"):
-            mail_answer = got.get("--customer-mail")
-            if mail_answer is None and sys.stdin.isatty():
-                print("\n".join(G.wrap(G.MAIL_ASK, "")))
-                mail_answer = input("> ")
-            customer = {**customer, "mail": G.mail_marking(mail_answer)}
-        elif "--customer-mail" in got:
+        if "--customer-mail" in got and not got.get("--mail"):
             say("--customer-mail goes with --mail")
             return G.BAD
         more = {"connection": name, "use": got.get("--use", "all"), "replace": replace} if name else {}
         if got.get("--mail"):
             more["mail"] = True
-        started = G.connect_start(store, company, customer, **more)
-        url = started.get("auth_url") or ""
-        if not url.startswith("https://accounts.google.com/"):
-            say("the lab answered without Google's address: nothing was started")
-            return G.UNREACHABLE
-        back = G.redirect_of(url)
-        if back and back[0] == "https" and not G.resolves(back[1]):
-            # Google would send the browser back to the lab's private-network name, which this
-            # computer can't look up: sign in through this computer instead
-            print("This computer can't reach the lab's sign-in address, so Google will hand the sign-in back here instead.")
-            started = G.connect_start(store, company, customer, redirect="loopback", **more)
-            url = started.get("auth_url") or ""
-            port = started.get("redirect_port")
-            if not url.startswith("https://accounts.google.com/") or not isinstance(port, int):
-                say(G.PRIVATE_NAMES)
-                return G.UNREACHABLE
-            return loopback(store, url, started.get("state") or "", port, "--no-browser" in got)
-        print("Choose the company's Google account and allow every permission it asks for.")
-        opened = False
-        if "--no-browser" not in got:
-            import webbrowser
-            opened = webbrowser.open(url)
-        print(("Your browser opened Google's page. If it did not, open:" if opened else "Open this in your browser on this computer:") + f"\n\n  {url}\n")
-        print("Waiting for Google (10 minutes)...")
-        deadline = G.now() + 600
-        with T.waiting():
-            while G.now() < deadline:
-                G.sleep(2)
-                flow = G.connect_flow(store, started.get("flow", ""))
-                if flow.get("state") == "done":
-                    print("\n".join(G.wrap(G.clean(flow.get("words"), 300), "")))
-                    return G.OK
-                if flow.get("state") == "refused":
-                    say(G.clean(flow.get("words"), 300) or "not connected")
-                    return G.DENIED
-        say("no answer from Google within 10 minutes; nothing was connected. Run this again.")
-        return G.UNREACHABLE
+        customer = customer_answers(store, company, name, got, more)
+        G.keep_answer(company, name, customer, "pending")      # kept for the next try if this one stops
+        code = sign_in(store, company, customer, more, got)
+        if code == G.OK:
+            G.keep_answer(company, name, customer, "sent")
+        return code
     except G.Unreachable as e:
         say(G.connect_error(e) + " " + G.PRIVATE_NAMES if "resolv" in str(e.words).lower() or "Name or service" in str(e.words) else G.connect_error(e))
         return e.code
@@ -317,7 +283,103 @@ def google(argv):
         if e.reason == "no_client":
             say(f"to make the company's Google project, its consent screen and both clients from the start: "
                 f"bromigos connect google setup --company {company}")
+            if G.kept_answer(company, name).get("state") == "pending":
+                say("your answers about customers' material are kept for the next try: it won't ask them again")
         return e.code
+
+
+def customer_answers(store, company, name, got, more):
+    """The customer-material answers for this sign-in, asked at most once:
+      * `--customer-data` / `--customer-mail` given: those;
+      * else the answers kept on this computer, shown and reused: one typed in a try that then
+        stopped (pending), or one the lab took and still lists as marked (sent). `--ask-again`
+        asks again;
+      * else asked, in a terminal, after the lab has said every refusal it can tell without them
+        (connect_probe), so a refusal costs no typing."""
+    mail = bool(got.get("--mail"))
+    kept = {} if got.get("--ask-again") else G.kept_answer(company, name)
+    if kept.get("state") == "sent" and (G.google_row(store, company, name) or {}).get("customer_data") != "marked":
+        kept = {}                                          # the lab no longer has it: ask again
+    how = ""
+    if kept:
+        how = f" (answered {kept.get('at', '')[5:]}" + (", kept from the try that stopped" if kept["state"] == "pending" else "") + ")"
+    customer, mail_mark, reused = None, None, False
+    answer = got.get("--customer-data")
+    if answer is None and mail and str(got.get("--customer-mail", "")).strip().lower() == "none":
+        # `--customer-mail none` answers for the account as a whole: nothing in it is customers'.
+        answer = "none"
+        print("\n".join(G.wrap(f"No customer material in {'this account' if name else 'it'}: --customer-mail none answers for its Drive "
+                                "and calendars too (--customer-data names some).", "")))
+    if answer is not None:
+        customer = G.customer_marking(answer)
+    elif kept:
+        customer, reused = dict(kept["customer_data"]), True
+        print("\n".join(G.wrap(f"Customers' material: {G.marking_words(customer)}{how}.", "")))
+    if mail:
+        if "--customer-mail" in got:
+            mail_mark = G.mail_marking(got["--customer-mail"])
+        elif isinstance(kept.get("mail"), dict):
+            mail_mark, reused = kept["mail"], True
+            print("\n".join(G.wrap(f"Customers' mail: {G.mail_words(mail_mark)}{how}.", "")))
+    if reused:
+        print("\n".join(G.wrap("(--ask-again asks again.)", "")))
+    if (customer is None or (mail and mail_mark is None)) and sys.stdin.isatty():
+        G.connect_probe(store, company, **more)
+        if customer is None:
+            if name:
+                print("\n".join(G.wrap(G.another_account_words(name), "")))
+            print("\n".join(G.wrap(G.CUSTOMER_ASK, "")))
+            customer = G.customer_marking(input("> "))
+        if mail and mail_mark is None:
+            print("\n".join(G.wrap(G.MAIL_ASK, "")))
+            mail_mark = G.mail_marking(input("> "))
+    if customer is None:
+        customer = G.customer_marking(None)                # says --customer-data is needed
+    if mail:
+        customer = {**customer, "mail": mail_mark if mail_mark is not None else G.mail_marking(None)}
+    return customer
+
+
+def sign_in(store, company, customer, more, got):
+    """Start the sign-in with the answers, and wait for Google's answer to reach the lab."""
+    started = G.connect_start(store, company, customer, **more)
+    url = started.get("auth_url") or ""
+    if not url.startswith("https://accounts.google.com/"):
+        say("the lab answered without Google's address: nothing was started")
+        return G.UNREACHABLE
+    back = G.redirect_of(url)
+    if back and back[0] == "https" and not G.reachable(back[1], back[2]):
+        # Google would send the browser back to the lab's private-network name, which this
+        # computer can't look up, or which doesn't take a TLS connection within a few seconds
+        # (resolved through MagicDNS, port 443 hanging): sign in through this computer instead
+        print("This computer can't reach the lab's sign-in address, so Google will hand the sign-in back here instead.")
+        started = G.connect_start(store, company, customer, redirect="loopback", **more)
+        url = started.get("auth_url") or ""
+        port = started.get("redirect_port")
+        if not url.startswith("https://accounts.google.com/") or not isinstance(port, int):
+            say(G.PRIVATE_NAMES)
+            return G.UNREACHABLE
+        return loopback(store, url, started.get("state") or "", port, "--no-browser" in got)
+    print("Choose the company's Google account and allow every permission it asks for.")
+    opened = False
+    if "--no-browser" not in got:
+        import webbrowser
+        opened = webbrowser.open(url)
+    print(("Your browser opened Google's page. If it did not, open:" if opened else "Open this in your browser on this computer:") + f"\n\n  {url}\n")
+    print("Waiting for Google (10 minutes)...")
+    deadline = G.now() + 600
+    with T.waiting():
+        while G.now() < deadline:
+            G.sleep(2)
+            flow = G.connect_flow(store, started.get("flow", ""))
+            if flow.get("state") == "done":
+                print("\n".join(G.wrap(G.clean(flow.get("words"), 300), "")))
+                return G.OK
+            if flow.get("state") == "refused":
+                say(G.clean(flow.get("words"), 300) or "not connected")
+                return G.DENIED
+    say("no answer from Google within 10 minutes; nothing was connected. Run this again.")
+    return G.UNREACHABLE
 
 
 def google_setup(argv, run=None, login=None, folder=None):
@@ -328,7 +390,7 @@ def google_setup(argv, run=None, login=None, folder=None):
     args, got = list(argv), {}
     while args:
         a = args.pop(0)
-        if a in ("--company", "--account", "--project", "--from"):
+        if a in ("--company", "--account", "--project", "--from", "--connection"):
             if not args:
                 say(f"{a} needs a value")
                 return G.BAD
@@ -341,6 +403,11 @@ def google_setup(argv, run=None, login=None, folder=None):
     company = got.get("--company", "")
     if not G._SLUG.fullmatch(company):
         say("--company names the company (its short name, as `bromigos connect` lists it)")
+        return G.BAD
+    connection = got.get("--connection", "")
+    if connection and connection != "default" and not G.CONNECTION.fullmatch(connection):
+        say("--connection is a short name for the account to sign in after: a-z, 0-9 and dashes, starting with a letter "
+            "(at most 31), or default for the company's main one")
         return G.BAD
     project = got.get("--project") or GS.default_project(company)
     if not GS.PROJECT.fullmatch(project):
@@ -383,11 +450,23 @@ def google_setup(argv, run=None, login=None, folder=None):
                 say(f"this computer's gcloud isn't signed in as {account}: run this in a terminal to sign in, nothing was changed")
                 return G.DENIED
             print(f"gcloud here isn't signed in as {account}. Google's page opens to sign in as that account, for gcloud on this computer.")
-            if login(account) != 0 or account not in GS.signed_in(run):
+            before = GS.active_account(run)
+            try:
+                signed = login(account)
+            finally:
+                # `gcloud auth login` makes the account it signed in the active one: put back the
+                # person's own default. Every call here names --account, so none needs it.
+                if GS.active_account(run) != before and not GS.restore_account(run, before):
+                    say(f"gcloud's active account is now {account}: `gcloud config set account {before or 'ADDRESS'}` puts yours back")
+            if signed != 0 or account not in GS.signed_in(run):
                 say(f"gcloud didn't sign in as {account}: nothing was changed")
                 return G.DENIED
+            accounts = GS.signed_in(run)
         print(f"Using {account}, project {project}.")
-        plan = GS.Plan(run, account, project, f"{title} agents", bool(got.get("--mail"))).read()
+        others = GS.company_accounts(mine.get("entries"), but=account)
+        plan = GS.Plan(run, account, project, f"{title} agents", bool(got.get("--mail")), company=others, held=accounts).read()
+        for note in plan.notes:
+            print("\n".join(G.wrap(note, "")))
         if plan.steps:
             print(f"{len(plan.steps)} change(s):")
             for n, (words, _argv) in enumerate(plan.steps, 1):
@@ -434,11 +513,29 @@ def google_setup(argv, run=None, login=None, folder=None):
         for s in got_back.get("stored") or []:
             print(f"Handed the lab the {G.clean(s.get('client'), 10)} client (secret ending {G.clean(s.get('ends_in'), 12)}).")
         print("\n".join(G.wrap(G.clean(got_back.get("words"), 300) or "Stored.", "")))
-        nxt = ["--company", company] + (["--mail"] if got.get("--mail") else []) + (["--no-browser"] if got.get("--no-browser") else [])
+        tail = (["--mail"] if got.get("--mail") else []) + (["--no-browser"] if got.get("--no-browser") else [])
+        main = (row.get("state") not in (None, "not_connected")) and GS.ACCOUNT.fullmatch(G.clean(row.get("as_whom"), 200) or "")
+        if not connection and main and G.clean(row.get("as_whom"), 200).lower() != account.lower():
+            # The company's main sign-in is another account's already: signing in again here would
+            # replace it with whoever is at the browser. Stop, and say the two ways on.
+            mine_name = account.split("@", 1)[0].lower().replace(".", "-").replace("_", "-")
+            mine_name = mine_name if G.CONNECTION.fullmatch(mine_name) else "NAME"
+            print("\n".join(G.wrap(f"The company's main Google connection is {G.clean(row.get('as_whom'), 200)} already, so this "
+                                    "signs nobody in. Next, one of:", "")))
+            print("  bromigos connect google " + " ".join(["--company", company, "--connection", mine_name] + tail)
+                  + f"    (connect {account} beside it)")
+            print("  bromigos connect google " + " ".join(["--company", company] + tail)
+                  + "    (sign the main connection in again)")
+            print("\n".join(G.wrap("Or run this again with --connection NAME, and it goes on into that sign-in.", "")))
+            return G.OK
+        nxt = ["--company", company] + (["--connection", connection] if connection else []) + tail
         if not tty:
             print("Next, the sign-in: bromigos connect google " + " ".join(nxt))
             return G.OK
-        print("\nNow the sign-in, as the company's account:")
+        if connection and connection != "default":
+            print(f"\nNow the sign-in of the company's {connection} account:")
+        else:
+            print("\nNow the sign-in, as the company's account:")
         return google(nxt)
     except GS.Problem as e:
         say(e.words)
