@@ -93,6 +93,7 @@ This page lists the commands by task first, then each one in full.
 | [`bromigos lab`](#bromigos-lab) | Open [the lab console](lab.md): your homelab's status, its GPUs, and jobs to run on them. |
 | [`bromigos ghosts`](#bromigos-ghosts) | See what [your ghosts](ghosts.md), your AI coding agents, are doing: every session, one in full with `show GS-12`, one live with `watch`, and the BRODEC jobs and Claude Code sessions on this computer with `local`. `requests` lists what they've asked you and `answer Q-41 --choice ID` answers one; `inbox` is what needs you. `register` lets ghosts leave notes in your Claude Code session, `send` and `ask` leave one yourself, `mailbox accept` decides what reaches a session, and `edition` shares a run's proof. |
 | [`bromigos connect`](#bromigos-connect) | What each of your companies has connected for [its ghosts](ghosts.md#connections): Google Workspace, mail, the tracker, GitHub, the model accounts (benched or not), its own tools, budgets and switches. A row that isn't connected says what it takes. `github --company example-co` makes [the company's GitHub App](ghosts.md#give-your-ghosts-read-access-to-your-code), which lets the lab read its private code: two clicks on GitHub. For a company's owners. `token --name notify_slack` stores the company's Slack webhook for [notices](ghosts.md#notices-in-slack-or-discord), and `--test` posts a test message to it. |
+| [`bromigos mail`](#bromigos-mail) | Your say over what [the lab's mail keeper](ghosts.md#your-mail) sends. `switch ask --company example-co` makes each send wait for your Send; `switch auto --rule follow_ups` lets follow-ups go by themselves; `switch drafts` stops all sending. `sends` lists what waits for you, with the Gmail link to read each draft, and `send r-512` sends one. For a company's owners. |
 | [`bromigos company`](#bromigos-company) | Have your lab make [a company's generated secrets](ghosts.md#make-a-companys-secrets), the ones nobody has to choose, and see what's still to do by hand. `setup example-co --check` only checks whether each could be made. For a company's owners. |
 | [`bromigos traces`](#bromigos-traces) | Open [the lab's trace store](traces.md), where you see what every ghost, company, ticket and model spent: `sign-in` opens it and puts its admin password on your clipboard, read from the cluster with your own kube access. |
 | [`bromigos ghost setup`](#bromigos-ghost-setup) | Connect [ghost](ghosts.md#ghost-the-coding-agent-you-drive), the coding agent in your terminal, to your lab's model gateway: your key from Vault with your own Vault login, into your keyring, never shown. When your lab has a ticket service, also [your company's tickets](ghosts.md#tickets-from-ghost), with nothing to fill in: your company map with your own GitHub login, and your own tickets key, made when you have none. Run `vault login` and `gh auth login` first. |
@@ -1954,6 +1955,27 @@ For example:
 
 ```text
 bromigos logout
+```
+
+From the `bromigos-core` package.
+
+### bromigos mail
+
+Your say over what the lab's mail keeper sends: set each mailbox to drafts only, ask you first, or send by itself under your rules; list the sends waiting for you, and send or keep one.
+
+```text
+bromigos mail switch drafts|ask|auto --company NAME [--connection NAME] [--rule follow_ups|known_contacts ...] [--per-day N] [--no-wait] [--json] | sends --company NAME [--json] | send DRAFT --company NAME [--not-now] [--json]
+```
+
+For example:
+
+```text
+bromigos mail switch ask --company example-co
+bromigos mail switch auto --company example-co --connection nick --rule follow_ups --per-day 5
+bromigos mail switch drafts --company example-co
+bromigos mail sends --company example-co
+bromigos mail send r-512 --company example-co
+bromigos mail send r-512 --company example-co --not-now
 ```
 
 From the `bromigos-core` package.

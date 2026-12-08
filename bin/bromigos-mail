@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+# bromigos:summary=Your say over what the lab's mail keeper sends: set each mailbox to drafts only, ask you first, or send by itself under your rules; list the sends waiting for you, and send or keep one
+# bromigos:args=switch drafts|ask|auto --company NAME [--connection NAME] [--rule follow_ups|known_contacts ...] [--per-day N] [--no-wait] [--json] | sends --company NAME [--json] | send DRAFT --company NAME [--not-now] [--json]
+# bromigos:examples=bromigos mail switch ask --company example-co; bromigos mail switch auto --company example-co --connection nick --rule follow_ups --per-day 5; bromigos mail switch drafts --company example-co; bromigos mail sends --company example-co; bromigos mail send r-512 --company example-co; bromigos mail send r-512 --company example-co --not-now
+"""bromigos-mail (`bromigos mail`): what the lab's mail keeper may send (docs/ghosts.md, "Mail").
+
+The keeper reads and sorts a company's connected mailboxes and drafts replies and follow-ups
+in their own threads. Whether anything is sent is your switch, per mailbox. Only your own
+sign-in sets it; no ghost, ticket or mail can.
+
+  bromigos mail switch MODE           set one mailbox's send switch. An owner (a founder) only
+      --company NAME                  the company (required)
+      --connection NAME               a further Google account's mailbox (none: the default one)
+      MODE drafts                     the keeper drafts and never sends (the default)
+      MODE ask                        each send waits for your Send (BRODEC, Lab, or `mail send`)
+      MODE auto                       sends by itself under the rules you list, else asks you:
+        --rule follow_ups             a follow-up to whom our own last message went, unanswered
+        --rule known_contacts         a reply to people this mailbox wrote to before
+        --per-day N                   at most N a day by itself (1 to 200; the lab's default 10)
+      --no-wait                       don't wait for the lab to report the change
+  bromigos mail sends                 the sends waiting for you (and the last 14 days'), each with
+      --company NAME                  its draft id, reply or follow-up, how many recipients, and
+                                      the Gmail link to read the draft before you send it
+  bromigos mail send DRAFT            send that draft (by its id, r-…, or the ask's, k…). The lab
+      --company NAME                  sends it only if the mailbox's switch is still ask or auto,
+      --not-now                       and never to customers' mail. --not-now keeps it a draft
+  --json                              the lab's answer as it is
+
+It uses the sign-in `bromigos login` keeps. Nothing here shows an address or a word of a mail.
+Exit status: 0 done, 2 a bad option, 3 not signed in or not an owner, 4 the lab didn't answer,
+5 the lab hasn't reported a switch change yet.
+"""
+import json
+import os
+import sys
+
+here = os.path.dirname(os.path.realpath(__file__))
+for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib/bromigos/lib")):
+    if os.path.isdir(candidate):
+        sys.path.insert(0, candidate)
+
+import bromigos_ghosts as G  # noqa: E402
+import bromigos_mail as M  # noqa: E402
+
+USAGE = __doc__.split("\n\n", 1)[1]
+NOT_REPORTED = 5
+
+
+def say(words):
+    print("bromigos mail: " + words, file=sys.stderr)
+
+
+def parse(args, flags, values, many=()):
+    got, rest, args = {}, [], list(args)
+    while args:
+        a = args.pop(0)
+        if a in flags:
+            got[a] = True
+        elif a in values or a in many:
+            if not args:
+                raise G.Bad(f"{a} needs a value")
+            if a in many:
+                got.setdefault(a, []).append(args.pop(0))
+            else:
+                got[a] = args.pop(0)
+        elif a.startswith("-"):
+            raise G.Bad(f"unknown option {G.clean(a, 30)}. `bromigos mail --help` lists them.")
+        else:
+            rest.append(a)
+    return got, rest
+
+
+def store_for():
+    cfg = G.load_config()
+    return G.Store(cfg["url"], cache=G.Cache(G.cache_dir(), cfg["url"]))
+
+
+def dump(doc):
+    print(json.dumps(dict({"schema": 1}, **doc), indent=1, ensure_ascii=False))
+
+
+def company_of(got):
+    company = got.get("--company")
+    if not company or not G._SLUG.fullmatch(company):
+        raise G.Bad("name the company: --company NAME, as `bromigos connect` lists it")
+    return company
+
+
+def cmd_switch(args):
+    got, rest = parse(args, ("--json", "--no-wait"), ("--company", "--connection", "--per-day"), many=("--rule",))
+    if len(rest) != 1:
+        raise G.Bad("switch takes one of drafts, ask or auto: bromigos mail switch ask --company NAME")
+    per_day = None
+    if "--per-day" in got:
+        try:
+            per_day = int(got["--per-day"])
+        except ValueError:
+            raise G.Bad("--per-day takes a number")
+    company, connection = company_of(got), got.get("--connection") or ""
+    body = M.switch_body(company, connection, rest[0], got.get("--rule", []), per_day)
+    store = store_for()
+    res = M.set_switch(store, body)
+    if "--json" not in got:
+        print("\n".join(G.wrap(G.clean(res.get("words"), 400) or f"Set to {rest[0]}.", "")))
+    if "--no-wait" in got:
+        if "--json" in got:
+            dump({"kind": "mail.switch", "company": company, "connection": connection or "default", "mode": rest[0], "reported": None})
+        return G.OK
+    if "--json" not in got:
+        print("Waiting for the lab to report it (a few minutes at most)...")
+    sending = rest[0] != "drafts"
+    ok, row = G.wait_for_row(store, company, M.row_of(connection), lambda r: bool(r.get("outward")) == sending
+                             and (rest[0] != "auto" or "by itself" in str(r.get("detail") or "")))
+    if "--json" in got:
+        dump({"kind": "mail.switch", "company": company, "connection": connection or "default", "mode": rest[0], "ok": ok,
+              "reported": G.clean((row or {}).get("detail"), 300)})
+    elif ok:
+        print("The lab reports: " + G.clean((row or {}).get("detail"), 300))
+    else:
+        print(f"The lab hasn't reported it yet. `bromigos connect --company {company}` shows the mailbox's row when it does.")
+    return G.OK if ok else NOT_REPORTED
+
+
+def cmd_sends(args):
+    got, rest = parse(args, ("--json",), ("--company",))
+    if rest:
+        raise G.Bad(f"sends takes no {G.clean(rest[0], 30)!r}")
+    company = company_of(got)
+    doc = M.asks(store_for(), company)
+    if "--json" in got:
+        dump({"kind": "mail.sends", "company": company, "asks": doc.get("asks") or []})
+    else:
+        print(M.render_asks(doc, company))
+    return G.OK
+
+
+def cmd_send(args):
+    got, rest = parse(args, ("--json", "--not-now"), ("--company",))
+    if len(rest) != 1:
+        raise G.Bad("send takes one draft: bromigos mail send DRAFT --company NAME (`bromigos mail sends` lists them)")
+    company = company_of(got)
+    choice = "not_now" if "--not-now" in got else "send"
+    res = M.answer(store_for(), company, rest[0], choice)
+    if "--json" in got:
+        dump({"kind": "mail.send", "company": company, "ref": rest[0], "choice": choice, "status": res.get("status"), "ask_id": res.get("ask_id")})
+    elif choice == "send":
+        print("Sent to the lab: it sends the draft within a minute, if the mailbox's switch is still ask or auto. "
+              f"`bromigos mail sends --company {company}` shows when it went.")
+    else:
+        print("Kept as a draft: the lab won't send it. It stays in Gmail's Drafts for you.")
+    return G.OK
+
+
+VERBS = {"switch": cmd_switch, "sends": cmd_sends, "send": cmd_send}
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help") or any(a in ("-h", "--help") for a in argv):
+        print(USAGE)
+        return G.OK if argv else G.BAD
+    verb = argv[0]
+    if verb not in VERBS:
+        say(f"no such command: {G.clean(verb, 30)}. `bromigos mail --help` lists them.")
+        return G.BAD
+    try:
+        return VERBS[verb](argv[1:])
+    except G.Unreachable as e:
+        say(f"your lab didn't answer ({G.lab_unreachable(e)}). Nothing changed.")
+        return e.code
+    except G.Problem as e:
+        say(e.words)
+        return e.code
+    except KeyboardInterrupt:
+        return G.OK
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        sys.exit(141)

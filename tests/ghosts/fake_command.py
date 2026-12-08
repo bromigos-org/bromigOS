@@ -198,6 +198,17 @@ class Command:
         self.directions = []          # bodies of every direction taken
         self.keys = {}
         self.schedules = []           # GET /v1/schedules' rows (the store's `schedules[]`)
+        # `bromigos mail` (the engine's docs/mail.md, "Sending"): the switch bodies the receiver took, the
+        # store's asks per company (GET /v1/t/{c}/mail/asks), and the Send / Not now bodies it took.
+        self.mail_switches, self.mail_sends = [], []
+        self.mail_asks = {"example-co": [
+            {"ask_id": "k0123456789abcdef", "account": "default", "draft": "r-512", "thread": "18c2f0a1b2c3d4e5", "kind": "follow_up",
+             "recipients": 1, "why": "the founder asked to be asked", "at": "2026-12-08T17:00:00Z",
+             "link": "https://mail.google.com/mail/u/0/#all/18c2f0a1b2c3d4e5", "answer": None, "sent": False, "can_send": True},
+            {"ask_id": "k00000000000000aa", "account": "nick", "draft": "r-400", "thread": "18c2f0a1b2c3d4ff", "kind": "reply",
+             "recipients": 2, "why": "no auto rule the founder listed holds", "at": "2026-12-07T17:00:00Z",
+             "link": "https://mail.google.com/mail/u/0/#all/18c2f0a1b2c3d4ff", "answer": {"choice": "send", "result": "done", "why": "sent"},
+             "sent": True, "can_send": False}]}
         self.choices = {}             # a job's run-now choices: id -> {"job", "polls", "refuse"}
         self.run_refusal = None       # the tick's line when it refuses a run
         self.stopped = {}             # company -> the stop switch the receiver took
@@ -275,6 +286,15 @@ class CommandRoutes:
 
     def command_get(self, parts, qs):
         st = self.store.command
+        if parts[:2] == ["v1", "t"] and len(parts) == 5 and parts[3:] == ["mail", "asks"]:
+            role = self._co_roles().get(parts[2])
+            if role is None:
+                self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+            elif role != "owner":
+                self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "the mailbox is the owners'"}})
+            else:
+                self.send_json(200, {"schema": 1, "asks": st.mail_asks.get(parts[2], [])})
+            return True
         if parts[:4] == ["v1", "connect", "github", "flows"] and len(parts) == 5:
             flow = st.github_flows.get(parts[4])
             asker = self.headers.get("Authorization", "").removeprefix("Bearer ")
@@ -465,6 +485,47 @@ class CommandRoutes:
 
     def command_write(self, rest, body):
         st = self.store.command
+        if rest == ["connect", "mail", "switch"]:
+            role = self._co_roles().get(body.get("company"))
+            token = self.headers.get("Authorization", "").removeprefix("Bearer ")
+            if token in st.readers:
+                self.send_json(403, {"schema": 1, "error": {"code": "scope_missing", "message": "This sign-in can read but not connect."}})
+            elif role is None:
+                self.send_json(404, {"schema": 1, "error": {"code": "unknown_company", "message": "No such company."}})
+            elif role != "owner":
+                self.send_json(403, {"schema": 1, "error": {"code": "not_company_owner", "message": "Only a founder of this business can change it."}})
+            elif body.get("mode") not in ("drafts", "ask", "auto") or (body["mode"] == "auto" and not body.get("auto")):
+                self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "mode is drafts, ask or auto."}})
+            else:
+                st.mail_switches.append(body)
+                row_id = "mail" if not body.get("connection") else f"mail.{body['connection']}"
+                block = CONNECTIONS.get(body["company"]) or {}
+                for row in block.get("entries", []):
+                    if row["id"] == row_id:
+                        row["outward"] = body["mode"] != "drafts"
+                        row["detail"] = {"drafts": "Email: connected, read, organise and draft; drafts only, never sends.",
+                                         "ask": "Email: connected, read, organise and draft; sending: each send waits for a founder's Send.",
+                                         "auto": "Email: connected, read, organise and draft; sending: by itself for follow ups (at most 10 a day), "
+                                                 "else a founder's Send."}[body["mode"]]
+                self.send_json(200, {"schema": 1, "status": body["mode"], "switch": "send", "row": row_id, "synced_within_s": 600,
+                                     "words": f"Set sending for the mailbox to {body['mode']}: in effect once the lab has it, within about 10 minutes."})
+            return True
+        if rest[:1] == ["t"] and len(rest) == 4 and rest[2:] == ["mail", "send"]:
+            role = self._co_roles().get(rest[1])
+            if role is None:
+                self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+            elif role != "owner":
+                self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "an owner sends what the mail keeper drafted"}})
+            else:
+                found = next((a for a in st.mail_asks.get(rest[1], []) if a["ask_id"] == body.get("ask_id") or a["draft"] == body.get("draft")), None)
+                if found is None:
+                    self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "no ask for that draft"}})
+                elif found["sent"]:
+                    self.send_json(409, {"schema": 1, "error": {"code": "refused", "message": "sent already"}})
+                else:
+                    st.mail_sends.append(body)
+                    self.send_json(200, {"schema": 1, "status": "queued", "send_id": "msa_" + "0" * 24, "ask_id": found["ask_id"]})
+            return True
         if rest[:3] == ["connect", "notify", "test"] and len(rest) in (3, 4):
             # the receiver's checks, in its order: the route, the store, the body, the scope, the company, the owner
             token = self.headers.get("Authorization", "").removeprefix("Bearer ")

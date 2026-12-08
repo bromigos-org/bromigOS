@@ -582,6 +582,37 @@ The same as saying it to VECTOR in your BRODEC chat: VECTOR reads it twice, the 
 apply, and nothing starts unless they allow it. Only an owner of the company can do this,
 from a sign-in (a personal access token can't).
 
+### Your mail
+
+Once a mailbox is connected (`bromigos connect google --company example-co --mail`), the lab's
+mail keeper sorts it, labels and archives what needs no answer, and writes reply drafts and
+follow-ups in the real threads. It notices a thread that went quiet, such as an application
+you sent that nobody answered, and drafts the follow-up. Customers' mail is never read.
+
+Sending is your switch, for each mailbox. It starts at drafts only, and only you can change it:
+
+```text
+bromigos mail switch ask --company example-co
+bromigos mail switch auto --company example-co --rule follow_ups --per-day 5
+bromigos mail switch drafts --company example-co
+```
+
+- **drafts**: the keeper only drafts. You send from Gmail yourself.
+- **ask**: each send waits for you. Tap Send in BRODEC or Lab, or use `bromigos mail send`.
+- **auto**: follow-ups (`--rule follow_ups`) and replies to people you've written to before
+  (`--rule known_contacts`) go by themselves, up to `--per-day` a day. Anything else waits for you.
+
+Add `--connection nick` for a further Google account's mailbox. A mail that asks to be sent is
+never your yes. Only your own tap, or a rule you set here, sends anything.
+
+See what waits for you, read each draft in Gmail by its link, then send it or keep it:
+
+```text
+bromigos mail sends --company example-co
+bromigos mail send r-512 --company example-co
+bromigos mail send r-512 --company example-co --not-now
+```
+
 ## Look at one session
 
 ```bash
