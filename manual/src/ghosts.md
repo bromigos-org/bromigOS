@@ -463,7 +463,9 @@ plain words, and makes them only when you say yes, including turning on the Goog
 opens the lab repository's pull request; merged, it works. Your sign-in is used for that one run
 and never again. It never gives the identity billing, access control, secrets, or the right to
 create or delete anything: those stay yours. To change what it may do, change the file and run
-it again; it changes only what differs.
+it again; it changes only what differs, and takes away what the file no longer gives, including
+which of your Cloud Run services' accounts it may act as to restart and scale them. Leave admin
+and migration accounts out of that list: acting as one means running code as it.
 
 ### Notices in Slack or Discord
 

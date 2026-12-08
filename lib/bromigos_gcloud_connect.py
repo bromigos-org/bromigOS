@@ -27,7 +27,8 @@ What to make comes from the company's file in the lab's repository
 (`helm/agent-broker/gcp/<company>.json`: `setup`, `roles`, `broker`). The issuer and the
 public keys come from the lab (`kubectl get --raw`, read-only). Everything is read first and
 printed as a plan; nothing changes until the founder says yes. Run again, it changes only
-what differs: a role the file no longer lists is removed from the service account.
+what differs: a role the file no longer lists is removed from the service account, and so is
+acting as a runtime account `roles.run_as` no longer gives.
 
 Afterwards it records the project number, the service account and the key ids in the
 company's file, marks it connected, and opens the lab repository's pull request; once that
@@ -287,14 +288,17 @@ class Plan:
         (it often holds Editor: acting as it is acting as Editor)."""
         default = f"{self.number}-compute@developer.gserviceaccount.com"
         out = []
+        self.runtimes_known = True     # False when `auto` could not read the services or jobs
         for item in listed:
             if item == "default-compute":
                 out.append(default)
             elif item == "auto":
                 found = []
                 for job in (False, True):
-                    items = _json(self.run, self.g("run", "jobs" if job else "services", "list", "--format=json")) or []
-                    found += [_runtime_of(i, job) or default for i in items if isinstance(i, dict)]
+                    items = _json(self.run, self.g("run", "jobs" if job else "services", "list", "--format=json"))
+                    if items is None:
+                        self.runtimes_known = False
+                    found += [_runtime_of(i, job) or default for i in items or [] if isinstance(i, dict)]
                 for account in sorted(set(found)):
                     if account == default:
                         self.notes.append(f"Some of the project's Cloud Run services or jobs run as the default compute account ({default}). "
@@ -451,13 +455,15 @@ class Plan:
         if others:
             self.notes.append(f"Others may also act as {self.email} (roles/iam.workloadIdentityUser): {', '.join(others)}. "
                               "Left as they are; take them away in the console if they should not.")
-        for runtime in self.runtime_accounts(roles.get("run_as") or []):
+        runtimes = self.runtime_accounts(roles.get("run_as") or [])
+        for runtime in runtimes:
             runtime_policy = _json(run, self.g("iam", "service-accounts", "get-iam-policy", runtime, "--format=json")) or {}
             if any(b.get("role") == "roles/iam.serviceAccountUser" and member in (b.get("members") or []) for b in runtime_policy.get("bindings") or []):
                 continue
             self.steps.append((f"let it make Cloud Run revisions as {runtime} (restart and scale need it)",
                                self.g("iam", "service-accounts", "add-iam-policy-binding", runtime, "--role=roles/iam.serviceAccountUser",
                                       f"--member={member}", "--format=none")))
+        self._run_as_gone(runtimes, member)
         self._contacts(roles.get("contacts") or [])
         events = roles.get("events") or []
         for entry in events:
@@ -477,6 +483,32 @@ class Plan:
         self.notes.append("Billing at the billing-account level (roles/billing.viewer) is not given: it sees every project on the account. "
                           "A founder gives it separately if wanted.")
         return self
+
+    def _run_as_gone(self, runtimes: list, member: str) -> None:
+        """Reconciled like the project's roles: acting as a service account of the project
+        (roles/iam.serviceAccountUser) that roles.run_as no longer gives is taken away, so
+        narrowing the file narrows what the identity may run as. Read from every service
+        account of the project, so one given before, by hand or by `auto`, is found too.
+        When a list it needs could not be read, nothing is taken away, and the plan says so."""
+        if not self.runtimes_known:
+            self.notes.append("The project's Cloud Run services or jobs could not be read, so `auto` is not known in full: no runtime "
+                              "account's acting right is taken away in this run. Run it again once gcloud can read them.")
+            return
+        accounts = _json(self.run, self.g("iam", "service-accounts", "list", "--format=json"))
+        if not isinstance(accounts, list):
+            self.notes.append("The project's service accounts could not be read: no runtime account's acting right is taken away in this run.")
+            return
+        keep = set(runtimes)
+        for account in sorted({str(a.get("email") or "") for a in accounts if isinstance(a, dict)} - keep - {""}):
+            policy = _json(self.run, self.g("iam", "service-accounts", "get-iam-policy", account, "--format=json")) or {}
+            given = [b for b in policy.get("bindings") or [] if b.get("role") == "roles/iam.serviceAccountUser" and member in (b.get("members") or [])]
+            if any(not b.get("condition") for b in given):
+                self.steps.append((f"stop it making Cloud Run revisions as {account} (roles.run_as no longer gives it)",
+                                   self.g("iam", "service-accounts", "remove-iam-policy-binding", account, "--role=roles/iam.serviceAccountUser",
+                                          f"--member={member}", "--format=none")))
+            elif given:
+                self.notes.append(f"It may act as {account} under a condition (roles/iam.serviceAccountUser), which roles.run_as does not give. "
+                                  "Left as it is; take it away in the console.")
 
     def _contacts(self, wanted: list) -> None:
         """The project's essential contacts the file lists: made, or their

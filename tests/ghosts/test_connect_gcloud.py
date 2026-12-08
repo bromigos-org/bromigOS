@@ -44,6 +44,9 @@ class FakeTools:
         self.testable = [{"name": "run.services.get", "customRolesSupportLevel": "SUPPORTED"},
                          {"name": "run.services.update", "customRolesSupportLevel": "TESTING"}]
         self.signed_in = "founder@example.com"
+        self.accounts = []          # the project's service accounts (`iam service-accounts list`)
+        self.acting = {"job-runtime"}   # accounts the identity may act as already (serviceAccountUser)
+        self.conditional = set()    # ... only under a condition
 
     def __call__(self, argv, stdin=None):
         self.calls.append(argv)
@@ -75,8 +78,13 @@ class FakeTools:
                                   {"spec": {"template": {"spec": {}}}}]), ""
         if argv[:4] == ["gcloud", "run", "jobs", "list"]:
             return 0, json.dumps([{"spec": {"template": {"spec": {"template": {"spec": {"serviceAccountName": "job-runtime@example-prod.iam.gserviceaccount.com"}}}}}}]), ""
+        if argv[:4] == ["gcloud", "iam", "service-accounts", "list"]:
+            return 0, json.dumps([{"email": a} for a in self.accounts]), ""
         if argv[:4] == ["gcloud", "iam", "service-accounts", "get-iam-policy"] and EMAIL not in argv:
-            users = [{"role": "roles/iam.serviceAccountUser", "members": [f"serviceAccount:{EMAIL}"]}] if "job-runtime" in " ".join(argv) else []
+            name = argv[4].split("@", 1)[0]
+            users = [{"role": "roles/iam.serviceAccountUser", "members": [f"serviceAccount:{EMAIL}"]}] if name in self.acting else []
+            users += [{"role": "roles/iam.serviceAccountUser", "members": [f"serviceAccount:{EMAIL}"], "condition": {"title": "weekdays"}}
+                      ] if name in self.conditional else []
             return 0, json.dumps({"bindings": users}), ""
         if argv[:4] == ["gcloud", "iam", "service-accounts", "get-iam-policy"]:
             return 0, json.dumps({"bindings": [{"role": "roles/iam.workloadIdentityUser", "members": [PRINCIPAL]}] if self.set_up else []}), ""
@@ -436,6 +444,80 @@ class RuntimeAccounts(GcloudCase):
         self.assertIn("revisions as 123456789012-compute@developer.gserviceaccount.com", out)
         self.with_run_as("someone@gmail.com")
         self.assertEqual(self.run_cli(FakeTools(set_up=True), "--check")[0], G.BAD)
+
+    def runtimes(self, *names):
+        return [f"{n}@example-prod.iam.gserviceaccount.com" for n in names]
+
+    def test_a_runtime_account_the_file_no_longer_lists_is_taken_away(self):
+        # The file once said `auto` (api-runtime, job-runtime); now it names api-runtime alone.
+        api, job, admin = self.runtimes("api-runtime", "job-runtime", "admin-runtime")
+        self.with_run_as(api)
+        tools = FakeTools(set_up=True)
+        tools.accounts = [EMAIL, api, job, admin, "123456789012-compute@developer.gserviceaccount.com"]
+        tools.acting = {"job-runtime", "123456789012-compute"}
+        code, out, _err = self.run_cli(tools, "--yes", "--no-pr")
+        self.assertEqual(code, 0, out)
+        made = [" ".join(c) for c in tools.changes()]
+        removed = [c for c in made if "remove-iam-policy-binding" in c and "serviceAccountUser" in c]
+        self.assertEqual(len(removed), 2, made)
+        self.assertTrue(any(c.startswith(f"gcloud iam service-accounts remove-iam-policy-binding {job} ") for c in removed), removed)
+        self.assertTrue(any("123456789012-compute@developer.gserviceaccount.com" in c for c in removed), "default compute too, never named")
+        self.assertTrue(all(f"--member=serviceAccount:{EMAIL}" in c for c in removed))
+        self.assertIn(f"stop it making Cloud Run revisions as {job} (roles.run_as no longer gives it)", " ".join(out.split()))
+        self.assertTrue(any("add-iam-policy-binding" in c and api in c for c in made), "the one listed is given")
+        self.assertFalse(any(admin in c for c in made), "never given, nothing to take away")
+
+    def test_an_empty_run_as_takes_every_one_away_and_a_listed_one_stays(self):
+        api, job = self.runtimes("api-runtime", "job-runtime")
+        tools = FakeTools(set_up=True)
+        tools.accounts, tools.acting = [api, job], {"api-runtime", "job-runtime"}
+        self.with_run_as()
+        self.assertEqual(self.run_cli(tools, "--yes", "--no-pr")[0], 0)
+        self.assertEqual(sorted(c[4] for c in tools.changes() if "remove-iam-policy-binding" in c), [api, job])
+        tools = FakeTools(set_up=True)
+        tools.accounts, tools.acting = [api, job], {"api-runtime", "job-runtime"}
+        self.with_run_as(job, api)
+        code, out, _err = self.run_cli(tools, "--yes", "--no-pr")
+        self.assertEqual((code, tools.changes()), (0, []), out)
+        self.assertIn("Nothing to change in the project", out)
+
+    def test_auto_keeps_what_runs_now_and_takes_away_what_no_longer_does(self):
+        api, job, gone = self.runtimes("api-runtime", "job-runtime", "retired-runtime")
+        self.with_run_as("auto")
+        tools = FakeTools(set_up=True)
+        tools.accounts, tools.acting = [api, job, gone], {"job-runtime", "retired-runtime"}
+        self.assertEqual(self.run_cli(tools, "--yes", "--no-pr")[0], 0)
+        self.assertEqual([c[4] for c in tools.changes() if "remove-iam-policy-binding" in c], [gone])
+
+    def test_nothing_is_taken_away_when_auto_could_not_read_the_services(self):
+        job = self.runtimes("job-runtime")[0]
+        self.with_run_as("auto")
+        tools = FakeTools(set_up=True)
+        tools.accounts = [job]
+        tools.fail = "run services list"
+        code, out, _err = self.run_cli(tools, "--check")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("stop it making", out)
+        self.assertIn("no runtime account's acting right is taken away", " ".join(out.split()))
+        self.assertFalse(any(c[:4] == ["gcloud", "iam", "service-accounts", "list"] for c in tools.calls))
+
+    def test_nothing_is_taken_away_when_the_accounts_could_not_be_read(self):
+        self.with_run_as()
+        tools = FakeTools(set_up=True)
+        tools.fail = "service-accounts list"
+        code, out, _err = self.run_cli(tools, "--check")
+        self.assertEqual(code, 0, out)
+        self.assertIn("The project's service accounts could not be read", " ".join(out.split()))
+
+    def test_a_conditional_grant_is_said_not_removed(self):
+        job = self.runtimes("job-runtime")[0]
+        self.with_run_as()
+        tools = FakeTools(set_up=True)
+        tools.accounts, tools.acting, tools.conditional = [job], set(), {"job-runtime"}
+        code, out, _err = self.run_cli(tools, "--check")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("stop it making", out)
+        self.assertIn(f"It may act as {job} under a condition", " ".join(out.split()))
 
     def test_secret_managers_viewer_is_metadata_and_allowed(self):
         doc = copy.deepcopy(FILE)
