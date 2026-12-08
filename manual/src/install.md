@@ -187,6 +187,11 @@ You need a USB stick of 8 GB or more. **Everything on it is erased.**
 - **Linux:** balenaEtcher, or GNOME Disks (Restore Disk Image).
 - **Ventoy:** copy the `.iso` onto a Ventoy stick, like any other image.
 
+If balenaEtcher says "requestMetadata is not a function", that's a bug in Etcher
+([etcher#4150](https://github.com/balena-io/etcher/issues/4150)), not your download. On
+Windows use Rufus in DD Image mode; on macOS or Linux, the terminal steps below, GNOME
+Disks (Linux) or Ventoy.
+
 **From a terminal.** It's an isohybrid image, for BIOS and UEFI alike, so it goes on the
 whole device as it is. Find the stick with `lsblk` (here `/dev/sdX`; the wrong device
 erases that disk):
@@ -195,6 +200,10 @@ erases that disk):
 sudo dd if=bromigos-<version>-x86_64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 # or: sudo cp bromigos-<version>-x86_64.iso /dev/sdX && sync
 ```
+
+On a Mac, `diskutil list` finds the stick (here `/dev/diskN`); then
+`diskutil unmountDisk /dev/diskN` and
+`sudo dd if=bromigos-<version>-x86_64.iso of=/dev/rdiskN bs=4m`.
 
 There's no netboot image, and the stick needs no network to install: it copies its own
 live system onto the disk, and a small store on it adds what that system lacks (NVIDIA's
