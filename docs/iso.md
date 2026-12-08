@@ -1095,16 +1095,24 @@ It reads the bucket's and the signing key's secrets from the environment (its he
 ### Downloading it
 
 The [Download page](https://bromigos.org/download) has the newest one, with the steps to
-put it on a USB stick from Windows, macOS or Linux and to start a PC from it. Checking it:
+put it on a USB stick from Windows, macOS or Linux and to start a PC from it. The newest
+release, from a terminal, and checking it (`https://pkgs.bromigos.org/iso/latest.json` names
+the newest images; a given release is at
+`https://pkgs.bromigos.org/iso/<version>/bromigos-<version>-x86_64.iso`):
 
 ```bash
-curl -fLO https://pkgs.bromigos.org/iso/0.1.3/bromigos-0.1.3-x86_64.iso
-curl -fLO https://pkgs.bromigos.org/iso/0.1.3/bromigos-0.1.3-x86_64.iso.sha256
-curl -fLO https://pkgs.bromigos.org/iso/0.1.3/bromigos-0.1.3-x86_64.iso.sig
-sha256sum -c bromigos-0.1.3-x86_64.iso.sha256
+url=$(curl -fsSL https://pkgs.bromigos.org/iso/latest.json | jq -r '.isos[] | select(.edition == "bromigos") | .url')
+curl -fLO "$url" -fLO "$url.sha256" -fLO "$url.sig"
+iso=${url##*/}
+sha256sum -c "$iso.sha256"
 gpg --import bromigos.asc        # packaging/keys/bromigos.asc
-gpg --verify bromigos-0.1.3-x86_64.iso.sig bromigos-0.1.3-x86_64.iso
+gpg --verify "$iso.sig" "$iso"
 ```
+
+If balenaEtcher refuses the image with "requestMetadata is not a function", that's a bug in
+Etcher ([etcher#4150](https://github.com/balena-io/etcher/issues/4150)), not the download:
+use Rufus in DD Image mode on Windows, and `dd`, GNOME Disks or Ventoy on macOS or Linux
+([the manual's steps](../manual/src/install.md#3-make-the-usb-stick)).
 
 The key's fingerprint is `393E 7D54 F7DE 58FE 75B9 7214 947C 9D61 93D3 DD8B`
 ([public.md](public.md#the-signing-key)).
