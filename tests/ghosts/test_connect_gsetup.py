@@ -24,9 +24,11 @@ ACCOUNT = "agents@example.com"
 class FakeGcloud:
     """gcloud as the command runs it: one project that is there or not, its APIs, and every call kept."""
 
-    def __init__(self, accounts=(ACCOUNT,), exists=False, on=()):
+    def __init__(self, accounts=(ACCOUNT,), exists=False, on=(), owners=None):
         self.accounts = list(accounts)
+        self.active = self.accounts[0] if self.accounts else ""   # gcloud's active account (`config get-value account`)
         self.exists = exists
+        self.owners = owners              # the accounts that may open the project; None: every account
         self.on = set(on)
         self.calls = []
         self.denied_once = False          # the first `services enable` is billed to another project and refused
@@ -34,15 +36,31 @@ class FakeGcloud:
     def __call__(self, argv, stdin=None):
         self.calls.append(argv)
         line = " ".join(argv)
+        account = next((a.removeprefix("--account=") for a in argv if a.startswith("--account=")), "")
         if argv[:3] == ["gcloud", "auth", "list"]:
-            return 0, json.dumps([{"account": a, "status": "ACTIVE" if i == 0 else ""} for i, a in enumerate(self.accounts)]), ""
+            return 0, json.dumps([{"account": a, "status": "ACTIVE" if a == self.active else ""} for a in self.accounts]), ""
+        if argv[:4] == ["gcloud", "config", "get-value", "account"]:
+            return 0, self.active + "\n", "" if self.active else "(unset)"
+        if argv[:4] == ["gcloud", "config", "set", "account"]:
+            self.active = argv[4]
+            return 0, "", "Updated property [core/account]."
+        if argv[:4] == ["gcloud", "config", "unset", "account"]:
+            self.active = ""
+            return 0, "", "Unset property [core/account]."
         if argv[:3] == ["gcloud", "projects", "describe"]:
-            if self.exists:
+            if self.exists and (self.owners is None or account in self.owners):
                 return 0, json.dumps({"projectId": argv[3], "lifecycleState": "ACTIVE"}), ""
+            if self.exists:                # gcloud's own words, the same as for an id nobody has
+                return 1, "", (f"ERROR: (gcloud.projects.describe) [{account}] does not have permission to access projects instance "
+                               f"[{argv[3]}] (or it may not exist): The caller does not have permission. This command is authenticated "
+                               f"as {account} which is the active account specified by the [core/account] property.")
             return 1, "", f"ERROR: (gcloud.projects.describe) The project [{argv[3]}] does not exist or you do not have permission."
         if argv[:3] == ["gcloud", "organizations", "list"]:
             return 0, json.dumps([{"name": "organizations/123456789", "displayName": "example.com"}]), ""
         if argv[:3] == ["gcloud", "projects", "create"]:
+            if self.exists:
+                return 1, "", ("ERROR: (gcloud.projects.create) Project creation failed. The project ID you specified is already "
+                               "in use by another project. Please try an alternative ID.")
             self.exists = True
             return 0, "", "Create in progress... done."
         if argv[:3] == ["gcloud", "services", "list"]:
@@ -56,7 +74,7 @@ class FakeGcloud:
         return 1, "", f"ERROR: unexpected call {line}"
 
     def gcloud_calls(self):
-        return [c for c in self.calls if c[:3] != ["gcloud", "auth", "list"]]
+        return [c for c in self.calls if c[:3] != ["gcloud", "auth", "list"] and c[:2] != ["gcloud", "config"]]
 
 
 class Terminal(io.StringIO):
@@ -75,6 +93,9 @@ class GoogleSetup(Base):
 
     def setUp(self):
         super().setUp()
+        p = mock.patch.object(CONNECT.G, "reachable", lambda host, port=443, timeout=None: CONNECT.G.resolves(host))
+        p.start()
+        self.addCleanup(p.stop)
         self.downloads = self.root / "downloads"
         self.downloads.mkdir()
         self.logins = []
@@ -99,6 +120,7 @@ class GoogleSetup(Base):
         def login(account):
             self.logins.append(account)
             tools.accounts.append(account)
+            tools.active = account                  # as `gcloud auth login` does
             return 0
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), mock.patch("sys.stdin", stdin), \
                 mock.patch("webbrowser.open", lambda url: False):
@@ -118,7 +140,9 @@ class GoogleSetup(Base):
         self.assertEqual(tools.on, set(GS.APIS))
         self.assertIn("console.cloud.google.com/auth/branding?project=example-co-agents", out)
         self.assertIn("console.cloud.google.com/auth/clients?project=example-co-agents", out)
-        self.assertIn(f"{self.url}/v1/connect/google/callback", out)        # the web client's one redirect: the lab's receiver
+        # The web client's one redirect: the receiver's public address, never the address the store was reached at.
+        self.assertIn("https://sessions.ts.bromigos.org/v1/connect/google/callback", out)
+        self.assertNotIn(f"{self.url}/v1/connect/google/callback", out)
         self.assertIn("Then run this again", out)
         self.assertEqual(self.store.command.clients, [])
 
@@ -172,6 +196,82 @@ class GoogleSetup(Base):
         code, out, err = self.setup_cli(tools, "--account", ACCOUNT, "--no-browser", answers="none\n")
         self.assertEqual((code, err), (0, ""), out)
         self.assertEqual(self.logins, [ACCOUNT])
+        self.assertEqual(tools.active, "founder@example.com")                # the person's own default, put back
+        self.assertIn(["gcloud", "config", "set", "account", "founder@example.com"], tools.calls)
+
+    def test_a_sign_in_with_no_active_account_before_leaves_none(self):
+        tools = FakeGcloud(accounts=["founder@example.com"], exists=True, on=GS.APIS)
+        tools.active = ""
+        self.both()
+        code, out, err = self.setup_cli(tools, "--account", ACCOUNT, "--no-browser", answers="none\n")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(tools.active, "")
+        self.assertIn(["gcloud", "config", "unset", "account"], tools.calls)
+
+    def test_a_project_another_account_of_the_company_made_is_named_at_the_read(self):
+        # The owner's run: the project was made by the company's main account, and gcloud here holds it.
+        tools = FakeGcloud(accounts=[ACCOUNT, "nick@example.com"], exists=True, owners={ACCOUNT})
+        code, out, err = self.setup_cli(tools, "--account", "nick@example.com", "--mail", "--yes", "--no-browser")
+        self.assertEqual(code, 3, out)
+        self.assertIn("The project example-co-agents exists but nick@example.com can't open it; agents@example.com can.", err)
+        self.assertIn("(--account agents@example.com, the company's main Google connection)", err)
+        self.assertIn("give nick@example.com Owner on the project, or choose another id with --project", err)
+        self.assertNotIn("does not have permission", err)                     # gcloud's raw words aren't passed on
+        self.assertFalse([c for c in tools.calls if c[:3] == ["gcloud", "projects", "create"]])
+        for call in tools.gcloud_calls():
+            self.assertTrue(any(a.startswith("--account=") for a in call), call)
+
+    def test_a_taken_id_no_account_here_can_open_is_said_plainly(self):
+        tools = FakeGcloud(accounts=["nick@example.com"], exists=True, owners=set())
+        code, out, err = self.setup_cli(tools, "--account", "nick@example.com", "--yes", "--no-browser")
+        self.assertEqual(code, 3, out)
+        self.assertIn("nick@example.com can't open a project example-co-agents: either there is none yet", " ".join(out.split()))
+        self.assertIn("The project example-co-agents exists but nick@example.com can't open it: another account made it, "
+                      "one of the company's or someone else's.", err)
+        self.assertIn("--account agents@example.com, the company's main Google connection, if that's the one", err)
+        self.assertNotIn("already in use", err)
+        self.assertFalse([c for c in tools.calls if c[:3] == ["gcloud", "services", "enable"]])
+
+    def test_with_connection_it_signs_in_that_account_after_the_clients(self):
+        tools = FakeGcloud(exists=True, on=set(GS.APIS) | set(GS.MAIL_APIS))
+        self.both()
+        code, out, err = self.setup_cli(tools, "--mail", "--connection", "sam", "--no-browser", answers="none\nnone\n")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("Now the sign-in of the company's sam account", out)
+        body = next(iter(self.store.command.flows.values()))["body"]
+        self.assertEqual((body.get("connection"), body.get("mail")), ("sam", True))
+
+    def test_setups_own_sign_in_asks_the_two_questions_once(self):
+        # (d) the owner, 2026-12-08: retries asked both customer questions every time.
+        tools = FakeGcloud(exists=True, on=set(GS.APIS) | set(GS.MAIL_APIS))
+        self.both()
+        self.store.command.connect_refusal = True
+        code, out, _err = self.setup_cli(tools, "--mail", "--connection", "sam", "--no-browser", answers="none\nnone\n")
+        self.assertEqual(code, G.DENIED, out)
+        self.assertEqual((out.count("Which folders"), out.count("Whose mail")), (1, 1))    # each asked once
+        self.store.command.connect_refusal = False
+        self.both()
+        code, out, err = self.setup_cli(tools, "--mail", "--connection", "sam", "--no-browser", answers="")   # nothing typed
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("Customers' material: none (answered", out)
+        body = list(self.store.command.flows.values())[-1]["body"]
+        self.assertEqual((body["connection"], body["customer_data"]),
+                         ("sam", {"none": True, "mail": {"domains": [], "addresses": [], "labels": []}}))
+
+    def test_the_main_connection_being_another_accounts_stops_before_the_sign_in(self):
+        tools = FakeGcloud(accounts=["nick@example.com"], exists=True, on=set(GS.APIS) | set(GS.MAIL_APIS))
+        self.both()
+        code, out, err = self.setup_cli(tools, "--account", "nick@example.com", "--mail", "--no-browser", answers="")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("main Google connection is agents@example.com already", out)
+        self.assertIn("bromigos connect google --company example-co --connection nick --mail --no-browser", out)
+        self.assertEqual(self.store.command.flows, {})
+        self.assertEqual(len(self.store.command.clients), 1)                 # the clients were still handed over
+
+    def test_a_bad_connection_name_is_refused(self):
+        tools = FakeGcloud()
+        self.assertEqual(self.setup_cli(tools, "--connection", "Not_A_Name")[0], G.BAD)
+        self.assertEqual(tools.calls, [])
 
     def test_the_project_bills_its_own_calls_when_the_default_quota_project_refuses(self):
         tools = FakeGcloud(exists=True, on={"drive.googleapis.com"})
@@ -195,6 +295,22 @@ class GoogleSetup(Base):
         self.assertFalse(tools.exists)
         self.assertEqual(self.store.command.clients, [])
 
+    def test_a_local_store_address_still_prints_the_public_redirect(self):
+        # 2026-12-08: the LAN name went into the redirect and Google refused it ("must end with a public top-level domain").
+        self.write_config('url = "https://sessions.local"\n')
+        with mock.patch.object(CONNECT.G, "Store") as store, mock.patch.object(CONNECT.G, "connections",
+                                                                               return_value=self._connections()):
+            store.return_value.url = "https://sessions.local"
+            code, out, err = self.setup_cli(FakeGcloud(exists=True, on=GS.APIS), "--no-browser")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("https://sessions.ts.bromigos.org/v1/connect/google/callback", out)
+        self.assertNotIn(".local", out)
+
+    def _connections(self):
+        return {"companies": [{"slug": "example-co", "name": "Example Co"}],
+                "connections": [{"company": "example-co", "entries": [{"id": "google", "state": "connected",
+                                                                       "as_whom": ACCOUNT}]}]}
+
     def test_bad_options(self):
         tools = FakeGcloud()
         self.assertEqual(self.setup_cli(tools, "--project", "Bad_Project")[0], G.BAD)
@@ -217,6 +333,31 @@ class GoogleSetup(Base):
 
 
 class Helpers(unittest.TestCase):
+    def test_gclouds_own_permission_words_are_read_as_unreadable(self):
+        owners = ("ERROR: (gcloud.projects.describe) [nick@example.com] does not have permission to access projects instance "
+                  "[example-co-agents] (or it may not exist): The caller does not have permission")
+        self.assertTrue(GS.unreadable(owners))
+        self.assertTrue(GS.unreadable("PERMISSION_DENIED"))
+        self.assertFalse(GS.unreadable("ERROR: (gcloud.projects.describe) There was a problem refreshing your current auth tokens"))
+
+    def test_the_company_accounts_come_main_first_without_the_one_in_use(self):
+        entries = [{"id": "google.sam", "as_whom": "sam@example.com"}, {"id": "google", "as_whom": "admin@example.com"},
+                   {"id": "google.nick", "as_whom": "nick@example.com"}, {"id": "plane", "as_whom": "x@example.com"}]
+        self.assertEqual(GS.company_accounts(entries, but="nick@example.com"),
+                         [("admin@example.com", "the company's main Google connection"), ("sam@example.com", "its sam connection")])
+
+
+    def test_googles_redirect_is_never_a_private_name(self):
+        pub = "https://sessions.ts.bromigos.org"
+        self.assertEqual(GS.PUBLIC_BASE, pub)
+        for url in ("https://sessions.local", "http://sessions.ts.bromigos.org", "http://127.0.0.1:8095",
+                    "https://192.0.2.5", "https://sessions.lan:8443", "https://localhost", "", "https://[::1]:443"):
+            self.assertEqual(GS.public_base(url), pub, url)
+        self.assertEqual(GS.public_base("https://sessions.ts.bromigos.org/"), pub)
+        self.assertEqual(GS.public_base("https://lab.example.org"), "https://lab.example.org")
+        steps = GS.console_steps("p-agents", "https://sessions.local", "P")
+        self.assertIn(f"{pub}/v1/connect/google/callback", steps[1][2][0])
+
     def test_default_project_is_a_valid_id(self):
         self.assertEqual(GS.default_project("example-co"), "example-co-agents")
         long = GS.default_project("a-company-with-a-very-long-name")
