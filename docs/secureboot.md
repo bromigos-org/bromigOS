@@ -23,12 +23,14 @@ firmware (Microsoft's keys in db)
   -> the kernel             signed with bromigOS's key, checked by shim through GRUB's verifier
 ```
 
-- **shim** is Fedora's signed build (`shim-x64-16.1-10`). Microsoft signs shim only for
+- **shim** is Fedora's signed build (`shim-x64-16.1-7`, a build Fedora released). Microsoft signs shim only for
   distributions that pass its review, so bromigOS uses one that has: it trusts whatever
   key the PC's owner enrolls in its MOK list, and nothing else of Fedora's matters here.
   `iso/secureboot/medium.sh` downloads the package from Fedora's build system and checks it
   against pinned SHA-256 sums, of the package and of `shimx64.efi` and `mmx64.efi`, and
-  that Microsoft's signature is on it. A new shim means new pins, reviewed.
+  that Microsoft's signature is on it. A new shim means new pins, reviewed, and only of a
+  build Fedora released: Koji deletes the rest (16.1-10, pinned until 2026-12-09, was one),
+  which `tools/ci/check-koji-pins.py` checks on every change and daily.
 - **MokManager** (`mmx64.efi`, shim's own tool) sits beside it. When shim can't verify
   GRUB, because bromigOS's key isn't enrolled yet, it starts MokManager.
 - **GRUB** is built again for the medium with every module its menus and the boot theme

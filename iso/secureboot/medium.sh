@@ -19,11 +19,13 @@
 # Nothing of the key reaches the medium: only the certificate does.
 set -euo pipefail
 KEY=/in/sb.key CRT=/in/sb.crt
-# shim 16.1-10, Fedora's signed build (https://kojipkgs.fedoraproject.org/packages/shim/16.1/10/)
-SHIM_URL=https://kojipkgs.fedoraproject.org/packages/shim/16.1/10/x86_64/shim-x64-16.1-10.x86_64.rpm
-SHIM_RPM_SHA256=50ca8ad0f0893a9b69d257b232cc38fe572d7f2c814bc9aec4df5e492800cdc7
+# shim 16.1-7, Fedora's signed build (https://kojipkgs.fedoraproject.org/packages/shim/16.1/7/):
+# a released one (f44-updates, f45, f46), never a -candidate Koji deletes (16.1-10 was,
+# 2026-12-09); tools/ci/check-koji-pins.py checks it and packaging/bromigos-secureboot's pin
+SHIM_URL=https://kojipkgs.fedoraproject.org/packages/shim/16.1/7/x86_64/shim-x64-16.1-7.x86_64.rpm
+SHIM_RPM_SHA256=0a119f3488e5da27ca55c1864ee8e131afa5ecf27689385ba09b805eb00dd608
 SHIM_SHA256=351e131d3c4a636704e9cae7d1296baf8a05beca9922cfebbfa48933c9bf1ad3
-MM_SHA256=eb84ac15b99ebbabf9b7dd187c6a20b05fd3aca512ccf49b08922780d6cd42d8
+MM_SHA256=ed4442fa88cccba3a9e6a32d21a8f4c56bf5aab184f1fb9aadde8d3a9d04dc27
 SHIM_DIR=/tmp/bromigos-shim
 # the certificate's file name on the medium: what MokManager's file list shows
 CER=ENROLL_THIS_KEY_IN_MOKMANAGER.cer
@@ -41,7 +43,7 @@ case ${1:-} in
         fi
         # the whole tree (shimx64.efi is a hard link in it), then the two files
         x=$(mktemp -d); bsdtar -xf "$rpm" -C "$x" './usr/lib/efi/shim/*'
-        install -m0644 "$x"/usr/lib/efi/shim/16.1-10/EFI/fedora/{shimx64,mmx64}.efi "$SHIM_DIR"/
+        install -m0644 "$x"/usr/lib/efi/shim/16.1-7/EFI/fedora/{shimx64,mmx64}.efi "$SHIM_DIR"/
         rm -rf "$x"
         printf '%s  %s\n' "$SHIM_SHA256" "$SHIM_DIR/shimx64.efi" "$MM_SHA256" "$SHIM_DIR/mmx64.efi" | sha256sum -c --quiet
         signers=$(sbverify --list "$SHIM_DIR/shimx64.efi") && grep -q 'CN=Microsoft Corporation UEFI CA 2011' <<<"$signers" \

@@ -36,16 +36,19 @@ checkdepends=('python' 'grub' 'openssl' 'sbsigntools')
 optdepends=('bromigos-boot: the boot menu'"'"'s theme, which GRUB carries the fonts of')
 options=('!debug' '!strip')
 
-# shim 16.1-10, Fedora's signed build (https://kojipkgs.fedoraproject.org/packages/shim/16.1/10/):
-# the package, and shim and MokManager in it, pinned (the same as iso/secureboot/medium.sh)
-_shimrel=16.1-10
-source=("shim-x64-${_shimrel}.x86_64.rpm::https://kojipkgs.fedoraproject.org/packages/shim/16.1/10/x86_64/shim-x64-${_shimrel}.x86_64.rpm"
+# shim 16.1-7, Fedora's signed build (https://kojipkgs.fedoraproject.org/packages/shim/16.1/7/):
+# the package, and shim and MokManager in it, pinned (the same as iso/secureboot/medium.sh).
+# A released build only, one Fedora ships (f44-updates, f45, f46): Koji deletes a build
+# that never left its -candidate tag, and 16.1-10, pinned until 2026-12-09, was one
+# (tools/ci/check-koji-pins.py checks every pin). Its shimx64.efi is byte for byte 16.1-10's.
+_shimrel=16.1-7
+source=("shim-x64-${_shimrel}.x86_64.rpm::https://kojipkgs.fedoraproject.org/packages/shim/16.1/7/x86_64/shim-x64-${_shimrel}.x86_64.rpm"
         "shim-COPYRIGHT::https://raw.githubusercontent.com/rhboot/shim/16.1/COPYRIGHT")
-sha256sums=('50ca8ad0f0893a9b69d257b232cc38fe572d7f2c814bc9aec4df5e492800cdc7'
+sha256sums=('0a119f3488e5da27ca55c1864ee8e131afa5ecf27689385ba09b805eb00dd608'
             '15edf527919ddcb2f514ab9d16ad07ef219e4bb490e0b79560be510f0c159cc2')
 noextract=("shim-x64-${_shimrel}.x86_64.rpm")
 _shim_sha256=351e131d3c4a636704e9cae7d1296baf8a05beca9922cfebbfa48933c9bf1ad3
-_mm_sha256=eb84ac15b99ebbabf9b7dd187c6a20b05fd3aca512ccf49b08922780d6cd42d8
+_mm_sha256=ed4442fa88cccba3a9e6a32d21a8f4c56bf5aab184f1fb9aadde8d3a9d04dc27
 
 _root="${startdir%/packaging/*}"
 _paths=(secureboot packaging/bromigos-secureboot LICENSE-MIT LICENSE-APACHE)

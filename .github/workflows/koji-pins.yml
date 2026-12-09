@@ -1,0 +1,43 @@
+# Files pinned from Fedora's Koji (shim, for Secure Boot) come from builds Fedora released,
+# and are still there (tools/ci/check_koji_pins.py). Koji deletes a build that never left
+# its -candidate tag: shim 16.1-10 was one, deleted on 2026-12-09, and every packages run
+# on main failed on its download until it was repinned. On every change to a pin, and
+# daily, so a build Fedora drops is found before a release needs it.
+name: koji-pins
+
+on:
+  pull_request:
+    paths:
+      - "packaging/*/PKGBUILD"
+      - "iso/secureboot/**"
+      - "tools/ci/check_koji_pins.py"
+      - "tools/ci/test_check_koji_pins.py"
+      - ".github/workflows/koji-pins.yml"
+  # merge-queue/**: the coordinator's merge queue tests each queued pull request merged
+  # onto main with the ones ahead of it, before it squash-merges.
+  push:
+    branches: ["merge-queue/**"]
+    paths:
+      - "packaging/*/PKGBUILD"
+      - "iso/secureboot/**"
+      - "tools/ci/check_koji_pins.py"
+      - "tools/ci/test_check_koji_pins.py"
+      - ".github/workflows/koji-pins.yml"
+  merge_group:
+  schedule:
+    - cron: "17 13 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: The check's own tests
+        run: python3 -m unittest -v tools/ci/test_check_koji_pins.py
+      - name: Every Koji pin released and reachable
+        run: python3 tools/ci/check_koji_pins.py
