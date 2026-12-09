@@ -10,9 +10,13 @@ every member capped, and each JSON file is known by its shape: a list of objects
 `chat_messages` is the conversations, one whose objects carry `email_address` is the members
 (counted, never kept), one with a `title` and a claude.ai link is the artifacts list.
 
-`flatten` makes one conversation the item the lab keeps: what was said as "person" and
-"claude" (never a name or an address), the pages Claude made as they stood last, secrets and
-e-mail addresses and phone numbers masked, under the store's size. `flat_artifacts` makes the
+A Team export holds every member's conversations: `by_member` splits it by whose each part
+is (the members' list maps each account to its address, here alone), so a member brings in
+their own and only counts the rest. `flatten` makes one conversation the item the lab keeps:
+what was said as "person" and "claude" (never a name), the pages Claude made as they stood
+last, secrets masked, and customers' contact details redacted (`redact`: every e-mail
+address outside the company's own domains, every phone number and street address, counted),
+under the store's size. `flat_artifacts` makes the
 artifacts list's rows. The same code is the engine's broker/claudeexport.py (bromigos-org/
 agents), kept in step by its own tests. Standard library only.
 """
@@ -62,15 +66,61 @@ def mask(text: str) -> str:
 
 
 # A person's contact details: an imported conversation may hold a customer's,
-# and customers' personal data stays out of the lab (docs/google.md).
-_EMAIL = re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})+")
+# and customers' personal data stays out of the lab (docs/google.md). An
+# address at one of the company's own domains is its own people's and stays;
+# every other address, every phone number and every street address is
+# redacted, and how many of each is counted.
+_EMAIL = re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@([A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})+)")
 _PHONE = re.compile(r"(?<![\w+])(?:\+?\d{1,3}[ .-]?)?(?:\(\d{2,4}\)|\d{2,4})[ .-]\d{3,4}[ .-]\d{3,4}(?!\w)")
+_STREET_WORDS = ("Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Drive|Dr|Lane|Ln|Way|Court|Ct|Place|Pl|Parkway|Pkwy|Terrace|Ter|"
+                 "Circle|Cir|Highway|Hwy|Square|Sq|Trail|Trl|Strasse|Straße|Calle")
+_STREET = re.compile(r"(?<![\w#])\d{1,6}[A-Za-z]?\s+(?:[NSEW]\.?\s+)?(?:[A-Z0-9][\w'.-]*\s+){0,4}(?:" + _STREET_WORDS + r")\b\.?"
+                     r"(?:\s+[A-Z0-9]{1,3}\b)?"
+                     r"(?:,?\s+(?i:Apt|Suite|Ste|Unit|Fl|Floor|#)\.?\s*[\w-]{1,8})?"
+                     r"(?:,\s*[A-Z][\w.'-]*(?:\s+[A-Z][\w.'-]*){0,3}(?:,\s*[A-Z]{2})?(?:\s+\d{5}(?:-\d{4})?)?)?"
+                     r"|\b(?i:P\.?\s?O\.?\s+Box)\s+\d{1,8}\b")
+# Mail any person may hold: an address there is never the company's own domain.
+PUBLIC_MAIL = frozenset({"gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "icloud.com", "me.com",
+                         "mac.com", "aol.com", "proton.me", "protonmail.com", "gmx.com", "gmx.de", "yandex.com", "zoho.com", "fastmail.com", "hey.com"})
+_EMAIL_FULL = re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})+")
+
+
+def is_email(value) -> bool:
+    return isinstance(value, str) and len(value) <= 254 and _EMAIL_FULL.fullmatch(value) is not None
+
+
+def _own(domain: str, own_domains) -> bool:
+    domain = domain.lower()
+    return any(domain == d or domain.endswith("." + d) for d in own_domains)
+
+
+def redact(text: str, own_domains=(), counts: dict | None = None) -> str:
+    """`mask`, then every e-mail address outside the company's own domains as
+    `[email]`, every phone number as `[phone]` and every street address as
+    `[address]`; `counts` ({email, phone, address}) adds how many."""
+    counts = counts if counts is not None else {}
+    own = tuple(d.lower().strip(".") for d in own_domains if isinstance(d, str) and d)
+
+    def email(found):
+        if _own(found.group(1), own):
+            return found.group(0)
+        counts["email"] = counts.get("email", 0) + 1
+        return "[email]"
+
+    def tally(word):
+        def sub(_found):
+            counts[word] = counts.get(word, 0) + 1
+            return f"[{word}]"
+        return sub
+
+    text = _EMAIL.sub(email, mask(text))
+    text = _STREET.sub(tally("address"), text)
+    return _PHONE.sub(tally("phone"), text)
 
 
 def mask_personal(text: str) -> str:
-    """`mask`, and every e-mail address and phone number as `[email]` and
-    `[phone]`."""
-    return _PHONE.sub("[phone]", _EMAIL.sub("[email]", mask(text)))
+    """`redact` with no domain of the company's own: every address goes."""
+    return redact(text)
 
 
 def _at(value) -> datetime | None:
@@ -144,17 +194,69 @@ def _take(out: dict, data) -> None:
         elif kind == "artifacts":
             out["artifacts"] += [a for a in found if isinstance(a, dict)][: MAX_ARTIFACTS - len(out["artifacts"])]
         elif kind == "users":
-            out["members"] += len(found)       # counted, never kept: who they are stays out of the documents
+            # Counted, and each account's address kept here alone, to tell whose a
+            # conversation is (`by_member`): never into a document or an item.
+            out["members"] += len(found)
+            for row in found:
+                if isinstance(row, dict) and isinstance(row.get("uuid"), str) and is_email(row.get("email_address")):
+                    out["accounts"][row["uuid"]] = row["email_address"].lower()
         elif kind == "projects":
             out["projects"] += len(found)
 
 
+def member_of(row: dict, accounts: dict) -> str | None:
+    """Whose a conversation or an artifact is: the export member's address
+    (lowercase), by its account's uuid in the members' list, or an address
+    it names itself. None when the export does not say."""
+    for field in ("account", "created_by", "creator", "owner", "author", "user"):
+        value = row.get(field)
+        if is_email(value):
+            return value.lower()
+        if isinstance(value, str) and value in accounts:
+            return accounts[value]
+        if isinstance(value, dict):
+            if is_email(value.get("email_address")) or is_email(value.get("email")):
+                return (value.get("email_address") if is_email(value.get("email_address")) else value["email"]).lower()
+            if isinstance(value.get("uuid"), str) and value["uuid"] in accounts:
+                return accounts[value["uuid"]]
+    for field in ("account_uuid", "created_by_uuid", "creator_uuid", "user_uuid"):
+        if isinstance(row.get(field), str) and row[field] in accounts:
+            return accounts[row[field]]
+    return None
+
+
+def by_member(export: dict, mine) -> dict:
+    """The export split by whose each part is: {"conversations", "artifacts"}
+    that are `mine` (a set of lowercase addresses), and {"others": {members,
+    conversations, artifacts}, "unknown": {conversations, artifacts}}
+    counted, never read further. A Team export holds every member's work: a
+    member brings in their own alone (docs/google.md)."""
+    mine = {m.lower() for m in mine}
+    out = {"conversations": [], "artifacts": [], "others": {"members": 0, "conversations": 0, "artifacts": 0},
+           "unknown": {"conversations": 0, "artifacts": 0}, "per_member": {}}
+    others = set()
+    for kind in ("conversations", "artifacts"):
+        for row in export.get(kind) or []:
+            whose = member_of(row, export.get("accounts") or {}) if isinstance(row, dict) else None
+            if whose is not None and whose in mine:
+                out[kind].append(row)
+                out["per_member"].setdefault(whose, {"conversations": 0, "artifacts": 0})[kind] += 1
+            elif whose is None:
+                out["unknown"][kind] += 1
+            else:
+                others.add(whose)
+                out["others"][kind] += 1
+    out["others"]["members"] = len(others)
+    return out
+
+
 def read_export(raw: bytes) -> dict:
-    """{conversations, artifacts, members (a count), projects (a count),
+    """{conversations, artifacts, members (a count), accounts ({uuid:
+    address}, for `by_member` alone), projects (a count),
     files (the members read), passed (names passed over, with why)} of an
     export's zip, or of one loose JSON file of it. Raises ValueError for
     bytes that are neither."""
-    out = {"conversations": [], "artifacts": [], "members": 0, "projects": 0, "files": [], "passed": []}
+    out = {"conversations": [], "artifacts": [], "members": 0, "accounts": {}, "projects": 0, "files": [], "passed": []}
     if not raw.startswith(b"PK"):
         _take(out, _json(raw))
         out["files"].append("(one file)")
@@ -231,13 +333,15 @@ def _message_text(message: dict) -> str:
 MAX_ITEM_BYTES = 380 * 1024      # one item as `bromigos import claude-export` sends it (the store takes 400 KiB)
 
 
-def flatten(conversation: dict) -> dict | None:
+def flatten(conversation: dict, own_domains=()) -> dict | None:
     """One conversation of the export as the item the lab keeps
     (sessions/claudeimports.py): its name and times, what was said as
     "person" and "claude" (never a name or an address), the pages Claude
-    made in it as they stood last, every text masked (`mask_personal`) and
-    cut to the item's limits, the whole under MAX_ITEM_BYTES as JSON. None
+    made in it as they stood last, every text masked and redacted (`redact`:
+    the company's `own_domains` stay) and cut to the item's limits, the whole
+    under MAX_ITEM_BYTES as JSON; `redacted` counts what was taken out. None
     for a conversation with nothing said."""
+    counts = {}
     messages = []
     for message in conversation.get("chat_messages") or []:
         if not isinstance(message, dict):
@@ -246,16 +350,19 @@ def flatten(conversation: dict) -> dict | None:
         if not text:
             continue
         at = _at(message.get("created_at"))
-        text = mask_personal(_clean(text))
+        text = redact(_clean(text), own_domains, counts)
         cut = text[:MAX_MESSAGE_CHARS - 6] + " [cut]" if len(text) > MAX_MESSAGE_CHARS else text
         messages.append({"who": "claude" if message.get("sender") == "assistant" else "person", "at": _iso(at), "text": cut})
-    pages = [{"title": _line(mask_personal(title), 200) or "A page", "text": mask_personal(_clean(text.replace("\r\n", "\n")))[:MAX_PAGE_CHARS]}
+    pages = [{"title": _line(redact(title, own_domains, counts), 200) or "A page",
+              "text": redact(_clean(text.replace("\r\n", "\n")), own_domains, counts)[:MAX_PAGE_CHARS]}
              for title, text in _pages(conversation)][:MAX_PAGES]
     if not messages and not pages:
         return None
     first, last = span(conversation)
-    item = {"name": _line(mask_personal(_line(conversation.get("name"), 300)), 300), "created_at": _iso(first), "updated_at": _iso(_at(conversation.get("updated_at")) or last),
-            "messages": messages[:MAX_MESSAGES], "pages": pages}
+    item = {"name": _line(redact(_line(conversation.get("name"), 300), own_domains, counts), 300), "created_at": _iso(first),
+            "updated_at": _iso(_at(conversation.get("updated_at")) or last), "messages": messages[:MAX_MESSAGES], "pages": pages}
+    if counts:
+        item["redacted"] = {k: counts[k] for k in ("email", "phone", "address") if counts.get(k)}
     while len(json.dumps(item, separators=(",", ":"), ensure_ascii=True)) > MAX_ITEM_BYTES:
         longest = max(item["messages"] + item["pages"], key=lambda m: len(m["text"]))
         if len(longest["text"]) < 200:
@@ -279,7 +386,7 @@ def _iso(moment: datetime | None) -> str | None:
     return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if moment else None
 
 
-def flat_artifacts(artifacts: list) -> list:
+def flat_artifacts(artifacts: list, own_domains=(), counts: dict | None = None) -> list:
     """The export's artifacts list as the item the lab keeps: each one's
     title, type, dates, description and its claude.ai link. Never who made
     or shared it."""
@@ -287,13 +394,13 @@ def flat_artifacts(artifacts: list) -> list:
     for found in artifacts[:MAX_ARTIFACTS]:
         if not isinstance(found, dict):
             continue
-        title = _line(mask_personal(_line(found.get("title"), 200)), 200)
+        title = _line(redact(_line(found.get("title"), 200), own_domains, counts), 200)
         if not title:
             continue
         link = next((v for v in found.values() if isinstance(v, str) and _CLAUDE_LINK_RE.fullmatch(v)), None)
         row = {"title": title, "type": _line(found.get("type") or found.get("kind"), 40),
                "created": _iso(_at(found.get("created_at") or found.get("created"))), "updated": _iso(_at(found.get("updated_at") or found.get("updated"))),
-               "description": _line(mask_personal(_line(found.get("description"), 300)), 300), "link": link}
+               "description": _line(redact(_line(found.get("description"), 300), own_domains, counts), 300), "link": link}
         out.append({k: v for k, v in row.items() if v not in (None, "")})
     return out
 

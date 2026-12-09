@@ -208,6 +208,9 @@ class Store:
         self.answers = {}             # answer_key -> (request id, the resolution)
         self.posts = []               # (method, path, body) of every write
         self.claude_imports = {}      # "<kind>:<key>" -> the item's SHA-256 (bromigos import claude-export)
+        self.claude_mine = {TOKEN: ["jane@team.example.com"]}     # the addresses each sign-in connected for the company
+        self.claude_domains = ["team.example.com"]                # the company's own domains
+        self.claude_calls = [{"title": "Founders call", "start": "2026-11-29T18:00:00Z", "end": "2026-11-29T19:00:00Z"}]
         self.answer_script = []       # what the next answers do: "drop" (take it, then no reply), "503"
         self.seen = {}                # session id -> seen_seq
         self.notices = list(NOTICES)
@@ -275,6 +278,11 @@ class Handler(CommandRoutes, MailRoutes, BaseHTTPRequestHandler):
         if len(parts) < 4 or parts[:2] != ["v1", "t"] or parts[2] != COMPANY:
             return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
         rest = parts[3:]
+        if rest == ["imports", "claude"]:
+            if auth.removeprefix("Bearer ") != TOKEN:
+                return self.send_json(403, {"error": "forbidden", "reason": "an owner hands the lab the company's Claude export"})
+            return self.send_json(200, {"schema": 1, "addresses": st.claude_mine.get(TOKEN, []), "own_domains": st.claude_domains,
+                                        "counts": {"queued": len(st.claude_imports)}})
         if self.mail_get(rest, qs):
             return
         if rest == ["pages"]:
@@ -374,6 +382,8 @@ class Handler(CommandRoutes, MailRoutes, BaseHTTPRequestHandler):
             return self._answer(rest[1], body)
         if rest == ["imports", "claude"] and self.command == "POST":
             return self._claude_import(body)
+        if rest == ["imports", "claude", "check"] and self.command == "POST":
+            return self._claude_check(body)
         if self.mail_write(rest, body):
             return
         return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
@@ -385,15 +395,30 @@ class Handler(CommandRoutes, MailRoutes, BaseHTTPRequestHandler):
             return self.send_json(403, {"error": "forbidden", "reason": "an owner hands the lab the company's Claude export"})
         if body.get("kind") not in ("conversation", "artifacts") or not isinstance(body.get("item"), dict) or not body.get("key"):
             return self.send_json(400, {"error": "bad_request", "reason": "claude_import_item_not_valid"})
+        if body.get("member") not in st.claude_mine.get(TOKEN, []):
+            return self.send_json(403, {"error": "not_your_conversations", "reason": "a member brings in their own conversations alone"})
         import hashlib
         version = hashlib.sha256(json.dumps(body["item"], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
-        key = f"{body['kind']}:{body['key']}"
+        key = f"{body['kind']}:{body['key'] if body['kind'] == 'conversation' else body['member']}"
         with st.lock:
             held = st.claude_imports.get(key)
             st.claude_imports[key] = version
         status = "queued" if held is None else "unchanged" if held == version else "replaced"
         return self.send_json(200, {"schema": 1, "status": status, "import_id": "cim_" + version[:24], "version": version,
                                     "counts": {"queued": len(st.claude_imports)}})
+
+    def _claude_check(self, body):
+        """The store's dry run: the calls each conversation would be matched to (by time here)."""
+        if self.headers.get("Authorization", "").removeprefix("Bearer ") != TOKEN:
+            return self.send_json(403, {"error": "forbidden"})
+        out = {}
+        for row in body.get("conversations") or []:
+            if set(row) - {"key", "name", "first", "last"}:
+                return self.send_json(400, {"error": "bad_request"})
+            for call in self.store.claude_calls:
+                if row.get("first") and row.get("last") and row["first"] <= call["end"] and row["last"] >= call["start"]:
+                    out[row["key"]] = {"title": call["title"], "at": call["start"]}
+        return self.send_json(200, {"schema": 1, "calls": out})
 
     do_POST = _write  # noqa: N815
     do_PUT = _write  # noqa: N815
