@@ -37,6 +37,7 @@ shows *unreachable*, and nothing crashes.
 | `bromigos lab backups go-bag`, `drives`, `setup`, `run`, `forget` | On bromigOS Server: the Go Bag, a copy of the backup on a USB drive you carry away ([server.md](server.md#the-go-bag)). |
 | `bromigos lab connectors`, `list`, `search`, `show` | Browse the connector catalogue: outside services an agent could reach, and what each needs ([lab-connectors.md](lab-connectors.md)). |
 | `bromigos lab connect …` | Run `bromigos setup homelab …`: find services and write `homelab.toml`. |
+| `bromigos lab identity add NAME [--vault-tag TAG] [--apply]` | Get one of the platform's service identities ready in one step. In order, it puts the identity's password in Vault (only when there is none, never shown), seeds the identity with the platform's own seeder, and applies its Vault policy and role with the lab's own playbook, running the playbook's `--check` first. Without `--apply` it changes nothing: it checks what each step needs and says what it would do ([below](#a-service-identity)). |
 | `bromigos lab link` | Link this computer to your Bromigos account as a lab, from bromigos.org/link ([below](#link-this-computer-to-your-account)). |
 | `bromigos lab target …` | Run `bromigos target …`: choose where AI runs ([targets.md](targets.md)). |
 | Super+Shift+H | Open the Lab deck, a hologram of the rack lit by the same readings. |
@@ -1223,6 +1224,21 @@ For power users:
   (`bromigos welcome --step lab`).
 - Exit codes: 0 linked (or approved for a hosted lab), 1 not linked, 3 the bridge isn't
   installed, 130 cancelled.
+
+## A service identity
+
+The platform keeps a few accounts that belong to no person. One example is a company's desk check (`desk-check-<company>`), which drives the desk's live page before a call. Each account is defined in the platform repository at `identity/kratos/service-identities/<name>.json`, and its password lives in Vault. `bromigos lab identity add <name>` gets one ready on a computer that has your Vault login (`vault login`), your gcloud sign-in as a project owner, and checkouts of the platform and lab repositories. It finds those checkouts through `--platform` and `--homelab`, else `repos.platform` and `repos.homelab` in your private overlay.
+
+```
+bromigos lab identity add desk-check-example-co --vault-tag desk-check            # checks and says, changes nothing
+bromigos lab identity add desk-check-example-co --vault-tag desk-check --apply    # does the three steps
+```
+
+1. **The password.** A random one goes into Vault where the definition's `password_in_vault` says. It is written only when there is none. An entry that holds other fields but not this one is left untouched, and the command says so. The password is never shown.
+2. **The identity.** The platform's seeder (`identity/deploy/gcp/seed-vault-identity.sh`) makes or updates the identity. It prints the identity's uid, which is what the lab names it by, for example in a company's members.
+3. **Its Vault policy and role.** The lab's playbook `ansible/playbooks/services/vault.yml` runs with `--tags <tag>`: first `--check`, then for real. The tag comes from `--vault-tag`, else from `vault_tag` in the definition's `metadata_public`. With neither, this step is left out and the command says so.
+
+Before any step, it checks that every step can run (the seeder, `node`, `npm`, `gcloud`, `vault`, `ansible-playbook` and the playbook). It stops at the first step that fails. Each step is safe to run again, so after a fix you run the same command.
 
 ## VECTOR and the lab
 
