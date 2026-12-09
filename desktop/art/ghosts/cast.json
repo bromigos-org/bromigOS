@@ -31,7 +31,7 @@
    ],
    "icon": "construction",
    "portrait": "assets/ghosts/builder.webp",
-   "voice": null
+   "voice": "professor_arc"
   },
   {
    "id": "reviewer",
@@ -47,7 +47,7 @@
    ],
    "icon": "rate_review",
    "portrait": "assets/ghosts/reviewer.webp",
-   "voice": null
+   "voice": "tsarina"
   },
   {
    "id": "gatekeeper",
@@ -63,7 +63,7 @@
    ],
    "icon": "shield",
    "portrait": "assets/ghosts/gatekeeper.webp",
-   "voice": null
+   "voice": "deepwire"
   },
   {
    "id": "tester",
@@ -78,7 +78,7 @@
    ],
    "icon": "science",
    "portrait": "assets/ghosts/tester.webp",
-   "voice": null
+   "voice": "dynamo"
   },
   {
    "id": "scout",
@@ -93,7 +93,7 @@
    ],
    "icon": "travel_explore",
    "portrait": "assets/ghosts/scout.webp",
-   "voice": null
+   "voice": "ghost_leopard"
   },
   {
    "id": "researcher",
@@ -108,7 +108,7 @@
    ],
    "icon": "menu_book",
    "portrait": "assets/ghosts/researcher.webp",
-   "voice": null
+   "voice": "president_johnson"
   },
   {
    "id": "writer",
@@ -126,7 +126,7 @@
    ],
    "icon": "edit_note",
    "portrait": "assets/ghosts/writer.webp",
-   "voice": null
+   "voice": "sage"
   },
   {
    "id": "analyst",
@@ -141,7 +141,7 @@
    ],
    "icon": "analytics",
    "portrait": "assets/ghosts/analyst.webp",
-   "voice": null
+   "voice": "baron_corbeau"
   },
   {
    "id": "triage",
@@ -157,7 +157,7 @@
    ],
    "icon": "sort",
    "portrait": "assets/ghosts/triage.webp",
-   "voice": null
+   "voice": "master_flint"
   },
   {
    "id": "planner",
@@ -173,7 +173,7 @@
    ],
    "icon": "event_note",
    "portrait": "assets/ghosts/planner.webp",
-   "voice": null
+   "voice": "sable"
   },
   {
    "id": "plan_reviewer",
@@ -188,7 +188,7 @@
    ],
    "icon": "fact_check",
    "portrait": "assets/ghosts/plan_reviewer.webp",
-   "voice": null
+   "voice": "nixie"
   },
   {
    "id": "architect",
@@ -203,7 +203,7 @@
    ],
    "icon": "architecture",
    "portrait": "assets/ghosts/architect.webp",
-   "voice": null
+   "voice": "koschei"
   },
   {
    "id": "risk_reviewer",
@@ -218,7 +218,7 @@
    ],
    "icon": "gpp_maybe",
    "portrait": "assets/ghosts/risk_reviewer.webp",
-   "voice": null
+   "voice": "redline"
   },
   {
    "id": "verifier",
@@ -233,7 +233,7 @@
    ],
    "icon": "verified",
    "portrait": "assets/ghosts/verifier.webp",
-   "voice": null
+   "voice": "sibyl"
   },
   {
    "id": "judge",
@@ -248,7 +248,7 @@
    ],
    "icon": "gavel",
    "portrait": "assets/ghosts/judge.webp",
-   "voice": null
+   "voice": "mimic_cuttlefish"
   },
   {
    "id": "designer",
@@ -263,7 +263,7 @@
    ],
    "icon": "palette",
    "portrait": "assets/ghosts/designer.webp",
-   "voice": null
+   "voice": "nightshade"
   },
   {
    "id": "ci_doctor",
@@ -278,7 +278,7 @@
    ],
    "icon": "build_circle",
    "portrait": "assets/ghosts/ci_doctor.webp",
-   "voice": null
+   "voice": "failsafe"
   },
   {
    "id": "shift_doctor",
@@ -293,7 +293,7 @@
    ],
    "icon": "monitor_heart",
    "portrait": "assets/ghosts/shift_doctor.webp",
-   "voice": null
+   "voice": "chimera"
   },
   {
    "id": "security",
@@ -308,7 +308,7 @@
    ],
    "icon": "security",
    "portrait": "assets/ghosts/security.webp",
-   "voice": null
+   "voice": "sigil"
   },
   {
    "id": "archivist",
@@ -323,7 +323,7 @@
    ],
    "icon": "inventory_2",
    "portrait": "assets/ghosts/archivist.webp",
-   "voice": null
+   "voice": "lin_yao"
   },
   {
    "id": "ops",
@@ -338,7 +338,7 @@
    ],
    "icon": "settings",
    "portrait": "assets/ghosts/ops.webp",
-   "voice": null
+   "voice": "colonel_rourke"
   },
   {
    "id": "release",
@@ -353,7 +353,7 @@
    ],
    "icon": "rocket_launch",
    "portrait": "assets/ghosts/release.webp",
-   "voice": null
+   "voice": "governor_voss"
   },
   {
    "id": "meeting_host",
@@ -368,7 +368,7 @@
    ],
    "icon": "groups",
    "portrait": "assets/ghosts/meeting_host.webp",
-   "voice": null
+   "voice": "sage"
   },
   {
    "id": "desk",
@@ -383,7 +383,7 @@
    ],
    "icon": "support_agent",
    "portrait": "assets/ghosts/desk.webp",
-   "voice": null
+   "voice": "jinx"
   },
   {
    "id": "mail",
@@ -398,7 +398,7 @@
    ],
    "icon": "mail",
    "portrait": "assets/ghosts/mail.webp",
-   "voice": null
+   "voice": "dynamo"
   }
  ],
  "kinds": {
