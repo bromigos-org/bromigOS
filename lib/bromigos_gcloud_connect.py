@@ -505,13 +505,14 @@ class Plan:
             self.notes.append("The project's Cloud Run services or jobs could not be read, so `auto` is not known in full: no runtime "
                               "account's acting right is taken away in this run. Run it again once gcloud can read them.")
             return
-        accounts = _json(self.run, self.g("iam", "service-accounts", "list", "--format=json"))
+        accounts = self._read("the project's service accounts (who may still act as them)",
+                              self.g("iam", "service-accounts", "list", "--format=json"))
         if not isinstance(accounts, list):
             self.notes.append("The project's service accounts could not be read: no runtime account's acting right is taken away in this run.")
             return
         keep = set(runtimes)
         for account in sorted({str(a.get("email") or "") for a in accounts if isinstance(a, dict)} - keep - {""}):
-            policy = _json(self.run, self.g("iam", "service-accounts", "get-iam-policy", account, "--format=json")) or {}
+            policy = self._read(f"who may act as {account}", self.g("iam", "service-accounts", "get-iam-policy", account, "--format=json")) or {}
             given = [b for b in policy.get("bindings") or [] if b.get("role") == "roles/iam.serviceAccountUser" and member in (b.get("members") or [])]
             if any(not b.get("condition") for b in given):
                 self.steps.append((f"stop it making Cloud Run revisions as {account} (roles.run_as no longer gives it)",
