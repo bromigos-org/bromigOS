@@ -612,6 +612,13 @@ own hologram's ring and core, cut from `desktop/art/vector-idle.png`. A ghost wh
 isn't made yet shows its job's icon (the cast's `icon`, a Material Symbols name) or its job's
 initials, beside its name: never a blank.
 
+The cast's portraits were painted on 2026-12-09 on the owner's lab with free Apache-2.0 models
+only (Qwen-Image-2512 and its Lightning LoRA on the lab's ComfyUI), by brodec's
+`tools/bromigos/ghost_cast.py` from a written description of each character (no name in any
+prompt, no real person's likeness, no reference picture), in the codec house style: phosphor
+green with one glowing accent in the job's colour. Each job's prompt, seed and the model's
+licence are logged with the run; the 512 px originals are brodec's `assets/ghosts/<id>.webp`.
+
 The script reads the cast from `lib/bromigos_ghostwords.py`, writes nothing for any other
 id, and stops if the privacy check (`tools/privacy/private_words.py`) finds a private name.
 `desktop/tests/test_ghostui.py` checks the folder holds only the cast's portraits.
