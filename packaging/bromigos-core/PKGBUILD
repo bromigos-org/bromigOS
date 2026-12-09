@@ -304,6 +304,9 @@ package() {
   # each stands, from the lab's session store; a founder's connects through the lab's receiver,
   # among them `connect github` (the company's GitHub App; its code is this launcher and lib/*.py)
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-connect
+  # `bromigos mail` (docs/ghosts.md, "Mail"): a founder's own send switch per mailbox (drafts,
+  # ask, auto), the sends waiting for his Send, and his Send; through the same receiver and store
+  install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-mail
   # `bromigos company` (docs/ghosts.md): have your lab make a company's generated secrets, the
   # ones nobody has to choose, or check whether it could (it asks the same receiver as connect)
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-company

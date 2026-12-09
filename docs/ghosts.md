@@ -470,6 +470,25 @@ It asks the same receiver as `bromigos connect`, with the same sign-in: `POST /v
 
 Exit status of `--test`: 0 Slack or Discord took it; 2 a bad option (`--test` goes with a notice channel's name only); 3 it wasn't taken, you aren't an owner of the company, the sign-in can only read, or the lab doesn't know the company or the channel; 4 the lab didn't answer, or its session store is older than the command; 5 nothing said whether Slack or Discord took it within 90 seconds.
 
+## Mail
+
+`bromigos mail` (bin/bromigos-mail, lib/bromigos_mail.py): the founder's own say over what the
+lab's mail keeper sends (the engine's docs/mail.md, "Sending").
+
+- `switch drafts|ask|auto --company C [--connection N] [--rule follow_ups|known_contacts ...]
+  [--per-day N]`: `POST /v1/connect/mail/switch {company, switch: "send", connection?, mode,
+  auto?, per_day?}` on the receiver (an owner's sign-in only), then waits for the company's
+  `mail` / `mail.<N>` connections row to report it (`outward` and its words), as `acts stop`
+  does. `--no-wait` skips that.
+- `sends --company C`: `GET /v1/t/{c}/mail/asks` (owners): each ask's draft id, reply or
+  follow-up, recipient count, mailbox, Gmail link and state. No address or word of a mail.
+- `send DRAFT --company C [--not-now]`: `POST /v1/t/{c}/mail/send {draft | ask_id, choice}`
+  (owners, `ghosts:answer`). The lab's broker sends it within a minute, only if the mailbox's
+  switch still allows it.
+
+Exit codes as `bromigos ghosts`, and 5 when a switch change isn't reported yet. Tests:
+tests/ghosts/test_mail_send.py against the stand-in (fake_command.py).
+
 ## Pages
 
 `bromigos ghosts pages [WORDS] [--company NAME] [--json]` and `bromigos ghosts page WORDS [--company NAME] [--json]`
