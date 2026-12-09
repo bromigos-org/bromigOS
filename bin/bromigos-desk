@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # bromigos:summary=VECTOR's desk in your lab: sign its Google seat in with one command, before a founders' call
-# bromigos:args=sign-in --company NAME [--no-browser] [--wait MINUTES]
+# bromigos:args=sign-in --company NAME [--no-browser] [--no-start] [--wait MINUTES]
 # bromigos:examples=bromigos desk sign-in --company example-co; bromigos desk sign-in --company example-co --no-browser
 """bromigos-desk (`bromigos desk`): VECTOR's desk, the company lead agent's own machine in the
 founders' call (the agents repository's docs/desk.md).
@@ -16,6 +16,9 @@ founders' call (the agents repository's docs/desk.md).
                                       seat is signed out. An owner (a founder) of the company only
       --no-browser                    print the live view's address instead of opening it (it
                                       opens once, within five minutes)
+      --no-start                      the sign-in desk is already up (its Desk workflow run by
+                                      hand with mode sign-in, for a company whose lab has no desk
+                                      starter): only open the view and wait for the seat
       --wait MINUTES                  how long to wait for the sign-in: 5 to 60 (default 40)
 
 The seat's password and codes go only into Google's page on the desk: never through this
@@ -136,7 +139,8 @@ def wait_carried(store, company, rid, sleep, clock):
         if found.get("state") in ("carried", "done"):
             return
         sleep(STEP_S)
-    raise G.Problem("the lab's broker didn't take the start within ten minutes: is the desk starter on for this company?")
+    raise G.Problem("the lab's broker didn't take the start within ten minutes: is the desk starter on for this company? "
+                    "Without one, run its Desk workflow with mode sign-in by hand, then this with --no-start.")
 
 
 def grant(store, company, kind):
@@ -187,7 +191,7 @@ def wait_seat(view, seconds, sleep, clock):
 
 
 def sign_in(argv, store=None, open_browser=None, make_view=View, sleep=time.sleep, clock=time.monotonic):
-    args, company, browser, minutes = list(argv), None, True, 40
+    args, company, browser, minutes, starting = list(argv), None, True, 40, True
     while args:
         a = args.pop(0)
         if a == "--company" and args:
@@ -196,6 +200,8 @@ def sign_in(argv, store=None, open_browser=None, make_view=View, sleep=time.slee
             company = a.split("=", 1)[1]
         elif a == "--no-browser":
             browser = False
+        elif a == "--no-start":
+            starting = False
         elif a == "--wait" and args and args[0].isdigit() and 5 <= int(args[0]) <= 60:
             minutes = int(args.pop(0))
         else:
@@ -208,9 +214,10 @@ def sign_in(argv, store=None, open_browser=None, make_view=View, sleep=time.slee
         if store is None:
             cfg = G.load_config()
             store = G.Store(cfg["url"], cache=G.Cache(G.cache_dir(), cfg["url"]))
-        asked = start(store, company)
-        tell(G.clean(asked.get("say") or "Starting VECTOR's desk with no call, for its seat's sign-in.", 200))
-        wait_carried(store, company, asked["request_id"], sleep, clock)
+        if starting:
+            asked = start(store, company)
+            tell(G.clean(asked.get("say") or "Starting VECTOR's desk with no call, for its seat's sign-in.", 200))
+            wait_carried(store, company, asked["request_id"], sleep, clock)
         wheel = grant(store, company, "wheel")
         address = view_address(wheel)
         if browser and open_browser is None:

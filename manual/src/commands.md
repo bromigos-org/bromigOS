@@ -873,7 +873,7 @@ From the `bromigos-core` package.
 VECTOR's desk in your lab: sign its Google seat in with one command, before a founders' call.
 
 ```text
-bromigos desk sign-in --company NAME [--no-browser] [--wait MINUTES]
+bromigos desk sign-in --company NAME [--no-browser] [--no-start] [--wait MINUTES]
 ```
 
 For example:

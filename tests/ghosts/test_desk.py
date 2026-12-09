@@ -138,6 +138,12 @@ class SignIn(unittest.TestCase):
             if code is not None:
                 self.assertEqual(got, code)
 
+    def test_no_start_only_opens_the_view_and_waits(self):
+        store = Store()
+        code, _out, err, opened = self.run_it(store, View([sign_in_desk("signed_in", "signed in")]), "--company", "example-co", "--no-start")
+        self.assertEqual((code, err, len(opened)), (0, "", 1))
+        self.assertEqual([b["kind"] for _m, _p, b in store.sent], ["wheel", "view"], "no start request")
+
     def test_bad_options(self):
         for argv in (["--company", "Example Co"], ["--wait", "500", "--company", "example-co"], ["--colour"], []):
             with contextlib.redirect_stderr(io.StringIO()):
