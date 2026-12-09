@@ -169,7 +169,11 @@ terminal that opens links opens the ticket.
 `tracker` reads `GET /v1/tracker`: each company's cycles and modules with their progress,
 then its open tickets with who has each, its cycle and when it's due; `--mine` asks for
 `assignee=me` (the store matches your names in the tracker), `--ghost ID` for `ghost:<id>`,
-`--assignee NAME` for a person, `--all` for `open=false`. Needs you also carries
+`--assignee NAME` for a person, `--all` for `open=false`. It refuses more than one of the
+three ("give one of --mine, --ghost ID or --assignee NAME") and a `--ghost` that isn't a
+ghost's id, with exit code 2. A store without the route makes it exit 3; an answer from the
+cache prints the `STALE:` line first and exits 4. What a person sees on each screen is in
+[the manual](../manual/src/ghosts.md#the-tracker). Needs you also carries
 `tracker_due` (a ticket of yours due within two days, or overdue) and `intake` (a proposal
 waiting in the tracker's intake).
 `feedback` and `direct` are the only writes: `POST /v1/t/{tenant}/feedback` and
