@@ -94,3 +94,20 @@ for (const g of cast.ghosts ?? []) {
 const pick = (o) => Object.fromEntries(Object.entries(o ?? {}).filter(([k, v]) => ID.test(k) && ids.some((g) => g.id === v)));
 writeFileSync(rosterOut, JSON.stringify({ ghosts: ids, legacy: pick(cast.legacy), kinds: pick(cast.kinds) }, null, 1) + "\n");
 console.log(`art: the cast of ${ids.length} ghosts in lib/ghost-roster.gen.json, ${ids.filter((g) => g.portrait).length} with a portrait in public/ghosts/`);
+
+// The old roster as old posts still name it (desktop/art/ghosts/legacy-callsigns.json, frozen): each old id
+// and callsign -> the new ghost, for lib/legacy.ts, which shows "@FANDROID" as "@Builder · Max". A plain
+// TypeScript module, not JSON, so the page's readers (lib/api/read.ts) load it anywhere.
+const legacyOut = new URL("../lib/legacy.gen.ts", import.meta.url).pathname;
+const callsignFile = join(ghosts, "legacy-callsigns.json");
+const oldIds = pick(cast.legacy);
+const shown = Object.fromEntries(ids.map((g) => [g.id, g.callsign]));
+const callsigns = existsSync(callsignFile) ? JSON.parse(readFileSync(callsignFile, "utf8")).callsigns ?? {} : {};
+const oldNames = Object.fromEntries(Object.entries(callsigns).filter(([k, v]) => typeof k === "string" && k.length <= 40 && oldIds[v])
+  .map(([k, v]) => [k, oldIds[v]]));
+writeFileSync(legacyOut, `// Written by scripts/art.mjs from desktop/art/ghosts (cast.json and legacy-callsigns.json). Not by hand.
+export const LEGACY_IDS: Record<string, string> = ${JSON.stringify(oldIds)};
+export const LEGACY_CALLSIGNS: Record<string, string> = ${JSON.stringify(oldNames)};
+export const CAST_NAMES: Record<string, string> = ${JSON.stringify(shown)};
+`);
+console.log(`art: ${Object.keys(oldNames).length} old callsigns and ${Object.keys(oldIds).length} old ids in lib/legacy.gen.ts`);

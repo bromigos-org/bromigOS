@@ -47,10 +47,12 @@ class Faces(unittest.TestCase):
         self.assertEqual(W.role_word("ci_doctor"), "CI Doctor")
 
     def test_anything_else_is_a_plain_mark_and_never_its_id(self):
-        for g in ({"id": "night_owl"}, {"id": "deepwire", "roster": "tenant-roster"}, {"id": "DEEPWIRE"},
-                  {"id": "deep wire"}, {"id": "x" * 80}, {"id": 7}):
+        for g in ({"id": "night_owl"}, {"id": "deepwire", "roster": "tenant-roster"},
+                  {"id": "deep_wire"}, {"id": "x" * 80}, {"id": 7}):
             self.assertEqual(W.ghost_name(g), W.PLAIN_MARK, g)
             self.assertIsNone(W.face(g)["id"], g)
+        # an old callsign as an old record wrote it is its new ghost, never shown as it was
+        self.assertEqual(W.ghost_name({"id": "DEEPWIRE"}), "Security · Kai")
         self.assertEqual(W.ghost_name(None), "")
         self.assertEqual(W.ghost_name({"id": None}), "")
         # a person's own session wears no ghost

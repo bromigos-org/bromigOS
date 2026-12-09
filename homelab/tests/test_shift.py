@@ -116,7 +116,7 @@ class ViewTest(unittest.TestCase):
         f = S.top_finding(src.session("example-co", sid), src.events("example-co", sid)["events"])
         self.assertEqual(f["verb"], "Blocking finding · risk high")
         self.assertIn("never checked for expiry", f["text"])
-        self.assertEqual(f["who"], "lynx")
+        self.assertEqual(f["who"], "Reviewer · Ruth")   # the fixture's old id: the new ghost
         self.assertIsNone(S.top_finding({}, []))
         stuck = src.resolve("example-co", "GS-231")
         f = S.top_finding(src.session("example-co", stuck), src.events("example-co", stuck)["events"])
@@ -153,11 +153,47 @@ class RoomTest(unittest.TestCase):
         self.assertEqual([lane["id"] for lane in d["lanes"]], ["needs_you", "working", "waiting", "finished"])
         self.assertEqual([r["short"] for r in d["shelf"]], ["GS-214"])
         self.assertEqual([p["label"] for p in d["shelf"][0]["proof"]],
-                         ["receipt · 2 checks passed", "merged #205", "review approved · lynx"])
+                         ["receipt · 2 checks passed", "merged #205", "review approved · Reviewer · Ruth"])
         self.assertEqual((d["answered"][0]["who"], d["answered"][0]["what"]), ("cofounder", "Use the house track"))
         stuck = d["lanes"][0]["rows"][0]
         self.assertEqual(stuck["finding"]["verb"], "Last attempt failed")
         self.assertEqual([a["outcome"] for a in stuck["attempts"]], ["failed", "failed"])
+
+    def test_an_old_post_names_the_new_ghost(self):
+        """A session from before the cast: its ghost "fandroid", an old reviewer, and comments that say
+        "@FANDROID" and "@Governor Voss". The room shows the new ghosts; no old callsign reaches a surface."""
+        import re
+        posts = ["@FANDROID I narrowed agents#1286 to the parser fix.", "@Governor Voss approved agents#1136, low risk."]
+
+        class Src:
+            def sessions(self, tenant, limit=50):
+                return [{"session_id": f"ses_{1:026d}", "short_id": "GS-1", "kind": "fleet_task", "ghost": "fandroid",
+                         "title": posts[0], "snapshot": {"lane": "working", "phrase": posts[1]}}]
+
+            def session(self, tenant, sid):
+                return {}
+
+            def events(self, tenant, sid):
+                return {"events": [
+                    {"seq": 1, "type": "comment", "actor": {"kind": "ghost", "id": "fandroid"}, "occurred_at": "2026-11-28T17:00:00Z",
+                     "payload": {"text": posts[0]}},
+                    {"seq": 2, "type": "review.verdict", "actor": {"kind": "ghost", "id": "governor_voss"}, "occurred_at": "2026-11-28T17:10:00Z",
+                     "payload": {"verdict": "approved", "reviewer": "Governor Voss", "summary": posts[1]}}]}
+
+            def requests(self, tenant, state):
+                return []
+
+            def sources(self, tenant):
+                return []
+
+        out = json.dumps(S.room(Src(), "example-co", now=NOW), ensure_ascii=False)
+        self.assertIn("Builder · Max", out)
+        old = sorted(list(S.W.LEGACY_CALLSIGNS) + list(S.W.LEGACY), key=len, reverse=True)
+        self.assertIsNone(re.search(r"(?i)(?<![A-Za-z])(" + "|".join(map(re.escape, old)) + r")(?![A-Za-z])", out), out[:400])
+        # the lab console's fleet tab reads the same words
+        from bromigos_homelab import fleet
+        self.assertEqual([fleet.clean(p) for p in posts], ["@Builder · Max I narrowed agents#1286 to the parser fix.",
+                                                           "@Release · Leo approved agents#1136, low risk."])
 
     def test_the_room_shows_work_only(self):
         """A scheduled job between runs, a tracker's index, VECTOR's own session and an untitled one

@@ -3,6 +3,7 @@
 // lore callsign a record still carries is the new ghost of its old role (`legacy`). A ghost the record
 // failed to name is the ghost its session's kind implies (`kinds`), never "a ghost".
 import roster from "@/lib/ghost-roster.gen.json";
+import { newGhostId } from "@/lib/legacy";
 
 export type CastGhost = { id: string; callsign: string; job: string; name: string; handle: string; icon: string; role: string; portrait: boolean };
 
@@ -17,8 +18,9 @@ export function castGhost(v: string | null | undefined): CastGhost | undefined {
   if (!v) return undefined;
   if (BY_ID[v]) return BY_ID[v];
   if (BY_NAME[v]) return BY_NAME[v];
+  // an old id or callsign as old records carry it ("fandroid", "FANDROID", "Governor Voss"): lib/legacy.ts
   const old = v.trim().toLowerCase().replace(/[\s-]+/g, "_");
-  const id = LEGACY[old] ?? (old === "lynx" ? LEGACY.revolver_lynx : undefined);
+  const id = newGhostId(v) ?? LEGACY[old];
   return id ? BY_ID[id] : undefined;
 }
 

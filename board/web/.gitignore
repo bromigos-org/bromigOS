@@ -13,3 +13,4 @@ fixtures/
 # written by scripts/art.mjs from desktop/art/ghosts (the public roster's faces and roles)
 public/ghosts/
 lib/ghost-roster.gen.json
+lib/legacy.gen.ts

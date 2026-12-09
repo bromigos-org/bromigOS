@@ -78,6 +78,17 @@ KINDS = {
     'wakes': 'vector', 'events': 'shift_doctor', 'assistant': 'vector', 'mail': 'mail',
     'desk': 'desk',
 }
+# The old roster's callsigns as old posts still write them -> the old id (frozen; LEGACY gives the new ghost).
+LEGACY_CALLSIGNS = {
+    'Bacchus Fuze': 'bacchus_fuze', 'Baron Corbeau': 'baron_corbeau', 'Chimera': 'chimera', 'Colonel Rourke': 'colonel_rourke',
+    'Deepwire': 'deepwire', 'DYNAMO': 'dynamo', 'EXO-RONIN': 'exo_ronin', 'Failsafe': 'failsafe',
+    'FANDROID': 'fandroid', 'GHOST LEOPARD': 'ghost_leopard', 'Governor Voss': 'governor_voss', 'JINX': 'jinx',
+    'KOSCHEI': 'koschei', 'Lin Yao': 'lin_yao', 'Master Flint': 'master_flint', 'Mimic Cuttlefish': 'mimic_cuttlefish',
+    'NIGHTSHADE': 'nightshade', 'Nixie': 'nixie', 'President Johnson': 'president_johnson', 'Professor Arc': 'professor_arc',
+    'Redline': 'redline', 'Lynx': 'revolver_lynx', 'Sable': 'sable', 'Sage': 'sage',
+    'SIBYL': 'sibyl', 'SIGIL': 'sigil', 'STEEL COBRA': 'steel_cobra', 'Storm Ronin': 'storm_ronin',
+    'Tsarina': 'tsarina', 'Revolver Lynx': 'revolver_lynx',
+}
 # What each ghost does, in a line (`bromigos ghosts cast`).
 LINES = {
     'vector': 'Runs the shift: talks with you, sizes the work and hands it out.',
@@ -161,7 +172,7 @@ def clean(text, limit=200):
     if text is None or isinstance(text, (dict, list, bool)):
         return ""
     text = str(text)[:8 * max(1, int(limit)) + 64]
-    text = " ".join(_INVISIBLE.sub("", _BREAK.sub(" ", _ESCAPE.sub("", text))).split())
+    text = unlegacy(" ".join(_INVISIBLE.sub("", _BREAK.sub(" ", _ESCAPE.sub("", text))).split()))
     return text if len(text) <= limit else text[:max(1, limit - 1)].rstrip() + "…"
 
 
@@ -181,12 +192,44 @@ def moment(v):
 
 # ------------------------------------------------------------------ faces
 
+_CALLSIGN_IDS = {k.lower(): v for k, v in LEGACY_CALLSIGNS.items()}
+
+
 def _cast_id(gid):
-    """The cast id a record's ghost id stands for: a cast id, or the new ghost of an old lore
-    callsign (LEGACY); None for anything else."""
-    if not isinstance(gid, str) or not _ID.fullmatch(gid):
+    """The cast id a record's ghost id stands for: a cast id, or the new ghost of an old lore id
+    or callsign (LEGACY, LEGACY_CALLSIGNS: "fandroid", "FANDROID"); None for anything else."""
+    if not isinstance(gid, str):
         return None
-    return gid if gid in CAST else LEGACY.get(gid)
+    if _ID.fullmatch(gid) and (gid in CAST or gid in LEGACY):
+        return gid if gid in CAST else LEGACY[gid]
+    old = _CALLSIGN_IDS.get(" ".join(gid.split()).lower())
+    return LEGACY.get(old) if old else None
+
+
+# Old posts, notes and comments still name the old roster: "@FANDROID I narrowed…", "Governor Voss
+# picked this up". Every surface shows the new ghost there instead, at render time; what is stored
+# is never changed. Only a mention (@ and the callsign) and a callsign in one of these phrases is
+# read as a name: Sage, Sable and Lynx are words too.
+_OLD = "|".join(re.escape(k) for k in sorted(LEGACY_CALLSIGNS, key=len, reverse=True))
+_OLD_MENTION = re.compile(rf"(?<![A-Za-z0-9_./@-])@({_OLD})(?![A-Za-z0-9_/-])", re.I) if _OLD else None   # not app@redline/branch
+_OLD_BARE = re.compile(rf"(?<![A-Za-z0-9@_-])({_OLD})(?= on the shift\b| picked this up\b| asks | takes it\b)", re.I) if _OLD else None
+_OLD_FROM = re.compile(rf"\b(from )({_OLD})( about\b)", re.I) if _OLD else None
+
+
+def _new_name(callsign):
+    gid = _cast_id(callsign)
+    return ROSTER.get(gid) if gid else None
+
+
+def unlegacy(text):
+    """Text with every old roster callsign used as a name shown as its new ghost: "@FANDROID I
+    narrowed…" is "@Builder · Max I narrowed…", "from Sable about" is "from Planner · Owen about".
+    Any other word is left as it is."""
+    if not isinstance(text, str) or not _OLD_MENTION or not any(c.isalpha() for c in text):
+        return text
+    text = _OLD_MENTION.sub(lambda m: "@" + (_new_name(m.group(1)) or m.group(1)), text)
+    text = _OLD_BARE.sub(lambda m: _new_name(m.group(1)) or m.group(1), text)
+    return _OLD_FROM.sub(lambda m: m.group(1) + (_new_name(m.group(2)) or m.group(2)) + m.group(3), text)
 
 
 def _face_of(gid, inferred=False):

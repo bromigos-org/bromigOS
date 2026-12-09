@@ -433,9 +433,12 @@ newest 30 a room reads events for; how long a scheduled run lasted (the store ke
 so a run shows for four minutes); and the reviewer's own ghost (a review seat isn't a session's).
 
 **The ghosts' bodies.** A ghost with a body of its own (`board/web/public/post/station.json`,
-`g-ID-LOOP.webp`) walks and works in it; any other wears one of the shells' (LINEMAN, OWL, EXO)
-under its own portrait until it has one. The bodies are painted on the lab from the ghost's
-public portrait (docs/ASSETS.md). The sample day the page's tests and screenshots use
+`g-ID-LOOP.webp`, keyed by its cast id) walks and works in it; any other wears one of the shells'
+(LINEMAN, OWL, EXO) under its portrait or its job's mark until it has one. The four bodies painted
+for the old roster were re-keyed to the cast ghost each old character became (Builder, Reviewer,
+Planner, CI Doctor); the others, whose new ghost already had one, were removed. A record that
+still carries an old id stands in its new ghost's body. The bodies are painted on the lab
+(docs/ASSETS.md). The sample day the page's tests and screenshots use
 (`board/web/scripts/make-station-contract.py`: Example Co and Night Block, made up) is labelled
 **Sample data** on the picture; the installed board never shows it.
 

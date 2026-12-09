@@ -145,8 +145,9 @@ def _ghost(v):
     bundled cast."""
     if isinstance(v, dict):
         v = v.get("id")
-    v = _re(v, _GHOST)
-    return S.W.LEGACY.get(v, v) if v and v not in S.W.CAST else v
+    if isinstance(v, str) and S.W._cast_id(v):        # a cast id, or an old id or callsign ("FANDROID"): the new ghost
+        return S.W._cast_id(v)
+    return _re(v, _GHOST)
 
 
 def _tools(v):
