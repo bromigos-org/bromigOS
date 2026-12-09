@@ -201,6 +201,19 @@ def say(words):
 READY_TRIES, READY_EVERY = 18, 5        # right after setup hands the clients over: the lab counts them within a minute
 
 
+def ask(prompt=""):
+    """input(), after throwing away what was typed ahead in a terminal: 2026-12-08, the owner
+    pressed Enter while the gcloud plan read quietly for a minute, and that Enter answered
+    "Make these changes? [y/N]" with no. Nothing is flushed from a pipe."""
+    if sys.stdin.isatty():
+        try:
+            import termios
+            termios.tcflush(sys.stdin, termios.TCIFLUSH)
+        except Exception:  # noqa: BLE001 - not a real terminal (a test's stand-in), or no termios here
+            pass
+    return input(prompt)
+
+
 def google(argv, just_handed=False):
     args, got, files = list(argv), {}, []
     while args:
@@ -256,7 +269,7 @@ def google(argv, just_handed=False):
                 if got.get("--yes"):
                     replace = True
                 elif sys.stdin.isatty():
-                    replace = input(f"{name} is connected already{who}. Replace its sign-in? [y/N] ").strip().lower() in ("y", "yes")
+                    replace = ask(f"{name} is connected already{who}. Replace its sign-in? [y/N] ").strip().lower() in ("y", "yes")
                 if not replace:
                     say(f"kept {name} as it is: nothing was started (--yes replaces it)")
                     return G.DENIED
@@ -347,10 +360,10 @@ def customer_answers(store, company, name, got, more):
             if name:
                 print("\n".join(G.wrap(G.another_account_words(name), "")))
             print("\n".join(G.wrap(G.CUSTOMER_ASK, "")))
-            customer = G.customer_marking(input("> "))
+            customer = G.customer_marking(ask("> "))
         if mail and mail_mark is None:
             print("\n".join(G.wrap(G.MAIL_ASK, "")))
-            mail_mark = G.mail_marking(input("> "))
+            mail_mark = G.mail_marking(ask("> "))
     if customer is None:
         customer = G.customer_marking(None)                # says --customer-data is needed
     if mail:
@@ -458,7 +471,7 @@ def google_setup(argv, run=None, login=None, folder=None):
             elif fits and tty:
                 for n, a in enumerate(fits, 1):
                     print(f"  {n}. {a}")
-                pick = input("Which account is the company's? Its number: ").strip()
+                pick = ask("Which account is the company's? Its number: ").strip()
                 account = fits[int(pick) - 1] if pick.isdigit() and 0 < int(pick) <= len(fits) else ""
                 if not account:
                     say("no account chosen: nothing was changed")
@@ -506,7 +519,7 @@ def google_setup(argv, run=None, login=None, folder=None):
                 if not tty:
                     say("nothing was changed: run it in a terminal to answer, or with --yes")
                     return G.DENIED
-                if input("Make these changes? [y/N] ").strip().lower() not in ("y", "yes"):
+                if ask("Make these changes? [y/N] ").strip().lower() not in ("y", "yes"):
                     print("Nothing was changed.")
                     return G.DENIED
             GS.apply(plan, print)
@@ -524,7 +537,7 @@ def google_setup(argv, run=None, login=None, folder=None):
                 print(f"\nThen run this again: it finds the two files Google offered in {G.home_short(folder)}.")
                 return G.OK
             while True:
-                input(f"\nPress Enter when both files are in {G.home_short(folder)}: ")
+                ask(f"\nPress Enter when both files are in {G.home_short(folder)}: ")
                 found = GS.client_files(project, folder)
                 if "web" in found and "desktop" in found:
                     break
@@ -927,7 +940,7 @@ def tool(kind, argv):
         print(f"Connecting {label} of {company}. Nothing you type here is shown, kept on this computer or put in a command line.")
         if kind == "admin":
             if sys.stdin.isatty():
-                client_id = input("Client id: ").strip()
+                client_id = ask("Client id: ").strip()
             else:
                 client_id = sys.stdin.readline().strip()
             if not G.TOOL_ID.fullmatch(client_id):
@@ -1049,7 +1062,8 @@ def gcloud(argv, run=None):
         issuer, jwks = GC.lab_keys(run, got.get("--jwks", ""), doc["setup"]["issuer"])
         if issuer != doc["setup"]["issuer"]:
             raise GC.Problem(f"the cluster's issuer is {issuer}, but {company}'s file says {doc['setup']['issuer']}: fix the file first", G.BAD)
-        plan = GC.Plan(run, doc, project, issuer, jwks).read()
+        print(f"Reading what {project} has, as {account} (a minute or two):")
+        plan = GC.Plan(run, doc, project, issuer, jwks, say=print).read()
         print(f"{company}'s Google Cloud identity in {project} (signed in here as {account}, for this run only):")
         print(f"  the lab's broker, {plan.subject}, acting as {plan.email}")
         if plan.steps:
@@ -1066,7 +1080,7 @@ def gcloud(argv, run=None):
         if plan.steps and not got.get("--yes"):
             if not sys.stdin.isatty():
                 raise GC.Problem("nothing was changed: run it in a terminal to answer, or with --yes", G.DENIED)
-            if input("Make these changes? [y/N] ").strip().lower() not in ("y", "yes"):
+            if ask("Make these changes? [y/N] ").strip().lower() not in ("y", "yes"):
                 print("Nothing was changed.")
                 return G.DENIED
         GC.apply(plan, print)
