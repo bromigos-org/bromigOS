@@ -123,21 +123,76 @@ work lands (merged pull requests, or job runs that filed), what they cost to run
 tokens, a free local model, or a metered frontier model), and the tickets on each one's
 plate in the company's tracker.
 
-### The roadmap
+### The tracker
+
+Your company's *tracker* is where its work is planned, in Plane or Linear. It holds the
+tickets, each with who has it and when it's due. It also holds the weekly *cycles*, the
+*modules* (larger pieces of work) and an *intake*, where ghosts' proposals wait for a person.
+`bromigos ghosts tracker` shows it as your lab's session store holds it. It only reads, and
+changes nothing.
 
 ```bash
-bromigos ghosts tracker
-bromigos ghosts tracker --mine
-bromigos ghosts tracker --ghost fandroid
+bromigos ghosts tracker                        # every company's open tickets
+bromigos ghosts tracker --mine                 # only the tickets assigned to you
+bromigos ghosts tracker --ghost fandroid       # only the tickets on one ghost's plate
+bromigos ghosts tracker --assignee Pat         # only one person's, by their name in the tracker
+bromigos ghosts tracker --all                  # also what closed lately, and proposals in intake
+bromigos ghosts tracker --company example-co   # one company (a comma list is fine)
+bromigos ghosts tracker --json                 # the same, as JSON for a script
 ```
 
-Your company's tracker as your lab's session store holds it: each module and cycle with how
-far along it is, then the open tickets, who has each one (a person, or a ghost) and when it's
-due. `--mine` shows only yours, `--ghost` one ghost's plate, `--all` also what closed lately
-and the proposals waiting in intake. The Command Center lists your tickets too, and a ticket of
-yours that is due within two days, or overdue, under Needs you; the calendar shows due dates and
-when each cycle ends. A ticket's due date links to the ticket in your tracker: on the Lab board
-and in the shift window, click it; in `bromigos ghosts calendar`, its address is on the next line.
+Give at most one of `--mine`, `--ghost` and `--assignee`. A ghost's *plate* is the open
+tickets assigned to it. The screen looks like this:
+
+```text
+Example Co: 2 tickets
+  cycle  Cycle 4                        ends 2026-12-04 5 of 12 done (42%)
+  module Settings                       by 2026-12-20 5 of 20 done (25%)
+
+  EX-12     In Progress   Ship the settings page                  due 2026-11-29
+            pat, FANDROID · cycle Cycle 4
+  EX-14     Todo          Write the release notes
+            nobody
+
+Other Co: 0 tickets
+  Nothing from its tracker yet.
+
+--mine, --ghost ID or --assignee NAME narrows; --all adds what closed lately and proposals.
+```
+
+Each company has a block of its own:
+
+- **Its name and how many tickets** match what you asked for.
+- **A `cycle` line** for each cycle: its name, the day it ends, and how much of it is done.
+- **A `module` line** for each module: its name, its target date, and how much of it is done.
+- **Two lines for each ticket.** The first has its reference, its state, its title and when
+  it's due. The second says who has it: people by name, ghosts in capitals, or `nobody`.
+  Then its cycle, and `waiting in intake` for a proposal that waits for a person.
+- **"Nothing from its tracker yet."** The store has nothing from the company's tracker
+  that matches what you asked for.
+
+When your lab can't be reached, the screen starts with a `STALE:` line. It shows the last
+answer it saved, and the command ends with code 4. A session store older than your bromigOS
+has no tracker yet. Then the command says so and ends with code 3.
+
+The tracker also shows on the other screens:
+
+- **The Command Center** (`bromigos ghosts`) lists your first five tickets under "Your
+  tickets". Under Needs you, it lists a ticket of yours that is due within two days or
+  overdue, and each proposal waiting in intake.
+- **The calendar** (`bromigos ghosts calendar`) shows due dates and the first and last day
+  of each cycle. Your tickets and overdue ones get a line each, with the ticket's address
+  on the next line. Everyone else's on one day fold into one line, such as "23 tickets due
+  · EX-20, EX-21, EX-22, …".
+- **The crew** (`bromigos ghosts crew`) shows each ghost's plate, such as "on its plate: 1
+  ticket, 1 started, 1 due soon (EX-12)". An "Any ghost" line counts the tickets no single
+  ghost has yet.
+- **The Lab board** shows due dates and cycles in its calendar, proposals under Needs you,
+  and plates on the Crew tab. It has no person of its own, so it never shows your own
+  tickets.
+- **The shift window** on the desktop shows your tickets that are due under Needs you, and
+  due dates in its calendar. Click a ticket's due date there, or on the Lab board, to open
+  the ticket in your tracker.
 
 ### Pages
 
