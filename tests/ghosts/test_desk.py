@@ -129,6 +129,47 @@ class SignIn(unittest.TestCase):
         self.assertEqual((code, opened), (DESK.FAILED, []))
         self.assertIn("the lab refused the start: The events App needs Actions write.", err)
 
+    def test_a_desk_run_that_failed_is_said_in_one_line_not_waited_on(self):
+        """2026-12-09: the run failed 20 s in, and this said "Waiting for the desk's machine to come up" on. The broker
+        refuses the request with the run's error; the wait reads it while the machine isn't up and stops at once."""
+        line = ("VECTOR's desk didn't start: its run failed in Prepare the call: bromigos-lab-events[bot] may start VECTOR's desk "
+                "only for an owner's start from the app, and its request is another company's.")
+        store = Store(states=("queued", "carried", "carried", "run_failed"))
+        real = store.get
+
+        def get(path, params=None, cached=True):
+            found = real(path, params, cached)
+            return {"state": "refused", "line": line} if found["state"] == "run_failed" else found
+
+        store.get = get
+        clock = Clock()
+        view = View([{"state": "away"}])
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = DESK.sign_in(["--company", "example-co", "--no-browser"], store=store, make_view=view, sleep=clock.sleep, clock=clock)
+        self.assertEqual(code, DESK.FAILED)
+        self.assertEqual(err.getvalue(), "bromigos desk: " + line + "\n", "one plain line")
+        self.assertEqual(out.getvalue().count("Waiting for the desk's machine"), 1)
+        self.assertLess(clock.t, 60, "said at once, not after the wait")
+        # once the sign-in desk is up, the request is not read again; an unreadable request is waited past
+        store = Store()
+        reads = []
+        store.get = lambda path, params=None, cached=True: reads.append(path) or {"state": "carried", "line": ""}
+        code, _out, err, _o = self.run_it(store, View([sign_in_desk("signing_in"), sign_in_desk("signed_in", "signed in")]))
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(len(reads), 1, "only wait_carried's read")
+        store, asked = Store(), []
+
+        def flaky(path, params=None, cached=True):
+            asked.append(path)
+            if len(asked) > 1:
+                raise G.Unreachable("the lab didn't answer")
+            return {"state": "carried", "line": ""}
+
+        store.get = flaky
+        code, _out, _err, _o = self.run_it(store, View([{"state": "away"}, sign_in_desk("signed_in", "signed in")]))
+        self.assertEqual((code, len(asked)), (0, 2))
+
     def test_a_member_an_older_store_and_a_busy_desk_say_so(self):
         for problem, words, code in ((G.Denied("no", 403, {"error": {"code": "owners_only"}}), "only an owner of example-co", G.DENIED),
                                      (G.Bad("bad", 400, {}), "doesn't know a desk with no call yet", DESK.FAILED),
