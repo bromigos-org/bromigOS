@@ -101,6 +101,7 @@ This page lists the commands by task first, then each one in full.
 | [`bromigos ghost setup`](#bromigos-ghost-setup) | Connect [ghost](ghosts.md#ghost-the-coding-agent-you-drive), the coding agent in your terminal, to your lab's model gateway: your key from Vault with your own Vault login, into your keyring, never shown. When your lab has a ticket service, also [your company's tickets](ghosts.md#tickets-from-ghost), with nothing to fill in: your company map with your own GitHub login, and your own tickets key, made when you have none. Run `vault login` and `gh auth login` first. |
 | [`bromigos ghost tickets-key`](#bromigos-ghost-tickets-key) | Make your own key for [your company's ticket service](ghosts.md#tickets-from-ghost) in Vault, with your own Vault login, never shown. `--check` only says whether you have one. `bromigos ghost setup` does this too. |
 | [`bromigos ghosts mcp`](#bromigos-ghosts-mcp) | The MCP server that lets a Claude Code or Codex session [talk to your ghosts](ghosts.md#let-claude-talk-to-your-ghosts): `send`, `ask` and `inbox`. Add it with `claude mcp add`. |
+| [`bromigos mcp`](#bromigos-mcp) | The [coordinator's MCP server](coordinator-mcp.md): a Claude Code session that runs your build reads how work flows, runs, tickets, the lead's channel, Needs you, sessions, pages, usage and the shift doctor, as a service identity of its own, never your sign-in. `check` signs it in and says what it can read; `install --project DIR` adds it to that directory's Claude Code settings. |
 | [`bromigos shift`](#bromigos-shift) | Open [the shift](lab.md#the-shift) on the desktop: the shift window, or Peek with `peek`. `open /c/example-co/s/GS-226` opens one session, and `open --ref example-co/app#211` the session for an issue or pull request. `notify set` sets a company's quiet hours, how finished work is told, and which of your notices also go to its [Slack or Discord](ghosts.md#notices-in-slack-or-discord) (`--outside`). |
 | [`bromigos fleet`](#bromigos-fleet) | Set up and check a local AI worker fleet. `init` saves a request, `plan` lists prerequisites, `apply` installs a reviewed runtime bundle, and `status` checks service readiness. See [Fleet setup](fleet.md). |
 | [`bromigos fleet setup`](#bromigos-fleet-setup) | Open the native [Fleet setup](fleet.md) page in Settings. |
@@ -2037,6 +2038,25 @@ For example:
 bromigos mascot
 bromigos mascot quiet
 bromigos mascot off
+```
+
+From the `bromigos-core` package.
+
+### bromigos mcp
+
+The coordinator's MCP server (stdio): flow, runs, tickets, the lead's channel, Needs you, sessions, pages, usage and the shift doctor, as a seat of its own.
+
+```text
+bromigos mcp
+```
+
+For example:
+
+```text
+bromigos mcp check
+bromigos mcp tools
+bromigos mcp install --project ~/work
+bromigos mcp serve --seat coordinator
 ```
 
 From the `bromigos-core` package.
