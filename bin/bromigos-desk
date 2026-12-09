@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# bromigos:summary=VECTOR's desk in your lab: sign its Google seat in with one command, before a founders' call
-# bromigos:args=sign-in --company NAME [--no-browser] [--no-start] [--wait MINUTES] | doctor --company NAME [--meet-test] [--json]
-# bromigos:examples=bromigos desk sign-in --company example-co; bromigos desk doctor --company example-co; bromigos desk doctor --company example-co --meet-test
+# bromigos:summary=VECTOR's desk in your lab: sign its Google seat in with one command, or set up its sign-in with no password
+# bromigos:args=sign-in --company NAME [--no-browser] [--no-start] [--wait MINUTES] | doctor --company NAME [--meet-test] [--json] | sso --company NAME [--no-browser] [--out FILE] [--entity-id URL --acs URL]
+# bromigos:examples=bromigos desk sign-in --company example-co; bromigos desk doctor --company example-co; bromigos desk doctor --company example-co --meet-test; bromigos desk sso --company example-co; bromigos desk sso --company example-co --entity-id https://accounts.google.com/samlrp/metadata?rpid=03abc --acs https://accounts.google.com/samlrp/acs?rpid=03abc
 """bromigos-desk (`bromigos desk`): VECTOR's desk, the company lead agent's own machine in the
 founders' call (the agents repository's docs/desk.md).
 
@@ -31,6 +31,21 @@ founders' call (the agents repository's docs/desk.md).
                                       seat's own, camera and microphone off, left at once (an
                                       owner's; never while VECTOR is in a call)
       --json                          the list as JSON
+
+  bromigos desk sso --company NAME    set up the seat's sign-in with no password, once per company:
+                                      your lab becomes the single sign-on provider for the
+                                      company's agent seat in Google Workspace, so the desk signs
+                                      the seat in by itself from then on. This saves your lab's
+                                      certificate to a file, prints the values Google Admin asks
+                                      for, and opens each Admin page in turn: the agents'
+                                      organisational unit, the SSO profile, its assignment. Only
+                                      the agents' unit uses it; founders keep Google's own sign-in
+      --no-browser                    print the Admin pages' addresses instead of opening them
+      --out FILE                      where to save the certificate (default: this folder,
+                                      NAME-agent-seats-sso.pem)
+      --entity-id URL --acs URL       the SSO profile's SP details as Google Admin shows
+                                      them: recorded once, with the seat, and the lab signs
+                                      for nothing else (asked for when not given)
 
 The seat's password and codes go only into Google's page on the desk: never through this
 command, your lab's code or a repository. It uses the sign-in `bromigos login` keeps.
@@ -326,6 +341,161 @@ def doctor(argv, store=None, make_view=View):
         return e.code if e.code != G.OK else FAILED
 
 
+# ------------------------------------------------------------------ the seat's sign-in with no password
+# The agents repository's docs/agent-seat-sso.md: the lab signs the company's agent seat in to Google
+# (SAML single sign-on), and only the desk's own browser answers the lab's sign-in page. Google
+# Admin's side is done once by a super admin of the company's Workspace, by hand, with the values
+# below; nothing of a key passes through here (the receiver hands the certificate, the public half).
+
+ADMIN = {"orgunits": "https://admin.google.com/ac/orgunits", "users": "https://admin.google.com/ac/users",
+         "sso": "https://admin.google.com/ac/security/sso"}
+
+
+def seat_sso_values(store, company):
+    """The receiver's answer (POST /v1/connect/seat-sso): sign_in_url, entity_id, certificate, certificate_sha256."""
+    try:
+        doc = store.send("POST", "/v1/connect/seat-sso", {"company": company, "surface": "cli"})
+    except G.Problem as e:
+        if e.status == 403:
+            raise G.Denied(f"only an owner of {company} sets up its seat's sign-in.", e.status, e.body)
+        if e.status == 404 and e.reason == "not_found":
+            raise G.Problem("your lab's receiver doesn't hand the seat's sign-in values yet (it is older than this bromigos).",
+                            e.status, e.body)
+        if e.status in (404, 409):
+            raise G.Problem(G.connect_error(e), e.status, e.body)
+        raise
+    pem = doc.get("certificate") if isinstance(doc.get("certificate"), str) else ""
+    if not pem.startswith("-----BEGIN CERTIFICATE-----") or "PRIVATE" in pem:
+        raise G.Problem("the lab's answer had no certificate in it.")
+    return doc
+
+
+def seat_row(store, company):
+    """The connections list's `seat_sso` row (the broker's own word): the seat, and its certificate's SHA-256 start."""
+    try:
+        conns = store.get("/v1/connections", {"companies": company}, cached=False)
+    except G.Problem:
+        return None
+    for listed in conns.get("connections") or []:
+        if listed.get("company") != company:
+            continue
+        for row in listed.get("entries") or []:
+            if row.get("id") == "seat_sso":
+                return row
+    return None
+
+
+def record_profile(store, company, seat, entity, acs):
+    """POST /v1/connect/seat-sso/profile: the profile Google made and the one seat, written once."""
+    try:
+        return store.send("POST", "/v1/connect/seat-sso/profile", {"company": company, "seat": seat, "sp_entity_id": entity, "acs": acs,
+                                                                   "surface": "cli"})
+    except G.Problem as e:
+        if e.status == 404 and e.reason == "not_found":
+            raise G.Problem("your lab's receiver doesn't record the profile yet (it is older than this bromigos).", e.status, e.body)
+        if e.status in (400, 403, 404, 409):
+            raise G.Problem(G.connect_error(e), e.status, e.body)
+        raise
+
+
+def sso(argv, store=None, open_browser=None, ask=input, cwd=None):
+    args, company, browser, out, entity, acs = list(argv), None, True, None, "", ""
+    while args:
+        a = args.pop(0)
+        if a == "--company" and args:
+            company = args.pop(0)
+        elif a.startswith("--company="):
+            company = a.split("=", 1)[1]
+        elif a == "--no-browser":
+            browser = False
+        elif a == "--out" and args:
+            out = args.pop(0)
+        elif a == "--entity-id" and args:
+            entity = args.pop(0).strip()
+        elif a == "--acs" and args:
+            acs = args.pop(0).strip()
+        else:
+            say(f"unknown option {G.clean(a, 30)}. `bromigos desk --help` lists them.")
+            return G.BAD
+    if not company or not G._SLUG.fullmatch(company):
+        say("name the company by its short name, as `bromigos connect` lists it: bromigos desk sso --company example-co")
+        return G.BAD
+    try:
+        if store is None:
+            cfg = G.load_config()
+            store = G.Store(cfg["url"], cache=G.Cache(G.cache_dir(), cfg["url"]))
+        values = seat_sso_values(store, company)
+        row = seat_row(store, company)
+        seat = G.clean((row or {}).get("as_whom") or "", 120)
+        if not seat:
+            say(f"your lab names no agent seat for {company} yet: its Google settings need the seat's address "
+                "(`meet.seat`, the lab's broker values). Then run this again.")
+            return FAILED
+        detail = (row or {}).get("detail") or ""
+        if values["certificate_sha256"][:16] not in detail:
+            tell("(Note: the lab's broker doesn't show this certificate yet. It picks a new key up within ten minutes; "
+                 "until then a sign-in fails closed. Go on: Google takes the certificate now.)")
+        path = out or os.path.join(cwd or os.getcwd(), f"{company}-agent-seats-sso.pem")
+        with open(path, "w", encoding="ascii") as handle:
+            handle.write(values["certificate"])
+        if browser and open_browser is None:
+            import webbrowser
+            open_browser = webbrowser.open
+
+        def page(name, words):
+            tell("")
+            tell(words)
+            if browser and open_browser(ADMIN[name]):
+                tell(f"  (opened {ADMIN[name]})")
+            else:
+                tell(f"  Open: {ADMIN[name]}")
+            if browser:
+                ask("  Press Enter when it's done ... ")
+
+        tell(f"VECTOR's seat for {company}: {seat}. Your lab signs it in to Google by itself once these are done, in "
+             f"{company}'s Google Admin, as a super admin of its Workspace. Founders keep Google's own sign-in: only the agents' "
+             "unit uses your lab.")
+        tell(f"Saved your lab's certificate (public, nothing secret) to {path}")
+        tell(f"  SHA-256 {values['certificate_sha256']}")
+        page("orgunits", "1. An organisational unit for the agent seats: Organizational units > Create, name `Agents`, under the top unit. "
+                         "Nothing else goes in it.")
+        page("users", f"2. Move the seat into it: Users > {seat} > Change organizational unit > Agents. The seat must not be an admin "
+                      "(Google refuses single sign-on for one).")
+        page("sso", "3. The SSO profile: SSO with third-party IdP > Third-party SSO profiles > Add SAML profile. "
+                    "Never the legacy SSO profile (it applies to every account, founders included; your lab refuses it).\n"
+                    "   Profile name:       Bromigos lab: agent seats\n"
+                    f"   IdP entity ID:      {values['entity_id']}\n"
+                    f"   Sign-in page URL:   {values['sign_in_url']}\n"
+                    "   Sign-out page URL:  (leave empty)\n"
+                    "   Change password URL: (leave empty)\n"
+                    f"   Verification certificate: upload {path}\n"
+                    "   Save. Google then shows the profile's SP details: its Entity ID and ACS URL.")
+        if not (entity and acs) and browser:
+            entity = ask("  Paste the SP details' Entity ID: ").strip()
+            acs = ask("  Paste the SP details' ACS URL: ").strip()
+        if entity and acs:
+            recorded = record_profile(store, company, seat, entity, acs)
+            tell(f"  {G.clean(recorded.get('words') or '', 400)}")
+        else:
+            tell(f"  Then record them: bromigos desk sso --company {company} --no-browser --entity-id <Entity ID> --acs <ACS URL>")
+        page("sso", "4. Assign it: Manage SSO profile assignments > Agents > Another SSO profile > Bromigos lab: agent seats; "
+                    "\"Users enter their Google username, then get redirected to this IdP\". Save. Leave the top unit on None.")
+        tell("")
+        tell(f"Done here. Once the lab turns it on (a lab change, not yours), each desk signs {seat} in by itself, with no password and no code; its line says so on the call's "
+             f"session. If {seat} never signed in before, Google shows its welcome once: `bromigos desk sign-in --company {company}` "
+             "and press its button over the wheel.")
+        return G.OK
+    except G.Unreachable as e:
+        say(f"your lab didn't answer ({G.lab_unreachable(e)}).")
+        return e.code
+    except G.Problem as e:
+        say(e.words)
+        return e.code if e.code != G.OK else FAILED
+    except OSError as e:
+        say(f"couldn't save the certificate ({G.clean(str(e), 120)}): name another place with --out.")
+        return FAILED
+
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help", "help") or any(a in ("-h", "--help") for a in argv):
         print(USAGE)
@@ -334,7 +504,9 @@ def main(argv):
         return sign_in(argv[1:])
     if argv[0] == "doctor":
         return doctor(argv[1:])
-    say(f"unknown action {G.clean(argv[0], 30)}: `sign-in` and `doctor` are the ones there are. `bromigos desk --help` says more.")
+    if argv[0] == "sso":
+        return sso(argv[1:])
+    say(f"unknown action {G.clean(argv[0], 30)}: `sign-in`, `doctor` and `sso` are the ones there are. `bromigos desk --help` says more.")
     return G.BAD
 
 

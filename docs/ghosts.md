@@ -281,6 +281,12 @@ These are the files Google offered when the Web application and Desktop app clie
 
 **Checking VECTOR's desk.** `bromigos desk doctor --company example-co` prints the desk doctor's list (the agents repository's docs/desk.md, "The desk doctor"): one line per part of the desk, `ok` or `RED`, with the fix under each red line, the same list as the desk's page. It reads with a view grant of its own (`POST /v1/t/{c}/desk/grant`, `view`, then the view's `/api/grant` and `/api/doctor`), so a member may run it. `--meet-test` adds a listen-only test join of Meet (a new meeting of the seat's own, left at once; an owner's, never while VECTOR is in a call); `--json` prints the list as JSON. It ends 0 when no line is red, 1 when one is.
 
+**The seat's sign-in with no password.** `bromigos desk sso --company example-co` (`bin/bromigos-desk`, `sso`) sets up Google Admin's side of the lab's single sign-on for the company's agent seat (the agents repository's docs/agent-seat-sso.md), with the sign-in `bromigos login` keeps:
+
+1. It asks the receiver for the values (`POST /v1/connect/seat-sso`, `{"company"}`, an owner's): the sign-in page, the IdP entity ID and the certificate, the public half of the company's generated `saml-key`. It never sees a key.
+2. It reads the seat's address from the connections list (`GET /v1/connections`, the `seat_sso` row) and notes when the broker doesn't show the same certificate yet (its SHA-256's start).
+3. It saves the certificate (`<company>-agent-seats-sso.pem` here, or `--out`), then prints each step and opens its Admin page, waiting for Enter: the `Agents` unit, the seat moved into it, the SAML profile (never the legacy one), and its assignment to that unit only. After the profile it asks for its SP details (or takes `--entity-id` and `--acs`) and records them with the seat (`POST /v1/connect/seat-sso/profile`, written once): the lab's broker signs for nothing else. `--no-browser` prints the pages instead and waits for nothing. 0 when the values were read and saved; 1 for no seat, no certificate yet, or a refusal.
+
 **Making a company's secrets.** The secrets a company needs that nobody has to choose (a signing key, a webhook's shared secret) are made by the lab's own code, on an owner's word:
 
 ```text
