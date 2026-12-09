@@ -96,6 +96,7 @@ class StoreState:
         self.requests = []      # (method, path, query, token, body)
         self.keys = set()       # idempotency keys the writes carried
         self.role = "member"    # the seat's role in example-co
+        self.seat = False       # its member row says `seat: coordinator`
         self.job = {"job_id": "shift-doctor", "runs": [], "changes": []}     # GET /v1/t/{c}/schedules/shift-doctor's `job`
         self.lock = threading.Lock()
 
@@ -182,7 +183,7 @@ class StoreHandler(BaseHTTPRequestHandler):
                 return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "this is the owners'"}})
             return self.send_json(202, {"schema": 1, "status": "duplicate" if dup else "queued", "direction_id": "dir_1", "at": "2026-12-09T10:00:00Z"})
         if len(rest) == 3 and rest[0] == "intake" and rest[2] == "decide":
-            if st.role != "owner":
+            if st.role != "owner" and not st.seat:
                 return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "a choice is the owners'"}})
             return self.send_json(202, {"schema": 1, "status": "queued", "choice_id": "chc_2", "choice": body.get("choice")})
         if len(rest) == 3 and rest[0] == "requests" and rest[2] == "answer":
@@ -201,8 +202,10 @@ class StoreHandler(BaseHTTPRequestHandler):
         if len(rest) == 3 and rest[0] == "pages" and rest[2] == "comments":
             return self.send_json(200, {"schema": 1, "status": "kept", "number": 1})
         if len(rest) == 3 and rest[0] == "schedules" and rest[2] == "run":
-            if st.role != "owner":
+            if st.role != "owner" and not st.seat:
                 return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "a choice is the owners'"}})
+            if rest[1] == "money-week" and st.role != "owner":
+                return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "an owners-only job is the owners' to run"}})
             with st.lock:
                 st.job["changes"].append({"change_id": "chc_1", "job": rest[1], "action": "run", "state": "pending"})
             return self.send_json(202, {"schema": 1, "status": "duplicate" if dup else "queued", "choice_id": "chc_1", "change_id": "chc_1"})

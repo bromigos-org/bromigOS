@@ -62,8 +62,9 @@ by the store under the seat's own account:
     task             (a read) this computer's task files       where a long write stands (MCP's tasks extension,
                                                                or this tool for a client without it)
 
-decide_proposal and run_job are owners' choices in the store today: a member seat is refused,
-in words (BROMI-1963 lets a member row grant them).
+decide_proposal and run_job are owners' choices in the store, which the coordinator's seat may
+also make once its member row says `seat: coordinator` (agents#2255); never for an owners-only
+job, an owners-only item or an item a founder question is open on. A refusal says which.
 
 Every answer is the store's own words and numbers, cut to what a coordinator reads; a number the
 store can't know is null with its reason, never a zero.
@@ -189,8 +190,9 @@ WRITES = {
                             size={"type": "string", "enum": ["small", "medium", "large"]}, line={"type": "string", "maxLength": 120},
                             links=LINKS, key=KEY), WRITE),
     "decide_proposal": ("Accept or decline a proposal", "Accept (promote to ready) or decline a proposal waiting in a "
-                        "company's tracker intake, by its ref (PROJ-12), with a reason. The store keeps this to a company's "
-                        "owners unless the seat's member row grants it (BROMI-1963): a refusal says so.",
+                        "company's tracker intake, by its ref (PROJ-12), with a reason. The store allows it to the coordinator's "
+                        "seat (`seat: coordinator` on its member row), never for an owners-only item or one a founder "
+                        "question is open on: a refusal says which.",
                         _obj(["company", "ref", "choice"], company=SLUG, ref={"type": "string", "pattern": "^[A-Za-z]{1,8}-[0-9]{1,9}$"},
                              choice={"type": "string", "enum": ["accept", "decline"]}, reason={"type": "string", "maxLength": 300}, key=KEY), SETTLES),
     "answer_request": ("Answer a question", "Answer an open question on the system's behalf, by Q-n: only one the seat is "
@@ -216,8 +218,8 @@ WRITES = {
                           parent={"type": "integer", "minimum": 1}, key=KEY), WRITE),
     "run_job": ("Run a job now", "Run one of a company's scheduled jobs now, such as the shift doctor's checks (shift-doctor): "
                 "its next tick starts it on a model account with room. Long: it answers at once with a `task_id`, and the task "
-                "follows the run to its outcome (`task`, or the tasks extension's tasks/get). The store keeps running a job to "
-                "a company's owners unless the seat's member row grants it (BROMI-1963): a refusal says so.",
+                "follows the run to its outcome (`task`, or the tasks extension's tasks/get). The store allows it to the "
+                "coordinator's seat (`seat: coordinator` on its member row), never for an owners-only job: a refusal says which.",
                 _obj(["company", "job"], company=SLUG, job={"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"}, key=KEY), WRITE),
 }
 TOOLS.update(WRITES)
@@ -767,13 +769,15 @@ class Tools:
         return hashlib.sha256(raw.encode()).hexdigest()[:32]
 
     def _owners(self, what, fn):
-        """A choice the store keeps to owners: its 403 said in words, with the ticket that opens it to the seat."""
+        """An owners' choice the coordinator's seat may also make: the store's 403 said in words."""
         try:
             return fn()
         except G.Problem as e:
             if getattr(e, "status", None) == 403:
-                raise Refused(f"the store keeps {what} to a company's owners, and the seat is a member: BROMI-1963 lets a "
-                              f"member row grant it (the store said: {G.clean(e.words, 120)})") from None
+                if "owners'" in str(e.words) and "only" not in str(e.words) and "founder" not in str(e.words):
+                    raise Refused(f"the store keeps {what} to a company's owners and the coordinator's seat, and this seat's member "
+                                  f"row doesn't say `seat: coordinator` yet (agents#2255; the store said: {G.clean(e.words, 120)})") from None
+                raise Refused(f"the store refused {what} here, and it stays the founders': {G.clean(e.words, 160)}") from None
             raise
 
     def _device(self):

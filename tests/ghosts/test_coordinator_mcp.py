@@ -314,7 +314,7 @@ class WriteTools(Base):
         self.assertEqual(got["status"], 403)
         self.assertTrue(self.call("save_page", {"company": "example-co", "page": {"title": "no name"}})[0])
         self.assertEqual(self.call("comment_page", {"company": "example-co", "page_id": "pg_abcd1234", "body": "Numbers look stale", "widget": "merged"})[1]["status"], "kept")
-        self.store_state.role = "owner"         # what BROMI-1963's grant gives the seat
+        self.store_state.seat = True            # its member row says seat: coordinator (agents#2255)
         self.assertEqual(self.call("decide_proposal", {"company": "example-co", "ref": "exa-7", "choice": "accept"})[1]["ref"], "EXA-7")
         self.assertIn(("POST", "/v1/t/example-co/intake/EXA-7/decide", {}), self.asked())
         self.assertEqual(self.call("run_job", {"company": "example-co", "job": "shift-doctor"})[1]["status"], "queued")
@@ -322,14 +322,19 @@ class WriteTools(Base):
         self.assertEqual({a["tool"] for a in self.audit()}, {"note_session", "order_session", "save_page", "comment_page", "decide_proposal", "run_job"})
         self.assertTrue(all(a["by"] == "coordinator" for a in self.audit()))
 
-    def test_owners_choices_are_refused_in_words_for_a_member_seat(self):
+    def test_owners_choices_need_the_coordinators_seat(self):
         for tool, args in (("run_job", {"company": "example-co", "job": "shift-doctor"}),
                            ("decide_proposal", {"company": "example-co", "ref": "EXA-7", "choice": "accept"})):
             failed, got = self.call(tool, args)
             self.assertTrue(failed, tool)
-            self.assertIn("owners", got["error"])
-            self.assertIn("BROMI-1963", got["error"])
+            self.assertIn("seat: coordinator", got["error"])
         self.assertEqual(self.works, [], "nothing to follow")
+        self.store_state.seat = True
+        self.assertFalse(self.call("decide_proposal", {"company": "example-co", "ref": "EXA-7", "choice": "accept"})[0])
+        failed, got = self.call("run_job", {"company": "example-co", "job": "money-week"})
+        self.assertTrue(failed)
+        self.assertTrue(got["error"].startswith("the store refused running a job now here, and it stays the founders'"), got)
+        self.assertIn("an owners-only job is the owners' to run", got["error"])
 
     def test_your_own_key_makes_a_retry_the_same_write(self):
         args = {"company": "example-co", "text": "Status?", "key": "coord-2026-12-09-1"}
@@ -342,7 +347,7 @@ class WriteTools(Base):
         self.assertEqual(sorted(n for n, h in hints.items() if h), ["answer_request", "decide_proposal", "order_session"])
 
     def test_a_job_run_now_is_a_task_followed_to_its_outcome(self):
-        self.store_state.role = "owner"
+        self.store_state.seat = True
         failed, got = self.call("run_job", {"company": "example-co", "job": "shift-doctor"})
         self.assertFalse(failed, got)
         task_id = got["task_id"]
@@ -375,7 +380,7 @@ class WriteTools(Base):
         self.assertTrue(self.call("task", {"task_id": "nope"})[0])
 
     def test_a_refused_run_fails_its_task_and_an_old_task_times_out(self):
-        self.store_state.role = "owner"
+        self.store_state.seat = True
         task_id = self.call("run_job", {"company": "example-co", "job": "shift-doctor"})[1]["task_id"]
         self.store_state.job["changes"][0].update(state="refused", line="It is running already")
         self.tools()._follow_job(task_id, "example-co", "shift-doctor", time.time(), "chc_1")
@@ -527,7 +532,7 @@ class OverStdio(Base):
         self.assertIn("refused", bad.content[0].text)
 
     def test_a_long_write_is_a_task_for_a_client_of_the_tasks_extension(self):
-        self.store_state.role = "owner"
+        self.store_state.seat = True
         tasks = "io.modelcontextprotocol/tasks"
         meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
                 "io.modelcontextprotocol/clientInfo": {"name": "tasks-client", "version": "1"},
