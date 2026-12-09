@@ -39,10 +39,11 @@ def pins(root: Path = ROOT) -> dict[str, list[str]]:
     files = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True,
                            check=True).stdout.decode().split("\0")
     found: dict[str, list[str]] = {}
-    me = Path(__file__).resolve()
+    # this check and its test name pins as examples (16.1-10's, deleted), not as sources
+    own = {"tools/ci/check_koji_pins.py", "tools/ci/test_check_koji_pins.py"}
     for name in filter(None, files):
         path = root / name
-        if path.resolve() == me or not path.is_file():
+        if name in own or not path.is_file():
             continue
         try:
             text = path.read_text()

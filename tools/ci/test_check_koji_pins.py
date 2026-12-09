@@ -52,6 +52,7 @@ class KojiPins(unittest.TestCase):
     def test_the_repos_pins_are_found_and_the_shim_pins_agree(self):
         found = c.pins()
         self.assertTrue(any(nvr.startswith("shim-") for nvr in found), found)
+        self.assertNotIn("shim-16.1-10", found)  # the examples here aren't pins
         self.assertEqual(c.shim_pins(), [])
 
 
