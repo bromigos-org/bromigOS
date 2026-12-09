@@ -319,6 +319,62 @@ It ends with 0 when nothing failed and 1 when a secret failed. It ends with 3 wh
 signed in, aren't an owner of that company, or your lab has nothing set up to make for it yet.
 It ends with 4 when your lab didn't answer.
 
+### Bring in what you made with Claude
+
+When you plan with Claude on claude.ai (your Claude Team account, in a call or on your own),
+the plans, briefs and pages it makes stay on claude.ai. Bring yours into your company, where
+its ghosts read them and turn them into work:
+
+1. Connect the Google account Claude knows you by, once: `bromigos connect google --company
+   example-co`. That address is how your lab tells which conversations are yours.
+2. On claude.ai, as the Team's Primary Owner: your initials at the lower left, **Organization
+   settings > Data and privacy > Export data**.
+3. Claude mails you a link. Open it within 24 hours, signed in to claude.ai. One zip
+   downloads, or several for a large export.
+4. Look first, then bring them in:
+
+```
+bromigos import claude-export ~/Downloads/data-*.zip --company example-co --check   # a dry run
+bromigos import claude-export ~/Downloads/data-*.zip --company example-co
+```
+
+**Only your own.** A Team export holds every member's conversations. Only the ones of the
+address you connected come in. The rest are counted ("2 conversations and 1 artifact from 1
+other member, not imported") and never read further. Each member brings in their own,
+signed in as themselves, and your lab refuses anything else: nothing lets one founder bring in
+another's. If you connected more than one address, `--member you@example.com` says which one
+the export knows you by.
+
+**The dry run** (`--check`) sends nothing. It says how many conversations and artifacts are
+yours, what is left out and why, which of yours match one of the company's calls (by time, or
+by the call's name within a day), how much of customers' personal data would be taken out, and
+how many documents it would make.
+
+**Customers' personal data stays out.** The zip is read on your computer and never unpacked.
+Before anything leaves your computer, keys and passwords are masked, and every e-mail address
+outside the company's own domains, every phone number and every street address becomes
+`[email]`, `[phone]` or `[address]`. The company's own addresses stay. Each document says how
+many were taken out. People are only "Person" and "Claude".
+
+All of your conversations come in, not only the ones from calls. Each, with the pages Claude
+made in it, becomes one of the company's documents within about 15 minutes (the Documents
+screen, folder "Claude conversations"), linked to the call it came from when it matches one.
+The next morning the company's ghosts read what came in: open items become tickets, goals are
+matched to the quarter's objectives or suggested to you, and the Dossier "From Claude: plans
+and briefs into work" shows each plan beside the live work it started. Only what your
+company's rules let start by itself starts; anything about money, a sign-in, legal terms or
+sending outside waits for you.
+
+Run it again on a later export: only the conversations that went on are sent, and each is
+rewritten in its own document. Anthropic's export holds no artifact's own text, only its
+title and link, so your artifacts list has links to open on claude.ai. Anthropic offers no way
+to make the export by itself on the Team plan: the Primary Owner's click is needed each time.
+
+It ends with 0 when everything was sent (or read, with `--check`), 1 when the lab refused an
+item, 2 for a bad option or a file that isn't an export, 3 when you aren't signed in, aren't
+an owner of that company, or named an address that isn't yours, and 4 when your lab didn't
+answer.
+
 ### Give your ghosts read access to your code
 
 Your lab reads a company's private repositories with the company's own GitHub App. Until the
