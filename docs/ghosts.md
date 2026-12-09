@@ -273,6 +273,12 @@ bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads
 
 These are the files Google offered when the Web application and Desktop app clients were made. It prints only how each secret ends.
 
+**Signing VECTOR's seat in.** `bromigos desk sign-in --company example-co` (`bin/bromigos-desk`) signs the company's Workspace seat in on VECTOR's desk (the agents repository's docs/desk.md, "Signing the seat in"), with the sign-in `bromigos login` keeps:
+
+1. It asks the store for a desk with no call (`POST /v1/t/{c}/desk/requests`, `{"schema": 1, "key", "action": "start", "mode": "sign_in"}`, an owner's) and waits until the lab's broker has dispatched it (`GET .../desk/requests/{id}`: `carried` or `done`; `refused` is said with the lab's line).
+2. It opens the live view in the browser with an owner's wheel grant in the address's fragment (`POST /v1/t/{c}/desk/grant`, `wheel`), and reads the desk itself with a view grant of its own (the view's `/api/grant`, then `/api/desk`): never the person's token.
+3. The desk's status says `mode: sign_in` and the seat (`signing_in`, `signed_in`); the command says each change once, and ends 0 when the seat is signed in, 1 when it isn't within `--wait` minutes (default 40) or the desk closed.
+
 **Making a company's secrets.** The secrets a company needs that nobody has to choose (a signing key, a webhook's shared secret) are made by the lab's own code, on an owner's word:
 
 ```text

@@ -291,6 +291,23 @@ Outside a terminal, it can't ask you anything. Add `--yes` to make the changes w
 asking. It stops after printing Google's pages, and tells you to run it again once the files
 are downloaded.
 
+### Sign VECTOR's seat in
+
+VECTOR joins the founders' call as its own Google Workspace seat, from its desk in your lab.
+The seat is signed in once, on the desk, by an owner:
+
+```
+bromigos desk sign-in --company example-co
+```
+
+Your lab starts the desk with no call, and your browser opens its live view with the keyboard
+and mouse. Sign the seat in on Google's page there, with its password and 2-step code. The
+command says when the seat is signed in, and the desk closes itself. The seat stays signed in
+from call to call. When Google asks again, the shift doctor tells you to run it again.
+
+The password and codes go only into Google's page on the desk. `--no-browser` prints the
+view's address instead of opening it.
+
 ### Make a company's secrets
 
 Some secrets a company needs are ones nobody has to choose, such as a signing key or a
