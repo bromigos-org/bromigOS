@@ -16,7 +16,8 @@ own gcloud sign-in on this computer, which is used for this one run and never ag
   * the Pub/Sub topics it may publish to and the subscriptions it may pull, when listed;
   * the event bus's plumbing (`roles.events`, BROMI-1188): each source's topic and pull
     subscription, publish on the topic for its sender alone (Cloud Monitoring's
-    notification agent, or Gmail's push account), the service account subscribe on the
+    notification agent, Gmail's push account, or Meet's events push account, with the
+    Workspace Events API turned on for it), the service account subscribe on the
     subscription, and an alert topic's Pub/Sub notification channel. Made here, with the
     founder's sign-in; the service account gets no permission to make or grant them;
   * the project's essential contacts (`roles.contacts`): who Google writes to about
@@ -76,7 +77,15 @@ COMPUTE_BOUND = ("compute.googleapis.com", "container.googleapis.com")
 CONTACT_CATEGORIES = ("billing", "legal", "suspension", "technical", "technical-incidents", "security", "product-updates")
 _CONTACT = re.compile(r"[a-z0-9][a-z0-9._+-]{0,63}@[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})+")
 SENDERS = {"monitoring": "serviceAccount:service-{number}@gcp-sa-monitoring-notification.iam.gserviceaccount.com",
-           "gmail": "serviceAccount:gmail-api-push@system.gserviceaccount.com"}
+           "gmail": "serviceAccount:gmail-api-push@system.gserviceaccount.com",
+           # Google Workspace Events' Meet notices (a call ended, its transcript or
+           # smart notes written), for the organiser's subscription the lab's broker
+           # keeps (agents docs/google.md, "Within minutes of a call").
+           "meet": "serviceAccount:meet-api-event-push@system.gserviceaccount.com"}
+# The APIs a sender's topic needs besides Pub/Sub: the Workspace Events API takes the
+# broker's Meet subscription in this project (the topic must be in the project of the
+# Google sign-in client that subscribes).
+SENDER_APIS = {"meet": ("workspaceevents.googleapis.com",)}
 CHANNEL_NAME = "Agents' event bus"
 FILE_DIR = os.path.join("helm", "agent-broker", "gcp")
 _PROJECT = re.compile(r"[a-z][a-z0-9-]{4,28}[a-z0-9]")
@@ -183,7 +192,7 @@ def load_file(lab_repo: str, company: str) -> tuple[str, dict]:
         if (not isinstance(entry, dict) or set(entry) - {"topic", "subscription", "sender", "channel"} or entry.get("sender") not in SENDERS
                 or not all(isinstance(entry.get(k), str) and _TOPIC.fullmatch(entry[k]) for k in ("topic", "subscription"))
                 or not isinstance(entry.get("channel", False), bool) or (entry.get("channel") and entry["sender"] != "monitoring")):
-            raise Problem(f"{path}: roles.events is [{{topic, subscription, sender: monitoring | gmail, channel: true | false}}] "
+            raise Problem(f"{path}: roles.events is [{{topic, subscription, sender: monitoring | gmail | meet, channel: true | false}}] "
                           "(a channel only for Cloud Monitoring's alerts)", 2)
     return path, doc
 
@@ -352,6 +361,9 @@ class Plan:
             uses.setdefault("pubsub.googleapis.com", []).append("the event bus")
             if any(e.get("channel") for e in roles["events"]):
                 uses.setdefault("monitoring.googleapis.com", []).append("the alerts' channel")
+            for entry in roles["events"]:
+                for api in SENDER_APIS.get(entry.get("sender"), ()):
+                    uses.setdefault(api, []).append(f"{entry['sender']}'s events")
         if roles.get("contacts"):
             uses.setdefault("essentialcontacts.googleapis.com", []).append("essential contacts")
         missing = [a for a in EXCHANGE_APIS if a not in have]

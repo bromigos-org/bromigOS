@@ -262,6 +262,27 @@ class ConnectGcloud(GcloudCase):
         self.assertIn("--permissions=run.services.get,run.services.update", role, "the identity's own role gains nothing")
         self.assertIn("make the alerts' Pub/Sub notification channel to agent-alerts", out)
 
+    def test_meets_events_topic_is_published_to_by_meet_alone_with_workspace_events_on(self):
+        """A call's notices (agents docs/google.md, "Within minutes of a
+        call"): Meet's push account publishes, the identity pulls, and the
+        Workspace Events API the broker subscribes through is turned on."""
+        doc = copy.deepcopy(FILE)
+        doc["roles"]["events"] = [{"topic": "meet-events", "subscription": "meet-events-lab", "sender": "meet", "channel": False}]
+        self.write(doc)
+        tools = FakeTools()
+        code, out, err = self.run_cli(tools, "--yes", "--no-pr")
+        self.assertEqual((code, err), (0, ""), out)
+        made = [" ".join(c) for c in tools.changes()]
+        for words in ("pubsub topics create meet-events",
+                      "pubsub subscriptions create meet-events-lab --topic=meet-events --ack-deadline=60",
+                      "pubsub topics add-iam-policy-binding meet-events --member=serviceAccount:meet-api-event-push@system.gserviceaccount.com "
+                      "--role=roles/pubsub.publisher",
+                      f"pubsub subscriptions add-iam-policy-binding meet-events-lab --member=serviceAccount:{EMAIL} --role=roles/pubsub.subscriber"):
+            self.assertTrue(any(words in m for m in made), words)
+        self.assertTrue(any("services enable" in m and "workspaceevents.googleapis.com" in m for m in made), made)
+        self.assertIn("workspaceevents for meet's events", out)
+        self.assertFalse(any("channels create" in m for m in made), "no alert channel for Meet's notices")
+
     def test_the_event_bus_set_up_changes_nothing_again(self):
         self.events_file()
         tools = FakeTools(set_up=True)
@@ -272,6 +293,7 @@ class ConnectGcloud(GcloudCase):
     def test_a_loose_event_entry_is_refused(self):
         for entry in ({"topic": "agent-alerts", "subscription": "agent-alerts-lab", "sender": "anyone"},
                       {"topic": "agents-mail", "subscription": "agents-mail-lab", "sender": "gmail", "channel": True},
+                      {"topic": "meet-events", "subscription": "meet-events-lab", "sender": "meet", "channel": True},
                       {"topic": "a b", "subscription": "agent-alerts-lab", "sender": "monitoring"}):
             doc = copy.deepcopy(FILE)
             doc["roles"]["events"] = [entry]
