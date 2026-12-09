@@ -95,6 +95,8 @@ class StoreState:
         self.tokens = set(tokens)
         self.requests = []      # (method, path, query, token, body)
         self.keys = set()       # idempotency keys the writes carried
+        self.role = "member"    # the seat's role in example-co
+        self.job = {"job_id": "shift-doctor", "runs": [], "changes": []}     # GET /v1/t/{c}/schedules/shift-doctor's `job`
         self.lock = threading.Lock()
 
 
@@ -125,7 +127,7 @@ class StoreHandler(BaseHTTPRequestHandler):
             return self.send_json(401, {"schema": 1, "error": {"code": "unauthorized", "message": "token expired"}})
         parts = [urllib.parse.unquote(p) for p in u.path.split("/") if p]
         if parts == ["v1", "me"]:
-            return self.send_json(200, {"schema": 1, "sub": "seat-uid-1", "tenants": [{"slug": COMPANY, "role": "member"}]})
+            return self.send_json(200, {"schema": 1, "sub": "seat-uid-1", "tenants": [{"slug": COMPANY, "role": st.role}]})
         if parts == ["v1", "stats"]:
             return self.send_json(200, STATS)
         if parts == ["v1", "command"]:
@@ -160,6 +162,9 @@ class StoreHandler(BaseHTTPRequestHandler):
                 return self.send_json(200, CHANNEL)
             if rest == ["pages"]:
                 return self.send_json(200, PAGES)
+            if rest == ["schedules", "shift-doctor"]:
+                with st.lock:
+                    return self.send_json(200, {"schema": 1, "job": json.loads(json.dumps(st.job))})
             if rest[:2] == ["pages", "pg_abcd1234"]:
                 return self.send_json(200, PAGE if len(rest) == 2 else {"schema": 1, "page": PAGE["page"], "widgets": []})
         if method == "POST":
@@ -177,7 +182,9 @@ class StoreHandler(BaseHTTPRequestHandler):
                 return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "this is the owners'"}})
             return self.send_json(202, {"schema": 1, "status": "duplicate" if dup else "queued", "direction_id": "dir_1", "at": "2026-12-09T10:00:00Z"})
         if len(rest) == 3 and rest[0] == "intake" and rest[2] == "decide":
-            return self.send_json(202, {"schema": 1, "status": "queued", "choice": body.get("choice")})
+            if st.role != "owner":
+                return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "a choice is the owners'"}})
+            return self.send_json(202, {"schema": 1, "status": "queued", "choice_id": "chc_2", "choice": body.get("choice")})
         if len(rest) == 3 and rest[0] == "requests" and rest[2] == "answer":
             found = next((r for r in REQUESTS if rest[1] in (r["request_id"], r["short_id"])), None)
             if not found or found["reserved"]:
@@ -194,7 +201,11 @@ class StoreHandler(BaseHTTPRequestHandler):
         if len(rest) == 3 and rest[0] == "pages" and rest[2] == "comments":
             return self.send_json(200, {"schema": 1, "status": "kept", "number": 1})
         if len(rest) == 3 and rest[0] == "schedules" and rest[2] == "run":
-            return self.send_json(202, {"schema": 1, "status": "queued"})
+            if st.role != "owner":
+                return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "a choice is the owners'"}})
+            with st.lock:
+                st.job["changes"].append({"change_id": "chc_1", "job": rest[1], "action": "run", "state": "pending"})
+            return self.send_json(202, {"schema": 1, "status": "duplicate" if dup else "queued", "choice_id": "chc_1", "change_id": "chc_1"})
         return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
 
     def do_GET(self):  # noqa: N802

@@ -16,7 +16,8 @@ The server targets **MCP 2026-07-28** and the August 2026 roadmap, through the o
 - **Stateless.** Nothing depends on `initialize` or on a session: a 2026 client calls `server/discover` (or nothing) and then any request; who calls (`clientInfo`), with what (`clientCapabilities`) and in which version are read from that request's own `_meta`, never remembered. A client of the older handshake still works; it sends none of that, so the caller is unknown, never looked up.
 - **Handles are arguments.** Every row a tool answers carries the handle the tool that opens it takes, under the same name: a run's or session's `ref` (`GS-12`) and `session_id`, a ticket's `ref` (`EXA-7`), a question's `ref` (`Q-7`), a page's `page_id`. Pass it back as an ordinary argument; nothing is kept between calls.
 - **Structured answers.** Every tool has an `outputSchema`; its answer is `structuredContent` (one JSON object that the schema holds, checked in the tests), beside a short text: what happened in a line and the first handles, for a client that reads text alone (`serve --text json` puts the whole answer in the text instead). A refusal is an error result (`isError`) with `error` in words and, from the store, its `status`.
-- **Annotations.** Every tool says `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` (all reads: read-only, idempotent, closed world).
+- **Annotations.** Every tool says `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`: reads are read-only and idempotent; a decision, an answer and an order are idempotent writes (once more changes nothing); a message, a note, a page, a comment and a job run are not; `order_session` (it can stop work) and `act` (it reaches it) are destructive; all are closed world.
+- **Tasks for long writes** (the tasks extension, SEP-2663): see "Long writes are tasks" below.
 - **Not used:** sampling, roots, protocol logging (diagnostics go to stderr; `BROMIGOS_MCP_LOG=info` says each call there) and the old HTTP+SSE transport.
 
 ### Progressive discovery: the entry set
@@ -95,26 +96,37 @@ Every tool answers one JSON object (MCP `structuredContent`, as its `outputSchem
 
 ### Writes
 
-Full capability by default: every write the store lets a member make. Each carries an idempotency key made from the call (the same call again within a minute is the store's `duplicate`, never a second act), and each is recorded twice: by the store, under the seat's own account, and in this computer's audit log, `$XDG_STATE_HOME/bromigos/mcp-audit.jsonl` (0600), one line per write with `by: coordinator`, the seat, the tool, the company, what it named (a ref, a page, a job, a choice) and what the store said; never the words, a token or a password. Every write's answer carries `by: coordinator` too.
+Full capability by default: every write the store lets a member make. Each carries an idempotency key: from the caller's own `key` argument when it gives one (the same key again is the same write: the store answers `duplicate`, never a second act; the safe way to retry), else from the call itself within its minute; the answer says the `key` it used. Each is recorded twice: by the store, under the seat's own account, and in this computer's audit log, `$XDG_STATE_HOME/bromigos/mcp-audit.jsonl` (0600), one line per write with `by: coordinator`, the seat, the client that asked (its name and version, from that request's `_meta`), the tool, the company, what it named (a ref, a page, a job, a choice, the key) and what the store said; never the words, a token or a password. Every write's answer carries `by: coordinator` too.
 
 | Tool | Store route | What it does |
 |---|---|---|
 | `tell_lead` | `POST /v1/t/{c}/direction` with a `target` | a message in General (for the lead, VECTOR), a line's channel or a goal's; `to` names a ghost. The lead reads it as a member's word (`member_message`): it answers and may file a proposal, never starts work on it alone |
 | `propose_ticket` | the same | a decision-ready ticket (title, why, done when, size) asked of the lead, who files it as a proposal |
-| `decide_proposal` | `POST /v1/t/{c}/intake/{ref}/decide` | accept (promote) or decline a proposal in the tracker's intake |
+| `decide_proposal` | `POST /v1/t/{c}/intake/{ref}/decide` | accept (promote) or decline a proposal in the tracker's intake. The store keeps this to owners today: for the member seat it is refused, in words naming BROMI-1963 (a member row's grant) |
 | `answer_request` | `POST /v1/t/{c}/requests/{id}/answer` | answers an open question on the system's behalf. Refused here, before anything is sent, for a reserved one, a founder question, one the seat isn't eligible for, or a choice that isn't an option; the store refuses the same |
 | `note_session` | `POST /v1/t/{c}/sessions/{id}/messages` | a note, or an ask that wants a reply |
 | `order_session` | `POST /v1/t/{c}/sessions/{id}/orders` | stop, pause or resume; a member's is an ask that an owner's yes carries out |
 | `save_page` | `POST /v1/t/{c}/pages` | a new members' page or Dossier, or a page's next version (`page` and `base`) |
 | `comment_page` | `POST /v1/t/{c}/pages/{id}/comments` | a comment on a page or a widget, or a reply |
-| `run_job` | `POST /v1/t/{c}/schedules/{id}/run` | a scheduled job now; the shift doctor is `shift-doctor` (it runs every check) |
+| `run_job` | `POST /v1/t/{c}/schedules/{id}/run`, then `GET /v1/t/{c}/schedules/{id}` | a scheduled job now; the shift doctor is `shift-doctor` (it runs every check). A task (below). Owners' today, like `decide_proposal` (BROMI-1963) |
+| `task` (a read) | this computer's task files | where a long write stands, by its `task_id` |
+
+### Long writes are tasks
+
+A write whose work outlives its call (a job run now: the shift doctor's checks, a scheduled run) answers at once with a `task_id`, and a follower in the server reads the job (`GET /v1/t/{c}/schedules/{id}`) every 20 seconds until the run asked for has an outcome (completed, with the run: outcome, summary, its record) or the store refuses it (failed, with why); 45 minutes without an outcome reads as failed. Tasks are files in `$XDG_STATE_HOME/bromigos/mcp-tasks/` (0600, kept 24 hours), so any process of the user reads the same task: nothing is kept in a session.
+
+- A client that says it speaks the **tasks extension** (`io.modelcontextprotocol/tasks` in its request's `clientCapabilities.extensions`) gets the task itself (`resultType: "task"`, with `taskId`, `status`, `pollInterval`), polls `tasks/get {taskId}` (a completed task carries its tool result under `result`) and may `tasks/cancel` (the server stops following; a run already started goes on). The server advertises the extension in its capabilities. The SDK (2.3) does not ship the extension yet, so the server serves those two methods itself, shaped after SEP-2663.
+- Any other client (Claude Code's model calls tools only) gets the write's answer with `task_id` and `poll`: the `task` tool and its arguments.
+
+A database migration batch would be a task the same way; the store serves no migration to a seat, so there is none here.
 
 What stays the owner's is the store's to refuse: an owner's direction to VECTOR (a message with no target), owners' pages and lines, reserved questions, an owner's order, page rights, switches and budgets.
 
 ### Not yet served by the store
 
-- **The model gateway's spend per route and per role.** `usage.gateway` says `unavailable` with what it needs: a read of the gateway's spend on the store's people's port.
-- **Tracker writes beyond intake** (label, close with a reason, link a GitHub issue, file a ticket directly) go through the broker's tracker clients, which only a company's tick may call today. Until a route for a member seat exists, `propose_ticket` asks the lead and `decide_proposal` promotes.
+- **The model gateway's spend per route and per role.** `usage.gateway` says `unavailable` with what it needs: a read of the gateway's spend on the store's people's port (BROMI-1959).
+- **Tracker writes beyond intake** (label, close with a reason, link a GitHub issue, file a ticket directly) go through the broker's tracker clients, which only a company's tick may call today (BROMI-1958). Until a route for a member seat exists, `propose_ticket` asks the lead.
+- **Running a job now and deciding intake** are owners' choices in the store (`make_job_choice`, `make_item_choice`); BROMI-1963 lets the seat's member row grant those two and nothing else. Until then `run_job` and `decide_proposal` are refused in words.
 - **One shift doctor check alone**: the doctor runs all its checks as one scheduled job (`run_job shift-doctor`).
 
 ## Tests

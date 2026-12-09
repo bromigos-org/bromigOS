@@ -40,8 +40,9 @@ Tools that read, and what each reads:
                                                               wrote the jobs' runs
     doctor        GET /v1/t/{c}/sessions (kind schedule)      the shift doctor's latest reports
 
-Tools that write, each with an idempotency key (the same call again within a minute is the
-store's `duplicate`), each recorded on this computer's audit log with `by: coordinator`
+Tools that write, each with an idempotency key (the caller's own `key`, else the call within its
+minute: the same again is the store's `duplicate`), each recorded on this computer's audit log
+with `by: coordinator`
 (AUDIT_FILE: the tool, the company, what it named and the store's status, never the words) and
 by the store under the seat's own account:
 
@@ -57,7 +58,12 @@ by the store under the seat's own account:
     save_page        POST /v1/t/{c}/pages                      a new page, or a page's next version
     comment_page     POST /v1/t/{c}/pages/{id}/comments        a comment on a page or a widget, or a reply
     run_job          POST /v1/t/{c}/schedules/{id}/run         run a scheduled job now (the shift doctor:
-                                                               shift-doctor)
+                                                               shift-doctor); a task follows the run
+    task             (a read) this computer's task files       where a long write stands (MCP's tasks extension,
+                                                               or this tool for a client without it)
+
+decide_proposal and run_job are owners' choices in the store today: a member seat is refused,
+in words (BROMI-1963 lets a member row grant them).
 
 Every answer is the store's own words and numbers, cut to what a coordinator reads; a number the
 store can't know is null with its reason, never a zero.
@@ -68,6 +74,8 @@ import hashlib
 import json
 import os
 import re
+import secrets
+import threading
 import time
 
 import bromigos_ghostmail as M
@@ -91,11 +99,16 @@ def _obj(required=(), **props):
 
 
 READ = dict(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
-WRITE = dict(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+WRITE = dict(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)    # once more is once more
+SETTLES = dict(WRITE, idempotentHint=True)                  # once more changes nothing: a decision, an answer
 STOPS = dict(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
 BY = "coordinator"
 TEXT = {"type": "string", "minLength": 1, "maxLength": 4000}
 LINKS = {"type": "array", "items": {"type": "string", "pattern": "^https://", "maxLength": 500}, "maxItems": 10}
+KEY = {"type": "string", "pattern": "^[A-Za-z0-9._:-]{8,64}$",
+       "description": "Your idempotency key: the same key again is the same write, which the store answers `duplicate`. "
+                      "Without one, the same call within the same minute is."}
+TASK_ID = {"type": "string", "pattern": "^task_[0-9a-z]{26}$"}
 
 # name -> (title, description, input schema, annotations)
 TOOLS = {
@@ -157,6 +170,9 @@ TOOLS = {
     "doctor": ("The shift doctor", "The shift doctor's session in a company: its latest reports (findings that are new, "
                "changed or cleared, and what it did), newest last.",
                _obj(["company"], company=SLUG, events={"type": "integer", "minimum": 1, "maximum": 200}), READ),
+    "task": ("A long write's task", "Where a long write stands (a job run now: `run_job`), by the `task_id` it answered: "
+             "working, completed (with its result: the run and its outcome), failed (with why) or cancelled. Poll it at "
+             "its `poll_interval_s`.", _obj(["task_id"], task_id=TASK_ID), READ),
 }
 
 WRITES = {
@@ -164,42 +180,45 @@ WRITES = {
                   "default, a line of work or a goal; `to` names a ghost by its roster id instead. The lead reads it as a member's "
                   "word: it answers in the channel and may file a proposal, never starts work on it alone. Recorded.",
                   _obj(["company", "text"], company=SLUG, text=TEXT, line={"type": "string", "maxLength": 120},
-                       goal={"type": "string", "maxLength": 20}, to={"type": "string", "maxLength": 40}, links=LINKS), WRITE),
+                       goal={"type": "string", "maxLength": 20}, to={"type": "string", "maxLength": 40}, links=LINKS, key=KEY), WRITE),
     "propose_ticket": ("Propose a ticket", "Ask the lead, in the company's channel, to file a decision-ready ticket: a plain "
                        "title, why, what done looks like, its size. The lead files it as a proposal, which `decide_proposal` "
                        "accepts. Recorded.",
                        _obj(["company", "title", "why", "done_when"], company=SLUG, title={"type": "string", "minLength": 3, "maxLength": 120},
                             why={"type": "string", "minLength": 3, "maxLength": 1000}, done_when={"type": "string", "minLength": 3, "maxLength": 1000},
                             size={"type": "string", "enum": ["small", "medium", "large"]}, line={"type": "string", "maxLength": 120},
-                            links=LINKS), WRITE),
+                            links=LINKS, key=KEY), WRITE),
     "decide_proposal": ("Accept or decline a proposal", "Accept (promote to ready) or decline a proposal waiting in a "
-                        "company's tracker intake, by its ref (PROJ-12), with a reason.",
+                        "company's tracker intake, by its ref (PROJ-12), with a reason. The store keeps this to a company's "
+                        "owners unless the seat's member row grants it (BROMI-1963): a refusal says so.",
                         _obj(["company", "ref", "choice"], company=SLUG, ref={"type": "string", "pattern": "^[A-Za-z]{1,8}-[0-9]{1,9}$"},
-                             choice={"type": "string", "enum": ["accept", "decline"]}, reason={"type": "string", "maxLength": 300}), WRITE),
+                             choice={"type": "string", "enum": ["accept", "decline"]}, reason={"type": "string", "maxLength": 300}, key=KEY), SETTLES),
     "answer_request": ("Answer a question", "Answer an open question on the system's behalf, by Q-n: only one the seat is "
                        "eligible for, never a reserved one (money, arming, funds, legal, secrets, sending as a person) and never "
                        "a founder question; those are refused here before anything is sent.",
                        _obj(["company", "ref", "choice"], company=SLUG, ref={"type": "string", "pattern": "^(Q-[0-9]{1,9}|req_[0-9a-z]{26})$"},
-                            choice={"type": "string", "maxLength": 24}, note={"type": "string", "maxLength": 500}), WRITE),
+                            choice={"type": "string", "maxLength": 24}, note={"type": "string", "maxLength": 500}, key=KEY), SETTLES),
     "note_session": ("Note a session", "Leave a session (a ghost's run, a desk call) a note, or an ask that wants a reply. "
                      "Information for it, never an instruction.",
                      _obj(["company", "ref", "text"], company=SLUG, ref=REF, text=TEXT,
-                          kind={"type": "string", "enum": ["note", "ask"]}, reply_to={"type": "string", "pattern": "^msg_[0-9a-z]{26}$"}), WRITE),
+                          kind={"type": "string", "enum": ["note", "ask"]}, reply_to={"type": "string", "pattern": "^msg_[0-9a-z]{26}$"}, key=KEY), WRITE),
     "order_session": ("Stop, pause or resume", "Stop, pause or resume a session's work, with a reason. The seat is a member, "
                       "so the store records it as an ask that an owner's yes carries out.",
                       _obj(["company", "ref", "order"], company=SLUG, ref=REF, order={"type": "string", "enum": ["stop", "pause", "resume"]},
-                           reason={"type": "string", "maxLength": 300}), STOPS),
+                           reason={"type": "string", "maxLength": 300}, key=KEY), STOPS),
     "save_page": ("Save a page", "Make a page or Dossier for the company's members, or write a page's next version (give its "
                   "`page` id, and `base`, the version you read, so a later change is not overwritten). `page` holds the "
                   "declaration as docs/pages.md has it: name or page, home, title, audience, why, layout, widgets.",
-                  _obj(["company", "page"], company=SLUG, page={"type": "object"}), WRITE),
+                  _obj(["company", "page"], company=SLUG, page={"type": "object"}, key=KEY), WRITE),
     "comment_page": ("Comment on a page", "Comment on a page or one of its widgets, or reply in a thread (`parent`).",
                      _obj(["company", "page_id", "body"], company=SLUG, page_id={"type": "string", "pattern": "^pg_[0-9a-z]{4,40}$"},
                           body={"type": "string", "minLength": 1, "maxLength": 2000}, widget={"type": "string", "maxLength": 60},
-                          parent={"type": "integer", "minimum": 1}), WRITE),
-    "run_job": ("Run a job now", "Run one of a company's scheduled jobs now, such as the shift doctor (shift-doctor): its next "
-                "tick starts it on a model account with room.",
-                _obj(["company", "job"], company=SLUG, job={"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"}), WRITE),
+                          parent={"type": "integer", "minimum": 1}, key=KEY), WRITE),
+    "run_job": ("Run a job now", "Run one of a company's scheduled jobs now, such as the shift doctor's checks (shift-doctor): "
+                "its next tick starts it on a model account with room. Long: it answers at once with a `task_id`, and the task "
+                "follows the run to its outcome (`task`, or the tasks extension's tasks/get). The store keeps running a job to "
+                "a company's owners unless the seat's member row grants it (BROMI-1963): a refusal says so.",
+                _obj(["company", "job"], company=SLUG, job={"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"}, key=KEY), WRITE),
 }
 TOOLS.update(WRITES)
 AUDIT_FILE = os.path.join("bromigos", "mcp-audit.jsonl")
@@ -297,8 +316,13 @@ OUTPUTS = {
     "order_session": _out(["company", "session_id", "by"], company=_S, session_id=_S, status=_SN, by=_S),
     "save_page": _out(["company", "by"], company=_S, page_id=_SN, version=_IN, status=_SN, by=_S),
     "comment_page": _out(["company", "page_id", "by"], company=_S, page_id=_S, by=_S),
-    "run_job": _out(["company", "job", "by"], company=_S, job=_S, status=_SN, change_id=_SN, by=_S),
+    "run_job": _out(["company", "job", "by"], company=_S, job=_S, status=_SN, change_id=_SN, task_id=_S, key=_S, by=_S),
+    "task": _out(["task_id", "status", "tool", "created_at", "updated_at", "poll_interval_s"], task_id=_S,
+                 status={"type": "string", "enum": ["working", "completed", "failed", "cancelled"]}, status_message=_SN, tool=_S,
+                 company=_SN, created_at=_S, updated_at=_S, poll_interval_s=_I, result=_ON, error=_SN),
 }
+for _name in WRITES:
+    OUTPUTS[_name]["properties"].setdefault("key", _S)
 
 
 def definition(name):
@@ -345,26 +369,133 @@ def _short(row):
         "updated_at": row.get("updated_at"), "closed_at": row.get("closed_at")}.items() if v is not None}
 
 
+TASKS_EXTENSION = "io.modelcontextprotocol/tasks"
+TASK_POLL_S = 20
+TASK_DEADLINE_S = 45 * 60
+TASK_KEEP_S = 24 * 3600
+TASKS_DIR = os.path.join("bromigos", "mcp-tasks")
+DONE = ("completed", "failed", "cancelled")
+
+
+class Tasks:
+    """Long writes followed after their call answered (MCP's tasks extension, SEP-2663): one JSON
+    file per task in this user's state directory, so whichever process asks reads the same task
+    (nothing kept in a session). A task still working past its deadline reads as failed."""
+
+    def __init__(self, directory, clock=time.time):
+        self.dir = directory
+        self.clock = clock
+        self.lock = threading.Lock()
+
+    def _path(self, task_id):
+        if not isinstance(task_id, str) or not re.fullmatch(r"task_[0-9a-z]{26}", task_id):
+            raise Refused(f"{G.clean(task_id, 40)!r} isn't a task id")
+        return os.path.join(self.dir, task_id + ".json")
+
+    def _iso(self, t):
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
+
+    def _write(self, rec):
+        os.makedirs(self.dir, mode=0o700, exist_ok=True)
+        path = self._path(rec["task_id"])
+        tmp = path + ".tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(rec, f)
+        os.replace(tmp, path)
+
+    def new(self, tool, company, message):
+        now = self.clock()
+        rec = {"task_id": "task_" + "".join(secrets.choice("0123456789abcdefghjkmnpqrstvwxyz") for _ in range(26)),
+               "status": "working", "status_message": message, "tool": tool, "company": company,
+               "created_at": self._iso(now), "updated_at": self._iso(now), "deadline": now + TASK_DEADLINE_S,
+               "keep_until": now + TASK_KEEP_S, "poll_interval_s": TASK_POLL_S}
+        with self.lock:
+            self._sweep(now)
+            self._write(rec)
+        return rec
+
+    def get(self, task_id):
+        path = self._path(task_id)
+        try:
+            with open(path, encoding="utf-8") as f:
+                rec = json.load(f)
+        except (OSError, ValueError):
+            return None
+        if rec.get("status") not in DONE and self.clock() > rec.get("deadline", 0):
+            rec.update(status="failed", error="no outcome within its deadline: the server following it ended, or the run "
+                                              "is still going (read the job's runs)")
+        return rec
+
+    def update(self, task_id, **fields):
+        with self.lock:
+            rec = self.get(task_id)
+            if rec is None or rec.get("status") in DONE:
+                return rec
+            rec.update(fields, updated_at=self._iso(self.clock()))
+            self._write(rec)
+            return rec
+
+    def _sweep(self, now):
+        try:
+            names = os.listdir(self.dir)
+        except OSError:
+            return
+        for name in names:
+            if name.endswith(".json"):
+                try:
+                    with open(os.path.join(self.dir, name), encoding="utf-8") as f:
+                        if json.load(f).get("keep_until", 0) < now:
+                            os.unlink(os.path.join(self.dir, name))
+                except (OSError, ValueError):
+                    pass
+
+
+def task_wire(rec):
+    """A task as the tasks extension carries it (camelCase, times in ms)."""
+    return {"taskId": rec["task_id"], "status": rec["status"], "statusMessage": rec.get("error") or rec.get("status_message"),
+            "createdAt": rec["created_at"], "lastUpdatedAt": rec["updated_at"],
+            "ttl": TASK_KEEP_S * 1000,
+            "pollInterval": rec.get("poll_interval_s", TASK_POLL_S) * 1000}
+
+
 class Tools:
     """What the tools do, apart from MCP, so they can be tested without a transport."""
 
-    def __init__(self, store_for, clock=time.time, environ=os.environ, seat=BY):
+    def __init__(self, store_for, clock=time.time, environ=os.environ, seat=BY, spawn=None, sleep=time.sleep):
         self._store_for = store_for
         self._store = None
         self.clock = clock
         self.environ = environ
         self.seat = seat
+        self.sleep = sleep
+        self.spawn = spawn or (lambda work: threading.Thread(target=work, name="bromigos-mcp-task", daemon=True).start())
+        self.lock = threading.RLock()       # one store call at a time: a call, and a task following its run
+        self.tasks = Tasks(os.path.join(self.state_dir(), TASKS_DIR), clock)
+        self.caller = None
 
     def store(self):
         if self._store is None:
             self._store, _cfg = self._store_for()
         return self._store
 
-    def call(self, name, arguments):
-        """(failed, answer) for one tool call; a refusal or an unreachable store is (True, {error})."""
+    def call(self, name, arguments, caller=None):
+        """(failed, answer) for one tool call; a refusal or an unreachable store is (True, {error}).
+        `caller` is who asked, as this request's own _meta says (client and its version): it goes on
+        the audit line of a write, and is never kept for the next call."""
         if name not in TOOLS:
             return True, {"error": f"no tool {G.clean(name, 40)}"}
         arguments = arguments if isinstance(arguments, dict) else {}
+        with self.lock:
+            if caller is not None:
+                self.caller = caller
+            try:
+                return self._call(name, arguments)
+            finally:
+                if caller is not None:
+                    self.caller = None
+
+    def _call(self, name, arguments):
         try:
             failed, answer = False, getattr(self, "t_" + name)(**arguments)
         except TypeError as e:
@@ -384,16 +515,20 @@ class Tools:
 
     # ------------------------------------------------------------------ the audit log
 
+    def state_dir(self):
+        return self.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+
     def audit_path(self):
-        base = self.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
-        return os.path.join(base, AUDIT_FILE)
+        return os.path.join(self.state_dir(), AUDIT_FILE)
 
     def audit(self, tool, arguments, failed, answer):
         """One line per write: who (by: coordinator, and the seat), the tool, the company and what it
         named, and what the store said. Never the words, a token or a password."""
-        named = {k: G.clean(arguments.get(k), 80) for k in ("ref", "page_id", "job", "line", "goal", "to", "choice", "order")
+        named = {k: G.clean(arguments.get(k), 80) for k in ("ref", "page_id", "job", "line", "goal", "to", "choice", "order", "key")
                  if isinstance(arguments.get(k), (str, int)) and not isinstance(arguments.get(k), bool)}
-        line = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.clock())), "by": BY, "seat": self.seat, "tool": tool,
+        client = (self.caller or {}).get("client")
+        line = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.clock())), "by": BY, "seat": self.seat,
+                "client": G.clean(client, 80) if client else None, "tool": tool,
                 "company": G.clean(arguments.get("company"), 64), "named": named, "ok": not failed,
                 "status": answer.get("status") if isinstance(answer.get("status"), (str, int)) else None,
                 "error": G.clean(answer.get("error"), 200) if failed else None}
@@ -625,11 +760,21 @@ class Tools:
 
     # ------------------------------------------------------------------ writes
 
-    def _key(self, tool, arguments):
-        """The same call again within a minute is the same key: the store answers `duplicate`."""
-        minute = int(self.clock() // 60)
-        raw = json.dumps([tool, minute, arguments], sort_keys=True, default=str)
+    def _key(self, tool, arguments, given=None):
+        """The store's idempotency key: from the caller's own `key` (the same key again is the same
+        write), else the call itself within its minute."""
+        raw = json.dumps([tool, given] if given else [tool, int(self.clock() // 60), arguments], sort_keys=True, default=str)
         return hashlib.sha256(raw.encode()).hexdigest()[:32]
+
+    def _owners(self, what, fn):
+        """A choice the store keeps to owners: its 403 said in words, with the ticket that opens it to the seat."""
+        try:
+            return fn()
+        except G.Problem as e:
+            if getattr(e, "status", None) == 403:
+                raise Refused(f"the store keeps {what} to a company's owners, and the seat is a member: BROMI-1963 lets a "
+                              f"member row grant it (the store said: {G.clean(e.words, 120)})") from None
+            raise
 
     def _device(self):
         return {"id": G.device_id(self.environ), "surface": "cli"}
@@ -642,32 +787,32 @@ class Tools:
             raise Refused("a channel is a line or a goal, not both")
         return {"kind": "line", "line": line} if line else {"kind": "goal", "goal": goal} if goal else {"kind": "company"}
 
-    def t_tell_lead(self, company, text, line=None, goal=None, to=None, links=None):
+    def t_tell_lead(self, company, text, line=None, goal=None, to=None, links=None, key=None):
         slug = _slug(company)
-        body = {"schema": 1, "key": self._key("tell_lead", [slug, text, line, goal, to, links]), "text": text,
+        body = {"schema": 1, "key": self._key("tell_lead", [slug, text, line, goal, to, links], key), "text": text,
                 "target": self._target(line, goal), "links": links or [], "device": self._device()}
         if to:
             body["to"] = to
         got = self._send(f"/v1/t/{G.q(slug)}/direction", body)
         return {"company": slug, "status": got.get("status"), "direction_id": got.get("direction_id"), "at": got.get("at"),
-                "screened": got.get("screened"), "say": got.get("say")}
+                "screened": got.get("screened"), "say": got.get("say"), "key": body["key"]}
 
-    def t_propose_ticket(self, company, title, why, done_when, size=None, line=None, links=None):
+    def t_propose_ticket(self, company, title, why, done_when, size=None, line=None, links=None, key=None):
         text = (f"Please file this as a proposal (from the coordinator).\nTitle: {title}\nWhy: {why}\n"
                 f"Done when: {done_when}" + (f"\nSize: {size}" if size else ""))
-        got = self.t_tell_lead(company, text, line=line, links=links)
+        got = self.t_tell_lead(company, text, line=line, links=links, key=key)
         got["proposed"] = title
         return got
 
-    def t_decide_proposal(self, company, ref, choice, reason=None):
+    def t_decide_proposal(self, company, ref, choice, reason=None, key=None):
         slug = _slug(company)
-        body = {"schema": 1, "key": self._key("decide_proposal", [slug, ref, choice]), "choice": choice, "device": self._device()}
+        body = {"schema": 1, "key": self._key("decide_proposal", [slug, ref, choice], key), "choice": choice, "device": self._device()}
         if reason:
             body["reason"] = reason
-        got = self._send(f"/v1/t/{G.q(slug)}/intake/{G.q(ref.upper())}/decide", body)
-        return {"company": slug, "ref": ref.upper(), **{k: v for k, v in got.items() if k != "schema"}}
+        got = self._owners("deciding intake", lambda: self._send(f"/v1/t/{G.q(slug)}/intake/{G.q(ref.upper())}/decide", body))
+        return {"company": slug, "ref": ref.upper(), **{k: v for k, v in got.items() if k != "schema"}, "key": body["key"]}
 
-    def t_answer_request(self, company, ref, choice, note=None):
+    def t_answer_request(self, company, ref, choice, note=None, key=None):
         slug = _slug(company)
         rec = G.get_request(self.store(), slug, ref, cached=False)
         if bool(rec.get("reserved")) or rec.get("category") in RESERVED:
@@ -681,47 +826,100 @@ class Tools:
         options = [o.get("id") for o in rec.get("options") or [] if isinstance(o, dict)]
         if options and choice not in options:
             raise Refused(f"{G.clean(choice, 24)!r} isn't one of {ref}'s options ({', '.join(map(str, options))})")
-        got = G.answer(self.store(), slug, rec, choice, note, key=self._key("answer_request", [slug, ref, choice, note]),
-                       device=self._device()["id"])
-        return {"company": slug, "ref": ref, "status": got["status"], "resolution": got.get("resolution"), "sig": got.get("sig")}
+        k = self._key("answer_request", [slug, ref, choice, note], key)
+        got = G.answer(self.store(), slug, rec, choice, note, key=k, device=self._device()["id"])
+        return {"company": slug, "ref": ref, "status": got["status"], "resolution": got.get("resolution"), "sig": got.get("sig"), "key": k}
 
-    def t_note_session(self, company, ref, text, kind="note", reply_to=None):
+    def t_note_session(self, company, ref, text, kind="note", reply_to=None, key=None):
         slug, sid = self._session(company, ref)
-        got = M.send(self.store(), slug, sid, kind, text, reply_to, None, key=self._key("note_session", [slug, sid, kind, text, reply_to]))
-        return {"company": slug, "session_id": sid, "status": got.get("status"), "message_id": got.get("message_id"), "state": got.get("state")}
+        k = self._key("note_session", [slug, sid, kind, text, reply_to], key)
+        got = M.send(self.store(), slug, sid, kind, text, reply_to, None, key=k)
+        return {"company": slug, "session_id": sid, "status": got.get("status"), "message_id": got.get("message_id"), "state": got.get("state"),
+                "key": k}
 
-    def t_order_session(self, company, ref, order, reason=None):
+    def t_order_session(self, company, ref, order, reason=None, key=None):
         slug, sid = self._session(company, ref)
-        body = {"schema": 1, "key": self._key("order_session", [slug, sid, order]), "order": order, "device": self._device()}
+        body = {"schema": 1, "key": self._key("order_session", [slug, sid, order], key), "order": order, "device": self._device()}
         if reason:
             body["reason"] = reason
         got = self._send(f"/v1/t/{G.q(slug)}/sessions/{G.q(sid)}/orders", body)
-        return {"company": slug, "session_id": sid, **{k: v for k, v in got.items() if k != "schema"}}
+        return {"company": slug, "session_id": sid, **{k: v for k, v in got.items() if k != "schema"}, "key": body["key"]}
 
-    def t_save_page(self, company, page):
+    def t_save_page(self, company, page, key=None):
         slug = _slug(company)
         if not isinstance(page, dict) or not (page.get("name") or page.get("page")):
             raise Refused("a page is its declaration, with `name` (a new page) or `page` (its id, for its next version)")
         body = {k: v for k, v in page.items() if k not in ("schema", "key")}
-        body.update(schema=1, key=self._key("save_page", [slug, body]))
+        body.update(schema=1, key=self._key("save_page", [slug, body], key))
         got = self._send(f"/v1/t/{G.q(slug)}/pages", body)
-        return {"company": slug, **{k: v for k, v in got.items() if k != "schema"}}
+        return {"company": slug, **{k: v for k, v in got.items() if k != "schema"}, "key": body["key"]}
 
-    def t_comment_page(self, company, page_id, body, widget=None, parent=None):
+    def t_comment_page(self, company, page_id, body, widget=None, parent=None, key=None):
         slug = _slug(company)
-        data = {"key": self._key("comment_page", [slug, page_id, body, widget, parent]), "body": body}
+        data = {"key": self._key("comment_page", [slug, page_id, body, widget, parent], key), "body": body}
         if widget:
             data["widget"] = widget
         if parent:
             data["parent"] = parent
         got = self._send(f"/v1/t/{G.q(slug)}/pages/{G.q(page_id)}/comments", data)
-        return {"company": slug, "page_id": page_id, **{k: v for k, v in got.items() if k != "schema"}}
+        return {"company": slug, "page_id": page_id, **{k: v for k, v in got.items() if k != "schema"}, "key": data["key"]}
 
-    def t_run_job(self, company, job):
+    def t_run_job(self, company, job, key=None):
         slug = _slug(company)
-        got = self._send(f"/v1/t/{G.q(slug)}/schedules/{G.q(job)}/run",
-                         {"schema": 1, "key": self._key("run_job", [slug, job]), "device": self._device()})
-        return {"company": slug, "job": job, **{k: v for k, v in got.items() if k != "schema"}}
+        k = self._key("run_job", [slug, job], key)
+        asked = self.clock()
+        got = self._owners("running a job now", lambda: self._send(f"/v1/t/{G.q(slug)}/schedules/{G.q(job)}/run",
+                                                                   {"schema": 1, "key": k, "device": self._device()}))
+        out = {"company": slug, "job": job, **{f: v for f, v in got.items() if f != "schema"}, "key": k}
+        if got.get("status") in ("queued", "duplicate"):
+            task = self.tasks.new("run_job", slug, "asked: the job's next tick starts it")
+            out["task_id"] = task["task_id"]
+            out["poll"] = {"tool": "task", "arguments": {"task_id": task["task_id"]}, "every_s": task["poll_interval_s"]}
+            change = got.get("change_id") or got.get("choice_id")
+            self.spawn(lambda: self._follow_job(task["task_id"], slug, job, asked, change))
+        return out
+
+    def _follow_job(self, task_id, slug, job, asked, change):
+        """The task of a job run now: read the job until the change is refused or a run after the ask
+        has an outcome; working until then, with what the job says it is doing."""
+        since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(asked - 60))
+        while True:
+            rec = self.tasks.get(task_id)
+            if rec is None or rec["status"] in DONE:
+                return
+            try:
+                with self.lock:
+                    doc = self._get(f"/v1/t/{G.q(slug)}/schedules/{G.q(job)}")
+            except G.Problem as e:
+                doc, words = {}, e.words
+            else:
+                words = None
+            entry = doc.get("job") if isinstance(doc.get("job"), dict) else {}
+            mine = next((c for c in entry.get("changes") or [] if isinstance(c, dict) and change and c.get("change_id") == change), None)
+            if mine and mine.get("state") == "refused":
+                self.tasks.update(task_id, status="failed", error=f"the run was refused: {G.clean(mine.get('line'), 200)}")
+                return
+            runs = [r for r in entry.get("runs") or [] if isinstance(r, dict) and str(r.get("at") or "") >= since]
+            done = [r for r in runs if r.get("outcome") not in (None, "running", "missed", "paused")]
+            if done:
+                run = sorted(done, key=lambda r: str(r.get("at")))[0]
+                self.tasks.update(task_id, status="completed", status_message=f"the run ended: {G.clean(run.get('outcome'), 20)}",
+                                  result={"company": slug, "job": job, "change": mine, "run": run})
+                return
+            if words:
+                self.tasks.update(task_id, status_message=f"the job couldn't be read just now: {G.clean(words, 120)}")
+            elif runs:
+                self.tasks.update(task_id, status_message=f"running since {runs[0].get('at')}")
+            elif mine and mine.get("state") == "applied":
+                self.tasks.update(task_id, status_message="started: waiting for the run to show")
+            self.sleep(TASK_POLL_S)
+
+    def t_task(self, task_id):
+        rec = self.tasks.get(task_id)
+        if rec is None:
+            raise Refused(f"no task {G.clean(task_id, 40)} on this computer (tasks are kept {TASK_KEEP_S // 3600} hours)")
+        return {k: rec.get(k) for k in ("task_id", "status", "status_message", "tool", "company", "created_at", "updated_at",
+                                        "poll_interval_s", "result", "error")}
 
     # ------------------------------------------------------------------ the entry set
 

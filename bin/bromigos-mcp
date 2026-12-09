@@ -104,8 +104,14 @@ def server(tools, catalogue="entry", text="short"):
     from mcp import types
     from mcp.server.lowlevel import Server
 
+    from mcp.shared.exceptions import MCPError
+
     listed = [types.Tool.model_validate(t) for t in tool_list(catalogue)]
     one_at_a_time = anyio.Lock()
+
+    def result(name, failed, answer):
+        words = T.summary(name, failed, answer) if text == "short" else T.answer_text(failed, answer)
+        return types.CallToolResult(content=[types.TextContent(type="text", text=words)], structured_content=answer, is_error=failed)
 
     async def list_tools(_ctx, _params):
         return types.ListToolsResult(tools=listed)
@@ -114,12 +120,44 @@ def server(tools, catalogue="entry", text="short"):
         arguments = params.arguments if params.arguments is not None else {}
         who = caller(ctx.meta)
         async with one_at_a_time:
-            failed, answer = await anyio.to_thread.run_sync(lambda: tools.call(params.name, arguments))
+            failed, answer = await anyio.to_thread.run_sync(lambda: tools.call(params.name, arguments, who))
         log.info("%s %s for %s", params.name, "refused" if failed else "answered", who["client"] or "a client")
-        words = T.summary(params.name, failed, answer) if text == "short" else T.answer_text(failed, answer)
-        return types.CallToolResult(content=[types.TextContent(type="text", text=words)], structured_content=answer, is_error=failed)
+        task_id = None if failed else (answer.get("task_id") or (answer.get("answer") or {}).get("task_id"))
+        if task_id and T.TASKS_EXTENSION in who["extensions"]:
+            # The tasks extension (SEP-2663): a client that says it speaks it gets the task, and polls tasks/get.
+            return {"resultType": "task", "task": T.task_wire(tools.tasks.get(task_id))}
+        return result(params.name, failed, answer)
 
-    return Server(NAME, version="2", instructions=INSTRUCTIONS, on_list_tools=list_tools, on_call_tool=call_tool)
+    class TaskParams(types.RequestParams):
+        task_id: str
+
+    def task_of(params):
+        try:
+            rec = tools.tasks.get(params.task_id)
+        except T.Refused as e:
+            raise MCPError(code=types.INVALID_PARAMS, message=str(e)) from None
+        if rec is None:
+            raise MCPError(code=types.INVALID_PARAMS, message=f"no task {params.task_id}")
+        return rec
+
+    async def tasks_get(_ctx, params):
+        rec = task_of(params)
+        out = T.task_wire(rec)
+        if rec["status"] == "completed":
+            out["result"] = result(rec["tool"], False, rec["result"]).model_dump(by_alias=True, mode="json", exclude_none=True)
+        return out
+
+    async def tasks_cancel(_ctx, params):
+        rec = task_of(params)
+        rec = tools.tasks.update(rec["task_id"], status="cancelled",
+                                 status_message="no longer followed; a run already started goes on (read the job's runs)")
+        return T.task_wire(rec)
+
+    srv = Server(NAME, version="2", instructions=INSTRUCTIONS, on_list_tools=list_tools, on_call_tool=call_tool)
+    srv.add_request_handler("tasks/get", TaskParams, tasks_get)
+    srv.add_request_handler("tasks/cancel", TaskParams, tasks_cancel)
+    srv.extensions[T.TASKS_EXTENSION] = {}
+    return srv
 
 
 async def _stdio(srv):

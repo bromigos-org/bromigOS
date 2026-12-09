@@ -54,11 +54,11 @@ The session sees three tools first: `flow` (is work flowing), `search` (find a t
 | Tool | Does |
 |---|---|
 | `tell_lead`, `propose_ticket` | post in a company's channel for the lead (or a ghost); ask the lead to file a ticket as a proposal |
-| `decide_proposal` | accept or decline a proposal waiting in your tracker's intake |
+| `decide_proposal` | accept or decline a proposal waiting in your tracker's intake (yours alone until you grant it to the seat) |
 | `answer_request` | answer a question on the system's behalf: never a reserved one, never a question for the founders |
 | `note_session`, `order_session` | leave a session a note; ask to stop, pause or resume it (your yes carries it out) |
 | `save_page`, `comment_page` | make or update a members' page or Dossier; comment on one |
-| `run_job` | run a scheduled job now, such as the shift doctor |
+| `run_job` | run a scheduled job now, such as the shift doctor (yours alone until you grant it to the seat); it answers at once, and `task` says when the run ends and how |
 
 Every one of them is recorded under the seat's own name in your lab, and on the computer in `~/.local/state/bromigos/mcp-audit.jsonl` with `by: coordinator` (what it did and where, never the words).
 
