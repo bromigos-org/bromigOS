@@ -1,6 +1,6 @@
 # The coordinator's MCP server
 
-If a Claude Code session runs your build (reads how work flows, reviews and merges, briefs builders), `bromigos mcp` gives it a direct line to your lab: how work flows in each company, the runs, the tickets, the lead's channel, the questions waiting on Needs you, sessions and their transcripts, pages and Dossiers, your model accounts' usage and the shift doctor. No `gh`, no `kubectl`, no scripts.
+If a Claude Code session runs your build (reads how work flows, reviews and merges, briefs builders), `bromigos mcp` gives it a direct line to your lab, to read and to act: how work flows in each company, the runs, the tickets, the lead's channel, the questions waiting on Needs you, sessions and their transcripts, pages and Dossiers, your model accounts' usage and the shift doctor. No `gh`, no `kubectl`, no scripts.
 
 It signs in as **a seat of its own**: a service identity of your platform, a member of your companies. It never uses your sign-in, so it sees what a member sees and nothing more: your owners' pages, your direction to VECTOR, a question about money, secrets, legal terms or sending in your name stay yours.
 
@@ -49,4 +49,17 @@ The session sees three tools first: `flow` (is work flowing), `search` (find a t
 | `doctor` | the shift doctor's latest reports |
 | `seat` | who the seat is, and its companies |
 
-`bromigos mcp tools` lists them, and which ones the session sees first. Every answer is your lab's own numbers and words; a number it can't know says why instead of showing a zero.
+## What it can do
+
+| Tool | Does |
+|---|---|
+| `tell_lead`, `propose_ticket` | post in a company's channel for the lead (or a ghost); ask the lead to file a ticket as a proposal |
+| `decide_proposal` | accept or decline a proposal waiting in your tracker's intake |
+| `answer_request` | answer a question on the system's behalf: never a reserved one, never a question for the founders |
+| `note_session`, `order_session` | leave a session a note; ask to stop, pause or resume it (your yes carries it out) |
+| `save_page`, `comment_page` | make or update a members' page or Dossier; comment on one |
+| `run_job` | run a scheduled job now, such as the shift doctor |
+
+Every one of them is recorded under the seat's own name in your lab, and on the computer in `~/.local/state/bromigos/mcp-audit.jsonl` with `by: coordinator` (what it did and where, never the words).
+
+`bromigos mcp tools` lists them all, and which ones the session sees first. Every answer is your lab's own numbers and words; a number it can't know says why instead of showing a zero.

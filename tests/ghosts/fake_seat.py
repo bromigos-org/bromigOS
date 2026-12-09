@@ -94,6 +94,7 @@ class StoreState:
     def __init__(self, tokens):
         self.tokens = set(tokens)
         self.requests = []      # (method, path, query, token, body)
+        self.keys = set()       # idempotency keys the writes carried
         self.lock = threading.Lock()
 
 
@@ -161,6 +162,39 @@ class StoreHandler(BaseHTTPRequestHandler):
                 return self.send_json(200, PAGES)
             if rest[:2] == ["pages", "pg_abcd1234"]:
                 return self.send_json(200, PAGE if len(rest) == 2 else {"schema": 1, "page": PAGE["page"], "widgets": []})
+        if method == "POST":
+            return self._write(rest, body or {})
+        return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+
+    def _write(self, rest, body):
+        """The writes, as the store answers a member: an owner's thing is refused; a key seen before is `duplicate`."""
+        st = self.state
+        with st.lock:
+            dup = body.get("key") in st.keys or body.get("answer_key") in st.keys
+            st.keys.add(body.get("key") or body.get("answer_key"))
+        if rest == ["direction"]:
+            if "target" not in body:
+                return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "this is the owners'"}})
+            return self.send_json(202, {"schema": 1, "status": "duplicate" if dup else "queued", "direction_id": "dir_1", "at": "2026-12-09T10:00:00Z"})
+        if len(rest) == 3 and rest[0] == "intake" and rest[2] == "decide":
+            return self.send_json(202, {"schema": 1, "status": "queued", "choice": body.get("choice")})
+        if len(rest) == 3 and rest[0] == "requests" and rest[2] == "answer":
+            found = next((r for r in REQUESTS if rest[1] in (r["request_id"], r["short_id"])), None)
+            if not found or found["reserved"]:
+                return self.send_json(403, {"schema": 1, "error": {"code": "not_eligible", "message": "not eligible"}})
+            return self.send_json(200, {"schema": 1, "status": "duplicate" if dup else "applied", "resolution": {"choice": body["choice"]}, "sig": "ed25519:x"})
+        if len(rest) == 3 and rest[0] == "sessions" and rest[2] == "messages":
+            return self.send_json(200, {"schema": 1, "status": "duplicate" if dup else "appended", "message_id": "msg_0000000000000000000000000a", "state": "queued"})
+        if len(rest) == 3 and rest[0] == "sessions" and rest[2] == "orders":
+            return self.send_json(202, {"schema": 1, "status": "asked", "order": body.get("order")})
+        if rest == ["pages"]:
+            if body.get("audience") == "owners":
+                return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "an owners' page is the owners'"}})
+            return self.send_json(200, {"schema": 1, "status": "duplicate" if dup else "saved", "page_id": body.get("page") or "pg_new00001", "version": 1})
+        if len(rest) == 3 and rest[0] == "pages" and rest[2] == "comments":
+            return self.send_json(200, {"schema": 1, "status": "kept", "number": 1})
+        if len(rest) == 3 and rest[0] == "schedules" and rest[2] == "run":
+            return self.send_json(202, {"schema": 1, "status": "queued"})
         return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
 
     def do_GET(self):  # noqa: N802

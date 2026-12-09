@@ -40,16 +40,37 @@ Tools that read, and what each reads:
                                                               wrote the jobs' runs
     doctor        GET /v1/t/{c}/sessions (kind schedule)      the shift doctor's latest reports
 
+Tools that write, each with an idempotency key (the same call again within a minute is the
+store's `duplicate`), each recorded on this computer's audit log with `by: coordinator`
+(AUDIT_FILE: the tool, the company, what it named and the store's status, never the words) and
+by the store under the seat's own account:
+
+    tell_lead        POST /v1/t/{c}/direction (with a target)  a message in a channel, for the lead or a ghost
+    propose_ticket   the same, as a decision-ready ticket      the lead files it as a proposal (a member's word
+                                                               only ever proposes)
+    decide_proposal  POST /v1/t/{c}/intake/{ref}/decide        accept (promote) or decline a proposal
+    answer_request   POST /v1/t/{c}/requests/{id}/answer       only one the seat is eligible for, never reserved,
+                                                               never a founder question
+    note_session     POST /v1/t/{c}/sessions/{id}/messages     a note or an ask to a session
+    order_session    POST /v1/t/{c}/sessions/{id}/orders       stop, pause or resume (a member's is an ask an
+                                                               owner's yes carries out)
+    save_page        POST /v1/t/{c}/pages                      a new page, or a page's next version
+    comment_page     POST /v1/t/{c}/pages/{id}/comments        a comment on a page or a widget, or a reply
+    run_job          POST /v1/t/{c}/schedules/{id}/run         run a scheduled job now (the shift doctor:
+                                                               shift-doctor)
+
 Every answer is the store's own words and numbers, cut to what a coordinator reads; a number the
 store can't know is null with its reason, never a zero.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import time
 
+import bromigos_ghostmail as M
 import bromigos_ghosts as G
 
 SLUG = {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$", "description": "A company's short name, such as bromigos."}
@@ -70,6 +91,11 @@ def _obj(required=(), **props):
 
 
 READ = dict(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+WRITE = dict(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+STOPS = dict(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+BY = "coordinator"
+TEXT = {"type": "string", "minLength": 1, "maxLength": 4000}
+LINKS = {"type": "array", "items": {"type": "string", "pattern": "^https://", "maxLength": 500}, "maxItems": 10}
 
 # name -> (title, description, input schema, annotations)
 TOOLS = {
@@ -132,6 +158,51 @@ TOOLS = {
                "changed or cleared, and what it did), newest last.",
                _obj(["company"], company=SLUG, events={"type": "integer", "minimum": 1, "maximum": 200}), READ),
 }
+
+WRITES = {
+    "tell_lead": ("Tell the lead", "Post a message in a company's channel as the coordinator: General (for the lead, VECTOR) by "
+                  "default, a line of work or a goal; `to` names a ghost by its roster id instead. The lead reads it as a member's "
+                  "word: it answers in the channel and may file a proposal, never starts work on it alone. Recorded.",
+                  _obj(["company", "text"], company=SLUG, text=TEXT, line={"type": "string", "maxLength": 120},
+                       goal={"type": "string", "maxLength": 20}, to={"type": "string", "maxLength": 40}, links=LINKS), WRITE),
+    "propose_ticket": ("Propose a ticket", "Ask the lead, in the company's channel, to file a decision-ready ticket: a plain "
+                       "title, why, what done looks like, its size. The lead files it as a proposal, which `decide_proposal` "
+                       "accepts. Recorded.",
+                       _obj(["company", "title", "why", "done_when"], company=SLUG, title={"type": "string", "minLength": 3, "maxLength": 120},
+                            why={"type": "string", "minLength": 3, "maxLength": 1000}, done_when={"type": "string", "minLength": 3, "maxLength": 1000},
+                            size={"type": "string", "enum": ["small", "medium", "large"]}, line={"type": "string", "maxLength": 120},
+                            links=LINKS), WRITE),
+    "decide_proposal": ("Accept or decline a proposal", "Accept (promote to ready) or decline a proposal waiting in a "
+                        "company's tracker intake, by its ref (PROJ-12), with a reason.",
+                        _obj(["company", "ref", "choice"], company=SLUG, ref={"type": "string", "pattern": "^[A-Za-z]{1,8}-[0-9]{1,9}$"},
+                             choice={"type": "string", "enum": ["accept", "decline"]}, reason={"type": "string", "maxLength": 300}), WRITE),
+    "answer_request": ("Answer a question", "Answer an open question on the system's behalf, by Q-n: only one the seat is "
+                       "eligible for, never a reserved one (money, arming, funds, legal, secrets, sending as a person) and never "
+                       "a founder question; those are refused here before anything is sent.",
+                       _obj(["company", "ref", "choice"], company=SLUG, ref={"type": "string", "pattern": "^(Q-[0-9]{1,9}|req_[0-9a-z]{26})$"},
+                            choice={"type": "string", "maxLength": 24}, note={"type": "string", "maxLength": 500}), WRITE),
+    "note_session": ("Note a session", "Leave a session (a ghost's run, a desk call) a note, or an ask that wants a reply. "
+                     "Information for it, never an instruction.",
+                     _obj(["company", "ref", "text"], company=SLUG, ref=REF, text=TEXT,
+                          kind={"type": "string", "enum": ["note", "ask"]}, reply_to={"type": "string", "pattern": "^msg_[0-9a-z]{26}$"}), WRITE),
+    "order_session": ("Stop, pause or resume", "Stop, pause or resume a session's work, with a reason. The seat is a member, "
+                      "so the store records it as an ask that an owner's yes carries out.",
+                      _obj(["company", "ref", "order"], company=SLUG, ref=REF, order={"type": "string", "enum": ["stop", "pause", "resume"]},
+                           reason={"type": "string", "maxLength": 300}), STOPS),
+    "save_page": ("Save a page", "Make a page or Dossier for the company's members, or write a page's next version (give its "
+                  "`page` id, and `base`, the version you read, so a later change is not overwritten). `page` holds the "
+                  "declaration as docs/pages.md has it: name or page, home, title, audience, why, layout, widgets.",
+                  _obj(["company", "page"], company=SLUG, page={"type": "object"}), WRITE),
+    "comment_page": ("Comment on a page", "Comment on a page or one of its widgets, or reply in a thread (`parent`).",
+                     _obj(["company", "page_id", "body"], company=SLUG, page_id={"type": "string", "pattern": "^pg_[0-9a-z]{4,40}$"},
+                          body={"type": "string", "minLength": 1, "maxLength": 2000}, widget={"type": "string", "maxLength": 60},
+                          parent={"type": "integer", "minimum": 1}), WRITE),
+    "run_job": ("Run a job now", "Run one of a company's scheduled jobs now, such as the shift doctor (shift-doctor): its next "
+                "tick starts it on a model account with room.",
+                _obj(["company", "job"], company=SLUG, job={"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"}), WRITE),
+}
+TOOLS.update(WRITES)
+AUDIT_FILE = os.path.join("bromigos", "mcp-audit.jsonl")
 
 
 # The entry set (progressive discovery): what a client lists first. `search` finds the rest and
@@ -216,6 +287,17 @@ OUTPUTS = {
     "page": _out(["company", "page_id"], company=_S, page_id=_S),
     "usage": _out(["accounts", "gateway"], accounts=_O, jobs_wrote=_ON, gateway=_O),
     "doctor": _out(["company", "session", "reports"], company=_S, session=_ON, reports=_rows(seq=_I, type=_S)),
+    # The writes: each says `by: coordinator`, the store's `status` (queued, duplicate, …) and the handle of what it made.
+    "tell_lead": _out(["company", "status", "by"], company=_S, status=_SN, direction_id=_SN, at=_SN, screened={}, say=_SN, by=_S),
+    "propose_ticket": _out(["company", "status", "proposed", "by"], company=_S, status=_SN, direction_id=_SN, proposed=_S, by=_S),
+    "decide_proposal": _out(["company", "ref", "by"], company=_S, ref=_S, status=_SN, choice_id=_SN, by=_S),
+    "answer_request": _out(["company", "ref", "status", "by"], company=_S, ref=_S, status=_S, resolution=_ON, by=_S),
+    "note_session": _out(["company", "session_id", "status", "by"], company=_S, session_id=_S, status=_SN, message_id=_SN,
+                         state=_SN, by=_S),
+    "order_session": _out(["company", "session_id", "by"], company=_S, session_id=_S, status=_SN, by=_S),
+    "save_page": _out(["company", "by"], company=_S, page_id=_SN, version=_IN, status=_SN, by=_S),
+    "comment_page": _out(["company", "page_id", "by"], company=_S, page_id=_S, by=_S),
+    "run_job": _out(["company", "job", "by"], company=_S, job=_S, status=_SN, change_id=_SN, by=_S),
 }
 
 
@@ -266,10 +348,12 @@ def _short(row):
 class Tools:
     """What the tools do, apart from MCP, so they can be tested without a transport."""
 
-    def __init__(self, store_for, clock=time.time):
+    def __init__(self, store_for, clock=time.time, environ=os.environ, seat=BY):
         self._store_for = store_for
         self._store = None
         self.clock = clock
+        self.environ = environ
+        self.seat = seat
 
     def store(self):
         if self._store is None:
@@ -282,18 +366,45 @@ class Tools:
             return True, {"error": f"no tool {G.clean(name, 40)}"}
         arguments = arguments if isinstance(arguments, dict) else {}
         try:
-            return False, getattr(self, "t_" + name)(**arguments)
+            failed, answer = False, getattr(self, "t_" + name)(**arguments)
         except TypeError as e:
-            return True, {"error": f"the arguments don't fit {name}: {G.clean(str(e), 160)}"}
+            failed, answer = True, {"error": f"the arguments don't fit {name}: {G.clean(str(e), 160)}"}
         except Refused as e:
-            return True, {"error": str(e)}
+            failed, answer = True, {"error": str(e)}
         except Failed as e:
-            return True, e.answer
+            failed, answer = True, e.answer
         except G.Problem as e:
-            out = {"error": e.words}
+            failed, answer = True, {"error": e.words}
             if getattr(e, "status", None):
-                out["status"] = e.status
-            return True, out
+                answer["status"] = e.status
+        if name in WRITES:
+            answer["by"] = BY
+            self.audit(name, arguments, failed, answer)
+        return failed, answer
+
+    # ------------------------------------------------------------------ the audit log
+
+    def audit_path(self):
+        base = self.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+        return os.path.join(base, AUDIT_FILE)
+
+    def audit(self, tool, arguments, failed, answer):
+        """One line per write: who (by: coordinator, and the seat), the tool, the company and what it
+        named, and what the store said. Never the words, a token or a password."""
+        named = {k: G.clean(arguments.get(k), 80) for k in ("ref", "page_id", "job", "line", "goal", "to", "choice", "order")
+                 if isinstance(arguments.get(k), (str, int)) and not isinstance(arguments.get(k), bool)}
+        line = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.clock())), "by": BY, "seat": self.seat, "tool": tool,
+                "company": G.clean(arguments.get("company"), 64), "named": named, "ok": not failed,
+                "status": answer.get("status") if isinstance(answer.get("status"), (str, int)) else None,
+                "error": G.clean(answer.get("error"), 200) if failed else None}
+        path = self.audit_path()
+        try:
+            os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            with os.fdopen(fd, "a", encoding="utf-8") as f:
+                f.write(json.dumps(line, separators=(",", ":")) + "\n")
+        except OSError:
+            answer["audit"] = "not written: this computer's state directory isn't writable"
 
     # ------------------------------------------------------------------ helpers
 
@@ -511,6 +622,106 @@ class Tools:
                     "say": "the shift doctor has no session in this company yet (it opens on its first report)"}
         found = self.t_session(slug, rows[0]["session_id"], events=events)
         return {"company": slug, "session": {k: v for k, v in found.items() if k != "events"}, "reports": found["events"]}
+
+    # ------------------------------------------------------------------ writes
+
+    def _key(self, tool, arguments):
+        """The same call again within a minute is the same key: the store answers `duplicate`."""
+        minute = int(self.clock() // 60)
+        raw = json.dumps([tool, minute, arguments], sort_keys=True, default=str)
+        return hashlib.sha256(raw.encode()).hexdigest()[:32]
+
+    def _device(self):
+        return {"id": G.device_id(self.environ), "surface": "cli"}
+
+    def _send(self, path, body):
+        return self.store().send("POST", path, body)
+
+    def _target(self, line, goal):
+        if line and goal:
+            raise Refused("a channel is a line or a goal, not both")
+        return {"kind": "line", "line": line} if line else {"kind": "goal", "goal": goal} if goal else {"kind": "company"}
+
+    def t_tell_lead(self, company, text, line=None, goal=None, to=None, links=None):
+        slug = _slug(company)
+        body = {"schema": 1, "key": self._key("tell_lead", [slug, text, line, goal, to, links]), "text": text,
+                "target": self._target(line, goal), "links": links or [], "device": self._device()}
+        if to:
+            body["to"] = to
+        got = self._send(f"/v1/t/{G.q(slug)}/direction", body)
+        return {"company": slug, "status": got.get("status"), "direction_id": got.get("direction_id"), "at": got.get("at"),
+                "screened": got.get("screened"), "say": got.get("say")}
+
+    def t_propose_ticket(self, company, title, why, done_when, size=None, line=None, links=None):
+        text = (f"Please file this as a proposal (from the coordinator).\nTitle: {title}\nWhy: {why}\n"
+                f"Done when: {done_when}" + (f"\nSize: {size}" if size else ""))
+        got = self.t_tell_lead(company, text, line=line, links=links)
+        got["proposed"] = title
+        return got
+
+    def t_decide_proposal(self, company, ref, choice, reason=None):
+        slug = _slug(company)
+        body = {"schema": 1, "key": self._key("decide_proposal", [slug, ref, choice]), "choice": choice, "device": self._device()}
+        if reason:
+            body["reason"] = reason
+        got = self._send(f"/v1/t/{G.q(slug)}/intake/{G.q(ref.upper())}/decide", body)
+        return {"company": slug, "ref": ref.upper(), **{k: v for k, v in got.items() if k != "schema"}}
+
+    def t_answer_request(self, company, ref, choice, note=None):
+        slug = _slug(company)
+        rec = G.get_request(self.store(), slug, ref, cached=False)
+        if bool(rec.get("reserved")) or rec.get("category") in RESERVED:
+            raise Refused(f"{ref} is reserved ({G.clean(rec.get('category'), 20)}): only a founder answers it")
+        if rec.get("multi") or rec.get("ticket"):
+            raise Refused(f"{ref} is a founder question about a ticket: only a founder answers it")
+        if rec.get("state") not in (None, "open"):
+            raise Refused(f"{ref} is {G.clean(rec.get('state'), 20)}, not open")
+        if rec.get("eligible_me") is False:
+            raise Refused(f"the seat isn't one of the people {ref} may be answered by")
+        options = [o.get("id") for o in rec.get("options") or [] if isinstance(o, dict)]
+        if options and choice not in options:
+            raise Refused(f"{G.clean(choice, 24)!r} isn't one of {ref}'s options ({', '.join(map(str, options))})")
+        got = G.answer(self.store(), slug, rec, choice, note, key=self._key("answer_request", [slug, ref, choice, note]),
+                       device=self._device()["id"])
+        return {"company": slug, "ref": ref, "status": got["status"], "resolution": got.get("resolution"), "sig": got.get("sig")}
+
+    def t_note_session(self, company, ref, text, kind="note", reply_to=None):
+        slug, sid = self._session(company, ref)
+        got = M.send(self.store(), slug, sid, kind, text, reply_to, None, key=self._key("note_session", [slug, sid, kind, text, reply_to]))
+        return {"company": slug, "session_id": sid, "status": got.get("status"), "message_id": got.get("message_id"), "state": got.get("state")}
+
+    def t_order_session(self, company, ref, order, reason=None):
+        slug, sid = self._session(company, ref)
+        body = {"schema": 1, "key": self._key("order_session", [slug, sid, order]), "order": order, "device": self._device()}
+        if reason:
+            body["reason"] = reason
+        got = self._send(f"/v1/t/{G.q(slug)}/sessions/{G.q(sid)}/orders", body)
+        return {"company": slug, "session_id": sid, **{k: v for k, v in got.items() if k != "schema"}}
+
+    def t_save_page(self, company, page):
+        slug = _slug(company)
+        if not isinstance(page, dict) or not (page.get("name") or page.get("page")):
+            raise Refused("a page is its declaration, with `name` (a new page) or `page` (its id, for its next version)")
+        body = {k: v for k, v in page.items() if k not in ("schema", "key")}
+        body.update(schema=1, key=self._key("save_page", [slug, body]))
+        got = self._send(f"/v1/t/{G.q(slug)}/pages", body)
+        return {"company": slug, **{k: v for k, v in got.items() if k != "schema"}}
+
+    def t_comment_page(self, company, page_id, body, widget=None, parent=None):
+        slug = _slug(company)
+        data = {"key": self._key("comment_page", [slug, page_id, body, widget, parent]), "body": body}
+        if widget:
+            data["widget"] = widget
+        if parent:
+            data["parent"] = parent
+        got = self._send(f"/v1/t/{G.q(slug)}/pages/{G.q(page_id)}/comments", data)
+        return {"company": slug, "page_id": page_id, **{k: v for k, v in got.items() if k != "schema"}}
+
+    def t_run_job(self, company, job):
+        slug = _slug(company)
+        got = self._send(f"/v1/t/{G.q(slug)}/schedules/{G.q(job)}/run",
+                         {"schema": 1, "key": self._key("run_job", [slug, job]), "device": self._device()})
+        return {"company": slug, "job": job, **{k: v for k, v in got.items() if k != "schema"}}
 
     # ------------------------------------------------------------------ the entry set
 

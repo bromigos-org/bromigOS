@@ -1,11 +1,11 @@
 # The coordinator's MCP server (`bromigos mcp`)
 
-The coordinator is the Claude Code session that runs the build on the owner's workstation: it reads how work flows, reviews and merges, briefs builders and answers what the system can answer. Until this server it did all of that through `gh`, `kubectl` reads, shell scripts and GitHub issues, with no direct line to the lead, VECTOR, the runs, the session store or the trackers. `bromigos mcp` is that line: an MCP server on stdio whose tools read (and, with the write tools, act on) the lab's session store as a seat of its own.
+The coordinator is the Claude Code session that runs the build on the owner's workstation: it reads how work flows, reviews and merges, briefs builders and answers what the system can answer. Until this server it did all of that through `gh`, `kubectl` reads, shell scripts and GitHub issues, with no direct line to the lead, VECTOR, the runs, the session store or the trackers. `bromigos mcp` is that line: an MCP server on stdio whose tools read and act on the lab's session store as a seat of its own.
 
 | File | What |
 |---|---|
 | `bin/bromigos-mcp` | the program: `serve` (stdio, the default), `check`, `tools`, `install`; the MCP server apart from its transport (`server()`) |
-| `lib/bromigos_mcp.py` | the tools, apart from MCP (`Tools.call(name, arguments)`), each one or two calls to the store; their schemas (`TOOLS`, `OUTPUTS`), the entry set (`ENTRY`) and the short text (`summary`) |
+| `lib/bromigos_mcp.py` | the tools, apart from MCP (`Tools.call(name, arguments)`), each one or two calls to the store; their schemas (`TOOLS`, `OUTPUTS`), the entry set (`ENTRY`) the short text (`summary`) and the writes' audit log |
 | `lib/bromigos_seat.py` | the seat's own sign-in |
 | `tests/ghosts/test_coordinator_mcp.py`, `tests/ghosts/fake_seat.py` | every tool against a stand-in store, the sign-in against a stand-in sign-in system, the install, and the program over stdio in both protocol eras |
 
@@ -93,11 +93,29 @@ Every tool answers one JSON object (MCP `structuredContent`, as its `outputSchem
 | `usage` | `GET /v1/stats` | each model account's plan state (week and five-hour use, resets, benched until, scheduled and coding share) and which model wrote the jobs' runs |
 | `doctor` | `GET /v1/t/{c}/sessions?kind=schedule` | the shift doctor's session and its newest reports |
 
+### Writes
+
+Full capability by default: every write the store lets a member make. Each carries an idempotency key made from the call (the same call again within a minute is the store's `duplicate`, never a second act), and each is recorded twice: by the store, under the seat's own account, and in this computer's audit log, `$XDG_STATE_HOME/bromigos/mcp-audit.jsonl` (0600), one line per write with `by: coordinator`, the seat, the tool, the company, what it named (a ref, a page, a job, a choice) and what the store said; never the words, a token or a password. Every write's answer carries `by: coordinator` too.
+
+| Tool | Store route | What it does |
+|---|---|---|
+| `tell_lead` | `POST /v1/t/{c}/direction` with a `target` | a message in General (for the lead, VECTOR), a line's channel or a goal's; `to` names a ghost. The lead reads it as a member's word (`member_message`): it answers and may file a proposal, never starts work on it alone |
+| `propose_ticket` | the same | a decision-ready ticket (title, why, done when, size) asked of the lead, who files it as a proposal |
+| `decide_proposal` | `POST /v1/t/{c}/intake/{ref}/decide` | accept (promote) or decline a proposal in the tracker's intake |
+| `answer_request` | `POST /v1/t/{c}/requests/{id}/answer` | answers an open question on the system's behalf. Refused here, before anything is sent, for a reserved one, a founder question, one the seat isn't eligible for, or a choice that isn't an option; the store refuses the same |
+| `note_session` | `POST /v1/t/{c}/sessions/{id}/messages` | a note, or an ask that wants a reply |
+| `order_session` | `POST /v1/t/{c}/sessions/{id}/orders` | stop, pause or resume; a member's is an ask that an owner's yes carries out |
+| `save_page` | `POST /v1/t/{c}/pages` | a new members' page or Dossier, or a page's next version (`page` and `base`) |
+| `comment_page` | `POST /v1/t/{c}/pages/{id}/comments` | a comment on a page or a widget, or a reply |
+| `run_job` | `POST /v1/t/{c}/schedules/{id}/run` | a scheduled job now; the shift doctor is `shift-doctor` (it runs every check) |
+
+What stays the owner's is the store's to refuse: an owner's direction to VECTOR (a message with no target), owners' pages and lines, reserved questions, an owner's order, page rights, switches and budgets.
+
 ### Not yet served by the store
 
 - **The model gateway's spend per route and per role.** `usage.gateway` says `unavailable` with what it needs: a read of the gateway's spend on the store's people's port.
-- **Tracker writes** (create a decision-ready ticket, label, close with a reason, link a GitHub issue) go through the broker's tracker clients, which only a company's tick may call today; they need a route for a member seat.
-- **Running one shift doctor check**: the doctor runs as a scheduled job; running it now is that job's run (the write tools).
+- **Tracker writes beyond intake** (label, close with a reason, link a GitHub issue, file a ticket directly) go through the broker's tracker clients, which only a company's tick may call today. Until a route for a member seat exists, `propose_ticket` asks the lead and `decide_proposal` promotes.
+- **One shift doctor check alone**: the doctor runs all its checks as one scheduled job (`run_job shift-doctor`).
 
 ## Tests
 

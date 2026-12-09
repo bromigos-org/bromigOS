@@ -62,7 +62,7 @@ class Base(unittest.TestCase):
             s = G.Store(self.url, token=lambda: token, refresh=lambda used=None: None, cache=G.Cache(self.root / "c", self.url))
             s.offline_ok = False
             return s, {"url": self.url, "company": None}
-        return T.Tools(make)
+        return T.Tools(make, environ={"XDG_STATE_HOME": str(self.root / "state")})
 
     def call(self, name, args=None, token="seat-token"):
         failed, answer = self.tools(token).call(name, args or {})
@@ -92,8 +92,11 @@ class ReadTools(Base):
                 jsonschema.Draft202012Validator.check_schema(t["inputSchema"])
             for hint in ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"):
                 self.assertIsInstance(t["annotations"][hint], bool, (t["name"], hint))
-            self.assertTrue(t["annotations"]["readOnlyHint"], t["name"])
+            if t["name"] != "act":
+                self.assertEqual(t["annotations"]["readOnlyHint"], t["name"] not in T.WRITES, t["name"])
             self.assertFalse(t["annotations"]["openWorldHint"], t["name"])
+        self.assertEqual([t["name"] for t in listed if t["annotations"]["destructiveHint"]], ["act", "order_session"])
+        self.assertFalse(T.TOOLS["act"][3]["readOnlyHint"], "act reaches the writes")
         self.assertEqual(set(T.TOOLS["act"][2]["properties"]["tool"]["enum"]), set(T.TOOLS) - set(T.ENTRY))
 
     def test_seat(self):
@@ -247,6 +250,78 @@ class ReadTools(Base):
         failed, got = self.call("seat", token="someone-else")
         self.assertTrue(failed)
         self.assertEqual(got.get("status"), 401)
+
+
+class WriteTools(Base):
+    def posted(self, suffix):
+        return [b for m, p, _q, _t, b in self.store_state.requests if m == "POST" and p.endswith(suffix)]
+
+    def audit(self):
+        path = self.root / "state" / "bromigos" / "mcp-audit.jsonl"
+        return [json.loads(line) for line in path.read_text().splitlines()]
+
+    def test_tell_lead_posts_in_general_with_a_target_and_is_audited(self):
+        failed, got = self.call("tell_lead", {"company": "example-co", "text": "What holds GS-12?"})
+        self.assertFalse(failed, got)
+        self.assertEqual((got["status"], got["by"]), ("queued", "coordinator"))
+        body = self.posted("/direction")[0]
+        self.assertEqual(body["target"], {"kind": "company"})
+        self.assertEqual(body["device"]["surface"], "cli")
+        self.assertRegex(body["key"], "^[0-9a-f]{32}$")
+        line = self.audit()[0]
+        self.assertEqual((line["by"], line["tool"], line["company"], line["ok"]), ("coordinator", "tell_lead", "example-co", True))
+        self.assertNotIn("What holds", json.dumps(line))                    # never the words
+        self.assertEqual(self.call("tell_lead", {"company": "example-co", "text": "What holds GS-12?"})[1]["status"], "duplicate")
+
+    def test_a_line_a_goal_or_a_ghost(self):
+        self.call("tell_lead", {"company": "example-co", "text": "x", "line": "module:m1", "to": "max"})
+        body = self.posted("/direction")[0]
+        self.assertEqual((body["target"], body["to"]), ({"kind": "line", "line": "module:m1"}, "max"))
+        self.assertTrue(self.call("tell_lead", {"company": "example-co", "text": "x", "line": "a", "goal": "O3"})[0])
+
+    def test_propose_ticket_is_decision_ready_words_to_the_lead(self):
+        self.call("propose_ticket", {"company": "example-co", "title": "Cache the runner image", "why": "Cold starts take 4 minutes",
+                                     "done_when": "A cold start takes under 1 minute", "size": "small"})
+        text = self.posted("/direction")[0]["text"]
+        for part in ("Title: Cache the runner image", "Why: Cold starts", "Done when: A cold start", "Size: small"):
+            self.assertIn(part, text)
+
+    def test_answer_only_what_the_system_may(self):
+        failed, got = self.call("answer_request", {"company": "example-co", "ref": "Q-7", "choice": "main"})
+        self.assertFalse(failed, got)
+        self.assertEqual(got["status"], "applied")
+        self.assertEqual(self.posted("/answer")[0]["version"], 1)
+        failed, got = self.call("answer_request", {"company": "example-co", "ref": "Q-8", "choice": "no"})
+        self.assertTrue(failed)
+        self.assertIn("reserved", got["error"])
+        self.assertEqual(len(self.posted("/answer")), 1)                     # refused before anything was sent
+        failed, got = self.call("answer_request", {"company": "example-co", "ref": "Q-7", "choice": "maybe"})
+        self.assertIn("isn't one of", got["error"])
+        self.assertEqual([a["ok"] for a in self.audit()], [True, False, False])
+
+    def test_note_order_pages_comments_proposals_and_jobs(self):
+        self.assertEqual(self.call("note_session", {"company": "example-co", "ref": "GS-12", "text": "tests are green"})[1]["state"], "queued")
+        self.assertEqual(self.posted("/messages")[0]["kind"], "note")
+        self.assertEqual(self.call("order_session", {"company": "example-co", "ref": "GS-12", "order": "pause", "reason": "wrong base"})[1]["status"], "asked")
+        failed, got = self.call("save_page", {"company": "example-co", "page": {"name": "flow-today", "title": "Flow today", "home": {"kind": "company"},
+                                                                               "audience": "members", "why": "first cut", "widgets": []}})
+        self.assertEqual((failed, got["status"]), (False, "saved"))
+        self.assertEqual(self.posted("/pages")[0]["schema"], 1)
+        failed, got = self.call("save_page", {"company": "example-co", "page": {"name": "x", "audience": "owners", "widgets": []}})
+        self.assertTrue(failed)
+        self.assertEqual(got["status"], 403)
+        self.assertTrue(self.call("save_page", {"company": "example-co", "page": {"title": "no name"}})[0])
+        self.assertEqual(self.call("comment_page", {"company": "example-co", "page_id": "pg_abcd1234", "body": "Numbers look stale", "widget": "merged"})[1]["status"], "kept")
+        self.assertEqual(self.call("decide_proposal", {"company": "example-co", "ref": "exa-7", "choice": "accept"})[1]["ref"], "EXA-7")
+        self.assertIn(("POST", "/v1/t/example-co/intake/EXA-7/decide", {}), self.asked())
+        self.assertEqual(self.call("run_job", {"company": "example-co", "job": "shift-doctor"})[1]["status"], "queued")
+        self.assertIn(("POST", "/v1/t/example-co/schedules/shift-doctor/run", {}), self.asked())
+        self.assertEqual({a["tool"] for a in self.audit()}, {"note_session", "order_session", "save_page", "comment_page", "decide_proposal", "run_job"})
+        self.assertTrue(all(a["by"] == "coordinator" for a in self.audit()))
+
+    def test_reads_are_not_audited(self):
+        self.call("flow")
+        self.assertFalse((self.root / "state" / "bromigos" / "mcp-audit.jsonl").exists())
 
 
 class SeatSignIn(Base):
