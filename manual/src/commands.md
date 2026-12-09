@@ -868,23 +868,6 @@ bromigos company setup example-co --json
 
 From the `bromigos-core` package.
 
-### bromigos desk
-
-VECTOR's desk in your lab: sign its Google seat in with one command, before a founders' call.
-
-```text
-bromigos desk sign-in --company NAME [--no-browser] [--no-start] [--wait MINUTES]
-```
-
-For example:
-
-```text
-bromigos desk sign-in --company example-co
-bromigos desk sign-in --company example-co --no-browser
-```
-
-From the `bromigos-core` package.
-
 ### bromigos connect
 
 What each of your companies has connected for its agents (Google Workspace, mail, the tracker, GitHub, the model accounts, its own tools, budgets and switches, social accounts) and how each stands, from your lab's session store.
@@ -977,6 +960,23 @@ bromigos defaults apps editor
 ```
 
 From the `bromigos-desktop` package.
+
+### bromigos desk
+
+VECTOR's desk in your lab: sign its Google seat in with one command, before a founders' call.
+
+```text
+bromigos desk sign-in --company NAME [--no-browser] [--no-start] [--wait MINUTES]
+```
+
+For example:
+
+```text
+bromigos desk sign-in --company example-co
+bromigos desk sign-in --company example-co --no-browser
+```
+
+From the `bromigos-core` package.
 
 ### bromigos dictate
 
