@@ -1050,7 +1050,9 @@ you) and checks:
 - the repository the medium names and its channel;
 - no CA, no test key, no `authorized_keys`, no serial console, no `BROMIGOS_TEST` label;
 - no package with a proprietary licence in the offline repository, or installed in the
-  live system an install copies (its pacman database);
+  live system an install copies (its pacman database), except Bromigos Inc's own BRODEC
+  packages (`brodec-machine`, which Field Kit carries, and `brodec-desktop`): ours to give,
+  and published in the public repository. Anyone else's (`1password`) never is;
 - the copy's manifest and `/etc` baseline are there;
 - the privacy guard (`iso/test/medium-privacy.py`), with the repository's own rules.
   Every text file and file name is checked for the lab's own names (the private

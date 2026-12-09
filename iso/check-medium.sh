@@ -13,7 +13,7 @@
 #                check still runs. Never for a medium that's published
 #
 # Checks: the repository it names and its channel; no CA, no test key, no serial console,
-# not labelled BROMIGOS_TEST; no package with a proprietary licence in the offline repository;
+# not labelled BROMIGOS_TEST; no package with a proprietary licence (but BRODEC's, ours) in the offline repository;
 # the privacy guard over every file (test/medium-privacy.py); and it lists the pictures
 # bromigOS puts on it, to look at (no likeness, docs/ASSETS.md). Exits 1 on a failure.
 set -euo pipefail
@@ -70,17 +70,25 @@ check "no authorized_keys for live or root" bash -c "! ls '$R'/home/*/.ssh/autho
 check "no serial console on the kernel line" bash -c "! grep -qs 'console=ttyS0' '$w'/iso/boot/grub/*.cfg '$w'/iso/boot/syslinux/*.cfg"
 check "not a test build's label" bash -c "! grep -qrs BROMIGOS_TEST '$w'/iso/boot '$w'/iso/EFI"
 check "no root SSH key (Field Kit)" test ! -e "$R/root/.ssh/authorized_keys"
+# Bromigos Inc's own software, proprietary but ours to give: BRODEC's packages, which Field
+# Kit carries on purpose (fieldkit/packages.toml: brodec-machine) and the public repository
+# publishes. Anyone else's proprietary package (1password) is never on a medium.
+ours_proprietary='^(brodec-machine|brodec-desktop)$'
 prop=$(for f in "$offline"/*/os/x86_64/*.pkg.tar.zst "$offline"/bromigos/x86_64/*.pkg.tar.zst; do
            [[ -f $f ]] || continue
            pkginfo=$(bsdtar -xOf "$f" .PKGINFO 2>/dev/null) \
-               && grep -qiE '^license = .*(proprietary|custom:commercial)' <<<"$pkginfo" && basename "$f"; true
+               && grep -qiE '^license = .*(proprietary|custom:commercial)' <<<"$pkginfo" \
+               && ! grep -qE "^pkgname = ${ours_proprietary:1}" <<<"$pkginfo" && basename "$f"; true
        done | sort -u || true)
 check "no proprietary licence in the offline repository" test -z "$prop"
 [[ -z $prop ]] || printf '     %s\n' $prop
 # an install copies the live system (docs/iso.md, "How installing works"), whose packages'
 # files aren't in the store: their licences, from its pacman database
 liveprop=$(for d in "$R"/var/lib/pacman/local/*/; do
-               awk '/^%LICENSE%$/ { on = 1; next } /^%/ { on = 0 } on && tolower($0) ~ /(proprietary|custom:commercial)/ { found = 1 } END { exit !found }' \
+               awk -v ours="$ours_proprietary" '/^%NAME%$/ { getline; name = $0; next }
+                    /^%LICENSE%$/ { on = 1; next } /^%/ { on = 0 }
+                    on && tolower($0) ~ /(proprietary|custom:commercial)/ { found = 1 }
+                    END { exit !(found && name !~ ours) }' \
                    "$d/desc" 2>/dev/null && basename "$d"; true
            done | sort -u || true)
 check "no proprietary licence in the live system the install copies" test -z "$liveprop"
