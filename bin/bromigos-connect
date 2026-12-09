@@ -198,7 +198,10 @@ def say(words):
     print("bromigos connect: " + words, file=sys.stderr)
 
 
-def google(argv):
+READY_TRIES, READY_EVERY = 18, 5        # right after setup hands the clients over: the lab counts them within a minute
+
+
+def google(argv, just_handed=False):
     args, got, files = list(argv), {}, []
     while args:
         a = args.pop(0)
@@ -269,9 +272,24 @@ def google(argv):
         more = {"connection": name, "use": got.get("--use", "all"), "replace": replace} if name else {}
         if got.get("--mail"):
             more["mail"] = True
+        # The lab says first whether the company's clients are there, so a sign-in it would refuse
+        # (`no_client`) costs no typing. A receiver from before this answers None: go on as before.
+        ready = G.connect_ready(store, company)
+        if ready is not None and not ready["web"] and just_handed:
+            print("The lab is picking up the clients (within a minute)...")
+            for _ in range(READY_TRIES):
+                G.sleep(READY_EVERY)
+                ready = G.connect_ready(store, company)
+                if ready is None or ready["web"]:
+                    break
+        if ready is not None and not ready["web"]:
+            say(G.clean(ready.get("words"), 300) or "the company's Google sign-in client isn't in the lab yet")
+            say(f"to make the company's Google project, its consent screen and both clients from the start: "
+                f"bromigos connect google setup --company {company}")
+            return G.DENIED
         customer = customer_answers(store, company, name, got, more)
         G.keep_answer(company, name, customer, "pending")      # kept for the next try if this one stops
-        code = sign_in(store, company, customer, more, got)
+        code = sign_in(store, company, customer, more, got, desktop=None if ready is None else ready["desktop"])
         if code == G.OK:
             G.keep_answer(company, name, customer, "sent")
         return code
@@ -340,8 +358,9 @@ def customer_answers(store, company, name, got, more):
     return customer
 
 
-def sign_in(store, company, customer, more, got):
-    """Start the sign-in with the answers, and wait for Google's answer to reach the lab."""
+def sign_in(store, company, customer, more, got, desktop=None):
+    """Start the sign-in with the answers, and wait for Google's answer to reach the lab. `desktop`:
+    whether the lab holds the desktop client the loopback door needs (None: it didn't say)."""
     started = G.connect_start(store, company, customer, **more)
     url = started.get("auth_url") or ""
     if not url.startswith("https://accounts.google.com/"):
@@ -352,6 +371,10 @@ def sign_in(store, company, customer, more, got):
         # Google would send the browser back to the lab's private-network name, which this
         # computer can't look up, or which doesn't take a TLS connection within a few seconds
         # (resolved through MagicDNS, port 443 hanging): sign in through this computer instead
+        if desktop is False:
+            say("this computer can't reach the lab's sign-in address, and the lab has no desktop client to hand the sign-in "
+                f"back here instead: bromigos connect google setup --company {company} hands it both. Nothing was connected")
+            return G.DENIED
         print("This computer can't reach the lab's sign-in address, so Google will hand the sign-in back here instead.")
         started = G.connect_start(store, company, customer, redirect="loopback", **more)
         url = started.get("auth_url") or ""
@@ -536,7 +559,7 @@ def google_setup(argv, run=None, login=None, folder=None):
             print(f"\nNow the sign-in of the company's {connection} account:")
         else:
             print("\nNow the sign-in, as the company's account:")
-        return google(nxt)
+        return google(nxt, just_handed=True)
     except GS.Problem as e:
         say(e.words)
         return e.code

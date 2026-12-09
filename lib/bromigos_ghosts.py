@@ -2652,6 +2652,21 @@ def connect_start(store, company, customer, redirect="web", connection="", use="
     return store.send("POST", "/v1/connect/google/start", body)
 
 
+def connect_ready(store, company):
+    """{"web": bool, "desktop": bool, "words"}: whether the company's Google sign-in clients are in
+    the lab (GET /v1/connect/google/ready; a founder; two booleans, nothing of a client), asked
+    before the customer questions. None from a receiver from before it (404): go on as before."""
+    try:
+        doc = store.send("GET", "/v1/connect/google/ready", None, params={"company": company})
+    except Problem as e:
+        if e.status == 404 and e.reason in ("not_found", ""):
+            return None
+        raise
+    if not isinstance(doc.get("web"), bool) or not isinstance(doc.get("desktop"), bool):
+        return None
+    return doc
+
+
 def connect_probe(store, company, connection="", use="all", replace=False, mail=False):
     """Every refusal the lab's receiver can give before the customer question, with no typing:
     a start sent without `customer_data`, which the receiver refuses (`customer_data_needed`)

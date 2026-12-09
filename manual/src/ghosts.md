@@ -182,8 +182,10 @@ To connect a company's Google Workspace the first time, a founder runs
 When you connect a Google account, `bromigos connect google` asks which of its folders and
 mail hold customers' material. It asks once:
 
-- It checks with your lab first. If your lab would refuse the sign-in anyway, it says so before
-  asking you anything.
+- It checks with your lab first. If your lab doesn't have the company's sign-in clients yet,
+  or would refuse the sign-in for another reason, it says so before asking you anything.
+  Right after `bromigos connect google setup` hands the clients over, it waits up to a minute
+  or so while your lab picks them up.
 - It keeps your answers on this computer. If the sign-in then stops, the next try uses them
   without asking again.
 - Once your lab has the sign-in, later runs show the answer and use it again, for example

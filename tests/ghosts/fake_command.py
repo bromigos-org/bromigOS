@@ -189,6 +189,10 @@ class Command:
     def __init__(self):
         self.flows, self.clients, self.connect_refusal = {}, [], None
         self.no_client = False        # True: the company's Google clients aren't in the lab yet (start refuses no_client)
+        self.no_desktop = False       # True: the web client is there, the desktop one isn't
+        self.no_ready = False         # True: a receiver from before GET /v1/connect/google/ready (404)
+        self.ready_after = 0          # Ready answers web: false this many times first (the lab picking the clients up)
+        self.readies = 0
         self.removed, self.uses = [], []      # further Google accounts removed, and who-may-use changes
         # the lab's callback on its private network: a name that resolves in these tests, unless a test says otherwise
         self.callback, self.loopback_code = "https://localhost/v1/connect/google/callback", "4/0A-loopback-code"
@@ -337,6 +341,20 @@ class CommandRoutes:
                 body = {"state": "done", "app": app, "entries": [{"name": n, "state": "made"} for n in ("github-app-id", "github-app-key", "github-app-installation")],
                         "words": "Example Co lab reader is installed. The lab picks it up within 10 minutes; the terminal says what it can read."}
             self.send_json(200, dict({"schema": 1, "flow": parts[4], "company": flow["company"]}, **body))
+            return True
+        if parts == ["v1", "connect", "google", "ready"] and not st.no_ready:
+            # The receiver's Ready (the engine's sessions/connect.py google_ready): a founder; two booleans.
+            role = self._co_roles().get(qs.get("company"))
+            if role != "owner":
+                self.send_json(404 if role is None else 403, {"schema": 1, "error": {"code": "unknown_company" if role is None else "not_company_owner",
+                                                                                     "message": "No such company." if role is None else "Only a founder."}})
+                return True
+            st.readies += 1
+            web = not st.no_client and st.readies > st.ready_after
+            desktop = web and not st.no_desktop
+            self.send_json(200, {"schema": 1, "company": qs["company"], "web": web, "desktop": desktop,
+                                 "words": "Both sign-in clients are in the lab." if web and desktop else
+                                 "The business's Google sign-in (web client) isn't set up in the lab yet: hand it the client files first."})
             return True
         if parts[:3] == ["v1", "connect", "flows"] and len(parts) == 4:
             flow = st.flows.get(parts[3])

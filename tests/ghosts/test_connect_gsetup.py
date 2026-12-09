@@ -241,6 +241,16 @@ class GoogleSetup(Base):
         body = next(iter(self.store.command.flows.values()))["body"]
         self.assertEqual((body.get("connection"), body.get("mail")), ("sam", True))
 
+    def test_setup_waits_while_the_lab_picks_up_the_clients_it_just_handed(self):
+        tools = FakeGcloud(exists=True, on=GS.APIS)
+        self.both()
+        self.store.command.ready_after = 2                                  # the lab counts the files within a minute
+        code, out, err = self.setup_cli(tools, "--no-browser", answers="none\n")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("The lab is picking up the clients", out)
+        self.assertIn("Connected as agents@example.com", out)
+        self.assertEqual(self.store.command.readies, 3)
+
     def test_setups_own_sign_in_asks_the_two_questions_once(self):
         # (d) the owner, 2026-12-08: retries asked both customer questions every time.
         tools = FakeGcloud(exists=True, on=set(GS.APIS) | set(GS.MAIL_APIS))
