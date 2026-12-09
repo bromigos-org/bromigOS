@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+# bromigos:summary=VECTOR's desk in your lab: sign its Google seat in with one command, before a founders' call
+# bromigos:args=sign-in --company NAME [--no-browser] [--no-start] [--wait MINUTES]
+# bromigos:examples=bromigos desk sign-in --company example-co; bromigos desk sign-in --company example-co --no-browser
+"""bromigos-desk (`bromigos desk`): VECTOR's desk, the company lead agent's own machine in the
+founders' call (the agents repository's docs/desk.md).
+
+  bromigos desk sign-in --company NAME
+                                      sign VECTOR's Google seat in on its desk, once: your lab
+                                      starts a desk with no call, this opens its live view in
+                                      your browser with the keyboard and mouse (the wheel), you
+                                      sign the seat in on Google's own page in the desk's Chrome
+                                      (its password and 2-step code), and this says when it is
+                                      signed in. The desk keeps the sign-in from call to call;
+                                      run this again when the shift doctor or the desk says the
+                                      seat is signed out. An owner (a founder) of the company only
+      --no-browser                    print the live view's address instead of opening it (it
+                                      opens once, within five minutes)
+      --no-start                      the sign-in desk is already up (its Desk workflow run by
+                                      hand with mode sign-in, for a company whose lab has no desk
+                                      starter): only open the view and wait for the seat
+      --wait MINUTES                  how long to wait for the sign-in: 5 to 60 (default 40)
+
+The seat's password and codes go only into Google's page on the desk: never through this
+command, your lab's code or a repository. It uses the sign-in `bromigos login` keeps.
+
+Exit status: 0 the seat is signed in, 1 the lab refused the start or the seat wasn't signed in
+in time, 2 a bad option, 3 not signed in or not an owner of that company, 4 the lab didn't
+answer.
+"""
+import http.cookies
+import json
+import os
+import secrets
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+here = os.path.dirname(os.path.realpath(__file__))
+for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib/bromigos/lib")):
+    if os.path.isdir(candidate):
+        sys.path.insert(0, candidate)
+
+import bromigos_ghosts as G  # noqa: E402
+
+USAGE = __doc__.split("\n\n", 1)[1]
+FAILED = 1
+STEP_S = 5
+START_WAIT_S = 600        # the store lets a request nobody carried out lapse after ten minutes
+
+SEAT_WORDS = {"signing_in": "Google's sign-in is open on the desk: sign VECTOR's seat in there, in your browser.",
+              "unknown": "The desk is waiting for the seat's Google Account page (Google may ask a question first).",
+              "signed_in": "VECTOR's seat is signed in."}
+
+
+def say(words):
+    print("bromigos desk: " + words, file=sys.stderr)
+
+
+def tell(words):
+    print(words, flush=True)
+
+
+class View:
+    """The desk's live view, read with a view grant of the person's own (deskview's /api/grant,
+    then /api/desk): the desk's state and where its seat stands. Never the person's token."""
+
+    def __init__(self, base, opener=None):
+        self.base = base.rstrip("/")
+        self.cookie = ""
+        self.opener = opener or urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def _call(self, path, body=None):
+        headers = {"Accept": "application/json", "User-Agent": "bromigos-desk/1", "Origin": self.base}
+        if self.cookie:
+            headers["Cookie"] = self.cookie
+        data = None
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+            data = json.dumps(body).encode()
+        req = urllib.request.Request(self.base + path, data=data, headers=headers, method="POST" if data else "GET")
+        try:
+            with self.opener.open(req, timeout=15) as r:
+                return r.status, json.loads(r.read(1 << 20) or b"{}"), r.headers
+        except urllib.error.HTTPError as e:
+            raw = e.read(1 << 16)
+            try:
+                return e.code, json.loads(raw or b"{}"), e.headers
+            except ValueError:
+                return e.code, {}, e.headers
+
+    def sign_in(self, grant):
+        status, _body, headers = self._call("/api/grant", {"grant": grant["grant"], "sig": grant["sig"]})
+        if status != 200:
+            return False
+        jar = http.cookies.SimpleCookie()
+        for line in headers.get_all("Set-Cookie") or []:
+            jar.load(line)
+        self.cookie = "; ".join(f"{k}={m.value}" for k, m in jar.items())
+        return bool(self.cookie)
+
+    def desk(self):
+        status, body, _h = self._call("/api/desk")
+        return body.get("desk") if status == 200 and isinstance(body.get("desk"), dict) else None
+
+
+def start(store, company):
+    """The owner's start of a desk with no call (the store's desk request, mode sign_in)."""
+    body = {"schema": 1, "key": secrets.token_hex(16), "action": "start", "mode": "sign_in"}
+    try:
+        return store.send("POST", f"/v1/t/{G.q(company)}/desk/requests", body)
+    except G.Problem as e:
+        if e.reason == "owners_only" or e.status == 403:
+            raise G.Denied(f"only an owner of {company} signs VECTOR's seat in.", e.status, e.body)
+        if e.status == 404:
+            raise G.Denied(f"your account isn't a member of {company}, or your lab doesn't know that company.", e.status, e.body)
+        if e.reason == "desk_request_pending":
+            raise G.Problem("another start or stop of VECTOR's desk is being carried out: try again in a few minutes.", e.status, e.body)
+        if e.status == 400:
+            raise G.Problem("your lab's session store doesn't know a desk with no call yet (it needs the agents update with "
+                            "`mode: sign_in`): ask for it to be deployed, or start the Desk workflow with mode sign-in by hand.",
+                            e.status, e.body)
+        raise
+
+
+def wait_carried(store, company, rid, sleep, clock):
+    """Until the lab's broker dispatched the desk (carried or done): its line, or a Problem."""
+    deadline, said = clock() + START_WAIT_S, None
+    while clock() < deadline:
+        found = store.get(f"/v1/t/{G.q(company)}/desk/requests/{G.q(rid)}", cached=False)
+        line = G.clean(found.get("line") or "", 200)
+        if line and line != said:
+            said = line
+            tell(line)
+        if found.get("state") == "refused":
+            raise G.Problem(f"the lab refused the start: {line or 'no reason given'}")
+        if found.get("state") in ("carried", "done"):
+            return
+        sleep(STEP_S)
+    raise G.Problem("the lab's broker didn't take the start within ten minutes: is the desk starter on for this company? "
+                    "Without one, run its Desk workflow with mode sign-in by hand, then this with --no-start.")
+
+
+def grant(store, company, kind):
+    g = store.send("POST", f"/v1/t/{G.q(company)}/desk/grant", {"kind": kind})
+    if not (isinstance(g.get("grant"), str) and isinstance(g.get("sig"), str)):
+        raise G.Problem("the store's desk grant had no grant in it.")
+    if not isinstance(g.get("view"), str) or not g["view"].startswith("https://"):
+        raise G.Problem(f"{company}'s desk has no live view on this lab (the store's tenants.{company}.desk_view).")
+    return g
+
+
+def view_address(g):
+    """The view with the wheel grant in the address's fragment, which the browser never sends."""
+    return f"{g['view'].rstrip('/')}/#grant={urllib.parse.quote(g['grant'], safe='')}&sig={urllib.parse.quote(g['sig'], safe='')}"
+
+
+def wait_seat(view, seconds, sleep, clock):
+    """Until the sign-in desk says the seat is signed in: True, or False when it closed or time ran out."""
+    deadline, said, unread = clock() + seconds, None, 0
+    while clock() < deadline:
+        try:
+            d = view.desk()
+        except (OSError, ValueError) as e:
+            d, unread = None, unread + 1
+            if unread == 3:
+                tell(f"(can't read the desk's state from this computer: {G.clean(str(e), 120)}. Watch the live view: it says "
+                     "when the seat is signed in.)")
+        if d is not None:
+            if d.get("mode") == "sign_in":
+                seat = d.get("seat") if d.get("seat") in SEAT_WORDS else "unknown"
+                words = SEAT_WORDS[seat] if d.get("state") != "not signed in" else "not signed in"
+                if words != said:
+                    said = words
+                    tell(words)
+                if seat == "signed_in":
+                    return True
+                if d.get("state") == "not signed in":
+                    return False
+            elif d.get("state") == "away":
+                if said != "away":
+                    said = "away"
+                    tell("Waiting for the desk's machine to come up (a few minutes) ...")
+            elif said != "call":
+                said = "call"
+                tell("A call's desk is running, not the sign-in desk: the lab starts one desk at a time. End that call first.")
+        sleep(STEP_S)
+    return False
+
+
+def sign_in(argv, store=None, open_browser=None, make_view=View, sleep=time.sleep, clock=time.monotonic):
+    args, company, browser, minutes, starting = list(argv), None, True, 40, True
+    while args:
+        a = args.pop(0)
+        if a == "--company" and args:
+            company = args.pop(0)
+        elif a.startswith("--company="):
+            company = a.split("=", 1)[1]
+        elif a == "--no-browser":
+            browser = False
+        elif a == "--no-start":
+            starting = False
+        elif a == "--wait" and args and args[0].isdigit() and 5 <= int(args[0]) <= 60:
+            minutes = int(args.pop(0))
+        else:
+            say(f"unknown option {G.clean(a, 30)}. `bromigos desk --help` lists them.")
+            return G.BAD
+    if not company or not G._SLUG.fullmatch(company):
+        say("name the company by its short name, as `bromigos connect` lists it: bromigos desk sign-in --company example-co")
+        return G.BAD
+    try:
+        if store is None:
+            cfg = G.load_config()
+            store = G.Store(cfg["url"], cache=G.Cache(G.cache_dir(), cfg["url"]))
+        if starting:
+            asked = start(store, company)
+            tell(G.clean(asked.get("say") or "Starting VECTOR's desk with no call, for its seat's sign-in.", 200))
+            wait_carried(store, company, asked["request_id"], sleep, clock)
+        wheel = grant(store, company, "wheel")
+        address = view_address(wheel)
+        if browser and open_browser is None:
+            import webbrowser
+            open_browser = webbrowser.open
+        if browser and open_browser(address):
+            tell("Opened the desk's live view in your browser, with the wheel. When Google's sign-in shows there, sign "
+                 "VECTOR's seat in: its address, its password, its 2-step code.")
+        else:
+            tell("Open this in your browser within five minutes (it opens once), then sign VECTOR's seat in on Google's page "
+                 f"there:\n\n  {address}\n")
+        view = make_view(wheel["view"])
+        if not view.sign_in(grant(store, company, "view")):
+            tell("(this computer couldn't open its own view of the desk: watch the live view, it says when the seat is signed in.)")
+            return G.OK
+        if wait_seat(view, minutes * 60, sleep, clock):
+            tell("Done: VECTOR's seat is signed in on the desk, and stays signed in from call to call. The desk closes "
+                 "itself in two minutes.")
+            return G.OK
+        say(f"the seat wasn't signed in within {minutes} minutes, or the desk closed. Run this again.")
+        return FAILED
+    except G.Unreachable as e:
+        say(f"your lab didn't answer ({G.lab_unreachable(e)}).")
+        return e.code
+    except G.Problem as e:
+        say(e.words)
+        return e.code if e.code != G.OK else FAILED
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help") or any(a in ("-h", "--help") for a in argv):
+        print(USAGE)
+        return G.OK if argv else G.BAD
+    if argv[0] == "sign-in":
+        return sign_in(argv[1:])
+    say(f"unknown action {G.clean(argv[0], 30)}: `sign-in` is the one there is. `bromigos desk --help` says more.")
+    return G.BAD
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        sys.exit(141)

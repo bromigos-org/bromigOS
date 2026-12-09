@@ -313,6 +313,8 @@ package() {
   # `bromigos import claude-export` (docs/ghosts.md): a Claude Team export read here, masked, and
   # handed to the lab's session store one conversation at a time (lib/bromigos_claude_export.py)
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-import
+  # `bromigos desk` (docs/ghosts.md): sign VECTOR's Google seat in on its desk, one command
+  install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-desk
   # Hyprland's auto-reload held off while a transaction replaces the desktop's default
   # config, then one verified reload (bromigos session hold|release; docs/update.md)
   install -Dm0644 -t "$pkgdir/usr/share/libalpm/hooks/" \
