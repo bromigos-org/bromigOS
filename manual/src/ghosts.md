@@ -310,6 +310,27 @@ from call to call. When Google asks again, the shift doctor tells you to run it 
 The password and codes go only into Google's page on the desk. `--no-browser` prints the
 view's address instead of opening it.
 
+### VECTOR's seat signs itself in
+
+Your lab can be the seat's sign-in instead of a password: Google sends the seat to your lab,
+and only VECTOR's desk answers, so the desk signs the seat in by itself, with no password and
+no 2-step code, whenever Google asks. Set it up once per company, as a super admin of its
+Google Workspace:
+
+```
+bromigos desk sso --company example-co
+```
+
+It saves your lab's certificate to a file (the public half; the key never leaves your lab),
+prints what Google Admin asks for, and opens each Admin page in turn: an `Agents`
+organisational unit with the seat in it, a SAML SSO profile with your lab's values and
+certificate, and the profile assigned to that unit only. When Google shows the new profile's
+SP details, paste its Entity ID and ACS URL when asked: your lab records them once, with the
+seat, and signs for that profile and that seat only. Your lab turns the sign-in on after that. Founders stay on Google's own
+sign-in: the profile is never the legacy one, which would apply to every account, and your
+lab refuses to sign for anyone but the seat. If the seat has never signed in, run
+`bromigos desk sign-in` once to get past Google's welcome page.
+
 ### Make a company's secrets
 
 Some secrets a company needs are ones nobody has to choose, such as a signing key or a

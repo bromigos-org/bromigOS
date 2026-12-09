@@ -213,12 +213,105 @@ class Doctor(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(DESK.doctor(argv, store=Store()), G.BAD, argv)
 
-    def test_main_names_both_actions(self):
+    def test_main_names_every_action(self):
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
             self.assertEqual(DESK.main(["repair"]), G.BAD)
-        self.assertIn("`sign-in` and `doctor`", err.getvalue())
+        self.assertIn("`sign-in`, `doctor` and `sso`", err.getvalue())
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+CERT = "-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----\n"
+SHA = "ab12" * 16
+
+
+class SsoStore:
+    """The receiver's seat-sso answer and the connections list's seat_sso row."""
+
+    def __init__(self, refuse=None, detail=f"The lab signs ghost@example.test in to Google by itself; certificate SHA-256 {SHA[:16]}.",
+                 seat="ghost@example.test"):
+        self.sent, self.refuse, self.detail, self.seat = [], refuse, detail, seat
+
+    def send(self, method, path, body, params=None):
+        self.sent.append((method, path, body))
+        if path == "/v1/connect/seat-sso/profile":
+            return {"schema": 1, "company": "example-co", "state": "made", "seat": body["seat"],
+                    "words": f"Recorded: the lab signs in {body['seat']} with this profile only."}
+        assert (method, path) == ("POST", "/v1/connect/seat-sso")
+        if self.refuse:
+            raise self.refuse
+        return {"schema": 1, "company": "example-co", "sign_in_url": "https://seat-sso.bromigos.org/example-co/sso",
+                "entity_id": "https://seat-sso.bromigos.org/example-co", "certificate": CERT, "certificate_sha256": SHA}
+
+    def get(self, path, params=None, cached=True):
+        assert path == "/v1/connections" and params == {"companies": "example-co"}
+        rows = [{"id": "seat_sso", "as_whom": self.seat, "detail": self.detail}] if self.seat else []
+        return {"connections": [{"company": "example-co", "entries": [{"id": "google"}] + rows}]}
+
+
+class Sso(unittest.TestCase):
+    """`bromigos desk sso`: the owner's one-time Google Admin steps for the seat's sign-in with no password."""
+
+    ENTITY, ACS = "https://accounts.google.com/samlrp/metadata?rpid=03abc", "https://accounts.google.com/samlrp/acs?rpid=03abc"
+
+    def run_it(self, store, *argv, browser=True, answers=None):
+        import tempfile
+        out, err, opened, asked = io.StringIO(), io.StringIO(), [], []
+        answers = list(answers if answers is not None else ["", "", "", self.ENTITY, self.ACS, ""])
+        folder = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, folder)
+        args = list(argv) or ["--company", "example-co"]
+        if not browser:
+            args.append("--no-browser")
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = DESK.sso(args, store=store, open_browser=lambda url: opened.append(url) or True, ask=lambda words: asked.append(words) or (answers.pop(0) if answers else ""),
+                            cwd=folder)
+        return code, out.getvalue(), err.getvalue(), opened, asked, folder
+
+    def test_saves_the_certificate_prints_the_values_and_opens_each_admin_page(self):
+        store = SsoStore()
+        code, out, err, opened, asked, folder = self.run_it(store)
+        self.assertEqual((code, err), (0, ""), out)
+        with open(pathlib.Path(folder) / "example-co-agent-seats-sso.pem", encoding="ascii") as handle:
+            self.assertEqual(handle.read(), CERT)
+        for words in ("ghost@example.test", "IdP entity ID:      https://seat-sso.bromigos.org/example-co",
+                      "Sign-in page URL:   https://seat-sso.bromigos.org/example-co/sso", f"SHA-256 {SHA}", "Never the legacy SSO profile",
+                      "Founders keep Google's own sign-in", "must not be an admin", "Leave the top unit on None"):
+            self.assertIn(words, out)
+        self.assertEqual(opened, [DESK.ADMIN["orgunits"], DESK.ADMIN["users"], DESK.ADMIN["sso"], DESK.ADMIN["sso"]])
+        self.assertEqual(len(asked), 6, "it waits for each step, and asks for the SP details")
+        self.assertNotIn("PRIVATE", out)
+        (recorded,) = [b for _m, p, b in store.sent if p == "/v1/connect/seat-sso/profile"] if hasattr(store, "sent") else [None]
+        self.assertEqual((recorded["seat"], recorded["sp_entity_id"], recorded["acs"]), ("ghost@example.test", self.ENTITY, self.ACS))
+        self.assertIn("Recorded: the lab signs in ghost@example.test", out)
+
+    def test_no_browser_prints_the_pages_and_waits_for_nothing(self):
+        store = SsoStore()
+        code, out, _err, opened, asked, _f = self.run_it(store, browser=False)
+        self.assertEqual((code, opened, asked), (0, [], []))
+        self.assertIn("Open: https://admin.google.com/ac/security/sso", out)
+        self.assertIn("--entity-id <Entity ID> --acs <ACS URL>", out, "how to record the profile afterwards")
+        self.assertFalse([p for _m, p, _b in store.sent if p.endswith("/profile")])
+        code, out, _err, _o, asked, _f = self.run_it(store, "--company", "example-co", "--entity-id", self.ENTITY, "--acs", self.ACS, browser=False)
+        self.assertEqual((code, asked), (0, []))
+        self.assertIn("Recorded:", out)
+
+    def test_a_broker_without_the_key_yet_is_noted_not_refused(self):
+        code, out, _err, _o, _a, _f = self.run_it(SsoStore(detail=None))
+        self.assertEqual(code, 0)
+        self.assertIn("doesn't show this certificate yet", out)
+
+    def test_no_seat_a_member_and_a_key_not_made_say_so(self):
+        code, _out, err, _o, _a, _f = self.run_it(SsoStore(seat=""))
+        self.assertEqual(code, DESK.FAILED)
+        self.assertIn("names no agent seat", err)
+        code, _out, err, _o, _a, _f = self.run_it(SsoStore(refuse=G.Denied("no", 403, {"error": {"code": "not_company_owner"}})))
+        self.assertIn("only an owner of example-co", err)
+        made = G.Conflict("no", 409, {"error": {"code": "no_certificate", "message": "`bromigos company setup example-co` makes it"}})
+        code, _out, err, _o, _a, _f = self.run_it(SsoStore(refuse=made))
+        self.assertEqual(code, DESK.FAILED)
+        self.assertIn("bromigos company setup example-co", err)
+        self.assertEqual(self.run_it(SsoStore(), "--company", "Bad Name")[0], G.BAD)
