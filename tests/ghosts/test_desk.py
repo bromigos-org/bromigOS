@@ -150,5 +150,75 @@ class SignIn(unittest.TestCase):
                 self.assertEqual(DESK.sign_in(argv, store=Store()), G.BAD, argv)
 
 
+REPORT = {"schema": 1, "ok": False, "checks": [
+    {"id": "desk", "ok": True, "line": "VECTOR's desk is running."},
+    {"id": "wheel", "ok": False, "line": "The wheel's screen does not answer a VNC handshake on 5902.", "fix": "Stop and start the desk."},
+    {"id": "meet_test", "ok": None, "line": "Test join skipped: VECTOR is in a call now."},
+    {"id": "seat", "ok": True, "line": "Signed in as \x1b[31magent@example.org."}]}
+
+
+class DoctorView(View):
+    def __init__(self, report, signs_in=True):
+        super().__init__([{}], signs_in)
+        self.report, self.asked = report, []
+
+    def doctor(self, meet_test=False):
+        self.asked.append(meet_test)
+        return self.report
+
+
+class Doctor(unittest.TestCase):
+    def run_it(self, store, view, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = DESK.doctor(list(argv) or ["--company", "example-co"], store=store, make_view=view)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_one_line_per_part_and_the_fix_for_each_red_one(self):
+        store, view = Store(), DoctorView(REPORT)
+        code, out, err = self.run_it(store, view)
+        self.assertEqual((code, err), (DESK.FAILED, ""))
+        self.assertEqual([b["kind"] for _m, _p, b in store.sent], ["view"], "a view grant of the person's own, never the wheel")
+        self.assertEqual(view.grants[0]["grant"], "g-view+/=")
+        self.assertEqual(view.asked, [False])
+        lines = out.splitlines()
+        self.assertEqual(lines[:4], ["  ok  VECTOR's desk is running.", "  RED The wheel's screen does not answer a VNC handshake on 5902.",
+                                     "        fix: Stop and start the desk.", "  --  Test join skipped: VECTOR is in a call now."])
+        self.assertNotIn("\x1b", out, "the lab's words are cleaned before they are printed")
+        self.assertIn("1 part of VECTOR's desk needs a fix.", out)
+
+    def test_all_green_is_zero_and_the_test_join_is_asked_for(self):
+        green = {"checks": [c for c in REPORT["checks"] if c["ok"] is not False]}
+        view = DoctorView(green)
+        code, out, _err = self.run_it(Store(), view, "--company", "example-co", "--meet-test")
+        self.assertEqual((code, view.asked), (0, [True]))
+        self.assertIn("Test-joining Meet", out)
+        self.assertIn("Every part of VECTOR's desk is working.", out)
+
+    def test_json(self):
+        code, out, _err = self.run_it(Store(), DoctorView(REPORT), "--company", "example-co", "--json")
+        self.assertEqual(code, DESK.FAILED)
+        self.assertEqual([c["id"] for c in __import__("json").loads(out)["checks"]], ["desk", "wheel", "meet_test", "seat"])
+
+    def test_an_older_view_or_one_that_refuses_says_so(self):
+        code, _out, err = self.run_it(Store(), DoctorView(None))
+        self.assertEqual(code, DESK.FAILED)
+        self.assertIn("has no doctor yet", err)
+        code, _out, err = self.run_it(Store(), DoctorView(REPORT, signs_in=False))
+        self.assertEqual(code, DESK.FAILED)
+        self.assertIn("didn't take this computer's view grant", err)
+
+    def test_bad_options(self):
+        for argv in (["--company", "Example Co"], ["--company", "example-co", "--fix-it"], []):
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(DESK.doctor(argv, store=Store()), G.BAD, argv)
+
+    def test_main_names_both_actions(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(DESK.main(["repair"]), G.BAD)
+        self.assertIn("`sign-in` and `doctor`", err.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
