@@ -30,6 +30,10 @@ It signs in as **a seat of its own**: a service identity of your platform, a mem
 
    adds the server to that directory's `.mcp.json` and turns it on in its `.claude/settings.local.json`. A Claude Code session started there has the tools. Nothing else in either file changes.
 
+## How the session finds its way
+
+The session sees three tools first: `flow` (is work flowing), `search` (find a tool, a ticket, a run or a page) and `act` (use any tool by name). Everything `search` finds says which tool opens it, with what. So the session's list of tools stays short, and the rest is one search away. It speaks MCP 2026-07-28, the current version, and the older handshake too.
+
 ## What it can read
 
 | Tool | Answers |
@@ -45,4 +49,4 @@ It signs in as **a seat of its own**: a service identity of your platform, a mem
 | `doctor` | the shift doctor's latest reports |
 | `seat` | who the seat is, and its companies |
 
-`bromigos mcp tools` lists them. Every answer is your lab's own numbers and words; a number it can't know says why instead of showing a zero.
+`bromigos mcp tools` lists them, and which ones the session sees first. Every answer is your lab's own numbers and words; a number it can't know says why instead of showing a zero.

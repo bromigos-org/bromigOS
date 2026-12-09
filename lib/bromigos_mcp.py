@@ -9,7 +9,14 @@ an owners' line, a reserved request and an owner's order are refused to it there
 file says.
 
     T = Tools(store_for)        store_for() -> (bromigos_ghosts.Store, config)
-    T.call(name, arguments)     -> (failed, answer): answer is a JSON object
+    T.call(name, arguments)     -> (failed, answer): answer is a JSON object, as OUTPUTS[name] says
+    listed("entry" | "all")     -> tools/list's tools; definition(name) one of them
+
+The entry set (what a client lists first; progressive discovery): `flow`, `search` (finds the
+detailed tools and the companies' tickets, sessions and pages, each with its handle and the tool
+and arguments that open it) and `act` (uses any detailed tool by name). Every detailed tool can
+also be called by its own name. Handles are plain arguments: a row's `ref`, `page_id` or
+`session_id` is what the tool that opens it takes; nothing is remembered between calls.
 
 Tools that read, and what each reads:
 
@@ -127,8 +134,113 @@ TOOLS = {
 }
 
 
+# The entry set (progressive discovery): what a client lists first. `search` finds the rest and
+# `act` uses any of them by name; `bromigos mcp serve --tools all` lists every tool flat instead.
+ENTRY = ("flow", "search", "act")
+KINDS = ("tools", "tickets", "sessions", "pages")
+
+
+def _entry_tools():
+    detailed = [n for n in TOOLS if n not in ENTRY]
+    writes = any(not TOOLS[n][3]["readOnlyHint"] for n in detailed)
+    destroys = any(TOOLS[n][3]["destructiveHint"] for n in detailed)
+    return {
+        "search": ("Find anything", "Find this server's detailed tools and the companies' things by words: tools (name, what "
+                   "each does, whether it writes), tickets (Plane, Linear), sessions (ghost runs, desk calls, jobs) and pages. "
+                   "Each thing found carries its handle and `use`: the tool and the arguments that open it, ready for `act`. "
+                   "With no words it lists every tool.",
+                   _obj(q={"type": "string", "maxLength": 80, "description": "Words; every one must match."}, companies=COMPANIES,
+                        kinds={"type": "array", "items": {"type": "string", "enum": list(KINDS)}, "uniqueItems": True,
+                               "description": "What to look in (default: tools alone with no words, else all)."},
+                        limit={"type": "integer", "minimum": 1, "maximum": 50, "description": "Most per kind and company (default 10)."}),
+                   READ),
+        "act": ("Use a tool", "Use one of this server's detailed tools by name (`search` lists them, and each thing it finds "
+                "says which tool and arguments open it): `tool` and its `arguments`. The answer is that tool's own, under "
+                "`answer`. With `describe: true` it gives the tool's schemas and hints instead of using it."
+                + (" Writes go through it too, each recorded with by: coordinator." if writes else ""),
+                _obj(["tool"], tool={"type": "string", "enum": detailed}, arguments={"type": "object"},
+                     describe={"type": "boolean"}),
+                dict(READ, readOnlyHint=not writes, destructiveHint=destroys, idempotentHint=not writes)),
+    }
+
+
+TOOLS.update(_entry_tools())
+TOOLS = {**{n: TOOLS[n] for n in ENTRY}, **{n: v for n, v in TOOLS.items() if n not in ENTRY}}
+
+# What each tool answers (MCP outputSchema). Open objects: the store may add a field; these are
+# the fields a client can count on, and a handle a row carries has the name the tool that opens it
+# takes (`ref`, `page_id`, `session_id`).
+_S, _I, _B = {"type": "string"}, {"type": "integer"}, {"type": "boolean"}
+_SN, _IN = {"type": ["string", "null"]}, {"type": ["integer", "null"]}
+_O, _ON = {"type": "object"}, {"type": ["object", "null"]}
+
+
+def _rows(**props):
+    return {"type": "array", "items": {"type": "object", "properties": props}}
+
+
+def _out(required=(), **props):
+    return {"type": "object", "properties": props, "required": list(required)}
+
+
+_SESSION_ROW = dict(ref=_S, short_id=_S, session_id=_S, kind=_S, title=_S, lane=_S, ghost=_S, waits_for=_S, mover=_S)
+OUTPUTS = {
+    "seat": _out(["sub", "companies"], sub=_SN, companies=_rows(company=_S, role=_SN)),
+    "flow": _out(["window_days", "companies", "stuck_middle", "held", "needs_a_person", "ci_queue", "basis"],
+                 window_days=_I, companies=_O, live_state=_SN, live_reason=_SN, stuck_middle=_O,
+                 held=_rows(company=_S, section=_S, mover=_S, waits_for=_S, count=_I),
+                 needs_a_person=_rows(company=_S, kind=_S, count=_I), needs_you_count=_IN, waiting_line=_SN, ci_queue=_O, basis=_S),
+    "search": _out(["q", "tools", "items", "unreadable"], q=_S,
+                   tools=_rows(name=_S, title=_S, summary=_S, writes=_B),
+                   items=_rows(kind=_S, company=_S, ref=_S, page_id=_S, title=_SN, state=_SN, use=_O),
+                   unreadable=_rows(company=_S, kind=_S, error=_S)),
+    "act": _out(["tool"], tool=_S, answer=_O, definition=_O),
+    "runs": _out(["company", "runs", "more"], company=_S, runs=_rows(**_SESSION_ROW), more=_B),
+    "run": _out(["company", "ref", "session_id", "attempts", "refs", "where"], company=_S, ref=_S, session_id=_S, work=_ON,
+                attempts=_rows(attempt_id=_S, engine=_S, model=_S, account=_S, outcome=_S, github_run=_S),
+                tokens_note=_SN, refs=_rows(provider=_SN, display=_SN, url=_SN), where=_O),
+    "tickets": _out(["items", "count", "more", "synced"], items=_rows(company=_S, tracker=_S, ref=_S, title=_S, state=_S),
+                    count=_I, more=_B, synced=_rows(company=_S, tracker=_S, project=_S, synced_at=_SN)),
+    "channel": _out(["company", "channel", "items"], company=_S, channel=_S, items={"type": "array"}),
+    "needs_you": _out(["requests", "count"], count=_I,
+                      requests=_rows(company=_S, ref=_S, short_id=_SN, request_id=_SN, category=_SN, question=_SN,
+                                     reserved=_B, system_may_answer=_B)),
+    "request": _out(["company", "ref", "request", "reserved", "founder_question", "system_may_answer"], company=_S, ref=_S,
+                    request=_O, reserved=_B, founder_question=_B, system_may_answer=_B),
+    "sessions": _out(["company", "sessions", "more"], company=_S, sessions=_rows(**_SESSION_ROW), more=_B),
+    "session": _out(["company", "ref", "session_id", "events"], company=_S, ref=_S, session_id=_S, work=_ON,
+                    events=_rows(seq=_I, type=_S, occurred_at=_SN)),
+    "transcript": _out(["company", "session_id"], company=_S, session_id=_S),
+    "notes": _out(["company", "session_id", "messages"], company=_S, session_id=_S, messages={"type": "array"}, next=_IN),
+    "pages": _out(["company", "pages"], company=_S, pages=_rows(page_id=_S, title=_S)),
+    "page": _out(["company", "page_id"], company=_S, page_id=_S),
+    "usage": _out(["accounts", "gateway"], accounts=_O, jobs_wrote=_ON, gateway=_O),
+    "doctor": _out(["company", "session", "reports"], company=_S, session=_ON, reports=_rows(seq=_I, type=_S)),
+}
+
+
+def definition(name):
+    """One tool as MCP lists it: its schemas and what it does to the world (annotations)."""
+    title, desc, schema, hints = TOOLS[name]
+    return {"name": name, "title": title, "description": desc, "inputSchema": schema, "outputSchema": OUTPUTS[name],
+            "annotations": dict(title=title, **hints)}
+
+
+def listed(catalogue="entry"):
+    """tools/list: the entry set, or with "all" every tool."""
+    return [definition(n) for n in (ENTRY if catalogue == "entry" else TOOLS)]
+
+
 class Refused(Exception):
     """A call this server won't make, in words."""
+
+
+class Failed(Exception):
+    """A tool `act` used failed: its answer, as the tool gave it."""
+
+    def __init__(self, answer):
+        super().__init__(answer.get("error"))
+        self.answer = answer
 
 
 def _slug(value):
@@ -145,7 +257,7 @@ def _short(row):
     """A session row as the coordinator reads it."""
     snap = row.get("snapshot") if isinstance(row.get("snapshot"), dict) else {}
     return {k: v for k, v in {
-        "short_id": row.get("short_id"), "session_id": row.get("session_id"), "kind": row.get("kind"), "title": row.get("title"),
+        "ref": row.get("short_id") or row.get("session_id"), "short_id": row.get("short_id"), "session_id": row.get("session_id"), "kind": row.get("kind"), "title": row.get("title"),
         "lane": snap.get("lane"), "phrase": snap.get("phrase"), "ghost": row.get("ghost"), "waits_for": row.get("waits_for"),
         "mover": row.get("mover"), "writer": row.get("writer"), "reviewer": row.get("reviewer"),
         "updated_at": row.get("updated_at"), "closed_at": row.get("closed_at")}.items() if v is not None}
@@ -175,6 +287,8 @@ class Tools:
             return True, {"error": f"the arguments don't fit {name}: {G.clean(str(e), 160)}"}
         except Refused as e:
             return True, {"error": str(e)}
+        except Failed as e:
+            return True, e.answer
         except G.Problem as e:
             out = {"error": e.words}
             if getattr(e, "status", None):
@@ -293,7 +407,7 @@ class Tools:
                 "github_run": native[6:] if native.startswith("ghrun:") else None,
                 "tokens": a.get("usage") or a.get("tokens")}.items() if v is not None})
         caps = s.get("capabilities") if isinstance(s.get("capabilities"), dict) else {}
-        return {"company": slug, **_short(s), "work": s.get("work"), "attempts": attempts,
+        return {"company": slug, "ref": ref, **_short(s), "session_id": sid, "work": s.get("work"), "attempts": attempts,
                 "tokens_note": None if any("tokens" in a for a in attempts) else "this run's attempts reported no token counts to the store",
                 "refs": [{k: r.get(k) for k in ("provider", "native_kind", "display", "url")} for r in s.get("provider_refs") or [] if isinstance(r, dict)],
                 "where": {k: {"state": (c or {}).get("state"), "open": (c or {}).get("open")} for k, c in caps.items() if isinstance(c, dict)}}
@@ -328,7 +442,7 @@ class Tools:
             rows, more = G.list_requests(self.store(), slug, "open", limit=100)
             for r in rows:
                 reserved = bool(r.get("reserved")) or r.get("category") in RESERVED
-                out.append({"company": slug, **{k: r.get(k) for k in ("short_id", "request_id", "short_session", "category", "question",
+                out.append({"company": slug, "ref": r.get("short_id") or r.get("request_id"), **{k: r.get(k) for k in ("short_id", "request_id", "short_session", "category", "question",
                                                                       "cost", "recommendation", "expires_at", "version")},
                             "reserved": reserved, "system_may_answer": bool(r.get("eligible_me")) and not reserved})
         return {"requests": out, "count": len(out)}
@@ -338,7 +452,7 @@ class Tools:
         rec = G.get_request(self.store(), slug, ref, cached=False)
         reserved = bool(rec.get("reserved")) or rec.get("category") in RESERVED
         founders = bool(rec.get("multi") or rec.get("ticket"))
-        return {"company": slug, "request": rec, "reserved": reserved, "founder_question": founders,
+        return {"company": slug, "ref": ref, "request": rec, "reserved": reserved, "founder_question": founders,
                 "system_may_answer": bool(rec.get("eligible_me")) and not reserved and not founders and rec.get("state") == "open"}
 
     def t_sessions(self, company, kind=None, lane=None, q=None, limit=30):
@@ -351,7 +465,7 @@ class Tools:
         s = G.detail(self.store(), slug, sid)
         last = s.get("last_seq") if isinstance(s.get("last_seq"), int) else 0
         evs = G.events_after(self.store(), slug, sid, max(0, last - events), pages=2) if events else []
-        return {"company": slug, **_short(s), "work": s.get("work"),
+        return {"company": slug, "ref": ref, **_short(s), "session_id": sid, "work": s.get("work"),
                 "events": [{k: e.get(k) for k in ("seq", "type", "occurred_at", "actor", "payload")} for e in evs[-events:]] if events else []}
 
     def t_transcript(self, company, ref, after=0, limit=200):
@@ -367,7 +481,7 @@ class Tools:
     def t_pages(self, company, q=None, pinned=None):
         slug = _slug(company)
         doc = self._get(f"/v1/t/{G.q(slug)}/pages", {"q": q, "pinned": None if pinned is None else ("true" if pinned else "false"), "limit": 100})
-        return {"company": slug, "pages": doc.get("pages") or []}
+        return {"company": slug, "pages": [dict(p, page_id=p.get("page_id") or p.get("id")) for p in doc.get("pages") or [] if isinstance(p, dict)]}
 
     def t_page(self, company, page_id, live=False, version=None):
         slug = _slug(company)
@@ -376,7 +490,7 @@ class Tools:
         else:
             path = f"/v1/t/{G.q(slug)}/pages/{G.q(page_id)}" + (f"/versions/{int(version)}" if version else "")
         doc = self._get(path)
-        return {"company": slug, **{k: v for k, v in doc.items() if k != "schema"}}
+        return {"company": slug, "page_id": page_id, **{k: v for k, v in doc.items() if k != "schema"}}
 
     def t_usage(self, companies=None, days=7):
         slugs = self._companies(companies)
@@ -398,6 +512,112 @@ class Tools:
         found = self.t_session(slug, rows[0]["session_id"], events=events)
         return {"company": slug, "session": {k: v for k, v in found.items() if k != "events"}, "reports": found["events"]}
 
+    # ------------------------------------------------------------------ the entry set
+
+    def t_search(self, q="", companies=None, kinds=None, limit=10):
+        words = q.lower().split()
+        kinds = list(kinds) if kinds else (["tools"] if not words else list(KINDS))
+        if any(k not in KINDS for k in kinds):
+            raise Refused(f"kinds are {', '.join(KINDS)}")
+        out = {"q": q, "tools": [], "items": [], "unreadable": []}
+
+        def hit(*texts):
+            hay = " ".join(str(t or "") for t in texts).lower()
+            return all(w in hay for w in words)
+
+        if "tools" in kinds:
+            for name, (title, desc, _schema, hints) in TOOLS.items():
+                if name not in ENTRY and hit(name, title, desc):
+                    out["tools"].append({"name": name, "title": title, "summary": desc.split(". ")[0].rstrip(".") + ".",
+                                         "writes": not hints["readOnlyHint"]})
+        data = [k for k in kinds if k != "tools"]
+        if not data:
+            return out
+        slugs = self._companies(companies)
+        if "tickets" in data:
+            try:
+                doc = self._get("/v1/tracker", {"companies": ",".join(slugs), "open": "true"})
+                found = [it for it in doc.get("items") or [] if isinstance(it, dict)
+                         and hit(it.get("ref"), it.get("title"), " ".join(map(str, it.get("labels") or [])))]
+                for slug in slugs:
+                    for it in [i for i in found if i.get("company") == slug][:limit]:
+                        ref = str(it.get("ref") or "")
+                        use = ({"tool": "run", "arguments": {"company": slug, "ref": f"{it.get('tracker')}:{ref}"}} if it.get("session")
+                               else {"tool": "tickets", "arguments": {"companies": [slug], "q": ref}})
+                        out["items"].append({"kind": "ticket", "company": slug, "ref": ref, "title": it.get("title"),
+                                             "state": it.get("state"), "use": use})
+            except G.Problem as e:
+                out["unreadable"].append({"company": ",".join(slugs), "kind": "tickets", "error": e.words})
+        for slug in slugs:
+            if "sessions" in data:
+                try:
+                    page = self._get(f"/v1/t/{G.q(slug)}/sessions", {"q": q or None, "limit": limit})
+                    for row in G.rows_of(page)[:limit]:
+                        short = _short(row)
+                        out["items"].append({"kind": "session", "company": slug, "ref": short.get("ref"), "title": short.get("title"),
+                                             "state": short.get("lane"), "session_kind": short.get("kind"),
+                                             "use": {"tool": "run" if short.get("kind") == "fleet_task" else "session",
+                                                     "arguments": {"company": slug, "ref": short.get("ref")}}})
+                except G.Problem as e:
+                    out["unreadable"].append({"company": slug, "kind": "sessions", "error": e.words})
+            if "pages" in data:
+                try:
+                    for pg in self.t_pages(slug, q=q or None)["pages"][:limit]:
+                        out["items"].append({"kind": "page", "company": slug, "page_id": pg.get("page_id"), "title": pg.get("title"),
+                                             "use": {"tool": "page", "arguments": {"company": slug, "page_id": pg.get("page_id")}}})
+                except G.Problem as e:
+                    out["unreadable"].append({"company": slug, "kind": "pages", "error": e.words})
+        return out
+
+    def t_act(self, tool, arguments=None, describe=False):
+        if tool not in TOOLS or tool in ENTRY:
+            raise Refused(f"no detailed tool {G.clean(tool, 40)}: `search` lists them")
+        if describe:
+            return {"tool": tool, "definition": definition(tool)}
+        failed, answer = self.call(tool, arguments if isinstance(arguments, dict) else {})
+        if failed:
+            raise Failed({"tool": tool, **answer})
+        return {"tool": tool, "answer": answer}
+
 
 def answer_text(failed, answer):
     return json.dumps(answer, ensure_ascii=False, separators=(",", ":"), default=str)
+
+
+_HANDLES = ("ref", "page_id", "session_id", "task_id", "direction_id", "message_id", "key")
+
+
+def summary(name, failed, answer):
+    """The short text beside structuredContent: what happened in a line, and the handles to go on with."""
+    if failed:
+        status = f" ({answer['status']})" if answer.get("status") else ""
+        return f"{name}: refused{status}: {answer.get('error')}"
+    inner = answer.get("answer") if name == "act" and isinstance(answer.get("answer"), dict) else None
+    if name == "act":
+        if inner is None:
+            return f"act: the definition of {answer.get('tool')} (schemas and hints) is in structuredContent.definition"
+        return "act → " + summary(answer.get("tool"), False, inner)
+    if name == "flow":
+        bits = []
+        for slug, c in (answer.get("companies") or {}).items():
+            days = c.get("days") or []
+            tot = {k: sum(d.get(k) or 0 for d in days) for k in ("started", "merged", "live")}
+            bits.append(f"{slug}: started {tot['started']}, merged {tot['merged']}, live {tot['live']}")
+        stuck = ", ".join(f"{k} {v}" for k, v in (answer.get("stuck_middle") or {}).items() if v)
+        return (f"flow over {answer.get('window_days')} days: " + "; ".join(bits)
+                + (f"; stuck: {stuck}" if stuck else "") + f"; held cards: {sum(h.get('count', 0) for h in answer.get('held') or [])}")
+    counts, handles = [], []
+    for k, v in answer.items():
+        if isinstance(v, list):
+            counts.append(f"{len(v)} {k}")
+            for row in v[:5]:
+                if isinstance(row, dict):
+                    h = next((row.get(x) for x in _HANDLES if isinstance(row.get(x), str) and row.get(x)), None)
+                    if h is None and isinstance(row.get("name"), str):
+                        h = row["name"]
+                    if h:
+                        handles.append(h)
+    own = [f"{k} {answer[k]}" for k in _HANDLES if isinstance(answer.get(k), str)]
+    status = [f"status {answer['status']}"] if isinstance(answer.get("status"), str) else []
+    words = ", ".join(own + status + counts) or "done"
+    return f"{name}: {words}" + (f" (first: {', '.join(handles)})" if handles else "") + "; the full answer is structuredContent."

@@ -4,10 +4,35 @@ The coordinator is the Claude Code session that runs the build on the owner's wo
 
 | File | What |
 |---|---|
-| `bin/bromigos-mcp` | the program: `serve` (stdio, the default), `check`, `tools`, `install` |
-| `lib/bromigos_mcp.py` | the tools, apart from MCP (`Tools.call(name, arguments)`), each one or two calls to the store |
+| `bin/bromigos-mcp` | the program: `serve` (stdio, the default), `check`, `tools`, `install`; the MCP server apart from its transport (`server()`) |
+| `lib/bromigos_mcp.py` | the tools, apart from MCP (`Tools.call(name, arguments)`), each one or two calls to the store; their schemas (`TOOLS`, `OUTPUTS`), the entry set (`ENTRY`) and the short text (`summary`) |
 | `lib/bromigos_seat.py` | the seat's own sign-in |
 | `tests/ghosts/test_coordinator_mcp.py`, `tests/ghosts/fake_seat.py` | every tool against a stand-in store, the sign-in against a stand-in sign-in system, the install, and the program over stdio in both protocol eras |
+
+## The protocol: MCP 2026-07-28
+
+The server targets **MCP 2026-07-28** and the August 2026 roadmap, through the official Python SDK (`python-mcp` 2.3, the newest; it serves 2026-07-28 and the 2025-11-25 handshake from one process).
+
+- **Stateless.** Nothing depends on `initialize` or on a session: a 2026 client calls `server/discover` (or nothing) and then any request; who calls (`clientInfo`), with what (`clientCapabilities`) and in which version are read from that request's own `_meta`, never remembered. A client of the older handshake still works; it sends none of that, so the caller is unknown, never looked up.
+- **Handles are arguments.** Every row a tool answers carries the handle the tool that opens it takes, under the same name: a run's or session's `ref` (`GS-12`) and `session_id`, a ticket's `ref` (`EXA-7`), a question's `ref` (`Q-7`), a page's `page_id`. Pass it back as an ordinary argument; nothing is kept between calls.
+- **Structured answers.** Every tool has an `outputSchema`; its answer is `structuredContent` (one JSON object that the schema holds, checked in the tests), beside a short text: what happened in a line and the first handles, for a client that reads text alone (`serve --text json` puts the whole answer in the text instead). A refusal is an error result (`isError`) with `error` in words and, from the store, its `status`.
+- **Annotations.** Every tool says `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` (all reads: read-only, idempotent, closed world).
+- **Not used:** sampling, roots, protocol logging (diagnostics go to stderr; `BROMIGOS_MCP_LOG=info` says each call there) and the old HTTP+SSE transport.
+
+### Progressive discovery: the entry set
+
+`tools/list` lists three tools: `flow` (is work flowing), `search` (find things) and `act` (use a tool). `search` with no words lists the detailed tools, each with what it does and whether it writes; with words it also finds the companies' tickets, sessions and pages, each with its handle and `use`: the tool and the arguments that open it. `act` takes `{tool, arguments}` and answers that tool's own answer under `answer`, or with `describe: true` the tool's schemas and hints. A detailed tool is also callable by its own name, unlisted. While the spec's own lazy listing isn't final this is the plain pattern; `bromigos mcp serve --tools all` lists every tool flat for a client that wants them all.
+
+### Over HTTP, later
+
+The transport is stdio, and the server object is built apart from it (`server()`), so Streamable HTTP for the lab is the SDK's stateless Streamable HTTP app on the same object. It isn't served yet (`--transport http` refuses, in words): over the network a seat's password grant is not enough. The design:
+
+- **OAuth 2.1** with the lab's authorization server (Hydra) as the authorization server and this server as a protected resource: Protected Resource Metadata (RFC 9728) names it; a client gets a token by the authorization-code flow with PKCE (a person's client) or client credentials (a seat), with the resource indicator (RFC 8707) so a token for this server is good for nothing else.
+- **DPoP-bound tokens** (RFC 9449): each request carries a proof signed with the client's key, so a token that leaks is useless without the key.
+- **The caller per request**: the token's subject and scopes decide, per call, what it may read and do, as the store already decides for the seat; still nothing kept between requests.
+- The stdio seat keeps its Vault-backed grant.
+
+MCP Apps (`ui://` resources), such as a flow dashboard with this text as its fallback, are for later.
 
 ## Who it is: a seat, never the owner
 
@@ -39,7 +64,15 @@ adds the server to `DIR/.mcp.json` (Claude Code's project servers) and turns it 
 
 ## The tools
 
-Every tool answers one JSON object (MCP `structuredContent`, and the same as its text); a refusal is an error result with `error` in words and, from the store, its `status`. A number the store can't know is null with its reason, never a zero.
+Every tool answers one JSON object (MCP `structuredContent`, as its `outputSchema` says, beside a short text); a refusal is an error result with `error` in words and, from the store, its `status`. A number the store can't know is null with its reason, never a zero.
+
+### The entry set
+
+| Tool | What it does |
+|---|---|
+| `flow` | below, in the reads |
+| `search` | `q` (words), `companies`, `kinds` (tools, tickets, sessions, pages), `limit`: the detailed tools, and the things found with their handles and `use` |
+| `act` | `tool`, `arguments`, `describe`: a detailed tool used, or described |
 
 ### Reads
 
@@ -72,4 +105,4 @@ Every tool answers one JSON object (MCP `structuredContent`, and the same as its
 PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p test_coordinator_mcp.py
 ```
 
-CI runs them in the ghosts tests job, with `python-mcp`; without the SDK the two stdio tests are skipped.
+CI runs them in the ghosts tests job, with `python-mcp`; without the SDK the stdio tests are skipped, and without `jsonschema` (the SDK brings it) the answers aren't held to their output schemas.

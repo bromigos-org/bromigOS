@@ -41,6 +41,10 @@ try:
     HAVE_MCP = True
 except ImportError:
     HAVE_MCP = False
+try:
+    import jsonschema
+except ImportError:         # python-mcp brings it; without it the answers aren't held to their schemas here
+    jsonschema = None
 
 
 class Base(unittest.TestCase):
@@ -63,6 +67,11 @@ class Base(unittest.TestCase):
     def call(self, name, args=None, token="seat-token"):
         failed, answer = self.tools(token).call(name, args or {})
         json.dumps(answer)          # every answer is JSON as it is
+        if jsonschema and not failed:
+            jsonschema.validate(answer, T.OUTPUTS[name])          # and what its outputSchema says
+            if name == "act" and "answer" in answer:
+                jsonschema.validate(answer["answer"], T.OUTPUTS[answer["tool"]])
+        self.assertTrue(T.summary(name, failed, answer))
         return failed, answer
 
     def asked(self):
@@ -70,14 +79,22 @@ class Base(unittest.TestCase):
 
 
 class ReadTools(Base):
-    def test_every_tool_is_listed_with_a_schema_and_read_only_hints(self):
-        listed = BIN.tool_list()
+    def test_every_tool_is_listed_with_its_schemas_and_hints(self):
+        listed = BIN.tool_list("all")
         self.assertEqual([t["name"] for t in listed], list(T.TOOLS))
+        self.assertEqual([t["name"] for t in T.listed("entry")], ["flow", "search", "act"])
         for t in listed:
             self.assertEqual(t["inputSchema"]["type"], "object", t["name"])
             self.assertFalse(t["inputSchema"]["additionalProperties"], t["name"])
+            self.assertEqual(t["outputSchema"]["type"], "object", t["name"])
+            if jsonschema:
+                jsonschema.Draft202012Validator.check_schema(t["outputSchema"])
+                jsonschema.Draft202012Validator.check_schema(t["inputSchema"])
+            for hint in ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"):
+                self.assertIsInstance(t["annotations"][hint], bool, (t["name"], hint))
             self.assertTrue(t["annotations"]["readOnlyHint"], t["name"])
             self.assertFalse(t["annotations"]["openWorldHint"], t["name"])
+        self.assertEqual(set(T.TOOLS["act"][2]["properties"]["tool"]["enum"]), set(T.TOOLS) - set(T.ENTRY))
 
     def test_seat(self):
         failed, got = self.call("seat")
@@ -170,6 +187,55 @@ class ReadTools(Base):
         _f, got = self.call("doctor", {"company": "example-co"})
         self.assertEqual(got["session"]["title"], "Shift doctor")
         self.assertEqual(got["reports"][-1]["type"], "ghost.report")
+
+    def test_handles_are_the_arguments_of_the_tool_that_opens_them(self):
+        run = self.call("runs", {"company": "example-co"})[1]["runs"][0]
+        self.assertEqual(run["ref"], "GS-12")
+        self.assertEqual(self.call("run", {"company": "example-co", "ref": run["ref"]})[1]["session_id"], F.SES)
+        q = self.call("needs_you")[1]["requests"][0]["ref"]
+        self.assertEqual(self.call("request", {"company": "example-co", "ref": q})[1]["ref"], q)
+        page = self.call("pages", {"company": "example-co"})[1]["pages"][0]["page_id"]
+        self.assertEqual(self.call("page", {"company": "example-co", "page_id": page})[1]["page_id"], page)
+
+    def test_search_finds_tools_and_things_each_with_how_to_open_it(self):
+        _f, got = self.call("search")
+        self.assertEqual({t["name"] for t in got["tools"]}, set(T.TOOLS) - set(T.ENTRY))
+        self.assertEqual(got["items"], [])
+        self.assertEqual([p for m, p, q in self.asked()], [], "listing the tools reads nothing")
+        _f, got = self.call("search", {"q": "live transcript"})
+        self.assertEqual([t["name"] for t in got["tools"]], ["transcript"])
+        _f, got = self.call("search", {"q": "importer", "kinds": ["tickets"]})
+        self.assertEqual(got["items"], [{"kind": "ticket", "company": "example-co", "ref": "EXA-7", "title": "Ship the importer",
+                                         "state": "Todo", "use": {"tool": "tickets", "arguments": {"companies": ["example-co"], "q": "EXA-7"}}}])
+        _f, got = self.call("search", {"q": "preview", "kinds": ["sessions", "pages"]})
+        session = got["items"][0]
+        self.assertEqual(session["use"], {"tool": "run", "arguments": {"company": "example-co", "ref": "GS-12"}})
+        failed, opened = self.call("act", session["use"])
+        self.assertFalse(failed, opened)
+        self.assertEqual(opened["answer"]["session_id"], F.SES)
+        self.assertEqual([i["kind"] for i in got["items"]], ["session", "session", "page"])
+        self.assertTrue(self.call("search", {"kinds": ["everything"]})[0])
+
+    def test_act_uses_or_describes_a_detailed_tool(self):
+        _f, got = self.call("act", {"tool": "transcript", "describe": True})
+        self.assertEqual(got["definition"]["inputSchema"]["required"], ["company", "ref"])
+        self.assertEqual(got["definition"]["outputSchema"], T.OUTPUTS["transcript"])
+        _f, got = self.call("act", {"tool": "seat"})
+        self.assertEqual(got["answer"]["sub"], "seat-uid-1")
+        failed, got = self.call("act", {"tool": "runs", "arguments": {"company": "Not A Slug"}})
+        self.assertTrue(failed)
+        self.assertEqual(got["tool"], "runs")
+        self.assertIn("short name", got["error"])
+        self.assertTrue(self.call("act", {"tool": "act"})[0], "act doesn't use itself")
+        self.assertTrue(self.call("act", {"tool": "flow"})[0], "the entry set is called by its own name")
+
+    def test_the_short_text_says_what_happened_and_the_handles(self):
+        _f, got = self.call("runs", {"company": "example-co"})
+        self.assertEqual(T.summary("runs", False, got), "runs: 2 runs (first: GS-12, GS-13); the full answer is structuredContent.")
+        _f, got = self.call("flow", {"companies": ["example-co"]})
+        self.assertEqual(T.summary("flow", False, got),
+                         "flow over 7 days: example-co: started 6, merged 3, live 1; stuck: review 1, pin 2; held cards: 4")
+        self.assertEqual(T.summary("seat", True, {"error": "token expired", "status": 401}), "seat: refused (401): token expired")
 
     def test_refusals_are_words_never_a_crash(self):
         self.assertEqual(self.call("nope")[1]["error"], "no tool nope")
@@ -304,13 +370,33 @@ class OverStdio(Base):
                     await s.initialize()
                     names = [t.name for t in (await s.list_tools()).tools]
                     res = await s.call_tool("flow", {"companies": ["example-co"]})
-                    bad = await s.call_tool("runs", {"company": "BAD"})
-                    return names, res, bad
-        names, res, bad = asyncio.run(asyncio.wait_for(talk(), 60))
-        self.assertEqual(names, list(T.TOOLS))
+                    used = await s.call_tool("act", {"tool": "runs", "arguments": {"company": "example-co"}})
+                    hidden = await s.call_tool("runs", {"company": "example-co"})
+                    bad = await s.call_tool("act", {"tool": "runs", "arguments": {"company": "BAD"}})
+                    return names, res, used, hidden, bad
+        names, res, used, hidden, bad = asyncio.run(asyncio.wait_for(talk(), 60))
+        self.assertEqual(names, ["flow", "search", "act"])
         self.assertEqual(res.structured_content["companies"]["example-co"]["days"][0]["merged"], 2)
-        self.assertEqual(json.loads(res.content[0].text), res.structured_content)
+        self.assertTrue(res.content[0].text.startswith("flow over 7 days: example-co: started 6"))
+        self.assertEqual(used.structured_content["answer"]["runs"][0]["ref"], "GS-12")
+        self.assertEqual(hidden.structured_content["runs"][0]["ref"], "GS-12", "a detailed tool is called by its own name too")
         self.assertTrue(bad.is_error)
+        self.assertIn("refused", bad.content[0].text)
+
+    def test_the_caller_is_read_from_each_request(self):
+        meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientInfo": {"name": "claude-code", "version": "3.1"},
+                "io.modelcontextprotocol/clientCapabilities": {"extensions": {"io.modelcontextprotocol/tasks": {}}}}
+        self.assertEqual(BIN.caller(meta), {"client": "claude-code 3.1", "protocol": "2026-07-28",
+                                            "extensions": ["io.modelcontextprotocol/tasks"]})
+        self.assertEqual(BIN.caller(None), {"client": None, "protocol": None, "extensions": []})
+
+    def test_http_waits_for_its_sign_in(self):
+        p = subprocess.run([sys.executable, str(REPO / "bin" / "bromigos-mcp"), "serve", "--transport", "http"],
+                           capture_output=True, text=True, env=self.env(), timeout=30)
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("OAuth 2.1", p.stderr)
+        self.assertEqual(p.stdout, "", "nothing on stdout: it is the protocol's")
 
     def test_both_protocol_eras(self):
         meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {},
@@ -334,17 +420,25 @@ class OverStdio(Base):
             finally:
                 p.stdin.close()
                 p.wait(timeout=30)
+                p.stdout.close()
             return got
 
         got = session({"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": meta}},
-                      {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "seat", "arguments": {}, "_meta": meta}})
+                      {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "seat", "arguments": {}, "_meta": meta}},
+                      {"jsonrpc": "2.0", "id": 3, "method": "tools/list", "params": {"_meta": meta}})
         self.assertIn("2026-07-28", got[1]["result"]["supportedVersions"])
+        self.assertNotIn("logging", got[1]["result"]["capabilities"], "diagnostics go to stderr, never to the client")
         self.assertEqual(got[2]["result"]["structuredContent"]["sub"], "seat-uid-1")
+        self.assertEqual(got[2]["result"]["resultType"], "complete")
+        tools = {t["name"]: t for t in got[3]["result"]["tools"]}
+        self.assertEqual(list(tools), ["flow", "search", "act"])
+        self.assertEqual(tools["flow"]["outputSchema"], T.OUTPUTS["flow"])
+        self.assertTrue(tools["search"]["annotations"]["idempotentHint"])
         got = session({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
                           "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}},
                       {"jsonrpc": "2.0", "method": "notifications/initialized"},
                       {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
-        self.assertEqual(len(got[2]["result"]["tools"]), len(T.TOOLS))
+        self.assertEqual(len(got[2]["result"]["tools"]), len(T.ENTRY))
 
 
 if __name__ == "__main__":
