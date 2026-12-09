@@ -1,0 +1,267 @@
+"""Stand-ins for the tests of `bromigos mcp` (tests/ghosts/test_coordinator_mcp.py): the session store's
+people's API, cut to the routes the coordinator's tools read and write, and a sign-in system (the
+authorization server and the account site in one) that does the phone's PKCE flow with a password.
+Every name is made up: the company is example-co, the seat is a service identity of a made-up platform."""
+import base64
+import hashlib
+import json
+import secrets
+import threading
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+COMPANY = "example-co"
+PASSWORD = "a-long-test-password-not-a-real-one"
+IDENTIFIER = "coordinator@coordinator.invalid"
+SES = "ses_0k2m4n6p8q0r2s4t6v8w0x2y4z"
+SES_DOCTOR = "ses_1a3b5c7d9e1f3g5h7j9k1m3n5p"
+REQ = "req_0a1b2c3d4e5f6g7h8j9k0m1n2p"
+REQ_RESERVED = "req_1a1b2c3d4e5f6g7h8j9k0m1n2p"
+
+
+def _listed(items):
+    return {"count": len(items), "items": items, "truncated": False}
+
+
+def _item(short):
+    return {"kind": "fleet_task", "company": COMPANY, "session_id": SES, "short_id": short, "title": "Fix the preview", "open": "/x"}
+
+
+STATS = {
+    "schema": 1,
+    "landed": {"series": [{"at": "2026-12-07T00:00:00-08:00", "company": COMPANY, "partial": False, **_listed([_item("GS-1"), _item("GS-2")])},
+                          {"at": "2026-12-08T00:00:00-08:00", "company": COMPANY, "partial": True, **_listed([_item("GS-3")])}],
+               "by_ghost": [{"company": COMPANY, "ghost": "max", **_listed([_item("GS-1"), _item("GS-3")])},
+                            {"company": COMPANY, "ghost": None, **_listed([_item("GS-2")])}]},
+    "flow": {"state": "ok",
+             "series": [{"at": "2026-12-07T00:00:00-08:00", "company": COMPANY, "partial": False, "worked_on": _listed([_item("GS-1")] * 4),
+                         "fully_done": _listed([_item("GS-1")])},
+                        {"at": "2026-12-08T00:00:00-08:00", "company": COMPANY, "partial": True, "worked_on": _listed([_item("GS-3")] * 2),
+                         "fully_done": _listed([])}],
+             "middle": {"review": _listed([_item("GS-4")]), "merge": _listed([]), "pin": _listed([_item("GS-5"), _item("GS-6")]),
+                        "roll": _listed([]), "publish": _listed([]), "check": _listed([])}},
+    "fleet": {"state": "ok", "slots": {"in_use": 3, "capacity": 6},
+              "runners": [{"label": "lab-amd64", "running": 3, "queued": 7, "max": 4, "companies": [COMPANY]}], "missing": []},
+    "accounts": {"state": "ok", "items": [{"label": "Claude account 1", "state": "ok", "week": {"used_pct": 41, "resets_at": "2026-12-12T00:00:00Z"},
+                                           "five_hour": {"used_pct": 12}, "benched_until": None}]},
+    "schedules": {"totals": {"wrote": {"claude": 4, "gateway": 9, "local": 20}}},
+}
+COMMAND = {
+    "schema": 1, "counts": {"needs_you": 2},
+    "needs_you": [{"company": COMPANY, "kind": "request"}, {"company": COMPANY, "kind": "stuck"}],
+    "now": [{"company": COMPANY, "mover": "ghost", "waits_for": "A ghost is on it"}],
+    "others": [{"company": COMPANY, "mover": "reviewer", "waits_for": "Waits for the reviewer"},
+               {"company": COMPANY, "mover": "reviewer", "waits_for": "Waits for the reviewer"}],
+    "not_yet": [{"company": COMPANY, "mover": "ticket", "waits_for": "Waits for ACME-63 to be done"}],
+    "waiting_line": "Parked, starting by themselves: 1.",
+}
+ROW = {"session_id": SES, "short_id": "GS-12", "kind": "fleet_task", "title": "Fix the preview", "ghost": "max",
+       "snapshot": {"lane": "working", "phrase": "Working"}, "waits_for": "A ghost is on it", "mover": "ghost",
+       "writer": {"family": "claude", "model": "Claude Opus", "harness": "Claude Code", "plan": "Claude account 1"},
+       "reviewer": [{"seat": "gate", "family": "gpt", "model": "GPT"}], "updated_at": "2026-12-08T10:00:00Z", "last_seq": 3}
+ROW2 = dict(ROW, session_id="ses_2b4c6d8e0f2g4h6j8k0m2n4p6q", short_id="GS-13", ghost="ada",
+            writer={"family": "lab", "model": "Qwen", "harness": "OpenCode", "plan": "the lab"})
+DOCTOR_ROW = dict(ROW, session_id=SES_DOCTOR, short_id="GS-2", kind="schedule", title="Shift doctor", ghost=None)
+DETAIL = {"schema": 1, "session": ROW, "work": {"title": "Fix the preview", "origin": "owner"},
+          "attempts": [{"attempt_id": "att_1", "mode": "new", "engine": "claude", "model": "claude-opus", "account": "Claude account 1",
+                        "started_at": "2026-12-08T09:00:00Z", "ended_at": "2026-12-08T09:40:00Z", "outcome": "succeeded",
+                        "native": "ghrun:7000000001", "usage": {"writer": {"input": 1200, "output": 300}}}],
+          "provider_refs": [{"provider": "github", "native_kind": "issue", "display": "example-co/widgets#34", "url": "https://github.com/example-co/widgets/issues/34"}],
+          "capabilities": {"transcript": {"state": "available", "open": None}, "diff": {"state": "elsewhere", "open": "https://github.com/example-co/widgets/pull/35"}}}
+EVENTS = [{"seq": n, "type": t, "occurred_at": "2026-12-08T09:0%dZ" % n, "actor": {"kind": "system"}, "payload": {"n": n}}
+          for n, t in ((1, "session.opened"), (2, "attempt.started"), (3, "ghost.report"))]
+REQUESTS = [
+    {"request_id": REQ, "short_id": "Q-7", "short_session": "GS-12", "category": "clarify", "reserved": False, "question": "Which branch?",
+     "recommendation": "main", "expires_at": "2026-12-10T00:00:00Z", "state": "open", "version": 1, "eligible_me": True,
+     "options": [{"id": "main", "label": "main", "kind": "choose"}, {"id": "no", "label": "Neither", "kind": "decline"}]},
+    {"request_id": REQ_RESERVED, "short_id": "Q-8", "short_session": "GS-12", "category": "money", "reserved": True, "question": "Buy it?",
+     "recommendation": None, "expires_at": "2026-12-10T00:00:00Z", "state": "open", "version": 1, "eligible_me": False,
+     "options": [{"id": "no", "label": "No", "kind": "decline"}, {"id": "me", "label": "I'll do it", "kind": "owner_does_it"}]},
+]
+TRACKER = {"schema": 1, "items": [
+    {"company": COMPANY, "tracker": "plane", "project": "EXA", "ref": "EXA-7", "title": "Ship the importer", "state": "Todo", "labels": ["agent-ready"]},
+    {"company": COMPANY, "tracker": "linear", "project": "ENG", "ref": "ENG-9", "title": "Fix login", "state": "Backlog", "labels": []}],
+    "projects": [{"company": COMPANY, "tracker": "plane", "project": "EXA", "synced_at": "2026-12-08T10:00:00Z"}]}
+CHANNEL = {"schema": 1, "items": [{"id": "dir_1", "kind": "message", "author": {"kind": "person", "name": "Coordinator"}, "text": "Status?",
+                                   "state": "answered", "answers": [{"author": {"kind": "vector"}, "text": "On it"}]}]}
+PAGES = {"schema": 1, "company": COMPANY, "pages": [{"page_id": "pg_abcd1234", "title": "How work flows", "pinned": True, "version": 3}]}
+PAGE = {"schema": 1, "page": {"page_id": "pg_abcd1234", "title": "How work flows"}, "version": 3, "declaration": {"widgets": []}, "versions": []}
+TRANSCRIPT = {"schema": 1, "lines": [{"n": 1, "role": "assistant", "text": "Reading the ticket."}], "next": 1}
+MESSAGES = {"schema": 1, "messages": [{"message_id": "msg_1", "kind": "note", "text": "tests are green", "state": "delivered"}], "next": None}
+
+
+class StoreState:
+    def __init__(self, tokens):
+        self.tokens = set(tokens)
+        self.requests = []      # (method, path, query, token, body)
+        self.lock = threading.Lock()
+
+
+class StoreHandler(BaseHTTPRequestHandler):
+    state = None
+
+    def log_message(self, *a):
+        pass
+
+    def send_json(self, code, body):
+        raw = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _route(self, method):
+        st = self.state
+        u = urllib.parse.urlsplit(self.path)
+        qs = dict(urllib.parse.parse_qsl(u.query))
+        token = self.headers.get("Authorization", "").removeprefix("Bearer ")
+        n = int(self.headers.get("Content-Length") or 0)
+        body = json.loads(self.rfile.read(n) or b"{}") if n else None
+        with st.lock:
+            st.requests.append((method, u.path, qs, token, body))
+        if token not in st.tokens:
+            return self.send_json(401, {"schema": 1, "error": {"code": "unauthorized", "message": "token expired"}})
+        parts = [urllib.parse.unquote(p) for p in u.path.split("/") if p]
+        if parts == ["v1", "me"]:
+            return self.send_json(200, {"schema": 1, "sub": "seat-uid-1", "tenants": [{"slug": COMPANY, "role": "member"}]})
+        if parts == ["v1", "stats"]:
+            return self.send_json(200, STATS)
+        if parts == ["v1", "command"]:
+            return self.send_json(200, COMMAND)
+        if parts == ["v1", "tracker"]:
+            return self.send_json(200, TRACKER)
+        if parts[:3] != ["v1", "t", COMPANY]:
+            return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+        rest = parts[3:]
+        if method == "GET":
+            if rest == ["sessions"]:
+                rows = [DOCTOR_ROW] if qs.get("kind") == "schedule" else [ROW, ROW2]
+                return self.send_json(200, {"schema": 1, "sessions": rows, "next": None})
+            if rest == ["resolve"]:
+                return self.send_json(200, {"schema": 1, "session_id": SES}) if qs.get("ref") in ("GS-12", "example-co/widgets#34") \
+                    else self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+            if len(rest) == 2 and rest[0] == "sessions" and rest[1] in (SES, SES_DOCTOR):
+                return self.send_json(200, DETAIL if rest[1] == SES else dict(DETAIL, session=DOCTOR_ROW))
+            if len(rest) == 3 and rest[0] == "sessions" and rest[2] == "events":
+                after = int(qs.get("after") or 0)
+                return self.send_json(200, {"schema": 1, "events": [e for e in EVENTS if e["seq"] > after], "next": None})
+            if len(rest) == 3 and rest[0] == "sessions" and rest[2] == "transcript":
+                return self.send_json(200, TRANSCRIPT)
+            if len(rest) == 3 and rest[0] == "sessions" and rest[2] == "messages":
+                return self.send_json(200, MESSAGES)
+            if rest == ["requests"]:
+                return self.send_json(200, {"schema": 1, "requests": [{k: v for k, v in r.items() if k != "options"} for r in REQUESTS], "next": None})
+            if len(rest) == 2 and rest[0] == "requests":
+                found = next((r for r in REQUESTS if rest[1] in (r["request_id"], r["short_id"])), None)
+                return self.send_json(200, dict({"schema": 1}, **found)) if found else self.send_json(404, {"schema": 1, "error": {"code": "not_found"}})
+            if rest == ["directions"]:
+                return self.send_json(200, CHANNEL)
+            if rest == ["pages"]:
+                return self.send_json(200, PAGES)
+            if rest[:2] == ["pages", "pg_abcd1234"]:
+                return self.send_json(200, PAGE if len(rest) == 2 else {"schema": 1, "page": PAGE["page"], "widgets": []})
+        return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+
+    def do_GET(self):  # noqa: N802
+        self._route("GET")
+
+    def do_POST(self):  # noqa: N802
+        self._route("POST")
+
+
+class SignIn:
+    """The sign-in system's state: the codes it gave and the tokens it issued."""
+
+    def __init__(self):
+        self.pending = {}       # flow id -> (challenge, state)
+        self.codes = {}         # code -> challenge
+        self.issued = []        # access tokens issued
+        self.refreshes = []     # refresh tokens issued
+        self.logins = 0
+        self.password_tries = []
+        self.lock = threading.Lock()
+
+
+class SignInHandler(BaseHTTPRequestHandler):
+    """Hydra's /oauth2/auth and /oauth2/token, and the account site's login flow, on one address."""
+    state = None
+    base = None
+
+    def log_message(self, *a):
+        pass
+
+    def redirect(self, to):
+        self.send_response(303)
+        self.send_header("Location", to)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def send_json(self, code, body):
+        raw = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self):  # noqa: N802
+        u = urllib.parse.urlsplit(self.path)
+        qs = dict(urllib.parse.parse_qsl(u.query))
+        st = self.state
+        if u.path == "/oauth2/auth":
+            flow = secrets.token_hex(4)
+            with st.lock:
+                st.pending[flow] = (qs["code_challenge"], qs["state"], qs["redirect_uri"])
+            return self.redirect(f"{self.base}/login?flow={flow}")
+        if u.path == "/self-service/login/flows":
+            return self.send_json(200, {"ui": {"action": f"{self.base}/self-service/login?flow={qs['id']}",
+                                               "nodes": [{"attributes": {"name": "csrf_token", "value": "csrf-1"}}]}})
+        if u.path == "/oauth2/login":
+            challenge, state, redirect = st.pending.pop(qs["flow"])
+            code = secrets.token_hex(8)
+            with st.lock:
+                st.codes[code] = challenge
+            return self.redirect(f"{redirect}?code={code}&state={urllib.parse.quote(state)}")
+        return self.send_json(404, {})
+
+    def do_POST(self):  # noqa: N802
+        u = urllib.parse.urlsplit(self.path)
+        qs = dict(urllib.parse.parse_qsl(u.query))
+        n = int(self.headers.get("Content-Length") or 0)
+        form = dict(urllib.parse.parse_qsl(self.rfile.read(n).decode()))
+        st = self.state
+        if u.path == "/self-service/login":
+            with st.lock:
+                st.password_tries.append(form.get("identifier"))
+            if form.get("password") != PASSWORD or form.get("identifier") != IDENTIFIER or form.get("csrf_token") != "csrf-1":
+                return self.redirect(f"{self.base}/login?flow={qs['flow']}")
+            return self.redirect(f"{self.base}/oauth2/login?flow={qs['flow']}")
+        if u.path == "/oauth2/token":
+            if form.get("grant_type") == "authorization_code":
+                challenge = st.codes.pop(form.get("code"), None)
+                got = base64.urlsafe_b64encode(hashlib.sha256(form.get("code_verifier", "").encode()).digest()).rstrip(b"=").decode()
+                if challenge is None or got != challenge:
+                    return self.send_json(400, {"error": "invalid_grant"})
+                with st.lock:
+                    st.logins += 1
+            elif form.get("grant_type") == "refresh_token":
+                if form.get("refresh_token") not in st.refreshes:
+                    return self.send_json(400, {"error": "invalid_grant"})
+            else:
+                return self.send_json(400, {"error": "unsupported_grant_type"})
+            access, refresh = "seat-" + secrets.token_hex(6), "refresh-" + secrets.token_hex(6)
+            with st.lock:
+                st.issued.append(access)
+                st.refreshes.append(refresh)
+            return self.send_json(200, {"access_token": access, "refresh_token": refresh, "expires_in": 3600, "token_type": "bearer"})
+        return self.send_json(404, {})
+
+
+def serve(handler_cls, **attrs):
+    cls = type(handler_cls.__name__, (handler_cls,), attrs)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), cls)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    cls.base = base
+    return srv, base

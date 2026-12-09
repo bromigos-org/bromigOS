@@ -57,6 +57,9 @@ def files():
             REPO / "desktop" / "tests" / "test_shift_notices.py"]
     # slice 2b: your own sessions, notes, mailboxes, editions, the hook and the MCP server
     out += [REPO / "lib" / "bromigos_ghostmail.py", REPO / "bin" / "bromigos-ghosts-mcp"]
+    # the coordinator's MCP server and its seat's sign-in
+    out += [REPO / "bin" / "bromigos-mcp", REPO / "lib" / "bromigos_mcp.py", REPO / "lib" / "bromigos_seat.py",
+            REPO / "docs" / "coordinator-mcp.md", REPO / "manual" / "src" / "coordinator-mcp.md"]
     # connections, and the doctor's ghosts checks
     out += [REPO / "bin" / "bromigos-connect", REPO / "lib" / "bromigos_gcloud_connect.py", REPO / "lib" / "bromigos_claude_connect.py", REPO / "lib" / "bromigos_term.py", REPO / "bin" / "bromigos-company", REPO / "bin" / "bromigos-import", REPO / "bin" / "bromigos-desk", REPO / "lib" / "bromigos_claude_export.py", REPO / "homelab" / "lib" / "bromigos_homelab" / "ghostsdoctor.py",
             REPO / "homelab" / "tests" / "test_lab_ghosts_doctor.py"]

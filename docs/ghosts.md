@@ -782,6 +782,8 @@ edition's audience sees anything, and the link grants nothing by itself.
 
 ### The MCP server
 
+(The coordinator's own server, with flow, runs, tickets, pages and more as a seat of its own, is `bromigos mcp`: [coordinator-mcp.md](coordinator-mcp.md).)
+
 `bin/bromigos-ghosts-mcp` serves three tools over stdio: `send(to, text, reply_to)`,
 `ask(to, text)` and `inbox()`. Its session is the registration of `CLAUDE_CODE_SESSION_ID`,
 else the one whose `pid` is the server's parent process (Claude Code started it), else none

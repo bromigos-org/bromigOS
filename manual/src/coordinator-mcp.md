@@ -1,0 +1,48 @@
+# The coordinator's MCP server
+
+If a Claude Code session runs your build (reads how work flows, reviews and merges, briefs builders), `bromigos mcp` gives it a direct line to your lab: how work flows in each company, the runs, the tickets, the lead's channel, the questions waiting on Needs you, sessions and their transcripts, pages and Dossiers, your model accounts' usage and the shift doctor. No `gh`, no `kubectl`, no scripts.
+
+It signs in as **a seat of its own**: a service identity of your platform, a member of your companies. It never uses your sign-in, so it sees what a member sees and nothing more: your owners' pages, your direction to VECTOR, a question about money, secrets, legal terms or sending in your name stay yours.
+
+## Set it up
+
+1. **Make the seat, once.** With your own Vault login and gcloud sign-in:
+
+   ```
+   bromigos lab identity add coordinator --apply
+   ```
+
+   It makes the seat's password, the identity, and lets the builders' Vault token read that password. It prints the seat's account id: that goes into your session store's members list for each company, as `member`.
+
+2. **Check it.**
+
+   ```
+   bromigos mcp check
+   ```
+
+   says who the seat signed in as and which companies it reads, with its role in each.
+
+3. **Add it to the session's directory.**
+
+   ```
+   bromigos mcp install --project ~/work
+   ```
+
+   adds the server to that directory's `.mcp.json` and turns it on in its `.claude/settings.local.json`. A Claude Code session started there has the tools. Nothing else in either file changes.
+
+## What it can read
+
+| Tool | Answers |
+|---|---|
+| `flow` | per company and day: work started, merged and live; what's stuck between merged and live; what holds the rest and who moves it next; the runners' queue; the ghosts' merges a day |
+| `runs`, `run` | the runs, by ticket, ghost, model or lane; one run's attempts, model, account, outcome and logs |
+| `tickets` | your trackers' items, as your lab indexes them |
+| `channel` | a channel: messages to the lead, its answers and what came of them |
+| `needs_you`, `request` | the open questions, each marked whether the system may answer it (never a reserved one) |
+| `sessions`, `session`, `transcript`, `notes` | sessions of any kind, their events, transcripts and notes |
+| `pages`, `page` | your pages and Dossiers |
+| `usage` | each model account's week and five-hour use, and which model wrote your jobs' runs |
+| `doctor` | the shift doctor's latest reports |
+| `seat` | who the seat is, and its companies |
+
+`bromigos mcp tools` lists them. Every answer is your lab's own numbers and words; a number it can't know says why instead of showing a zero.
