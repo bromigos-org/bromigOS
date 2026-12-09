@@ -249,6 +249,10 @@ enum Cmd {
         /// Print the JSON document (schema in core/README.md)
         #[arg(long)]
         json: bool,
+        /// Wait for this app unit's window to close, then restart it (what `bromigos update`
+        /// starts in the background for an app in use)
+        #[arg(long, hide = true, value_name = "UNIT")]
+        after_close: Option<String>,
     },
     /// What's new in this release of bromigOS: the release notes installed with it (they
     /// read offline; the manual's "What's new" page)
@@ -885,9 +889,14 @@ fn run(paths: &Paths, dirs: &[std::path::PathBuf], cmd: Cmd) -> Result<i32> {
             json,
         ),
         Cmd::Restart {
+            after_close: Some(unit),
+            ..
+        } => Ok(bromigos_core::restartd::after_close(paths, &unit)),
+        Cmd::Restart {
             pieces,
             check,
             json,
+            after_close: None,
         } => restart_cmd(paths, &pieces, check, json),
         Cmd::Aur(a) => aur::aur_cmd(paths, a),
         Cmd::Boot(a) => boot_cmd(paths, a),
@@ -2625,19 +2634,18 @@ fn print_plans(plans: &[update::Plan]) {
             Need::Start => "start",
             Need::Notify => "ask (notification)",
             Need::Itself => "restarts itself",
-            Need::Stale => "stale (restart it yourself)",
+            Need::Relaunch => "restart (now, or when you close its window)",
         };
         println!("  {:<9} {need}: {}", p.what, p.why);
     }
 }
 
 fn print_done(done: &[update::Done]) -> bool {
-    if done.is_empty() {
+    if update::listed(done).next().is_none() {
         println!("  nothing to restart");
     }
-    let mut ok = true;
-    for d in done {
-        ok &= d.ok;
+    let ok = done.iter().all(|d| d.ok);
+    for d in update::listed(done) {
         let mark = if d.ok { "" } else { "FAILED: " };
         match &d.detail {
             Some(x) => println!("  {:<9} {mark}{} ({x})", d.what, d.action),
@@ -2954,9 +2962,9 @@ fn update_cmd(paths: &Paths, f: &UpdateFlags, channel: Option<&str>) -> Result<i
             "bromigos update: done, but AUR packages weren't all updated (above: what and how to retry)"
         );
     }
-    // a new kernel or graphics driver: the update's last word
-    if let Some(n) = &r.reboot {
-        println!("\n{}", n.message);
+    // a new kernel, graphics driver or compositor: the update's last word, one plain line
+    if let Some(line) = update::finish_line(&r.restarts) {
+        println!("\n{line}");
     }
     Ok(if ok && r.theme_error.is_none() && aur_ok {
         0
@@ -3058,7 +3066,11 @@ fn restart_cmd(paths: &Paths, pieces: &[String], check: bool, json: bool) -> Res
         println!("{}", json!({"schema": SCHEMA, "plan": plans, "done": done}));
         return Ok(if done.iter().all(|d| d.ok) { 0 } else { 1 });
     }
-    Ok(if print_done(&done) { 0 } else { 1 })
+    let ok = print_done(&done);
+    if let Some(line) = update::finish_line(&done) {
+        println!("\n{line}");
+    }
+    Ok(if ok { 0 } else { 1 })
 }
 
 // ------------------------------------------------------------------ install, setup

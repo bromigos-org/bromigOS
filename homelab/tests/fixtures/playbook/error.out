@@ -1,0 +1,8 @@
+[ERROR]: couldn't resolve module/action 'nosuchmodule'. This often indicates a misspelling, missing collection, or incorrect module path.
+Origin: /lab/ansible/bad.yml:3:7
+
+1 - hosts: localhost
+2   tasks:
+3     - name: bad
+        ^ column 7
+

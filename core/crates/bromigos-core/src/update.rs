@@ -200,6 +200,69 @@ pub fn pacman_command(
 /// added to bromigOS joins it as a dependency, so a machine gets it with the meta package.
 pub const META: &str = "bromigos";
 
+/// An installed package from bromigOS's repository that is the very build the repository
+/// has, under a version pacman sorts newer: the same `<base>.r<count>.g<hash>`, its hash
+/// abbreviated shorter (git's `%h` gave 7 characters on one machine and 8 on another, and
+/// pacman sorts `r3.g6f8c6e3` above `r3.g6f8c6e3c`). pacman then says "local is newer"
+/// on every update and never replaces it; the update installs the repository's copy once.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Heal {
+    pub name: String,
+    pub installed: String,
+    pub repo: String,
+}
+
+/// `<pkgver>` without its `-<pkgrel>`, split at its `.g<hash>`.
+fn build_of(version: &str) -> Option<(&str, &str)> {
+    let pkgver = version.rsplit_once('-').map_or(version, |(v, _)| v);
+    let (base, hash) = pkgver.rsplit_once(".g")?;
+    (!hash.is_empty() && hash.chars().all(|c| c.is_ascii_hexdigit())).then_some((base, hash))
+}
+
+/// The installed version is the repository's build under a shorter hash.
+pub fn same_build_shorter(installed: &str, repo: &str) -> bool {
+    match (build_of(installed), build_of(repo)) {
+        (Some((ib, ih)), Some((rb, rh))) => ib == rb && rh.len() > ih.len() && rh.starts_with(ih),
+        _ => false,
+    }
+}
+
+/// The packages to put back to the repository's copy, from `pacman -Sl bromigos` (C
+/// locale): `bromigos NAME VERSION [installed: LOCAL]`.
+pub fn heals(sync_list: &str) -> Vec<Heal> {
+    sync_list
+        .lines()
+        .filter_map(|l| {
+            let (head, local) = l.split_once(" [installed: ")?;
+            let local = local.strip_suffix(']')?.trim();
+            let mut w = head.split_whitespace();
+            let (repo_name, name, version) = (w.next()?, w.next()?, w.next()?);
+            (repo_name == crate::channel::REPO && same_build_shorter(local, version)).then(|| {
+                Heal {
+                    name: name.to_owned(),
+                    installed: local.to_owned(),
+                    repo: version.to_owned(),
+                }
+            })
+        })
+        .collect()
+}
+
+/// `pacman -Sl bromigos` in the C locale, from the sync database as it is ("" when pacman
+/// can't say: no database yet).
+pub fn sync_list() -> String {
+    Command::new("pacman")
+        .args(["-Sl", crate::channel::REPO])
+        .env("LC_ALL", "C")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default()
+}
+
 /// The packages an update installs that aren't there: the meta package, on a bromigOS
 /// desktop (bromigos-desktop installed) that doesn't have it, as a desktop installed from
 /// the packages one by one, before the meta package carried everything, doesn't. With it
@@ -490,9 +553,10 @@ pub enum Need {
     /// A declared app that restarts itself when it can (`policy = "self"`).
     #[serde(rename = "self")]
     Itself,
-    /// A user service no drop-in declares runs a program that was replaced: reported, never
-    /// restarted from here.
-    Stale,
+    /// An app's own instance (a D-Bus-started or launched app's unit no drop-in declares)
+    /// runs a program that was replaced: restarted now unless its window is in focus; then
+    /// when that window closes ([`crate::restartd::relaunch_app`]).
+    Relaunch,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -630,6 +694,9 @@ pub fn pending(paths: &Paths) -> crate::reboot::Pending {
 #[derive(Debug, Clone, Serialize)]
 pub struct Done {
     pub what: String,
+    /// What it needed (the plan's), for the update's one closing line ([`finish_line`]).
+    #[serde(skip)]
+    pub need: Need,
     /// `restarted`, `reloaded`, or what the user has to do.
     pub action: String,
     pub ok: bool,
@@ -902,10 +969,7 @@ pub fn execute(paths: &Paths, plans: &[Plan]) -> Vec<Done> {
                     }
                 }
                 (_, Need::Itself) => ("restarts itself when it can", Ok(String::new())),
-                (_, Need::Stale) => (
-                    "left running: restart it yourself (systemctl --user restart)",
-                    Ok(String::new()),
-                ),
+                (_, Need::Relaunch) => crate::restartd::relaunch_app(paths, &env, p),
                 (_, Need::Relogin) => ("log out and back in to run it", Ok(String::new())),
                 // a piece held back: it keeps running on the libraries it loaded
                 (Some(_), Need::Reboot) => (
@@ -918,6 +982,7 @@ pub fn execute(paths: &Paths, plans: &[Plan]) -> Vec<Done> {
             let ok = r.is_ok();
             Done {
                 what: p.what.clone(),
+                need: p.need,
                 action: action.to_owned(),
                 ok,
                 detail: match r {
@@ -927,6 +992,49 @@ pub fn execute(paths: &Paths, plans: &[Plan]) -> Vec<Done> {
             }
         })
         .collect()
+}
+
+/// What only a restart of the computer (or a new login) finishes: said once, in one plain
+/// line at the end ("Restart the computer to finish: new kernel and desktop."), not as a
+/// line per piece. None: nothing waits.
+pub fn finish_line(done: &[Done]) -> Option<String> {
+    let has = |what: &str, need: Need| done.iter().any(|d| d.what == what && d.need == need);
+    let mut new = vec![];
+    if has("kernel", Need::Reboot) {
+        new.push("kernel");
+    }
+    if has("driver", Need::Reboot) {
+        new.push("graphics driver");
+    }
+    let desktop = has("hyprland", Need::Relogin);
+    if desktop {
+        new.push("desktop");
+    }
+    let reboot = done.iter().any(|d| d.need == Need::Reboot);
+    if new.is_empty() && !reboot {
+        return None;
+    }
+    let first = if reboot {
+        "Restart the computer to finish"
+    } else {
+        "Log out and back in (or restart the computer) to finish"
+    };
+    Some(match new.len() {
+        0 => format!("{first}."),
+        1 => format!("{first}: new {}.", new[0]),
+        n => format!(
+            "{first}: new {} and {}.",
+            new[..n - 1].join(", "),
+            new[n - 1]
+        ),
+    })
+}
+
+/// The restart list's lines: what waits for a restart of the computer or a new login is
+/// left to [`finish_line`].
+pub fn listed(done: &[Done]) -> impl Iterator<Item = &Done> {
+    done.iter()
+        .filter(|d| !matches!(d.need, Need::Reboot | Need::Relogin))
 }
 
 /// The restarts the running pieces need now (no package step): what `bromigos restart`
@@ -950,7 +1058,10 @@ pub fn restart_plan_for(
     units: &[String],
     changed: &[String],
 ) -> Vec<Plan> {
-    let proc = Path::new("/proc");
+    // $BROMIGOS_PROC: another process tree to read (the CLI tests' empty one, so a test
+    // never plans a restart of the machine's own services)
+    let proc_root = std::env::var_os("BROMIGOS_PROC").unwrap_or_else(|| "/proc".into());
+    let proc = Path::new(&proc_root);
     let runs = running(proc);
     let uid = rustix::process::getuid().as_raw();
     if only.is_empty() && units.is_empty() {
@@ -1036,6 +1147,9 @@ pub trait PackageIo {
     fn installed(&mut self) -> BTreeMap<String, Installed>;
     /// The pre snapshot (None: no snapshots here).
     fn snapshot_before(&mut self) -> Result<Option<crate::snapshot::Marker>, String>;
+    /// `pacman -Sl bromigos`: the repository's versions, and the installed ones that differ
+    /// ([`heals`]).
+    fn sync_list(&mut self) -> String;
     /// `sudo pacman -Syu`: its exit code.
     fn pacman(
         &mut self,
@@ -1127,7 +1241,14 @@ pub fn packages(io: &mut dyn PackageIo, o: &PackageOpts) -> Result<Packages, Str
         Some(_) => io.say("== snapshot: the transaction's own"),
         None => io.say(&format!("== snapshot: none ({})", o.snapshots)),
     }
-    let adds = adds(&out.before);
+    let mut adds = adds(&out.before);
+    for h in heals(&io.sync_list()) {
+        io.say(&format!(
+            "== packages: {} {} is the repository's {} under a shorter name; this update puts the repository's copy in its place, once, so pacman stops calling yours newer",
+            h.name, h.installed, h.repo
+        ));
+        adds.push(format!("{}/{}", crate::channel::REPO, h.name));
+    }
     io.say(&format!(
         "== packages: sudo pacman {}{}{}",
         if o.downgrade { "-Syuu" } else { "-Syu" },
@@ -1224,6 +1345,9 @@ impl PackageIo for SystemIo<'_> {
     }
     fn snapshot_before(&mut self) -> Result<Option<crate::snapshot::Marker>, String> {
         crate::snapshot::before(self.env, &mut crate::install::System)
+    }
+    fn sync_list(&mut self) -> String {
+        sync_list()
     }
     fn pacman(
         &mut self,
@@ -1952,6 +2076,7 @@ mod tests {
         due: Result<Vec<Available>, String>,
         aur_code: i32,
         aur_sets: Vec<(&'static str, &'static str)>,
+        sync: String,
     }
 
     impl Fake {
@@ -1974,6 +2099,7 @@ mod tests {
                 }]),
                 aur_code: 0,
                 aur_sets: vec![("cowsay", "3.8.4-1")],
+                sync: String::new(),
             }
         }
         fn set(&mut self, sets: &[(&str, &str)]) {
@@ -1996,6 +2122,9 @@ mod tests {
                 last: 10,
                 own_pre: Some(11),
             }))
+        }
+        fn sync_list(&mut self) -> String {
+            self.sync.clone()
         }
         fn pacman(
             &mut self,
@@ -2051,6 +2180,99 @@ mod tests {
             helper: Helper::Paru,
             unattended,
         }
+    }
+
+    #[test]
+    fn what_waits_for_a_restart_is_one_plain_line() {
+        let d = |what: &str, need: Need| Done {
+            what: what.into(),
+            need,
+            action: "x".into(),
+            ok: true,
+            detail: None,
+        };
+        let done = [
+            d("waybar", Need::Restart),
+            d("kernel", Need::Reboot),
+            d("hyprland", Need::Relogin),
+            d("live", Need::Reboot),
+        ];
+        assert_eq!(
+            finish_line(&done).as_deref(),
+            Some("Restart the computer to finish: new kernel and desktop.")
+        );
+        assert_eq!(
+            listed(&done).map(|d| d.what.as_str()).collect::<Vec<_>>(),
+            ["waybar"],
+            "not as a list"
+        );
+        assert_eq!(
+            finish_line(&[d("hyprland", Need::Relogin)]).as_deref(),
+            Some("Log out and back in (or restart the computer) to finish: new desktop.")
+        );
+        assert_eq!(
+            finish_line(&[d("kernel", Need::Reboot), d("driver", Need::Reboot)]).as_deref(),
+            Some("Restart the computer to finish: new kernel and graphics driver.")
+        );
+        assert_eq!(finish_line(&[d("waybar", Need::Restart)]), None);
+    }
+
+    #[test]
+    fn same_build_under_a_shorter_hash_is_put_back_once() {
+        assert!(same_build_shorter(
+            "0.0.0.r3.g6f8c6e3-1",
+            "0.0.0.r3.g6f8c6e3c-1"
+        ));
+        // a newer build, a different commit, the longer one installed: never
+        assert!(!same_build_shorter(
+            "0.0.0.r4.g6f8c6e3-1",
+            "0.0.0.r3.g6f8c6e3c-1"
+        ));
+        assert!(!same_build_shorter(
+            "0.0.0.r3.g1234567-1",
+            "0.0.0.r3.g6f8c6e3c-1"
+        ));
+        assert!(!same_build_shorter(
+            "0.0.0.r3.g6f8c6e3c-1",
+            "0.0.0.r3.g6f8c6e3-1"
+        ));
+        assert!(!same_build_shorter("1.2-1", "1.2-1"));
+        let list = "bromigos bromigos-keyring 0.0.0.r3.g6f8c6e3c-1 [installed: 0.0.0.r3.g6f8c6e3-1]\n\
+                    bromigos bromigos-core 0.1.2.r9.gaaaaaaaa-1 [installed]\n\
+                    bromigos bromigos-widgets 0.1.2.r9.gbbbbbbbb-1\n\
+                    bromigos bromigos-desktop 0.1.2.r8.gcccccccc-1 [installed: 0.1.2.r9.gddddddd-1]\n";
+        assert_eq!(
+            heals(list),
+            [Heal {
+                name: "bromigos-keyring".into(),
+                installed: "0.0.0.r3.g6f8c6e3-1".into(),
+                repo: "0.0.0.r3.g6f8c6e3c-1".into(),
+            }]
+        );
+        // inside the update's one sudo pacman, with --needed (which reinstalls a version
+        // that differs, here the repository's)
+        let mut f = Fake::new();
+        f.sync = list.into();
+        packages(&mut f, &opts(AurPlan::Skip { why: "off".into() })).unwrap();
+        assert!(
+            f.log.iter().any(|l| l == "sudo SNAP_PAC_SKIP=y pacman -Syu --needed bromigos/bromigos-keyring"),
+            "{:?}",
+            f.log
+        );
+        assert!(f.said.iter().any(|l| l.contains(
+            "bromigos-keyring 0.0.0.r3.g6f8c6e3-1 is the repository's 0.0.0.r3.g6f8c6e3c-1"
+        )));
+        // once: the same versions next time, nothing to put back
+        let mut f = Fake::new();
+        f.sync = "bromigos bromigos-keyring 0.0.0.r3.g6f8c6e3c-1 [installed]\n".into();
+        packages(&mut f, &opts(AurPlan::Skip { why: "off".into() })).unwrap();
+        assert!(
+            f.log
+                .iter()
+                .any(|l| l == "sudo SNAP_PAC_SKIP=y pacman -Syu"),
+            "{:?}",
+            f.log
+        );
     }
 
     #[test]

@@ -269,8 +269,20 @@ ends in ` (deleted)`). A unit's processes are found by their cgroup, under
 | app, `self` | Reported only. The app watches its own program and restarts itself when it's idle. |
 | app, `notify` | A notification asks you to quit the app and open it again. Nothing is stopped. |
 
-Any other user service whose processes run a replaced program is reported with the need
-`stale`, never restarted: you restart it yourself with `systemctl --user restart`.
+Any other user service whose processes run a replaced program is never left for you to
+restart by hand:
+
+- The desktop portals (`xdg-desktop-portal*`, the document and permission stores) and
+  gvfs's daemons are restarted (`systemctl --user try-restart`). Apps simply ask them again.
+- An app's own instance, a D-Bus-started `dbus-:…` unit or a launched `app-…` one (such as
+  Telegram's), has the need `relaunch`. When its window isn't the one in focus, or it has
+  none, it is stopped and started again with the same command line, through the
+  compositor. When it is in focus, the update says `restarts when you close it`, and a
+  background job (`bromigos restart --after-close UNIT`, its own user service) restarts it
+  once its window closes, or does nothing when the app quits.
+- Anything else gets the `notify` treatment above: a "Restart now" notification, since
+  restarting it unasked could cut off something in use, such as a call's audio.
+
 Services that hold one of bromigOS's pieces are left to the piece, and a declared app's
 processes don't count.
 
@@ -1419,7 +1431,9 @@ with `--json`. A refusal answers `{"ok": false, "error": "…"}` and exits 1.
 - A restart's `action` is `restarted`, `reloaded`, or what you must do, such as
   `log out and back in to run it` or `reboot to run it`. A `notify` restart's is
   `asked to restart (a notification)`, a `self` one's `restarts itself when it can`, and a
-  `stale` one's `left running: restart it yourself (systemctl --user restart)`.
+  `relaunch` one's `restarted` or `restarts when you close it`. In the terminal, what
+  waits for a restart of the computer or a new login isn't listed: the update ends with
+  one line, such as "Restart the computer to finish: new kernel and desktop."
 - `snapshot` is the pre and post pair around the package step. It's `null` when this
   machine has no snapshots, or with `--no-packages`.
 - `channel` is the channel the packages came from.

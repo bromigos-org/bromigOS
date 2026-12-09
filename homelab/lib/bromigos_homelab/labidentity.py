@@ -13,7 +13,14 @@ one step, in order:
 
 Without --apply it changes nothing: it says what each step would do, checks what each
 needs, and runs the playbook's own --check. With --apply it does the three, stopping at
-the first that fails; run it again after a failure: each step is safe to repeat.
+the first that fails; run it again after a failure: each step is safe to repeat (a
+password already in Vault is kept, never replaced). Before them, with --apply, it checks
+your gcloud sign-in and, when it has expired, runs `gcloud auth login` here first.
+
+It needs no checkouts of yours: it fetches the platform and lab repositories itself, into
+~/.cache/bromigos/repos/, newest from GitHub each run (offline: the copy it has, and how
+old it is). Your own checkouts are never touched. The playbook's output is cut to what it
+adds or changes and any failure.
 
     bromigos lab identity add NAME [--vault-tag TAG] [--apply]
                                     [--platform PATH] [--homelab PATH]
@@ -21,10 +28,9 @@ the first that fails; run it again after a failure: each step is safe to repeat.
   --vault-tag TAG   the playbook's tag for the identity's policy and role (desk-check for
                     desk-check-<company>); else the definition's metadata_public.vault_tag;
                     with neither, step 3 is left out and said so
-  --platform PATH   your checkout of the platform repository; else the overlay's
-                    repos.platform, else $BROMIGOS_PLATFORM_REPO
-  --homelab PATH    your checkout of the lab repository; else repos.homelab, else
-                    $BROMIGOS_HOMELAB_REPO
+  --platform PATH   use this folder for the platform repository, as it is (else
+                    $BROMIGOS_PLATFORM_REPO; else bromigos's own up-to-date copy)
+  --homelab PATH    the same for the lab repository ($BROMIGOS_HOMELAB_REPO)
 Vault's address: $VAULT_ADDR, else the overlay's endpoints.vault; its CA is $VAULT_CACERT
 or ~/.config/homelab/homelab-ca.crt.
 
@@ -43,6 +49,8 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+
+from . import managedrepos, playbook
 
 HOME = os.path.expanduser("~")
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
@@ -74,14 +82,59 @@ def _overlay(key):
     return str(bromigos_private.get(key, "") or "")
 
 
-def repo(given, key, env, what):
-    path = given or _overlay(key) or os.environ.get(env, "")
-    if not path:
-        raise Stop(f"where is your checkout of the {what} repository? --{what} PATH (or repos.{what} in your private overlay)")
-    path = os.path.expanduser(path)
-    if not os.path.isdir(path):
-        raise Stop(f"{path} is not a folder (your checkout of the {what} repository)")
-    return path
+def repo(given, env, name, fetch=None):
+    """The repository's files: --NAME PATH or $ENV as given, else bromigos's own copy, fetched
+    newest from GitHub (managedrepos). Never asks."""
+    try:
+        return (fetch or managedrepos.get)(name, override=given, env=env, say=lambda line: say(line))
+    except managedrepos.RepoError as error:
+        raise Stop(str(error)) from None
+
+
+# ------------------------------------------------------------------ gcloud
+
+def gcloud_account(platform):
+    """The account the platform's own deploy config names (identity/deploy/gcp/config.sh's
+    ACCOUNT), or "" for gcloud's active one."""
+    config = os.path.join(platform, "identity", "deploy", "gcp", "config.sh")
+    if not os.path.isfile(config):
+        return ""
+    try:
+        p = subprocess.run(["bash", "-c", 'source "$1" >/dev/null 2>&1; printf %s "${ACCOUNT-}"', "_", config],
+                           capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL, cwd=platform)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    account = p.stdout.strip()
+    return account if re.fullmatch(r"[A-Za-z0-9._%+@-]{1,200}", account or "") else ""
+
+
+def gcloud_signed_in(account):
+    args = ["gcloud", "auth", "print-access-token", "--quiet"] + (["--account", account] if account else [])
+    try:
+        return subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              timeout=60).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def gcloud_login(account):
+    """`gcloud auth login` on this terminal: the user's own sign-in, on their own computer."""
+    return subprocess.run(["gcloud", "auth", "login"] + ([account] if account else [])).returncode == 0
+
+
+def ensure_gcloud(platform, signed_in=gcloud_signed_in, login=gcloud_login, tty=None):
+    """The seeder's gcloud sign-in, fresh: checked quietly; expired, signed in again here."""
+    account = gcloud_account(platform)
+    if signed_in(account):
+        return
+    who = account or "your account"
+    if not (sys.stdin.isatty() if tty is None else tty):
+        raise Stop(f"your gcloud sign-in ({who}) has expired, and this isn't a terminal to sign in again on: "
+                   f"run it in a terminal and it signs you in first")
+    say(f"your gcloud sign-in ({who}) has expired: signing you in again (gcloud opens your browser)")
+    if not login(account) or not signed_in(account):
+        raise Stop(f"gcloud's sign-in didn't finish ({who}); nothing was changed. Run this again to retry")
+    say("gcloud: signed in")
 
 
 def definition(platform, name):
@@ -180,12 +233,15 @@ def make_password(vault, path, field):
 # ------------------------------------------------------------------ the steps
 
 def run_step(args, cwd):
-    """One step's own program, its output straight to the terminal (the seeder prints
-    the identity's uid; nothing either prints is a secret)."""
+    """One step's own program. The seeder's output goes straight to the terminal (it prints
+    the identity's uid; nothing it prints is a secret); the playbook's is cut to what it adds
+    or changes and any failure (playbook.run)."""
+    if args and args[0] == "ansible-playbook":
+        return playbook.run(args, cwd, say=lambda line: say("   " + line))
     return subprocess.run(args, cwd=cwd).returncode
 
 
-def add(argv, vault=None, run=run_step, which=shutil.which):
+def add(argv, vault=None, run=run_step, which=shutil.which, fetch=None, gcloud=None):
     opts = {"apply": False, "vault-tag": "", "platform": "", "homelab": ""}
     args, name = list(argv), ""
     while args:
@@ -200,26 +256,28 @@ def add(argv, vault=None, run=run_step, which=shutil.which):
             raise Stop(f"unknown option {a[:40]}: bromigos lab identity add NAME [--vault-tag TAG] [--apply]", BAD)
     if not NAME.fullmatch(name):
         raise Stop("name the identity as the platform's file does: bromigos lab identity add desk-check-example-co", BAD)
-    platform = repo(opts["platform"], "repos.platform", "BROMIGOS_PLATFORM_REPO", "platform")
+    platform = repo(opts["platform"], "BROMIGOS_PLATFORM_REPO", "platform", fetch)
     found = definition(platform, name)
     tag = opts["vault-tag"] or found["tag"]
     if tag and not TAG.fullmatch(tag):
         raise Stop(f"--vault-tag {tag[:40]}: the playbook's tag, such as desk-check", BAD)
-    homelab = repo(opts["homelab"], "repos.homelab", "BROMIGOS_HOMELAB_REPO", "homelab") if tag else ""
+    homelab = repo(opts["homelab"], "BROMIGOS_HOMELAB_REPO", "homelab", fetch) if tag else ""
     if vault is None:
         addr, token = vault_addr(), vault_token()
         vault = lambda method, path, body=None: vault_call(addr, token, method, path, body)  # noqa: E731
     # What every step needs, before any of them changes anything.
     seeder = os.path.join(platform, SEEDER)
     if not os.path.isfile(seeder):
-        raise Stop(f"your platform checkout has no {SEEDER}: update it (git pull)")
+        raise Stop(f"the platform repository ({platform}) has no {SEEDER}")
     missing = [tool for tool in SEEDER_NEEDS + (("ansible-playbook",) if tag else ()) if not which(tool)]
     if missing:
         raise Stop(f"this needs {', '.join(missing)} on this computer (and your gcloud sign-in as a project owner)")
     ansible_dir = os.path.join(homelab, "ansible") if tag else ""
     if tag and not os.path.isfile(os.path.join(ansible_dir, PLAYBOOK)):
-        raise Stop(f"your lab checkout has no ansible/{PLAYBOOK}: update it (git pull)")
+        raise Stop(f"the lab repository ({homelab}) has no ansible/{PLAYBOOK}")
     apply = opts["apply"]
+    if apply:
+        (gcloud or ensure_gcloud)(platform)
     say(f"{name}: {'doing' if apply else 'checking, changing nothing (--apply does it)'}")
 
     # 1. its password in Vault
@@ -228,9 +286,11 @@ def add(argv, vault=None, run=run_step, which=shutil.which):
         raise Stop(f"{found['path']} is there without the field {found['field']}: it is never overwritten here; "
                    "add the field yourself, or remove the entry", FAILED)
     if state == "there":
-        say(f"1. the password: already in Vault at {found['path']} ({found['field']}), kept")
+        say(f"1. the password: already there, kept (Vault, {found['path']} {found['field']})")
     elif apply:
-        say(f"1. the password: {make_password(vault, found['path'], found['field'])} in Vault at {found['path']} ({found['field']}), never shown")
+        made = make_password(vault, found["path"], found["field"])
+        say(f"1. the password: made in Vault at {found['path']} ({found['field']}), never shown" if made == "made"
+            else f"1. the password: already there, kept (Vault, {found['path']} {found['field']})")
     else:
         say(f"1. the password: would be made in Vault at {found['path']} ({found['field']}), random, never shown")
 

@@ -1227,7 +1227,9 @@ For power users:
 
 ## A service identity
 
-The platform keeps a few accounts that belong to no person. One example is a company's desk check (`desk-check-<company>`), which drives the desk's live page before a call. Each account is defined in the platform repository at `identity/kratos/service-identities/<name>.json`, and its password lives in Vault. `bromigos lab identity add <name>` gets one ready on a computer that has your Vault login (`vault login`), your gcloud sign-in as a project owner, and checkouts of the platform and lab repositories. It finds those checkouts through `--platform` and `--homelab`, else `repos.platform` and `repos.homelab` in your private overlay.
+The platform keeps a few accounts that belong to no person. One example is a company's desk check (`desk-check-<company>`), which drives the desk's live page before a call. Each account is defined in the platform repository at `identity/kratos/service-identities/<name>.json`, and its password lives in Vault. `bromigos lab identity add <name>` gets one ready on a computer that has your Vault login (`vault login`) and a gcloud sign-in as a project owner.
+
+It needs no checkouts of yours. It fetches the platform and lab repositories itself, into its own copies under `~/.cache/bromigos/repos/`, and brings them to the newest commit on GitHub every run. It uses the same access your own `git pull` does. Offline, it uses the copy it has and says how old it is. Your own checkouts are never touched, so work in them is safe. A clone you make at `~/.cache/bromigos/repos/<name>` yourself is used as it is and kept up to date. `--platform PATH` and `--homelab PATH` use a folder of yours instead, as it is.
 
 ```
 bromigos lab identity add desk-check-example-co --vault-tag desk-check            # checks and says, changes nothing
@@ -1238,7 +1240,9 @@ bromigos lab identity add desk-check-example-co --vault-tag desk-check --apply  
 2. **The identity.** The platform's seeder (`identity/deploy/gcp/seed-vault-identity.sh`) makes or updates the identity. It prints the identity's uid, which is what the lab names it by, for example in a company's members.
 3. **Its Vault policy and role.** The lab's playbook `ansible/playbooks/services/vault.yml` runs with `--tags <tag>`: first `--check`, then for real. The tag comes from `--vault-tag`, else from `vault_tag` in the definition's `metadata_public`. With neither, this step is left out and the command says so.
 
-Before any step, it checks that every step can run (the seeder, `node`, `npm`, `gcloud`, `vault`, `ansible-playbook` and the playbook). It stops at the first step that fails. Each step is safe to run again, so after a fix you run the same command.
+Before any step, it checks that every step can run (the seeder, `node`, `npm`, `gcloud`, `vault`, `ansible-playbook` and the playbook). With `--apply` it also checks your gcloud sign-in, for the account the platform's own deploy settings name. When the sign-in has expired, it runs `gcloud auth login` in your terminal first, then goes on. It stops at the first step that fails. Each step is safe to run again, so after a fix you run the same command. A password already in Vault says "already there, kept" and is never replaced.
+
+The playbook's own screen is cut down to plain lines: each task that adds or changes something, the playbook's own messages, and any failure with Ansible's reason. There are no cows and no timing tables.
 
 ## VECTOR and the lab
 

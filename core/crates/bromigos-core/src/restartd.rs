@@ -26,8 +26,16 @@
 //! notification.
 //!
 //! Every other user service running a replaced program is found too, by the cgroup of
-//! its processes, and only reported (`stale`): restarting what nobody declared could cut
-//! off something in use.
+//! its processes, and never left for the user to restart by hand ([`service_kind`]):
+//! - a service that is safe to restart at any time (the desktop portals, gvfs) is
+//!   restarted (`systemctl --user try-restart`);
+//! - an app's own instance (a D-Bus-started `dbus-:…` unit, a launched `app-…` one, such
+//!   as Telegram's) is restarted now when it isn't the window in focus (it is stopped and
+//!   started again with the same command line, through the compositor); when it is, it
+//!   restarts when its window closes (`bromigos restart --after-close UNIT`, in the
+//!   background), and the update says "restarts when you close it";
+//! - any other service gets the "Restart now" notification: restarting what nobody
+//!   declared without asking could cut off something in use (a call's audio).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -270,9 +278,38 @@ fn pids(ps: &[&Proc]) -> Vec<i32> {
     ps.iter().map(|p| p.pid).collect()
 }
 
+/// What an undeclared user service running a replaced program is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServiceKind {
+    /// Safe to restart at any time: it holds nothing the user would lose.
+    Safe,
+    /// An app's own instance: restarted unless in focus, else when its window closes.
+    App,
+    /// Anything else: asked first, with a notification.
+    Other,
+}
+
+/// The services a restart never costs the user anything: the desktop portals (apps ask
+/// them again), the document and permission stores, gvfs's daemons.
+pub const SAFE_SERVICES: &[&str] = &[
+    "xdg-desktop-portal",
+    "xdg-document-portal",
+    "xdg-permission-store",
+    "gvfs-",
+];
+
+pub fn service_kind(unit: &str) -> ServiceKind {
+    if SAFE_SERVICES.iter().any(|p| unit.starts_with(p)) {
+        ServiceKind::Safe
+    } else if unit.starts_with("dbus-:") || unit.starts_with("app-") {
+        ServiceKind::App
+    } else {
+        ServiceKind::Other
+    }
+}
+
 /// What the declared units and apps need, in the drop-ins' order (units before apps in
-/// each), then every other user service running a replaced program (`stale`, reported
-/// only). `pieces`: the pids of bromigOS's own pieces, which restart their own way; a
+/// each), then every other user service running a replaced program ([`service_kind`]). `pieces`: the pids of bromigOS's own pieces, which restart their own way; a
 /// service holding one of them is left to them.
 pub fn plan(
     declared: &[Declared],
@@ -353,14 +390,27 @@ pub fn plan(
         }
         let mut exes: Vec<&str> = replaced.iter().filter_map(|p| p.exe.as_deref()).collect();
         exes.dedup();
+        let kind = service_kind(u);
         out.push(Plan {
             what: u.to_owned(),
-            need: Need::Stale,
+            need: match kind {
+                ServiceKind::Safe => Need::Restart,
+                ServiceKind::App => Need::Relaunch,
+                ServiceKind::Other => Need::Notify,
+            },
             why: match exes.is_empty() {
                 true => "runs a program that was replaced".to_owned(),
                 false => format!("runs a program that was replaced: {}", exes.join(", ")),
             },
-            pids: pids(&replaced),
+            // an app: all of its processes, so its window is found whichever one owns it
+            pids: match kind {
+                ServiceKind::App => procs
+                    .iter()
+                    .filter(|p| p.unit.as_deref() == Some(u))
+                    .map(|p| p.pid)
+                    .collect(),
+                _ => pids(&replaced),
+            },
             unit: Some(u.to_owned()),
             package: None,
         });
@@ -466,6 +516,226 @@ pub fn command(plan: &Plan) -> Option<Vec<String>> {
         }
         _ => None,
     }
+}
+
+// ------------------------------------------------------------------ an app's own instance
+
+/// The windows on screen, as Hyprland tells: which process owns the one in focus, and
+/// every process that has a window.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Windows {
+    pub focused: Option<i32>,
+    pub with_window: BTreeSet<i32>,
+}
+
+/// `hyprctl -j clients` and `hyprctl -j activewindow`. None: not Hyprland's answer.
+pub fn parse_windows(clients: &str, active: &str) -> Option<Windows> {
+    let clients: serde_json::Value = serde_json::from_str(clients).ok()?;
+    let pid = |v: &serde_json::Value| {
+        v.get("pid")
+            .and_then(|p| p.as_i64())
+            .filter(|p| *p > 0)
+            .map(|p| p as i32)
+    };
+    Some(Windows {
+        with_window: clients.as_array()?.iter().filter_map(pid).collect(),
+        focused: serde_json::from_str::<serde_json::Value>(active)
+            .ok()
+            .as_ref()
+            .and_then(pid),
+    })
+}
+
+/// The windows now, from the session's Hyprland (None: no compositor to ask).
+pub fn windows(env: &[(String, String)]) -> Option<Windows> {
+    let ask = |what: &str| {
+        std::process::Command::new("hyprctl")
+            .args(["-j", what])
+            .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+    };
+    parse_windows(&ask("clients")?, &ask("activewindow").unwrap_or_default())
+}
+
+/// When an app's instance restarts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum When {
+    /// It isn't the window in focus (or has no window): now.
+    Now,
+    /// Its window is in focus, so in use: when that window closes.
+    OnClose,
+}
+
+pub fn when(pids: &[i32], windows: Option<&Windows>) -> When {
+    match windows.and_then(|w| w.focused) {
+        Some(f) if pids.contains(&f) => When::OnClose,
+        _ => When::Now,
+    }
+}
+
+/// The background watch's next step ([`after_close`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Watch {
+    /// Its window is still open: look again later.
+    Wait,
+    /// Its window closed and it still runs (in the tray, say): restart it now.
+    Restart,
+    /// Nothing to do any more: it quit (its next start runs the new version), or it already
+    /// runs the new program.
+    Done,
+}
+
+pub fn watch_step(unit_procs: &[&Proc], windows: Option<&Windows>) -> Watch {
+    if unit_procs.is_empty() || !unit_procs.iter().any(|p| p.deleted) {
+        return Watch::Done;
+    }
+    match windows {
+        Some(w) if !unit_procs.iter().any(|p| w.with_window.contains(&p.pid)) => Watch::Restart,
+        _ => Watch::Wait,
+    }
+}
+
+/// A process's command line (`/proc/<pid>/cmdline`).
+fn cmdline(pid: i32) -> Vec<String> {
+    fs::read(format!("/proc/{pid}/cmdline"))
+        .map(|b| {
+            b.split(|c| *c == 0)
+                .filter(|w| !w.is_empty())
+                .map(|w| String::from_utf8_lossy(w).into_owned())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The unit's main process, as systemd tells; else its first one.
+fn main_pid(unit: &str, pids: &[i32]) -> Option<i32> {
+    let told = std::process::Command::new("systemctl")
+        .args(["--user", "show", "-p", "MainPID", "--value", "--", unit])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()
+        .and_then(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .trim()
+                .parse::<i32>()
+                .ok()
+        })
+        .filter(|p| *p > 0 && pids.contains(p));
+    told.or_else(|| pids.iter().min().copied())
+}
+
+/// An app's instance started again: its unit stopped, then the same command line started
+/// in the session through the compositor, as the app was ([`crate::update::relaunch`]).
+pub fn restart_app(
+    paths: &crate::paths::Paths,
+    env: &[(String, String)],
+    unit: &str,
+    pids: &[i32],
+) -> Result<String, String> {
+    if !valid_unit(unit) {
+        return Err(format!("not a unit name: {unit}"));
+    }
+    let argv = main_pid(unit, pids).map(cmdline).unwrap_or_default();
+    if argv.is_empty() {
+        return Err(format!("{unit}: its command line couldn't be read"));
+    }
+    let stopped = std::process::Command::new("systemctl")
+        .args(["--user", "stop", "--", unit])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map_err(|e| format!("systemctl --user stop: {e}"))?;
+    if !stopped.success() {
+        return Err(format!("systemctl --user stop {unit}: {stopped}"));
+    }
+    let words: Vec<&str> = argv.iter().map(String::as_str).collect();
+    crate::update::relaunch(paths, env, &words)
+}
+
+/// The background watch for an app in use: `bromigos restart --after-close UNIT`, started
+/// as a user service of its own (systemd-run), so closing the terminal doesn't end it.
+pub fn watch_in_background(env: &[(String, String)], unit: &str) -> Result<String, String> {
+    if !valid_unit(unit) {
+        return Err(format!("not a unit name: {unit}"));
+    }
+    let name: String = unit
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    let mut c = std::process::Command::new("systemd-run");
+    c.args(["--user", "--quiet", "--collect"]).arg(format!(
+        "--unit=bromigos-after-close-{}",
+        name.trim_matches('-')
+    ));
+    for (k, v) in env {
+        c.arg(format!("--setenv={k}={v}"));
+    }
+    c.args(["bromigos", "restart", "--after-close", unit])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    match c.status() {
+        Ok(s) if s.success() => Ok(String::new()),
+        // one is already watching it (the unit's name is taken): that one does it
+        Ok(_) => Ok(String::new()),
+        Err(e) => Err(format!("systemd-run: {e}")),
+    }
+}
+
+/// An app's instance, now or when its window closes ([`when`]): the action said, and how
+/// it went.
+pub fn relaunch_app(
+    paths: &crate::paths::Paths,
+    env: &[(String, String)],
+    plan: &Plan,
+) -> (&'static str, Result<String, String>) {
+    let Some(unit) = plan.unit.as_deref() else {
+        return ("nothing to do", Ok(String::new()));
+    };
+    match when(&plan.pids, windows(env).as_ref()) {
+        When::Now => ("restarted", restart_app(paths, env, unit, &plan.pids)),
+        When::OnClose => ("restarts when you close it", watch_in_background(env, unit)),
+    }
+}
+
+/// `bromigos restart --after-close UNIT`: waits for the app's window to close (every 5 s,
+/// at most a week), then restarts it; ends at once when it quit or was restarted.
+pub fn after_close(paths: &crate::paths::Paths, unit: &str) -> i32 {
+    if !valid_unit(unit) {
+        return 2;
+    }
+    let uid = rustix::process::getuid().as_raw();
+    let env = crate::update::session_env(paths);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(7 * 86400);
+    while std::time::Instant::now() < deadline {
+        let all = procs(Path::new("/proc"), uid);
+        let mine: Vec<&Proc> = all
+            .iter()
+            .filter(|p| p.unit.as_deref() == Some(unit))
+            .collect();
+        match watch_step(&mine, windows(&env).as_ref()) {
+            Watch::Done => return 0,
+            Watch::Restart => {
+                let pids: Vec<i32> = mine.iter().map(|p| p.pid).collect();
+                return match restart_app(paths, &env, unit, &pids) {
+                    Ok(_) => 0,
+                    Err(e) => {
+                        eprintln!("bromigos restart --after-close: {e}");
+                        1
+                    }
+                };
+            }
+            Watch::Wait => std::thread::sleep(std::time::Duration::from_secs(5)),
+        }
+    }
+    0
 }
 
 #[cfg(test)]
@@ -796,7 +1066,7 @@ policy = "self"
     }
 
     #[test]
-    fn other_services_with_a_replaced_program_are_only_reported() {
+    fn other_services_with_a_replaced_program_are_asked_about_never_left_by_hand() {
         let d = [decl(BRODEC)];
         let i = BTreeMap::new();
         let ps = [
@@ -827,14 +1097,17 @@ policy = "self"
         let got: Vec<_> = p.iter().map(|p| (p.what.as_str(), p.need)).collect();
         assert_eq!(
             got,
-            [("BRODEC", Need::Itself), ("pipewire.service", Need::Stale)]
+            [("BRODEC", Need::Itself), ("pipewire.service", Need::Notify)]
         );
         assert_eq!(p[1].pids, [5, 6]);
         assert_eq!(
             p[1].why,
             "runs a program that was replaced: /usr/bin/pipewire"
         );
-        assert_eq!(command(&p[1]), None, "never restarted from here");
+        // its "Restart now" notification, never restarted unasked
+        let argv = command(&p[1]).unwrap();
+        assert_eq!(argv[..2], ["setsid".to_string(), "-f".to_string()]);
+        assert_eq!(argv.last().unwrap(), "pipewire.service");
         // a declared unit is never reported as merely stale
         let ps = [proc(
             20,
@@ -844,6 +1117,123 @@ policy = "self"
             100,
         )];
         assert!(plan(&d, &ps, &i, &BTreeSet::new()).is_empty());
+    }
+
+    #[test]
+    fn portals_restart_and_app_instances_relaunch() {
+        let ps = [
+            proc(
+                30,
+                Some("xdg-desktop-portal-hyprland.service"),
+                "/usr/lib/xdg-desktop-portal-hyprland",
+                true,
+                100,
+            ),
+            proc(
+                31,
+                Some("dbus-:1.2-org.telegram.desktop@1.service"),
+                "/usr/bin/Telegram",
+                true,
+                100,
+            ),
+            // the app's other process, not replaced: still its, for finding its window
+            proc(
+                32,
+                Some("dbus-:1.2-org.telegram.desktop@1.service"),
+                "/usr/bin/telegram-helper",
+                false,
+                100,
+            ),
+        ];
+        let p = plan(&[], &ps, &BTreeMap::new(), &BTreeSet::new());
+        let got: Vec<_> = p.iter().map(|p| (p.what.as_str(), p.need)).collect();
+        assert_eq!(
+            got,
+            [
+                ("dbus-:1.2-org.telegram.desktop@1.service", Need::Relaunch),
+                ("xdg-desktop-portal-hyprland.service", Need::Restart),
+            ]
+        );
+        assert_eq!(p[0].pids, [31, 32]);
+        assert_eq!(
+            command(&p[1]).unwrap(),
+            [
+                "systemctl",
+                "--user",
+                "try-restart",
+                "--",
+                "xdg-desktop-portal-hyprland.service"
+            ]
+        );
+        for (unit, kind) in [
+            ("xdg-desktop-portal.service", ServiceKind::Safe),
+            ("xdg-document-portal.service", ServiceKind::Safe),
+            ("gvfs-daemon.service", ServiceKind::Safe),
+            (
+                "app-Hyprland-org.telegram.desktop@x.service",
+                ServiceKind::App,
+            ),
+            ("pipewire.service", ServiceKind::Other),
+            ("gpg-agent.service", ServiceKind::Other),
+        ] {
+            assert_eq!(service_kind(unit), kind, "{unit}");
+        }
+    }
+
+    #[test]
+    fn an_app_in_focus_restarts_when_its_window_closes() {
+        let w = parse_windows(
+            r#"[{"address":"0x1","pid":31,"class":"org.telegram.desktop"},{"pid":40}]"#,
+            r#"{"address":"0x1","pid":31}"#,
+        )
+        .unwrap();
+        assert_eq!(w.focused, Some(31));
+        assert_eq!(w.with_window, BTreeSet::from([31, 40]));
+        assert_eq!(when(&[31, 32], Some(&w)), When::OnClose);
+        // not in focus, or no window, or no compositor to ask: now
+        assert_eq!(when(&[50], Some(&w)), When::Now);
+        let nothing_focused = parse_windows("[]", "{}").unwrap();
+        assert_eq!(nothing_focused.focused, None);
+        assert_eq!(when(&[31], Some(&nothing_focused)), When::Now);
+        assert_eq!(when(&[31], None), When::Now);
+        assert_eq!(parse_windows("not json", ""), None);
+
+        // the background watch
+        let app = proc(
+            31,
+            Some("dbus-:1.2-x@1.service"),
+            "/usr/bin/Telegram",
+            true,
+            100,
+        );
+        assert_eq!(
+            watch_step(&[&app], Some(&w)),
+            Watch::Wait,
+            "window still open"
+        );
+        assert_eq!(
+            watch_step(&[&app], Some(&nothing_focused)),
+            Watch::Restart,
+            "window closed, still running in the tray"
+        );
+        assert_eq!(
+            watch_step(&[&app], None),
+            Watch::Wait,
+            "no compositor: wait"
+        );
+        assert_eq!(watch_step(&[], Some(&w)), Watch::Done, "it quit");
+        let fresh = proc(
+            33,
+            Some("dbus-:1.2-x@1.service"),
+            "/usr/bin/Telegram",
+            false,
+            200,
+        );
+        assert_eq!(
+            watch_step(&[&fresh], Some(&nothing_focused)),
+            Watch::Done,
+            "already new"
+        );
     }
 
     #[test]

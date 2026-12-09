@@ -70,6 +70,9 @@ impl Sandbox {
             .env("BROMIGOS_SHARE_DIR", self.p("share"))
             // never the switcher's preview renderer (a PATH below may have /usr/bin)
             .env("BROMIGOS_NO_PREVIEWS", "1")
+            // the restart plan reads this empty process tree, never the machine's: an update
+            // here must not restart (or even plan) the workstation's own services and apps
+            .env("BROMIGOS_PROC", self.p("proc"))
             .env(
                 "PATH",
                 format!("{}:{}", self.p("bin").display(), self.p("bin2").display()),
@@ -785,11 +788,14 @@ fn update_says_when_the_graphics_driver_waits_for_a_restart() {
     };
     let out = update(false);
     let last = out.trim_end().lines().last().unwrap();
-    assert!(
-        last.starts_with("The graphics driver was updated: restart the computer to use it. Until then, the animated background "),
+    // said once, in plain words, as the last line; not as a line in the restart list
+    assert_eq!(
+        last,
+        "Restart the computer to finish: new graphics driver.",
         "{out}"
     );
-    assert!(out.contains("driver    reboot to run it"), "{out}");
+    assert!(!out.contains("reboot to run it"), "{out}");
+    assert_eq!(out.matches("Restart the computer").count(), 1, "{out}");
     let doc: Value = serde_json::from_str(&update(true)).unwrap();
     let r = &doc["report"]["reboot"];
     assert_eq!(r["driver"]["running"], "615.71.09");
@@ -810,7 +816,7 @@ fn update_says_when_the_graphics_driver_waits_for_a_restart() {
     fs::write(gpu.join("sys/module/nvidia/version"), "615.78.08\n").unwrap();
     let doc: Value = serde_json::from_str(&update(true)).unwrap();
     assert!(doc["report"]["reboot"].is_null());
-    assert!(!update(false).contains("restart the computer"));
+    assert!(!update(false).to_lowercase().contains("restart the computer"));
 }
 
 #[test]

@@ -1,0 +1,29 @@
+
+PLAY [localhost] ***************************************************************
+[WARNING]: Host 'localhost' is using the discovered Python interpreter at '/usr/bin/python3', but future installation of another Python interpreter could cause a different interpreter to be discovered. See https://docs.ansible.com/ansible-core/2.19/reference_appendices/interpreter_discovery.html for more information.
+
+TASK [Vault policy desk-check] *************************************************
+changed: [localhost]
+
+TASK [Nothing to do] ***********************************************************
+ok: [localhost]
+
+TASK [Say what it adds] ********************************************************
+ok: [localhost] => {
+    "msg": "adds the policy desk-check-example"
+}
+
+TASK [Boom] ********************************************************************
+[ERROR]: Task failed: Action failed: the role is missing
+Origin: /lab/ansible/p.yml:14:7
+
+12       ansible.builtin.debug:
+13         msg: "adds the policy desk-check-example"
+14     - name: Boom
+         ^ column 7
+
+fatal: [localhost]: FAILED! => {"changed": false, "msg": "the role is missing"}
+
+PLAY RECAP *********************************************************************
+localhost                  : ok=3    changed=1    unreachable=0    failed=1    skipped=0    rescued=0    ignored=0   
+

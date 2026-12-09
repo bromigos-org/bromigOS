@@ -218,8 +218,15 @@ Each `pkgver()` computes the version from Git, counting only the commits that to
 package's own paths (`_paths`):
 
 ```text
-<base>.r<commits touching _paths>.g<newest such commit>     e.g. 0.1.2.r144.g1a2b3c4
+<base>.r<commits touching _paths>.g<newest such commit>     e.g. 0.1.2.r144.g1a2b3c4d
 ```
+
+- The hash is always the commit's first 8 characters (`git log --format=%H | cut -c1-8`),
+  never git's own abbreviation (`%h`), whose length depends on the machine: pacman sorts
+  `r3.g6f8c6e3` above `r3.g6f8c6e3c`, so the same build made on two machines read as
+  "local is newer" on every update. `tools/ci/test_pkgver_width.py` checks every
+  `pkgver()`. `bromigos update` puts the repository's copy in place of an installed
+  package that is the same build under the shorter name, once.
 
 - The count includes the commits made before this repository's history restarted at
   v0.1.2 (they're in `bromigos-org/bromigOS-archive`). Each PKGBUILD's `_archived` holds
