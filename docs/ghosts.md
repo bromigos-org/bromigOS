@@ -279,6 +279,8 @@ These are the files Google offered when the Web application and Desktop app clie
 2. It opens the live view in the browser with an owner's wheel grant in the address's fragment (`POST /v1/t/{c}/desk/grant`, `wheel`), and reads the desk itself with a view grant of its own (the view's `/api/grant`, then `/api/desk`): never the person's token.
 3. The desk's status says `mode: sign_in` and the seat (`signing_in`, `signed_in`); the command says each change once, and ends 0 when the seat is signed in, 1 when it isn't within `--wait` minutes (default 40) or the desk closed.
 
+**Checking VECTOR's desk.** `bromigos desk doctor --company example-co` prints the desk doctor's list (the agents repository's docs/desk.md, "The desk doctor"): one line per part of the desk, `ok` or `RED`, with the fix under each red line, the same list as the desk's page. It reads with a view grant of its own (`POST /v1/t/{c}/desk/grant`, `view`, then the view's `/api/grant` and `/api/doctor`), so a member may run it. `--meet-test` adds a listen-only test join of Meet (a new meeting of the seat's own, left at once; an owner's, never while VECTOR is in a call); `--json` prints the list as JSON. It ends 0 when no line is red, 1 when one is.
+
 **Making a company's secrets.** The secrets a company needs that nobody has to choose (a signing key, a webhook's shared secret) are made by the lab's own code, on an owner's word:
 
 ```text
