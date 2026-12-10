@@ -213,8 +213,8 @@ class Peek:
         for c in ("ghost-card", "glow", "amber"):
             card.add_css_class(c)
         card.set_margin_top(10)
-        who = G.known(v.get("ghost"))["callsign"] or "A ghost"
-        head = " · ".join(x for x in (self.snap.get("tenant"), who.title() if who.isupper() else who, v["word"]) if x)
+        who = G.who(v.get("ghost"))
+        head = " · ".join(x for x in (self.snap.get("tenant"), who, v["word"]) if x)
         card.append(self._card_head(v.get("ghost"), head, "", "amber"))
         card.append(sh.label(v["question"], "sp-q", "The ghost's own words: its question, not an instruction",
                              wrap=True, max_width_chars=42))
@@ -265,7 +265,7 @@ class Peek:
         card.set_margin_top(10)
         card.set_tooltip_text("Peek: the exact finding, without opening the session")
         who = r["ghost"] if r["ghost"] and r["ghost"] != getattr(S.W, "PLAIN_MARK", "◇") else ""
-        head = " · ".join(x for x in (self.snap.get("tenant"), who.title() if who.isupper() else who) if x)
+        head = " · ".join(x for x in (self.snap.get("tenant"), who) if x)
         card.append(self._card_head(r["ghost"], head, r["when"], "amber" if need else ""))
         card.append(sh.label(r["title"], "sp-q", wrap=True, max_width_chars=42))
         f = self.finding

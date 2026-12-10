@@ -103,11 +103,11 @@ class Shift(Base):
         reqs = {q["short"]: q for q in room["requests"]}
         self.assertEqual(set(reqs), {"Q-41", "Q-42"})
         self.assertEqual((reqs["Q-42"]["word"], reqs["Q-42"]["reserved"], reqs["Q-42"]["cost"]), ("Money", True, "$24"))
-        self.assertEqual(reqs["Q-42"]["asked_by"], "DEEPWIRE on GS-231")
+        self.assertEqual(reqs["Q-42"]["asked_by"], "Security · Kai on GS-231")
         self.assertEqual({q["answer"] for q in room["requests"]}, {"Answer on phone or CLI"})
         self.assertTrue(all("detail" not in q for q in room["requests"]))      # the board's reader never sees it
         # ghost cards: callsigns from the public roster only
-        self.assertEqual([g["callsign"] for g in room["ghosts"]][:1], ["DEEPWIRE"])
+        self.assertEqual([g["callsign"] for g in room["ghosts"]][:1], ["Security · Kai"])
         self.assertTrue(all(g["known"] for g in room["ghosts"]))
 
     def test_a_store_that_doesnt_answer_keeps_the_last_room(self):

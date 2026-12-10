@@ -22,10 +22,29 @@ class Faces(unittest.TestCase):
         time.tzset()
         self.addCleanup(time.tzset)
 
-    def test_public_ids_have_a_callsign(self):
-        self.assertEqual(W.ghost_name({"id": "deepwire", "roster": "public"}), "DEEPWIRE")
-        self.assertEqual(W.ghost_name({"id": "revolver_lynx"}), "LYNX")
-        self.assertEqual(W.ghost_name("vector"), "VECTOR")
+    def test_cast_ids_are_job_and_name(self):
+        for gid, (job, name, handle, _icon, _roles) in W.CAST.items():
+            self.assertEqual(W.ghost_name({"id": gid, "roster": "cast"}), f"{job} · {name}")
+            self.assertTrue(handle.startswith("@"), handle)
+        self.assertEqual(W.ghost_name("builder"), "Builder · Max")
+        self.assertEqual(W.ghost_name("vector"), "Lead · VECTOR")
+
+    def test_old_lore_callsigns_are_the_new_ghost_of_their_role(self):
+        self.assertEqual(W.ghost_name({"id": "deepwire", "roster": "public"}), "Security · Kai")
+        self.assertEqual(W.ghost_name({"id": "redline"}), "Builder · Max")
+        self.assertEqual(W.ghost_name({"id": "revolver_lynx"}), "Reviewer · Ruth")
+        for old, new in W.LEGACY.items():
+            self.assertEqual(W.face(old)["id"], new, old)
+
+    def test_a_missing_ghost_is_its_jobs_never_a_ghost(self):
+        # no id of the cast: the ghost the context implies, else the job word, never "a ghost"
+        self.assertEqual(W.ghost_name({"id": "night_owl"}, "fleet_task"), "Builder · Max")
+        self.assertEqual(W.ghost_name({"id": None}, "schedule", "scout"), "Scout · Skye")
+        self.assertEqual(W.ghost_name({}, "review"), "Gatekeeper · Grant")
+        self.assertTrue(W.face({}, "review")["inferred"])
+        self.assertEqual(W.who_words(None), "Builder · Max")
+        self.assertEqual(W.who_words({"id": "x" * 80}, None, "reviewer"), "Reviewer · Ruth")
+        self.assertEqual(W.role_word("ci_doctor"), "CI Doctor")
 
     def test_anything_else_is_a_plain_mark_and_never_its_id(self):
         for g in ({"id": "night_owl"}, {"id": "deepwire", "roster": "tenant-roster"}, {"id": "DEEPWIRE"},
@@ -34,11 +53,13 @@ class Faces(unittest.TestCase):
             self.assertIsNone(W.face(g)["id"], g)
         self.assertEqual(W.ghost_name(None), "")
         self.assertEqual(W.ghost_name({"id": None}), "")
+        # a person's own session wears no ghost
+        self.assertEqual(W.ghost_name(None, "interactive"), "")
 
     def test_asked_by(self):
-        self.assertEqual(W.asked_by({"kind": "ghost", "id": "deepwire"}, "GS-214"), "DEEPWIRE on GS-214")
-        self.assertEqual(W.asked_by({"kind": "ghost", "id": "night_owl"}, "GS-9"), "a ghost on GS-9")
-        self.assertEqual(W.asked_by({"kind": "lead", "id": "lead"}, "GS-3"), "the lead on GS-3")
+        self.assertEqual(W.asked_by({"kind": "ghost", "id": "deepwire"}, "GS-214"), "Security · Kai on GS-214")
+        self.assertEqual(W.asked_by({"kind": "ghost", "id": "night_owl"}, "GS-9"), "Builder · Max on GS-9")
+        self.assertEqual(W.asked_by({"kind": "lead", "id": "lead"}, "GS-3"), "Lead · VECTOR on GS-3")
 
     def test_money_and_audience(self):
         self.assertEqual(W.money({"amount_minor": 2400, "currency": "USD"}), "$24")
@@ -90,7 +111,7 @@ class Requests(Base):
         code, out, _ = self.run_cli("requests", "show", "q-42")
         self.assertEqual(code, 0)
         self.golden("request-show.txt", out)
-        for want in ("Money · reserved: only the owner answers", "Asked by a ghost on GS-13", "$24",
+        for want in ("Money · reserved: only the owner answers", "Asked by Builder · Max on GS-13", "$24",
                      "One-time purchase of a music licence"):
             self.assertIn(want, out)
         self.assertNotIn("night_owl", out)          # an unlisted ghost's id never reaches the screen

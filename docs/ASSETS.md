@@ -44,7 +44,7 @@ names, in backticks, with an explicit decision: **yes** (who, date) or **no**
 | Gruvbox's colours (`themes/gruvbox/`) | Gruvbox's palette, dark mode at medium contrast (https://github.com/morhetz/gruvbox, the palette in its README; the project's MIT licence); checked against the npm package gruvbox 1.1.2 and Pygments 2.21.0's port | yes | Colour values only, no logo, art or code. A few dark surfaces are mixed from them. Gruvbox's name is credit, never branding |
 | Tokyo Night's colours (`themes/tokyo-night/`) | The Night palette from [Tokyo Night](https://github.com/folke/tokyonight.nvim), Apache-2.0 | yes | Colour values only, including four mixed shades. Tokyo Night's name credits the palette |
 | Kanagawa's colours (`themes/kanagawa/`) | Kanagawa's Wave palette (https://github.com/rebelot/kanagawa.nvim, `lua/kanagawa/colors.lua` and the Wave terminal colours in `lua/kanagawa/themes.lua`; the project's MIT licence) | yes | Colour values only, no logo, art or code. Kanagawa's name is credit, never branding |
-| The public ghosts' faces (`desktop/art/ghosts/faces/`, `<id>-64.webp` and `<id>-128.webp`; installed to `/usr/share/bromigos/ghosts/faces/`) | Cropped by `tools/ghost-faces/make.py` from the public roster's portraits, as bromigos.org/ghosts shows them; VECTOR's from his hologram, `desktop/art/vector-idle.png` | yes, as brand assets (public on bromigos.org since 2026-08-10) | Bromigos originals, all rights reserved. Only ids in the public roster (`lib/bromigos_ghostwords.py`); the script refuses any other, and nothing private is shipped. [See the notes](#the-ghosts-faces) |
+| The ghosts' portraits (`desktop/art/ghosts/faces/`, `<id>-64.webp` and `<id>-128.webp`; installed to `/usr/share/bromigos/ghosts/faces/`, with the cast, `cast.json`) | Cropped by `tools/ghost-faces/make.py` from each cast ghost's portrait as it is painted; VECTOR's from his hologram, `desktop/art/vector-idle.png`. Until a ghost has one, the screens show its job's icon or initials | yes, as brand assets | Bromigos originals, all rights reserved. Only ids of the cast (`lib/bromigos_ghostwords.py` CAST); the script refuses any other. The old lore characters' portraits stay in the universe, not here. [See the notes](#the-ghosts-faces) |
 | The Lab board's icon family and device glyphs (`board/web/components/sprite.ts`) | Drawn for bromigOS as SVG on a 24 grid, in the Lab board's design | yes | `MIT OR Apache-2.0`; no outside logos. Geist Mono reaches the page as links to `ttf-geist-mono`'s files |
 | Icons and cursor | Generated or recoloured from Breeze Dark (LGPL) | **yes** (operator, 2026-10-08) | Keep Breeze's attribution where derived |
 | The bar's battery and power-profile icons (`theme/icons/{bat,power}*.svg`) | Drawn for bromigOS | yes | Recoloured per theme |
@@ -604,23 +604,24 @@ no likeness and no lab hosts.
 ### The ghosts' faces
 
 The Ghost UI shows each ghost as a round face ([DRIFTGLASS.md](DRIFTGLASS.md#shape-and-type)).
-The faces are the same portraits bromigos.org/ghosts shows, one per ghost in the public
-roster. `tools/ghost-faces/make.py` crops each 512 px portrait to its head and shoulders,
-lays it on the hologram stage colour and writes it at 64 and 128 px. VECTOR has no
-portrait: his face is his own hologram's ring and core, cut from `desktop/art/vector-idle.png`.
+Every ghost is its job plus a short name, "Builder · Max" ([ghosts.md](ghosts.md), "Faces"); the
+old lore characters stay in the universe and are no ghosts. Each cast ghost gets a new portrait;
+`tools/ghost-faces/make.py` crops each 512 px portrait to its head and shoulders, lays it on the
+hologram stage colour and writes it at 64 and 128 px. VECTOR has no portrait: his face is his
+own hologram's ring and core, cut from `desktop/art/vector-idle.png`. A ghost whose portrait
+isn't made yet shows its job's icon (the cast's `icon`, a Material Symbols name) or its job's
+initials, beside its name: never a blank.
 
-The script reads the roster from `lib/bromigos_ghostwords.py`, writes nothing for any other
+The script reads the cast from `lib/bromigos_ghostwords.py`, writes nothing for any other
 id, and stops if the privacy check (`tools/privacy/private_words.py`) finds a private name.
-`desktop/tests/test_ghostui.py` checks the folder holds exactly the roster's faces.
+`desktop/tests/test_ghostui.py` checks the folder holds only the cast's portraits.
 
-Beside them, `desktop/art/ghosts/roster.json` (installed to `/usr/share/bromigos/ghosts/`) is
-data, not art: each public ghost's id, callsign, role and specialties, copied by `make.py
---index` from the fleet's public ghost index, which is made from the public roster only. The
-shift window shows the role ("REDLINE · coder"). The script keeps only the roster's ids and
-runs the same privacy check.
+Beside them, `desktop/art/ghosts/cast.json` (installed to `/usr/share/bromigos/ghosts/`) is
+data, not art: the agents repository's cast, each ghost's id, job, name, handle, icon, one line
+and the role keys it covers, copied in by `tools/ghost-cast/sync.py`.
 
-The Lab board shows the same faces: `board/web/scripts/art.mjs` copies the 128 px faces into the
-page's `public/ghosts/` and the ids, callsigns and roles into `lib/ghost-roster.gen.json` when the
+The Lab board shows the same faces: `board/web/scripts/art.mjs` copies the 128 px portraits into the
+page's `public/ghosts/` and the cast into `lib/ghost-roster.gen.json` when the
 page is built. Neither copy is committed.
 
 ## Provenance

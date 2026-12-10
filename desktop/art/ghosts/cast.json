@@ -1,0 +1,456 @@
+{
+ "cast_version": 1,
+ "decided": "2026-12-06: every ghost is its job plus one short, normal character name, shown \"Job · Name\" and called by its job (@builder). The old lore roster stays in the universe, never as ghosts.",
+ "ghosts": [
+  {
+   "id": "vector",
+   "job": "Lead",
+   "name": "VECTOR",
+   "display": "Lead · VECTOR",
+   "handle": "@lead",
+   "gender": "neutral",
+   "line": "Runs the shift: talks with you, sizes the work and hands it out.",
+   "roles": [
+    "lead"
+   ],
+   "icon": "hub",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "builder",
+   "job": "Builder",
+   "name": "Max",
+   "display": "Builder · Max",
+   "handle": "@builder",
+   "gender": "m",
+   "line": "Builds one ticket at a time in its own worktree and opens the pull request.",
+   "roles": [
+    "builder",
+    "coder"
+   ],
+   "icon": "construction",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "reviewer",
+   "job": "Reviewer",
+   "name": "Ruth",
+   "display": "Reviewer · Ruth",
+   "handle": "@reviewer",
+   "gender": "f",
+   "line": "Reads every pull request a second time and names what is wrong.",
+   "roles": [
+    "reviewer",
+    "review.second"
+   ],
+   "icon": "rate_review",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "gatekeeper",
+   "job": "Gatekeeper",
+   "name": "Grant",
+   "display": "Gatekeeper · Grant",
+   "handle": "@gatekeeper",
+   "gender": "m",
+   "line": "The gate review: nothing merges until it passes here.",
+   "roles": [
+    "gatekeeper",
+    "review.gate"
+   ],
+   "icon": "shield",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "tester",
+   "job": "Tester",
+   "name": "Tess",
+   "display": "Tester · Tess",
+   "handle": "@tester",
+   "gender": "f",
+   "line": "Runs the checks for real and writes the missing tests.",
+   "roles": [
+    "tester"
+   ],
+   "icon": "science",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "scout",
+   "job": "Scout",
+   "name": "Skye",
+   "display": "Scout · Skye",
+   "handle": "@scout",
+   "gender": "f",
+   "line": "Looks around our code and the outside world and reports what it found.",
+   "roles": [
+    "scout"
+   ],
+   "icon": "travel_explore",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "researcher",
+   "job": "Researcher",
+   "name": "Ian",
+   "display": "Researcher · Ian",
+   "handle": "@researcher",
+   "gender": "m",
+   "line": "Reads outside docs and projects and brings back linked answers.",
+   "roles": [
+    "researcher"
+   ],
+   "icon": "menu_book",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "writer",
+   "job": "Writer",
+   "name": "Paige",
+   "display": "Writer · Paige",
+   "handle": "@writer",
+   "gender": "f",
+   "line": "Writes the docs, the manual, the site and the briefs.",
+   "roles": [
+    "writer",
+    "scribe",
+    "narrator",
+    "publisher"
+   ],
+   "icon": "edit_note",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "analyst",
+   "job": "Analyst",
+   "name": "Nate",
+   "display": "Analyst · Nate",
+   "handle": "@analyst",
+   "gender": "m",
+   "line": "Reads the numbers: cost, headroom, what worked and what to keep.",
+   "roles": [
+    "analyst"
+   ],
+   "icon": "analytics",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "triage",
+   "job": "Triage",
+   "name": "Tom",
+   "display": "Triage · Tom",
+   "handle": "@triage",
+   "gender": "m",
+   "line": "Sorts, sizes and tidies new and stale tickets.",
+   "roles": [
+    "triage",
+    "support"
+   ],
+   "icon": "sort",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "planner",
+   "job": "Planner",
+   "name": "Owen",
+   "display": "Planner · Owen",
+   "handle": "@planner",
+   "gender": "m",
+   "line": "Turns a goal into a plan with a clear done contract.",
+   "roles": [
+    "planner",
+    "producer"
+   ],
+   "icon": "event_note",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "plan_reviewer",
+   "job": "Plan Reviewer",
+   "name": "Lena",
+   "display": "Plan Reviewer · Lena",
+   "handle": "@plan-reviewer",
+   "gender": "f",
+   "line": "Checks a plan and blocks it only on a real gap.",
+   "roles": [
+    "plan_reviewer"
+   ],
+   "icon": "fact_check",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "architect",
+   "job": "Architect",
+   "name": "Hugo",
+   "display": "Architect · Hugo",
+   "handle": "@architect",
+   "gender": "m",
+   "line": "Settles the hard design calls before anyone builds.",
+   "roles": [
+    "architect"
+   ],
+   "icon": "architecture",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "risk_reviewer",
+   "job": "Risk Reviewer",
+   "name": "Zoe",
+   "display": "Risk Reviewer · Zoe",
+   "handle": "@risk-reviewer",
+   "gender": "f",
+   "line": "A second look at anything touching money, sign-in or secrets.",
+   "roles": [
+    "risk_reviewer"
+   ],
+   "icon": "gpp_maybe",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "verifier",
+   "job": "Verifier",
+   "name": "Vera",
+   "display": "Verifier · Vera",
+   "handle": "@verifier",
+   "gender": "f",
+   "line": "Matches every claim to what really ran.",
+   "roles": [
+    "verifier"
+   ],
+   "icon": "verified",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "judge",
+   "job": "Design Judge",
+   "name": "June",
+   "display": "Design Judge · June",
+   "handle": "@judge",
+   "gender": "f",
+   "line": "Scores renders against the approved design; never judges its own work.",
+   "roles": [
+    "judge"
+   ],
+   "icon": "gavel",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "designer",
+   "job": "Designer",
+   "name": "Diego",
+   "display": "Designer · Diego",
+   "handle": "@designer",
+   "gender": "m",
+   "line": "Builds screens to the approved design.",
+   "roles": [
+    "designer"
+   ],
+   "icon": "palette",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "ci_doctor",
+   "job": "CI Doctor",
+   "name": "Cole",
+   "display": "CI Doctor · Cole",
+   "handle": "@ci-doctor",
+   "gender": "m",
+   "line": "Fixes red builds, one fix at a time.",
+   "roles": [
+    "ci_doctor"
+   ],
+   "icon": "build_circle",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "shift_doctor",
+   "job": "Shift Doctor",
+   "name": "Nina",
+   "display": "Shift Doctor · Nina",
+   "handle": "@shift-doctor",
+   "gender": "f",
+   "line": "Watches the shift itself and unsticks stuck runs, queues and pipelines.",
+   "roles": [
+    "shift_doctor"
+   ],
+   "icon": "monitor_heart",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "security",
+   "job": "Security",
+   "name": "Kai",
+   "display": "Security · Kai",
+   "handle": "@security",
+   "gender": "m",
+   "line": "Watches secrets, traffic and risky dependencies.",
+   "roles": [
+    "security"
+   ],
+   "icon": "security",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "archivist",
+   "job": "Archivist",
+   "name": "Ada",
+   "display": "Archivist · Ada",
+   "handle": "@archivist",
+   "gender": "f",
+   "line": "Keeps handoffs, decisions and briefs filed and findable.",
+   "roles": [
+    "archivist"
+   ],
+   "icon": "inventory_2",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "ops",
+   "job": "Ops",
+   "name": "Otto",
+   "display": "Ops · Otto",
+   "handle": "@ops",
+   "gender": "m",
+   "line": "Changes the lab through the repo and keeps the accounts and connections up.",
+   "roles": [
+    "ops"
+   ],
+   "icon": "settings",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "release",
+   "job": "Release",
+   "name": "Leo",
+   "display": "Release · Leo",
+   "handle": "@release",
+   "gender": "m",
+   "line": "Ships releases and writes the changelog and release notes.",
+   "roles": [
+    "release"
+   ],
+   "icon": "rocket_launch",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "meeting_host",
+   "job": "Meeting Host",
+   "name": "Mia",
+   "display": "Meeting Host · Mia",
+   "handle": "@meeting-host",
+   "gender": "f",
+   "line": "Greets each company call, keeps the agenda and turns it into tickets.",
+   "roles": [
+    "meeting_host"
+   ],
+   "icon": "groups",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "desk",
+   "job": "Desk",
+   "name": "Ben",
+   "display": "Desk · Ben",
+   "handle": "@desk",
+   "gender": "m",
+   "line": "Answers at the founders' desk: pages, asks and quick lookups.",
+   "roles": [
+    "desk"
+   ],
+   "icon": "support_agent",
+   "portrait": null,
+   "voice": null
+  },
+  {
+   "id": "mail",
+   "job": "Mail",
+   "name": "Ellie",
+   "display": "Mail · Ellie",
+   "handle": "@mail",
+   "gender": "f",
+   "line": "Triages the mail: labels, filters and threads that become work.",
+   "roles": [
+    "mail"
+   ],
+   "icon": "mail",
+   "portrait": null,
+   "voice": null
+  }
+ ],
+ "kinds": {
+  "fleet_task": "builder",
+  "schedule": "ci_doctor",
+  "review": "gatekeeper",
+  "call": "meeting_host",
+  "calendar": "meeting_host",
+  "tracker": "triage",
+  "release": "release",
+  "pages": "writer",
+  "keeper": "ops",
+  "accounts": "ops",
+  "connections": "ops",
+  "goals": "planner",
+  "wakes": "vector",
+  "events": "shift_doctor",
+  "assistant": "vector",
+  "mail": "mail",
+  "desk": "desk"
+ },
+ "kinds_note": "The ghost a session of this kind wears when nothing more specific names one. A line (a channel) is a place, not a ghost's; machine_job and interactive sessions are a person's own work. None of these wear a ghost.",
+ "legacy": {
+  "bacchus_fuze": "judge",
+  "baron_corbeau": "analyst",
+  "chimera": "triage",
+  "colonel_rourke": "writer",
+  "deepwire": "security",
+  "dynamo": "designer",
+  "exo_ronin": "writer",
+  "failsafe": "ci_doctor",
+  "fandroid": "builder",
+  "ghost_leopard": "scout",
+  "governor_voss": "release",
+  "jinx": "tester",
+  "koschei": "builder",
+  "lin_yao": "archivist",
+  "master_flint": "verifier",
+  "mimic_cuttlefish": "tester",
+  "nightshade": "planner",
+  "nixie": "ops",
+  "president_johnson": "writer",
+  "professor_arc": "builder",
+  "redline": "builder",
+  "revolver_lynx": "reviewer",
+  "sable": "planner",
+  "sage": "triage",
+  "sibyl": "analyst",
+  "sigil": "security",
+  "steel_cobra": "planner",
+  "storm_ronin": "tester",
+  "tsarina": "reviewer"
+ },
+ "legacy_from": "ghosts/public-index.json at platform 91a5f1aecd434b4f59f59415db0c94fe5296f009: each old roster id becomes the new ghost of its old role (vector stays vector)"
+}

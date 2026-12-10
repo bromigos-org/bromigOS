@@ -5,36 +5,113 @@ ghost's name, a request's category, its cost and who answered it the same way, f
 the standard library only, so the lab console (bromigos-lab) carries a copy of its own
 (bromigos_homelab/ghostwords.py, the same file) and needs no bromigos-core.
 
-Faces. A session's `ghost` is `{id, roster, assigned_by, identity_version}`. A surface shows a
-callsign only for an id in the public roster below (the ghosts on bromigos.org/ghosts). Any
-other id, from any roster, is drawn as a plain mark and its id is never printed: a name that
-isn't public can't reach a screen through a typo or a bad record.
+Faces. A session's `ghost` is `{id, roster, assigned_by, identity_version}`. Every ghost is one of
+the cast below, shown "Job · Name" ("Builder · Max") and called by its job (`@builder`). An old
+lore callsign a record still carries is shown as the new ghost of its old role. A record that
+names no ghost of the cast is a bug upstream: a screen shows the ghost its job or session kind
+implies, and logs the gap; never "a ghost", and never an id it doesn't know.
 
 Requests. A ghost (or the lead) can ask a person to decide something. The category is a fixed
 word chosen here, never the ghost's own text; money, arming, funds, legal terms, secrets and
 sending as a person are *reserved*: only the owner answers them, and no option approves one.
 """
+import logging
 import re
 import time
 from datetime import datetime
 
-# The public roster: id -> callsign as screens print it. Public data, the same ids and
-# callsigns bromigos.org/ghosts shows. VECTOR is always the lead.
-IDENTITY_VERSION = "public-2026-11-28"
-ROSTER = {
-    "vector": "VECTOR",
-    "bacchus_fuze": "BACCHUS FUZE", "baron_corbeau": "BARON CORBEAU", "chimera": "CHIMERA",
-    "colonel_rourke": "COLONEL ROURKE", "deepwire": "DEEPWIRE", "dynamo": "DYNAMO", "exo_ronin": "EXO-RONIN",
-    "failsafe": "FAILSAFE", "fandroid": "FANDROID", "ghost_leopard": "GHOST LEOPARD",
-    "governor_voss": "GOVERNOR VOSS", "jinx": "JINX", "koschei": "KOSCHEI", "lin_yao": "LIN YAO",
-    "master_flint": "MASTER FLINT", "mimic_cuttlefish": "MIMIC CUTTLEFISH", "nightshade": "NIGHTSHADE",
-    "nixie": "NIXIE", "president_johnson": "PRESIDENT JOHNSON", "professor_arc": "PROFESSOR ARC",
-    "redline": "REDLINE", "revolver_lynx": "LYNX", "sable": "SABLE", "sage": "SAGE", "sibyl": "SIBYL",
-    "sigil": "SIGIL", "steel_cobra": "STEEL COBRA", "storm_ronin": "STORM RONIN", "tsarina": "TSARINA",
+# a record that names no ghost of the cast is logged here (an app that sets up logging sees it, the
+# journal for the desktop's own); a command's output is never interrupted by it
+_log = logging.getLogger("bromigos.ghosts")
+_log.addHandler(logging.NullHandler())
+
+# The cast (docs/ghosts.md): every ghost is its job plus one short, normal name, shown "Job · Name"
+# and called by its job (@builder). The same data as desktop/art/ghosts/cast.json (the agents
+# repository's ghosts/cast.json), written here by tools/ghost-cast/sync.py; tests/ghosts/test_cast.py
+# holds the two to each other.
+CAST_VERSION = 1
+# id -> (job, name, handle, icon, roles); icon is a Material Symbols name, shown until a portrait lands
+CAST = {
+    'vector': ('Lead', 'VECTOR', '@lead', 'hub', ('lead',)),
+    'builder': ('Builder', 'Max', '@builder', 'construction', ('builder', 'coder')),
+    'reviewer': ('Reviewer', 'Ruth', '@reviewer', 'rate_review', ('reviewer', 'review.second')),
+    'gatekeeper': ('Gatekeeper', 'Grant', '@gatekeeper', 'shield', ('gatekeeper', 'review.gate')),
+    'tester': ('Tester', 'Tess', '@tester', 'science', ('tester',)),
+    'scout': ('Scout', 'Skye', '@scout', 'travel_explore', ('scout',)),
+    'researcher': ('Researcher', 'Ian', '@researcher', 'menu_book', ('researcher',)),
+    'writer': ('Writer', 'Paige', '@writer', 'edit_note', ('writer', 'scribe', 'narrator', 'publisher')),
+    'analyst': ('Analyst', 'Nate', '@analyst', 'analytics', ('analyst',)),
+    'triage': ('Triage', 'Tom', '@triage', 'sort', ('triage', 'support')),
+    'planner': ('Planner', 'Owen', '@planner', 'event_note', ('planner', 'producer')),
+    'plan_reviewer': ('Plan Reviewer', 'Lena', '@plan-reviewer', 'fact_check', ('plan_reviewer',)),
+    'architect': ('Architect', 'Hugo', '@architect', 'architecture', ('architect',)),
+    'risk_reviewer': ('Risk Reviewer', 'Zoe', '@risk-reviewer', 'gpp_maybe', ('risk_reviewer',)),
+    'verifier': ('Verifier', 'Vera', '@verifier', 'verified', ('verifier',)),
+    'judge': ('Design Judge', 'June', '@judge', 'gavel', ('judge',)),
+    'designer': ('Designer', 'Diego', '@designer', 'palette', ('designer',)),
+    'ci_doctor': ('CI Doctor', 'Cole', '@ci-doctor', 'build_circle', ('ci_doctor',)),
+    'shift_doctor': ('Shift Doctor', 'Nina', '@shift-doctor', 'monitor_heart', ('shift_doctor',)),
+    'security': ('Security', 'Kai', '@security', 'security', ('security',)),
+    'archivist': ('Archivist', 'Ada', '@archivist', 'inventory_2', ('archivist',)),
+    'ops': ('Ops', 'Otto', '@ops', 'settings', ('ops',)),
+    'release': ('Release', 'Leo', '@release', 'rocket_launch', ('release',)),
+    'meeting_host': ('Meeting Host', 'Mia', '@meeting-host', 'groups', ('meeting_host',)),
+    'desk': ('Desk', 'Ben', '@desk', 'support_agent', ('desk',)),
+    'mail': ('Mail', 'Ellie', '@mail', 'mail', ('mail',)),
 }
-PUBLIC_ROSTERS = (None, "", "public")
-PLAIN_MARK = "◇"                     # an unlisted ghost: a mark, never its id
-PLAIN_WORDS = "a ghost"
+# An old lore callsign a record may still carry -> the new ghost of its old role.
+LEGACY = {
+    'bacchus_fuze': 'judge', 'baron_corbeau': 'analyst', 'chimera': 'triage', 'colonel_rourke': 'writer',
+    'deepwire': 'security', 'dynamo': 'designer', 'exo_ronin': 'writer', 'failsafe': 'ci_doctor',
+    'fandroid': 'builder', 'ghost_leopard': 'scout', 'governor_voss': 'release', 'jinx': 'tester',
+    'koschei': 'builder', 'lin_yao': 'archivist', 'master_flint': 'verifier', 'mimic_cuttlefish': 'tester',
+    'nightshade': 'planner', 'nixie': 'ops', 'president_johnson': 'writer', 'professor_arc': 'builder',
+    'redline': 'builder', 'revolver_lynx': 'reviewer', 'sable': 'planner', 'sage': 'triage',
+    'sibyl': 'analyst', 'sigil': 'security', 'steel_cobra': 'planner', 'storm_ronin': 'tester',
+    'tsarina': 'reviewer',
+}
+# A session's kind -> the ghost it wears when the record names none (a bug, logged).
+KINDS = {
+    'fleet_task': 'builder', 'schedule': 'ci_doctor', 'review': 'gatekeeper', 'call': 'meeting_host',
+    'calendar': 'meeting_host', 'tracker': 'triage', 'release': 'release', 'pages': 'writer',
+    'keeper': 'ops', 'accounts': 'ops', 'connections': 'ops', 'goals': 'planner',
+    'wakes': 'vector', 'events': 'shift_doctor', 'assistant': 'vector', 'mail': 'mail',
+    'desk': 'desk',
+}
+# What each ghost does, in a line (`bromigos ghosts cast`).
+LINES = {
+    'vector': 'Runs the shift: talks with you, sizes the work and hands it out.',
+    'builder': 'Builds one ticket at a time in its own worktree and opens the pull request.',
+    'reviewer': 'Reads every pull request a second time and names what is wrong.',
+    'gatekeeper': 'The gate review: nothing merges until it passes here.',
+    'tester': 'Runs the checks for real and writes the missing tests.',
+    'scout': 'Looks around our code and the outside world and reports what it found.',
+    'researcher': 'Reads outside docs and projects and brings back linked answers.',
+    'writer': 'Writes the docs, the manual, the site and the briefs.',
+    'analyst': 'Reads the numbers: cost, headroom, what worked and what to keep.',
+    'triage': 'Sorts, sizes and tidies new and stale tickets.',
+    'planner': 'Turns a goal into a plan with a clear done contract.',
+    'plan_reviewer': 'Checks a plan and blocks it only on a real gap.',
+    'architect': 'Settles the hard design calls before anyone builds.',
+    'risk_reviewer': 'A second look at anything touching money, sign-in or secrets.',
+    'verifier': 'Matches every claim to what really ran.',
+    'judge': 'Scores renders against the approved design; never judges its own work.',
+    'designer': 'Builds screens to the approved design.',
+    'ci_doctor': 'Fixes red builds, one fix at a time.',
+    'shift_doctor': 'Watches the shift itself and unsticks stuck runs, queues and pipelines.',
+    'security': 'Watches secrets, traffic and risky dependencies.',
+    'archivist': 'Keeps handoffs, decisions and briefs filed and findable.',
+    'ops': 'Changes the lab through the repo and keeps the accounts and connections up.',
+    'release': 'Ships releases and writes the changelog and release notes.',
+    'meeting_host': 'Greets each company call, keeps the agenda and turns it into tickets.',
+    'desk': "Answers at the founders' desk: pages, asks and quick lookups.",
+    'mail': 'Triages the mail: labels, filters and threads that become work.',
+}
+ROSTER = {gid: f"{g[0]} · {g[1]}" for gid, g in CAST.items()}   # id -> "Builder · Max"
+ROLE_GHOSTS = {role: gid for gid, g in CAST.items() for role in g[4]}
+IDENTITY_VERSION = f"cast-{CAST_VERSION}"
+PUBLIC_ROSTERS = (None, "", "public", "cast")
+PLAIN_MARK = "◇"                     # a ghost of no cast id: a mark, never its id
 
 RESERVED = ("money", "arming", "funds", "legal", "secret", "send_as_person")
 # a request's category as every screen says it: fixed words, never the ghost's text
@@ -104,16 +181,73 @@ def moment(v):
 
 # ------------------------------------------------------------------ faces
 
-def face(ghost):
-    """{"known", "id", "callsign"} for a session's `ghost` (a dict, or a bare id). Only an id
-    in the public roster has a callsign; anything else is unknown, with no id at all."""
+def _cast_id(gid):
+    """The cast id a record's ghost id stands for: a cast id, or the new ghost of an old lore
+    callsign (LEGACY); None for anything else."""
+    if not isinstance(gid, str) or not _ID.fullmatch(gid):
+        return None
+    return gid if gid in CAST else LEGACY.get(gid)
+
+
+def _face_of(gid, inferred=False):
+    job, name, handle, icon, roles = CAST[gid]
+    return {"known": True, "id": gid, "callsign": ROSTER[gid], "job": job, "name": name, "handle": handle,
+            "icon": icon, "role": roles[0], "inferred": inferred}
+
+
+_WARNED = set()
+_UNKNOWN = {"known": False, "id": None, "callsign": None, "job": "", "name": "", "handle": "", "icon": "",
+            "role": "", "inferred": False}
+
+
+def face(ghost, kind=None, role=None):
+    """{"known", "id", "callsign", "job", "name", "handle", "icon", "role", "inferred"} for a
+    record's `ghost` (a dict, or a bare id). `callsign` is the shown name, "Builder · Max". A cast
+    id, or an old lore callsign (LEGACY: the new ghost of its old role), is known. A record that
+    names no ghost of the cast is a bug upstream: when the context says which job did the work
+    (`role`, a role key; else the session's `kind`) it wears that job's ghost, marked
+    `inferred`, and the gap is logged; otherwise it is unknown, with no id at all."""
     if isinstance(ghost, dict):
         gid, roster = ghost.get("id"), ghost.get("roster")
     else:
         gid, roster = ghost, None
-    if isinstance(gid, str) and _ID.fullmatch(gid) and gid in ROSTER and roster in PUBLIC_ROSTERS:
-        return {"known": True, "id": gid, "callsign": ROSTER[gid]}
-    return {"known": False, "id": None, "callsign": None}
+    cid = _cast_id(gid) if roster in PUBLIC_ROSTERS else None
+    if cid and cid != gid:
+        # an old lore callsign: the new ghost of the job it did here when the record says (its
+        # role, a review seat), else of its old role in the roster
+        cid = (ROLE_GHOSTS.get(role) if isinstance(role, str) else None) or (KINDS["review"] if kind == "review" else cid)
+    if cid:
+        return _face_of(cid)
+    guess = ROLE_GHOSTS.get(role) if isinstance(role, str) else None
+    guess = guess or (KINDS.get(kind) if isinstance(kind, str) else None)
+    if guess:
+        if (kind, role, guess) not in _WARNED:
+            _WARNED.add((kind, role, guess))
+            _log.warning("ghost missing on a %s record (role %s): shown as %s", kind or "?", role or "?", ROSTER[guess])
+        return _face_of(guess, inferred=True)
+    return dict(_UNKNOWN)
+
+
+def role_word(role=None, kind=None):
+    """The job word for a role key or a session kind ("Reviewer"), or ""."""
+    gid = ROLE_GHOSTS.get(role) if isinstance(role, str) else None
+    gid = gid or (KINDS.get(kind) if isinstance(kind, str) else None)
+    if gid:
+        return CAST[gid][0]
+    return clean(role, 20).replace("_", " ").capitalize() if isinstance(role, str) else ""
+
+
+def ghost_id(word):
+    """The cast id a person names a ghost by: its handle (`@builder`, `builder`, `ci-doctor`), its id,
+    its shown name ("Builder · Max"), its job ("CI Doctor") or an old lore callsign; None for none."""
+    if not isinstance(word, str) or len(word) > 60:
+        return None
+    w = word.strip()
+    for gid, (job, name, handle, _icon, _roles) in CAST.items():
+        if w.lower() in (gid, handle, handle[1:], job.lower(), f"{job} · {name}".lower(), name.lower()):
+            return gid
+    old = w.lower().replace(" ", "_").replace("-", "_")
+    return old if old in CAST else LEGACY.get(old)
 
 
 def has_ghost(ghost):
@@ -121,25 +255,33 @@ def has_ghost(ghost):
     return bool(ghost.get("id")) if isinstance(ghost, dict) else bool(ghost)
 
 
-def ghost_name(ghost):
-    """What a screen prints for a record's ghost: its callsign, the plain mark for an unlisted
-    one, or "" when the record has no ghost."""
+def ghost_name(ghost, kind=None, role=None):
+    """What a screen prints for a record's ghost: "Builder · Max"; for a record whose ghost is
+    missing or not of the cast, the ghost its job or kind implies (face), else the job word,
+    else the plain mark; "" only when the record has no ghost and no ghost's context."""
+    f = face(ghost, kind, role)
+    if f["known"]:
+        return f["callsign"]
     if not has_ghost(ghost):
         return ""
-    f = face(ghost)
-    return f["callsign"] if f["known"] else PLAIN_MARK
+    return role_word(role, kind) or PLAIN_MARK
 
 
-def asked_by(requester, short_session=""):
-    """"DEEPWIRE on GS-214", "the lead on GS-3", or "a ghost on GS-9": who asked, on what."""
+def who_words(ghost, kind="fleet_task", role=None):
+    """Who did it, for a sentence ("Builder · Max asks"): the ghost's name, else the job word from
+    the context. Never "a ghost": a ghost's work always has a job, the fleet task's by default."""
+    f = face(ghost, kind, role)
+    return f["callsign"] if f["known"] else (role_word(role, kind) or CAST[KINDS["fleet_task"]][0])
+
+
+def asked_by(requester, short_session="", kind="fleet_task"):
+    """"Security · Kai on GS-214", "the lead on GS-3": who asked, on what. A requester of no cast
+    id is the ghost its session's kind implies (who_words), never "a ghost"."""
     r = requester if isinstance(requester, dict) else {}
     if r.get("kind") == "lead":
-        who = "the lead"
-    elif r.get("kind") == "ghost":
-        f = face(r.get("id"))
-        who = f["callsign"] if f["known"] else PLAIN_WORDS
+        who = ROSTER["vector"]
     else:
-        who = PLAIN_WORDS
+        who = who_words(r.get("id") if r.get("kind") == "ghost" else None, kind, r.get("role"))
     where = clean(short_session, 16)
     return who + (f" on {where}" if where else "")
 
@@ -299,8 +441,7 @@ TOOL_WORDS = {"github-read": "GitHub", "web": "the web", "lab-read": "the lab's 
 RUN_STATES = ("planned", "paused", "running", "filed", "failed", "missed", "due", "overdue")
 RUN_WORDS = {"planned": "planned", "paused": "paused", "running": "running", "filed": "filed", "failed": "failed",
              "missed": "missed", "due": "due", "overdue": "overdue"}
-ROLE_WORDS = {"lead": "Lead", "coder": "Coder", "reviewer": "Reviewer", "ci_doctor": "CI doctor", "analyst": "Analyst",
-              "scout": "Scout", "scribe": "Scribe"}
+ROLE_WORDS = {role: CAST[gid][0] for role, gid in ROLE_GHOSTS.items()}   # a role key -> its job word
 DIRECTION_HINT = "Tell VECTOR: do X, pause a job, tell GS-12 something"
 
 
@@ -371,6 +512,18 @@ def until_words(seconds):
     return "in " + span_words(seconds)
 
 
+_SESSION_KINDS = frozenset(KINDS) | {"machine_job", "interactive"}
+
+
+def _kind_of(item):
+    """A Needs-you, Now or Done item's session kind, for a ghost the record failed to name: its
+    `session_kind`, its `kind` when that is a session's, a schedule's run, else a fleet task."""
+    for k in (item.get("session_kind"), item.get("kind")):
+        if k in _SESSION_KINDS:
+            return k
+    return "schedule" if item.get("schedule_id") else "fleet_task"
+
+
 def need_view(item, companies=None, now=None):
     """A Needs-you item as every surface shows it."""
     item = item if isinstance(item, dict) else {}
@@ -385,7 +538,7 @@ def need_view(item, companies=None, now=None):
         "title": clean(item.get("title"), 160) or "(no title)", "why": clean(item.get("why"), 200),
         "at": moment(item.get("at")), "due_at": due, "due": until_words(due - now) if due else "",
         "session_id": clean(item.get("session_id"), 40), "short_id": clean(item.get("short_id"), 16),
-        "ghost": ghost_name(item.get("ghost")), "ghost_face": face(item.get("ghost")),
+        "ghost": ghost_name(item.get("ghost"), _kind_of(item)), "ghost_face": face(item.get("ghost"), _kind_of(item)),
         "schedule_id": clean(item.get("schedule_id"), 64), "open": clean(item.get("open"), 300),
         "request": request_view(req, now) if req else None, "schedule": None,
     }
@@ -413,7 +566,7 @@ def now_view(item, companies=None, now=None):
     since = moment(item.get("since"))
     return {"company": chip(companies, item.get("company")), "session_id": clean(item.get("session_id"), 40),
             "short_id": clean(item.get("short_id"), 16), "title": clean(item.get("title"), 160) or "(no title)",
-            "ghost": ghost_name(item.get("ghost")), "ghost_face": face(item.get("ghost")),
+            "ghost": ghost_name(item.get("ghost"), _kind_of(item)), "ghost_face": face(item.get("ghost"), _kind_of(item)),
             "phrase": clean(item.get("phrase"), 80) or clean(item.get("lane"), 30) or "Working",
             "next_actor": clean(item.get("next_actor"), 20), "since": since,
             "for": span_words(now - since) if since else "", "schedule_id": clean(item.get("schedule_id"), 64),
@@ -428,8 +581,8 @@ def done_view(item, companies=None, now=None):
             "glyph": DONE_GLYPHS[kind], "title": clean(item.get("title"), 160) or "(no title)",
             "at": moment(item.get("at")), "session_id": clean(item.get("session_id"), 40),
             "short_id": clean(item.get("short_id"), 16), "seq": _int(item.get("seq")),
-            "seen_seq": _int(item.get("seen_seq")), "ghost": ghost_name(item.get("ghost")),
-            "ghost_face": face(item.get("ghost")), "url": link_of({"url": item.get("url")}),
+            "seen_seq": _int(item.get("seen_seq")), "ghost": ghost_name(item.get("ghost"), _kind_of(item)),
+            "ghost_face": face(item.get("ghost"), _kind_of(item)), "url": link_of({"url": item.get("url")}),
             "schedule_id": clean(item.get("schedule_id"), 64),
             "rating": fb.get("rating") if fb and fb.get("rating") in ("up", "down") else None}
 
@@ -442,8 +595,12 @@ def calendar_view(item, companies=None):
     count = _int(item.get("count"))
     return {"company": chip(companies, item.get("company")), "kind": kind, "state": state, "word": RUN_WORDS[state],
             "at": moment(item.get("at")), "title": clean(item.get("title"), 120) or "(no title)",
-            "schedule_id": clean(item.get("schedule_id"), 64), "ghost": ghost_name(item.get("ghost")),
-            "ghost_face": face(item.get("ghost")), "role": clean(item.get("ghost_role"), 30),
+            "schedule_id": clean(item.get("schedule_id"), 64),
+            "ghost": ghost_name(item.get("ghost"), "schedule" if item.get("schedule_id") or kind in ("run", "ran") else None,
+                                item.get("ghost_role")),
+            "ghost_face": face(item.get("ghost"), "schedule" if item.get("schedule_id") or kind in ("run", "ran") else None,
+                               item.get("ghost_role")),
+            "role": clean(item.get("ghost_role"), 30),
             "tier": item.get("model_tier") if item.get("model_tier") in TIER_WORDS else None,
             "reads": reads_words(item.get("tools")) if item.get("tools") is not None else "",
             "writes": writes_words(item.get("may_file")) if item.get("may_file") is not None else "",
@@ -497,7 +654,7 @@ def ticket_view(item, companies=None):
         if not isinstance(a, dict):
             continue
         if a.get("kind") == "ghost":
-            people.append(ghost_name({"id": a.get("ghost")}) if a.get("ghost") else "a ghost")
+            people.append(who_words(a.get("ghost"), "fleet_task", a.get("role")))
         elif a.get("kind") == "person" and a.get("name"):
             people.append(clean(a.get("name"), 40))
     return {"company": chip(companies, i.get("company")), "ref": clean(i.get("ref"), 24), "title": clean(i.get("title"), 160) or "(no title)",
@@ -516,9 +673,10 @@ def crew_view(member, companies=None):
     week = m.get("week") if isinstance(m.get("week"), dict) else {}
     rate = _num(m.get("success_rate"))
     roles = [r for r in (m.get("roles") if isinstance(m.get("roles"), list) else []) if isinstance(r, str)]
-    return {"company": chip(companies, m.get("company")), "ghost": ghost_name(m.get("ghost")) or PLAIN_MARK,
-            "face": face(m.get("ghost")),
-            "roles": [ROLE_WORDS.get(r, clean(r, 20).replace("_", " ").capitalize()) for r in roles[:4]],
+    return {"company": chip(companies, m.get("company")),
+            "ghost": ghost_name(m.get("ghost"), None, roles[0] if roles else None) or role_word(roles[0] if roles else None) or PLAIN_MARK,
+            "face": face(m.get("ghost"), None, roles[0] if roles else None),
+            "roles": [ROLE_WORDS.get(r) or role_word(r) for r in roles[:4]],
             "schedules": [clean(s, 64) for s in (m.get("schedules") if isinstance(m.get("schedules"), list) else [])][:12],
             "week": {k: _int(week.get(k)) or 0 for k in ("sessions", "attempts", "merged", "closed", "reviews", "runs",
                                                           "runs_failed")},

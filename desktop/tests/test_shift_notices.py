@@ -105,7 +105,7 @@ class FollowerTest(unittest.TestCase):
         self.store.queue = [notice(3)]
         self.f.once()
         first = self.daemon.shown[-1]
-        self.assertEqual((first["summary"], first["urgency"], first["replace"]), ("A ghost needs you", "critical", None))
+        self.assertEqual((first["summary"], first["urgency"], first["replace"]), ("Your shift needs you", "critical", None))   # no ghost named: never "a ghost"
         self.assertEqual(first["body"], "Q-41 needs you: the From address")
         self.assertTrue(first["route"].endswith("/request/Q-41"))
         self.store.queue = [notice(4, action="update", because="Q-41 needs you: revised")]
@@ -121,20 +121,28 @@ class FollowerTest(unittest.TestCase):
         """With a store that has the request: its question as the title, the ghost who asked as
         a round face and in the header; locked, none of it."""
         self.store.request = lambda tenant, short: {"short_id": short, "question": "Send it from support?",
-                                                    "requester": {"kind": "ghost", "id": "deepwire"}}
+                                                    "requester": {"kind": "ghost", "id": "security"}}
         self.started()
         self.store.queue = [notice(3)]
         self.f.once()
         b = self.daemon.shown[-1]
         self.assertEqual(b["summary"], "Send it from support?")
         self.assertEqual(b["body"], "Q-41 needs you: the From address")
-        self.assertEqual(b["app"], "Shift · example-co · Deepwire")
-        self.assertTrue(b["icon"] and b["icon"].endswith("deepwire-128.webp"), b["icon"])
+        self.assertEqual(b["app"], "Shift · example-co · Security · Kai")
+        self.assertIsNone(b["icon"])   # no portrait painted yet: the name in the app line says who asks
         self.session.h["locked"] = True
         self.store.queue = [notice(4, action="update")]
         self.f.once()
         b = self.daemon.shown[-1]
         self.assertEqual((b["summary"], b["app"], b["icon"]), ("A shift needs you", "Shift", None))
+
+    def test_a_request_without_a_question_names_its_ghost(self):
+        self.store.request = lambda tenant, short: {"question": "", "requester": {"kind": "ghost", "id": "builder"}}
+        self.started()
+        self.store.queue = [notice(3)]
+        self.f.once()
+        b = self.daemon.shown[-1]
+        self.assertEqual((b["summary"], b["app"]), ("Builder · Max needs you", "Shift · example-co · Builder · Max"))
 
     def test_a_ghost_outside_the_roster_has_no_face(self):
         self.store.request = lambda tenant, short: {"question": "Q?", "requester": {"kind": "ghost", "id": "unlisted"}}
@@ -222,8 +230,8 @@ class NotifySendTest(unittest.TestCase):
                 return 0
         with mock.patch.object(N.subprocess, "Popen", P), mock.patch.object(N.subprocess, "run") as run:
             ns = N.NotifySend(opener=lambda **k: None)
-            self.assertEqual(ns.show(KEY, "A ghost needs you", "Q-41 needs you", "critical"), 42)
-            self.assertEqual(ns.show(KEY, "A ghost needs you", "again", "critical", replace_id=42,
+            self.assertEqual(ns.show(KEY, "Builder · Max needs you", "Q-41 needs you", "critical"), 42)
+            self.assertEqual(ns.show(KEY, "Builder · Max needs you", "again", "critical", replace_id=42,
                                      route="/c/example-co/s/x"), 42)
             ns.close(KEY, 42)
         self.assertIn("--print-id", calls[0])

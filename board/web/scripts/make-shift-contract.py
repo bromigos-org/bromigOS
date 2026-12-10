@@ -34,7 +34,7 @@ def add_stuck(t):
     here and not to the shared fixture, which other suites count): three tries, four reviews, the
     last with points fixed and still open, and a follow-up filed. The page's card asks what's next."""
     base = dict(t["sessions"][0])
-    ev = lambda seq, typ, at, payload, actor=("ghost", "redline"): {
+    ev = lambda seq, typ, at, payload, actor=("ghost", "builder"): {
         "seq": seq, "event_id": f"evt_ssss{seq:06d}", "type": typ, "occurred_at": at, "recorded_at": at,
         "actor": {"kind": actor[0], "id": actor[1]}, "payload": payload,
         "source": {"adapter": "gh-ledger", "key": str(seq), "url": None}, "class": "work"}
@@ -43,7 +43,7 @@ def add_stuck(t):
                               snapshot={"lane": "needs_you", "next_actor": "owner", "updated_at": "-20m",
                                         "phrase": "Stuck · The reviewer has turned down 2 attempts at this issue since `agent-ready` "
                                                   "went on; a fix gets one more review, not more."},
-                              ghost={"id": "redline", "roster": "public", "assigned_by": "role", "identity_version": "public-2026-11-28"},
+                              ghost={"id": "builder", "roster": "public", "assigned_by": "role", "identity_version": "public-2026-11-28"},
                               open_requests=0, last_seq=12, updated_at="-20m", opened_at="-8h",
                               provider_refs=[{"provider": "github", "display": "example-co/app#250",
                                               "url": "https://github.com/example-co/app/issues/250"}, BRANCH_REF],
@@ -141,7 +141,7 @@ def add_cards(t):
             s["snapshot"] = dict(s["snapshot"], plain=STUCK_WHAT)
             s["card"] = {
                 "what": STUCK_WHAT, "why_you": "Whether to spend more tries on it, hand it over or drop it is your call.",
-                "checked": "A ghost tried 3 times; the reviewer sent it back 3 times.",
+                "checked": "Builder · Max tried 3 times; the reviewer sent it back 3 times.",
                 "pick": {"choice": "retry_narrow", "label": "Try again, narrower",
                          "why": "The reviewer keeps finding rarer cases in the whole change; a smaller one usually passes."},
                 "choices": [{"id": "retry_narrow", "label": "Try again, narrower", "does": "One more try with a narrower brief.", "kind": "retry_narrow"},

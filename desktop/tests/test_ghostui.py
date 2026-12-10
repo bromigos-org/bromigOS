@@ -162,9 +162,12 @@ class BoardTokensTest(unittest.TestCase):
 
 
 class FacesTest(unittest.TestCase):
-    def test_exactly_the_public_roster(self):
-        want = {f"{gid}-{s}.webp" for gid in W.ROSTER for s in (64, 128)}
-        self.assertEqual(set(os.listdir(FACES)), want)
+    def test_only_the_casts_portraits(self):
+        # a portrait per cast id as it is made (tools/ghost-faces/make.py); a ghost with none shows its job's mark
+        for f in os.listdir(FACES):
+            gid, size = f.rsplit("-", 1)
+            self.assertIn(gid, W.CAST, f)
+            self.assertIn(size, ("64.webp", "128.webp"), f)
 
     def test_no_private_name(self):
         import private_words as P
@@ -173,26 +176,28 @@ class FacesTest(unittest.TestCase):
             self.assertIsNone(words.search(f.replace("_", " ").replace("-", " ")), f)
 
     def test_face_paths(self):
-        self.assertTrue(G.face_path("redline", 40).endswith("redline-64.webp"))
-        self.assertTrue(G.face_path({"id": "redline", "roster": "public"}, 224).endswith("redline-128.webp"))
-        self.assertIsNone(G.face_path("not_a_public_ghost"))
-        self.assertIsNone(G.face_path({"id": "redline", "roster": "private"}), "only the public roster's")
-        self.assertEqual(set(G.roster_faces()), set(W.ROSTER))
+        self.assertTrue(G.face_path("vector", 40).endswith("vector-64.webp"))
+        self.assertTrue(G.face_path({"id": "vector", "roster": "cast"}, 224).endswith("vector-128.webp"))
+        self.assertIsNone(G.face_path("not_a_ghost"))
+        self.assertIsNone(G.face_path({"id": "vector", "roster": "private"}), "only the cast's")
+        # an old lore callsign is the new ghost of its old role, and wears that ghost's portrait, not its own
+        self.assertEqual(G.face_path("redline"), G.face_path("builder"))
+        self.assertEqual(set(G.roster_faces()), {f.rsplit("-", 1)[0] for f in os.listdir(FACES)})
 
-    def test_roles_are_the_public_rosters(self):
-        import json
-        import private_words as P
-        with open(os.path.join(os.path.dirname(FACES), "roster.json"), encoding="utf-8") as f:
-            text = f.read()
-        doc = json.loads(text)
-        self.assertEqual({g["id"] for g in doc["ghosts"]}, set(W.ROSTER))
-        for g in doc["ghosts"]:
-            self.assertEqual(set(g) - {"id", "callsign", "role", "specialties"}, set(), g["id"])
-        self.assertIsNone(P.Finder().search(text))
-        self.assertEqual(G.role("redline"), "coder")
-        self.assertEqual(G.role("REDLINE"), "coder", "a row's callsign finds it too")
-        self.assertEqual(G.role("vector"), "lead")
-        self.assertEqual(G.role("not_a_public_ghost"), "")
+    def test_jobs_and_marks(self):
+        self.assertEqual(G.role("builder"), "Builder")
+        self.assertEqual(G.role("Builder · Max"), "Builder", "a row's name finds it too")
+        self.assertEqual(G.role("REDLINE"), "Builder", "an old lore callsign is its old role's new ghost")
+        self.assertEqual(G.role("vector"), "Lead")
+        self.assertEqual(G.role("not_a_ghost"), "")
+        self.assertEqual(G.monogram(G.known("builder")), "B")
+        self.assertEqual(G.monogram(G.known("ci_doctor")), "CD")
+        for gid in W.CAST:
+            f = G.known(gid)
+            self.assertTrue(f["known"] and f["icon"] and G.monogram(f), gid)
+        self.assertEqual(G.who(None), "Builder · Max")
+        self.assertEqual(G.who(None, "review", "reviewer"), "Reviewer · Ruth")
+        self.assertEqual(G.known(None, "schedule", "scout")["callsign"], "Scout · Skye")
 
     def test_sizes(self):
         try:

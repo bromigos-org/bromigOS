@@ -48,59 +48,59 @@ def ghost(gid):
 # A step's phrase is the ledger's own word; "MERGED" ends the session with its pull request merged.
 W, C, R, F, M, S, Q = "Writing", "Checks running", "Reviewing · gate", "Writing · fix round 1 of 2", "Merging", "Starting", "Queued · no free work slot"
 SESSIONS = [
-    ("example-co", 301, "koschei", "Calendar: drag a job to another day", "fleet_task",
+    ("example-co", 301, "designer", "Calendar: drag a job to another day", "fleet_task",
      [(at(16, 40), S, "working", "ghost", "new"), (at(16, 52), W, "working", "ghost", "new")]),
-    ("example-co", 298, "redline", "Checkout: the redirect after paying", "fleet_task",
+    ("example-co", 298, "builder", "Checkout: the redirect after paying", "fleet_task",
      [(at(14, 5), S, "working", "ghost", "new"), (at(14, 15), W, "working", "ghost", "new"), (at(17, 20), C, "working", "ghost", "new")]),
-    ("example-co", 296, "fandroid", "Shift window: the week calendar", "fleet_task",
+    ("example-co", 296, "tester", "Shift window: the week calendar", "fleet_task",
      [(at(11, 0), S, "working", "ghost", "new"), (at(11, 10), W, "working", "ghost", "new"), (at(13, 30), C, "working", "ghost", "new"),
       (at(13, 50), R, "working", "reviewer", "new"), (at(14, 20), F, "working", "ghost", "fix"), (at(16, 30), C, "working", "ghost", "fix"),
       (at(17, 12), R, "working", "reviewer", "fix")]),
-    ("example-co", 294, "professor_arc", "Board: sprites flicker on resize", "fleet_task",
+    ("example-co", 294, "researcher", "Board: sprites flicker on resize", "fleet_task",
      [(at(12, 0), S, "working", "ghost", "new"), (at(12, 10), W, "working", "ghost", "new"), (at(15, 0), C, "working", "ghost", "new"),
       (at(15, 20), R, "working", "reviewer", "new"), (at(15, 50), F, "working", "ghost", "fix")]),
-    ("example-co", 290, "nightshade", "Docs: what each room on the station is for", "fleet_task",
+    ("example-co", 290, "planner", "Docs: what each room on the station is for", "fleet_task",
      [(at(9, 0), S, "working", "ghost", "new"), (at(9, 10), W, "working", "ghost", "new"), (at(12, 40), C, "working", "ghost", "new"),
       (at(13, 0), R, "working", "reviewer", "new"), (at(17, 45), M, "working", "ghost", "new")]),
-    ("example-co", 288, "fandroid", "Parser: empty input no longer crashes", "fleet_task",
+    ("example-co", 288, "tester", "Parser: empty input no longer crashes", "fleet_task",
      [(at(8, 20), S, "working", "ghost", "new"), (at(8, 30), W, "working", "ghost", "new"), (at(9, 40), C, "working", "ghost", "new"),
       (at(10, 0), R, "working", "reviewer", "new"), (at(10, 30), M, "working", "ghost", "new"), (at(10, 40), "MERGED", None, None, None)]),
-    ("example-co", 286, "redline", "Settings: the theme picker remembers", "fleet_task",
+    ("example-co", 286, "builder", "Settings: the theme picker remembers", "fleet_task",
      [(at(8, 40), S, "working", "ghost", "new"), (at(8, 50), W, "working", "ghost", "new"), (at(11, 30), C, "working", "ghost", "new"),
       (at(12, 0), R, "working", "reviewer", "new"), (at(13, 10), M, "working", "ghost", "new"), (at(13, 25), "MERGED", None, None, None)]),
-    ("example-co", 292, "sable", "Search: index the archive", "fleet_task",
+    ("example-co", 292, "scout", "Search: index the archive", "fleet_task",
      [(at(9, 30), S, "working", "ghost", "new"), (at(9, 40), W, "working", "ghost", "new"), (at(11, 0), C, "working", "ghost", "new"),
       (at(11, 20), R, "working", "reviewer", "new"), (at(11, 50), F, "working", "ghost", "fix"),
       (at(15, 40), "Stuck · The reviewer has turned down 2 attempts at this issue since `agent-ready` went on", "needs_you", "owner", "fix")]),
-    ("example-co", 299, "deepwire", "Upgrade the image library", "fleet_task",
+    ("example-co", 299, "security", "Upgrade the image library", "fleet_task",
      [(at(15, 10), "Calibrating · step 3 of 5", "working", "ghost", "new")]),
-    ("example-co", 302, "sibyl", "Weekly numbers: add the churn line", "fleet_task",
+    ("example-co", 302, "analyst", "Weekly numbers: add the churn line", "fleet_task",
      [(at(17, 30), Q, "waiting", "planner", None)]),
-    ("night-block", 41, "koschei", "Menu: allergen tags on every dish", "fleet_task",
+    ("night-block", 41, "designer", "Menu: allergen tags on every dish", "fleet_task",
      [(at(13, 0), S, "working", "ghost", "new"), (at(13, 10), W, "working", "ghost", "new"), (at(16, 0), C, "working", "ghost", "new"),
       (at(16, 20), R, "working", "reviewer", "new"), (at(16, 50), F, "working", "ghost", "fix")]),
-    ("night-block", 39, "redline", "Bookings: a table for eight", "fleet_task",
+    ("night-block", 39, "builder", "Bookings: a table for eight", "fleet_task",
      [(at(10, 0), S, "working", "ghost", "new"), (at(10, 10), W, "working", "ghost", "new"), (at(14, 30), C, "working", "ghost", "new"),
       (at(14, 50), R, "working", "reviewer", "new"), (at(15, 30), M, "working", "ghost", "new"), (at(15, 40), "MERGED", None, None, None)]),
-    ("night-block", 43, "nightshade", "Gift cards: the balance page", "fleet_task",
+    ("night-block", 43, "planner", "Gift cards: the balance page", "fleet_task",
      [(at(16, 10), S, "working", "ghost", "new"), (at(16, 20), W, "working", "ghost", "new"), (at(17, 40), C, "working", "ghost", "new")]),
-    ("night-block", 44, "tsarina", "Hours: the holiday opening times", "fleet_task",
+    ("night-block", 44, "reviewer", "Hours: the holiday opening times", "fleet_task",
      [(at(17, 50), S, "working", "ghost", "new")]),
 ]
 # A ghost asks the owner (a request) and VECTOR drafted a job: both stand at the booth.
-REQUESTS = [("example-co", 297, "tsarina", "Which words for the release note?", "Q-12", at(16, 5)),
-            ("night-block", 42, "nixie", "Send the December menu to the printer?", "Q-3", at(15, 15))]
-CREW = {"example-co": [("vector", "lead"), ("koschei", "coder"), ("redline", "coder"), ("fandroid", "coder"), ("professor_arc", "coder"),
-                       ("nightshade", "coder"), ("revolver_lynx", "reviewer"), ("tsarina", "reviewer"), ("failsafe", "ci_doctor"),
-                       ("sibyl", "analyst"), ("sable", "scout"), ("deepwire", "security")],
-        "night-block": [("vector", "lead"), ("koschei", "coder"), ("redline", "coder"), ("nightshade", "coder"), ("tsarina", "reviewer"),
-                        ("failsafe", "ci_doctor"), ("nixie", "scribe"), ("sibyl", "analyst")]}
+REQUESTS = [("example-co", 297, "reviewer", "Which words for the release note?", "Q-12", at(16, 5)),
+            ("night-block", 42, "writer", "Send the December menu to the printer?", "Q-3", at(15, 15))]
+CREW = {"example-co": [("vector", "lead"), ("designer", "coder"), ("builder", "coder"), ("tester", "coder"), ("researcher", "coder"),
+                       ("planner", "coder"), ("gatekeeper", "reviewer"), ("reviewer", "reviewer"), ("ci_doctor", "ci_doctor"),
+                       ("analyst", "analyst"), ("scout", "scout"), ("security", "security")],
+        "night-block": [("vector", "lead"), ("designer", "coder"), ("builder", "coder"), ("planner", "coder"), ("reviewer", "reviewer"),
+                        ("ci_doctor", "ci_doctor"), ("writer", "scribe"), ("analyst", "analyst")]}
 # Scheduled jobs: (company, id, title, ghost, kind, runs today as (hour, minute, result)).
-JOBS = [("example-co", "ci-doctor", "CI doctor", "failsafe", "doctor", [(9, 5, "filed"), (11, 5, "filed"), (13, 5, "filed"), (15, 5, "filed"), (17, 58, "running")]),
-        ("example-co", "mission-control", "Mission Control", "sibyl", "digest", [(15, 0, "filed")]),
-        ("example-co", "competitor-watch", "Competitor watch", "sable", "digest", [(16, 0, "failed")]),
-        ("night-block", "nightly-backup-check", "Nightly backup check", "failsafe", "doctor", [(10, 0, "filed")]),
-        ("night-block", "founders-brief", "Founders' brief", "sibyl", "digest", [(14, 0, "filed")])]
+JOBS = [("example-co", "ci-doctor", "CI doctor", "ci_doctor", "doctor", [(9, 5, "filed"), (11, 5, "filed"), (13, 5, "filed"), (15, 5, "filed"), (17, 58, "running")]),
+        ("example-co", "mission-control", "Mission Control", "analyst", "digest", [(15, 0, "filed")]),
+        ("example-co", "competitor-watch", "Competitor watch", "scout", "digest", [(16, 0, "failed")]),
+        ("night-block", "nightly-backup-check", "Nightly backup check", "ci_doctor", "doctor", [(10, 0, "filed")]),
+        ("night-block", "founders-brief", "Founders' brief", "analyst", "digest", [(14, 0, "filed")])]
 
 
 def sid(co, n):
@@ -156,7 +156,7 @@ def store():
         s = sid(co, 4000 + len(schedules))
         lastrun = runs[-1]
         schedules.append({"company": co, "id": jid, "title": title, "when": "every two hours" if jid == "ci-doctor" else "weekdays 07:00", "timezone": "America/Los_Angeles",
-                          "kind": kind, "ghost_role": "ci_doctor" if g == "failsafe" else "analyst", "ghost": g, "tools": ["github-read"], "may_file": 2,
+                          "kind": kind, "ghost_role": "ci_doctor" if g == "ci_doctor" else "analyst", "ghost": g, "tools": ["github-read"], "may_file": 2,
                           "auto_start": False, "model_tier": "subscription", "enabled": True, "next_run": iso(at(19, 5) if jid == "ci-doctor" else NOW + timedelta(hours=21)),
                           "last_run": {"at": iso(at(lastrun[0], lastrun[1])), "result": lastrun[2], "words": "", "url": None}, "session_id": s})
         for h, m, result in runs:

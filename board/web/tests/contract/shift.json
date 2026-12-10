@@ -26,7 +26,7 @@
        "lane": "needs_you",
        "phrase": "Stuck · the same check failed twice",
        "next": "you",
-       "ghost": "DEEPWIRE",
+       "ghost": "Security · Kai",
        "kind": "fleet_task",
        "last_seq": 5,
        "updated_at": "2026-11-28T11:38:00Z",
@@ -148,7 +148,7 @@
        "lane": "needs_you",
        "phrase": "Stuck · The reviewer has turned down 2 attempts at this issue since `agent-read…",
        "next": "you",
-       "ghost": "REDLINE",
+       "ghost": "Builder · Max",
        "kind": "fleet_task",
        "last_seq": 12,
        "updated_at": "2026-11-28T11:32:00Z",
@@ -209,7 +209,7 @@
           "id": "retry_narrow",
           "kind": "retry_narrow",
           "label": "Try again, narrower",
-          "does": "REDLINE gets one more try scoped to the 2 points the last review left open. You can edit the brief first.",
+          "does": "Builder · Max gets one more try scoped to the 2 points the last review left open. You can edit the brief first.",
           "direction": "Try GS-240 again with a narrower task: only what the last review left open."
          },
          {
@@ -231,7 +231,7 @@
        "card": {
         "what": "Reviewed 4 times and sent back 3 times. The last one found: started by hand, the lock screen falls back to the default colours (1 more point is still open).",
         "why_you": "Whether to spend more tries on it, hand it over or drop it is your call.",
-        "checked": "A ghost tried 3 times; the reviewer sent it back 3 times.",
+        "checked": "Builder · Max tried 3 times; the reviewer sent it back 3 times.",
         "pick": {
          "choice": "retry_narrow",
          "label": "Try again, narrower",
@@ -478,7 +478,7 @@
        "lane": "working",
        "phrase": "Checks running",
        "next": "the ghost",
-       "ghost": "REDLINE",
+       "ghost": "Builder · Max",
        "kind": "fleet_task",
        "last_seq": 10,
        "updated_at": "2026-11-28T11:49:00Z",
@@ -657,7 +657,7 @@
        "lane": "working",
        "phrase": "7 of 12 sorted",
        "next": "the ghost",
-       "ghost": "CHIMERA",
+       "ghost": "Triage · Tom",
        "kind": "machine_job",
        "last_seq": 2,
        "updated_at": "2026-11-28T11:48:00Z",
@@ -665,13 +665,13 @@
        "finding": {
         "verb": "Now",
         "text": "7 of 12 sorted",
-        "who": "chimera",
+        "who": "triage",
         "seq": 2
        },
        "last_event": {
         "verb": "Now",
         "text": "7 of 12 sorted",
-        "who": "chimera",
+        "who": "triage",
         "seq": 2,
         "at": "2026-11-28T11:48:00Z"
        },
@@ -757,7 +757,7 @@
        "lane": "finished",
        "phrase": "Merged",
        "next": "",
-       "ghost": "DYNAMO",
+       "ghost": "Design Judge · June",
        "kind": "fleet_task",
        "last_seq": 7,
        "updated_at": "2026-11-28T09:52:00Z",
@@ -945,7 +945,7 @@
      "lane": "finished",
      "phrase": "Merged",
      "next": "",
-     "ghost": "DYNAMO",
+     "ghost": "Design Judge · June",
      "kind": "fleet_task",
      "last_seq": 7,
      "updated_at": "2026-11-28T09:52:00Z",
@@ -1183,7 +1183,7 @@
      "scope": "One-time purchase of a music licence, standard web use",
      "cost": "$24",
      "audience": "2 people: the founders",
-     "asked_by": "DEEPWIRE on GS-231",
+     "asked_by": "Security · Kai on GS-231",
      "short_session": "GS-231",
      "expires_at": "2026-11-28T20:52:00Z",
      "options": [
@@ -1227,7 +1227,7 @@
      "scope": "The From address of the signup confirm email",
      "cost": "",
      "audience": "1,200 people: people who sign up",
-     "asked_by": "DEEPWIRE on GS-231",
+     "asked_by": "Security · Kai on GS-231",
      "short_session": "GS-231",
      "expires_at": "2026-11-29T07:52:00Z",
      "options": [
@@ -1240,19 +1240,7 @@
    ],
    "ghosts": [
     {
-     "callsign": "DEEPWIRE",
-     "mark": "",
-     "known": true,
-     "sessions": [
-      "GS-231"
-     ],
-     "lanes": {
-      "needs_you": 1
-     },
-     "now": "Stuck · the same check failed twice"
-    },
-    {
-     "callsign": "REDLINE",
+     "callsign": "Builder · Max",
      "mark": "",
      "known": true,
      "sessions": [
@@ -1266,7 +1254,19 @@
      "now": "Stuck · The reviewer has turned down 2 attempts at this issue since `agent-read…"
     },
     {
-     "callsign": "CHIMERA",
+     "callsign": "Security · Kai",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-231"
+     ],
+     "lanes": {
+      "needs_you": 1
+     },
+     "now": "Stuck · the same check failed twice"
+    },
+    {
+     "callsign": "Triage · Tom",
      "mark": "",
      "known": true,
      "sessions": [
@@ -1278,7 +1278,7 @@
      "now": "7 of 12 sorted"
     },
     {
-     "callsign": "DYNAMO",
+     "callsign": "Design Judge · June",
      "mark": "",
      "known": true,
      "sessions": [

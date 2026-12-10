@@ -745,9 +745,9 @@ def short_of(s):
 
 
 def ghost_of(s):
-    """The session's ghost as a screen says it: a callsign from the public roster, the plain
-    mark for any other id (never the id itself), or "" when it has none."""
-    return W.ghost_name(s.get("ghost"))
+    """The session's ghost as a screen says it: "Builder · Max"; a ghost's session whose record
+    names none shows the ghost its kind implies; "" for a person's own session."""
+    return W.ghost_name(s.get("ghost"), s.get("kind"))
 
 
 def render_list(blocks, t):
@@ -769,7 +769,7 @@ def render_list(blocks, t):
             bits = [clean(snap.get("phrase"), 60) or clean(snap.get("lane"), 30) or "No state yet",
                     KINDS.get(s.get("kind"), clean(s.get("kind"), 30))]
             if ghost_of(s):
-                bits.append(f"ghost {ghost_of(s)}")
+                bits.append(ghost_of(s))
             out.append(cut(" " * (2 + idw) + " · ".join(b for b in bits if b), WIDTH))
         out.append("")
     return "\n".join(out).rstrip()
@@ -1473,10 +1473,10 @@ def render_inbox(blocks, t):
             sid = clean(u.get("short_id"), 12) or clean(u.get("session_id"), 40)
             last, seen = u.get("last_seq"), u.get("seen_seq")
             new = last - (seen or 0) if isinstance(last, int) and isinstance(seen, (int, type(None))) else None
-            name = W.ghost_name(u.get("ghost"))
+            name = W.ghost_name(u.get("ghost"), u.get("kind"))
             out.append(cut(f"  {sid:<7}{clean(u.get('title'), 120) or '(no title)'}", WIDTH))
             bits = [b for b in (clean(u.get("because"), 160), f"{new} new" if new and new > 0 else "",
-                                f"ghost {name}" if name else "") if b]
+                                name) if b]
             if bits:
                 out.append(cut(" " * 9 + " · ".join(bits), WIDTH))
         if not reqs and not unread:

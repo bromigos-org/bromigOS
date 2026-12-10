@@ -25,7 +25,7 @@
    "short_id": "GS-297",
    "ref": null,
    "url": "",
-   "ghost": "tsarina",
+   "ghost": "reviewer",
    "request": {
     "short_id": "Q-12",
     "category": "direction",
@@ -59,7 +59,7 @@
    "short_id": "GS-292",
    "ref": null,
    "url": "",
-   "ghost": "sable",
+   "ghost": "scout",
    "request": null,
    "schedule": null,
    "schedule_id": null,
@@ -80,7 +80,7 @@
    "short_id": "GS-42",
    "ref": null,
    "url": "",
-   "ghost": "nixie",
+   "ghost": "writer",
    "request": {
     "short_id": "Q-3",
     "category": "direction",
@@ -114,7 +114,7 @@
    "short_id": null,
    "ref": null,
    "url": "",
-   "ghost": "sable",
+   "ghost": "scout",
    "request": null,
    "schedule": null,
    "schedule_id": "competitor-watch",
@@ -133,7 +133,7 @@
    "phase": "scheduled",
    "waiting_on": null,
    "title": "CI doctor",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "lane": "working",
    "phrase": "Running",
    "next_actor": "schedule",
@@ -149,7 +149,7 @@
    "phase": "preparing",
    "waiting_on": null,
    "title": "Hours: the holiday opening times",
-   "ghost": "tsarina",
+   "ghost": "reviewer",
    "lane": "working",
    "phrase": "Starting.",
    "next_actor": "ghost",
@@ -168,7 +168,7 @@
    "phase": "waiting",
    "waiting_on": null,
    "title": "Weekly numbers: add the churn line",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "lane": "waiting",
    "phrase": "Waiting for a free work slot.",
    "next_actor": "planner",
@@ -200,7 +200,7 @@
    "phase": "fixing",
    "waiting_on": null,
    "title": "Menu: allergen tags on every dish",
-   "ghost": "koschei",
+   "ghost": "designer",
    "lane": "working",
    "phrase": "Fixing what the review found (round 1 of 2).",
    "next_actor": "ghost",
@@ -219,7 +219,7 @@
    "phase": "writing",
    "waiting_on": null,
    "title": "Calendar: drag a job to another day",
-   "ghost": "koschei",
+   "ghost": "designer",
    "lane": "working",
    "phrase": "Writing the change.",
    "next_actor": "ghost",
@@ -238,7 +238,7 @@
    "phase": "checks",
    "waiting_on": null,
    "title": "Gift cards: the balance page",
-   "ghost": "nightshade",
+   "ghost": "planner",
    "lane": "working",
    "phrase": "Checks are running on the change.",
    "next_actor": "ghost",
@@ -257,7 +257,7 @@
    "phase": "fixing",
    "waiting_on": null,
    "title": "Board: sprites flicker on resize",
-   "ghost": "professor_arc",
+   "ghost": "researcher",
    "lane": "working",
    "phrase": "Fixing what the review found (round 1 of 2).",
    "next_actor": "ghost",
@@ -276,7 +276,7 @@
    "phase": "unknown",
    "waiting_on": null,
    "title": "Upgrade the image library",
-   "ghost": "deepwire",
+   "ghost": "security",
    "lane": "working",
    "phrase": "Calibrating · step 3 of 5",
    "next_actor": "ghost",
@@ -295,7 +295,7 @@
    "phase": "review",
    "waiting_on": null,
    "title": "Shift window: the week calendar",
-   "ghost": "fandroid",
+   "ghost": "tester",
    "lane": "working",
    "phrase": "The reviewer is checking it.",
    "next_actor": "reviewer",
@@ -314,7 +314,7 @@
    "phase": "checks",
    "waiting_on": null,
    "title": "Checkout: the redirect after paying",
-   "ghost": "redline",
+   "ghost": "builder",
    "lane": "working",
    "phrase": "Checks are running on the change.",
    "next_actor": "ghost",
@@ -333,7 +333,7 @@
    "phase": "merging",
    "waiting_on": null,
    "title": "Docs: what each room on the station is for",
-   "ghost": "nightshade",
+   "ghost": "planner",
    "lane": "working",
    "phrase": "Approved; merging now.",
    "next_actor": "ghost",
@@ -354,7 +354,7 @@
    "title": "Bookings: a table for eight",
    "at": "2026-11-30T15:40:00Z",
    "short_id": "GS-39",
-   "ghost": "redline",
+   "ghost": "builder",
    "url": "https://github.com/night-block/app/pull/39",
    "schedule_id": null,
    "open": "/c/night-block/s/ses_n0000000000000000000000027"
@@ -365,7 +365,7 @@
    "title": "CI doctor",
    "at": "2026-11-30T15:05:00Z",
    "short_id": null,
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "url": "",
    "schedule_id": "ci-doctor",
    "open": "/c/example-co/s/ses_e0000000000000000000000fa0"
@@ -376,7 +376,7 @@
    "title": "Mission Control",
    "at": "2026-11-30T15:00:00Z",
    "short_id": null,
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "url": "",
    "schedule_id": "mission-control",
    "open": "/c/example-co/s/ses_e0000000000000000000000fa1"
@@ -387,7 +387,7 @@
    "title": "Founders' brief",
    "at": "2026-11-30T14:00:00Z",
    "short_id": null,
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "url": "",
    "schedule_id": "founders-brief",
    "open": "/c/night-block/s/ses_n0000000000000000000000fa4"
@@ -398,7 +398,7 @@
    "title": "Settings: the theme picker remembers",
    "at": "2026-11-30T13:25:00Z",
    "short_id": "GS-286",
-   "ghost": "redline",
+   "ghost": "builder",
    "url": "https://github.com/example-co/app/pull/286",
    "schedule_id": null,
    "open": "/c/example-co/s/ses_e000000000000000000000011e"
@@ -409,7 +409,7 @@
    "title": "CI doctor",
    "at": "2026-11-30T13:05:00Z",
    "short_id": null,
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "url": "",
    "schedule_id": "ci-doctor",
    "open": "/c/example-co/s/ses_e0000000000000000000000fa0"
@@ -420,7 +420,7 @@
    "title": "CI doctor",
    "at": "2026-11-30T11:05:00Z",
    "short_id": null,
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "url": "",
    "schedule_id": "ci-doctor",
    "open": "/c/example-co/s/ses_e0000000000000000000000fa0"
@@ -431,7 +431,7 @@
    "title": "Parser: empty input no longer crashes",
    "at": "2026-11-30T10:40:00Z",
    "short_id": "GS-288",
-   "ghost": "fandroid",
+   "ghost": "tester",
    "url": "https://github.com/example-co/app/pull/288",
    "schedule_id": null,
    "open": "/c/example-co/s/ses_e0000000000000000000000120"
@@ -442,7 +442,7 @@
    "title": "Nightly backup check",
    "at": "2026-11-30T10:00:00Z",
    "short_id": null,
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "url": "",
    "schedule_id": "nightly-backup-check",
    "open": "/c/night-block/s/ses_n0000000000000000000000fa3"
@@ -453,7 +453,7 @@
    "title": "CI doctor",
    "at": "2026-11-30T09:05:00Z",
    "short_id": null,
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "url": "",
    "schedule_id": "ci-doctor",
    "open": "/c/example-co/s/ses_e0000000000000000000000fa0"
@@ -469,7 +469,7 @@
    "state": "filed",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -498,7 +498,7 @@
    "state": "filed",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -527,7 +527,7 @@
    "state": "filed",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -556,7 +556,7 @@
    "state": "filed",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -585,7 +585,7 @@
    "state": "filed",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -614,7 +614,7 @@
    "state": "filed",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -643,7 +643,7 @@
    "state": "filed",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -672,7 +672,7 @@
    "state": "failed",
    "count": null,
    "every": "",
-   "ghost": "sable",
+   "ghost": "scout",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -700,7 +700,7 @@
    "title": "CI doctor",
    "when": "every two hours",
    "timezone": "America/Los_Angeles",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "tools": [
     "github-read"
@@ -724,7 +724,7 @@
    "title": "Mission Control",
    "when": "weekdays 07:00",
    "timezone": "America/Los_Angeles",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "tools": [
     "github-read"
@@ -748,7 +748,7 @@
    "title": "Competitor watch",
    "when": "weekdays 07:00",
    "timezone": "America/Los_Angeles",
-   "ghost": "sable",
+   "ghost": "scout",
    "ghost_role": "analyst",
    "tools": [
     "github-read"
@@ -772,7 +772,7 @@
    "title": "Nightly backup check",
    "when": "weekdays 07:00",
    "timezone": "America/Los_Angeles",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "tools": [
     "github-read"
@@ -796,7 +796,7 @@
    "title": "Founders' brief",
    "when": "weekdays 07:00",
    "timezone": "America/Los_Angeles",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "tools": [
     "github-read"
@@ -846,7 +846,7 @@
   },
   {
    "company": "example-co",
-   "ghost": "koschei",
+   "ghost": "designer",
    "roles": [
     "coder"
    ],
@@ -874,7 +874,7 @@
   },
   {
    "company": "example-co",
-   "ghost": "redline",
+   "ghost": "builder",
    "roles": [
     "coder"
    ],
@@ -902,7 +902,7 @@
   },
   {
    "company": "example-co",
-   "ghost": "fandroid",
+   "ghost": "tester",
    "roles": [
     "coder"
    ],
@@ -930,7 +930,7 @@
   },
   {
    "company": "example-co",
-   "ghost": "professor_arc",
+   "ghost": "researcher",
    "roles": [
     "coder"
    ],
@@ -958,7 +958,7 @@
   },
   {
    "company": "example-co",
-   "ghost": "nightshade",
+   "ghost": "planner",
    "roles": [
     "coder"
    ],
@@ -986,7 +986,7 @@
   },
   {
    "company": "example-co",
-   "ghost": "revolver_lynx",
+   "ghost": "gatekeeper",
    "roles": [
     "reviewer"
    ],
@@ -1014,7 +1014,7 @@
   },
   {
    "company": "example-co",
-   "ghost": "tsarina",
+   "ghost": "reviewer",
    "roles": [
     "reviewer"
    ],
@@ -1042,7 +1042,7 @@
   },
   {
    "company": "example-co",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "roles": [
     "ci_doctor"
    ],
@@ -1070,7 +1070,7 @@
   },
   {
    "company": "example-co",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "roles": [
     "analyst"
    ],
@@ -1098,7 +1098,7 @@
   },
   {
    "company": "example-co",
-   "ghost": "sable",
+   "ghost": "scout",
    "roles": [
     "scout"
    ],
@@ -1126,7 +1126,7 @@
   },
   {
    "company": "example-co",
-   "ghost": "deepwire",
+   "ghost": "security",
    "roles": [
     "security"
    ],
@@ -1182,7 +1182,7 @@
   },
   {
    "company": "night-block",
-   "ghost": "koschei",
+   "ghost": "designer",
    "roles": [
     "coder"
    ],
@@ -1210,7 +1210,7 @@
   },
   {
    "company": "night-block",
-   "ghost": "redline",
+   "ghost": "builder",
    "roles": [
     "coder"
    ],
@@ -1238,7 +1238,7 @@
   },
   {
    "company": "night-block",
-   "ghost": "nightshade",
+   "ghost": "planner",
    "roles": [
     "coder"
    ],
@@ -1266,7 +1266,7 @@
   },
   {
    "company": "night-block",
-   "ghost": "tsarina",
+   "ghost": "reviewer",
    "roles": [
     "reviewer"
    ],
@@ -1294,7 +1294,7 @@
   },
   {
    "company": "night-block",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "roles": [
     "ci_doctor"
    ],
@@ -1322,7 +1322,7 @@
   },
   {
    "company": "night-block",
-   "ghost": "nixie",
+   "ghost": "writer",
    "roles": [
     "scribe"
    ],
@@ -1350,7 +1350,7 @@
   },
   {
    "company": "night-block",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "roles": [
     "analyst"
    ],

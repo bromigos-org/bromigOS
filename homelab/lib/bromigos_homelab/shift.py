@@ -57,9 +57,12 @@ try:                                  # the lab console's own copy (packaging/in
     from . import ghostwords as W
 except ImportError:                   # a source checkout, or bromigos-core's
     _lib = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "lib"))
-    for _p in ("/usr/lib/bromigos/lib", _lib):
-        if os.path.exists(os.path.join(_p, "bromigos_ghostwords.py")) and _p not in sys.path:
-            sys.path.append(_p)
+    if os.path.exists(os.path.join(_lib, "bromigos_ghostwords.py")):     # a source checkout reads its own cast first
+        if _lib in sys.path:
+            sys.path.remove(_lib)
+        sys.path.insert(0, _lib)
+    elif os.path.exists("/usr/lib/bromigos/lib/bromigos_ghostwords.py") and "/usr/lib/bromigos/lib" not in sys.path:
+        sys.path.append("/usr/lib/bromigos/lib")
     import bromigos_ghostwords as W
 
 SCHEMA = 1
@@ -1221,8 +1224,9 @@ def lane_of(s):
 
 def row(s, now=None, seen=None):
     """One session as a list row: {"id", "short", "title", "lane", "phrase", "next", "ghost",
-    "kind", "when", "updated_at", "last_seq", "unread", "open_requests"}. `ghost` is the
-    callsign from the public roster, the plain mark for any other id, or ""."""
+    "kind", "when", "updated_at", "last_seq", "unread", "open_requests"}. `ghost` is the cast
+    ghost's name ("Builder · Max"); a ghost's session whose record names none shows the ghost its
+    kind implies (bromigos_ghostwords.ghost_name); "" for a person's own session."""
     snap = s.get("snapshot") or {}
     updated = moment(s.get("updated_at") or snap.get("updated_at"))
     ghost = s.get("ghost") or {}
@@ -1234,7 +1238,7 @@ def row(s, now=None, seen=None):
     return {"id": str(s.get("session_id") or ""), "short": clean(s.get("short_id"), 16),
             "title": clean(s.get("title"), 120) or "(untitled)", "lane": lane_of(s),
             "phrase": clean(snap.get("phrase"), 80), "next": next_words(snap),
-            "ghost": W.ghost_name(ghost), "kind": clean(s.get("kind"), 20),
+            "ghost": W.ghost_name(ghost, s.get("kind")), "kind": clean(s.get("kind"), 20),
             "open_requests": _int(s.get("open_requests")) or 0,
             "when": ago(updated, now), "updated_at": updated, "last_seq": last,
             "unread": bool(last and (seen_at is None or seen_at < last))}
@@ -2006,8 +2010,8 @@ def ask_of(r, counts, short, points):
     """The question and the choices for a session in Needs you that the tick stopped. Each choice:
     {"id", "kind", "label", "does", "direction"}: `direction` is the plain sentence sent to VECTOR
     until the store takes the choice itself."""
-    who = r.get("ghost") or "the ghost"
-    who = who if who != W.PLAIN_MARK else "the ghost"
+    who = r.get("ghost") or W.who_words(None, r.get("kind") or "fleet_task")
+    who = who if who != W.PLAIN_MARK else W.who_words(None, r.get("kind") or "fleet_task")
     ref = short or "it"
     open_points = [p for p in points if p["status"] in ("new", "still_open", "open")]
     if counts["turned_down"]:
@@ -2185,7 +2189,9 @@ def _lane_line(r, snap, evs, counts):
     if re.match(r"editing\b", phrase, re.I):
         # who is editing, not a bare "Editing": a ghost by its callsign, or the person whose session it is
         who = r.get("ghost") or ""
-        return "You are editing." if not who else "A ghost is editing." if who == W.PLAIN_MARK else f"{who} is editing."
+        if who == W.PLAIN_MARK:
+            who = W.who_words(None, r.get("kind") or "fleet_task")
+        return "You are editing." if not who else f"{who} is editing."
     return plain_phrase(phrase) if phrase else ""
 
 

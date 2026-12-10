@@ -3,8 +3,8 @@ STALE: The session store at store.test isn't answering (error 503, it asks
 
 example-co: 3 sessions
   GS-13  Add a dark mode switch to the settings page                     2 h ago
-         Writing the change · fleet task · ghost FANDROID
+         Writing the change · fleet task · Builder · Max
   GS-12  Fix the theme switcher's preview on wide screens             7 days ago
-         Merged · fleet task
+         Merged · fleet task · Builder · Max
   GS-11  Review the backup page's wording, and every one of its for…  2 days ago
-         Waiting for checks · review
+         Waiting for checks · review · Gatekeeper · Grant

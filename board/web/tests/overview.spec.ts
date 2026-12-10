@@ -50,8 +50,10 @@ test("the Command Center: every company, four columns, the crew by face", async 
   // the most important first: merged changes, then the doctor's finding, then the digests
   await expect(ov.locator(".ov-done").first()).toContainText("Merged");
   await expect(ov.locator(".ov-done").nth(2)).toContainText("Finding");
-  // the crew strip: faces of the public roster, served by the board itself
-  await expect(ov.locator(".gx-crew .gh-card").first().locator("img")).toHaveAttribute("src", /^\/ghosts\/[a-z_]+-128\.webp$/);
+  // the crew strip: each ghost's portrait, served by the board itself, or its job's mark until it has one
+  await expect(ov.locator(".gx-crew .gh-card").first().locator(".gx-face img, .gx-face .gx-job")).toHaveCount(1);
+  await expect(ov.locator(".gx-crew .gh-name").first()).toHaveText(/^[A-Z][A-Za-z ]+ · [A-Z][A-Za-z]+$/);
+  expect(await ov.innerText()).not.toMatch(/\b[Aa]n? (unlisted )?ghost\b(?!')/);
   // each company's room is one tap away
   await expect(ov.locator("a.ov-roomlink[href='#c/example-co']")).toBeVisible();
   for (const el of await ov.locator("a, button").all()) expect(await el.getAttribute("title")).toBeTruthy();
@@ -137,13 +139,13 @@ test("the crew: by company, role, owned jobs, the week's work, success and cost 
   await open(page, "command", "room/crew");
   const ov = page.locator("section.ov");
   await expect(ov.locator(".ov-crewgroup")).toHaveCount(2);
-  const doc = ov.locator(".ov-crew", { hasText: "FAILSAFE" }).first();
+  const doc = ov.locator(".ov-crew", { hasText: "CI Doctor · Cole" }).first();
   await expect(doc).toContainText("CI doctor");
   await expect(doc).toContainText("owns CI doctor, CI doctor (public), Shift doctor");
   await expect(doc).toContainText("99%");
   await expect(doc).toContainText("plan tokens");
   // each ghost's plate in the company's tracker
-  await expect(ov.locator(".ov-crew", { hasText: "FANDROID" }).first().locator(".ov-plate")).toContainText("on its plate: 2 tickets, 1 started, 1 due soon · EX-12, EX-14");
+  await expect(ov.locator(".ov-crew", { hasText: "Tester · Tess" }).first().locator(".ov-plate")).toContainText("on its plate: 2 tickets, 1 started, 1 due soon · EX-12, EX-14");
   // the tickets on the shared "any ghost" account: a card of their own
   await expect(ov.locator(".ov-anyghost")).toContainText("Any ghost");
   await expect(ov.locator(".ov-anyghost")).toContainText("15 tickets, 2 started, 3 due soon · EX-30");

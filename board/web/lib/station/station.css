@@ -16,6 +16,7 @@
 .post.st .act .badge.plain { color: var(--phosphor); font: 700 9px var(--mono, ui-monospace, monospace); }
 .post.st .act.flip .badge img { transform: none; }
 .post.st .act .badge.plain { font-size: clamp(7px, 1cqw, 12px); }
+.post.st .act .badge.job { color: var(--phosphor); font: 700 clamp(7px, 1cqw, 12px) var(--mono, ui-monospace, monospace); display: grid; place-items: center; }
 /* VECTOR is a hologram of its own: its figure is light, not a body */
 .post.st .act.vholo > img, .post.st .act.vholo > canvas { filter: sepia(1) hue-rotate(120deg) saturate(3) brightness(1.25) drop-shadow(0 0 6px #4fe3cb); opacity: .78;
   animation: st-holo 2.4s steps(1) infinite; }

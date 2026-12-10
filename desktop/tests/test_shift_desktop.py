@@ -213,9 +213,9 @@ class WindowWordsTest(unittest.TestCase):
         kinds = [(x["kind"], x["text"]) for x in ev]
         self.assertIn(("ok", "CI passed"), kinds)
         self.assertIn(("amber", "Not checked: Live release"), kinds)
-        self.assertIn(("ok", "Review: Lynx approved"), kinds)
+        self.assertIn(("ok", "Review: Reviewer · Ruth approved"), kinds)
         ev = W.evidence(t["events"]["ses_bbbbbbbbbbbbbbbbbbbbbbbbbb"])
-        self.assertIn(("failed", "Review: Lynx blocking"), [(x["kind"], x["text"]) for x in ev])
+        self.assertIn(("failed", "Review: Reviewer · Ruth blocking"), [(x["kind"], x["text"]) for x in ev])
         self.assertIn(("pending", "41 tests passed"), [(x["kind"], x["text"]) for x in ev],
                       "a ghost's own summary is claimed, not checked")
 
@@ -338,7 +338,7 @@ class OffscreenTest(unittest.TestCase):
         self.draw("window", "--route", "/c/example-co/s/GS-214", name="proof-shelf")
 
     def test_a_ghosts_profile_and_the_crew(self):
-        self.draw("window", "--route", "/c/example-co/s/GS-226", "--profile", "redline", name="profile")
+        self.draw("window", "--route", "/c/example-co/s/GS-226", "--profile", "builder", name="profile")
         self.draw("window", "--route", "/c/example-co/s/GS-226", "--crew", name="crew")
 
     def test_the_tour_over_the_window(self):

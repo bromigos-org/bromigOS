@@ -262,11 +262,12 @@ package() {
   # the Shift panel and the decks share, Peek and the window (the reader is bromigos-lab's)
   install -Dm0644 -t "$lib/lib/" lib/bromigos_shiftdesk.py lib/bromigos_shiftpeek.py lib/bromigos_shiftwin.py lib/bromigos_shiftcc.py \
     lib/bromigos_shifttour.py lib/bromigos_shiftnotices.py
-  # the Ghost UI (docs/DRIFTGLASS.md, "Shape and type"): its tokens, stylesheet and avatar, and
-  # the public roster's faces (tools/ghost-faces/make.py; docs/ASSETS.md)
+  # the Ghost UI (docs/DRIFTGLASS.md, "Shape and type"): its tokens, stylesheet and avatar, the
+  # ghosts' cast (docs/ghosts.md) and the portraits made so far (tools/ghost-faces/make.py;
+  # docs/ASSETS.md); a ghost with none shows its job's mark
   install -Dm0644 lib/bromigos_ghostui.py "$lib/lib/bromigos_ghostui.py"
   install -Dm0644 -t "$pkgdir/usr/share/bromigos/ghosts/faces/" art/ghosts/faces/*.webp
-  install -Dm0644 art/ghosts/roster.json "$pkgdir/usr/share/bromigos/ghosts/roster.json"
+  install -Dm0644 art/ghosts/cast.json "$pkgdir/usr/share/bromigos/ghosts/cast.json"
   # its notices (bromigos shift notices): a user service the bar item starts once a store is set up
   install -Dm0644 systemd/bromigos-shift-notices.service "$pkgdir/usr/lib/systemd/user/bromigos-shift-notices.service"
   # bromigos bluetooth session (the TUI's bluez core), a controller's evdev input and rumble,

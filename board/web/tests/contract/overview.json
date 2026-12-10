@@ -25,7 +25,7 @@
    "short_id": "GS-214",
    "ref": null,
    "url": "",
-   "ghost": "deepwire",
+   "ghost": "security",
    "request": {
     "short_id": "Q-41",
     "category": "design",
@@ -161,7 +161,7 @@
    "short_id": "GS-12",
    "ref": null,
    "url": "",
-   "ghost": "sable",
+   "ghost": "scout",
    "request": null,
    "schedule": null,
    "schedule_id": "competitor-watch",
@@ -182,7 +182,7 @@
    "short_id": "GS-199",
    "ref": null,
    "url": "",
-   "ghost": "redline",
+   "ghost": "builder",
    "request": null,
    "schedule": null,
    "schedule_id": null,
@@ -192,7 +192,7 @@
    "card": {
     "what": "Stopped after its fix rounds: two checks still fail.",
     "why_you": "Whether to spend more tries on it, hand it over or drop it is your call.",
-    "checked": "A ghost tried 2 times; the checks failed 4 times.",
+    "checked": "Builder · Max tried 2 times; the checks failed 4 times.",
     "pick": {
      "choice": "handoff",
      "label": "Hand to the coordinator",
@@ -259,7 +259,7 @@
    "short_id": null,
    "ref": "EX-40",
    "url": "https://tracker.example.com/example-co/browse/EX-40/",
-   "ghost": "fandroid",
+   "ghost": "tester",
    "request": null,
    "schedule": null,
    "schedule_id": null,
@@ -278,7 +278,7 @@
    "phase": "scheduled",
    "waiting_on": null,
    "title": "Shift doctor",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "lane": "working",
    "phrase": "Running",
    "next_actor": "schedule",
@@ -294,7 +294,7 @@
    "phase": "checks",
    "waiting_on": null,
    "title": "Fix the checkout redirect",
-   "ghost": "redline",
+   "ghost": "builder",
    "lane": "working",
    "phrase": "Checks are running on the change.",
    "next_actor": "ghost",
@@ -313,7 +313,7 @@
    "phase": "review",
    "waiting_on": null,
    "title": "Shift window: week calendar",
-   "ghost": "fandroid",
+   "ghost": "tester",
    "lane": "working",
    "phrase": "The reviewer is checking it.",
    "next_actor": "reviewer",
@@ -336,7 +336,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -365,7 +365,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -394,7 +394,7 @@
    "state": "planned",
    "count": 24,
    "every": "hourly :20",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -424,7 +424,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -453,7 +453,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -482,7 +482,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -511,7 +511,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -540,7 +540,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "nixie",
+   "ghost": "writer",
    "ghost_role": "scribe",
    "model_tier": "subscription",
    "tools": [
@@ -596,7 +596,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -625,7 +625,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -681,7 +681,7 @@
    "state": "planned",
    "count": 24,
    "every": "hourly :20",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -711,7 +711,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -740,7 +740,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -769,7 +769,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -798,7 +798,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -827,7 +827,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sable",
+   "ghost": "scout",
    "ghost_role": "scout",
    "model_tier": "subscription",
    "tools": [
@@ -856,7 +856,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -912,7 +912,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -974,7 +974,7 @@
    "state": "planned",
    "count": 24,
    "every": "hourly :20",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -1004,7 +1004,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -1033,7 +1033,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -1062,7 +1062,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -1091,7 +1091,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -1120,7 +1120,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -1149,7 +1149,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -1205,7 +1205,7 @@
    "state": "planned",
    "count": 24,
    "every": "hourly :20",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -1235,7 +1235,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -1264,7 +1264,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -1293,7 +1293,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -1322,7 +1322,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -1351,7 +1351,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -1380,7 +1380,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "nixie",
+   "ghost": "writer",
    "ghost_role": "scribe",
    "model_tier": "subscription",
    "tools": [
@@ -1409,7 +1409,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "nixie",
+   "ghost": "writer",
    "ghost_role": "scribe",
    "model_tier": "subscription",
    "tools": [
@@ -1438,7 +1438,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -1467,7 +1467,7 @@
    "state": "planned",
    "count": 24,
    "every": "hourly :20",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -1497,7 +1497,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -1526,7 +1526,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -1555,7 +1555,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -1584,7 +1584,7 @@
    "state": "planned",
    "count": 24,
    "every": "hourly :20",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -1614,7 +1614,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -1643,7 +1643,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -1672,7 +1672,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -1700,7 +1700,7 @@
    "title": "Shift doctor: a lane waited 31 minutes for a runner",
    "at": "2026-11-30T16:20:00Z",
    "short_id": "GS-5",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "url": "https://github.com/example-org/agents/issues/91",
    "schedule_id": "shift-doctor",
    "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"
@@ -1711,7 +1711,7 @@
    "title": "Parser: empty input no longer crashes",
    "at": "2026-11-30T16:00:00Z",
    "short_id": "GS-210",
-   "ghost": "fandroid",
+   "ghost": "tester",
    "url": "https://github.com/example-org/app/pull/41",
    "schedule_id": null,
    "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa2ba"
@@ -1722,7 +1722,7 @@
    "title": "Mission Control",
    "at": "2026-11-30T15:00:00Z",
    "short_id": "GS-3",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "url": "https://github.com/example-org/agents/issues/80",
    "schedule_id": "mission-control",
    "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaabaa"
@@ -1733,7 +1733,7 @@
    "title": "Founders meeting brief",
    "at": "2026-11-30T14:02:00Z",
    "short_id": "GS-8",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "url": "https://github.com/example-org/agents/issues/89",
    "schedule_id": "founders-brief",
    "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba9"
@@ -1744,7 +1744,7 @@
    "title": "Landing: send new visitors to the sign-up page",
    "at": "2026-11-30T12:00:00Z",
    "short_id": "GS-27",
-   "ghost": "nightshade",
+   "ghost": "planner",
    "url": "https://github.com/example-org/web/pull/77",
    "schedule_id": null,
    "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa27"
@@ -1760,7 +1760,7 @@
    "state": "planned",
    "count": 14,
    "every": "hourly :20",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -1790,7 +1790,7 @@
    "state": "filed",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -1819,7 +1819,7 @@
    "state": "filed",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -1848,7 +1848,7 @@
    "state": "filed",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -1877,7 +1877,7 @@
    "state": "filed",
    "count": null,
    "every": "",
-   "ghost": "sable",
+   "ghost": "scout",
    "ghost_role": "scout",
    "model_tier": "subscription",
    "tools": [
@@ -1906,7 +1906,7 @@
    "state": "filed",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -1935,7 +1935,7 @@
    "state": "filed",
    "count": null,
    "every": "",
-   "ghost": "nixie",
+   "ghost": "writer",
    "ghost_role": "scribe",
    "model_tier": "subscription",
    "tools": [
@@ -1964,7 +1964,7 @@
    "state": "filed",
    "count": null,
    "every": "",
-   "ghost": "nixie",
+   "ghost": "writer",
    "ghost_role": "scribe",
    "model_tier": "subscription",
    "tools": [
@@ -1993,7 +1993,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -2022,7 +2022,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -2051,7 +2051,7 @@
    "state": "planned",
    "count": 24,
    "every": "hourly :20",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -2081,7 +2081,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -2110,7 +2110,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -2139,7 +2139,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -2168,7 +2168,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -2197,7 +2197,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "nixie",
+   "ghost": "writer",
    "ghost_role": "scribe",
    "model_tier": "subscription",
    "tools": [
@@ -2253,7 +2253,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -2282,7 +2282,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -2369,7 +2369,7 @@
    "state": "planned",
    "count": 24,
    "every": "hourly :20",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -2399,7 +2399,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -2428,7 +2428,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -2457,7 +2457,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -2486,7 +2486,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -2515,7 +2515,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sable",
+   "ghost": "scout",
    "ghost_role": "scout",
    "model_tier": "subscription",
    "tools": [
@@ -2544,7 +2544,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -2600,7 +2600,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -2662,7 +2662,7 @@
    "state": "planned",
    "count": 24,
    "every": "hourly :20",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -2692,7 +2692,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -2721,7 +2721,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -2750,7 +2750,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -2779,7 +2779,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -2808,7 +2808,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -2837,7 +2837,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -2893,7 +2893,7 @@
    "state": "planned",
    "count": 24,
    "every": "hourly :20",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -2923,7 +2923,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -2952,7 +2952,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -2981,7 +2981,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -3010,7 +3010,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -3039,7 +3039,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -3068,7 +3068,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "nixie",
+   "ghost": "writer",
    "ghost_role": "scribe",
    "model_tier": "subscription",
    "tools": [
@@ -3097,7 +3097,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "nixie",
+   "ghost": "writer",
    "ghost_role": "scribe",
    "model_tier": "subscription",
    "tools": [
@@ -3126,7 +3126,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -3155,7 +3155,7 @@
    "state": "planned",
    "count": 24,
    "every": "hourly :20",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -3185,7 +3185,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -3214,7 +3214,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -3243,7 +3243,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -3272,7 +3272,7 @@
    "state": "planned",
    "count": 24,
    "every": "hourly :20",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -3302,7 +3302,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -3331,7 +3331,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "model_tier": "subscription",
    "tools": [
@@ -3360,7 +3360,7 @@
    "state": "planned",
    "count": null,
    "every": "",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "model_tier": "subscription",
    "tools": [
@@ -3388,7 +3388,7 @@
    "title": "Mission Control",
    "when": "weekdays 07:00",
    "timezone": "America/Los_Angeles",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "tools": [
     "github-read"
@@ -3518,7 +3518,7 @@
    "title": "CI doctor",
    "when": "daily 06:30",
    "timezone": "America/Los_Angeles",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "tools": [
     "github-read"
@@ -3542,7 +3542,7 @@
    "title": "CI doctor (public)",
    "when": "daily 06:45",
    "timezone": "America/Los_Angeles",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "tools": [
     "github-read"
@@ -3566,7 +3566,7 @@
    "title": "Stale triage",
    "when": "mon 08:00",
    "timezone": "America/Los_Angeles",
-   "ghost": "nixie",
+   "ghost": "writer",
    "ghost_role": "scribe",
    "tools": [
     "github-read"
@@ -3590,7 +3590,7 @@
    "title": "Competitor watch",
    "when": "wed 08:00",
    "timezone": "America/Los_Angeles",
-   "ghost": "sable",
+   "ghost": "scout",
    "ghost_role": "scout",
    "tools": [
     "web"
@@ -3614,7 +3614,7 @@
    "title": "Weekly recap",
    "when": "fri 16:00",
    "timezone": "America/Los_Angeles",
-   "ghost": "nixie",
+   "ghost": "writer",
    "ghost_role": "scribe",
    "tools": [
     "github-read"
@@ -3638,7 +3638,7 @@
    "title": "Agent summary",
    "when": "daily 18:00",
    "timezone": "America/Los_Angeles",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "tools": [
     "github-read"
@@ -3662,7 +3662,7 @@
    "title": "Shift doctor",
    "when": "hourly :20",
    "timezone": "America/Los_Angeles",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "ghost_role": "ci_doctor",
    "tools": [
     "github-read",
@@ -3687,7 +3687,7 @@
    "title": "Market research",
    "when": "mon 07:00",
    "timezone": "America/Los_Angeles",
-   "ghost": "sable",
+   "ghost": "scout",
    "ghost_role": "scout",
    "tools": [
     "web"
@@ -3711,7 +3711,7 @@
    "title": "Founders meeting brief",
    "when": "weekdays 11:00",
    "timezone": "America/Los_Angeles",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "tools": [
     "github-read"
@@ -3735,7 +3735,7 @@
    "title": "Content calendar",
    "when": "mon 09:00",
    "timezone": "America/Los_Angeles",
-   "ghost": "nixie",
+   "ghost": "writer",
    "ghost_role": "scribe",
    "tools": [
     "github-read"
@@ -3759,7 +3759,7 @@
    "title": "Mission Control",
    "when": "weekdays 07:30",
    "timezone": "America/Los_Angeles",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "ghost_role": "analyst",
    "tools": [
     "github-read"
@@ -3783,7 +3783,7 @@
    "title": "Weekly recap",
    "when": "fri 16:00",
    "timezone": "America/Los_Angeles",
-   "ghost": "nixie",
+   "ghost": "writer",
    "ghost_role": "scribe",
    "tools": [
     "github-read"
@@ -3807,7 +3807,7 @@
    "title": "Stale triage",
    "when": "tue 08:00",
    "timezone": "America/Los_Angeles",
-   "ghost": "nixie",
+   "ghost": "writer",
    "ghost_role": "scribe",
    "tools": [
     "github-read"
@@ -3857,7 +3857,7 @@
   },
   {
    "company": "example-co",
-   "ghost": "fandroid",
+   "ghost": "tester",
    "roles": [
     "coder"
    ],
@@ -3896,7 +3896,7 @@
   },
   {
    "company": "example-co",
-   "ghost": "redline",
+   "ghost": "builder",
    "roles": [
     "coder"
    ],
@@ -3924,7 +3924,7 @@
   },
   {
    "company": "example-co",
-   "ghost": "revolver_lynx",
+   "ghost": "gatekeeper",
    "roles": [
     "reviewer"
    ],
@@ -3952,7 +3952,7 @@
   },
   {
    "company": "example-co",
-   "ghost": "failsafe",
+   "ghost": "ci_doctor",
    "roles": [
     "ci_doctor"
    ],
@@ -3984,7 +3984,7 @@
   },
   {
    "company": "example-co",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "roles": [
     "analyst"
    ],
@@ -4015,7 +4015,7 @@
   },
   {
    "company": "example-co",
-   "ghost": "sable",
+   "ghost": "scout",
    "roles": [
     "scout"
    ],
@@ -4045,7 +4045,7 @@
   },
   {
    "company": "example-labs",
-   "ghost": "redline",
+   "ghost": "builder",
    "roles": [
     "coder"
    ],
@@ -4073,7 +4073,7 @@
   },
   {
    "company": "example-labs",
-   "ghost": "nightshade",
+   "ghost": "planner",
    "roles": [
     "coder"
    ],
@@ -4101,7 +4101,7 @@
   },
   {
    "company": "example-labs",
-   "ghost": "sibyl",
+   "ghost": "analyst",
    "roles": [
     "analyst"
    ],
@@ -4132,7 +4132,7 @@
   },
   {
    "company": "example-labs",
-   "ghost": "sable",
+   "ghost": "scout",
    "roles": [
     "scout"
    ],
@@ -4162,7 +4162,7 @@
   },
   {
    "company": "example-labs",
-   "ghost": "nixie",
+   "ghost": "writer",
    "roles": [
     "scribe"
    ],

@@ -10,6 +10,7 @@
 // events (lib/station/replay.ts).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/ui";
+import { CAST_GHOSTS, castGhost, ghostName, monogram } from "@/lib/ghosts";
 import roster from "@/lib/ghost-roster.gen.json";
 import { api } from "@/lib/api/client";
 import type { OverviewDoc, OvCompany, ShiftDoc } from "@/lib/api/types";
@@ -21,8 +22,17 @@ import { bestFor } from "@/lib/station/model";
 
 const POLL_MS = 15_000;
 const BASE = "/post/", FACES = "/ghosts/";
-const NAMES: Record<string, string> = Object.fromEntries((roster.ghosts as { id: string; callsign: string }[]).map((g) => [g.id, g.callsign]));
-const ID_OF: Record<string, string> = Object.fromEntries((roster.ghosts as { id: string; callsign: string }[]).map((g) => [g.callsign, g.id]));
+// every id a record may carry (a cast id, or an old lore callsign: the new ghost of its old role) -> its cast ghost
+const IDS = [...CAST_GHOSTS.map((g) => g.id), ...Object.keys((roster as { legacy?: Record<string, string> }).legacy ?? {})];
+const NAMES: Record<string, string> = Object.fromEntries(IDS.map((id) => [id, castGhost(id)!.callsign]));
+const FACE_IDS: Record<string, string> = Object.fromEntries(IDS.map((id) => [id, castGhost(id)!.id]));
+/** A portrait-less ghost's job mark ("B"), by any id it may come as. */
+const MARKS: Record<string, string> = Object.fromEntries(IDS.filter((id) => !castGhost(id)!.portrait).map((id) => [id, monogram(castGhost(id)!)]));
+const ID_OF: Record<string, string> = Object.fromEntries(CAST_GHOSTS.map((g) => [g.callsign, g.id]));
+/** A ghost's small face: its portrait, else its job's mark, else the plain mark. */
+const Badge = ({ id, size }: { id: string; size: number }) =>
+  MARKS[id] ? <span className="gx-job" title={NAMES[id]}>{MARKS[id]}</span>
+    : NAMES[id] ? <img src={`${FACES}${FACE_IDS[id]}-128.webp`} alt="" width={size} height={size} /> : <span className="gx-mark">◇</span>;
 const SAMPLE = process.env.NEXT_PUBLIC_BOARD_FIXTURES === "1";
 /** A day played back in this long, at the start. */
 const REPLAY_MS = 90_000;
@@ -72,7 +82,7 @@ function DeckMount({ art, deck, views, onRoom }: { art: Art; deck: Deck; views: 
   useEffect(() => {
     if (!el.current) return;
     const v = (view.current = new art.mod.DeckView(el.current, {
-      deck, post: art.post, pack: art.pack, base: BASE, faces: FACES, names: NAMES,
+      deck, post: art.post, pack: art.pack, base: BASE, faces: FACES, names: NAMES, marks: MARKS, faceIds: FACE_IDS,
       onOpen: (route) => { window.location.hash = route; },
       onRoom: (r) => onRoom({ slug: deck.slug, ...r }),
     }));
@@ -94,12 +104,12 @@ function Strip({ deck }: { deck: Deck }) {
   return (
     <ul className="stn-strip" aria-label={`${deck.name}: who is where`}>
       {rows.map(({ g, w }) => {
-        const name = NAMES[g] ?? "A ghost not on the public roster";
+        const name = NAMES[g] ?? ghostName(null);
         const where = w ? (w.rule.place ? `${verb(w)} the ${PLACE[w.rule.place].name}` : w.rule.look === "off" ? "on someone's own computer" : "resting") : "resting";
         const body = (
           <>
             <span className={`gx-face gx-${w?.rule.look === "ask" ? "amber" : w?.rule.look === "run" ? "accent" : "idle"}`} style={{ width: 34, height: 34 }} aria-hidden="true">
-              {NAMES[g] ? <img src={`${FACES}${g}-128.webp`} alt="" width={34} height={34} /> : <span className="gx-mark">◇</span>}
+              <Badge id={g} size={34} />
             </span>
             <span><b>{name}</b><span className="w">{where}{w ? ` · ${w.title}` : ""}</span></span>
           </>
@@ -138,10 +148,10 @@ function Panel({ room, deck, view, onClose }: { room: { slug: string; name: stri
       {here.length ? (
         <ul>
           {here.map((w) => {
-            const name = w.ghost ? NAMES[w.ghost] ?? "A ghost not on the public roster" : "Nobody";
+            const name = w.ghost ? NAMES[w.ghost] ?? ghostName(null) : "Nobody";
             const inner = (
               <>
-                <span className="gx-face gx-idle" style={{ width: 26, height: 26 }} aria-hidden="true">{w.ghost && NAMES[w.ghost] ? <img src={`${FACES}${w.ghost}-128.webp`} alt="" width={26} height={26} /> : <span className="gx-mark">◇</span>}</span>
+                <span className="gx-face gx-idle" style={{ width: 26, height: 26 }} aria-hidden="true">{w.ghost ? <Badge id={w.ghost} size={26} /> : <span className="gx-mark">◇</span>}</span>
                 <span><b>{w.title}</b> <span className="muted">{name} · {w.plain || w.word}</span></span>
                 <span className="muted">{w.short}</span>
               </>
@@ -156,7 +166,7 @@ function Panel({ room, deck, view, onClose }: { room: { slug: string; name: stri
           <ul>
             {jobs.map((j) => (
               <li key={j.id}><span className="l" title={`${j.title}: next run ${j.next_run ? new Date(j.next_run).toLocaleString() : "not set"}; last run ${j.last || "not yet"}`}>
-                <span className="gx-face gx-idle" style={{ width: 26, height: 26 }} aria-hidden="true">{j.ghost && NAMES[j.ghost] ? <img src={`${FACES}${j.ghost}-128.webp`} alt="" width={26} height={26} /> : <Icon id="i-job" size={16} />}</span>
+                <span className="gx-face gx-idle" style={{ width: 26, height: 26 }} aria-hidden="true">{j.ghost && NAMES[j.ghost] ? <Badge id={j.ghost} size={26} /> : <Icon id="i-job" size={16} />}</span>
                 <span><b>{j.title}</b> <span className="muted">{j.running ? "running now" : `last: ${j.last || "not yet"}`}</span></span>
                 <span className="muted">{j.next_run ? `next ${clock(Date.parse(j.next_run))}` : "no next run"}</span>
               </span></li>

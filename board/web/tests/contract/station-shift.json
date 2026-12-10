@@ -25,7 +25,7 @@
        "lane": "needs_you",
        "phrase": "Stuck · The reviewer has turned down 2 attempts at this issue since `agent-read…",
        "next": "you",
-       "ghost": "SABLE",
+       "ghost": "Scout · Skye",
        "kind": "fleet_task",
        "last_seq": 9,
        "updated_at": "2026-11-30T15:40:00Z",
@@ -57,7 +57,7 @@
           "id": "retry",
           "kind": "retry",
           "label": "Try again",
-          "does": "SABLE starts a fresh try.",
+          "does": "Scout · Skye starts a fresh try.",
           "direction": "Try GS-292 again."
          },
          {
@@ -164,7 +164,7 @@
        "lane": "working",
        "phrase": "Merging",
        "next": "the ghost",
-       "ghost": "NIGHTSHADE",
+       "ghost": "Planner · Owen",
        "kind": "fleet_task",
        "last_seq": 7,
        "updated_at": "2026-11-30T17:45:00Z",
@@ -258,7 +258,7 @@
        "lane": "working",
        "phrase": "Checks running",
        "next": "the ghost",
-       "ghost": "REDLINE",
+       "ghost": "Builder · Max",
        "kind": "fleet_task",
        "last_seq": 5,
        "updated_at": "2026-11-30T17:20:00Z",
@@ -344,7 +344,7 @@
        "lane": "working",
        "phrase": "Reviewing · gate",
        "next": "a reviewer",
-       "ghost": "FANDROID",
+       "ghost": "Tester · Tess",
        "kind": "fleet_task",
        "last_seq": 10,
        "updated_at": "2026-11-30T17:12:00Z",
@@ -451,7 +451,7 @@
        "lane": "working",
        "phrase": "Writing",
        "next": "the ghost",
-       "ghost": "KOSCHEI",
+       "ghost": "Designer · Diego",
        "kind": "fleet_task",
        "last_seq": 4,
        "updated_at": "2026-11-30T16:52:00Z",
@@ -533,7 +533,7 @@
        "lane": "working",
        "phrase": "Writing · fix round 1 of 2",
        "next": "the ghost",
-       "ghost": "PROFESSOR ARC",
+       "ghost": "Researcher · Ian",
        "kind": "fleet_task",
        "last_seq": 8,
        "updated_at": "2026-11-30T15:50:00Z",
@@ -632,7 +632,7 @@
        "lane": "working",
        "phrase": "Calibrating · step 3 of 5",
        "next": "the ghost",
-       "ghost": "DEEPWIRE",
+       "ghost": "Security · Kai",
        "kind": "fleet_task",
        "last_seq": 3,
        "updated_at": "2026-11-30T15:10:00Z",
@@ -716,7 +716,7 @@
        "lane": "waiting",
        "phrase": "Queued · no free work slot",
        "next": "the planner",
-       "ghost": "SIBYL",
+       "ghost": "Analyst · Nate",
        "kind": "fleet_task",
        "last_seq": 2,
        "updated_at": "2026-11-30T17:30:00Z",
@@ -800,7 +800,7 @@
        "lane": "finished",
        "phrase": "",
        "next": "",
-       "ghost": "REDLINE",
+       "ghost": "Builder · Max",
        "kind": "fleet_task",
        "last_seq": 8,
        "updated_at": "2026-11-30T13:25:00Z",
@@ -913,7 +913,7 @@
        "lane": "finished",
        "phrase": "",
        "next": "",
-       "ghost": "FANDROID",
+       "ghost": "Tester · Tess",
        "kind": "fleet_task",
        "last_seq": 8,
        "updated_at": "2026-11-30T10:40:00Z",
@@ -1030,7 +1030,7 @@
      "lane": "finished",
      "phrase": "",
      "next": "",
-     "ghost": "REDLINE",
+     "ghost": "Builder · Max",
      "kind": "fleet_task",
      "last_seq": 8,
      "updated_at": "2026-11-30T13:25:00Z",
@@ -1143,7 +1143,7 @@
      "lane": "finished",
      "phrase": "",
      "next": "",
-     "ghost": "FANDROID",
+     "ghost": "Tester · Tess",
      "kind": "fleet_task",
      "last_seq": 8,
      "updated_at": "2026-11-30T10:40:00Z",
@@ -1254,7 +1254,7 @@
    "requests": [],
    "ghosts": [
     {
-     "callsign": "SABLE",
+     "callsign": "Scout · Skye",
      "mark": "",
      "known": true,
      "sessions": [
@@ -1266,69 +1266,7 @@
      "now": "Stuck · The reviewer has turned down 2 attempts at this issue since `agent-read…"
     },
     {
-     "callsign": "DEEPWIRE",
-     "mark": "",
-     "known": true,
-     "sessions": [
-      "GS-299"
-     ],
-     "lanes": {
-      "working": 1
-     },
-     "now": "Calibrating · step 3 of 5"
-    },
-    {
-     "callsign": "FANDROID",
-     "mark": "",
-     "known": true,
-     "sessions": [
-      "GS-296",
-      "GS-288"
-     ],
-     "lanes": {
-      "working": 1,
-      "finished": 1
-     },
-     "now": "Reviewing · gate"
-    },
-    {
-     "callsign": "KOSCHEI",
-     "mark": "",
-     "known": true,
-     "sessions": [
-      "GS-301"
-     ],
-     "lanes": {
-      "working": 1
-     },
-     "now": "Writing"
-    },
-    {
-     "callsign": "NIGHTSHADE",
-     "mark": "",
-     "known": true,
-     "sessions": [
-      "GS-290"
-     ],
-     "lanes": {
-      "working": 1
-     },
-     "now": "Merging"
-    },
-    {
-     "callsign": "PROFESSOR ARC",
-     "mark": "",
-     "known": true,
-     "sessions": [
-      "GS-294"
-     ],
-     "lanes": {
-      "working": 1
-     },
-     "now": "Writing · fix round 1 of 2"
-    },
-    {
-     "callsign": "REDLINE",
+     "callsign": "Builder · Max",
      "mark": "",
      "known": true,
      "sessions": [
@@ -1342,7 +1280,69 @@
      "now": "Checks running"
     },
     {
-     "callsign": "SIBYL",
+     "callsign": "Designer · Diego",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-301"
+     ],
+     "lanes": {
+      "working": 1
+     },
+     "now": "Writing"
+    },
+    {
+     "callsign": "Planner · Owen",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-290"
+     ],
+     "lanes": {
+      "working": 1
+     },
+     "now": "Merging"
+    },
+    {
+     "callsign": "Researcher · Ian",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-294"
+     ],
+     "lanes": {
+      "working": 1
+     },
+     "now": "Writing · fix round 1 of 2"
+    },
+    {
+     "callsign": "Security · Kai",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-299"
+     ],
+     "lanes": {
+      "working": 1
+     },
+     "now": "Calibrating · step 3 of 5"
+    },
+    {
+     "callsign": "Tester · Tess",
+     "mark": "",
+     "known": true,
+     "sessions": [
+      "GS-296",
+      "GS-288"
+     ],
+     "lanes": {
+      "working": 1,
+      "finished": 1
+     },
+     "now": "Reviewing · gate"
+    },
+    {
+     "callsign": "Analyst · Nate",
      "mark": "",
      "known": true,
      "sessions": [
@@ -1394,7 +1394,7 @@
        "lane": "working",
        "phrase": "Starting",
        "next": "the ghost",
-       "ghost": "TSARINA",
+       "ghost": "Reviewer · Ruth",
        "kind": "fleet_task",
        "last_seq": 3,
        "updated_at": "2026-11-30T17:50:00Z",
@@ -1472,7 +1472,7 @@
        "lane": "working",
        "phrase": "Checks running",
        "next": "the ghost",
-       "ghost": "NIGHTSHADE",
+       "ghost": "Planner · Owen",
        "kind": "fleet_task",
        "last_seq": 5,
        "updated_at": "2026-11-30T17:40:00Z",
@@ -1558,7 +1558,7 @@
        "lane": "working",
        "phrase": "Writing · fix round 1 of 2",
        "next": "the ghost",
-       "ghost": "KOSCHEI",
+       "ghost": "Designer · Diego",
        "kind": "fleet_task",
        "last_seq": 8,
        "updated_at": "2026-11-30T16:50:00Z",
@@ -1668,7 +1668,7 @@
        "lane": "finished",
        "phrase": "",
        "next": "",
-       "ghost": "REDLINE",
+       "ghost": "Builder · Max",
        "kind": "fleet_task",
        "last_seq": 8,
        "updated_at": "2026-11-30T15:40:00Z",
@@ -1785,7 +1785,7 @@
      "lane": "finished",
      "phrase": "",
      "next": "",
-     "ghost": "REDLINE",
+     "ghost": "Builder · Max",
      "kind": "fleet_task",
      "last_seq": 8,
      "updated_at": "2026-11-30T15:40:00Z",
@@ -1896,7 +1896,7 @@
    "requests": [],
    "ghosts": [
     {
-     "callsign": "KOSCHEI",
+     "callsign": "Designer · Diego",
      "mark": "",
      "known": true,
      "sessions": [
@@ -1908,7 +1908,7 @@
      "now": "Writing · fix round 1 of 2"
     },
     {
-     "callsign": "NIGHTSHADE",
+     "callsign": "Planner · Owen",
      "mark": "",
      "known": true,
      "sessions": [
@@ -1920,7 +1920,7 @@
      "now": "Checks running"
     },
     {
-     "callsign": "TSARINA",
+     "callsign": "Reviewer · Ruth",
      "mark": "",
      "known": true,
      "sessions": [
@@ -1932,7 +1932,7 @@
      "now": "Starting"
     },
     {
-     "callsign": "REDLINE",
+     "callsign": "Builder · Max",
      "mark": "",
      "known": true,
      "sessions": [

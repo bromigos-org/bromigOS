@@ -17,7 +17,7 @@ import { sendChoice } from "@/lib/act";
 import { Capped } from "@/components/More";
 import { needChoices } from "@/lib/choices";
 import { Icon } from "@/components/ui";
-import roster from "@/lib/ghost-roster.gen.json";
+import { CAST_GHOSTS, castGhost, ghostName, monogram } from "@/lib/ghosts";
 import { api } from "@/lib/api/client";
 import type { OverviewDoc, OvCalItem, OvCompany, OvCrew, OvDone, OvNeed, OvNow, OvProject, OvSchedule } from "@/lib/api/types";
 import { useLab } from "@/lib/lab";
@@ -30,10 +30,9 @@ const POLL_MS = 30_000;
 const FILTER_KEY = "board.overview.companies";
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 
-type Ghost = { id: string; callsign: string; role: string };
-const ROSTER: Record<string, Ghost> = Object.fromEntries((roster.ghosts as Ghost[]).map((g) => [g.id, g]));
-const roleWords = (r: string) => (r === "ci_doctor" ? "CI doctor" : r.replace(/_/g, " "));
-const callsign = (id: string | null) => (id && ROSTER[id] ? ROSTER[id].callsign : null);
+const roleWords = (r: string) => CAST_GHOSTS.find((g) => g.role === r || g.id === r)?.job ?? r.replace(/_/g, " ");
+/** A ghost's shown name ("Builder · Max"), an old lore callsign's new ghost included, or null for no ghost. */
+const callsign = (id: string | null) => (id ? castGhost(id)?.callsign ?? null : null);
 
 export function useOverview(): OverviewDoc | null | "error" {
   const { session } = useLab();
@@ -115,10 +114,11 @@ const dayName = (t: number, long = false) =>
 // ---------------------------------------------------------------- the small parts
 
 function Face({ ghost, tone = "idle", size = 32 }: { ghost: string | null; tone?: string; size?: number }) {
-  const known = ghost ? ROSTER[ghost] : undefined;
+  const known = castGhost(ghost);
   return (
     <span className={`gx-face gx-${tone}`} style={{ width: size, height: size }} aria-hidden="true">
-      {known ? <img src={`/ghosts/${known.id}-128.webp`} alt="" width={size} height={size} />
+      {known?.portrait ? <img src={`/ghosts/${known.id}-128.webp`} alt="" width={size} height={size} />
+        : known ? <span className="gx-job" data-icon={known.icon}>{monogram(known)}</span>
         : ghost ? <span className="gx-mark">◇</span> : <span className="gx-mark gx-person"><Icon id="i-person" size={16} /></span>}
       {size >= 24 && <span className="gx-dot" />}
     </span>
@@ -246,7 +246,7 @@ function NeedCard({ n, co, now, canAct }: { n: OvNeed; co: OvCompany | undefined
 
 function NowLine({ n, co, now }: { n: OvNow; co: OvCompany | undefined; now: number }) {
   const link = n.open ? routeHash(n.open) : null;
-  const who = callsign(n.ghost) ?? (n.ghost ? "an unlisted ghost" : "a session");
+  const who = callsign(n.ghost) ?? ghostName(null, "fleet_task");
   const body = (
     <span className="gx-row">
       <Face ghost={n.ghost} tone="accent" size={32} />
@@ -505,13 +505,15 @@ function CrewCard({ g, co, jobs }: { g: OvCrew; co: OvCompany | undefined; jobs:
   const w = g.week;
   const work = [w.sessions && `${w.sessions} session${w.sessions === 1 ? "" : "s"}`, w.merged && `${w.merged} merged`, w.reviews && `${w.reviews} reviews`,
     w.runs && `${w.runs} run${w.runs === 1 ? "" : "s"}${w.runs_failed ? ` (${w.runs_failed} failed)` : ""}`].filter(Boolean).join(" · ") || "no work this week";
-  const roles = g.roles.length ? g.roles.map(roleWords).join(", ") : roleWords(name ? ROSTER[g.ghost].role : "");
+  const known = castGhost(g.ghost) ?? castGhost(CAST_GHOSTS.find((c) => g.roles.includes(c.role))?.id);
+  const shown = name ?? known?.callsign ?? ghostName(null);
+  const roles = g.roles.length ? g.roles.map(roleWords).join(", ") : known?.job ?? "";
   return (
-    <li className={`gx-card ov-crew${name ? "" : " gh-plain"}`} title={name ? `${name}, ${roles}, at ${co?.name ?? g.company}: ${work}` : "A ghost that isn't on the public roster: shown as a plain mark, never by name"}>
+    <li className="gx-card ov-crew" title={`${shown}${known ? ` (${known.handle})` : ""}, ${roles}, at ${co?.name ?? g.company}: ${work}`}>
       <span className="gx-row">
-        <Face ghost={name ? g.ghost : "◇"} tone={g.now ? "accent" : "idle"} size={52} />
+        <Face ghost={known?.id ?? g.ghost} tone={g.now ? "accent" : "idle"} size={52} />
         <span className="gx-text">
-          <span className="gh-name">{name ?? "unlisted ghost"}{g.now ? <span className="ov-on"> · on {g.now} now</span> : null}</span>
+          <span className="gh-name">{shown}{g.now ? <span className="ov-on"> · on {g.now} now</span> : null}</span>
           <span className="gh-role">{roles}</span>
           <Co c={co} />
         </span>
@@ -579,15 +581,15 @@ function CrewStrip({ view, cos }: { view: Narrowed; cos: Map<string, OvCompany> 
     <section className="gx-crew" aria-label="The crew" title="Every company's crew by face: who is at work now first. The Crew tab has their week">
       <ul className="gh-list" tabIndex={0} aria-label="The crew" title="The crew: scroll sideways on a narrow screen">
         {on.map((g) => {
-          const name = callsign(g.ghost);
+          const name = callsign(g.ghost) ?? ghostName(CAST_GHOSTS.find((c) => g.roles.includes(c.role))?.id);
           const co = cos.get(g.company);
           return (
-            <li key={`${g.company}/${g.ghost}`} className={`gh-card${name ? "" : " gh-plain"}`} title={name ? `${name} at ${co?.name}: ${g.now ? `on ${g.now} now` : "not at work now"}` : "A ghost that isn't on the public roster"}>
+            <li key={`${g.company}/${g.ghost}`} className="gh-card" title={`${name} at ${co?.name}: ${g.now ? `on ${g.now} now` : "not at work now"}`}>
               <span className="ov-facewrap">
-                <Face ghost={name ? g.ghost : "◇"} tone={g.now ? "accent" : "idle"} size={44} />
+                <Face ghost={castGhost(name)?.id ?? g.ghost} tone={g.now ? "accent" : "idle"} size={44} />
                 <span className="ov-co-dot ov-co-badge" style={{ ["--co" as string]: `var(--co-${co?.color ?? 0})` }} aria-hidden="true" />
               </span>
-              <span className="gh-name">{name ?? "unlisted"}</span>
+              <span className="gh-name">{name}</span>
               <span className="gh-role">{co?.name}</span>
             </li>
           );

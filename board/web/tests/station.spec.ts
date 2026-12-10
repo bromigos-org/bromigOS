@@ -25,17 +25,19 @@ test("every company's deck, its ghosts at their work, labelled sample data", asy
   await expect(page.locator(".stn-sampletag")).toHaveCount(2);
   const co = deck(page, "Example Co");
   // each ghost at its phase's place, with its own portrait over its head
-  await expect(ghost(page, "Example Co", "KOSCHEI")).toHaveAttribute("title", /^KOSCHEI: working at the workshop bench\. “Calendar: drag a job to another day” \(GS-301\)\./);
-  await expect(ghost(page, "Example Co", "REDLINE")).toHaveAttribute("title", /^REDLINE: working at the server rack\./);
-  await expect(ghost(page, "Example Co", "FANDROID")).toHaveAttribute("title", /^FANDROID: standing by at the hologram table\./);
-  await expect(ghost(page, "Example Co", "NIGHTSHADE")).toHaveAttribute("title", /^NIGHTSHADE: working at the landing pad\./);
-  await expect(ghost(page, "Example Co", "VECTOR")).toHaveAttribute("title", /^VECTOR: working at the lead's console\./);
-  await expect(ghost(page, "Example Co", "TSARINA")).toHaveAttribute("title", /^TSARINA: waiting for you at the comms booth\./);
-  await expect(ghost(page, "Example Co", "SABLE")).toHaveAttribute("title", /^SABLE: stuck at the workshop bench\./);
-  await expect(ghost(page, "Example Co", "DEEPWIRE")).toHaveAttribute("title", /^DEEPWIRE: at the junction\..*doesn't know/);
-  await expect(ghost(page, "Example Co", "SIBYL")).toHaveAttribute("title", /^SIBYL: resting/);
-  await expect(co.locator(".act .badge img")).toHaveCount(12);
-  await expect(co.locator('.act .badge img[src="/ghosts/koschei-128.webp"]')).toHaveCount(1);
+  await expect(ghost(page, "Example Co", "Designer · Diego")).toHaveAttribute("title", /^Designer · Diego: working at the workshop bench\. “Calendar: drag a job to another day” \(GS-301\)\./);
+  await expect(ghost(page, "Example Co", "Builder · Max")).toHaveAttribute("title", /^Builder · Max: working at the server rack\./);
+  await expect(ghost(page, "Example Co", "Tester · Tess")).toHaveAttribute("title", /^Tester · Tess: standing by at the hologram table\./);
+  await expect(ghost(page, "Example Co", "Planner · Owen")).toHaveAttribute("title", /^Planner · Owen: working at the landing pad\./);
+  await expect(ghost(page, "Example Co", "Lead · VECTOR")).toHaveAttribute("title", /^Lead · VECTOR: working at the lead's console\./);
+  await expect(ghost(page, "Example Co", "Reviewer · Ruth")).toHaveAttribute("title", /^Reviewer · Ruth: waiting for you at the comms booth\./);
+  await expect(ghost(page, "Example Co", "Scout · Skye")).toHaveAttribute("title", /^Scout · Skye: stuck at the workshop bench\./);
+  await expect(ghost(page, "Example Co", "Security · Kai")).toHaveAttribute("title", /^Security · Kai: at the junction\..*doesn't know/);
+  await expect(ghost(page, "Example Co", "Analyst · Nate")).toHaveAttribute("title", /^Analyst · Nate: resting/);
+  // every ghost wears a badge: its portrait, or its job's mark until the portrait is painted (never "a ghost")
+  await expect(co.locator(".act .badge img, .act .badge.job")).toHaveCount(12);
+  await expect(co.locator('.act .badge img[src="/ghosts/vector-128.webp"]')).toHaveCount(1);
+  await expect(co.locator(".act .badge.job", { hasText: /^D$/ })).not.toHaveCount(0);
   await expect(co.locator(".act svg.ring.ask:not([hidden])")).toHaveCount(1);
   await expect(co.locator(".act svg.ring.stuck:not([hidden])")).toHaveCount(1);
   await expect(co.locator(".act svg.ring.unknown:not([hidden])")).toHaveCount(1);
@@ -45,10 +47,10 @@ test("every company's deck, its ghosts at their work, labelled sample data", asy
   const words = await co.locator(".station .sign-name").allTextContents();
   expect(words.sort()).toEqual(["Control room", "Galley", "Greenhouse", "Print shop", "Quarters", "Workshop", "landing pad"].sort());
   await expect(co.locator(".act .tag").first()).toBeHidden();
-  await ghost(page, "Example Co", "KOSCHEI").focus();
-  await expect(co.locator(".act.named .tag")).toHaveText("KOSCHEI");
+  await ghost(page, "Example Co", "Designer · Diego").focus();
+  await expect(co.locator(".act.named .tag")).toHaveText("Designer · Diego");
   // the strip says the same in words
-  await expect(co.locator(".stn-strip")).toContainText("KOSCHEI");
+  await expect(co.locator(".stn-strip")).toContainText("Designer · Diego");
   await expect(co.locator(".stn-strip")).toContainText("working at the workshop bench");
   await expect(co.locator(".stn-strip")).toContainText("its last run failed");
   expect(errors).toEqual([]);
@@ -59,7 +61,7 @@ test("pressing a ghost opens its session's page; pressing a room lists what goes
   await station(page, "station");
   const co = deck(page, "Example Co");
   // (from the keyboard: ghosts stand close together, and each is a button)
-  await ghost(page, "Example Co", "REDLINE").focus();
+  await ghost(page, "Example Co", "Builder · Max").focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#c\/example-co\/s\/ses_e0{22}12a$/);
   await page.goBack();
@@ -116,16 +118,16 @@ test("show me today: the same decks played back through the day", async ({ page 
   await slider.fill(String(Date.parse("2026-11-30T10:35:00Z")));   // 02:35 here: the parser fix was going out
   await expect(page.locator(".stn-state")).toContainText("Replay of today: 02:35");
   await expect(page.locator(".stn-bar .stn-sample")).toHaveText("Sample data");
-  await expect(ghost(page, "Example Co", "FANDROID")).toHaveAttribute("title", /landing pad/);
+  await expect(ghost(page, "Example Co", "Tester · Tess")).toHaveAttribute("title", /landing pad/);
   await page.getByRole("button", { name: "Back to live" }).click();
-  await expect(ghost(page, "Example Co", "FANDROID")).toHaveAttribute("title", /hologram table/);
+  await expect(ghost(page, "Example Co", "Tester · Tess")).toHaveAttribute("title", /hologram table/);
 });
 
 test("on a phone: the strip says who is where, and a deck zooms in", async ({ page }, info) => {
   test.skip(info.project.name !== "phone", "the phone's width");
   await station(page, "station");
   const co = deck(page, "Example Co");
-  const row = co.locator(".stn-who", { hasText: "KOSCHEI" });
+  const row = co.locator(".stn-who", { hasText: "Designer · Diego" });
   await expect(row).toBeVisible();
   const box = await row.boundingBox();
   expect(box!.width).toBeGreaterThan(300);

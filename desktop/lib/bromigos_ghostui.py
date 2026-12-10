@@ -13,10 +13,11 @@ every renderer.
   css(p, hc, still)      the GTK 4 stylesheet: @define-color ghost_<token> for every colour,
                          the type roles as .ghost-<role>, and the components as classes
                          (.ghost-card, button.ghost-pill, .ghost-chip, .ghost-row, …)
-  face_path(id, px)      a public ghost's face file (`<id>-64.webp` or `-128.webp`), or None
-                         for any id outside the public roster
-  role(id)               a public ghost's role in words ("coder", "CI doctor"), from the public
-                         index shipped with the faces (roster.json), or "" 
+  face_path(id, px)      a cast ghost's portrait file (`<id>-64.webp` or `-128.webp`), or None
+                         (no portrait yet, or an id outside the cast)
+  role(id)               a cast ghost's job in words ("Builder", "CI Doctor"), or ""
+  monogram(face)         the job's letters ("B", "CD") a portrait-less ghost shows with its job
+                         icon's name (cast.json `icon`), never a blank
   GhostAvatar(id, …)     a round face (Adw.Avatar) with its presence: a ring and a corner dot
                          in the state's colour, and the state's motion (working: a sweep down
                          the face; needs you: an amber pulse; done: one spark). Reduced motion
@@ -29,9 +30,13 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-for _p in (os.path.normpath(os.path.join(HERE, "..", "..", "lib")), "/usr/lib/bromigos/lib"):
-    if os.path.exists(os.path.join(_p, "bromigos_ghostwords.py")) and _p not in sys.path:
-        sys.path.append(_p)
+_src = os.path.normpath(os.path.join(HERE, "..", "..", "lib"))
+if os.path.exists(os.path.join(_src, "bromigos_ghostwords.py")):     # a source checkout reads its own cast first
+    if _src in sys.path:
+        sys.path.remove(_src)
+    sys.path.insert(0, _src)
+elif os.path.exists("/usr/lib/bromigos/lib/bromigos_ghostwords.py") and "/usr/lib/bromigos/lib" not in sys.path:
+    sys.path.append("/usr/lib/bromigos/lib")
 try:
     import bromigos_ghostwords as W
 except ImportError:                       # no bromigos-core: no faces, only plain marks
@@ -331,6 +336,7 @@ button.ghost-send {{ background-color: @ghost_accent; color: @ghost_onAccent; bo
 .ghost-face-dot.done {{ background-color: @ghost_done; }}
 .ghost-face-dot.waiting {{ background-color: @ghost_ink3; }}
 .ghost-face-mark {{ color: @ghost_ink2; font-size: 16px; }}
+.ghost-face-job {{ color: @ghost_accent; font-weight: 600; font-size: 14px; }}
 .ghost-check {{ border-radius: 50%; min-width: 22px; min-height: 22px; font-size: 12px; font-weight: 700; }}
 .ghost-check.passed {{ background-color: @ghost_accentTint; color: @ghost_accentText; }}
 .ghost-check.failed {{ background-color: @ghost_redTint; color: @ghost_red; }}
@@ -349,16 +355,36 @@ def face_dirs():
                         "/usr/share/bromigos/ghosts/faces") if d]
 
 
-def known(ghost):
-    """{"known", "id", "callsign"} for a session's ghost (bromigos_ghostwords.face): its
-    `ghost` record, a bare id, or the callsign a shift row prints (REDLINE)."""
+def known(ghost, kind=None, role=None):
+    """The face of a session's ghost (bromigos_ghostwords.face): its `ghost` record, a bare id,
+    the name a shift row prints ("Builder · Max") or an old lore callsign (REDLINE). `kind`
+    and `role` are the context a record that names no ghost is shown by."""
     if W is None:
-        return {"known": False, "id": None, "callsign": None}
+        return {"known": False, "id": None, "callsign": None, "job": "", "name": "", "handle": "", "icon": "",
+                "role": "", "inferred": False}
     if isinstance(ghost, str) and ghost not in W.ROSTER:
         gid = next((k for k, v in W.ROSTER.items() if v == ghost), None)
+        old = ghost.strip().lower().replace(" ", "_").replace("-", "_")
         if gid:
             ghost = gid
-    return W.face(ghost)
+        elif old in W.LEGACY or old == "lynx":
+            ghost = old if old != "lynx" else "revolver_lynx"
+    return W.face(ghost, kind, role)
+
+
+def who(ghost, kind="fleet_task", role=None):
+    """A ghost's name for a sentence ("Builder · Max asks"): its cast name, else the ghost its
+    job or kind implies, else the job word. Never "a ghost"."""
+    f = known(ghost, kind, role)
+    if f["callsign"]:
+        return f["callsign"]
+    return (W.role_word(role, kind) if W else "") or "Builder"
+
+
+def monogram(f):
+    """A portrait-less ghost's mark: its job's initials ("B" for Builder, "CD" for CI Doctor)."""
+    job = (f or {}).get("job") or ""
+    return "".join(w[0] for w in job.split()[:2]).upper() or (W.PLAIN_MARK if W else "◇")
 
 
 def face_path(ghost, px=64):
@@ -375,41 +401,14 @@ def face_path(ghost, px=64):
     return None
 
 
-ROLE_WORDS = {"ci_doctor": "CI doctor", "lead": "lead"}
-_roles = {}
-
-
-def _roster():
-    if not _roles:
-        for d in face_dirs():
-            p = os.path.join(os.path.dirname(d), "roster.json")
-            try:
-                import json
-                with open(p, encoding="utf-8") as f:
-                    doc = json.load(f)
-            except (OSError, ValueError):
-                continue
-            for g in doc.get("ghosts") or []:
-                if isinstance(g, dict) and isinstance(g.get("id"), str):
-                    _roles[g["id"]] = g
-            break
-    return _roles
-
-
 def role(ghost):
-    """A public ghost's role in words ("coder", "reviewer", "CI doctor"), or "" for any other id
-    (or before the index ships)."""
+    """A cast ghost's job in words ("Builder", "Reviewer", "CI Doctor"), or "" for any other id."""
     f = known(ghost)
-    if not f["known"]:
-        return ""
-    r = (_roster().get(f["id"]) or {}).get("role")
-    if not isinstance(r, str) or not r:
-        return ""
-    return ROLE_WORDS.get(r, r.replace("_", " "))
+    return f["job"] if f["known"] else ""
 
 
 def roster_faces():
-    """{id: path to its 128 face} for every public ghost with a face file."""
+    """{id: path to its 128 portrait} for every cast ghost with a portrait file."""
     out = {}
     if W is None:
         return out
@@ -468,13 +467,15 @@ class GhostAvatar:
 
     The face is decorative: a row names the ghost in words. set_state() changes it in place."""
 
-    def __init__(self, Gtk, ghost, state="idle", size=40, still=False, spark=False, talking=False):
+    def __init__(self, Gtk, ghost, state="idle", size=40, still=False, spark=False, talking=False, kind=None, role=None):
         self.Gtk = Gtk
         self.ghost = ghost
         self.size = size
         self.still = still
-        f = known(ghost)
-        self.callsign = f["callsign"] or ((W.PLAIN_WORDS if W else "a ghost") if ghost else "you")
+        f = known(ghost, kind, role)
+        self.face = f
+        self.callsign = f["callsign"] or ((W.role_word(role, kind) if W else "") or (W.PLAIN_MARK if W else "◇")
+                                          if ghost or kind or role else "you")
         ov = Gtk.Overlay()
         ov.set_size_request(size, size)
         ov.set_halign(Gtk.Align.CENTER)
@@ -537,15 +538,36 @@ class GhostAvatar:
             pic.add_css_class("ghost-face")
             pic.set_overflow(Gtk.Overflow.HIDDEN)
             return pic
-        if not self.ghost:                       # no ghost at all: your own session, a person
+        if f["known"]:                           # a cast ghost with no portrait yet: its job icon
+            mark = self._job_icon(f)
+            mark.set_tooltip_text(f["callsign"])
+        elif not self.ghost:                     # no ghost at all: your own session, a person
             mark = Gtk.Image.new_from_icon_name("avatar-default-symbolic")
             mark.set_pixel_size(max(10, round(self.size * 0.5)))
-        else:                                    # a ghost outside the public roster: the plain mark
+        else:                                    # an id outside the cast and no context: the plain mark
             mark = Gtk.Label(label=(W.PLAIN_MARK if W else "◇"))
         mark.add_css_class("ghost-face")
         mark.add_css_class("ghost-face-mark")
         mark.set_size_request(self.size, self.size)
         return mark
+
+    def _job_icon(self, f):
+        """The job's icon (cast.json `icon`, a Material Symbols name) when the icon theme has it,
+        else the job's monogram: never a blank."""
+        Gtk = self.Gtk
+        try:
+            from gi.repository import Gdk
+            theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
+            if f.get("icon") and theme.has_icon(f["icon"]):
+                img = Gtk.Image.new_from_icon_name(f["icon"])
+                img.set_pixel_size(max(10, round(self.size * 0.55)))
+                img.add_css_class("ghost-face-job")
+                return img
+        except Exception:
+            pass
+        lab = Gtk.Label(label=monogram(f))
+        lab.add_css_class("ghost-face-job")
+        return lab
 
     def set_state(self, state, spark=False):
         state = state if state in STATES else "idle"

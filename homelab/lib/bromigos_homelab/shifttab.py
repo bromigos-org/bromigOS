@@ -178,7 +178,7 @@ class Attach(Dialog):
 
 
 class Profile(Dialog):
-    """A ghost's profile: its callsign, its role from the public roster, its work on this shift."""
+    """A ghost's profile: its name ("Builder · Max"), its job and handle, its work on this shift."""
 
     def __init__(self, name, role, work):
         super().__init__()
@@ -187,7 +187,7 @@ class Profile(Dialog):
     def compose(self):
         with Vertical(id="profile-box"):
             yield Label(self.name_, classes="title", markup=False)
-            yield Static(_t((self.role.capitalize() + " · " if self.role else "") + "on this shift", "dim"))
+            yield Static(_t((self.role + " · " if self.role else "") + "on this shift", "dim"))
             for r in self.work:
                 line = Text(f"{'●' if r['lane'] == 'needs_you' else '○'} ", style=LANE_STYLE[r["lane"]])
                 line.append(r["title"])
@@ -816,11 +816,11 @@ class ShiftPane(Vertical):
             reqs = [v for v in self.requests if not words or words in (v["question"] + " " + v["short"]).lower()] \
                 if lane["id"] == "needs_you" else []
             for v in reqs:
-                who = (v["asked_by"] or "").split(" on ")[0] or "a ghost"
-                lst.add_row(_t(" ●", "yellow"), _t(_cut(who, 12), "bold" if who != "a ghost" else "dim"),
+                who = (v["asked_by"] or "").split(" on ")[0] or S.W.who_words(None)
+                lst.add_row(_t(" ●", "yellow"), _t(_cut(who, 20), "bold"),
                             _t(_cut(v["question"], room), "yellow"), _t(until(v["expires_at"], self.clock()), "dim"))
                 ids.append(REQ + v["short"])
-                hints.append(f"{v['short']}: {v['word']} asked by {v['asked_by'] or 'a ghost'}"
+                hints.append(f"{v['short']}: {v['word']} asked by {v['asked_by'] or S.W.who_words(None)}"
                              + (f", {v['cost']}" if v["cost"] else "") + (f", expires {v['expires']}" if v["expires"] else "")
                              + (". Only the owner answers it" if v["reserved"] else "") + ". a answers it.")
             if not rows and not reqs and lane["id"] == "needs_you":
@@ -1036,28 +1036,18 @@ class ShiftPane(Vertical):
                             severity="warning")
 
     def action_profile(self):
-        """The ghost on the session under the cursor: its callsign, role and work on this shift."""
+        """The ghost on the session under the cursor: its name, job and work on this shift."""
         sid = self.query_one("#shift-list", ShiftList).selected()
         row = next((r for r in (self.view or {}).get("rows", []) if r["id"] == sid), None)
         name = row["ghost"] if row else ""
         if not name or name == S.W.PLAIN_MARK:
-            self.app.notify("No public ghost on this one." if row else "Pick a session first.", severity="warning")
+            self.app.notify("No ghost on this one: it is a person's own session." if row else "Pick a session first.",
+                            severity="warning")
             return
-        role = ""
-        try:
-            import json
-            here = os.path.dirname(os.path.realpath(__file__))
-            for d in (os.path.join(here, "..", "..", "..", "desktop", "art", "ghosts"), "/usr/share/bromigos/ghosts"):
-                p = os.path.join(d, "roster.json")
-                if os.path.exists(p):
-                    with open(p, encoding="utf-8") as f:
-                        role = next((g.get("role", "") for g in json.load(f).get("ghosts", [])
-                                     if str(g.get("callsign", "")).upper() == name), "")
-                    break
-        except (OSError, ValueError):
-            pass
+        gid = next((k for k, v in S.W.ROSTER.items() if v == name), None)
+        role = f"{S.W.CAST[gid][0]} ({S.W.CAST[gid][2]})" if gid else ""
         work = [r for r in self.view["rows"] if r["ghost"] == name]
-        self.app.push_screen(Profile(name, role.replace("_", " "), work))
+        self.app.push_screen(Profile(name, role, work))
 
     def action_mailbox(self):
         self.mailbox()

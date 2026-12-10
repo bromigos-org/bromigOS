@@ -8,6 +8,7 @@ import json
 import time
 import unittest
 
+import bromigos_ghostwords as W  # noqa: E402
 from test_ghosts import Base, G, NOW  # noqa: F401
 
 
@@ -140,8 +141,11 @@ class Feedback(Base):
     def test_a_job_and_a_ghost(self):
         self.assertEqual(self.run_cli("feedback", "--schedule", "weekly-recap", "up", "--company", "other-co")[0], 0)
         self.assertEqual(self.store.command.feedback[-1]["target"], {"kind": "schedule", "ref": "weekly-recap"})
+        self.assertEqual(self.run_cli("feedback", "--ghost", "@tester", "up")[0], 0)
+        self.assertEqual(self.store.command.feedback[-1]["target"], {"kind": "ghost", "ref": "tester"})
+        # an old lore id is the cast ghost it became
         self.assertEqual(self.run_cli("feedback", "--ghost", "fandroid", "up")[0], 0)
-        self.assertEqual(self.store.command.feedback[-1]["target"], {"kind": "ghost", "ref": "fandroid"})
+        self.assertEqual(self.store.command.feedback[-1]["target"], {"kind": "ghost", "ref": W.LEGACY["fandroid"]})
 
     def test_bad_input_is_2(self):
         for argv in (("feedback", "GS-12"), ("feedback", "GS-12", "meh"), ("feedback", "my-org/x#3", "up"),

@@ -3,7 +3,7 @@
 // columns (Needs you with the ghosts' questions first, Working, the proof shelf, Answered), then
 // Schedules, Accounts and Now; a card opens the session at the address every surface uses; Details
 // adds ids and attempts; a store that stopped answering says so; no store set up says how. Open
-// requests are read-only with where to answer them; faces and names are only the public roster's.
+// requests are read-only with where to answer them; faces and names are only the cast's ("Builder · Max").
 import { expect, test } from "@playwright/test";
 import { open } from "./helpers";
 
@@ -46,9 +46,10 @@ test("the room: the crew, four columns, schedules, accounts and now", async ({ p
   await expect(accounts).toContainText("available");
   await expect(accounts).toContainText("resting · resets");
   expect(await accounts.innerText()).not.toMatch(/%/);
-  // faces are the public roster's own pictures, served by the board itself
-  const face = room.locator(".rm-card", { hasText: "Fix the signup confirm link" }).locator(".gx-face img");
-  await expect(face).toHaveAttribute("src", "/ghosts/redline-128.webp");
+  // a face is the ghost's portrait, served by the board itself, or its job's mark until it has one
+  const face = room.locator(".rm-card", { hasText: "Fix the signup confirm link" }).locator(".gx-face .gx-job");
+  await expect(face).toHaveText("B");
+  await expect(face).toHaveAttribute("title", "Builder · Max");
   // ids stay behind Details: none on the plain view's cards
   for (const card of await room.locator(".gx-cols .rm-card").all()) expect(await card.innerText()).not.toMatch(/GS-\d+/);
   // every control says what it is
@@ -108,9 +109,9 @@ test("open requests: decision cards in Needs you, who asked, scope and cost, whe
   await expect(money.locator(".rq-badge")).toContainText("owner only");
   await expect(money).toContainText("A music licence for the router-upgrade demo video");
   await expect(money).toContainText("One-time purchase of a music licence, standard web use");
-  await expect(money).toContainText("DEEPWIRE on GS-231");
+  await expect(money).toContainText("Security · Kai on GS-231");
   // a face, an age and the company, like every card
-  await expect(money.locator(".gx-face img")).toHaveAttribute("src", "/ghosts/deepwire-128.webp");
+  await expect(money.locator(".gx-face .gx-job")).toHaveText("S");
   await expect(money.locator(".rm-when")).toHaveText("2h");
   await expect(money.locator(".ov-co")).toHaveText("example-co");
   // what holds on it, in one line apart from the choices
@@ -138,19 +139,20 @@ test("open requests: decision cards in Needs you, who asked, scope and cost, whe
   for (const el of await asked.locator(".rq-list a, .rq-word, .rq-badge, .rq-answer, .rq-hold, summary").all()) expect(await el.getAttribute("title")).toBeTruthy();
   for (const el of await asked.locator("summary").all()) expect(await el.getAttribute("aria-label")).toMatch(/^Details: /);
   // "asked by" opens the session it was asked on
-  await money.getByRole("link", { name: "DEEPWIRE on GS-231" }).click();
+  await money.getByRole("link", { name: "Security · Kai on GS-231" }).click();
   await expect(page).toHaveURL(/#c\/example-co\/s\/ses_a+$/);
   expect(writes).toEqual([]);
 });
 
-test("the crew: faces, callsigns and roles from the public roster", async ({ page }) => {
+test("the crew: each ghost by its job and name, its face and its handle", async ({ page }) => {
   await open(page, "shift", "room");
   const crew = page.locator(".gx-crew");
   // a scheduled job's ghost between runs isn't on the shift: the room's crew is who is at work
   await expect(crew.locator(".gh-card")).toHaveCount(4);
-  await expect(crew.locator(".gh-card", { hasText: "REDLINE" })).toContainText(/coder/i);
-  await expect(crew.locator(".gh-card", { hasText: "LIN YAO" })).toHaveCount(0);
-  await expect(crew.locator(".gh-card", { hasText: "DEEPWIRE" }).locator("img")).toHaveAttribute("src", "/ghosts/deepwire-128.webp");
+  await expect(crew.locator(".gh-card", { hasText: "Builder · Max" })).toHaveAttribute("title", /^Builder · Max \(@builder\)/);
+  await expect(crew.locator(".gh-card", { hasText: "Archivist · Ada" })).toHaveCount(0);
+  await expect(crew.locator(".gh-card", { hasText: "Security · Kai" }).locator(".gx-job")).toHaveText("S");
+  expect(await crew.innerText()).not.toMatch(/\b[Aa]n? (unlisted )?ghost\b/);
   for (const el of await crew.locator(".gh-card").all()) expect(await el.getAttribute("title")).toBeTruthy();
 });
 
@@ -178,12 +180,10 @@ test("the phone: one column, nothing wider than the screen", async ({ page }) =>
   expect(lefts[0]).toEqual(lefts[1]);
 });
 
-test("what the page doesn't trust: an unlisted ghost is a plain mark, the answer line is the board's own", async ({ page }) => {
+test("what the page doesn't trust: a ghost of no cast id is its job's ghost, never named by its id or as 'a ghost'; the answer line is the board's own", async ({ page }) => {
   const o = await open(page, "shift-odd", "room");
-  const plain = page.locator(".gh-card.gh-plain");
-  await expect(plain).toHaveCount(1);
-  await expect(plain).toContainText("◇");
-  await expect(plain).toContainText("unlisted ghost");
+  await expect(page.locator(".gh-card.gh-plain")).toHaveCount(0);
+  expect(await page.locator(".gx-crew").innerText()).not.toMatch(/unlisted|\b[Aa] ghost\b/);
   await expect(page.locator("section.room")).not.toContainText("not-a-public-callsign");
   const asked = page.locator("section.rq");
   await expect(asked).not.toContainText("Approve here");
@@ -218,7 +218,7 @@ test("the room shows work: scheduled jobs between runs, a tracker's index and un
   await expect(room.locator(".rm-lanes .rm-aside")).toHaveCount(0);
   // the counts and headline are the work's, not the schedules'
   await expect(room.locator(".rm-head")).toContainText("2 need you · 6 working · 1 waiting");
-  await expect(room.locator(".gh-card", { hasText: "LIN YAO" })).toHaveCount(0);
+  await expect(room.locator(".gh-card", { hasText: "Archivist · Ada" })).toHaveCount(0);
   expect(o.errors).toEqual([]);
 });
 
@@ -288,7 +288,7 @@ test("a stuck ticket's card: a plain sentence, the question and its choices, and
   await expect(card.locator(".ch-q")).toHaveCount(0);
   const pills = card.locator(".ch-pill");
   await expect(pills).toHaveText([/^Try again, narrower/, "Hand to the coordinator", "Drop it…"]);
-  await expect(pills.first()).toHaveAttribute("title", /REDLINE gets one more try scoped to the 2 points the last review left open/);
+  await expect(pills.first()).toHaveAttribute("title", /Builder · Max gets one more try scoped to the 2 points the last review left open/);
   for (const p of await pills.all()) expect(await p.getAttribute("title")).toMatch(/: .+/);
   // the board can't act yet: a choice shows the words to tell VECTOR, and never links elsewhere
   await pills.nth(1).click();
@@ -676,7 +676,7 @@ test("a stuck ticket's card is drawn from the store's card: four parts in order,
   await expect(card.locator(".cd dd")).toHaveText([
     /^Reviewed 4 times and sent back 3 times\. The last one found/,
     "Whether to spend more tries on it, hand it over or drop it is your call.",
-    "A ghost tried 3 times; the reviewer sent it back 3 times.",
+    "Builder · Max tried 3 times; the reviewer sent it back 3 times.",
     "Try again, narrower The reviewer keeps finding rarer cases in the whole change; a smaller one usually passes.",
   ]);
   // the parts come before the choices, and the pick is on its own button, the amber one, never a separate action
