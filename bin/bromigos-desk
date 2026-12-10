@@ -52,7 +52,8 @@ command, your lab's code or a repository. It uses the sign-in `bromigos login` k
 
 Exit status: 0 the seat is signed in (doctor: every line green), 1 the lab refused the start or
 the seat wasn't signed in in time (doctor: a red line), 2 a bad option, 3 not signed in or not an
-owner of that company, 4 the lab didn't answer.
+owner of that company, 4 the lab didn't answer, 130 stopped with Ctrl-C (sign-in: run it again to follow the same
+start; your lab closes a start once it says how it went, ten minutes after it was asked at the latest).
 """
 import http.cookies
 import json
@@ -63,6 +64,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timezone
 
 here = os.path.dirname(os.path.realpath(__file__))
 for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib/bromigos/lib")):
@@ -75,6 +77,9 @@ USAGE = __doc__.split("\n\n", 1)[1]
 FAILED = 1
 STEP_S = 5
 START_WAIT_S = 600        # the store lets a request nobody carried out lapse after ten minutes
+SAY_EVERY_S = 60          # while nothing changes, a line this often: a wait is never silent
+MACHINE_WAIT_S = 900      # a sign-in desk's machine is up in a few minutes; not up in fifteen is said, not waited on
+INTERRUPTED = 130
 
 SEAT_WORDS = {"signing_in": "Google's sign-in is open on the desk: sign VECTOR's seat in there, in your browser.",
               "unknown": "The desk is waiting for the seat's Google Account page (Google may ask a question first).",
@@ -137,8 +142,17 @@ class View:
         return body if status == 200 and isinstance(body.get("checks"), list) else None
 
 
+def local_time(iso):
+    """HH:MM on this computer's clock for the store's UTC time, or None."""
+    try:
+        return datetime.strptime(iso, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).astimezone().strftime("%H:%M")
+    except (TypeError, ValueError):
+        return None
+
+
 def start(store, company):
-    """The owner's start of a desk with no call (the store's desk request, mode sign_in)."""
+    """The owner's start of a desk with no call (the store's desk request, mode sign_in). The same owner's sign-in start
+    still open (this command stopped with Ctrl-C and run again) comes back as that request (`status: open`) to follow."""
     body = {"schema": 1, "key": secrets.token_hex(16), "action": "start", "mode": "sign_in"}
     try:
         return store.send("POST", f"/v1/t/{G.q(company)}/desk/requests", body)
@@ -148,7 +162,12 @@ def start(store, company):
         if e.status == 404:
             raise G.Denied(f"your account isn't a member of {company}, or your lab doesn't know that company.", e.status, e.body)
         if e.reason == "desk_request_pending":
-            raise G.Problem("another start or stop of VECTOR's desk is being carried out: try again in a few minutes.", e.status, e.body)
+            # The company's one open request (another owner's, a stop, or a call's start): it clears as soon as the lab says
+            # how it went, and by itself ten minutes after it was asked (the store's `until`).
+            until = local_time((e.body or {}).get("until"))
+            raise G.Problem("another start or stop of VECTOR's desk is being carried out. It clears as soon as your lab says how it "
+                            "went, and by itself " + (f"at {until}" if until else "within ten minutes") + " at the latest: run this "
+                            "again then.", e.status, e.body)
         if e.status == 400:
             raise G.Problem("your lab's session store doesn't know a desk with no call yet (it needs the agents update with "
                             "`mode: sign_in`): ask for it to be deployed, or start the Desk workflow with mode sign-in by hand.",
@@ -156,22 +175,30 @@ def start(store, company):
         raise
 
 
-def wait_carried(store, company, rid, sleep, clock):
-    """Until the lab's broker dispatched the desk (carried or done): its line, or a Problem."""
-    deadline, said = clock() + START_WAIT_S, None
+def wait_carried(store, company, rid, sleep, clock, until=("carried", "done")):
+    """Until the request is in one of `until` (the lab's broker dispatched the desk: carried or done): each new line the lab
+    gives, a line a minute while nothing changes, and a Problem for a refusal (with the lab's reason) or after ten minutes."""
+    started = clock()
+    deadline, said, last = started + START_WAIT_S, None, started
     while clock() < deadline:
         found = store.get(f"/v1/t/{G.q(company)}/desk/requests/{G.q(rid)}", cached=False)
         line = G.clean(found.get("line") or "", 200)
         if line and line != said:
-            said = line
+            said, last = line, clock()
             tell(line)
         if found.get("state") == "refused":
             raise G.Problem(f"the lab refused the start: {line or 'no reason given'}")
-        if found.get("state") in ("carried", "done"):
+        if found.get("state") in until:
             return
+        if clock() - last >= SAY_EVERY_S:
+            last = clock()
+            waiting = "its desk to start" if found.get("state") == "carried" else "its broker to take the start"
+            tell(f"Still waiting for your lab: {waiting} ({int((last - started) // 60)} min so far; it gives up at ten) ...")
         sleep(STEP_S)
     raise G.Problem("the lab's broker didn't take the start within ten minutes: is the desk starter on for this company? "
-                    "Without one, run its Desk workflow with mode sign-in by hand, then this with --no-start.")
+                    "Without one, run its Desk workflow with mode sign-in by hand, then this with --no-start."
+                    if said is None else f"VECTOR's desk didn't start within ten minutes (the lab's last word: {said}). Run "
+                    "`bromigos desk doctor --company " + company + "`, then this again.")
 
 
 def grant(store, company, kind):
@@ -202,8 +229,10 @@ def run_failed(store, company, rid):
 
 def wait_seat(view, seconds, sleep, clock, failed=None):
     """Until the sign-in desk says the seat is signed in: True, or False when it closed or time ran out. `failed()`:
-    while the desk's machine isn't up, a Problem when its run already failed (raised at once), else None."""
+    while the desk's machine isn't up, a Problem when its run already failed (raised at once), else None. A machine not up
+    within MACHINE_WAIT_S is a Problem that says so, never the whole wait spent on "Waiting for the desk's machine"."""
     deadline, said, unread = clock() + seconds, None, 0
+    up_by = clock() + min(MACHINE_WAIT_S, seconds)
     while clock() < deadline:
         try:
             d = view.desk()
@@ -234,6 +263,9 @@ def wait_seat(view, seconds, sleep, clock, failed=None):
             elif said != "call":
                 said = "call"
                 tell("A call's desk is running, not the sign-in desk: the lab starts one desk at a time. End that call first.")
+        if (d is None or d.get("mode") != "sign_in") and clock() >= up_by and said in (None, "away"):
+            raise G.Problem(f"VECTOR's desk didn't come up within {int(min(MACHINE_WAIT_S, seconds) // 60)} minutes. Run "
+                            "`bromigos desk doctor` for the company to see which part is down, then this again.")
         sleep(STEP_S)
     return False
 
@@ -263,9 +295,14 @@ def sign_in(argv, store=None, open_browser=None, make_view=View, sleep=time.slee
             cfg = G.load_config()
             store = G.Store(cfg["url"], cache=G.Cache(G.cache_dir(), cfg["url"]))
         if starting:
+            tell("Asking your lab to start VECTOR's desk for its seat's sign-in ...")
             asked = start(store, company)
-            tell(G.clean(asked.get("say") or "Starting VECTOR's desk with no call, for its seat's sign-in.", 200))
             rid = asked["request_id"]
+            if asked.get("status") == "open":
+                at = local_time(asked.get("at"))
+                tell("Following the sign-in start you already asked for" + (f" at {at}" if at else "") + ": your lab still has it.")
+            else:
+                tell(G.clean(asked.get("say") or "Starting VECTOR's desk with no call, for its seat's sign-in.", 200))
             wait_carried(store, company, rid, sleep, clock)
         wheel = grant(store, company, "wheel")
         address = view_address(wheel)
@@ -281,6 +318,9 @@ def sign_in(argv, store=None, open_browser=None, make_view=View, sleep=time.slee
         view = make_view(wheel["view"])
         if not view.sign_in(grant(store, company, "view")):
             tell("(this computer couldn't open its own view of the desk: watch the live view, it says when the seat is signed in.)")
+            if rid:
+                # Still said if the desk's run fails before it takes its ticket, rather than ending here as if all is well.
+                wait_carried(store, company, rid, sleep, clock, until=("done",))
             return G.OK
         failed = (lambda: run_failed(store, company, rid)) if rid else None
         if wait_seat(view, minutes * 60, sleep, clock, failed):
@@ -289,6 +329,16 @@ def sign_in(argv, store=None, open_browser=None, make_view=View, sleep=time.slee
             return G.OK
         say(f"the seat wasn't signed in within {minutes} minutes, or the desk closed. Run this again.")
         return FAILED
+    except KeyboardInterrupt:
+        # Nothing is left holding a start: the lab closes it when it says how it went, or ten minutes after it was asked,
+        # and this command run again follows the same start instead of being refused by it.
+        print(file=sys.stderr)
+        if rid:
+            say("stopped waiting. Your lab still has this start: run this command again to follow it. It closes by itself "
+                "once your lab says how it went, ten minutes after you asked at the latest.")
+        else:
+            say("stopped.")
+        return INTERRUPTED
     except G.Unreachable as e:
         say(f"your lab didn't answer ({G.lab_unreachable(e)}).")
         return e.code
