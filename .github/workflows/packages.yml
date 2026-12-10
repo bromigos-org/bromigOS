@@ -1,10 +1,35 @@
 # Build the packages in packaging/*/, sign them, add them to the signed
 # pacman repo database and publish it to the repo's bucket
-# (packaging/README.md). Pushes to main (edge), version tags (stable, rc) and manual runs publish;
-# pull requests never run this.
+# (packaging/README.md). Pushes to main (edge), version tags (stable, rc) and manual runs publish.
+# A pull request builds the packages it touches (the `build` job) the way publish.sh does, with
+# their check(), and signs and publishes nothing: a package that would fail to build stops the
+# pull request, not main's next publish (GS-231, bromigOS#363).
 name: packages
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "core/**"
+      - "themes/**"
+      - "theme/**"
+      - "live/**"
+      - "widgets/**"
+      - "desktop/**"
+      - "homelab/**"
+      - "settings/**"
+      - "secureboot/**"
+      - "install.sh"
+      - "bin/**"
+      - "migrations/**"
+      - "lib/**"
+      - "packaging/**"
+      - "apps/**"
+      - "board/**"
+      - "server/**"
+      - "LICENSE-*"
+      - "manual/**"
+      - ".github/workflows/packages.yml"
   push:
     branches: [main]
     # a tag publishes the same build to the stable channel (vX.Y.Z) or the rc one
@@ -63,17 +88,103 @@ on:
 # One publisher at a time per channel: each run reads, extends and rewrites the channel's db
 # ... per channel: a tag's stable/rc publish must not be queued behind (or cancelled by: a
 # group holds one pending run) the pushes to main; each channel has its own database and
-# lease in the bucket, so they can run side by side.
+# lease in the bucket, so they can run side by side. A pull request publishes nothing: it has
+# its own group, and a newer push to it cancels the older build.
 concurrency:
-  group: packages-${{ inputs.prefix && format('{0}-', inputs.prefix) || '' }}${{ inputs.channel || (startsWith(github.ref, 'refs/tags/v') && (contains(github.ref, '-rc') && 'rc' || 'stable')) || 'edge' }}
-  cancel-in-progress: false
+  group: packages-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('{0}{1}', inputs.prefix && format('{0}-', inputs.prefix) || '', inputs.channel || (startsWith(github.ref, 'refs/tags/v') && (contains(github.ref, '-rc') && 'rc' || 'stable')) || 'edge') }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
+  # A pull request: makepkg builds each package whose inputs it touches (the PKGBUILD's
+  # `_paths`, else its packaging/ folder) and runs its check(), as publish.sh does on main: in
+  # the same container, as `builder`, makedepends and checkdepends from pacman, --nodeps,
+  # packaging/ci/makepkg-ci.conf. A change to this workflow, makepkg-ci.conf or
+  # prepare-container.sh builds every package of ours (each one that names `_paths`); the
+  # vendored ones (1password, paru, ...) build when their own folder changes. No secret
+  # reaches the job, and nothing is signed or uploaded. On the lab's runner the cargo cache is
+  # main's (cargo's own lock keeps a pull request's build and main's apart).
+  build:
+    name: Build and check the changed packages (nothing signed or published)
+    if: github.event_name == 'pull_request'
+    runs-on: ${{ vars.CI_RUNNER_PACKAGES || 'ubuntu-latest' }}
+    container:
+      image: archlinux:base-devel
+      volumes: ${{ vars.CI_RUNNER_PACKAGES && fromJSON('["/ci-cache:/ci-cache"]') || fromJSON('[]') }}
+    timeout-minutes: 90
+    steps:
+      # git first, so actions/checkout makes a real clone (pkgver() reads history).
+      - name: git
+        run: pacman -Syu --noconfirm --needed git >/dev/null
+
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Prepare the container
+        run: packaging/ci/prepare-container.sh "$GITHUB_WORKSPACE"
+
+      - name: makepkg the changed packages (build, check(), package; nothing published)
+        shell: bash
+        run: |
+          # A script file, not stdin: makepkg and pacman would read the rest of it.
+          script=$(mktemp --suffix=.sh /tmp/build-changed.XXXXXX)
+          cat > "$script" <<'EOF'
+          set -euo pipefail
+          export MAKEPKG_CONF="$PWD/packaging/ci/makepkg-ci.conf"
+          PKGDEST=$(mktemp -d)
+          export PKGDEST
+          # The pull request's change: its merge commit against main (the first parent).
+          mapfile -t changed < <(git diff --name-only HEAD^1 HEAD)
+          printf 'changed: %s\n' "${changed[@]}"
+          every=0
+          for f in "${changed[@]}"; do
+            case $f in
+              .github/workflows/packages.yml|packaging/ci/makepkg-ci.conf|packaging/ci/prepare-container.sh) every=1 ;;
+            esac
+          done
+          touched() {   # touched PATH...: does the change touch one of these files or folders?
+            local p f
+            for p in "$@"; do
+              for f in "${changed[@]}"; do
+                [[ $f == "$p" || $f == "$p"/* ]] && return 0
+              done
+            done
+            return 1
+          }
+          build_one() {   # in the package's folder; false on the first step that fails
+            local need
+            mapfile -t need < <(makepkg --printsrcinfo | awk -F' = ' '/^\t(makedepends|checkdepends) = / { print $2 }' | sort -u)
+            if (( ${#need[@]} )); then sudo pacman -S --needed --noconfirm "${need[@]}" >/dev/null || return 1; fi
+            makepkg --nodeps --noconfirm --force
+          }
+          built=() failed=()
+          for d in packaging/*/; do
+            name=$(basename "$d")
+            [[ -f $d/PKGBUILD ]] || continue
+            mapfile -t paths < <(cd "$d" && startdir=$PWD bash -c 'source ./PKGBUILD >/dev/null 2>&1; printf "%s\n" "${_paths[@]}"' | grep . || true)
+            if ! { (( every )) && (( ${#paths[@]} )); } && ! touched "packaging/$name" ${paths[@]+"${paths[@]}"}; then
+              continue
+            fi
+            echo "::group::$name"
+            if (cd "$d" && build_one); then built+=("$name"); else failed+=("$name"); fi
+            echo "::endgroup::"
+          done
+          echo "built: ${built[*]:-nothing: the change touches the inputs of no package}"
+          ls -l "$PKGDEST"
+          if (( ${#failed[@]} )); then
+            echo "::error::these packages don't build: ${failed[*]}"
+            exit 1
+          fi
+          EOF
+          chmod 0755 "$script"
+          sudo -u builder --preserve-env=CARGO_HOME,BROMIGOS_CARGO_TARGET_DIR,SRCDEST bash "$script"
+
   publish:
     name: Build, sign and publish
+    if: github.event_name != 'pull_request'
     # The repo variable CI_RUNNER_PACKAGES names a self-hosted amd64 runner
     # that can reach the private bucket. The job's container runs in that runner's
     # Docker daemon, so it needs one sized for builds. Without the variable (or with
