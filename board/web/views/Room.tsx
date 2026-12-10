@@ -121,7 +121,7 @@ export function Face({ ghost, lane, size = 36, who }: { ghost: string | null | u
   const tone = lane === "idle" ? "idle" : LANE_TONE[lane];
   return (
     <span className={`gx-face gx-${tone}`} style={{ width: size, height: size }} aria-hidden="true" title={!ghost && who ? `${who}: who answered` : undefined}>
-      {known?.portrait ? <img src={`/ghosts/${known.id}-128.webp`} alt="" width={size} height={size} />
+      {known?.portrait ? <img src={`/ghosts/${known.id}-128.webp`} alt="" width={size} height={size} title={known.callsign} />
         : known ? <span className="gx-job" data-icon={known.icon} title={known.callsign}>{monogram(known)}</span>
         : ghost ? <span className="gx-mark">◇</span>
         : who && initials(who) ? <span className="gx-initials">{initials(who)}</span>

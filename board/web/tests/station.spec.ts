@@ -34,10 +34,12 @@ test("every company's deck, its ghosts at their work, labelled sample data", asy
   await expect(ghost(page, "Example Co", "Scout · Skye")).toHaveAttribute("title", /^Scout · Skye: stuck at the workshop bench\./);
   await expect(ghost(page, "Example Co", "Security · Kai")).toHaveAttribute("title", /^Security · Kai: at the junction\..*doesn't know/);
   await expect(ghost(page, "Example Co", "Analyst · Nate")).toHaveAttribute("title", /^Analyst · Nate: resting/);
-  // every ghost wears a badge: its portrait, or its job's mark until the portrait is painted (never "a ghost")
+  // every ghost wears a badge: its portrait, or its job's mark until the portrait is painted (never "a ghost");
+  // every ghost of the cast has its portrait now
   await expect(co.locator(".act .badge img, .act .badge.job")).toHaveCount(12);
   await expect(co.locator('.act .badge img[src="/ghosts/vector-128.webp"]')).toHaveCount(1);
-  await expect(co.locator(".act .badge.job", { hasText: /^D$/ })).not.toHaveCount(0);
+  await expect(co.locator('.act .badge img[src="/ghosts/designer-128.webp"]')).not.toHaveCount(0);
+  await expect(co.locator(".act .badge.job")).toHaveCount(0);
   await expect(co.locator(".act svg.ring.ask:not([hidden])")).toHaveCount(1);
   await expect(co.locator(".act svg.ring.stuck:not([hidden])")).toHaveCount(1);
   await expect(co.locator(".act svg.ring.unknown:not([hidden])")).toHaveCount(1);

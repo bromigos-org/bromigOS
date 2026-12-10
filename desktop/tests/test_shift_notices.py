@@ -129,7 +129,7 @@ class FollowerTest(unittest.TestCase):
         self.assertEqual(b["summary"], "Send it from support?")
         self.assertEqual(b["body"], "Q-41 needs you: the From address")
         self.assertEqual(b["app"], "Shift · example-co · Security · Kai")
-        self.assertIsNone(b["icon"])   # no portrait painted yet: the name in the app line says who asks
+        self.assertTrue(b["icon"].endswith("/art/ghosts/faces/security-128.webp"), b["icon"])   # the ghost who asks, as its portrait
         self.session.h["locked"] = True
         self.store.queue = [notice(4, action="update")]
         self.f.once()
