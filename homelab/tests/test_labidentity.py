@@ -51,6 +51,7 @@ class Add(unittest.TestCase):
         open(os.path.join(self.homelab, "ansible", L.PLAYBOOK), "w").close()
         self.write_definition()
         self.vault, self.runner = Vault(), Runner()
+        self.gcloud = []
 
     def write_definition(self, **meta):
         with open(os.path.join(self.platform, "identity", "kratos", "service-identities", f"{NAME}.json"), "w") as handle:
@@ -61,7 +62,8 @@ class Add(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             try:
-                code = L.add([NAME, "--platform", self.platform, "--homelab", self.homelab, *extra], vault=self.vault, run=self.runner, which=which)
+                code = L.add([NAME, "--platform", self.platform, "--homelab", self.homelab, *extra], vault=self.vault, run=self.runner,
+                             which=which, gcloud=self.gcloud.append)
             except L.Stop as stop:
                 code = stop.code
                 print("STOP", stop.words)
@@ -93,7 +95,7 @@ class Add(unittest.TestCase):
         code, said = self.add("--vault-tag", "desk-check", "--apply")
         self.assertEqual(code, L.OK)
         self.assertEqual(self.vault.entries["secret/homelab/arc/example-co/desk-check"]["password"], "already-chosen")
-        self.assertIn("already in Vault", said)
+        self.assertIn("1. the password: already there, kept", said)
         self.assertNotIn("POST", [c[0] for c in self.vault.calls])
 
     def test_an_entry_without_the_field_is_never_overwritten(self):
@@ -147,6 +149,82 @@ class Add(unittest.TestCase):
             with self.assertRaises(L.Stop) as caught:
                 L.add(argv, vault=self.vault, run=self.runner)
             self.assertEqual(caught.exception.code, L.BAD, argv)
+
+
+    def test_rerunning_apply_keeps_the_password_it_made(self):
+        self.add("--apply")
+        made = self.vault.entries["secret/homelab/arc/example-co/desk-check"]["password"]
+        code, said = self.add("--apply")
+        self.assertEqual(code, L.OK)
+        self.assertIn("already there, kept", said)
+        self.assertEqual(self.vault.entries["secret/homelab/arc/example-co/desk-check"]["password"], made)
+
+    def test_apply_checks_the_gcloud_sign_in_first_and_a_check_does_not(self):
+        self.add()
+        self.assertEqual(self.gcloud, [])
+        self.add("--apply")
+        self.assertEqual(self.gcloud, [self.platform])
+
+    def test_no_paths_given_fetches_both_repositories_in_one_pass(self):
+        asked = []
+
+        def fetch(name, override="", env="", say=print):
+            asked.append((name, override, env))
+            return {"platform": self.platform, "homelab": self.homelab}[name]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = L.add([NAME, "--vault-tag", "desk-check"], vault=self.vault, run=self.runner, fetch=fetch,
+                         which=lambda tool: "/usr/bin/" + tool, gcloud=self.gcloud.append)
+        self.assertEqual(code, L.OK, out.getvalue())
+        self.assertEqual(asked, [("platform", "", "BROMIGOS_PLATFORM_REPO"), ("homelab", "", "BROMIGOS_HOMELAB_REPO")])
+        self.assertNotIn("where is your checkout", out.getvalue())
+
+
+class Gcloud(unittest.TestCase):
+    def setUp(self):
+        self.platform = tempfile.mkdtemp()
+        os.makedirs(os.path.join(self.platform, "identity", "deploy", "gcp"))
+        with open(os.path.join(self.platform, "identity", "deploy", "gcp", "config.sh"), "w") as handle:
+            handle.write('ACCOUNT="${IDENTITY_GCLOUD_ACCOUNT-owner@example.com}"\ngc() { :; }\n')
+
+    def test_the_account_is_the_platforms_own(self):
+        self.assertEqual(L.gcloud_account(self.platform), "owner@example.com")
+        self.assertEqual(L.gcloud_account(tempfile.mkdtemp()), "")
+
+    def test_a_fresh_sign_in_is_left_alone(self):
+        logins = []
+        L.ensure_gcloud(self.platform, signed_in=lambda a: True, login=logins.append, tty=True)
+        self.assertEqual(logins, [])
+
+    def test_an_expired_sign_in_signs_in_again_on_the_terminal(self):
+        state, logins = {"fresh": False}, []
+
+        def login(account):
+            logins.append(account)
+            state["fresh"] = True
+            return True
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            L.ensure_gcloud(self.platform, signed_in=lambda a: state["fresh"], login=login, tty=True)
+        self.assertEqual(logins, ["owner@example.com"])
+        self.assertIn("has expired: signing you in again", out.getvalue())
+
+    def test_no_terminal_says_so_and_never_hangs(self):
+        with self.assertRaises(L.Stop) as caught:
+            L.ensure_gcloud(self.platform, signed_in=lambda a: False, login=lambda a: self.fail("no login without a terminal"), tty=False)
+        self.assertIn("has expired", caught.exception.words)
+
+
+class Playbook(unittest.TestCase):
+    def test_the_default_runner_sends_the_playbook_through_the_quiet_runner(self):
+        seen = []
+        real = L.playbook.run
+        L.playbook.run = lambda args, cwd, say=print: seen.append((args, cwd)) or 0
+        try:
+            self.assertEqual(L.run_step(["ansible-playbook", L.PLAYBOOK, "--check"], "/tmp"), 0)
+        finally:
+            L.playbook.run = real
+        self.assertEqual(seen, [(["ansible-playbook", L.PLAYBOOK, "--check"], "/tmp")])
 
 
 if __name__ == "__main__":

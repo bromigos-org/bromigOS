@@ -44,7 +44,7 @@ pkgver() {
   base=$(sed -n '/^\[workspace\.package\]/,/^\[/ s/^version *= *"\(.*\)"/\1/p' core/Cargo.toml)
   printf '%s.r%s.g%s' "${base//-/_}" \
     "$((_archived + $(git rev-list --count HEAD -- "${_paths[@]}")))" \
-    "$(git log -1 --format=%h -- "${_paths[@]}" | grep . || echo 0)"
+    "$(git log -1 --format=%H -- "${_paths[@]}" | cut -c1-8 | grep . || echo 0)"
 }
 
 check() {

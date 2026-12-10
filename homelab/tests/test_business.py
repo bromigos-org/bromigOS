@@ -540,6 +540,21 @@ class DiffTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("--control-repo", err)
 
+    def test_no_lab_repo_given_uses_bromigos_own_up_to_date_copy(self):
+        from bromigos_homelab import managedrepos
+        asked = []
+        with mock.patch.object(managedrepos, "get", lambda name, **kw: asked.append((name, kw.get("env"))) or str(LAB)):
+            code, out, _ = run_cli("render", str(FIX / "outside-co.yaml"), "--diff")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(asked, [("homelab", "BROMIGOS_HOMELAB_REPO")])
+
+        def offline(name, **kw):
+            raise managedrepos.RepoError("couldn't get the homelab repository")
+        with mock.patch.object(managedrepos, "get", offline):
+            code, _, err = run_cli("render", str(FIX / "outside-co.yaml"), "--diff")
+        self.assertEqual(code, 2)
+        self.assertIn("couldn't get the homelab repository (or give --lab-repo PATH)", err)
+
 
 # ------------------------------------------------------------------ secrets: metadata, never values
 class SecretMetadataTests(unittest.TestCase):

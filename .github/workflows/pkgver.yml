@@ -1,0 +1,34 @@
+# Every package's pkgver() ends in a git hash of exactly 8 characters
+# (tools/ci/test_pkgver_width.py): with git's own abbreviation (%h) the same build got a
+# 7-character hash on one machine and 8 on another, and pacman then called the installed
+# copy newer than the repository's on every `bromigos update`.
+name: pkgver
+
+on:
+  pull_request:
+    paths:
+      - "packaging/*/PKGBUILD"
+      - "tools/ci/test_pkgver_width.py"
+      - ".github/workflows/pkgver.yml"
+  push:
+    branches: ["merge-queue/**"]
+    paths:
+      - "packaging/*/PKGBUILD"
+      - "tools/ci/test_pkgver_width.py"
+      - ".github/workflows/pkgver.yml"
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  width:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Every pkgver() cuts its hash to 8 characters
+        run: python3 -m unittest -v tools/ci/test_pkgver_width.py

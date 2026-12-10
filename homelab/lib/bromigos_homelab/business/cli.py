@@ -2,15 +2,17 @@
 
   bromigos business validate FILE [--json]
   bromigos business render FILE [--target github|lab|all] [--out DIR] [--lab-repo PATH] [--json]
-  bromigos business render FILE --diff --control-repo OWNER/NAME --lab-repo PATH [--target …] [--json]
-  bromigos business adopt ID --control-repo OWNER/NAME --lab-repo PATH [--out FILE] [--secrets MODE] [--json]
-  bromigos business provision tickets FILE [--lab-repo PATH [--write | --pr [--branch NAME]]] [--out DIR] [--json]
+  bromigos business render FILE --diff --control-repo OWNER/NAME [--lab-repo PATH] [--target …] [--json]
+  bromigos business adopt ID [--control-repo OWNER/NAME] [--lab-repo PATH] [--out FILE] [--secrets MODE] [--json]
+  bromigos business provision tickets FILE [--lab-repo PATH --write | [--lab-repo PATH] --pr [--branch NAME]] [--out DIR] [--json]
   bromigos business engine take FILE --to REF [--engine OWNER/NAME] [--control-repo OWNER/NAME] [--check] [--json]
 
 Everything here reads, except `provision` and `engine take`. `engine take` opens a pull request
 in the control repository with your gh login (the engine fetched at REF, the control repository
 cloned fresh; `--check` only says what would change). `provision` which writes the lab repository's files: into a
-checkout you name (`--write`), or as a branch and a pull request there (`--pr`). Nothing is
+checkout you name (`--write`), or as a branch and a pull request there (`--pr`). Where a command
+needs the lab repository and --lab-repo isn't given, it uses bromigos's own copy, fetched newest
+from GitHub into ~/.cache/bromigos/repos/homelab (your own checkouts are never touched). Nothing is
 ever applied to a cluster, and nothing writes the secret store; `--out` writes local files only. Exit codes: 0 valid, rendered or equal; 1 invalid or
 different; 2 something couldn't be read.
 """
@@ -23,7 +25,7 @@ import sys
 
 from . import adopt as A, diff as D, engine as E, manifest as M, provision as P, render_github, render_lab, yamltext
 from . import setup as SETUP, initializer as INIT, discovery as DISCOVERY
-from .. import fleet
+from .. import fleet, managedrepos
 
 __all__ = ["main"]
 
@@ -70,6 +72,20 @@ def _site(args):
             raise A.ReadError("failed", f"{args.lab_repo} isn't a directory: give the lab repository's checkout")
         return render_lab.read_site(args.lab_repo)
     return render_lab.LabSite()
+
+
+def _lab_repo(args):
+    """--lab-repo PATH as given; else bromigos's own copy of the lab repository, fetched newest
+    from GitHub (managedrepos: ~/.cache/bromigos/repos/homelab; $BROMIGOS_HOMELAB_REPO and
+    the overlay's repos.homelab say which). None, and why, when there is none to be had."""
+    if args.lab_repo:
+        return None
+    try:
+        args.lab_repo = managedrepos.get("homelab", env="BROMIGOS_HOMELAB_REPO",
+                                         say=lambda line: print(line, file=sys.stderr))
+        return None
+    except managedrepos.RepoError as e:
+        return f"{e} (or give --lab-repo PATH)"
 
 
 # ------------------------------------------------------------------ validate
@@ -172,7 +188,9 @@ def cmd_diff(args):
     if "github" in targets and doc["engine"]["form"] == "engine" and not args.control_repo:
         return _err("render --diff needs --control-repo OWNER/NAME for the GitHub half", args.json)
     if "lab" in targets and doc.get("lab") and not args.lab_repo:
-        return _err("render --diff needs --lab-repo PATH (a checkout of the lab repository) for the lab half", args.json)
+        why = _lab_repo(args)
+        if why:
+            return _err(f"render --diff's lab half needs the lab repository: {why}", args.json)
     try:
         live = A.read_live(doc["id"], args.control_repo if "github" in targets and doc["engine"]["form"] == "engine" else None,
                            args.lab_repo if "lab" in targets else None, installations=False)
@@ -200,7 +218,9 @@ def cmd_diff(args):
 # ------------------------------------------------------------------ adopt
 def cmd_adopt(args):
     if not args.control_repo and not args.lab_repo:
-        return _err("adopt reads a live business: give --control-repo OWNER/NAME, --lab-repo PATH, or both", args.json)
+        why = _lab_repo(args)
+        if why:
+            return _err(f"adopt reads a live business from the lab repository: {why}; or give --control-repo OWNER/NAME", args.json)
     if not re.match(M.SCHEMA["properties"]["id"]["pattern"], args.id):
         return _err(f"{args.id!r} isn't a business id: lower-case letters, digits and dashes, starting with a letter", args.json)
     try:
@@ -277,8 +297,13 @@ def cmd_provision(args):
     doc, code = _load(args.file, args.json)
     if code is not None:
         return code
-    if (args.write or args.pr) and not args.lab_repo:
-        return _err("--write and --pr change a lab repository's checkout: give --lab-repo PATH", args.json)
+    if args.write and not args.lab_repo:
+        return _err("--write changes a checkout you name: give --lab-repo PATH (or --pr: a pull request "
+                    "from bromigos's own up-to-date copy of the lab repository)", args.json)
+    if args.pr and not args.lab_repo:
+        why = _lab_repo(args)
+        if why:
+            return _err(f"--pr changes the lab repository: {why}", args.json)
     try:
         site = _site(args)
         r = P.render(doc, site)

@@ -44,16 +44,21 @@ once. The rendered files follow from it.
 | `bromigos business init FILE --json` | Read company details as JSON on stdin. Create a private manifest, or a separate draft listing missing identity fields. `--replace-draft` updates only the draft. |
 | `bromigos business validate FILE` | Check a manifest. Lists every problem at once, each with its path and line. |
 | `bromigos business render FILE` | Print the files the manifest renders. `--out DIR` writes them under `DIR` instead. |
-| `bromigos business render FILE --diff --control-repo OWNER/NAME --lab-repo PATH` | Compare the rendered files with what's live. Exit 0 when nothing would change. |
-| `bromigos business adopt ID --control-repo OWNER/NAME --lab-repo PATH` | Read a business set up by hand and write its manifest. `--out FILE` writes it to a file. |
-| `bromigos business provision tickets FILE` | What the business's tracker needs in its lab: Plane's bot member, its projects and their labels ([below](#provision-tickets)). Prints it; `--out DIR` writes files; `--lab-repo PATH --write` edits that checkout; `--lab-repo PATH --pr` opens a pull request there. |
+| `bromigos business render FILE --diff --control-repo OWNER/NAME [--lab-repo PATH]` | Compare the rendered files with what's live. Exit 0 when nothing would change. |
+| `bromigos business adopt ID [--control-repo OWNER/NAME] [--lab-repo PATH]` | Read a business set up by hand and write its manifest. `--out FILE` writes it to a file. |
+| `bromigos business provision tickets FILE` | What the business's tracker needs in its lab: Plane's bot member, its projects and their labels ([below](#provision-tickets)). Prints it; `--out DIR` writes files; `--lab-repo PATH --write` edits that checkout; `--pr` opens a pull request in the lab repository (from `--lab-repo PATH`, else from its own up-to-date copy). |
 | `bromigos business engine take FILE --to REF` | Take a newer engine into the control repository as a pull request, with the settings the copy lacks ([below](#engine-take)). `--check` says what would change and changes nothing. |
 | `bromigos business setup FILE runner-app\|app-permission` | An owner's GitHub steps, guided: open GitHub's page, wait, then read GitHub (and Vault) to see it was done ([below](#owner-steps)). `--check` says what is there and changes nothing. |
 
 Every command takes `--json`. `render` takes `--target github`, `--target lab` or
 `--target all` (the default). `--lab-repo PATH` is a local checkout of the lab
 repository. It also tells `render` how that lab names and places things
-([below](#what-belongs-to-the-lab)).
+([below](#what-belongs-to-the-lab)). Where a command needs the lab repository and you
+don't give `--lab-repo` (`render --diff`'s lab half, `adopt`, `provision tickets --pr`),
+it uses its own copy, fetched newest from GitHub into `~/.cache/bromigos/repos/homelab`.
+Your own checkouts are never touched. The private overlay's `repos.homelab` (`OWNER/NAME`,
+a git URL, or a checkout whose `origin` it reads) says which repository that is; the
+default is `bromigos-org/homelab`. `--write` still needs `--lab-repo`.
 
 Exit codes are the same for all of them:
 
