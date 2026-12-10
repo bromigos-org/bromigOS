@@ -110,9 +110,30 @@ own.
 - **One app.** What it is, where it answers, the memory and disk it uses, its folder, and
   the commands for its logs. **Restart** and **Remove** are buttons when the server
   allows them. Removing an app keeps its data.
-- **Shift.** Your company's AI workers (ghosts) and their sessions. Across the top is the
-  crew: each ghost's face, name and role, with its ring showing what it's doing. Under it are
-  four columns:
+- **Shift.** Your companies' AI workers (*ghosts*). It opens on **All companies**: every
+  company the board reads, on one screen, each item with a dot in its company's colour and
+  its name. Tabs across the top switch the view:
+  - **Command Center** (`#room`): the crew by face, then a chip for each active project,
+    then four columns: **Needs you**, the most urgent first; **Going on now**; **Coming
+    up**, the rest of today then a line a day for the week; and **Done**. A long column has a
+    **Show more** button, so the page fits one screen. See [The Command Center](command-center.md).
+  - **Calendar** (`#room/calendar`): the week, Monday to Sunday, a column a day, with every
+    company's scheduled jobs, the runs that happened and deadlines. **←** and **→** step a
+    week back or on, and **This week** comes back. Under the week is every job: when it runs,
+    what it reads, what it may write and its model.
+  - **Crew** (`#room/crew`): each company's ghosts, with their role, the jobs they own, this
+    week's work, how often it lands and what they cost to run.
+  - **Accounts** and **Station**: what each company's ghosts are connected to, and the
+    ghosts drawn at their work.
+
+  The company buttons beside the tabs narrow the view to one or a few companies. **All**
+  brings every company back. The desktop's shift window (`bromigos shift`) opens on the same
+  Command Center. On a session store older than the Command Center, Shift shows each
+  company's room instead.
+
+  Each company's **room** is a link beside those buttons. It shows one company's ghosts and
+  their sessions. Across the top is the crew: each ghost's face, name and role, with its ring
+  showing what it's doing. Under it are four columns:
   - **Needs you**: what the ghosts asked you to decide, first, as cards with the question, what
     exactly it would do, what it costs and when it expires. A lock marks one only the owner can
     answer. If you're the lab's owner, signed in with your Bromigos account, its options are

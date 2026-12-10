@@ -169,7 +169,11 @@ terminal that opens links opens the ticket.
 `tracker` reads `GET /v1/tracker`: each company's cycles and modules with their progress,
 then its open tickets with who has each, its cycle and when it's due; `--mine` asks for
 `assignee=me` (the store matches your names in the tracker), `--ghost ID` for `ghost:<id>`,
-`--assignee NAME` for a person, `--all` for `open=false`. Needs you also carries
+`--assignee NAME` for a person, `--all` for `open=false`. It refuses more than one of the
+three ("give one of --mine, --ghost ID or --assignee NAME") and a `--ghost` that isn't a
+ghost's id, with exit code 2. A store without the route makes it exit 3; an answer from the
+cache prints the `STALE:` line first and exits 4. What a person sees on each screen is in
+[the manual](../manual/src/ghosts.md#the-tracker). Needs you also carries
 `tracker_due` (a ticket of yours due within two days, or overdue) and `intake` (a proposal
 waiting in the tracker's intake).
 `feedback` and `direct` are the only writes: `POST /v1/t/{tenant}/feedback` and
@@ -277,7 +281,7 @@ These are the files Google offered when the Web application and Desktop app clie
 
 1. It asks the store for a desk with no call (`POST /v1/t/{c}/desk/requests`, `{"schema": 1, "key", "action": "start", "mode": "sign_in"}`, an owner's) and waits until the lab's broker has dispatched it (`GET .../desk/requests/{id}`: `carried` or `done`; `refused` is said with the lab's line).
 2. It opens the live view in the browser with an owner's wheel grant in the address's fragment (`POST /v1/t/{c}/desk/grant`, `wheel`), and reads the desk itself with a view grant of its own (the view's `/api/grant`, then `/api/desk`): never the person's token.
-3. The desk's status says `mode: sign_in` and the seat (`signing_in`, `signed_in`); the command says each change once, and ends 0 when the seat is signed in, 1 when it isn't within `--wait` minutes (default 40) or the desk closed.
+3. The desk's status says `mode: sign_in` and the seat (`signing_in`, `signed_in`); the command says each change once, and ends 0 when the seat is signed in, 1 when it isn't within `--wait` minutes (default 40) or the desk closed. While the desk's machine isn't up yet, it also reads the request again each step: when the broker refused it because the desk's run failed before its machine came up, it prints the broker's line (the failed job and its error) as one plain line and ends 1 at once, instead of waiting out `--wait`.
 
 **Checking VECTOR's desk.** `bromigos desk doctor --company example-co` prints the desk doctor's list (the agents repository's docs/desk.md, "The desk doctor"): one line per part of the desk, `ok` or `RED`, with the fix under each red line, the same list as the desk's page. It reads with a view grant of its own (`POST /v1/t/{c}/desk/grant`, `view`, then the view's `/api/grant` and `/api/doctor`), so a member may run it. `--meet-test` adds a listen-only test join of Meet (a new meeting of the seat's own, left at once; an owner's, never while VECTOR is in a call); `--json` prints the list as JSON. It ends 0 when no line is red, 1 when one is.
 
@@ -781,6 +785,8 @@ card. It carries no address: BRODEC opens the edition through its own sign-in, s
 edition's audience sees anything, and the link grants nothing by itself.
 
 ### The MCP server
+
+(The coordinator's own server, with flow, runs, tickets, pages and more as a seat of its own, is `bromigos mcp`: [coordinator-mcp.md](coordinator-mcp.md).)
 
 `bin/bromigos-ghosts-mcp` serves three tools over stdio: `send(to, text, reply_to)`,
 `ask(to, text)` and `inbox()`. Its session is the registration of `CLAUDE_CODE_SESSION_ID`,

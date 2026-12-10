@@ -340,7 +340,9 @@ def activity(root, which):
             (0, "::step copy running Copying what changed"), (MIN, "::error copy the destination didn't answer")],
             end={"exit_code": 1}, retry=A.retry_spec(argv, "/")))
     Clock.t = NOW
-    env2 = dict(os.environ, BROMIGOS_ROOT=str(root), PYTHONDONTWRITEBYTECODE="1")
+    # the list runs on the same fixed clock: on the real one, finished jobs past KEEP_DAYS are
+    # pruned, and a month after NOW the rolled-back job (the samples' only job error) went first
+    env2 = dict(os.environ, BROMIGOS_ROOT=str(root), PYTHONDONTWRITEBYTECODE="1", BROMIGOS_ACTIVITY_NOW_MS=str(NOW))
     r = subprocess.run([sys.executable, str(REPO / "bin/bromigos-activity"), "list", "--server", "--json"], env=env2,
                        capture_output=True, text=True)
     doc = json.loads(r.stdout)

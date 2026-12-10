@@ -1504,7 +1504,8 @@ bromigos activity list --lab                            # the same jobs at a ter
 
 ### A company's shift
 
-The **Shift** place (`#room`) is a company's room: what its ghosts asked a person to decide
+The **Shift** place opens on every company at once ([The Command Center](#the-command-center),
+below). Each company also has a room (`#c/COMPANY`): what its ghosts asked a person to decide
 (the owner answers from the card; see [Acting from the board](#acting-from-the-board)), its AI
 workers' sessions by who moves next, a card per ghost on the shift, the proof shelf (with
 each session's sealed editions, metadata only: never an item, an audience or a link), who
@@ -1515,13 +1516,42 @@ in a `[[shift]]` table of `/etc/bromigos/labjobs.toml`, once a minute at most, a
 `fleet.json`, with no network. [shift.md](shift.md#on-the-lab-board) has the table's
 options and the room's fields.
 
-The place opens on **All companies**: the Command Center (what needs you, what's going on,
-what's coming up and what's done), the week calendar and the crew of every company the
-`[[shift]]` tables name, each item with its company's chip. The follower reads each store
-once for all of its companies, on the store's service port, and keeps the answers in
-`/run/bromigos-labjobs/overview.json`; `GET /api/overview` answers from that file. Its cards
-act the way the room's do. On a store older than those routes the place shows each company's
-room as before. [shift.md](shift.md#the-command-center-on-the-lab-board) has the details.
+#### The Command Center
+
+The place opens on **All companies**, never on one company: every company the `[[shift]]`
+tables name, on one screen (`board/web/views/Overview.tsx`). Each item wears its company's
+*chip*: a dot in the company's colour (`--co-0` to `--co-7`) and its name.
+
+- **The head.** "All companies" (or the one company the view is narrowed to), then the
+  tabs: **Command Center** (`#room`), **Calendar** (`#room/calendar`), **Crew**
+  (`#room/crew`), **Accounts** (`#room/connections`) and **Station** (`#room/station`).
+  Beside them, a button per company narrows the view, each with how many items need you
+  there, and **All** brings every company back. A link per company opens its room. A line
+  under them says how many need you, how many are at work, and when the follower last read
+  the stores.
+- **Command Center.** The crew by face, who is at work first, each with its company's dot.
+  Then a chip per active project. Then four columns: **Needs you**, the most urgent first;
+  **Going on now**; **Coming up**, the rest of today then a line a day for the week, with a
+  link to the calendar; and **Done**. Each column shows its first few and a **Show more**
+  button, so the page fits one screen.
+- **Calendar.** The week, Monday to Sunday, a column a day: every company's scheduled jobs,
+  the runs that happened and deadlines, with a line at now. **←** and **→** step to the
+  week before and after, as far as the follower read (one week back, about one ahead), and
+  **This week** comes back. A legend names the model tiers: local, frontier and plan
+  tokens. Under the week, a table of every job of every company.
+- **Crew.** A section per company: each ghost's role, the jobs it owns, this week's work,
+  success rate, cost tier and plate, and an **Any ghost** card for tickets no one ghost has
+  yet.
+
+The desktop's shift window opens on the same Command Center, with the same Calendar and
+Crew on its rail ([shift.md](shift.md#the-shift-window)). `bromigos shift` opens it, and
+`bromigos shift open calendar` or `bromigos shift open crew` opens it on those pages.
+
+The follower reads each store once for all of its companies, on the store's service port,
+and keeps the answers in `/run/bromigos-labjobs/overview.json`; `GET /api/overview` answers
+from that file. Its cards act the way the room's do. On a store older than those routes the
+place shows each company's room as before.
+[shift.md](shift.md#the-command-center-on-the-lab-board) has every field.
 
 #### Acting from the board
 

@@ -91,7 +91,7 @@ This page lists the commands by task first, then each one in full.
 | [`bromigos homelab`](#bromigos-homelab) | See what's connected from your homelab, and what doesn't answer. |
 | [`bromigos media`](#bromigos-media) | Open [Your media](media.md) in the terminal: find and request media, see their channels and download progress, monitor, play or delete shows, films and albums. |
 | [`bromigos lab`](#bromigos-lab) | Open [the lab console](lab.md): your homelab's status, its GPUs, and jobs to run on them. |
-| [`bromigos ghosts`](#bromigos-ghosts) | See what [your ghosts](ghosts.md), your AI coding agents, are doing: every session, one in full with `show GS-12`, one live with `watch`, and the BRODEC jobs and Claude Code sessions on this computer with `local`. `requests` lists what they've asked you and `answer Q-41 --choice ID` answers one; `inbox` is what needs you. `register` lets ghosts leave notes in your Claude Code session, `send` and `ask` leave one yourself, `mailbox accept` decides what reaches a session, and `edition` shares a run's proof. |
+| [`bromigos ghosts`](#bromigos-ghosts) | See what [your ghosts](ghosts.md), your AI coding agents, are doing: every session, one in full with `show GS-12`, one live with `watch`, and the BRODEC jobs and Claude Code sessions on this computer with `local`. `tracker --mine` lists [your company's tickets](ghosts.md#the-tracker) that are yours, with due dates and cycles; `--ghost fandroid` shows one ghost's plate. `requests` lists what they've asked you and `answer Q-41 --choice ID` answers one; `inbox` is what needs you. `register` lets ghosts leave notes in your Claude Code session, `send` and `ask` leave one yourself, `mailbox accept` decides what reaches a session, and `edition` shares a run's proof. |
 | [`bromigos connect`](#bromigos-connect) | What each of your companies has connected for [its ghosts](ghosts.md#connections): Google Workspace, mail, the tracker, GitHub, the model accounts (benched or not), its own tools, budgets and switches. A row that isn't connected says what it takes. `github --company example-co` makes [the company's GitHub App](ghosts.md#give-your-ghosts-read-access-to-your-code), which lets the lab read its private code: two clicks on GitHub. For a company's owners. `token --name notify_slack` stores the company's Slack webhook for [notices](ghosts.md#notices-in-slack-or-discord), and `--test` posts a test message to it. |
 | [`bromigos mail`](#bromigos-mail) | Your say over what [the lab's mail keeper](ghosts.md#your-mail) sends. `switch ask --company example-co` makes each send wait for your Send; `switch auto --rule follow_ups` lets follow-ups go by themselves; `switch drafts` stops all sending. `sends` lists what waits for you, with the Gmail link to read each draft, and `send r-512` sends one. For a company's owners. |
 | [`bromigos company`](#bromigos-company) | Have your lab make [a company's generated secrets](ghosts.md#make-a-companys-secrets), the ones nobody has to choose, and see what's still to do by hand. `setup example-co --check` only checks whether each could be made. For a company's owners. |
@@ -101,6 +101,7 @@ This page lists the commands by task first, then each one in full.
 | [`bromigos ghost setup`](#bromigos-ghost-setup) | Connect [ghost](ghosts.md#ghost-the-coding-agent-you-drive), the coding agent in your terminal, to your lab's model gateway: your key from Vault with your own Vault login, into your keyring, never shown. When your lab has a ticket service, also [your company's tickets](ghosts.md#tickets-from-ghost), with nothing to fill in: your company map with your own GitHub login, and your own tickets key, made when you have none. Run `vault login` and `gh auth login` first. |
 | [`bromigos ghost tickets-key`](#bromigos-ghost-tickets-key) | Make your own key for [your company's ticket service](ghosts.md#tickets-from-ghost) in Vault, with your own Vault login, never shown. `--check` only says whether you have one. `bromigos ghost setup` does this too. |
 | [`bromigos ghosts mcp`](#bromigos-ghosts-mcp) | The MCP server that lets a Claude Code or Codex session [talk to your ghosts](ghosts.md#let-claude-talk-to-your-ghosts): `send`, `ask` and `inbox`. Add it with `claude mcp add`. |
+| [`bromigos mcp`](#bromigos-mcp) | The [coordinator's MCP server](coordinator-mcp.md): a Claude Code session that runs your build reads how work flows, runs, tickets, the lead's channel, Needs you, sessions, pages, usage and the shift doctor, as a service identity of its own, never your sign-in. `check` signs it in and says what it can read; `install --project DIR` adds it to that directory's Claude Code settings. |
 | [`bromigos shift`](#bromigos-shift) | Open [the shift](lab.md#the-shift) on the desktop: the shift window, or Peek with `peek`. `open /c/example-co/s/GS-226` opens one session, and `open --ref example-co/app#211` the session for an issue or pull request. `notify set` sets a company's quiet hours, how finished work is told, and which of your notices also go to its [Slack or Discord](ghosts.md#notices-in-slack-or-discord) (`--outside`). |
 | [`bromigos fleet`](#bromigos-fleet) | Set up and check a local AI worker fleet. `init` saves a request, `plan` lists prerequisites, `apply` installs a reviewed runtime bundle, and `status` checks service readiness. See [Fleet setup](fleet.md). |
 | [`bromigos fleet setup`](#bromigos-fleet-setup) | Open the native [Fleet setup](fleet.md) page in Settings. |
@@ -1404,7 +1405,7 @@ From the `bromigos-core` package.
 
 ### bromigos ghosts
 
-What your ghosts (AI coding agents) are doing and asking, across every company: the Command Center (what needs you, what's running, what's coming up, what finished), the calendar of scheduled jobs, the crew, their sessions from your lab's session store, one in full, one live, their requests and your answers, and the BRODEC jobs and Claude Code sessions on this computer.
+What your ghosts (AI coding agents) are doing and asking, across every company: the Command Center (what needs you, what's running, what's coming up, what finished), the calendar of scheduled jobs, the crew, the company's tracker, their sessions from your lab's session store, one in full, one live, their requests and your answers, and the BRODEC jobs and Claude Code sessions on this computer.
 
 ```text
 bromigos ghosts [--company NAME] [--json] | status [--company NAME] [--json] | schedule [status] [--company NAME] [--json] | schedule run ID [--company NAME] [--no-wait] [--json] | acts [status] [--company NAME] [--json] | acts stop|start --company NAME [--no-wait|--check] | calendar [--day|--week|--month] [--company NAME] [--json] | crew [--company NAME] [--json] | tracker [--mine|--ghost ID|--assignee NAME] [--all] [--company NAME] [--json] | pages [WORDS] [--company NAME] [--json] | page WORDS [--company NAME] [--json] | feedback REF|--schedule ID|--ghost ID up|down|none [--comment TEXT] | direct TEXT [--company NAME] | list [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish
@@ -1423,7 +1424,9 @@ bromigos ghosts acts stop --company example-co
 bromigos ghosts calendar
 bromigos ghosts calendar --month --company example-co
 bromigos ghosts crew
+bromigos ghosts tracker
 bromigos ghosts tracker --mine
+bromigos ghosts tracker --ghost fandroid --all
 bromigos ghosts pages
 bromigos ghosts page money
 bromigos ghosts feedback GS-12 down --comment "too long"
@@ -2035,6 +2038,25 @@ For example:
 bromigos mascot
 bromigos mascot quiet
 bromigos mascot off
+```
+
+From the `bromigos-core` package.
+
+### bromigos mcp
+
+The coordinator's MCP server (stdio): flow, runs, tickets, the lead's channel, Needs you, sessions, pages, usage and the shift doctor, as a seat of its own.
+
+```text
+bromigos mcp
+```
+
+For example:
+
+```text
+bromigos mcp check
+bromigos mcp tools
+bromigos mcp install --project ~/work
+bromigos mcp serve --seat coordinator
 ```
 
 From the `bromigos-core` package.

@@ -30,7 +30,7 @@ checkdepends=('desktop-file-utils' 'rsync' 'npm' 'openssh' 'python-qrcode' 'pyth
               'python-mcp>=2.3'  # tests/ghosts: bromigos-ghosts-mcp over stdio, MCP 2026-07-28 and older
               'i3-wm')         # tests/theme_i3: i3 -C checks the X11 session's config with each theme's colours
 optdepends=('python: bromigos private, secrets, emblem, console, power menu, splash and local storage'
-            'python-mcp>=2.3: bromigos-ghosts-mcp, for a Claude Code or Codex session to talk to your ghosts'
+            'python-mcp>=2.3: bromigos-ghosts-mcp, for a Claude Code or Codex session to talk to your ghosts; bromigos mcp, the coordinator tools'
             'qrencode: the pairing QR in the console welcome tour (bromigos welcome-console)'
             'terminus-font: readable text console font sizes'
             'openssh: bromigos login --ssh, and the SSH keys a new lab box gets from your account'
@@ -300,6 +300,9 @@ package() {
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-ghosts
   # its MCP server (stdio) for an interactive session's send, ask and inbox (`bromigos ghosts mcp`)
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-ghosts-mcp
+  # `bromigos mcp` (docs/coordinator-mcp.md): the coordinator's MCP server (stdio), as a service
+  # identity of its own (lib/bromigos_seat.py), never the owner's sign-in
+  install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-mcp
   # `bromigos connect` (docs/ghosts.md): what each company has connected for its agents, and how
   # each stands, from the lab's session store; a founder's connects through the lab's receiver,
   # among them `connect github` (the company's GitHub App; its code is this launcher and lib/*.py)

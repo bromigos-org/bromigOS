@@ -188,8 +188,21 @@ def view_address(g):
     return f"{g['view'].rstrip('/')}/#grant={urllib.parse.quote(g['grant'], safe='')}&sig={urllib.parse.quote(g['sig'], safe='')}"
 
 
-def wait_seat(view, seconds, sleep, clock):
-    """Until the sign-in desk says the seat is signed in: True, or False when it closed or time ran out."""
+def run_failed(store, company, rid):
+    """A Problem with the lab's one line when the desk's run failed before its machine came up (the broker reads the
+    run and refuses the request with its failed job and error, 2026-12-09), else None. Unreadable: None, wait on."""
+    try:
+        found = store.get(f"/v1/t/{G.q(company)}/desk/requests/{G.q(rid)}", cached=False)
+    except (G.Problem, G.Unreachable, OSError, ValueError):
+        return None
+    if not isinstance(found, dict) or found.get("state") != "refused":
+        return None
+    return G.Problem(G.clean(found.get("line") or "", 200) or "VECTOR's desk didn't start, and the lab gave no reason. Run this again.")
+
+
+def wait_seat(view, seconds, sleep, clock, failed=None):
+    """Until the sign-in desk says the seat is signed in: True, or False when it closed or time ran out. `failed()`:
+    while the desk's machine isn't up, a Problem when its run already failed (raised at once), else None."""
     deadline, said, unread = clock() + seconds, None, 0
     while clock() < deadline:
         try:
@@ -199,6 +212,10 @@ def wait_seat(view, seconds, sleep, clock):
             if unread == 3:
                 tell(f"(can't read the desk's state from this computer: {G.clean(str(e), 120)}. Watch the live view: it says "
                      "when the seat is signed in.)")
+        if failed is not None and (d is None or d.get("mode") != "sign_in"):
+            problem = failed()
+            if problem is not None:
+                raise problem
         if d is not None:
             if d.get("mode") == "sign_in":
                 seat = d.get("seat") if d.get("seat") in SEAT_WORDS else "unknown"
@@ -222,7 +239,7 @@ def wait_seat(view, seconds, sleep, clock):
 
 
 def sign_in(argv, store=None, open_browser=None, make_view=View, sleep=time.sleep, clock=time.monotonic):
-    args, company, browser, minutes, starting = list(argv), None, True, 40, True
+    args, company, browser, minutes, starting, rid = list(argv), None, True, 40, True, None
     while args:
         a = args.pop(0)
         if a == "--company" and args:
@@ -248,7 +265,8 @@ def sign_in(argv, store=None, open_browser=None, make_view=View, sleep=time.slee
         if starting:
             asked = start(store, company)
             tell(G.clean(asked.get("say") or "Starting VECTOR's desk with no call, for its seat's sign-in.", 200))
-            wait_carried(store, company, asked["request_id"], sleep, clock)
+            rid = asked["request_id"]
+            wait_carried(store, company, rid, sleep, clock)
         wheel = grant(store, company, "wheel")
         address = view_address(wheel)
         if browser and open_browser is None:
@@ -264,7 +282,8 @@ def sign_in(argv, store=None, open_browser=None, make_view=View, sleep=time.slee
         if not view.sign_in(grant(store, company, "view")):
             tell("(this computer couldn't open its own view of the desk: watch the live view, it says when the seat is signed in.)")
             return G.OK
-        if wait_seat(view, minutes * 60, sleep, clock):
+        failed = (lambda: run_failed(store, company, rid)) if rid else None
+        if wait_seat(view, minutes * 60, sleep, clock, failed):
             tell("Done: VECTOR's seat is signed in on the desk, and stays signed in from call to call. The desk closes "
                  "itself in two minutes.")
             return G.OK
