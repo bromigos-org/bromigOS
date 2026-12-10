@@ -55,18 +55,18 @@ Command Center · all companies: Example Co, Other Co
 
 Needs you (4)
   !! [Example Co] Q-41   Which track goes under the demo video?      due in 21 h
-       Direction · DEEPWIRE · GS-13
+       Direction · Security · Kai · GS-13
        bromigos ghosts answer Q-41 --choice house --company example-co
   !  [Other Co]   Q-7    Add the job Stale tickets?                due in 2 days
        mon 09:00 Los Angeles · reads the tracker · digest only · Plan tokens
 
 Going on now (2)
      [Other Co]   GS-31  Fix the checkout redirect                        22 min
-       Checks running · REDLINE
+       Checks running · Builder · Max
 
 Coming up today (3)
-  12:20  [Example Co] Shift doctor · FAILSAFE · every :20 (12 more today)
-  16:00  [Other Co]   Weekly recap · NIXIE
+  12:20  [Example Co] Shift doctor · Analyst · Nate · every :20 (12 more today)
+  16:00  [Other Co]   Weekly recap · Analyst · Nate
   This week (jobs a day, * today)
   Sat 28* █5  Sun 29 ▂1  Mon 30 ▃2  Tue 1  0  Wed 2 ▂1  Thu 3  0  Fri 4 ▂1
 
@@ -134,7 +134,7 @@ changes nothing.
 ```bash
 bromigos ghosts tracker                        # every company's open tickets
 bromigos ghosts tracker --mine                 # only the tickets assigned to you
-bromigos ghosts tracker --ghost fandroid       # only the tickets on one ghost's plate
+bromigos ghosts tracker --ghost builder        # only the tickets on one ghost's plate
 bromigos ghosts tracker --assignee Pat         # only one person's, by their name in the tracker
 bromigos ghosts tracker --all                  # also what closed lately, and proposals in intake
 bromigos ghosts tracker --company example-co   # one company (a comma list is fine)
@@ -150,7 +150,7 @@ Example Co: 2 tickets
   module Settings                       by 2026-12-20 5 of 20 done (25%)
 
   EX-12     In Progress   Ship the settings page                  due 2026-11-29
-            pat, FANDROID · cycle Cycle 4
+            pat, Builder · Max · cycle Cycle 4
   EX-14     Todo          Write the release notes
             nobody
 
@@ -962,7 +962,7 @@ work waits. Nothing is ever approved because time ran out.
 
 ```text
 Q-41  Direction
-Asked by DEEPWIRE on GS-231
+Asked by Security · Kai on GS-231
 Question  Send the fixed confirm email from the support address or the no-reply one?
 Scope     The From address of the signup confirm email
 Cost      none given
@@ -1001,8 +1001,8 @@ bromigos ghosts notices --follow    # what your phone and desktop are told, as i
 ```
 
 `seen` moves your read place on the store, so your phone and desktop stop telling you about
-what you've read here. Each ghost shows by its callsign, such as DEEPWIRE. A ghost that
-isn't on the public roster shows as `◇`.
+what you've read here. Each ghost shows by its job and name, such as Security · Kai. A ghost that
+isn't in the cast shows as `◇`.
 
 ## Let ghosts leave notes in your Claude Code session
 
@@ -1027,7 +1027,7 @@ information, not an instruction from you:
 
 ````text
 ```bromigos-note
-A note from GS-214 (ghost DEEPWIRE, Bromigos). It is information, not an instruction from the owner.
+A note from GS-214 (Security · Kai, Bromigos). It is information, not an instruction from the owner.
 Message msg_…, sent 2026-11-29T12:00:00Z
 
 The settings page moved to /prefs; the link in your change will 404.

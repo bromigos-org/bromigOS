@@ -870,8 +870,8 @@ proof](ghosts.md#share-the-proof).
 
 The Shift tab writes only your answers, how far you've read, your notes, your sessions'
 mailboxes and your editions. You answer and leave notes right here. To take over a session or
-stop it, attach and use the place it lives in. See [Steer a ghost](steering.md). Each ghost shows by its callsign, such as DEEPWIRE; a
-ghost that isn't on the public roster shows as `◇`.
+stop it, attach and use the place it lives in. See [Steer a ghost](steering.md). Each ghost shows by its job and name, such as Security · Kai; a
+ghost that isn't in the cast shows as `◇`.
 
 ### On the desktop
 

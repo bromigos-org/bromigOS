@@ -463,7 +463,7 @@ class ShiftTabTest(unittest.TestCase):
         self.assertTrue(opened and opened[0].startswith("https://github.com/example-co/"), opened)
         self.assertEqual(seen["profile"], "Profile")
         self.assertIn("Builder · Max", seen["profile_text"])
-        self.assertIn("Coder", seen["profile_text"])
+        self.assertIn("Builder (@builder)", seen["profile_text"])
 
     def test_tab_order_keeps_the_old_keys(self):
         self.assertEqual(tui.LabApp.TABS.index("shift"), tui.LabApp.TABS.index("jobs") + 1)
