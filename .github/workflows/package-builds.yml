@@ -1,0 +1,97 @@
+name: package builds
+# A package whose check() tests what build() made: makepkg builds it and runs that check() on
+# every PR that touches the package's inputs, the way packages.yml does on main (an
+# archlinux:base-devel container, packaging/ci/prepare-container.sh, makepkg as `builder` with
+# packaging/ci/makepkg-ci.conf). Nothing is signed or published. Before this, such a check()
+# ran only on main: the new cast (#471) dropped the old lore faces, bromigos-board-web's check()
+# still asked for ghosts/redline-128.webp, and every packages run on main failed after the merge
+# (#490). package-checks.yml runs the check() functions that need no build.
+#
+# The paths below are each package's PKGBUILD `_paths` (what pkgver() and the build read), plus
+# the CI files the build uses. The first step fails when a PKGBUILD names an input the paths
+# here don't, so the list can't fall behind.
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/package-builds.yml"
+      - "packaging/ci/prepare-container.sh"
+      - "packaging/ci/makepkg-ci.conf"
+      - "LICENSE-MIT"
+      - "LICENSE-APACHE"
+      # bromigos-board-web: the page, the crew it cuts, the cast's roster and faces
+      - "board/web/**"
+      - "mascot/crew/**"
+      - "mascot/static/**"
+      - "desktop/art/ghosts/**"
+      - "packaging/bromigos-board-web/**"
+  # merge-queue/**: the coordinator's merge queue tests each queued pull request merged onto
+  # main with the ones ahead of it; merge_group: GitHub's own. Tested like a pull request.
+  push:
+    branches: ["merge-queue/**"]
+    paths:
+      - ".github/workflows/package-builds.yml"
+      - "packaging/ci/prepare-container.sh"
+      - "packaging/ci/makepkg-ci.conf"
+      - "LICENSE-MIT"
+      - "LICENSE-APACHE"
+      # bromigos-board-web: the page, the crew it cuts, the cast's roster and faces
+      - "board/web/**"
+      - "mascot/crew/**"
+      - "mascot/static/**"
+      - "desktop/art/ghosts/**"
+      - "packaging/bromigos-board-web/**"
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-builds-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  makepkg:
+    name: makepkg and check() of ${{ matrix.package }}
+    runs-on: ${{ github.event.repository.private && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-24.04' }}
+    container: archlinux:base-devel
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [bromigos-board-web]
+    steps:
+      # git first, so actions/checkout makes a real clone (pkgver() reads history)
+      - name: git
+        run: pacman -Syu --noconfirm --needed git >/dev/null
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: this workflow runs on every input the PKGBUILD names
+        shell: bash
+        env:
+          PKG: ${{ matrix.package }}
+        run: |
+          mapfile -t inputs < <(cd "packaging/$PKG" && startdir=$PWD bash -c 'source ./PKGBUILD >/dev/null; printf "%s\n" "${_paths[@]}"')
+          [[ ${#inputs[@]} -gt 0 ]] || { echo "::error::packaging/$PKG/PKGBUILD names no _paths"; exit 1; }
+          wf=.github/workflows/package-builds.yml missing=()
+          for p in "${inputs[@]}"; do
+            if [[ -d $p ]]; then want="- \"$p/**\""; else want="- \"$p\""; fi
+            [[ $(grep -cF -- "$want" "$wf") -ge 2 ]] || missing+=("$p")
+          done
+          [[ ${#missing[@]} -eq 0 ]] || { echo "::error::$wf's paths (pull_request and push) miss $PKG's inputs: ${missing[*]}"; exit 1; }
+          echo "paths cover $PKG's inputs: ${inputs[*]}"
+      - name: Prepare the container
+        run: packaging/ci/prepare-container.sh "$GITHUB_WORKSPACE"
+      - name: makepkg (build, check(), package; nothing published)
+        env:
+          PKG: ${{ matrix.package }}
+        run: |
+          cd "packaging/$PKG"
+          sudo -u builder --preserve-env=PKG,GITHUB_WORKSPACE bash -c '
+            set -euo pipefail
+            export MAKEPKG_CONF="$GITHUB_WORKSPACE/packaging/ci/makepkg-ci.conf"
+            # what publish.sh installs: makedepends and checkdepends (depends may be our own or the AUR'"'"'s)
+            mapfile -t need < <(makepkg --printsrcinfo | awk -F" = " "/^\t(makedepends|checkdepends) = / { print \$2 }" | sort -u)
+            [[ ${#need[@]} -eq 0 ]] || sudo pacman -S --noconfirm --needed "${need[@]}" >/dev/null
+            makepkg --nodeps --noconfirm --force'
