@@ -30,8 +30,8 @@
     "coder"
    ],
    "icon": "construction",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/builder.webp",
+   "voice": "professor_arc"
   },
   {
    "id": "reviewer",
@@ -46,8 +46,8 @@
     "review.second"
    ],
    "icon": "rate_review",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/reviewer.webp",
+   "voice": "tsarina"
   },
   {
    "id": "gatekeeper",
@@ -62,8 +62,8 @@
     "review.gate"
    ],
    "icon": "shield",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/gatekeeper.webp",
+   "voice": "deepwire"
   },
   {
    "id": "tester",
@@ -77,8 +77,8 @@
     "tester"
    ],
    "icon": "science",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/tester.webp",
+   "voice": "dynamo"
   },
   {
    "id": "scout",
@@ -92,8 +92,8 @@
     "scout"
    ],
    "icon": "travel_explore",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/scout.webp",
+   "voice": "ghost_leopard"
   },
   {
    "id": "researcher",
@@ -107,8 +107,8 @@
     "researcher"
    ],
    "icon": "menu_book",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/researcher.webp",
+   "voice": "president_johnson"
   },
   {
    "id": "writer",
@@ -125,8 +125,8 @@
     "publisher"
    ],
    "icon": "edit_note",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/writer.webp",
+   "voice": "sage"
   },
   {
    "id": "analyst",
@@ -140,8 +140,8 @@
     "analyst"
    ],
    "icon": "analytics",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/analyst.webp",
+   "voice": "baron_corbeau"
   },
   {
    "id": "triage",
@@ -156,8 +156,8 @@
     "support"
    ],
    "icon": "sort",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/triage.webp",
+   "voice": "master_flint"
   },
   {
    "id": "planner",
@@ -172,8 +172,8 @@
     "producer"
    ],
    "icon": "event_note",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/planner.webp",
+   "voice": "sable"
   },
   {
    "id": "plan_reviewer",
@@ -187,8 +187,8 @@
     "plan_reviewer"
    ],
    "icon": "fact_check",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/plan_reviewer.webp",
+   "voice": "nixie"
   },
   {
    "id": "architect",
@@ -202,8 +202,8 @@
     "architect"
    ],
    "icon": "architecture",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/architect.webp",
+   "voice": "koschei"
   },
   {
    "id": "risk_reviewer",
@@ -217,8 +217,8 @@
     "risk_reviewer"
    ],
    "icon": "gpp_maybe",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/risk_reviewer.webp",
+   "voice": "redline"
   },
   {
    "id": "verifier",
@@ -232,8 +232,8 @@
     "verifier"
    ],
    "icon": "verified",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/verifier.webp",
+   "voice": "sibyl"
   },
   {
    "id": "judge",
@@ -247,8 +247,8 @@
     "judge"
    ],
    "icon": "gavel",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/judge.webp",
+   "voice": "mimic_cuttlefish"
   },
   {
    "id": "designer",
@@ -262,8 +262,8 @@
     "designer"
    ],
    "icon": "palette",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/designer.webp",
+   "voice": "nightshade"
   },
   {
    "id": "ci_doctor",
@@ -277,8 +277,8 @@
     "ci_doctor"
    ],
    "icon": "build_circle",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/ci_doctor.webp",
+   "voice": "failsafe"
   },
   {
    "id": "shift_doctor",
@@ -292,8 +292,8 @@
     "shift_doctor"
    ],
    "icon": "monitor_heart",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/shift_doctor.webp",
+   "voice": "chimera"
   },
   {
    "id": "security",
@@ -307,8 +307,8 @@
     "security"
    ],
    "icon": "security",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/security.webp",
+   "voice": "sigil"
   },
   {
    "id": "archivist",
@@ -322,8 +322,8 @@
     "archivist"
    ],
    "icon": "inventory_2",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/archivist.webp",
+   "voice": "lin_yao"
   },
   {
    "id": "ops",
@@ -337,8 +337,8 @@
     "ops"
    ],
    "icon": "settings",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/ops.webp",
+   "voice": "colonel_rourke"
   },
   {
    "id": "release",
@@ -352,8 +352,8 @@
     "release"
    ],
    "icon": "rocket_launch",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/release.webp",
+   "voice": "governor_voss"
   },
   {
    "id": "meeting_host",
@@ -367,8 +367,8 @@
     "meeting_host"
    ],
    "icon": "groups",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/meeting_host.webp",
+   "voice": "sage"
   },
   {
    "id": "desk",
@@ -382,8 +382,8 @@
     "desk"
    ],
    "icon": "support_agent",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/desk.webp",
+   "voice": "jinx"
   },
   {
    "id": "mail",
@@ -397,8 +397,8 @@
     "mail"
    ],
    "icon": "mail",
-   "portrait": null,
-   "voice": null
+   "portrait": "assets/ghosts/mail.webp",
+   "voice": "dynamo"
   }
  ],
  "kinds": {

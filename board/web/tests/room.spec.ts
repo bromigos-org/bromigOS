@@ -46,9 +46,9 @@ test("the room: the crew, four columns, schedules, accounts and now", async ({ p
   await expect(accounts).toContainText("available");
   await expect(accounts).toContainText("resting · resets");
   expect(await accounts.innerText()).not.toMatch(/%/);
-  // a face is the ghost's portrait, served by the board itself, or its job's mark until it has one
-  const face = room.locator(".rm-card", { hasText: "Fix the signup confirm link" }).locator(".gx-face .gx-job");
-  await expect(face).toHaveText("B");
+  // a face is the ghost's portrait, served by the board itself (its job's mark until it has one)
+  const face = room.locator(".rm-card", { hasText: "Fix the signup confirm link" }).locator(".gx-face img");
+  await expect(face).toHaveAttribute("src", "/ghosts/builder-128.webp");
   await expect(face).toHaveAttribute("title", "Builder · Max");
   // ids stay behind Details: none on the plain view's cards
   for (const card of await room.locator(".gx-cols .rm-card").all()) expect(await card.innerText()).not.toMatch(/GS-\d+/);
@@ -111,7 +111,7 @@ test("open requests: decision cards in Needs you, who asked, scope and cost, whe
   await expect(money).toContainText("One-time purchase of a music licence, standard web use");
   await expect(money).toContainText("Security · Kai on GS-231");
   // a face, an age and the company, like every card
-  await expect(money.locator(".gx-face .gx-job")).toHaveText("S");
+  await expect(money.locator(".gx-face img")).toHaveAttribute("src", "/ghosts/security-128.webp");
   await expect(money.locator(".rm-when")).toHaveText("2h");
   await expect(money.locator(".ov-co")).toHaveText("example-co");
   // what holds on it, in one line apart from the choices
@@ -151,7 +151,7 @@ test("the crew: each ghost by its job and name, its face and its handle", async 
   await expect(crew.locator(".gh-card")).toHaveCount(4);
   await expect(crew.locator(".gh-card", { hasText: "Builder · Max" })).toHaveAttribute("title", /^Builder · Max \(@builder\)/);
   await expect(crew.locator(".gh-card", { hasText: "Archivist · Ada" })).toHaveCount(0);
-  await expect(crew.locator(".gh-card", { hasText: "Security · Kai" }).locator(".gx-job")).toHaveText("S");
+  await expect(crew.locator(".gh-card", { hasText: "Security · Kai" }).locator(".gx-face img")).toHaveAttribute("src", "/ghosts/security-128.webp");
   expect(await crew.innerText()).not.toMatch(/\b[Aa]n? (unlisted )?ghost\b/);
   for (const el of await crew.locator(".gh-card").all()) expect(await el.getAttribute("title")).toBeTruthy();
 });
