@@ -336,6 +336,39 @@ class WriteTools(Base):
         self.assertTrue(got["error"].startswith("the store refused running a job now here, and it stays the founders'"), got)
         self.assertIn("an owners-only job is the owners' to run", got["error"])
 
+    def test_close_card_closes_a_ghosts_ticket_or_a_tracker_item_with_its_reason(self):
+        args = {"company": "example-co", "ref": "plane:exa-8", "outcome": "not_planned", "reason": "Superseded by\nEXA-12."}
+        failed, got = self.call("close_card", args)
+        self.assertTrue(failed, "an owners' choice until the member row says seat: coordinator")
+        self.assertIn("seat: coordinator", got["error"])
+        self.store_state.seat = True
+        failed, got = self.call("close_card", dict(args, key="triage-2026-12-10/EXA-8"))
+        self.assertFalse(failed, got)
+        self.assertEqual((got["ref"], got["outcome"], got["status"], got["by"]), ("EXA-8", "not_planned", "queued", "coordinator"))
+        body = self.posted("/cards/EXA-8/close")[0]
+        self.assertEqual((body["outcome"], body["reason"], body["device"]["surface"]), ("not_planned", "Superseded by EXA-12.", "cli"))
+        self.assertRegex(body["key"], "^[0-9a-f]{32}$")
+        self.assertEqual(self.call("close_card", dict(args, key="triage-2026-12-10/EXA-8"))[1]["status"], "duplicate", "the natural key, slash and all")
+        failed, got = self.call("close_card", {"company": "example-co", "ref": "GS-12", "outcome": "done", "reason": "Shipped in homelab#489."})
+        self.assertFalse(failed, got)
+        (sid,) = [p for m, p, _q in self.asked() if m == "POST" and p.endswith("/close") and "/EXA-" not in p]
+        self.assertRegex(sid, r"^/v1/t/example-co/cards/ses_[0-9a-z]+/close$", "a ghost's ticket by its session")
+        failed, got = self.call("close_card", {"company": "example-co", "ref": "EXA-9", "outcome": "done", "reason": "x"})
+        self.assertTrue(failed)
+        self.assertTrue(got["error"].startswith("the store refused closing a card here, and it stays the founders'"), got)
+        self.assertTrue(self.call("close_card", {"company": "example-co", "ref": "EXA-8", "outcome": "done", "reason": "  "})[0], "a reason is required")
+        self.assertEqual([a["tool"] for a in self.audit()], ["close_card"] * 6)
+        self.assertEqual(self.audit()[1]["named"], {"ref": "plane:exa-8", "key": "triage-2026-12-10/EXA-8"})
+        self.assertNotIn("Superseded", json.dumps(self.audit()), "never the words")
+        if jsonschema:
+            schema = T.TOOLS["close_card"][2]
+            jsonschema.validate(dict(args, key="triage-2026-12-10/BROMI-169"), schema)
+            for bad in ({"key": "short"}, {"key": "has space here"}, {"reason": ""}, {"reason": "x" * 301}, {"outcome": "wontfix"}):
+                with self.assertRaises(jsonschema.ValidationError, msg=bad):
+                    jsonschema.validate(dict(args, **bad), schema)
+            with self.assertRaises(jsonschema.ValidationError):
+                jsonschema.validate({k: v for k, v in args.items() if k != "reason"}, schema)
+
     def test_your_own_key_makes_a_retry_the_same_write(self):
         args = {"company": "example-co", "text": "Status?", "key": "coord-2026-12-09-1"}
         first = self.call("tell_lead", args)[1]
@@ -344,7 +377,7 @@ class WriteTools(Base):
         self.assertEqual(first["key"], self.posted("/direction")[0]["key"])
         self.assertEqual(self.audit()[0]["named"]["key"], "coord-2026-12-09-1")
         hints = {n: T.TOOLS[n][3]["idempotentHint"] for n in T.WRITES}
-        self.assertEqual(sorted(n for n, h in hints.items() if h), ["answer_request", "decide_proposal", "order_session"])
+        self.assertEqual(sorted(n for n, h in hints.items() if h), ["answer_request", "close_card", "decide_proposal", "order_session"])
 
     def test_a_job_run_now_is_a_task_followed_to_its_outcome(self):
         self.store_state.seat = True

@@ -186,6 +186,15 @@ class StoreHandler(BaseHTTPRequestHandler):
             if st.role != "owner" and not st.seat:
                 return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "a choice is the owners'"}})
             return self.send_json(202, {"schema": 1, "status": "queued", "choice_id": "chc_2", "choice": body.get("choice")})
+        if len(rest) == 3 and rest[0] == "cards" and rest[2] == "close":
+            if st.role != "owner" and not st.seat:
+                return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "closing a card is the owners' and the coordinator's"}})
+            if rest[1] == "EXA-9":
+                return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "this item waits for the founders: they decide it"}})
+            if not body.get("reason") or body.get("outcome") not in ("done", "not_planned"):
+                return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
+            return self.send_json(202, {"schema": 1, "status": "duplicate" if dup else "queued", "choice_id": "chc_3", "session_id": "ses_close0001",
+                                        "at": "2026-12-10T10:00:00Z"})
         if len(rest) == 3 and rest[0] == "requests" and rest[2] == "answer":
             found = next((r for r in REQUESTS if rest[1] in (r["request_id"], r["short_id"])), None)
             if not found or found["reserved"]:
