@@ -1081,7 +1081,7 @@ and `inbox`. Add it once:
 claude mcp add --scope user bromigos-ghosts -- /usr/lib/bromigos/bin/bromigos-ghosts-mcp
 ```
 
-It needs `python-mcp` (`sudo pacman -S python-mcp`). `inbox` follows the mailbox: off gives
+It uses `python-mcp`, which `bromigos update` installs with bromigos-core. `inbox` follows the mailbox: off gives
 nothing, and with `preview` you see each note first.
 
 For a Codex session, give `register` the engine: `bromigos ghosts register --engine codex`

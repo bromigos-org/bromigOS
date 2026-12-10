@@ -1,0 +1,50 @@
+name: package imports
+# A package's Python commands import only what its depends bring (packaging/check-python-imports.py):
+# `bromigos update` installs depends, never optdepends, so a command whose import is only in
+# optdepends fails on a machine that never installed it. bromigos-core 0.1.8 shipped
+# `bromigos-mcp serve` with python-mcp in optdepends, and it said "needs python-mcp" on the
+# owner's desktop. An import that is optional on purpose is named in the script's OPTIONAL with
+# the reason, must be guarded, and must be in optdepends. Reads files only: no build.
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/package-imports.yml"
+      - "packaging/check-python-imports.py"
+      - "packaging/bromigos-core/PKGBUILD"
+      - "bin/**"
+      - "lib/**"
+  push:
+    branches: ["merge-queue/**"]
+    paths:
+      - ".github/workflows/package-imports.yml"
+      - "packaging/check-python-imports.py"
+      - "packaging/bromigos-core/PKGBUILD"
+      - "bin/**"
+      - "lib/**"
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  imports:
+    name: Python imports of ${{ matrix.package }} are in its depends
+    runs-on: ${{ github.event.repository.private && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.CI_RUNNER_LIGHT || vars.CI_RUNNER) || 'ubuntu-24.04' }}
+    # Arch's Python: the one the packages run on, and its standard library
+    container: archlinux:base
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [bromigos-core]
+    steps:
+      - name: python
+        run: pacman -Syu --noconfirm --needed python >/dev/null
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: the imports
+        env:
+          PKG: ${{ matrix.package }}
+        run: python packaging/check-python-imports.py "$PKG"
