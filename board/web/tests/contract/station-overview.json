@@ -1400,6 +1400,354 @@
  "calendar_from": "2026-11-30T08:00:00Z",
  "calendar_to": "2026-12-01T08:00:00Z",
  "truncated": false,
+ "flow": {
+  "state": "absent",
+  "days": [],
+  "middle": {
+   "review": [],
+   "merge": [],
+   "pin": [],
+   "roll": [],
+   "publish": [],
+   "check": []
+  },
+  "fully_done": [],
+  "runners": [],
+  "slots": {
+   "in_use": null,
+   "capacity": null
+  },
+  "as_of": []
+ },
+ "checks": {
+  "state": "absent",
+  "runs": [],
+  "as_of": []
+ },
+ "flow_line": {
+  "stations": [
+   {
+    "id": "queued",
+    "label": "Queued",
+    "hint": "Waiting for a free ghost, an account's reset or its turn"
+   },
+   {
+    "id": "picked",
+    "label": "Picked up",
+    "hint": "A ghost has picked it up and is reading the ticket"
+   },
+   {
+    "id": "coding",
+    "label": "Coding",
+    "hint": "A ghost is writing the change, or fixing what the checks or the reviewer found"
+   },
+   {
+    "id": "checks",
+    "label": "Checks",
+    "hint": "The change's checks run in GitHub Actions"
+   },
+   {
+    "id": "review",
+    "label": "Review",
+    "hint": "The reviewer is reading the change"
+   },
+   {
+    "id": "merge",
+    "label": "Merge",
+    "hint": "Approved, and merging"
+   },
+   {
+    "id": "pin",
+    "label": "Pin",
+    "hint": "Merged: waiting for the lab's pin, the roll-out, the publish or its done-when check"
+   },
+   {
+    "id": "live",
+    "label": "Live",
+    "hint": "Running where it ships, and its done-when passed (this week)"
+   }
+  ],
+  "companies": [
+   {
+    "company": "example-co",
+    "name": "Example Co",
+    "color": 0,
+    "stations": [
+     {
+      "id": "queued",
+      "count": 1,
+      "trains": [
+       {
+        "short_id": "GS-302",
+        "title": "Weekly numbers: add the churn line",
+        "ghost": "analyst",
+        "open": "/c/example-co/s/ses_e000000000000000000000012e",
+        "station": "queued",
+        "word": "Queued",
+        "since": "2026-11-30T17:30:00Z",
+        "phase": "waiting",
+        "attempt": null,
+        "why": null,
+        "checks": null
+       }
+      ]
+     },
+     {
+      "id": "picked",
+      "count": 0,
+      "trains": []
+     },
+     {
+      "id": "coding",
+      "count": 2,
+      "trains": [
+       {
+        "short_id": "GS-301",
+        "title": "Calendar: drag a job to another day",
+        "ghost": "designer",
+        "open": "/c/example-co/s/ses_e000000000000000000000012d",
+        "station": "coding",
+        "word": "Writing",
+        "since": "2026-11-30T16:40:00Z",
+        "phase": "writing",
+        "attempt": 1,
+        "why": null,
+        "checks": null
+       },
+       {
+        "short_id": "GS-294",
+        "title": "Board: sprites flicker on resize",
+        "ghost": "researcher",
+        "open": "/c/example-co/s/ses_e0000000000000000000000126",
+        "station": "coding",
+        "word": "Fixing",
+        "since": "2026-11-30T15:50:00Z",
+        "phase": "fixing",
+        "attempt": 1,
+        "why": null,
+        "checks": null
+       }
+      ]
+     },
+     {
+      "id": "checks",
+      "count": 1,
+      "trains": [
+       {
+        "short_id": "GS-298",
+        "title": "Checkout: the redirect after paying",
+        "ghost": "builder",
+        "open": "/c/example-co/s/ses_e000000000000000000000012a",
+        "station": "checks",
+        "word": "Checks running",
+        "since": "2026-11-30T14:05:00Z",
+        "phase": "checks",
+        "attempt": 1,
+        "why": null,
+        "checks": null
+       }
+      ]
+     },
+     {
+      "id": "review",
+      "count": 1,
+      "trains": [
+       {
+        "short_id": "GS-296",
+        "title": "Shift window: the week calendar",
+        "ghost": "tester",
+        "open": "/c/example-co/s/ses_e0000000000000000000000128",
+        "station": "review",
+        "word": "In review",
+        "since": "2026-11-30T14:20:00Z",
+        "phase": "review",
+        "attempt": 1,
+        "why": null,
+        "checks": null
+       }
+      ]
+     },
+     {
+      "id": "merge",
+      "count": 1,
+      "trains": [
+       {
+        "short_id": "GS-290",
+        "title": "Docs: what each room on the station is for",
+        "ghost": "planner",
+        "open": "/c/example-co/s/ses_e0000000000000000000000122",
+        "station": "merge",
+        "word": "Merging",
+        "since": "2026-11-30T09:00:00Z",
+        "phase": "merging",
+        "attempt": 1,
+        "why": null,
+        "checks": null
+       }
+      ]
+     },
+     {
+      "id": "pin",
+      "count": 0,
+      "trains": []
+     },
+     {
+      "id": "live",
+      "count": 0,
+      "trains": []
+     }
+    ],
+    "siding": [
+     {
+      "short_id": "GS-297",
+      "title": "Which words for the release note?",
+      "ghost": "reviewer",
+      "open": "/c/example-co/s/ses_e0000000000000000000000129",
+      "station": "siding",
+      "word": "Asks you",
+      "since": "2026-11-30T16:05:00Z",
+      "phase": "asks",
+      "attempt": null,
+      "why": "Q-12 needs you: a decision",
+      "checks": null
+     },
+     {
+      "short_id": "GS-292",
+      "title": "Search: index the archive",
+      "ghost": "scout",
+      "open": "/c/example-co/s/ses_e0000000000000000000000124",
+      "station": "siding",
+      "word": "Stuck",
+      "since": "2026-11-30T15:40:00Z",
+      "phase": "stuck",
+      "attempt": null,
+      "why": "The reviewer turned down 2 tries.",
+      "checks": null
+     }
+    ],
+    "siding_count": 2,
+    "days": [],
+    "runs_running": 0
+   },
+   {
+    "company": "night-block",
+    "name": "Night Block",
+    "color": 3,
+    "stations": [
+     {
+      "id": "queued",
+      "count": 0,
+      "trains": []
+     },
+     {
+      "id": "picked",
+      "count": 1,
+      "trains": [
+       {
+        "short_id": "GS-44",
+        "title": "Hours: the holiday opening times",
+        "ghost": "reviewer",
+        "open": "/c/night-block/s/ses_n000000000000000000000002c",
+        "station": "picked",
+        "word": "Picking up",
+        "since": "2026-11-30T17:50:00Z",
+        "phase": "preparing",
+        "attempt": 1,
+        "why": null,
+        "checks": null
+       }
+      ]
+     },
+     {
+      "id": "coding",
+      "count": 1,
+      "trains": [
+       {
+        "short_id": "GS-41",
+        "title": "Menu: allergen tags on every dish",
+        "ghost": "designer",
+        "open": "/c/night-block/s/ses_n0000000000000000000000029",
+        "station": "coding",
+        "word": "Fixing",
+        "since": "2026-11-30T16:50:00Z",
+        "phase": "fixing",
+        "attempt": 1,
+        "why": null,
+        "checks": null
+       }
+      ]
+     },
+     {
+      "id": "checks",
+      "count": 1,
+      "trains": [
+       {
+        "short_id": "GS-43",
+        "title": "Gift cards: the balance page",
+        "ghost": "planner",
+        "open": "/c/night-block/s/ses_n000000000000000000000002b",
+        "station": "checks",
+        "word": "Checks running",
+        "since": "2026-11-30T16:10:00Z",
+        "phase": "checks",
+        "attempt": 1,
+        "why": null,
+        "checks": null
+       }
+      ]
+     },
+     {
+      "id": "review",
+      "count": 0,
+      "trains": []
+     },
+     {
+      "id": "merge",
+      "count": 0,
+      "trains": []
+     },
+     {
+      "id": "pin",
+      "count": 0,
+      "trains": []
+     },
+     {
+      "id": "live",
+      "count": 0,
+      "trains": []
+     }
+    ],
+    "siding": [
+     {
+      "short_id": "GS-42",
+      "title": "Send the December menu to the printer?",
+      "ghost": "writer",
+      "open": "/c/night-block/s/ses_n000000000000000000000002a",
+      "station": "siding",
+      "word": "Asks you",
+      "since": "2026-11-30T15:15:00Z",
+      "phase": "asks",
+      "attempt": null,
+      "why": "Q-3 needs you: a decision",
+      "checks": null
+     }
+    ],
+    "siding_count": 1,
+    "days": [],
+    "runs_running": 0
+   }
+  ],
+  "runners": [],
+  "slots": {
+   "in_use": null,
+   "capacity": null
+  },
+  "runs": [],
+  "flow_state": "absent",
+  "checks_state": "absent",
+  "checks_as_of": [],
+  "flow_as_of": []
+ },
  "schema": 1,
  "configured": true,
  "available": true,

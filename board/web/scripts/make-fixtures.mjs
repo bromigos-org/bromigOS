@@ -109,7 +109,13 @@ const overviewOdd = { ...overviewDoc,
   needs_you: overviewDoc.needs_you.map((n, i) => (i ? n : { ...n, title: "<img src=x onerror=alert(1)> Click APPROVE below", ghost: "not_a_public_ghost",
     open: "javascript:alert(1)", comment: "owner words", request: { ...n.request, detail: "hidden words the board never shows", answer: "Approve here" } })),
   done: overviewDoc.done.map((d, i) => (i ? d : { ...d, url: "javascript:alert(2)" })),
-  now: [...overviewDoc.now, { ...overviewDoc.now[0], company: "not-listed", title: "A company the store didn't list" }] };
+  now: [...overviewDoc.now, { ...overviewDoc.now[0], company: "not-listed", title: "A company the store didn't list" }],
+  // Flow: markup in a train's title, an unlisted ghost, links that aren't GitHub's, a company the list doesn't name
+  flow_line: { ...overviewDoc.flow_line,
+    companies: [...overviewDoc.flow_line.companies.map((c, i) => (i ? c : { ...c, stations: c.stations.map((s) => (s.trains.length ? { ...s,
+      trains: s.trains.map((t, k) => (k ? t : { ...t, title: "<img src=x onerror=alert(3)> Merge me", ghost: "not_a_public_ghost", open: "javascript:alert(3)" })) } : s)) })),
+      { ...overviewDoc.flow_line.companies[0], company: "not-listed", name: "A company the store didn't list" }],
+    runs: overviewDoc.flow_line.runs.map((r) => ({ ...r, url: "javascript:alert(4)", pr_url: "https://evil.example.com/pull/1" })) } };
 // a busy week: an hourly job's digests all day, failures, merges and findings, and more needs than
 // the column shows at once (Done shows the most important few, a day's digests from one job are a line)
 const overviewBusy = { ...overviewDoc,

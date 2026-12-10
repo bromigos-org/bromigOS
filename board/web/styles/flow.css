@@ -1,0 +1,119 @@
+/* Flow (components/Flow.tsx; docs/shift.md, "Flow"): each company's work moving down its line, in the
+   room's Ghost UI (room.css: faces; overview.css: the company hues). DRIFTGLASS level GLOW: motion only
+   inside the panel and only for a real change (a train that moved station, a ring that filled, a day's
+   bar that grew) plus one slow pulse on the Checks track while Actions runs are going. Reduced motion
+   turns every one of them off. */
+.fl { display: grid; gap: 14px; font-family: var(--sans); }
+.fl-top { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 14px; }
+.fl-card, .fl-line { background: var(--s1); border-radius: var(--r-card); padding: 14px 16px; box-shadow: inset 0 0 0 1px var(--ring); }
+.fl-h { display: flex; align-items: center; justify-content: flex-start; flex-wrap: nowrap; gap: 8px; min-height: 0; margin: 0 0 8px;
+  font: 600 14px/1.3 var(--sans); letter-spacing: 0; text-transform: none; color: var(--ink); }
+.fl-h .fl-n { margin-left: auto; color: var(--ink3); font-weight: 500; }
+.fl-chart { height: 150px; }
+.fl-week { margin: 0; }
+.fl-key { margin: 4px 0 0; font-size: 12px; color: var(--ink3); display: flex; align-items: center; gap: 6px; }
+.fl-k { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-left: 6px; }
+.fl-k-started { background: color-mix(in srgb, var(--ink2) 35%, transparent); }
+.fl-k-merged { background: var(--ink2); }
+.fl-k-live { background: var(--done); border-radius: 50%; }
+
+/* the runner sets: a square a runner, lit while it runs a job; what waits, in words */
+.fl-runners { display: grid; align-content: start; gap: 8px; }
+.fl-runners .fl-h { margin: 0; }
+.fl-runner { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; font-size: 13px; color: var(--ink2); }
+.fl-runner-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
+.fl-slots { display: inline-flex; gap: 3px; }
+.fl-slots i { width: 10px; height: 10px; border-radius: 3px; background: var(--s3); }
+.fl-slots i.on { background: var(--accent); box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 55%, transparent); }
+.fl-runner-q { font-size: 12px; color: var(--ink3); min-width: 88px; text-align: right; }
+.fl-runner-foot { margin: 4px 0 0; padding-top: 8px; border-top: 1px solid var(--ring); font-size: 12px; color: var(--ink3); }
+.fl-runner-foot b { color: var(--ink); font-weight: 600; }
+
+/* one line a company */
+.fl-lines { display: grid; gap: 12px; }
+.fl-line { padding-bottom: 12px; }
+.fl-line-head { display: flex; align-items: center; gap: 12px; font-size: 13px; }
+.fl-line-sum { color: var(--ink3); }
+.fl-line-sum.fl-live { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-text); }
+.fl-track { position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin-top: 6px; }
+.fl-rail { position: absolute; left: calc(50% / var(--n)); right: calc(50% / var(--n)); top: 71px; height: 3px; border-radius: 2px; overflow: hidden;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--co) 25%, transparent), color-mix(in srgb, var(--co) 60%, transparent)); }
+.fl-pulse { display: none; position: absolute; top: 0; width: 56px; height: 3px; border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent); }
+.fl-stop { position: relative; display: grid; justify-items: center; align-content: start; gap: 2px; padding-top: 58px; z-index: 1; }
+.fl-node { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--s2); color: var(--ink3);
+  box-shadow: 0 0 0 3px var(--s1); }
+.fl-stop.on .fl-node { background: color-mix(in srgb, var(--co) 22%, var(--s2)); color: var(--ink); box-shadow: 0 0 0 3px var(--s1), 0 0 0 4px color-mix(in srgb, var(--co) 55%, transparent); }
+.fl-stop.fl-live.on .fl-node { background: color-mix(in srgb, var(--done) 30%, var(--s2)); }
+.fl-count { font: 600 16px/1.2 var(--sans); color: var(--ink3); }
+.fl-stop.on .fl-count { color: var(--ink); }
+.fl-label { font-size: 12px; color: var(--ink3); }
+.fl-more { position: absolute; top: 18px; right: 6px; font-size: 11px; font-weight: 600; color: var(--ink2); background: var(--s3); border-radius: var(--r-pill); padding: 1px 6px; }
+
+/* the trains: one layer, each at its station by --x and in its stack by --y */
+.fl-trains { position: absolute; inset: 0 0 auto 0; height: 50px; }
+.fl-train { position: absolute; top: 8px; width: 34px; height: 34px; z-index: calc(10 - var(--y));
+  left: calc((var(--x) + 0.5) * 100% / var(--n) - 17px + (var(--y) - 1) * 15px); border-radius: 50%; text-decoration: none; }
+.fl-train .gx-face { box-shadow: 0 0 0 2px var(--s1); }
+.fl-train .gx-face.gx-accent { box-shadow: 0 0 0 2px var(--s1), 0 0 0 4px color-mix(in srgb, var(--accent) 55%, transparent); }
+.fl-train .gx-face.gx-done { box-shadow: 0 0 0 2px var(--s1), 0 0 0 4px color-mix(in srgb, var(--done) 60%, transparent); }
+.fl-train .gx-face.gx-red { box-shadow: 0 0 0 2px var(--s1), 0 0 0 4px var(--red); }
+.fl-train .fl-ring { position: absolute; left: -4px; top: -4px; pointer-events: none; }
+.fl-train:hover, .fl-train:focus-visible { z-index: 20; outline: none; }
+.fl-train:hover .gx-face, .fl-train:focus-visible .gx-face { box-shadow: 0 0 0 2px var(--s1), 0 0 0 4px var(--ink); }
+
+/* the siding: what stopped */
+.fl-siding { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--ring); }
+.fl-siding-label { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--amber-text); }
+.fl-side { display: inline-flex; align-items: center; gap: 6px; max-width: 280px; padding: 3px 10px 3px 3px; border-radius: var(--r-pill);
+  background: var(--s2); color: var(--ink); text-decoration: none; font-size: 12px; }
+.fl-side span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-side.stuck { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 60%, transparent); }
+.fl-side.asks { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 60%, transparent); }
+.gx-red { box-shadow: 0 0 0 2px var(--red); }
+
+/* rings: a job's steps done of steps, an arc from the top */
+.fl-ring circle { fill: none; stroke-width: 2.5; }
+.fl-ring-bg { stroke: var(--line-soft); }
+.fl-ring-fg { stroke: var(--accent); stroke-linecap: round; }
+.fl-queued .fl-ring-bg, .fl-ring.fl-queued .fl-ring-bg { stroke-dasharray: 2 3; }
+.fl-ring.fl-queued .fl-ring-fg { stroke: transparent; }
+.fl-ring.fl-passed .fl-ring-fg { stroke: var(--done); }
+.fl-ring.fl-failed .fl-ring-fg { stroke: var(--red); }
+.fl-ring.fl-skipped .fl-ring-fg, .fl-ring.fl-unknown .fl-ring-fg { stroke: var(--ink3); }
+
+/* the checks running now */
+.fl-runs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 10px 18px; }
+.fl-run { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: var(--r-md); background: color-mix(in srgb, var(--canvas) 45%, transparent); }
+.fl-repo { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--s2); color: var(--ink3); }
+.fl-run-text { display: grid; gap: 3px; min-width: 0; }
+.fl-run-title { font: 600 13px/1.3 var(--sans); color: var(--ink); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.fl-run-title:hover, a.fl-run-title:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.fl-run-sub { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink3); }
+.fl-run-sub a { color: var(--ink2); text-decoration: none; }
+.fl-run-sub a:hover { text-decoration: underline; }
+.fl-run-jobs { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 2px; }
+.fl-wf { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.fl-wf-name { font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--ink3); text-decoration: none; text-transform: uppercase; }
+a.fl-wf-name:hover { color: var(--ink); }
+.fl-job { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 3px; border-radius: var(--r-pill); background: var(--s2); font-size: 12px; color: var(--ink2);
+  max-width: 190px; }
+.fl-job-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-job.fl-failed { color: var(--red-text); background: var(--red-tint); }
+.fl-job.fl-passed { color: var(--ink3); }
+.fl-run .fl-more { position: static; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* a train that changes station glides there; a ring fills to its new step */
+  .fl-train { transition: left 1.2s cubic-bezier(0.4, 0, 0.2, 1); }
+  .fl-ring-fg { transition: stroke-dashoffset 0.8s ease-out; }
+  /* while Actions runs are going, one slow pulse along Coding → Checks → Review */
+  .fl-rail.fl-checking .fl-pulse { display: block; animation: fl-pulse 3.2s linear infinite; }
+}
+@keyframes fl-pulse { from { left: calc(200% / 7 - 28px); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } to { left: calc(400% / 7 - 28px); opacity: 0; } }
+
+@media (max-width: 900px) {
+  .fl-top { grid-template-columns: minmax(0, 1fr); }
+  .fl-runs { grid-template-columns: minmax(0, 1fr); }
+  .fl-label { font-size: 10px; }
+}

@@ -214,7 +214,7 @@ article.rm-card { position: relative; }
 /* what holds on a question: one line (its facts are their own line above it) */
 .rq-hold, .ov-waits { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .room.gx .ov-co { display: inline-flex; align-items: center; gap: 5px; color: var(--ink2); }
-.room.gx .ov-co-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--info); }
+.room.gx .ov-co-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--co, var(--info)); }   /* its company's colour where the item names one */
 
 /* the choices (components/Choices.tsx): the question, pills, a confirm, what happens next */
 .ch { display: grid; gap: 8px; }

@@ -17,6 +17,7 @@ import type {
   OverviewDoc, OvCalItem, OvCompany, OvConnection, OvConnections, OvCrew, OvDone, OvDraft, OvHealth, OvNeed, OvNow, OvProject, OvRequest,
   OvSchedule,
 } from "./types";
+import { FLOW_STATIONS, RUN_STATES, type FlowChecks, type FlowLine, type FlowRun, type FlowTrain } from "./types";
 import { CHOICE_KINDS, JOB_STATES, MODEL_TIERS, OV_CAL_KINDS, OV_DONE_KINDS, OV_NEED_KINDS, SHIFT_LANES, SHIFT_PHASES, STEP_STATES, type ShiftPhase } from "./types";
 
 type Obj = Record<string, unknown>;
@@ -886,5 +887,60 @@ export function readOverview(doc: unknown): OverviewDoc {
     health: each(d.health, (h): OvHealth | null => (SLUG.test(str(h.company)) ? { company: str(h.company),
       state: (["ok", "down", "absent", "never"] as const).find((x) => x === h.state) ?? "down", ever_read: bool(h.ever_read), last_ok_at: num(h.last_ok_at),
       words: str(h.words) } : null)),
+    flow_line: readFlowLine(d.flow_line, seen),
+  };
+}
+
+// ---------------------------------------------------------------- the line (docs/shift.md, "Flow")
+const GITHUB = (v: unknown): string | null => {
+  const u = webUrl(v);
+  return u && u.startsWith("https://github.com/") ? u : null;
+};
+const REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
+
+function flowChecks(v: unknown): FlowChecks | null {
+  const o = obj(v);
+  if (!o) return null;
+  return { state: oneOf(o.state, RUN_STATES, "unknown"), runs: count(o.runs), jobs_done: count(o.jobs_done), jobs_total: count(o.jobs_total),
+    steps_done: count(o.steps_done), steps_total: count(o.steps_total), failed: strs(o.failed).slice(0, 6), url: GITHUB(o.url) };
+}
+
+function flowTrain(o: Obj): FlowTrain | null {
+  const title = titled(o.title);
+  if (!title) return null;
+  return { short_id: str(o.short_id), title, ghost: ghostId(o.ghost), open: open(o.open), word: str(o.word), since: time(o.since),
+    attempt: whole(o.attempt), why: str(o.why), phase: str(o.phase), checks: flowChecks(o.checks) };
+}
+
+/** GET /api/overview's flow_line, every field checked; null from a follower older than the line. */
+export function readFlowLine(v: unknown, companies: Set<string>): FlowLine | null {
+  const d = obj(v);
+  if (!d) return null;
+  const stationIds = new Set<string>(FLOW_STATIONS);
+  const runs = each(d.runs, (r): FlowRun | null => {
+    if (!companies.has(str(r.company)) || !REPO.test(str(r.repo))) return null;
+    return { company: str(r.company), repo: str(r.repo), pr: whole(r.pr), pr_url: GITHUB(r.pr_url), branch: strOrNull(r.branch),
+      short_id: strOrNull(r.short_id), title: titled(r.title) || null, ghost: ghostId(r.ghost), open: open(r.open), name: str(r.name, "checks"),
+      display_title: strOrNull(r.display_title), state: oneOf(r.state, RUN_STATES, "unknown"), attempt: whole(r.attempt),
+      started_at: time(r.started_at), updated_at: time(r.updated_at), url: GITHUB(r.url),
+      jobs: each(r.jobs, (j) => ({ name: str(j.name, "job"), state: oneOf(j.state, RUN_STATES, "unknown"), started_at: time(j.started_at),
+        completed_at: time(j.completed_at), steps_done: whole(j.steps_done), steps_total: whole(j.steps_total) })).slice(0, 60) };
+  });
+  return {
+    stations: each(d.stations, (s) => (stationIds.has(str(s.id)) ? { id: s.id as FlowLine["stations"][number]["id"], label: str(s.label), hint: str(s.hint) } : null)),
+    companies: each(d.companies, (c) => (companies.has(str(c.company)) ? {
+      company: str(c.company),
+      stations: each(c.stations, (s) => (stationIds.has(str(s.id)) ? { id: s.id as FlowLine["stations"][number]["id"], count: count(s.count),
+        trains: each(s.trains, flowTrain).slice(0, 12) } : null)),
+      siding: each(c.siding, flowTrain).slice(0, 12), siding_count: count(c.siding_count),
+      days: each(c.days, (x) => (DAY.test(str(x.day)) ? { day: str(x.day), started: whole(x.started), merged: whole(x.merged), live: whole(x.live),
+        partial: bool(x.partial) } : null)),
+      runs_running: count(c.runs_running),
+    } : null)),
+    runners: each(d.runners, (r) => (str(r.label) ? { label: str(r.label), set: str(r.set, "other"), running: whole(r.running), queued: whole(r.queued),
+      max: whole(r.max), companies: strs(r.companies).filter((c) => companies.has(c)) } : null)),
+    slots: { in_use: whole(obj(d.slots)?.in_use), capacity: whole(obj(d.slots)?.capacity) },
+    runs, flow_state: str(d.flow_state, "absent"), checks_state: str(d.checks_state, "absent"),
+    checks_as_of: each(d.checks_as_of, (a) => (companies.has(str(a.company)) ? { company: str(a.company), as_of: time(a.as_of), stale: bool(a.stale) } : null)),
   };
 }

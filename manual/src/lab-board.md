@@ -125,6 +125,15 @@ own.
     week's work, how often it lands and what they cost to run.
   - **Accounts** and **Station**: what each company's ghosts are connected to, and the
     ghosts drawn at their work.
+  - **Flow** (`#room/flow`): your work in motion. Each company has a line of stations, from
+    **Queued**, **Picked up** and **Coding** through **Checks**, **Review**, **Merge** and
+    **Pin** to **Live**. Each piece of work is a round marker with its ghost's face, at the
+    station it has reached, with a ring showing how far its checks (GitHub Actions) got. It
+    moves along only when the work does. Work that stopped or asks you something waits beside
+    the line in amber. Under the line are the checks running now, a chip for each job, with
+    links to the pull request and the run on GitHub. Beside them is the week: work started,
+    merged and gone live each day, and the build runners with how many runs wait. Hover
+    anything to read what it is; click a marker to open its work.
 
   The company buttons beside the tabs narrow the view to one or a few companies. **All**
   brings every company back. The desktop's shift window (`bromigos shift`) opens on the same

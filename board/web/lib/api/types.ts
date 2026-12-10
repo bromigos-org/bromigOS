@@ -955,6 +955,111 @@ export interface OverviewDoc {
   errors: Record<string, string>;
   /** Per company: whether the board has ever read its store, and its last good read. */
   health: OvHealth[];
+  /** The work in motion, every company on one line each (bromigos_homelab.flowline); null from an older follower. */
+  flow_line: FlowLine | null;
+}
+
+// ---------------------------------------------------------------- the line (GET /api/overview's flow_line)
+// Every company's work in motion (docs/shift.md, "Flow"): one line a company, its stations in
+// the order work meets them, each piece of work a train at the station it has reached, and the
+// GitHub Actions runs on the companies' repositories with their jobs, as the store last had them.
+
+export type FlowStationId = "queued" | "picked" | "coding" | "checks" | "review" | "merge" | "pin" | "live";
+export const FLOW_STATIONS: readonly FlowStationId[] = ["queued", "picked", "coding", "checks", "review", "merge", "pin", "live"];
+export type RunState = "running" | "queued" | "passed" | "failed" | "skipped" | "unknown";
+export const RUN_STATES: readonly RunState[] = ["running", "queued", "passed", "failed", "skipped", "unknown"];
+
+export interface FlowChecks {
+  state: RunState;
+  runs: number;
+  jobs_done: number;
+  jobs_total: number;
+  steps_done: number;
+  steps_total: number;
+  failed: string[];
+  url: string | null;
+}
+
+export interface FlowTrain {
+  short_id: string;
+  title: string;
+  ghost: string | null;
+  open: string | null;
+  /** The station's own word for where it is ("Fixing", "Rolling out"). */
+  word: string;
+  since: string | null;
+  attempt: number | null;
+  why: string;
+  /** stuck or asks, on the siding. */
+  phase: string;
+  checks: FlowChecks | null;
+}
+
+export interface FlowDay {
+  day: string;
+  started: number | null;
+  merged: number | null;
+  live: number | null;
+  partial: boolean;
+}
+
+export interface FlowLineCompany {
+  company: string;
+  stations: { id: FlowStationId; count: number; trains: FlowTrain[] }[];
+  siding: FlowTrain[];
+  siding_count: number;
+  days: FlowDay[];
+  runs_running: number;
+}
+
+export interface FlowJob {
+  name: string;
+  state: RunState;
+  started_at: string | null;
+  completed_at: string | null;
+  steps_done: number | null;
+  steps_total: number | null;
+}
+
+export interface FlowRun {
+  company: string;
+  repo: string;
+  pr: number | null;
+  pr_url: string | null;
+  branch: string | null;
+  /** The session it belongs to, when the pull request is a ghost's work. */
+  short_id: string | null;
+  title: string | null;
+  ghost: string | null;
+  open: string | null;
+  name: string;
+  display_title: string | null;
+  state: RunState;
+  attempt: number | null;
+  started_at: string | null;
+  updated_at: string | null;
+  url: string | null;
+  jobs: FlowJob[];
+}
+
+export interface FlowRunner {
+  label: string;
+  set: string;
+  running: number | null;
+  queued: number | null;
+  max: number | null;
+  companies: string[];
+}
+
+export interface FlowLine {
+  stations: { id: FlowStationId; label: string; hint: string }[];
+  companies: FlowLineCompany[];
+  runners: FlowRunner[];
+  slots: { in_use: number | null; capacity: number | null };
+  runs: FlowRun[];
+  flow_state: string;
+  checks_state: string;
+  checks_as_of: { company: string; as_of: string | null; stale: boolean }[];
 }
 
 /** One thing a company's agents can be connected to, connected or not (the engine's
