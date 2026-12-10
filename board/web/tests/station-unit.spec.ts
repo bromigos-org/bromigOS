@@ -78,11 +78,11 @@ test("the table: every rule has its sentence, and every place stands on the deck
 test("the table: a ghost is drawn for what waits on you first, then what is stuck, then work", () => {
   expect(RANK.ask).toBeLessThan(RANK.stuck);
   expect(RANK.stuck).toBeLessThan(RANK.run);
-  const w = (key: string, word: string, look = phaseRule(word)): Work => ({ key, ghost: "redline", word, rule: look, title: key, short: "", open: null, since: null, plain: "" });
+  const w = (key: string, word: string, look = phaseRule(word)): Work => ({ key, ghost: "builder", word, rule: look, title: key, short: "", open: null, since: null, plain: "" });
   const deck = { ...sample.decks[0], work: [w("a", "writing"), w("b", "request", needRule("request")), w("c", "checks"), w("d", "scheduled")] };
-  expect(bestFor(deck).get("redline")?.key).toBe("b");
+  expect(bestFor(deck).get("builder")?.key).toBe("b");
   // a scheduled job's machine runs by itself: nobody is sent to it
-  expect(bestFor({ ...deck, work: [w("d", "scheduled")] }).has("redline")).toBe(false);
+  expect(bestFor({ ...deck, work: [w("d", "scheduled")] }).has("builder")).toBe(false);
 });
 
 // ---------------------------------------------------------------- the decks from the store's answer
@@ -113,18 +113,18 @@ test("the deck: each ghost stands at its place for the sample day, facing its wo
   const m = new DeckModel(post.map, shipped);
   m.set(sample.decks[0]);
   const at = (g: string) => [...m.figures.values()].find((f) => f.ghost === g)!;
-  const want: [string, PlaceId | null][] = [["koschei", "fabricator"], ["professor_arc", "fabricator"], ["redline", "rack"], ["fandroid", "holotable"],
-    ["nightshade", "pad"], ["vector", "console"], ["tsarina", "booth"], ["sable", "fabricator"], ["deepwire", "unknown"], ["sibyl", null], ["failsafe", null], ["revolver_lynx", null]];
+  const want: [string, PlaceId | null][] = [["designer", "fabricator"], ["researcher", "fabricator"], ["builder", "rack"], ["tester", "holotable"],
+    ["planner", "pad"], ["vector", "console"], ["reviewer", "booth"], ["scout", "fabricator"], ["security", "unknown"], ["analyst", null], ["ci_doctor", null], ["gatekeeper", null]];
   for (const [g, p] of want) {
     const f = at(g);
     if (p) expect(m.spots[p].stops, g).toContain(f.stop);
     else expect(f.stop, g).toBe(f.home);
   }
-  expect(at("koschei").look).toBe("weld");
-  expect(at("redline").look).toBe("scan");
-  expect(at("tsarina").look).toBe("idle");
+  expect(at("designer").look).toBe("weld");
+  expect(at("builder").look).toBe("scan");
+  expect(at("reviewer").look).toBe("idle");
   // the work loops face the thing: mirrored when the loop was painted facing the other way
-  for (const g of ["koschei", "redline", "vector"]) { const f = at(g), face = m.spots[f.work!.rule.place!].face; expect(f.flip, g).toBe(face !== f.body.side.work); }
+  for (const g of ["designer", "builder", "vector"]) { const f = at(g), face = m.spots[f.work!.rule.place!].face; expect(f.flip, g).toBe(face !== f.body.side.work); }
   // two ghosts at one place never stand on one stop
   const stops = [...m.figures.values()].filter((f) => f.state === "at").map((f) => f.stop);
   expect(new Set(stops).size).toBe(stops.length);
@@ -138,7 +138,7 @@ test("the deck: each ghost stands at its place for the sample day, facing its wo
 
 test("the deck: whatever the store sends, every ghost stays on the floor", () => {
   const words = [...SHIFT_PHASES, "teleporting"];
-  const ghosts = ["koschei", "redline", "fandroid", "professor_arc", "nightshade", "tsarina", "sibyl", "vector"];
+  const ghosts = ["designer", "builder", "tester", "researcher", "planner", "reviewer", "analyst", "vector"];
   for (const [name, pack] of PACKS) {
     const m = new DeckModel(withBooth(post.map, pack.booth), pack);
     let seed = 7;
@@ -164,10 +164,10 @@ test("the deck: whatever the store sends, every ghost stays on the floor", () =>
 
 test("the deck: a hand-off carries the change to the next place", () => {
   const m = new DeckModel(post.map, shipped);
-  const deck = (word: string): Deck => ({ ...sample.decks[0], crew: ["koschei"], work: [{ key: "s", ghost: "koschei", word, rule: phaseRule(word), title: "t", short: "GS-1", open: null, since: null, plain: "" }], done: [] });
+  const deck = (word: string): Deck => ({ ...sample.decks[0], crew: ["designer"], work: [{ key: "s", ghost: "designer", word, rule: phaseRule(word), title: "t", short: "GS-1", open: null, since: null, plain: "" }], done: [] });
   m.set(deck("writing"));
   m.set(deck("checks"));
-  const f = m.figures.get("koschei")!;
+  const f = m.figures.get("designer")!;
   expect(f.state).toBe("walk");
   m.step(0.2);
   expect(f.carry).not.toBe(0);
@@ -181,11 +181,11 @@ test("the deck: a hand-off carries the change to the next place", () => {
 
 test("the deck: a stuck ticket stops its ghost where it last worked", () => {
   const m = new DeckModel(post.map, shipped);
-  const deck = (word: string, need = false): Deck => ({ ...sample.decks[0], crew: ["redline"], done: [],
-    work: [{ key: need ? "n" : "s", ghost: "redline", word, rule: need ? needRule(word) : phaseRule(word), title: "t", short: "", open: null, since: null, plain: "" }] });
+  const deck = (word: string, need = false): Deck => ({ ...sample.decks[0], crew: ["builder"], done: [],
+    work: [{ key: need ? "n" : "s", ghost: "builder", word, rule: need ? needRule(word) : phaseRule(word), title: "t", short: "", open: null, since: null, plain: "" }] });
   m.set(deck("checks"));
   m.set(deck("stuck", true), true);
-  const f = m.figures.get("redline")!;
+  const f = m.figures.get("builder")!;
   expect(m.spots.rack.stops).toContain(f.stop);
   expect(f.work?.rule.look).toBe("stuck");
   expect(m.stuck(m.spots.rack.room)).toBe(true);
@@ -220,7 +220,7 @@ test("the art folder: station.json is made to fit, and a body that can't walk an
 
 test("the replay: each session is in the phase it entered last, and a merge sends it off", () => {
   const shift = readShift(contract("station-shift"));
-  const ids: Record<string, string> = { "FANDROID": "fandroid", "REDLINE": "redline", "KOSCHEI": "koschei", "NIGHTSHADE": "nightshade", "SABLE": "sable", "PROFESSOR ARC": "professor_arc", "DEEPWIRE": "deepwire", "SIBYL": "sibyl", "TSARINA": "tsarina" };
+  const ids: Record<string, string> = { "Tester · Tess": "tester", "Builder · Max": "builder", "Designer · Diego": "designer", "Planner · Owen": "planner", "Scout · Skye": "scout", "Researcher · Ian": "researcher", "Security · Kai": "security", "Analyst · Nate": "analyst", "Reviewer · Ruth": "reviewer" };
   const from = Date.parse("2026-11-30T08:00:00Z"), to = Date.parse("2026-11-30T18:00:00Z");
   const r = buildReplay(ov, shift, from, to, (c) => ids[c] ?? null);
   expect(r.sessions).toBeGreaterThan(8);

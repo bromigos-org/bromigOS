@@ -24,7 +24,7 @@
       "updated_at": "-14m"
      },
      "ghost": {
-      "id": "deepwire",
+      "id": "security",
       "roster": "public",
       "assigned_by": "role",
       "identity_version": "public-2026-11-28"
@@ -119,7 +119,7 @@
       "updated_at": "-3m"
      },
      "ghost": {
-      "id": "redline",
+      "id": "builder",
       "roster": "public",
       "assigned_by": "role",
       "identity_version": "public-2026-11-28"
@@ -245,7 +245,7 @@
       "updated_at": "-4m"
      },
      "ghost": {
-      "id": "chimera",
+      "id": "triage",
       "roster": "public",
       "assigned_by": "role",
       "identity_version": "public-2026-11-28"
@@ -389,7 +389,7 @@
       "until": "+5h"
      },
      "ghost": {
-      "id": "lin_yao",
+      "id": "archivist",
       "roster": "public",
       "assigned_by": "role",
       "identity_version": "public-2026-11-28"
@@ -460,7 +460,7 @@
       "updated_at": "-2h"
      },
      "ghost": {
-      "id": "dynamo",
+      "id": "judge",
       "roster": "public",
       "assigned_by": "role",
       "identity_version": "public-2026-11-28"
@@ -564,7 +564,7 @@
       "recorded_at": "-3h",
       "actor": {
        "kind": "ghost",
-       "id": "deepwire"
+       "id": "security"
       },
       "payload": {
        "phrase": "Writing"
@@ -605,7 +605,7 @@
       "recorded_at": "-2h",
       "actor": {
        "kind": "ghost",
-       "id": "deepwire"
+       "id": "security"
       },
       "payload": {
        "phrase": "Fixing \u00b7 round 2"
@@ -687,7 +687,7 @@
       "recorded_at": "-45m",
       "actor": {
        "kind": "ghost",
-       "id": "redline"
+       "id": "builder"
       },
       "payload": {
        "phrase": "Writing"
@@ -707,7 +707,7 @@
       "recorded_at": "-28m",
       "actor": {
        "kind": "ghost",
-       "id": "redline"
+       "id": "builder"
       },
       "payload": {
        "title": "fix: confirm link 404",
@@ -797,7 +797,7 @@
       "recorded_at": "-18m",
       "actor": {
        "kind": "ghost",
-       "id": "redline"
+       "id": "builder"
       },
       "payload": {
        "phrase": "Fixing \u00b7 round 2"
@@ -859,7 +859,7 @@
       "recorded_at": "-4m",
       "actor": {
        "kind": "ghost",
-       "id": "chimera"
+       "id": "triage"
       },
       "payload": {
        "phrase": "7 of 12 sorted"
@@ -986,7 +986,7 @@
       "recorded_at": "-1d",
       "actor": {
        "kind": "ghost",
-       "id": "dynamo"
+       "id": "judge"
       },
       "payload": {
        "phrase": "Writing"
@@ -1006,7 +1006,7 @@
       "recorded_at": "-5h",
       "actor": {
        "kind": "ghost",
-       "id": "dynamo"
+       "id": "judge"
       },
       "payload": {
        "display": "#205"
@@ -1198,7 +1198,7 @@
      "short_session": "GS-231",
      "requester": {
       "kind": "ghost",
-      "id": "deepwire"
+      "id": "security"
      },
      "version": 1,
      "category": "direction",
@@ -1247,7 +1247,7 @@
      "short_session": "GS-231",
      "requester": {
       "kind": "ghost",
-      "id": "deepwire"
+      "id": "security"
      },
      "version": 1,
      "category": "money",
@@ -1304,7 +1304,7 @@
      "short_id": "GS-231",
      "title": "Tests fail on main after the router upgrade",
      "ghost": {
-      "id": "deepwire",
+      "id": "security",
       "roster": "public",
       "assigned_by": "role",
       "identity_version": "public-2026-11-28"

@@ -65,7 +65,7 @@ What changes is geometry and type:
   when it needs you, one Spark when it's done, dimmed while it waits.
 - **Sans for reading, mono for data.** Interface and body text is Geist, in sentence case,
   13 to 18 px. Geist Mono is only for ids, times, counts, paths and logs. Upper case is
-  kept for callsigns (REDLINE) and small section captions.
+  kept for VECTOR's name and small section captions.
 - **Green is an accent and a state.** Text is the world's near-white ink. The world's
   primary colour marks the main action, a live value or a ghost at work.
 

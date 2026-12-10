@@ -1,6 +1,7 @@
 GS-12  Fix the theme switcher's preview on wide screens
 example-co · fleet task · opened 2026-11-20 16:02 · closed 2026-11-20 18:40
 Now: Merged · updated 7 days ago
+Ghost: Builder · Max
 Address: example-co/ses_0k2m4n6p8q0r2s4t6v8w0x2y4z
 Goal: “The previews squash on a wide monitor. Make them keep their shape.”
 

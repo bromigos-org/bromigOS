@@ -1,6 +1,6 @@
 example-co
 Q-42  Money · reserved: only the owner answers
-Asked by a ghost on GS-13
+Asked by Builder · Max on GS-13
 Question  Buy a licence for the music bed?
 Scope     One-time purchase of a music licence, standard web use
 Cost      $24

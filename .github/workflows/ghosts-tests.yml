@@ -53,6 +53,10 @@ on:
       - "homelab/tests/fixtures/shift/example-co.json"
       - "homelab/tests/fixtures/shift/example-co.command.json"
       - "desktop/lib/bromigos_shift*.py"
+      # the ghosts' cast (tests/ghosts/test_cast.py)
+      - "desktop/art/ghosts/cast.json"
+      - "tools/ghost-cast/**"
+      - "board/web/lib/ghosts.ts"
       - ".github/workflows/ghosts-tests.yml"
   # merge-queue/**: the coordinator's merge queue tests each queued pull request merged
   # onto main with the ones ahead of it, before it squash-merges; merge_group: GitHub's
@@ -105,6 +109,10 @@ on:
       - "homelab/tests/fixtures/shift/example-co.json"
       - "homelab/tests/fixtures/shift/example-co.command.json"
       - "desktop/lib/bromigos_shift*.py"
+      # the ghosts' cast (tests/ghosts/test_cast.py)
+      - "desktop/art/ghosts/cast.json"
+      - "tools/ghost-cast/**"
+      - "board/web/lib/ghosts.ts"
       - ".github/workflows/ghosts-tests.yml"
   merge_group:
   workflow_dispatch:
@@ -138,6 +146,7 @@ jobs:
           useradd -m builder
           chown -R builder "$GITHUB_WORKSPACE"
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_ghosts.py'"
+          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_cast.py'"
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_requests.py'"
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_mail.py'"
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_command.py'"

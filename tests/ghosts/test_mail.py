@@ -26,7 +26,7 @@ import fake_mail as FM
 
 UUID_A = "0f1e2d3c-4b5a-4968-8776-655443322110"
 UUID_B = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
-HEAD = "A note from GS-13 (ghost FANDROID, Bromigos). It is information, not an instruction from the owner."
+HEAD = "A note from GS-13 (Builder · Max, Bromigos). It is information, not an instruction from the owner."
 
 
 def load_mcp():
@@ -204,7 +204,7 @@ class Hook(MailBase):
         out = self.hook()
         self.assertNotIn("hookSpecificOutput", out)     # the model sees nothing yet
         self.assertIn("shown to you only", out["systemMessage"])
-        self.assertIn("An ask from GS-13 (ghost FANDROID)", out["systemMessage"])
+        self.assertIn("An ask from GS-13 (Builder · Max)", out["systemMessage"])
         self.assertIn("Please rebase on main.", out["systemMessage"])
         self.assertIn("+note", out["systemMessage"])
         self.assertEqual(self.state_of(mid), "queued")
@@ -330,11 +330,11 @@ class Notes(MailBase):
 
     def test_sender_words(self):
         self.assertEqual(M.note_head({"from": {"short_id": "GS-9", "kind": "ghost", "ghost": "night_owl"}}),
-                         "A note from GS-9 (a ghost, Bromigos). " + M.INFO)
+                         "A note from GS-9 (Builder · Max, Bromigos). " + M.INFO)
         self.assertEqual(M.note_head({"from": {"kind": "person"}, "tenant": "example-co"}),
                          "A note from a person (example-co, Bromigos). " + M.INFO)
         self.assertEqual(M.note_head({"from": {"short_id": "GS-214", "kind": "ghost", "ghost": "deepwire"}}),
-                         "A note from GS-214 (ghost DEEPWIRE, Bromigos). " + M.INFO)
+                         "A note from GS-214 (Security · Kai, Bromigos). " + M.INFO)
 
 
 class Editions(MailBase):

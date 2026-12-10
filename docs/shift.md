@@ -82,7 +82,7 @@ Some fields the screens use:
 | `decision.recorded` | Its `what`, with the person who answered |
 | `receipt.published` | Proof from the system's own `verification` records, never the agent's words |
 | `capabilities.control` | Queue, steer and stop. A capability an older writer named `steer` is read when `control` is absent |
-| `ghost` | `{id, roster}`. A screen shows a callsign only for an id in the public roster (`lib/bromigos_ghostwords.py`); any other id is the plain mark `◇`, never the id |
+| `ghost` | `{id, roster}`. A screen shows the ghost's name, "Job · Name" ("Builder · Max"), from the cast (`lib/bromigos_ghostwords.py`, [ghosts.md](ghosts.md) "Faces"); an old lore callsign is its job's new ghost, a ghost's session that names none the ghost its kind implies, never "a ghost" and never the id |
 | `open_requests`, `seen_seq` | A session with an open request is in Needs you. `seen_seq` is your read place on the store, so a session read on the phone isn't unread here |
 
 Account windows and schedules come from the company's fleet report, the same feed
@@ -123,7 +123,7 @@ session, it's its Herdr pane.
 
 **Requests on every surface.** Open requests head Needs you, the one that expires first at
 the top. A request shows its category in fixed words, who asked on which session ("asked by
-DEEPWIRE on GS-231"), the question as text (never a heading for an action), and the scope,
+Security · Kai on GS-231"), the question as text (never a heading for an action), and the scope,
 cost, audience and expiry each in its own field. A reserved request (money, arming, funds,
 legal terms, secrets, sending as you) is the owner's alone: the TUI and the desktop ask for
 its short id to be typed before they send, and no surface sends an option that would
@@ -156,7 +156,7 @@ Attaching opens that place:
 
 On a bromigOS Server the Lab board's **Shift** place opens on every company at once
 ([below](#the-command-center-on-the-lab-board)); each company's room (`#c/COMPANY`,
-`board/web/views/Room.tsx`) is a tap from there, in the Ghost UI: the crew by face, callsign and role, then four
+`board/web/views/Room.tsx`) is a tap from there, in the Ghost UI: the crew by face and name ("Builder · Max"), then four
 columns (**Needs you**, with the ghosts' questions first as decision cards, **Working** with
 **Waiting** folded under it, **Finished** and **Answered**), then **Schedules**, **Accounts** and
 **Now**.
@@ -166,7 +166,7 @@ sentence saying where it stands in everyday words ("Reviewed 4 times and sent ba
 one found: the lock screen drops a theme whose folder path has a $ in it"). Every card wears a face,
 an age and the company (and the repository when it's known), the finished rows and the answered
 items too; a person's own session wears a person, and says who is at it ("You are editing",
-"REDLINE is editing"); who answered a decision wears their initials on a round badge, from their
+"Builder · Max is editing"); who answered a decision wears their initials on a round badge, from their
 name ("Ada Example" is AE; never from a role word or a one-word id, which keep the person icon),
 their name in its hint (the board has no photos of people). When the newest review
 sent a change back and left a point open, the card says so first in every lane, Working and Waiting
@@ -263,7 +263,7 @@ The follower reads each store once a minute at most. It writes the room to
 | The card and the purpose line | The store's `card` on a stopped session (its list row or detail) and on each open request's full record (`GET /v1/t/{company}/requests/{id}`, read once per open request: a list row has none), and each session's `purpose`, cleaned by `shift.card_of()` and `shift.purpose_of()`: text only and cut at a sentence; a session's choices only of the kinds the board knows; a request's options as the board's answers by their place (`option-0`…), so the pick names the button it marks, and a pick only when it is one of the choices; a goal or state only when it is six words and 40 characters or fewer with no id, path, link or code, and a stage only one of the six. The Command Center's needs-you items get the same (`overview.clean_command`) |
 | Sessions by who moves next | The store's work sessions, with each one's top finding and last event. Standing sessions (kind `schedule`, `tracker`, `assistant`) and untitled ones are left out and counted in `set_aside` (`schedules`, `other`) |
 | Needs you | The company's open requests (`GET /v1/t/{company}/requests?state=open`): the category in fixed words, a *reserved* badge when only the owner answers, the question as plain text, the exact operation (scope), cost, audience, who asked on which session, when it was asked (the record's `created_at`, else its `request.opened` event) and when it expires. Never a request's `detail` |
-| The crew | One face per ghost: its callsign and role from the public roster, and what it's doing now. A ghost that isn't on the public roster is a plain mark (◇), never a name |
+| The crew | One face per ghost: its name ("Builder · Max", its job's mark until its portrait lands), its handle, and what it's doing now. Never "a ghost" |
 | The proof shelf | Finished sessions with evidence the store recorded: a passed review, a merge, a receipt, a finished attempt's summary. Nothing a worker only claimed. Each one's sealed, unexpired editions, metadata only (`GET /v1/t/{company}/sessions/{id}/editions` on the readers' port): number, item count, note, when sealed, expiry, and whether a read-only copy is out. Never an item, an audience, a link or a draft |
 | Answered | `decision.recorded` events a person made, with who. Everyone in the company sees the same attribution |
 | Details | Each session's short id, attempts, provider links and places |
@@ -459,7 +459,7 @@ The footer is one line, as in the design: **space** peek, **↵** attach, **s** 
 | q | Queue a note (or an ask) from you for the session, read between its turns. |
 | a | On a question: answer it (its options, a note; a reserved one asks for its short id). On a session: attach. |
 | m | Mail: on a session registered on this computer, its mailbox, off, preview or on (b too). |
-| p | Profile: the ghost on the session, its callsign, its role from the public roster and its work on this shift. |
+| p | Profile: the ghost on the session, its name, its job and handle (`@builder`) and its work on this shift. |
 | n | The next session with events you haven't read. |
 | Tab, Ctrl+O | Switch the session between its events and the raw stream. |
 | e | The session's proof shelf: each edition, with preview, seal and revoke. |
@@ -617,8 +617,8 @@ The same three views as a short loop, made from the pictures above by `tools/med
   left out. Ctrl+F finds a session by its words or id. The account windows are one line at
   the foot, above VECTOR's composer: what you type there goes to VECTOR with `bromigos
   vector ask`, and he answers in his console.
-- **The session.** Its ghost's face, title, callsign and role ("REDLINE · coder", from the
-  public roster's `roster.json`; a session with no public ghost says what kind of work it is),
+- **The session.** Its ghost's face, title and name ("Builder · Max", from the cast; a session
+  whose record names no ghost wears the ghost its kind implies, and a person's own says so),
   company and where it came from,
   then three actions:
   - **Watch** follows its events in a terminal (`bromigos ghosts watch`). Watching never
@@ -641,7 +641,7 @@ The same three views as a short loop, made from the pictures above by `tools/med
   **Proof so far**: the checks as pills, from the system's own records (checked, not checked,
   or a review that blocks; a ghost's own summary is shown as claimed), and the proof shelf.
 
-A ghost's face opens its profile: its face, callsign, role, state and its work on this shift. Esc
+A ghost's face opens its profile: its face, name, job and handle, state and its work on this shift. Esc
 closes it.
 
 ### Answering on the desktop

@@ -613,7 +613,9 @@ function shiftRequest(o: Obj): ShiftRequest | null {
 }
 
 function shiftGhost(o: Obj): ShiftGhost | null {
-  const known = bool(o.known) && /^[A-Z0-9][A-Z0-9 .'-]{0,39}$/.test(str(o.callsign));
+  // a cast ghost's name ("Builder · Max"); an old lore callsign (REDLINE) is read too, and the views
+  // show it as the new ghost of its role (lib/ghosts.ts)
+  const known = bool(o.known) && /^(?:[A-Z][A-Za-z ]{0,30} · [A-Z][A-Za-z]{0,20}|[A-Z0-9][A-Z0-9 .'-]{0,39})$/.test(str(o.callsign));
   const lanes: Partial<Record<ShiftLane, number>> = {};
   const l = obj(o.lanes) ?? {};
   for (const k of SHIFT_LANES) if (num(l[k]) !== null) lanes[k] = num(l[k])!;

@@ -11,7 +11,7 @@
 // its age and its company. Open requests a ghost asked are shown with who asked, the exact operation,
 // what holds on the answer, and its options as choices; the other ways to answer (the phone, a
 // terminal) are folded behind the card's Details. Ghost cards show who is on the shift, by callsign; a
-// ghost that isn't on the public roster is a plain mark, and a person's own session a person.
+// ghost of the cast is its job's mark until its portrait lands, and a person's own session a person.
 import { useCallback, useEffect, useState } from "react";
 import { CardParts, PurposeLine } from "@/components/AskCard";
 import { ActWhy, Choices } from "@/components/Choices";
@@ -19,7 +19,7 @@ import { sendChoice } from "@/lib/act";
 import { Capped } from "@/components/More";
 import { answerChoices } from "@/lib/choices";
 import { Icon } from "@/components/ui";
-import roster from "@/lib/ghost-roster.gen.json";
+import { castGhost, ghostName, monogram, roleOf } from "@/lib/ghosts";
 import { api } from "@/lib/api/client";
 import type { ShiftDoc, ShiftGhost, ShiftLane, ShiftRequest, ShiftRoom, ShiftRow } from "@/lib/api/types";
 import { useLab } from "@/lib/lab";
@@ -107,26 +107,22 @@ const ago = (iso: string | null): string => {
   return s < 60 ? "now" : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`;
 };
 
-const FACE_ID: Record<string, { id: string; role: string }> = Object.fromEntries(
-  (roster.ghosts as { id: string; callsign: string; role: string }[]).map((g) => [g.callsign, { id: g.id, role: g.role }]),
-);
-export const roleOf = (callsign: string | null | undefined): string => {
-  const r = callsign ? FACE_ID[callsign]?.role ?? "" : "";
-  return r === "ci_doctor" ? "CI doctor" : r.replace(/_/g, " ");
-};
+export { roleOf };
 const LANE_TONE: Record<ShiftLane, string> = { needs_you: "amber", working: "accent", waiting: "idle", finished: "done" };
 
 /** A ghost's round face, its ring and corner dot in its state's tone (GHOST_UI.md, "Ghost avatar"):
- *  the public roster's portrait, or the plain mark for any other ghost, or a person (the person
+ *  the cast ghost's portrait, or its job's mark until it has one, the plain mark for an id of no
+ *  ghost, or a person (the person
  *  icon) for no ghost: a person's own session, or who answered. */
 export function Face({ ghost, lane, size = 36, who }: { ghost: string | null | undefined; lane: ShiftLane | "idle"; size?: number;
   /** A person with no ghost (who answered): their initials in the badge, their name in its hint. */
   who?: string }) {
-  const known = ghost ? FACE_ID[ghost] : undefined;
+  const known = castGhost(ghost);
   const tone = lane === "idle" ? "idle" : LANE_TONE[lane];
   return (
     <span className={`gx-face gx-${tone}`} style={{ width: size, height: size }} aria-hidden="true" title={!ghost && who ? `${who}: who answered` : undefined}>
-      {known ? <img src={`/ghosts/${known.id}-128.webp`} alt="" width={size} height={size} />
+      {known?.portrait ? <img src={`/ghosts/${known.id}-128.webp`} alt="" width={size} height={size} />
+        : known ? <span className="gx-job" data-icon={known.icon} title={known.callsign}>{monogram(known)}</span>
         : ghost ? <span className="gx-mark">◇</span>
         : who && initials(who) ? <span className="gx-initials">{initials(who)}</span>
         : <span className="gx-mark gx-person"><Icon id="i-person" size={size >= 40 ? 20 : 16} /></span>}
@@ -248,10 +244,10 @@ const until = (iso: string | null): string => {
   return s < 3600 ? `in ${Math.max(1, Math.floor(s / 60))}m` : s < 86400 ? `in ${Math.floor(s / 3600)}h` : `in ${Math.floor(s / 86400)}d`;
 };
 
-/** "DEEPWIRE on GS-231" → "DEEPWIRE": who asked, for the face. */
+/** "Security · Kai on GS-231" → "Security · Kai": who asked, for the face; the lead's VECTOR too. */
 const askerOf = (q: ShiftRequest): string | null => {
   const who = (q.asked_by || "").split(" on ")[0];
-  return FACE_ID[who] ? who : null;
+  return castGhost(who)?.callsign ?? (q.asked_by ? ghostName(null) : null);
 };
 
 /** What holds on a ghost's question, in one line under it: its cost, the work that waits for the
@@ -275,7 +271,7 @@ function RequestCard({ q, co, repo, canAct }: { q: ShiftRequest; co: string; rep
   return (
     <li className={`rq-card gx-card gx-decision${q.reserved ? " rq-reserved" : ""}`}>
       <span className="gx-row">
-        <Face ghost={asker ?? (q.asked_by ? "◇" : null)} lane="needs_you" />
+        <Face ghost={asker} lane="needs_you" />
         <span className="gx-text">
           {/* the ghost's words: text, never a heading or a control */}
           <span className="rq-question">{q.question}</span>
@@ -403,21 +399,22 @@ function Working({ room, deep, unread, canAct }: { room: ShiftRoom; deep: boolea
 const LANE_WORD: Record<ShiftLane, string> = { needs_you: "needs you", working: "working", waiting: "waiting", finished: "finished" };
 const SHIFT_LANE_ORDER: ShiftLane[] = ["needs_you", "working", "waiting", "finished"];
 
-/** The crew: each ghost on the shift by face, callsign, role and state; an unlisted one is a plain mark. */
+/** The crew: each ghost on the shift by face, "Job · Name" and state. */
 function Crew({ room }: { room: ShiftRoom }) {
   if (room.ghosts.length === 0) return null;
   return (
-    <section className="gx-crew" aria-label="On shift" title="Who is on the shift: each ghost by face, callsign and role, and what they're doing">
+    <section className="gx-crew" aria-label="On shift" title="Who is on the shift: each ghost by face, job and name, and what they're doing">
       <ul className="gh-list" tabIndex={0} aria-label="The crew" title="The crew: scroll sideways on a narrow screen">
         {room.ghosts.map((g, i) => {
           const lane = SHIFT_LANE_ORDER.find((l) => g.lanes[l]) ?? "waiting";
           const lanes = SHIFT_LANE_ORDER.filter((l) => g.lanes[l]).map((l) => `${g.lanes[l]} ${LANE_WORD[l]}`).join(" · ");
+          const name = g.known && g.callsign ? castGhost(g.callsign)?.callsign ?? g.callsign : ghostName(null);
+          const handle = castGhost(name)?.handle;
           return (
-            <li key={g.callsign ?? `plain-${i}`} className={`gh-card${g.known ? "" : " gh-plain"}`}
-              title={g.known ? `${g.callsign}${roleOf(g.callsign) ? `, ${roleOf(g.callsign)}` : ""}: on ${g.sessions.join(", ")}${g.now ? ` · now: ${g.now}` : ""}` : "A ghost that isn't on the public roster: shown as a plain mark, never by name"}>
-              <Face ghost={g.known ? g.callsign : "◇"} lane={lane} size={44} />
-              <span className="gh-name">{g.known ? g.callsign : "unlisted ghost"}</span>
-              {g.known && roleOf(g.callsign) && <span className="gh-role">{roleOf(g.callsign)}</span>}
+            <li key={g.callsign ?? `plain-${i}`} className="gh-card"
+              title={`${name}${handle ? ` (${handle})` : ""}: on ${g.sessions.join(", ")}${g.now ? ` · now: ${g.now}` : ""}`}>
+              <Face ghost={name} lane={lane} size={44} />
+              <span className="gh-name">{name}</span>
               <span className={`gh-state gx-tone-${LANE_TONE[lane]}`}>{lanes}</span>
             </li>
           );

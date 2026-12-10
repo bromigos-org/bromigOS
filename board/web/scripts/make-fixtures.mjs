@@ -51,7 +51,7 @@ const shiftBusy = { ...shiftDoc, companies: shiftDoc.companies.map((c) => {
   const jobs = ["Mission Control", "Shift doctor", "Roadmap planner", "Model release check", "Model watch", "CI doctor", "CI doctor public", "Nightly notes",
     "Docs audit", "Dependency watch", "Security digest", "Release notes draft", "Backlog groomer", "Uptime digest", "Weekly brief", "Cost watch", "Lab doctor",
     "Tracker sync", "Changelog keeper", "Design review", "Asset check", "Link checker"];
-  const waiting = [...jobs.map((t, i) => row(900 + i, "schedule", t, "waiting", { ghost: "LIN YAO", phrase: "Queued · next run 02:00" })),
+  const waiting = [...jobs.map((t, i) => row(900 + i, "schedule", t, "waiting", { ghost: "Archivist · Ada", phrase: "Queued · next run 02:00" })),
     row(950, "tracker", "Tracker: EX", "waiting"), row(951, "interactive", "(untitled)", "waiting"),
     row(952, "fleet_task", "Docs: the release notes for the next version", "waiting", { next: "a reviewer", phrase: "Queued",
       plain_title: "Docs: the release notes for the next version", plain: "Waiting for a reviewer.", ask: null })];
@@ -71,7 +71,7 @@ const shiftBusy = { ...shiftDoc, companies: shiftDoc.companies.map((c) => {
   })];
   return { ...c, set_aside: undefined, schedules: jobs.map((name) => ({ ...c.schedules[0], name })),
     lanes: c.lanes.map((l) => (l.id === "waiting" ? { ...l, rows: waiting } : l.id === "working" ? { ...l, rows: working } : l)),
-    shelf, ghosts: [...c.ghosts, { callsign: "LIN YAO", mark: "", known: true, sessions: jobs.map((_, i) => `GS-${900 + i}`), lanes: { waiting: jobs.length }, now: "Queued" }] };
+    shelf, ghosts: [...c.ghosts, { callsign: "Archivist · Ada", mark: "", known: true, sessions: jobs.map((_, i) => `GS-${900 + i}`), lanes: { waiting: jobs.length }, now: "Queued" }] };
 }) };
 // a store from before the card shape and the purpose line (agents #280): no `card`, no `purpose`
 // anywhere, so every card keeps the board's own words

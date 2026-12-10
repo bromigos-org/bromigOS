@@ -24,7 +24,7 @@ class Tracker(Base):
         self.assertIn("module Settings", out)
         self.assertIn("by 2026-12-20", out)
         self.assertIn("EX-12", out)
-        self.assertIn("pat, FANDROID · cycle Cycle 4", out)
+        self.assertIn("pat, Builder · Max · cycle Cycle 4", out)
         self.assertIn("nobody", out)                          # a ticket nobody has says so
         self.assertIn("Other Co: 0 tickets", out)
 
@@ -36,8 +36,10 @@ class Tracker(Base):
         self.assertNotIn("EX-14", out)
 
     def test_ghost_and_all(self):
-        self.run_cli("tracker", "--ghost", "fandroid", "--all")
-        self.assertEqual((self.store.command.asked.get("assignee"), self.store.command.asked.get("open")), ("ghost:fandroid", "false"))
+        self.run_cli("tracker", "--ghost", "@ci-doctor", "--all")
+        self.assertEqual((self.store.command.asked.get("assignee"), self.store.command.asked.get("open")), ("ghost:ci_doctor", "false"))
+        self.run_cli("tracker", "--ghost", "fandroid", "--all")       # an old lore id: the cast ghost it became
+        self.assertEqual(self.store.command.asked.get("assignee"), "ghost:" + W.LEGACY["fandroid"])
 
     def test_refusals(self):
         self.assertEqual(self.run_cli("tracker", "--mine", "--ghost", "fandroid")[0], 2)

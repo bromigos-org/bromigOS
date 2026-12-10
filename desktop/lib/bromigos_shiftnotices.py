@@ -49,7 +49,7 @@ S = D.S
 WAIT = 25                         # seconds the store holds a read open
 PRESENCE_EVERY = 60               # the store's presence lasts 2 minutes
 ALIVE = "bromigos-shift-notices.alive"
-SUMMARY = {"request": "A ghost needs you", "asked_result": "What you asked for", "failure": "A shift failed",
+SUMMARY = {"request": "Your shift needs you", "asked_result": "What you asked for", "failure": "A shift failed",
            "digest": "The shift's digest"}
 URGENCY = {"request": "critical", "failure": "normal", "asked_result": "normal", "digest": "low"}
 
@@ -251,10 +251,12 @@ class Follower:
             self.state["locked"][key] = n
         else:
             a = self.about(n, route)
-            summary = a["question"] or (a["title"] if prio != "request" else "") or SUMMARY[prio]
-            body = S.clean(n.get("because"), 160)
             f = G.known(a["ghost"]) if G and a["ghost"] else {"known": False, "callsign": None}
-            name = f["callsign"].title() if f.get("callsign") else ""
+            name = f["callsign"] or ""
+            # a request with no question to show: the ghost by its name ("Builder · Max needs you"), never "a ghost"
+            asks = f"{name} needs you" if prio == "request" and name else ""
+            summary = a["question"] or (a["title"] if prio != "request" else "") or asks or SUMMARY[prio]
+            body = S.clean(n.get("because"), 160)
             app = " · ".join(x for x in ("Shift", a["tenant"], name) if x)
             icon = G.face_path(a["ghost"], 96) if G and f.get("known") else None
             self.state["locked"].pop(key, None)

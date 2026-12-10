@@ -3,7 +3,7 @@ Command Center · all companies: Example Co, Other Co
 
 Needs you (4)
   !! [Example Co] Q-41   Which track goes under the demo video?      due in 21 h
-       Direction · DEEPWIRE · GS-13
+       Direction · Security · Kai · GS-13
        bromigos ghosts answer Q-41 --choice house --company example-co
   !  [Other Co]   Q-7    Add the job Stale tickets?                due in 2 days
        mon 09:00 Los Angeles · reads the tracker · digest only · Plan tokens ·…
@@ -11,18 +11,18 @@ Needs you (4)
   !  [Example Co] GS-4   Competitor watch failed
        a job failed · Its last run failed; it tries once more inside its window…
      [Example Co] GS-11  Board: sprites flicker on resize
-       stuck · Stuck · fix rounds used up · REDLINE
+       stuck · Stuck · fix rounds used up · Builder · Max
 
 Going on now (2)
      [Other Co]   GS-31  Fix the checkout redirect                        22 min
-       Checks running · REDLINE
+       Checks running · Builder · Max
      [Example Co] GS-13  Add a dark mode switch to the settings page      48 min
-       Reviewing · gate · FANDROID
+       Reviewing · gate · Builder · Max
 
 Coming up today (3)
-  12:20  [Example Co] Shift doctor · FAILSAFE · every :20 (12 more today)
-  16:00  [Other Co]   Weekly recap · NIXIE
-  18:00  [Example Co] Agent summary · SIBYL
+  12:20  [Example Co] Shift doctor · Analyst · Nate · every :20 (12 more today)
+  16:00  [Other Co]   Weekly recap · Analyst · Nate
+  18:00  [Example Co] Agent summary · Analyst · Nate
   This week (jobs a day, * today)
   Sat 28* █5  Sun 29 ▂1  Mon 30 ▃2  Tue 1  0  Wed 2 ▂1  Thu 3  0  Fri 4 ▂1
 

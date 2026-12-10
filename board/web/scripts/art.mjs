@@ -15,9 +15,10 @@ const mascot = process.env.BOARD_MASCOT || new URL("../../../mascot/", import.me
 const out = new URL("../public/lamplight/", import.meta.url).pathname;
 
 const CREW = ["owl", "owl-scan", "lineman", "lineman-stand", "noir"];
-// The public roster's faces and roles (desktop/art/ghosts: tools/ghost-faces/make.py) for the company
-// room: ghosts/<id>-128.webp into public/ghosts/, and roster.json into lib/ghost-roster.gen.json, which
-// the room imports. A build elsewhere names the folder in BOARD_GHOSTS.
+// The cast (desktop/art/ghosts/cast.json, the agents repository's ghosts/cast.json): every ghost is its
+// job plus a short name, "Builder · Max". Its portrait, ghosts/faces/<id>-128.webp, goes into
+// public/ghosts/ when it exists (a ghost with none shows its job's mark), and the cast into
+// lib/ghost-roster.gen.json, which the room imports. A build elsewhere names the folder in BOARD_GHOSTS.
 const ghosts = process.env.BOARD_GHOSTS || new URL("../../../desktop/art/ghosts/", import.meta.url).pathname;
 const faces = new URL("../public/ghosts/", import.meta.url).pathname;
 const rosterOut = new URL("../lib/ghost-roster.gen.json", import.meta.url).pathname;
@@ -75,18 +76,21 @@ for (const [shell, loop] of Object.entries(STILLS)) {
 }
 console.log(`art: ${CREW.length} cut-outs and ${Object.keys(STILLS).length} portraits in public/lamplight/`);
 
-const rosterFile = join(ghosts, "roster.json");
-if (!existsSync(rosterFile)) fail(`${rosterFile} is missing (the ghosts' faces live in desktop/art/ghosts; BOARD_GHOSTS names it).`);
-const roster = JSON.parse(readFileSync(rosterFile, "utf8"));
+const castFile = join(ghosts, "cast.json");
+if (!existsSync(castFile)) fail(`${castFile} is missing (the ghosts' cast lives in desktop/art/ghosts; BOARD_GHOSTS names it).`);
+const cast = JSON.parse(readFileSync(castFile, "utf8"));
 rmSync(faces, { recursive: true, force: true });
 mkdirSync(faces, { recursive: true });
 const ids = [];
-for (const g of roster.ghosts ?? []) {
-  if (!/^[a-z0-9_]{1,40}$/.test(g.id ?? "")) continue;
+const ID = /^[a-z][a-z0-9_]{0,40}$/;
+for (const g of cast.ghosts ?? []) {
+  if (!ID.test(g.id ?? "")) continue;
   const from = join(ghosts, "faces", `${g.id}-128.webp`);
-  if (!existsSync(from)) fail(`${from} is missing.`);
-  copyFileSync(from, join(faces, `${g.id}-128.webp`));
-  ids.push({ id: g.id, callsign: String(g.callsign ?? "").toUpperCase(), role: String(g.role ?? "") });
+  const portrait = existsSync(from);
+  if (portrait) copyFileSync(from, join(faces, `${g.id}-128.webp`));
+  ids.push({ id: g.id, callsign: String(g.display ?? `${g.job} · ${g.name}`), job: String(g.job ?? ""), name: String(g.name ?? ""),
+             handle: String(g.handle ?? ""), icon: String(g.icon ?? ""), role: String((g.roles ?? [])[0] ?? ""), portrait });
 }
-writeFileSync(rosterOut, JSON.stringify({ ghosts: ids }, null, 1) + "\n");
-console.log(`art: ${ids.length} ghost faces in public/ghosts/ and their roles in lib/ghost-roster.gen.json`);
+const pick = (o) => Object.fromEntries(Object.entries(o ?? {}).filter(([k, v]) => ID.test(k) && ids.some((g) => g.id === v)));
+writeFileSync(rosterOut, JSON.stringify({ ghosts: ids, legacy: pick(cast.legacy), kinds: pick(cast.kinds) }, null, 1) + "\n");
+console.log(`art: the cast of ${ids.length} ghosts in lib/ghost-roster.gen.json, ${ids.filter((g) => g.portrait).length} with a portrait in public/ghosts/`);

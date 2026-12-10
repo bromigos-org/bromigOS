@@ -109,7 +109,7 @@ class Overview(Base):
         cycle = next(i for i in doc["calendar"] if i["kind"] == "cycle_end")
         self.assertEqual((cycle["done"], cycle["total"]), (5, 12))
         intake = next(n for n in doc["needs_you"] if n["kind"] == "intake")
-        self.assertEqual((intake["ref"], intake["ghost"], intake["urgency"]), ("EX-40", "fandroid", 0))
+        self.assertEqual((intake["ref"], intake["ghost"], intake["urgency"]), ("EX-40", "tester", 0))
         fold = next(i for i in doc["calendar"] if i["kind"] == "due" and i["folded"] and i["count"] > 1)
         self.assertEqual((fold["count"], fold["refs"][:2], fold["title"]), (23, ["EX-20", "EX-21"], "23 tickets due"))
         # a member's own ticket (the store's `for`): this browser is not signed in with that account,
@@ -118,12 +118,12 @@ class Overview(Base):
         self.assertEqual((back["count"], back["yours"]), (1, False))
         self.assertNotIn("EX-13", [i.get("ref") for i in doc["calendar"] if not i["folded"]])
         self.assertEqual([(p["company"], p["open"]) for p in doc["any_ghost"]], [("example-co", 15)])
-        plate = next(g for g in doc["crew"] if g["company"] == "example-co" and g["ghost"] == "fandroid")["plate"]
+        plate = next(g for g in doc["crew"] if g["company"] == "example-co" and g["ghost"] == "tester")["plate"]
         self.assertEqual((plate["open"], plate["started"], plate["due_soon"], [i["ref"] for i in plate["items"]]), (2, 1, 1, ["EX-12", "EX-14"]))
         hourly = [i for i in doc["calendar"] if i["every"]]
         self.assertTrue(hourly and all(i["count"] for i in hourly))      # an hourly job folded to a line a day
         self.assertEqual(len(doc["schedules"]), 15)
-        self.assertEqual({g["ghost"] for g in doc["crew"] if g["company"] == "example-labs"} >= {"sibyl", "nixie"}, True)
+        self.assertEqual({g["ghost"] for g in doc["crew"] if g["company"] == "example-labs"} >= {"analyst", "writer"}, True)
         for k in NEVER:
             self.assertNotIn(k, set(keys(doc)), k)
 

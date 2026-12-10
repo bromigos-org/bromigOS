@@ -461,7 +461,8 @@ these tokens: no DRIFTGLASS token and no fixed colour. `tests/ghost-shell.spec.t
 in every world. Each company's colour on the Command Center is `--co-0` to `--co-7`
 (`styles/overview.css`), by the index the session store gives the company: the eight hues
 every bromigOS surface uses for companies ([shift.md](shift.md#the-command-center)). The ghosts' faces and roles come from `desktop/art/ghosts/`, copied into
-`public/ghosts/` and `lib/ghost-roster.gen.json` by `scripts/art.mjs` at build time.
+`public/ghosts/` (the portraits made so far) and `lib/ghost-roster.gen.json` (the cast, from
+`desktop/art/ghosts/cast.json`) by `scripts/art.mjs` at build time.
 
 Geist Mono and Geist come from the `ttf-geist-mono` and `ttf-geist` packages: the page's
 `fonts/` folder holds links to their files. The page fetches nothing from another site.
@@ -1564,7 +1565,7 @@ you're the lab's owner, signed in with your Bromigos account, a choice is sent a
   **Drop it** (`POST /v1/t/{company}/sessions/{id}/decide`, the store's one route for a
   card's choice). The card says "Your choice is in: the shift carries it out and says here
   what came of it." While it does, the card says so instead of its buttons; then it shows
-  the shift's own line ("Started again, narrower: REDLINE is on it.", "Refused: no
+  the shift's own line ("Started again, narrower: Builder · Max is on it.", "Refused: no
   coordinator is set up for this company.").
 - A ghost's question gets your answer (`POST /v1/t/{company}/requests/{id}/answer`).
 - Anything no route takes yet (a failed job's **Run it again**, a proposal's **Accept**, a

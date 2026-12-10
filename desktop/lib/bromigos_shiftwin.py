@@ -155,7 +155,7 @@ def evidence(events):
         elif typ == "review.verdict":
             verdict = str(p.get("verdict", "")).lower()
             who = S.clean(p.get("reviewer"), 24)
-            name = (G.known(who)["callsign"] or who or "a reviewer").title()
+            name = G.known(who, "review", "reviewer")["callsign"] or G.who(None, "review", "reviewer")
             if verdict in S.APPROVED:
                 out.append({"kind": "ok", "text": f"Review: {name} approved", "tip": S.clean(p.get("note"), 160)})
             elif verdict in S.BLOCKING:
@@ -749,10 +749,10 @@ class Window:
                                f"Expires {v['expires']}: with no answer, the work holds" if v["expires"] else None,
                                valign=Gtk.Align.CENTER))
         row.set_child(box)
-        row.set_tooltip_text(f"{v['word']}, asked by {v['asked_by'] or 'a ghost'}" + (f", {v['cost']}" if v["cost"] else "")
+        row.set_tooltip_text(f"{v['word']}, asked by {v['asked_by'] or G.who(None)}" + (f", {v['cost']}" if v["cost"] else "")
                              + "\nClick to read it and answer")
         row.update_property([Gtk.AccessibleProperty.LABEL],
-                            [f"{f['callsign'] or 'A ghost'} asks: {v['question']}. {line}. Needs you"])
+                            [f"{f['callsign'] or G.who(None)} asks: {v['question']}. {line}. Needs you"])
         return row
 
     def _asker(self, v):
@@ -923,7 +923,7 @@ class Window:
         ghost = self._asker(v)
         head.append(self._face(ghost, "needsYou", 24, profile=False))
         f = G.known(ghost)
-        head.append(self._label(" · ".join(x for x in ((f["callsign"] or "A ghost").title(), v["word"],
+        head.append(self._label(" · ".join(x for x in (G.who(ghost), v["word"],
                                                        "owner only" if v["reserved"] else "") if x),
                                 "ghost-amber-text ghost-small", hexpand=True))
         if v["expires"]:
@@ -944,7 +944,7 @@ class Window:
         card = self._card("glow red" if bad else "small", spacing=4)
         card.set_tooltip_text("The one thing worth knowing first, from the session's evidence")
         who = G.known(f["who"])["callsign"] or f["who"]
-        card.append(self._label(f["verb"] + (f" · {who.title() if who.isupper() else who.capitalize()}" if who else ""),
+        card.append(self._label(f["verb"] + (f" · {who if '·' in who else who.title() if who.isupper() else who.capitalize()}" if who else ""),
                                 "ghost-caption " + ("ghost-red-text" if bad else "ghost-ink3")))
         card.append(self._label(f["text"], "ghost-body", wrap=True))
         return card
@@ -1061,7 +1061,7 @@ class Window:
                 line.append(G.icon(Gtk, EVENT_ICON.get(ln["icon"], "document-edit-symbolic"), 15, "sw-work-icon"))
                 line.append(self._label(ln["verb"], "sw-work-verb"))
                 who = G.known(ln["who"])["callsign"]
-                text = (f"{who.title()} · " if who and e.get("type") == "review.verdict" else "") + ln["text"]
+                text = (f"{who} · " if who and e.get("type") == "review.verdict" else "") + ln["text"]
                 line.append(self._label(text, "sw-work-text", ellipsize=3, hexpand=True))
                 line.append(self._label("blocking" if bad and e.get("type") == "review.verdict" else ln["when"],
                                         "sw-work-when", e.get("occurred_at") or ""))
@@ -1187,7 +1187,7 @@ class Window:
         Gtk = self.Gtk
         _clear(self.composer)
         self.composer_area.set_visible(True)
-        name = (r["ghost"].title() if r["ghost"] and r["ghost"].isupper() else r["ghost"]) or "your session"
+        name = r["ghost"] or "your session"
         caps = {c["name"]: c for c in S.capabilities(s)}
         msg, ctl = caps.get("message") or {}, caps.get("control") or {}
         can_stop = S.W.can_stop(ctl)
@@ -1234,7 +1234,7 @@ class Window:
 
     def _set_mode(self, m, s, r, rebuild=False):
         self.mode = m
-        name = (r["ghost"].title() if r["ghost"] and r["ghost"].isupper() else r["ghost"]) or "your session"
+        name = r["ghost"] or "your session"
         caps = {c["name"]: c for c in S.capabilities(s)}
         msg, ctl = caps.get("message") or {}, caps.get("control") or {}
         stopping = m == "stop" and S.W.can_stop(ctl)
@@ -1486,7 +1486,7 @@ class Window:
         _clear(self.top)
         self.top.append(self._face(ghost, "needsYou", 44))
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True, valign=Gtk.Align.CENTER)
-        text.append(self._label(f"{(f['callsign'] or 'A ghost').title()} asks", "ghost-cardTitle"))
+        text.append(self._label(f"{f['callsign'] or G.who(ghost)} asks", "ghost-cardTitle"))
         text.append(self._label(" · ".join(x for x in (v["word"], self.tenant, f"on {v['short_session']}"
                                                        if v["short_session"] else "") if x), "sw-meta"))
         self.top.append(text)
@@ -1580,7 +1580,7 @@ class Window:
         exp.add_css_class("sw-details")
         grid = Gtk.Grid(column_spacing=14, row_spacing=4, margin_top=6, margin_start=4)
         facts = [("Short id", v["short"]), ("Request", v["request_id"]), ("Scope", v["scope"] or "not given"),
-                 ("Asked by", v["asked_by"] or "a ghost"), ("Expires", v["expires"] or "not given")]
+                 ("Asked by", v["asked_by"] or G.who(None)), ("Expires", v["expires"] or "not given")]
         for i, (k, val) in enumerate(facts):
             grid.attach(self._label(k, "sw-meta"), 0, i, 1, 1)
             grid.attach(self._label(val, "sw-meta-mono", selectable=True, wrap=True, hexpand=True), 1, i, 1, 1)
@@ -1652,10 +1652,7 @@ class Window:
         body.append(self._face(f["id"], LANE_STATE.get(lane, "idle"), 112, profile=False))
         body.append(self._label(f["callsign"], "sw-profile-name"))
         chips = Gtk.Box(spacing=6)
-        role = G.role(f["id"])
-        chips.append(self._chip(role.capitalize() if role else "Ghost", "",
-                                "Its role on the shift, from the public roster" if role else
-                                "One of the public roster's ghosts"))
+        chips.append(self._chip(f["job"], "", f"Its job on the shift; call it {f['handle']}"))
         if lane:
             chips.append(self._chip(S.LANE_TITLE[lane], {"needs_you": "amber", "working": "ok"}.get(lane, "pending")))
         chips.append(self._label(self.tenant or "", "sw-meta"))

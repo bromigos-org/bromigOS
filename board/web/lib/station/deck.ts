@@ -63,8 +63,12 @@ export interface DeckOptions {
   /** Where the art is served ("/post/"), and the ghosts' portraits ("/ghosts/"). */
   base: string;
   faces: string;
-  /** Callsigns by id: the public roster. A ghost that isn't in it is a plain mark, never named. */
+  /** Names by id ("Builder · Max"): the cast, old lore callsigns as the new ghost of their role. Any other id is a plain mark, never named. */
   names: Record<string, string>;
+  /** A portrait-less ghost's job mark ("B") by id: shown in its badge until its portrait lands. */
+  marks?: Record<string, string>;
+  /** The cast id whose portrait an id wears. */
+  faceIds?: Record<string, string>;
   reduced?: boolean;
   /** A ghost or a line was pressed: the board's own route for its session ("c/<co>/s/<id>"). */
   onOpen?: (route: string) => void;
@@ -265,10 +269,12 @@ export class DeckView {
     node.append(ring);
     // the badge: the ghost's own portrait, a small hologram that travels over its head
     const badge = el("span", "badge"), name = this.name(f.ghost);
-    if (name) { const im = el("img"); im.alt = ""; im.src = `${this.o.faces}${f.ghost}-128.webp`; badge.append(im); }
+    const mark = this.o.marks?.[f.ghost];
+    if (name && mark) { badge.classList.add("job"); badge.textContent = mark; }
+    else if (name) { const im = el("img"); im.alt = ""; im.src = `${this.o.faces}${this.o.faceIds?.[f.ghost] ?? f.ghost}-128.webp`; badge.append(im); }
     else { badge.classList.add("plain"); badge.textContent = "◇"; }
     const tag = el("span", "tag");
-    tag.textContent = name ?? "A ghost not on the public roster";
+    tag.textContent = name ?? "Builder";
     node.append(badge, tag);
     this.stage.append(node);
     const hit = this.hit("fig at");
@@ -458,7 +464,7 @@ export class DeckView {
     this.say(this.padHit, this.placeWords("pad"));
     this.say(this.unkHit, this.placeWords("unknown"));
     for (const v of this.figViews.values()) {
-      const f = v.f, name = this.name(f.ghost) ?? "A ghost not on the public roster", w = f.work;
+      const f = v.f, name = this.name(f.ghost) ?? "Builder", w = f.work;
       const text = !m.known ? "The store hasn't been read, so nobody is shown at work."
         : w ? `${name}: ${m.where(f)}. ${quote(w)} ${w.rule.says}${w.open ? " Press to open it." : ""}`
           : `${name}: ${m.where(f)}.`;

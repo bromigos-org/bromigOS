@@ -1,30 +1,30 @@
 Week of Sat 28 Nov · Example Co, Other Co
 
 Sat 28 Nov · today
-  00:20  [Example Co] Shift doctor · every :20, 11 runs · FAILSAFE
-  08:02  [Example Co] Competitor watch · SABLE · failed
-  12:20  [Example Co] Shift doctor · every :20, 12 runs · FAILSAFE
-  16:00  [Other Co]   Weekly recap · NIXIE
-  18:00  [Example Co] Agent summary · SIBYL
+  00:20  [Example Co] Shift doctor · every :20, 11 runs · Analyst · Nate
+  08:02  [Example Co] Competitor watch · Analyst · Nate · failed
+  12:20  [Example Co] Shift doctor · every :20, 12 runs · Analyst · Nate
+  16:00  [Other Co]   Weekly recap · Analyst · Nate
+  18:00  [Example Co] Agent summary · Analyst · Nate
 
 Sun 29 Nov
   09:00  [Example Co] due  Q-41 expires
-  18:00  [Example Co] Agent summary · SIBYL
+  18:00  [Example Co] Agent summary · Analyst · Nate
 
 Mon 30 Nov
-  15:00  [Other Co]   Market research · SABLE
-  15:00  [Example Co] Mission Control · SIBYL
+  15:00  [Other Co]   Market research · Analyst · Nate
+  15:00  [Example Co] Mission Control · Analyst · Nate
 
 Tue 01 Dec
   Nothing.
 
 Wed 02 Dec
-  19:00  [Other Co]   Founders brief · SIBYL · paused
+  19:00  [Other Co]   Founders brief · Analyst · Nate · paused
 
 Thu 03 Dec
   Nothing.
 
 Fri 04 Dec
-  00:00  [Example Co] Weekly recap · NIXIE
+  00:00  [Example Co] Weekly recap · Analyst · Nate
 
 Times are this computer's. --day, --week or --month; --company narrows.

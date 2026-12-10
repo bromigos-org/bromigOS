@@ -28,7 +28,7 @@
     "session_id": "ses_aaaaaaaaaaaaaaaaaaaaaaa2b4",
     "short_id": "GS-214",
     "ghost": {
-     "id": "deepwire",
+     "id": "security",
      "roster": "public",
      "assigned_by": "role",
      "identity_version": "91a5f1aecd434b4f59f59415db0c94fe5296f009"
@@ -157,7 +157,7 @@
     "session_id": "ses_aaaaaaaaaaaaaaaaaaaaaaaba4",
     "short_id": "GS-12",
     "ghost": {
-     "id": "sable",
+     "id": "scout",
      "roster": "public",
      "assigned_by": "role",
      "identity_version": "91a5f1aecd434b4f59f59415db0c94fe5296f009"
@@ -177,7 +177,7 @@
     "session_id": "ses_aaaaaaaaaaaaaaaaaaaaaaab99",
     "short_id": "GS-199",
     "ghost": {
-     "id": "redline",
+     "id": "builder",
      "roster": "public",
      "assigned_by": "role",
      "identity_version": "91a5f1aecd434b4f59f59415db0c94fe5296f009"
@@ -212,7 +212,7 @@
     "short_id": "EX-40",
     "ref": "EX-40",
     "ghost": {
-     "id": "fandroid"
+     "id": "tester"
     },
     "url": "https://tracker.example.com/example-co/browse/EX-40/",
     "session_id": "ses_aaaaaaaaaaaaaaaaaaaaaaa1t1",
@@ -229,7 +229,7 @@
     "kind": "fleet_task",
     "title": "Fix the checkout redirect",
     "ghost": {
-     "id": "redline",
+     "id": "builder",
      "roster": "public",
      "assigned_by": "role",
      "identity_version": "91a5f1aecd434b4f59f59415db0c94fe5296f009"
@@ -253,7 +253,7 @@
     "kind": "fleet_task",
     "title": "Shift window: week calendar",
     "ghost": {
-     "id": "fandroid",
+     "id": "tester",
      "roster": "public",
      "assigned_by": "role",
      "identity_version": "91a5f1aecd434b4f59f59415db0c94fe5296f009"
@@ -277,7 +277,7 @@
     "kind": "schedule",
     "title": "Shift doctor",
     "ghost": {
-     "id": "failsafe",
+     "id": "ci_doctor",
      "roster": "public",
      "assigned_by": "role",
      "identity_version": "91a5f1aecd434b4f59f59415db0c94fe5296f009"
@@ -299,7 +299,7 @@
     "title": "Founders meeting brief",
     "schedule_id": "founders-brief",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -317,7 +317,7 @@
     "title": "Agent summary",
     "schedule_id": "agent-summary",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -337,7 +337,7 @@
     "state": "planned",
     "count": 24,
     "every": "hourly :20",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -356,7 +356,7 @@
     "title": "CI doctor",
     "schedule_id": "ci-doctor",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -374,7 +374,7 @@
     "title": "CI doctor (public)",
     "schedule_id": "ci-doctor-public",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -392,7 +392,7 @@
     "title": "Mission Control",
     "schedule_id": "mission-control",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -410,7 +410,7 @@
     "title": "Mission Control",
     "schedule_id": "mission-control",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -428,7 +428,7 @@
     "title": "Stale triage",
     "schedule_id": "stale-triage",
     "state": "planned",
-    "ghost": "nixie",
+    "ghost": "writer",
     "ghost_role": "scribe",
     "model_tier": "subscription",
     "tools": [
@@ -458,7 +458,7 @@
     "title": "Founders meeting brief",
     "schedule_id": "founders-brief",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -476,7 +476,7 @@
     "title": "Agent summary",
     "schedule_id": "agent-summary",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -496,7 +496,7 @@
     "state": "planned",
     "count": 24,
     "every": "hourly :20",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -515,7 +515,7 @@
     "title": "CI doctor",
     "schedule_id": "ci-doctor",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -533,7 +533,7 @@
     "title": "CI doctor (public)",
     "schedule_id": "ci-doctor-public",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -551,7 +551,7 @@
     "title": "Mission Control",
     "schedule_id": "mission-control",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -569,7 +569,7 @@
     "title": "Mission Control",
     "schedule_id": "mission-control",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -587,7 +587,7 @@
     "title": "Competitor watch",
     "schedule_id": "competitor-watch",
     "state": "planned",
-    "ghost": "sable",
+    "ghost": "scout",
     "ghost_role": "scout",
     "model_tier": "subscription",
     "tools": [
@@ -605,7 +605,7 @@
     "title": "Founders meeting brief",
     "schedule_id": "founders-brief",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -635,7 +635,7 @@
     "title": "Agent summary",
     "schedule_id": "agent-summary",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -655,7 +655,7 @@
     "state": "planned",
     "count": 24,
     "every": "hourly :20",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -674,7 +674,7 @@
     "title": "CI doctor",
     "schedule_id": "ci-doctor",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -692,7 +692,7 @@
     "title": "CI doctor (public)",
     "schedule_id": "ci-doctor-public",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -710,7 +710,7 @@
     "title": "Mission Control",
     "schedule_id": "mission-control",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -728,7 +728,7 @@
     "title": "Mission Control",
     "schedule_id": "mission-control",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -746,7 +746,7 @@
     "title": "Founders meeting brief",
     "schedule_id": "founders-brief",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -764,7 +764,7 @@
     "title": "Agent summary",
     "schedule_id": "agent-summary",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -784,7 +784,7 @@
     "state": "planned",
     "count": 24,
     "every": "hourly :20",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -803,7 +803,7 @@
     "title": "CI doctor",
     "schedule_id": "ci-doctor",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -821,7 +821,7 @@
     "title": "CI doctor (public)",
     "schedule_id": "ci-doctor-public",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -839,7 +839,7 @@
     "title": "Mission Control",
     "schedule_id": "mission-control",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -857,7 +857,7 @@
     "title": "Mission Control",
     "schedule_id": "mission-control",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -875,7 +875,7 @@
     "title": "Founders meeting brief",
     "schedule_id": "founders-brief",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -893,7 +893,7 @@
     "title": "Weekly recap",
     "schedule_id": "weekly-recap",
     "state": "planned",
-    "ghost": "nixie",
+    "ghost": "writer",
     "ghost_role": "scribe",
     "model_tier": "subscription",
     "tools": [
@@ -911,7 +911,7 @@
     "title": "Weekly recap",
     "schedule_id": "weekly-recap",
     "state": "planned",
-    "ghost": "nixie",
+    "ghost": "writer",
     "ghost_role": "scribe",
     "model_tier": "subscription",
     "tools": [
@@ -929,7 +929,7 @@
     "title": "Agent summary",
     "schedule_id": "agent-summary",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -949,7 +949,7 @@
     "state": "planned",
     "count": 24,
     "every": "hourly :20",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -968,7 +968,7 @@
     "title": "CI doctor",
     "schedule_id": "ci-doctor",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -986,7 +986,7 @@
     "title": "CI doctor (public)",
     "schedule_id": "ci-doctor-public",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -1004,7 +1004,7 @@
     "title": "Agent summary",
     "schedule_id": "agent-summary",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -1024,7 +1024,7 @@
     "state": "planned",
     "count": 24,
     "every": "hourly :20",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -1043,7 +1043,7 @@
     "title": "CI doctor",
     "schedule_id": "ci-doctor",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -1061,7 +1061,7 @@
     "title": "CI doctor (public)",
     "schedule_id": "ci-doctor-public",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -1079,7 +1079,7 @@
     "title": "Agent summary",
     "schedule_id": "agent-summary",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -1161,7 +1161,7 @@
     "seq": 23,
     "seen_seq": null,
     "ghost": {
-     "id": "fandroid",
+     "id": "tester",
      "roster": "public",
      "assigned_by": "role",
      "identity_version": "91a5f1aecd434b4f59f59415db0c94fe5296f009"
@@ -1179,7 +1179,7 @@
     "seq": 40,
     "seen_seq": null,
     "ghost": {
-     "id": "sibyl",
+     "id": "analyst",
      "roster": "public",
      "assigned_by": "role",
      "identity_version": "91a5f1aecd434b4f59f59415db0c94fe5296f009"
@@ -1197,7 +1197,7 @@
     "seq": 120,
     "seen_seq": null,
     "ghost": {
-     "id": "failsafe",
+     "id": "ci_doctor",
      "roster": "public",
      "assigned_by": "role",
      "identity_version": "91a5f1aecd434b4f59f59415db0c94fe5296f009"
@@ -1215,7 +1215,7 @@
     "seq": 18,
     "seen_seq": null,
     "ghost": {
-     "id": "nightshade",
+     "id": "planner",
      "roster": "public",
      "assigned_by": "role",
      "identity_version": "91a5f1aecd434b4f59f59415db0c94fe5296f009"
@@ -1233,7 +1233,7 @@
     "seq": 61,
     "seen_seq": null,
     "ghost": {
-     "id": "sibyl",
+     "id": "analyst",
      "roster": "public",
      "assigned_by": "role",
      "identity_version": "91a5f1aecd434b4f59f59415db0c94fe5296f009"
@@ -1307,7 +1307,7 @@
     "state": "planned",
     "count": 14,
     "every": "hourly :20",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -1326,7 +1326,7 @@
     "title": "CI doctor",
     "schedule_id": "ci-doctor",
     "state": "filed",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -1345,7 +1345,7 @@
     "title": "CI doctor (public)",
     "schedule_id": "ci-doctor-public",
     "state": "filed",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -1364,7 +1364,7 @@
     "title": "Mission Control",
     "schedule_id": "mission-control",
     "state": "filed",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -1383,7 +1383,7 @@
     "title": "Market research",
     "schedule_id": "market-research",
     "state": "filed",
-    "ghost": "sable",
+    "ghost": "scout",
     "ghost_role": "scout",
     "model_tier": "subscription",
     "tools": [
@@ -1402,7 +1402,7 @@
     "title": "Mission Control",
     "schedule_id": "mission-control",
     "state": "filed",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -1421,7 +1421,7 @@
     "title": "Stale triage",
     "schedule_id": "stale-triage",
     "state": "filed",
-    "ghost": "nixie",
+    "ghost": "writer",
     "ghost_role": "scribe",
     "model_tier": "subscription",
     "tools": [
@@ -1440,7 +1440,7 @@
     "title": "Content calendar",
     "schedule_id": "content-calendar",
     "state": "filed",
-    "ghost": "nixie",
+    "ghost": "writer",
     "ghost_role": "scribe",
     "model_tier": "subscription",
     "tools": [
@@ -1459,7 +1459,7 @@
     "title": "Founders meeting brief",
     "schedule_id": "founders-brief",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -1477,7 +1477,7 @@
     "title": "Agent summary",
     "schedule_id": "agent-summary",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -1497,7 +1497,7 @@
     "state": "planned",
     "count": 24,
     "every": "hourly :20",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -1516,7 +1516,7 @@
     "title": "CI doctor",
     "schedule_id": "ci-doctor",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -1534,7 +1534,7 @@
     "title": "CI doctor (public)",
     "schedule_id": "ci-doctor-public",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -1552,7 +1552,7 @@
     "title": "Mission Control",
     "schedule_id": "mission-control",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -1570,7 +1570,7 @@
     "title": "Mission Control",
     "schedule_id": "mission-control",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -1588,7 +1588,7 @@
     "title": "Stale triage",
     "schedule_id": "stale-triage",
     "state": "planned",
-    "ghost": "nixie",
+    "ghost": "writer",
     "ghost_role": "scribe",
     "model_tier": "subscription",
     "tools": [
@@ -1618,7 +1618,7 @@
     "title": "Founders meeting brief",
     "schedule_id": "founders-brief",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -1636,7 +1636,7 @@
     "title": "Agent summary",
     "schedule_id": "agent-summary",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -1656,7 +1656,7 @@
     "state": "planned",
     "count": 24,
     "every": "hourly :20",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -1675,7 +1675,7 @@
     "title": "CI doctor",
     "schedule_id": "ci-doctor",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -1693,7 +1693,7 @@
     "title": "CI doctor (public)",
     "schedule_id": "ci-doctor-public",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -1711,7 +1711,7 @@
     "title": "Mission Control",
     "schedule_id": "mission-control",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -1729,7 +1729,7 @@
     "title": "Mission Control",
     "schedule_id": "mission-control",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -1747,7 +1747,7 @@
     "title": "Competitor watch",
     "schedule_id": "competitor-watch",
     "state": "planned",
-    "ghost": "sable",
+    "ghost": "scout",
     "ghost_role": "scout",
     "model_tier": "subscription",
     "tools": [
@@ -1765,7 +1765,7 @@
     "title": "Founders meeting brief",
     "schedule_id": "founders-brief",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -1795,7 +1795,7 @@
     "title": "Agent summary",
     "schedule_id": "agent-summary",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -1815,7 +1815,7 @@
     "state": "planned",
     "count": 24,
     "every": "hourly :20",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -1834,7 +1834,7 @@
     "title": "CI doctor",
     "schedule_id": "ci-doctor",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -1852,7 +1852,7 @@
     "title": "CI doctor (public)",
     "schedule_id": "ci-doctor-public",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -1870,7 +1870,7 @@
     "title": "Mission Control",
     "schedule_id": "mission-control",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -1888,7 +1888,7 @@
     "title": "Mission Control",
     "schedule_id": "mission-control",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -1906,7 +1906,7 @@
     "title": "Founders meeting brief",
     "schedule_id": "founders-brief",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -1924,7 +1924,7 @@
     "title": "Agent summary",
     "schedule_id": "agent-summary",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -1944,7 +1944,7 @@
     "state": "planned",
     "count": 24,
     "every": "hourly :20",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -1963,7 +1963,7 @@
     "title": "CI doctor",
     "schedule_id": "ci-doctor",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -1981,7 +1981,7 @@
     "title": "CI doctor (public)",
     "schedule_id": "ci-doctor-public",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -1999,7 +1999,7 @@
     "title": "Mission Control",
     "schedule_id": "mission-control",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -2017,7 +2017,7 @@
     "title": "Mission Control",
     "schedule_id": "mission-control",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -2035,7 +2035,7 @@
     "title": "Founders meeting brief",
     "schedule_id": "founders-brief",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -2053,7 +2053,7 @@
     "title": "Weekly recap",
     "schedule_id": "weekly-recap",
     "state": "planned",
-    "ghost": "nixie",
+    "ghost": "writer",
     "ghost_role": "scribe",
     "model_tier": "subscription",
     "tools": [
@@ -2071,7 +2071,7 @@
     "title": "Weekly recap",
     "schedule_id": "weekly-recap",
     "state": "planned",
-    "ghost": "nixie",
+    "ghost": "writer",
     "ghost_role": "scribe",
     "model_tier": "subscription",
     "tools": [
@@ -2089,7 +2089,7 @@
     "title": "Agent summary",
     "schedule_id": "agent-summary",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -2109,7 +2109,7 @@
     "state": "planned",
     "count": 24,
     "every": "hourly :20",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -2128,7 +2128,7 @@
     "title": "CI doctor",
     "schedule_id": "ci-doctor",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -2146,7 +2146,7 @@
     "title": "CI doctor (public)",
     "schedule_id": "ci-doctor-public",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -2164,7 +2164,7 @@
     "title": "Agent summary",
     "schedule_id": "agent-summary",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -2184,7 +2184,7 @@
     "state": "planned",
     "count": 24,
     "every": "hourly :20",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -2203,7 +2203,7 @@
     "title": "CI doctor",
     "schedule_id": "ci-doctor",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -2221,7 +2221,7 @@
     "title": "CI doctor (public)",
     "schedule_id": "ci-doctor-public",
     "state": "planned",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "ghost_role": "ci_doctor",
     "model_tier": "subscription",
     "tools": [
@@ -2239,7 +2239,7 @@
     "title": "Agent summary",
     "schedule_id": "agent-summary",
     "state": "planned",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "ghost_role": "analyst",
     "model_tier": "subscription",
     "tools": [
@@ -2362,7 +2362,7 @@
     "timezone": "America/Los_Angeles",
     "kind": "digest",
     "ghost_role": "analyst",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "tools": [
      "github-read"
     ],
@@ -2524,7 +2524,7 @@
     "timezone": "America/Los_Angeles",
     "kind": "digest",
     "ghost_role": "ci_doctor",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "tools": [
      "github-read"
     ],
@@ -2557,7 +2557,7 @@
     "timezone": "America/Los_Angeles",
     "kind": "digest",
     "ghost_role": "ci_doctor",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "tools": [
      "github-read"
     ],
@@ -2590,7 +2590,7 @@
     "timezone": "America/Los_Angeles",
     "kind": "digest",
     "ghost_role": "scribe",
-    "ghost": "nixie",
+    "ghost": "writer",
     "tools": [
      "github-read"
     ],
@@ -2623,7 +2623,7 @@
     "timezone": "America/Los_Angeles",
     "kind": "digest",
     "ghost_role": "scout",
-    "ghost": "sable",
+    "ghost": "scout",
     "tools": [
      "web"
     ],
@@ -2656,7 +2656,7 @@
     "timezone": "America/Los_Angeles",
     "kind": "digest",
     "ghost_role": "scribe",
-    "ghost": "nixie",
+    "ghost": "writer",
     "tools": [
      "github-read"
     ],
@@ -2689,7 +2689,7 @@
     "timezone": "America/Los_Angeles",
     "kind": "digest",
     "ghost_role": "analyst",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "tools": [
      "github-read"
     ],
@@ -2722,7 +2722,7 @@
     "timezone": "America/Los_Angeles",
     "kind": "doctor",
     "ghost_role": "ci_doctor",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "tools": [
      "github-read",
      "lab-read"
@@ -2756,7 +2756,7 @@
     "timezone": "America/Los_Angeles",
     "kind": "digest",
     "ghost_role": "scout",
-    "ghost": "sable",
+    "ghost": "scout",
     "tools": [
      "web"
     ],
@@ -2789,7 +2789,7 @@
     "timezone": "America/Los_Angeles",
     "kind": "digest",
     "ghost_role": "analyst",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "tools": [
      "github-read"
     ],
@@ -2822,7 +2822,7 @@
     "timezone": "America/Los_Angeles",
     "kind": "digest",
     "ghost_role": "scribe",
-    "ghost": "nixie",
+    "ghost": "writer",
     "tools": [
      "github-read"
     ],
@@ -2855,7 +2855,7 @@
     "timezone": "America/Los_Angeles",
     "kind": "digest",
     "ghost_role": "analyst",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "tools": [
      "github-read"
     ],
@@ -2888,7 +2888,7 @@
     "timezone": "America/Los_Angeles",
     "kind": "digest",
     "ghost_role": "scribe",
-    "ghost": "nixie",
+    "ghost": "writer",
     "tools": [
      "github-read"
     ],
@@ -2921,7 +2921,7 @@
     "timezone": "America/Los_Angeles",
     "kind": "digest",
     "ghost_role": "scribe",
-    "ghost": "nixie",
+    "ghost": "writer",
     "tools": [
      "github-read"
     ],
@@ -2995,7 +2995,7 @@
    },
    {
     "company": "example-co",
-    "ghost": "fandroid",
+    "ghost": "tester",
     "roles": [
      "coder"
     ],
@@ -3038,7 +3038,7 @@
    },
    {
     "company": "example-co",
-    "ghost": "redline",
+    "ghost": "builder",
     "roles": [
      "coder"
     ],
@@ -3066,7 +3066,7 @@
    },
    {
     "company": "example-co",
-    "ghost": "revolver_lynx",
+    "ghost": "gatekeeper",
     "roles": [
      "reviewer"
     ],
@@ -3094,7 +3094,7 @@
    },
    {
     "company": "example-co",
-    "ghost": "failsafe",
+    "ghost": "ci_doctor",
     "roles": [
      "ci_doctor"
     ],
@@ -3126,7 +3126,7 @@
    },
    {
     "company": "example-co",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "roles": [
      "analyst"
     ],
@@ -3157,7 +3157,7 @@
    },
    {
     "company": "example-co",
-    "ghost": "sable",
+    "ghost": "scout",
     "roles": [
      "scout"
     ],
@@ -3187,7 +3187,7 @@
    },
    {
     "company": "example-labs",
-    "ghost": "redline",
+    "ghost": "builder",
     "roles": [
      "coder"
     ],
@@ -3215,7 +3215,7 @@
    },
    {
     "company": "example-labs",
-    "ghost": "nightshade",
+    "ghost": "planner",
     "roles": [
      "coder"
     ],
@@ -3243,7 +3243,7 @@
    },
    {
     "company": "example-labs",
-    "ghost": "sibyl",
+    "ghost": "analyst",
     "roles": [
      "analyst"
     ],
@@ -3274,7 +3274,7 @@
    },
    {
     "company": "example-labs",
-    "ghost": "sable",
+    "ghost": "scout",
     "roles": [
      "scout"
     ],
@@ -3304,7 +3304,7 @@
    },
    {
     "company": "example-labs",
-    "ghost": "nixie",
+    "ghost": "writer",
     "roles": [
      "scribe"
     ],

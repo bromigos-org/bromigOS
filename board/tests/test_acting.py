@@ -602,16 +602,16 @@ class Decide(Acting):
                                         "class": "work"}
         t["events"][sid] += [ev(13, "choice.made", {"choice_id": "cho_" + "c" * 26, "choice": "retry_narrow", "surface": "board"}),
                              ev(14, "choice.outcome", {"choice_id": "cho_" + "c" * 26, "state": "done",
-                                                       "line": "Started again, narrower: REDLINE is on it."})]
+                                                       "line": "Started again, narrower: Builder · Max is on it."})]
         self.store.write_text(json.dumps(store))
         self.follow()
         self.sign_in_account()
         row = self.card()
-        self.assertEqual(row["choice"], {"kind": "retry_narrow", "state": "done", "line": "Started again, narrower: REDLINE is on it.",
+        self.assertEqual(row["choice"], {"kind": "retry_narrow", "state": "done", "line": "Started again, narrower: Builder · Max is on it.",
                                          "at": row["choice"]["at"]})
         texts = [x["text"] for x in row["timeline"]]
         self.assertIn("You chose: Try again, narrower.", texts)
-        self.assertIn("Started again, narrower: REDLINE is on it.", texts)
+        self.assertIn("Started again, narrower: Builder · Max is on it.", texts)
 
 
 class DecideBody(unittest.TestCase):

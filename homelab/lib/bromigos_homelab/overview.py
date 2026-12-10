@@ -140,11 +140,13 @@ def _list(v, limit):
 
 
 def _ghost(v):
-    """A ghost by its public id ({"id", …} or the id itself). The board draws only ids in its own
-    bundled public roster; anything else is a plain mark."""
+    """A ghost by its cast id ({"id", …} or the id itself); an old lore callsign becomes the new
+    ghost of its old role (bromigos_ghostwords.LEGACY). The board draws only ids of its own
+    bundled cast."""
     if isinstance(v, dict):
         v = v.get("id")
-    return _re(v, _GHOST)
+    v = _re(v, _GHOST)
+    return S.W.LEGACY.get(v, v) if v and v not in S.W.CAST else v
 
 
 def _tools(v):

@@ -677,7 +677,7 @@ export interface ShiftRequest {
   answer: string;
 }
 
-/** One ghost on the shift: a callsign from the public roster, or the plain mark for any other. */
+/** One ghost on the shift: its cast name ("Builder · Max"), or the plain mark for an id of no ghost. */
 export interface ShiftGhost {
   callsign: string | null;
   mark: string;

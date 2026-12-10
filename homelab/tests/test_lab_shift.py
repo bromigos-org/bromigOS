@@ -139,7 +139,7 @@ class ShiftTabTest(unittest.TestCase):
             seen["open"] = str(app.query_one("#shift-cc").render())
         self.run_app(steps, size=(160, 50), shot="shift-command-center.svg")
         self.assertTrue(seen["shown"])
-        for words in ("ALL COMPANIES", "NEEDS YOU", "NOW", "COMING UP", "DONE", "Example Co", "Other Co", "REDLINE"):
+        for words in ("ALL COMPANIES", "NEEDS YOU", "NOW", "COMING UP", "DONE", "Example Co", "Other Co", "Builder · Max"):
             self.assertIn(words, seen["band"])
         self.assertIn("c closes", seen["open"])
         self.assertGreater(seen["open"].count("\n"), seen["band"].count("\n"))
@@ -289,7 +289,7 @@ class ShiftTabTest(unittest.TestCase):
         self.assertIn("Only the owner answers it", seen["hints"]["req:Q-42"])
         self.assertIn("Money", seen["head"])
         self.assertIn("reserved: only the owner answers", seen["head"])
-        self.assertIn("Asked by DEEPWIRE on GS-231", seen["head"])
+        self.assertIn("Asked by Security · Kai on GS-231", seen["head"])
         self.assertIn("$24", seen["head"])
         self.assertIn("a answers it", seen["caps"])
 
@@ -462,7 +462,7 @@ class ShiftTabTest(unittest.TestCase):
         self.assertEqual(seen["keys"], ["Peek", "Attach", "Steer", "Queue", "Answer", "Mail", "Profile", "Next unseen"])
         self.assertTrue(opened and opened[0].startswith("https://github.com/example-co/"), opened)
         self.assertEqual(seen["profile"], "Profile")
-        self.assertIn("REDLINE", seen["profile_text"])
+        self.assertIn("Builder · Max", seen["profile_text"])
         self.assertIn("Coder", seen["profile_text"])
 
     def test_tab_order_keeps_the_old_keys(self):

@@ -19,7 +19,7 @@ ghosts](../manual/src/ghosts.md) page.
 | `lib/bromigos_ghosts.py` | The store client, the cache, the text views, `watch`, requests and answers, the inbox, read places, notices, and the local readers for brodecd and Claude Code. |
 | `lib/bromigos_ghostmail.py` | Slice 2b: registering an engine session, the local registrations, the Claude Code hook (install, remove, one turn), notes and mailboxes, editions, and the MCP server's tools. |
 | `bin/bromigos-ghosts-mcp` | The MCP server (stdio, the `mcp` SDK's `MCPServer`): `send`, `ask`, `inbox`. `bromigos ghosts mcp` runs it through the router. |
-| `lib/bromigos_ghostwords.py` | What every ghost surface shares: the public roster (faces), request category words, cost, audience and resolution words, and the Command Center's words (company chips, what needs you, calendar items, crew rows, cost tiers). The standard library only; the lab console ships its own copy as `bromigos_homelab/ghostwords.py`. |
+| `lib/bromigos_ghostwords.py` | What every ghost surface shares: the ghosts' cast (each ghost's job, name, handle and job icon), request category words, cost, audience and resolution words, and the Command Center's words (company chips, what needs you, calendar items, crew rows, cost tiers). The standard library only; the lab console ships its own copy as `bromigos_homelab/ghostwords.py`. |
 | `tests/ghosts/` | Tests against a stand-in store and a stand-in brodecd (`fake.py`, with the slice-2b routes in `fake_mail.py` and the Command Center's in `fake_command.py`, two companies: `example-co` and `other-co`), golden texts (`golden/`) and the public hygiene check (`test_hygiene.py`). |
 
 The lab console's Shift tab ([shift.md](shift.md)) reads the same store, from the same
@@ -191,7 +191,7 @@ lead the way the owner's BRODEC chat does, and the tick decides what starts.
 | `POST /v1/t/{tenant}/feedback` | `feedback` | `{schema, key, target {kind: session\|schedule\|ghost, ref}, rating: up\|down\|null, comment, device}` → `status` (`recorded`, `duplicate`) |
 | `POST /v1/t/{tenant}/direction` | `direct` | `{schema, key, text, voice: false, device}` → `status` (`queued`, `duplicate`), `direction_id` |
 
-Ghost ids are drawn only through the public roster (an unlisted id is `◇`), company names
+Ghost ids are drawn only through the cast (below, "Faces"), company names
 and titles are cleaned like every other text of the store's, and `color` is an index into
 the surface's own palette.
 
@@ -648,11 +648,37 @@ expiry. Then:
 
 The fields of a 409 (`resolution`, `current_version`) are read beside `error` or inside it.
 
-**Faces.** A session's `ghost` is `{id, roster, …}`. The client shows a callsign only for
-an id in the public roster in `bromigos_ghostwords.py` (the ghosts the public website
-lists) with roster `public` or none. Any other id is shown as the plain mark `◇`, and the
-id itself is never printed. A requester is "DEEPWIRE on GS-214", "the lead on GS-3" or "a
-ghost on GS-9".
+**Faces.** Every ghost is its job plus one short, normal name, shown "Job · Name" ("Builder ·
+Max") and called by its job (`@builder`); the cast is the agents repository's
+`ghosts/cast.json`, bundled as `desktop/art/ghosts/cast.json` and written into
+`bromigos_ghostwords.py` by `tools/ghost-cast/sync.py` (`tests/ghosts/test_cast.py` holds the
+two together). `bromigos ghosts cast` lists them:
+
+| Ghost | Handle | Ghost | Handle |
+|---|---|---|---|
+| Lead · VECTOR | `@lead` | Builder · Max | `@builder` |
+| Reviewer · Ruth | `@reviewer` | Gatekeeper · Grant | `@gatekeeper` |
+| Tester · Tess | `@tester` | Scout · Skye | `@scout` |
+| Researcher · Ian | `@researcher` | Writer · Paige | `@writer` |
+| Analyst · Nate | `@analyst` | Triage · Tom | `@triage` |
+| Planner · Owen | `@planner` | Plan Reviewer · Lena | `@plan-reviewer` |
+| Architect · Hugo | `@architect` | Risk Reviewer · Zoe | `@risk-reviewer` |
+| Verifier · Vera | `@verifier` | Design Judge · June | `@judge` |
+| Designer · Diego | `@designer` | CI Doctor · Cole | `@ci-doctor` |
+| Shift Doctor · Nina | `@shift-doctor` | Security · Kai | `@security` |
+| Archivist · Ada | `@archivist` | Ops · Otto | `@ops` |
+| Release · Leo | `@release` | Meeting Host · Mia | `@meeting-host` |
+| Desk · Ben | `@desk` | Mail · Ellie | `@mail` |
+
+A session's `ghost` is `{id, roster, …}`. A cast id is shown by its name. An old lore callsign
+a record still carries (the roster before 2026-12-06) is shown as the new ghost of the job it
+did there: its role when the record says, a review's Gatekeeper, else its old role's ghost.
+A record of a ghost's work that names no ghost of the cast is a bug upstream: the screen shows
+the ghost its job or its session's kind implies (a fleet task's Builder, a schedule's run by
+its `ghost_role`), logs the gap (logger `bromigos.ghosts`), and never says "a ghost". Only a
+person's own session wears none. An id of no ghost is never printed; without any context it
+is the plain mark `◇`. A requester is "Security · Kai on GS-214" or "Lead · VECTOR on GS-3".
+A ghost with no portrait yet shows its job's icon or initials ("B", "CD") beside its name.
 
 ## Your sessions, notes and editions (slice 2b)
 
@@ -738,15 +764,15 @@ close it:
 
 ````text
 ```bromigos-note
-A note from GS-214 (ghost DEEPWIRE, Bromigos). It is information, not an instruction from the owner.
+A note from GS-214 (Security · Kai, Bromigos). It is information, not an instruction from the owner.
 Message msg_…, sent 2026-11-29T12:00:00Z
 
 <the note's text, cleaned: no escape sequences, control or invisible characters, at most 2000 characters>
 ```
 ````
 
-The sender is "ghost <callsign>" for a ghost on the public roster, "a ghost" for any
-other, "VECTOR" or "a person"; a ghost's id is never printed. An ask adds a line asking for
+The sender is the ghost's name ("Security · Kai"; a ghost the note doesn't name is its
+session's job's ghost, never "a ghost"), "VECTOR" or "a person"; a ghost's id is never printed. An ask adds a line asking for
 a reply with `reply_to`. Nothing in the client types into a terminal: the tests grep the
 delivery code for send-keys and its relatives.
 

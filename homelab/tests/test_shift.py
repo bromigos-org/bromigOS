@@ -230,7 +230,7 @@ class StoryTest(unittest.TestCase):
 
     def test_a_stuck_ticket(self):
         r = {"lane": "needs_you", "title": "lock: `hyprlock` follows the world", "phrase": self.EVS[-1]["payload"]["phrase"],
-             "ghost": "REDLINE", "open_requests": 0, "next": "you"}
+             "ghost": "Builder · Max", "open_requests": 0, "next": "you"}
         st = S.story(r, {"work": {"origin": "owner"}, "attempts": [{}, {}, {}]}, self.EVS, "GS-33")
         self.assertEqual(st["plain_title"], "lock: hyprlock follows the world")
         self.assertEqual(st["counts"], {"tries": 3, "reviews": 4, "turned_down": 2, "sent_back": 3})
@@ -248,7 +248,7 @@ class StoryTest(unittest.TestCase):
         self.assertEqual(st["verdict"], {"round": 4, "word": "sent back", "url": "https://github.com/example-org/agents/actions/runs/1"})
         self.assertEqual(st["ask"]["question"], "Try once more, or stop here?")
         self.assertEqual([c["kind"] for c in st["ask"]["choices"]], ["retry_narrow", "handoff", "drop"])
-        self.assertIn("REDLINE gets one more try scoped to the 2 points", st["ask"]["choices"][0]["does"])
+        self.assertIn("Builder · Max gets one more try scoped to the 2 points", st["ask"]["choices"][0]["does"])
         self.assertTrue(st["ask"]["choices"][0]["direction"].startswith("Try GS-33 again with a narrower task"))
         self.assertEqual([t["text"] for t in st["timeline"]], [
             "You asked for it.", "It waited for a free work slot.", "Started.", "Review 1 couldn't run (not a judgement on the change).",
@@ -258,7 +258,7 @@ class StoryTest(unittest.TestCase):
     # The store's card (agents #280, docs/sessions.md "Cards"), as card_for_session builds it
     STORE_CARD = {"what": "Reviewed and sent back 2 times, so it stopped for a decision.",
                   "why_you": "Whether to spend more tries on it, hand it over or drop it is your call.",
-                  "checked": "A ghost tried once; the reviewer sent it back 2 times.",
+                  "checked": "Builder · Max tried once; the reviewer sent it back 2 times.",
                   "pick": {"choice": "retry_narrow", "label": "Try again, narrower",
                            "why": "The reviewer keeps finding problems in the whole change; a smaller one usually passes."},
                   "choices": [{"id": "retry_narrow", "label": "Try again, narrower", "does": "One more try.", "kind": "retry_narrow"},
@@ -300,7 +300,7 @@ class StoryTest(unittest.TestCase):
     def test_an_older_store_keeps_the_boards_words(self):
         """No `card` and no `purpose` (a store from before agents #280): the board's own words, as today."""
         r = {"lane": "needs_you", "title": "lock: `hyprlock` follows the world", "phrase": self.EVS[-1]["payload"]["phrase"],
-             "ghost": "REDLINE", "open_requests": 0, "next": "you"}
+             "ghost": "Builder · Max", "open_requests": 0, "next": "you"}
         st = S.story(r, {"work": {"origin": "owner"}, "attempts": [{}, {}, {}]}, self.EVS, "GS-33")
         self.assertEqual((st["card"], st["purpose"]), (None, None))
         self.assertEqual(st["ask"]["question"], "Try once more, or stop here?")
@@ -382,7 +382,7 @@ class StoryTest(unittest.TestCase):
         """The newest review sent it back with a point open: the card says so in plain words, in Working
         and Waiting too, before what the ghost is doing now; never "Checks running" alone."""
         evs = self.EVS[:-1]
-        r = {"lane": "working", "title": "t", "phrase": "Checks running", "next": "", "ghost": "REDLINE", "open_requests": 0}
+        r = {"lane": "working", "title": "t", "phrase": "Checks running", "next": "", "ghost": "Builder · Max", "open_requests": 0}
         self.assertEqual(S.story(r, {}, evs, "GS-33")["plain"],
                          "The last review sent it back: a direct launch falls back to the default colours (1 more point is still open). "
                          "Checks are running on the change.")
@@ -437,7 +437,7 @@ class StoryTest(unittest.TestCase):
 
     def test_editing_names_who(self):
         mk = lambda ghost: S.story({"lane": "working", "title": "t", "phrase": "Editing", "next": "", "ghost": ghost, "open_requests": 0}, {}, [], "")["plain"]
-        self.assertEqual((mk("REDLINE"), mk("")), ("REDLINE is editing.", "You are editing."))
+        self.assertEqual((mk("Builder · Max"), mk("")), ("Builder · Max is editing.", "You are editing."))
 
     def test_severity_and_a_pass(self):
         p = {"verdict": "approve", "points": [{"status": "passed", "plain": "Captions fit."},
@@ -748,7 +748,7 @@ class CommandCenterTest(unittest.TestCase):
 
     def test_crew(self):
         rows = [S.W.crew_view(m) for m in fixture().crew()["crew"]]
-        self.assertIn("REDLINE", [r["ghost"] for r in rows])
+        self.assertIn("Builder · Max", [r["ghost"] for r in rows])
 
     def test_a_store_without_it(self):
         src = S.StoreSource("https://store.example.com", token="tok", opener=StandIn({"/v1/svc/command": 404}))

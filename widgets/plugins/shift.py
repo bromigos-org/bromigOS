@@ -158,10 +158,13 @@ class ShiftPanel(K.KitPanel):
             cr.scale(size / pic.get_width(), size / pic.get_height())
             cr.set_source_surface(pic, 0, 0)
             cr.paint()
-        elif ghost:                                # a ghost outside the public roster: the plain mark
+        elif ghost:                                # a cast ghost with no portrait yet: its job's monogram
+            f = G.known(ghost) if G else {"known": False}
+            mark = G.monogram(f) if f.get("known") else "◇"
             cr.restore()
             cr.save()
-            self._text(cr, t, cx - size * 0.16, cy - size * 0.3, "◇", round(size * 0.45), "ink2")
+            px = round(size * (0.45 if len(mark) == 1 else 0.36))
+            self._text(cr, t, cx - px * 0.3 * len(mark), cy - size * 0.3, mark, px, "accent" if f.get("known") else "ink2")
         else:                                      # your own session: a person
             cr.set_source_rgba(*self._rgba(t, "ink2"))
             cr.arc(cx, cy - size * 0.1, size * 0.14, 0, 2 * math.pi)

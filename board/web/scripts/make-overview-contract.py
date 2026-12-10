@@ -32,7 +32,7 @@ CARDS = {
 }
 STUCK_CARD = {"what": "Stopped after its fix rounds: two checks still fail.",
               "why_you": "Whether to spend more tries on it, hand it over or drop it is your call.",
-              "checked": "A ghost tried 2 times; the checks failed 4 times.",
+              "checked": "Builder · Max tried 2 times; the checks failed 4 times.",
               "pick": {"choice": "handoff", "label": "Hand to the coordinator",
                        "why": "It used up its fix rounds; the coordinator can see why the checks fail."},
               "choices": [{"id": "retry_narrow", "label": "Try again, narrower", "does": "One more try with a narrower brief.", "kind": "retry_narrow"},
