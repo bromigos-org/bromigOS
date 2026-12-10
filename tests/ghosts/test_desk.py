@@ -171,13 +171,89 @@ class SignIn(unittest.TestCase):
         self.assertEqual((code, len(asked)), (0, 2))
 
     def test_a_member_an_older_store_and_a_busy_desk_say_so(self):
+        until = "2026-12-10T22:07:01Z"
+        local = DESK.local_time(until)
+        self.assertRegex(local, r"^[0-2][0-9]:[0-5][0-9]$")
         for problem, words, code in ((G.Denied("no", 403, {"error": {"code": "owners_only"}}), "only an owner of example-co", G.DENIED),
                                      (G.Bad("bad", 400, {}), "doesn't know a desk with no call yet", DESK.FAILED),
-                                     (G.Conflict("busy", 409, {"error": {"code": "desk_request_pending"}}), "being carried out", None)):
+                                     (G.Conflict("busy", 409, {"error": {"code": "desk_request_pending"}}), "by itself within ten minutes", DESK.FAILED),
+                                     (G.Conflict("busy", 409, {"error": {"code": "desk_request_pending"}, "until": until}),
+                                      f"It clears as soon as your lab says how it went, and by itself at {local} at the latest", DESK.FAILED)):
             got, _out, err, _o = self.run_it(Store(refuse=problem), View([{}]))
             self.assertIn(words, err)
-            if code is not None:
-                self.assertEqual(got, code)
+            self.assertEqual(got, code)
+
+    def test_it_says_it_is_asking_before_the_lab_answers(self):
+        """2026-12-10: 36 minutes passed with nothing on the screen but the start line. The first line is printed before
+        anything is asked of the lab, so a wait there is never mistaken for the lab's."""
+        store, order = Store(), []
+        real = store.send
+        store.send = lambda method, path, body, params=None: order.append(("send", path)) or real(method, path, body, params)
+        out = io.StringIO()
+        real_tell = DESK.tell
+        DESK.tell = lambda words: order.append(("tell", words)) or real_tell(words)
+        try:
+            self.run_it(store, View([sign_in_desk("signed_in", "signed in")]))
+        finally:
+            DESK.tell = real_tell
+        self.assertEqual(order[0], ("tell", "Asking your lab to start VECTOR's desk for its seat's sign-in ..."))
+        self.assertEqual(order[1], ("send", "/v1/t/example-co/desk/requests"))
+
+    def test_waiting_on_the_broker_is_said_every_minute_and_gives_up_at_ten(self):
+        code, out, err, opened = self.run_it(Store(states=("queued",)), View([{}]))
+        self.assertEqual((code, opened), (DESK.FAILED, []))
+        self.assertIn("didn't take the start within ten minutes", err)
+        self.assertEqual(out.count("Still waiting for your lab: its broker to take the start"), 9, out)
+        self.assertIn("(9 min so far; it gives up at ten)", out)
+
+    def test_a_desk_that_never_comes_up_is_said_not_waited_on_for_the_whole_wait(self):
+        clock = Clock()
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = DESK.sign_in(["--company", "example-co", "--no-browser"], store=Store(), make_view=View([{"state": "away"}]),
+                                sleep=clock.sleep, clock=clock)
+        self.assertEqual(code, DESK.FAILED)
+        self.assertIn("VECTOR's desk didn't come up within 15 minutes", err.getvalue())
+        self.assertLess(clock.t, 16 * 60, "not the whole 40 minutes")
+
+    def test_run_again_after_ctrl_c_it_follows_the_same_start(self):
+        """Ctrl-C while waiting: it says the start is still the lab's and how it clears, and ends 130. Run again, the store
+        hands back the same open start (`status: open`), and this follows it to the lab's answer."""
+        store = Store()
+
+        def interrupted(path, params=None, cached=True):
+            raise KeyboardInterrupt
+
+        store.get = interrupted
+        code, _out, err, _o = self.run_it(store, View([{}]))
+        self.assertEqual(code, DESK.INTERRUPTED)
+        self.assertIn("stopped waiting. Your lab still has this start: run this command again to follow it", err)
+        self.assertIn("ten minutes after you asked at the latest", err)
+        again = Store(states=("carried", "refused"))
+        real = again.send
+
+        def send(method, path, body, params=None):
+            found = real(method, path, body, params)
+            return {**found, "status": "open", "state": "carried", "at": "2026-12-10T21:57:01Z"} if path.endswith("/desk/requests") else found
+
+        again.send = send
+        code, out, err, _o = self.run_it(again, View([{}]))
+        self.assertIn(f"Following the sign-in start you already asked for at {DESK.local_time('2026-12-10T21:57:01Z')}", out)
+        self.assertNotIn("its machine is up in a few minutes", out, "not said as a new start")
+        self.assertEqual(code, DESK.FAILED)
+        # Ctrl-C before any start was asked
+        store = Store()
+        store.send = lambda *a, **k: (_ for _ in ()).throw(KeyboardInterrupt())
+        code, _out, err, _o = self.run_it(store, View([{}]))
+        self.assertEqual((code, err.strip()), (DESK.INTERRUPTED, "bromigos desk: stopped."))
+
+    def test_without_its_own_view_it_still_follows_the_start_to_its_end(self):
+        """This computer can't open its own view of the desk: it still says a run that failed before its ticket."""
+        code, _out, err, _o = self.run_it(Store(states=("queued", "carried", "carried", "refused")), View([{}], signs_in=False))
+        self.assertEqual(code, DESK.FAILED)
+        self.assertIn("the lab refused the start: The events App needs Actions write.", err)
+        code, _out, err, _o = self.run_it(Store(states=("carried", "done")), View([{}], signs_in=False))
+        self.assertEqual((code, err), (0, ""))
 
     def test_no_start_only_opens_the_view_and_waits(self):
         store = Store()

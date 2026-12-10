@@ -365,6 +365,11 @@ from call to call. When Google asks again, the shift doctor tells you to run it 
 The password and codes go only into Google's page on the desk. `--no-browser` prints the
 view's address instead of opening it.
 
+While it waits, it says what it is waiting for, once a minute. If your lab can't start the
+desk, it says why in one line and stops. If you stop it with Ctrl-C, run it again: it picks up
+the start you already asked for. Your lab clears a start as soon as it says how it went, and
+by itself ten minutes after you asked at the latest.
+
 ### VECTOR's seat signs itself in
 
 Your lab can be the seat's sign-in instead of a password: Google sends the seat to your lab,
