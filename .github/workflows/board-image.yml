@@ -34,6 +34,7 @@ on:
       - "lib/bromigos_activity.py"
       - "bin/bromigos-activity"
       - "homelab/lib/bromigos_homelab/fleet.py"
+      - "lib/bromigos_ghostwords.py"
       - ".github/workflows/board-image.yml"
   workflow_dispatch:
 

@@ -259,7 +259,7 @@ test("each column shows its first few, then Show N more, which scrolls inside th
   }
   const mark = shelf.locator(".rm-list > li").first().locator(".rm-mark");
   await expect(mark).toHaveText("✓ merged #205");
-  expect((await mark.getAttribute("title"))!.match(/review approved · lynx/g)).toHaveLength(1);
+  expect((await mark.getAttribute("title"))!.match(/review approved · Reviewer · Ruth/g)).toHaveLength(1);
 });
 
 test("the busy room fits the owner's screen without the page scrolling", async ({ page }) => {
@@ -327,7 +327,7 @@ test("the ticket's page: summary first, the decision, the change, checks, the re
   await expect(tp.locator("[aria-label='The change']")).toContainText("No pull request yet");
   // ...and it links to the change itself: the branch the store names, as a compare page
   await expect(tp.getByRole("link", { name: "The change on its branch ↗" }))
-    .toHaveAttribute("href", "https://github.com/example-co/app/compare/redline/gs-240-lock-colours");
+    .toHaveAttribute("href", "https://github.com/example-co/app/compare/builder/gs-240-lock-colours");
   // the reviewer's points: still open first, each with its status, the file as data
   const pts = tp.locator(".tp-points li");
   await expect(pts.locator(".tp-st")).toHaveText(["New", "New", "Fixed"]);

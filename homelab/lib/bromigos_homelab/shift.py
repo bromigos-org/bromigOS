@@ -161,8 +161,15 @@ def clean(text, limit=200):
     if text is None or isinstance(text, (dict, list, bool)):
         return ""
     text = str(text)[:8 * max(1, int(limit)) + 64]
-    text = " ".join(_INVISIBLE.sub("", _BREAK.sub(" ", _ESCAPE.sub("", text))).split())
+    text = W.unlegacy(" ".join(_INVISIBLE.sub("", _BREAK.sub(" ", _ESCAPE.sub("", text))).split()))   # old callsigns: the new ghost
     return text if len(text) <= limit else text[:max(1, limit - 1)].rstrip() + "…"
+
+
+def who_of(v, limit=24):
+    """Who did it, to print: a ghost's cast name ("Builder · Max"), also for an old id or callsign a
+    record still carries ("fandroid", "LYNX"), else the text as it is (a person's name)."""
+    gid = W._cast_id(v) if isinstance(v, str) else None
+    return W.ROSTER[gid] if gid else clean(v, limit)
 
 
 def link(v):
@@ -1362,10 +1369,10 @@ def event_line(e, now=None):
                 text = clean(p[k], 160)
                 break
     actor = e.get("actor") if isinstance(e.get("actor"), dict) else {}
-    who = clean(actor.get("id"), 24)
+    who_ = who_of(actor.get("id"), 24)
     at = moment(e.get("occurred_at"))
     return {"seq": _int(e.get("seq")), "when": at.astimezone().strftime("%H:%M") if at else "", "ago": ago(at, now),
-            "icon": icon, "verb": verb, "text": text, "who": who, "type": typ,
+            "icon": icon, "verb": verb, "text": text, "who": who_, "type": typ,
             "url": link((e.get("source") or {}).get("url")) if isinstance(e.get("source"), dict) else ""}
 
 
@@ -1458,7 +1465,7 @@ def top_finding(session, events):
                 risk = clean(p.get("risk"), 10).lower()
                 return {"verb": "Blocking finding" + (f" · risk {risk}" if risk and risk != "unknown" else ""),
                         "text": clean(p.get("note") or p.get("reasons") or p.get("summary"), 200) or ln["text"],
-                        "who": clean(p.get("reviewer"), 24) or ln["who"], "seq": ln["seq"]}
+                        "who": who_of(p.get("reviewer"), 24) or ln["who"], "seq": ln["seq"]}
     for e in reversed(evs):                      # then what the last attempt, review or receipt said
         if e.get("type") in ("attempt.finished", "review.verdict", "receipt.published"):
             ln = event_line(e)
@@ -1670,8 +1677,8 @@ def proof_of(events):
             v = str(p.get("verdict") or "").lower()
             if v not in APPROVED:
                 continue
-            who = clean(p.get("reviewer"), 24) or ln["who"]
-            label = f"review approved{' · ' + who if who else ''}"
+            by = who_of(p.get("reviewer"), 24) or ln["who"]
+            label = f"review approved{' · ' + by if by else ''}"
         elif t == "pr.merged":
             # "bromigos-org/bromigOS#235" reads "merged bromigOS#235": the owner is the same on
             # every chip, and a cut never takes the number
@@ -1700,7 +1707,7 @@ def answered_of(events):
             continue
         p = e.get("payload") if isinstance(e.get("payload"), dict) else {}
         # a person's own name when the store carries one, else their id
-        out.append({"who": clean(actor.get("name"), 40) or clean(actor.get("id"), 40) or "a person", "what": clean(p.get("what") or p.get("summary"), 120),
+        out.append({"who": who_of(actor.get("name"), 40) or who_of(actor.get("id"), 40) or "a person", "what": clean(p.get("what") or p.get("summary"), 120),
                     "at": e.get("occurred_at") if moment(e.get("occurred_at")) else None, "seq": _int(e.get("seq"))})
     return out
 
@@ -2271,7 +2278,7 @@ def timeline(full, evs, now=None, limit=14):
             line = sentence(p.get("line"), 200)
             add(e, "ok" if p.get("state") == "done" else "bad", line or ("Done." if p.get("state") == "done" else "Refused."))
         elif t == "decision.recorded" and actor.get("kind") == "person":
-            add(e, "", f"{clean(actor.get('name'), 24) or clean(actor.get('id'), 24) or 'Someone'} decided: {sentence(p.get('summary') or p.get('what'), 120)}")
+            add(e, "", f"{who_of(actor.get('name'), 24) or who_of(actor.get('id'), 24) or 'Someone'} decided: {sentence(p.get('summary') or p.get('what'), 120)}")
         elif t == "receipt.published":
             add(e, "ok", receipt_label(p).capitalize() + ".")
         elif t == "artifact.recorded":

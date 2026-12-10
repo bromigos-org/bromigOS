@@ -167,7 +167,7 @@ def clean(text, limit=200):
     if text is None or isinstance(text, (dict, list, bool)):
         return ""
     text = str(text)[:8 * max(1, int(limit)) + 64]
-    text = " ".join(_INVISIBLE.sub("", _BREAK.sub(" ", _ESCAPE.sub("", text))).split())
+    text = W.unlegacy(" ".join(_INVISIBLE.sub("", _BREAK.sub(" ", _ESCAPE.sub("", text))).split()))   # old callsigns: the new ghost
     return cut(text, limit)
 
 

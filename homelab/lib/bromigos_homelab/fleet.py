@@ -124,8 +124,18 @@ def clean(text, limit=200):
     if text is None or isinstance(text, (dict, list, bool)):
         return ""
     text = str(text)[:8 * max(1, int(limit)) + 64]          # a megabyte of title is not worth a regex's time
-    text = " ".join(_INVISIBLE.sub("", _BREAK.sub(" ", _ESCAPE.sub("", text))).split())
+    text = _unlegacy(" ".join(_INVISIBLE.sub("", _BREAK.sub(" ", _ESCAPE.sub("", text))).split()))
     return text if len(text) <= limit else text[:max(1, limit - 1)].rstrip() + "…"
+
+
+def _unlegacy(text):
+    """An old roster callsign used as a name ("@FANDROID") shown as its new ghost (bromigos_ghostwords.unlegacy)."""
+    try:
+        from .shift import W
+    except Exception:                                       # noqa: BLE001 - no ghost words here: the text as it is
+        return text
+    unlegacy = getattr(W, "unlegacy", None)                 # ghost words from before the old names were mapped
+    return unlegacy(text) if unlegacy else text
 
 
 def _int(v):

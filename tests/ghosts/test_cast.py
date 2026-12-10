@@ -23,7 +23,7 @@ SESSION_KINDS = ("fleet_task", "schedule", "review", "call", "tracker", "release
 class Cast(unittest.TestCase):
     def test_ghostwords_is_the_bundled_cast(self):
         text = (REPO / "lib" / "bromigos_ghostwords.py").read_text()
-        self.assertEqual(SYNC.render(CAST, text), text, "tools/ghost-cast/sync.py writes the cast into bromigos_ghostwords")
+        self.assertEqual(SYNC.render(CAST, text, SYNC.callsigns()), text, "tools/ghost-cast/sync.py writes the cast into bromigos_ghostwords")
 
     def test_every_ghost_is_job_and_name(self):
         names = set()
@@ -126,3 +126,50 @@ class NeverAGhost(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+POSTS = ["@FANDROID I narrowed agents#1286 to the parser fix.", "@Governor Voss approved agents#1136, low risk."]
+OLD = re.compile(r"(?i)(?<![A-Za-z])(" + "|".join(map(re.escape, sorted(list(W.LEGACY_CALLSIGNS) + list(W.LEGACY), key=len, reverse=True)))
+                 + r")(?![A-Za-z])")
+
+
+class OldPosts(unittest.TestCase):
+    """A record from before the cast: its ghost "fandroid", its text "@FANDROID …" and "@Governor Voss
+    …". Every surface shows the new ghost; no old callsign is printed. What is stored is not changed."""
+
+    def assert_new(self, text):
+        self.assertIsNone(OLD.search(text), text)
+
+    def test_the_words_every_surface_prints(self):
+        self.assertEqual([W.clean(p) for p in POSTS], ["@Builder · Max I narrowed agents#1286 to the parser fix.",
+                                                       "@Release · Leo approved agents#1136, low risk."])
+        # only a name is read as one: a mention, or a callsign before one of the shift's phrases
+        self.assertEqual(W.unlegacy("Sable asks for a review; REDLINE picked this up; from Lynx about the gate"),
+                         "Planner · Owen asks for a review; Builder · Max picked this up; from Reviewer · Ruth about the gate")
+        self.assertEqual(W.unlegacy("sage advice, sable fur and a lynx"), "sage advice, sable fur and a lynx")
+
+    def test_lists_cards_tickets_crew_and_requests(self):
+        for kind in SESSION_KINDS:
+            item = {"company": "example-co", "kind": kind, "session_id": "ses_x", "title": POSTS[0], "phrase": POSTS[1],
+                    "ghost": "fandroid", "at": NOW, "since": NOW}
+            for view in (W.now_view(item, now=0), W.done_view(item), W.need_view(item, now=0), W.calendar_view(dict(item, kind="run"))):
+                self.assert_new(json.dumps(view, ensure_ascii=False))
+        self.assertEqual(W.now_view(dict(item, kind="fleet_task"), now=0)["ghost"], "Builder · Max")
+        for g in ("fandroid", "FANDROID", "Governor Voss"):
+            self.assert_new(json.dumps(W.ticket_view({"ref": "EX-1", "title": POSTS[1], "assignees": [{"kind": "ghost", "ghost": g}]}),
+                                       ensure_ascii=False))
+            self.assert_new(W.asked_by({"kind": "ghost", "id": g}, "GS-9"))
+            self.assert_new(W.ghost_name(g))
+        self.assert_new(json.dumps(W.crew_view({"ghost": "fandroid", "company": "example-co", "roles": ["coder"]}), ensure_ascii=False))
+        self.assert_new(json.dumps(W.request_view({"short_id": "Q-1", "question": POSTS[0], "why": POSTS[1],
+                                                   "requester": {"kind": "ghost", "id": "fandroid"}}, now=0), ensure_ascii=False))
+
+    def test_mail_and_the_cli_reader(self):
+        import bromigos_ghostmail as M
+        import bromigos_ghosts as G
+        note = {"from": {"short_id": "GS-9", "kind": "ghost", "ghost": "fandroid"}, "text": POSTS[0] + "\n\n" + POSTS[1],
+                "message_id": "msg_1", "kind": "note"}
+        for text in (M.note_block(note), "\n".join(M.preview_lines(note)), G.clean(POSTS[0]), G.clean(POSTS[1]),
+                     G.ghost_of({"ghost": "fandroid", "kind": "fleet_task"})):
+            self.assert_new(text)
+        self.assertIn("@Builder · Max I narrowed", M.note_block(note))

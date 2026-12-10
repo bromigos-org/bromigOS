@@ -680,6 +680,19 @@ person's own session wears none. An id of no ghost is never printed; without any
 is the plain mark `◇`. A requester is "Security · Kai on GS-214" or "Lead · VECTOR on GS-3".
 A ghost with no portrait yet shows its job's icon or initials ("B", "CD") beside its name.
 
+**Old posts.** Text written before the cast still names the old roster: "@FANDROID I narrowed
+agents#1286 to…", "@Governor Voss approved agents#1136". Every surface (the CLI, mail notes,
+the shift window and its notices, the lab console, the Lab board and its station) shows the
+new ghost there instead, at the moment it prints it: "@Builder · Max I narrowed…". The words
+read as a name are a mention (`@` and an old callsign, at the start of a word) and an old
+callsign just before " on the shift", " picked this up", " asks ", " takes it", or between
+"from" and "about"; any other word stays as written (Sage, Sable and Lynx are words too). An
+old id or callsign in a record's author, reviewer, requester or assignee is its new ghost the
+same way. The callsigns come from a frozen table, `desktop/art/ghosts/legacy-callsigns.json`
+(`{"callsigns": {"FANDROID": "fandroid", …}}`, copied in by `tools/ghost-cast/sync.py` beside
+cast.json); cast.json's `legacy` names each old id's new ghost. What the store keeps is never
+rewritten: the history stays as it happened.
+
 ## Your sessions, notes and editions (slice 2b)
 
 A person's own computer writes a few things of its own to the store, each with the

@@ -196,6 +196,12 @@ class FacesTest(unittest.TestCase):
             f = G.known(gid)
             self.assertTrue(f["known"] and f["icon"] and G.monogram(f), gid)
         self.assertEqual(G.who(None), "Builder · Max")
+        # an old post's author and callsigns: the new ghost, its job's icon, never the old name
+        for old, new in (("fandroid", "Builder · Max"), ("FANDROID", "Builder · Max"), ("Governor Voss", "Release · Leo")):
+            f = G.known(old)
+            self.assertEqual((f["callsign"], f["icon"]), (new, W.CAST[W._cast_id(old)][3]), old)
+            self.assertEqual(G.who(old), new)
+        self.assertEqual(W.clean("@FANDROID I narrowed agents#1286 to…"), "@Builder · Max I narrowed agents#1286 to…")
         self.assertEqual(G.who(None, "review", "reviewer"), "Reviewer · Ruth")
         self.assertEqual(G.known(None, "schedule", "scout")["callsign"], "Scout · Skye")
 

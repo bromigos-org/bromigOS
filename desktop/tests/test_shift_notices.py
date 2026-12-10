@@ -144,6 +144,19 @@ class FollowerTest(unittest.TestCase):
         b = self.daemon.shown[-1]
         self.assertEqual((b["summary"], b["app"]), ("Builder · Max needs you", "Shift · example-co · Builder · Max"))
 
+    def test_an_old_post_names_the_new_ghost(self):
+        # a request from before the cast: asked by "fandroid", its words "@FANDROID …" and "@Governor Voss …"
+        self.store.request = lambda tenant, short: {"question": "@FANDROID I narrowed agents#1286 to the parser fix.",
+                                                    "requester": {"kind": "ghost", "id": "fandroid"}}
+        self.started()
+        self.store.queue = [notice(3, because="@Governor Voss approved agents#1136, low risk.")]
+        self.f.once()
+        b = self.daemon.shown[-1]
+        self.assertEqual((b["summary"], b["app"]), ("@Builder · Max I narrowed agents#1286 to the parser fix.", "Shift · example-co · Builder · Max"))
+        shown = json.dumps(b, ensure_ascii=False)
+        for old in ("FANDROID", "fandroid", "Governor Voss", "Voss"):
+            self.assertNotIn(old, shown)
+
     def test_a_ghost_outside_the_roster_has_no_face(self):
         self.store.request = lambda tenant, short: {"question": "Q?", "requester": {"kind": "ghost", "id": "unlisted"}}
         self.started()

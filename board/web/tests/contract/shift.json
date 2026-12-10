@@ -190,8 +190,8 @@
          "url": "https://github.com/example-co/app/issues/250"
         },
         {
-         "display": "example-co/app@redline/gs-240-lock-colours",
-         "url": "https://github.com/example-co/app/tree/redline/gs-240-lock-colours"
+         "display": "example-co/app@builder/gs-240-lock-colours",
+         "url": "https://github.com/example-co/app/tree/builder/gs-240-lock-colours"
         }
        ],
        "places": [
@@ -353,8 +353,8 @@
        "change": {
         "pr": null,
         "branch": {
-         "display": "redline/gs-240-lock-colours",
-         "url": "https://github.com/example-co/app/compare/redline/gs-240-lock-colours"
+         "display": "builder/gs-240-lock-colours",
+         "url": "https://github.com/example-co/app/compare/builder/gs-240-lock-colours"
         },
         "issue": {
          "display": "app#250",
@@ -486,7 +486,7 @@
        "finding": {
         "verb": "Blocking finding · risk high",
         "text": "The confirm token is never checked for expiry, so an old link still signs people in.",
-        "who": "lynx",
+        "who": "Reviewer · Ruth",
         "seq": 6
        },
        "last_event": {
@@ -665,13 +665,13 @@
        "finding": {
         "verb": "Now",
         "text": "7 of 12 sorted",
-        "who": "triage",
+        "who": "Triage · Tom",
         "seq": 2
        },
        "last_event": {
         "verb": "Now",
         "text": "7 of 12 sorted",
-        "who": "triage",
+        "who": "Triage · Tom",
         "seq": 2,
         "at": "2026-11-28T11:48:00Z"
        },
@@ -790,9 +790,9 @@
         },
         {
          "kind": "review",
-         "label": "review approved · lynx",
+         "label": "review approved · Reviewer · Ruth",
          "url": "",
-         "who": "lynx"
+         "who": "Reviewer · Ruth"
         }
        ],
        "answered": {
@@ -978,9 +978,9 @@
       },
       {
        "kind": "review",
-       "label": "review approved · lynx",
+       "label": "review approved · Reviewer · Ruth",
        "url": "",
-       "who": "lynx"
+       "who": "Reviewer · Ruth"
       }
      ],
      "answered": {

@@ -82,7 +82,7 @@ def clean_text(text, limit=MAX_TEXT):
         blank = blank + 1 if not ln else 0
         if blank <= 1:
             lines.append(ln)
-    text = "\n".join(lines).strip("\n")
+    text = W.unlegacy("\n".join(lines).strip("\n"))   # an old callsign used as a name: the new ghost
     return text if len(text) <= limit else text[:max(1, limit - 1)].rstrip() + "…"
 
 

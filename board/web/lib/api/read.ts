@@ -5,6 +5,8 @@
 // can then read what these functions return without a single guard, and one bad document
 // costs its own panel a "couldn't be read", never the page.
 import { webUrl } from "../url";
+import { CAST_NAMES } from "../legacy.gen";
+import { newGhostId, unlegacy } from "../legacy";
 import type {
   AccountFlow, AccountPoll, Person,
   ActionAnswer, ActivityEvent, BackupsStatus, Board, Browser, CarriedDrive, Door, DoorTile, Drive, DriveHealth, DriveVerdict, Fixed,
@@ -20,8 +22,10 @@ import { CHOICE_KINDS, JOB_STATES, MODEL_TIERS, OV_CAL_KINDS, OV_DONE_KINDS, OV_
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : null);
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-const str = (v: unknown, or = ""): string => (typeof v === "string" ? v : or);
-const strOrNull = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+// every string the store sends is read with an old roster callsign used as a name ("@FANDROID") shown as
+// its new ghost ("@Builder · Max"): lib/legacy.ts; ids and other words are left as they are
+const str = (v: unknown, or = ""): string => (typeof v === "string" ? unlegacy(v) : or);
+const strOrNull = (v: unknown): string | null => (typeof v === "string" && v ? unlegacy(v) : null);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const bool = (v: unknown, or = false): boolean => (typeof v === "boolean" ? v : or);
 const strs = (v: unknown): string[] => arr(v).filter((x): x is string => typeof x === "string");
@@ -615,12 +619,15 @@ function shiftRequest(o: Obj): ShiftRequest | null {
 function shiftGhost(o: Obj): ShiftGhost | null {
   // a cast ghost's name ("Builder · Max"); an old lore callsign (REDLINE) is read too, and the views
   // show it as the new ghost of its role (lib/ghosts.ts)
-  const known = bool(o.known) && /^(?:[A-Z][A-Za-z ]{0,30} · [A-Z][A-Za-z]{0,20}|[A-Z0-9][A-Z0-9 .'-]{0,39})$/.test(str(o.callsign));
+  // an old one is shown as its new ghost's name, never as it was
+  const old = newGhostId(str(o.callsign));
+  const callsign = old ? CAST_NAMES[old] : str(o.callsign);
+  const known = bool(o.known) && /^(?:[A-Z][A-Za-z ]{0,30} · [A-Z][A-Za-z]{0,20}|Lead · VECTOR)$/.test(callsign);
   const lanes: Partial<Record<ShiftLane, number>> = {};
   const l = obj(o.lanes) ?? {};
   for (const k of SHIFT_LANES) if (num(l[k]) !== null) lanes[k] = num(l[k])!;
   // an unlisted ghost is a plain mark: no id or name of it is shown
-  return { callsign: known ? str(o.callsign) : null, mark: known ? "" : GHOST_MARK, known, sessions: strs(o.sessions), lanes, now: str(o.now) };
+  return { callsign: known ? callsign : null, mark: known ? "" : GHOST_MARK, known, sessions: strs(o.sessions), lanes, now: str(o.now) };
 }
 
 function shiftRoom(o: Obj): ShiftRoom | null {
@@ -698,7 +705,8 @@ const GHOST_ID = /^[a-z][a-z0-9_]{0,40}$/;
 const OPEN = /^\/c\/[a-z0-9][a-z0-9-]{0,62}\/s\/ses_[0-9a-z]{26}(?:\/event\/[0-9]{1,12}|\/request\/(?:req_[0-9a-z]{26}|Q-[0-9]{1,9}))?$/;
 const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/;
 const time = (v: unknown): string | null => (typeof v === "string" && TIME.test(v) ? v : null);
-const ghostId = (v: unknown): string | null => (typeof v === "string" && GHOST_ID.test(v) ? v : null);
+// a ghost's id: a cast id, or an old one ("fandroid", "FANDROID") read as the new ghost it became
+const ghostId = (v: unknown): string | null => (typeof v === "string" ? newGhostId(v) ?? (GHOST_ID.test(v) ? v : null) : null);
 const open = (v: unknown): string | null => (typeof v === "string" && OPEN.test(v) ? v : null);
 const tier = (v: unknown) => ((MODEL_TIERS as readonly unknown[]).includes(v) ? (v as OvCalItem["model_tier"]) : null);
 const count = (v: unknown): number => Math.max(0, Math.floor(num(v) ?? 0));

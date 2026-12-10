@@ -24,9 +24,9 @@ SID = "ses_" + "s" * 26
 
 
 # the store names the work's branch among the session's refs (no pull request yet): "The change" links to its compare page
-BRANCH_REF = {"provider": "github", "native_kind": "branch", "native_id": "redline/gs-240-lock-colours",
-              "display": "example-co/app@redline/gs-240-lock-colours",
-              "url": "https://github.com/example-co/app/tree/redline/gs-240-lock-colours"}
+BRANCH_REF = {"provider": "github", "native_kind": "branch", "native_id": "builder/gs-240-lock-colours",
+              "display": "example-co/app@builder/gs-240-lock-colours",
+              "url": "https://github.com/example-co/app/tree/builder/gs-240-lock-colours"}
 
 
 def add_stuck(t):
