@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -56,13 +57,14 @@ class Base(unittest.TestCase):
         self.addCleanup(self.srv.server_close)
         self.addCleanup(self.srv.shutdown)
         self.addCleanup(self.tmp.cleanup)
+        self.works = []         # what a long write left to follow (a task), run by the test itself
 
-    def tools(self, token="seat-token"):
+    def tools(self, token="seat-token", sleep=lambda s: None):
         def make():
             s = G.Store(self.url, token=lambda: token, refresh=lambda used=None: None, cache=G.Cache(self.root / "c", self.url))
             s.offline_ok = False
             return s, {"url": self.url, "company": None}
-        return T.Tools(make)
+        return T.Tools(make, environ={"XDG_STATE_HOME": str(self.root / "state")}, spawn=self.works.append, sleep=sleep)
 
     def call(self, name, args=None, token="seat-token"):
         failed, answer = self.tools(token).call(name, args or {})
@@ -92,8 +94,11 @@ class ReadTools(Base):
                 jsonschema.Draft202012Validator.check_schema(t["inputSchema"])
             for hint in ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"):
                 self.assertIsInstance(t["annotations"][hint], bool, (t["name"], hint))
-            self.assertTrue(t["annotations"]["readOnlyHint"], t["name"])
+            if t["name"] != "act":
+                self.assertEqual(t["annotations"]["readOnlyHint"], t["name"] not in T.WRITES, t["name"])
             self.assertFalse(t["annotations"]["openWorldHint"], t["name"])
+        self.assertEqual([t["name"] for t in listed if t["annotations"]["destructiveHint"]], ["act", "order_session"])
+        self.assertFalse(T.TOOLS["act"][3]["readOnlyHint"], "act reaches the writes")
         self.assertEqual(set(T.TOOLS["act"][2]["properties"]["tool"]["enum"]), set(T.TOOLS) - set(T.ENTRY))
 
     def test_seat(self):
@@ -249,6 +254,148 @@ class ReadTools(Base):
         self.assertEqual(got.get("status"), 401)
 
 
+class WriteTools(Base):
+    def posted(self, suffix):
+        return [b for m, p, _q, _t, b in self.store_state.requests if m == "POST" and p.endswith(suffix)]
+
+    def audit(self):
+        path = self.root / "state" / "bromigos" / "mcp-audit.jsonl"
+        return [json.loads(line) for line in path.read_text().splitlines()]
+
+    def test_tell_lead_posts_in_general_with_a_target_and_is_audited(self):
+        failed, got = self.call("tell_lead", {"company": "example-co", "text": "What holds GS-12?"})
+        self.assertFalse(failed, got)
+        self.assertEqual((got["status"], got["by"]), ("queued", "coordinator"))
+        body = self.posted("/direction")[0]
+        self.assertEqual(body["target"], {"kind": "company"})
+        self.assertEqual(body["device"]["surface"], "cli")
+        self.assertRegex(body["key"], "^[0-9a-f]{32}$")
+        line = self.audit()[0]
+        self.assertEqual((line["by"], line["tool"], line["company"], line["ok"]), ("coordinator", "tell_lead", "example-co", True))
+        self.assertNotIn("What holds", json.dumps(line))                    # never the words
+        self.assertEqual(self.call("tell_lead", {"company": "example-co", "text": "What holds GS-12?"})[1]["status"], "duplicate")
+
+    def test_a_line_a_goal_or_a_ghost(self):
+        self.call("tell_lead", {"company": "example-co", "text": "x", "line": "module:m1", "to": "max"})
+        body = self.posted("/direction")[0]
+        self.assertEqual((body["target"], body["to"]), ({"kind": "line", "line": "module:m1"}, "max"))
+        self.assertTrue(self.call("tell_lead", {"company": "example-co", "text": "x", "line": "a", "goal": "O3"})[0])
+
+    def test_propose_ticket_is_decision_ready_words_to_the_lead(self):
+        self.call("propose_ticket", {"company": "example-co", "title": "Cache the runner image", "why": "Cold starts take 4 minutes",
+                                     "done_when": "A cold start takes under 1 minute", "size": "small"})
+        text = self.posted("/direction")[0]["text"]
+        for part in ("Title: Cache the runner image", "Why: Cold starts", "Done when: A cold start", "Size: small"):
+            self.assertIn(part, text)
+
+    def test_answer_only_what_the_system_may(self):
+        failed, got = self.call("answer_request", {"company": "example-co", "ref": "Q-7", "choice": "main"})
+        self.assertFalse(failed, got)
+        self.assertEqual(got["status"], "applied")
+        self.assertEqual(self.posted("/answer")[0]["version"], 1)
+        failed, got = self.call("answer_request", {"company": "example-co", "ref": "Q-8", "choice": "no"})
+        self.assertTrue(failed)
+        self.assertIn("reserved", got["error"])
+        self.assertEqual(len(self.posted("/answer")), 1)                     # refused before anything was sent
+        failed, got = self.call("answer_request", {"company": "example-co", "ref": "Q-7", "choice": "maybe"})
+        self.assertIn("isn't one of", got["error"])
+        self.assertEqual([a["ok"] for a in self.audit()], [True, False, False])
+
+    def test_note_order_pages_comments_proposals_and_jobs(self):
+        self.assertEqual(self.call("note_session", {"company": "example-co", "ref": "GS-12", "text": "tests are green"})[1]["state"], "queued")
+        self.assertEqual(self.posted("/messages")[0]["kind"], "note")
+        self.assertEqual(self.call("order_session", {"company": "example-co", "ref": "GS-12", "order": "pause", "reason": "wrong base"})[1]["status"], "asked")
+        failed, got = self.call("save_page", {"company": "example-co", "page": {"name": "flow-today", "title": "Flow today", "home": {"kind": "company"},
+                                                                               "audience": "members", "why": "first cut", "widgets": []}})
+        self.assertEqual((failed, got["status"]), (False, "saved"))
+        self.assertEqual(self.posted("/pages")[0]["schema"], 1)
+        failed, got = self.call("save_page", {"company": "example-co", "page": {"name": "x", "audience": "owners", "widgets": []}})
+        self.assertTrue(failed)
+        self.assertEqual(got["status"], 403)
+        self.assertTrue(self.call("save_page", {"company": "example-co", "page": {"title": "no name"}})[0])
+        self.assertEqual(self.call("comment_page", {"company": "example-co", "page_id": "pg_abcd1234", "body": "Numbers look stale", "widget": "merged"})[1]["status"], "kept")
+        self.store_state.seat = True            # its member row says seat: coordinator (agents#2255)
+        self.assertEqual(self.call("decide_proposal", {"company": "example-co", "ref": "exa-7", "choice": "accept"})[1]["ref"], "EXA-7")
+        self.assertIn(("POST", "/v1/t/example-co/intake/EXA-7/decide", {}), self.asked())
+        self.assertEqual(self.call("run_job", {"company": "example-co", "job": "shift-doctor"})[1]["status"], "queued")
+        self.assertIn(("POST", "/v1/t/example-co/schedules/shift-doctor/run", {}), self.asked())
+        self.assertEqual({a["tool"] for a in self.audit()}, {"note_session", "order_session", "save_page", "comment_page", "decide_proposal", "run_job"})
+        self.assertTrue(all(a["by"] == "coordinator" for a in self.audit()))
+
+    def test_owners_choices_need_the_coordinators_seat(self):
+        for tool, args in (("run_job", {"company": "example-co", "job": "shift-doctor"}),
+                           ("decide_proposal", {"company": "example-co", "ref": "EXA-7", "choice": "accept"})):
+            failed, got = self.call(tool, args)
+            self.assertTrue(failed, tool)
+            self.assertIn("seat: coordinator", got["error"])
+        self.assertEqual(self.works, [], "nothing to follow")
+        self.store_state.seat = True
+        self.assertFalse(self.call("decide_proposal", {"company": "example-co", "ref": "EXA-7", "choice": "accept"})[0])
+        failed, got = self.call("run_job", {"company": "example-co", "job": "money-week"})
+        self.assertTrue(failed)
+        self.assertTrue(got["error"].startswith("the store refused running a job now here, and it stays the founders'"), got)
+        self.assertIn("an owners-only job is the owners' to run", got["error"])
+
+    def test_your_own_key_makes_a_retry_the_same_write(self):
+        args = {"company": "example-co", "text": "Status?", "key": "coord-2026-12-09-1"}
+        first = self.call("tell_lead", args)[1]
+        self.assertEqual(self.call("tell_lead", args)[1]["status"], "duplicate")
+        self.assertEqual(self.call("tell_lead", dict(args, key="coord-2026-12-09-2"))[1]["status"], "queued")
+        self.assertEqual(first["key"], self.posted("/direction")[0]["key"])
+        self.assertEqual(self.audit()[0]["named"]["key"], "coord-2026-12-09-1")
+        hints = {n: T.TOOLS[n][3]["idempotentHint"] for n in T.WRITES}
+        self.assertEqual(sorted(n for n, h in hints.items() if h), ["answer_request", "decide_proposal", "order_session"])
+
+    def test_a_job_run_now_is_a_task_followed_to_its_outcome(self):
+        self.store_state.seat = True
+        failed, got = self.call("run_job", {"company": "example-co", "job": "shift-doctor"})
+        self.assertFalse(failed, got)
+        task_id = got["task_id"]
+        self.assertEqual(got["poll"], {"tool": "task", "arguments": {"task_id": task_id}, "every_s": T.TASK_POLL_S})
+        self.assertEqual(self.call("task", {"task_id": task_id})[1]["status"], "working")
+        self.assertEqual(len(self.works), 1)
+        state = self.store_state
+        old = {"run_id": "shift-doctor/2020-01-01T00:00:00Z", "at": "2020-01-01T00:00:00Z", "outcome": "found"}
+        state.job["runs"] = [old]
+        ticks = []
+
+        def sleep(_s):          # the store, between two looks: the run starts, then ends
+            ticks.append(_s)
+            with state.lock:
+                state.job["changes"][0]["state"] = "applied"
+                now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+                if len(ticks) == 1:
+                    state.job["runs"] = [old, {"run_id": "shift-doctor/" + now, "at": now, "outcome": "running"}]
+                else:
+                    state.job["runs"] = [old, {"run_id": "shift-doctor/" + now, "at": now, "outcome": "found",
+                                               "summary": "2 findings", "record": {"session_id": F.SES_DOCTOR}}]
+        follower = self.tools(sleep=sleep)
+        follower._follow_job(task_id, "example-co", "shift-doctor", time.time(), "chc_1")
+        _f, task = self.call("task", {"task_id": task_id})
+        self.assertEqual(task["status"], "completed", task)
+        self.assertEqual(task["result"]["run"]["summary"], "2 findings")
+        self.assertEqual(task["result"]["change"]["state"], "applied")
+        self.assertEqual(len(ticks), 2)
+        self.assertTrue(self.call("task", {"task_id": "task_" + "0" * 26})[0])
+        self.assertTrue(self.call("task", {"task_id": "nope"})[0])
+
+    def test_a_refused_run_fails_its_task_and_an_old_task_times_out(self):
+        self.store_state.seat = True
+        task_id = self.call("run_job", {"company": "example-co", "job": "shift-doctor"})[1]["task_id"]
+        self.store_state.job["changes"][0].update(state="refused", line="It is running already")
+        self.tools()._follow_job(task_id, "example-co", "shift-doctor", time.time(), "chc_1")
+        _f, task = self.call("task", {"task_id": task_id})
+        self.assertEqual((task["status"], task["error"]), ("failed", "the run was refused: It is running already"))
+        later = T.Tasks(str(self.root / "state" / "bromigos" / "mcp-tasks"), clock=lambda: time.time() + T.TASK_DEADLINE_S + 1)
+        fresh = T.Tasks(str(self.root / "state" / "bromigos" / "mcp-tasks")).new("run_job", "example-co", "asked")
+        self.assertEqual(later.get(fresh["task_id"])["status"], "failed")
+        self.assertEqual(oct(os.stat(self.root / "state" / "bromigos" / "mcp-tasks" / (task_id + ".json")).st_mode & 0o777), "0o600")
+
+    def test_reads_are_not_audited(self):
+        self.call("flow")
+        self.assertFalse((self.root / "state" / "bromigos" / "mcp-audit.jsonl").exists())
+
+
 class SeatSignIn(Base):
     def setUp(self):
         super().setUp()
@@ -356,7 +503,8 @@ class OverStdio(Base):
         cfg = self.root / "cfg"
         (cfg / "bromigos").mkdir(parents=True, exist_ok=True)
         (cfg / "bromigos" / "ghosts.toml").write_text(f'url = "{self.url}"\n')
-        return dict(os.environ, XDG_CONFIG_HOME=str(cfg), XDG_CACHE_HOME=str(self.root / "cache"), BROMIGOS_SEAT_TOKEN="seat-token",
+        return dict(os.environ, XDG_CONFIG_HOME=str(cfg), XDG_CACHE_HOME=str(self.root / "cache"), XDG_STATE_HOME=str(self.root / "state"),
+                    BROMIGOS_SEAT_TOKEN="seat-token",
                     PYTHONPATH=str(REPO / "lib"))
 
     def test_the_program_over_stdio(self):
@@ -383,6 +531,38 @@ class OverStdio(Base):
         self.assertTrue(bad.is_error)
         self.assertIn("refused", bad.content[0].text)
 
+    def test_a_long_write_is_a_task_for_a_client_of_the_tasks_extension(self):
+        self.store_state.seat = True
+        tasks = "io.modelcontextprotocol/tasks"
+        meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientInfo": {"name": "tasks-client", "version": "1"},
+                "io.modelcontextprotocol/clientCapabilities": {"extensions": {tasks: {}}}}
+        plain = dict(meta, **{"io.modelcontextprotocol/clientCapabilities": {}})
+        run = {"name": "run_job", "arguments": {"company": "example-co", "job": "shift-doctor"}}
+        got = self.session({"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": meta}},
+                           {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": dict(run, _meta=meta)})
+        self.assertIn(tasks, got[1]["result"]["capabilities"]["extensions"])
+        task = got[2]["result"]["task"]
+        self.assertEqual((got[2]["result"]["resultType"], task["status"], task["pollInterval"]), ("task", "working", T.TASK_POLL_S * 1000))
+        tid = {"taskId": task["taskId"], "_meta": meta}
+        board = T.Tasks(str(self.root / "state" / "bromigos" / "mcp-tasks"))
+        done = board.new("run_job", "example-co", "asked")
+        board.update(done["task_id"], status="completed", result={"company": "example-co", "job": "shift-doctor", "run": {"outcome": "found"}})
+        got = self.session({"jsonrpc": "2.0", "id": 7, "method": "tasks/get", "params": {"taskId": done["task_id"], "_meta": meta}})
+        self.assertEqual(got[7]["result"]["status"], "completed")
+        self.assertEqual(got[7]["result"]["result"]["structuredContent"]["run"]["outcome"], "found")
+        self.assertFalse(got[7]["result"]["result"]["isError"])
+        got = self.session({"jsonrpc": "2.0", "id": 3, "method": "tasks/get", "params": tid},
+                           {"jsonrpc": "2.0", "id": 4, "method": "tasks/cancel", "params": tid},
+                           {"jsonrpc": "2.0", "id": 5, "method": "tasks/get", "params": {"taskId": "task_" + "0" * 26, "_meta": meta}},
+                           {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": dict(run, arguments=dict(run["arguments"], key="second-run-1"), _meta=plain)})
+        self.assertEqual(got[3]["result"]["taskId"], task["taskId"], "another process reads the same task: nothing kept in a session")
+        self.assertEqual(got[4]["result"]["status"], "cancelled")
+        self.assertEqual(got[5]["error"]["code"], -32602)
+        self.assertRegex(got[6]["result"]["structuredContent"]["task_id"], "^task_", "a client without the extension polls the task tool")
+        audit = [json.loads(line) for line in (self.root / "state" / "bromigos" / "mcp-audit.jsonl").read_text().splitlines()]
+        self.assertEqual([a["client"] for a in audit], ["tasks-client 1", "tasks-client 1"])
+
     def test_the_caller_is_read_from_each_request(self):
         meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
                 "io.modelcontextprotocol/clientInfo": {"name": "claude-code", "version": "3.1"},
@@ -398,30 +578,31 @@ class OverStdio(Base):
         self.assertIn("OAuth 2.1", p.stderr)
         self.assertEqual(p.stdout, "", "nothing on stdout: it is the protocol's")
 
+    def session(self, *requests):
+        p = subprocess.Popen([sys.executable, str(REPO / "bin" / "bromigos-mcp")], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, text=True, env=self.env())
+        got = {}
+        try:
+            for r in requests:
+                p.stdin.write(json.dumps(r) + "\n")
+                p.stdin.flush()
+                while "id" in r and r["id"] not in got:
+                    line = p.stdout.readline()
+                    if not line:
+                        break
+                    m = json.loads(line)
+                    if "id" in m:
+                        got[m["id"]] = m
+        finally:
+            p.stdin.close()
+            p.wait(timeout=30)
+            p.stdout.close()
+        return got
+
     def test_both_protocol_eras(self):
         meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {},
                 "io.modelcontextprotocol/clientInfo": {"name": "test", "version": "0"}}
-
-        def session(*requests):
-            p = subprocess.Popen([sys.executable, str(REPO / "bin" / "bromigos-mcp")], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                 stderr=subprocess.DEVNULL, text=True, env=self.env())
-            got = {}
-            try:
-                for r in requests:
-                    p.stdin.write(json.dumps(r) + "\n")
-                    p.stdin.flush()
-                    while "id" in r and r["id"] not in got:
-                        line = p.stdout.readline()
-                        if not line:
-                            break
-                        m = json.loads(line)
-                        if "id" in m:
-                            got[m["id"]] = m
-            finally:
-                p.stdin.close()
-                p.wait(timeout=30)
-                p.stdout.close()
-            return got
+        session = self.session
 
         got = session({"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": meta}},
                       {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "seat", "arguments": {}, "_meta": meta}},
