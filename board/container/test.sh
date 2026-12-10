@@ -30,7 +30,9 @@ if [ "${2:-}" = --checkout ]; then
            # the job follower (bromigos-core) and the feed's reader (bromigos-lab), which the board's API and follower use
            -v "$repo/lib/bromigos_labjobs.py:/usr/lib/bromigos/lib/bromigos_labjobs.py:ro" -v "$repo/lib/bromigos_activity.py:/usr/lib/bromigos/lib/bromigos_activity.py:ro"
            -v "$repo/bin/bromigos-activity:/usr/lib/bromigos/bin/bromigos-activity:ro"
-           -v "$repo/homelab/lib/bromigos_homelab/fleet.py:/usr/lib/bromigos/lib/bromigos_homelab/fleet.py:ro")
+           -v "$repo/homelab/lib/bromigos_homelab/fleet.py:/usr/lib/bromigos/lib/bromigos_homelab/fleet.py:ro"
+           # the ghost words the feed's reader uses, as bromigos-lab installs them (packaging/install-lab.sh)
+           -v "$repo/lib/bromigos_ghostwords.py:/usr/lib/bromigos/lib/bromigos_homelab/ghostwords.py:ro")
 fi
 docker run -d --name "$name" -e BOARD_ADDRESS="$addr" -e BOARD_NAMESPACE=board -e PYTHONDONTWRITEBYTECODE=1 -p 127.0.0.1::8080 "${mounts[@]}" "$image" >/dev/null
 port=$(docker port "$name" 8080/tcp | sed -n '1s/.*://p'); url="http://127.0.0.1:$port"

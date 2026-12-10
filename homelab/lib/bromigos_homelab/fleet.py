@@ -134,7 +134,8 @@ def _unlegacy(text):
         from .shift import W
     except Exception:                                       # noqa: BLE001 - no ghost words here: the text as it is
         return text
-    return W.unlegacy(text)
+    unlegacy = getattr(W, "unlegacy", None)                 # ghost words from before the old names were mapped
+    return unlegacy(text) if unlegacy else text
 
 
 def _int(v):
