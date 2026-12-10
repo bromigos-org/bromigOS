@@ -64,7 +64,16 @@ check() {
   # the art the page asks for by name came along: the station's holograms and the post's drawing
   test -s holo/lite/wick-cut.bin || { echo "the export has no holograms (board/web/public/holo)" >&2; return 1; }
   test -s post/post.json && test -s post/frame.webp || { echo "the export has no post art (board/web/public/post)" >&2; return 1; }
-  test -s ghosts/redline-128.webp || { echo "the export has no ghost faces (desktop/art/ghosts)" >&2; return 1; }
+  # every portrait the cast's roster says a ghost has (lib/ghost-roster.gen.json, from desktop/art/ghosts),
+  # by the cast's own ids: the old lore faces went with the new cast (#471)
+  local faces
+  faces=$(node -e 'const r = require(process.argv[1]); const ids = r.ghosts.filter((g) => g.portrait).map((g) => g.id);
+    const gone = ids.filter((id) => !require("fs").statSync(`ghosts/${id}-128.webp`, { throwIfNoEntry: false })?.size);
+    if (!ids.length || gone.length) { console.error(`missing: ${gone.join(" ") || "every face"}`); process.exit(1); }
+    console.log(ids.length);' "$srcdir/web/lib/ghost-roster.gen.json") \
+    || { echo "the export has no ghost faces (desktop/art/ghosts)" >&2; return 1; }
+  echo "check: the export has the cast's $faces ghost faces"
+  test -s ghosts/vector-128.webp || { echo "the export has no face for VECTOR (desktop/art/ghosts)" >&2; return 1; }
   test ! -e fixtures || { echo "the export carries test fixtures" >&2; return 1; }
   # the fixture switch is compiled off
   ! grep -rlq '/fixtures/' _next/static || { echo "the export can read fixtures" >&2; return 1; }
