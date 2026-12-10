@@ -833,7 +833,7 @@ else the one whose `pid` is the server's parent process (Claude Code started it)
 (notes are from the person). `inbox` follows the mailbox: `off` says so, `preview` says how
 many wait (the owner adds them at the start of a turn), `on` marks each delivered and gives
 its block. Errors come back as words in the tool's answer, never as a crash. It needs
-`python-mcp` 2.3 or later (an optional dependency of `bromigos-core`).
+`python-mcp` 2.3 or later, which `bromigos-core` depends on (`bromigos update` installs it).
 
 - **Protocol.** It speaks MCP 2026-07-28 (`server/discover`, no handshake) and the older
   `initialize` handshake from the same program. The client picks.

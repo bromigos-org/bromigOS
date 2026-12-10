@@ -21,7 +21,12 @@ arch=('x86_64')
 url='https://github.com/bromigos-org/bromigOS'
 license=('MIT OR Apache-2.0')
 depends=('gcc-libs' 'glibc' 'openssl' 'git'   # git: bromigos ext (extensions are checkouts)
-         'ethtool')                         # Wake-on-LAN on for wired cards (the udev rule; docs/wake-on-lan.md)
+         'ethtool'                          # Wake-on-LAN on for wired cards (the udev rule; docs/wake-on-lan.md)
+         # the Python commands (bin/) and what they import, so `bromigos update` brings them;
+         # packaging/check-python-imports.py fails a PR whose command imports what isn't here
+         'python'
+         'python-mcp>=2.3' 'python-anyio' 'python-pydantic'   # bromigos mcp serve, bromigos-ghosts-mcp
+         'python-qrcode' 'python-pillow')   # bromigos qr (lib/bromigos_qr.py imports both at the top)
 makedepends=('cargo' 'git' 'python')
 # openssh: the SSH sign-in's tests sign for real; python-qrcode: bromigos login's QR code
 checkdepends=('desktop-file-utils' 'rsync' 'npm' 'openssh' 'python-qrcode' 'python-pillow' 'python-numpy'
@@ -29,8 +34,10 @@ checkdepends=('desktop-file-utils' 'rsync' 'npm' 'openssh' 'python-qrcode' 'pyth
               'python-rich'    # tests/drift: the shapes come out as rich Text
               'python-mcp>=2.3'  # tests/ghosts: bromigos-ghosts-mcp over stdio, MCP 2026-07-28 and older
               'i3-wm')         # tests/theme_i3: i3 -C checks the X11 session's config with each theme's colours
-optdepends=('python: bromigos private, secrets, emblem, console, power menu, splash and local storage'
-            'python-mcp>=2.3: bromigos-ghosts-mcp, for a Claude Code or Codex session to talk to your ghosts; bromigos mcp, the coordinator tools'
+optdepends=('python-textual: the console welcome tour (bromigos welcome-console)'
+            'python-rich: the console welcome tour (bromigos welcome-console)'
+            'python-cryptography: lab jobs that act with a sealed token (bromigos activity)'
+            'python-websockets: a lab job'"'"'s live progress from ComfyUI (bromigos activity)'
             'qrencode: the pairing QR in the console welcome tour (bromigos welcome-console)'
             'terminus-font: readable text console font sizes'
             'openssh: bromigos login --ssh, and the SSH keys a new lab box gets from your account'
