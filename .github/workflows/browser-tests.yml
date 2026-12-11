@@ -1,0 +1,49 @@
+name: browser tests
+
+# lib/bromigos_browser.py, the quiet browser opener every command uses, on a pull request: the package build runs these tests
+# too (packaging/bromigos-core/PKGBUILD, check()), but only once a change is on main.
+
+on:
+  pull_request:
+    paths:
+      - "lib/bromigos_browser.py"
+      - "bin/bromigos-open-url"
+      - "tests/browser/**"
+      - ".github/workflows/browser-tests.yml"
+  # merge-queue/**: the coordinator's merge queue tests each queued pull request merged
+  # onto main with the ones ahead of it, before it squash-merges; merge_group: GitHub's
+  # own, if it is turned on. Both are tested like a pull request: nothing is published.
+  push:
+    branches: ["merge-queue/**"]
+    paths:
+      - "lib/bromigos_browser.py"
+      - "bin/bromigos-open-url"
+      - "tests/browser/**"
+      - ".github/workflows/browser-tests.yml"
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Quiet browser opener unit tests
+    # the paid runner CI_RUNNER names, never the lab's; a fork's pull request gets GitHub's (packaging/README.md)
+    runs-on: ${{ (github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    container: archlinux:base
+    timeout-minutes: 10
+    steps:
+      - name: tools
+        run: pacman -Syu --noconfirm --needed git python >/dev/null
+      - uses: actions/checkout@v5
+      - name: unittest
+        # a stand-in xdg-open that writes to stdout and stderr: none of it may reach the caller
+        run: |
+          useradd -m builder
+          chown -R builder "$GITHUB_WORKSPACE"
+          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/browser -v"

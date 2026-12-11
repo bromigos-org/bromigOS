@@ -26,10 +26,11 @@ ROW = 24
 
 
 def open_url(url):
+    """The page in the browser, detached and silent (lib/bromigos_browser.py, on the path with draw)."""
     if not url:
         return
-    subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     start_new_session=True)
+    import bromigos_browser as B
+    B.launch(url)
 
 
 def copy_text(s):

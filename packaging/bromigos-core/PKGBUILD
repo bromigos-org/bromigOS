@@ -157,6 +157,8 @@ check() {
   PYTHONPATH="$_root/lib" python -m unittest discover -s "$_root/tests/qr"
   # bromigos traces sign-in: a stand-in kubectl and clipboard; the password never on argv or stdout
   PYTHONPATH="$_root/lib" python -m unittest discover -s "$_root/tests/traces"
+  # lib/bromigos_browser.py: a stand-in opener that writes to stdout and stderr; none of it reaches the caller
+  PYTHONPATH="$_root/lib" python -m unittest discover -s "$_root/tests/browser"
   # bromigos ghost setup: the key from a stand-in Vault to a stand-in ghost, on its stdin only
   python -m unittest discover -s "$_root/tests/ghost-setup"
   # STATIC, the mascot (lib/bromigos_static*.py): every pose and frame as SVG in any theme's
@@ -221,6 +223,9 @@ package() {
     "$_root"/bin/bromigos-remove-extension
   # `bromigos terminal`: a command in the user's terminal (the launcher's terminal entries)
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-terminal
+  # `bromigos open-url`: a page in the browser with nothing from the browser in the terminal
+  # (lib/bromigos_browser.py), and the BROWSER gcloud is given for its sign-in
+  install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-open-url
   # `bromigos account`: sign in to an account a widget uses (lib/bromigos_account.py)
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-account
   # `bromigos login`, `logout` and `whoami`: your Bromigos account (lib/bromigos_login.py)

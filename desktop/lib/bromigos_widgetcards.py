@@ -14,7 +14,6 @@ own sheet.
 """
 import json
 import os
-import subprocess
 
 from bromigos_themecards import rgba
 
@@ -147,12 +146,13 @@ class Ctx:
         self.toast("Copied")
 
     def open_url(self, url):
+        """The page in the browser, detached, with nothing from the browser on a terminal."""
         try:
             import bromigos_hypr as H
-            H.spawn(["xdg-open", url])
+            H.open_url(url)
         except Exception:
-            subprocess.Popen(["xdg-open", url], start_new_session=True, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL)
+            import bromigos_browser as B
+            B.launch(url)
 
 
 def _rgb(h):

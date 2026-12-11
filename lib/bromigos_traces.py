@@ -23,6 +23,8 @@ import subprocess
 import sys
 import time
 
+import bromigos_browser as B
+
 NAMESPACE = "traces"
 DEPLOYMENT = "langfuse-web"     # Langfuse's chart names its web deployment so
 CLEAR_AFTER = 45
@@ -126,8 +128,8 @@ def sign_in(namespace: str = NAMESPACE, open_browser: bool = True, clear_after: 
     out(f"Sign in as {store['account']}; the password is on your clipboard"
         + (f" for {clear_after} seconds." if clear_after > 0 else "."))
     out("Change it in Langfuse after you sign in (Settings > your account); the first one stays in the cluster's Secret.")
-    if open_browser and shutil.which("xdg-open"):
-        spawn(["xdg-open", store["url"]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    if open_browser:
+        B.launch(store["url"], spawn=spawn)   # nothing from the browser in this terminal (lib/bromigos_browser.py)
     return 0
 
 

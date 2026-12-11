@@ -226,6 +226,10 @@ Each line has a mark and its state in words, then one of:
 
 Add `--company NAME` to see one company.
 
+When a `bromigos` command opens a page in your browser, the terminal says so and shows the
+page's address, so you can open it yourself if no browser came up. Nothing the browser
+prints, such as Chrome's "Opening in existing browser session.", lands in your terminal.
+
 To connect your company's own tools, a founder runs `bromigos connect admin --company NAME`
 (its admin system's client) or `bromigos connect token --company NAME --name CONNECTION` (a
 product's token). It asks for the secret without showing it, and waits until your lab says it's

@@ -961,11 +961,12 @@ class Radial(Base):
         self.launched = it
         try:
             if it.get("url"):
+                import bromigos_browser as B     # detached, nothing from the browser on a terminal
                 browser = self.cfg["radial"].get("browser", "xdg-open")
-                cmd = shlex.split(browser) + [it["url"]]
+                B.launch(it["url"], command=None if browser == "xdg-open" else shlex.split(browser))
             else:
-                cmd = ["sh", "-c", os.path.expanduser(it.get("cmd", "true"))]
-            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                subprocess.Popen(["sh", "-c", os.path.expanduser(it.get("cmd", "true"))], stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, start_new_session=True)
         except OSError:
             pass
         self.close()

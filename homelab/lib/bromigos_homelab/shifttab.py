@@ -1235,11 +1235,10 @@ def open_place(place, app):
     when it's installed, with the words to find the job there."""
     addr = place["open"]
     if addr.startswith(("http://", "https://")):
-        opener = shutil.which("xdg-open")
-        if not opener:
+        from . import opener                   # nothing from the browser in this terminal
+        if not opener.launch(addr):
             return f"Open {addr}"
-        subprocess.Popen([opener, addr], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        return f"Opening {place['label']}…"
+        return f"Opening {place['label']}… ({addr})"
     if addr.startswith("herdr:"):
         herdr = shutil.which("herdr") or next((p for p in (os.path.expanduser("~/.local/bin/herdr"),)
                                               if os.path.exists(p)), "")

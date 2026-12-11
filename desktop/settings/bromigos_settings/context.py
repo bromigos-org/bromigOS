@@ -691,7 +691,13 @@ class Context:
             self.launch(["xdg-open", path])
 
     def open_url(self, url):
-        self.launch(["xdg-open", url])
+        """The page in the browser, detached, with nothing from the browser on a terminal."""
+        try:
+            import bromigos_hypr as H
+            H.open_url(url)
+        except Exception:
+            import bromigos_browser as B
+            B.launch(url)
 
     def open_docs(self, page):
         """The manual's page ("settings.md#sound"): the copy installed here, else the one

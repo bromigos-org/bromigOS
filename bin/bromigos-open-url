@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+# bromigos:summary=Open a page in your browser with nothing from the browser in the terminal; --say adds one line with the address
+# bromigos:args=[--say] URL
+# bromigos:examples=bromigos open-url --say https://bromigos.org
+# bromigos:hidden=true
+"""bromigos-open-url: lib/bromigos_browser.py for shell scripts, and the BROWSER a program that opens
+the browser itself is given (gcloud auth login). The opener starts detached, in its own session,
+with stdin, stdout and stderr on /dev/null; nothing waits for the browser. Exit 0 when it started,
+1 when this computer has no graphical session or no opener."""
+import os
+import sys
+
+here = os.path.dirname(os.path.realpath(__file__))
+for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib/bromigos/lib")):
+    if os.path.isdir(candidate):
+        sys.path.insert(0, candidate)
+
+import bromigos_browser as B  # noqa: E402
+
+sys.exit(B.main())

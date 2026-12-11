@@ -51,7 +51,8 @@ def which(*present):
 class SignIn(unittest.TestCase):
     def sign_in(self, runs, tools=("kubectl", "wl-copy", "wl-paste", "xdg-open"), **kw):
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(T.shutil, "which", which(*tools)), redirect_stdout(out), redirect_stderr(err):
+        with mock.patch.object(T.shutil, "which", which(*tools)), redirect_stdout(out), redirect_stderr(err), \
+                mock.patch.dict(os.environ, {"WAYLAND_DISPLAY": "wayland-0"}):
             code = T.sign_in(run=runs.run, spawn=runs.popen, **kw)
         return code, out.getvalue(), err.getvalue()
 
@@ -72,7 +73,9 @@ class SignIn(unittest.TestCase):
         clearer, opener = runs.spawned
         self.assertEqual(clearer[1]["env"]["BROMIGOS_TRACES_CLEAR"], PASSWORD, "the clearer compares through its environment")
         self.assertIn("wl-paste", clearer[0])
-        self.assertEqual(opener[0], ["xdg-open", URL])
+        self.assertEqual(opener[0], ["/usr/bin/xdg-open", URL])
+        self.assertEqual((opener[1]["stdout"], opener[1]["stderr"], opener[1]["start_new_session"]),
+                         (subprocess.DEVNULL, subprocess.DEVNULL, True), "nothing from the browser in the terminal")
 
     def test_no_kube_access_says_so(self):
         code, out, err = self.sign_in(Runs(kubectl_rc=1))

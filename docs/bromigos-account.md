@@ -50,8 +50,9 @@ The account website, `https://account.bromigos.org`, has the API for SSH:
 
 `bromigos login` runs the device flow. It prints the page and the code, then polls the
 token endpoint, honouring `slow_down`. In a desktop session it offers to open the page.
-Pressing Enter runs `xdg-open` on `verification_uri_complete`, which has the code filled
-in. Polling carries on meanwhile, so approving from a phone works too. It never offers a
+Pressing Enter opens `verification_uri_complete`, which has the code filled in, with
+`xdg-open` through `lib/bromigos_browser.py`: detached, in its own session, with nothing the
+browser prints reaching the terminal. Polling carries on meanwhile, so approving from a phone works too. It never offers a
 browser when `SSH_CONNECTION`, `SSH_CLIENT` or `SSH_TTY` is set, when there's no
 `WAYLAND_DISPLAY` or `DISPLAY`, when stdin isn't a terminal, or with `--no-browser`.
 

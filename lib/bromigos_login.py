@@ -50,6 +50,7 @@ import urllib.error
 import urllib.parse
 
 import bromigos_account as A
+import bromigos_browser as B
 
 PROVIDER = "bromigos"
 NAMESPACE = "bromigos-login"
@@ -377,12 +378,8 @@ def graphical():
 
 
 def open_browser(url):
-    try:
-        subprocess.Popen(["xdg-open", url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, start_new_session=True)
-        return True
-    except OSError:
-        return False
+    """The page in the browser, with nothing from the browser in this terminal (lib/bromigos_browser.py)."""
+    return B.launch(url)
 
 
 # ------------------------------------------------------------------ the keyring

@@ -14,7 +14,6 @@ row and button has a hint.
 
 The colours are the desktop theme's, like `bromigos lab`'s dashboard.
 """
-import subprocess
 
 from textual import events, on, work
 from textual.app import App, ComposeResult
@@ -123,7 +122,8 @@ class Live:
         return M.web_link(self.lab, rec, where)
 
     def open(self, url):
-        subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        from . import opener                   # nothing from the browser in this terminal
+        opener.launch(url)
 
     def play(self, rec):
         return M.play(self.lab, rec)

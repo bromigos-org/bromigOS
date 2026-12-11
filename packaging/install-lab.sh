@@ -9,6 +9,9 @@ install -Dm0644 -t "$lib/" "$root"/homelab/lib/bromigos_homelab/*.py
 # the faces and words every ghost surface shares: bromigos-core has it as bromigos_ghostwords;
 # the lab console keeps its own copy so the SHIFT tab needs no bromigos-core
 install -Dm0644 "$root/lib/bromigos_ghostwords.py" "$lib/ghostwords.py"
+# pages in the browser with nothing from the browser in the terminal (bromigos_homelab/opener.py):
+# bromigos-core has it as bromigos_browser; the lab console keeps its own copy
+install -Dm0644 "$root/lib/bromigos_browser.py" "$lib/browser.py"
 install -Dm0644 -t "$lib/adapters/" "$root"/homelab/lib/bromigos_homelab/adapters/*.py
 # bromigos business: the manifest's code and its JSON Schema, which the loader reads
 install -Dm0644 -t "$lib/business/" "$root"/homelab/lib/bromigos_homelab/business/*.py \

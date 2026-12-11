@@ -277,7 +277,7 @@ class ConnectGitHub(Base):
 
     def test_an_events_page_of_another_organisation_is_never_opened(self):
         self.store.command.github_events_mode = "foreign"
-        with mock.patch("webbrowser.open") as opened:
+        with mock.patch.object(CONNECT.B, "launch") as opened:
             code, out, err = self.run_connect("github", "--company", "example-co", "--events", fetch_page=False)
         self.assertEqual(code, G.UNREACHABLE)
         self.assertIn("without the events App's page on GitHub", err)

@@ -1503,11 +1503,9 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
             url = a.video_web(slot.item) if a else None
         if not url:
             return "no page for it"
-        try:
-            subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                             start_new_session=True)
-        except OSError as e:
-            return f"xdg-open: {e}"
+        import bromigos_browser as B             # nothing from the browser on a terminal
+        if not B.launch(url):
+            return "no browser here"
         return f"opened {url.split('?')[0]}"
 
     def open_guide(self, screen=None):
