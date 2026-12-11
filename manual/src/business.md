@@ -181,6 +181,15 @@ bromigos business setup example-co.yaml control-repo
 4. It adds the repository's id, the organisation's id and the default branch to your manifest,
    then ends with `Done. Next:` and the `engine take` that fills the repository.
 
+With no manifest, name the repository instead. The personal space's is made this way:
+
+```bash
+bromigos business setup control-repo --repo bromigos-org/personal
+```
+
+It takes the same steps, then prints the repository's id, the organisation's id and the
+default branch. `--json` prints them as one JSON object.
+
 ### Make the runner App
 
 Run this when a business's lane needs its own GitHub App to register its runners, instead

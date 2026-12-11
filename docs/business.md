@@ -428,7 +428,12 @@ the organisation).
    those two ids is accepted for this step. Then `bromigos business engine take FILE --to REF`
    fills the repository with the engine as a pull request.
 
-The personal space's control repository is one: `bromigos-org/personal`, private, with nothing
+Without a manifest: `bromigos business setup control-repo --repo ORG/NAME [--check] [--json]`,
+the same guided steps, then it prints the repository's id, its owner's id and its default
+branch (with `--json`, one object on stdout: `ok`, `repository`, `id`, `owner_id`,
+`default_branch`, `private`; the guided words go to stderr), for the lab's pull request to
+name. The personal space has no manifest, and its control repository is made this way:
+`bromigos business setup control-repo --repo bromigos-org/personal`, private, with nothing
 personal in it (mail and personal schedules stay in the lab).
 
 **`runner-app`**: the App the business's runner lane registers with (`github.runner_app`, when

@@ -56,7 +56,15 @@ class Refused(Exception):
 
 
 class Terminal(GP.Terminal):
-    """The guided terminal, and GitHub's pages opened in the browser."""
+    """The guided terminal, and GitHub's pages opened in the browser. With --json the guided
+    words go to stderr, so stdout holds the one JSON answer."""
+
+    def __init__(self, to_stderr=False):
+        self.to_stderr = to_stderr
+
+    def say(self, text=""):
+        import sys
+        print(text, file=sys.stderr if self.to_stderr else sys.stdout, flush=True)
 
     def open(self, url):
         import webbrowser
@@ -112,7 +120,8 @@ def new_app_url(org, name, permissions):
 
 class Setup:
     def __init__(self, doc, path, term=None, check=False, folder=None, wait_s=900):
-        self.doc, self.path = doc, Path(path)
+        self.doc, self.path = doc, Path(path) if path else None
+        self.answer = None
         self.term = term or Terminal()
         self.check = check
         self.folder = Path(folder) if folder else downloads_dir()
@@ -199,6 +208,13 @@ class Setup:
             raise Refused(f"GitHub says {full} belongs to {owner.get('login')!r}, not {self.org}", 3)
         repo_id, owner_id, branch = str(repo["id"]), str(owner["id"]), repo.get("default_branch") or "main"
         self.term.say(f"  ● {full} is there and private: repository {repo_id}, owner {owner_id}, default branch {branch}.")
+        self.answer = {"repository": full, "id": repo_id, "owner_id": owner_id, "default_branch": branch, "private": True}
+        if self.path is None:
+            # No manifest (the personal space has none): the ids, for the lab's pull request to name.
+            self.term.say(f"  repositoryOwnerId: \"{owner_id}\"   repositoryId: \"{repo_id}\"   repository: {full}   defaultBranch: {branch}")
+            self.term.say("Checked only: nothing was changed." if self.check else
+                          f"Done. Next: the engine into {full} (`bromigos business engine take FILE --to REF`, or the lab's own take).")
+            return 0
         if self.check:
             want = {"org_id": owner_id, "id": repo_id, "default_branch": branch}
             have = {"org_id": self.doc["github"].get("org_id"), "id": cr.get("id"), "default_branch": cr.get("default_branch")}
@@ -396,17 +412,39 @@ def load_for_setup(path, load, step="runner-app"):
         return M.with_defaults(doc), None
 
 
+REPO_FULL = re.compile(r"([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100})")
+
+
 def main(args, load):
-    """`bromigos business setup` (cli.py parses; `load` reads the manifest and says what's wrong)."""
-    doc, code = load_for_setup(args.file, load, args.step)
-    if doc is None:
-        return code
-    s = Setup(doc, args.file, term=getattr(args, "term", None), check=args.check, folder=args.from_dir)
+    """`bromigos business setup` (cli.py parses; `load` reads the manifest and says what's wrong).
+    `setup control-repo --repo ORG/NAME` needs no manifest."""
+    if args.step is None:
+        args.file, args.step = None, args.file
+    if args.file is None:
+        m = REPO_FULL.fullmatch(args.repo or "")
+        if args.step != "control-repo" or not m:
+            print("bromigos business setup: without a manifest, only `control-repo --repo ORG/NAME` "
+                  "(for example: bromigos business setup control-repo --repo bromigos-org/personal)", flush=True)
+            return 2
+        doc = {"id": m.group(2), "name": m.group(2), "github": {"org": m.group(1), "control_repo": {"name": m.group(2)}}}
+    else:
+        if args.repo:
+            print("bromigos business setup: --repo is for the form without a manifest; the manifest names the repository", flush=True)
+            return 2
+        doc, code = load_for_setup(args.file, load, args.step)
+        if doc is None:
+            return code
+    term = getattr(args, "term", None) or Terminal(to_stderr=args.json)
+    s = Setup(doc, args.file, term=term, check=args.check, folder=args.from_dir)
     try:
         if args.step == "runner-app":
             return s.runner_app()
         if args.step == "control-repo":
-            return s.control_repo()
+            code = s.control_repo()
+            if args.json:
+                print(json.dumps({"ok": code == 0, **(s.answer or {"repository": f"{s.org}/{doc['github']['control_repo']['name']}",
+                                                                      "exists": False})}), flush=True)
+            return code
         ra = doc["github"].get("runner_app") or {}
         slug = args.app or ra.get("slug") or f"{doc['id']}-runners"
         wanted = dict(PERMISSION.fullmatch(p).groups() for p in args.permission) if args.permission else dict(
@@ -415,17 +453,22 @@ def main(args, load):
             raise Refused(f"{slug!r} isn't a GitHub App slug", 2)
         return s.app_permission(slug, wanted)
     except Refused as e:
-        print(f"bromigos business setup: {e.words}", flush=True)
+        if args.json:
+            print(json.dumps({"ok": False, "error": e.words}), flush=True)
+        else:
+            print(f"bromigos business setup: {e.words}", flush=True)
         return e.code
     except GP.Stop as e:
-        print(str(e).replace("bromigos lab provision", f"bromigos business setup {args.file} {args.step}"))
+        print(str(e).replace("bromigos lab provision", "bromigos business setup " + " ".join(x for x in (args.file, args.step) if x) + (f" --repo {args.repo}" if args.repo else "")))
         return 3
 
 
 def add_parser(sub, load):
     st = sub.add_parser("setup", help="an owner's GitHub steps for the business, guided: open the page, wait, check GitHub")
-    st.add_argument("file", metavar="FILE")
-    st.add_argument("step", choices=("control-repo", "runner-app", "app-permission"))
+    st.add_argument("file", metavar="FILE", help="the business's manifest (none for `control-repo --repo ORG/NAME`)")
+    st.add_argument("step", nargs="?", choices=("control-repo", "runner-app", "app-permission"))
+    st.add_argument("--repo", metavar="ORG/NAME", help="control-repo without a manifest: the repository to make (e.g. bromigos-org/personal)")
+    st.add_argument("--json", action="store_true", help="control-repo: one JSON answer on stdout (the ids), the guided words on stderr")
     st.add_argument("--app", metavar="SLUG", help="app-permission: the App (default: the runner App)")
     st.add_argument("--permission", action="append", metavar="NAME=LEVEL",
                     type=lambda v: v if PERMISSION.fullmatch(v) else (_ for _ in ()).throw(argparse.ArgumentTypeError("NAME=read|write|admin")),

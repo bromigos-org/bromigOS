@@ -272,3 +272,53 @@ class ControlRepo(unittest.TestCase):
         self.assertEqual(code, 3)
         self.assertIn("only an owner can make its repositories", out)
         self.assertFalse(any(len(c) > 2 and c[2].startswith("repos/") for c in term.calls))
+
+
+class ControlRepoWithoutManifest(unittest.TestCase):
+    """`setup control-repo --repo ORG/NAME`: the personal space has no manifest."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.world = World(Path(tmp.name))
+
+    def setup(self, *argv, on_wait=()):
+        term = Term(self.world, (), on_wait)
+        args = cli.parser().parse_args(["setup", "control-repo", *argv])
+        args.term = term
+        with mock.patch("sys.stdout", io.StringIO()) as out:
+            code = args.func(args)
+        return code, term, out.getvalue()
+
+    def test_it_is_made_and_its_ids_printed(self):
+        def made_it():
+            self.world.make_repo("bromigos-org/personal", repo_id=8123, owner_id=160544560, owner="bromigos-org")
+        self.world.admin = True
+        code, term, out = self.setup("--repo", "bromigos-org/personal", "--json", on_wait=[made_it])
+        self.assertEqual(code, 0, term.text() + out)
+        self.assertIn("Acting as owner-person (an owner of bromigos-org)", term.text())
+        self.assertTrue(term.opened[0].startswith("https://github.com/new?"))
+        for part in ("owner=bromigos-org", "name=personal", "visibility=private"):
+            self.assertIn(part, term.opened[0])
+        self.assertEqual(json.loads(out), {"ok": True, "repository": "bromigos-org/personal", "id": "8123", "owner_id": "160544560",
+                                           "default_branch": "main", "private": True})
+        self.assertIn('repositoryOwnerId: "160544560"   repositoryId: "8123"', term.text())
+
+    def test_check_changes_nothing_and_says_when_it_is_missing(self):
+        code, term, out = self.setup("--repo", "bromigos-org/personal", "--check", "--json")
+        self.assertEqual(code, 1)
+        self.assertEqual(term.opened, [])
+        self.assertEqual(json.loads(out), {"ok": False, "repository": "bromigos-org/personal", "exists": False})
+        self.world.make_repo("bromigos-org/personal", owner="bromigos-org")
+        code, term, _out = self.setup("--repo", "bromigos-org/personal", "--check")
+        self.assertEqual(code, 0, term.text())
+        self.assertIn("Checked only: nothing was changed.", term.text())
+
+    def test_a_public_one_and_a_bad_name_are_refused(self):
+        self.world.make_repo("bromigos-org/personal", private=False, owner="bromigos-org")
+        code, _term, out = self.setup("--repo", "bromigos-org/personal", "--json")
+        self.assertEqual(code, 3)
+        self.assertFalse(json.loads(out)["ok"])
+        self.assertIn("is public", json.loads(out)["error"])
+        self.assertEqual(self.setup("--repo", "not a repo")[0], 2)
+        self.assertEqual(self.setup()[0], 2)
