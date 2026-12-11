@@ -563,9 +563,10 @@ class Plain(unittest.TestCase):
         # how you'd like to be guided (reduce motion: Enter keeps it; high contrast: yes), then Welcome to Where,
         # About you and Encryption, then bromigOS Server's own: Just a server, the first port by DHCP with
         # Wake-on-LAN, keys only (none on the stick, no GitHub, one pasted), no WireGuard or Tailscale, no data disk,
-        # the security chip, automatic updates in the first window, the eight services as they are
+        # the security chip, automatic updates in the first window, the nine services as they are (ghost, the
+        # coding agent, among them: off)
         answers = iter(["", "yes", "", "", "2", "", "2", "", "Test Er", "tester", "", "", "", "", "", "", "", "", "", key, "", "", "",
-                        "", "", "", *[""] * 8, "", "", "", "yes", "no"])      # the keys' store, the lab, the plan as suggested
+                        "", "", "", *[""] * 9, "", "", "", "yes", "no"])      # the keys' store, the lab, the plan as suggested
         sent = []
         real = backend.Install.__init__
 

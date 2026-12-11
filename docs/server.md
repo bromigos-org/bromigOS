@@ -64,6 +64,7 @@ the table says otherwise.
 | WireGuard and Tailscale | Installed, off. Turn on the one you use | `wireguard-tools`, `tailscale` |
 | BRODEC's machine agent | Optional until `brodec-machine` is published ([BRODEC on your phone](#brodec-on-your-phone)) | `brodec-machine` |
 | Cockpit | Not installed. An extra you can add ([Roles](#roles)) | `cockpit` |
+| ghost, the coding agent | Not installed. A switch on the installer's Run step, off; every desktop has it | `bromigos-ghost` |
 
 All of the base is on the Field Kit stick, so Server installs with no network.
 

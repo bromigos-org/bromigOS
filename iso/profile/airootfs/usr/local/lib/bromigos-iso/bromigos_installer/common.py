@@ -96,7 +96,7 @@ def steps_for(answers):
 # ── editions ────────────────────────────────────────────────────────────────────────────
 DESKTOP_EDITION = {
     "id": "desktop", "title": "bromigOS (desktop)", "desktop": True, "default": True,
-    "summary": "The full desktop: apps, games, VECTOR, the live wallpaper and the widgets.",
+    "summary": "The full desktop: apps, games, VECTOR, ghost the coding agent, the live wallpaper and the widgets.",
     "hint": "For a computer you sit at, with a screen. This is the usual choice.",
     "check_packages": ["bromigos", "bromigos-desktop"], "download_size": "2 GB",   # 822 packages, 1.94 GB (2026-11-01)
 }
@@ -652,6 +652,10 @@ ANSWER_KEYS = ["edition", "locale", "timezone", "keyboard", "disk", "mode", "bro
                "hostname", "encrypt", "separate_passphrase", "ssh", "ssh_password", "ssh_keys", "firewall", "auto_updates",
                "password", "passphrase", "disk_model", "cpu_model", "restart"]
 
+# The desktop's coding agent (packaging/bromigos-ghost; the bromigos package depends on it), as the
+# summary says it. A server offers it on its Run step instead (presets.toml's "ghost" service).
+GHOST_WORDS = "ghost, in your terminal: included. Sign in with ghost login to see its sessions in BRODEC"
+
 # An answer file's [install.advanced] (the Advanced box's choices): each key's allowed values
 ADVANCED = {"fs": ("btrfs", "ext4"), "kernel": ("linux", "linux-lts", "linux-zen"), "zram": (True, False)}
 CPUINFO = "/proc/cpuinfo"
@@ -996,6 +1000,8 @@ def summary(a, disk):
             rows.append(("Remote access (SSH)", "Off"))
         rows.append(("Firewall", "On" if a.get("firewall", True) else "Off"))
         rows.append(("Automatic updates", "On, with a snapshot before each" if a.get("auto_updates", True) else "Off"))
+    if ed.get("desktop", True):
+        rows.append(("Coding agent", GHOST_WORDS))
     rows.append(("Packages", f"Downloaded from the internet (about {ed.get('download_size', '2 GB')})" if needs_download(ed)
                  else "From this USB stick (no internet needed)"))
     return rows, warn

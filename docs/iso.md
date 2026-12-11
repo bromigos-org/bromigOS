@@ -253,7 +253,9 @@ the reader: nothing is shown. The warning never stops the install.
 10. **bromigOS Server's own steps**, in place of About you, Encryption and Remote access:
    Role and Keys (right after the edition), then Network, Access, Reach, Storage,
    Encryption, Updates and Run after Where ([bromigOS Server's steps](#bromigos-servers-steps)).
-11. **Summary.** Every choice in plain words, and what the disk loses. The button says
+11. **Summary.** Every choice in plain words, and what the disk loses. A desktop's also says ghost,
+    the coding agent, is included (`common.GHOST_WORDS`; the `bromigos` package depends on
+    `bromigos-ghost`). The button says
     **Erase disk and install** when the disk is erased.
 12. **Installing.** A progress bar and one plain status line (Making room, Encrypting the
     disk, Copying bromigOS onto the disk with a package count, Installing the boot menu,
@@ -558,7 +560,7 @@ words from `server.py`. The plain questions (`plain.py`) ask the same through
 | Storage | the other disks (what each loses), one copy or two (RAID1), the shares on a Storage server | RAID1 needs two or more |
 | Encryption | the security chip (TPM 2.0, read from `/sys/class/tpm`) unlocking the disk; without one, a passphrase after each restart or no encryption | one is picked |
 | Updates | by itself, download and ask, or off; the window (3 to 5 AM by default); notices to the phone | the window's form |
-| Services | the role's toggles and extras (Cockpit off), the apps, a Game server's Pelican panel and image cache | the panel's address |
+| Services | the role's toggles and extras (Cockpit off, ghost the coding agent off), the apps, a Game server's Pelican panel and image cache | the panel's address |
 
 Since then the server path has grown (`server.py`'s `STEPS`): **Role** takes several roles at
 once (Lab node, Storage, Home services, Game server, Media; Just a server alone), merging
