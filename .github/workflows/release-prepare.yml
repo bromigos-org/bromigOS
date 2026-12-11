@@ -50,7 +50,7 @@ jobs:
     # Cloudflare's 100 s limit never applies) from GitHub's (tools/release/go-public.sh --ci).
     # A secret, not a variable: a variable's value is printed in the log, which is public
     # once the repository is. (The variable still works, for a fork.)
-    runs-on: ${{ !inputs.hosted && vars.CI_RUNNER_SMOKE || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && !inputs.hosted && vars.CI_RUNNER_SMOKE || 'ubuntu-latest' }}
     container: archlinux:base
     timeout-minutes: 90
     env:

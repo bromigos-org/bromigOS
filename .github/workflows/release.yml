@@ -50,7 +50,7 @@ jobs:
     # homelab runner, but not the packages one: Cut waits for packages.yml's tag runs, which
     # need that runner, and holding it would deadlock (2026-10-09: v0.1.2-rc1 waited 2 h on
     # itself). On GitHub's runner, the public bucket (PKGS_PRIMARY below).
-    runs-on: ${{ !inputs.hosted && vars.CI_RUNNER_SMOKE || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && !inputs.hosted && vars.CI_RUNNER_SMOKE || 'ubuntu-latest' }}
     container: archlinux:base
     timeout-minutes: 180
     env:

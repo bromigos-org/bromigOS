@@ -52,10 +52,10 @@ jobs:
     name: bromigos-core cargo test
     # As docs.yml's cargo build: pull requests on GitHub's runner with its cache, the rest on
     # the package builder with a cargo cache of its own on the node.
-    runs-on: ${{ github.event_name != 'pull_request' && !inputs.hosted && vars.CI_RUNNER_PACKAGES || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && github.event_name != 'pull_request' && !inputs.hosted && vars.CI_RUNNER_PACKAGES || 'ubuntu-latest' }}
     container:
       image: archlinux:base-devel
-      volumes: ${{ github.event_name != 'pull_request' && !inputs.hosted && vars.CI_RUNNER_PACKAGES && fromJSON('["/ci-cache:/ci-cache"]') || fromJSON('[]') }}
+      volumes: ${{ github.event.repository.private && github.event_name != 'pull_request' && !inputs.hosted && vars.CI_RUNNER_PACKAGES && fromJSON('["/ci-cache:/ci-cache"]') || fromJSON('[]') }}
     timeout-minutes: 45
     steps:
       - name: tools

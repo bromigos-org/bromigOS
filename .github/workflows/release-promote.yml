@@ -34,7 +34,7 @@ jobs:
     name: rc to stable
     # a homelab runner for the private bucket, but not the packages one it waits for (see
     # release.yml); on GitHub's runner, the public bucket
-    runs-on: ${{ !inputs.hosted && vars.CI_RUNNER_SMOKE || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && !inputs.hosted && vars.CI_RUNNER_SMOKE || 'ubuntu-latest' }}
     container: archlinux:base
     timeout-minutes: 180
     env:

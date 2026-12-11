@@ -55,7 +55,7 @@ permissions:
 jobs:
   refresh:
     name: Refresh the lab model catalog
-    runs-on: ${{ !inputs.hosted && vars.CI_RUNNER_PACKAGES || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && !inputs.hosted && vars.CI_RUNNER_PACKAGES || 'ubuntu-latest' }}
     container:
       image: archlinux:base
     timeout-minutes: 45
