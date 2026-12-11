@@ -377,6 +377,10 @@ class Compositor:
             self.close()
             raise RuntimeError("weston didn't start")
 
+    def alive(self):
+        """Still running, its socket still there (a weston that crashed part-way leaves neither)."""
+        return self.proc is not None and self.proc.poll() is None and os.path.exists(self.socket)
+
     def close(self):
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()
@@ -1431,13 +1435,14 @@ def render_one(name, base, comp_box, log, dirs=None, out=None, full=False, scene
     if comp is not None:
         try:
             gtk = gtk or gtk_theme(box, log)
-            img = Image.open(bar(box, comp, log, gtk)).convert("RGBA")
+            img = Image.open(in_compositor(comp_box, lambda c: bar(box, c, log, gtk), log)).convert("RGBA")
             pieces["bar"], pieces["bar_h"] = img, img.height
         except Exception as e:
             notes.append(f"bar: {e}")
         if scene["terminal"] is not False:
             try:
-                pieces["terminal"] = Image.open(terminal(box, comp, log, scene["terminal"])).convert("RGBA")
+                pieces["terminal"] = Image.open(
+                    in_compositor(comp_box, lambda c: terminal(box, c, log, scene["terminal"]), log)).convert("RGBA")
             except Exception as e:
                 notes.append(f"terminal: {e}")
     compose(box, palette, pieces, out, full, scene)
@@ -1451,8 +1456,26 @@ def render_one(name, base, comp_box, log, dirs=None, out=None, full=False, scene
     return meta
 
 
+def in_compositor(comp_box, draw, log=None):
+    """draw(compositor) in the run's compositor. When the compositor died while it drew (a
+    weston crash part-way through a run, bromigOS#484), once more in a new one: the theme
+    still gets its bar and terminal."""
+    comp = comp_box()
+    try:
+        return draw(comp)
+    except Exception as e:
+        if comp.alive():
+            raise
+        if log:
+            _say(log, f"the compositor stopped while it drew ({e}); drawing again in a new one")
+        return draw(comp_box())
+
+
 class _Lazy:
-    """The compositor, started the first time a theme needs it, shared by the run."""
+    """The compositor, started the first time a theme needs it and shared by the run. One
+    that has died (weston crashed part-way through a run, bromigOS#484) is replaced the
+    next time it's asked for, so every theme after the crash still gets its bar and
+    terminal."""
 
     def __init__(self, log):
         self.log, self.c, self.err = log, None, None
@@ -1460,6 +1483,10 @@ class _Lazy:
     def __call__(self):
         if self.err:
             raise RuntimeError(self.err)
+        if self.c is not None and not self.c.alive():
+            _say(self.log, "the compositor stopped; starting a new one")
+            self.c.close()
+            self.c = None
         if self.c is None:
             try:
                 self.c = Compositor(TERM_W, TERM_H, self.log)
