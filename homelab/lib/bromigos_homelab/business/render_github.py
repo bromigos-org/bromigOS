@@ -52,7 +52,10 @@ NO_LAB_RUNNER = "ubuntu-latest"
 # The account broker's address inside a lab's cluster (its chart's Service), when the lab
 # repository doesn't say otherwise.
 DEFAULT_BROKER_URL = "http://agent-broker.agent-broker.svc.cluster.local:8080"
-MANAGED_VARIABLES = ("AGENT_BOT_USER_ID", "AGENT_LANE", "AGENT_TIMER", "AGENT_SHELL", "AGENT_BROKER_URL")
+MANAGED_VARIABLES = ("AGENT_APP", "AGENT_BOT_USER_ID", "AGENT_LANE", "AGENT_TIMER", "AGENT_SHELL", "AGENT_BROKER_URL")
+# A business with no App (github.agent_app left out): its jobs act with the workflow's own token,
+# as GitHub's Actions bot, in the control repository alone.
+NO_APP_BOT = "github-actions[bot]"
 # Switches and counts that are run-time state, not settings: the kill switch, and how many
 # account environments exist (the accounts slice manages those).
 UNMANAGED_VARIABLES = ("AGENTS_ENABLED", "AGENT_ACCOUNT_COUNT")
@@ -134,7 +137,7 @@ def business_data(doc, site=None):
         "business": doc["name"],
         "org": doc["github"]["org"],
         "control_repo": doc["github"]["control_repo"]["name"],
-        "bot_login": f"{doc['github']['agent_app']['slug']}[bot]",
+        "bot_login": f"{doc['github']['agent_app']['slug']}[bot]" if doc["github"].get("agent_app") else NO_APP_BOT,
         "allowed_actors": list(doc["people"]["start_work"]),
         "runners": {"lane": lane, "public": lane},
         "exclude_repos": list(doc["repos"]["exclude"]),
@@ -158,14 +161,15 @@ def business_data(doc, site=None):
 def variables(doc, site=None):
     """The repository variables a manifest implies: {NAME: value}."""
     lab = doc.get("lab")
-    out = {"AGENT_BOT_USER_ID": str(doc["github"]["agent_app"]["bot_user_id"])}
+    app = doc["github"].get("agent_app")
+    out = {"AGENT_BOT_USER_ID": str(app["bot_user_id"])} if app else {"AGENT_APP": "none"}
     if lab:
         out["AGENT_LANE"] = lane_name(doc)
         out["AGENT_SHELL"] = lane_name(doc) + "-shell"
         if lab["timer"]:
             out["AGENT_TIMER"] = lane_name(doc) + "-timer"
         if lab["broker"]:
-            out["AGENT_BROKER_URL"] = (site.broker_url if site else DEFAULT_BROKER_URL)
+            out["AGENT_BROKER_URL"] = lab.get("broker_url") or (site.broker_url if site else DEFAULT_BROKER_URL)
     return out
 
 

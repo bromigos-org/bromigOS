@@ -47,7 +47,7 @@ once. The rendered files follow from it.
 | `bromigos business render FILE --diff --control-repo OWNER/NAME [--lab-repo PATH]` | Compare the rendered files with what's live. Exit 0 when nothing would change. |
 | `bromigos business adopt ID [--control-repo OWNER/NAME] [--lab-repo PATH]` | Read a business set up by hand and write its manifest. `--out FILE` writes it to a file. |
 | `bromigos business provision tickets FILE` | What the business's tracker needs in its lab: Plane's bot member, its projects and their labels ([below](#provision-tickets)). Prints it; `--out DIR` writes files; `--lab-repo PATH --write` edits that checkout; `--pr` opens a pull request in the lab repository (from `--lab-repo PATH`, else from its own up-to-date copy). |
-| `bromigos business engine take FILE --to REF` | Take a newer engine into the control repository as a pull request, with the settings the copy lacks ([below](#engine-take)). `--check` says what would change and changes nothing. |
+| `bromigos business engine take FILE\|ID --to REF` | Take a newer engine into the control repository as a pull request, with the settings the copy lacks ([below](#engine-take)). `--check` says what would change and changes nothing. |
 | `bromigos business setup FILE control-repo\|runner-app\|app-permission` | An owner's GitHub steps, guided: open GitHub's page, wait, then read GitHub (and Vault) to see it was done ([below](#owner-steps)). `--check` says what is there and changes nothing. |
 
 Every command takes `--json`. `render` takes `--target github`, `--target lab` or
@@ -406,6 +406,28 @@ prints that.
 The engine's take runs on the fresh clone before any setting is added, so its own checks in the copy (step 3) see the settings as they were. The pull request's CI checks the added settings.
 
 `--engine OWNER/NAME` names the engine's repository (default: the manifest's `engine.source`); `--control-repo OWNER/NAME` overrides the manifest's. `--check` stops after step 4, says which settings it would add, and changes nothing. A business with `engine.form: external` has nothing of ours to take. Exit 0 taken (or nothing to take or add), 1 a check failed in the copy, 2 refused or couldn't be read.
+
+**A first take, into an empty repository.** A control repository just made (the personal
+space's, by `setup control-repo`) has no commit and no branch, so there is nothing to open a
+pull request against. The take sees that (`gh api repos/OWNER/NAME/branches` is empty), writes
+the manifest's `business.yml` and `policy.yml` into the fresh clone first (the engine's take
+refuses a directory without `business.yml`), runs the engine's take, and pushes that one
+commit to the default branch. Then it sets the repository variables the manifest renders, and
+`CI_RUNNER` (the lane, so the copy's own CI runs there), and makes the `agents` environment
+limited to the default branch. On a plan without environments for private repositories it says
+so and goes on: with no App, nothing lives there yet. `AGENTS_ENABLED`, the kill switch, is
+left off. A repository with commits is never pushed to directly.
+
+**A company id instead of FILE.** `bromigos business engine take personal --to main` reads
+`business/manifests/personal.yaml` from the lab repository (bromigos's own copy, fetched newest;
+`--lab-repo PATH` for a checkout of yours).
+
+**No App.** `github.agent_app` may be left out: the control repository's jobs then act with the
+workflow's own token, which reaches that repository alone, as `github-actions[bot]`. The render
+writes `bot_login: "github-actions[bot]"` and the variable `AGENT_APP=none` instead of
+`AGENT_BOT_USER_ID`. It suits a space with no code of its own, such as the personal space
+(`repos.exclude: ["*"]`). `lab.broker_url` names the business's own account broker
+(`AGENT_BROKER_URL`) when it isn't the lab's first one.
 
 ## Owner steps
 

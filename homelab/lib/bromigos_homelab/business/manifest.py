@@ -165,7 +165,10 @@ def _semantic(doc):
     gh = doc["github"]
     form = doc["engine"]["form"]
     if form == "engine":
-        for key in ("org_id", "control_repo", "agent_app"):
+        # agent_app left out: no App (the repository variable AGENT_APP=none). The control
+        # repository's own workflow token then reaches that repository alone, which is all a
+        # space without code of its own needs (the personal space).
+        for key in ("org_id", "control_repo"):
             if key not in gh:
                 out.append(p(("github", key), "missing: engine.form is `engine`, so the control repository's files need it"))
         if "models" not in doc:

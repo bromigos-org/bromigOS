@@ -162,12 +162,12 @@ class ManifestTests(unittest.TestCase):
         for old, (new, want) in cases.items():
             self.assertIn(old, src)
             self.assertEqual(problems(src.replace(old, new))[0], [want], new)
-        # an engine of ours needs its control repository, its App and its reviewers
+        # an engine of ours needs its control repository and its reviewers; its App may be left
+        # out (no App: AGENT_APP=none, own-account-co.yaml)
         cut = "\n".join(line for line in src.splitlines() if not line.startswith(("  control_repo:", "  agent_app:")))
         cut = cut.split("models:")[0] + "review:" + cut.split("review:", 1)[1]
         found, _ = problems(cut + "\n")
         self.assertEqual(sorted(found), [
-            "github.agent_app: missing: engine.form is `engine`, so the control repository's files need it",
             "github.control_repo: missing: engine.form is `engine`, so the control repository's files need it",
             "models: missing: engine.form is `engine`, so its reviewers need a gateway and a gate model",
         ])

@@ -142,6 +142,8 @@ class StrictGh:
             return ok("example-founder\n")
         if argv[1:3] == ["api", "repos/example-org/agents"]:
             return ok(json.dumps({"default_branch": "main", "permissions": {"push": True}}))
+        if argv[1:3] == ["api", "repos/example-org/agents/branches"]:
+            return ok(f"{len(self.branches())}\n")
         if argv[1:3] == ["api", "repos/example-org/engine/commits/main"]:
             return ok(SHA + "\n")
         if argv[1:3] == ["api", f"repos/example-org/engine/tarball/{SHA}"]:
@@ -451,7 +453,7 @@ class TakeWithSettings(unittest.TestCase):
         manifest = Path(self.tmp.name, "example-co.yaml")
         manifest.write_text((FIX / "example-co.yaml").read_text())
         real, fake = E.take, self.fake
-        E.take = lambda control, engine, ref, check=False: real(control, engine, ref, check=check, run=fake)
+        E.take = lambda control, engine, ref, check=False, **kw: real(control, engine, ref, check=check, run=fake)
         out, err = io.StringIO(), io.StringIO()
         try:
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):

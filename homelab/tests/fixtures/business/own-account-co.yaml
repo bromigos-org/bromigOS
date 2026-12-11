@@ -1,0 +1,23 @@
+# A space whose control repository is on a person's own account, with no agents' App
+# (AGENT_APP=none) and no code of its own: the shape of the personal space.
+schema: bromigos.business/v1
+id: own-space
+name: Own Space
+timezone: America/Los_Angeles
+people: { owners: [pat-example], start_work: [pat-example], lead_owner: pat-example }
+github:
+  org: pat-example
+  org_id: "4400"
+  control_repo: { name: own-ghosts, id: "9100", default_branch: main }
+  # The repository's own runner App, on the account (`setup control-repo --repo pat-example/own-ghosts`).
+  runner_app: { slug: pat-example-own-space-runners, app_id: 911, installation_id: 912, secret: "vault:secret/lab/arc/own-space" }
+repos: { exclude: ["*"], include_public: false }
+engine: { version: "1.0.0", form: engine, source: example-org/engine }
+lab:
+  profile: lab
+  lane: { runners: 2, memory_per_runner: 3Gi }
+  broker: true
+  lead: true
+  broker_url: http://agent-broker.agent-broker-own-space.svc.cluster.local:8080
+models: { gateway: "http://gateway.example.internal:4000", gate: [gate-model-a] }
+limits: { max_parallel_work: 1 }
