@@ -38,6 +38,7 @@ shows *unreachable*, and nothing crashes.
 | `bromigos lab connectors`, `list`, `search`, `show` | Browse the connector catalogue: outside services an agent could reach, and what each needs ([lab-connectors.md](lab-connectors.md)). |
 | `bromigos lab connect …` | Run `bromigos setup homelab …`: find services and write `homelab.toml`. |
 | `bromigos lab identity add NAME [--vault-tag TAG] [--apply]` | Get one of the platform's service identities ready in one step. In order, it puts the identity's password in Vault (only when there is none, never shown), seeds the identity with the platform's own seeder, and applies its Vault policy and role with the lab's own playbook, running the playbook's `--check` first. Without `--apply` it changes nothing: it checks what each step needs and says what it would do ([below](#a-service-identity)). |
+| `bromigos lab egress-ca COMPANY [--recertify] [--apply] [--homelab PATH]` | Make a company's lane egress CA and proxy token in Vault (`secret/homelab/arc/egress/COMPANY`), or recertify it with new names. It uses the lab repository's own `scripts/egress-ca.sh` and your own Vault login. It never shows a key, a token or a certificate's body. Without `--apply` it changes nothing: it says what it would write ([below](#a-companys-egress-ca)). |
 | `bromigos lab vault apply TAG [--apply] [--homelab PATH]` | Apply one part of the lab's Vault policies and roles: the lab repository's own playbook `ansible/playbooks/services/vault.yml --tags TAG`, with your own Vault login. TAG must be one of that playbook's tags. It runs the playbook's `--check` first; with `--apply` it runs the playbook, then the check again. Without `--apply` it changes nothing ([below](#the-labs-vault-policies)). |
 | `bromigos lab link` | Link this computer to your Bromigos account as a lab, from bromigos.org/link ([below](#link-this-computer-to-your-account)). |
 | `bromigos lab target …` | Run `bromigos target …`: choose where AI runs ([targets.md](targets.md)). |
@@ -1260,6 +1261,30 @@ bromigos lab vault apply connections --apply    # the check, the playbook, then 
 - **What it shows.** Only each task that adds or changes something, the playbook's own messages, and any failure with Ansible's reason. After `--apply`, the second check should show nothing left to change.
 
 Exit status: 0 done (or, without `--apply`, the check passed), 1 the playbook failed, 2 a bad option or a tag the playbook doesn't have, 3 something it needs is missing (`ansible-playbook`, a Vault login, the lab repository).
+
+## A company's egress CA
+
+A company's egress proxy (the lab repository's `helm/egress-proxy`) needs one Vault entry, `secret/homelab/arc/egress/COMPANY`:
+- its CA (`ca_crt`, `ca_key`), which may sign certificates only for the hosts the proxy reads (X.509 name constraints);
+- its proxy token (`proxy_token`), which the company's account broker also reads.
+
+The builders' Vault login can't write there, so the step is yours:
+
+```
+bromigos lab egress-ca sandbox                       # says what it would write, changes nothing
+bromigos lab egress-ca sandbox --apply               # a new CA and proxy token
+bromigos lab egress-ca bromigos --recertify --apply  # the same key, a new certificate with the list's names now
+```
+
+- **The names.** They are the lab repository's own `scripts/egress-ca.sh` `permitted` list, from the command's own copy of the repository (fetched newest each run, as `bromigos lab vault apply` does).
+- **An entry that is there.** It is never replaced by a new key here, because that would break every running shell. `--recertify` adds names, keeping the key and the proxy token. A rotation is the lab repository's own runbook (`docs/egress-proxy.md`, "The lane's CA").
+- **What it shows.** Whether the entry is there (from its metadata, never a value), what it would write, and the names. With `--apply` it also shows the script's own lines: the certificate's subject, names, end date and fingerprint. A line that looks like a key or token is never shown.
+
+Exit status:
+- 0: done (or, without `--apply`, ready);
+- 1: the script failed;
+- 2: a bad option or company name;
+- 3: something it needs is missing (`vault`, `openssl`, a Vault login, or the entry for `--recertify`).
 
 ## VECTOR and the lab
 
