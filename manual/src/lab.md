@@ -1249,6 +1249,13 @@ playbook with your Vault login: its check first, then, with `--apply`, the playb
 check again. The tag must be one of the playbook's own. The token is never shown.
 [docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#the-labs-vault-policies)
 
+**A company's egress CA.** A company's egress proxy needs its CA and proxy token in Vault
+(`secret/homelab/arc/egress/COMPANY`). An owner makes them with
+`bromigos lab egress-ca COMPANY --apply`, or adds names with `--recertify --apply`. It runs
+the lab repository's own script with your Vault login. Without `--apply`, it says what it
+would write. It never shows a key or a token, and never replaces an entry with a new key.
+[docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#a-companys-egress-ca)
+
 - On this server, they're systemd credentials in `/etc/credstore.encrypted/`, encrypted
   with `systemd-creds` and its default key (the TPM2 chip and the host key). Host services
   read them with `LoadCredentialEncrypted=`. Containers read them as files in
