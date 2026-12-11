@@ -421,6 +421,7 @@ async fn a_job_left_running_is_waited_for_not_paid_twice() {
             by: "test".into(),
             backend: None,
             license: None,
+            seed: None,
         },
     )
     .unwrap();

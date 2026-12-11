@@ -678,7 +678,9 @@ It also stops before any job that would take the run over N. There's no cap othe
   failed job that nolgia refunded, and `null` when unknown. Spending counts each `job`
   once, at its latest record.
 - **`inputs`** holds the SHA-256 of each file input when the job ran.
-- ComfyUI jobs also record `backend` and `license`.
+- ComfyUI jobs also record `backend` and `license`. A still, an edit or a video also records
+  its `seed`: the one the job ran with (from the recipe's spec, or a video's `extra.seed`), so
+  the picture can be made again exactly.
 
 The log never holds a URL, because signed URLs carry credentials. Errors are scrubbed of
 them too. It never holds a token or the prompt. It holds only the prompt's hash, since the

@@ -1,0 +1,459 @@
+# The recipes for this world's art (docs/art.md; the stages are in docs/worlds.md).
+format = 1
+
+# Every asset is made on the lab's own models, through its ComfyUI. A cloud model is
+# refused here; if the lab can't make something well, that's a lab ticket.
+lab_only = true
+
+# The three concept boards: genuinely different takes on the same post.
+# [[assets]]
+# id = "board-a"
+# kind = "image"
+# model = "homelab:qwen-image-2512"
+# prompt_file = "art/prompts/board-a.txt"
+# aspect = "16:9"
+# out = "art/boards/board-a.png"
+#
+# The scene, painted over the chosen board and the blockout (masked edits).
+# [[assets]]
+# id = "comp-v1"
+# kind = "edit"
+# model = "homelab:qwen-image-edit-2511"
+# input = "@board-a"
+# prompt_file = "art/prompts/comp.txt"
+# out = "art/comps/comp-v1.png"
+#
+# A creature or the keeper: a still on a plain ground, cut out, then a loop.
+# [[assets]]
+# id = "keeper"
+# kind = "edit"
+# model = "homelab:qwen-image-edit-2511"
+# input = "@comp-v1"
+# prompt_file = "art/prompts/keeper.txt"
+# out = "art/actors/keeper.png"
+# [[assets]]
+# id = "keeper-cut"
+# kind = "cutout"
+# model = "homelab:lucida"
+# input = "@keeper"
+# out = "art/actors/keeper-cut.png"
+# [[assets]]
+# id = "keeper-working"
+# kind = "video"
+# model = "homelab:wan2.2-i2v-a14b"
+# start = "@keeper"
+# loop = true
+# duration = 5
+# prompt_file = "art/prompts/keeper-working.txt"
+# out = "art/clips/keeper-working-raw.mp4"
+#
+# Local steps (layer split, looping, sizing) cost nothing and run anywhere.
+# [[assets]]
+# id = "layers"
+# kind = "command"
+# run = ["python3", "../../theme/tools/layer-split.py", "{in}", "{outs}"]
+# inputs = ["@comp-v1"]
+# outs = ["backgrounds/layers/00-sky.webp", "backgrounds/layers/40-near.webp"]
+
+# ---------------------------------------------------------------- the concept boards
+# Three genuinely different takes on the crane cab (docs/worlds.md, "Stages" 2): inside the cab
+# looking down, the cab and its jib from outside high over the halls, and the floor looking up
+# at the crane. Made on the lab with Qwen-Image-2512 (Apache-2.0). The pick is noted below.
+[[assets]]
+id = "board-a"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "16:9"
+prompt = '''Interior of the operator's cab of a huge dead foundry crane at night, seen from the back of the cab. A long riveted steel workbench runs under a wide slanted window: vices, a half-built brass radio housing, cables, a soldering lamp, an empty stool. Through the window, far below, a vast foundry floor: rows of black iron foundry halls with glowing open doors, catwalks and steel gantries crossing between them, rivers of molten orange lava running in stone channels between the halls, white-hot sparks, steam rising. Beyond, tall smoke stacks against a burning orange night sky with drifting ash. Black iron, molten orange and yellow light, a little cool blue from a quench pool. No people. Lived-in used future, kitbashed patched steel plates, hand-painted stencils, richly detailed digital matte painting, cinematic lighting, wide 16:9 composition.'''
+out = "art/boards/board-a.png"
+
+[[assets]]
+id = "board-b"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "16:9"
+prompt = '''A colossal dead foundry crane at night, seen from high up beside it. In the left foreground the crane's riveted steel operator cab sits on top of its lattice tower, a warm lamp-lit window, railings and a ladder. Its long lattice jib reaches across the top of the picture, and from the jib's end a small boxy radio relay with antennas hangs on a long chain. At the back of the jib a heavy iron counterweight with a flame shape cast into its face. Far below, a vast foundry: black iron halls with glowing doors, open steel gantries and catwalks between them, molten orange lava rivers winding through stone channels, sparks and steam. Beyond, a row of huge smoke stacks against an orange night sky full of glowing ash. No people, no vehicles. Black iron, molten orange and gold, soft cool blue steam. Lived-in used future, kitbashed patched plates, richly detailed digital matte painting, cinematic wide shot, 16:9.'''
+out = "art/boards/board-b.png"
+
+[[assets]]
+id = "board-c"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "16:9"
+prompt = '''A foundry world at night, seen from a low steel gantry over a river of molten orange lava. Across the picture the lava river runs in a stone channel between towering black iron foundry halls; tall crucibles on rails stand by the open furnace doors, glowing. High above on the right, a giant dead crane on a lattice tower, its small operator cab lit warm, its long jib reaching over the halls, a little radio relay hanging from the jib on a chain. In the distance a forest of smoke stacks against a deep red-orange sky, a thin crescent moon through the smoke, embers drifting. No people. Contrast of black iron, molten orange and yellow, and the cool teal of quench pools. Lived-in used future, kitbashed, richly detailed digital matte painting, cinematic, wide 16:9 composition.'''
+out = "art/boards/board-c.png"
+
+# ---------------------------------------------------------------- the pick
+# Judged 2026-12-11 by Qwen3.8-Flash-Next on the lab (scores out of 60 on the brief's six
+# points): C 52, B 45, A 32; its pick C, for the lava river leading to the lit cab, room for the
+# golems on the rails and gantries, and the teal quench pool against the orange.
+# Proposed: C, with the relay hanging from the jib in place of the hook, the flame cast into the
+# counterweight, the pine forest made foundry, and the cab and the pour left empty for the live
+# layer. The pick itself is a person's or a lead's (docs/worlds.md, "Who decides").
+
+# ---------------------------------------------------------------- the plate, from board C
+# Upscaled to 2560x1440 with SeedVR2 7B, then masked edits with Qwen-Image-Edit-2511 on crops
+# (theme/tools/plate.py), each pasted back into the next plate. The moving things are painted
+# out (docs/worlds.md, "Stages" 4): Brask, the pour at the furnace door, and nothing on the
+# gantries or rails, where the golems walk.
+[[assets]]
+id = "plate-0"
+kind = "upscale"
+model = "homelab:seedvr2-7b"
+input = "@board-c"
+extra = { scale = 1.25 }
+out = "art/plate/plate-0.png"
+
+[[assets]]
+id = "plate-far-mid-box"               # first the pine forest becomes the far foundry
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "1380", "560", "580", "260", "{out}", "2.0"]
+inputs = ["@plate-0"]
+outs = ["art/plate/far-mid-box.png"]
+
+[[assets]]
+id = "plate-far-mid-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "mask", "1160", "520", "{out}", "14", "--", "30,76", "1120,76", "1120,444", "30,444"]
+outs = ["art/plate/far-mid-mask.png"]
+
+[[assets]]
+id = "plate-far-mid-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@plate-far-mid-box"
+mask = "@plate-far-mid-mask"
+prompt = '''Replace the pine forest with the far side of the foundry: a skyline of distant black iron foundry halls with saw-tooth roofs, small glowing doors, tall thin smoke stacks trailing smoke, conveyor gantries and pipe racks, all dark silhouettes in the orange smoky haze, smaller and hazier with distance. No trees at all. Keep the steel gantry bridge and everything outside the masked area exactly as it is, the same painterly night lighting.'''
+out = "art/plate/far-mid-paint.png"
+
+[[assets]]
+id = "plate-1"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "paste", "{in}", "art/plate/far-mid-paint.png", "art/plate/far-mid-mask.png", "1380", "560", "{out}", "--scale", "2.0", "--feather", "24", "--match"]
+inputs = ["@plate-0", "@plate-far-mid-paint", "@plate-far-mid-mask"]
+outs = ["art/plate/plate-1.png"]
+
+[[assets]]
+id = "plate-far-right-box"             # like the left: a wide box, no mask for the edit, only the trees pasted
+kind = "command"                       # (a masked edit here came back with ghost stacks and a lighter box)
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "2120", "380", "440", "440", "{out}", "2.0"]
+inputs = ["@plate-1"]
+outs = ["art/plate/far-right-box.png"]
+
+[[assets]]
+id = "plate-far-right-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "mask", "880", "880", "{out}", "6", "--", "90,284", "444,284", "444,604", "90,800", "--", "556,280", "624,280", "624,536", "556,570", "--", "776,120", "880,120", "880,352", "776,408"]
+outs = ["art/plate/far-right-mask.png"]
+
+[[assets]]
+id = "plate-far-right-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@plate-far-right-box"
+prompt = '''Remove the pine trees: where they stood, the smoky orange night sky continues down to the far foundry roofs and pipe racks, the same colour and brightness as the sky around them. Keep the crane, the smoke stacks, the hall roof and everything else exactly as they are, the same painterly night lighting.'''
+out = "art/plate/far-right-paint.png"
+
+[[assets]]
+id = "plate-2"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "paste", "{in}", "art/plate/far-right-paint.png", "art/plate/far-right-mask.png", "2120", "380", "{out}", "--scale", "2.0", "--feather", "8"]
+inputs = ["@plate-1", "@plate-far-right-paint", "@plate-far-right-mask"]
+outs = ["art/plate/plate-2.png"]
+
+[[assets]]
+id = "plate-far-left-box"              # a wider box and no mask for the edit: a masked edit this small came
+kind = "command"                       # back a shade off with ghosts of the trees; only the trees are pasted
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "600", "220", "440", "300", "{out}", "2.0"]
+inputs = ["@plate-2"]
+outs = ["art/plate/far-left-box.png"]
+
+[[assets]]
+id = "plate-far-left-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "mask", "880", "600", "{out}", "6", "--", "214,170", "604,170", "604,474", "300,492", "214,474"]
+outs = ["art/plate/far-left-mask.png"]
+
+[[assets]]
+id = "plate-far-left-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@plate-far-left-box"
+prompt = '''Remove the pine trees between the two smoke stacks: where they stood, the smoky orange night sky continues down to the hall roof, the same colour and brightness as the sky around them. Keep the two smoke stacks, the hall roofs and everything else exactly as they are, the same painterly night lighting.'''
+out = "art/plate/far-left-paint.png"
+
+[[assets]]
+id = "plate-3"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "paste", "{in}", "art/plate/far-left-paint.png", "art/plate/far-left-mask.png", "600", "220", "{out}", "--scale", "2.0", "--feather", "8"]
+inputs = ["@plate-2", "@plate-far-left-paint", "@plate-far-left-mask"]
+outs = ["art/plate/plate-3.png"]
+
+[[assets]]
+id = "plate-relay-box"               # the relay hangs from the jib, under the hook
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "1380", "260", "240", "700", "{out}", "1.5"]
+inputs = ["@plate-3"]
+outs = ["art/plate/relay-box.png"]
+
+[[assets]]
+id = "plate-relay-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "mask", "360", "1050", "{out}", "8", "--", "42,368", "264,368", "264,645", "42,645", "--", "117,645", "174,645", "174,1012", "117,1012"]
+outs = ["art/plate/relay-mask.png"]
+
+[[assets]]
+id = "plate-relay-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@plate-relay-box"
+mask = "@plate-relay-mask"
+prompt = '''Hanging from the ring at the bottom of the crane's hook block by a short iron shackle, a small weathered radio relay unit: an upright riveted dark iron cabinet with cooling fins down its sides, a hatch with a stencilled number, two thin whip antennas on its top, and a small glass dome lamp on its roof that is dark and unlit. The whole relay is in the picture, centred under the hook, lit only by the orange glow of the sky. Nothing hangs below it: no chain, no wire, no rope under the relay; below it the orange smoky night sky, the far foundry and the steel gantry continue as around the masked area. Keep the hook block and everything outside the masked area exactly as they are, the same painterly night lighting.'''
+out = "art/plate/relay-paint.png"
+
+[[assets]]
+id = "plate-relay-crop"            # the relay alone: the edit painted it well, but on a lighter panel of sky
+kind = "command"                   # that shows as a box, so only the relay is kept (Lucida) and set on the plate
+run = ["python3", "../../theme/tools/set-patch.py", "box", "{in}", "360", "1050", "40", "380", "224", "265", "{out}"]
+inputs = ["@plate-relay-paint"]
+outs = ["art/plate/relay-crop.png"]
+
+[[assets]]
+id = "plate-relay-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@plate-relay-crop"
+out = "art/plate/relay-cut.png"
+
+[[assets]]
+id = "plate-3-nochain"             # the chain under the hook gone: each link's circle filled from the sky either side
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "erase", "{in}", "{out}", "1477,504,9", "1477,510,9", "1477,516,9", "1477,522,9", "1477,528,9", "1477,534,9", "1477,540,9", "1477,546,9", "1477,552,9", "1477,558,9", "1477,564,9", "1477,570,9", "1477,576,9", "1477,582,9", "1477,588,9", "1477,594,9", "1477,600,9", "1477,606,9", "1477,612,9", "1477,618,9", "1477,624,9", "1477,630,9", "1477,636,9", "1477,642,9", "1477,648,9", "1477,654,9", "1477,660,9", "1477,666,9", "1477,672,9", "1477,678,9", "1477,684,9", "1477,690,9", "1477,696,9", "1477,702,9", "1477,708,9", "1477,714,9", "1477,720,9", "1477,726,9", "1477,732,9", "1477,738,9", "1477,744,9", "1477,750,9", "1477,756,9", "1477,762,9", "1477,768,9", "1477,774,9", "1477,780,9", "1477,786,9", "1477,792,9", "1477,798,9", "1477,804,9", "1477,810,9", "1477,816,9", "1477,822,9", "1477,828,9", "1477,834,9", "1477,840,9", "1477,846,9", "1477,852,9", "1477,858,9", "1477,864,9", "1477,870,9", "1477,876,9", "1477,882,9", "1477,888,9", "1477,894,9", "1477,900,9", "1477,906,9", "1477,912,9", "1477,918,9", "1477,924,9", "1477,930,9"]
+inputs = ["@plate-3"]
+outs = ["art/plate/plate-3-nochain.png"]
+
+[[assets]]
+id = "plate-4"                     # the relay set under the hook at the plate's scale (1/1.5) on two slings (drawn: the cut-out
+                                   # loses lines this thin), its dome lamp dimmed:
+kind = "command"                   # it lights only when VECTOR speaks
+run = ["python3", "-c", "import sys; import numpy as np; from PIL import Image; b = Image.open(sys.argv[1]).convert('RGBA'); c = Image.open(sys.argv[2]).convert('RGBA'); c = c.resize((round(c.width / 1.5), round(c.height / 1.5)), Image.LANCZOS); a = np.asarray(c, dtype=np.float32); top = a[: a.shape[0] * 2 // 5]; l = top[..., :3].mean(axis=2, keepdims=True); k = np.clip((l - 140) / 60, 0, 1); top[..., :3] = top[..., :3] * (1 - k) + (l * 0.3 + 12) * k; c = Image.fromarray(a.astype(np.uint8)); from PIL import ImageDraw; L = Image.new('RGBA', (b.width * 4, b.height * 4)); d = ImageDraw.Draw(L); [d.line([(1477 * 4, 489 * 4), (x * 4, 574 * 4)], fill=(22, 16, 13, 255), width=9) for x in (1462, 1522)]; b.alpha_composite(L.resize(b.size, Image.LANCZOS)); b.alpha_composite(c, (1407, 513)); b.convert('RGB').save(sys.argv[3])", "art/plate/plate-3-nochain.png", "art/plate/relay-cut.png", "{out}"]
+inputs = ["@plate-3-nochain", "@plate-relay-cut"]
+outs = ["art/plate/plate-4.png"]
+
+[[assets]]
+id = "plate-cab-box"               # the cab empty for Brask, the flame cast into the counterweight
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "1900", "400", "360", "180", "{out}", "3.0"]
+inputs = ["@plate-4"]
+outs = ["art/plate/cab-box.png"]
+
+[[assets]]
+id = "plate-cab-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "mask", "1080", "540", "{out}", "6", "--", "126,120", "336,120", "336,405", "126,405", "--", "594,120", "996,120", "996,456", "594,456"]
+outs = ["art/plate/cab-mask.png"]
+
+[[assets]]
+id = "plate-cab-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@plate-cab-box"
+mask = "@plate-cab-mask"
+prompt = '''The crane cab's lit window is empty: no person in it, only warm lamp light on the back wall of the cab, a workbench edge and hanging tools. On the side of the dark iron counterweight box at the back of the cab, a large flame shape is cast in raised relief into the iron itself, like a foundry's casting mark: the same dull black iron as the box, not glowing, no fire, no light and no colour in it, only a thin rim of orange sky light catching its raised edges. Keep everything else exactly as it is, the same painterly night lighting.'''
+out = "art/plate/cab-paint.png"
+
+[[assets]]
+id = "plate-5"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "paste", "{in}", "art/plate/cab-paint.png", "art/plate/cab-mask.png", "1900", "400", "{out}", "--scale", "3.0", "--feather", "6", "--match"]
+inputs = ["@plate-4", "@plate-cab-paint", "@plate-cab-mask"]
+outs = ["art/plate/plate-5.png"]
+
+[[assets]]
+id = "plate-5-cool"            # the edit painted the cast flame lit however it was asked; a black flame
+kind = "command"               # gives no light, so it is cooled to the counterweight's dull iron (code, not a model)
+run = ["python3", "-c", "import sys; import numpy as np; from PIL import Image, ImageFilter; p = np.asarray(Image.open(sys.argv[1]).convert('RGB'), dtype=np.float32) / 255; r = p[440:552, 2098:2232]; l = r.mean(axis=2); w = np.clip((l - 0.16) * 5, 0, 1); w = np.asarray(Image.fromarray((w * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2)), dtype=np.float32)[..., None] / 255; iron = np.stack([l * 0.16 + 0.04, l * 0.13 + 0.03, l * 0.12 + 0.025], axis=2); p[440:552, 2098:2232] = r * (1 - w) + iron * w; Image.fromarray((np.clip(p, 0, 1) * 255).astype(np.uint8)).save(sys.argv[2])", "{in}", "{out}"]
+inputs = ["@plate-5"]
+outs = ["art/plate/plate-5-cool.png"]
+
+[[assets]]
+id = "plate-pour-box"               # the pour is the network's, drawn live
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "290", "860", "300", "260", "{out}", "2.5"]
+inputs = ["@plate-5-cool"]
+outs = ["art/plate/pour-box.png"]
+
+[[assets]]
+id = "plate-pour-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "mask", "750", "650", "{out}", "10", "--", "20,288", "338,288", "338,612", "20,612"]
+outs = ["art/plate/pour-mask.png"]
+
+[[assets]]
+id = "plate-pour-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@plate-pour-box"
+mask = "@plate-pour-mask"
+prompt = '''Nothing is pouring: the stream of molten metal from the furnace is gone. The furnace mouth still glows orange inside its arch, and in front of it the floor is dark scorched iron plate and brick, lit orange by the furnace. The big crucible stands idle on its stand. Keep everything else exactly as it is, the same painterly night lighting.'''
+out = "art/plate/pour-paint.png"
+
+[[assets]]
+id = "plate-6"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "paste", "{in}", "art/plate/pour-paint.png", "art/plate/pour-mask.png", "290", "860", "{out}", "--scale", "2.5", "--feather", "10", "--match"]
+inputs = ["@plate-5-cool", "@plate-pour-paint", "@plate-pour-mask"]
+outs = ["art/plate/plate-6.png"]
+
+# ---------------------------------------------------------------- the layers, from the plate
+# (docs/art.md, "Split a plate into layers"): the crane (tower, jib, cab, counterweight and
+# relay) cut out with Lucida; the crane filled out of a copy of the plate (smeared in code,
+# enough for the sky behind the jib, then a masked edit behind the tower), so the far layers
+# are whole behind it; the foundry told from the sky
+# by a segmentation Qwen-Image-Edit-2511 paints; the lava river by another, so the live layer
+# can crust it over or put it out for lab health; the sky's glow (moon, smoke, embers) split
+# from the bare sky by its light.
+[[assets]]
+id = "crane-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "1400", "20", "880", "1100", "{out}", "1"]
+inputs = ["@plate-6"]
+outs = ["art/split/crane-box.png"]
+
+[[assets]]
+id = "crane-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@crane-box"
+out = "art/split/crane-cut.png"
+
+[[assets]]
+id = "mask-crane"                  # Lucida's own soft alpha: a threshold would lose the lattice
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "place", "{in}", "1400", "20", "1", "{out}"]
+inputs = ["@crane-cut"]
+outs = ["art/split/mask-crane.png"]
+
+[[assets]]
+id = "crane-g24"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "grow", "{in}", "{out}", "24"]
+inputs = ["@mask-crane"]
+outs = ["art/split/crane-g24.png"]
+
+[[assets]]
+id = "crane-smear"                 # the crane smeared out in code first: the fill then sees no ghost
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "smear", "{in}", "art/split/crane-g24.png", "{out}"]
+inputs = ["@plate-6", "@crane-g24"]
+outs = ["art/split/crane-smear.png"]
+
+[[assets]]
+id = "fill-tower-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "1860", "560", "420", "560", "{out}", "1.6"]
+inputs = ["@crane-smear"]
+outs = ["art/split/fill-tower-box.png"]
+
+[[assets]]
+id = "fill-tower-hole"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "hole", "{in}", "1860", "560", "420", "560", "1.6", "0", "{out}"]
+inputs = ["@crane-g24"]
+outs = ["art/split/fill-tower-hole.png"]
+
+[[assets]]
+id = "fill-tower-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@fill-tower-box"
+mask = "@fill-tower-hole"
+prompt = '''Fill the masked area with what stands behind it, continuing from around it: the far foundry halls and the steel gantry bridge in the orange haze above, and lower down the stone-walled quench pool of glowing teal water and the dark iron floor beside it. No crane, no lattice tower, no ladder, no girders, no outline or shadow of anything. Change nothing outside the masked area.'''
+out = "art/split/fill-tower-paint.png"
+
+[[assets]]
+id = "noncrane"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "paste", "{in}", "art/split/fill-tower-paint.png", "art/split/fill-tower-hole.png", "1860", "560", "{out}", "--scale", "1.6", "--feather", "8", "--match"]
+inputs = ["@crane-smear", "@fill-tower-paint", "@fill-tower-hole"]
+outs = ["art/split/noncrane.png"]
+
+[[assets]]
+id = "seg-land-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "0", "0", "2560", "1440", "{out}", "0.6"]
+inputs = ["@noncrane"]
+outs = ["art/split/seg-land-box.png"]
+
+[[assets]]
+id = "seg-land-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@seg-land-box"
+prompt = '''Turn this picture into a black and white segmentation mask. Paint the whole night sky pure black, including the moon, the smoke plumes, the orange haze and the embers in the sky. Paint everything that stands on the ground pure white: the foundry halls near and far, their roofs, every smoke stack from its base to its top, the gantry bridge, the rails, the walls, the lava river and the pool. Keep the exact outlines of the roofs and the smoke stacks against the sky. Only pure black and pure white, no grey.'''
+out = "art/split/seg-land-paint.png"
+
+[[assets]]
+id = "mask-land"                   # the sky is the black that reaches the top of the picture: the teal pool and
+kind = "command"                   # the dark yards the segmentation also painted black stay land
+run = ["python3", "-c", "import sys; from PIL import Image, ImageDraw, ImageFilter; m = Image.open(sys.argv[1]).convert('L').resize((2560, 1440), Image.LANCZOS).point(lambda v: 255 if v > 128 else 0); m = m.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5)); [ImageDraw.floodfill(m, (x, 0), 128) for x in range(0, 2560, 4) if m.getpixel((x, 0)) == 0]; m = m.point(lambda v: 0 if v == 128 else 255).filter(ImageFilter.GaussianBlur(1.0)); m.save(sys.argv[2])", "{in}", "{out}"]
+inputs = ["@seg-land-paint"]
+outs = ["art/split/mask-land.png"]
+
+[[assets]]
+id = "seg-lava-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "500", "560", "1500", "880", "{out}", "0.9"]
+inputs = ["@plate-6"]
+outs = ["art/split/seg-lava-box.png"]
+
+[[assets]]
+id = "seg-lava-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@seg-lava-box"
+prompt = '''Turn this picture into a black and white segmentation mask. Paint the river of molten lava pure white, all of it, the bright and the darker crusted parts of its surface, up to the stone walls of its channel. Paint everything else pure black: the stone walls, the rails, the railings, the floor, the buildings and the teal pool. Keep the exact outline of the lava river. Only pure black and pure white, no grey.'''
+out = "art/split/seg-lava-paint.png"
+
+[[assets]]
+id = "mask-lava"                   # the segmentation back at its box's size (the edit returns its own size), placed;
+kind = "command"                   # thin things it painted white (the rails' edges) opened away, and only the river
+                                   # kept: what joins the lava's near end, below the far gantry (row 900)
+run = ["python3", "-c", "import sys; from PIL import Image, ImageFilter; m = Image.open(sys.argv[1]).convert('L').resize((1500, 880), Image.LANCZOS).point(lambda v: 255 if v > 128 else 0); m = m.filter(ImageFilter.MinFilter(13)).filter(ImageFilter.MaxFilter(13)); f = Image.new('L', (2560, 1440), 0); f.paste(m, (500, 560)); f.paste(0, (0, 0, 2560, 900)); from PIL import ImageDraw; ImageDraw.floodfill(f, (1100, 1380), 128); f = f.point(lambda v: 255 if v == 128 else 0); f.filter(ImageFilter.GaussianBlur(1.5)).save(sys.argv[2])", "{in}", "{out}"]
+inputs = ["@seg-lava-paint"]
+outs = ["art/split/mask-lava.png"]
+
+[[assets]]
+id = "sky-split"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "skyfrom", "{in}", "art/split/mask-land.png", "backgrounds/layers/05-glow.webp", "backgrounds/layers/00-sky.webp"]
+inputs = ["@noncrane", "@mask-land"]
+outs = ["backgrounds/layers/05-glow.webp", "backgrounds/layers/00-sky.webp"]
+
+[[assets]]
+id = "layer-foundry"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "layer", "{in}", "art/split/mask-land.png", "{out}"]
+inputs = ["@noncrane", "@mask-land"]
+outs = ["backgrounds/layers/20-foundry.webp"]
+
+[[assets]]
+id = "layer-lava"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "layer", "{in}", "art/split/mask-lava.png", "{out}"]
+inputs = ["@plate-6", "@mask-lava"]
+outs = ["backgrounds/layers/30-lava.webp"]
+
+[[assets]]
+id = "layer-crane"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "layer", "{in}", "art/split/mask-crane.png", "{out}"]
+inputs = ["@plate-6", "@mask-crane"]
+outs = ["backgrounds/layers/40-crane.webp"]
+
+[[assets]]
+id = "comp"
+kind = "command"
+run = ["python3", "-c", "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2], quality=90)", "{in}", "{out}"]
+inputs = ["@plate-6"]
+outs = ["backgrounds/comp.webp"]

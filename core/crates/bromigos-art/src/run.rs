@@ -460,6 +460,7 @@ fn record(
         by: "bromigos art run".into(),
         backend: None,
         license: None,
+        seed: None,
     }
 }
 
@@ -520,6 +521,7 @@ async fn homelab(
     let mut rec = record(world, a, "succeeded", ran, &shas);
     rec.backend = Some(format!("comfyui:{instance}"));
     rec.license = Some(model.license.clone());
+    rec.seed = comfy::job_seed(a);
     log::append(&world.log_path(), &rec)?;
     Ok(Some(0))
 }
@@ -941,6 +943,7 @@ pub fn mark(
         by: by.to_owned(),
         backend: None,
         license: None,
+        seed: None,
     };
     log::append(&world.log_path(), &rec)?;
     Ok(rec)

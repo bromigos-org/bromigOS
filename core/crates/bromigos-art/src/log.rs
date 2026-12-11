@@ -55,6 +55,10 @@ pub struct Record {
     /// (the asset audit reads it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub license: Option<String>,
+    /// The seed a homelab still, edit or video was made with (`comfy::job_seed`), so the
+    /// picture can be made again exactly; none for the other kinds and for nolgia.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<u64>,
 }
 
 impl Record {
@@ -171,6 +175,7 @@ mod tests {
             by: "test".into(),
             backend: None,
             license: None,
+            seed: None,
         }
     }
 
