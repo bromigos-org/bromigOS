@@ -63,6 +63,16 @@ stops working after a day if nobody uses it. Then use the code on the new machin
 - **Any Linux machine with Tailscale:** run the `sudo tailscale up …` command that `join`
   printed.
 
+Joining also sets the machine up to find the others by name, such as `builder.` followed by
+your network's names. If a machine ever stops finding them, the lab doctor says so. One step
+repairs it: **Fix** under **Lab's names** in Settings › Network, or
+
+```bash
+bromigos lab network names --fix
+```
+
+It asks for your password once.
+
 To carry a code on your next Field Kit stick, make it with `bromigos lab network join --stick
 --expires 7d`, then make the stick.
 

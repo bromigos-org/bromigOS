@@ -15,7 +15,9 @@ only, so the installer's live system can import it.
                                                # the installer: files in the new system; joins at first start
 
 Joining never adds an exit node or subnet routes: the machine is reachable on the lab's network,
-and its own traffic still goes out its own way.
+and its own traffic still goes out its own way. Joining also makes the network's names resolve
+here (labnames.py): systemd-resolved as the resolver, so Tailscale can add the names beside the
+local network's.
 
     python3 -m bromigos_homelab.reach choices [--json]
     python3 -m bromigos_homelab.reach check BUNDLE [--json]
@@ -217,9 +219,11 @@ def tailscale_cmd():
 
 def up_args(bundle, key_ref, hostname=None, force=False):
     """`tailscale up`'s arguments for a bundle. No exit node, no subnet routes, nothing accepted
-    from other machines' routes; --reset so settings from an earlier network don't carry over."""
+    from other machines' routes; --reset so settings from an earlier network don't carry over. The
+    network's names are taken (--accept-dns): the machines' names on it resolve here."""
     args = ["up", "--reset", "--login-server=" + bundle["server"], "--auth-key=" + key_ref,
-            "--accept-routes=false", "--exit-node=", "--advertise-exit-node=false", "--advertise-routes="]
+            "--accept-routes=false", "--accept-dns=true", "--exit-node=", "--advertise-exit-node=false",
+            "--advertise-routes="]
     if hostname:
         args.append("--hostname=" + re.sub(r"[^A-Za-z0-9-]", "-", hostname)[:63].strip("-"))
     if force:
@@ -233,9 +237,15 @@ def _elevate():
     return ["sudo"] if sys.stdin.isatty() else ["pkexec"]
 
 
-def join_now(bundle, hostname=None, force=False, run=subprocess.run, timeout=90):
+def _names(run, prefix):
+    from . import labnames
+    return labnames.ensure(run, prefix)
+
+
+def join_now(bundle, hostname=None, force=False, run=subprocess.run, timeout=90, names=None):
     """Join this machine to the lab's network: tailscaled on, then tailscale up with the key in a
-    0600 file (never on a command line). Returns {"ok", "words", "ip"}."""
+    0600 file (never on a command line), then the network's names made to resolve here
+    (labnames.ensure; `names` stands in for it in tests). Returns {"ok", "words", "ip", "names"}."""
     if isinstance(bundle, str):
         bundle = decode(bundle)
     root = _elevate()
@@ -272,7 +282,13 @@ def join_now(bundle, hostname=None, force=False, run=subprocess.run, timeout=90)
         return {"ok": False, "words": "Joining didn't finish: " + (out.strip().splitlines() or ["no answer"])[-1][:200]}
     ip = run(root + ts + ["ip", "-4"], capture_output=True, text=True, check=False)
     addr = (ip.stdout or "").strip().splitlines()[0] if ip.returncode == 0 and (ip.stdout or "").strip() else ""
-    return {"ok": True, "ip": addr, "words": "This machine is on your lab's network" + (f" as {addr}." if addr else ".")}
+    if names is None:
+        names = (lambda run, prefix: []) if os.environ.get("BROMIGOS_TAILSCALE") else _names
+    done = names(run, root)
+    words = "This machine is on your lab's network" + (f" as {addr}." if addr else ".")
+    if done:
+        words += " Its names now resolve here: " + "; ".join(done).lower() + "."
+    return {"ok": True, "ip": addr, "words": words, "names": done}
 
 
 # ------------------------------------------------------------------ the installer: a join at first start
@@ -360,6 +376,11 @@ def stage(root, answer, hostname=None):
             words = "After the first start, run sudo tailscale up and sign in to your Tailscale account."
     else:
         words = "Reached through BRODEC only."
+    if mode in ("lab-network", "tailscale"):
+        from . import labnames                # the network's names resolve from the first start
+        names = labnames.stage(root)
+        files += names["files"]
+        enabled += names["enabled"]
     os.makedirs(os.path.join(root, "etc/bromigos"), exist_ok=True)
     files.append(_write(root, STATE_PATH, json.dumps(state, indent=1) + "\n", 0o644))
     return {"mode": mode, "packages": CHOICE[mode]["packages"], "files": files, "enabled": enabled, "words": words}
@@ -382,7 +403,10 @@ def apply(answer, hostname=None, run=subprocess.run):
     if mode == "tailscale":
         root = _elevate()
         run(root + ["systemctl", "enable", "--now", "tailscaled.service"], check=False)
-        r = run(root + tailscale_cmd() + ["up", "--accept-routes=false", "--exit-node="], check=False)
+        r = run(root + tailscale_cmd() + ["up", "--accept-routes=false", "--accept-dns=true", "--exit-node="],
+                check=False)
+        if r.returncode == 0 and not os.environ.get("BROMIGOS_TAILSCALE"):
+            _names(run, root)                     # the network's names resolve here too
         return {"ok": r.returncode == 0, "words": "Signed in to Tailscale's service." if r.returncode == 0 else
                 "Tailscale's sign-in didn't finish."}
     return {"ok": True, "words": "Reached through BRODEC only: nothing to change."}

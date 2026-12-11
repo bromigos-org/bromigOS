@@ -91,6 +91,14 @@ def dns():
                           f"the {a.name!r} source in homelab.toml at an address that resolves.", source=a.name)
 
 
+@check("names", "This computer resolves the lab network's names", order=12)
+def names():
+    """The lab's private network's names on this computer (labnames.py): to the machines, never the
+    router; the fix is one action, `bromigos lab network names --fix`."""
+    from . import labnames
+    return labnames.check()
+
+
 # ------------------------------------------------------------------ TLS
 def cert_days(host, port, ca=None, timeout=5):
     """(days left, notAfter as a date, verified: bool, error) for host:port's certificate."""

@@ -29,7 +29,7 @@ shows *unreachable*, and nothing crashes.
 | `bromigos lab media search`, `get`, `status`, `upcoming`, `recent`, `language` | Ask your media stack for films, shows, anime and music at the best quality, in your languages ([below](#media-requests)). |
 | `bromigos media` | Your media library in a terminal: browse, monitor, change quality, play, delete ([below](#media-requests)). |
 | `bromigos lab provision …` | Generate and apply Core or Advanced on your own target ([lab-provision.md](lab-provision.md)). |
-| `bromigos lab network setup`, `join`, `connect`, `status`, `approve`, `remove`, `rotate` | Run the lab's own private network, Headscale, and join machines to it ([lab-network.md](lab-network.md)). |
+| `bromigos lab network setup`, `join`, `connect`, `names`, `status`, `approve`, `remove`, `rotate` | Run the lab's own private network, Headscale, and join machines to it ([lab-network.md](lab-network.md)). |
 | `bromigos lab power …` | Read supported PDU outlets and plan reviewed changes ([below](#pdu-power)). |
 | `bromigos lab maintenance …` | Plan, follow and resume an ordered shutdown or startup, or a named lab change with its runbooks previewed and its Vault paths verified ([below](#rack-maintenance)). |
 | `bromigos lab apps`, `show`, `add`, `remove`, `restart`, `logs`, `budget` | On bromigOS Server: the apps it runs, each one's state, memory, data and page; add and remove them ([below](#apps-on-a-server)). |
@@ -1126,6 +1126,7 @@ fix. It only reads.
 |---|---|
 | `sources` | every source answers for every capability it provides |
 | `dns` | each source's host name resolves here |
+| `names` | on your lab's private network: this computer resolves the network's names to the machines' own addresses, never the router's. The fix is one action, `bromigos lab network names --fix` ([lab-network.md](lab-network.md#the-labs-names)) |
 | `tls` | each HTTPS source's certificate is trusted here: amber under 21 days left, red under 7 |
 | `gpu` | the driver sees each GPU, and the media server sees CUDA |
 | `disk` | root disks, NFS and SMB shares, and storage pools: amber from 85% full, red from 95% |
@@ -1133,7 +1134,7 @@ fix. It only reads.
 | `argo` | GitOps apps out of sync, or degraded |
 | `tokens` | your Vault login's expiry, and each `[console] tokens` entry's `expires` metadata |
 | `targets` | `targets.toml` points at services that answer |
-| `ghosts.names` | with a `ghosts.toml`: the session store's name resolves here, and so does this computer's own name on your lab's private network (Tailscale or Headscale). When the private network is up but its names don't resolve, the fix gives the two commands for this computer's interface and that network's domain, as `tailscale status` reports them |
+| `ghosts.names` | with a `ghosts.toml`: the session store's name resolves here, and so does this computer's own name on your lab's private network (Tailscale or Headscale). When the private network is up but its names don't resolve, the fix is the same one action, `bromigos lab network names --fix` |
 | `ghosts.status` | each of your companies, as `bromigos ghosts status` sees it with your own sign-in: a connection that needs signing in again, one connected but not picked up by the lab within the time it promises, Google with no customer-material marking, jobs on the lab's models with no gateway key, every Claude account resting, a broker that went quiet ([ghosts.md](ghosts.md#is-everything-on)) |
 | an adapter's own | anything a source checks about itself, such as certificates, the NAS or dynamic DNS |
 
