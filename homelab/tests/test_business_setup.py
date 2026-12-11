@@ -275,7 +275,7 @@ class ControlRepo(unittest.TestCase):
 
 
 class ControlRepoWithoutManifest(unittest.TestCase):
-    """`setup control-repo --repo ORG/NAME`: the personal space has no manifest."""
+    """`setup control-repo --repo ORG/NAME`: a control repository in an organisation, without a manifest."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -292,33 +292,182 @@ class ControlRepoWithoutManifest(unittest.TestCase):
 
     def test_it_is_made_and_its_ids_printed(self):
         def made_it():
-            self.world.make_repo("bromigos-org/personal", repo_id=8123, owner_id=160544560, owner="bromigos-org")
+            self.world.make_repo("example-org/agents", repo_id=8123, owner_id=160544560, owner="example-org")
         self.world.admin = True
-        code, term, out = self.setup("--repo", "bromigos-org/personal", "--json", on_wait=[made_it])
+        code, term, out = self.setup("--repo", "example-org/agents", "--json", on_wait=[made_it])
         self.assertEqual(code, 0, term.text() + out)
-        self.assertIn("Acting as owner-person (an owner of bromigos-org)", term.text())
+        self.assertIn("Acting as owner-person (an owner of example-org)", term.text())
         self.assertTrue(term.opened[0].startswith("https://github.com/new?"))
-        for part in ("owner=bromigos-org", "name=personal", "visibility=private"):
+        for part in ("owner=example-org", "name=agents", "visibility=private"):
             self.assertIn(part, term.opened[0])
-        self.assertEqual(json.loads(out), {"ok": True, "repository": "bromigos-org/personal", "id": "8123", "owner_id": "160544560",
+        self.assertEqual(json.loads(out), {"ok": True, "repository": "example-org/agents", "id": "8123", "owner_id": "160544560",
                                            "default_branch": "main", "private": True})
         self.assertIn('repositoryOwnerId: "160544560"   repositoryId: "8123"', term.text())
 
     def test_check_changes_nothing_and_says_when_it_is_missing(self):
-        code, term, out = self.setup("--repo", "bromigos-org/personal", "--check", "--json")
+        code, term, out = self.setup("--repo", "example-org/agents", "--check", "--json")
         self.assertEqual(code, 1)
         self.assertEqual(term.opened, [])
-        self.assertEqual(json.loads(out), {"ok": False, "repository": "bromigos-org/personal", "exists": False})
-        self.world.make_repo("bromigos-org/personal", owner="bromigos-org")
-        code, term, _out = self.setup("--repo", "bromigos-org/personal", "--check")
+        self.assertEqual(json.loads(out), {"ok": False, "repository": "example-org/agents", "exists": False})
+        self.world.make_repo("example-org/agents", owner="example-org")
+        code, term, _out = self.setup("--repo", "example-org/agents", "--check")
         self.assertEqual(code, 0, term.text())
         self.assertIn("Checked only: nothing was changed.", term.text())
 
     def test_a_public_one_and_a_bad_name_are_refused(self):
-        self.world.make_repo("bromigos-org/personal", private=False, owner="bromigos-org")
-        code, _term, out = self.setup("--repo", "bromigos-org/personal", "--json")
+        self.world.make_repo("example-org/agents", private=False, owner="example-org")
+        code, _term, out = self.setup("--repo", "example-org/agents", "--json")
         self.assertEqual(code, 3)
         self.assertFalse(json.loads(out)["ok"])
         self.assertIn("is public", json.loads(out)["error"])
         self.assertEqual(self.setup("--repo", "not a repo")[0], 2)
         self.assertEqual(self.setup()[0], 2)
+
+
+class OwnWorld(World):
+    """GitHub as the person sees their own account: `user/installations` (the Apps on it, each with
+    its account and the repositories it reaches), or a refusal when the gh login can't list them."""
+
+    def __init__(self, folder):
+        super().__init__(folder)
+        self.listable = True
+        self.reach = {}                 # installation id -> [repository ids]
+
+    def install_own(self, slug, repo_ids, perms=None, app_id=911, inst_id=912, selection="selected", account="owner-person"):
+        self.installs[slug] = {"id": inst_id, "app_id": app_id, "app_slug": slug, "account": {"login": account},
+                               "repository_selection": selection, "permissions": perms or dict(S.REPO_RUNNER_PERMISSIONS)}
+        self.reach[inst_id] = list(repo_ids)
+
+    def answer(self, argv):
+        if argv[:2] == ["gh", "api"] and argv[2].startswith("user/installations"):
+            if not self.listable:
+                return 1, "", "gh: You must authenticate with an access token authorized to a GitHub App (HTTP 403)"
+            m = __import__("re").fullmatch(r"user/installations/(\d+)/repositories\?per_page=100", argv[2])
+            if m:
+                return 0, json.dumps({"repositories": [{"id": i} for i in self.reach.get(int(m.group(1)), [])]}), ""
+            return 0, json.dumps({"installations": list(self.installs.values())}), ""
+        if argv[:2] == ["gh", "api"] and argv[2].startswith("users/"):
+            return 0, json.dumps({"login": argv[2][len("users/"):], "type": "User"}), ""
+        if argv[:2] == ["gh", "api"] and argv[2].startswith("user/memberships/orgs/"):
+            return 1, "", "gh: Not Found (HTTP 404)"
+        return super().answer(argv)
+
+
+class AskingTerm(Term):
+    def __init__(self, world, yes=(), on_wait=(), answers=()):
+        super().__init__(world, yes, on_wait)
+        self.answers = list(answers)
+
+    def ask(self, question, default=""):
+        self.lines.append(question)
+        return self.answers.pop(0) if self.answers else default
+
+
+class ControlRepoOnOwnAccount(unittest.TestCase):
+    """`setup control-repo --repo LOGIN/NAME`: the personal space's control repository on the
+    person's own account, and that repository's own runner App (no organisation-level runners)."""
+
+    REPO = "owner-person/personal-ghosts"
+    SLUG = "owner-person-personal-runners"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.downloads = Path(tmp.name)
+        self.world = OwnWorld(self.downloads)
+
+    def setup(self, *argv, yes=(), on_wait=(), answers=()):
+        term = AskingTerm(self.world, yes, on_wait, answers)
+        args = cli.parser().parse_args(["setup", "control-repo", "--repo", self.REPO, "--from", str(self.downloads), *argv])
+        args.term = term
+        with mock.patch("sys.stdout", io.StringIO()) as out:
+            code = args.func(args)
+        return code, term, out.getvalue()
+
+    def made(self):
+        self.world.make_repo(self.REPO, repo_id=9100, owner_id=4400, owner="owner-person")
+        self.world.repos[self.REPO]["owner"]["type"] = "User"
+
+    def offers_key(self):
+        (self.downloads / f"{self.SLUG}.2026-12-11.private-key.pem").write_text(KEY)
+
+    def test_an_existing_repository_goes_straight_to_its_checks_and_its_runner_app(self):
+        self.made()
+        def made_app():
+            self.offers_key()
+        def installed():
+            self.world.install_own(self.SLUG, [9100])
+        code, term, out = self.setup("--json", yes=[True], on_wait=[made_app, installed])
+        self.assertEqual(code, 0, term.text() + out)
+        text = term.text()
+        self.assertIn("Acting as owner-person (the repository's owner: your own account)", text)
+        self.assertNotIn("github.com/new?", " ".join(term.opened), "the repository is there: no new-repository page")
+        self.assertTrue(term.opened[0].startswith("https://github.com/settings/apps/new?"), term.opened)
+        for part in (f"name={self.SLUG}", "public=false", "webhook_active=false", "administration=write", "metadata=read",
+                     "url=https%3A%2F%2Fgithub.com%2Fowner-person%2Fpersonal-ghosts"):
+            self.assertIn(part, term.opened[0])
+        self.assertNotIn("organization_self_hosted_runners", term.opened[0])
+        self.assertEqual(term.opened[1], f"https://github.com/apps/{self.SLUG}/installations/new/permissions?"
+                                         "suggested_target_id=4400&repository_ids%5B%5D=9100")
+        put = self.world.puts[0]
+        self.assertEqual(put[:6], ["vault", "kv", "put", "secret/homelab/arc/personal", "github_app_id=911", "github_app_installation_id=912"])
+        self.assertTrue(put[6].startswith("github_app_private_key=@"))
+        self.assertNotIn("TEST-PRIVATE-KEY-BODY", text + out)
+        self.assertIn("githubConfigUrl: https://github.com/owner-person/personal-ghosts   githubApp.vaultPath: homelab/arc/personal", text)
+        self.assertEqual(json.loads(out), {"ok": True, "repository": self.REPO, "id": "9100", "owner_id": "4400", "default_branch": "main",
+                                           "private": True, "runner_app": {"slug": self.SLUG, "app_id": "911", "installation_id": "912",
+                                                                           "vault_path": "secret/homelab/arc/personal"}})
+
+    def test_a_new_repository_opens_github_with_the_account_as_owner(self):
+        code, term, _out = self.setup("--check")
+        self.assertEqual(code, 1)
+        self.assertEqual(term.opened, [])
+        code, term, _out = self.setup(on_wait=[self.made])     # then stops at the App's page (no more waits)
+        self.assertEqual(code, 3)
+        for part in ("owner=owner-person", "name=personal-ghosts", "visibility=private"):
+            self.assertIn(part, term.opened[0])
+        self.assertIn("Owner: owner-person (your own account)", term.text())
+
+    def test_check_says_what_is_there_and_changes_nothing(self):
+        self.made()
+        code, term, _out = self.setup("--check")
+        self.assertEqual(code, 1)
+        self.assertIn(f"○ {self.SLUG} isn't installed on {self.REPO}", term.text())
+        self.assertEqual((term.opened, self.world.puts), ([], []))
+        self.world.install_own(self.SLUG, [9100])
+        self.world.vault["secret/homelab/arc/personal"] = {"current_version": 1, "updated_time": "2026-12-11T10:00:00.0Z"}
+        code, term, _out = self.setup("--check")
+        self.assertEqual(code, 0, term.text())
+        self.assertIn("installed on owner-person/personal-ghosts alone", term.text())
+        self.assertIn("Checked only: nothing was changed.", term.text())
+
+    def test_an_app_on_every_repository_or_lacking_a_permission_is_refused(self):
+        self.made()
+        self.world.install_own(self.SLUG, [9100, 9101], selection="all")
+        code, term, out = self.setup("--check")
+        self.assertEqual(code, 3)
+        self.assertIn("reaches more than", out)
+        self.world.install_own(self.SLUG, [9100], perms={"metadata": "read"})
+        code, _term, out = self.setup("--check")
+        self.assertEqual(code, 3)
+        self.assertIn("lacks administration: write", out)
+
+    def test_someone_elses_account_is_refused(self):
+        self.REPO = "someone-else/personal-ghosts"
+        code, _term, out = self.setup()
+        self.assertEqual(code, 3)
+        self.assertIn("someone-else is a person's own account", out)
+
+    def test_when_github_wont_list_the_apps_the_ids_are_typed(self):
+        self.made()
+        self.world.listable = False
+        self.offers_key()
+        code, term, out = self.setup("--company", "personal", "--json", yes=[False], on_wait=[lambda: None, lambda: None],
+                                     answers=["931", "932"])
+        self.assertEqual(code, 0, term.text() + out)
+        self.assertEqual(self.world.puts[0][4:6], ["github_app_id=931", "github_app_installation_id=932"])
+        self.assertEqual(json.loads(out)["runner_app"]["installation_id"], "932")
+
+    def test_bad_company_or_vault_path(self):
+        self.assertEqual(self.setup("--company", "Not Ok")[0], 2)
+        self.assertEqual(self.setup("--vault-path", "nomount")[0], 2)
