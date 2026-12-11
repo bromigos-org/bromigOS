@@ -82,6 +82,31 @@ as ready. Setup also requires both agent App secrets in the default-branch-only
 pass. It names the exact repository where autonomous work will start. Readiness
 then requires a recent successful heartbeat on your company's runner.
 
+## Walls around the ghost shells
+
+Your fleet's shells are the virtual machines where its workers write and test code. They
+reach the internet through the fleet's egress proxy. They can't reach your home network,
+the computer they run on or the cluster's API. They can reach your fleet's own gateway and
+GitHub.
+
+A new fleet starts in **observe** mode. The proxy logs every host that isn't on its list
+and still lets it through. To refuse those hosts instead, set `egress: enforce` under
+`lab` in your company file. Then prepare, plan and apply the runtime again. Set it back to
+`observe` the same way.
+
+To check the walls, run this job in your control repository on the shell pool:
+
+```yaml
+jobs:
+  walls:
+    runs-on: YOUR_COMPANY_ID-agents-shell
+    steps:
+      - run: bash /etc/bromigos/fleet/shell-check.sh
+```
+
+Each line starts with `ok`, `FAIL` or `note`. The job fails if anything private answers,
+or if GitHub or the gateway doesn't.
+
 ## Terminal commands
 
 The same backend supports terminal setup:

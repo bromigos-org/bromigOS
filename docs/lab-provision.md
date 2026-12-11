@@ -389,6 +389,39 @@ execution modes. Apply stages an immutable administrator-owned copy before
 starting services. Provider checks and repository publication are separate
 steps, and activation requires current evidence for both.
 
+### Ghost shell walls
+
+A fleet's ghost shells are the runners of its `<company-id>-agents-shell` pool, where its
+model jobs write and test code. The workers chart walls them off the way our own lab
+walls off its shells (homelab `helm/egress-proxy`). The shells reach the internet through
+an egress proxy with a host list, and they reach nothing else inside.
+
+| File | What it does |
+|---|---|
+| `charts/workers/templates/egress-proxy.yaml` | The proxy: mitmproxy, pinned by digest, with `files/egress_addon.py`. It tunnels listed hosts without reading TLS and logs each decision as one JSON line. Its network policy lets in the shell pool only, and lets out DNS and public addresses on ports 443 and 80. |
+| `charts/workers/files/egress_rules.py` | The decisions. Private and in-cluster destinations are refused in both modes. |
+| `charts/workers/templates/shell-network.yaml` | The shells' network policy. Out: DNS, the proxy, and the fleet's gateway and broker, which the shells reach directly. In observe mode, the public internet directly as well. Never the private ranges in `egress.privateRanges`. |
+| `charts/workers/files/shell-check.sh` | The in-shell check, mounted in every shell at `/etc/bromigos/fleet/shell-check.sh`. |
+| `fleetsetup/workers.py` | Labels the shell pool, points its runner at the proxy and sets the mode. |
+
+The company manifest's `lab.egress` sets the mode. It defaults to `observe`.
+
+- **observe**: the proxy logs a host off its list as `would_deny` and lets it through. The
+  shells keep a direct way to the public internet, so nothing that ignores the proxy breaks.
+- **enforce**: the proxy refuses a host off its list with a 403. The proxy is the shells'
+  only way out.
+
+Read the proxy's log before you switch. Each line with `"decision":"would_deny"` names a
+host that enforce mode would refuse:
+
+```bash
+kubectl -n fleet-<company-id>-workers logs deploy/fleet-egress-proxy | grep would_deny
+```
+
+Add a host a build needs to the workers chart's `egress.hosts`, then switch. The check
+passes when GitHub and the fleet's gateway answer, and the home network, the node and the
+cluster's API don't. The agents and timer pools keep their own network as before.
+
 ### The catalogue
 
 `homelab/share/provision-catalogue.toml`, installed by bromigos-lab as

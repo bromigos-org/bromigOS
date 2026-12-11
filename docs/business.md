@@ -134,7 +134,7 @@ tests hold two complete examples: `homelab/tests/fixtures/business/example-co.ya
 | `github.runner_app` | The GitHub App the lane's runners register with. `shared_lab_app: true` for the lab's own, or its `slug`, `app_id` and `installation_id`. `secret` says where its keys are. | yes |
 | `repos` | Which repositories the agents work in | yes |
 | `engine` | The fleet's engine. `form: engine` is ours; `form: external` is the business's own, and only the lab half is rendered. `source` is the engine's repository (`OWNER/NAME`), which `engine take` fetches. | `form` only |
-| `lab` | Where its jobs run. Leave it out for a business without a lab. `profile: hosted` is planned, and renders nothing yet. | `lane`, `timer`, `broker` |
+| `lab` | Where its jobs run. Leave it out for a business without a lab. `profile: hosted` is planned, and renders nothing yet. `egress` sets an outside fleet's ghost shells to `observe` (the default) or `enforce` ([lab-provision.md](lab-provision.md#ghost-shell-walls)). | `lane`, `timer`, `broker`, `egress` |
 | `accounts` | Which subscription accounts the fleet uses | no |
 | `models` | The model gateway, the reviewers and the agents' model. `gate` lists the gate model first, then up to three fallbacks. | yes |
 | `review` | High-risk paths (the engine's defaults, plus `add`), whether AI approvals count, outside checks that must pass | `high_risk_paths` |

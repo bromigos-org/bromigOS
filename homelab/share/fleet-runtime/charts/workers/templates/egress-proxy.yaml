@@ -1,0 +1,122 @@
+# The ghost shells' egress proxy: mitmproxy with files/egress_addon.py. It tunnels the
+# hosts on the list, logs every decision as one JSON line and, in observe mode, lets the
+# rest through marked would-deny. It never reads TLS and holds no credential.
+{{- include "fleet-workers.egress.check" . }}
+{{- $e := .Values.egress }}
+{{- $policy := dict "mode" $e.mode "hosts" (concat ($e.extraHosts | default list) $e.hosts) "ports" $e.ports | toJson }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fleet-egress-proxy
+  namespace: {{ .Release.Namespace }}
+data:
+  egress_addon.py: |
+    {{- .Files.Get "files/egress_addon.py" | nindent 4 }}
+  egress_rules.py: |
+    {{- .Files.Get "files/egress_rules.py" | nindent 4 }}
+  policy.json: {{ $policy | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fleet-egress-proxy
+  namespace: {{ .Release.Namespace }}
+  labels: {app: fleet-egress-proxy}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: fleet-egress-proxy}
+  template:
+    metadata:
+      labels: {app: fleet-egress-proxy}
+      annotations:
+        checksum/policy: {{ printf "%s%s%s" $policy (.Files.Get "files/egress_addon.py") (.Files.Get "files/egress_rules.py") | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: proxy
+          image: {{ $e.image | quote }}
+          command:
+            - mitmdump
+            - --quiet
+            - --mode
+            - regular@{{ $e.port }}
+            - --set
+            - confdir=/conf
+            - --set
+            - connection_strategy=lazy
+            - --set
+            - onboarding=false
+            - --set
+            - termlog_verbosity=warn
+            - -s
+            - /addon/egress_addon.py
+          env:
+            - {name: HOME, value: /conf}
+            - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+            - {name: EGRESS_POLICY, value: /addon/policy.json}
+          ports:
+            - {name: proxy, containerPort: {{ $e.port }}, protocol: TCP}
+          readinessProbe:
+            tcpSocket: {port: proxy}
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: {port: proxy}
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: code, mountPath: /addon, readOnly: true}
+            - {name: conf, mountPath: /conf}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: code
+          configMap: {name: fleet-egress-proxy}
+        - {name: conf, emptyDir: {medium: Memory, sizeLimit: 16Mi}}
+        - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fleet-egress-proxy
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector: {app: fleet-egress-proxy}
+  ports: [{name: proxy, port: {{ $e.port }}, targetPort: proxy, protocol: TCP}]
+---
+# In: the shell pool's pods only. Out: DNS and the public internet on the listed ports.
+# Never the home network, the cluster or its API: the proxy is a way out, not a way in.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: fleet-egress-proxy
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels: {app: fleet-egress-proxy}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {{ dict $e.shellLabel "true" | toJson }}
+      ports: [{protocol: TCP, port: {{ $e.port }}}]
+  egress:
+    {{- include "fleet-workers.egress.dns" . | nindent 4 }}
+    - to:
+        {{- include "fleet-workers.egress.internet" . | nindent 8 }}
+      ports:
+        {{- range $e.ports }}
+        - {protocol: TCP, port: {{ . }}}
+        {{- end }}

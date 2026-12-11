@@ -48,8 +48,9 @@ def test_upstream_chart_renders_company_runners_in_kata(company: Path, tmp_path:
         assert runner["image"] == workers.RUNNER_IMAGE
         assert runner["securityContext"]["privileged"] is False
         assert runner["command"] == ["/home/runner/run.sh"]
-    controller, = [row for row in resources if row["kind"] == "Deployment"]
-    assert controller["metadata"]["name"] == "fleet-arc-controller"
+    deployments = {row["metadata"]["name"]: row for row in resources if row["kind"] == "Deployment"}
+    assert set(deployments) == {"fleet-arc-controller", "fleet-egress-proxy"}
+    controller = deployments["fleet-arc-controller"]
     manager = controller["spec"]["template"]["spec"]["containers"][0]
     assert manager["image"] == workers.CONTROLLER_IMAGE
     assert "--watch-single-namespace=fleet-example-co-workers" in manager["args"]
