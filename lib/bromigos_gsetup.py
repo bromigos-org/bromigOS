@@ -27,6 +27,7 @@ as a program, through a runner the tests replace.
 from __future__ import annotations
 
 import glob
+import hashlib
 import json
 import os
 import re
@@ -63,9 +64,38 @@ def consumer(account: str) -> bool:
     return domain_of(account) in CONSUMER_DOMAINS
 
 
-def default_project(company: str) -> str:
-    """`<company>-agents`, cut to Google's 30 characters, ending in a letter or digit."""
-    return f"{company}-agents"[:30].rstrip("-")
+def default_project(company: str, account: str = "") -> str:
+    """The project id this command makes for a company when --project names none. Google's ids are
+    global across all of Google Cloud, so a plain `<company>-agents` is often someone else's
+    already (`personal-agents` was, 2026-12-11). With `account`: `<company>-agents-<6 hex>`, the
+    hex from the account's address, so the same account always gets the same id back and another
+    account gets another. Without: the older plain id. Cut to Google's 30 characters, ending in a
+    letter or digit."""
+    if not account:
+        return f"{company}-agents"[:30].rstrip("-")
+    tag = hashlib.sha256(account.strip().lower().encode()).hexdigest()[:6]
+    return f"{f'{company}-agents'[:23].rstrip('-')}-{tag}"
+
+
+def choose_project(run, company: str, account: str, held=(), main: str = "") -> tuple:
+    """(id, words) when --project names none, checked before anything is asked or made. A project
+    one of the accounts here can already open wins: the older plain `<company>-agents` (a company
+    set up before this change keeps its project), or the id this command gives the company's main
+    Google account or `account`. Otherwise the new one: the main account's id when the lab knows
+    that account, else `account`'s, so every run for the company lands on the same id."""
+    plain = default_project(company)
+    keyed = [default_project(company, a) for a in (main, account) if a]
+    candidates = list(dict.fromkeys([plain, *keyed]))
+    readers = list(dict.fromkeys([account, *[a for a in held if a]]))
+    for project in candidates:
+        for reader in readers:
+            status, out, _err = run(gcloud(reader, "projects", "describe", project, "--format=json"))
+            if status == 0 and out.strip():
+                return project, f"{project} is there already ({reader} can open it)."
+    new = keyed[0]
+    return new, (f"{new}: the id for {company}'s new project, the same on every run for "
+                 f"{main or account}. Google's project ids are shared by everyone, so the plain {plain} may be "
+                 "someone else's. --project chooses another.")
 
 
 def gcloud(account: str, *args: str, billing: str = "") -> list:
@@ -359,5 +389,5 @@ def login(account: str) -> int:
 
 
 __all__ = ["APIS", "CONSUMER_DOMAINS", "MAIL_APIS", "Plan", "Problem", "active_account", "apply", "check_account", "client_files",
-           "company_accounts", "console_steps", "consumer", "unverified_words", "public_base", "default_project", "domain_of", "downloads_dir", "gcloud", "login",
+           "company_accounts", "console_steps", "consumer", "unverified_words", "public_base", "default_project", "choose_project", "domain_of", "downloads_dir", "gcloud", "login",
            "not_yours_words", "restore_account", "run_program", "signed_in", "unreadable"]

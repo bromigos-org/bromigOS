@@ -450,8 +450,8 @@ def google_setup(argv, run=None, login=None, folder=None):
         say("--connection is a short name for the account to sign in after: a-z, 0-9 and dashes, starting with a letter "
             "(at most 31), or default for the company's main one")
         return G.BAD
-    project = got.get("--project") or GS.default_project(company)
-    if not GS.PROJECT.fullmatch(project):
+    project = got.get("--project") or ""
+    if project and not GS.PROJECT.fullmatch(project):
         say("--project is the Google Cloud project's id: 6 to 30 lower-case letters, digits and dashes, starting with a letter")
         return G.BAD
     folder = folder or os.path.expanduser(got.get("--from") or GS.downloads_dir())
@@ -503,8 +503,14 @@ def google_setup(argv, run=None, login=None, folder=None):
                 say(f"gcloud didn't sign in as {account}: nothing was changed")
                 return G.DENIED
             accounts = GS.signed_in(run)
-        print(f"Using {account}, project {project}.")
         others = GS.company_accounts(mine.get("entries"), but=account)
+        if not project:
+            # Google's project ids are global: one keyed to the company's main account (or this one),
+            # checked with every account here before anything is made.
+            main = (GS.company_accounts(mine.get("entries")) or [("", "")])[0][0]
+            project, why = GS.choose_project(run, company, account, held=accounts, main=main)
+            print("\n".join(G.wrap(why, "")))
+        print(f"Using {account}, project {project}.")
         plan = GS.Plan(run, account, project, f"{title} agents", bool(got.get("--mail")), company=others, held=accounts).read()
         for note in plan.notes:
             print("\n".join(G.wrap(note, "")))
