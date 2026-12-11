@@ -124,3 +124,127 @@ def render_asks(doc, company):
     if waiting:
         out += G.wrap(f"Send one: bromigos mail send DRAFT --company {company}; keep it as a draft: add --not-now.", "")
     return "\n".join(out)
+
+
+# `bromigos mail triage`: what the keeper did in each mailbox, and what needs you, from the store's
+# own view of the mailbox page (GET /v1/t/{t}/mail, owners only; the engine's docs/sessions.md,
+# "The mailbox"). Ids, codes, counts and links only: the store never holds an address, a subject
+# or a body, so nothing here can print one.
+MADE_OPS = ("label_create", "filter_create", "label_add")
+OP_WORDS = {"label_create": "made a label", "filter_create": "made a filter", "label_add": "labelled",
+            "label_remove": "took a label off", "label_delete": "took a label back", "filter_delete": "took a filter back",
+            "archive": "archived", "unarchive": "put back in the inbox", "mark_read": "marked read", "mark_unread": "marked unread",
+            "star": "starred", "unstar": "unstarred", "draft_create": "drafted a reply", "draft_delete": "deleted a draft",
+            "trash": "moved to Trash", "untrash": "took out of Trash"}
+
+
+def view(store, company):
+    """The mailbox page's view (owners only)."""
+    try:
+        return store.get(f"/v1/t/{G.q(company)}/mail", cached=False)
+    except G.NotFound:
+        raise G.NotFound(f"no company {company} that you own, or your lab's store is older than this command "
+                         "(it has no mailbox view yet; the lab takes it with its next store update).")
+    except G.Denied as e:
+        if e.status == 403:
+            raise G.Denied("the mailbox is the owners': only an owner of the company sees what the mail keeper did.")
+        raise
+
+
+def triage_items(doc):
+    """Every line of the triage, in priority order: (rank, group, item). 0 needs you (sends, then
+    filter proposals), 1 labels and filters made for you, 2 the other acts, 3 each mailbox's
+    last pass. Within a group, newest first, as the store answers."""
+    items = []
+    for a in doc.get("asks") or []:
+        if isinstance(a, dict) and a.get("can_send"):
+            items.append((0, "needs you", {**a, "kind": "send", "ask_kind": a.get("kind")}))
+    for p in doc.get("proposals") or []:
+        if isinstance(p, dict) and p.get("can_decide"):
+            items.append((0, "needs you", {**p, "kind": "proposal"}))
+    for a in doc.get("acts") or []:
+        if isinstance(a, dict):
+            items.append((1 if a.get("op") in MADE_OPS else 2, "done for you" if a.get("op") in MADE_OPS else "other", {**a, "kind": "act"}))
+    for b in doc.get("mailboxes") or []:
+        if isinstance(b, dict):
+            items.append((3, "mailbox", {**b, "kind": "mailbox"}))
+    return sorted(items, key=lambda t: t[0])
+
+
+def _act_line(a):
+    did = OP_WORDS.get(a.get("op"), G.clean(a.get("op"), 30))
+    if a.get("dry_run"):
+        did = f"would have: {did} (dry run)"
+    if a.get("undo") == "done":
+        undo = "undone"
+    elif a.get("undo"):
+        undo = f"undo {G.clean(a.get('undo'), 20)}"
+    elif a.get("can_undo"):
+        undo = "can be undone"
+    else:
+        undo = ""
+    head = f"  {G.clean(a.get('act_id'), 20):<18} {G.clean(a.get('account'), 31):<10} {did}"
+    return G.cut(head + (f"  [{undo}]" if undo else ""), G.WIDTH), a.get("why")
+
+
+def render_triage(doc, company):
+    items = triage_items(doc)
+    needs = [i for r, _g, i in items if r == 0]
+    made = [i for r, _g, i in items if r == 1]
+    other = [i for r, _g, i in items if r == 2]
+    boxes = [i for r, _g, i in items if r == 3]
+    if not boxes and not made and not other and not needs:
+        return (f"{company}: the mail keeper hasn't worked a mailbox yet. Connect one with "
+                f"`bromigos connect google --company {company} --mail`, then the lab switches the keeper on.")
+    out = [f"{company}: {len(needs)} thing{'s' if len(needs) != 1 else ''} need{'s' if len(needs) == 1 else ''} you" if needs
+           else f"{company}: nothing needs you."]
+    if needs:
+        out.append("Needs you")
+        for i in needs:
+            if i["kind"] == "send":
+                what = "a follow-up to send" if i.get("ask_kind") == "follow_up" else "a reply to send"
+                out.append(G.cut(f"  {G.clean(i.get('draft'), 30):<18} {G.clean(i.get('account'), 31):<10} {what}", G.WIDTH))
+                out.append(f"    send it: bromigos mail send {G.clean(i.get('draft'), 30)} --company {company}")
+                if i.get("link"):
+                    out.append(f"    read it in Gmail: {G.clean(i.get('link'), 120)}")
+            else:
+                label = G.clean(i.get("label"), 60)
+                archive = ", and archive" if i.get("archive") else ""
+                n = i.get("cases")
+                cases = f" ({n} case{'s' if n != 1 else ''})" if isinstance(n, int) else ""
+                out.append(G.cut(f"  {G.clean(i.get('proposal_id'), 20):<18} {G.clean(i.get('account'), 31):<10} make this a filter?", G.WIDTH))
+                out.append(f"    label {label}{archive}{cases}")
+                if i.get("why"):
+                    out.append(f"    why: {G.clean(i.get('why'), 160)}")
+        if any(i["kind"] == "proposal" for i in needs):
+            out.append("  Answer a filter in BRODEC or Lab (the mailbox page).")
+    if made:
+        out.append("Done for you: labels and filters")
+        for a in made:
+            line, why = _act_line(a)
+            out.append(line)
+            if why:
+                out.append(f"    why: {G.clean(why, 160)}")
+    if other:
+        out.append("Done for you: the rest")
+        for a in other:
+            line, why = _act_line(a)
+            out.append(line)
+            if why:
+                out.append(f"    why: {G.clean(why, 160)}")
+    if boxes:
+        out.append("Mailboxes")
+        for b in boxes:
+            nums = ", ".join(f"{b.get(k)} {w}" for k, w in (("seen", "seen"), ("acted", "acted on"), ("would", "would act on"),
+                                                              ("needs_you", "need you")) if isinstance(b.get(k), int))
+            dry = " (dry run: nothing changed in Gmail)" if b.get("dry_run") else ""
+            out.append(G.cut(f"  {G.clean(b.get('account'), 31):<10} last pass {G.clean(b.get('at'), 30)}", G.WIDTH))
+            out.append(f"    {nums or 'no counts'}")
+            if dry:
+                out.append(f"    {dry.strip()}")
+    n = doc.get("corrected_7d")
+    if isinstance(n, int) and n:
+        out.append(f"You corrected the keeper {n} time{'s' if n != 1 else ''} in Gmail this week; it keeps to that.")
+    if any(a.get("can_undo") for a in made + other):
+        out += G.wrap("Undo an act on the mailbox page in BRODEC or Lab.", "")
+    return "\n".join(out)

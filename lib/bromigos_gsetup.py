@@ -51,6 +51,16 @@ PUBLIC_BASE = "https://sessions.ts.bromigos.org"
 PRIVATE_TLDS = {"local", "lan", "internal", "intranet", "corp", "home", "arpa", "localhost", "localdomain", "test",
                 "example", "invalid", "private"}
 MAIN_PREFIX = "the company's "
+# A personal Google account (no Workspace): it has no organisation, so its project has no
+# parent, and its consent screen can't be Internal. It is External, with the account itself as a
+# test user, published In production (Testing ends every sign-in after 7 days), and its sign-in
+# shows Google's "hasn't verified this app" screen, which is expected: the app is the person's own.
+CONSUMER_DOMAINS = ("gmail.com", "googlemail.com")
+
+
+def consumer(account: str) -> bool:
+    """A personal Google account (@gmail.com), not a Workspace one."""
+    return domain_of(account) in CONSUMER_DOMAINS
 
 
 def default_project(company: str) -> str:
@@ -162,6 +172,7 @@ class Plan:
         self.held = [a for a in held if a != account and domain_of(a) == domain_of(account)]   # gcloud here holds these
         self.exists = False
         self.organisation = ""
+        self.personal = consumer(account)       # External consent screen, no organisation
         self.missing: list = []
         self.steps: list = []                   # (words, argv)
         self.notes: list = []                   # said before the plan's yes
@@ -194,15 +205,20 @@ class Plan:
         if self.exists and found.get("lifecycleState") not in (None, "ACTIVE"):
             raise Problem(f"the project {self.project} is {str(found.get('lifecycleState')).lower()}: restore it in the console, "
                           "or name another with --project", 3)
-        if not self.exists:
+        if not self.personal and (not self.exists or not (found.get("parent") or {}).get("id")):
+            # A Workspace account sees its organisation; a personal one (or one with no Workspace
+            # at all) sees none, and a project of its has no organisation parent: no Internal there.
             orgs, _ = self._json(gcloud(self.account, "organizations", "list", "--format=json"))
             ids = [str(o.get("name", "")).removeprefix("organizations/") for o in orgs or [] if isinstance(o, dict)]
-            self.organisation = ids[0] if len(ids) == 1 else ""
+            self.organisation = ids[0] if len(ids) == 1 and not self.exists else ""
+            self.personal = orgs is not None and not ids
+        if not self.exists:
             create = ["projects", "create", self.project, f"--name={self.title}"]
             if self.organisation:
                 create.append(f"--organization={self.organisation}")
             self.steps.append((f"make the project {self.project} (\"{self.title}\")"
-                               + (f" under the organisation {self.organisation}" if self.organisation else ""),
+                               + (f" under the organisation {self.organisation}" if self.organisation
+                                  else " with no organisation (a personal Google account has none)" if self.personal else ""),
                                gcloud(self.account, *create)))
             self.missing = list(self.apis)
         else:
@@ -253,22 +269,46 @@ def public_base(store_url: str) -> str:
     return f"https://{u.netloc.rsplit('@', 1)[-1]}"
 
 
-def console_steps(project: str, store_url: str, company_title: str) -> list:
+def console_steps(project: str, store_url: str, company_title: str, personal: bool = False, account: str = "") -> list:
     """The consent screen and the two clients, which have no gcloud command: the console's pages
     for this project, and what to choose on each. The web client's redirect is the receiver's
-    public address (public_base), never the LAN name the store was reached at."""
+    public address (public_base), never the LAN name the store was reached at. A personal account
+    (`personal`) has no Workspace, so its consent screen is External, with the account itself as
+    a test user, published In production."""
     callback = f"{public_base(store_url)}/v1/connect/google/callback"
-    return [
-        ("The consent screen", f"{CONSOLE}/auth/branding?project={project}",
-         [f"Get Started. App name: \"{company_title} agents\"; support email: yours. Next.",
-          "Audience: Internal. Next. Contact information: your address. Next.",
-          "Agree to the User Data Policy, Continue, Create. An Internal app lists no scopes and needs no review."]),
+    app = f"{company_title} agents"
+    if personal:
+        consent = [
+            ("The consent screen", f"{CONSOLE}/auth/branding?project={project}",
+             [f"Get Started. App name: \"{app}\"; support email: yours. Next.",
+              "Audience: External (a personal Google account has no Internal). Next. Contact information: your address. Next.",
+              "Agree to the User Data Policy, Continue, Create."]),
+            ("Who may sign in, and for how long", f"{CONSOLE}/auth/audience?project={project}",
+             [f"Under Test users, Add users: {account or 'your own address'}. Save.",
+              "Under Publishing status, press Publish app, then Confirm: it says In production. "
+              "Left in Testing, Google ends the lab's sign-in after 7 days.",
+              "Don't press Prepare for verification: the app is yours alone, for your own mailbox."]),
+        ]
+    else:
+        consent = [
+            ("The consent screen", f"{CONSOLE}/auth/branding?project={project}",
+             [f"Get Started. App name: \"{app}\"; support email: yours. Next.",
+              "Audience: Internal. Next. Contact information: your address. Next.",
+              "Agree to the User Data Policy, Continue, Create. An Internal app lists no scopes and needs no review."]),
+        ]
+    return consent + [
         ("The two clients", f"{CONSOLE}/auth/clients?project={project}",
          [f"Create Client: Web application, named \"lab sign-in\". Under Authorized redirect URIs add {callback}. "
           "Create, then Download JSON at once (Google may not show the secret again).",
           "Create Client again: Desktop app, named \"this computer's sign-in\". Leave \"Use this client for an AI-powered "
           "agent\" unticked. Create, then Download JSON."]),
     ]
+
+
+def unverified_words(company_title: str) -> str:
+    """What a personal account's sign-in shows, and the two clicks past it."""
+    return (f"Google will show \"Google hasn't verified this app\" at the sign-in: that is your own app ({company_title} agents). "
+            f"Click Advanced, then \"Go to {company_title} agents (unsafe)\", then tick every permission it lists and Continue.")
 
 
 def downloads_dir(environ=os.environ) -> str:
@@ -316,6 +356,6 @@ def login(account: str) -> int:
         return 127
 
 
-__all__ = ["APIS", "MAIL_APIS", "Plan", "Problem", "active_account", "apply", "check_account", "client_files",
-           "company_accounts", "console_steps", "public_base", "default_project", "domain_of", "downloads_dir", "gcloud", "login",
+__all__ = ["APIS", "CONSUMER_DOMAINS", "MAIL_APIS", "Plan", "Problem", "active_account", "apply", "check_account", "client_files",
+           "company_accounts", "console_steps", "consumer", "unverified_words", "public_base", "default_project", "domain_of", "downloads_dir", "gcloud", "login",
            "not_yours_words", "restore_account", "run_program", "signed_in", "unreadable"]

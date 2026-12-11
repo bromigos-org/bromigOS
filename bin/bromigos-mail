@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
-# bromigos:summary=Your say over what the lab's mail keeper sends: set each mailbox to drafts only, ask you first, or send by itself under your rules; list the sends waiting for you, and send or keep one
-# bromigos:args=switch drafts|ask|auto --company NAME [--connection NAME] [--rule follow_ups|known_contacts ...] [--per-day N] [--no-wait] [--json] | sends --company NAME [--json] | send DRAFT --company NAME [--not-now] [--json]
-# bromigos:examples=bromigos mail switch ask --company example-co; bromigos mail switch auto --company example-co --connection nick --rule follow_ups --per-day 5; bromigos mail switch drafts --company example-co; bromigos mail sends --company example-co; bromigos mail send r-512 --company example-co; bromigos mail send r-512 --company example-co --not-now
-"""bromigos-mail (`bromigos mail`): what the lab's mail keeper may send (docs/ghosts.md, "Mail").
+# bromigos:summary=What the lab's mail keeper did in your mailboxes and what needs you, and your say over what it sends: set each mailbox to drafts only, ask you first, or send by itself under your rules; list the sends waiting for you, and send or keep one
+# bromigos:args=triage --company NAME [--json] | switch drafts|ask|auto --company NAME [--connection NAME] [--rule follow_ups|known_contacts ...] [--per-day N] [--no-wait] [--json] | sends --company NAME [--json] | send DRAFT --company NAME [--not-now] [--json]
+# bromigos:examples=bromigos mail triage --company example-co; bromigos mail switch ask --company example-co; bromigos mail switch auto --company example-co --connection nick --rule follow_ups --per-day 5; bromigos mail switch drafts --company example-co; bromigos mail sends --company example-co; bromigos mail send r-512 --company example-co; bromigos mail send r-512 --company example-co --not-now
+"""bromigos-mail (`bromigos mail`): what the lab's mail keeper did and may send (docs/ghosts.md, "Mail").
 
 The keeper reads and sorts a company's connected mailboxes and drafts replies and follow-ups
 in their own threads. Whether anything is sent is your switch, per mailbox. Only your own
 sign-in sets it; no ghost, ticket or mail can.
 
+  bromigos mail triage                what the keeper did in the company's mailboxes, most urgent first:
+      --company NAME                  what needs you (sends waiting, "make this a filter?"), then the
+                                      labels and filters it made for you, then the rest it did
+                                      (archived, marked read, drafted), each with why and whether it
+                                      can be undone, then each mailbox's last pass (and "dry run"
+                                      while the lab has the keeper only say what it would do)
   bromigos mail switch MODE           set one mailbox's send switch. An owner (a founder) only
       --company NAME                  the company (required)
       --connection NAME               a further Google account's mailbox (none: the default one)
@@ -86,6 +92,20 @@ def company_of(got):
     return company
 
 
+def cmd_triage(args):
+    got, rest = parse(args, ("--json",), ("--company",))
+    if rest:
+        raise G.Bad(f"triage takes no {G.clean(rest[0], 30)!r}")
+    company = company_of(got)
+    doc = M.view(store_for(), company)
+    if "--json" in got:
+        dump({"kind": "mail.triage", "company": company,
+              "items": [dict(i, rank=r, group=g) for r, g, i in M.triage_items(doc)], "needs_you": doc.get("needs_you")})
+    else:
+        print(M.render_triage(doc, company))
+    return G.OK
+
+
 def cmd_switch(args):
     got, rest = parse(args, ("--json", "--no-wait"), ("--company", "--connection", "--per-day"), many=("--rule",))
     if len(rest) != 1:
@@ -151,7 +171,7 @@ def cmd_send(args):
     return G.OK
 
 
-VERBS = {"switch": cmd_switch, "sends": cmd_sends, "send": cmd_send}
+VERBS = {"triage": cmd_triage, "switch": cmd_switch, "sends": cmd_sends, "send": cmd_send}
 
 
 def main(argv):

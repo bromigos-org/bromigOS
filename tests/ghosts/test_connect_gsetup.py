@@ -24,8 +24,9 @@ ACCOUNT = "agents@example.com"
 class FakeGcloud:
     """gcloud as the command runs it: one project that is there or not, its APIs, and every call kept."""
 
-    def __init__(self, accounts=(ACCOUNT,), exists=False, on=(), owners=None):
+    def __init__(self, accounts=(ACCOUNT,), exists=False, on=(), owners=None, orgs=("123456789",)):
         self.accounts = list(accounts)
+        self.orgs = list(orgs)            # the organisations the account sees; none: a personal account
         self.active = self.accounts[0] if self.accounts else ""   # gcloud's active account (`config get-value account`)
         self.exists = exists
         self.owners = owners              # the accounts that may open the project; None: every account
@@ -56,7 +57,7 @@ class FakeGcloud:
                                f"as {account} which is the active account specified by the [core/account] property.")
             return 1, "", f"ERROR: (gcloud.projects.describe) The project [{argv[3]}] does not exist or you do not have permission."
         if argv[:3] == ["gcloud", "organizations", "list"]:
-            return 0, json.dumps([{"name": "organizations/123456789", "displayName": "example.com"}]), ""
+            return 0, json.dumps([{"name": f"organizations/{o}", "displayName": "example.com"} for o in self.orgs]), ""
         if argv[:3] == ["gcloud", "projects", "create"]:
             if self.exists:
                 return 1, "", ("ERROR: (gcloud.projects.create) Project creation failed. The project ID you specified is already "
@@ -145,6 +146,30 @@ class GoogleSetup(Base):
         self.assertNotIn(f"{self.url}/v1/connect/google/callback", out)
         self.assertIn("Then run this again", out)
         self.assertEqual(self.store.command.clients, [])
+
+    def test_an_account_with_no_organisation_gets_an_external_app_in_production(self):
+        tools = FakeGcloud(orgs=())
+        code, out, err = self.setup_cli(tools, "--yes", "--no-browser", "--mail")
+        self.assertEqual((code, err), (0, ""), out)
+        create = next(c for c in tools.calls if c[:3] == ["gcloud", "projects", "create"])
+        self.assertFalse([a for a in create if a.startswith("--organization")], create)
+        self.assertIn("with no organisation (a personal Google account has none)", out)
+        self.assertIn("gmail.googleapis.com", tools.on)
+        self.assertIn("Audience: External", out)
+        self.assertNotIn("Audience: Internal", out)
+        self.assertIn("console.cloud.google.com/auth/audience?project=example-co-agents", out)
+        self.assertIn(f"Add users: {ACCOUNT}", out)
+        self.assertIn("Publish app", out)
+        self.assertIn("In production", out)
+        self.assertIn("7 days", out)
+
+    def test_a_workspace_account_keeps_the_internal_app(self):
+        tools = FakeGcloud()
+        code, out, _err = self.setup_cli(tools, "--yes", "--no-browser")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Audience: Internal", out)
+        self.assertNotIn("Publish app", out)
+        self.assertNotIn("hasn't verified", out)
 
     def test_run_again_it_changes_nothing_and_hands_the_lab_the_projects_newest_files(self):
         tools = FakeGcloud(exists=True, on=GS.APIS)
@@ -367,6 +392,21 @@ class Helpers(unittest.TestCase):
         self.assertEqual(GS.public_base("https://lab.example.org"), "https://lab.example.org")
         steps = GS.console_steps("p-agents", "https://sessions.local", "P")
         self.assertIn(f"{pub}/v1/connect/google/callback", steps[1][2][0])
+
+    def test_a_personal_accounts_steps(self):
+        self.assertTrue(GS.consumer("someone@gmail.com"))
+        self.assertTrue(GS.consumer("someone@GoogleMail.com"))
+        self.assertFalse(GS.consumer("nick@bromigos.org"))
+        steps = GS.console_steps("personal-agents", "https://sessions.local", "Personal", personal=True, account="someone@gmail.com")
+        self.assertEqual([h for h, _u, _l in steps], ["The consent screen", "Who may sign in, and for how long", "The two clients"])
+        self.assertIn("Audience: External", " ".join(steps[0][2]))
+        self.assertEqual(steps[1][1], "https://console.cloud.google.com/auth/audience?project=personal-agents")
+        self.assertIn("Add users: someone@gmail.com", steps[1][2][0])
+        self.assertIn("Publish app", steps[1][2][1])
+        words = GS.unverified_words("Personal")
+        self.assertIn("Google hasn't verified this app", words)
+        self.assertIn("Advanced", words)
+        self.assertIn('"Go to Personal agents (unsafe)"', words)
 
     def test_default_project_is_a_valid_id(self):
         self.assertEqual(GS.default_project("example-co"), "example-co-agents")

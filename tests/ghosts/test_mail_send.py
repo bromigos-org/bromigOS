@@ -101,7 +101,51 @@ class Mail(Base):
         self.assertEqual(code, G.DENIED, err)
         self.assertIn("only an owner", err)
 
+    def test_triage_lists_what_needs_you_first_then_what_was_done_for_you(self):
+        code, out, err = self.run_mail("triage", "--company", "example-co")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertNotIn("@", out)
+        lines = out.splitlines()
+        self.assertEqual(lines[0], "example-co: 2 things need you")
+        order = [lines.index(h) for h in ("Needs you", "Done for you: labels and filters", "Done for you: the rest", "Mailboxes")]
+        self.assertEqual(order, sorted(order), out)
+        self.assertRegex(out, r"r-512 +default +a follow-up to send\n +send it: bromigos mail send r-512 --company example-co")
+        self.assertRegex(out, r"p00000000000000b1 +default +make this a filter\?\n +label Ghosts/Updates, and archive \(3 cases\)")
+        self.assertRegex(out, r"a00000000000000a2 +default +made a filter  \[can be undone\]")
+        self.assertRegex(out, r"a00000000000000a3 +default +made a label  \[undone\]")
+        self.assertRegex(out, r"a00000000000000a1 +default +archived  \[can be undone\]")
+        self.assertLess(out.index("a00000000000000a2"), out.index("a00000000000000a1"), "labels and filters before the rest")
+        self.assertRegex(out, r"default +last pass 2026-12-10T17:00:00Z\n +12 seen, 5 acted on, 0 would act on, 1 need you")
+        self.assertIn("You corrected the keeper 2 times in Gmail this week", out)
+        code, out, _err = self.run_mail("triage", "--company", "example-co", "--json")
+        doc = json.loads(out)
+        self.assertEqual(doc["kind"], "mail.triage")
+        self.assertEqual([i["rank"] for i in doc["items"]], sorted(i["rank"] for i in doc["items"]))
+        self.assertEqual([i["group"] for i in doc["items"]][:2], ["needs you", "needs you"])
+
+    def test_triage_on_a_dry_run_says_so(self):
+        view = self.store.command.mail_view["example-co"]
+        view["mailboxes"][0]["dry_run"] = True
+        for a in view["acts"]:
+            a.update(dry_run=True, can_undo=False, undo=None)
+        code, out, err = self.run_mail("triage", "--company", "example-co")
+        self.assertEqual(code, 0, err)
+        self.assertIn("(dry run: nothing changed in Gmail)", out)
+        self.assertIn("would have: archived (dry run)", out)
+
+    def test_triage_refusals(self):
+        with mock.patch.dict(os.environ, {"BROMIGOS_TOKEN": "member-token"}):
+            code, _out, err = self.run_mail("triage", "--company", "example-co")
+        self.assertEqual(code, G.DENIED, err)
+        self.assertIn("the owners'", err)
+        self.store.command.mail_view_route = False
+        code, _out, err = self.run_mail("triage", "--company", "example-co")
+        self.assertEqual(code, G.NotFound.code, err)
+        self.assertIn("older than this command", err)
+        self.assertEqual(self.run_mail("triage")[0], G.BAD)
+
     def test_help(self):
         code, out, _err = self.run_mail("--help")
         self.assertEqual(code, 0)
         self.assertIn("bromigos mail switch MODE", out)
+        self.assertIn("bromigos mail triage", out)
