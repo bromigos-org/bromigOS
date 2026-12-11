@@ -40,6 +40,7 @@ shows *unreachable*, and nothing crashes.
 | `bromigos lab identity add NAME [--vault-tag TAG] [--apply]` | Get one of the platform's service identities ready in one step. In order, it puts the identity's password in Vault (only when there is none, never shown), seeds the identity with the platform's own seeder, and applies its Vault policy and role with the lab's own playbook, running the playbook's `--check` first. Without `--apply` it changes nothing: it checks what each step needs and says what it would do ([below](#a-service-identity)). |
 | `bromigos lab egress-ca COMPANY [--recertify] [--apply] [--homelab PATH]` | Make a company's lane egress CA and proxy token in Vault (`secret/homelab/arc/egress/COMPANY`), or recertify it with new names. It uses the lab repository's own `scripts/egress-ca.sh` and your own Vault login. It never shows a key, a token or a certificate's body. Without `--apply` it changes nothing: it says what it would write ([below](#a-companys-egress-ca)). |
 | `bromigos lab vault apply TAG [--apply] [--homelab PATH]` | Apply one part of the lab's Vault policies and roles: the lab repository's own playbook `ansible/playbooks/services/vault.yml --tags TAG`, with your own Vault login. TAG must be one of that playbook's tags. It runs the playbook's `--check` first; with `--apply` it runs the playbook, then the check again. Without `--apply` it changes nothing ([below](#the-labs-vault-policies)). |
+| `bromigos lab gateway-keys [--apply] [--homelab PATH]` | Make the model gateway's missing keys and set every key's model list: the lab repository's own playbook `ansible/playbooks/services/litellm-keys.yml`, with your own Vault login, from the lab repository's current master. Without `--apply` it runs the playbook's `--check` and lists which keys it would make or update, by alias. With `--apply` it runs the playbook, then checks again that every key is there by its alias. It never shows a key ([below](#the-gateways-keys)). |
 | `bromigos lab link` | Link this computer to your Bromigos account as a lab, from bromigos.org/link ([below](#link-this-computer-to-your-account)). |
 | `bromigos lab target …` | Run `bromigos target …`: choose where AI runs ([targets.md](targets.md)). |
 | Super+Shift+H | Open the Lab deck, a hologram of the rack lit by the same readings. |
@@ -1285,6 +1286,22 @@ Exit status:
 - 1: the script failed;
 - 2: a bad option or company name;
 - 3: something it needs is missing (`vault`, `openssl`, a Vault login, or the entry for `--recertify`).
+
+## The gateway's keys
+
+The lab's model gateway (LiteLLM) gives each app and company a key of its own. The keys whose model lists are code are named in the lab repository's `helm/litellm-wrapper/files/managed-keys.yaml`. A merged change to a key that is already there applies itself (the chart's `litellm-keys-reconcile` job). A new key is made by the lab's own playbook, `ansible/playbooks/services/litellm-keys.yml`: it reads the gateway's master key from Vault, makes the key, and writes its value straight into the Vault field the file names. That needs your Vault login (the builders' can't, by design), so the step is yours:
+
+```
+bromigos lab gateway-keys            # the playbook's check: which keys it would make or update, changes nothing
+bromigos lab gateway-keys --apply    # the check, the playbook, then the check again: every key there by its alias
+```
+
+- **The lab repository.** The command fetches its own copy, into `~/.cache/bromigos/repos/homelab`, newest from GitHub on every run, as `bromigos lab vault apply` does. The playbook runs only from the current `master` with no changes to tracked files (its `checkout_current` role stops it otherwise, so an old copy can't set keys back to old lists). The command checks that first. `--homelab PATH` uses a folder of yours instead, which must be the current `master` too.
+- **What it lists.** Each key by its alias: *would make* (LiteLLM has no key with that alias; the playbook makes it, and its value goes only into Vault), *would set the model list of* (the key is there with other models), or *already right*. After `--apply`, the second check must find every key there, with its model list. Otherwise the command says which ones aren't and exits 1.
+- **Your Vault login.** The playbook uses yours: `$VAULT_TOKEN` when it is set, else `~/.vault-token` (`vault login`). The command says which one, and never shows the token. Without either, it stops before anything runs.
+- **What it never shows.** A key's value. It shows aliases, model lists and the Vault path and field a new key goes to. The playbook hides every task that handles a key, and a line that looks like a key or a token is never shown.
+
+Exit status: 0 done (or, without `--apply`, the check passed), 1 the playbook failed or a key isn't there after it, 2 a bad option, 3 something it needs is missing (`ansible-playbook`, a Vault login, the lab repository or its current `master`).
 
 ## VECTOR and the lab
 

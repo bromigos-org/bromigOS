@@ -1256,6 +1256,14 @@ the lab repository's own script with your Vault login. Without `--apply`, it say
 would write. It never shows a key or a token, and never replaces an entry with a new key.
 [docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#a-companys-egress-ca)
 
+**The gateway's keys.** A new key for the lab's model gateway, named in the lab repository's
+`helm/litellm-wrapper/files/managed-keys.yaml`, is made by an owner with
+`bromigos lab gateway-keys --apply`. It runs the lab's own playbook with your Vault login,
+from the lab repository's current master. The new key's value goes straight into Vault. Without
+`--apply`, it lists which keys it would make or update. With it, it checks again that every
+key is there by its alias. It never shows a key.
+[docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#the-gateways-keys)
+
 - On this server, they're systemd credentials in `/etc/credstore.encrypted/`, encrypted
   with `systemd-creds` and its default key (the TPM2 chip and the host key). Host services
   read them with `LoadCredentialEncrypted=`. Containers read them as files in
