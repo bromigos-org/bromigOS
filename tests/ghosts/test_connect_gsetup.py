@@ -396,7 +396,7 @@ class Helpers(unittest.TestCase):
     def test_a_personal_accounts_steps(self):
         self.assertTrue(GS.consumer("someone@gmail.com"))
         self.assertTrue(GS.consumer("someone@GoogleMail.com"))
-        self.assertFalse(GS.consumer("nick@bromigos.org"))
+        self.assertFalse(GS.consumer("someone@example.org"))
         steps = GS.console_steps("personal-agents", "https://sessions.local", "Personal", personal=True, account="someone@gmail.com")
         self.assertEqual([h for h, _u, _l in steps], ["The consent screen", "Who may sign in, and for how long", "The two clients"])
         self.assertIn("Audience: External", " ".join(steps[0][2]))
