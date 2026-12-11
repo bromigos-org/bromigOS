@@ -152,9 +152,10 @@ the right page, waits while you work there, then reads GitHub again to see that 
 
 You need:
 
-- `gh` signed in as an owner of the organisation (`gh auth login`).
-- For `runner-app`, the `vault` command signed in to your lab's Vault (`vault login`). It
-  writes with your own login.
+- `gh` signed in as an owner of the organisation (`gh auth login`), or as your own account for
+  your personal space's repository.
+- For `runner-app` and your personal space's repository, the `vault` command signed in to your
+  lab's Vault (`vault login`). It writes with your own login.
 
 ### Make the control repository
 
@@ -181,14 +182,44 @@ bromigos business setup example-co.yaml control-repo
 4. It adds the repository's id, the organisation's id and the default branch to your manifest,
    then ends with `Done. Next:` and the `engine take` that fills the repository.
 
-With no manifest, name the repository instead. The personal space's is made this way:
+With no manifest, name the repository instead:
 
 ```bash
-bromigos business setup control-repo --repo bromigos-org/personal
+bromigos business setup control-repo --repo example-org/agents
 ```
 
 It takes the same steps, then prints the repository's id, the organisation's id and the
 default branch. `--json` prints them as one JSON object.
+
+### A control repository on your own account
+
+Your personal space keeps its control repository on your own GitHub account, not in a
+company's organisation, so nothing personal sits with a company. Sign `gh` in as your own
+account, then name the repository:
+
+```bash
+bromigos business setup control-repo --repo you/personal-ghosts
+```
+
+1. It prints `Acting as you (the repository's owner: your own account) with your own gh login.`
+2. If the repository isn't there, GitHub's new-repository page opens with your account as
+   **Owner**. Choose **Private**, leave the README, `.gitignore` and licence off, and press
+   **Create repository**. If it's already there, it goes straight to its checks.
+3. Your account has no organisation runners, so the repository gets its own runner App. GitHub's
+   new-App page opens on your account, filled in: private, no webhook, **Administration: read
+   and write** and **Metadata: read**. Press **Create GitHub App**, then under **Private keys**
+   generate a private key (your browser saves a `.pem` file). Press Enter.
+4. The App's install page opens with your account and the repository picked. Choose **Only
+   select repositories**, keep just that one, and press **Install**. Press Enter.
+5. It reads the App back. It must reach that one repository alone: **All repositories** is
+   refused, with the clicks that narrow it.
+6. It writes the App's id, installation and key to your lab's Vault (`secret/homelab/arc/personal`)
+   with your own `vault` login, then offers to delete the downloaded key.
+7. It prints the repository's ids and the lab's lane settings (`githubConfigUrl` and the Vault
+   path), and ends with `Done. Next:`.
+
+`--check` says what is there and changes nothing. `--app NAME` names the App if GitHub says its
+name is taken.
 
 ### Make the runner App
 

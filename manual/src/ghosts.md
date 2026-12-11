@@ -828,6 +828,28 @@ bromigos mail send r-512 --company example-co
 bromigos mail send r-512 --company example-co --not-now
 ```
 
+### Your personal space
+
+Your personal space is a company of one, `personal`: your own mailbox, sorted by the same
+keeper, seen only on your own devices. Its control repository is on your own GitHub account,
+never in a company's organisation. Set it up in this order, each a command that says what to
+click:
+
+```text
+bromigos business setup control-repo --repo you/personal-ghosts
+bromigos connect google setup --company personal --account you@gmail.com --mail
+bromigos connect google --company personal --mail --customer-mail none
+bromigos mail triage --company personal
+```
+
+1. The [control repository](business.md#a-control-repository-on-your-own-account), private, on
+   your account, and its own runner App installed on it alone. It ends with the repository's
+   ids and the lab's lane settings, which your lab's pull request takes.
+2. [Your Google sign-in](#set-up-a-companys-google-sign-in) for a personal `@gmail.com`
+   account: **External**, you as a test user, then **Publish app**.
+3. The sign-in, with mail. `--customer-mail none`: nothing in your own mailbox is a customer's.
+4. [What the keeper did](#your-mail), what needs you first.
+
 ## Look at one session
 
 ```bash

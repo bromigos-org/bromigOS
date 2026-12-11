@@ -784,7 +784,7 @@ Options:
 Business manifests: one file per company for its coding agents, the files rendered from it, and what its trackers need in its lab.
 
 ```text
-bromigos business discover --org ORG --control-repo NAME --app SLUG [--json] | validate FILE | render FILE [--target github|lab|all] [--out DIR] [--lab-repo PATH] | render FILE --diff --control-repo OWNER/NAME --lab-repo PATH | adopt ID --control-repo OWNER/NAME --lab-repo PATH [--out FILE] [--secrets auto|cli|store|off] | provision tickets FILE [--lab-repo PATH [--write | --pr]] [--out DIR] [--json] | engine take FILE --to REF [--engine OWNER/NAME] [--control-repo OWNER/NAME] [--check] [--json] | setup FILE control-repo|runner-app|app-permission [--app SLUG] [--permission NAME=LEVEL] [--from DIR] [--check] | setup control-repo --repo ORG/NAME [--check] [--json]
+bromigos business discover --org ORG --control-repo NAME --app SLUG [--json] | validate FILE | render FILE [--target github|lab|all] [--out DIR] [--lab-repo PATH] | render FILE --diff --control-repo OWNER/NAME --lab-repo PATH | adopt ID --control-repo OWNER/NAME --lab-repo PATH [--out FILE] [--secrets auto|cli|store|off] | provision tickets FILE [--lab-repo PATH [--write | --pr]] [--out DIR] [--json] | engine take FILE --to REF [--engine OWNER/NAME] [--control-repo OWNER/NAME] [--check] [--json] | setup FILE control-repo|runner-app|app-permission [--app SLUG] [--permission NAME=LEVEL] [--from DIR] [--check] | setup control-repo --repo OWNER/NAME [--company ID] [--app SLUG] [--vault-path MOUNT/PATH] [--from DIR] [--check] [--json]
 ```
 
 For example:

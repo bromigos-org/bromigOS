@@ -409,7 +409,8 @@ The engine's take runs on the fresh clone before any setting is added, so its ow
 
 ## Owner steps
 
-Some steps only an owner of the business's GitHub organisation can take, on GitHub's own pages.
+Some steps only an owner of the business's GitHub organisation (or, for a control repository on
+a person's own account, that person) can take, on GitHub's own pages.
 `bromigos business setup FILE STEP` guides each one: it says who it acts as (your `gh` login,
 refused unless you are an owner of the organisation), checks what is there, opens the exact
 page, waits for you, then reads GitHub again to see that it was done. Nothing is taken on trust.
@@ -428,13 +429,53 @@ the organisation).
    those two ids is accepted for this step. Then `bromigos business engine take FILE --to REF`
    fills the repository with the engine as a pull request.
 
-Without a manifest: `bromigos business setup control-repo --repo ORG/NAME [--check] [--json]`,
+Without a manifest: `bromigos business setup control-repo --repo OWNER/NAME [--check] [--json]`,
 the same guided steps, then it prints the repository's id, its owner's id and its default
 branch (with `--json`, one object on stdout: `ok`, `repository`, `id`, `owner_id`,
 `default_branch`, `private`; the guided words go to stderr), for the lab's pull request to
-name. The personal space has no manifest, and its control repository is made this way:
-`bromigos business setup control-repo --repo bromigos-org/personal`, private, with nothing
-personal in it (mail and personal schedules stay in the lab).
+name.
+
+### A control repository on your own account
+
+The personal space's control repository is on its owner's own GitHub account, not in a
+company's organisation: nothing personal goes in a company's organisation. It is made the same
+way, without a manifest, by that person (`gh` signed in as the account itself):
+
+```bash
+bromigos business setup control-repo --repo you/personal-ghosts
+```
+
+1. `Acting as you (the repository's owner: your own account) with your own gh login.` A
+   repository on someone else's account is refused: only that account can make it.
+2. A repository that is already there goes straight to its checks (private, owned by the
+   account). One that isn't opens `https://github.com/new?owner=you&name=personal-ghosts&visibility=private`,
+   as above.
+3. An account has no organisation-level runners, so the repository has its own: the lab's lane
+   registers them with a **runner App on your account**, installed on that one repository. A
+   company's App can't serve it: such an App is private to its organisation, and a public one
+   would put a company's App on a person's account. The step reads your account's installed Apps
+   (`gh api user/installations`); when the App isn't there it opens GitHub's new-App page on your
+   account (`https://github.com/settings/apps/new?...`), filled in: private, no webhook, exactly
+   **Administration: read and write** and **Metadata: read** (what a repository's runners need
+   and nothing else), named `<login>-<company>-runners` (`--app` for another name). You press
+   **Create GitHub App** and generate a private key. Then it opens the App's install page with your
+   account and the repository picked
+   (`https://github.com/apps/SLUG/installations/new/permissions?suggested_target_id=ACCOUNT_ID&repository_ids[]=REPO_ID`):
+   **Only select repositories**, that one, **Install**.
+4. It reads the installation back: both permissions, and that one repository alone. An App on
+   **All repositories** is refused, with the clicks that narrow it: its administration
+   permission is for the one repository. When GitHub won't list the installations for your gh
+   login, it asks for the App ID and the installation's number as GitHub showed them.
+5. The App's id, installation and key go to Vault as for `runner-app`
+   (`secret/homelab/arc/<company>`, `--vault-path` for another; `--company`, default `personal`),
+   with your own Vault login, the key as a file argument, never printed.
+6. It prints what the lab's lane names: `githubConfigUrl: https://github.com/you/personal-ghosts`
+   (a repository-level scale set) and `githubApp.vaultPath`, beside the repository's ids for its
+   broker. `--json` adds `runner_app` (`slug`, `app_id`, `installation_id`, `vault_path`).
+
+`--check` reads all of it and changes nothing (exit 1 while something is missing). The
+personal space's mail and schedules stay in the lab; the repository holds the engine and its
+settings only.
 
 **`runner-app`**: the App the business's runner lane registers with (`github.runner_app`, when
 it isn't the lab's shared one).
