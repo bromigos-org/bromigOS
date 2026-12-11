@@ -22,6 +22,11 @@
 # it. Nothing reaches the desktop you're on: no window, no screenshot of your screen.
 # Then (when it drew the previews) check.py: a preview for every theme, each different,
 # the switcher at every size. Exit status: the number of failures.
+#
+# BROMIGOS_PREVIEWS_NESTED=0 draws the previews composed (the bar and the terminal in one
+# headless weston shared by the run) even where the nested desktop could be used. A weston
+# that dies part-way is started again for the next piece, so every theme keeps its bar and
+# terminal (bromigOS#484; desktop/tests/e2e_previews_crash.py kills it after the third).
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
@@ -81,6 +86,7 @@ run() {
     XDG_CACHE_HOME="$work/cache" XDG_DATA_HOME="$work/data" XDG_RUNTIME_DIR="${RUNDIR:-$work/run}" \
     PATH="$work/bin:$root/desktop/bin:/usr/bin:/bin" LANG=C.UTF-8 TZ=UTC BROMIGOS="$work/bin/bromigos" \
     BROMIGOS_THEME_CATALOG="$catalog" NO_AT_BRIDGE=1 GSK_RENDERER=cairo BROMIGOS_PREVIEWS_HOLD="${BROMIGOS_PREVIEWS_HOLD:-}" \
+    BROMIGOS_PREVIEWS_NESTED="${BROMIGOS_PREVIEWS_NESTED:-1}" \
     ${__EGL_VENDOR_LIBRARY_FILENAMES:+__EGL_VENDOR_LIBRARY_FILENAMES="$__EGL_VENDOR_LIBRARY_FILENAMES"} \
     "$@"
 }

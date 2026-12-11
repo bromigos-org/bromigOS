@@ -457,6 +457,127 @@ class NoGpuTest(unittest.TestCase):
 
 
 
+class _FakeCompositor:
+    """Stands in for weston: a process that can be killed, and a socket file."""
+    started = []
+
+    def __init__(self, w, h, log):
+        self.rt = tempfile.mkdtemp()
+        self.socket = os.path.join(self.rt, "wl-0")
+        open(self.socket, "w").close()
+        self.proc = subprocess.Popen(["sleep", "60"])
+        _FakeCompositor.started.append(self)
+
+    alive = PV.Compositor.alive
+
+    def close(self):
+        if self.proc.poll() is None:
+            self.proc.kill()
+        self.proc.wait()
+        shutil.rmtree(self.rt, ignore_errors=True)
+
+    def crash(self):
+        self.proc.kill()
+        self.proc.wait()
+
+
+class CompositorCrashTest(unittest.TestCase):
+    """bromigOS#484: the run's one weston died part-way (the eighth or ninth theme on a
+    headless Ubuntu), and every theme after it was drawn with no bar and no terminal. A dead
+    compositor is replaced the next time a theme asks for it, and a piece being drawn when
+    it dies is drawn again in the new one."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.saved = PV.CACHE, PV.render_one, PV.Compositor, os.environ.get("BROMIGOS_GPU_ROOT")
+        PV.CACHE = os.path.join(self.tmp, "cache")
+        os.environ["BROMIGOS_GPU_ROOT"] = os.path.join(self.tmp, "no-gpu")   # no driver mismatch here
+        PV.Compositor = _FakeCompositor
+        _FakeCompositor.started = []
+
+    def tearDown(self):
+        PV.CACHE, PV.render_one, PV.Compositor, root = self.saved
+        if root is None:
+            os.environ.pop("BROMIGOS_GPU_ROOT", None)
+        else:
+            os.environ["BROMIGOS_GPU_ROOT"] = root
+        for c in _FakeCompositor.started:
+            c.close()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_killed_after_the_third_theme_the_rest_get_a_new_one(self):
+        names = ["wick", "mire", "tidewell", "rime", "sunder", "lowtown"]
+        got = []
+
+        def draw(name, base, comp_box, log, **k):
+            c = PV.in_compositor(comp_box, lambda c: c if c.alive() else None)
+            got.append((name, c))
+            if len(got) == 3:
+                c.crash()               # weston dies after the third theme
+            return {"name": name, "pieces": ["background", "bar", "terminal"] if c else ["background"]}
+        PV.render_one = draw
+        r = PV.render(names, force=True)
+        self.assertEqual([x["name"] for x in r], names)
+        self.assertTrue(all(c is not None for _, c in got), "every theme drew in a live compositor")
+        self.assertTrue(all("bar" in x["pieces"] and "terminal" in x["pieces"] for x in r))
+        self.assertEqual(len(_FakeCompositor.started), 2, "one start, one restart after the crash")
+        self.assertIs(got[2][1], _FakeCompositor.started[0])
+        self.assertIs(got[3][1], _FakeCompositor.started[1])
+        with open(os.path.join(PV.CACHE, "render.log")) as f:
+            self.assertIn("the compositor stopped; starting a new one", f.read())
+
+    def test_a_piece_is_drawn_again_when_the_compositor_dies_under_it(self):
+        log = os.path.join(self.tmp, "render.log")
+        comp = PV._Lazy(log)
+        tries = []
+
+        def bar(c):
+            tries.append((c, c.alive()))
+            if len(tries) == 1:
+                c.crash()
+                raise RuntimeError("the bar failed")
+            return "bar.png"
+        try:
+            self.assertEqual(PV.in_compositor(comp, bar, log), "bar.png")
+        finally:
+            comp.close()
+        self.assertEqual(len(tries), 2)
+        self.assertIsNot(tries[0][0], tries[1][0])
+        self.assertTrue(tries[1][1], "drawn again in a live compositor")
+
+    def test_a_failure_in_a_live_compositor_is_not_retried(self):
+        comp = PV._Lazy(os.path.join(self.tmp, "render.log"))
+        tries = []
+
+        def bar(c):
+            tries.append(c)
+            raise RuntimeError("the bar failed")
+        try:
+            with self.assertRaisesRegex(RuntimeError, "the bar failed"):
+                PV.in_compositor(comp, bar)
+        finally:
+            comp.close()
+        self.assertEqual(len(tries), 1)
+        self.assertEqual(len(_FakeCompositor.started), 1)
+
+    @unittest.skipUnless(shutil.which("weston"), "needs weston")
+    def test_a_real_weston_killed_is_replaced(self):
+        PV.Compositor = self.saved[2]
+        comp = PV._Lazy(os.path.join(self.tmp, "render.log"))
+        try:
+            first = comp()
+            self.assertTrue(first.alive())
+            os.kill(first.proc.pid, 9)
+            first.proc.wait(5)
+            self.assertFalse(first.alive())
+            second = comp()
+            self.assertIsNot(first, second)
+            self.assertTrue(second.alive())
+            self.assertTrue(os.path.exists(second.socket))
+        finally:
+            comp.close()
+
+
 class NestedSizeTest(unittest.TestCase):
     """The nested desktop's picture is the size asked for (2026-10-17: kwin 6.8 shrank the
     nested Hyprland to 1280x720, and every preview showed the desktop's top-left corner).

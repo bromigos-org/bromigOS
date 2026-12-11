@@ -1522,6 +1522,13 @@ bromigos-live world rollcall               # play the login roll call
   and its cached preview. It fails if a picture isn't the size asked for, or if the
   nested desktop fell back to the pieces. It needs kwin_wayland, Hyprland, grim and a GPU,
   so it runs by hand. Build `bromigos` first.
+- **A compositor crash part-way.** Where the previews are drawn from pieces, the bar and
+  the terminal share one headless weston for the whole run. One that dies is started again
+  for the next piece, so every theme after the crash still gets its bar and terminal.
+  `CompositorCrashTest` checks the restart. `python3 desktop/tests/e2e_previews_crash.py`
+  runs `render.sh` with `BROMIGOS_PREVIEWS_NESTED=0`, kills that weston after the third
+  preview, and fails if any preview lacks its bar or terminal. It needs weston and kitty,
+  so it runs by hand. Build `bromigos` first.
 - **The previews and the switcher, drawn.** `tools/theme-switcher/render.sh <outdir>`
   draws every preview with this checkout, in a throwaway home. Build `bromigos` first.
   Then it draws the switcher offscreen at each size, in a headless weston of its own.
