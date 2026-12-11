@@ -156,6 +156,40 @@ You need:
 - For `runner-app`, the `vault` command signed in to your lab's Vault (`vault login`). It
   writes with your own login.
 
+### Make the control repository
+
+A business's ghosts run from a private repository in its organisation, the *control
+repository*, named by `github.control_repo.name` in the manifest. See whether it's there:
+
+```bash
+bromigos business setup example-co.yaml control-repo --check
+```
+
+Then make it:
+
+```bash
+bromigos business setup example-co.yaml control-repo
+```
+
+1. It prints `Acting as … (an owner of …) with your own gh login.`
+2. If the repository isn't there, GitHub's new-repository page opens, filled in. Check that
+   **Owner** is the organisation and the name is the manifest's, choose **Private**, leave the
+   README, `.gitignore` and licence off, and press **Create repository**. Then press Enter. It
+   reads GitHub until the repository is there.
+3. A public repository is refused: make it private (**Settings**, **Danger Zone**,
+   **Change visibility**, **Make private**), then run the step again.
+4. It adds the repository's id, the organisation's id and the default branch to your manifest,
+   then ends with `Done. Next:` and the `engine take` that fills the repository.
+
+With no manifest, name the repository instead. The personal space's is made this way:
+
+```bash
+bromigos business setup control-repo --repo bromigos-org/personal
+```
+
+It takes the same steps, then prints the repository's id, the organisation's id and the
+default branch. `--json` prints them as one JSON object.
+
 ### Make the runner App
 
 Run this when a business's lane needs its own GitHub App to register its runners, instead

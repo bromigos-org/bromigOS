@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # bromigos:summary=Business manifests: one file per company for its coding agents, the files rendered from it, and what its trackers need in its lab
-# bromigos:args=discover --org ORG --control-repo NAME --app SLUG [--json] | validate FILE | render FILE [--target github|lab|all] [--out DIR] [--lab-repo PATH] | render FILE --diff --control-repo OWNER/NAME --lab-repo PATH | adopt ID --control-repo OWNER/NAME --lab-repo PATH [--out FILE] [--secrets auto|cli|store|off] | provision tickets FILE [--lab-repo PATH [--write | --pr]] [--out DIR] [--json] | engine take FILE --to REF [--engine OWNER/NAME] [--control-repo OWNER/NAME] [--check] [--json] | setup FILE runner-app|app-permission [--app SLUG] [--permission NAME=LEVEL] [--from DIR] [--check]
+# bromigos:args=discover --org ORG --control-repo NAME --app SLUG [--json] | validate FILE | render FILE [--target github|lab|all] [--out DIR] [--lab-repo PATH] | render FILE --diff --control-repo OWNER/NAME --lab-repo PATH | adopt ID --control-repo OWNER/NAME --lab-repo PATH [--out FILE] [--secrets auto|cli|store|off] | provision tickets FILE [--lab-repo PATH [--write | --pr]] [--out DIR] [--json] | engine take FILE --to REF [--engine OWNER/NAME] [--control-repo OWNER/NAME] [--check] [--json] | setup FILE control-repo|runner-app|app-permission [--app SLUG] [--permission NAME=LEVEL] [--from DIR] [--check] | setup control-repo --repo ORG/NAME [--check] [--json]
 # bromigos:examples=bromigos business validate example-co.yaml; bromigos business render example-co.yaml --out rendered; bromigos business adopt example-co --control-repo example-org/agents --lab-repo ~/src/lab --out example-co.yaml; bromigos business render example-co.yaml --diff --control-repo example-org/agents --lab-repo ~/src/lab; bromigos business provision tickets example-co.yaml --lab-repo ~/src/lab --pr; bromigos business engine take example-co.yaml --to main --check; bromigos business setup example-co.yaml runner-app
 """bromigos business: one manifest per company, and the files rendered from it (docs/business.md).
 
@@ -19,6 +19,13 @@
   bromigos business engine take FILE --to REF [--engine OWNER/NAME] [--check] [--json]
                                     a newer engine into its control repository: fetched at REF,
                                     copied by the engine's own take, opened as a pull request
+  bromigos business setup FILE control-repo [--check]
+                                    an owner's GitHub step, guided: the business's control
+                                    repository made private from GitHub's filled-in page, read back,
+                                    and its ids added to the manifest
+  bromigos business setup control-repo --repo ORG/NAME [--check] [--json]
+                                    the same with no manifest (the personal space): it prints the
+                                    repository's id, its owner's id and default branch
   bromigos business setup FILE runner-app [--from DIR] [--check]
                                     an owner's GitHub steps, guided: the runner lane's App made from
                                     GitHub's filled-in page, installed, its key written to the Vault

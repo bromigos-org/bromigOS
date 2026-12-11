@@ -1,10 +1,14 @@
-"""`bromigos business setup FILE runner-app|app-permission`: the GitHub steps only an owner of
+"""`bromigos business setup FILE control-repo|runner-app|app-permission`: the GitHub steps only an owner of
 the business's organisation can take, guided one at a time (docs/business.md, "Owner steps").
 
 Each step checks first and says what it found; it opens GitHub's own page for what only a
 person can do there, waits, then reads GitHub again to see that it was done. Nothing is
 taken on trust:
 
+  control-repo     the business's control repository (`github.control_repo`): made private on
+                   GitHub's own new-repository page, filled in, then read back (a public one
+                   is refused), and its id, its owner's id and its default branch added to
+                   the manifest where it lacks them.
   runner-app       the App the business's runner lane registers with (`github.runner_app`):
                    made from GitHub's new-App page with exactly its two permissions
                    (self-hosted runners: write, metadata: read) and no webhook, installed on
@@ -39,6 +43,7 @@ LEVELS = {"read": 1, "write": 2, "admin": 3}
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,33}")
 PERMISSION = re.compile(r"([a-z_]{2,60})=(read|write|admin)")
 KEY_HEAD = "-----BEGIN RSA PRIVATE KEY-----"
+REPO_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
 
 
 class Refused(Exception):
@@ -51,7 +56,15 @@ class Refused(Exception):
 
 
 class Terminal(GP.Terminal):
-    """The guided terminal, and GitHub's pages opened in the browser."""
+    """The guided terminal, and GitHub's pages opened in the browser. With --json the guided
+    words go to stderr, so stdout holds the one JSON answer."""
+
+    def __init__(self, to_stderr=False):
+        self.to_stderr = to_stderr
+
+    def say(self, text=""):
+        import sys
+        print(text, file=sys.stderr if self.to_stderr else sys.stdout, flush=True)
 
     def open(self, url):
         import webbrowser
@@ -90,6 +103,12 @@ def key_file(folder, slug, since=0.0):
     return max(found)[1] if found else None
 
 
+def new_repo_url(org, name, description):
+    """GitHub's new-repository page, filled in: the organisation as owner, the name, private."""
+    q = {"owner": org, "name": name, "visibility": "private", "description": description}
+    return "https://github.com/new?" + urllib.parse.urlencode(q)
+
+
 def new_app_url(org, name, permissions):
     """GitHub's new-App page for the organisation, filled in: private, no webhook, exactly these
     permissions (GitHub's documented query parameters)."""
@@ -101,7 +120,8 @@ def new_app_url(org, name, permissions):
 
 class Setup:
     def __init__(self, doc, path, term=None, check=False, folder=None, wait_s=900):
-        self.doc, self.path = doc, Path(path)
+        self.doc, self.path = doc, Path(path) if path else None
+        self.answer = None
         self.term = term or Terminal()
         self.check = check
         self.folder = Path(folder) if folder else downloads_dir()
@@ -118,13 +138,13 @@ class Setup:
         except ValueError:
             return None, ["gh's answer wasn't JSON"]
 
-    def who(self):
+    def who(self, what="make and install its Apps"):
         me, err = self.gh("user")
         if me is None:
             raise Refused("gh isn't signed in here (`gh auth login`), or GitHub didn't answer: " + err[0], 3)
         member, _ = self.gh(f"user/memberships/orgs/{self.org}")
         if not member or member.get("role") != "admin" or member.get("state") != "active":
-            raise Refused(f"{me.get('login')} isn't an owner of {self.org} on GitHub: only an owner can make and install its Apps", 3)
+            raise Refused(f"{me.get('login')} isn't an owner of {self.org} on GitHub: only an owner can {what}", 3)
         self.term.say(f"Acting as {me.get('login')} (an owner of {self.org}) with your own gh login.")
         return me.get("login")
 
@@ -147,6 +167,87 @@ class Setup:
             if got:
                 return got
             self.term.say("  GitHub doesn't show it yet. Check the page, then go on.")
+
+    # ---- control-repo
+    def repo(self, name):
+        """The repository on GitHub, or None while GitHub says it isn't there (404)."""
+        doc, err = self.gh(f"repos/{self.org}/{name}")
+        if doc is None:
+            if "404" in err[0] or "Not Found" in err[0]:
+                return None
+            raise Refused(f"GitHub didn't answer for {self.org}/{name}: {err[0]}", 4)
+        return doc if isinstance(doc, dict) and doc.get("id") else None
+
+    def control_repo(self):
+        cr = self.doc["github"].get("control_repo") or {}
+        name = cr.get("name") or ""
+        if not REPO_NAME.fullmatch(name):
+            raise Refused("github.control_repo.name names the control repository (letters, digits, dots, dashes, "
+                          "underscores): add it to the manifest first", 2)
+        self.who("make its repositories")
+        full = f"{self.org}/{name}"
+        self.term.say(f"The control repository {full}: private, its fleet's workflows and settings, nothing personal in it.")
+        repo = self.repo(name)
+        if repo is None:
+            self.term.say(f"  ○ {full} isn't on GitHub yet.")
+            if self.check:
+                self.term.say("Checked only: nothing was changed. Without --check it opens GitHub's page to make it.")
+                return 1
+            self.term.say("  GitHub's new-repository page opens, filled in. On it:")
+            self.term.say(f"  1. Owner: {self.org}. Repository name: {name}.")
+            self.term.say("  2. Private.")
+            self.term.say("  3. Leave \"Add a README file\", .gitignore and licence off (None): the engine fills it.")
+            self.term.say("  4. Create repository.")
+            self.term.open(new_repo_url(self.org, name, f"{self.doc.get('name') or self.doc['id']}'s ghosts: the control repository"))
+            repo = self.wait_for("Make it.", lambda: self.repo(name))
+        if repo.get("private") is not True:
+            raise Refused(f"{full} is public. A control repository is private: on GitHub, {full} > Settings > "
+                          "Danger Zone > Change visibility > Make private, then run this again", 3)
+        owner = repo.get("owner") or {}
+        if (owner.get("login") or "").lower() != self.org.lower() or not owner.get("id"):
+            raise Refused(f"GitHub says {full} belongs to {owner.get('login')!r}, not {self.org}", 3)
+        repo_id, owner_id, branch = str(repo["id"]), str(owner["id"]), repo.get("default_branch") or "main"
+        self.term.say(f"  ● {full} is there and private: repository {repo_id}, owner {owner_id}, default branch {branch}.")
+        self.answer = {"repository": full, "id": repo_id, "owner_id": owner_id, "default_branch": branch, "private": True}
+        if self.path is None:
+            # No manifest (the personal space has none): the ids, for the lab's pull request to name.
+            self.term.say(f"  repositoryOwnerId: \"{owner_id}\"   repositoryId: \"{repo_id}\"   repository: {full}   defaultBranch: {branch}")
+            self.term.say("Checked only: nothing was changed." if self.check else
+                          f"Done. Next: the engine into {full} (`bromigos business engine take FILE --to REF`, or the lab's own take).")
+            return 0
+        if self.check:
+            want = {"org_id": owner_id, "id": repo_id, "default_branch": branch}
+            have = {"org_id": self.doc["github"].get("org_id"), "id": cr.get("id"), "default_branch": cr.get("default_branch")}
+            missing = [k for k in want if have[k] is None]
+            differ = [k for k in want if have[k] is not None and str(have[k]) != want[k]]
+            if missing:
+                self.term.say(f"  ○ {self.path.name} lacks " + ", ".join(missing) + ".")
+            if differ:
+                self.term.say(f"  ▲ {self.path.name} says otherwise for " + ", ".join(differ) + ".")
+            self.term.say("Checked only: nothing was changed.")
+            return 1 if missing or differ else 0
+        return self.repo_manifest(name, repo_id, owner_id, branch)
+
+    def repo_manifest(self, name, repo_id, owner_id, branch):
+        """The organisation's id and the repository's id and default branch into the manifest, where
+        it lacks them; a value it has that differs is said, not changed."""
+        rendered = yaml.safe_dump({"github": {"org_id": owner_id, "control_repo": {"name": name, "id": repo_id, "default_branch": branch}}},
+                                  sort_keys=False)
+        text = self.path.read_text(encoding="utf-8")
+        try:
+            new, added, differs = E.add_settings(text, rendered, name=self.path.name)
+        except OSError as e:
+            raise Refused(f"{e} (github.org_id \"{owner_id}\", github.control_repo.id \"{repo_id}\", "
+                          f"default_branch {branch})", 2) from None
+        if new is not None:
+            self.path.write_text(new, encoding="utf-8")
+            self.term.say(f"  ● Added to {self.path.name}: {', '.join(added)}.")
+        if differs:
+            self.term.say(f"  ▲ {self.path.name} says otherwise for {', '.join(differs)}: GitHub says org {owner_id}, "
+                          f"repository {repo_id}, default branch {branch}. Change them there.")
+        self.term.say(f"Done. Next: `bromigos business engine take {self.path} --to REF`, which fills the repository "
+                      "with the engine as a pull request.")
+        return 0 if not differs else 1
 
     # ---- runner-app
     def runner_app(self):
@@ -292,30 +393,58 @@ class Setup:
         return 0
 
 
-UNSET = {("github", "runner_app", "slug"), ("github", "runner_app", "app_id"), ("github", "runner_app", "installation_id")}
+UNSET = {"runner-app": {("github", "runner_app", "slug"), ("github", "runner_app", "app_id"), ("github", "runner_app", "installation_id")},
+         "control-repo": {("github", "org_id"), ("github", "control_repo", "id")}}
+UNSET["app-permission"] = UNSET["runner-app"]
 
 
-def load_for_setup(path, load):
-    """The manifest, valid but for the runner App's slug, id and installation (what this
-    command writes): a manifest for a business whose App isn't made yet."""
+def load_for_setup(path, load, step="runner-app"):
+    """The manifest, valid but for what this step writes (the runner App's slug, id and
+    installation; the control repository's id and its organisation's): a manifest for a business
+    whose App or repository isn't made yet."""
+    unset = UNSET.get(step, set())
     try:
         return M.load(path), None
     except M.ManifestError as e:
-        if not e.problems or any(tuple(p.path) not in UNSET for p in e.problems):
+        if not e.problems or any(tuple(p.path) not in unset for p in e.problems):
             return load(path, False)
         doc, _lines = yamltext.load(Path(path).read_text(encoding="utf-8"))
         return M.with_defaults(doc), None
 
 
+REPO_FULL = re.compile(r"([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100})")
+
+
 def main(args, load):
-    """`bromigos business setup` (cli.py parses; `load` reads the manifest and says what's wrong)."""
-    doc, code = load_for_setup(args.file, load)
-    if doc is None:
-        return code
-    s = Setup(doc, args.file, term=getattr(args, "term", None), check=args.check, folder=args.from_dir)
+    """`bromigos business setup` (cli.py parses; `load` reads the manifest and says what's wrong).
+    `setup control-repo --repo ORG/NAME` needs no manifest."""
+    if args.step is None:
+        args.file, args.step = None, args.file
+    if args.file is None:
+        m = REPO_FULL.fullmatch(args.repo or "")
+        if args.step != "control-repo" or not m:
+            print("bromigos business setup: without a manifest, only `control-repo --repo ORG/NAME` "
+                  "(for example: bromigos business setup control-repo --repo bromigos-org/personal)", flush=True)
+            return 2
+        doc = {"id": m.group(2), "name": m.group(2), "github": {"org": m.group(1), "control_repo": {"name": m.group(2)}}}
+    else:
+        if args.repo:
+            print("bromigos business setup: --repo is for the form without a manifest; the manifest names the repository", flush=True)
+            return 2
+        doc, code = load_for_setup(args.file, load, args.step)
+        if doc is None:
+            return code
+    term = getattr(args, "term", None) or Terminal(to_stderr=args.json)
+    s = Setup(doc, args.file, term=term, check=args.check, folder=args.from_dir)
     try:
         if args.step == "runner-app":
             return s.runner_app()
+        if args.step == "control-repo":
+            code = s.control_repo()
+            if args.json:
+                print(json.dumps({"ok": code == 0, **(s.answer or {"repository": f"{s.org}/{doc['github']['control_repo']['name']}",
+                                                                      "exists": False})}), flush=True)
+            return code
         ra = doc["github"].get("runner_app") or {}
         slug = args.app or ra.get("slug") or f"{doc['id']}-runners"
         wanted = dict(PERMISSION.fullmatch(p).groups() for p in args.permission) if args.permission else dict(
@@ -324,17 +453,22 @@ def main(args, load):
             raise Refused(f"{slug!r} isn't a GitHub App slug", 2)
         return s.app_permission(slug, wanted)
     except Refused as e:
-        print(f"bromigos business setup: {e.words}", flush=True)
+        if args.json:
+            print(json.dumps({"ok": False, "error": e.words}), flush=True)
+        else:
+            print(f"bromigos business setup: {e.words}", flush=True)
         return e.code
     except GP.Stop as e:
-        print(str(e).replace("bromigos lab provision", f"bromigos business setup {args.file} {args.step}"))
+        print(str(e).replace("bromigos lab provision", "bromigos business setup " + " ".join(x for x in (args.file, args.step) if x) + (f" --repo {args.repo}" if args.repo else "")))
         return 3
 
 
 def add_parser(sub, load):
     st = sub.add_parser("setup", help="an owner's GitHub steps for the business, guided: open the page, wait, check GitHub")
-    st.add_argument("file", metavar="FILE")
-    st.add_argument("step", choices=("runner-app", "app-permission"))
+    st.add_argument("file", metavar="FILE", help="the business's manifest (none for `control-repo --repo ORG/NAME`)")
+    st.add_argument("step", nargs="?", choices=("control-repo", "runner-app", "app-permission"))
+    st.add_argument("--repo", metavar="ORG/NAME", help="control-repo without a manifest: the repository to make (e.g. bromigos-org/personal)")
+    st.add_argument("--json", action="store_true", help="control-repo: one JSON answer on stdout (the ids), the guided words on stderr")
     st.add_argument("--app", metavar="SLUG", help="app-permission: the App (default: the runner App)")
     st.add_argument("--permission", action="append", metavar="NAME=LEVEL",
                     type=lambda v: v if PERMISSION.fullmatch(v) else (_ for _ in ()).throw(argparse.ArgumentTypeError("NAME=read|write|admin")),
