@@ -402,63 +402,83 @@
  },
  "lab-board-activity": {
   "by": "media run",
-  "commit": "0fddff6e2bc9f94721820dec9b384db83b7b42b7",
-  "files": 122,
-  "made": "2026-11-30T07:11Z",
+  "commit": "0c2e7e44f951b456419130bfcd84b9885461dcc8",
+  "files": 151,
+  "made": "2026-12-11T06:31Z",
   "outs": {
-   "manual/src/images/lab-board-activity.webp": "9a3f7ac81575f198635360f61ad3bbe06b3687a3"
+   "manual/src/images/lab-board-activity.webp": "e6ba664262dec1aebc5098215e4a054cd8665f70"
   },
-  "sources": "d28320c1ccd720df6afbd6cc08b36709710f993f0bc2bf7c25798199fc92b3b0"
+  "sources": "7c71a5c94180b03b41a1beb67439e21da43e42aea34f921fcdc28166a7823aa7"
  },
  "lab-board-calendar": {
   "by": "media run",
-  "commit": "0fddff6e2bc9f94721820dec9b384db83b7b42b7",
-  "files": 122,
-  "made": "2026-11-30T07:11Z",
+  "commit": "0c2e7e44f951b456419130bfcd84b9885461dcc8",
+  "files": 151,
+  "made": "2026-12-11T06:31Z",
   "outs": {
-   "manual/src/images/lab-board-calendar.webp": "c66b6003162c5f5f2866554648ee23dc032f4e9c"
+   "manual/src/images/lab-board-calendar.webp": "53786dea33dd0b508dbd9e88f72eb2d0e494a557"
   },
-  "sources": "d28320c1ccd720df6afbd6cc08b36709710f993f0bc2bf7c25798199fc92b3b0"
+  "sources": "7c71a5c94180b03b41a1beb67439e21da43e42aea34f921fcdc28166a7823aa7"
+ },
+ "lab-board-command-center": {
+  "by": "media run",
+  "commit": "0c2e7e44f951b456419130bfcd84b9885461dcc8",
+  "files": 151,
+  "made": "2026-12-11T06:31Z",
+  "outs": {
+   "manual/src/images/lab-board-command-center.webp": "7ea01f5be5d83f167c089c46c5f668762a07cbf2"
+  },
+  "sources": "7c71a5c94180b03b41a1beb67439e21da43e42aea34f921fcdc28166a7823aa7"
+ },
+ "lab-board-crew": {
+  "by": "media run",
+  "commit": "0c2e7e44f951b456419130bfcd84b9885461dcc8",
+  "files": 151,
+  "made": "2026-12-11T06:31Z",
+  "outs": {
+   "manual/src/images/lab-board-crew.webp": "83bbc62b8607557e8e7646f8931e4b7a3d7874ea"
+  },
+  "sources": "7c71a5c94180b03b41a1beb67439e21da43e42aea34f921fcdc28166a7823aa7"
  },
  "lab-board-door": {
   "by": "media run",
-  "commit": "0fddff6e2bc9f94721820dec9b384db83b7b42b7",
-  "files": 122,
-  "made": "2026-11-30T07:11Z",
+  "commit": "0c2e7e44f951b456419130bfcd84b9885461dcc8",
+  "files": 151,
+  "made": "2026-12-11T06:31Z",
   "outs": {
    "manual/src/images/lab-board-door.webp": "b196bdbcc009c9e4add5a2efae94c04cebc1fad4"
   },
-  "sources": "d28320c1ccd720df6afbd6cc08b36709710f993f0bc2bf7c25798199fc92b3b0"
+  "sources": "7c71a5c94180b03b41a1beb67439e21da43e42aea34f921fcdc28166a7823aa7"
  },
  "lab-board-home": {
   "by": "media run",
-  "commit": "0fddff6e2bc9f94721820dec9b384db83b7b42b7",
-  "files": 122,
-  "made": "2026-11-30T07:11Z",
+  "commit": "0c2e7e44f951b456419130bfcd84b9885461dcc8",
+  "files": 151,
+  "made": "2026-12-11T06:31Z",
   "outs": {
    "manual/src/images/lab-board-home.webp": "ff524ae540990db150126445b48ebb2f64442486"
   },
-  "sources": "d28320c1ccd720df6afbd6cc08b36709710f993f0bc2bf7c25798199fc92b3b0"
+  "sources": "7c71a5c94180b03b41a1beb67439e21da43e42aea34f921fcdc28166a7823aa7"
  },
  "lab-board-machine": {
   "by": "media run",
-  "commit": "0fddff6e2bc9f94721820dec9b384db83b7b42b7",
-  "files": 122,
-  "made": "2026-11-30T07:11Z",
+  "commit": "0c2e7e44f951b456419130bfcd84b9885461dcc8",
+  "files": 151,
+  "made": "2026-12-11T06:31Z",
   "outs": {
    "manual/src/images/lab-board-machine.webp": "86b093b2ded717509177c6d18a9655a5e9b3e0f3"
   },
-  "sources": "d28320c1ccd720df6afbd6cc08b36709710f993f0bc2bf7c25798199fc92b3b0"
+  "sources": "7c71a5c94180b03b41a1beb67439e21da43e42aea34f921fcdc28166a7823aa7"
  },
  "lab-board-room": {
-  "by": "locked by hand",
-  "commit": "0fddff6e2bc9f94721820dec9b384db83b7b42b7",
-  "files": 122,
-  "made": "2026-11-29T23:05:00-08:00",
+  "by": "media run",
+  "commit": "0c2e7e44f951b456419130bfcd84b9885461dcc8",
+  "files": 151,
+  "made": "2026-12-11T06:31Z",
   "outs": {
-   "manual/src/images/lab-board-room.webp": "bf2a8941a1c1dd57bc947ee5f974ab30b2d36b43"
+   "manual/src/images/lab-board-room.webp": "729a50b7a00d8495e1e92195a7a3f0760863c9e9"
   },
-  "sources": "d28320c1ccd720df6afbd6cc08b36709710f993f0bc2bf7c25798199fc92b3b0"
+  "sources": "7c71a5c94180b03b41a1beb67439e21da43e42aea34f921fcdc28166a7823aa7"
  },
  "lab-console": {
   "by": "media run",

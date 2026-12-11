@@ -113,16 +113,24 @@ own.
 - **Shift.** Your companies' AI workers (*ghosts*). It opens on **All companies**: every
   company the board reads, on one screen, each item with a dot in its company's colour and
   its name. Tabs across the top switch the view:
-  - **Command Center** (`#room`): the crew by face, then a chip for each active project,
-    then four columns: **Needs you**, the most urgent first; **Going on now**; **Coming
-    up**, the rest of today then a line a day for the week; and **Done**. A long column has a
-    **Show more** button, so the page fits one screen. See [The Command Center](command-center.md).
+  - **Command Center** (`#room`): the crew by face, who is at work first, then a chip for
+    each active project, then four columns: **Needs you**, the most urgent first; **Going on
+    now**; **Coming up**, the rest of today then a line a day for the week; and **Done**,
+    failures and merged changes first, then findings, then the scheduled digests. A long
+    column has a **Show more** button, so the page fits one screen. See
+    [The Command Center](command-center.md).
+
+    A project's chip shows its CI, its open bugs, the days since its last release and the
+    docs gaps proposed for it, as the company's project keeper last checked them. One that
+    needs attention has an amber edge and comes first. Hover it to read every number in
+    words; click it to open the company's projects view in its tracker.
   - **Calendar** (`#room/calendar`): the week, Monday to Sunday, a column a day, with every
     company's scheduled jobs, the runs that happened and deadlines. **←** and **→** step a
-    week back or on, and **This week** comes back. Under the week is every job: when it runs,
-    what it reads, what it may write and its model.
+    week back or on, and **This week** comes back. A small mark on each job says its model:
+    a local model, a frontier model or plan tokens. Under the week is every job: when it
+    runs, what it reads, what it may write and its model.
   - **Crew** (`#room/crew`): each company's ghosts, with their role, the jobs they own, this
-    week's work, how often it lands and what they cost to run.
+    week's work, how often it lands, what they cost to run and what's on their plate.
   - **Accounts** and **Station**: what each company's ghosts are connected to, and the
     ghosts drawn at their work.
   - **Flow** (`#room/flow`): your work in motion. Each company has a line of stations, from
@@ -135,8 +143,32 @@ own.
     merged and gone live each day, and the build runners with how many runs wait. Hover
     anything to read what it is; click a marker to open its work.
 
-  The company buttons beside the tabs narrow the view to one or a few companies. **All**
-  brings every company back. The desktop's shift window (`bromigos shift`) opens on the same
+  When a company keeps its work in a tracker (Plane or Linear), the big screen shows that
+  too. It's read-only:
+  - **Due dates, in the calendar.** A ticket's due date is an all-day line. An overdue one
+    has a line of its own in red, such as "EX-12 due: …". If you signed in with your
+    Bromigos account, your own tickets have a line each too, "Yours: EX-13 due: …", red
+    while due. The rest of a company's due dates that day fold into one line: how many and
+    the first few, such as "23 tickets due · EX-20, EX-21, …". A ticket's own line opens the
+    ticket in the tracker, in a new tab.
+  - **Cycles, in the calendar.** A cycle's first and last day are all-day lines with its
+    progress, such as "5 of 12 done (42%)".
+  - **Proposals, under Needs you.** A ghost's proposal waiting in the tracker's intake is a
+    card marked "Proposal in intake".
+  - **Plates, on the Crew tab.** Each ghost's card says what's on its plate: its open
+    tickets, how many are started and due soon, and the first few, such as "on its plate:
+    2 tickets, 1 started, 1 due soon · EX-12, EX-14". Tickets no one ghost has yet show on
+    an **Any ghost** card.
+
+  ![The Command Center on the big screen: the crew by face, the projects, then Needs you, Going on now, Coming up and Done, every company at once](images/lab-board-command-center.webp)
+
+  ![Crew: each company's ghosts with their jobs, their week and what's on their plate, and the Any ghost card](images/lab-board-crew.webp)
+
+  The company buttons beside the tabs narrow the view to one or a few companies, each with
+  how many items need you there. **All** brings every company back. The line under them
+  says how many need you, how many are at work and when the board last read the stores. It
+  also names a company whose items may be old because something that feeds its store
+  stopped reporting. The desktop's shift window (`bromigos shift`) opens on the same
   Command Center. On a session store older than the Command Center, Shift shows each
   company's room instead.
 

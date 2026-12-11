@@ -653,6 +653,30 @@ post = ["crop 0 0 1280 840", "quality 86"]
 sources = ["board/web/components/", "board/web/views/", "board/web/pages/", "board/web/styles/", "board/web/shell/", "board/web/lib/", "board/web/tests/", "board/web/scripts/make-fixtures.mjs"]
 
 [[assets]]
+id = "lab-board-command-center"
+out = ["manual/src/images/lab-board-command-center.webp"]
+shows = "The Lab board's Command Center, every company at once, from its test copy and fixtures"
+shown_in = ["manual/src/lab-board.md"]
+how = "test"
+job = "board"
+make = "command center"
+pick = "desktop/command-room.png"
+post = ["crop 0 0 1280 840", "quality 86"]
+sources = ["board/web/components/", "board/web/views/", "board/web/pages/", "board/web/styles/", "board/web/shell/", "board/web/lib/", "board/web/tests/", "board/web/scripts/make-fixtures.mjs"]
+
+[[assets]]
+id = "lab-board-crew"
+out = ["manual/src/images/lab-board-crew.webp"]
+shows = "The Lab board's Crew tab with each ghost's plate, from its test copy and fixtures"
+shown_in = ["manual/src/lab-board.md"]
+how = "test"
+job = "board"
+make = "crew"
+pick = "desktop/command-room_crew.png"
+post = ["crop 0 0 1280 840", "quality 86"]
+sources = ["board/web/components/", "board/web/views/", "board/web/pages/", "board/web/styles/", "board/web/shell/", "board/web/lib/", "board/web/tests/", "board/web/scripts/make-fixtures.mjs"]
+
+[[assets]]
 id = "manual-lab-console"
 out = ["manual/src/images/lab-console.webp"]
 shows = "bromigos lab's dashboard on the recorded fake lab"

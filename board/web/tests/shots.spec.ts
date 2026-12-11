@@ -1,5 +1,6 @@
 // Pictures of every route, for review: SHOTS=DIR npx playwright test shots. Skipped otherwise.
 // Headless, from the fixture build; the pictures go to DIR/<project>/<state>-<route>.png.
+// The Command Center (#room on the command fixture) is one more, for the manual.
 import { test } from "@playwright/test";
 import { open, ROUTES } from "./helpers";
 import { WEBGL } from "./webgl";
@@ -12,7 +13,8 @@ const STATES = (process.env.SHOTS_STATES ?? "needs-you").split(",");
 test.describe("shots", () => {
   test.skip(!dir, "set SHOTS=DIR to take pictures");
   for (const state of STATES)
-    for (const r of [...ROUTES, { hash: "", crumb: /./, fixture: "door" }, { hash: "signin", crumb: /./, fixture: "door" }, { hash: "", crumb: /./, fixture: "door-empty" }])
+    for (const r of [...ROUTES, { hash: "", crumb: /./, fixture: "door" }, { hash: "signin", crumb: /./, fixture: "door" }, { hash: "", crumb: /./, fixture: "door-empty" },
+      { hash: "room", crumb: /./, fixture: "command" }])
       test(`${state} ${r.fixture ?? ""} #${r.hash}`, async ({ page }, info) => {
         await open(page, r.fixture ?? state, r.hash);
         await page.waitForTimeout(300);
