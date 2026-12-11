@@ -111,8 +111,10 @@ def gcloud_signed_in(account):
 
 
 def gcloud_login(account):
-    """`gcloud auth login` on this terminal: the user's own sign-in, on their own computer."""
-    return subprocess.run(["gcloud", "auth", "login"] + ([account] if account else [])).returncode == 0
+    """`gcloud auth login` on this terminal: the user's own sign-in, on their own computer. gcloud
+    opens Google's page through bromigos-open-url (BROWSER), so nothing from the browser lands here."""
+    from . import opener
+    return subprocess.run(["gcloud", "auth", "login"] + ([account] if account else []), env=opener.quiet_env()).returncode == 0
 
 
 def ensure_gcloud(platform, signed_in=gcloud_signed_in, login=gcloud_login, tty=None):

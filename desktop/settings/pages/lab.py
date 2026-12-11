@@ -110,7 +110,7 @@ def _studio(ctx, page):
 
     def act(action):
         if action == "open":
-            return ctx.launch(["xdg-open", STUDIO_PAGE])
+            return ctx.open_url(STUDIO_PAGE)
         argv, said = {"setup": (STUDIO_SETUP, "Setting up the Creation studio: the Activity panel follows it"),
                       "fix": (STUDIO_FIX, "Fetching the studio's models: the Activity panel follows it"),
                       "restart": (STUDIO_RESTART, "Restarting the Creation studio")}[action]

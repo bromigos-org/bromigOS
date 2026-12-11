@@ -5,7 +5,6 @@ link chip, Esc clears the search and then closes the panel. The GTK notes
 panel stays the place to write; this is the place to find."""
 import os
 import shlex
-import subprocess
 import time
 
 from . import notes
@@ -145,12 +144,9 @@ class NotesPanel:
 
     # ------------------------------------------------------------------ input
     def open_url(self, url):
+        import bromigos_browser as B             # detached, nothing from the browser on a terminal
         browser = self.deck.cfg.get("radial", {}).get("browser", "xdg-open")
-        try:
-            subprocess.Popen(shlex.split(browser) + [url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                             start_new_session=True)
-        except OSError:
-            pass
+        B.launch(url, command=None if browser == "xdg-open" else shlex.split(browser))
 
     def key(self, name, ch):
         if name == "Escape":

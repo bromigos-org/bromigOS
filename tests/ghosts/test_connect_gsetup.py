@@ -124,7 +124,7 @@ class GoogleSetup(Base):
             tools.active = account                  # as `gcloud auth login` does
             return 0
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), mock.patch("sys.stdin", stdin), \
-                mock.patch("webbrowser.open", lambda url: False):
+                mock.patch.object(CONNECT.B, "launch", lambda url: False):
             code = CONNECT.google_setup(["--company", "example-co", *argv], run=tools, login=login, folder=str(self.downloads))
         return code, out.getvalue(), err.getvalue()
 

@@ -79,12 +79,8 @@ class Terminal(GP.Terminal):
         print(text, file=sys.stderr if self.to_stderr else sys.stdout, flush=True)
 
     def open(self, url):
-        import webbrowser
-        try:
-            opened = webbrowser.open(url)
-        except Exception:                       # noqa: BLE001 - no browser is a normal case
-            opened = False
-        self.say(("  Your browser opened: " if opened else "  Open this in your browser: ") + url)
+        from .. import opener                  # nothing from the browser in this terminal
+        opener.open_url(url, say=self.say, opened="  Your browser opened: {url}", not_opened="  Open this in your browser: {url}")
 
 
 def downloads_dir(environ=os.environ):

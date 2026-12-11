@@ -393,7 +393,7 @@ class Pages:
             r = self._box(False, 8)
             r.append(self._label("Pull request", "cc-preview-key", "The job's file, waiting in the company's control "
                                  "repository; only your yes merges it"))
-            r.append(self.w._pill("Open", "small line", s["pr"], lambda u=s["pr"]: D.spawn(["xdg-open", u])))
+            r.append(self.w._pill("Open", "small line", s["pr"], lambda u=s["pr"]: D.open_url(u)))
             box.append(r)
         return box
 
@@ -812,7 +812,7 @@ class Pages:
         else (a day's folded due dates, an item with no address) opens its session."""
         url = ticket_link(c)
         if url:
-            D.spawn(["xdg-open", url])
+            D.open_url(url)
         else:
             self.open(c["open"])
 

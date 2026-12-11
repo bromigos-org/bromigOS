@@ -9,6 +9,8 @@
   half alone, for a file the user just edited. (A half-written config picked up by
   auto-reload trips Hyprland's emergency mode.)
 - `spawn()` starts a program detached from the caller (a rofi script exits at once).
+- `open_url()` opens a page in the browser the same way, with nothing from the browser on
+  the caller's terminal (bromigos-core's lib/bromigos_browser.py).
 """
 import json
 import os
@@ -58,6 +60,22 @@ def spawn(argv, env=None):
     """Start `argv` in its own session, detached, with the live session's environment."""
     subprocess.Popen(argv, env=env or session_env(), stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def browser():
+    """bromigos-core's lib/bromigos_browser.py: beside this module when installed, lib/ in a checkout."""
+    import sys
+    for d in (os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "lib")),
+              "/usr/lib/bromigos/lib"):
+        if os.path.exists(os.path.join(d, "bromigos_browser.py")) and d not in sys.path:
+            sys.path.append(d)
+    import bromigos_browser
+    return bromigos_browser
+
+
+def open_url(url, env=None):
+    """A page in the browser, detached and silent, in the live session; True when it started."""
+    return browser().launch(url, environ=env or session_env())
 
 
 def notify(title, body="", urgency="low", icon=None, ms=2500):

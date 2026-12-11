@@ -116,6 +116,8 @@ class CalendarClicks(unittest.TestCase):
         self.pages.open = self.opened.append
         spawn, CC.D.spawn = CC.D.spawn, self.spawned.append
         self.addCleanup(setattr, CC.D, "spawn", spawn)
+        open_url, CC.D.open_url = CC.D.open_url, lambda url: self.spawned.append(["open_url", url])
+        self.addCleanup(setattr, CC.D, "open_url", open_url)
 
     def _click(self, view, words):
         start = CC.S.cal_days(self.items[0]["at"], 1)[0][1] - 86400   # the day before the first due date
@@ -131,7 +133,7 @@ class CalendarClicks(unittest.TestCase):
         for view in ("day", "week", "month"):
             self.spawned.clear()
             b = self._click(view, "EX-12 due: Ship the settings page")
-            self.assertEqual(self.spawned, [["xdg-open", "https://tracker.example.com/example-co/browse/EX-12/"]], view)
+            self.assertEqual(self.spawned, [["open_url", "https://tracker.example.com/example-co/browse/EX-12/"]], view)
             self.assertIn("Click to open EX-12 in the company's tracker", b.tip)
             self.assertEqual(self.opened, [], view)
 

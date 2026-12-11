@@ -140,12 +140,13 @@ class SnapshotTest(unittest.TestCase):
 
     def test_places_open_where_they_live(self):
         ran = []
-        with mock.patch.object(D, "spawn", lambda a: ran.append(a) or True):
+        with mock.patch.object(D, "spawn", lambda a: ran.append(a) or True), \
+                mock.patch.object(D, "open_url", lambda u: ran.append(["open_url", u]) or True):
             self.assertIn("Opening", D.open_place({"open": "https://github.com/example-co/app/pull/212",
                                                    "label": "GitHub"}))
             with mock.patch.object(D, "brodec_installed", lambda: False):
                 words = D.open_place({"open": "brodec:job/0193a1b2", "label": "BRODEC"})
-        self.assertEqual(ran, [["xdg-open", "https://github.com/example-co/app/pull/212"]])
+        self.assertEqual(ran, [["open_url", "https://github.com/example-co/app/pull/212"]])
         self.assertIn("job 0193a1b2", words)
 
     def test_prefs_and_the_store_config(self):

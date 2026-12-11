@@ -190,6 +190,7 @@ for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib
     if os.path.isdir(candidate):
         sys.path.insert(0, candidate)
 
+import bromigos_browser as B  # noqa: E402
 import bromigos_ghosts as G  # noqa: E402
 import bromigos_claude_connect as CC  # noqa: E402
 import bromigos_gcloud_connect as GC  # noqa: E402
@@ -404,8 +405,7 @@ def sign_in(store, company, customer, more, got, desktop=None):
     print("Choose the company's Google account and allow every permission it asks for.")
     opened = False
     if "--no-browser" not in got:
-        import webbrowser
-        opened = webbrowser.open(url)
+        opened = B.launch(url)
     print(("Your browser opened Google's page. If it did not, open:" if opened else "Open this in your browser on this computer:") + f"\n\n  {url}\n")
     print("Waiting for Google (10 minutes)...")
     deadline = G.now() + 600
@@ -539,8 +539,7 @@ def google_setup(argv, run=None, login=None, folder=None):
                 for line in lines:
                     print("\n".join(G.wrap(line, "     ", first="   - ")))
                 if "--no-browser" not in got:
-                    import webbrowser
-                    webbrowser.open(url)
+                    B.launch(url)
             if not tty:
                 print(f"\nThen run this again: it finds the two files Google offered in {G.home_short(folder)}.")
                 return G.OK
@@ -691,8 +690,7 @@ def lab_pins_app(store, company, org, doc, no_browser):
         print("\n".join(G.wrap(G.clean(doc.get("words"), 300), "")))
         opened = False
         if not no_browser:
-            import webbrowser
-            opened = webbrowser.open(url)
+            opened = B.launch(url)
         print(("Your browser opened GitHub. If it did not, open:" if opened else "Open this in your browser on this computer:") + f"\n\n  {url}\n")
         print("\n".join(G.wrap(G.lab_pins_install_words(repository), "   ", first="2. ")))
         return after_flow(store, company, org, wait_flow(store, doc.get("flow") or "", "installing", lab_pins=repository), lab_pins=True)
@@ -764,8 +762,7 @@ def events_app_made_before(company, org, doc, no_browser):
                                 "them yet.", "")))
     opened = False
     if not no_browser:
-        import webbrowser
-        opened = webbrowser.open(url)
+        opened = B.launch(url)
     print(("Your browser opened GitHub. If it did not, open:" if opened else "Open this in your browser:") + f"\n\n  {url}\n")
     untick = (f" Under Subscribe to events, untick {' and '.join(drops)}." if drops else "")
     if status == "update" and adding:
@@ -805,8 +802,7 @@ def make_app(store, company, org, post_url, manifest, flow, no_browser, events=F
                                   "no webhook.", "")))
         opened = False
         if not no_browser:
-            import webbrowser
-            opened = webbrowser.open(address)
+            opened = B.launch(address)
         print(("Your browser opened GitHub. If it did not, open:" if opened else "Open this in your browser on this computer:")
               + f"\n\n  {address}\n")
         print("1. On GitHub, press Create GitHub App.")
@@ -824,8 +820,7 @@ def install_app(store, company, org, doc, no_browser):
     print("\n".join(G.wrap(G.clean(doc.get("words"), 300) or f"{name} was made before; now install it.", "")))
     opened = False
     if not no_browser:
-        import webbrowser
-        opened = webbrowser.open(url)
+        opened = B.launch(url)
     print(("Your browser opened GitHub. If it did not, open:" if opened else "Open this in your browser on this computer:") + f"\n\n  {url}\n")
     print("\n".join(G.wrap(INSTALL_STEP, "   ", first="2. ")))
     print("\n".join(G.wrap(G.browser_back_words(store), "   ")))
@@ -899,8 +894,7 @@ def wait_reads(store, company, org, name):
 def open_google(url, no_browser):
     opened = False
     if not no_browser:
-        import webbrowser
-        opened = webbrowser.open(url)
+        opened = B.launch(url)
     print(("Your browser opened Google's page. If it did not, open:" if opened else "Open this in your browser on this computer:") + f"\n\n  {url}\n")
 
 

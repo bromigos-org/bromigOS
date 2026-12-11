@@ -117,6 +117,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import bromigos_browser as B
+
 # ------------------------------------------------------------------ providers
 PROVIDERS = {
     "bromigos": {
@@ -1231,8 +1233,7 @@ def _default_prompt(provider, account=DEFAULT):
     def show(d):
         url = d.get("verification_uri_complete") or d.get("auth_url")
         if url:
-            subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                             start_new_session=True)
+            B.launch(url)
         if d.get("user_code") and shutil.which("notify-send"):
             subprocess.Popen(["notify-send", "-a", "bromigOS", f"Sign in to {title}",
                               f"Enter {d['user_code']} at {d.get('verification_uri')}"],
@@ -1326,8 +1327,7 @@ class Signin:
                 self._set(prompt=d)
                 url = d.get("verification_uri_complete") or d.get("auth_url")
                 if url:
-                    subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                     start_new_session=True)
+                    B.launch(url)
             try:
                 sign_in(self.provider, prompt, lambda: self._stop, account=self.account)
                 self._set(state="signed_in", prompt=None)

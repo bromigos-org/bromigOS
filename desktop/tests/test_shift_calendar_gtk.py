@@ -76,6 +76,8 @@ class CalendarClicksOnGtk(unittest.TestCase):
         self.pages.open = self.opened.append
         spawn, CC.D.spawn = CC.D.spawn, self.spawned.append
         self.addCleanup(setattr, CC.D, "spawn", spawn)
+        open_url, CC.D.open_url = CC.D.open_url, lambda url: self.spawned.append(["open_url", url])
+        self.addCleanup(setattr, CC.D, "open_url", open_url)
         self.start = CC.S.cal_days(self.items[0]["at"], 1)[0][1] - 86400   # the day before the first due date
 
     def _view(self, view, items=None):
@@ -95,7 +97,7 @@ class CalendarClicksOnGtk(unittest.TestCase):
             hits = self._buttons(built, "EX-12 due: Ship the settings page")
             self.assertEqual(len(hits), 1, f"{view}: one button reading the ticket's due line")
             hits[0].emit("clicked")
-            self.assertEqual(self.spawned, [["xdg-open", TICKET]], view)
+            self.assertEqual(self.spawned, [["open_url", TICKET]], view)
             self.assertIn("Click to open EX-12 in the company's tracker", hits[0].get_tooltip_text())
             self.assertEqual(self.opened, [], view)
 

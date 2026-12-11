@@ -38,7 +38,7 @@ for _p in (os.path.join(_REPO, "lib"), os.path.join(_REPO, "homelab", "lib"), "/
 import cairo  # noqa: E402
 
 import draw as D  # noqa: E402
-from panels import Panel  # noqa: E402
+from panels import Panel, open_url  # noqa: E402
 
 RUNTIME = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
 SOCK = os.path.join(RUNTIME, "bromigos-live.sock")
@@ -671,9 +671,7 @@ class MediaPanel(Panel):
         a = H.video_source(it.get("server"))
         if a is None:
             return
-        import subprocess
-        subprocess.Popen(["xdg-open", a.video_web(it)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         start_new_session=True)
+        open_url(a.video_web(it))
 
 
 PANEL = MediaPanel

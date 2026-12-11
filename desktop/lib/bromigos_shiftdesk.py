@@ -395,6 +395,15 @@ def spawn(argv):
         return False
 
 
+def open_url(url):
+    """A page in the browser: detached, silent, not waited on (bromigos-core's lib/bromigos_browser.py)."""
+    for d in (os.path.normpath(os.path.join(HERE, "..", "..", "lib")), "/usr/lib/bromigos/lib"):
+        if os.path.exists(os.path.join(d, "bromigos_browser.py")) and d not in sys.path:
+            sys.path.append(d)
+    import bromigos_browser as B
+    return B.launch(url)
+
+
 def _bromigos():
     return shutil.which("bromigos") or ""
 
@@ -431,7 +440,7 @@ def open_place(place):
     """Open a session's native place; returns words for a notice."""
     addr = place.get("open") or ""
     if addr.startswith(("http://", "https://")):
-        return f"Opening {place.get('label') or 'it'}…" if spawn(["xdg-open", addr]) else f"Open {addr}"
+        return f"Opening {place.get('label') or 'it'}…" if open_url(addr) else f"Open {addr}"
     if addr.startswith("herdr:"):
         herdr = shutil.which("herdr") or (os.path.expanduser("~/.local/bin/herdr")
                                           if os.path.exists(os.path.expanduser("~/.local/bin/herdr")) else "")

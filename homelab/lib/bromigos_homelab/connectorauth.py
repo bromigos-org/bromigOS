@@ -35,7 +35,6 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import webbrowser
 
 # bromigOS lab's OAuth client. The URL is the client_id; the document it serves (the website's
 # public/oauth/lab-connectors.json) lists exactly these redirect URIs. Tests keep them in step.
@@ -330,7 +329,10 @@ def sign_in(row, say=print, browser=None, wait=WAIT):
         endpoint = found["metadata"]["authorization_endpoint"]
         address = endpoint + ("&" if urllib.parse.urlsplit(endpoint).query else "?") + urllib.parse.urlencode(query)
         say(f"Sign in to {row['name']} with your own account in the browser. If it doesn't open, open this:\n  {address}")
-        (browser or webbrowser.open)(address)
+        if browser is None:
+            from . import opener               # nothing from the browser in this terminal
+            browser = opener.launch
+        browser(address)
         code = check_answer(_wait(sock, wait), state, found)
     finally:
         sock.close()

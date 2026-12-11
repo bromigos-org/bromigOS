@@ -71,6 +71,7 @@ for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib
     if os.path.isdir(candidate):
         sys.path.insert(0, candidate)
 
+import bromigos_browser as B  # noqa: E402
 import bromigos_ghosts as G  # noqa: E402
 
 USAGE = __doc__.split("\n\n", 1)[1]
@@ -307,8 +308,7 @@ def sign_in(argv, store=None, open_browser=None, make_view=View, sleep=time.slee
         wheel = grant(store, company, "wheel")
         address = view_address(wheel)
         if browser and open_browser is None:
-            import webbrowser
-            open_browser = webbrowser.open
+            open_browser = B.launch
         if browser and open_browser(address):
             tell("Opened the desk's live view in your browser, with the wheel. When Google's sign-in shows there, sign "
                  "VECTOR's seat in: its address, its password, its 2-step code.")
@@ -508,8 +508,7 @@ def sso(argv, store=None, open_browser=None, ask=input, cwd=None):
         with open(path, "w", encoding="ascii") as handle:
             handle.write(values["certificate"])
         if browser and open_browser is None:
-            import webbrowser
-            open_browser = webbrowser.open
+            open_browser = B.launch
 
         def page(name, words):
             tell("")
