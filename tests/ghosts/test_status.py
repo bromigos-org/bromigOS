@@ -120,6 +120,27 @@ class Status(Base):
         [co] = doc["companies"]
         self.assertEqual((co["fleet"]["enabled"], co["fleet"]["timer"], co["fleet"]["egress"], co["not_seen"]), (False, False, "enforce", []))
 
+    def test_reviews_waiting_for_their_plan_reset_show_the_reset(self):
+        """The engine's BROMI-1541: a review whose reviewers' plan is out waits for its reset; the
+        fleet row says which and when, in the text and in --json, soonest first; a bad one is left out."""
+        conns = copy.deepcopy(fake_command.CONNECTIONS)
+        waits = [{"repo": "app", "issue": 9, "until": "2026-11-29T00:13:00Z"}, {"repo": "app", "issue": 7, "until": "2026-11-28T17:00:00Z"},
+                 {"repo": "../etc", "issue": 1, "until": "2026-11-28T17:00:00Z"}, {"repo": "app", "issue": 8, "until": "soon"}]
+        conns["example-co"]["entries"].append(self.fleet("example-co", "on", True, review_waits=waits))
+        with mock.patch.dict(fake_command.CONNECTIONS, conns):
+            doc = json.loads(self.run_cli("status", "--json", "--company", "example-co")[1])
+            self.run_cli("status", "--company", "example-co")
+        [co] = doc["companies"]
+        self.assertEqual(co["fleet"]["review_waits"], [{"repo": "app", "issue": 7, "until": "2026-11-28T17:00:00Z"},
+                                                       {"repo": "app", "issue": 9, "until": "2026-11-29T00:13:00Z"}])
+        self.assertIn("Reviews 2 wait for their reviewers' plan reset · app#7 at 2026-11-28 17:00, app#9 at 2026-11-29 00:13", self.text)
+        conns["example-co"]["entries"][-1] = self.fleet("example-co", "on", True)
+        with mock.patch.dict(fake_command.CONNECTIONS, conns):
+            doc = json.loads(self.run_cli("status", "--json", "--company", "example-co")[1])
+            self.run_cli("status", "--company", "example-co")
+        self.assertEqual(doc["companies"][0]["fleet"]["review_waits"], [])
+        self.assertNotIn("Reviews ", self.text)
+
     def test_without_a_fleet_row_what_the_sign_in_cannot_see_is_said(self):
         out = self.run_cli("status", "--company", "example-co")[1]
         self.assertIn("Not visible with your sign-in", out)

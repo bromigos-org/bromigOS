@@ -2151,7 +2151,7 @@ def status_view(store, slugs=None):
 
 def _fleet_of(rows):
     """The fleet row's facts ({"state", "detail", "enabled", "heard_at", "driver", "timer", "egress",
-    "engine"}), or None when the broker reports no fleet row."""
+    "engine", "review_waits"}), or None when the broker reports no fleet row."""
     e = next((e for e in rows if e.get("id") == "fleet"), None)
     if e is None:
         return None
@@ -2160,7 +2160,26 @@ def _fleet_of(rows):
     return {"state": e.get("state"), "detail": clean(e.get("detail"), 200), "enabled": f.get("enabled"),
             "heard_at": f.get("heard_at"), "driver": f.get("driver") if f.get("driver") in ("heartbeat", "schedule", "event") else None,
             "timer": f.get("timer") if isinstance(f.get("timer"), bool) else None,
-            "egress": f.get("egress") if f.get("egress") in ("observe", "enforce") else None, "engine": engine}
+            "egress": f.get("egress") if f.get("egress") in ("observe", "enforce") else None, "engine": engine,
+            "review_waits": _review_waits(f.get("review_waits"))}
+
+
+def _review_waits(raw):
+    """The reviews waiting for their reviewers' plan to reset (the engine's BROMI-1541: the fleet
+    row's `review_waits`): [{"repo", "issue", "until"}], soonest first; anything else left out."""
+    out = [{"repo": w["repo"], "issue": w["issue"], "until": w["until"]} for w in (raw if isinstance(raw, list) else [])[:20]
+           if isinstance(w, dict) and isinstance(w.get("repo"), str) and re.fullmatch(r"[A-Za-z0-9._-]{1,100}", w["repo"])
+           and isinstance(w.get("issue"), int) and not isinstance(w.get("issue"), bool) and w["issue"] > 0 and moment(w.get("until"))]
+    return sorted(out, key=lambda w: moment(w["until"]))
+
+
+def _review_waits_line(waits):
+    """`2 wait for their reviewers' plan reset · app#7 at 12-11 00:13, …`, or ''."""
+    if not waits:
+        return ""
+    shown = ", ".join(f"{clean(w['repo'], 40)}#{w['issue']} at {clock(moment(w['until']))}" for w in waits[:4])
+    more = f", {len(waits) - 4} more" if len(waits) > 4 else ""
+    return f"{len(waits)} wait{'s' if len(waits) == 1 else ''} for their reviewers' plan reset · {shown}{more}"
 
 
 FLEET_DRIVER_WORDS = {"heartbeat": "its own clock", "schedule": "GitHub's schedule", "event": "an event"}
@@ -2250,6 +2269,8 @@ def render_status(doc, t):
             out += wrap(_fleet_line(co["fleet"], t), "                ", first="  Fleet         ")
             if co["fleet"].get("state") != "on" and co["fleet"].get("detail"):
                 out += wrap(co["fleet"]["detail"], "                ", first="                ")
+            if co["fleet"].get("review_waits"):
+                out += wrap(_review_waits_line(co["fleet"]["review_waits"]), "                ", first="  Reviews       ")
         out.append("")
     if any(co.get("not_seen") for co in doc.get("companies") or []):
         out += wrap(NOT_SEEN_WORDS, "")
