@@ -265,6 +265,8 @@ bromigos connect google setup --company example-co --account you@example.com
 4. It finds the two files in your downloads folder by their project id, newest first (`--from DIR` looks elsewhere), hands them to the lab, and prints only how each secret ends.
 5. In a terminal it goes straight on into the sign-in, as `bromigos connect google` does. Run again, it does only what is missing. With `--connection NAME` that sign-in is the company's `NAME` account (`bromigos connect google --connection NAME`, with `--mail` passed on), so one account can make the project and clients and another be connected: `bromigos connect google setup --company example-co --account admin@example.com --mail --connection sam`. Without it, when the company's main Google connection is another account's already, it stops after handing over the clients and prints both next commands (connect this account beside it with `--connection`, or sign the main one in again), rather than replace the main sign-in with whoever is at the browser.
 
+**A personal Google account** (`@gmail.com`, or an account that sees no organisation, or a project with no organisation parent): there is no Workspace, so the project is made with no organisation, and the consent screen can't be Internal. The steps say **External**, then a second page (`/auth/audience`): add the account itself under Test users, and press **Publish app** so it is **In production** (left in Testing, Google ends the lab's sign-in after 7 days); never Prepare for verification. Before the sign-in it says that Google will show "Google hasn't verified this app", and the two clicks past it: Advanced, then "Go to <company> agents (unsafe)". The personal space's steps: `bromigos connect google setup --company personal --account you@gmail.com --mail`, then the sign-in it goes on into (`bromigos connect google --company personal --mail --customer-mail none`), then `bromigos mail triage --company personal`.
+
 **A project the account can't open.** gcloud says "[a@example.com] does not have permission to access projects instance [p] (or it may not exist)" both of an id nobody has and of a project another account made. So setup reads the project again as each other account of the company's domain gcloud here holds (read only, named with `--account`). If one can open it, it stops: "The project p exists but a@ can't open it; b@ can", with the three ways on (run again as that account, give the first Owner on the project, or another `--project`). If none can, it plans to make the project, and when the company has other Google connections in the lab it says first that one of them may have made it. When the make step finds the id taken, it stops with the same words, naming the company's main Google connection from the lab's list.
 
 A sign-in the lab refuses because the clients aren't there yet names this command.
@@ -500,6 +502,14 @@ lab's mail keeper sends (the engine's docs/mail.md, "Sending").
   auto?, per_day?}` on the receiver (an owner's sign-in only), then waits for the company's
   `mail` / `mail.<N>` connections row to report it (`outward` and its words), as `acts stop`
   does. `--no-wait` skips that.
+- `triage --company C`: `GET /v1/t/{c}/mail` (owners; the store's own view of the mailbox page,
+  the engine's docs/sessions.md "The mailbox"). One list, most urgent first: what needs the
+  founder (sends waiting for his Send, "make this a filter?" proposals), the labels and filters
+  the keeper made for him (`label_create`, `filter_create`, `label_add`: "done for you", each
+  with why and whether it can still be undone), the rest it did (archived, marked read, drafted),
+  then each mailbox's last pass with its counts, and "dry run" while the lab has the keeper only
+  say what it would do. `--json` gives the same items with their `rank` and `group`. A store
+  without the route answers 404, and it says the lab's store is older than the command.
 - `sends --company C`: `GET /v1/t/{c}/mail/asks` (owners): each ask's draft id, reply or
   follow-up, recipient count, mailbox, Gmail link and state. No address or word of a mail.
 - `send DRAFT --company C [--not-now]`: `POST /v1/t/{c}/mail/send {draft | ask_id, choice}`

@@ -93,7 +93,7 @@ This page lists the commands by task first, then each one in full.
 | [`bromigos lab`](#bromigos-lab) | Open [the lab console](lab.md): your homelab's status, its GPUs, and jobs to run on them. |
 | [`bromigos ghosts`](#bromigos-ghosts) | See what [your ghosts](ghosts.md), your AI coding agents, are doing: every session, one in full with `show GS-12`, one live with `watch`, and the BRODEC jobs and Claude Code sessions on this computer with `local`. `tracker --mine` lists [your company's tickets](ghosts.md#the-tracker) that are yours, with due dates and cycles; `--ghost builder` shows one ghost's plate. `requests` lists what they've asked you and `answer Q-41 --choice ID` answers one; `inbox` is what needs you. `register` lets ghosts leave notes in your Claude Code session, `send` and `ask` leave one yourself, `mailbox accept` decides what reaches a session, and `edition` shares a run's proof. |
 | [`bromigos connect`](#bromigos-connect) | What each of your companies has connected for [its ghosts](ghosts.md#connections): Google Workspace, mail, the tracker, GitHub, the model accounts (benched or not), its own tools, budgets and switches. A row that isn't connected says what it takes. `github --company example-co` makes [the company's GitHub App](ghosts.md#give-your-ghosts-read-access-to-your-code), which lets the lab read its private code: two clicks on GitHub. For a company's owners. `token --name notify_slack` stores the company's Slack webhook for [notices](ghosts.md#notices-in-slack-or-discord), and `--test` posts a test message to it. |
-| [`bromigos mail`](#bromigos-mail) | Your say over what [the lab's mail keeper](ghosts.md#your-mail) sends. `switch ask --company example-co` makes each send wait for your Send; `switch auto --rule follow_ups` lets follow-ups go by themselves; `switch drafts` stops all sending. `sends` lists what waits for you, with the Gmail link to read each draft, and `send r-512` sends one. For a company's owners. |
+| [`bromigos mail`](#bromigos-mail) | What [the lab's mail keeper](ghosts.md#your-mail) did in your mailboxes and your say over what it sends. `triage --company example-co` lists what needs you first, then the labels and filters it made for you and the rest it did, each with why and whether you can undo it. `switch ask --company example-co` makes each send wait for your Send; `switch auto --rule follow_ups` lets follow-ups go by themselves; `switch drafts` stops all sending. `sends` lists what waits for you, with the Gmail link to read each draft, and `send r-512` sends one. For a company's owners. |
 | [`bromigos company`](#bromigos-company) | Have your lab make [a company's generated secrets](ghosts.md#make-a-companys-secrets), the ones nobody has to choose, and see what's still to do by hand. `setup example-co --check` only checks whether each could be made. For a company's owners. |
 | [`bromigos import`](#bromigos-import) | Bring what you made with Claude into your lab: `claude-export ZIP --company example-co` takes [your own conversations in a Claude Team export](ghosts.md#bring-in-what-you-made-with-claude), and each becomes one of the company's documents, linked to its call, that its ghosts turn into tickets and work. Other members' are counted, never brought in. Run it with `--check` first. For a company's owners. |
 | [`bromigos desk`](#bromigos-desk) | Sign VECTOR's Google seat in on [its desk](ghosts.md#sign-vectors-seat-in), once: `sign-in --company example-co` starts a desk with no call, opens its live view with the keyboard and mouse, and says when the seat is signed in. `doctor --company example-co` checks the desk line by line, green or red, with a fix for each red line. `sso --company example-co` sets up [its sign-in with no password](ghosts.md#vectors-seat-signs-itself-in): your lab becomes the seat's single sign-on, and the desk signs it in by itself. For a company's owners. |
@@ -893,6 +893,7 @@ bromigos connect google --company example-co --connection sam --use meeting
 bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co
 bromigos connect google setup --company example-co --account you@example.com
 bromigos connect google setup --company example-co --account admin@example.com --mail --connection sam
+bromigos connect google setup --company personal --account you@gmail.com --mail
 bromigos connect admin --company example-co --name funnel
 bromigos connect token --company example-co --name studio --project drafts
 bromigos connect token --company example-co --name notify_slack
@@ -2005,15 +2006,16 @@ From the `bromigos-core` package.
 
 ### bromigos mail
 
-Your say over what the lab's mail keeper sends: set each mailbox to drafts only, ask you first, or send by itself under your rules; list the sends waiting for you, and send or keep one.
+What the lab's mail keeper did in your mailboxes and what needs you, and your say over what it sends: set each mailbox to drafts only, ask you first, or send by itself under your rules; list the sends waiting for you, and send or keep one.
 
 ```text
-bromigos mail switch drafts|ask|auto --company NAME [--connection NAME] [--rule follow_ups|known_contacts ...] [--per-day N] [--no-wait] [--json] | sends --company NAME [--json] | send DRAFT --company NAME [--not-now] [--json]
+bromigos mail triage --company NAME [--json] | switch drafts|ask|auto --company NAME [--connection NAME] [--rule follow_ups|known_contacts ...] [--per-day N] [--no-wait] [--json] | sends --company NAME [--json] | send DRAFT --company NAME [--not-now] [--json]
 ```
 
 For example:
 
 ```text
+bromigos mail triage --company example-co
 bromigos mail switch ask --company example-co
 bromigos mail switch auto --company example-co --connection nick --rule follow_ups --per-day 5
 bromigos mail switch drafts --company example-co

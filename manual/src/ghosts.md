@@ -292,7 +292,10 @@ bromigos connect google setup --company example-co --account you@example.com
    project and its APIs are already there, it says so and goes on.
 3. Unless the two client files are in your downloads folder already, it prints two of
    Google's pages and opens them: the consent screen and the clients. Under each it says what
-   to choose. Choose **Internal** for the audience. Make a **Web application** client with
+   to choose. Choose **Internal** for the audience (a personal `@gmail.com` account has no
+   Internal: choose **External**, add yourself under Test users, and press **Publish app** so
+   it says **In production**; at the sign-in, Google's "hasn't verified this app" screen is your
+   own app: click Advanced, then "Go to … (unsafe)"). Make a **Web application** client with
    the one redirect address it prints, then a **Desktop app** client. The redirect is your
    lab's public address, such as `https://sessions.ts.bromigos.org/v1/connect/google/callback`,
    even when this computer reaches the lab at a `.local` name: Google refuses a `.local`
@@ -789,6 +792,17 @@ Once a mailbox is connected (`bromigos connect google --company example-co --mai
 mail keeper sorts it, labels and archives what needs no answer, and writes reply drafts and
 follow-ups in the real threads. It notices a thread that went quiet, such as an application
 you sent that nobody answered, and drafts the follow-up. Customers' mail is never read.
+
+See what it did for you, most urgent first:
+
+```text
+bromigos mail triage --company example-co
+```
+
+It lists what needs you (drafts waiting for your Send, "make this a filter?"), then the labels
+and filters it made for you, then the rest (archived, marked read, drafted), each with why and
+whether you can still undo it, then each mailbox's last pass. While the lab runs the keeper as
+a dry run, it says what it would have done and changes nothing in Gmail.
 
 Sending is your switch, for each mailbox. It starts at drafts only, and only you can change it:
 

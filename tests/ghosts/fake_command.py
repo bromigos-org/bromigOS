@@ -213,6 +213,25 @@ class Command:
              "recipients": 2, "why": "no auto rule the founder listed holds", "at": "2026-12-07T17:00:00Z",
              "link": "https://mail.google.com/mail/u/0/#all/18c2f0a1b2c3d4ff", "answer": {"choice": "send", "result": "done", "why": "sent"},
              "sent": True, "can_send": False}]}
+        # The mailbox page's view (GET /v1/t/{c}/mail, the engine's mailstore.view): no address anywhere.
+        self.mail_view = {"example-co": {
+            "mailboxes": [{"account": "default", "at": "2026-12-10T17:00:00Z", "dry_run": False, "seen": 12, "acted": 5, "would": 0, "needs_you": 1}],
+            "acts": [
+                {"act_id": "a00000000000000a1", "account": "default", "op": "archive", "thread": "18c2f0a1b2c3d401", "why": "a newsletter, read later",
+                 "by": "keeper", "dry_run": False, "at": "2026-12-10T17:00:05Z", "undo": None, "can_undo": True},
+                {"act_id": "a00000000000000a2", "account": "default", "op": "filter_create", "thread": "18c2f0a1b2c3d402",
+                 "why": "five receipts from one sender in a week", "by": "keeper", "dry_run": False, "at": "2026-12-10T17:00:04Z",
+                 "undo": None, "can_undo": True},
+                {"act_id": "a00000000000000a3", "account": "default", "op": "label_create", "thread": "18c2f0a1b2c3d402", "why": "receipts",
+                 "by": "keeper", "dry_run": False, "at": "2026-12-10T17:00:03Z", "undo": "done", "can_undo": False}],
+            "proposals": [{"proposal_id": "p00000000000000b1", "account": "default", "thread": "18c2f0a1b2c3d403", "category": "updates",
+                           "label": "Ghosts/Updates", "archive": True, "cases": 3, "why": "the same sender's updates, read and archived",
+                           "at": "2026-12-10T16:00:00Z", "answer": None, "can_decide": True}],
+            "asks": [{"ask_id": "k0123456789abcdef", "account": "default", "draft": "r-512", "thread": "18c2f0a1b2c3d4e5", "kind": "follow_up",
+                      "recipients": 1, "why": "the founder asked to be asked", "at": "2026-12-08T17:00:00Z",
+                      "link": "https://mail.google.com/mail/u/0/#all/18c2f0a1b2c3d4e5", "answer": None, "sent": False, "can_send": True}],
+            "sent": [], "count": 3, "needs_you": 3, "corrected_7d": 2}}
+        self.mail_view_route = True   # False: a store from before GET /v1/t/{c}/mail (404)
         self.choices = {}             # a job's run-now choices: id -> {"job", "polls", "refuse"}
         self.run_refusal = None       # the tick's line when it refuses a run
         self.stopped = {}             # company -> the stop switch the receiver took
@@ -290,6 +309,16 @@ class CommandRoutes:
 
     def command_get(self, parts, qs):
         st = self.store.command
+        if parts[:2] == ["v1", "t"] and len(parts) == 4 and parts[3] == "mail":
+            role = self._co_roles().get(parts[2])
+            if role is None or not st.mail_view_route:
+                self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+            elif role != "owner":
+                self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "the mailbox is the owners'"}})
+            else:
+                self.send_json(200, {"schema": 1, **st.mail_view.get(parts[2], {"mailboxes": [], "acts": [], "proposals": [], "asks": [],
+                                                                                  "sent": [], "count": 0, "needs_you": 0, "corrected_7d": 0})})
+            return True
         if parts[:2] == ["v1", "t"] and len(parts) == 5 and parts[3:] == ["mail", "asks"]:
             role = self._co_roles().get(parts[2])
             if role is None:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # bromigos:summary=What each of your companies has connected for its agents (Google Workspace, mail, the tracker, GitHub, the model accounts, its own tools, budgets and switches, social accounts) and how each stands, from your lab's session store
 # bromigos:args=[--company NAME] [--json] | github --company NAME [--events|--lab-pins] [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--ask-again] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | google setup --company NAME [--account ADDRESS] [--project ID] [--mail] [--connection NAME] [--from DIR] [--check] [--yes] [--no-browser] | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test | gcloud --company NAME --project ID [--lab-repo DIR] [--check] [--yes] [--show] [--jwks FILE] [--no-pr] | claude [--label NAME] | claude --rotate N [--label NAME] | claude --number N --label NAME
-# bromigos:examples=bromigos connect; bromigos connect --company example-co; bromigos connect --json; bromigos connect github --company example-co; bromigos connect github --company example-co --check; bromigos connect github --company example-co --events; bromigos connect github --company example-co --lab-pins; bromigos connect google --company example-co --customer-data none; bromigos connect google --company example-co --customer-data none --mail --customer-mail none; bromigos connect google --company example-co --connection sam --use meeting; bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co; bromigos connect google setup --company example-co --account you@example.com; bromigos connect google setup --company example-co --account admin@example.com --mail --connection sam; bromigos connect admin --company example-co --name funnel; bromigos connect token --company example-co --name studio --project drafts; bromigos connect token --company example-co --name notify_slack; bromigos connect token --company example-co --name notify_slack --test; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab --check; bromigos connect gcloud --company example-co --project example-prod --show; bromigos connect claude --label personal; bromigos connect claude --rotate 2; bromigos connect claude --number 1 --label personal
+# bromigos:examples=bromigos connect; bromigos connect --company example-co; bromigos connect --json; bromigos connect github --company example-co; bromigos connect github --company example-co --check; bromigos connect github --company example-co --events; bromigos connect github --company example-co --lab-pins; bromigos connect google --company example-co --customer-data none; bromigos connect google --company example-co --customer-data none --mail --customer-mail none; bromigos connect google --company example-co --connection sam --use meeting; bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co; bromigos connect google setup --company example-co --account you@example.com; bromigos connect google setup --company example-co --account admin@example.com --mail --connection sam; bromigos connect google setup --company personal --account you@gmail.com --mail; bromigos connect admin --company example-co --name funnel; bromigos connect token --company example-co --name studio --project drafts; bromigos connect token --company example-co --name notify_slack; bromigos connect token --company example-co --name notify_slack --test; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab --check; bromigos connect gcloud --company example-co --project example-prod --show; bromigos connect claude --label personal; bromigos connect claude --rotate 2; bromigos connect claude --number 1 --label personal
 """bromigos-connect (`bromigos connect`): your companies' connections for their agents (docs/ghosts.md).
 
 Your ghosts work through accounts their company connects: its Google Workspace, its tracker,
@@ -99,6 +99,11 @@ and the Lab board show the same list.
                                       folder by their project, hands them to the lab, and goes on
                                       into the sign-in. Shows each change first, makes it on your
                                       yes; run again, it does only what is missing
+                                      A personal Google account (@gmail.com, no Workspace): the
+                                      project has no organisation, and the consent screen is External
+                                      with you as its one test user, published In production (Testing
+                                      ends the sign-in after 7 days); the sign-in then shows Google's
+                                      "hasn't verified this app": Advanced, then "Go to ... (unsafe)"
       --account ADDRESS               the company's Google account, which every gcloud call names
                                       (never this computer's default one); one of the company's
                                       domain. Asked when gcloud here holds more than one, and
@@ -526,7 +531,10 @@ def google_setup(argv, run=None, login=None, folder=None):
         found = GS.client_files(project, folder)
         if "web" not in found or "desktop" not in found:
             print("Two steps have no gcloud command; the console's pages for the project open in turn:")
-            for n, (head, url, lines) in enumerate(GS.console_steps(project, store.url, title), 1):
+            if plan.personal:
+                print("\n".join(G.wrap(f"{account} is a personal Google account (no Workspace), so the app is External, "
+                                        "with you as its one test user, published In production.", "")))
+            for n, (head, url, lines) in enumerate(GS.console_steps(project, store.url, title, personal=plan.personal, account=account), 1):
                 print(f"\n{n}. {head}: {url}")
                 for line in lines:
                     print("\n".join(G.wrap(line, "     ", first="   - ")))
@@ -565,6 +573,8 @@ def google_setup(argv, run=None, login=None, folder=None):
             print("\n".join(G.wrap("Or run this again with --connection NAME, and it goes on into that sign-in.", "")))
             return G.OK
         nxt = ["--company", company] + (["--connection", connection] if connection else []) + tail
+        if plan.personal:
+            print("\n".join(G.wrap(GS.unverified_words(title), "")))
         if not tty:
             print("Next, the sign-in: bromigos connect google " + " ".join(nxt))
             return G.OK
