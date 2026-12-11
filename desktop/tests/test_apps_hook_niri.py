@@ -7,12 +7,17 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from fake_niri import ARGV, REQUEST, FakeNiriSocket  # noqa: E402
+
 HOOK = HERE.parent / "hooks" / "theme-set.d" / "apps"
+FAKE_NIRI = HERE / "fake_niri.py"
 RENDERED = 'layout {\n    border {\n        active-color "#39ff14"\n    }\n}\n'
 
 
@@ -33,25 +38,39 @@ class AppsHookNiri(unittest.TestCase):
             (self.bin / tool).symlink_to(shutil.which(tool))
         self.ran = self.tmp / "niri-ran"
         self.env = {"HOME": str(self.tmp), "XDG_CONFIG_HOME": str(self.cfg),
-                    "BROMIGOS_THEME_DIR": str(self.theme), "PATH": str(self.bin)}
+                    "BROMIGOS_THEME_DIR": str(self.theme), "PATH": str(self.bin),
+                    "FAKE_NIRI_RAN": str(self.ran)}
+        self.niri = None
 
     def install_niri(self):
-        # A recorder, not a stand-in for niri: it writes down every run's arguments, so a
-        # test sees exactly what the hook asked of niri and that nothing else ran.
+        # fake_niri.py: serves only `niri msg action load-config-file`, over NIRI_SOCKET, as
+        # niri-ipc 25.11.0 defines it (cited there), refuses anything else, and writes down
+        # every run's arguments, so a test sees what the hook asked of niri
         f = self.bin / "niri"
-        f.write_text(f"#!/bin/sh\necho \"$@\" >> '{self.ran}'\nexit 0\n")
+        f.write_text(f"#!/bin/sh\nexec '{sys.executable}' -I '{FAKE_NIRI}' \"$@\"\n")
         f.chmod(0o755)
 
     def runs(self):
         return self.ran.read_text().splitlines() if self.ran.exists() else []
 
     def a_running_niri(self):
-        # niri's IPC socket: a Unix socket whose path niri puts in NIRI_SOCKET
+        # niri's IPC socket, listening: a Unix socket whose path niri puts in NIRI_SOCKET
+        path = self.tmp / "niri.sock"
+        self.niri = FakeNiriSocket(str(path))
+        self.addCleanup(self.niri.close)
+        self.env["NIRI_SOCKET"] = str(path)
+
+    def a_stale_socket(self):
+        # a socket file left behind by a niri that is gone: there, but nobody listens
         path = self.tmp / "niri.sock"
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.bind(str(path))
         self.addCleanup(s.close)
         self.env["NIRI_SOCKET"] = str(path)
+
+    def niri_run(self, *args):
+        return subprocess.run([str(self.bin / "niri"), *args], env=self.env,
+                              capture_output=True, text=True)
 
     def hook(self):
         r = subprocess.run([str(HOOK), "mire"], env=self.env, capture_output=True, text=True)
@@ -77,6 +96,7 @@ class AppsHookNiri(unittest.TestCase):
         self.a_running_niri()
         self.hook()
         self.assertEqual(self.runs(), ["msg action load-config-file"])
+        self.assertEqual(self.niri.requests, [REQUEST])
         self.assertTrue(self.target.is_symlink())
 
     def test_a_socket_that_is_gone_runs_nothing(self):
@@ -87,8 +107,9 @@ class AppsHookNiri(unittest.TestCase):
 
     def test_a_failing_reload_does_not_fail_the_hook(self):
         self.install_niri()
-        (self.bin / "niri").write_text(f"#!/bin/sh\necho \"$@\" >> '{self.ran}'\nexit 1\n")
-        self.a_running_niri()
+        self.a_stale_socket()
+        self.assertEqual(self.niri_run(*ARGV).returncode, 1, "the stale socket did not refuse")
+        self.ran.unlink()
         self.hook()
         self.assertEqual(self.runs(), ["msg action load-config-file"])
 
@@ -120,6 +141,47 @@ class AppsHookNiri(unittest.TestCase):
         self.hook()
         self.assertFalse(os.path.lexists(self.target))
         self.assertEqual(self.runs(), [])
+
+
+class FakeNiriRefuses(unittest.TestCase):
+    """The stand-in refuses what niri-ipc 25.11.0 says niri refuses (fake_niri.py cites it)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+
+    def run_niri(self, args, env):
+        return subprocess.run([sys.executable, "-I", str(FAKE_NIRI), *args],
+                              env=env, capture_output=True, text=True)
+
+    def test_another_action_is_a_usage_error(self):
+        for args in (["msg", "action", "reload-config"], ["msg", "load-config-file"], []):
+            self.assertEqual(self.run_niri(args, {}).returncode, 2, args)
+
+    def test_no_socket_in_the_environment(self):
+        r = self.run_niri(ARGV, {})
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("NIRI_SOCKET is not set", r.stderr)
+
+    def test_a_socket_nobody_listens_on(self):
+        path = self.tmp / "niri.sock"
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.bind(str(path))
+        self.addCleanup(s.close)
+        self.assertEqual(self.run_niri(ARGV, {"NIRI_SOCKET": str(path)}).returncode, 1)
+
+    def test_the_socket_handles_only_that_request(self):
+        path = str(self.tmp / "niri.sock")
+        niri = FakeNiriSocket(path)
+        self.addCleanup(niri.close)
+        self.assertEqual(self.run_niri(ARGV, {"NIRI_SOCKET": path}).returncode, 0)
+        c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        c.connect(path)
+        c.sendall(b'{"Action":{"ReloadConfig":{}}}\n')
+        reply = c.makefile("r").readline()
+        c.close()
+        self.assertIn('"Err"', reply)
+        self.assertEqual(niri.requests, [REQUEST, {"Action": {"ReloadConfig": {}}}])
 
 
 if __name__ == "__main__":
