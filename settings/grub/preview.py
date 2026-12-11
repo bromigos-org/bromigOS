@@ -2,7 +2,7 @@
 """Preview a boot-menu theme without booting a machine: GRUB itself draws it in a QEMU VM
 with no window (-display none), and QEMU's monitor saves the screen (docs/boot.md).
 
-  preview.py --theme DIR --out DIR [--mode 1024x768 --mode 1920x1080 …] [--menu installed|snapshots|medium]
+  preview.py --theme DIR --out DIR [--mode 1024x768 --mode 1920x1080 …] [--menu installed|snapshots|medium|fieldkit]
              [--firmware uefi|bios] [--at 4] [--keys down,down]
 
 UEFI: a standalone GRUB (grub-mkstandalone) on a folder QEMU shows as a FAT disk, OVMF's
@@ -76,6 +76,20 @@ menuentry 'Field Kit (repair, lab and tools)' --class fieldkit {NOOP}
 menuentry 'Start with basic graphics (if the screen stays black)' --class safe {NOOP}
 submenu 'More options ›' --class options {{
     menuentry 'Install bromigOS with the text installer' --class install {NOOP}
+}}
+menuentry 'Help: what do these do?' --class info {NOOP}
+""",
+    # the Field Kit medium's first level, as iso/fieldkit/grub/grub.cfg names it (no answer
+    # file on the stick)
+    "fieldkit": f"""
+menuentry 'Start Field Kit' --class fieldkit {NOOP}
+menuentry 'Install bromigOS Server' --class install {NOOP}
+menuentry 'Start Field Kit · then unplug the stick' --class fieldkit {NOOP}
+menuentry 'Start Field Kit · remote help over SSH' --class fieldkit {NOOP}
+menuentry 'Start with basic graphics (if the screen stays black)' --class safe {NOOP}
+menuentry "Test this computer's memory" --class memtest {NOOP}
+submenu 'More options ›' --class options {{
+    menuentry "Start the system on this computer's disk" --class disk {NOOP}
 }}
 menuentry 'Help: what do these do?' --class info {NOOP}
 """,

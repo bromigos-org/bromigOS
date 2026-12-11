@@ -1,36 +1,36 @@
 {
  "app-launcher": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 84,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 100,
+  "made": "2026-12-11T19:49Z",
   "outs": {
-   "manual/src/images/app-launcher.webp": "4016c4556ebd3e8301996b7b629b1b279c0aa389"
+   "manual/src/images/app-launcher.webp": "b28c92344347f54ebfaf3bb165255b88c4fff56a"
   },
-  "sources": "45fe5463f43da42d4701891eb177c4dae582ea02fab60cbc2c133ce9d4b4f55a"
+  "sources": "7875170e2fb53698b10103a7df90605fe6c7341a6dc01bfc3d4d401d5c0b4a4e"
  },
  "boot-menu": {
-  "by": "history",
-  "commit": "54428c981f000354e4ec48d7371466b8d5871f79",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
   "files": 13,
-  "made": "2026-11-01T19:12:18-08:00",
+  "made": "2026-12-11T19:49Z",
   "outs": {
-   "docs/images/boot-menu.webp": "8c7bd57de001e38dcd9b81d91da4e1f8c6a47c56",
-   "docs/images/iso-menu.webp": "72387a4ee1c427d85f6ed9e99e929a5cd2a08d96",
-   "manual/src/images/boot-menu-stick.webp": "72387a4ee1c427d85f6ed9e99e929a5cd2a08d96"
+   "docs/images/boot-menu.webp": "296080bdd940d2432ddbd7d0587b4b8fd87b19b0",
+   "docs/images/iso-menu.webp": "296080bdd940d2432ddbd7d0587b4b8fd87b19b0",
+   "manual/src/images/boot-menu-stick.webp": "296080bdd940d2432ddbd7d0587b4b8fd87b19b0"
   },
-  "sources": "c6ddd74690081216a70e17a5df8dc97d2503de732600280dac298c81d4977add"
+  "sources": "6111e63412cb2af76d574df2380cf9576951bc054c061ba9033e0f12937e8ae1"
  },
  "boot-snapshots": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 6,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 111,
+  "made": "2026-12-11T19:49Z",
   "outs": {
-   "docs/images/boot-snapshots.webp": "69e9f28c8b3e6729ae14d835f40f274cc7f12f4b",
-   "manual/src/images/boot-menu-snapshots.webp": "fbea7bbd7d90ed04ce8c9058825ec933efe9f421"
+   "docs/images/boot-snapshots.webp": "2bbdd22ae3dd5f7423af268391a7440f69e22402",
+   "manual/src/images/boot-menu-snapshots.webp": "2bbdd22ae3dd5f7423af268391a7440f69e22402"
   },
-  "sources": "65c5c5addefdf7d689dc49452eb46188b8147274d26905e3c8a4770383142bbe"
+  "sources": "deb8731bb23dffdde81d6afd7af6cd7f86b1cc4da80831a2270511f9926d1cb8"
  },
  "clip-command-center": {
   "by": "locked by hand",
@@ -75,25 +75,25 @@
   "sources": "a70a9473fac770e3fd7fd8b9948248b84ea28355e83fad665349effe8d56c2c5"
  },
  "den-colour-themes": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 25,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 171,
+  "made": "2026-12-11T19:49Z",
   "outs": {
-   "docs/images/den-colour-themes.webp": "1f3ce22bea9aa0f414b5ebc449f2cc5cd32dbda7"
+   "docs/images/den-colour-themes.webp": "4c77dfda2e385f6d09f3ceb570661eec5fee6c32"
   },
-  "sources": "a0afb532ad0b6aa03308c134d58d1b171c2c770f255348e86fce8ca44065f564"
+  "sources": "5068ed1cff982b28890b94ecd34b6857665667fc25cb60b37e32b5485d7e538c"
  },
  "den-tv": {
-  "by": "history",
-  "commit": "2aa26f485924d56983b69068a30ff60a06fc73a6",
-  "files": 51,
-  "made": "2026-10-10T00:22:53-07:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 61,
+  "made": "2026-12-11T19:49Z",
   "outs": {
-   "docs/images/den-tv.webp": "5cc4ef8d85dfea4557e37ebd1602dc5af0fbad50",
-   "manual/src/images/den-tv.webp": "5cc4ef8d85dfea4557e37ebd1602dc5af0fbad50"
+   "docs/images/den-tv.webp": "bb1787c20bc528a820530a33447f84db5b848663",
+   "manual/src/images/den-tv.webp": "bb1787c20bc528a820530a33447f84db5b848663"
   },
-  "sources": "50593ea866ef9a22839ffe67ec849922fb81804f91b13b2a516053f752c983fe"
+  "sources": "8c7682cc7eee7dcc05f4831bff0527ac3156aae0640e4ab528ce75fc6384b767"
  },
  "den-tv-guide": {
   "by": "history",
@@ -107,24 +107,24 @@
   "sources": "3784eaa84ba0f85f6279552da3d076622708b47a9c3df2d7f6df0427ad907a1d"
  },
  "den-world-colours": {
-  "by": "history",
-  "commit": "c0767f1f832d50a256337917c2de065bd32462fb",
-  "files": 5,
-  "made": "2026-10-20T10:38:06-07:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 160,
+  "made": "2026-12-11T19:49Z",
   "outs": {
-   "docs/images/den-world-colours.webp": "6ab9d0dab868071c1023131d20888492dc7846ea"
+   "docs/images/den-world-colours.webp": "34ed50e79745033977332a0bab13bf81b8705e10"
   },
-  "sources": "f7189e2096cf85f3290abe96b92d51906c260e9a867c8e23be91be10b6fe2d15"
+  "sources": "b0f997211b8db810451b3adcfc6f8c09c0d49476c9e4026f8e1631555357d65a"
  },
  "desktop-tour": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 285,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 463,
+  "made": "2026-12-11T19:49Z",
   "outs": {
-   "manual/src/images/desktop-tour.webp": "e70a28687ba60930579355adb4dcf68440093e11"
+   "manual/src/images/desktop-tour.webp": "d5553e46db11d7c7db814d814f67d8b97ea4b1b6"
   },
-  "sources": "d85bea7719f4bfe865bb712b4afe2fda61d7b5fb829178002b7216c47453f8af"
+  "sources": "059e85f75f15256d97db221678e723b8b5932b8dcaeaa37b46931f727f157ebd"
  },
  "dictation": {
   "by": "history",
@@ -159,14 +159,14 @@
   "sources": "144b11f796d9990227f583bccf4c468c39cadd495263f21890e7d15665d51e53"
  },
  "fieldkit-boot-menu": {
-  "by": "history",
-  "commit": "959ddca20eaade0752984011c6553013c165349a",
-  "files": 34,
-  "made": "2026-11-01T16:52:12-08:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 67,
+  "made": "2026-12-11T19:49Z",
   "outs": {
-   "manual/src/images/fieldkit-boot-menu.webp": "98184ffea88a06a762f9a3541aa50419092c4ca8"
+   "manual/src/images/fieldkit-boot-menu.webp": "5c4136321a687ec2efb10e96b3073cf9cd980c47"
   },
-  "sources": "998d6041617d8a43ef6a1960f06e9872074ed4589254b5ce15e7a877ccd195f6"
+  "sources": "45ae0c51a858edc2a03d907fe543b08b5e31c220f4241d1e801c68009c4ca45c"
  },
  "fieldkit-home": {
   "by": "history",
@@ -200,14 +200,14 @@
  },
  "hero-wick": {
   "by": "media run",
-  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
-  "files": 443,
-  "made": "2026-11-30T07:01Z",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 463,
+  "made": "2026-12-11T19:49Z",
   "outs": {
    "docs/images/hero-wick.webp": "0dcaa1ce3ff1e214ca3d55548b910094894fa2ad",
    "manual/src/images/desktop.webp": "0dcaa1ce3ff1e214ca3d55548b910094894fa2ad"
   },
-  "sources": "d5b07c08f13806ccd60e70acfeb03e24173f5e0b68b988447d49f6c71811ac3e"
+  "sources": "5cbadea8cae8757189a6feaccffb4538b4e2475f3dea03e68889c40a567576a3"
  },
  "holodeck": {
   "by": "media run",

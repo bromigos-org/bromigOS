@@ -83,6 +83,14 @@ shell = true
 run = "cd homelab && MEDIA_SCREENSHOTS={out} PYTHONPATH=lib:../lib:tests python3 -m unittest -q tests.test_media_tui && for f in {out}/media-*.svg; do rsvg-convert -w 1600 -o ${f%.svg}.png $f; done"
 needs = ["python-textual", "rsvg-convert"]
 
+[jobs.manual-pictures]
+# The manual's pictures that used to be made by hand or in a VM (the launcher, the desktop
+# tour's callouts, the den's colours and TV, the snapshot list, Field Kit's boot menu): the
+# same renderer and check as render.py (tools/screenshots/manual-pictures.py imports it).
+run = "tools/screenshots/manual-pictures.py {out} --only {ids}"
+heavy = true
+needs = ["kwin_wayland", "Hyprland", "waybar", "grim", "kitty", "rofi", "qemu + OVMF", "a GPU with EGL", "libmpv", "ffmpeg", "tesseract"]
+
 [jobs.install-pictures]
 run = "tools/screenshots/install-pictures.sh {out}"
 heavy = true
@@ -107,9 +115,10 @@ id = "desktop-tour"
 out = ["manual/src/images/desktop-tour.webp"]
 shows = "The Wick desktop with numbered callouts drawn over it"
 shown_in = ["manual/src/desktop.md"]
-how = "hand"
-sources = ["desktop/waybar/", "desktop/hypr/hyprland.lua", "widgets/", "theme/", "live/live/", "desktop/lib/bromigos_previews.py", "themes/wick/"]
-note = "hero-wick with callouts drawn by hand; redraw after hero-wick"
+how = "render"
+job = "manual-pictures"
+pick = "desktop-tour-1600.webp"
+sources = ["desktop/waybar/", "desktop/hypr/hyprland.lua", "widgets/", "theme/", "live/live/", "desktop/lib/bromigos_previews.py", "themes/wick/", "tools/screenshots/manual-pictures.py", "tools/screenshots/scenes/hero.json"]
 
 [[assets]]
 id = "widgets"
@@ -482,9 +491,10 @@ id = "den-tv"
 out = ["docs/images/den-tv.webp", "manual/src/images/den-tv.webp"]
 shows = "The den TV playing ffmpeg's test pattern, with its hint"
 shown_in = ["live/README.md", "manual/src/themes-and-worlds.md"]
-how = "hand"
-sources = ["live/live/", "live/tools/offscreen.py"]
-note = "live/tools/offscreen.py bg with OFF_TV, cropped by hand"
+how = "render"
+job = "manual-pictures"
+pick = "den-tv.webp"
+sources = ["live/live/", "live/tools/offscreen.py", "tools/screenshots/manual-pictures.py"]
 
 [[assets]]
 id = "den-tv-guide"
@@ -511,17 +521,20 @@ id = "den-colour-themes"
 out = ["docs/images/den-colour-themes.webp"]
 shows = "The den recoloured for the Wick, Cinder and Rime"
 shown_in = ["docs/theming.md"]
-how = "hand"
-sources = ["lib/bromigos_retint.py", "themes/cinder/", "themes/rime/"]
+how = "render"
+job = "manual-pictures"
+pick = "den-colour-themes-1600.webp"
+sources = ["lib/bromigos_retint.py", "themes/cinder/", "themes/rime/", "live/live/", "themes/wick/", "tools/screenshots/manual-pictures.py"]
 
 [[assets]]
 id = "den-world-colours"
 out = ["docs/images/den-world-colours.webp"]
 shows = "Wick · Tidewell and Wick · Mire beside their worlds (2x2 sheet)"
 shown_in = ["docs/theming.md"]
-how = "hand"
-sources = ["themes/wick-tidewell/", "themes/wick-mire/", "desktop/lib/bromigos_previews.py"]
-note = "bromigos theme previews NAME --size 2560x1440 for four themes, sheeted by hand"
+how = "render"
+job = "manual-pictures"
+pick = "den-world-colours-1600.webp"
+sources = ["themes/wick-tidewell/", "themes/wick-mire/", "desktop/lib/bromigos_previews.py", "desktop/waybar/", "widgets/", "live/live/", "tools/screenshots/manual-pictures.py"]
 
 [[assets]]
 id = "screensaver"
@@ -546,18 +559,21 @@ id = "boot-snapshots"
 out = ["docs/images/boot-snapshots.webp", "manual/src/images/boot-menu-snapshots.webp"]
 shows = "The installed system's GRUB snapshot list, in a VM"
 shown_in = ["README.md", "docs/boot.md", "manual/src/boot-menu.md"]
-how = "vm"
-sources = ["settings/grub/"]
-note = "GRUB in QEMU, captured from its framebuffer"
+how = "render"
+job = "manual-pictures"
+pick = "boot-snapshots-1600.webp"
+sources = ["settings/grub/", "themes/mire/", "tools/screenshots/manual-pictures.py"]
 
 [[assets]]
 id = "app-launcher"
 out = ["manual/src/images/app-launcher.webp"]
 shows = "The app launcher listing bromigOS's own entries"
 shown_in = ["manual/src/desktop.md"]
-how = "hand"
-sources = ["desktop/rofi/", "theme/app-icons/"]
-note = "offscreen, cropped by hand"
+how = "render"
+job = "manual-pictures"
+pick = "app-launcher.webp"
+post = ["max 1200"]
+sources = ["desktop/rofi/", "theme/app-icons/", "desktop/hypr/bromigos/binds.lua", "tools/launcher/", "tools/screenshots/manual-pictures.py"]
 
 [[assets]]
 id = "hologram-gallery"
@@ -792,8 +808,10 @@ id = "fieldkit-boot-menu"
 out = ["manual/src/images/fieldkit-boot-menu.webp"]
 shows = "Field Kit's boot menu as GRUB draws it in a VM"
 shown_in = ["manual/src/fieldkit.md"]
-how = "vm"
-sources = ["settings/grub/", "iso/fieldkit/"]
+how = "render"
+job = "manual-pictures"
+pick = "fieldkit-boot-menu-1600.webp"
+sources = ["settings/grub/", "iso/fieldkit/", "themes/wick/", "tools/screenshots/manual-pictures.py"]
 
 [[assets]]
 id = "installer-about-you"
