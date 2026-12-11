@@ -64,7 +64,7 @@ At the end, a review page lists your answers. Press <kbd>Enter</kbd> to apply th
 | Motion | How much the desktop moves: full, reduced or still. See [Accessibility](accessibility.md). |
 | Contrast | Normal or high contrast. |
 | Theme | The look of the whole desktop. The Wick is the default. See [Themes and worlds](themes-and-worlds.md). |
-| VECTOR's brain | The AI model [VECTOR](vector.md) thinks with: a local Ollama, another server, or none for now. |
+| VECTOR's brain | The AI model [VECTOR](vector.md) thinks with: llama.cpp on this computer (setup installs it with what your graphics card needs and starts it), a local Ollama, another server, or none for now. |
 | VECTOR's voice | Whether VECTOR speaks, and whether his voice runs on your graphics card or the processor. Setting up a voice downloads it, which takes a few minutes. |
 | Homelab | Find my lab, a settings file that lists [your homelab's](homelab.md) services, or Skip. Later, `bromigos setup homelab` finds them for you. |
 | Where AI runs | Whether AI work runs on your homelab, this machine, or the paid cloud, in which order. See [Creating with AI](where-ai-runs.md). |

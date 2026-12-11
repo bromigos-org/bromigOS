@@ -310,34 +310,56 @@ pub fn pages(cx: &Context, sections: &[&str]) -> Vec<Page> {
                     focus: None,
                 });
             }
-            "vector" => out.push(Page {
-                section: "vector",
-                item: String::new(),
-                title: "VECTOR's brain",
-                help: "VECTOR talks to an OpenAI-compatible model server. A local Ollama keeps it all on this \
-                       machine (pacman -S ollama; ollama pull a model). Any other server works too: your homelab's \
-                       LiteLLM, vLLM, a hosted API. The key stays in a file you point at."
-                    .into(),
-                choices: vec![
-                    Choice {
-                        label: format!("A local Ollama ({OLLAMA_URL})"),
-                        value: "ollama".into(),
-                        fields: vec![Field { key: "model", label: "model (blank: VECTOR's default)", value: String::new() }],
-                    },
-                    Choice {
-                        label: "Another OpenAI-compatible server".into(),
-                        value: "openai".into(),
-                        fields: vec![
-                            Field { key: "base_url", label: "base URL (…/v1)", value: String::new() },
-                            Field { key: "api_key_file", label: "API key file (blank: none)", value: String::new() },
-                            Field { key: "model", label: "model", value: String::new() },
-                        ],
-                    },
-                    choice("Not now (VECTOR tries a local Ollama)", "none"),
-                ],
-                sel: 0,
-                focus: None,
-            }),
+            "vector" => {
+                // where llama.cpp fits (no GPU, AMD or Intel through Vulkan, one NVIDIA card)
+                // it comes first and is chosen; several NVIDIA cards keep Ollama
+                let fit = bromigos_core::llamacpp::recommend(&bromigos_core::hw::detect(&bromigos_core::snapshot::RootFs));
+                let llama = Choice {
+                    label: format!(
+                        "llama.cpp on this computer ({}){}",
+                        bromigos_core::llamacpp::URL,
+                        if fit.backend == "llamacpp" { format!(": recommended, {}", fit.why) } else { String::new() }
+                    ),
+                    value: "llamacpp".into(),
+                    fields: vec![Field { key: "model", label: "model (blank: VECTOR's default)", value: String::new() }],
+                };
+                let ollama = Choice {
+                    label: format!(
+                        "A local Ollama ({OLLAMA_URL}){}",
+                        if fit.backend == "ollama" { format!(": recommended, {}", fit.why) } else { String::new() }
+                    ),
+                    value: "ollama".into(),
+                    fields: vec![Field { key: "model", label: "model (blank: VECTOR's default)", value: String::new() }],
+                };
+                let local = if fit.backend == "llamacpp" { vec![llama, ollama] } else { vec![ollama, llama] };
+                let mut choices = local;
+                choices.push(Choice {
+                    label: "Another OpenAI-compatible server".into(),
+                    value: "openai".into(),
+                    fields: vec![
+                        Field { key: "base_url", label: "base URL (…/v1)", value: String::new() },
+                        Field { key: "api_key_file", label: "API key file (blank: none)", value: String::new() },
+                        Field { key: "model", label: "model", value: String::new() },
+                    ],
+                });
+                choices.push(choice("Not now (VECTOR tries a local Ollama)", "none"));
+                out.push(Page {
+                    section: "vector",
+                    item: String::new(),
+                    title: "VECTOR's brain",
+                    help: format!(
+                        "VECTOR talks to an OpenAI-compatible model server. On this computer: llama.cpp \
+                         (setup installs it with the GPU support this machine needs and starts it; \
+                         `bromigos lab models load` loads a model) or Ollama (pacman -S ollama; ollama pull a \
+                         model). This machine: {}. Any other server works too: your homelab's LiteLLM, vLLM, \
+                         a hosted API. The key stays in a file you point at.",
+                        fit.why
+                    ),
+                    choices,
+                    sel: 0,
+                    focus: None,
+                })
+            }
             "voice" => out.push(Page {
                 section: "voice",
                 item: String::new(),
@@ -639,10 +661,10 @@ pub fn answers(pages: &[Page], skipped: &[&str]) -> Answers {
             "vector" => {
                 a.vector = Some(VectorAnswer {
                     backend: v.clone(),
-                    base_url: if v == "ollama" {
-                        Some(OLLAMA_URL.into())
-                    } else {
-                        p.field("base_url")
+                    base_url: match v.as_str() {
+                        "ollama" => Some(OLLAMA_URL.into()),
+                        "llamacpp" => Some(bromigos_core::llamacpp::URL.into()),
+                        _ => p.field("base_url"),
                     },
                     api_key_file: p.field("api_key_file"),
                     model: p.field("model"),

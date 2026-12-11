@@ -608,6 +608,20 @@ fn vectors_endpoint_is_merged_into_its_config() {
 }
 
 #[test]
+fn llama_cpp_points_vector_at_the_local_llama_server() {
+    let a = VectorAnswer {
+        backend: "llamacpp".into(),
+        base_url: None,
+        api_key_file: None,
+        model: Some("ggml-org/gemma-3-4b-it-GGUF".into()),
+    };
+    let t = setup::vector_toml_text("[llm]\napi_key_file = \"/k\"\n", &a).unwrap();
+    assert!(t.contains("base_url = \"http://localhost:8080/v1\""), "{t}");
+    assert!(t.contains("model = \"ggml-org/gemma-3-4b-it-GGUF\"") && !t.contains("api_key_file"));
+    assert_eq!(bromigos_core::llamacpp::URL, "http://localhost:8080/v1");
+}
+
+#[test]
 fn a_users_homelab_toml_is_kept_unless_replaced() {
     let (d, paths) = sandbox();
     let src = d.path().join("lab.toml");

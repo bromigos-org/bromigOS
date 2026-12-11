@@ -2768,7 +2768,7 @@ Options:
       --effects <LEVEL>                Unattended answers: the Lite look: lite or full
       --theme <THEME>                  Unattended answers: the theme
       --den <DEN>                      Unattended answers: the Wick's den variant
-      --vector <VECTOR>                Unattended answers: VECTOR's brain: ollama, openai or none
+      --vector <VECTOR>                Unattended answers: VECTOR's brain: llamacpp, ollama, openai or none
       --base-url <BASE_URL>            Unattended answers: the OpenAI-compatible server's base URL
       --api-key-file <API_KEY_FILE>    Unattended answers: a file holding its API key
       --model <MODEL>                  Unattended answers: the model

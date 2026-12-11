@@ -246,7 +246,7 @@ bromigos setup voice      # just one
 | hardware | Whether to set up what `bromigos hw` found now | `bromigos hw setup` ([hardware.md](hardware.md)) |
 | accessibility | How much the desktop moves, and its contrast | `~/.config/bromigos/accessibility.toml` ([accessibility.md](accessibility.md)) |
 | theme | The theme, and for the Wick, which den wallpaper | `bromigos theme set` and `bromigos wallpaper` |
-| vector | VECTOR's brain: a local Ollama, any OpenAI-compatible server, or none yet | `~/.config/bromigos/vector/vector.toml`, its `[llm]` table |
+| vector | VECTOR's brain: llama.cpp on this computer (installed and started where it fits; [llama-cpp.md](llama-cpp.md)), a local Ollama, any OpenAI-compatible server, or none yet | `~/.config/bromigos/vector/vector.toml`, its `[llm]` table |
 | voice | VECTOR's voice: `gpu`, `cpu` or `off` | Installs the voice, or turns it off |
 | homelab | Your homelab's services | `~/.config/bromigos/homelab.toml` ([homelab.md](homelab.md)) |
 | targets | Where AI work runs: your homelab, this machine, the cloud, in order | `~/.config/bromigos/targets.toml` ([targets.md](targets.md)) |
