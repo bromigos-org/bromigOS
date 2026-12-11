@@ -26,17 +26,21 @@ on:
       - desktop tests
       - diagrams
       - docs
+      - ghost setup tests
       - ghosts tests
       - homelab tests
       - install-smoke
       - iso-check
       - iso
+      - Jetson Server
       - lab-catalog
       - launcher
       - live tests
       - manual
       - media
+      - package builds
       - package checks
+      - package imports
       - packages
       - release-tools
       - release
