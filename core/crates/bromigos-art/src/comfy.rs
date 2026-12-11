@@ -527,6 +527,21 @@ pub fn seed(a: &Asset) -> u64 {
     u64::from_str_radix(&hex[..hex.len().min(13)], 16).unwrap_or(0)
 }
 
+/// The seed a job for `a` runs with, for the log: a still's or an edit's is [`seed`], a
+/// video's is `extra.seed` when set ([`crate::video`]), else the same. Other kinds take none.
+pub fn job_seed(a: &Asset) -> Option<u64> {
+    match a.kind {
+        Kind::Image | Kind::Edit => Some(seed(a)),
+        Kind::Video => Some(
+            a.extra
+                .get("seed")
+                .and_then(Value::as_u64)
+                .unwrap_or_else(|| seed(a)),
+        ),
+        _ => None,
+    }
+}
+
 /// The filled graph for `a`. `images` are the server-side names of its inputs
 /// in order (an edit's image first; a video's start frame, then its end frame when
 /// it's another image), `mask` the mask's, `src` the first input's pixel size (a
@@ -1285,6 +1300,19 @@ mod tests {
         );
         // the default create.toml names the Apache-2.0 models only
         assert!(!crate::create::DEFAULT.contains("qwen-image-2.1"));
+    }
+
+    #[test]
+    fn the_log_gets_the_seed_each_job_ran_with() {
+        let w = world(concat!(
+            "[[assets]]\nid = \"s\"\nkind = \"image\"\nmodel = \"homelab:qwen-image-2512\"\nprompt = \"a lamp\"\nout = \"art/s.png\"\n",
+            "[[assets]]\nid = \"v\"\nkind = \"video\"\nmodel = \"homelab:wan2.2-i2v-a14b\"\nstart = \"@s\"\nduration = 5\nprompt = \"p\"\nextra = { seed = 7 }\nout = \"art/v.mp4\"\n",
+            "[[assets]]\nid = \"c\"\nkind = \"cutout\"\nmodel = \"homelab:lucida\"\ninput = \"@s\"\nout = \"art/c.png\"\n",
+        ));
+        let s = w.get("s").unwrap();
+        assert_eq!(job_seed(s), Some(seed(s)));
+        assert_eq!(job_seed(w.get("v").unwrap()), Some(7));
+        assert_eq!(job_seed(w.get("c").unwrap()), None);
     }
 
     #[test]

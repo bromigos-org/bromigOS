@@ -270,6 +270,7 @@ outs = ["backgrounds/layers/00-sky.webp"]
             by: "test".into(),
             backend: None,
             license: None,
+            seed: None,
         }
     }
 

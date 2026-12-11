@@ -594,6 +594,12 @@ when the screen locks.
   already looks down on that floor, so the set would only repeat the view, and the lore
   puts no screen in the cab. So Cinder gets no `[tv]` ([A world's TV](#a-worlds-tv)).
 
+The scene is painted (stage 4): the foundry floor at night from beside the lava river, the
+crane on the right with its cab lit and empty for Brask, the relay hanging under the hook,
+and the flame cast dark into the counterweight. Its layers are in `themes/cinder/backgrounds/`
+(sky, its glow, the foundry, the lava river and the crane), and its recipes in
+`themes/cinder/art.toml`. Every asset was made on the lab ([Lab only](#lab-only)).
+
 <!-- site:world:lowtown -->
 ### Lowtown
 
