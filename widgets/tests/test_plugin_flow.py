@@ -46,7 +46,7 @@ class FlowPanelTest(unittest.TestCase):
         p = self.panel_with({"line": line(), "error": None})
         T.draw(p, 480, 250)
         checks = next(r for r in p.regions if r[4].startswith("Acme · Checks: 1"))
-        self.assertIn("1 Actions runs going or waiting", checks[4])
+        self.assertIn("1 Actions runs going for work on this line", checks[4])
         self.assertIn("1 of 2 jobs done", checks[4])
         self.assertNotIn("GS-4", checks[4], "ids stay in the shift window")
         opened = []

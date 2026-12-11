@@ -48,12 +48,23 @@
 .fl-count { font: 600 16px/1.2 var(--sans); color: var(--ink3); }
 .fl-stop.on .fl-count { color: var(--ink); }
 .fl-label { font-size: 12px; color: var(--ink3); }
-.fl-more { position: absolute; top: 18px; right: 6px; font-size: 11px; font-weight: 600; color: var(--ink2); background: var(--s3); border-radius: var(--r-pill); padding: 1px 6px; }
+.fl-run .fl-more, .fl-runs .fl-more { font-size: 11px; font-weight: 600; color: var(--ink2); background: var(--s3); border-radius: var(--r-pill); padding: 1px 6px; }
 
 /* the trains: one layer, each at its station by --x and in its stack by --y */
 .fl-trains { position: absolute; inset: 0 0 auto 0; height: 50px; }
-.fl-train { position: absolute; top: 8px; width: 34px; height: 34px; z-index: calc(10 - var(--y));
-  left: calc((var(--x) + 0.5) * 100% / var(--n) - 17px + (var(--y) - 1) * 15px); border-radius: 50%; text-decoration: none; }
+/* a station's stack: at most three faces and a "+N" chip, --s apart, centred on the station; the
+   whole stack moves in from an edge rather than past it (--k: how many in this stack) */
+.fl-trains { --f: 34px; --s: 15px; }
+.fl-train { position: absolute; top: 8px; width: var(--f); height: var(--f); z-index: calc(10 - var(--y));
+  --w: calc(var(--f) + (var(--k) - 1) * var(--s));
+  left: calc(clamp(0px, calc((var(--x) + 0.5) * 100% / var(--n) - var(--w) / 2), calc(100% - var(--w))) + var(--y) * var(--s));
+  border-radius: 50%; text-decoration: none; }
+.fl-train .gx-face { width: var(--f) !important; height: var(--f) !important; }
+.fl-train .gx-face img { width: 100%; height: 100%; }
+.fl-train .fl-ring { width: calc(var(--f) + 8px); height: calc(var(--f) + 8px); }
+.fl-train.fl-more { z-index: 11; display: grid; place-items: center; font: 600 11px/1 var(--sans); color: var(--ink); background: var(--s3);
+  box-shadow: 0 0 0 2px var(--s1); cursor: default; }
+@media (max-width: 720px) { .fl-trains { --f: 24px; --s: 9px; } .fl-train { top: 20px; } .fl-train.fl-more { font-size: 9.5px; } }
 .fl-train .gx-face { box-shadow: 0 0 0 2px var(--s1); }
 .fl-train .gx-face.gx-accent { box-shadow: 0 0 0 2px var(--s1), 0 0 0 4px color-mix(in srgb, var(--accent) 55%, transparent); }
 .fl-train .gx-face.gx-done { box-shadow: 0 0 0 2px var(--s1), 0 0 0 4px color-mix(in srgb, var(--done) 60%, transparent); }

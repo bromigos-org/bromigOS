@@ -936,6 +936,7 @@ export function readFlowLine(v: unknown, companies: Set<string>): FlowLine | nul
       days: each(c.days, (x) => (DAY.test(str(x.day)) ? { day: str(x.day), started: whole(x.started), merged: whole(x.merged), live: whole(x.live),
         partial: bool(x.partial) } : null)),
       runs_running: count(c.runs_running),
+      runs_on_line: count(c.runs_on_line),
     } : null)),
     runners: each(d.runners, (r) => (str(r.label) ? { label: str(r.label), set: str(r.set, "other"), running: whole(r.running), queued: whole(r.queued),
       max: whole(r.max), companies: strs(r.companies).filter((c) => companies.has(c)) } : null)),

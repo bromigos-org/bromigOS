@@ -111,7 +111,8 @@ def _train(item, station, word, ghost=None, since=None, phase=None, attempt=None
 
 def line(doc):
     """Every company's line from the board's merged answer: {"stations": [{id, label, hint}],
-    "companies": [{company, name, color, stations: [{id, count, trains}], siding, days, runs}],
+    "companies": [{company, name, color, stations: [{id, count, trains}], siding, days, runs_running,
+    runs_on_line}],
     "runners", "slots", "runs", "checks_state", "flow_state", "checks_as_of"}."""
     doc = doc or {}
     flow = doc.get("flow") or {}
@@ -156,10 +157,13 @@ def line(doc):
             train["checks"] = checks_of(by_route.get(train.get("open")) or [])
         days = [{k: d.get(k) for k in ("day", "started", "merged", "live", "partial")} for d in flow.get("days") or [] if d.get("company") == slug]
         mine = [r for r in runs if r.get("company") == slug]
+        on_line = {t.get("open") for at in stations.values() for t in at} | {t.get("open") for t in siding}
         out.append({"company": slug, "name": c.get("name") or slug, "color": c.get("color"),
                     "stations": [{"id": s, "count": len(stations[s]), "trains": stations[s][:MAX_TRAINS]} for s in STATION_IDS],
                     "siding": siding[:MAX_TRAINS], "siding_count": len(siding), "days": days,
-                    "runs_running": sum(1 for r in mine if run_state(r) in ("running", "queued"))})
+                    "runs_running": sum(1 for r in mine if run_state(r) in ("running", "queued")),
+                    # of those, the runs for work on this line (the rest are pull requests no ghost on it opened)
+                    "runs_on_line": sum(1 for r in mine if run_state(r) in ("running", "queued") and r.get("open") in on_line - {None})})
     return {"stations": [{"id": i, "label": label, "hint": hint} for i, label, hint in STATIONS], "companies": out,
             "runners": flow.get("runners") or [], "slots": flow.get("slots") or {"in_use": None, "capacity": None},
             "runs": [dict(r, state=run_state(r), jobs=[dict(j, state=run_state(j)) for j in r.get("jobs") or []]) for r in runs],

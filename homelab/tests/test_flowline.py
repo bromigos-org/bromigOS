@@ -95,6 +95,12 @@ class Checks(unittest.TestCase):
         self.assertEqual((train["checks"]["jobs_done"], train["checks"]["jobs_total"]), (1, 2))
         self.assertEqual((train["checks"]["steps_done"], train["checks"]["steps_total"]), (7, 11))
         self.assertEqual(line["companies"][0]["runs_running"], 1)
+        self.assertEqual(line["companies"][0]["runs_on_line"], 1)
+
+    def test_runs_of_work_off_the_line_are_counted_apart(self):
+        line = merged([now_item(S1, "Writing")], runs=[run(S2)])["flow_line"]
+        c = line["companies"][0]
+        self.assertEqual((c["runs_running"], c["runs_on_line"]), (1, 0))
 
     def test_runs_of_no_session_are_served_without_one(self):
         line = merged([], runs=[run(None, status="queued", jobs=[], pr=None)])["flow_line"]

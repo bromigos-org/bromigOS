@@ -5470,7 +5470,8 @@
       "partial": true
      }
     ],
-    "runs_running": 1
+    "runs_running": 1,
+    "runs_on_line": 0
    },
    {
     "company": "example-labs",
@@ -5622,7 +5623,8 @@
       "partial": true
      }
     ],
-    "runs_running": 1
+    "runs_running": 1,
+    "runs_on_line": 1
    }
   ],
   "runners": [

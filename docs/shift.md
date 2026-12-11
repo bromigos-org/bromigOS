@@ -474,7 +474,13 @@ Scheduled jobs are not on the line (the Calendar and the Station show them).
 its job's mark), a ring of how far its checks got (jobs done of jobs, clamped 5 to 95% so a
 running ring never looks empty or full, the way Argo CD draws it), and red when a job failed.
 Its hover hint says the work's title, the station in words, its checks and since when; a press
-opens its session (`#c/COMPANY/s/SESSION`). A station with more than fits says `+N`.
+opens its session (`#c/COMPANY/s/SESSION`). A station shows at most three faces, then a `+N` chip whose
+hint names the rest; every stack stays inside the card.
+
+**The numbers agree.** The Checks station counts the work whose checks are running. The line's
+head says how many of the company's Actions runs are for work on the line ("2 of 60 runs for this
+work"); the rest are pull requests no ghost on the line opened (a builder's, a person's), which
+the station's hint says and Checks running now lists.
 
 **The checks.** Under the line, every Actions run going or waiting in the company's
 repositories, grouped by pull request (or branch): its title (the session's when a ghost opened

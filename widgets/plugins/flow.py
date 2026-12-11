@@ -99,8 +99,8 @@ class FlowPanel(SP.ShiftPanel):
             self._text(cr, t, x0, 14, "Flow", 15, "ink", "semibold")
             if line:
                 moving = sum(st["count"] for c in line["companies"] for st in c["stations"] if st["id"] != "live")
-                running = sum(1 for r in line["runs"] if r.get("state") in ("running", "queued"))
-                self._text(cr, t, x1, 16, f"{moving} in motion · {running} checks running", 12.5, "ink2", align="right")
+                on = sum(c["runs_on_line"] for c in line["companies"])
+                self._text(cr, t, x1, 16, f"{moving} in motion · {on} Actions runs for it", 12.5, "ink2", align="right")
             top = 44
         self.region(0, 0, w, 40 if cls != "compact" else 0, "Flow: every company's work moving down its line. Read from the session "
                     "store every minute while this is on screen. Click to read it now", self.refresh)
@@ -150,7 +150,11 @@ class FlowPanel(SP.ShiftPanel):
             cr.line_to(lx1, ry)
             cr.set_source_rgba(*self._rgba(t, hue, 0.4))
             cr.stroke()
-            runs = [r for r in line["runs"] if r.get("company") == c["company"] and r.get("state") in ("running", "queued")]
+            # the runs for work on this line (the ring and the hint agree with the station's count); the
+            # company's other runs are pull requests no ghost on the line opened, said apart in the hint
+            here = {tr.get("open") for st in c["stations"] for tr in st["trains"]} - {None}
+            runs = [r for r in line["runs"] if r.get("company") == c["company"] and r.get("state") in ("running", "queued") and r.get("open") in here]
+            off = c["runs_running"] - c["runs_on_line"]
             jobs = [j for r in runs for j in r.get("jobs") or []]
             for i, st in enumerate(c["stations"]):
                 cx = lx0 + i * step
@@ -172,8 +176,9 @@ class FlowPanel(SP.ShiftPanel):
                     self._text(cr, t, cx - self._measure(cr, str(st["count"]), 11, "semibold") / 2, ry + 9, str(st["count"]), 11, "ink", "semibold")
                 first = st["trains"][0] if st["trains"] else None
                 tip = (f"{co_name} · {hint[st['id']]['label']}: {st['count']}. {hint[st['id']]['hint']}"
-                       + (f". {len(runs)} Actions runs going or waiting in its repositories, {sum(1 for j in jobs if j.get('state') == 'passed')} of {len(jobs)} jobs done"
-                          if st["id"] == "checks" and runs else "")
+                       + (f". {c['runs_on_line']} Actions runs going for work on this line, {sum(1 for j in jobs if j.get('state') == 'passed')} of {len(jobs)} jobs done"
+                          + (f"; the company's other {off} are for pull requests no ghost on this line opened" if off else "")
+                          if st["id"] == "checks" else "")
                        + (f". First: {first['title']}. Click to open it" if first and first.get("open") else ""))
                 rx0, rx1 = max(2, cx - step / 2), min(w - 2, cx + step / 2)
                 ry0 = max(2, ry - 30)

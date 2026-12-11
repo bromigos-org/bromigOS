@@ -30,7 +30,7 @@ const STATION_ICON: Record<FlowStationId, string> = {
   queued: "s-wait", picked: "i-ghost", coding: "i-creation", checks: "i-job", review: "i-find", merge: "i-layers", pin: "i-pin", live: "s-ok",
 };
 const STATE_WORD: Record<RunState, string> = { running: "running", queued: "queued", passed: "passed", failed: "failed", skipped: "skipped", unknown: "unknown" };
-const MAX_FACES = 5;
+const MAX_FACES = 3;
 const MAX_GROUPS = 9;
 
 /** How long since an ISO time, in the board's short words ("4m", "2h 5m"). */
@@ -83,7 +83,7 @@ function trainHint(t: FlowTrain, now: number): string {
 
 /** One train: the ghost's face, a ring for its checks, and its position on the line as a CSS
  *  variable, so a move to the next station is a transition of that variable alone. */
-function Train({ t, x, y, now }: { t: FlowTrain; x: number; y: number; now: number }) {
+function Train({ t, x, y, k, now }: { t: FlowTrain; x: number; y: number; k: number; now: number }) {
   const tone = t.phase === "stuck" ? "red" : t.phase === "asks" ? "amber" : t.word === "Live" ? "done" : t.word === "Queued" ? "idle" : "accent";
   const body = (
     <>
@@ -91,7 +91,7 @@ function Train({ t, x, y, now }: { t: FlowTrain; x: number; y: number; now: numb
       {t.checks && <Ring done={t.checks.jobs_done} total={t.checks.jobs_total} state={t.checks.state} size={42} />}
     </>
   );
-  const style = { ["--x" as string]: x, ["--y" as string]: y };
+  const style = { ["--x" as string]: x, ["--y" as string]: y, ["--k" as string]: k };
   return t.open ? (
     <a className="fl-train" style={style} href={hrefOf(t.open)} title={trainHint(t, now)} aria-label={trainHint(t, now)}>{body}</a>
   ) : (
@@ -102,11 +102,21 @@ function Train({ t, x, y, now }: { t: FlowTrain; x: number; y: number; now: numb
 function Line({ c, co, stations, now }: { c: FlowLineCompany; co: OvCompany | undefined; stations: FlowLine["stations"]; now: number }) {
   const n = stations.length;
   // the trains in one layer, keyed by their session, so a train that changes station keeps its element and glides
+  // at most three faces a station, then a "+N" chip that names the rest; each stack centred on its station
   const placed = c.stations.flatMap((s) => {
     const i = stations.findIndex((x) => x.id === s.id);
-    return s.trains.slice(0, MAX_FACES).map((t, k) => ({ t, x: i, y: k, key: t.open ?? `${s.id}-${t.short_id}-${k}` }));
+    const k = Math.min(s.trains.length, MAX_FACES) + (s.count > MAX_FACES ? 1 : 0);
+    return s.trains.slice(0, MAX_FACES).map((t, y) => ({ t, x: i, y, k, key: t.open ?? `${s.id}-${t.short_id}-${y}` }));
   });
-  const checking = c.runs_running > 0 || c.stations.some((s) => s.id === "checks" && s.trains.some((t) => t.checks?.state === "running"));
+  const more = c.stations.filter((s) => s.count > MAX_FACES).map((s) => {
+    const i = stations.findIndex((x) => x.id === s.id), st = stations[i];
+    const rest = s.trains.slice(MAX_FACES), unseen = s.count - MAX_FACES - rest.length;
+    const names = rest.map((t) => `${t.title}${castGhost(t.ghost) ? ` (${castGhost(t.ghost)!.callsign})` : ""}`);
+    return { id: s.id, x: i, n: s.count - MAX_FACES,
+      hint: `${s.count - MAX_FACES} more at ${st.label}: ${names.join("; ")}${unseen > 0 ? `; and ${unseen} more` : ""}` };
+  });
+  const offLine = c.runs_running - c.runs_on_line;
+  const checking = c.runs_on_line > 0;
   const total = c.stations.reduce((a, s) => a + (s.id === "live" ? 0 : s.count), 0);
   return (
     <section className="fl-line" style={{ ["--co" as string]: `var(--co-${co?.color ?? 0})`, ["--n" as string]: n }}
@@ -115,8 +125,10 @@ function Line({ c, co, stations, now }: { c: FlowLineCompany; co: OvCompany | un
         <span className="ov-co" title={`${co?.name ?? c.company}: this line is its work`}><span className="ov-co-dot" aria-hidden="true" />{co?.name ?? c.company}</span>
         <span className="fl-line-sum" title="Work on the line now (the live station counts this week's)">{total} in motion</span>
         {c.runs_running > 0 && (
-          <span className="fl-line-sum fl-live" title={`${c.runs_running} GitHub Actions runs going or waiting for a runner in ${co?.name ?? c.company}'s repositories now`}>
-            <Icon id="i-job" size={16} /> {c.runs_running}
+          <span className={`fl-line-sum${c.runs_on_line ? " fl-live" : ""}`}
+            title={`GitHub Actions in ${co?.name ?? c.company}'s repositories now: ${c.runs_on_line} runs for work on this line`
+              + (offLine ? `, and ${offLine} for pull requests no ghost on this line opened (listed under Checks running now)` : "")}>
+            <Icon id="i-job" size={16} /> {c.runs_on_line} of {c.runs_running} runs for this work
           </span>
         )}
       </header>
@@ -124,18 +136,24 @@ function Line({ c, co, stations, now }: { c: FlowLineCompany; co: OvCompany | un
         <div className={`fl-rail${checking ? " fl-checking" : ""}`} aria-hidden="true"><span className="fl-pulse" /></div>
         {c.stations.map((s) => {
           const st = stations.find((x) => x.id === s.id)!;
-          const extra = s.count - Math.min(s.count, MAX_FACES);
+          const why = s.id === "checks"
+            ? `. ${c.runs_on_line} Actions runs going for work on this line`
+              + (offLine ? `; the company's other ${offLine} are for pull requests no ghost on this line opened, under Checks running now` : "")
+            : "";
           return (
-            <div key={s.id} className={`fl-stop${s.count ? " on" : ""} fl-${s.id}`} title={`${st.label}: ${s.count}. ${st.hint}`}>
+            <div key={s.id} className={`fl-stop${s.count ? " on" : ""} fl-${s.id}`} title={`${st.label}: ${s.count}. ${st.hint}${why}`}>
               <span className="fl-node"><Icon id={STATION_ICON[s.id]} size={16} /></span>
               <span className="fl-count">{s.count}</span>
               <span className="fl-label">{st.label}</span>
-              {extra > 0 && <span className="fl-more" title={`${extra} more at ${st.label}`}>+{extra}</span>}
             </div>
           );
         })}
         <div className="fl-trains">
-          {placed.map((p) => <Train key={p.key} t={p.t} x={p.x} y={p.y} now={now} />)}
+          {placed.map((p) => <Train key={p.key} t={p.t} x={p.x} y={p.y} k={p.k} now={now} />)}
+          {more.map((m) => (
+            <span key={`more-${m.id}`} className="fl-train fl-more" tabIndex={0} role="img" title={m.hint} aria-label={m.hint}
+              style={{ ["--x" as string]: m.x, ["--y" as string]: MAX_FACES, ["--k" as string]: MAX_FACES + 1 }}>+{m.n}</span>
+          ))}
         </div>
       </div>
       {c.siding_count > 0 && (

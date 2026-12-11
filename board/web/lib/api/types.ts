@@ -1010,6 +1010,8 @@ export interface FlowLineCompany {
   siding_count: number;
   days: FlowDay[];
   runs_running: number;
+  /** of runs_running, those for work on this line; the rest are pull requests no ghost on it opened */
+  runs_on_line: number;
 }
 
 export interface FlowJob {

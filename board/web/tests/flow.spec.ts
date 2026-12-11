@@ -19,6 +19,10 @@ test("the line: every company, eight stations, a train for each piece of work", 
   // Example Labs' ghost has its checks running: the train is at Checks with its ring, and opens its page
   const labs = fl.locator(".fl-line", { hasText: "Example Labs" });
   await expect(labs.locator(".fl-stop.fl-checks .fl-count")).toHaveText("1");
+  // the numbers agree: the station's work and the runs for it; a run no ghost on the line opened is said apart
+  await expect(labs.locator(".fl-stop.fl-checks")).toHaveAttribute("title", /1 Actions runs going for work on this line$/);
+  await expect(labs.locator(".fl-line-head")).toContainText("1 of 1 runs for this work");
+  await expect(fl.locator(".fl-line", { hasText: "Example Co" }).locator(".fl-line-head")).toContainText("0 of 1 runs for this work");
   const train = labs.locator(".fl-train", { has: page.locator(".fl-ring") }).first();
   await expect(train).toHaveAttribute("href", "#c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa3b");
   await expect(train).toHaveAttribute("title", /checks running: 2 of 4 jobs, 14 of 25 steps/);
@@ -88,4 +92,27 @@ test("what the service must not send is never shown as given", async ({ page }) 
 test("a store never read says so, and draws no line", async ({ page }) => {
   await open(page, "command-never", "room/flow");
   await expect(page.locator(".fl-line")).toHaveCount(0);
+});
+
+test("every stack stays inside its card: three faces at most, then a chip that names the rest", async ({ page }) => {
+  await open(page, "command", "room/flow");
+  await expect(page.locator(".fl-train").first()).toBeVisible();
+  const out = await page.evaluate(() => [...document.querySelectorAll(".fl-line")].flatMap((line) => {
+    const box = line.getBoundingClientRect();
+    return [...line.querySelectorAll(".fl-train")].map((t) => t.getBoundingClientRect())
+      .filter((r) => r.left < box.left - 0.5 || r.right > box.right + 0.5).map((r) => `${r.left}-${r.right} outside ${box.left}-${box.right}`);
+  }));
+  expect(out).toEqual([]);
+});
+
+test("a long stack: three faces, then +N naming the rest, inside the card at the line's end", async ({ page }) => {
+  await open(page, "command-busy", "room/flow");
+  const co = page.locator(".fl-line", { hasText: "Example Co" });
+  await expect(co.locator(".fl-stop.fl-live .fl-count")).toHaveText("7");
+  const more = co.locator(".fl-train.fl-more");
+  await expect(more).toHaveText("+4");
+  await expect(more).toHaveAttribute("title", /^4 more at Live: Shipped change 4.*; Shipped change 7/);
+  const [line, chip] = [await co.boundingBox(), await more.boundingBox()];
+  expect(chip!.x + chip!.width).toBeLessThanOrEqual(line!.x + line!.width);
+  await expect(co.locator(".fl-train:not(.fl-more)")).toHaveCount(3 + (await co.locator(".fl-stop:not(.fl-live) .fl-count").allTextContents()).reduce((a, n) => a + Math.min(3, Number(n)), 0));
 });
