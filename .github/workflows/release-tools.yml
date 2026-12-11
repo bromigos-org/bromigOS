@@ -9,9 +9,9 @@ on:
   # own, if it is turned on. Both are tested like a pull request: nothing is published.
   push:
     branches: [main, "merge-queue/**"]
-    paths: ["tools/release/**", ".github/workflows/release*.yml", "packaging/ci/publish.sh"]
+    paths: ["tools/release/**", ".github/workflows/*.yml", "packaging/ci/publish.sh"]
   pull_request:
-    paths: ["tools/release/**", ".github/workflows/release*.yml", "packaging/ci/publish.sh"]
+    paths: ["tools/release/**", ".github/workflows/*.yml", "packaging/ci/publish.sh"]
   merge_group:
   workflow_dispatch:
     inputs:
@@ -25,7 +25,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: ${{ github.event_name != 'pull_request' && !inputs.hosted && vars.CI_RUNNER_SMOKE || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && github.event_name != 'pull_request' && !inputs.hosted && vars.CI_RUNNER_SMOKE || 'ubuntu-latest' }}
     container: archlinux:base
     timeout-minutes: 10
     steps:

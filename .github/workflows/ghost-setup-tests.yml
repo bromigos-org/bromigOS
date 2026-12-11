@@ -39,7 +39,7 @@ jobs:
   unit:
     name: bromigos ghost setup against a stand-in Vault
     # the paid runner CI_RUNNER names, never the lab's; a fork's pull request gets GitHub's (packaging/README.md)
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     container: archlinux:base
     timeout-minutes: 10
     steps:
@@ -55,7 +55,7 @@ jobs:
 
   package:
     name: The bromigos-ghost package builds, passes ghost's tests and runs
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     container: archlinux:base-devel
     timeout-minutes: 20
     steps:

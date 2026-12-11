@@ -41,7 +41,8 @@
 #
 # --ci alone moves CI to GitHub's runners. Public repositories may not use the homelab's
 # runners, so --repos does it first (docs/public.md, "The GitHub repositories"):
-#   - deletes every CI_RUNNER_* variable in bromigOS and vector: each job falls back to
+#   - deletes every CI_RUNNER_* variable in bromigOS and vector, and CI_RUNNER when it names a
+#     homelab label: each job falls back to
 #     GitHub's hosted runner, and packages.yml publishes to the R2 bucket alone, which the
 #     homelab then copies from;
 #   - sets the secret LITELLM_BASE_URL to the model's public address (and deletes the old
@@ -153,6 +154,11 @@ ci_switch() {
     for n in $(vars_of "$r" | jq -r '.[] | select(.name | startswith("CI_RUNNER_")) | .name'); do
       run "gh variable delete $n -R $r" gh variable delete "$n" -R "$r"
     done
+    # CI_RUNNER names the paid hosted runner; a homelab label there goes too (the workflows
+    # never use one in a public repository, and the homelab's runner group takes none).
+    if vars_of "$r" | jq -e 'any(.[]; .name == "CI_RUNNER" and (.value | startswith("homelab-")))' >/dev/null; then
+      run "gh variable delete CI_RUNNER -R $r (a homelab label)" gh variable delete CI_RUNNER -R "$r"
+    fi
   done
   run "gh secret set LITELLM_BASE_URL -R $OS_REPO (the public address)" secret_set LITELLM_BASE_URL "$OS_REPO" "$url"
   if vars_of "$OS_REPO" | jq -e 'any(.[]; .name == "LITELLM_BASE_URL")' >/dev/null; then

@@ -605,11 +605,16 @@ The test and check jobs use one more variable, `CI_RUNNER`, which names a paid h
 runners. A fork's pull request never reaches it either: those jobs read
 
 ```yaml
-runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+runs-on: ${{ (github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
 ```
 
 so only pushes, manual and scheduled runs, and pull requests from a branch of this
-repository use it. Without the variable, every job runs on GitHub's runner again. Jobs that
+repository use it. And a public repository never asks for a homelab runner, whatever the
+variable says: a `homelab-` label in `CI_RUNNER` falls back to GitHub's runner there, and
+every other `CI_RUNNER_*` variable counts only while the repository is private. The
+homelab's runner group doesn't take public repositories, so a job that asked for one
+waited in the queue until GitHub dropped it (2026-12-11: `CI_RUNNER` named
+`homelab-amd64-ci-general` after the repository went public, BROMI-325). Without the variable, every job runs on GitHub's runner again. Jobs that
 publish, sign or release stay on GitHub's runner. A paid runner reports itself as
 self-hosted (`runner.environment`), so a step that only runs on `github-hosted`, like the
 ISO build's KVM and tools setup in `iso.yml`, is skipped there.

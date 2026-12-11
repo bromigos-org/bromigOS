@@ -109,10 +109,10 @@ jobs:
   build:
     name: Build and check the changed packages (nothing signed or published)
     if: github.event_name == 'pull_request'
-    runs-on: ${{ vars.CI_RUNNER_PACKAGES || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && vars.CI_RUNNER_PACKAGES || 'ubuntu-latest' }}
     container:
       image: archlinux:base-devel
-      volumes: ${{ vars.CI_RUNNER_PACKAGES && fromJSON('["/ci-cache:/ci-cache"]') || fromJSON('[]') }}
+      volumes: ${{ github.event.repository.private && vars.CI_RUNNER_PACKAGES && fromJSON('["/ci-cache:/ci-cache"]') || fromJSON('[]') }}
     timeout-minutes: 90
     steps:
       # git first, so actions/checkout makes a real clone (pkgver() reads history).
@@ -191,13 +191,13 @@ jobs:
     # the hosted input) the job runs on GitHub's hosted runner and publishes to the
     # public bucket alone (PKGS_PRIMARY=public). A public repository must not set it
     # (tools/release/go-public.sh --ci unsets it).
-    runs-on: ${{ !inputs.hosted && vars.CI_RUNNER_PACKAGES || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && !inputs.hosted && vars.CI_RUNNER_PACKAGES || 'ubuntu-latest' }}
     container:
       image: archlinux:base-devel
       # On a homelab runner, the node's shared cache (homelab helm/arc-runners:
       # /ci-cache in dockerd's filesystem): cargo's registry and bromigos-core's
       # target directory persist there (packaging/ci/prepare-container.sh).
-      volumes: ${{ !inputs.hosted && vars.CI_RUNNER_PACKAGES && fromJSON('["/ci-cache:/ci-cache"]') || fromJSON('[]') }}
+      volumes: ${{ github.event.repository.private && !inputs.hosted && vars.CI_RUNNER_PACKAGES && fromJSON('["/ci-cache:/ci-cache"]') || fromJSON('[]') }}
     timeout-minutes: 60
     steps:
       # git first, so actions/checkout makes a real clone (pkgver() reads history).

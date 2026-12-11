@@ -373,6 +373,17 @@ class GoPublicCI(GoPublic):
         gh_calls = [l for l in self.read("log").splitlines() if l.startswith("gh ")]
         self.assertFalse([l for l in gh_calls if "model.test" in l])   # the secret goes on stdin
 
+    def test_ci_drops_a_homelab_label_in_ci_runner_and_keeps_a_paid_one(self):
+        """BROMI-325: CI_RUNNER named homelab-amd64-ci-general after bromigOS went
+        public, and its jobs queued for a runner group that takes no public repository."""
+        self.put(self.OS, "vars/CI_RUNNER", "homelab-amd64-ci-general")
+        self.put(self.VEC, "vars/CI_RUNNER", "blacksmith-4vcpu-ubuntu-2404")
+        r = self.ci("--yes", GO_PUBLIC_LITELLM_PUBLIC_URL="https://model.test")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.names(self.OS, "vars"), [])
+        self.assertEqual(self.names(self.VEC, "vars"), ["CI_RUNNER"])
+        self.assertEqual(self.value(self.VEC, "vars/CI_RUNNER"), "blacksmith-4vcpu-ubuntu-2404")
+
     def test_ci_names_the_public_repository_for_the_iso_check(self):
         with open(os.path.join(self.fake, "gh", "install.sh"), "w") as f:
             f.write(f"FPR=x\nPUBLIC_REPO='{R2DEV}'   # set by go-public\n")

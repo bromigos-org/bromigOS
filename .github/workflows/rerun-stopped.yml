@@ -26,17 +26,21 @@ on:
       - desktop tests
       - diagrams
       - docs
+      - ghost setup tests
       - ghosts tests
       - homelab tests
       - install-smoke
       - iso-check
       - iso
+      - Jetson Server
       - lab-catalog
       - launcher
       - live tests
       - manual
       - media
+      - package builds
       - package checks
+      - package imports
       - packages
       - release-tools
       - release
@@ -66,7 +70,7 @@ jobs:
   test:
     name: Re-run helper tests
     if: github.event_name == 'pull_request'
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -80,7 +84,7 @@ jobs:
       github.event_name == 'workflow_run' &&
       (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled')
     # the paid runner CI_RUNNER names (GitHub's without it), never the lab's: a lab runner can be the one taken
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       # the default branch's script only (workflow_run runs main's files), never the PR's
