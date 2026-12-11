@@ -15,8 +15,9 @@
 //! - theme: `bromigos theme set`, and for the Wick its den (bromigos-wallpaper); then the
 //!   boot menu in its colours where GRUB boots the machine (crate::boot: on, unless
 //!   `bromigos boot theme off` turned it off here);
-//! - vector: VECTOR's brain, an OpenAI-compatible endpoint (a local Ollama, any other
-//!   server, or none yet): `~/.config/bromigos/vector/vector.toml` [llm];
+//! - vector: VECTOR's brain, an OpenAI-compatible endpoint (llama.cpp on this machine, set
+//!   up and started where it fits; a local Ollama; any other server; or none yet):
+//!   `~/.config/bromigos/vector/vector.toml` [llm] (crate::llamacpp, docs/llama-cpp.md);
 //! - voice: VECTOR's voice: gpu (the designed voice, Qwen3-TTS), cpu (Kokoro) or off;
 //! - homelab: the homelab integrations' config (`~/.config/bromigos/homelab.toml`);
 //! - targets: where AI work runs, homelab, this machine or the cloud, in order
@@ -322,7 +323,8 @@ pub struct ThemeAnswer {
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct VectorAnswer {
-    /// "ollama", "openai" (any OpenAI-compatible server) or "none".
+    /// "llamacpp" (llama.cpp's llama-server on this machine, set up by setup), "ollama",
+    /// "openai" (any OpenAI-compatible server) or "none".
     pub backend: String,
     #[serde(default)]
     pub base_url: Option<String>,
@@ -632,6 +634,15 @@ pub fn vector_toml_text(existing: &str, a: &VectorAnswer) -> Result<String, Stri
         .as_table_mut()
         .ok_or("vector.toml: [llm] isn't a table")?;
     match a.backend.as_str() {
+        "llamacpp" => {
+            llm["base_url"] = toml_edit::value(
+                a.base_url
+                    .clone()
+                    .filter(|u| !u.is_empty())
+                    .unwrap_or_else(|| crate::llamacpp::URL.into()),
+            );
+            llm.remove("api_key_file");
+        }
         "ollama" => {
             llm["base_url"] =
                 toml_edit::value(a.base_url.clone().unwrap_or_else(|| OLLAMA_URL.into()));
@@ -660,7 +671,7 @@ pub fn vector_toml_text(existing: &str, a: &VectorAnswer) -> Result<String, Stri
         }
         other => {
             return Err(format!(
-                "unknown backend {other:?} (ollama, openai or none)"
+                "unknown backend {other:?} (llamacpp, ollama, openai or none)"
             ));
         }
     }
@@ -948,25 +959,47 @@ pub fn apply_boot(paths: &Paths, interactive: bool) -> Option<Applied> {
     }
 }
 
-pub fn apply_vector(paths: &Paths, a: &VectorAnswer) -> Applied {
+/// The vector section. For "llamacpp" it also sets this machine up to serve models
+/// (crate::llamacpp::provision: the packages its GPU needs, through sudo pacman, which asks
+/// unless `interactive` is false; the packaged user unit, started; a homelab.toml source).
+pub fn apply_vector(paths: &Paths, a: &VectorAnswer, interactive: bool) -> Applied {
     let p = vector_toml(paths);
     let existing = fs::read_to_string(&p).unwrap_or_default();
-    match vector_toml_text(&existing, a) {
-        Ok(text) => match write_file(&p, &text) {
-            Ok(()) => ok(
-                "vector",
-                match a.backend.as_str() {
-                    "none" => "no endpoint set yet: VECTOR tries a local Ollama".to_string(),
-                    _ => format!(
-                        "{} ({})",
-                        a.backend,
-                        a.base_url.as_deref().unwrap_or(OLLAMA_URL)
-                    ),
-                },
-            ),
-            Err(e) => err("vector", format!("{}: {e}", p.display())),
-        },
-        Err(e) => err("vector", e),
+    let text = match vector_toml_text(&existing, a) {
+        Ok(text) => text,
+        Err(e) => return err("vector", e),
+    };
+    let mut served = String::new();
+    if a.backend == "llamacpp" {
+        let d = crate::hw::detect(&crate::snapshot::RootFs);
+        let fit = crate::llamacpp::recommend(&d);
+        // asked for even where Ollama fits better (several NVIDIA cards): CUDA, one card
+        let fit = if fit.backend == "llamacpp" {
+            fit
+        } else {
+            crate::llamacpp::Fit { backend: "llamacpp", ggml: Some("ggml-cuda"), why: fit.why }
+        };
+        let mut runner = crate::install::System;
+        match crate::llamacpp::provision(paths, &fit, interactive, &crate::llamacpp::pacman_has, &mut runner) {
+            Ok(d) => served = format!("; {} ({d})", fit.why),
+            Err(e) => return err("vector", format!("llama.cpp: {e}")),
+        }
+    }
+    match write_file(&p, &text) {
+        Ok(()) => ok(
+            "vector",
+            match a.backend.as_str() {
+                "none" => "no endpoint set yet: VECTOR tries a local Ollama".to_string(),
+                b => format!(
+                    "{b} ({}){served}",
+                    a.base_url.as_deref().filter(|u| !u.is_empty()).unwrap_or(match b {
+                        "llamacpp" => crate::llamacpp::URL,
+                        _ => OLLAMA_URL,
+                    })
+                ),
+            },
+        ),
+        Err(e) => err("vector", format!("{}: {e}", p.display())),
     }
 }
 
@@ -1247,7 +1280,7 @@ pub fn apply(
         }
     }
     if let Some(v) = &a.vector {
-        out.push(apply_vector(paths, v));
+        out.push(apply_vector(paths, v, interactive));
     }
     if let Some(v) = &a.voice {
         out.push(apply_voice(paths, v, interactive));

@@ -40,6 +40,7 @@ pub mod hypr_hold;
 pub mod idle;
 pub mod install;
 pub mod ipc;
+pub mod llamacpp;
 pub mod lock;
 pub mod migrate;
 pub mod paths;

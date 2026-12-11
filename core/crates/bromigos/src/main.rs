@@ -369,7 +369,7 @@ enum Cmd {
         /// Unattended answers: the Wick's den variant
         #[arg(long)]
         den: Option<String>,
-        /// Unattended answers: VECTOR's brain: ollama, openai or none
+        /// Unattended answers: VECTOR's brain: llamacpp, ollama, openai or none
         #[arg(long)]
         vector: Option<String>,
         /// Unattended answers: the OpenAI-compatible server's base URL

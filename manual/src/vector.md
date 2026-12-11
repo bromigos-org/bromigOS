@@ -138,9 +138,10 @@ your settings in a git repository at `~/.dotfiles`.
 VECTOR's thinking and his voice can run on your homelab, on this machine, or on a server
 you name.
 
-- His **brain** is an AI model: your homelab's models, a local Ollama, or any
-  OpenAI-compatible server. To change it, run `bromigos setup vector`, or open
-  **Settings › VECTOR**.
+- His **brain** is an AI model: your homelab's models, llama.cpp or Ollama on this
+  computer, or any OpenAI-compatible server. To change it, run `bromigos setup vector`, or
+  open **Settings › VECTOR**. With llama.cpp, setup installs it with what your graphics
+  card needs and starts it; `bromigos lab models load NAME` loads a model.
 - His **voice** runs on your homelab's voice service if you have one, else on your
   graphics card, else on the processor. To change it, run `bromigos setup voice`.
 - To see where each part runs now, and switch, run `bromigos target`. See
