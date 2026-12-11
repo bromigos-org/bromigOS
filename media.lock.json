@@ -169,34 +169,34 @@
   "sources": "45ae0c51a858edc2a03d907fe543b08b5e31c220f4241d1e801c68009c4ca45c"
  },
  "fieldkit-home": {
-  "by": "history",
-  "commit": "959ddca20eaade0752984011c6553013c165349a",
-  "files": 18,
-  "made": "2026-11-01T16:52:12-08:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 19,
+  "made": "2026-12-11T19:54Z",
   "outs": {
    "manual/src/images/fieldkit-home.webp": "65e665859cacd0dc705653f108911017836698fa"
   },
-  "sources": "c5d19b591bac3cc9f722f59bfdc12261eeadd4c05bebdaebaf4297856def97e6"
+  "sources": "0fff56369c6a604929c477650cbbe872cf92b7bd4936ac90365f39019d308ca2"
  },
  "fieldkit-repair": {
-  "by": "history",
-  "commit": "959ddca20eaade0752984011c6553013c165349a",
-  "files": 18,
-  "made": "2026-11-01T16:52:12-08:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 19,
+  "made": "2026-12-11T19:54Z",
   "outs": {
    "manual/src/images/fieldkit-repair.webp": "3ef32cd26d498d2614daa8afb3861dbeaab80cb4"
   },
-  "sources": "c5d19b591bac3cc9f722f59bfdc12261eeadd4c05bebdaebaf4297856def97e6"
+  "sources": "0fff56369c6a604929c477650cbbe872cf92b7bd4936ac90365f39019d308ca2"
  },
  "fieldkit-vector": {
-  "by": "history",
-  "commit": "959ddca20eaade0752984011c6553013c165349a",
-  "files": 18,
-  "made": "2026-11-01T16:52:12-08:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 19,
+  "made": "2026-12-11T19:54Z",
   "outs": {
    "manual/src/images/fieldkit-vector.webp": "cfa6437400cf89405f172d7cd69bea2888436241"
   },
-  "sources": "c5d19b591bac3cc9f722f59bfdc12261eeadd4c05bebdaebaf4297856def97e6"
+  "sources": "0fff56369c6a604929c477650cbbe872cf92b7bd4936ac90365f39019d308ca2"
  },
  "hero-wick": {
   "by": "media run",
@@ -231,174 +231,174 @@
   "sources": "d27dda5ce6112ba6e20d983105ec0acd16e75e800e5a4ff58ad3ba82303bc727"
  },
  "installer-about-you": {
-  "by": "history",
-  "commit": "959ddca20eaade0752984011c6553013c165349a",
-  "files": 38,
-  "made": "2026-11-01T16:52:12-08:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 56,
+  "made": "2026-12-11T19:54Z",
   "outs": {
-   "manual/src/images/installer-about-you.webp": "e3ea215937ea89b793bea0cdc8e6d826a0b9235e"
+   "manual/src/images/installer-about-you.webp": "ad6d517e780da976eee401c0f16424a913d6fade"
   },
-  "sources": "d5b3d68a8c7073679036cdbc10c9698a80cc43c35b4d471ecef5249664540c82"
+  "sources": "f0c85cabda44bb6c180b9e783a22bdea849d4ea762caded9ff1c84157ea044f1"
  },
  "installer-answer-file": {
-  "by": "history",
-  "commit": "959ddca20eaade0752984011c6553013c165349a",
-  "files": 38,
-  "made": "2026-11-01T16:52:12-08:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 56,
+  "made": "2026-12-11T19:54Z",
   "outs": {
-   "manual/src/images/installer-answer-file.webp": "80afa5488cdf2c6ce1ff69c582a2d82325071ee5"
+   "manual/src/images/installer-answer-file.webp": "b6db299d493d2dd1c289bcbf4b704c5c90be91fc"
   },
-  "sources": "d5b3d68a8c7073679036cdbc10c9698a80cc43c35b4d471ecef5249664540c82"
+  "sources": "f0c85cabda44bb6c180b9e783a22bdea849d4ea762caded9ff1c84157ea044f1"
  },
  "installer-before-you-start": {
-  "by": "history",
-  "commit": "959ddca20eaade0752984011c6553013c165349a",
-  "files": 38,
-  "made": "2026-11-01T16:52:12-08:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 56,
+  "made": "2026-12-11T19:54Z",
   "outs": {
-   "manual/src/images/installer-before-you-start.webp": "cdc3855866adab4c49c414ec260c1b8a5386f2f3"
+   "manual/src/images/installer-before-you-start.webp": "8c56009d7bd5d2d762fa9f106994816e05f3bdf6"
   },
-  "sources": "d5b3d68a8c7073679036cdbc10c9698a80cc43c35b4d471ecef5249664540c82"
+  "sources": "f0c85cabda44bb6c180b9e783a22bdea849d4ea762caded9ff1c84157ea044f1"
  },
  "installer-bitlocker": {
-  "by": "history",
-  "commit": "959ddca20eaade0752984011c6553013c165349a",
-  "files": 38,
-  "made": "2026-11-01T16:52:12-08:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 56,
+  "made": "2026-12-11T19:54Z",
   "outs": {
-   "manual/src/images/installer-bitlocker.webp": "4cc10b79eff058582ec4987f10d4a1f8cc1a3f02"
+   "manual/src/images/installer-bitlocker.webp": "e18e9e9c857966a3239a82706e1c94be35eeb789"
   },
-  "sources": "d5b3d68a8c7073679036cdbc10c9698a80cc43c35b4d471ecef5249664540c82"
+  "sources": "f0c85cabda44bb6c180b9e783a22bdea849d4ea762caded9ff1c84157ea044f1"
  },
  "installer-done": {
-  "by": "history",
-  "commit": "959ddca20eaade0752984011c6553013c165349a",
-  "files": 38,
-  "made": "2026-11-01T16:52:12-08:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 56,
+  "made": "2026-12-11T19:54Z",
   "outs": {
-   "manual/src/images/installer-done.webp": "35816324905ac14d349871b498ef2500ca843c08"
+   "manual/src/images/installer-done.webp": "db71150f9d202fed55a12ebbdf582c525255d50c"
   },
-  "sources": "d5b3d68a8c7073679036cdbc10c9698a80cc43c35b4d471ecef5249664540c82"
+  "sources": "f0c85cabda44bb6c180b9e783a22bdea849d4ea762caded9ff1c84157ea044f1"
  },
  "installer-encryption": {
-  "by": "history",
-  "commit": "959ddca20eaade0752984011c6553013c165349a",
-  "files": 38,
-  "made": "2026-11-01T16:52:12-08:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 56,
+  "made": "2026-12-11T19:54Z",
   "outs": {
-   "manual/src/images/installer-encryption.webp": "a32cc8f9a9f871af856dfd700a086148b42d97e7"
+   "manual/src/images/installer-encryption.webp": "909572763a7322176f97df411f084eb509c695a7"
   },
-  "sources": "d5b3d68a8c7073679036cdbc10c9698a80cc43c35b4d471ecef5249664540c82"
+  "sources": "f0c85cabda44bb6c180b9e783a22bdea849d4ea762caded9ff1c84157ea044f1"
  },
  "installer-failed": {
-  "by": "history",
-  "commit": "959ddca20eaade0752984011c6553013c165349a",
-  "files": 38,
-  "made": "2026-11-01T16:52:12-08:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 56,
+  "made": "2026-12-11T19:54Z",
   "outs": {
-   "manual/src/images/installer-failed.webp": "61c9267170816bf7249a1da1b620ebdda1fe6416"
+   "manual/src/images/installer-failed.webp": "c7fcb18b49c477bad15828c20f31c0394c01e5f0"
   },
-  "sources": "d5b3d68a8c7073679036cdbc10c9698a80cc43c35b4d471ecef5249664540c82"
+  "sources": "f0c85cabda44bb6c180b9e783a22bdea849d4ea762caded9ff1c84157ea044f1"
  },
  "installer-guidance": {
-  "by": "history",
-  "commit": "959ddca20eaade0752984011c6553013c165349a",
-  "files": 38,
-  "made": "2026-11-01T16:52:12-08:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 56,
+  "made": "2026-12-11T19:54Z",
   "outs": {
-   "manual/src/images/installer-guidance.webp": "9a3dacad499f05e9ad7fa8d93a27259a6205a1d1"
+   "manual/src/images/installer-guidance.webp": "fc5e08226f8349948d7aaacf03185f00f6e7a7b5"
   },
-  "sources": "d5b3d68a8c7073679036cdbc10c9698a80cc43c35b4d471ecef5249664540c82"
+  "sources": "f0c85cabda44bb6c180b9e783a22bdea849d4ea762caded9ff1c84157ea044f1"
  },
  "installer-installing": {
-  "by": "history",
-  "commit": "9640cd8068fb240f23add1fcf615e52dd876566a",
-  "files": 41,
-  "made": "2026-11-01T19:24:44-08:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 56,
+  "made": "2026-12-11T19:54Z",
   "outs": {
-   "manual/src/images/installer-installing.webp": "e610464cec1d20a258953d894e116522aed0b4e6"
+   "manual/src/images/installer-installing.webp": "7bd9b020ba6907f7056631a6d0456e9fdb5c3b4b"
   },
-  "sources": "053e9066ad235c23bc531c342b1d7a7a6761d729091e2078fd8a39cbba7b537d"
+  "sources": "f0c85cabda44bb6c180b9e783a22bdea849d4ea762caded9ff1c84157ea044f1"
  },
  "installer-kind-of-computer": {
-  "by": "history",
-  "commit": "959ddca20eaade0752984011c6553013c165349a",
-  "files": 38,
-  "made": "2026-11-01T16:52:12-08:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 56,
+  "made": "2026-12-11T19:54Z",
   "outs": {
-   "manual/src/images/installer-kind-of-computer.webp": "adc584a9881c85822a64ef2a73fcfd4c00ecced2"
+   "manual/src/images/installer-kind-of-computer.webp": "35deeea5d9c71de1a3acd2fd7ca2dea316ea1383"
   },
-  "sources": "d5b3d68a8c7073679036cdbc10c9698a80cc43c35b4d471ecef5249664540c82"
+  "sources": "f0c85cabda44bb6c180b9e783a22bdea849d4ea762caded9ff1c84157ea044f1"
  },
  "installer-server-text-mode-role": {
-  "by": "history",
-  "commit": "959ddca20eaade0752984011c6553013c165349a",
-  "files": 38,
-  "made": "2026-11-01T16:52:12-08:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 56,
+  "made": "2026-12-11T19:54Z",
   "outs": {
-   "manual/src/images/installer-server-text-mode-role.webp": "77e21b621b1f6e85bab6104c73fb6bafe197e23d"
+   "manual/src/images/installer-server-text-mode-role.webp": "31993c971885234cbd04d037af18a634c5f608d0"
   },
-  "sources": "d5b3d68a8c7073679036cdbc10c9698a80cc43c35b4d471ecef5249664540c82"
+  "sources": "f0c85cabda44bb6c180b9e783a22bdea849d4ea762caded9ff1c84157ea044f1"
  },
  "installer-summary": {
-  "by": "history",
-  "commit": "959ddca20eaade0752984011c6553013c165349a",
-  "files": 38,
-  "made": "2026-11-01T16:52:12-08:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 56,
+  "made": "2026-12-11T19:54Z",
   "outs": {
-   "manual/src/images/installer-summary.webp": "5fd8a8f05be8a3082d5c8c001ec2c5d985d2a298"
+   "manual/src/images/installer-summary.webp": "54483a9da2a69ad51f85bbf603b206bf41c6273f"
   },
-  "sources": "d5b3d68a8c7073679036cdbc10c9698a80cc43c35b4d471ecef5249664540c82"
+  "sources": "f0c85cabda44bb6c180b9e783a22bdea849d4ea762caded9ff1c84157ea044f1"
  },
  "installer-text-mode-about-you": {
-  "by": "history",
-  "commit": "959ddca20eaade0752984011c6553013c165349a",
-  "files": 38,
-  "made": "2026-11-01T16:52:12-08:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 56,
+  "made": "2026-12-11T19:54Z",
   "outs": {
    "manual/src/images/installer-text-mode-about-you.webp": "0e42d8eb36730db38c62ec0ea171ff41c1dd7a15"
   },
-  "sources": "d5b3d68a8c7073679036cdbc10c9698a80cc43c35b4d471ecef5249664540c82"
+  "sources": "f0c85cabda44bb6c180b9e783a22bdea849d4ea762caded9ff1c84157ea044f1"
  },
  "installer-text-mode-summary": {
-  "by": "history",
-  "commit": "959ddca20eaade0752984011c6553013c165349a",
-  "files": 38,
-  "made": "2026-11-01T16:52:12-08:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 56,
+  "made": "2026-12-11T19:54Z",
   "outs": {
    "manual/src/images/installer-text-mode-summary.webp": "a4213c836e431163d54359be75140ac9d63b6301"
   },
-  "sources": "d5b3d68a8c7073679036cdbc10c9698a80cc43c35b4d471ecef5249664540c82"
+  "sources": "f0c85cabda44bb6c180b9e783a22bdea849d4ea762caded9ff1c84157ea044f1"
  },
  "installer-text-mode-where": {
-  "by": "history",
-  "commit": "959ddca20eaade0752984011c6553013c165349a",
-  "files": 38,
-  "made": "2026-11-01T16:52:12-08:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 56,
+  "made": "2026-12-11T19:54Z",
   "outs": {
    "manual/src/images/installer-text-mode-where.webp": "decf528f726b781c52ddd4b44e572e56b3504cf4"
   },
-  "sources": "d5b3d68a8c7073679036cdbc10c9698a80cc43c35b4d471ecef5249664540c82"
+  "sources": "f0c85cabda44bb6c180b9e783a22bdea849d4ea762caded9ff1c84157ea044f1"
  },
  "installer-where-alongside-windows": {
-  "by": "history",
-  "commit": "959ddca20eaade0752984011c6553013c165349a",
-  "files": 38,
-  "made": "2026-11-01T16:52:12-08:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 56,
+  "made": "2026-12-11T19:54Z",
   "outs": {
-   "manual/src/images/installer-where-alongside-windows.webp": "256ed4ec01a0b6ddb289da1ce20b17421dbe84ac"
+   "manual/src/images/installer-where-alongside-windows.webp": "dbd947536f4751e13fb0304cc5329936accd2984"
   },
-  "sources": "d5b3d68a8c7073679036cdbc10c9698a80cc43c35b4d471ecef5249664540c82"
+  "sources": "f0c85cabda44bb6c180b9e783a22bdea849d4ea762caded9ff1c84157ea044f1"
  },
  "installer-where-erase": {
-  "by": "history",
-  "commit": "959ddca20eaade0752984011c6553013c165349a",
-  "files": 38,
-  "made": "2026-11-01T16:52:12-08:00",
+  "by": "media run",
+  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "files": 56,
+  "made": "2026-12-11T19:54Z",
   "outs": {
-   "manual/src/images/installer-where-erase.webp": "641d47facc14dfcca4284492845bd60659e6d679"
+   "manual/src/images/installer-where-erase.webp": "b8fb7abb98f35a0bd98fe59d31885a12ca3becae"
   },
-  "sources": "d5b3d68a8c7073679036cdbc10c9698a80cc43c35b4d471ecef5249664540c82"
+  "sources": "f0c85cabda44bb6c180b9e783a22bdea849d4ea762caded9ff1c84157ea044f1"
  },
  "lab-board-activity": {
   "by": "media run",
