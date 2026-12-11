@@ -35,12 +35,11 @@ egress:
   # What the proxy lets through (egress_rules.py: `name`, `.suffix` or `re:<regex>`).
   # Modelled on our own lab's shells (homelab helm/egress-proxy): GitHub, the Actions
   # runner's hosts, the model APIs the accounts use and the package registries.
-  # `extraHosts` adds to it.
+  # `extraHosts` adds to it. Not uploads.github.com: a shell uploads no releases, as in our lab.
   hosts:
     - {match: github.com, why: "GitHub: clones, fetches and pushes over HTTPS"}
     - {match: api.github.com, why: "GitHub's API"}
     - {match: codeload.github.com, why: "repository archives and action downloads"}
-    - {match: uploads.github.com, why: "release uploads by the company's own workflows"}
     - {match: .githubusercontent.com, why: "raw files, release assets, the Actions runner's own services"}
     - {match: "re:^productionresultssa[0-9]{1,2}\\.blob\\.core\\.windows\\.net$", why: "Actions logs, artifacts and caches"}
     - {match: ghcr.io, why: "GitHub's container registry"}
