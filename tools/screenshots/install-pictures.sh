@@ -36,7 +36,8 @@ PYTHONPATH=$repo/lib python3 "$repo/bin/bromigos-welcome-console" --render "$wor
 echo "== Field Kit in kitty, against term-capture.sh's stand-in engine"
 fk=$work/fk; mkdir -p "$fk"
 stub=$(mktemp -d); rt=$(mktemp -d); chmod 700 "$rt"
-trap 'kill "${tpid:-}" "${wpid:-}" 2>/dev/null; rm -rf "$stub" "$rt"' EXIT
+# set -e reaches the trap too: kill on processes already gone must not fail the run
+trap 'kill "${tpid:-}" "${wpid:-}" 2>/dev/null || true; rm -rf "$stub" "$rt"' EXIT
 sed -n '/^cat > "\$stub\/fieldkit-engine" <<S$/,/^S$/p' "$repo/iso/fieldkit/term-capture.sh" | sed '1d;$d' \
     | sed 's#\$url#https://accounts.bromigos.org/device?user_code=KPGGZFVT#; s/\\\$/$/g; s/"hostname":"echo"/"hostname":"alex-pc"/' \
     >"$stub/fieldkit-engine"
