@@ -19,17 +19,20 @@ from test_ghosts import Base, G
 import bromigos_gsetup as GS
 
 ACCOUNT = "agents@example.com"
+NEW = GS.default_project("example-co", ACCOUNT)   # the id a new project gets: keyed to the company's main account
 
 
 class FakeGcloud:
     """gcloud as the command runs it: one project that is there or not, its APIs, and every call kept."""
 
-    def __init__(self, accounts=(ACCOUNT,), exists=False, on=(), owners=None, orgs=("123456789",)):
+    def __init__(self, accounts=(ACCOUNT,), exists=False, on=(), owners=None, orgs=("123456789",), ids=None):
         self.accounts = list(accounts)
         self.orgs = list(orgs)            # the organisations the account sees; none: a personal account
         self.active = self.accounts[0] if self.accounts else ""   # gcloud's active account (`config get-value account`)
         self.exists = exists
         self.owners = owners              # the accounts that may open the project; None: every account
+        self.ids = ids                    # the ids that are there (with `exists`); None: whichever is asked
+        self.made = set()                 # the ids this run made: the account's own
         self.on = set(on)
         self.calls = []
         self.denied_once = False          # the first `services enable` is billed to another project and refused
@@ -49,9 +52,10 @@ class FakeGcloud:
             self.active = ""
             return 0, "", "Unset property [core/account]."
         if argv[:3] == ["gcloud", "projects", "describe"]:
-            if self.exists and (self.owners is None or account in self.owners):
+            there = self.exists and (self.ids is None or argv[3] in self.ids)
+            if argv[3] in self.made or (there and (self.owners is None or account in self.owners)):
                 return 0, json.dumps({"projectId": argv[3], "lifecycleState": "ACTIVE"}), ""
-            if self.exists:                # gcloud's own words, the same as for an id nobody has
+            if there:                # gcloud's own words, the same as for an id nobody has
                 return 1, "", (f"ERROR: (gcloud.projects.describe) [{account}] does not have permission to access projects instance "
                                f"[{argv[3]}] (or it may not exist): The caller does not have permission. This command is authenticated "
                                f"as {account} which is the active account specified by the [core/account] property.")
@@ -59,10 +63,11 @@ class FakeGcloud:
         if argv[:3] == ["gcloud", "organizations", "list"]:
             return 0, json.dumps([{"name": f"organizations/{o}", "displayName": "example.com"} for o in self.orgs]), ""
         if argv[:3] == ["gcloud", "projects", "create"]:
-            if self.exists:
+            if argv[3] in self.made or (self.exists and (self.ids is None or argv[3] in self.ids)):
                 return 1, "", ("ERROR: (gcloud.projects.create) Project creation failed. The project ID you specified is already "
                                "in use by another project. Please try an alternative ID.")
             self.exists = True
+            self.made.add(argv[3])
             return 0, "", "Create in progress... done."
         if argv[:3] == ["gcloud", "services", "list"]:
             return 0, json.dumps([{"config": {"name": n}} for n in sorted(self.on)]), ""
@@ -132,7 +137,7 @@ class GoogleSetup(Base):
         tools = FakeGcloud()
         code, out, err = self.setup_cli(tools, "--yes", "--no-browser")
         self.assertEqual((code, err), (0, ""), out)
-        self.assertIn(f"Using {ACCOUNT}, project example-co-agents.", out)
+        self.assertIn(f"Using {ACCOUNT}, project {NEW}.", out)
         for call in tools.gcloud_calls():                                  # never this computer's default account
             self.assertIn(f"--account={ACCOUNT}", call)
         create = next(c for c in tools.calls if c[:3] == ["gcloud", "projects", "create"])
@@ -146,6 +151,29 @@ class GoogleSetup(Base):
         self.assertNotIn(f"{self.url}/v1/connect/google/callback", out)
         self.assertIn("Then run this again", out)
         self.assertEqual(self.store.command.clients, [])
+
+    def test_a_plain_id_someone_else_holds_gets_the_accounts_own_id(self):
+        """2026-12-11: `personal-agents` was someone else's project, and the run stopped at "exists but
+        … can't open it". With no --project, the plain id nobody here can open is passed over for
+        the company's own id, checked before anything is made, and that one is made."""
+        tools = FakeGcloud(exists=True, owners=set(), ids={"example-co-agents"})
+        code, out, err = self.setup_cli(tools, "--yes", "--no-browser")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn(f"Using {ACCOUNT}, project {NEW}.", out)
+        self.assertIn("the plain example-co-agents may be someone else's", " ".join(out.split()))
+        create = next(c for c in tools.calls if c[:3] == ["gcloud", "projects", "create"])
+        self.assertEqual(create[3], NEW)
+        # Run again: the same id, there already now.
+        tools.calls.clear()
+        code, out, err = self.setup_cli(tools, "--yes", "--no-browser")
+        self.assertIn(f"Using {ACCOUNT}, project {NEW}.", out)
+        self.assertFalse([c for c in tools.calls if c[:3] == ["gcloud", "projects", "create"]])
+
+    def test_a_company_set_up_before_keeps_its_plain_project(self):
+        tools = FakeGcloud(exists=True, ids={"example-co-agents"})
+        code, out, err = self.setup_cli(tools, "--yes", "--no-browser")
+        self.assertIn(f"Using {ACCOUNT}, project example-co-agents.", out)
+        self.assertFalse([c for c in tools.calls if c[:3] == ["gcloud", "projects", "create"]])
 
     def test_an_account_with_no_organisation_gets_an_external_app_in_production(self):
         tools = FakeGcloud(orgs=())
@@ -248,7 +276,7 @@ class GoogleSetup(Base):
 
     def test_a_taken_id_no_account_here_can_open_is_said_plainly(self):
         tools = FakeGcloud(accounts=["nick@example.com"], exists=True, owners=set())
-        code, out, err = self.setup_cli(tools, "--account", "nick@example.com", "--yes", "--no-browser")
+        code, out, err = self.setup_cli(tools, "--account", "nick@example.com", "--project", "example-co-agents", "--yes", "--no-browser")
         self.assertEqual(code, 3, out)
         self.assertIn("nick@example.com can't open a project example-co-agents: either there is none yet", " ".join(out.split()))
         self.assertIn("The project example-co-agents exists but nick@example.com can't open it: another account made it, "
@@ -396,7 +424,7 @@ class Helpers(unittest.TestCase):
     def test_a_personal_accounts_steps(self):
         self.assertTrue(GS.consumer("someone@gmail.com"))
         self.assertTrue(GS.consumer("someone@GoogleMail.com"))
-        self.assertFalse(GS.consumer("nick@bromigos.org"))
+        self.assertFalse(GS.consumer("someone@example.org"))
         steps = GS.console_steps("personal-agents", "https://sessions.local", "Personal", personal=True, account="someone@gmail.com")
         self.assertEqual([h for h, _u, _l in steps], ["The consent screen", "Who may sign in, and for how long", "The two clients"])
         self.assertIn("Audience: External", " ".join(steps[0][2]))
@@ -412,6 +440,13 @@ class Helpers(unittest.TestCase):
         self.assertEqual(GS.default_project("example-co"), "example-co-agents")
         long = GS.default_project("a-company-with-a-very-long-name")
         self.assertTrue(GS.PROJECT.fullmatch(long), long)
+        # Keyed to an account: the same account (any case) always gets the same id, another another.
+        own = GS.default_project("personal", "someone@gmail.com")
+        self.assertRegex(own, r"\Apersonal-agents-[0-9a-f]{6}\Z")
+        self.assertEqual(own, GS.default_project("personal", " Someone@Gmail.com "))
+        self.assertNotEqual(own, GS.default_project("personal", "another@gmail.com"))
+        for company in ("personal", "a-company-with-a-very-long-name", "abcdefghijklmnopqrstuvwxyz0123"):
+            self.assertTrue(GS.PROJECT.fullmatch(GS.default_project(company, "someone@gmail.com")), company)
 
     def test_every_call_names_the_account(self):
         self.assertEqual(GS.gcloud("a@example.com", "projects", "describe", "p-1234", billing="p-1234"),
