@@ -552,10 +552,11 @@ Two outside practices shaped this page:
 
 ## Planned worlds
 
-> **Planned.** None of these worlds is built. Cinder, Lowtown, Highwind and Deepvein ship
-> today as colour themes, with the den behind them. Cradle has no theme yet. The order of
-> work is Cinder, then Lowtown, Highwind, Deepvein and Cradle. Rime and Sunder were the
-> first to be built ([above](#rime)).
+> **Planned.** None of these worlds is built, apart from Sunder. Cinder, Lowtown, Highwind
+> and Deepvein ship today as colour themes, with the den behind them. Cradle has no theme
+> yet. The order of work is Cinder, then Lowtown, Highwind, Deepvein and Cradle. Rime and
+> Sunder were the first to be built ([above](#rime)). Sunder's design is here too, marked
+> provisional, because its names and its lore review aren't settled yet.
 
 Each design below follows the same data mapping, so you can compare them.
 
@@ -713,6 +714,87 @@ screen locks.
 When the relay transmits, the crystals resonate, and the miners say the caves sing back.
 That's all the singing is in this scene: the relay on air. Nothing in the scene ties it to
 the Echo.
+
+### Sunder (provisional)
+
+> **Provisional.** Sunder's painted world ships today ([above](#sunder)). This is its
+> design, in the same shape as the others, and it stays provisional. Its names aren't
+> cleared and its lore isn't reviewed against the world bible yet. What's still owed is
+> listed at the end of this entry.
+
+A salvage desert of wrecks and clans: hot, bright and resourceful. Ochre dunes, the hulls
+of fallen dreadnoughts, patched sailcloth, and two suns, a white one and a small red one.
+
+**Scene.** From the open dunes at night, looking at the Spine. The Spine is a fallen
+cruiser's spine, half sunk in the sand, with the relay mast welded to it. Its flame is a
+weld bead worn bright. Beyond it lie other wrecks: a Drift long-hauler and an ore hauler
+that came down long ago, with the clans' lamps in their hulls. The small red sun's last
+glow sits on the horizon.
+
+**Keeper.** Tamsin Rook, sorting salvage on the Spine with her toolbag and lantern. She
+works while you work, rests against the mast when you're idle, and sleeps under a tarp
+when the screen locks.
+
+- **Agents:** salvage rovers, small tracked machines crawling the dunes with work lamps.
+  One that needs you turns toward the Spine and flashes its lamp. A finished one parks in
+  the Spine's lee and its lamp goes out.
+- **Network:** a night caravan of armoured cargo-beasts towing laden sledges, longer with
+  more traffic. Drift craft cross the sky now and then too.
+- **Notifications:** a heliograph flash from another wreck, and an answer from a second
+  one. A critical one is red, from every wreck at once.
+- **CPU:** a sandstorm, from clear air to a full storm.
+- **Lab health:** the sky. It's clear when everything is up, hazy orange when something is
+  degraded, and a red storm-wall rolls in when something is down.
+- **Fills:** a salvage crane lifts a hull plate cleanly for a win, or drops it for a loss.
+- **VECTOR:** a scout drone with a wind-vane, hovering off the Spine.
+- **Activity:** scrap lizards sun on the warm plating while you work, and hide when you're
+  idle.
+- **Sound:** wind over sand, sailcloth snapping, metal ticking as it heats and cools,
+  crane cable creaking.
+- **Lock screen:** the scene through a wreck's sand-pitted cockpit window, and sand that
+  drifts over the emblem after the screen locks.
+- **Mark:** the flame welded on hull plate, with the seam's weld bead under it and the
+  dune line below. The ring is the white sun off hull plate. The tuning gap is a
+  heliograph's flashes, short and long, with the mirror at twelve. The flame is black and
+  gives no light, as at every post.
+- **Motto:** "ONE WRECK'S END · ANOTHER POST'S PART ·", a working motto.
+- **TV:** none. Tamsin works in the open on the Spine's plating, with no shelter where a
+  set would sit. The heliographs already carry the notifications as flashes of light, and
+  a lit screen would compete with them. So Sunder has no `[tv]`
+  ([A world's TV](#a-worlds-tv)).
+
+**Canon blurb.** This is the only lore text the repository holds for Sunder. It's
+Sunder's `canon` in `themes/sunder/theme.toml`, and it's public:
+
+> Sunder has two suns, the white one and the small red one the clans call the Debtor. The
+> cartels' dreadnoughts came down over the dunes one by one when nobody paid to keep them
+> up, and the clans live inside the wrecks now, flashing heliographs between them by day.
+> Tamsin Rook keeps the Spine. These are hot metal and sand, with the Debtor for an alarm.
+
+**Still owed.** The design stays provisional until both of these are done. The world
+bible's owner decides them ([Who decides](#who-decides)), not a builder.
+
+- **Name clearance.** Each name below is a working name until the world bible's owner
+  clears it:
+  - Sunder, the world;
+  - the Spine, the post;
+  - Tamsin Rook, the keeper;
+  - the Debtor, the small red sun;
+  - salvage rovers, the agents' machines;
+  - the Drift, whose long-hauler lies among the wrecks and whose craft cross the sky;
+  - the motto, "ONE WRECK'S END · ANOTHER POST'S PART ·".
+- **Lore review.** A second model reviews this design and the canon blurb against the
+  world bible itself, `agents/LORE.md` in the platform repository. A review of the public
+  lore export doesn't count. The review checks three of the bible's sections:
+  - the tone pillars, for the scene, the keeper and the creatures;
+  - the IP boundary, so the desert, its two suns and its wrecks stay clear of any famous
+    franchise;
+  - the established canon, so the Spine, Tamsin, the Debtor, the dreadnoughts, the clans
+    and the Drift craft overhead agree with it.
+
+If a name changes when it's cleared, rename it here, in the [Sunder](#sunder) section
+above, and in `themes/sunder/`. The fills' crane and the twin suns in the sky are still to
+be built.
 
 ### Cradle
 
