@@ -746,7 +746,13 @@ function ovNow(o: Obj): OvNow | null {
     schedule_id: strOrNull(o.schedule_id), open: open(o.open),
     // a phase the page doesn't know stays a word of its own; the station draws it as unknown (lib/station/phases.ts)
     phase: (SHIFT_PHASES as readonly unknown[]).includes(o.phase) ? (o.phase as ShiftPhase) : "unknown",
-    waiting_on: strOrNull(o.waiting_on) };
+    waiting_on: strOrNull(o.waiting_on), stop: stopOf(o.stop) };
+}
+
+/** A Going on now line's Stop place: a web address only, so a javascript: or a desktop's own address opens nothing. */
+function stopOf(v: unknown): OvNow["stop"] {
+  const s = obj(v), open = webUrl(s?.open);
+  return s && open ? { open, say: str(s.say) } : null;
 }
 
 function ovDone(o: Obj): OvDone | null {

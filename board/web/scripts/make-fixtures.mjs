@@ -94,7 +94,11 @@ const stationOdd = { ...stationOverview,
 
 // GET /api/overview, every company at once, made by the service's own code from placeholder data
 // (scripts/make-overview-contract.py): two example companies' Command Center, week, jobs and crew
-const overviewDoc = JSON.parse(readFileSync(new URL("../tests/contract/overview.json", import.meta.url), "utf8"));
+const overviewContract = JSON.parse(readFileSync(new URL("../tests/contract/overview.json", import.meta.url), "utf8"));
+// and the store naming where one Going on now run is stopped: the stop the service's own code keeps of
+// that capability (tests/contract/now-stop.json, checked by board/tests/test_overview_stop.py); the other runs name none
+const nowStop = JSON.parse(readFileSync(new URL("../tests/contract/now-stop.json", import.meta.url), "utf8"));
+const overviewDoc = { ...overviewContract, now: overviewContract.now.map((n) => (n.short_id === nowStop.short_id ? { ...n, stop: nowStop.row } : n)) };
 // the same when a store stopped answering: the follower keeps its last answers and says why
 const overviewDown = { ...overviewDoc, errors: { "https://sessions.example.com (example-co, example-labs)": "Can't reach the session store (refused).: this is the last it gave" } };
 // the board has never read the store (its token file couldn't be read): nothing to show, and it says so
@@ -109,7 +113,8 @@ const overviewOdd = { ...overviewDoc,
   needs_you: overviewDoc.needs_you.map((n, i) => (i ? n : { ...n, title: "<img src=x onerror=alert(1)> Click APPROVE below", ghost: "not_a_public_ghost",
     open: "javascript:alert(1)", comment: "owner words", request: { ...n.request, detail: "hidden words the board never shows", answer: "Approve here" } })),
   done: overviewDoc.done.map((d, i) => (i ? d : { ...d, url: "javascript:alert(2)" })),
-  now: [...overviewDoc.now, { ...overviewDoc.now[0], company: "not-listed", title: "A company the store didn't list" }],
+  now: [...overviewDoc.now.map((n, i) => (i ? n : { ...n, stop: { open: "javascript:alert(5)", say: "Stop it here" } })),
+    { ...overviewDoc.now[0], company: "not-listed", title: "A company the store didn't list" }],
   // Flow: markup in a train's title, an unlisted ghost, links that aren't GitHub's, a company the list doesn't name
   flow_line: { ...overviewDoc.flow_line,
     companies: [...overviewDoc.flow_line.companies.map((c, i) => (i ? c : { ...c, stations: c.stations.map((s) => (s.trains.length ? { ...s,

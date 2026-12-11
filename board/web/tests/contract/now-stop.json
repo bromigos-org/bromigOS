@@ -1,0 +1,13 @@
+{
+ "about": "The store's control capability on one Going on now run (GS-31, a fleet task), and the stop the service keeps of it (bromigos_homelab.overview.clean_command; board/tests/test_overview_stop.py checks they agree). scripts/make-fixtures.mjs puts that stop on the run's line in the page's fixtures.",
+ "short_id": "GS-31",
+ "capability": {
+  "state": "elsewhere",
+  "say": "Take the ghost label off issue #31 to stop it.",
+  "open": "https://github.com/example-labs/game/issues/31"
+ },
+ "row": {
+  "open": "https://github.com/example-labs/game/issues/31",
+  "say": "Take the ghost label off issue #31 to stop it."
+ }
+}

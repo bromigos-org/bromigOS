@@ -50,6 +50,11 @@ the ticket's own.
 
 Who is working on what, and for how long. Click a row to open its session.
 
+On the Lab board, a row whose session store says where its run is stopped has a round
+button with a square, **Open stop controls**. It opens that place in a new tab, such as the
+ghost's GitHub issue, and you stop the run there. Hover over it to read how, in the store's
+words. A row with no such place has no button. See [Steer a ghost](steering.md).
+
 ### Coming up
 
 The rest of today's scheduled jobs, then the week as a bar a day. Click the week to open the

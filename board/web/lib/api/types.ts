@@ -813,6 +813,9 @@ export interface OvNow {
   /** Where its work is, from the store's raw words ("unknown" for a word the page doesn't know). */
   phase: ShiftPhase;
   waiting_on: string | null;
+  /** Where the store says the run is stopped (its control capability's web address and its words), or
+   *  null. The board opens that place; it never stops a run itself (docs/shift.md). */
+  stop: { open: string; say: string } | null;
 }
 
 export type OvDoneKind = "merged" | "closed" | "digest" | "finding" | "failed";

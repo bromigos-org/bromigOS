@@ -263,8 +263,23 @@ function NowLine({ n, co, now }: { n: OvNow; co: OvCompany | undefined; now: num
     </span>
   );
   const hint = `${who} on ${n.title}: ${n.phrase || n.lane}${n.since ? `, for ${ago(n.since, now)}` : ""}. ${link ? "Opens it in its company's room" : ""}`;
-  return link ? <a className="gx-card ov-now" href={link} title={hint}>{body}</a> : <div className="gx-card ov-now" title={hint}>{body}</div>;
+  const card = link ? <a className="gx-card ov-now" href={link} title={hint}>{body}</a> : <div className="gx-card ov-now" title={hint}>{body}</div>;
+  if (!n.stop) return card;
+  // the store names where this run is stopped: the board opens that place, it never stops a run itself
+  return (
+    <div className="ov-nowrow">
+      {card}
+      <a className="gx-ib ov-stop" href={n.stop.open} target="_blank" rel="noreferrer noopener" aria-label="Open stop controls"
+        title={`Open stop controls: where ${who}'s run on ${n.title} is stopped, at ${host(n.stop.open)}, in a new tab.${n.stop.say ? ` ${n.stop.say}` : ""} ${STOP_WORDS}`}>
+        <Icon id="i-stop" size={16} />
+      </a>
+    </div>
+  );
 }
+
+/** What a Stop means, in the shift window's words (lib/bromigos_ghostwords.py STOP_WORDS). */
+const STOP_WORDS = "Stop ends the run now. The work goes to checks and review. Restart the ticket manually.";
+const host = (url: string) => new URL(url).host;
 
 const CAL_STATE: Record<string, string> = { planned: "", paused: "paused", running: "running", filed: "filed", failed: "failed", missed: "missed", due: "due",
   overdue: "overdue" };

@@ -207,6 +207,20 @@ def _draft(d):
             "pr_url": S.link(pr.get("url")), "because": _one(d.get("because"), ("asked", "feedback"))}
 
 
+def _stop(n):
+    """Where the store says a running session is stopped: its control capability (an older
+    writer's `steer`), the one the shift window's Stop opens, as {"open", "say"}; None when it names
+    no usable place. The Lab board is a web page, so only a web address counts: a Herdr pane or
+    BRODEC opens on a desktop. The board opens the place; it never stops a run itself."""
+    caps = n.get("capabilities")
+    if not isinstance(caps, dict):
+        return None
+    ctl = next(c for c in S.capabilities({"capabilities": caps}) if c["name"] == "control")
+    if not S.W.can_stop(ctl) or not S.link(ctl["open"]):
+        return None
+    return {"open": ctl["open"], "say": ctl["say"]}
+
+
 def clean_command(doc):
     if not isinstance(doc, dict):
         raise S.ShiftError("The session store's Command Center wasn't an object.", 4)
@@ -249,6 +263,9 @@ def clean_command(doc):
                     "phrase": S.plain_phrase(n.get("phrase")) if _text(n.get("phrase"), 120) else "", "next_actor": _one(n.get("next_actor"), NEXT), "since": _time(n.get("since")),
                     "attempt": {"number": _int(att.get("number"), 1, 999), "mode": _re(att.get("mode"), _WORD)} if att else None,
                     "schedule_id": _re(n.get("schedule_id"), _JOB), "open": _re(n.get("open"), _OPEN)})
+        stop = _stop(n)
+        if stop:                    # only when the store names one, so an older store's rows stay as they were
+            now[-1]["stop"] = stop
     done = []
     for n in _list(doc.get("done"), MAX_ITEMS["done"]):
         kind = _one(n.get("kind"), DONE_KINDS)

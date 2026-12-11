@@ -142,6 +142,9 @@ bromigOS opens that place for you:
   **Stop**, the button with a square, opens the place where it can be stopped. Hover over
   either to read where, in the store's words. A button is greyed out when the session names no such
   place. **Watch** follows its events in a terminal, and never takes control.
+- **On the Lab board's Command Center**, a row under Going on now has a round button with a
+  square, **Open stop controls**, when the store names a web page where the run is stopped.
+  It opens that page in a new tab. A row with no such page has no button.
 - **In the lab console's Shift tab**, <kbd>s</kbd> opens the place where the session is
   steered, and <kbd>Enter</kbd> opens it where it lives.
 - **In a terminal**, `bromigos ghosts show GS-12` lists "What you can do, and where". Its

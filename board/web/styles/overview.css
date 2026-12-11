@@ -38,6 +38,12 @@
 .ov-draft .small { color: var(--ink2); }
 .ov-draft a { color: var(--info); text-decoration: underline; text-underline-offset: 2px; }
 .ov-now .gx-text { gap: 3px; }
+/* a running line the store names a Stop place for: a round stop icon in the card's corner, under the time,
+   that opens that place; a sibling of the line's own link, so the card keeps its width and the links never nest */
+.ov-nowrow { position: relative; }
+.ov-nowrow > .ov-now .gx-text { padding-right: 38px; }   /* the text clears the icon; the time keeps its column */
+.ov-stop { position: absolute; right: 10px; bottom: 10px; width: 32px; padding: 0; text-decoration: none; }
+.ov-stop:hover, .ov-stop:focus-visible { background: var(--red-tint); color: var(--red-text); }
 .ov-done-word { font-weight: 600; color: var(--done); }
 .ov-done-word.ov-d-failed { color: var(--amber-text); }
 .ov-done-word.ov-d-finding { color: var(--info); }
