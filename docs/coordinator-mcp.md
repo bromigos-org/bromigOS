@@ -65,7 +65,7 @@ adds the server to `DIR/.mcp.json` (Claude Code's project servers) and turns it 
 
 ## The tools
 
-Every tool answers one JSON object (MCP `structuredContent`, as its `outputSchema` says, beside a short text); a refusal is an error result with `error` in words and, from the store, its `status`. A number the store can't know is null with its reason, never a zero.
+Every tool answers one JSON object (MCP `structuredContent`, as its `outputSchema` says, beside a short text); a refusal is an error result with `error` in words and, from the store, its `status`. A number the store can't know is null with its reason, never a zero. Arguments are held to the tool's `inputSchema` before the store is asked: a whole number sent as `7.0` or `"7"` is sent as 7, and one outside its range (days are 7 to 90, as the store's `/v1/stats` takes them) is refused here in words that name the range, where the store would answer only "bad request". `tests/ghosts/store_contract.json` is what the store accepts on these reads; the tests' stand-in store refuses the rest as the store does, and the store's own tests hold it to the same file.
 
 ### The entry set
 

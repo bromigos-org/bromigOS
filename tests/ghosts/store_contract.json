@@ -1,0 +1,70 @@
+{
+  "about": "What the session store accepts on the overview reads the coordinator's MCP server makes (bromigos-org/agents, sessions/sessions.py OVERVIEW_QUERY and _overview, sessions/stats.py MIN_DAYS, MAX_DAYS and BUCKETS). Anything else is a bare 400 \"bad request\". The fake store (fake_seat.py) holds every read to it, and agents' sessions/tests/test_client_contract.py holds the store to its copy, sessions/tests/client_contract.json: change both together.",
+  "source": "bromigos-org/agents@409e4b0e",
+  "routes": {
+    "/v1/stats": {
+      "params": [
+        "companies",
+        "days",
+        "bucket"
+      ],
+      "numbers": {
+        "days": [
+          7,
+          90
+        ]
+      },
+      "choices": {
+        "bucket": [
+          "day",
+          "week"
+        ]
+      }
+    },
+    "/v1/command": {
+      "params": [
+        "companies",
+        "days",
+        "done_limit",
+        "view"
+      ],
+      "numbers": {
+        "days": [
+          1,
+          31
+        ],
+        "done_limit": [
+          1,
+          100
+        ]
+      },
+      "choices": {
+        "view": [
+          "",
+          "full",
+          "counts"
+        ]
+      }
+    },
+    "/v1/tracker": {
+      "params": [
+        "companies",
+        "assignee",
+        "open"
+      ],
+      "numbers": {},
+      "choices": {
+        "open": [
+          "",
+          "true",
+          "false"
+        ]
+      }
+    }
+  },
+  "companies": {
+    "most": 20,
+    "pattern": "^[a-z0-9][a-z0-9-]{0,40}$"
+  },
+  "number_pattern": "^(0|[1-9][0-9]{0,18})$"
+}
