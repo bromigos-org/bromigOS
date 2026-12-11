@@ -40,11 +40,13 @@ test("a run with a Stop place: a round icon button that opens it; the others hav
 });
 
 test("a Stop address that isn't a web address opens nothing: no button", async ({ page }) => {
-  // command-odd: the first run's stop is a javascript: address; the run the store named a web address for keeps its button
+  // command-odd: the Shift doctor's run (GS-5) has a javascript: stop; GS-31 keeps the web address the store named for it
   const o = await open(page, "command-odd", "room");
   const col = page.locator("section.ov .gx-col", { hasText: "Going on now" });
   await expect(col.locator("li", { hasText: "Shift doctor" }).locator(".ov-stop")).toHaveCount(0);
   await expect(col.locator(".ov-stop")).toHaveCount(1);
+  const kept = col.locator("li", { hasText: "Fix the checkout redirect" }).getByRole("link", { name: "Open stop controls", exact: true });
+  await expect(kept).toHaveAttribute("href", STOP.row.open);
   for (const a of await col.locator("a").all()) expect(await a.getAttribute("href")).not.toMatch(/^javascript:/i);
   expect(o.errors).toEqual([]);
 });

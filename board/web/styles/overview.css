@@ -41,9 +41,11 @@
 /* a running line the store names a Stop place for: a round stop icon in the card's corner, under the time,
    that opens that place; a sibling of the line's own link, so the card keeps its width and the links never nest */
 .ov-nowrow { position: relative; }
-.ov-nowrow > .ov-now .gx-text { padding-right: 38px; }   /* the text clears the icon; the time keeps its column */
-.ov-stop { position: absolute; right: 10px; bottom: 10px; width: 32px; padding: 0; text-decoration: none; }
-.ov-stop:hover, .ov-stop:focus-visible { background: var(--red-tint); color: var(--red-text); }
+.ov-nowrow > .ov-now .gx-text { padding-right: 42px; }   /* the text clears the icon; the time keeps its column */
+/* the line's only action: a red ring and a larger square, so it stands out from the card */
+.ov-stop { position: absolute; right: 10px; bottom: 10px; width: 36px; height: 36px; min-width: 36px; padding: 0; text-decoration: none;
+  color: var(--red-text); background: var(--red-tint); box-shadow: inset 0 0 0 1.5px var(--red); }
+.ov-stop:hover, .ov-stop:focus-visible { background: color-mix(in srgb, var(--red) 28%, var(--red-tint)); color: var(--ink); }
 .ov-done-word { font-weight: 600; color: var(--done); }
 .ov-done-word.ov-d-failed { color: var(--amber-text); }
 .ov-done-word.ov-d-finding { color: var(--info); }

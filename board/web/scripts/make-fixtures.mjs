@@ -113,7 +113,8 @@ const overviewOdd = { ...overviewDoc,
   needs_you: overviewDoc.needs_you.map((n, i) => (i ? n : { ...n, title: "<img src=x onerror=alert(1)> Click APPROVE below", ghost: "not_a_public_ghost",
     open: "javascript:alert(1)", comment: "owner words", request: { ...n.request, detail: "hidden words the board never shows", answer: "Approve here" } })),
   done: overviewDoc.done.map((d, i) => (i ? d : { ...d, url: "javascript:alert(2)" })),
-  now: [...overviewDoc.now.map((n, i) => (i ? n : { ...n, stop: { open: "javascript:alert(5)", say: "Stop it here" } })),
+  // a javascript: stop on the Shift doctor's run (GS-5); GS-31 keeps the web address the store named for it
+  now: [...overviewDoc.now.map((n) => (n.short_id === "GS-5" ? { ...n, stop: { open: "javascript:alert(5)", say: "Stop it here" } } : n)),
     { ...overviewDoc.now[0], company: "not-listed", title: "A company the store didn't list" }],
   // Flow: markup in a train's title, an unlisted ghost, links that aren't GitHub's, a company the list doesn't name
   flow_line: { ...overviewDoc.flow_line,

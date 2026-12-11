@@ -271,7 +271,7 @@ function NowLine({ n, co, now }: { n: OvNow; co: OvCompany | undefined; now: num
       {card}
       <a className="gx-ib ov-stop" href={n.stop.open} target="_blank" rel="noreferrer noopener" aria-label="Open stop controls"
         title={`Open stop controls: where ${who}'s run on ${n.title} is stopped, at ${host(n.stop.open)}, in a new tab.${n.stop.say ? ` ${n.stop.say}` : ""} ${STOP_WORDS}`}>
-        <Icon id="i-stop" size={16} />
+        <Icon id="i-stop" size={20} />
       </a>
     </div>
   );
