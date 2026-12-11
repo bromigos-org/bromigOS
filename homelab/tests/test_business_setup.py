@@ -25,6 +25,11 @@ class World:
         self.admin = True
         self.vault = {}                 # path -> {"current_version", "updated_time"}
         self.puts = []
+        self.repos = {}                 # "org/name" -> GitHub's repository answer
+
+    def make_repo(self, full, private=True, repo_id=7001, owner_id=123, owner="example-org"):
+        self.repos[full] = {"id": repo_id, "private": private, "default_branch": "main",
+                            "owner": {"login": owner, "id": owner_id, "type": "Organization"}}
 
     def install(self, slug, perms=None, app_id=901, inst_id=902):
         self.installs[slug] = {"id": inst_id, "app_id": app_id, "app_slug": slug,
@@ -35,6 +40,11 @@ class World:
             return 0, json.dumps({"login": "owner-person"}), ""
         if argv[:2] == ["gh", "api"] and argv[2].startswith("user/memberships/orgs/"):
             return 0, json.dumps({"role": "admin" if self.admin else "member", "state": "active"}), ""
+        if argv[:2] == ["gh", "api"] and argv[2].startswith("repos/"):
+            repo = self.repos.get(argv[2][len("repos/"):])
+            if repo is None:
+                return 1, "", "gh: Not Found (HTTP 404)"
+            return 0, json.dumps(repo), ""
         if argv[:2] == ["gh", "api"] and "/installations" in argv[2]:
             return 0, json.dumps({"installations": list(self.installs.values())}), ""
         if argv[:5] == ["vault", "kv", "metadata", "get", "-format=json"]:
@@ -196,3 +206,69 @@ class Setup(unittest.TestCase):
         good = self.downloads / "x-runners.2026-12-02.private-key.pem"
         good.write_text(KEY)
         self.assertEqual(S.key_file(self.downloads, "x-runners"), good)
+
+
+CONTROL = (FIX / "example-co.yaml").read_text().replace('  org_id: "123"\n', "").replace(
+    '  control_repo: { name: agents, id: "456", default_branch: main }\n', "  control_repo:\n    name: agents\n")
+
+
+class ControlRepo(unittest.TestCase):
+    """`control-repo`: the business's private control repository, made on GitHub's page."""
+
+    setup = Setup.setup
+
+    def setUp(self):
+        Setup.setUp(self)
+        self.file.write_text(CONTROL)
+
+    def test_a_new_repository_is_made_private_and_its_ids_recorded(self):
+        def made_it():
+            self.world.make_repo("example-org/agents")
+        code, term, out = self.setup("control-repo", on_wait=[lambda: None, made_it])
+        self.assertEqual(code, 0, term.text() + out)
+        self.assertIn("Acting as owner-person (an owner of example-org)", term.text())
+        new = term.opened[0]
+        self.assertTrue(new.startswith("https://github.com/new?"))
+        for part in ("owner=example-org", "name=agents", "visibility=private"):
+            self.assertIn(part, new)
+        for click in ("Owner: example-org. Repository name: agents.", "Private.", "Create repository."):
+            self.assertIn(click, term.text())
+        self.assertIn("doesn't show it yet", term.text())                   # the first "done" wasn't
+        doc = M.load(str(self.file))
+        self.assertEqual((doc["github"]["org_id"], doc["github"]["control_repo"]["id"], doc["github"]["control_repo"]["default_branch"]),
+                         ("123", "7001", "main"))
+        self.assertIn("bromigos business engine take", term.text())
+
+    def test_check_says_what_is_missing_and_changes_nothing(self):
+        before = self.file.read_text()
+        code, term, _out = self.setup("control-repo", "--check")
+        self.assertEqual(code, 1)
+        self.assertIn("isn't on GitHub yet", term.text())
+        self.world.make_repo("example-org/agents")
+        code, term, _out = self.setup("control-repo", "--check")
+        self.assertEqual(code, 1)
+        self.assertIn("lacks org_id, id", term.text())
+        self.assertEqual((term.opened, self.file.read_text()), ([], before))
+
+    def test_a_public_repository_is_refused(self):
+        self.world.make_repo("example-org/agents", private=False)
+        code, _term, out = self.setup("control-repo")
+        self.assertEqual(code, 3)
+        self.assertIn("is public", out)
+        self.assertIn("Make private", out)
+        self.assertEqual(self.file.read_text(), CONTROL)
+
+    def test_a_differing_id_is_said_not_changed(self):
+        self.file.write_text(CONTROL.replace("    name: agents\n", '    name: agents\n    id: "999"\n'))
+        self.world.make_repo("example-org/agents")
+        code, term, _out = self.setup("control-repo")
+        self.assertEqual(code, 1, term.text())
+        self.assertIn("says otherwise for github.control_repo.id", term.text())
+        self.assertEqual(M.load(str(self.file))["github"]["control_repo"]["id"], "999")
+
+    def test_a_member_who_isnt_an_owner_is_refused_first(self):
+        self.world.admin = False
+        code, term, out = self.setup("control-repo")
+        self.assertEqual(code, 3)
+        self.assertIn("only an owner can make its repositories", out)
+        self.assertFalse(any(len(c) > 2 and c[2].startswith("repos/") for c in term.calls))

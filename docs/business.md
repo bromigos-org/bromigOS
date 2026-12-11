@@ -48,7 +48,7 @@ once. The rendered files follow from it.
 | `bromigos business adopt ID [--control-repo OWNER/NAME] [--lab-repo PATH]` | Read a business set up by hand and write its manifest. `--out FILE` writes it to a file. |
 | `bromigos business provision tickets FILE` | What the business's tracker needs in its lab: Plane's bot member, its projects and their labels ([below](#provision-tickets)). Prints it; `--out DIR` writes files; `--lab-repo PATH --write` edits that checkout; `--pr` opens a pull request in the lab repository (from `--lab-repo PATH`, else from its own up-to-date copy). |
 | `bromigos business engine take FILE --to REF` | Take a newer engine into the control repository as a pull request, with the settings the copy lacks ([below](#engine-take)). `--check` says what would change and changes nothing. |
-| `bromigos business setup FILE runner-app\|app-permission` | An owner's GitHub steps, guided: open GitHub's page, wait, then read GitHub (and Vault) to see it was done ([below](#owner-steps)). `--check` says what is there and changes nothing. |
+| `bromigos business setup FILE control-repo\|runner-app\|app-permission` | An owner's GitHub steps, guided: open GitHub's page, wait, then read GitHub (and Vault) to see it was done ([below](#owner-steps)). `--check` says what is there and changes nothing. |
 
 Every command takes `--json`. `render` takes `--target github`, `--target lab` or
 `--target all` (the default). `--lab-repo PATH` is a local checkout of the lab
@@ -413,6 +413,23 @@ Some steps only an owner of the business's GitHub organisation can take, on GitH
 `bromigos business setup FILE STEP` guides each one: it says who it acts as (your `gh` login,
 refused unless you are an owner of the organisation), checks what is there, opens the exact
 page, waits for you, then reads GitHub again to see that it was done. Nothing is taken on trust.
+
+**`control-repo`**: the business's control repository (`github.control_repo.name`, private, in
+the organisation).
+
+1. When `gh api repos/ORG/NAME` finds no repository, it prints the clicks and opens GitHub's
+   new-repository page filled in (`https://github.com/new?owner=ORG&name=NAME&visibility=private`):
+   Owner ORG, the name, **Private**, no README, `.gitignore` or licence, **Create repository**.
+2. It reads GitHub until the repository is there. A public one is refused, with the clicks that
+   make it private; one owned by another account is refused too.
+3. It adds the organisation's id (`github.org_id`), the repository's id
+   (`github.control_repo.id`) and its default branch to the manifest where it lacks them, as
+   strings. It says, and doesn't change, a value there that differs. A manifest that lacks only
+   those two ids is accepted for this step. Then `bromigos business engine take FILE --to REF`
+   fills the repository with the engine as a pull request.
+
+The personal space's control repository is one: `bromigos-org/personal`, private, with nothing
+personal in it (mail and personal schedules stay in the lab).
 
 **`runner-app`**: the App the business's runner lane registers with (`github.runner_app`, when
 it isn't the lab's shared one).

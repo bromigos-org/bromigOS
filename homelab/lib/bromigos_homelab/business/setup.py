@@ -1,10 +1,14 @@
-"""`bromigos business setup FILE runner-app|app-permission`: the GitHub steps only an owner of
+"""`bromigos business setup FILE control-repo|runner-app|app-permission`: the GitHub steps only an owner of
 the business's organisation can take, guided one at a time (docs/business.md, "Owner steps").
 
 Each step checks first and says what it found; it opens GitHub's own page for what only a
 person can do there, waits, then reads GitHub again to see that it was done. Nothing is
 taken on trust:
 
+  control-repo     the business's control repository (`github.control_repo`): made private on
+                   GitHub's own new-repository page, filled in, then read back (a public one
+                   is refused), and its id, its owner's id and its default branch added to
+                   the manifest where it lacks them.
   runner-app       the App the business's runner lane registers with (`github.runner_app`):
                    made from GitHub's new-App page with exactly its two permissions
                    (self-hosted runners: write, metadata: read) and no webhook, installed on
@@ -39,6 +43,7 @@ LEVELS = {"read": 1, "write": 2, "admin": 3}
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,33}")
 PERMISSION = re.compile(r"([a-z_]{2,60})=(read|write|admin)")
 KEY_HEAD = "-----BEGIN RSA PRIVATE KEY-----"
+REPO_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
 
 
 class Refused(Exception):
@@ -90,6 +95,12 @@ def key_file(folder, slug, since=0.0):
     return max(found)[1] if found else None
 
 
+def new_repo_url(org, name, description):
+    """GitHub's new-repository page, filled in: the organisation as owner, the name, private."""
+    q = {"owner": org, "name": name, "visibility": "private", "description": description}
+    return "https://github.com/new?" + urllib.parse.urlencode(q)
+
+
 def new_app_url(org, name, permissions):
     """GitHub's new-App page for the organisation, filled in: private, no webhook, exactly these
     permissions (GitHub's documented query parameters)."""
@@ -118,13 +129,13 @@ class Setup:
         except ValueError:
             return None, ["gh's answer wasn't JSON"]
 
-    def who(self):
+    def who(self, what="make and install its Apps"):
         me, err = self.gh("user")
         if me is None:
             raise Refused("gh isn't signed in here (`gh auth login`), or GitHub didn't answer: " + err[0], 3)
         member, _ = self.gh(f"user/memberships/orgs/{self.org}")
         if not member or member.get("role") != "admin" or member.get("state") != "active":
-            raise Refused(f"{me.get('login')} isn't an owner of {self.org} on GitHub: only an owner can make and install its Apps", 3)
+            raise Refused(f"{me.get('login')} isn't an owner of {self.org} on GitHub: only an owner can {what}", 3)
         self.term.say(f"Acting as {me.get('login')} (an owner of {self.org}) with your own gh login.")
         return me.get("login")
 
@@ -147,6 +158,80 @@ class Setup:
             if got:
                 return got
             self.term.say("  GitHub doesn't show it yet. Check the page, then go on.")
+
+    # ---- control-repo
+    def repo(self, name):
+        """The repository on GitHub, or None while GitHub says it isn't there (404)."""
+        doc, err = self.gh(f"repos/{self.org}/{name}")
+        if doc is None:
+            if "404" in err[0] or "Not Found" in err[0]:
+                return None
+            raise Refused(f"GitHub didn't answer for {self.org}/{name}: {err[0]}", 4)
+        return doc if isinstance(doc, dict) and doc.get("id") else None
+
+    def control_repo(self):
+        cr = self.doc["github"].get("control_repo") or {}
+        name = cr.get("name") or ""
+        if not REPO_NAME.fullmatch(name):
+            raise Refused("github.control_repo.name names the control repository (letters, digits, dots, dashes, "
+                          "underscores): add it to the manifest first", 2)
+        self.who("make its repositories")
+        full = f"{self.org}/{name}"
+        self.term.say(f"The control repository {full}: private, its fleet's workflows and settings, nothing personal in it.")
+        repo = self.repo(name)
+        if repo is None:
+            self.term.say(f"  ○ {full} isn't on GitHub yet.")
+            if self.check:
+                self.term.say("Checked only: nothing was changed. Without --check it opens GitHub's page to make it.")
+                return 1
+            self.term.say("  GitHub's new-repository page opens, filled in. On it:")
+            self.term.say(f"  1. Owner: {self.org}. Repository name: {name}.")
+            self.term.say("  2. Private.")
+            self.term.say("  3. Leave \"Add a README file\", .gitignore and licence off (None): the engine fills it.")
+            self.term.say("  4. Create repository.")
+            self.term.open(new_repo_url(self.org, name, f"{self.doc.get('name') or self.doc['id']}'s ghosts: the control repository"))
+            repo = self.wait_for("Make it.", lambda: self.repo(name))
+        if repo.get("private") is not True:
+            raise Refused(f"{full} is public. A control repository is private: on GitHub, {full} > Settings > "
+                          "Danger Zone > Change visibility > Make private, then run this again", 3)
+        owner = repo.get("owner") or {}
+        if (owner.get("login") or "").lower() != self.org.lower() or not owner.get("id"):
+            raise Refused(f"GitHub says {full} belongs to {owner.get('login')!r}, not {self.org}", 3)
+        repo_id, owner_id, branch = str(repo["id"]), str(owner["id"]), repo.get("default_branch") or "main"
+        self.term.say(f"  ● {full} is there and private: repository {repo_id}, owner {owner_id}, default branch {branch}.")
+        if self.check:
+            want = {"org_id": owner_id, "id": repo_id, "default_branch": branch}
+            have = {"org_id": self.doc["github"].get("org_id"), "id": cr.get("id"), "default_branch": cr.get("default_branch")}
+            missing = [k for k in want if have[k] is None]
+            differ = [k for k in want if have[k] is not None and str(have[k]) != want[k]]
+            if missing:
+                self.term.say(f"  ○ {self.path.name} lacks " + ", ".join(missing) + ".")
+            if differ:
+                self.term.say(f"  ▲ {self.path.name} says otherwise for " + ", ".join(differ) + ".")
+            self.term.say("Checked only: nothing was changed.")
+            return 1 if missing or differ else 0
+        return self.repo_manifest(name, repo_id, owner_id, branch)
+
+    def repo_manifest(self, name, repo_id, owner_id, branch):
+        """The organisation's id and the repository's id and default branch into the manifest, where
+        it lacks them; a value it has that differs is said, not changed."""
+        rendered = yaml.safe_dump({"github": {"org_id": owner_id, "control_repo": {"name": name, "id": repo_id, "default_branch": branch}}},
+                                  sort_keys=False)
+        text = self.path.read_text(encoding="utf-8")
+        try:
+            new, added, differs = E.add_settings(text, rendered, name=self.path.name)
+        except OSError as e:
+            raise Refused(f"{e} (github.org_id \"{owner_id}\", github.control_repo.id \"{repo_id}\", "
+                          f"default_branch {branch})", 2) from None
+        if new is not None:
+            self.path.write_text(new, encoding="utf-8")
+            self.term.say(f"  ● Added to {self.path.name}: {', '.join(added)}.")
+        if differs:
+            self.term.say(f"  ▲ {self.path.name} says otherwise for {', '.join(differs)}: GitHub says org {owner_id}, "
+                          f"repository {repo_id}, default branch {branch}. Change them there.")
+        self.term.say(f"Done. Next: `bromigos business engine take {self.path} --to REF`, which fills the repository "
+                      "with the engine as a pull request.")
+        return 0 if not differs else 1
 
     # ---- runner-app
     def runner_app(self):
@@ -292,16 +377,20 @@ class Setup:
         return 0
 
 
-UNSET = {("github", "runner_app", "slug"), ("github", "runner_app", "app_id"), ("github", "runner_app", "installation_id")}
+UNSET = {"runner-app": {("github", "runner_app", "slug"), ("github", "runner_app", "app_id"), ("github", "runner_app", "installation_id")},
+         "control-repo": {("github", "org_id"), ("github", "control_repo", "id")}}
+UNSET["app-permission"] = UNSET["runner-app"]
 
 
-def load_for_setup(path, load):
-    """The manifest, valid but for the runner App's slug, id and installation (what this
-    command writes): a manifest for a business whose App isn't made yet."""
+def load_for_setup(path, load, step="runner-app"):
+    """The manifest, valid but for what this step writes (the runner App's slug, id and
+    installation; the control repository's id and its organisation's): a manifest for a business
+    whose App or repository isn't made yet."""
+    unset = UNSET.get(step, set())
     try:
         return M.load(path), None
     except M.ManifestError as e:
-        if not e.problems or any(tuple(p.path) not in UNSET for p in e.problems):
+        if not e.problems or any(tuple(p.path) not in unset for p in e.problems):
             return load(path, False)
         doc, _lines = yamltext.load(Path(path).read_text(encoding="utf-8"))
         return M.with_defaults(doc), None
@@ -309,13 +398,15 @@ def load_for_setup(path, load):
 
 def main(args, load):
     """`bromigos business setup` (cli.py parses; `load` reads the manifest and says what's wrong)."""
-    doc, code = load_for_setup(args.file, load)
+    doc, code = load_for_setup(args.file, load, args.step)
     if doc is None:
         return code
     s = Setup(doc, args.file, term=getattr(args, "term", None), check=args.check, folder=args.from_dir)
     try:
         if args.step == "runner-app":
             return s.runner_app()
+        if args.step == "control-repo":
+            return s.control_repo()
         ra = doc["github"].get("runner_app") or {}
         slug = args.app or ra.get("slug") or f"{doc['id']}-runners"
         wanted = dict(PERMISSION.fullmatch(p).groups() for p in args.permission) if args.permission else dict(
@@ -334,7 +425,7 @@ def main(args, load):
 def add_parser(sub, load):
     st = sub.add_parser("setup", help="an owner's GitHub steps for the business, guided: open the page, wait, check GitHub")
     st.add_argument("file", metavar="FILE")
-    st.add_argument("step", choices=("runner-app", "app-permission"))
+    st.add_argument("step", choices=("control-repo", "runner-app", "app-permission"))
     st.add_argument("--app", metavar="SLUG", help="app-permission: the App (default: the runner App)")
     st.add_argument("--permission", action="append", metavar="NAME=LEVEL",
                     type=lambda v: v if PERMISSION.fullmatch(v) else (_ for _ in ()).throw(argparse.ArgumentTypeError("NAME=read|write|admin")),
