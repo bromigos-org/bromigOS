@@ -1739,7 +1739,8 @@ def overview_document(where, now=None):
             if isinstance(s.get("read_at"), int):
                 read_at = s["read_at"] if read_at is None else min(read_at, s["read_at"])
     empty = {"companies": [], "needs_you": [], "now": [], "upcoming": [], "done": [], "calendar": [], "schedules": [],
-             "crew": [], "any_ghost": [], "projects": [], "connections": [], "sources": {}, "generated_at": None, "calendar_from": None, "calendar_to": None, "truncated": False}
+             "crew": [], "any_ghost": [], "projects": [], "connections": [], "sources": {}, "generated_at": None, "calendar_from": None, "calendar_to": None, "truncated": False,
+             "flow": None, "checks": None, "flow_line": None}
     merged = O.merge(usable) if O is not None and usable else empty
     # the Projects strip opens each company's projects view in its tracker, when its [[shift]] names one
     try:

@@ -4985,6 +4985,770 @@
  "calendar_from": "2026-11-30T08:00:00Z",
  "calendar_to": "2026-12-07T08:00:00Z",
  "truncated": false,
+ "flow": {
+  "state": "ok",
+  "days": [
+   {
+    "company": "example-co",
+    "day": "2026-11-24",
+    "started": 6,
+    "live": 1,
+    "merged": 2,
+    "partial": false
+   },
+   {
+    "company": "example-co",
+    "day": "2026-11-25",
+    "started": 9,
+    "live": 3,
+    "merged": 5,
+    "partial": false
+   },
+   {
+    "company": "example-co",
+    "day": "2026-11-26",
+    "started": 4,
+    "live": 2,
+    "merged": 3,
+    "partial": false
+   },
+   {
+    "company": "example-co",
+    "day": "2026-11-27",
+    "started": 0,
+    "live": 0,
+    "merged": 0,
+    "partial": false
+   },
+   {
+    "company": "example-co",
+    "day": "2026-11-28",
+    "started": 2,
+    "live": 1,
+    "merged": 1,
+    "partial": false
+   },
+   {
+    "company": "example-co",
+    "day": "2026-11-29",
+    "started": 12,
+    "live": 4,
+    "merged": 6,
+    "partial": false
+   },
+   {
+    "company": "example-co",
+    "day": "2026-11-30",
+    "started": 7,
+    "live": 1,
+    "merged": 2,
+    "partial": true
+   },
+   {
+    "company": "example-labs",
+    "day": "2026-11-24",
+    "started": 3,
+    "live": 0,
+    "merged": 1,
+    "partial": false
+   },
+   {
+    "company": "example-labs",
+    "day": "2026-11-25",
+    "started": 1,
+    "live": 0,
+    "merged": 0,
+    "partial": false
+   },
+   {
+    "company": "example-labs",
+    "day": "2026-11-26",
+    "started": 5,
+    "live": 1,
+    "merged": 2,
+    "partial": false
+   },
+   {
+    "company": "example-labs",
+    "day": "2026-11-27",
+    "started": 6,
+    "live": 3,
+    "merged": 4,
+    "partial": false
+   },
+   {
+    "company": "example-labs",
+    "day": "2026-11-28",
+    "started": 0,
+    "live": 0,
+    "merged": 0,
+    "partial": false
+   },
+   {
+    "company": "example-labs",
+    "day": "2026-11-29",
+    "started": 0,
+    "live": 0,
+    "merged": 0,
+    "partial": false
+   },
+   {
+    "company": "example-labs",
+    "day": "2026-11-30",
+    "started": 4,
+    "live": 0,
+    "merged": 1,
+    "partial": true
+   }
+  ],
+  "middle": {
+   "review": [],
+   "merge": [
+    {
+     "company": "example-co",
+     "session_id": "ses_fffffffffffffffffffffffff1",
+     "short_id": "GS-301",
+     "title": "Tidy the settings page",
+     "open": "/c/example-co/s/ses_fffffffffffffffffffffffff1"
+    }
+   ],
+   "pin": [
+    {
+     "company": "example-labs",
+     "session_id": "ses_fffffffffffffffffffffffff2",
+     "short_id": "GS-302",
+     "title": "Faster sprite atlas",
+     "open": "/c/example-labs/s/ses_fffffffffffffffffffffffff2"
+    }
+   ],
+   "roll": [],
+   "publish": [],
+   "check": []
+  },
+  "fully_done": [
+   {
+    "company": "example-co",
+    "session_id": "ses_fffffffffffffffffffffffff3",
+    "short_id": "GS-303",
+    "title": "Sign-up confirm link",
+    "open": "/c/example-co/s/ses_fffffffffffffffffffffffff3"
+   },
+   {
+    "company": "example-labs",
+    "session_id": "ses_fffffffffffffffffffffffff4",
+    "short_id": "GS-304",
+    "title": "Level select on phones",
+    "open": "/c/example-labs/s/ses_fffffffffffffffffffffffff4"
+   }
+  ],
+  "runners": [
+   {
+    "label": "example-agents",
+    "set": "lane",
+    "running": 2,
+    "queued": 1,
+    "max": 3,
+    "companies": [
+     "example-co",
+     "example-labs"
+    ]
+   }
+  ],
+  "slots": {
+   "in_use": 2,
+   "capacity": 6
+  },
+  "as_of": [
+   {
+    "company": "example-co",
+    "as_of": "2026-11-30T17:59:00Z"
+   }
+  ]
+ },
+ "checks": {
+  "state": "ok",
+  "runs": [
+   {
+    "company": "example-labs",
+    "session_id": "ses_aaaaaaaaaaaaaaaaaaaaaaaa3b",
+    "short_id": null,
+    "title": "",
+    "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa3b",
+    "ghost": "builder",
+    "repo": "example-labs/game",
+    "pr": 88,
+    "branch": "ghost/sprites",
+    "pr_url": "https://github.com/example-labs/game/pull/88",
+    "head_sha": "a1b2c3d",
+    "name": "CI",
+    "display_title": "Sprites stay still on resize",
+    "status": "in_progress",
+    "conclusion": null,
+    "attempt": 1,
+    "started_at": "2026-11-30T17:52:00Z",
+    "updated_at": "2026-11-30T17:58:00Z",
+    "url": "https://github.com/example-labs/game/actions/runs/9001",
+    "jobs": [
+     {
+      "name": "lint",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-11-30T17:52:00Z",
+      "completed_at": null,
+      "steps_done": 4,
+      "steps_total": 4
+     },
+     {
+      "name": "unit",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-11-30T17:52:00Z",
+      "completed_at": null,
+      "steps_done": 7,
+      "steps_total": 7
+     },
+     {
+      "name": "build",
+      "status": "in_progress",
+      "conclusion": null,
+      "started_at": "2026-11-30T17:52:00Z",
+      "completed_at": null,
+      "steps_done": 3,
+      "steps_total": 8
+     },
+     {
+      "name": "e2e",
+      "status": "queued",
+      "conclusion": null,
+      "started_at": "2026-11-30T17:52:00Z",
+      "completed_at": null,
+      "steps_done": 0,
+      "steps_total": 6
+     }
+    ]
+   },
+   {
+    "company": "example-co",
+    "session_id": null,
+    "short_id": null,
+    "title": null,
+    "open": null,
+    "ghost": null,
+    "repo": "example-co/site",
+    "pr": null,
+    "branch": "main",
+    "pr_url": "",
+    "head_sha": "d4e5f6a",
+    "name": "Deploy",
+    "display_title": "Deploy the site",
+    "status": "queued",
+    "conclusion": null,
+    "attempt": 1,
+    "started_at": null,
+    "updated_at": "2026-11-30T17:59:00Z",
+    "url": "https://github.com/example-co/site/actions/runs/9002",
+    "jobs": []
+   }
+  ],
+  "as_of": [
+   {
+    "company": "example-co",
+    "as_of": "2026-11-30T17:59:30Z",
+    "stale": false
+   }
+  ]
+ },
+ "flow_line": {
+  "stations": [
+   {
+    "id": "queued",
+    "label": "Queued",
+    "hint": "Waiting for a free ghost, an account's reset or its turn"
+   },
+   {
+    "id": "picked",
+    "label": "Picked up",
+    "hint": "A ghost has picked it up and is reading the ticket"
+   },
+   {
+    "id": "coding",
+    "label": "Coding",
+    "hint": "A ghost is writing the change, or fixing what the checks or the reviewer found"
+   },
+   {
+    "id": "checks",
+    "label": "Checks",
+    "hint": "The change's checks run in GitHub Actions"
+   },
+   {
+    "id": "review",
+    "label": "Review",
+    "hint": "The reviewer is reading the change"
+   },
+   {
+    "id": "merge",
+    "label": "Merge",
+    "hint": "Approved, and merging"
+   },
+   {
+    "id": "pin",
+    "label": "Pin",
+    "hint": "Merged: waiting for the lab's pin, the roll-out, the publish or its done-when check"
+   },
+   {
+    "id": "live",
+    "label": "Live",
+    "hint": "Running where it ships, and its done-when passed (this week)"
+   }
+  ],
+  "companies": [
+   {
+    "company": "example-co",
+    "name": "Example Co",
+    "color": 0,
+    "stations": [
+     {
+      "id": "queued",
+      "count": 0,
+      "trains": []
+     },
+     {
+      "id": "picked",
+      "count": 0,
+      "trains": []
+     },
+     {
+      "id": "coding",
+      "count": 0,
+      "trains": []
+     },
+     {
+      "id": "checks",
+      "count": 0,
+      "trains": []
+     },
+     {
+      "id": "review",
+      "count": 1,
+      "trains": [
+       {
+        "short_id": "GS-216",
+        "title": "Shift window: week calendar",
+        "ghost": "tester",
+        "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa2b6",
+        "station": "review",
+        "word": "In review",
+        "since": "2026-11-30T17:12:00Z",
+        "phase": "review",
+        "attempt": 2,
+        "why": null,
+        "checks": null
+       }
+      ]
+     },
+     {
+      "id": "merge",
+      "count": 1,
+      "trains": [
+       {
+        "short_id": "GS-301",
+        "title": "Tidy the settings page",
+        "ghost": null,
+        "open": "/c/example-co/s/ses_fffffffffffffffffffffffff1",
+        "station": "merge",
+        "word": "Waiting to merge",
+        "since": null,
+        "phase": "merge",
+        "attempt": null,
+        "why": null,
+        "checks": null
+       }
+      ]
+     },
+     {
+      "id": "pin",
+      "count": 0,
+      "trains": []
+     },
+     {
+      "id": "live",
+      "count": 1,
+      "trains": [
+       {
+        "short_id": "GS-303",
+        "title": "Sign-up confirm link",
+        "ghost": null,
+        "open": "/c/example-co/s/ses_fffffffffffffffffffffffff3",
+        "station": "live",
+        "word": "Live",
+        "since": null,
+        "phase": null,
+        "attempt": null,
+        "why": null,
+        "checks": null
+       }
+      ]
+     }
+    ],
+    "siding": [
+     {
+      "short_id": "GS-214",
+      "title": "Which track for the trailer?",
+      "ghost": "security",
+      "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaa2b4/request/req_cccccccccccccccccccccccccc",
+      "station": "siding",
+      "word": "Asks you",
+      "since": "2026-11-30T16:40:00Z",
+      "phase": "asks",
+      "attempt": null,
+      "why": "Q-41 needs you: a design call, expires 10:00 PST tomorrow",
+      "checks": null
+     },
+     {
+      "short_id": "GS-199",
+      "title": "Board: lamplight sprites flicker on resize",
+      "ghost": "builder",
+      "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaab99",
+      "station": "siding",
+      "word": "Stuck",
+      "since": "2026-11-30T13:00:00Z",
+      "phase": "stuck",
+      "attempt": null,
+      "why": "Stuck: fix rounds used up: two failing checks.",
+      "checks": null
+     }
+    ],
+    "siding_count": 2,
+    "days": [
+     {
+      "day": "2026-11-24",
+      "started": 6,
+      "merged": 2,
+      "live": 1,
+      "partial": false
+     },
+     {
+      "day": "2026-11-25",
+      "started": 9,
+      "merged": 5,
+      "live": 3,
+      "partial": false
+     },
+     {
+      "day": "2026-11-26",
+      "started": 4,
+      "merged": 3,
+      "live": 2,
+      "partial": false
+     },
+     {
+      "day": "2026-11-27",
+      "started": 0,
+      "merged": 0,
+      "live": 0,
+      "partial": false
+     },
+     {
+      "day": "2026-11-28",
+      "started": 2,
+      "merged": 1,
+      "live": 1,
+      "partial": false
+     },
+     {
+      "day": "2026-11-29",
+      "started": 12,
+      "merged": 6,
+      "live": 4,
+      "partial": false
+     },
+     {
+      "day": "2026-11-30",
+      "started": 7,
+      "merged": 2,
+      "live": 1,
+      "partial": true
+     }
+    ],
+    "runs_running": 1,
+    "runs_on_line": 0
+   },
+   {
+    "company": "example-labs",
+    "name": "Example Labs",
+    "color": 1,
+    "stations": [
+     {
+      "id": "queued",
+      "count": 0,
+      "trains": []
+     },
+     {
+      "id": "picked",
+      "count": 0,
+      "trains": []
+     },
+     {
+      "id": "coding",
+      "count": 0,
+      "trains": []
+     },
+     {
+      "id": "checks",
+      "count": 1,
+      "trains": [
+       {
+        "short_id": "GS-31",
+        "title": "Fix the checkout redirect",
+        "ghost": "builder",
+        "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa3b",
+        "station": "checks",
+        "word": "Checks running",
+        "since": "2026-11-30T17:38:00Z",
+        "phase": "checks",
+        "attempt": 1,
+        "why": null,
+        "checks": {
+         "state": "running",
+         "runs": 1,
+         "jobs_done": 2,
+         "jobs_total": 4,
+         "steps_done": 14,
+         "steps_total": 25,
+         "failed": [],
+         "url": "https://github.com/example-labs/game/actions/runs/9001"
+        }
+       }
+      ]
+     },
+     {
+      "id": "review",
+      "count": 0,
+      "trains": []
+     },
+     {
+      "id": "merge",
+      "count": 0,
+      "trains": []
+     },
+     {
+      "id": "pin",
+      "count": 1,
+      "trains": [
+       {
+        "short_id": "GS-302",
+        "title": "Faster sprite atlas",
+        "ghost": null,
+        "open": "/c/example-labs/s/ses_fffffffffffffffffffffffff2",
+        "station": "pin",
+        "word": "Waiting for the lab's pin",
+        "since": null,
+        "phase": "pin",
+        "attempt": null,
+        "why": null,
+        "checks": null
+       }
+      ]
+     },
+     {
+      "id": "live",
+      "count": 1,
+      "trains": [
+       {
+        "short_id": "GS-304",
+        "title": "Level select on phones",
+        "ghost": null,
+        "open": "/c/example-labs/s/ses_fffffffffffffffffffffffff4",
+        "station": "live",
+        "word": "Live",
+        "since": null,
+        "phase": null,
+        "attempt": null,
+        "why": null,
+        "checks": null
+       }
+      ]
+     }
+    ],
+    "siding": [],
+    "siding_count": 0,
+    "days": [
+     {
+      "day": "2026-11-24",
+      "started": 3,
+      "merged": 1,
+      "live": 0,
+      "partial": false
+     },
+     {
+      "day": "2026-11-25",
+      "started": 1,
+      "merged": 0,
+      "live": 0,
+      "partial": false
+     },
+     {
+      "day": "2026-11-26",
+      "started": 5,
+      "merged": 2,
+      "live": 1,
+      "partial": false
+     },
+     {
+      "day": "2026-11-27",
+      "started": 6,
+      "merged": 4,
+      "live": 3,
+      "partial": false
+     },
+     {
+      "day": "2026-11-28",
+      "started": 0,
+      "merged": 0,
+      "live": 0,
+      "partial": false
+     },
+     {
+      "day": "2026-11-29",
+      "started": 0,
+      "merged": 0,
+      "live": 0,
+      "partial": false
+     },
+     {
+      "day": "2026-11-30",
+      "started": 4,
+      "merged": 1,
+      "live": 0,
+      "partial": true
+     }
+    ],
+    "runs_running": 1,
+    "runs_on_line": 1
+   }
+  ],
+  "runners": [
+   {
+    "label": "example-agents",
+    "set": "lane",
+    "running": 2,
+    "queued": 1,
+    "max": 3,
+    "companies": [
+     "example-co",
+     "example-labs"
+    ]
+   }
+  ],
+  "slots": {
+   "in_use": 2,
+   "capacity": 6
+  },
+  "runs": [
+   {
+    "company": "example-co",
+    "session_id": null,
+    "short_id": null,
+    "title": null,
+    "open": null,
+    "ghost": null,
+    "repo": "example-co/site",
+    "pr": null,
+    "branch": "main",
+    "pr_url": "",
+    "head_sha": "d4e5f6a",
+    "name": "Deploy",
+    "display_title": "Deploy the site",
+    "status": "queued",
+    "conclusion": null,
+    "attempt": 1,
+    "started_at": null,
+    "updated_at": "2026-11-30T17:59:00Z",
+    "url": "https://github.com/example-co/site/actions/runs/9002",
+    "jobs": [],
+    "state": "queued"
+   },
+   {
+    "company": "example-labs",
+    "session_id": "ses_aaaaaaaaaaaaaaaaaaaaaaaa3b",
+    "short_id": null,
+    "title": "",
+    "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa3b",
+    "ghost": "builder",
+    "repo": "example-labs/game",
+    "pr": 88,
+    "branch": "ghost/sprites",
+    "pr_url": "https://github.com/example-labs/game/pull/88",
+    "head_sha": "a1b2c3d",
+    "name": "CI",
+    "display_title": "Sprites stay still on resize",
+    "status": "in_progress",
+    "conclusion": null,
+    "attempt": 1,
+    "started_at": "2026-11-30T17:52:00Z",
+    "updated_at": "2026-11-30T17:58:00Z",
+    "url": "https://github.com/example-labs/game/actions/runs/9001",
+    "jobs": [
+     {
+      "name": "lint",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-11-30T17:52:00Z",
+      "completed_at": null,
+      "steps_done": 4,
+      "steps_total": 4,
+      "state": "passed"
+     },
+     {
+      "name": "unit",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-11-30T17:52:00Z",
+      "completed_at": null,
+      "steps_done": 7,
+      "steps_total": 7,
+      "state": "passed"
+     },
+     {
+      "name": "build",
+      "status": "in_progress",
+      "conclusion": null,
+      "started_at": "2026-11-30T17:52:00Z",
+      "completed_at": null,
+      "steps_done": 3,
+      "steps_total": 8,
+      "state": "running"
+     },
+     {
+      "name": "e2e",
+      "status": "queued",
+      "conclusion": null,
+      "started_at": "2026-11-30T17:52:00Z",
+      "completed_at": null,
+      "steps_done": 0,
+      "steps_total": 6,
+      "state": "queued"
+     }
+    ],
+    "state": "running"
+   }
+  ],
+  "flow_state": "ok",
+  "checks_state": "ok",
+  "checks_as_of": [
+   {
+    "company": "example-co",
+    "as_of": "2026-11-30T17:59:30Z",
+    "stale": false
+   }
+  ],
+  "flow_as_of": [
+   {
+    "company": "example-co",
+    "as_of": "2026-11-30T17:59:00Z"
+   }
+  ]
+ },
  "schema": 1,
  "configured": true,
  "available": true,

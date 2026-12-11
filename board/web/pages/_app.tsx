@@ -15,6 +15,7 @@ import "@/styles/app.css";
 import "@/styles/ghost.css";
 import "@/styles/room.css";
 import "@/styles/overview.css";
+import "@/styles/flow.css";
 import "@/lib/lamplight/lamplight.css";
 import "@/lib/post/post.css";
 import "@/lib/station/station.css";

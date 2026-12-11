@@ -67,6 +67,7 @@ shows a dash (–) when the store can't be read. Hover over it to see why.
 | [The shift window](#the-shift-window) | Right-click the pill, or run `bromigos shift`. | Everything: the Command Center, the calendar, the crew and each session in full. |
 | [Notices](#notices) | They come to you. | A banner when a ghost asks something, or work finishes or fails. |
 | [The Shift panel](#the-shift-panel) | Add it in edit mode. | Faces on your desktop. |
+| [The Flow panel](#the-flow-panel) | Add it in edit mode. | Every company's work moving from queued to live. |
 | [The lab console's Shift tab](lab.md#the-shift) | `bromigos lab shift` | The same shift in a terminal dashboard. |
 | [`bromigos ghosts`](ghosts.md) | Run it in a terminal. | The Command Center and each session as text, and scripts. |
 | [The Lab board](lab-board.md) | Its **Shift** place. | Every company on one big screen. |
@@ -179,6 +180,14 @@ These settings are kept on your session store, so your phone and watch keep the 
 
 Add the Shift panel (widget) to your desktop in edit mode. It shows your ghosts' faces by
 who moves next. Click one to open it. At its smallest it's one line.
+
+### The Flow panel
+
+Add the Flow panel to your desktop in edit mode. It shows a line for each company, with
+stations from **Queued** to **Live** and how many pieces of work are at each. A ring on
+**Checks** fills as the GitHub Actions jobs running now finish. At its foot are the build
+runners and how many runs wait for one. Hover a station to read it; click it to open the work
+there. The Lab board's [Flow](lab-board.md) tab shows the same line, larger and moving.
 
 ### The holograms
 

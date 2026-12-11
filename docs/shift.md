@@ -18,6 +18,7 @@ cover using it.
 | Peek | `desktop/lib/bromigos_shiftpeek.py` (`bromigos shift peek`) | The session that matters most, with its top finding, and the next few |
 | The shift window | `desktop/lib/bromigos_shiftwin.py` (`bromigos shift open`), its landing pages in `desktop/lib/bromigos_shiftcc.py` | Opens on the Command Center (every company): Needs you, Going on now, Coming up, Done since you last looked and the direction bar; the Calendar and the Crew; one company's sessions, one in depth |
 | The Shift panel | `widgets/plugins/shift.py` | Faces by who moves next, and the account windows; one line at its smallest |
+| The Flow panel | `widgets/plugins/flow.py` | Every company's line, Queued to Live, with the checks running now and the runner sets (below, "Flow") |
 | The Swarm deck | `live/live/swarm_deck.py` | OPEN SESSION on a selected ship whose Herdr pane the store knows |
 | The Lab deck | `homelab/live/lab_deck.py` | A task on the Tasks card opens its session |
 | Settings › Lab › Shift | `desktop/settings/pages/shift.py` | The store's address, the company, the bar item |
@@ -327,6 +328,7 @@ screen. Three views, as tabs:
 | Command Center | `#room` | The crew by face (each with its company's dot), then **Projects** (below), then four columns. **Needs you**: decisions, jobs VECTOR drafted (when it runs, what it reads, what it may write, its model, and its pull request), stuck work, failed runs, proposals, and proposals waiting in the company's tracker intake, the most urgent first. **Going on now**: who is at work, on what, for how long. **Coming up**: the rest of today, then a line a day for the week. **Done**: failures and merged changes first, then the doctor's findings, then the digests filed (a job's digests are one line a day, "10 digests filed today"), newest first within each. Each column shows its first few and a round **Show more** button with the number left ("+4"), which scrolls inside the column, so the page fits one screen. A ghost's question says what waits on the answer, and until when, in one short line ("The trailer's music waits on you · expires in 23h", from the request's `scope`, else its session), and its phone and terminal ways to answer are folded behind its **Details** (a phone icon) |
 | Calendar | `#room/calendar` | The week, Monday to Sunday, a column a day: every company's scheduled jobs (an hourly job is one line a day), the runs that happened with what they did, and deadlines (a request's expiry), and from the company's tracker each overdue ticket's due date ("EX-12 due: …", all day, in red), your own tickets apart ("Yours: EX-13 due: …", red while due; the board knows you by your Bromigos sign-in, and the store marks each member's tickets for it without ever learning who is looking), each ticket's own line a link to the ticket in the company's tracker (Plane or Linear, a new tab), the rest of a day's due dates, anyone else's included, as one line ("23 tickets due · EX-20, …") and each cycle's start and end with its progress ("5 of 12 done (42%)"). A line marks now. Below it, every job: when, next run, last run, what it reads, what it may write and its model (local, frontier or plan tokens) |
 | Station | `#room/station` | The same answer drawn: every company's ghosts at their work on a deck of its own (below, "The station") |
+| Flow | `#room/flow` | Every piece of work moving down its company's line, from picked up to live, with its GitHub Actions jobs running, the week's bursts and the runner queue (below, "Flow") |
 | Crew | `#room/crew` | Each company's ghosts: role, the jobs each owns, this week's work, success rate (and what it counts), cost tier, whether it is at work now, and what is on its plate in the company's tracker (open tickets, started, due soon, the first references); an "Any ghost" card per company for the tickets on the shared account, assigned to no one ghost yet |
 | Accounts | `#room/connections` | What each company has connected for its ghosts: a section a company, what needs you first, a card for everything they can use, connected or not, each saying the one useful fact (as whom, last used, "Back in 10 h · 100% used", "140 of 500 credits this week"). A Google card that needs you has **Connect** (or **Sign in again**): it asks which folders, drives or calendars hold customers' material (never read), the lab's connections receiver starts Google's sign-in under your own sign-in, and the card opens Google's page; Google sends you back to the lab, which keeps the sign-in. Email needs your decision first: its card asks what the agents may read from the company inbox (**Read everything**, **Only labels I pick**, **Not now**) and sends your choice to VECTOR as your direction, under your own sign-in; the card says "Recorded: …". Other cards that need you open what it takes. One rule for every card: a card that needs you is counted in its company's chip, comes first and is outlined. Each list shows 6 cards (one row on a wide screen), then **Show N more** |
 
@@ -364,6 +366,8 @@ take the `/v1/svc/` routes for a service reader):
 | `GET /v1/svc/calendar?companies=…&from=…&to=…` | The calendar from a week back to eight days on |
 | `GET /v1/svc/schedules?companies=…` | Every job: when, what it reads, what it may write, its model tier, next and last run; the project keeper's job also each project's health (`projects`) |
 | `GET /v1/svc/crew?companies=…&days=7` | Each company's ghosts and their week |
+| `GET /v1/svc/stats?companies=…&days=7` | The statistics: the flow (started and fully done a day, what waits after merge), what landed, the fleet's runner sets and slots (for Flow) |
+| `GET /v1/svc/checks?companies=…` | The live checks: every GitHub Actions run going or waiting in the companies' repositories, with its jobs (for Flow) |
 
 `bromigos_homelab.overview` rebuilds every answer from a fixed list of fields (text cleaned,
 addresses only http or https, ghost ids and routes checked against their shapes), so a field
@@ -441,6 +445,67 @@ still carries an old id stands in its new ghost's body. The bodies are painted o
 (docs/ASSETS.md). The sample day the page's tests and screenshots use
 (`board/web/scripts/make-station-contract.py`: Example Co and Night Block, made up) is labelled
 **Sample data** on the picture; the installed board never shows it.
+
+## Flow
+
+`#room/flow` (`board/web/components/Flow.tsx`, `styles/flow.css`) shows work in motion: every
+piece of work on its company's **line**, a metro line of eight stations in the order work meets
+them, with the GitHub Actions running now and the week behind it. The picture is put together by
+one module, [`bromigos_homelab.flowline`](../homelab/lib/bromigos_homelab/flowline.py), so the
+board and the desktop's Flow panel always agree; the board's follower puts its answer on
+`GET /api/overview` as `flow_line`.
+
+| Station | What is there | From |
+|---|---|---|
+| Queued | Work waiting for a free ghost | a `now` item whose phase is waiting |
+| Picked up | A ghost has started: reading the ticket, preparing | phase preparing |
+| Coding | Writing the change, or a fix round | phase writing or fixing |
+| Checks | The pull request's GitHub Actions running | phase checks |
+| Review | The reviewer ghost reading the change | phase review, or the statistics' `middle.review` |
+| Merge | Approved, merging | phase merging, or `middle.merge` |
+| Pin | Merged, waiting for the lab's pin, roll-out or publish | `middle.pin`, `roll`, `publish`, `check` |
+| Live | Fully done this week | the statistics' `fully_done` |
+
+A piece of work is drawn once, at the first of: the siding (stuck, or a ghost's question:
+beside the line in amber, never on it), its live phase, the statistics' middle, fully done.
+Scheduled jobs are not on the line (the Calendar and the Station show them).
+
+**A train.** Each piece of work is a round train: its ghost's face (the cast portrait, else
+its job's mark), a ring of how far its checks got (jobs done of jobs, clamped 5 to 95% so a
+running ring never looks empty or full, the way Argo CD draws it), and red when a job failed.
+Its hover hint says the work's title, the station in words, its checks and since when; a press
+opens its session (`#c/COMPANY/s/SESSION`). A station shows at most three faces, then a `+N` chip whose
+hint names the rest; every stack stays inside the card.
+
+**The numbers agree.** The Checks station counts the work whose checks are running. The line's
+head says how many of the company's Actions runs are for work on the line ("2 of 60 runs for this
+work"); the rest are pull requests no ghost on the line opened (a builder's, a person's), which
+the station's hint says and Checks running now lists.
+
+**The checks.** Under the line, every Actions run going or waiting in the company's
+repositories, grouped by pull request (or branch): its title (the session's when a ghost opened
+it, else the run's own), each job as a chip that fills with its steps, and links to the pull
+request and the run on GitHub. The store keeps these (the broker's checks watcher reads GitHub
+for the App's installations, answering 304s on the App's own quota); nothing here polls GitHub,
+and the page never sees a token.
+
+**The week.** An ECharts bar a day per company: work started (pale), merged over it, and a dot
+for what went fully live; bursts across companies show at a glance. Beside it, the runner sets
+(running of their size, waiting for a runner) and the ghosts' slots in use.
+
+**Motion means progress.** A train glides to its new station only when the work moved; a
+check's ring grows only when a job finished; a pulse runs along the rail only while Actions are
+running for that company. Nothing loops for decoration. With reduced motion asked for, nothing
+moves at all. A store the follower can't read leaves its line still and says how old it is.
+
+On a store older than `/v1/svc/stats` or `/v1/svc/checks` the line still has the Command
+Center's work, and says the checks or the week aren't there.
+
+**On the desktop.** The Flow panel (`widgets/plugins/flow.py`) draws the same line with your
+own sign-in (`/v1/command`, `/v1/stats`, `/v1/checks`, through `flowline.read`), every minute
+while it's on screen: a row per company, each station's count and the face of the ghost there
+last, a ring on Checks for the jobs done, and the runner sets at its foot. It's still (EMBER on
+the desktop). A station opens its first piece of work in the shift window.
 
 ## The SHIFT tab
 
@@ -778,6 +843,7 @@ Peek from a fixture; `--route` also takes `command`, `calendar`, `calendar/day`,
 cd homelab
 PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift.py'
 PYTHONPATH=lib python -m unittest discover -s tests -p 'test_lab_shift.py'
+PYTHONPATH=lib:../lib python -m unittest discover -s tests -p 'test_flowline.py'
 ```
 
 `SHIFT_SHOTS=DIR` also writes the tab's screens as SVG into `DIR`.
@@ -786,6 +852,7 @@ PYTHONPATH=lib python -m unittest discover -s tests -p 'test_lab_shift.py'
 cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_desktop.py'
 cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_notices.py'
 cd widgets && python -m unittest discover -s tests -p 'test_plugin_shift.py'
+cd widgets && python -m unittest discover -s tests -p 'test_plugin_flow.py'
 ```
 
 The desktop tests draw the window and Peek on a private headless weston when GTK 4 and

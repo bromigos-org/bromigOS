@@ -449,6 +449,14 @@ class Source:
     def crew(self, companies=None, days=7):
         raise NoCommandCenter()
 
+    def stats(self, companies=None, days=7):
+        """The store's statistics (its flow, what landed, the fleet): bromigos_homelab.flowline."""
+        raise NoCommandCenter()
+
+    def checks(self, companies=None):
+        """The pull requests' live checks (GitHub Actions runs and jobs): bromigos_homelab.flowline."""
+        raise NoCommandCenter()
+
     def feedback(self, tenant, kind, ref, rating, comment=None, surface="desktop"):
         raise ShiftError("Feedback needs bromigos-core and a signed-in store: bromigos ghosts feedback.", 4)
 
@@ -808,6 +816,12 @@ class StoreSource(Source):
     def crew(self, companies=None, days=7):
         return self._across("/v1/svc/crew" if self.service else "/v1/crew", companies, days=days)
 
+    def stats(self, companies=None, days=7):
+        return self._across("/v1/svc/stats" if self.service else "/v1/stats", companies, days=days)
+
+    def checks(self, companies=None):
+        return self._across("/v1/svc/checks" if self.service else "/v1/checks", companies)
+
     def _post(self, path, body):
         store = self._writer()
         G = self._g
@@ -1131,6 +1145,12 @@ class FixtureSource(Source):
 
     def crew(self, companies=None, days=7):
         return self._narrow(self._cc("crew"), ("crew",), companies)
+
+    def stats(self, companies=None, days=7):
+        return self._cc("stats")
+
+    def checks(self, companies=None):
+        return self._narrow(self._cc("checks"), ("runs",), companies)
 
     def feedback(self, tenant, kind, ref, rating, comment=None, surface="desktop"):
         self.__dict__.setdefault("feedback_given", []).append((tenant, kind, ref, rating, comment))

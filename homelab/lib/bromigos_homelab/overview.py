@@ -29,10 +29,11 @@ from datetime import datetime, timedelta, timezone
 
 from . import shift as S
 
-KINDS = ("command", "calendar", "schedules", "crew", "connections")
+KINDS = ("command", "calendar", "schedules", "crew", "connections", "flow", "checks")
 DAYS_AHEAD = 7
 CALENDAR_BEFORE = timedelta(days=7)     # a week view of any week around now: a week back, eight on
 CALENDAR_AFTER = timedelta(days=8)
+FLOW_DAYS = 7                           # the statistics' smallest window: the week's flow
 MAX_ITEMS = {"needs_you": 50, "now": 30, "upcoming": 50, "done": 100, "items": 600, "schedules": 200, "crew": 200}
 
 _SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
@@ -97,11 +98,15 @@ def read(src, companies, now=None):
         command = clean_command(src.command(names, days=DAYS_AHEAD))
     except S.NoCommandCenter:
         raise Absent("/v1/svc/command") from None
-    out = {"command": command, "calendar": None, "schedules": None, "crew": None, "connections": None}
+    out = {"command": command, "calendar": None, "schedules": None, "crew": None, "connections": None, "flow": None, "checks": None}
     for key, call in (("calendar", lambda: clean_calendar(src.calendar(now - CALENDAR_BEFORE, now + CALENDAR_AFTER, names))),
                       ("schedules", lambda: clean_schedules(src._across("/v1/svc/schedules", names))),
                       ("crew", lambda: clean_crew(src.crew(names, days=DAYS_AHEAD))),
-                      ("connections", lambda: clean_connections(src._across("/v1/svc/connections", names)))):
+                      ("connections", lambda: clean_connections(src._across("/v1/svc/connections", names))),
+                      # the work in motion (bromigos_homelab.flowline): the week's flow and the
+                      # runner queue from the statistics, and the pull requests' live checks
+                      ("flow", lambda: clean_flow(src.stats(names, days=FLOW_DAYS))),
+                      ("checks", lambda: clean_checks(src.checks(names)))):
         try:
             out[key] = call()
         except S.NoCommandCenter:
@@ -459,6 +464,126 @@ def clean_connections(doc):
 
 
 # ------------------------------------------------------------------ several stores, one page
+# ------------------------------------------------------------------ the work in motion
+# The store's statistics (GET /v1/svc/stats?days=7, the engine's docs/sessions.md "Statistics"):
+# only the flow, what landed and the fleet, as numbers and the sessions behind them. And the pull
+# requests' live checks (GET /v1/svc/checks, "Live checks"): the GitHub Actions runs on each open
+# pull request's head, with their jobs, as the account broker last read them. Both are drawn by
+# bromigos_homelab.flowline; a store from before either answers 404, and the line goes without.
+FLOW_STEPS = ("review", "merge", "pin", "roll", "publish", "check")
+RUN_STATES = ("queued", "in_progress", "waiting", "requested", "pending", "completed")
+RUN_ENDS = ("success", "failure", "cancelled", "skipped", "timed_out", "action_required", "neutral", "stale", "startup_failure")
+RUNNER_SETS = ("lane", "amd64", "ci", "public", "other")
+MAX_FLOW_ITEMS = 50
+MAX_RUNS = 60
+MAX_JOBS = 60
+_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}")
+_SHA = re.compile(r"[0-9a-f]{7,40}")
+_LABEL = re.compile(r"[A-Za-z0-9._-]{1,80}")
+
+
+def _session_item(o, known):
+    """One session a number stands for: its company, short id, plain title and route."""
+    if not isinstance(o, dict) or _company(o) not in known:
+        return None
+    sid = _re(o.get("session_id"), _SES)
+    return {"company": o["company"], "session_id": sid, "short_id": _re(o.get("short_id"), _SHORT),
+            "title": _text(o.get("title"), 160), "open": _re(o.get("open"), _OPEN) or (S.route(o["company"], sid) if sid else None)}
+
+
+def _count(block):
+    return _int((block or {}).get("count")) if isinstance(block, dict) else None
+
+
+def clean_flow(doc):
+    """The week's flow, what landed and the fleet, from the store's statistics: per company and
+    day `started` (work a ghost started), `live` (of those, live now) and `merged`; the sessions
+    waiting at each step between merged and live (`middle`); the ones fully done; and the runner
+    sets with their running and queued runs, and the work slots. A number the store did not have
+    is None, never a zero."""
+    if not isinstance(doc, dict):
+        raise S.ShiftError("The session store's statistics weren't an object.", 4)
+    companies = clean_companies(doc.get("companies"))
+    known = {c["slug"] for c in companies}
+    flow = doc.get("flow") if isinstance(doc.get("flow"), dict) else {}
+    landed = doc.get("landed") if isinstance(doc.get("landed"), dict) else {}
+    days = {}
+    for row in _list(flow.get("series"), 400):
+        day = _re(str(row.get("at") or "")[:10], _DAY)
+        if _company(row) not in known or not day:
+            continue
+        d = days.setdefault((row["company"], day), {"company": row["company"], "day": day, "started": None, "live": None, "merged": None,
+                                                    "partial": row.get("partial") is True})
+        d["started"], d["live"] = _count(row.get("worked_on")), _count(row.get("fully_done"))
+    for row in _list(landed.get("series"), 400):
+        day = _re(str(row.get("at") or "")[:10], _DAY)
+        if _company(row) not in known or not day:
+            continue
+        d = days.setdefault((row["company"], day), {"company": row["company"], "day": day, "started": None, "live": None, "merged": None,
+                                                    "partial": row.get("partial") is True})
+        d["merged"] = _int(row.get("count"))
+    middle = {}
+    raw = flow.get("middle") if isinstance(flow.get("middle"), dict) else {}
+    for step in FLOW_STEPS:
+        block = raw.get(step) if isinstance(raw.get(step), dict) else {}
+        middle[step] = [i for i in (_session_item(x, known) for x in _list(block.get("items"), MAX_FLOW_ITEMS)) if i]
+    done = flow.get("fully_done") if isinstance(flow.get("fully_done"), dict) else {}
+    fleet = doc.get("fleet") if isinstance(doc.get("fleet"), dict) else {}
+    runners = []
+    for r in _list(fleet.get("runners"), 20):
+        label = _re(r.get("label"), _LABEL)
+        if not label:
+            continue
+        runners.append({"label": label, "set": _one(r.get("set"), RUNNER_SETS) or "other", "running": _int(r.get("running")),
+                        "queued": _int(r.get("queued")), "max": _int(r.get("max"), 0, 10_000),
+                        "companies": [c for c in r.get("companies") or [] if c in known] if isinstance(r.get("companies"), list) else []})
+    slots = fleet.get("slots") if isinstance(fleet.get("slots"), dict) else {}
+    ages = [{"company": b["company"], "as_of": _time(b.get("as_of"))} for b in _list(fleet.get("by_company"), 32) if _company(b) in known]
+    return {"companies": companies, "state": "ok" if flow.get("state") == "ok" else "unavailable",
+            "days": sorted(days.values(), key=lambda d: (d["company"], d["day"])), "middle": middle,
+            "fully_done": [i for i in (_session_item(x, known) for x in _list(done.get("items"), MAX_FLOW_ITEMS)) if i],
+            "fully_done_count": _int(done.get("count")),
+            "fleet": {"state": "ok" if fleet.get("state") == "ok" else "unavailable", "runners": runners,
+                      "slots": {"in_use": _int(slots.get("in_use")), "capacity": _int(slots.get("capacity"))}, "as_of": ages}}
+
+
+def _job(j):
+    return {"name": _text(j.get("name"), 120) or "job", "status": _one(j.get("status"), RUN_STATES), "conclusion": _one(j.get("conclusion"), RUN_ENDS),
+            "started_at": _time(j.get("started_at")), "completed_at": _time(j.get("completed_at")),
+            "steps_done": _int(j.get("steps_done"), 0, 500), "steps_total": _int(j.get("steps_total"), 0, 500)}
+
+
+def clean_checks(doc):
+    """The pull requests' live checks: each GitHub Actions run on an open pull request's head,
+    with its jobs (name, state, steps done of steps), and the session it belongs to. Links only
+    to github.com. Each company's reading has its age; a stale one says so."""
+    if not isinstance(doc, dict):
+        raise S.ShiftError("The session store's live checks weren't an object.", 4)
+    companies = clean_companies(doc.get("companies"))
+    known = {c["slug"] for c in companies}
+    runs = []
+    for r in _list(doc.get("runs"), MAX_RUNS):
+        if _company(r) not in known or not _re(r.get("repo"), _REPO):
+            continue
+        url = S.link(r.get("url"))
+        pr_url = S.link(r.get("pr_url"))
+        session = _session_item(r, known) if _re(r.get("session_id"), _SES) else None
+        runs.append({"company": r["company"], "session_id": None, "short_id": None, "title": None, "open": None, **(session or {}),
+                     "ghost": _ghost(r.get("ghost")) if session else None, "repo": r["repo"], "pr": _int(r.get("pr"), 1, 10 ** 7),
+                     "branch": _text(r.get("branch"), 120) or None,
+                     "pr_url": pr_url if pr_url.startswith("https://github.com/") else "",
+                     "head_sha": (_re(r.get("head_sha"), _SHA) or "")[:7] or None, "name": _text(r.get("name"), 120) or "checks",
+                     "display_title": _text(r.get("display_title"), 200) or None,
+                     "status": _one(r.get("status"), RUN_STATES), "conclusion": _one(r.get("conclusion"), RUN_ENDS),
+                     "attempt": _int(r.get("attempt"), 1, 100), "started_at": _time(r.get("started_at")) or _time(r.get("created_at")),
+                     "updated_at": _time(r.get("updated_at")), "url": url if url.startswith("https://github.com/") else "",
+                     "jobs": [_job(j) for j in _list(r.get("jobs"), MAX_JOBS)]})
+    ages = [{"company": b["company"], "as_of": _time(b.get("as_of")), "stale": b.get("stale") is True}
+            for b in _list(doc.get("by_company"), 32) if _company(b) in known]
+    return {"companies": companies, "state": "ok" if doc.get("state") == "ok" else "unavailable", "runs": runs, "as_of": ages}
+
+
 def merge(stores):
     """The board's one page from each store's last answers ([{"state", "words", "got", …}]):
     each company once (the first store that names it), the lists put together in their own
@@ -471,7 +596,8 @@ def merge(stores):
                 owner[c["slug"]] = i
                 companies.append(dict(c, color=c["color"] if c["color"] is not None else len(companies) % 8))
     out = {"companies": companies, "needs_you": [], "now": [], "upcoming": [], "done": [], "calendar": [], "schedules": [],
-           "crew": [], "any_ghost": [], "projects": [], "connections": [], "sources": {}, "generated_at": None, "calendar_from": None, "calendar_to": None, "truncated": False}
+           "crew": [], "any_ghost": [], "projects": [], "connections": [], "sources": {}, "generated_at": None, "calendar_from": None, "calendar_to": None, "truncated": False,
+           "flow": empty_flow(), "checks": empty_checks()}
     for i, st in enumerate(stores):
         got = st.get("got") or {}
         cmd = got.get("command") or {}
@@ -493,6 +619,23 @@ def merge(stores):
         out["crew"] += keep((got.get("crew") or {}).get("crew"))
         out["any_ghost"] += keep((got.get("crew") or {}).get("any_ghost"))
         out["connections"] += keep((got.get("connections") or {}).get("connections"))
+        flow = got.get("flow") or {}
+        out["flow"]["state"] = "ok" if flow.get("state") == "ok" or out["flow"]["state"] == "ok" else out["flow"]["state"]
+        out["flow"]["days"] += keep(flow.get("days"))
+        for step in FLOW_STEPS:
+            out["flow"]["middle"][step] += keep((flow.get("middle") or {}).get(step))
+        out["flow"]["fully_done"] += keep(flow.get("fully_done"))
+        fleet = flow.get("fleet") or {}
+        out["flow"]["runners"] += [r for r in fleet.get("runners") or [] if any(owner.get(c) == i for c in r.get("companies") or [])]
+        out["flow"]["as_of"] += keep(fleet.get("as_of"))
+        for k in ("in_use", "capacity"):
+            v = (fleet.get("slots") or {}).get(k)
+            if isinstance(v, int):
+                out["flow"]["slots"][k] = (out["flow"]["slots"][k] or 0) + v
+        checks = got.get("checks") or {}
+        out["checks"]["state"] = "ok" if checks.get("state") == "ok" or out["checks"]["state"] == "ok" else out["checks"]["state"]
+        out["checks"]["runs"] += keep(checks.get("runs"))
+        out["checks"]["as_of"] += keep(checks.get("as_of"))
     # urgency first, then the soonest due (none last), then the newest: stable sorts, last key first
     out["needs_you"].sort(key=lambda n: n["at"] or "", reverse=True)
     out["needs_you"].sort(key=lambda n: n["due_at"] or "9999")
@@ -509,7 +652,20 @@ def merge(stores):
             if key not in best or p["checked_at"] > best[key]["checked_at"]:
                 best[key] = dict(p, company=s["company"], url="")
     out["projects"] = sorted(best.values(), key=lambda p: (p["company"], p["project"].lower()))
+    # the work in motion, every company on one line each (bromigos_homelab.flowline)
+    from . import flowline
+    out["flow_line"] = flowline.line(out)
     return out
+
+
+def empty_flow():
+    """The flow of no store: nothing known, every number None."""
+    return {"state": "absent", "days": [], "middle": {s: [] for s in FLOW_STEPS}, "fully_done": [], "runners": [],
+            "slots": {"in_use": None, "capacity": None}, "as_of": []}
+
+
+def empty_checks():
+    return {"state": "absent", "runs": [], "as_of": []}
 
 
 class FixtureSource:
@@ -539,3 +695,9 @@ class FixtureSource:
 
     def connections(self, companies=None):
         return self._across("/v1/svc/connections", companies)
+
+    def stats(self, companies=None, days=7):
+        return self._across("/v1/svc/stats", companies)
+
+    def checks(self, companies=None):
+        return self._across("/v1/svc/checks", companies)

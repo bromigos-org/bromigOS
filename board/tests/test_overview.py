@@ -182,6 +182,8 @@ class Overview(Base):
 
         def across(path, companies, **params):
             asked.append((path, params))
+            if path.rsplit("/", 1)[-1] not in FIXTURE:            # a route the fixture's store is from before
+                raise S.NoCommandCenter()
             return FIXTURE[path.rsplit("/", 1)[-1]]
         src = REAL_STORE_SOURCE("http://store.example.com:8094", token="a-token")
         with mock.patch.object(src, "_across", across):

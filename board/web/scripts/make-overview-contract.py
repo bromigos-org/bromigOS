@@ -41,6 +41,56 @@ STUCK_CARD = {"what": "Stopped after its fix rounds: two checks still fail.",
 PURPOSE = {"GS-199": ("Sprites stay still on resize.", "Stopped: two checks fail.", 50, "model")}
 
 
+# The statistics and the live checks (agents' /v1/svc/stats and /v1/svc/checks) for Flow
+# (docs/shift.md "Flow"): placeholder numbers and titles, added here and not to the shared fixture.
+FLOW_DAYS = ["2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30"]
+FLOW_STARTED = {"example-co": [6, 9, 4, 0, 2, 12, 7], "example-labs": [3, 1, 5, 6, 0, 0, 4]}
+FLOW_MERGED = {"example-co": [2, 5, 3, 0, 1, 6, 2], "example-labs": [1, 0, 2, 4, 0, 0, 1]}
+FLOW_LIVE = {"example-co": [1, 3, 2, 0, 1, 4, 1], "example-labs": [0, 0, 1, 3, 0, 0, 0]}
+
+
+def _ses(c):
+    return "ses_" + "f" * 25 + c
+
+
+def flow_stats():
+    series = [{"at": d, "company": co, "partial": d == FLOW_DAYS[-1], "worked_on": {"count": FLOW_STARTED[co][i]},
+               "fully_done": {"count": FLOW_LIVE[co][i]}} for co in FLOW_STARTED for i, d in enumerate(FLOW_DAYS)]
+    landed = [{"at": d, "company": co, "count": FLOW_MERGED[co][i]} for co in FLOW_MERGED for i, d in enumerate(FLOW_DAYS)]
+    item = lambda co, c, n, title: {"kind": "session", "company": co, "session_id": _ses(c), "short_id": f"GS-{n}", "title": title,
+                                    "open": f"/c/{co}/s/{_ses(c)}"}
+    return {"schema": "bromigos.stats/1", "companies": [{"slug": "example-co"}, {"slug": "example-labs"}],
+            "flow": {"state": "ok", "series": series,
+                     "middle": {"review": {"items": []}, "merge": {"items": [item("example-co", "1", 301, "Tidy the settings page")]},
+                                "pin": {"items": [item("example-labs", "2", 302, "Faster sprite atlas")]}, "roll": {"items": []},
+                                "publish": {"items": []}, "check": {"items": []}},
+                     "fully_done": {"count": 2, "items": [item("example-co", "3", 303, "Sign-up confirm link"),
+                                                          item("example-labs", "4", 304, "Level select on phones")]}},
+            "landed": {"series": landed},
+            "fleet": {"state": "ok", "slots": {"in_use": 2, "capacity": 6}, "by_company": [{"company": "example-co", "as_of": "2026-11-30T17:59:00Z"}],
+                      "runners": [{"set": "lane", "label": "example-agents", "running": 2, "queued": 1, "max": 3, "companies": ["example-co", "example-labs"]}]}}
+
+
+def flow_checks():
+    job = lambda name, status, conclusion, done, total: {"name": name, "status": status, "conclusion": conclusion, "steps_done": done, "steps_total": total,
+                                                         "started_at": "2026-11-30T17:52:00Z", "completed_at": None}
+    return {"schema": "bromigos.checks/1", "companies": [{"slug": "example-co"}, {"slug": "example-labs"}], "state": "ok",
+            "by_company": [{"company": "example-co", "as_of": "2026-11-30T17:59:30Z"}],
+            "runs": [{"company": "example-labs", "repo": "example-labs/game", "pr": 88, "pr_url": "https://github.com/example-labs/game/pull/88",
+                      "branch": "ghost/sprites", "head_sha": "a1b2c3d", "session_id": "ses_aaaaaaaaaaaaaaaaaaaaaaaa3b", "short_id": None,
+                      "title": None, "ghost": {"id": "builder"}, "open": "/c/example-labs/s/ses_aaaaaaaaaaaaaaaaaaaaaaaa3b",
+                      "run_id": 9001, "name": "CI", "display_title": "Sprites stay still on resize", "status": "in_progress", "conclusion": None,
+                      "attempt": 1, "started_at": "2026-11-30T17:52:00Z", "updated_at": "2026-11-30T17:58:00Z",
+                      "url": "https://github.com/example-labs/game/actions/runs/9001",
+                      "jobs": [job("lint", "completed", "success", 4, 4), job("unit", "completed", "success", 7, 7),
+                               job("build", "in_progress", None, 3, 8), job("e2e", "queued", None, 0, 6)]},
+                     {"company": "example-co", "repo": "example-co/site", "pr": None, "pr_url": None, "branch": "main", "head_sha": "d4e5f6a",
+                      "session_id": None, "short_id": None, "title": None, "ghost": None, "open": None, "run_id": 9002, "name": "Deploy",
+                      "display_title": "Deploy the site", "status": "queued", "conclusion": None, "attempt": 1,
+                      "started_at": None, "updated_at": "2026-11-30T17:59:00Z", "url": "https://github.com/example-co/site/actions/runs/9002",
+                      "jobs": []}]}
+
+
 def with_cards(store):
     """The shared fixture with the store's cards and purpose lines added."""
     cmd = store["command"]
@@ -58,6 +108,7 @@ def with_cards(store):
                                                  for o in q["options"]]}
         if n.get("kind") == "stuck":
             n["card"] = STUCK_CARD
+    store["stats"], store["checks"] = flow_stats(), flow_checks()
     return store
 
 

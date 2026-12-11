@@ -32,6 +32,7 @@ list of shortcuts, in ember orange">
 | `vector` | VECTOR's state, his emergency switch, his recent actions and his pull requests ([below](#vector)) | No |
 | `ci` | CI & PRs: the build-status board for the repositories you list ([below](#ci--prs)) | No |
 | `shift` | The shift: a company's sessions by who moves next, from the session store ([shift.md](shift.md#on-the-desktop)) | No |
+| `flow` | Flow: every company's work on its line, queued to live, with the checks running now and the runner sets ([shift.md](shift.md#flow)) | No |
 | `github` | Your GitHub feed: notifications, reviews, your repositories ([below](#github)) | No |
 | `gitlab` | Your GitLab merge requests, to-dos and pipelines ([below](#gitlab)) | No |
 | `calendars` | Today's and the coming days' events from ICS calendars ([below](#calendar)) | No |
