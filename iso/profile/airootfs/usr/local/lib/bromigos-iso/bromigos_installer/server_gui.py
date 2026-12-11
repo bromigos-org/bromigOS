@@ -1088,7 +1088,7 @@ class ServerPages:
     SVC_ICONS = {"sshguard": "security-high-symbolic", "disk-health": "drive-harddisk-symbolic",
                  "monitoring": "utilities-system-monitor-symbolic", "mdns": "network-workgroup-symbolic",
                  "backups": "document-save-symbolic", "ups": "battery-full-charging-symbolic", "apparmor": "security-medium-symbolic",
-                 "cockpit": "web-browser-symbolic", "nfs-client": "folder-remote-symbolic", "gpu": "video-display-symbolic",
+                 "cockpit": "web-browser-symbolic", "ghost": "utilities-terminal-symbolic", "nfs-client": "folder-remote-symbolic", "gpu": "video-display-symbolic",
                  "smb": "folder-publicshare-symbolic", "nfs": "folder-remote-symbolic", "timeline": "document-open-recent-symbolic",
                  "replication": "emblem-synchronizing-symbolic", "spindown": "media-playback-pause-symbolic",
                  "front-door": "web-browser-symbolic", "performance": "power-profile-performance-symbolic",

@@ -427,6 +427,22 @@ class Roles(unittest.TestCase):
         self.assertNotIn("cockpit-packagekit", p["packages"])
         self.assertEqual(p["firewall_rules"]["cockpit"]["from"], "lan")
 
+    def test_ghost_is_offered_off_and_adds_its_package(self):
+        """The coding agent (bromigOS#429): a switch on the Run step for every role, off, and on it
+        adds the bromigos-ghost package; a desktop has it always and its summary says so."""
+        svc = next(x for x in server.presets()["services"] if x["id"] == "ghost")
+        self.assertEqual((svc["roles"], svc.get("on"), svc["packages"]), (["*"], False, ["bromigos-ghost"]))
+        a = answers("home")
+        self.assertNotIn("bromigos-ghost", common.backend_answers(a, {"options": {}})["server"]["packages"])
+        server.srv(a)["services"]["ghost"] = True
+        self.assertIn("bromigos-ghost", common.backend_answers(a, {"options": {}})["server"]["packages"])
+        rows = dict(common.summary(a, {"model": "Disk", "size_text": "1 TB", "partitions": [], "options": {}})[0])
+        self.assertNotIn("Coding agent", rows, "a server's is on its Run step")
+        desk = dict(common.defaults(), disk="/dev/sda", mode="erase", user="alex", password="p", hostname="h")
+        rows = dict(common.summary(desk, {"model": "Disk", "size_text": "1 TB", "partitions": [], "options": {"erase": {}}})[0])
+        self.assertIn("ghost", rows["Coding agent"])
+        self.assertIn("ghost login", rows["Coding agent"])
+
     def test_remote_access_only_when_chosen(self):
         p = self.doc("plain", tailscale=True, wireguard=True)["server"]
         self.assertIn("tailscaled.service", p["services"])
