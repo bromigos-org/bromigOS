@@ -60,15 +60,9 @@ class GhostsDoctor(unittest.TestCase):
         store, own = f["ghosts.names.store"], f["ghosts.names.tailnet"]
         self.assertEqual((store["status"], own["status"]), ("fail", "fail"))
         for x in (store, own):
-            self.assertIn("sudo tailscale set --accept-dns=true", x["fix"])
-            self.assertIn("sudo resolvectl dns tailscale0 100.100.100.100", x["fix"])
-            self.assertIn("sudo resolvectl domain tailscale0 '~tail.example'", x["fix"])
-            self.assertIn("#271", x["fix"])
-
-    def test_without_resolvectl_only_the_tailnet_setting(self):
-        f = by_id(self.names("https://sessions.tail.example", NET, set(), resolvectl=False))
-        self.assertIn("--accept-dns=true", f["ghosts.names.store"]["fix"])
-        self.assertNotIn("resolvectl", f["ghosts.names.store"]["fix"])
+            self.assertIn("bromigos lab network names --fix", x["fix"], "one action")
+            self.assertNotIn("sudo", x["fix"], "never a list of sudo commands")
+            self.assertIn("(tail.example)", x["fix"])
 
     def test_a_name_off_the_tailnet_says_where_it_comes_from(self):
         f = by_id(self.names("https://sessions.lab.example", None, set()))

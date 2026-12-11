@@ -12,6 +12,8 @@ way `bromigos lab provision` does, and runs it afterwards:
            after an exact yes.
   join     a one-time join code (a pre-auth key, tagged for servers) as a bundle and a QR code
   connect  join THIS machine with a bundle (reach.py; the installer and Field Kit use the same)
+  names    whether THIS machine resolves the network's names, and --fix, the one action that
+           repairs it (labnames.py)
   status   devices: online or last seen, addresses, tags; unused join codes
   approve  a phone or laptop that signed in through the Tailscale app and shows a code
   remove   a device, after you type its name
@@ -1001,6 +1003,9 @@ def main(argv=None):
     s.add_argument("--force", action="store_true", help="leave the network this machine is on now")
     s.add_argument("--json", action="store_true")
     sub.add_parser("reach", help="Reach it from anywhere: the four choices for this machine")
+    s = sub.add_parser("names", help="whether THIS machine resolves the network's names; --fix repairs it")
+    s.add_argument("--fix", action="store_true", help="repair it: asks for your password once")
+    s.add_argument("--json", action="store_true")
     s = sub.add_parser("status", help="devices: online, last seen, tags")
     s.add_argument("--json", action="store_true")
     s = sub.add_parser("approve", help="a device showing a code after signing in")
@@ -1087,6 +1092,9 @@ def main(argv=None):
             result = R.join_now(text, a.hostname, force=a.force)
             say(json.dumps(result) if a.json else result["words"])
             return 0 if result["ok"] else 1
+        if a.verb == "names":
+            from . import labnames
+            return labnames.main((["--fix"] if a.fix else []) + (["--json"] if a.json else []))
         if a.verb == "reach":
             answer = R.choose()
             result = R.apply(answer)

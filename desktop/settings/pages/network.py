@@ -1,10 +1,12 @@
 """Network: Wi-Fi (the radio, the network in use, the networks in reach, joining one, the
-saved ones), wired, VPNs, and the CONNECTIONS panel (docs/settings.md, "Network").
+saved ones), wired, VPNs, the lab's private network's names, and the CONNECTIONS panel
+(docs/settings.md, "Network").
 
 Everything goes through `bromigos net … --json` (NetworkManager through nmcli). A new
 secured network's password goes to the command on stdin, never on a command line. The
 page reads the state again every few seconds while it's shown."""
 import json
+import os
 
 import gi
 
@@ -15,6 +17,36 @@ from gi.repository import Adw, GLib, Gtk  # noqa: E402
 from bromigos_settings import Entry, Page  # noqa: E402
 
 NET = ["bromigos", "net"]
+NAMES = ["bromigos", "lab", "network", "names", "--json"]
+# the repair runs as root once, through the password prompt (polkit): bromigos-lab's own path
+LAB_BIN = "/usr/lib/bromigos/bin/bromigos-lab"
+NAMES_FIX = ["pkexec", LAB_BIN, "network", "names", "--fix", "--json"]
+
+
+def names_view(doc, err=""):
+    """The "Lab's names" row from `bromigos lab network names --json`: {title, subtitle, hint, fix},
+    `fix` true when the one-action repair is offered. None: this computer isn't on a lab network."""
+    if not doc or not isinstance(doc.get("findings"), list):
+        return {"title": "Lab's names", "subtitle": f"Not checked: {(err or 'no answer')[:120]}", "fix": False,
+                "hint": "bromigos lab network names didn't answer (it comes with bromigos-lab)"}
+    found = doc["findings"]
+    if any(f.get("id") == "names.network" for f in found):
+        return None
+    bad = [f for f in found if f.get("status") == "fail"]
+    warn = [f for f in found if f.get("status") == "warn"]
+    looked = [f for f in found if str(f.get("id", "")).startswith(("names.self", "names.peer"))]
+    if bad:
+        return {"title": "Lab's names", "subtitle": "Not resolving: " + bad[0].get("detail", ""), "fix": True,
+                "hint": "This computer can't look up the machines on your lab's private network by name. Fix "
+                        "repairs it in one step and asks for your password once: " + bad[0].get("fix", "")}
+    if warn:
+        return {"title": "Lab's names", "subtitle": "Resolving, but fragile: " + warn[0].get("detail", ""), "fix": True,
+                "hint": "Fix makes it stick: systemd-resolved as this computer's resolver, so NetworkManager "
+                        "can't undo it"}
+    return {"title": "Lab's names", "subtitle": f"Resolving · {len(looked)} machine{'s' if len(looked) != 1 else ''} "
+                                                "checked, each at its own address", "fix": False,
+            "hint": "The machines on your lab's private network resolve by name here, to their addresses on "
+                    "the network (never your router's)"}
 LOCK = ("network-wireless-encrypted-symbolic", "channel-secure-symbolic", "system-lock-screen-symbolic")
 
 
@@ -35,6 +67,7 @@ class NetworkPage:
                                        "this machine's own (NetworkManager keeps them)")
         self._static()
         self.refresh()
+        self._names()
         GLib.timeout_add_seconds(6, self._tick)
 
     # ------------------------------------------------------------------ building
@@ -57,6 +90,10 @@ class NetworkPage:
         self.vpn_group = ctx.group(self.page, "VPN", "Your VPN and WireGuard connections: switch one on to go "
                                    "through it.", key="vpn")
         self.vpn_rows = []
+        self.names_group = ctx.group(self.page, "Lab's private network", "Whether this computer finds your lab's "
+                                     "machines by name.", key="lab-names")
+        self.names_group.set_visible(False)
+        self.names_rows = []
         g = ctx.group(self.page, "On the desktop", "The CONNECTIONS panel: what's connected, the Wi-Fi in reach, "
                                                    "the VPNs, live on the desktop.")
         self.panel_row = ctx.switch_row(
@@ -215,6 +252,36 @@ class NetworkPage:
                 advanced={"runs": f"bromigos net up|down '{v['name']}'", "note": f"uuid {v['uuid']}"})
             r.add_prefix(ctx.icon("network-vpn-symbolic"))
             self.vpn_rows.append(r)
+
+    def _names(self, doc=None, err=""):
+        """The lab's names: read once when the page opens, and again after a Fix or Check again."""
+        if not os.access(LAB_BIN, os.X_OK):             # no bromigos-lab: no lab network to look at
+            return
+        if doc is None and not err:
+            self.ctx.json(NAMES, lambda d, e: self._names(d, e or "no answer") if d is None else self._names(d))
+            return
+        ctx = self.ctx
+        ctx.clear_group(self.names_group, self.names_rows)
+        v = names_view(doc, err)
+        self.names_group.set_visible(v is not None)
+        if v is None:
+            return
+        buttons = [("Fix", self._names_fix, "Repairs it in one step (it asks for your password once)")] if v["fix"]             else [("Check again", lambda: self._names(), "Looks the lab's names up again")]
+        r = ctx.row(self.names_group, v["title"], v["subtitle"], hint=v["hint"], key="lab-names", buttons=buttons,
+                    advanced={"runs": "bromigos lab network names" + (" --fix" if v["fix"] else "")})
+        r.add_prefix(ctx.icon("network-workgroup-symbolic"))
+        self.names_rows.append(r)
+
+    def _names_fix(self):
+        if not os.access(LAB_BIN, os.X_OK):
+            self.ctx.toast("The repair comes with bromigos-lab, which isn't installed here")
+            return
+
+        def done(doc, err):
+            self.ctx.toast(((doc or {}).get("words") or f"Not repaired: {err or 'the password prompt was dismissed'}")[:200],
+                           timeout=8)
+            self._names()
+        self.ctx.json(NAMES_FIX, done)
 
     # ------------------------------------------------------------------ state
     def refresh(self):
@@ -389,6 +456,8 @@ PAGE = Page(
               "Saved networks"),
         Entry("wired", "Wired", ["ethernet", "cable", "lan", "port"], "Wired"),
         Entry("vpn", "VPN", ["wireguard", "tunnel", "vpn connection"], "VPN"),
+        Entry("lab-names", "Lab's names", ["tailscale", "magicdns", "dns", "resolve", "lab network", "headscale"],
+              "Lab's private network"),
         Entry("panel", "Connections panel", ["network panel", "connections widget", "desktop panel"], "On the desktop"),
         Entry("widgets", "Every panel", ["widgets", "panels"], "On the desktop"),
         Entry("editor", "More network settings", ["static ip", "proxy", "nm-connection-editor", "enterprise", "802.1x"],

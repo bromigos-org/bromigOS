@@ -120,7 +120,8 @@ The stick carries `homelab.toml` already ([fieldkit.md](fieldkit.md)), so a bund
 
 ```text
 tailscale up --reset --login-server=URL --auth-key=file:KEYFILE \
-  --accept-routes=false --exit-node= --advertise-exit-node=false --advertise-routes= [--hostname=NAME]
+  --accept-routes=false --accept-dns=true --exit-node= --advertise-exit-node=false \
+  --advertise-routes= [--hostname=NAME]
 ```
 
 The key is in a 0600 temporary file, removed afterwards. It never appears on a command line.
@@ -128,6 +129,61 @@ As root it runs directly. Otherwise it uses `sudo` in a terminal and `pkexec` el
 `$BROMIGOS_TAILSCALE` replaces the `tailscale` command. The tests use this to point it at a
 container or a stand-in. A machine already on another network needs `--force`, which adds
 `--force-reauth`.
+
+After a join, it makes the network's names resolve on the machine. See the next section.
+
+## The lab's names
+
+A machine on the network finds the others by name: `<device>.<the network's names>`
+(MagicDNS). Tailscale answers those names itself. It can hand them to Linux's resolver only
+when systemd-resolved is the resolver. On a fresh system, NetworkManager writes a plain
+`/etc/resolv.conf` instead. Then Tailscale overwrites that file, NetworkManager writes it back,
+and the names stop resolving. Some routers make it worse: they answer every name under their
+own domain with their own address, so a machine's name can resolve to the router.
+
+`labnames.py` checks this and repairs it.
+
+```bash
+bromigos lab network names           # the check, as the doctor shows it
+bromigos lab network names --fix     # the repair: asks for your password once
+```
+
+The check reads `tailscale status --json`. It looks up this computer's own name and up to
+three online machines' names. Each must resolve to that machine's address on the network,
+never to the router (the default gateway). It also checks that systemd-resolved runs, that
+`/etc/resolv.conf` points at it, and that Tailscale takes the network's names (`--accept-dns`).
+A computer that isn't on a lab network gets one `skip`.
+
+| Finding | Fails when |
+|---|---|
+| `names.resolver` | systemd-resolved isn't running, or `/etc/resolv.conf` doesn't point at it (a `warn` when the names still resolve for now) |
+| `names.accept` | Tailscale is set to `--accept-dns=false` (a `warn` when the network has MagicDNS off) |
+| `names.self` | this computer's own name doesn't resolve to its address on the network |
+| `names.peer.NAME` | an online machine's name doesn't resolve to its address, or resolves to the router |
+
+The repair runs only the steps that are needed, in this order:
+
+1. Turn on `systemd-resolved.service`.
+2. Write `/etc/NetworkManager/conf.d/50-bromigos-resolved.conf` (`dns=systemd-resolved`).
+3. With Avahi on, write `/etc/systemd/resolved.conf.d/50-bromigos-mdns.conf`
+   (`MulticastDNS=no`), so `.local` names stay Avahi's.
+4. Keep the old `/etc/resolv.conf` as `/etc/resolv.conf.bromigos-before`, then point
+   `/etc/resolv.conf` at `/run/systemd/resolve/stub-resolv.conf`.
+5. Reload NetworkManager. Connections stay up.
+6. `tailscale set --accept-dns=true`, when it was off.
+7. Restart `tailscaled`, so it hands the names to systemd-resolved. This takes a few seconds.
+
+Then it checks again. On a computer that already resolves the names, it changes nothing.
+It never writes DNS servers or domains of its own: each network's DNS comes from that network.
+
+The same repair runs by itself:
+
+- after `reach.join_now()` and `reach.apply()`, with the same `sudo` or `pkexec` the join used;
+- in the installer, for `lab-network` and `tailscale`, where `stage()` writes the same files
+  into the new system and enables `systemd-resolved.service` from its first start.
+
+`bromigos lab doctor` shows the findings as its `names` check. Settings › Network shows them
+as **Lab's names**, with **Fix**, which runs the repair through `pkexec` (one password prompt).
 
 ## For the installer and bromigOS Server's setup
 
@@ -145,9 +201,9 @@ The installer imports `bromigos_homelab.reach`. `bromigos-lab` is on both media.
 
 | Choice | Files | Enabled |
 |---|---|---|
-| `lab-network` | `/etc/bromigos/reach/authkey` (0600) and `bromigos-reach-join.service` | `tailscaled.service` and the join unit |
+| `lab-network` | `/etc/bromigos/reach/authkey` (0600), `bromigos-reach-join.service`, and the lab's names files (see [The lab's names](#the-labs-names)) | `tailscaled.service`, the join unit and `systemd-resolved.service` |
 | `wireguard` | `/etc/wireguard/wg0.conf` (0600) | `wg-quick@wg0.service` |
-| `tailscale` | With an auth key: the key and the join unit, without `--login-server` | `tailscaled.service` |
+| `tailscale` | With an auth key: the key and the join unit, without `--login-server`. The lab's names files | `tailscaled.service` and `systemd-resolved.service` |
 | `brodec` | nothing more | nothing |
 
 Every choice also writes `/etc/bromigos/reach.json`, which records the choice without the key.
@@ -171,6 +227,7 @@ Tailscale apps have no documented link that sets a custom server, so BRODEC does
 | Test | What it covers |
 |---|---|
 | `homelab/tests/test_labnet.py` | Every plan (Quadlet relay, LAN, k3s router with an identity provider), refusals, the policy, the chart with `helm lint` and `helm template`, records from Headscale's recorded answers (`tests/fixtures/labnet/`), each verb's commands, `homelab.toml`'s block |
+| `homelab/tests/test_labnames.py` | The lab's names against a stand-in computer: a working one is left alone, the router answering a machine's name fails with the one action, the repair's steps in order, a second repair changes nothing, a failed step says which, a join hands the repair its elevation, the installer's files |
 | `homelab/tests/test_reach.py` | The bundle, joining with a stand-in `tailscale`, the installer step against a stand-in installer staging into a fake root, the terminal question |
 | `homelab/tests/test_labnet_tui.py` | The NETWORK tab with Textual's pilot: members, Add (code and QR), Approve, Remove with Keep focused |
 | `homelab/tests/e2e_labnet.py` | Real Headscale 0.29.7 and Tailscale clients in containers (below). Not in the package check, because it pulls images and runs privileged containers. Run it with `PYTHONPATH=lib:../lib:tests python -m unittest e2e_labnet` from `homelab/` |

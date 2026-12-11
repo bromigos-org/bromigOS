@@ -248,6 +248,11 @@ volumes have no bromigOS default.
 - Enterprise (802.1X) and WEP networks open `nm-connection-editor` from More settings.
 - Each saved network has an autoconnect switch. Wired ports show their address.
 - Each VPN and WireGuard connection gets a switch.
+- On a lab's private network, **Lab's names** says whether this computer resolves the
+  network's machines by name, to their own addresses. When it doesn't, **Fix** runs
+  `bromigos lab network names --fix` through `pkexec`, so it asks for the password once
+  ([lab-network.md](lab-network.md#the-labs-names)). Without `bromigos-lab`, or off a lab
+  network, the group is hidden.
 - The CONNECTIONS panel switch runs `bromigos net panel on|off`, which shows or hides that
   panel.
 

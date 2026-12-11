@@ -4,9 +4,9 @@ Two checks, both read-only, both from what this computer already has:
 
   ghosts.names    the names a sign-in needs resolve here: the session store's (ghosts.toml), and
                   this computer's own name on the lab's private network (tailnet). When the
-                  tailnet is up but its names don't resolve, the fix is the resolver's, in the
-                  two commands that set it, for this computer's interface and the tailnet's
-                  domain as `tailscale status` reports them. Nothing is changed here.
+                  tailnet is up but its names don't resolve, the fix is one action,
+                  `bromigos lab network names --fix` (labnames.py), or Fix on Settings ›
+                  Network. Nothing is changed here.
   ghosts.status   each company's "is everything on" (`bromigos ghosts status`): a connection
                   that needs signing in again, one connected but not yet picked up by the lab
                   after the time the lab promises, Google without the customer-material
@@ -25,9 +25,6 @@ import urllib.parse
 
 from . import doctor
 
-# Tailscale's own resolver answers on this address on every tailnet (its "quad-100").
-TAILNET_RESOLVER = "100.100.100.100"
-ISSUE_SELF_REPAIR = "bromigOS issue #271 tracks repairing this by itself"
 
 
 def _ghosts():
@@ -86,16 +83,12 @@ def tailnet():
 
 
 def resolver_fix(net):
-    """The fix, in plain words and the commands that do it, for a tailnet whose names don't
-    resolve on this computer."""
-    lines = [f"Names on your lab's private network ({net['suffix']}) don't resolve on this computer, so a sign-in "
-             "that comes back through the lab fails. Let the tailnet set this computer's name lookups: "
-             "sudo tailscale set --accept-dns=true"]
-    if shutil.which("resolvectl"):
-        lines.append(f"Or, until the next restart: sudo resolvectl dns {net['interface']} {TAILNET_RESOLVER} && "
-                     f"sudo resolvectl domain {net['interface']} '~{net['suffix']}'")
-    lines.append(f"Then run bromigos lab doctor again ({ISSUE_SELF_REPAIR}).")
-    return " ".join(lines)
+    """The fix for a tailnet whose names don't resolve on this computer: one action, never a list
+    of commands (labnames.py repairs the resolver and Tailscale's setting together)."""
+    from . import labnames
+    return (f"Names on your lab's private network ({net['suffix']}) don't resolve on this computer, so a sign-in "
+            f"that comes back through the lab fails. Repair it in one step: {labnames.FIX} (it asks for your "
+            "password once), or Fix on Settings › Network. Then run bromigos lab doctor again.")
 
 
 @doctor.check("ghosts.names", "Names a sign-in needs resolve here", order=12)

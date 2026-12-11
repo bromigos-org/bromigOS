@@ -1918,6 +1918,7 @@ bromigos lab tasks
 bromigos lab provision
 bromigos lab network setup --on quadlet --node you@labbox --endpoint lan --lan-address 192.0.2.20
 bromigos lab network join
+bromigos lab network names --fix
 bromigos lab media get "Cowboy Bebop" --seasons all --specials
 bromigos lab apps
 sudo bromigos lab apps add photos
