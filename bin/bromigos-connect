@@ -629,7 +629,7 @@ def github(argv):
             return events_app_made_before(company, org, doc, "--no-browser" in got)
         if events:
             post_url, manifest, flow = doc.get("post_url") or "", doc.get("manifest"), doc.get("flow") or ""
-            if not (doc.get("status") == "started" and org and post_url.startswith(f"https://github.com/organizations/{org}/settings/apps/new?state=")
+            if not (doc.get("status") == "started" and org and post_url.startswith(f"{apps_settings(org, doc)}/apps/new?state=")
                     and isinstance(manifest, dict) and flow):
                 say("the lab answered without the events App's description: nothing was started")
                 return G.UNREACHABLE
@@ -659,7 +659,7 @@ def github(argv):
         if doc.get("retired"):
             print("\n".join(G.wrap(G.clean(doc.get("words"), 500), "")))
         post_url, manifest, flow = doc.get("post_url") or "", doc.get("manifest"), doc.get("flow") or ""
-        if not (org and post_url.startswith(f"https://github.com/organizations/{org}/settings/apps/new?state=")
+        if not (org and post_url.startswith(f"{apps_settings(org, doc)}/apps/new?state=")
                 and isinstance(manifest, dict) and flow):
             say("the lab answered without the App's description: nothing was started")
             return G.UNREACHABLE
@@ -697,11 +697,18 @@ def lab_pins_app(store, company, org, doc, no_browser):
         print("\n".join(G.wrap(G.lab_pins_install_words(repository), "   ", first="2. ")))
         return after_flow(store, company, org, wait_flow(store, doc.get("flow") or "", "installing", lab_pins=repository), lab_pins=True)
     post_url, manifest, flow = doc.get("post_url") or "", doc.get("manifest"), doc.get("flow") or ""
-    if not (status == "started" and org and post_url.startswith(f"https://github.com/organizations/{org}/settings/apps/new?state=")
+    if not (status == "started" and org and post_url.startswith(f"{apps_settings(org, doc)}/apps/new?state=")
             and isinstance(manifest, dict) and manifest.get("default_permissions") == G.GITHUB_LAB_PINS_PERMISSIONS and flow):
         say("the lab answered without the pin bot App's description: nothing was started")
         return G.UNREACHABLE
     return make_app(store, company, org, post_url, manifest, flow, no_browser, lab_pins=repository)
+
+
+def apps_settings(org, doc):
+    """Where GitHub's App pages are for the company's account: an organisation's settings, or,
+    when the lab says the company's GitHub is a person's own account (`"account": "user"`, the
+    personal space), that account's own settings."""
+    return "https://github.com/settings" if doc.get("account") == "user" else f"https://github.com/organizations/{org}/settings"
 
 
 INSTALL_STEP = ("Now install it: choose Only select repositories, tick the repositories the company's ghosts work in, "
@@ -737,11 +744,11 @@ def events_app_made_before(company, org, doc, no_browser):
     if status == "update":
         url = doc.get("update_url") or ""
         good = (org and isinstance(slug, str) and G._APP_SLUG.fullmatch(slug)
-                and url == f"https://github.com/organizations/{org}/settings/apps/{slug}/permissions")
+                and url == f"{apps_settings(org, doc)}/apps/{slug}/permissions")
     else:
         url = doc.get("review_url") or ""
         good = bool(org) and G._INSTALLATION_URL.fullmatch(url or "") is not None and url.startswith(
-            f"https://github.com/organizations/{org}/settings/installations/")
+            f"{apps_settings(org, doc)}/installations/")
     if not good:
         say("the lab answered without the events App's page on GitHub: nothing was started")
         return G.UNREACHABLE

@@ -350,7 +350,28 @@ def cmd_provision(args):
     return 0
 
 
+MANIFESTS = "business/manifests"     # a business's manifest in the lab repository: business/manifests/<id>.yaml
+
+
+def _manifest_path(args):
+    """FILE as given; or, for a bare company id that isn't a file here, its manifest in the lab
+    repository (bromigos's own copy, fetched newest: `bromigos business engine take personal`)."""
+    if os.path.exists(args.file) or not re.fullmatch(r"[a-z][a-z0-9-]{0,30}", args.file):
+        return args.file, None
+    why = _lab_repo(args)
+    if why:
+        return None, f"{args.file} is no file here, and the lab repository can't be read for its manifest: {why}"
+    path = os.path.join(args.lab_repo, MANIFESTS, f"{args.file}.yaml")
+    if not os.path.isfile(path):
+        return None, f"{args.file} is no file here, and the lab repository has no {MANIFESTS}/{args.file}.yaml"
+    return path, None
+
+
 def cmd_engine(args):
+    path, why = _manifest_path(args)
+    if why:
+        return _err(why, args.json)
+    args.file = path
     doc, code = _load(args.file, args.json)
     if code is not None:
         return code
@@ -365,8 +386,12 @@ def cmd_engine(args):
     if not args.json:
         print(_c(f"{doc['name']}: taking {engine} at {args.to} into {control}" + (" (check only: nothing changes)" if args.check else ""), "1"))
     try:
-        with E.with_settings(render_github.render(doc)["files"]):
-            out = E.take(control, engine, args.to, check=args.check)
+        rendered = render_github.render(doc)
+        variables = dict(rendered["variables"])
+        if variables.get("AGENT_LANE"):
+            variables["CI_RUNNER"] = variables["AGENT_LANE"]     # the copy's own CI, on its lane (a first take only)
+        with E.with_settings(rendered["files"]):
+            out = E.take(control, engine, args.to, check=args.check, variables=variables)
     except (A.ReadError, OSError, subprocess.TimeoutExpired, yamltext.RenderError) as e:
         return _err(str(e), args.json)
     rep = out["report"]
@@ -386,6 +411,14 @@ def cmd_engine(args):
             print(f"  {'would add' if args.check else 'added'} to {name}: {what}")
         if s["differs"]:
             print(_c(f"  kept in {name}, though the manifest says otherwise: {', '.join(s['differs'])}", "2"))
+    first = out.get("first")
+    if first and first.get("pushed"):
+        print(f"{_c('●', '32')} {control} was empty: the first commit is on {out['base']} (head {first['pushed'][:12]})")
+        print(f"  variables set: {', '.join(first['variables']) or 'none'}; the agents environment: {first['environment']}")
+        print("  Its kill switch AGENTS_ENABLED is left off: nothing runs by itself until you switch it on.")
+    elif first:
+        print(f"  {control} is empty: the first take pushes one commit to {out['base']} and sets "
+              f"{', '.join(first['variables']) or 'no variables'} and the agents environment")
     if out["pull_request"]:
         print(f"{_c('●', '32')} pull request ({out.get('pr_state', '?').lower()}, head {str(out.get('pr_head') or '')[:12]}): {out['pull_request']}")
         print("  Its CI runs the whole suite and the copy suite: look at its checks before merging.")
@@ -443,7 +476,9 @@ def parser():
     en = sub.add_parser("engine", help="the fleet's engine in the control repository")
     ew = en.add_subparsers(dest="what", metavar="take")
     tk = ew.add_parser("take", help="a newer engine into the control repository, with the settings it lacks, as a pull request")
-    tk.add_argument("file", metavar="FILE")
+    tk.add_argument("file", metavar="FILE", help="the manifest, or a company id whose manifest is in the lab repository "
+                    "(business/manifests/ID.yaml)")
+    tk.add_argument("--lab-repo", metavar="PATH", help="with a company id: the lab repository's checkout (default: bromigos's own copy)")
     tk.add_argument("--to", required=True, metavar="REF", help="the engine's branch, tag or commit (resolved to its commit first)")
     tk.add_argument("--engine", metavar="OWNER/NAME", help="the engine's repository (default: the manifest's engine.source)")
     tk.add_argument("--control-repo", metavar="OWNER/NAME", help="default: the manifest's github.org and control_repo")

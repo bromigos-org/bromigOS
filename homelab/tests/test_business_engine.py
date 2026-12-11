@@ -46,9 +46,13 @@ def engine_tarball():
 class FakeGh:
     """`gh` answers; everything else (git, python) runs for real."""
 
-    def __init__(self, root, push=True):
-        self.root, self.push, self.calls = root, push, []
+    def __init__(self, root, push=True, empty=False):
+        self.root, self.push, self.calls, self.empty = root, push, [], empty
+        self.variables, self.no_environments = {}, False
         self.origin = os.path.join(root, "origin.git")
+        if empty:
+            subprocess.run(["git", "init", "-q", "--bare", "-b", "main", self.origin], check=True, capture_output=True)
+            return
         seed = os.path.join(root, "seed")
         git = lambda *a, cwd=seed: subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True)  # noqa: E731
         os.makedirs(seed)
@@ -67,13 +71,21 @@ class FakeGh:
             return ok("example-founder\n")
         if argv[1:3] == ["api", "repos/example-org/agents"]:
             return ok(json.dumps({"default_branch": "main", "permissions": {"push": self.push}}))
+        if argv[1:3] == ["api", "repos/example-org/agents/branches"]:
+            return ok("0\n" if self.empty else "1\n")
+        if argv[1:3] == ["variable", "set"]:
+            self.variables[argv[3]] = argv[5]
+            return ok()
+        if argv[1:4] == ["api", "-X", "PUT"] or argv[1:4] == ["api", "-X", "POST"]:
+            return subprocess.CompletedProcess(argv, 1, "", "HTTP 404: Not Found") if self.no_environments else ok("{}")
         if argv[1] == "api" and "/commits/" in argv[2]:
             return ok(SHA + "\n") if argv[2].endswith("/main") else subprocess.CompletedProcess(argv, 1, "", "No commit found for SHA: nope")
         if argv[1] == "api" and "/tarball/" in argv[2]:
             kw["stdout"].write(engine_tarball())
             return subprocess.CompletedProcess(argv, 0, None, b"")
         if argv[1:3] == ["repo", "clone"]:
-            return subprocess.run(["git", "clone", "-q", "--depth", "1", "file://" + self.origin, argv[4]], capture_output=True, text=True)
+            depth = ["--depth", "1"] if "--depth" in argv else []
+            return subprocess.run(["git", "clone", "-q", *depth, "file://" + self.origin, argv[4]], capture_output=True, text=True)
         if argv[1:3] == ["pr", "create"]:
             return ok("https://github.com/example-org/agents/pull/7\n")
         if argv[1:3] == ["pr", "view"]:
@@ -130,7 +142,7 @@ class EngineTake(unittest.TestCase):
         manifest.write_text((FIX / "example-co.yaml").read_text())
         out, err = io.StringIO(), io.StringIO()
         real = E.take
-        E.take = lambda control, engine, ref, check=False: real(control, engine, ref, check=check, run=self.gh)
+        E.take = lambda control, engine, ref, check=False, **kw: real(control, engine, ref, check=check, run=self.gh, **kw)
         try:
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 code = cli.main(["engine", "take", str(manifest), "--to", "main", "--engine", "example-org/engine",
@@ -143,5 +155,94 @@ class EngineTake(unittest.TestCase):
             E.take = real
 
 
+class FirstTake(unittest.TestCase):
+    """An empty control repository (the personal space's, just made): the manifest's settings,
+    then the engine, one commit pushed to the default branch, its variables and environment."""
+
+    SETTINGS = {"business.yml": "business: Own Space\n"}
+    VARIABLES = {"AGENT_APP": "none", "AGENT_LANE": "own-space-agents", "CI_RUNNER": "own-space-agents"}
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="engine-first-")
+        self.gh = FakeGh(self.tmp.name, empty=True)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def take(self, **kw):
+        return E.take("example-org/agents", "example-org/engine", "main", run=self.gh, settings=self.SETTINGS, variables=self.VARIABLES, **kw)
+
+    def test_the_first_commit_goes_to_the_default_branch_with_its_settings(self):
+        out = self.take()
+        self.assertIsNone(out["pull_request"], "nothing to open a pull request against")
+        head = subprocess.run(["git", "--git-dir", self.gh.origin, "rev-parse", "main"], capture_output=True, text=True).stdout.strip()
+        self.assertEqual(out["first"]["pushed"], head)
+        show = lambda path: subprocess.run(["git", "--git-dir", self.gh.origin, "show", f"main:{path}"], capture_output=True, text=True).stdout  # noqa: E731
+        self.assertEqual(show("business.yml"), "business: Own Space\n")
+        self.assertEqual(json.loads(show(".engine.json"))["commit"], SHA)
+        self.assertEqual(self.gh.variables, self.VARIABLES)
+        self.assertEqual(out["first"]["environment"], "made")
+        self.assertIn(["api", "-X", "POST", "repos/example-org/agents/environments/agents/deployment-branch-policies", "-f", "name=main"], self.gh.calls)
+        self.assertFalse([c for c in self.gh.calls if c[:2] == ["pr", "create"]])
+
+    def test_check_says_it_is_empty_and_changes_nothing(self):
+        out = self.take(check=True)
+        self.assertTrue(out["first"]["empty"])
+        self.assertIsNone(out["first"]["pushed"])
+        self.assertEqual(self.gh.variables, {})
+        self.assertEqual(subprocess.run(["git", "--git-dir", self.gh.origin, "rev-parse", "--verify", "-q", "main"]).returncode, 1)
+
+    def test_a_plan_without_environments_is_said_and_the_rest_done(self):
+        self.gh.no_environments = True
+        out = self.take()
+        self.assertTrue(out["first"]["environment"].startswith("not made"))
+        self.assertEqual(self.gh.variables, self.VARIABLES)
+
+    def test_no_business_yml_to_start_with_is_refused(self):
+        with self.assertRaises(E.A.ReadError):
+            E.take("example-org/agents", "example-org/engine", "main", run=self.gh, settings={}, variables={})
+
+    def test_the_command_finds_the_manifest_in_the_lab_repository(self):
+        lab = Path(self.tmp.name, "lab")
+        (lab / "business" / "manifests").mkdir(parents=True)
+        text = (FIX / "own-account-co.yaml").read_text().replace("example-org/engine", "example-org/engine").replace(
+            "org: pat-example", "org: example-org").replace("name: own-ghosts", "name: agents")
+        (lab / "business" / "manifests" / "own-space.yaml").write_text(text)
+        out, err = io.StringIO(), io.StringIO()
+        real, seen = E.take, {}
+
+        def fake(control, engine, ref, check=False, **kw):
+            seen.update(kw)
+            return real(control, engine, ref, check=check, run=self.gh, **kw)
+        E.take = fake
+        try:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = cli.main(["engine", "take", "own-space", "--lab-repo", str(lab), "--to", "main"])
+            self.assertEqual(code, 0, err.getvalue() + out.getvalue())
+            self.assertIn("was empty: the first commit is on main", out.getvalue())
+            self.assertEqual(seen["variables"]["CI_RUNNER"], "own-space-agents")
+            self.assertEqual(self.gh.variables["AGENT_APP"], "none")
+            self.assertEqual(self.gh.variables["AGENT_BROKER_URL"], "http://agent-broker.agent-broker-own-space.svc.cluster.local:8080")
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(cli.main(["engine", "take", "nobody", "--lab-repo", str(lab), "--to", "main"]), 2)
+        finally:
+            E.take = real
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class NoApp(unittest.TestCase):
+    """A manifest without github.agent_app: no App, the workflow's own token (AGENT_APP=none)."""
+
+    def test_it_validates_and_renders_the_actions_bot_and_its_own_broker(self):
+        from bromigos_homelab.business import manifest as M, render_github as R
+        doc = M.load(FIX / "own-account-co.yaml")
+        rendered = R.render(doc)
+        self.assertIn('bot_login: "github-actions[bot]"', rendered["files"]["business.yml"])
+        self.assertEqual(rendered["variables"]["AGENT_APP"], "none")
+        self.assertNotIn("AGENT_BOT_USER_ID", rendered["variables"])
+        self.assertEqual(rendered["variables"]["AGENT_BROKER_URL"], "http://agent-broker.agent-broker-own-space.svc.cluster.local:8080")
+        with_app = M.load(FIX / "example-co.yaml")
+        self.assertNotIn("AGENT_APP", R.render(with_app)["variables"])

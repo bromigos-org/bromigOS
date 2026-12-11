@@ -144,6 +144,18 @@ and tests stay yours. Then it adds the settings your manifest has and your contr
 repository lacks, and keeps every setting already there. Both go in one pull request, whose
 checks run everything. `--check` lists the settings it would add.
 
+A control repository that's still empty, such as your personal space's just after you made
+it, has nothing to open a pull request against. The first take puts your manifest's settings
+and the engine in one commit on its default branch, sets the repository's variables, and makes
+its `agents` environment. It says `… was empty: the first commit is on main`. Its kill switch
+stays off.
+
+Give a company id instead of a file to use its manifest from your lab repository:
+
+```bash
+bromigos business engine take personal --to main
+```
+
 ## The GitHub steps only an owner can take
 
 A few steps happen on GitHub's own pages, and only an owner of the business's GitHub

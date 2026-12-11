@@ -16,6 +16,15 @@ repository's CI runs the whole suite and the copy suite on it.
     with with_settings(files): take(...)   the same, the files from the manifest
     add_settings(text, rendered)           (new text, added paths, paths that differ)
 
+A control repository with no commit yet (just made, empty: the personal space's, made by
+`bromigos business setup control-repo`) has no branch to open a pull request against. Its first
+take writes the manifest's business.yml and policy.yml first (the engine's take refuses a
+directory without business.yml), then the engine's files, and pushes that one commit to the
+default branch. Then it sets the repository variables the manifest renders (and `CI_RUNNER`,
+the lane, so the copy's own CI runs there) and makes the `agents` environment, limited to the
+default branch: the settings a control repository needs before its first run. A repository
+that has commits is never pushed to directly.
+
 `check` changes nothing: it says what would change. Every step that can be refused says who
 refused it. Standard library, PyYAML (as the rest of business/ reads YAML) and the `gh` and
 `git` commands only.
@@ -55,6 +64,30 @@ def who(run=subprocess.run):
 def may_push(repo, run=subprocess.run):
     doc = json.loads(_run(["gh", "api", f"repos/{repo}"], run=run))
     return bool((doc.get("permissions") or {}).get("push")), doc.get("default_branch") or "main"
+
+
+def is_empty(repo, run=subprocess.run):
+    """Whether the repository has no branch yet (made, never pushed to)."""
+    return _run(["gh", "api", f"repos/{repo}/branches", "--jq", "length"], run=run).strip() == "0"
+
+
+def first_settings(control, base, variables, run=subprocess.run):
+    """The repository variables and the `agents` environment (deployment branch: the default
+    branch alone) of a control repository's first take. {"variables": [...], "environment": ok|why}."""
+    done = []
+    for name in sorted(variables):
+        _run(["gh", "variable", "set", name, "--body", str(variables[name]), "--repo", control], run=run)
+        done.append(name)
+    try:
+        _run(["gh", "api", "-X", "PUT", f"repos/{control}/environments/agents", "-F", "deployment_branch_policy[protected_branches]=false",
+              "-F", "deployment_branch_policy[custom_branch_policies]=true"], run=run)
+        _run(["gh", "api", "-X", "POST", f"repos/{control}/environments/agents/deployment-branch-policies", "-f", f"name={base}"], run=run)
+        env = "made"
+    except A.ReadError as e:
+        # A private repository on a plan without environments: nothing the first take needs lives
+        # there yet (no App, so no App secrets), so say it and go on.
+        env = f"not made: {e}"
+    return {"variables": done, "environment": env}
 
 
 def resolve(engine, ref, run=subprocess.run):
@@ -241,9 +274,11 @@ def _settings_text(added):
     return out
 
 
-def take(control, engine, ref, check=False, run=subprocess.run, python=sys.executable, keep=None, settings=None):
+def take(control, engine, ref, check=False, run=subprocess.run, python=sys.executable, keep=None, settings=None, variables=None):
     """Take `engine` at `ref` into `control`: {"control", "engine", "commit", "as", "report",
-    "settings", "pull_request"}. `settings` ({name: rendered text}) defaults to with_settings()'s."""
+    "settings", "pull_request"}, and for an empty repository "first" (the pushed commit, the
+    variables set and the environment). `settings` ({name: rendered text}) defaults to
+    with_settings()'s; `variables` ({NAME: value}) are set only on a first take."""
     files = settings if settings is not None else _SETTINGS.get()
     if not REPO.fullmatch(control or "") or not REPO.fullmatch(engine or ""):
         raise A.ReadError("unreadable", "the control repository and the engine are OWNER/NAME")
@@ -258,7 +293,18 @@ def take(control, engine, ref, check=False, run=subprocess.run, python=sys.execu
     try:
         eng, ctl = os.path.join(area, "engine"), os.path.join(area, "control")
         fetch(engine, sha, eng, run)
-        _run(["gh", "repo", "clone", control, ctl, "--", "--quiet", "--depth", "1", "--branch", base], run=run, timeout=600)
+        first = is_empty(control, run)
+        if first:
+            _run(["gh", "repo", "clone", control, ctl, "--", "--quiet"], run=run, timeout=600)
+            _run(["git", "-C", ctl, "symbolic-ref", "HEAD", f"refs/heads/{base}"], run=run)
+            if "business.yml" not in (files or {}):
+                raise A.ReadError("failed", f"{control} is empty, and the manifest renders no business.yml to start it with")
+            # The engine's take refuses a directory without business.yml: the manifest's settings go first.
+            for name, text in sorted((files or {}).items()):
+                with open(os.path.join(ctl, name), "w", encoding="utf-8") as handle:
+                    handle.write(text)
+        else:
+            _run(["gh", "repo", "clone", control, ctl, "--", "--quiet", "--depth", "1", "--branch", base], run=run, timeout=600)
         argv = [python, "-I", os.path.join(eng, "scripts", "engine.py"), "take", "--into", ctl, "--commit", sha, "--engine", engine, "--json"]
         if check:
             argv.append("--check")
@@ -272,8 +318,21 @@ def take(control, engine, ref, check=False, run=subprocess.run, python=sys.execu
         added = _settings(ctl, files, write=not check)
         out = {"control": control, "engine": engine, "commit": sha, "as": login, "base": base, "report": report,
                "settings": added, "checks_ok": p.returncode == 0 and all(c.get("ok") for c in report.get("checks") or []), "pull_request": None}
+        if first:
+            out["first"] = {"empty": True, "variables": sorted(variables or {}), "pushed": None}
         changed = report.get("add") or report.get("change") or report.get("remove") or any(v["add"] for v in added.values())
         if check or not changed:
+            return out
+        if first:
+            # Nothing to open a pull request against: the first commit goes to the default branch.
+            title = f"Engine: the first take, {sha[:12]} from {engine}"
+            _run(["git", "-C", ctl, "add", "-A"], run=run)
+            _run(["git", "-C", ctl, "-c", f"user.name={login}", "-c", f"user.email={login}@users.noreply.github.com",
+                  "commit", "-q", "-m", title, "-m", f"`bromigos business engine take` into the empty {control}: the manifest's "
+                  f"settings, then {engine} at {sha} by its own `scripts/engine.py take`."], run=run)
+            _run(["git", "-C", ctl, "push", "-q", "origin", f"HEAD:refs/heads/{base}"], run=run, timeout=600)
+            head = _run(["git", "-C", ctl, "rev-parse", "HEAD"], run=run).strip()
+            out["first"].update(pushed=head, **first_settings(control, base, variables or {}, run))
             return out
         branch = f"engine/{sha[:12]}"
         _run(["git", "-C", ctl, "switch", "-c", branch], run=run)
