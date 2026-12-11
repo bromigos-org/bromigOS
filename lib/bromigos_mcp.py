@@ -363,6 +363,33 @@ class Refused(Exception):
     """A call this server won't make, in words."""
 
 
+def fit(name, arguments):
+    """The arguments held to the tool's own input schema before the store sees them: a whole number may
+    come as 7.0 or "7" (some clients send every number as a float), and one outside the schema's range is
+    refused here, in words that name the range. The store's own answer to a number it can't take is a bare
+    400 "bad request" (its days for /v1/stats are 7 to 90, a whole number), so nothing reaches it unfit;
+    tests/ghosts/store_contract.json is the store's side of this, and the fake store holds every read to it."""
+    props = (TOOLS[name][2].get("properties") or {}) if name in TOOLS else {}
+    out = dict(arguments)
+    for key, value in arguments.items():
+        schema = props.get(key) or {}
+        if schema.get("type") != "integer" or value is None:
+            continue
+        number = value
+        if isinstance(number, str) and re.fullmatch(r"-?[0-9]{1,9}", number.strip()):
+            number = int(number.strip())
+        elif isinstance(number, float) and number.is_integer():
+            number = int(number)
+        low, high = schema.get("minimum"), schema.get("maximum")
+        span = (f" from {low} to {high}" if low is not None and high is not None
+                else f" of at least {low}" if low is not None else f" of at most {high}" if high is not None else "")
+        if isinstance(number, bool) or not isinstance(number, int) or (low is not None and number < low) \
+                or (high is not None and number > high):
+            raise Refused(f"{key}: a whole number{span} (got {G.clean(json.dumps(value), 20)})")
+        out[key] = number
+    return out
+
+
 class Failed(Exception):
     """A tool `act` used failed: its answer, as the tool gave it."""
 
@@ -519,6 +546,7 @@ class Tools:
 
     def _call(self, name, arguments):
         try:
+            arguments = fit(name, arguments)
             failed, answer = False, getattr(self, "t_" + name)(**arguments)
         except TypeError as e:
             failed, answer = True, {"error": f"the arguments don't fit {name}: {G.clean(str(e), 160)}"}

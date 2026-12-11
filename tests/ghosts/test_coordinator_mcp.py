@@ -16,6 +16,7 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.parse
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -252,6 +253,64 @@ class ReadTools(Base):
         failed, got = self.call("seat", token="someone-else")
         self.assertTrue(failed)
         self.assertEqual(got.get("status"), 401)
+
+
+class StoreContract(Base):
+    """The client and the store held to one contract (store_contract.json, the store's copy is agents'
+    sessions/tests/client_contract.json): the stand-in store refuses what the real one refuses, a bare 400, and
+    every number a tool sends it fits. Since 2026-12-10, when `flow` and `usage` sent days the store
+    can't take (2, or 7.0 from a client that sends numbers as floats) and got only "bad request"."""
+
+    def stats_days(self):
+        return [q.get("days") for m, p, q in self.asked() if p == "/v1/stats"]
+
+    def test_the_tools_days_are_the_stores(self):
+        low, high = F.CONTRACT["routes"]["/v1/stats"]["numbers"]["days"]
+        for name in ("flow", "usage"):
+            days = T.TOOLS[name][2]["properties"]["days"]
+            self.assertEqual((days["minimum"], days["maximum"]), (low, high), name)
+        self.assertLessEqual(T.COMPANIES["maxItems"], F.CONTRACT["companies"]["most"])
+
+    def test_every_read_the_tools_make_is_one_the_store_takes(self):
+        low, high = F.CONTRACT["routes"]["/v1/stats"]["numbers"]["days"]
+        for name, args in (("flow", {"days": low}), ("flow", {"days": high}), ("flow", {}), ("usage", {"days": low}),
+                           ("usage", {"days": high}), ("tickets", {}), ("tickets", {"assignee": "ghost:builder", "open": False}), ("search", {"q": "importer"})):
+            failed, got = self.call(name, dict(args, companies=["example-co"]))
+            self.assertFalse(failed, (name, args, got))
+        for m, p, q in self.asked():
+            self.assertIsNone(F.contract_refuses(p, urllib.parse.urlencode(q)), (p, q))
+
+    def test_days_the_store_cannot_take_are_refused_here_in_words(self):
+        for days in (2, 0, 91, 7.5, True, "seven"):
+            failed, got = self.call("flow", {"companies": ["example-co"], "days": days})
+            self.assertTrue(failed, days)
+            self.assertIn("days: a whole number from 7 to 90", got["error"])
+            failed, got = self.call("act", {"tool": "usage", "arguments": {"companies": ["example-co"], "days": days}})
+            self.assertTrue(failed, days)
+            self.assertIn("from 7 to 90", got["error"])
+        self.assertEqual(self.stats_days(), [], "nothing unfit reaches the store")
+
+    def test_a_whole_number_sent_as_a_float_or_words_is_sent_whole(self):
+        for days in (7.0, "30", 90.0):
+            failed, got = self.call("usage", {"companies": ["example-co"], "days": days})
+            self.assertFalse(failed, (days, got))
+        failed, got = self.call("flow", {"companies": ["example-co"], "days": 14.0})
+        self.assertFalse(failed, got)
+        self.assertEqual(self.stats_days(), ["7", "30", "90", "14"])
+
+    def test_the_stand_in_refuses_what_the_store_refuses(self):
+        self.assertIsNone(F.contract_refuses("/v1/stats", "companies=example-co&days=7&bucket=day"))
+        for query in ("days=2", "days=7.0", "days=91", "days=07", "bucket=hour", "days=7&days=8", "since=1",
+                      "companies=" + ",".join(["a"] * 21), "companies=Not_A_Slug"):
+            self.assertTrue(F.contract_refuses("/v1/stats", query), query)
+        self.assertTrue(F.contract_refuses("/v1/command", "days=32"))
+        self.assertTrue(F.contract_refuses("/v1/tracker", "open=yes"))
+        store = G.Store(self.url, token=lambda: "seat-token", refresh=lambda used=None: None,
+                        cache=G.Cache(self.root / "c2", self.url))
+        store.offline_ok = False
+        with self.assertRaises(G.Problem) as e:
+            store.get("/v1/stats", {"days": 2}, cached=False)
+        self.assertEqual(e.exception.status, 400)
 
 
 class WriteTools(Base):

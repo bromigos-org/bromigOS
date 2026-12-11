@@ -5,6 +5,8 @@ Every name is made up: the company is example-co, the seat is a service identity
 import base64
 import hashlib
 import json
+import pathlib
+import re
 import secrets
 import threading
 import urllib.parse
@@ -17,6 +19,38 @@ SES = "ses_0k2m4n6p8q0r2s4t6v8w0x2y4z"
 SES_DOCTOR = "ses_1a3b5c7d9e1f3g5h7j9k1m3n5p"
 REQ = "req_0a1b2c3d4e5f6g7h8j9k0m1n2p"
 REQ_RESERVED = "req_1a1b2c3d4e5f6g7h8j9k0m1n2p"
+
+
+# What the real store accepts on its overview reads (store_contract.json): the stand-in refuses the rest
+# as the store does, a bare 400, so a request the store would refuse fails here first.
+CONTRACT = json.loads((pathlib.Path(__file__).resolve().parent / "store_contract.json").read_text())
+
+
+def contract_refuses(path, query):
+    """Why the store would answer `path?query` with 400, or None when it takes it."""
+    route = CONTRACT["routes"].get(path)
+    if route is None:
+        return None
+    try:
+        pairs = urllib.parse.parse_qsl(query, keep_blank_values=True, strict_parsing=True) if query else []
+    except ValueError:
+        return "query"
+    names = [k for k, _v in pairs]
+    if len(names) != len(set(names)) or not set(names) <= set(route["params"]):
+        return f"params {sorted(names)}"
+    q = dict(pairs)
+    for name, (low, high) in route["numbers"].items():
+        value = q.get(name)
+        if value not in (None, "") and not (re.fullmatch(CONTRACT["number_pattern"], value) and low <= int(value) <= high):
+            return f"{name}={value}"
+    for name, allowed in route["choices"].items():
+        if q.get(name) is not None and q[name] not in allowed:
+            return f"{name}={q[name]}"
+    if q.get("companies"):
+        wanted = q["companies"].split(",")
+        if len(wanted) > CONTRACT["companies"]["most"] or not all(re.fullmatch(CONTRACT["companies"]["pattern"], w) for w in wanted):
+            return "companies"
+    return None
 
 
 def _listed(items):
@@ -126,6 +160,8 @@ class StoreHandler(BaseHTTPRequestHandler):
             st.requests.append((method, u.path, qs, token, body))
         if token not in st.tokens:
             return self.send_json(401, {"schema": 1, "error": {"code": "unauthorized", "message": "token expired"}})
+        if method == "GET" and contract_refuses(u.path, u.query):
+            return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
         parts = [urllib.parse.unquote(p) for p in u.path.split("/") if p]
         if parts == ["v1", "me"]:
             return self.send_json(200, {"schema": 1, "sub": "seat-uid-1", "tenants": [{"slug": COMPANY, "role": st.role}]})
