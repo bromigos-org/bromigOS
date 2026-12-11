@@ -259,6 +259,7 @@ class Command:
         # actions: write and variables: read: its permissions page), "review" (its installation hasn't approved
         # them: the installation's page), "already" (nothing to do), or "foreign" (an update page elsewhere).
         self.github_events_mode = None
+        self.github_account = None        # "user": the company's GitHub is a person's own account (the personal space)
         # The pin bot App (`--lab-pins`): its repository in the lab's settings, and what Start answers
         # (None: Create; "already": installed; "old": a receiver from before it, 400).
         self.github_lab_pins_repository = "lab"
@@ -746,6 +747,11 @@ class CommandRoutes:
                          "variables": "read"}
                 app = {"name": "Example Co lab events", "slug": "example-co-lab-events"}
                 mode = st.github_events_mode
+                user = st.github_account == "user"
+                acct = {"account": "user"} if user else {}
+
+                def pages(of):
+                    return "https://github.com/settings" if user else f"https://github.com/organizations/{of}/settings"
                 if not site.get("events_hook"):
                     self.send_json(409, {"schema": 1, "error": {"code": "no_events_hook", "message": "The lab's settings have no relay address "
                                          "for this company's GitHub events yet (github.events_hook), so nothing was started."}})
@@ -755,9 +761,10 @@ class CommandRoutes:
                                          "words": "Checked: the lab would make 5 of the events App's 5 entries if missing. Nothing was written."})
                 elif mode in ("update", "foreign", "drops", "update+drops"):
                     org = site["org"] if mode != "foreign" else "someone-else"
-                    answer = {"schema": 1, "company": body["company"], "check": False, "status": "update", "kind": "events",
+                    answer = {"schema": 1, "company": body["company"], "check": False, "status": "update", "kind": "events", **acct,
                               "org": site["org"], "app": app, "adds": {} if mode == "drops" else {"actions": "write", "variables": "read"},
-                              "update_url": f"https://github.com/organizations/{org}/settings/apps/{app['slug']}/permissions",
+                              "update_url": f"https://github.com/organizations/{org}/settings/apps/{app['slug']}/permissions" if mode == "foreign"
+                              else f"{pages(org)}/apps/{app['slug']}/permissions",
                               "words": "The lab picks up the new permissions by itself once GitHub has them."}
                     if "drops" in mode:
                         answer["drops"] = ["check_run", "workflow_run"]
@@ -765,9 +772,9 @@ class CommandRoutes:
                             answer["words"] = "The relay answers those two `ignored` until then."
                     self.send_json(200, answer)
                 elif mode == "review":
-                    self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "review", "kind": "events",
+                    self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "review", "kind": "events", **acct,
                                          "org": site["org"], "app": app,
-                                         "review_url": f"https://github.com/organizations/{site['org']}/settings/installations/4242",
+                                         "review_url": f"{pages(site['org'])}/installations/4242",
                                          "words": "The lab picks up the new permissions by itself once GitHub has them."})
                 elif mode == "already":
                     self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "already", "kind": "events",
@@ -781,9 +788,9 @@ class CommandRoutes:
                                 "hook_attributes": {"url": site["events_hook"], "active": True},
                                 "redirect_url": "https://lab.example/v1/connect/github/created",
                                 "setup_url": "https://lab.example/v1/connect/github/installed"}
-                    self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "started", "kind": "events",
+                    self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "started", "kind": "events", **acct,
                                          "flow": flow, "org": site["org"], "permissions": perms, "manifest": manifest, "words": "GitHub opens next.",
-                                         "post_url": f"https://github.com/organizations/{site['org']}/settings/apps/new?state=" + "s" * 43,
+                                         "post_url": f"{pages(site['org'])}/apps/new?state=" + "s" * 43,
                                          "expires_at": "2026-11-28T10:00:00Z"})
             else:
                 st.github_starts.append(body)

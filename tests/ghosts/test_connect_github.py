@@ -259,6 +259,22 @@ class ConnectGitHub(Base):
         self.assertIn("with every permission it needs: nothing was started", " ".join(out.split()))
         self.assertNotIn("https://github.com", out)
 
+    def test_an_events_app_on_a_persons_own_account(self):
+        """The personal space: its GitHub is its owner's own account (`"account": "user"`), so
+        GitHub's App pages are the account's settings, not an organisation's."""
+        self.store.command.github_account = "user"
+        code, out, err = self.run_connect("github", "--company", "example-co", "--events", "--no-browser")
+        self.assertEqual((code, err), (G.OK, ""), out)
+        (_address, page), = self.pages
+        form = re.search(r'<form id=manifest method=post action="([^"]+)">', page)
+        self.assertTrue(html.unescape(form.group(1)).startswith("https://github.com/settings/apps/new?state="), page)
+        for mode, url in (("update", "https://github.com/settings/apps/example-co-lab-events/permissions"),
+                          ("review", "https://github.com/settings/installations/4242")):
+            self.store.command.github_events_mode = mode
+            code, out, err = self.run_connect("github", "--company", "example-co", "--events", "--no-browser", fetch_page=False)
+            self.assertEqual((code, err), (G.OK, ""), out)
+            self.assertIn(url, out)
+
     def test_an_events_page_of_another_organisation_is_never_opened(self):
         self.store.command.github_events_mode = "foreign"
         with mock.patch("webbrowser.open") as opened:

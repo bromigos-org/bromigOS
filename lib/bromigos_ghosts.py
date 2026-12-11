@@ -2948,7 +2948,7 @@ _REPO_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
 _ORG_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}")
 # A GitHub App's slug, and an organisation's installation page (the events App made before).
 _APP_SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,60}")
-_INSTALLATION_URL = re.compile(r"https://github\.com/organizations/[A-Za-z0-9][A-Za-z0-9-]{0,38}/settings/installations/[1-9][0-9]{0,14}")
+_INSTALLATION_URL = re.compile(r"https://github\.com/(?:organizations/[A-Za-z0-9][A-Za-z0-9-]{0,38}/)?settings/installations/[1-9][0-9]{0,14}")
 
 
 def return_base(url):
