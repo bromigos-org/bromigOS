@@ -418,10 +418,21 @@ sets only colours: the focus ring's and the border's active colour (the theme's 
 inactive colour (`selection`) and urgent colour (`warn`). Whether the focus ring and the
 border are on, and how wide they are, stay as your `config.kdl` sets them. Put the
 `include` line after your own `layout` section, so the theme's colours win over colours set
-there. `include` needs niri 25.11 or newer. niri reloads a changed config by itself. When
-niri is running in this session, the hook also asks it to load its config again, with
-`niri msg action load-config-file`. The hook never starts niri. Check the file with
-`niri validate`.
+there. `include` needs niri 25.11 or newer.
+
+niri reloads a changed config by itself. When niri is running in this session, the hook
+also asks it to load its config again, with
+`niri msg action load-config-file`. If niri refuses, the theme switch still finishes,
+and the hook prints niri's message and exit status, because niri keeps the old colours.
+The hook never starts niri. Check the file with `niri validate`.
+
+A gradient hides the theme's colour. niri draws `active-gradient`, `inactive-gradient` or
+`urgent-gradient` instead of the matching colour, so where your `focus-ring` or `border`
+sets one, the theme's colour doesn't show. To use the theme's colours, delete those
+gradient lines from your `config.kdl`, or comment them out with `//`. Each theme switch, the
+hook names every gradient line it finds in `config.kdl` (or `$NIRI_CONFIG`), on its error
+output. Unverified: whether a colour in an included file also replaces a gradient set
+earlier; this guide was not checked against a running niri.
 
 ```ini
 # fuzzel, in fuzzel.ini, at the top, before any [section]. Write the full path.

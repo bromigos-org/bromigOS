@@ -110,8 +110,42 @@ class AppsHookNiri(unittest.TestCase):
         self.a_stale_socket()
         self.assertEqual(self.niri_run(*ARGV).returncode, 1, "the stale socket did not refuse")
         self.ran.unlink()
-        self.hook()
+        r = self.hook()
         self.assertEqual(self.runs(), ["msg action load-config-file"])
+        # the old colours stay on screen, so the refusal is shown: niri's status and words
+        self.assertIn("niri did not load its config again (exit 1)", r.stderr)
+        self.assertIn("error connecting to the niri socket", r.stderr)
+
+    def test_a_reload_niri_takes_says_nothing(self):
+        self.install_niri()
+        self.a_running_niri()
+        self.assertEqual(self.hook().stderr, "")
+
+    def test_a_gradient_in_config_kdl_is_named(self):
+        # niri draws a gradient instead of a colour (docs/theming.md), so the hook says
+        # which line keeps the theme's colour off screen, and still links and reloads
+        self.install_niri()
+        self.a_running_niri()
+        conf = self.cfg / "niri" / "config.kdl"
+        conf.parent.mkdir(parents=True)
+        conf.write_text('layout {\n    focus-ring {\n'
+                        '        // active-gradient from="#000000" to="#ffffff"\n'
+                        '        active-gradient from="#80c8ff" to="#bbddff" angle=45\n'
+                        '    }\n    border {\n        inactive-color "#505050"\n'
+                        '    }\n}\ninclude "bromigos.kdl"\n')
+        r = self.hook()
+        self.assertEqual(len(r.stderr.splitlines()), 1, r.stderr)  # not the commented one
+        self.assertIn(f"{conf}:4 sets active-gradient", r.stderr)
+        self.assertTrue(self.target.is_symlink())
+        self.assertEqual(self.niri.requests, [REQUEST])
+
+    def test_a_config_kdl_of_colours_only_says_nothing(self):
+        self.install_niri()
+        conf = self.cfg / "niri" / "config.kdl"
+        conf.parent.mkdir(parents=True)
+        conf.write_text('layout {\n    border {\n        active-color "#ffc87f"\n'
+                        '    }\n}\ninclude "bromigos.kdl"\n')
+        self.assertEqual(self.hook().stderr, "")
 
     def test_a_file_of_the_users_own_stays(self):
         self.install_niri()

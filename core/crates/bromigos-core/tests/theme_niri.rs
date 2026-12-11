@@ -132,9 +132,38 @@ fn wick_paints_niri_from_its_border_roles() {
 fn each_world_paints_niri_from_its_own_palette() {
     let dir = tempfile::tempdir().unwrap();
     let loc = locations(dir.path());
-    let wick = niri(&loc, "wick");
-    for world in ["mire", "tidewell", "rime"] {
-        assert_ne!(niri(&loc, world), wick, "{world}: the Wick's niri colours");
+    // each world's own colors.toml, read by hand: primary (active), selection (inactive),
+    // warn (urgent)
+    for (world, active, inactive, urgent) in [
+        ("mire", "#b8e05a", "#1c2d27", "#e8a040"),
+        ("tidewell", "#3fd8e8", "#12283a", "#f0b850"),
+        ("rime", "#9fe3ff", "#14263a", "#ffd27a"),
+    ] {
+        let c = niri(&loc, world);
+        for block in ["focus-ring", "border"] {
+            let get = |n: &str| c.get(&format!("{block}.{n}")).map(String::as_str);
+            assert_eq!(get("active-color"), Some(active), "{world} {block}");
+            assert_eq!(get("inactive-color"), Some(inactive), "{world} {block}");
+            assert_eq!(get("urgent-color"), Some(urgent), "{world} {block}");
+        }
+    }
+    // and every repository theme, against its own loaded palette
+    for name in theme::names(&loc) {
+        let t = theme::load(&loc, &name).unwrap();
+        let c = niri(&loc, &name);
+        for block in ["focus-ring", "border"] {
+            for (n, role) in [
+                ("active-color", "primary"),
+                ("inactive-color", "selection"),
+                ("urgent-color", "warn"),
+            ] {
+                assert_eq!(
+                    c.get(&format!("{block}.{n}")).map(String::as_str),
+                    t.colors.get(role),
+                    "{name}: {block}.{n} is not its {role}"
+                );
+            }
+        }
     }
 }
 
