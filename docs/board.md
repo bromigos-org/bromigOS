@@ -1530,12 +1530,16 @@ tables name, on one screen (`board/web/views/Overview.tsx`). Each item wears its
   Beside them, a button per company narrows the view, each with how many items need you
   there, and **All** brings every company back. A link per company opens its room. A line
   under them says how many need you, how many are at work, and when the follower last read
-  the stores.
+  the stores, and names a company whose writer stopped reporting (its `sources`, past
+  `stale_after`), so its items may be old.
 - **Command Center.** The crew by face, who is at work first, each with its company's dot.
-  Then a chip per active project. Then four columns: **Needs you**, the most urgent first;
-  **Going on now**; **Coming up**, the rest of today then a line a day for the week, with a
-  link to the calendar; and **Done**. Each column shows its first few and a **Show more**
-  button, so the page fits one screen.
+  Then a chip per active project: its CI, open bugs, days since its release and docs gaps,
+  as the project keeper last checked them, those needing attention first; a click opens the
+  company's projects view (the `[[shift]]` table's `projects_url`). Then four columns:
+  **Needs you**, the most urgent first; **Going on now**; **Coming up**, the rest of today
+  then a line a day for the week, with a link to the calendar; and **Done**, failures and
+  merges first, then findings, then the digests (one line per job a day). Each column shows
+  its first few and a **Show more** button, so the page fits one screen.
 - **Calendar.** The week, Monday to Sunday, a column a day: every company's scheduled jobs,
   the runs that happened and deadlines, with a line at now. **←** and **→** step to the
   week before and after, as far as the follower read (one week back, about one ahead), and
@@ -1636,10 +1640,11 @@ A company's *tracker* is where its work is planned: tickets with due dates, week
 store keeps one, the All companies view shows it in four places. All of it is read-only.
 
 - **Due dates, in the calendar.** A ticket's due date is an all-day line. An overdue
-  ticket gets a line of its own, "EX-12 due: …", marked `overdue` in red. The rest of a
-  company's due dates on one day are *folded* into a single line: how many, and the first
-  few references ("23 tickets due · EX-20, EX-21, …"). The store does the folding. The
-  hover hint names the references and says the line comes from the company's tracker.
+  ticket gets a line of its own, "EX-12 due: …", marked `overdue` in red. The signed-in
+  person's own tickets get a line each too, "Yours: EX-13 due: …", red while due. The rest
+  of a company's due dates on one day are *folded* into a single line: how many, and the
+  first few references ("23 tickets due · EX-20, EX-21, …"). The store does the folding.
+  The hover hint names the references and says the line comes from the company's tracker.
   A ticket's own line is a link to the ticket in the company's tracker (Plane or Linear),
   at the address the store gives (`url`), opened in a new tab. A folded line names many
   tickets, so it opens the company's room instead.
@@ -1653,8 +1658,15 @@ store keeps one, the All companies view shows it in four places. All of it is re
   account belong to no one ghost yet. Each company with such tickets gets an **Any ghost**
   card that shows them the same way.
 
-The board has no person of its own, so it never shows a person's own tickets coming due.
-Those show in BRODEC and in `bromigos ghosts`. The follower keeps the store's fields as
+The store's service port has no person, so it gives each member's own due tickets apart,
+marked with `for` (their account subjects). The board knows who is looking only by its own
+Bromigos sign-in: `GET /api/overview` turns the lines for that account into `yours` and folds
+anyone else's back into the day's line (an overdue one stays apart for everyone), so nobody
+sees whose a ticket is beyond what the fold says. `for` never reaches the browser
+(`bromigos_homelab.overview.for_viewer`). A browser signed in with a one-time code has no
+account, so it sees every ticket but the overdue ones folded. The service port has no "your
+ticket is due" card (`tracker_due`); that one shows in BRODEC and in `bromigos ghosts`. The
+follower keeps the store's fields as
 they come, after its own checks: `due`, `cycle_start` and `cycle_end` items with `ref`,
 `url` (only an `https://` address), `done`, `total`, `folded` and `refs`, `intake` items under Needs you, and the crew's `plate`
 and `any_ghost`. The code is in `homelab/lib/bromigos_homelab/overview.py` and
