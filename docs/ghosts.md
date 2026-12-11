@@ -557,6 +557,8 @@ What needs a look comes first, each with the command or the step that fixes it:
 | no Claude account, or every one resting | jobs run on Claude and none can take them now |
 | the lab went quiet | the broker hasn't reported in half an hour, so the rest may be old |
 
+When the plans are out and a finished change's review could not be answered, the review waits for the ChatGPT plan's reset (the engine's docs/how-it-works.md, "A review waits for its reviewers' reset"). A `Reviews` line names each one and its reset ("2 wait for their reviewers' plan reset · app#7 at 2026-11-28 17:00, …"), and `--json` gives them as the fleet's `review_waits` (`repo`, `issue`, `until`, soonest first; empty when none wait).
+
 A row that simply isn't connected is listed under "Not connected", not as a finding: a company may not use it. `bromigos connect --company NAME` says what each takes.
 
 The **Fleet** line says what the lab's broker reports about the company's fleet: on or switched off (the stop-all switch, `AGENTS_ENABLED`), when the last tick was heard, what starts it (its own clock, GitHub's schedule or an event), whether its timer pool runs, the shells' egress mode (watched, or held to the allowed sites), and the engine commit its control repository carries. When it is off or quiet, the broker's own words say why. A lab whose broker is older than that row says instead what your sign-in can't see, and your lab's operator sees it. `bromigos lab doctor` runs the same findings as its `ghosts.status` check, beside `ghosts.names`, which checks that the names a sign-in needs resolve on this computer ([lab.md](lab.md#the-doctor)).

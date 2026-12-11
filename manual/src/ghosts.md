@@ -717,6 +717,9 @@ the lab's models with no key for them, all Claude accounts resting. Then what's 
 what isn't connected, each model account, each job with the model it runs on and its next run,
 and what needs you.
 
+When every plan is out, a finished change whose review couldn't be answered waits for the
+ChatGPT plan to reset. A `Reviews` line names each of these changes and the time it will be reviewed.
+
 It says too what your sign-in can't see (the stop-all switch, the timer, the egress mode, the
 engine's version), which `bromigos lab doctor` shows on your lab operator's computer.
 
