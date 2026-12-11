@@ -284,6 +284,7 @@ and nothing is written.
 | `ghostty.theme.tpl` | The terminal palette, as a Ghostty theme | `~/.config/ghostty/themes/bromigos`, a link the `apps` hook makes |
 | `alacritty.toml.tpl` | The terminal palette, in Alacritty's TOML | `~/.config/alacritty/bromigos.toml`, a link the `apps` hook makes; `alacritty.toml` imports it |
 | `foot.ini.tpl` | The terminal palette, in foot's INI | `~/.config/foot/bromigos.ini`, a link the `apps` hook makes; `foot.ini` includes it |
+| `niri.kdl.tpl` | The niri compositor's window borders and focus ring: their active, inactive and urgent colours | `~/.config/niri/bromigos.kdl`, a link the `apps` hook makes; `config.kdl` includes it |
 | `fuzzel.ini.tpl` | The fuzzel launcher's colours | `~/.config/fuzzel/bromigos.ini`, a link the `apps` hook makes; `fuzzel.ini` includes it |
 | `mako.ini.tpl` | The mako notifier's colours, as a whole mako config | `~/.config/mako/config`, a link the `apps` hook makes where you have no mako config of your own |
 | `i3.conf.tpl` | The X11 session's colours: `set $bromigos_<role>` variables and i3's `client.*` lines | included by the X11 session's i3 config ([x11.md](x11.md)); the `x11` hook reloads a running i3 |
@@ -405,6 +406,22 @@ so a foot opened after the switch has the new colours. Windows of a running
 signals foot. The file sets foot's `[colors]` (the terminal palette and the
 selection) and the cursor's colour in `[cursor]`, the same colours the Ghostty and
 Alacritty themes get. Check it with `foot --check-config --config ~/.config/foot/bromigos.ini`.
+
+```kdl
+// niri, in ~/.config/niri/config.kdl, after your own layout { } section
+include "bromigos.kdl"
+```
+
+For niri, the `apps` hook links `~/.config/niri/bromigos.kdl` to `current/niri.kdl`, when
+niri is installed and nothing is at that path yet. The file holds one `layout` section that
+sets only colours: the focus ring's and the border's active colour (the theme's `primary`),
+inactive colour (`selection`) and urgent colour (`warn`). Whether the focus ring and the
+border are on, and how wide they are, stay as your `config.kdl` sets them. Put the
+`include` line after your own `layout` section, so the theme's colours win over colours set
+there. `include` needs niri 25.11 or newer. niri reloads a changed config by itself. When
+niri is running in this session, the hook also asks it to load its config again, with
+`niri msg action load-config-file`. The hook never starts niri. Check the file with
+`niri validate`.
 
 ```ini
 # fuzzel, in fuzzel.ini, at the top, before any [section]. Write the full path.

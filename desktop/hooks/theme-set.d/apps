@@ -2,9 +2,9 @@
 # theme-set hook (bromigos-desktop): the apps the theme reaches past the desktop pick the
 # new colours up. `bromigos theme set` renders btop.theme, tmux.conf, nvim.lua,
 # chromium.theme, userChrome.css, ghostty.theme, alacritty.toml, fuzzel.ini, foot.ini,
-# wezterm.toml, fastfetch.jsonc, starship.toml, mako.ini, yazi.toml and lazygit.yml into the
-# current theme (docs/theming.md, "Templates"); this makes the running apps read them.
-# Every step is skipped where its app isn't there.
+# wezterm.toml, fastfetch.jsonc, starship.toml, mako.ini, yazi.toml, lazygit.yml and
+# niri.kdl into the current theme (docs/theming.md, "Templates"); this makes the running
+# apps read them. Every step is skipped where its app isn't there.
 #
 #   btop      ~/.config/btop/themes/bromigos.theme -> the rendered theme (btop.conf:
 #             color_theme = "bromigos"; btop reads it when it starts)
@@ -22,6 +22,11 @@
 #             nothing is there yet (foot.ini, in its main section:
 #             include=~/.config/foot/bromigos.ini; never started or signalled, foot
 #             reads it when a terminal or the server starts)
+#   niri      ~/.config/niri/bromigos.kdl -> the rendered border and focus-ring colours,
+#             made only where nothing is there yet (config.kdl, after its layout section:
+#             include "bromigos.kdl"; niri reloads a changed include by itself, and a niri
+#             of this session, NIRI_SOCKET, is asked to load its config again; none is
+#             started)
 #   WezTerm   ~/.config/wezterm/colors/bromigos.toml -> the rendered colour scheme, made
 #             only where nothing is there yet (wezterm.lua: config.color_scheme =
 #             "bromigos"; never signalled, WezTerm reads it when it starts or reloads
@@ -98,6 +103,20 @@ if [ -f "$dir/foot.ini" ] && command -v foot >/dev/null; then
     if [ ! -e "$target" ] && [ ! -L "$target" ]; then
         mkdir -p "$cfg/foot"
         ln -s "$dir/foot.ini" "$target"
+    fi
+fi
+
+# niri: the same kind of link, for config.kdl to include. niri watches its config and the
+# files it includes, and reloads them by itself; a niri running in this session (its
+# socket in NIRI_SOCKET) is also asked to load its config again, which never starts one
+if [ -f "$dir/niri.kdl" ] && command -v niri >/dev/null; then
+    target="$cfg/niri/bromigos.kdl"
+    if [ ! -e "$target" ] && [ ! -L "$target" ]; then
+        mkdir -p "$cfg/niri"
+        ln -s "$dir/niri.kdl" "$target"
+    fi
+    if [ -n "${NIRI_SOCKET:-}" ] && [ -S "$NIRI_SOCKET" ]; then
+        niri msg action load-config-file >/dev/null 2>&1 || true
     fi
 fi
 
