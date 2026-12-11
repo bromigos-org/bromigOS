@@ -1,0 +1,51 @@
+# The shell pool's walls. Out: DNS, the egress proxy, the fleet's own gateway and broker
+# and, only in observe mode, the public internet directly. Never the home network, the
+# node, the cluster's API or another company's services: none of them is listed, and
+# every private range is left out of the public-internet rule. In: nothing.
+{{- include "fleet-workers.egress.check" . }}
+{{- $e := .Values.egress }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: fleet-shell
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels: {{ dict $e.shellLabel "true" | toJson }}
+  policyTypes: [Ingress, Egress]
+  egress:
+    {{- include "fleet-workers.egress.dns" . | nindent 4 }}
+    - to:
+        - podSelector:
+            matchLabels: {app: fleet-egress-proxy}
+      ports: [{protocol: TCP, port: {{ $e.port }}}]
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: {{ $e.controlNamespace }}}
+          podSelector:
+            matchLabels: {app: fleet-gateway}
+      ports: [{protocol: TCP, port: {{ $e.gatewayPort }}}]
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: {{ $e.controlNamespace }}}
+          podSelector:
+            matchLabels: {app: fleet-broker}
+      ports:
+        {{- range $e.brokerPorts }}
+        - {protocol: TCP, port: {{ . }}}
+        {{- end }}
+    {{- if eq $e.mode "observe" }}
+    - to:
+        {{- include "fleet-workers.egress.internet" . | nindent 8 }}
+    {{- end }}
+---
+# The in-shell check (files/shell-check.sh), mounted in every shell at
+# /etc/bromigos/fleet/shell-check.sh.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fleet-shell-check
+  namespace: {{ .Release.Namespace }}
+data:
+  shell-check.sh: |
+    {{- .Files.Get "files/shell-check.sh" | nindent 4 }}

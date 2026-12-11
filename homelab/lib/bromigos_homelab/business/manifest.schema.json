@@ -142,6 +142,7 @@
         "timer": {"type": "boolean", "default": false},
         "broker": {"type": "boolean", "default": false},
         "lead": {"type": "boolean", "default": false},
+        "egress": {"enum": ["observe", "enforce"], "description": "An outside fleet's ghost shells: observe logs what the egress proxy would refuse; enforce refuses it. Left out: observe."},
         "readers": {"type": "array", "items": {"$ref": "#/$defs/name"}, "uniqueItems": true, "default": []}
       }
     },

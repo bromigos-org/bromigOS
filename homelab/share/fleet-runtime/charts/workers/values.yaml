@@ -1,1 +1,64 @@
-{}
+# The ghost shells' walls (bromigOS docs/lab-provision.md, "Ghost shell walls"). The
+# shell scale set's pods carry `shellLabel`. They reach the internet through the egress
+# proxy below, reach the fleet's own gateway and broker, and nothing else inside: not the
+# home network, not the node, not the cluster's API. fleetsetup/workers.py sets `mode`,
+# `image`, `controlNamespace` and `shellLabel`; the subcharts' values come from there too.
+egress:
+  # observe: the proxy logs a host off the list as `would_deny` and lets it through, and
+  #          the shells keep a direct way to the public internet beside the proxy.
+  # enforce: the proxy refuses it (403), and the proxy is the shells' only way out.
+  # Private and in-cluster addresses are refused in both modes. The company manifest's
+  # `lab.egress` sets it.
+  mode: observe
+  image: ""
+  controlNamespace: ""
+  shellLabel: bromigos.org/fleet-shell
+  port: 3128
+  # The fleet's own services a shell reaches (charts/control-plane and charts/gateway).
+  gatewayPort: 4000
+  brokerPorts: [8080, 8084, 8087]
+  dns:
+    namespace: kube-system
+    podLabels: {k8s-app: kube-dns}
+  # Never reached by a shell or by the proxy: the home network, pods and services, the
+  # tailnet, link-local and the metadata address.
+  privateRanges:
+    - 10.0.0.0/8
+    - 172.16.0.0/12
+    - 192.168.0.0/16
+    - 100.64.0.0/10
+    - 169.254.0.0/16
+    - 127.0.0.0/8
+  # More addresses to wall off, as /32s: the lab's own public address, for one, when its
+  # router reflects traffic back inside.
+  blockedAddresses: []
+  # What the proxy lets through (egress_rules.py: `name`, `.suffix` or `re:<regex>`).
+  # Modelled on our own lab's shells (homelab helm/egress-proxy): GitHub, the Actions
+  # runner's hosts, the model APIs the accounts use and the package registries.
+  # `extraHosts` adds to it. Not uploads.github.com: a shell uploads no releases, as in our lab.
+  hosts:
+    - {match: github.com, why: "GitHub: clones, fetches and pushes over HTTPS"}
+    - {match: api.github.com, why: "GitHub's API"}
+    - {match: codeload.github.com, why: "repository archives and action downloads"}
+    - {match: .githubusercontent.com, why: "raw files, release assets, the Actions runner's own services"}
+    - {match: "re:^productionresultssa[0-9]{1,2}\\.blob\\.core\\.windows\\.net$", why: "Actions logs, artifacts and caches"}
+    - {match: ghcr.io, why: "GitHub's container registry"}
+    - {match: api.anthropic.com, why: "Claude accounts"}
+    - {match: claude.ai, why: "Claude sign-in refresh"}
+    - {match: chatgpt.com, why: "ChatGPT accounts"}
+    - {match: auth.openai.com, why: "ChatGPT sign-in refresh"}
+    - {match: registry.npmjs.org, why: "npm packages"}
+    - {match: registry.yarnpkg.com, why: "npm packages through yarn"}
+    - {match: pypi.org, why: "Python package index"}
+    - {match: files.pythonhosted.org, why: "Python packages"}
+    - {match: proxy.golang.org, why: "Go modules"}
+    - {match: sum.golang.org, why: "Go checksums"}
+    - {match: index.crates.io, why: "Rust crate index"}
+    - {match: static.crates.io, why: "Rust crates"}
+    - {match: static.rust-lang.org, why: "Rust toolchains"}
+    - {match: nodejs.org, why: "Node.js releases"}
+    - {match: archive.ubuntu.com, why: "Ubuntu packages"}
+    - {match: security.ubuntu.com, why: "Ubuntu security updates"}
+    - {match: ppa.launchpadcontent.net, why: "the runner image's git PPA"}
+  extraHosts: []
+  ports: [443, 80]

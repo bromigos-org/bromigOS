@@ -20,3 +20,7 @@ three scale sets. The compiler supplies digest-pinned images and the required
 tools with sudo inside its virtual machine. It has no host socket or host mount.
 A missing Kata runtime prevents runner pods from starting; there is no fallback.
 The company imports its own runner App key through the local secret store.
+
+The wrapper's own templates wall off the shell scale set: an egress proxy, network
+policies and an in-shell check (`templates/`, `files/`; bromigOS docs/lab-provision.md,
+"Ghost shell walls"). The upstream archives are unchanged.
