@@ -186,5 +186,29 @@ class KilledPreview(unittest.TestCase):
         self.assertTrue(gone_within(5, self.qemu), "QEMU outlived its killed keeper (PR_SET_PDEATHSIG)")
 
 
+class MenusTest(unittest.TestCase):
+    """The sample menus name what the real menus do (the manual's pictures show them)."""
+
+    @staticmethod
+    def titles(text, indent=""):
+        import re
+        return [a or b for a, b in re.findall(
+            rf"^{indent}(?:menuentry|submenu) (?:\"([^\"]+)\"|'([^']+)')", text, re.M)]
+
+    def test_the_fieldkit_menu_is_the_field_kit_mediums_first_level(self):
+        repo = os.path.dirname(os.path.dirname(GRUB))
+        with open(os.path.join(repo, "iso", "fieldkit", "grub", "grub.cfg")) as f:
+            cfg = f.read()
+        # the first level, and the entries under its `if`s (Install bromigOS Server without an
+        # answer file, the memory test)
+        real = self.titles(cfg) + self.titles(cfg, "    ")
+        sample = self.titles(preview.MENUS["fieldkit"])
+        self.assertEqual(sample[:5], ["Start Field Kit", "Install bromigOS Server", "Start Field Kit · then unplug the stick",
+                                      "Start Field Kit · remote help over SSH",
+                                      "Start with basic graphics (if the screen stays black)"])
+        for title in sample:
+            self.assertIn(title, real, f"the Field Kit sample shows {title!r}, which grub.cfg doesn't have")
+
+
 if __name__ == "__main__":
     unittest.main()

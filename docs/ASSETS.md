@@ -435,13 +435,16 @@ resized to WebP for the repository.
   - `settings-idle.webp`, `settings-accessibility.webp`, `settings-updates.webp`: the
     Settings window, with fixture data
   - `boot-menu.webp`, `boot-snapshots.webp`: GRUB's menu and its snapshot list, in QEMU
-  - `den-colour-themes.webp`: the den recoloured for the Wick, Cinder and Rime
+    (`boot-snapshots`: `tools/screenshots/manual-pictures.py`, `settings/grub/preview.py --menu snapshots` in Mire's theme,
+    sample dates)
+  - `den-colour-themes.webp`: the same strip of the den in the Wick, Cinder and Rime
+    (`tools/screenshots/manual-pictures.py`, `den-colour-themes`: the live layer offscreen, demo readings), 1600 wide
   - `den-world-colours.webp`: the desktop in Wick · Tidewell and Wick · Mire, each beside
-    its world, Tidewell and Mire (`bromigos theme previews NAME --size 2560x1440 --out`,
-    drawn from the desktop's pieces with `BROMIGOS_PREVIEWS_NESTED=0`, with demo readings;
-    four pictures in a two-by-two sheet), 1600 wide
+    its world, Tidewell and Mire (`tools/screenshots/manual-pictures.py`, `den-world-colours`: the nested desktop at
+    2560x1440 with SYSTEM, NETWORK and a terminal, demo readings; four pictures in a
+    two-by-two sheet), 1600 wide
   - `den-tv.webp`: the den TV playing a test pattern that ffmpeg generates, with its hint
-    (`live/tools/offscreen.py bg` with `OFF_TV`, cropped)
+    (`tools/screenshots/manual-pictures.py`, `den-tv`: `live/tools/offscreen.py bg` with `OFF_TV`, cut around the TV)
   - `world-tvs.webp`: Den TV on Mire's porch set and Tidewell's drowned monitor, each
     playing STATIC's `late-night` bump (`live/tools/offscreen.py world` with `OFF_TV`, at
     22:00, cropped and set side by side), 1600 wide
@@ -461,8 +464,8 @@ These images in `manual/src/images/` illustrate the manual. Each shows bromigOS 
 no likeness and no lab hosts.
 
 - **`den-tv.webp`**, on the Themes and worlds page. The den TV playing a test pattern that
-  ffmpeg generates, with its hint, rendered offscreen (`live/tools/offscreen.py bg` with
-  `OFF_TV`), cropped. The same picture as the docs'.
+  ffmpeg generates, with its hint, rendered offscreen (`tools/screenshots/manual-pictures.py`, `den-tv`). The same picture
+  as the docs'.
 - **`den-tv-guide.webp`**, on the Themes and worlds page. The standalone Den TV channel guide with made-up channels and generated stripe posters from a stand-in Jellyfin, drawn in
   a headless weston (`desktop/tests/test_den_tv_guide.py`), cropped. The same picture as
   the docs'.
@@ -480,18 +483,20 @@ no likeness and no lab hosts.
   Peek and a ghost's notice, on the made-up example-co shift, over the Wick
   (`tools/screenshots/render.py`, `shift-desk`). The same picture as the docs'. The faces
   are the public roster's portraits, which are fictional ghosts.
-- **`app-launcher.webp`**, on the Getting around page. The app launcher listing bromigOS's
-  own entries, rendered offscreen, cropped.
+- **`app-launcher.webp`**, on the Getting around page. The app launcher (Alt+P, rofi)
+  listing bromigOS's own entries, in the nested desktop, cut to its window
+  (`tools/screenshots/manual-pictures.py`, `app-launcher`).
 - **`boot-menu-snapshots.webp`**, on The boot menu page. The installed system's GRUB
-  snapshot list in Mire, drawn by GRUB in a VM (the boot menus' run, 2026-10-09).
+  snapshot list in Mire, drawn by GRUB in a VM with sample dates (`tools/screenshots/manual-pictures.py`,
+  `boot-snapshots`). The same picture is `docs/images/boot-snapshots.webp`.
 - **`boot-menu-stick.webp`**, on The boot menu page. The install stick's GRUB menu as
   GRUB draws it in a VM (`settings/grub/preview.py --menu medium --mode 1600x900`, the
   medium's theme from `build-grub-theme.py --medium`; `tools/screenshots/render.py`,
   `boot-menu`, makes it at 2560x1440). The entries are the desktop medium's first level,
   as of 2026-11-01. The same picture is `docs/images/iso-menu.webp`.
 - **`desktop-tour.webp`**, on the Getting around page. The Wick desktop, rendered
-  offscreen with demo readings (`tools/screenshots/render.py`, `hero-wick`); numbered
-  callouts drawn locally.
+  offscreen with demo readings (the `hero-wick` scene), with numbered callouts
+  (`tools/screenshots/manual-pictures.py`, `desktop-tour`).
 - **`desktop.webp`**, on the Welcome page. The Wick desktop, rendered offscreen with demo
   readings (`tools/screenshots/render.py`, `hero-wick`).
 - **`driftmap.webp`**, on the Holograms page. The Drift map, rendered offscreen with demo
@@ -596,7 +601,8 @@ no likeness and no lab hosts.
 - **`live-welcome-card.webp`**, on the Install and The installer pages. The live desktop's
   welcome card, captured from the install stick in a VM (host `bromigos-live`).
 - **`fieldkit-boot-menu.webp`**, on the Field Kit page. Field Kit's boot menu as GRUB draws
-  it in a VM. **`fieldkit-home.webp`**, **`fieldkit-repair.webp`** and
+  it in a VM (`tools/screenshots/manual-pictures.py`, `fieldkit-boot-menu`: `settings/grub/preview.py --menu fieldkit`, the
+  first level of `iso/fieldkit/grub/grub.cfg`, the Wick's medium theme). **`fieldkit-home.webp`**, **`fieldkit-repair.webp`** and
   **`fieldkit-vector.webp`**: `bromigos fieldkit` in kitty in a headless weston, against
   the stand-in engine of `iso/fieldkit/term-capture.sh` (a made-up QEMU computer, the
   install named `alex-pc`).
