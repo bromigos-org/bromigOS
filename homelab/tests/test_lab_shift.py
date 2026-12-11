@@ -17,6 +17,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 FIXTURE = os.path.join(HERE, "fixtures", "shift", "example-co.json")
 
+sys.path.insert(0, HERE)
+import isolated_home  # noqa: E402,F401  (a home of its own, before bromigos_homelab reads one)
+
 try:
     import textual
     from bromigos_homelab import shift as S

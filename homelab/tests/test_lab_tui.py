@@ -19,6 +19,7 @@ import time
 import unittest
 from unittest import mock
 
+import isolated_home  # noqa: F401  (a home of its own, before bromigos_homelab reads one)
 import labfake
 
 try:

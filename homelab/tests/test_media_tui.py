@@ -20,6 +20,7 @@ from unittest import mock
 os.environ.setdefault("BROMIGOS_HOMELAB_CONFIG", "/nonexistent")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import isolated_home  # noqa: E402,F401  (a home of its own, before bromigos_homelab reads one)
 import mediafake as F                                          # noqa: E402
 from bromigos_homelab import config, registry                  # noqa: E402
 from bromigos_homelab import mediareq as M                     # noqa: E402
