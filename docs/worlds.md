@@ -775,6 +775,7 @@ bible's owner decides them ([Who decides](#who-decides)), not a builder.
   - Tamsin Rook, the keeper;
   - the Debtor, the small red sun;
   - salvage rovers, the agents' machines;
+  - the Drift, whose long-hauler lies among the wrecks and whose craft cross the sky;
   - the motto, "ONE WRECK'S END · ANOTHER POST'S PART ·".
 - **Lore review.** A second model reviews this design and the canon blurb against the
   world bible itself, `agents/LORE.md` in the platform repository. A review of the public
