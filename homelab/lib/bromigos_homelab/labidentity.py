@@ -50,22 +50,18 @@ import sys
 import urllib.error
 import urllib.request
 
-from . import managedrepos, playbook
+from . import labvault, playbook  # noqa: F401  (playbook: run_step's runner, reached through here by the tests)
 
 HOME = os.path.expanduser("~")
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
-TAG = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+TAG = labvault.TAG
 VAULT_REF = re.compile(r"(homelab/arc/[A-Za-z0-9/_-]{1,200}) ([A-Za-z0-9_-]{1,64})")
 SEEDER = os.path.join("identity", "deploy", "gcp", "seed-vault-identity.sh")
-PLAYBOOK = os.path.join("playbooks", "services", "vault.yml")
+PLAYBOOK = labvault.PLAYBOOK
 SEEDER_NEEDS = ("node", "npm", "gcloud", "vault", "bash")
-OK, FAILED, BAD, MISSING = 0, 1, 2, 3
-
-
-class Stop(Exception):
-    def __init__(self, words, code=MISSING):
-        super().__init__(words)
-        self.words, self.code = words, code
+OK, FAILED, BAD, MISSING = labvault.OK, labvault.FAILED, labvault.BAD, labvault.MISSING
+# One Stop for both commands: the lab's Vault step (labvault) raises it too.
+Stop = labvault.Stop
 
 
 def say(words):
@@ -85,10 +81,7 @@ def _overlay(key):
 def repo(given, env, name, fetch=None):
     """The repository's files: --NAME PATH or $ENV as given, else bromigos's own copy, fetched
     newest from GitHub (managedrepos). Never asks."""
-    try:
-        return (fetch or managedrepos.get)(name, override=given, env=env, say=lambda line: say(line))
-    except managedrepos.RepoError as error:
-        raise Stop(str(error)) from None
+    return labvault.repo(given, env, name, fetch, say=say)
 
 
 # ------------------------------------------------------------------ gcloud
@@ -237,7 +230,7 @@ def run_step(args, cwd):
     the identity's uid; nothing it prints is a secret); the playbook's is cut to what it adds
     or changes and any failure (playbook.run)."""
     if args and args[0] == "ansible-playbook":
-        return playbook.run(args, cwd, say=lambda line: say("   " + line))
+        return labvault.run_playbook(args, cwd, say=say)
     return subprocess.run(args, cwd=cwd).returncode
 
 
@@ -309,15 +302,11 @@ def add(argv, vault=None, run=run_step, which=shutil.which, fetch=None, gcloud=N
         say("3. its Vault policy and role: no --vault-tag and none in the definition: left out")
         return OK
     say(f"3. its Vault policy and role: the lab's playbook, --tags {tag}, checked first (--check)")
-    if run(["ansible-playbook", PLAYBOOK, "--tags", tag, "--check"], ansible_dir) != 0:
-        say("3. the playbook's check failed (its own words are above)" + ("; nothing was applied" if apply else ""))
+    if labvault.playbook_step(tag, ansible_dir, apply, run, say=say, step="3. ") != OK:
         return FAILED
     if not apply:
         say("ready: run it again with --apply")
         return OK
-    if run(["ansible-playbook", PLAYBOOK, "--tags", tag], ansible_dir) != 0:
-        say("3. the playbook failed (its own words are above)")
-        return FAILED
     say(f"done: {name} has its password, its identity and its Vault role. The uid the seeder printed is the one the lab names it by")
     return OK
 
