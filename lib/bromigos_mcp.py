@@ -50,6 +50,8 @@ by the store under the seat's own account:
     propose_ticket   the same, as a decision-ready ticket      the lead files it as a proposal (a member's word
                                                                only ever proposes)
     decide_proposal  POST /v1/t/{c}/intake/{ref}/decide        accept (promote) or decline a proposal
+    close_card       POST /v1/t/{c}/cards/{ref}/close           close a ghost's ticket (GS-12) or a tracker item
+                                                               (PROJ-5) as done or not planned, with a reason
     answer_request   POST /v1/t/{c}/requests/{id}/answer       only one the seat is eligible for, never reserved,
                                                                never a founder question
     note_session     POST /v1/t/{c}/sessions/{id}/messages     a note or an ask to a session
@@ -62,9 +64,10 @@ by the store under the seat's own account:
     task             (a read) this computer's task files       where a long write stands (MCP's tasks extension,
                                                                or this tool for a client without it)
 
-decide_proposal and run_job are owners' choices in the store, which the coordinator's seat may
-also make once its member row says `seat: coordinator` (agents#2255); never for an owners-only
-job, an owners-only item or an item a founder question is open on. A refusal says which.
+decide_proposal, close_card and run_job are owners' choices in the store, which the coordinator's
+seat may also make once its member row says `seat: coordinator` (agents#2255); never for an
+owners-only job, an owners-only item or card, a founder's own card or anything a founder question
+is open on. A refusal says which.
 
 Every answer is the store's own words and numbers, cut to what a coordinator reads; a number the
 store can't know is null with its reason, never a zero.
@@ -106,9 +109,15 @@ STOPS = dict(readOnlyHint=False, destructiveHint=True, idempotentHint=True, open
 BY = "coordinator"
 TEXT = {"type": "string", "minLength": 1, "maxLength": 4000}
 LINKS = {"type": "array", "items": {"type": "string", "pattern": "^https://", "maxLength": 500}, "maxItems": 10}
-KEY = {"type": "string", "pattern": "^[A-Za-z0-9._:-]{8,64}$",
-       "description": "Your idempotency key: the same key again is the same write, which the store answers `duplicate`. "
+# The caller's own key is hashed into the store's 32-hex key (`_key`), so any of these characters is safe in it.
+KEY = {"type": "string", "pattern": "^[A-Za-z0-9._:/-]{8,120}$",
+       "description": "Your idempotency key, 8 to 120 characters of letters, digits and . _ : / - (such as "
+                      "triage-2026-12-10/BROMI-169): the same key again is the same write, which the store answers `duplicate`. "
                       "Without one, the same call within the same minute is."}
+# A card close_card closes: a ghost's ticket by its session (GS-12, ses_…, org/repo#34) or a tracker item (PROJ-5).
+CARD = {"type": "string", "maxLength": 120,
+        "description": "A ghost's ticket: GS-12, ses_…, or org/repo#34 (its issue); or a tracker item: PROJ-5 (or plane:PROJ-5)."}
+ITEM_REF = re.compile(r"[A-Za-z][A-Za-z0-9]{0,11}-[0-9]{1,9}")
 TASK_ID = {"type": "string", "pattern": "^task_[0-9a-z]{26}$"}
 
 # name -> (title, description, input schema, annotations)
@@ -195,6 +204,16 @@ WRITES = {
                         "question is open on: a refusal says which.",
                         _obj(["company", "ref", "choice"], company=SLUG, ref={"type": "string", "pattern": "^[A-Za-z]{1,8}-[0-9]{1,9}$"},
                              choice={"type": "string", "enum": ["accept", "decline"]}, reason={"type": "string", "maxLength": 300}, key=KEY), SETTLES),
+    "close_card": ("Close a card", "Close a card whose work needs nothing more, as `done` (it shipped, or another change did "
+                   "it) or `not_planned` (superseded, or not wanted), with a one-line reason (required, at most 300 characters) "
+                   "that the closed issue or item carries: a ghost's ticket (GS-12: its GitHub issue) or a tracker item (PROJ-5: "
+                   "through Plane or Linear). The store allows it to the coordinator's seat (`seat: coordinator` on its member "
+                   "row), never for a card that is running, closed already or still in the tracker's intake (decide_proposal "
+                   "decides those), nor for a founder's card (owners-only, a stop or proposal that is the owner's, an item "
+                   "labelled needs-owner, or one a founder question is open on): a refusal says which.",
+                   _obj(["company", "ref", "outcome", "reason"], company=SLUG, ref=CARD,
+                        outcome={"type": "string", "enum": ["done", "not_planned"]},
+                        reason={"type": "string", "minLength": 1, "maxLength": 300}, key=KEY), SETTLES),
     "answer_request": ("Answer a question", "Answer an open question on the system's behalf, by Q-n: only one the seat is "
                        "eligible for, never a reserved one (money, arming, funds, legal, secrets, sending as a person) and never "
                        "a founder question; those are refused here before anything is sent.",
@@ -312,6 +331,7 @@ OUTPUTS = {
     "tell_lead": _out(["company", "status", "by"], company=_S, status=_SN, direction_id=_SN, at=_SN, screened={}, say=_SN, by=_S),
     "propose_ticket": _out(["company", "status", "proposed", "by"], company=_S, status=_SN, direction_id=_SN, proposed=_S, by=_S),
     "decide_proposal": _out(["company", "ref", "by"], company=_S, ref=_S, status=_SN, choice_id=_SN, by=_S),
+    "close_card": _out(["company", "ref", "by"], company=_S, ref=_S, outcome=_S, status=_SN, choice_id=_SN, session_id=_SN, by=_S),
     "answer_request": _out(["company", "ref", "status", "by"], company=_S, ref=_S, status=_S, resolution=_ON, by=_S),
     "note_session": _out(["company", "session_id", "status", "by"], company=_S, session_id=_S, status=_SN, message_id=_SN,
                          state=_SN, by=_S),
@@ -815,6 +835,21 @@ class Tools:
             body["reason"] = reason
         got = self._owners("deciding intake", lambda: self._send(f"/v1/t/{G.q(slug)}/intake/{G.q(ref.upper())}/decide", body))
         return {"company": slug, "ref": ref.upper(), **{k: v for k, v in got.items() if k != "schema"}, "key": body["key"]}
+
+    def t_close_card(self, company, ref, outcome, reason, key=None):
+        slug = _slug(company)
+        reason = " ".join(str(reason or "").split())
+        if not reason:
+            raise Refused("closing a card needs a one-line reason")
+        bare = ref.split(":", 1)[1] if ref.lower().startswith(("plane:", "linear:")) else ref
+        if ITEM_REF.fullmatch(bare) and not bare.upper().startswith("GS-"):
+            card = bare.upper()                      # a tracker item, by its ref
+        else:
+            card = self._session(company, ref)[1]    # a ghost's ticket, by its session
+        body = {"schema": 1, "key": self._key("close_card", [slug, card, outcome], key), "outcome": outcome, "reason": reason,
+                "device": self._device()}
+        got = self._owners("closing a card", lambda: self._send(f"/v1/t/{G.q(slug)}/cards/{G.q(card)}/close", body))
+        return {"company": slug, "ref": card, "outcome": outcome, **{k: v for k, v in got.items() if k != "schema"}, "key": body["key"]}
 
     def t_answer_request(self, company, ref, choice, note=None, key=None):
         slug = _slug(company)

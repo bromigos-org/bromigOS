@@ -55,6 +55,7 @@ The session sees three tools first: `flow` (is work flowing), `search` (find a t
 |---|---|
 | `tell_lead`, `propose_ticket` | post in a company's channel for the lead (or a ghost); ask the lead to file a ticket as a proposal |
 | `decide_proposal` | accept or decline a proposal waiting in your tracker's intake (yours alone until you grant it to the seat) |
+| `close_card` | close a ghost's ticket or a tracker item as done or not planned, with a one-line reason it carries (yours alone until you grant it to the seat; never a card that is running, or one that waits for you) |
 | `answer_request` | answer a question on the system's behalf: never a reserved one, never a question for the founders |
 | `note_session`, `order_session` | leave a session a note; ask to stop, pause or resume it (your yes carries it out) |
 | `save_page`, `comment_page` | make or update a members' page or Dossier; comment on one |

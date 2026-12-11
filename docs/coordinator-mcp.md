@@ -96,13 +96,14 @@ Every tool answers one JSON object (MCP `structuredContent`, as its `outputSchem
 
 ### Writes
 
-Full capability by default: every write the store lets a member make. Each carries an idempotency key: from the caller's own `key` argument when it gives one (the same key again is the same write: the store answers `duplicate`, never a second act; the safe way to retry), else from the call itself within its minute; the answer says the `key` it used. Each is recorded twice: by the store, under the seat's own account, and in this computer's audit log, `$XDG_STATE_HOME/bromigos/mcp-audit.jsonl` (0600), one line per write with `by: coordinator`, the seat, the client that asked (its name and version, from that request's `_meta`), the tool, the company, what it named (a ref, a page, a job, a choice, the key) and what the store said; never the words, a token or a password. Every write's answer carries `by: coordinator` too.
+Full capability by default: every write the store lets a member make. Each carries an idempotency key: from the caller's own `key` argument when it gives one (the same key again is the same write: the store answers `duplicate`, never a second act; the safe way to retry; 8 to 120 characters of letters, digits and `. _ : / -`, so a natural key such as `triage-2026-12-10/BROMI-169` is fine: it is hashed into the store's own key), else from the call itself within its minute; the answer says the `key` it used. Each is recorded twice: by the store, under the seat's own account, and in this computer's audit log, `$XDG_STATE_HOME/bromigos/mcp-audit.jsonl` (0600), one line per write with `by: coordinator`, the seat, the client that asked (its name and version, from that request's `_meta`), the tool, the company, what it named (a ref, a page, a job, a choice, the key) and what the store said; never the words, a token or a password. Every write's answer carries `by: coordinator` too.
 
 | Tool | Store route | What it does |
 |---|---|---|
 | `tell_lead` | `POST /v1/t/{c}/direction` with a `target` | a message in General (for the lead, VECTOR), a line's channel or a goal's; `to` names a ghost. The lead reads it as a member's word (`member_message`): it answers and may file a proposal, never starts work on it alone |
 | `propose_ticket` | the same | a decision-ready ticket (title, why, done when, size) asked of the lead, who files it as a proposal |
 | `decide_proposal` | `POST /v1/t/{c}/intake/{ref}/decide` | accept (promote) or decline a proposal in the tracker's intake: an owners' choice the coordinator's seat may also make (below) |
+| `close_card` | `POST /v1/t/{c}/cards/{ref}/close` | close a card whose work needs nothing more, `done` or `not_planned`, with a required one-line `reason` (at most 300 characters) the closed issue or item carries: a ghost's ticket (`GS-12`, `ses_…`, `org/repo#34`: its GitHub issue, closed by the tick) or a tracker item (`PROJ-5` or `plane:PROJ-5`: through Plane or Linear, said done once the tracker took it). Refused for a card that is running, closed already, or still in the tracker's intake (`decide_proposal` decides those). An owners' choice the coordinator's seat may also make (below) |
 | `answer_request` | `POST /v1/t/{c}/requests/{id}/answer` | answers an open question on the system's behalf. Refused here, before anything is sent, for a reserved one, a founder question, one the seat isn't eligible for, or a choice that isn't an option; the store refuses the same |
 | `note_session` | `POST /v1/t/{c}/sessions/{id}/messages` | a note, or an ask that wants a reply |
 | `order_session` | `POST /v1/t/{c}/sessions/{id}/orders` | stop, pause or resume; a member's is an ask that an owner's yes carries out |
@@ -120,14 +121,14 @@ A write whose work outlives its call (a job run now: the shift doctor's checks, 
 
 A database migration batch would be a task the same way; the store serves no migration to a seat, so there is none here.
 
-**The coordinator's seat.** Running a job now and deciding intake are owners' choices in the store; the seat may also make those two, and nothing else an owner may, once its member row in the store's configuration says `seat: coordinator` (`{sub, role: member, seat: coordinator}`, agents#2255, the chart's members list, homelab#779). Even then an owners-only job, an owners-only item and an item a founder question is open on stay the founders'. The store records them `by: coordinator`. Without the row, or for those, the tool says why in words.
+**The coordinator's seat.** Running a job now, deciding intake and closing a card are owners' choices in the store; the seat may also make those three, and nothing else an owner may, once its member row in the store's configuration says `seat: coordinator` (`{sub, role: member, seat: coordinator}`, agents#2255, the chart's members list, homelab#779). Even then an owners-only job, an owners-only item or card, a stop or proposal that is the owner's, an item labelled `needs-owner` and anything a founder question is open on stay the founders'. The store records them `by: coordinator`. Without the row, or for those, the tool says why in words.
 
 What stays the owner's is the store's to refuse: an owner's direction to VECTOR (a message with no target), owners' pages and lines, reserved questions, an owner's order, page rights, switches and budgets.
 
 ### Not yet served by the store
 
 - **The model gateway's spend per route and per role.** `usage.gateway` says `unavailable` with what it needs: a read of the gateway's spend on the store's people's port (BROMI-1959).
-- **Tracker writes beyond intake** (label, close with a reason, link a GitHub issue, file a ticket directly) go through the broker's tracker clients, which only a company's tick may call today (BROMI-1958). Until a route for a member seat exists, `propose_ticket` asks the lead.
+- **Tracker writes beyond intake and closing** (label, link a GitHub issue, file a ticket directly) go through the broker's tracker clients, which only a company's tick may call today (BROMI-1958). Until a route for a member seat exists, `propose_ticket` asks the lead.
 - **One shift doctor check alone**: the doctor runs all its checks as one scheduled job (`run_job shift-doctor`).
 
 ## Tests
