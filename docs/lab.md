@@ -38,6 +38,7 @@ shows *unreachable*, and nothing crashes.
 | `bromigos lab connectors`, `list`, `search`, `show` | Browse the connector catalogue: outside services an agent could reach, and what each needs ([lab-connectors.md](lab-connectors.md)). |
 | `bromigos lab connect …` | Run `bromigos setup homelab …`: find services and write `homelab.toml`. |
 | `bromigos lab identity add NAME [--vault-tag TAG] [--apply]` | Get one of the platform's service identities ready in one step. In order, it puts the identity's password in Vault (only when there is none, never shown), seeds the identity with the platform's own seeder, and applies its Vault policy and role with the lab's own playbook, running the playbook's `--check` first. Without `--apply` it changes nothing: it checks what each step needs and says what it would do ([below](#a-service-identity)). |
+| `bromigos lab vault apply TAG [--apply] [--homelab PATH]` | Apply one part of the lab's Vault policies and roles: the lab repository's own playbook `ansible/playbooks/services/vault.yml --tags TAG`, with your own Vault login. TAG must be one of that playbook's tags. It runs the playbook's `--check` first; with `--apply` it runs the playbook, then the check again. Without `--apply` it changes nothing ([below](#the-labs-vault-policies)). |
 | `bromigos lab link` | Link this computer to your Bromigos account as a lab, from bromigos.org/link ([below](#link-this-computer-to-your-account)). |
 | `bromigos lab target …` | Run `bromigos target …`: choose where AI runs ([targets.md](targets.md)). |
 | Super+Shift+H | Open the Lab deck, a hologram of the rack lit by the same readings. |
@@ -1243,6 +1244,22 @@ bromigos lab identity add desk-check-example-co --vault-tag desk-check --apply  
 Before any step, it checks that every step can run (the seeder, `node`, `npm`, `gcloud`, `vault`, `ansible-playbook` and the playbook). With `--apply` it also checks your gcloud sign-in, for the account the platform's own deploy settings name. When the sign-in has expired, it runs `gcloud auth login` in your terminal first, then goes on. It stops at the first step that fails. Each step is safe to run again, so after a fix you run the same command. A password already in Vault says "already there, kept" and is never replaced.
 
 The playbook's own screen is cut down to plain lines: each task that adds or changes something, the playbook's own messages, and any failure with Ansible's reason. There are no cows and no timing tables.
+
+## The lab's Vault policies
+
+Some changes to the lab are Vault policies and sign-in roles, and the lab's own playbook applies them with the root login of the person who runs it. One example: a company joins the connections receiver (the lab repository's `ansible/roles/vault/defaults/main.yml`, `connections_receiver_businesses`), so `bromigos company setup` and `bromigos connect` may write its entries. The change is merged in the lab repository first. Then an owner applies it:
+
+```
+bromigos lab vault apply connections            # the playbook's check: what it would add or change, changes nothing
+bromigos lab vault apply connections --apply    # the check, the playbook, then the check again
+```
+
+- **The lab repository.** The command fetches its own copy, into `~/.cache/bromigos/repos/homelab`, newest from GitHub on every run, the same as `bromigos lab identity add`. Your own checkouts are never touched. `--homelab PATH` uses a folder of yours instead, as it is.
+- **The tag.** It must be one of the playbook's own tags: the playbook and its roles' tasks are read for them, and Ansible's special tags (`always`, `never`) are left out. Any other tag is refused, and the command lists the tags there are.
+- **Your Vault login.** The playbook uses yours: `$VAULT_TOKEN` when it is set, else `~/.vault-token` (`vault login`). The command says which one, and never shows the token. Without either, it stops before anything runs.
+- **What it shows.** Only each task that adds or changes something, the playbook's own messages, and any failure with Ansible's reason. After `--apply`, the second check should show nothing left to change.
+
+Exit status: 0 done (or, without `--apply`, the check passed), 1 the playbook failed, 2 a bad option or a tag the playbook doesn't have, 3 something it needs is missing (`ansible-playbook`, a Vault login, the lab repository).
 
 ## VECTOR and the lab
 

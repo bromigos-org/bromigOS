@@ -1242,6 +1242,13 @@ value from standard input), `generate NAME`, `rotate NAME` (a new value, and the
 using it restart), `recovery`, `test`, `policy`, `scan FOLDER` and `import-bitwarden`.
 Keys are named `ITEM/FIELD`, such as `gluetun/password`.
 
+**The lab's Vault policies.** A change to the lab's Vault policies, such as a company joining
+the connections receiver, is merged in the lab repository first and then applied by an owner
+with `bromigos lab vault apply TAG` (`connections`, for example). It runs the lab's own
+playbook with your Vault login: its check first, then, with `--apply`, the playbook and the
+check again. The tag must be one of the playbook's own. The token is never shown.
+[docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#the-labs-vault-policies)
+
 - On this server, they're systemd credentials in `/etc/credstore.encrypted/`, encrypted
   with `systemd-creds` and its default key (the TPM2 chip and the host key). Host services
   read them with `LoadCredentialEncrypted=`. Containers read them as files in
