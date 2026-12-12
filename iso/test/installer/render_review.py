@@ -1,0 +1,61 @@
+"""Three installer screens drawn offscreen for a before-and-after review: the desktop's
+Welcome step, the desktop's Install step (its progress, half way) and bromigOS Server's
+Welcome step. render-review.sh runs it, once per revision.
+
+It takes the window from whichever bromigos_installer is on PYTHONPATH and swaps gui.py's
+render_all (every step, 48 pictures) for a plan of these three, so the same pictures come
+from an older checkout too. The Install step is filled the way render_all fills it.
+
+    python3 render_review.py OUTDIR [--size 1280x800]
+"""
+import os
+import sys
+
+from bromigos_installer import gui
+
+PLAN = ("desktop-welcome", "desktop-progress", "server-welcome")
+
+
+def render_review(win, out):
+    """Each screen in PLAN to OUT/NAME.png, then quit."""
+    os.makedirs(out, exist_ok=True)
+    win.probe = gui.backend.probe()
+    win._probed(win.probe)
+    win.a.update(disk=win.probe["disks"][0]["path"], mode=None)
+    todo = list(PLAN)
+
+    def step():
+        if not todo:
+            win.get_application().quit()
+            return False
+        name = todo.pop(0)
+        if name == "desktop-welcome":
+            win.a.update(edition="desktop")
+            win.show_step("welcome")
+        elif name == "desktop-progress":
+            win.a.update(edition="desktop")
+            win.show_step("install")
+            win._stage(41, "Copying bromigOS onto the disk (52%)")
+            for t in ("Creating partitions: /dev/nvme0n1", "luks2 formatting mapper dev: /dev/mapper/root",
+                      "Copying the live system: 52%"):
+                win._line(t)
+        elif name == "server-welcome":
+            win.a.update(edition="server")    # the window restyles for the Server's edition
+            win.show_step("welcome")
+        gui.GLib.timeout_add(500, lambda: (gui.snapshot(win, os.path.join(out, f"{name}.png")),
+                                           print(f"rendered {name}.png"), False)[-1])
+        return True
+    gui.GLib.timeout_add(1300, step)
+    return False
+
+
+def main(argv):
+    if not argv or argv[0].startswith("-"):
+        print(__doc__.strip().splitlines()[-1].strip(), file=sys.stderr)
+        return 2
+    gui.render_all = render_review
+    return gui.main(["--render", *argv])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

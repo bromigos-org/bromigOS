@@ -211,6 +211,13 @@ pointing at a `gtk-4.0/settings.ini` that sets `gtk-xft-dpi=98304`. Every contro
 and in the text installer the hint line at the bottom says what the focused control does.
 Nothing on any disk changes until **Install** is pressed on the summary.
 
+For a before-and-after review of the installer's look, `iso/test/installer/render-review.sh OUTDIR
+[--rev REV]` draws just three screens: the desktop's Welcome, the desktop's Install step half
+way, and bromigOS Server's Welcome. It sets the font DPI itself. With `--rev`, it takes the
+installer from that revision and draws it with this checkout's `render_review.py`. So both
+sides show the same screens on the same recorded disks. For example, run it once with
+`--rev 9b2bbf72^` and once without, to compare the look before and after the Ghost UI.
+
 The **Before you start** step (`common.checks`; the plain prompts print the same lines)
 asks the medium's `bromigos-iso-secureboot check` ([secureboot.md](secureboot.md)): exit 1
 means Secure Boot is on, and its words become a warning (its first paragraph the title, the
