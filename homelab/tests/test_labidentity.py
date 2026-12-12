@@ -180,6 +180,87 @@ class Add(unittest.TestCase):
         self.assertNotIn("where is your checkout", out.getvalue())
 
 
+CLIENT = "homelab-forgejo"
+
+
+class Client(unittest.TestCase):
+    """`bromigos lab identity client`: a sign-in client whose secret is in the lab's Vault."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.platform = os.path.join(self.root, "platform")
+        os.makedirs(os.path.join(self.platform, "identity", "hydra", "clients"))
+        os.makedirs(os.path.join(self.platform, "identity", "deploy", "gcp"))
+        open(os.path.join(self.platform, L.CLIENT_SEEDER), "w").close()
+        self.write_client()
+        self.vault, self.runner, self.gcloud = Vault(), Runner(), []
+
+    def write_client(self, **meta):
+        with open(os.path.join(self.platform, "identity", "hydra", "clients", f"{CLIENT}.json"), "w") as handle:
+            json.dump({"client_id": CLIENT, "metadata": {"first_party": True,
+                                                         "secret_in_vault": "secret/homelab/forgejo-bromigos oidc_client_secret", **meta}}, handle)
+
+    def client(self, *extra, which=lambda tool: "/usr/bin/" + tool, name=CLIENT):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            try:
+                code = L.client([name, "--platform", self.platform, *extra], vault=self.vault, run=self.runner,
+                                which=which, gcloud=self.gcloud.append)
+            except L.Stop as stop:
+                code = stop.code
+                print("STOP", stop.words)
+        return code, out.getvalue()
+
+    def test_without_apply_it_changes_nothing(self):
+        code, said = self.client()
+        self.assertEqual(code, L.OK)
+        self.assertEqual([c[0] for c in self.vault.calls], ["GET"])
+        self.assertEqual((self.runner.ran, self.gcloud), ([], []))
+        self.assertIn("would be made in Vault at secret/homelab/forgejo-bromigos (oidc_client_secret)", said)
+        self.assertIn("run it again with --apply", said)
+
+    def test_apply_makes_the_secret_then_runs_the_platforms_script(self):
+        code, said = self.client("--apply")
+        self.assertEqual(code, L.OK)
+        self.assertEqual(self.gcloud, [self.platform])
+        secret = self.vault.entries["secret/homelab/forgejo-bromigos"]["oidc_client_secret"]
+        self.assertGreaterEqual(len(secret), 40)
+        self.assertNotIn(secret, said, "never shown")
+        self.assertEqual(self.runner.ran, [(["bash", os.path.join(self.platform, L.CLIENT_SEEDER), CLIENT], self.platform)])
+        self.assertEqual(self.vault.calls[1][2]["options"], {"cas": 0})
+
+    def test_a_secret_that_is_there_is_kept_and_rerunning_is_safe(self):
+        self.vault.entries["secret/homelab/forgejo-bromigos"] = {"oidc_client_secret": "already"}
+        code, said = self.client("--apply")
+        self.assertEqual(code, L.OK)
+        self.assertEqual(self.vault.entries["secret/homelab/forgejo-bromigos"], {"oidc_client_secret": "already"})
+        self.assertIn("already there, kept", said)
+        self.assertNotIn("POST", [c[0] for c in self.vault.calls])
+
+    def test_a_failed_script_fails(self):
+        self.runner.codes["seed"] = 1
+        self.assertEqual(self.client("--apply")[0], L.FAILED)
+
+    def test_a_client_without_a_vault_secret_or_a_placeholder_is_refused(self):
+        self.write_client(secret_in_vault="")
+        self.assertEqual(self.client()[0], L.BAD)
+        self.write_client(placeholder=True)
+        self.assertEqual(self.client()[0], L.BAD)
+        self.write_client(secret_in_vault="secret/homelab/../x f")
+        self.assertEqual(self.client()[0], L.BAD)
+        self.assertEqual(self.client(name="homelab-nope")[0], L.BAD)
+        self.assertEqual(self.vault.calls, [])
+
+    def test_what_is_missing_is_said(self):
+        code, said = self.client(which=lambda tool: None if tool == "gcloud" else "/usr/bin/" + tool)
+        self.assertEqual(code, L.MISSING)
+        self.assertIn("gcloud", said)
+
+    def test_main_knows_the_verb(self):
+        self.assertEqual(L.main(["client", "--bogus"]), L.BAD)
+        self.assertEqual(L.main(["remove"]), L.BAD)
+
+
 class Gcloud(unittest.TestCase):
     def setUp(self):
         self.platform = tempfile.mkdtemp()
