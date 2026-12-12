@@ -185,6 +185,9 @@ The same repair runs by itself:
 `bromigos lab doctor` shows the findings as its `names` check. Settings › Network shows them
 as **Lab's names**, with **Fix**, which runs the repair through `pkexec` (one password prompt).
 
+[lab-names-triage.md](lab-names-triage.md) records where a joined desktop can still miss
+the repair, read from the code.
+
 ## For the installer and bromigOS Server's setup
 
 The installer imports `bromigos_homelab.reach`. `bromigos-lab` is on both media.
