@@ -1,0 +1,43 @@
+# The lab's reads of the session store for VECTOR's brain (docs/coordinator-mcp.md, "VECTOR's reads in
+# the lab"): `bromigos mcp serve --tools reads` over Streamable HTTP on the pod's loopback, beside the
+# brain (homelab helm/agents, `storeReads`). Nothing here writes: the server serves the reads alone.
+#
+# It is the published package bromigos-core (which brings bin/bromigos-mcp, lib/bromigos_mcp.py,
+# lib/bromigos_seat.py and python-mcp with uvicorn), signed, with the repository's key checked against
+# the fingerprint install.sh pins. Nothing is built here.
+#
+#   docker build -f packaging/containers/bromigos-mcp/Containerfile -t bromigos-mcp packaging/containers/bromigos-mcp
+#   docker run -e BROMIGOS_SEAT_IDENTIFIER=… -e BROMIGOS_SEAT_PASSWORD_FILE=/run/secrets/seat/password \
+#     -v ghosts.toml:/config/bromigos/ghosts.toml:ro bromigos-mcp
+FROM archlinux:base
+
+LABEL org.opencontainers.image.source="https://github.com/bromigos-org/bromigOS" \
+      org.opencontainers.image.title="bromigos-mcp" \
+      org.opencontainers.image.description="The session store's reads as MCP tools, for an agent beside it in its pod (bromigos mcp serve --tools reads)" \
+      org.opencontainers.image.licenses="MIT OR Apache-2.0"
+
+# stable | rc | edge: the channel the package comes from
+ARG CHANNEL=edge
+ARG FPR=393E7D54F7DE58FE75B97214947C9D6193D3DD8B
+ARG REPO=https://pkgs.bromigos.org
+
+RUN set -eu; \
+    case "$CHANNEL" in edge) sub= ;; stable|rc) sub="/$CHANNEL" ;; *) echo "CHANNEL is stable, rc or edge, not $CHANNEL" >&2; exit 2 ;; esac; \
+    pacman-key --init; pacman-key --populate archlinux; \
+    curl -fsSL "$REPO/bromigos/bromigos.asc" -o /tmp/bromigos.asc; \
+    got=$(gpg --batch --with-colons --import-options show-only --import /tmp/bromigos.asc | awk -F: '/^fpr:/ { print $10; exit }'); \
+    [ "$got" = "$FPR" ] || { echo "the repository's key is $got, not bromigOS's $FPR" >&2; exit 1; }; \
+    pacman-key --add /tmp/bromigos.asc; pacman-key --lsign-key "$FPR"; \
+    printf '\n[bromigos]\nSigLevel = Required DatabaseOptional\nServer = %s/$repo%s/$arch\n' "$REPO" "$sub" >> /etc/pacman.conf; \
+    pacman -Syu --noconfirm --needed bromigos-keyring bromigos-core; \
+    pacman -Q bromigos-core python-mcp uvicorn > /etc/bromigos-mcp-container.versions; \
+    pacman -Scc --noconfirm; rm -rf /var/lib/pacman/sync /tmp/bromigos.asc /etc/pacman.d/gnupg/S.* /var/cache/pacman/pkg; \
+    useradd --system --uid 10001 --home-dir /var/empty --shell /usr/bin/nologin bromigos-mcp
+
+# The store's address is /config/bromigos/ghosts.toml's `url` (a ConfigMap in the lab); the cache and the
+# state (no audit lines: the reads write none) are the pod's own.
+ENV XDG_CONFIG_HOME=/config XDG_CACHE_HOME=/tmp/cache XDG_STATE_HOME=/tmp/state PYTHONDONTWRITEBYTECODE=1
+USER 10001
+EXPOSE 8765
+ENTRYPOINT ["/usr/lib/bromigos/bin/bromigos-mcp"]
+CMD ["serve", "--seat", "vector", "--tools", "reads", "--transport", "http", "--listen", "127.0.0.1:8765"]

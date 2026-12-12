@@ -1,0 +1,128 @@
+# The session store's reads as a container image, for VECTOR's brain in the lab (docs/coordinator-mcp.md,
+# "VECTOR's reads in the lab"):
+#
+#   ghcr.io/bromigos-org/bromigos-mcp:edge and :<bromigos-core's version>, signed with cosign
+#
+# The image is the published package bromigos-core, nothing built here. So it is built after `packages`
+# has published a main build, and on a change to the image's own files. Modelled on board-image.yml.
+#
+# A pull request builds the image from the package already published and runs this checkout's server
+# inside it (packaging/containers/bromigos-mcp/test.sh --checkout). Never the lab's runners: this repo is
+# public. The test runs on the paid runner CI_RUNNER names, a fork's pull request on GitHub's.
+name: mcp image
+
+on:
+  workflow_run:
+    workflows: [packages]
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - "packaging/containers/bromigos-mcp/**"
+      - ".github/workflows/mcp-image.yml"
+  pull_request:
+    paths:
+      - "packaging/containers/bromigos-mcp/**"
+      - "bin/bromigos-mcp"
+      - "lib/bromigos_mcp.py"
+      - "lib/bromigos_seat.py"
+      - ".github/workflows/mcp-image.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: mcp-image-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: The reads in a container
+    if: github.event_name == 'pull_request'
+    runs-on: ${{ (github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: shellcheck
+        run: >-
+          docker run --rm -v "$PWD:/src:ro" -w /src koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149
+          packaging/containers/bromigos-mcp/test.sh
+      - name: Build from the published package
+        run: docker build -f packaging/containers/bromigos-mcp/Containerfile -t bromigos-mcp:test packaging/containers/bromigos-mcp
+      - name: Start it and use it, with this checkout's server
+        run: packaging/containers/bromigos-mcp/test.sh bromigos-mcp:test --checkout
+
+  publish:
+    name: Build, test and publish
+    if: >-
+      github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read     # whether `packages` is building this commit
+      packages: write
+      id-token: write   # cosign's keyless signature
+    steps:
+      # A commit that changes the server and the image's files starts both `packages` and this workflow: this run
+      # stands aside, and the one `packages` starts when it has published builds the image.
+      - name: Is a package build for this commit on its way
+        id: wait
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          sleep 30
+          n=$(gh api "repos/$REPO/actions/workflows/packages.yml/runs?head_sha=$SHA&per_page=5" -q '[.workflow_runs[] | select(.status != "completed" or .conclusion == "success")] | length')
+          if [ "$n" != 0 ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; echo "::notice::packages is building this commit: the image is built when it has published"; fi
+      - uses: actions/checkout@v5
+        if: steps.wait.outputs.skip != 'true'
+        with:
+          sparse-checkout: packaging/containers/bromigos-mcp
+      - name: Build from the published package
+        id: build
+        if: steps.wait.outputs.skip != 'true'
+        run: |
+          docker build -f packaging/containers/bromigos-mcp/Containerfile -t bromigos-mcp:built packaging/containers/bromigos-mcp
+          version=$(docker run --rm --entrypoint cat bromigos-mcp:built /etc/bromigos-mcp-container.versions | awk '$1 == "bromigos-core" { sub(/-[0-9]+$/, "", $2); print $2 }')
+          [[ $version =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || { echo "::error::no version to tag the image with: '$version'"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          docker run --rm --entrypoint cat bromigos-mcp:built /etc/bromigos-mcp-container.versions
+      - name: Start it and use it
+        if: steps.wait.outputs.skip != 'true'
+        run: packaging/containers/bromigos-mcp/test.sh bromigos-mcp:built
+      - uses: docker/login-action@v3
+        if: steps.wait.outputs.skip != 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push
+        id: push
+        if: steps.wait.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          for tag in "$VERSION" edge; do
+            docker tag bromigos-mcp:built "ghcr.io/bromigos-org/bromigos-mcp:$tag"
+            docker push "ghcr.io/bromigos-org/bromigos-mcp:$tag" | tee /tmp/push.log
+          done
+          echo "digest=$(sed -n 's/.*digest: \(sha256:[0-9a-f]*\).*/\1/p' /tmp/push.log | tail -1)" >> "$GITHUB_OUTPUT"
+      - uses: sigstore/cosign-installer@v3
+        if: steps.wait.outputs.skip != 'true'
+      - name: Sign
+        if: steps.wait.outputs.skip != 'true'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "ghcr.io/bromigos-org/bromigos-mcp@$DIGEST"
+      - name: What was published
+        if: steps.wait.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.build.outputs.version }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: echo "ghcr.io/bromigos-org/bromigos-mcp:$VERSION and :edge, $DIGEST" >> "$GITHUB_STEP_SUMMARY"

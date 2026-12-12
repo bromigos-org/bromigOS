@@ -24,6 +24,11 @@ Where each part comes from:
   the token        kept in this process's memory; refreshed with its refresh token; when that
                    fails, signed in again.
 
+In the lab (a pod has no checkout of the platform and no `vault` command): BROMIGOS_SEAT_IDENTIFIER
+(the seat's sign-in identifier) and BROMIGOS_SEAT_PASSWORD_FILE (a file holding its password, mounted
+from the seat's Vault entry by the chart's ExternalSecret) say both instead. The file is read for each
+sign-in, never printed, logged or kept; until it exists the seat says so and signs in to nothing.
+
 BROMIGOS_SEAT_TOKEN, when set, is a token used alone (a test's stand-in, or one made elsewhere):
 never refreshed, and nothing is read from Vault.
 
@@ -121,6 +126,21 @@ def vault_password(path, field, run=subprocess.run, environ=os.environ) -> str:
         raise SeatError("Vault gave no password for the seat: it has none yet (the owner's `bromigos lab identity add` "
                         "makes it), or this Vault token may not read it")
     return out.stdout.strip()
+
+
+def file_password(path, name) -> str:
+    """The password from the file the lab mounts (the seat's Vault entry, through an ExternalSecret)."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            secret = handle.read(4096).strip()
+    except FileNotFoundError:
+        raise SeatError(f"the seat {name} has no password here yet (its Vault entry isn't written, or the lab hasn't "
+                        "synced it): its reads answer nothing until it has") from None
+    except OSError as error:
+        raise SeatError(f"the seat's password file could not be read ({type(error).__name__})") from None
+    if not secret:
+        raise SeatError(f"the seat {name}'s password file is empty")
+    return secret
 
 
 def _pkce():
@@ -239,13 +259,22 @@ class Seat:
         self.fixed = environ.get("BROMIGOS_SEAT_TOKEN", "").strip() or None
 
     def _definition(self):
+        identifier = self.environ.get("BROMIGOS_SEAT_IDENTIFIER", "").strip()
+        password_file = self.environ.get("BROMIGOS_SEAT_PASSWORD_FILE", "").strip()
+        if identifier or password_file:
+            # In the lab: both are given, or the seat says which is missing.
+            if not (identifier and "@" in identifier and password_file):
+                raise SeatError("in the lab both BROMIGOS_SEAT_IDENTIFIER (an address) and BROMIGOS_SEAT_PASSWORD_FILE are set, "
+                                "or neither")
+            return {"identifier": identifier, "file": password_file}
         return definition(self.name, platform_repo(self.environ))
 
     def who(self) -> dict:
         if self.fixed:
             return {"seat": self.name, "identifier": None, "password_from": None, "token": "BROMIGOS_SEAT_TOKEN"}
         d = self._definition()
-        return {"seat": self.name, "identifier": d["identifier"], "password_from": "vault", "token": "signed in by this process"}
+        return {"seat": self.name, "identifier": d["identifier"], "password_from": "file" if d.get("file") else "vault",
+                "token": "signed in by this process"}
 
     def _keep(self, tokens):
         self._tokens = tokens
@@ -255,7 +284,12 @@ class Seat:
 
     def _sign_in(self):
         d = self._definition()
-        secret = self._password() if self._password else vault_password(d["path"], d["field"], self._run, self.environ)
+        if self._password:
+            secret = self._password()
+        elif d.get("file"):
+            secret = file_password(d["file"], self.name)
+        else:
+            secret = vault_password(d["path"], d["field"], self._run, self.environ)
         try:
             return self._keep(sign_in(d["identifier"], secret, self.auth, self.account))
         finally:

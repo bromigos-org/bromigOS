@@ -567,6 +567,47 @@ class CallsAndDocuments(Base):
             self.assertTrue(T.TOOLS[name][3]["readOnlyHint"], name)
 
 
+class ReadsOnly(Base):
+    """`--tools reads`: VECTOR's brain in the lab is served the reads and nothing else (orchestrator design P1-5)."""
+
+    def reads(self):
+        def make():
+            s = G.Store(self.url, token=lambda: "seat-token", refresh=lambda used=None: None, cache=G.Cache(self.root / "c", self.url))
+            s.offline_ok = False
+            return s, {"url": self.url, "company": None}
+        return T.Tools(make, environ={"XDG_STATE_HOME": str(self.root / "state")}, spawn=self.works.append, only=T.READS)
+
+    def test_the_listing_is_the_reads_alone(self):
+        listed = T.listed("reads")
+        self.assertEqual([t["name"] for t in listed], list(T.READS))
+        for t in listed:
+            self.assertTrue(t["annotations"]["readOnlyHint"], t["name"])
+            self.assertFalse(t["annotations"]["destructiveHint"], t["name"])
+        self.assertNotIn("act", [t["name"] for t in listed])
+        self.assertNotIn("`act`", next(t for t in listed if t["name"] == "search")["description"])
+        for name in ("meetings", "meeting", "documents", "document", "transcript"):
+            self.assertNotIn(name, T.READS, "a company's calls and Drive documents are not the brain's")
+
+    def test_every_write_is_refused_before_the_store_is_asked(self):
+        tools = self.reads()
+        for name in [n for n in T.TOOLS if n not in T.READS]:
+            failed, answer = tools.call(name, {"company": "example-co"})
+            self.assertTrue(failed, name)
+            self.assertIn("reads only", answer["error"])
+        self.assertEqual(self.asked(), [], "nothing reached the store")
+        self.assertFalse((self.root / "state" / "bromigos" / "mcp-audit.jsonl").exists())
+
+    def test_reads_answer_and_search_lists_only_reads(self):
+        tools = self.reads()
+        failed, flow = tools.call("flow", {"companies": ["example-co"]})
+        self.assertFalse(failed)
+        self.assertEqual(flow["companies"]["example-co"]["days"][0]["merged"], 2)
+        failed, found = tools.call("search", {})
+        self.assertFalse(failed)
+        self.assertTrue(found["tools"])
+        self.assertTrue(all(not t["writes"] and t["name"] in T.READS for t in found["tools"]))
+
+
 class SeatSignIn(Base):
     def setUp(self):
         super().setUp()
@@ -639,6 +680,22 @@ class SeatSignIn(Base):
                                                      "password_in_vault": "test/seats/other password"}))
         with self.assertRaisesRegex(S.SeatError, "Vault gave no password"):
             S.Seat("other", self.env).token()
+
+    def test_in_the_lab_the_password_comes_from_its_mounted_file(self):
+        secret = self.root / "seat-password"
+        env = {"BROMIGOS_AUTH_URL": self.auth, "BROMIGOS_ACCOUNT_URL": self.auth, "BROMIGOS_SEAT_IDENTIFIER": F.IDENTIFIER,
+               "BROMIGOS_SEAT_PASSWORD_FILE": str(secret), "PATH": os.environ.get("PATH", "")}
+        seat = S.Seat("vector", env)
+        with self.assertRaisesRegex(S.SeatError, "no password here yet"):
+            seat.token()                                             # not synced yet: says so, signs in to nothing
+        self.assertEqual(self.signin.logins, 0)
+        secret.write_text(F.PASSWORD + "\n")
+        self.assertEqual(seat.token(), self.signin.issued[-1])
+        self.assertEqual(seat.who(), {"seat": "vector", "identifier": F.IDENTIFIER, "password_from": "file",
+                                      "token": "signed in by this process"})
+        self.assertFalse(self.vault_log.exists(), "no Vault and no platform checkout in the lab")
+        with self.assertRaisesRegex(S.SeatError, "or neither"):
+            S.Seat("vector", dict(env, BROMIGOS_SEAT_IDENTIFIER="")).token()
 
     def test_a_fixed_token_is_used_alone(self):
         seat = S.Seat("coordinator", dict(self.env, BROMIGOS_SEAT_TOKEN="fixed"))
@@ -748,6 +805,55 @@ class OverStdio(Base):
         self.assertEqual(p.returncode, 2)
         self.assertIn("OAuth 2.1", p.stderr)
         self.assertEqual(p.stdout, "", "nothing on stdout: it is the protocol's")
+
+    def test_http_is_the_reads_alone_on_the_loopback(self):
+        for args in (["--tools", "reads", "--listen", "0.0.0.0:8765"], ["--tools", "all", "--listen", "127.0.0.1:8765"],
+                     ["--tools", "reads", "--listen", "10.0.0.5:8765"]):
+            p = subprocess.run([sys.executable, str(REPO / "bin" / "bromigos-mcp"), "serve", "--transport", "http", *args],
+                               capture_output=True, text=True, env=self.env(), timeout=30)
+            self.assertEqual(p.returncode, 2, args)
+            self.assertIn("loopback", p.stderr)
+        self.assertEqual(BIN.listen_address("127.0.0.1:8765"), ("127.0.0.1", 8765))
+        self.assertEqual(BIN.listen_address("[::1]:9"), ("::1", 9))
+        self.assertIsNone(BIN.listen_address("127.0.0.1:0"))
+
+    def test_the_reads_over_loopback_http(self):
+        try:
+            import uvicorn  # noqa: F401
+        except ImportError:
+            self.skipTest("uvicorn isn't installed")
+        import socket
+        from mcp.client.session import ClientSession
+        from mcp.client.streamable_http import streamable_http_client
+
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        p = subprocess.Popen([sys.executable, str(REPO / "bin" / "bromigos-mcp"), "serve", "--seat", "vector", "--tools", "reads",
+                              "--transport", "http", "--listen", f"127.0.0.1:{port}"],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=self.env())
+        self.addCleanup(p.wait, 10)
+        self.addCleanup(p.terminate)
+        for _ in range(100):
+            with socket.socket() as s:
+                if s.connect_ex(("127.0.0.1", port)) == 0:
+                    break
+            time.sleep(0.1)
+
+        async def talk():
+            async with streamable_http_client(f"http://127.0.0.1:{port}/mcp") as (r, w, *_):
+                async with ClientSession(r, w) as s:
+                    await s.initialize()
+                    names = [t.name for t in (await s.list_tools()).tools]
+                    flow = await s.call_tool("flow", {"companies": ["example-co"]})
+                    write = await s.call_tool("tell_lead", {"company": "example-co", "text": "hello"})
+                    return names, flow, write
+        names, flow, write = asyncio.run(asyncio.wait_for(talk(), 60))
+        self.assertEqual(names, list(T.READS))
+        self.assertEqual(flow.structured_content["companies"]["example-co"]["days"][0]["merged"], 2)
+        self.assertTrue(write.is_error)
+        self.assertIn("reads only", write.content[0].text)
+        self.assertFalse(any(m == "POST" for m, _p, _q in self.asked()), "nothing was written to the store")
 
     def session(self, *requests):
         p = subprocess.Popen([sys.executable, str(REPO / "bin" / "bromigos-mcp")], stdin=subprocess.PIPE, stdout=subprocess.PIPE,

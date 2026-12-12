@@ -26,7 +26,7 @@ The server targets **MCP 2026-07-28** and the August 2026 roadmap, through the o
 
 ### Over HTTP, later
 
-The transport is stdio, and the server object is built apart from it (`server()`), so Streamable HTTP for the lab is the SDK's stateless Streamable HTTP app on the same object. It isn't served yet (`--transport http` refuses, in words): over the network a seat's password grant is not enough. The design:
+The transport is stdio, and the server object is built apart from it (`server()`), so Streamable HTTP for the lab is the SDK's stateless Streamable HTTP app on the same object. Over the network it isn't served yet (`--transport http` refuses, in words): a seat's password grant is not enough. The one exception is the reads on the loopback, above. The design:
 
 - **OAuth 2.1** with the lab's authorization server (Hydra) as the authorization server and this server as a protected resource: Protected Resource Metadata (RFC 9728) names it; a client gets a token by the authorization-code flow with PKCE (a person's client) or client credentials (a seat), with the resource indicator (RFC 8707) so a token for this server is good for nothing else.
 - **DPoP-bound tokens** (RFC 9449): each request carries a proof signed with the client's key, so a token that leaks is useless without the key.
@@ -34,6 +34,19 @@ The transport is stdio, and the server object is built apart from it (`server()`
 - The stdio seat keeps its Vault-backed grant.
 
 MCP Apps (`ui://` resources), such as a flow dashboard with this text as its fallback, are for later.
+
+## VECTOR's reads in the lab (`--tools reads`)
+
+VECTOR's brain (the `bromigo-brodec` Hermes release in the lab) reads how each company is doing through this same server, so it answers with the workstation off (orchestrator design 2026-12-12, P1-5). It runs as a second container in the brain's own pod, from the image `ghcr.io/bromigos-org/bromigos-mcp` (`packaging/containers/bromigos-mcp/`, published by `.github/workflows/mcp-image.yml` from the released `bromigos-core`):
+
+```
+bromigos mcp serve --seat vector --tools reads --transport http --listen 127.0.0.1:8765
+```
+
+- **The reads alone.** `--tools reads` lists `flow`, `search`, `seat`, `runs`, `run`, `tickets`, `channel`, `needs_you`, `request`, `sessions`, `session`, `notes`, `pages`, `page`, `usage` and `doctor`, each callable by its name; `act`, every write and a company's calls and Drive documents are not served, and a call to one is refused before the store is asked. `search` lists only those tools.
+- **Loopback only.** Streamable HTTP (stateless, JSON answers) is served only with `--tools reads` and only on `127.0.0.1`, `::1` or `localhost`; anything else is refused as before. Only the containers of the brain's own pod reach it.
+- **As VECTOR's own seat.** It signs in as the seat `vector` (VECTOR's own Bromigos account), a member of each company that adds it, with the role that company grants; the store bounds what it reads. In the pod there is no platform checkout and no `vault` command, so `BROMIGOS_SEAT_IDENTIFIER` and `BROMIGOS_SEAT_PASSWORD_FILE` (mounted from the seat's Vault entry by the chart's ExternalSecret) say who it is. Until that file exists every tool answers "the seat vector has no password here yet", and the brain says so.
+- **The store's address** is `/config/bromigos/ghosts.toml`'s `url` (a ConfigMap), as for `bromigos ghosts`.
 
 ## Who it is: a seat, never the owner
 
