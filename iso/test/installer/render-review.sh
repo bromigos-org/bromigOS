@@ -37,7 +37,7 @@ for _ in $(seq 50); do [[ -S $rt/wl-render ]] && break; sleep 0.1; done
 env -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR=$rt XDG_CONFIG_HOME=$rt/config WAYLAND_DISPLAY=wl-render \
     GDK_BACKEND=wayland GSK_RENDERER=cairo BROMIGOS_INSTALLER_PROBE="$here/fixtures/probe-windows-uefi.json" \
     BROMIGOS_EDITION_DIRS="$lib/../../share/bromigos-iso/editions" BROMIGOS_REDUCED_MOTION=1 BROMIGOS_ISO_REPO_DIR="$store" \
-    BROMIGOS_NO_USB=1 BROMIGOS_HOMELAB_LIB="$src/homelab/lib" PYTHONPATH="$lib:$src/lib:$src/desktop/lib" \
+    BROMIGOS_NO_USB=1 BROMIGOS_HOMELAB_LIB="$src/homelab/lib" BROMIGOS_REVIEW_SRC="$src" PYTHONPATH="$lib:$src/lib:$src/desktop/lib" \
     timeout 300 python3 "$here/render_review.py" "$out" --size "$size"
 for n in desktop-welcome desktop-progress server-welcome; do
     [[ -s $out/$n.png ]] || { echo "render-review: $n.png wasn't drawn" >&2; exit 1; }

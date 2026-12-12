@@ -9,6 +9,13 @@ network is always "not connected", the usual case on a USB stick: the real check
 (common.online: nmcli, else a name lookup that can take four seconds) would make the Welcome
 step's network row depend on the machine and on how fast it answers.
 
+On the medium, the Welcome step's emblem takes its ring and flame from
+/usr/share/plymouth/themes/bromigos. Here they come from the checkout being drawn
+(BROMIGOS_REVIEW_SRC), from where bromigos-settings takes them: themes/wick/emblem/lock.
+The Settings stylesheet (/usr/lib/bromigos/settings) is left out, as in render-gui.sh, so
+the window uses its own fallback sheet. That stylesheet sets libadwaita's colours as CSS
+variables, which a libadwaita older than 1.6 ignores, and the page would be drawn light.
+
     python3 render_review.py OUTDIR [--size 1280x800]
 """
 import os
@@ -58,6 +65,9 @@ def main(argv):
         return 2
     gui.render_all = render_review
     common.online = lambda timeout=4: False     # one of the real check's answers, every time
+    src = os.environ.get("BROMIGOS_REVIEW_SRC")
+    if src:
+        gui.ART = os.path.join(src, "themes/wick/emblem/lock")
     return gui.main(["--render", *argv])
 
 
