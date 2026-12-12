@@ -2047,7 +2047,7 @@ From the `bromigos-core` package.
 
 ### bromigos mcp
 
-The coordinator's MCP server (stdio): read and act on flow, runs, tickets, the lead's channel, Needs you, sessions, pages, usage and the shift doctor, as a seat of its own.
+VECTOR's MCP server (stdio): read and act on flow, runs, tickets, the lead's channel, Needs you, sessions, pages, usage and the shift doctor, as VECTOR's own account.
 
 ```text
 bromigos mcp
@@ -2059,7 +2059,7 @@ For example:
 bromigos mcp check
 bromigos mcp tools
 bromigos mcp install --project ~/work
-bromigos mcp serve --seat coordinator
+bromigos mcp serve --seat vector
 ```
 
 From the `bromigos-core` package.

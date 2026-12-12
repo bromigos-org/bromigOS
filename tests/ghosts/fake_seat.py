@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 COMPANY = "example-co"
 PASSWORD = "a-long-test-password-not-a-real-one"
-IDENTIFIER = "coordinator@coordinator.invalid"
+IDENTIFIER = "vector@seat.invalid"
 SES = "ses_0k2m4n6p8q0r2s4t6v8w0x2y4z"
 SES_DOCTOR = "ses_1a3b5c7d9e1f3g5h7j9k1m3n5p"
 REQ = "req_0a1b2c3d4e5f6g7h8j9k0m1n2p"
@@ -156,7 +156,7 @@ class StoreState:
         self.requests = []      # (method, path, query, token, body)
         self.keys = set()       # idempotency keys the writes carried
         self.role = "member"    # the seat's role in example-co
-        self.seat = False       # its member row says `seat: coordinator`
+        self.seat = False       # its member row says `seat: vector`
         self.job = {"job_id": "shift-doctor", "runs": [], "changes": []}     # GET /v1/t/{c}/schedules/shift-doctor's `job`
         self.lock = threading.Lock()
         self.down = False       # an outage: 503 to everything (2026-12-11, the store crash-looping)
@@ -262,14 +262,14 @@ class StoreHandler(BaseHTTPRequestHandler):
         """The coordinator's seat's reads, as the store answers once the company's broker has: the seat's alone."""
         st = self.state
         if not st.seat:
-            return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "the coordinator's seat's reads"}})
+            return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "VECTOR's seat's reads"}})
         op, args = body.get("op"), body.get("args") or {}
         if body.get("schema") != 1 or op not in SEAT_READS:
             return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
         if args.get("file_id") == CUSTOMER_FILE:
             return self.send_json(422, {"schema": 1, "error": {"code": "refused",
                                                                 "message": "file_id: marked as holding customer data; its content stays out of the lab"}})
-        return self.send_json(200, {"schema": 1, "op": op, "by": "coordinator", "data": SEAT_READS[op](args)})
+        return self.send_json(200, {"schema": 1, "op": op, "by": "vector", "data": SEAT_READS[op](args)})
 
     def _write(self, rest, body):
         """The writes, as the store answers a member: an owner's thing is refused; a key seen before is `duplicate`."""
@@ -289,7 +289,7 @@ class StoreHandler(BaseHTTPRequestHandler):
             return self.send_json(202, {"schema": 1, "status": "queued", "choice_id": "chc_2", "choice": body.get("choice")})
         if len(rest) == 3 and rest[0] == "cards" and rest[2] == "close":
             if st.role != "owner" and not st.seat:
-                return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "closing a card is the owners' and the coordinator's"}})
+                return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "closing a card is the owners' and VECTOR's"}})
             if rest[1] == "EXA-9":
                 return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "this item waits for the founders: they decide it"}})
             if not body.get("reason") or body.get("outcome") not in ("done", "not_planned"):

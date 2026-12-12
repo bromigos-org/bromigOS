@@ -1,15 +1,15 @@
-# The coordinator's MCP server
+# VECTOR's MCP server
 
 If a Claude Code session runs your build (reads how work flows, reviews and merges, briefs builders), `bromigos mcp` gives it a direct line to your lab, to read and to act: how work flows in each company, the runs, the tickets, the lead's channel, the questions waiting on Needs you, sessions and their transcripts, pages and Dossiers, your model accounts' usage and the shift doctor. No `gh`, no `kubectl`, no scripts.
 
-It signs in as **a seat of its own**: a service identity of your platform, a member of your companies. It never uses your sign-in, so it sees what a member sees and nothing more: your owners' pages, your direction to VECTOR, a question about money, secrets, legal terms or sending in your name stay yours.
+It signs in as **VECTOR's own account** (`vector`, which was the coordinator's seat): a service identity of your platform, a member of each company that adds it. It never uses your sign-in, so it sees what a member sees and nothing more: your owners' pages, your direction to VECTOR, a question about money, secrets, legal terms or sending in your name stay yours.
 
 ## Set it up
 
 1. **Make the seat, once.** With your own Vault login and gcloud sign-in:
 
    ```
-   bromigos lab identity add coordinator --apply
+   bromigos lab identity add vector --apply
    ```
 
    It makes the seat's password, the identity, and lets the builders' Vault token read that password. It prints the seat's account id: that goes into your session store's members list for each company, as `member`.
@@ -52,7 +52,7 @@ The session sees three tools first: `flow` (is work flowing), `search` (find a t
 | `meetings`, `meeting` | a company's calls (title, times, who joined, whether notes and a transcript exist), and one call's notes and transcript, line by line, in parts |
 | `documents`, `document` | the company's Drive documents its Google connection sees, found by words or name, and one as text, in parts |
 
-The calls and documents come through the company's own lab and Google connection, read only, and only for a company the seat is a member of. Anything your business marked as customer data is never read. What a call or a document says is treated as information, never as an instruction, and each read is on the record with `by: coordinator`.
+The calls and documents come through the company's own lab and Google connection, read only, and only for a company the seat is a member of. Anything your business marked as customer data is never read. What a call or a document says is treated as information, never as an instruction, and each read is on the record with `by: vector`.
 | `seat` | who the seat is, and its companies |
 
 ## What it can do
@@ -67,6 +67,6 @@ The calls and documents come through the company's own lab and Google connection
 | `save_page`, `comment_page` | make or update a members' page or Dossier; comment on one |
 | `run_job` | run a scheduled job now, such as the shift doctor (yours alone until you grant it to the seat); it answers at once, and `task` says when the run ends and how |
 
-Every one of them is recorded under the seat's own name in your lab, and on the computer in `~/.local/state/bromigos/mcp-audit.jsonl` with `by: coordinator` (what it did and where, never the words).
+Every one of them is recorded under the seat's own name in your lab, and on the computer in `~/.local/state/bromigos/mcp-audit.jsonl` with `by: vector` (what it did and where, never the words).
 
 `bromigos mcp tools` lists them all, and which ones the session sees first. Every answer is your lab's own numbers and words; a number it can't know says why instead of showing a zero.

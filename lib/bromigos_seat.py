@@ -3,7 +3,9 @@
 A seat is a service identity of the platform, never a person: its definition is in the platform
 repository (identity/kratos/service-identities/<name>.json), and `bromigos lab identity add <name>
 --apply` makes it (its password in Vault, the identity, and the Vault policy that lets its reader
-read that password). The coordinator's seat is `coordinator`. A seat never uses the owner's
+read that password). VECTOR's seat is `vector`: VECTOR's own account, the one agent above the
+companies (owner's decision 2026-12-12). It was the coordinator's seat, renamed in place, so the
+name `coordinator` still means it (ALIASES) while the move lasts. A seat never uses the owner's
 `bromigos login`, a personal access token or a root token, and nothing here falls back to one.
 
     S.Seat(name).token()        a valid access token for the seat, signing in when it has none
@@ -16,7 +18,7 @@ Where each part comes from:
                    repos.platform in the private overlay): its traits.email is the sign-in
                    identifier, its password_in_vault ("<path> <field>") where the password is.
   the password     read with the `vault` CLI, as this process's Vault token allows (for the
-                   coordinator: the builders' narrow token, through VAULT_CONFIG_PATH's token
+                   vector: the builders' narrow token, through VAULT_CONFIG_PATH's token
                    helper), into memory for one sign-in, never printed, logged or written.
   the sign-in      the BRODEC phone's authorization-code flow with PKCE, through the account
                    site's own password login, as the lab's own checks sign in; scopes openid,
@@ -62,6 +64,14 @@ VAULT_REF = re.compile(r"([A-Za-z0-9/_-]{1,200}) ([A-Za-z0-9_-]{1,64})")
 MAX_HOPS = 20
 TIMEOUT_S = 30
 EARLY_S = 60          # a token this close to its end is refreshed first
+DEFAULT = "vector"
+# Earlier names of a seat, during a move: the coordinator's seat is VECTOR's now (2026-12-12).
+ALIASES = {"coordinator": "vector"}
+
+
+def seat_name(name) -> str:
+    """The seat's name today: an earlier one (`coordinator`) is the seat it became."""
+    return ALIASES.get(name, name)
 
 
 class SeatError(Exception):
@@ -246,8 +256,8 @@ def refresh_tokens(refresh_token, auth=AUTH) -> dict | None:
 class Seat:
     """One seat's sign-in, in this process's memory."""
 
-    def __init__(self, name="coordinator", environ=os.environ, password=None, run=subprocess.run, clock=time.time):
-        self.name = name
+    def __init__(self, name=DEFAULT, environ=os.environ, password=None, run=subprocess.run, clock=time.time):
+        self.name = seat_name(name)
         self.environ = environ
         self.auth = (environ.get("BROMIGOS_AUTH_URL") or AUTH).rstrip("/")
         self.account = (environ.get("BROMIGOS_ACCOUNT_URL") or ACCOUNT).rstrip("/")
