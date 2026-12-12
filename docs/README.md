@@ -88,6 +88,7 @@ manual's [Files and folders](../manual/src/files.md) lists them for users.
 |---|---|
 | [homelab.md](homelab.md) | Showing your homelab on the desktop: capabilities, adapters, `homelab.toml` |
 | [lab.md](lab.md) | `bromigos lab`: status, models, GPU jobs and the health check |
+| [lab-names-triage.md](lab-names-triage.md) | Triage: why the lab's private-network names might not resolve on a joined desktop, from the code |
 | [shift.md](shift.md) | The shift: what a company's ghosts are doing, read from the session store, on every surface |
 | [llama-cpp.md](llama-cpp.md) | llama.cpp as this computer's model server: where setup picks it, what it installs, loading models |
 | [lab-models.md](lab-models.md) | The model catalog: the best open models for each task and GPU size |
