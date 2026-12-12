@@ -76,13 +76,13 @@
  },
  "den-colour-themes": {
   "by": "media run",
-  "commit": "85968334e6b7788cf8b905514e0cc843be71d1ee",
+  "commit": "35e79c9f1b5e0f24bddbd1e85e13ff397469aef8",
   "files": 201,
-  "made": "2026-12-12T00:37Z",
+  "made": "2026-12-12T00:46Z",
   "outs": {
-   "docs/images/den-colour-themes.webp": "92ca0a419b6785f558ece137593fbf773e8790e1"
+   "docs/images/den-colour-themes.webp": "ee8aec15d7158ac5e14e6989b67e3ddf69074eed"
   },
-  "sources": "cbe45a0e227f49e1c8db0e0dcdfed477ac120b5a88d7ae0ef36cd8ece9dbdad2"
+  "sources": "65de8e00124215d95fc14d45e05ccaeff357ab6b5f172c4e51e070f0c3875d83"
  },
  "den-tv": {
   "by": "media run",
@@ -603,13 +603,13 @@
  },
  "panels-cinder": {
   "by": "media run",
-  "commit": "85968334e6b7788cf8b905514e0cc843be71d1ee",
+  "commit": "35e79c9f1b5e0f24bddbd1e85e13ff397469aef8",
   "files": 127,
-  "made": "2026-12-12T00:37Z",
+  "made": "2026-12-12T00:46Z",
   "outs": {
    "docs/images/panels-cinder.webp": "5c5c0bf8240f753bb0502c339602e71b37b7e1c6"
   },
-  "sources": "987256e0e85c2a2dab3a0d43135c1e2d9a118565dbc226eb59e2ae1757b2f7e5"
+  "sources": "c98307912a3adaa96fcdbcff53bdaae7387fdbc41cd3cfae52b3f2c7fa34063b"
  },
  "readme-emblem": {
   "by": "history",
@@ -1001,36 +1001,36 @@
  },
  "theme-cinder": {
   "by": "media run",
-  "commit": "85968334e6b7788cf8b905514e0cc843be71d1ee",
+  "commit": "35e79c9f1b5e0f24bddbd1e85e13ff397469aef8",
   "files": 476,
-  "made": "2026-12-12T00:42Z",
+  "made": "2026-12-12T00:46Z",
   "outs": {
    "docs/images/cinder-desktop.webp": "cd1a5626987c6a60aab02e1b63b902ac26aad84a",
    "manual/src/images/theme-cinder.webp": "cd1a5626987c6a60aab02e1b63b902ac26aad84a"
   },
-  "sources": "8454fb2ad6aa94a02372064c6388f69bc6edb4ae239d8bcb3266324c30129330"
+  "sources": "b558e10c68c02a5bca72476d574895a0e59c19aae3f6b2f4d40856a8a4d1ad22"
  },
  "theme-switcher": {
-  "by": "media run",
-  "commit": "85968334e6b7788cf8b905514e0cc843be71d1ee",
+  "by": "locked by hand",
+  "commit": "35e79c9f1b5e0f24bddbd1e85e13ff397469aef8",
   "files": 460,
-  "made": "2026-12-12T00:42Z",
+  "made": "2026-12-11T16:45:09-08:00",
   "outs": {
    "docs/images/theme-switcher.webp": "5e086d602bfe6384b1940dd1719a984c9854ea3c",
    "manual/src/images/theme-switcher.webp": "5e086d602bfe6384b1940dd1719a984c9854ea3c"
   },
-  "sources": "8edf0b1d3084f99b493b4246883ce6463e65535923e365e067392f83a3e26fb1"
+  "sources": "a99ff94e3a8426358e27576835c0436b38e14615c43401ed45c3e4fbf3077bd2"
  },
  "themes-grid": {
-  "by": "media run",
-  "commit": "85968334e6b7788cf8b905514e0cc843be71d1ee",
+  "by": "locked by hand",
+  "commit": "35e79c9f1b5e0f24bddbd1e85e13ff397469aef8",
   "files": 745,
-  "made": "2026-12-12T00:42Z",
+  "made": "2026-12-11T16:45:09-08:00",
   "outs": {
    "docs/images/themes-grid.webp": "6efe6bc684832be497a173633b5e8cfbbed29b0d",
    "manual/src/images/themes-grid.webp": "6efe6bc684832be497a173633b5e8cfbbed29b0d"
   },
-  "sources": "6e57086fc2578c1fc0e3e0ff8e852e2a21f5b6f64f76cddac195a5e70eeae62f"
+  "sources": "69987a8c2a00e5df1a9c4a5bc5d41abe6757781b133310bc7648ad51539facd1"
  },
  "timeline": {
   "by": "media run",
