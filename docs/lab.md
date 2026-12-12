@@ -1305,6 +1305,25 @@ bromigos lab gateway-keys --apply    # the check, the playbook, then the check a
 
 Exit status: 0 done (or, without `--apply`, the check passed), 1 the playbook failed or a key isn't there after it, 2 a bad option, 3 something it needs is missing (`ansible-playbook`, a Vault login, the lab repository or its current `master`).
 
+## A provider's key
+
+Some lab services need a key that only a person can get: one from an outside provider's sign-up, such as the GIF provider BRODEC's GIF relay uses. The lab repository's `vault/typed-keys.json` names each one: its name, the Vault path and field the service reads, what it is, where it comes from, which service reads it and, when known, its shape. An owner stores one with their own Vault login:
+
+```
+bromigos lab keys                                  # the keys the lab names, what each is and where it comes from
+bromigos lab keys set gif-provider                 # checks only: your login may write it, and whether it's there
+bromigos lab keys set gif-provider --apply         # asks for the key without showing it, stores it, reads it back
+bromigos lab keys set gif-provider --apply --replace   # a new key over the one that's there
+```
+
+- **Only the keys the lab names.** Any other name is refused, with the names there are. The command fetches its own copy of the lab repository, as `bromigos lab vault apply` does; `--homelab PATH` uses a folder of yours.
+- **Your Vault login.** `$VAULT_TOKEN`, else `~/.vault-token`. Before asking for anything it asks Vault whether that login may write the key's path, and says so if not.
+- **The key** is asked for without showing it, or read as one line from a pipe; it is never an argument (it would land in your shell's history). Spaces and line breaks from a wrapped paste are dropped, and the key is checked against its shape before anything is written.
+- **Nothing else is lost.** Other fields of the Vault entry are kept, and the write is check-and-set on the version it read, so a change in between is refused, not overwritten. A key that is there is kept unless `--replace` is given.
+- **What it shows.** The Vault path and field, and how the key ends (its last four characters). Never the key.
+
+Exit status: 0 done (or, without `--apply`, ready), 1 Vault refused the write or the key isn't there after it, 2 a bad option, a name the lab doesn't list or a key of the wrong shape, 3 something it needs is missing (the lab repository, a Vault login, the right to write the path).
+
 ## VECTOR and the lab
 
 VECTOR reads the console and makes things on the lab through the same queue. His tools
