@@ -76,13 +76,13 @@
  },
  "den-colour-themes": {
   "by": "media run",
-  "commit": "fc33c7c987759feab57a21b12a43b0d5809550c3",
-  "files": 179,
-  "made": "2026-12-11T21:08Z",
+  "commit": "6c3ae8ae487739b65cc0664a70df2637d388704a",
+  "files": 201,
+  "made": "2026-12-11T22:20Z",
   "outs": {
    "docs/images/den-colour-themes.webp": "4c77dfda2e385f6d09f3ceb570661eec5fee6c32"
   },
-  "sources": "368a0dc90a0c96b0b84564936c9d738030df5f398cde6a89ff612ff8e3007417"
+  "sources": "65de8e00124215d95fc14d45e05ccaeff357ab6b5f172c4e51e070f0c3875d83"
  },
  "den-tv": {
   "by": "media run",
@@ -1001,14 +1001,14 @@
  },
  "theme-cinder": {
   "by": "media run",
-  "commit": "fc33c7c987759feab57a21b12a43b0d5809550c3",
-  "files": 454,
-  "made": "2026-12-11T21:08Z",
+  "commit": "6c3ae8ae487739b65cc0664a70df2637d388704a",
+  "files": 476,
+  "made": "2026-12-11T22:20Z",
   "outs": {
    "docs/images/cinder-desktop.webp": "cd1a5626987c6a60aab02e1b63b902ac26aad84a",
    "manual/src/images/theme-cinder.webp": "cd1a5626987c6a60aab02e1b63b902ac26aad84a"
   },
-  "sources": "5eb2e060fa0e59ff3e336573a9050b44c8ea8bb87643ee27c31908206c19e84a"
+  "sources": "b558e10c68c02a5bca72476d574895a0e59c19aae3f6b2f4d40856a8a4d1ad22"
  },
  "theme-switcher": {
   "by": "media run",

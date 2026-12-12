@@ -601,6 +601,13 @@ and the flame cast dark into the counterweight. Its layers are in `themes/cinder
 (sky, its glow, the foundry, the lava river and the crane), and its recipes in
 `themes/cinder/art.toml`. Every asset was made on the lab ([Lab only](#lab-only)).
 
+Brask and the creatures are painted too (stage 5): Brask's four poses as patches of the
+cab's window, with loops for working, dozing and asleep; the forge-golem walking, facing
+you and finished with a mast on its back; the crows flying and roosting; the ingot stamped
+and scrapped; and the pour, the ember burst, the furnace, the smoking ground and the
+relay's lamp as glows on black. They are in `themes/cinder/live/`, waiting for
+`live/world.toml` (stage 6) to place them and bind them to readings.
+
 <!-- site:world:lowtown -->
 ### Lowtown
 

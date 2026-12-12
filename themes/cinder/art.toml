@@ -457,3 +457,533 @@ kind = "command"
 run = ["python3", "-c", "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2], quality=90)", "{in}", "{out}"]
 inputs = ["@plate-6"]
 outs = ["backgrounds/comp.webp"]
+
+
+# ---------------------------------------------------------------- the keeper: Brask in the cab (stage 5)
+# His poses are masked edits of the cab's window on the plate (so he is in the scene's light),
+# 5x up so the edit has pixels to paint him with. Lucida cuts him out of each, and
+# theme/tools/set-patch.py makes the patch the live layer draws over the empty cab. Working,
+# dozing and asleep also loop: Wan 2.2 on the edit, cut to the box (plate.py clip), with a
+# mask of the window (<name>-mask.png), so only the window moves.
+[[assets]]
+id = "keeper-crop"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "1900", "380", "200", "200", "{out}", "1"]
+inputs = ["@plate-6"]
+outs = ["art/keeper/keeper-crop.png"]
+
+[[assets]]
+id = "keeper-box"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "box", "{in}", "1900", "380", "200", "200", "{out}", "5"]
+inputs = ["@plate-6"]
+outs = ["art/keeper/keeper-box.png"]
+
+[[assets]]
+id = "keeper-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "mask", "1000", "1000", "{out}", "10", "--", "170,240", "560,240", "560,780", "170,780"]
+outs = ["art/keeper/keeper-mask.png"]
+
+[[assets]]
+id = "keeper-loop-mask"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "rectmask", "200", "200", "34", "48", "78", "108", "4", "{out}"]
+outs = ["art/keeper/keeper-loop-mask.png"]
+
+[[assets]]
+id = "brask-working-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@keeper-box"
+mask = "@keeper-mask"
+prompt = '''Inside the lit window of the crane cab, Brask, an old foundry engineer, sits at his workbench seen from the side, bent over a half-built brass radio housing, a soldering iron in one hand, a magnifier lamp glowing over the work: a broad grizzled man with a short grey beard, a leather welding apron over a soot-stained work shirt with rolled sleeves, heavy forearms, a pair of welding goggles pushed up on his bald head. Warm lamp light inside the cab. Keep the cab's walls, the window frame, the railing, the counterweight and the orange night sky outside the window exactly as they are.'''
+out = "art/keeper/brask-working.png"
+
+[[assets]]
+id = "brask-working-win"            # the window alone, so the cut-out finds Brask and not the cab
+kind = "command"
+run = ["python3", "../../theme/tools/set-patch.py", "box", "{in}", "1000", "1000", "170", "240", "390", "540", "{out}"]
+inputs = ["@brask-working-paint"]
+outs = ["art/keeper/brask-working-win.png"]
+
+[[assets]]
+id = "brask-working-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@brask-working-win"
+out = "art/keeper/brask-working-cut.png"
+
+[[assets]]
+id = "brask-working-alpha"          # the cut-out back at the plate's scale (1/5)
+kind = "command"
+run = ["python3", "-c", "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGBA').resize((78, 108), Image.LANCZOS).save(sys.argv[2])", "{in}", "{out}"]
+inputs = ["@brask-working-cut"]
+outs = ["art/keeper/brask-working-alpha.png"]
+
+[[assets]]
+id = "sprite-brask-working"
+kind = "command"
+run = ["python3", "../../theme/tools/set-patch.py", "cut", "{in}", "art/keeper/brask-working.png", "art/keeper/keeper-mask.png", "{out}", "--feather", "2", "--alpha", "art/keeper/brask-working-alpha.png@34,48"]
+inputs = ["@keeper-crop", "@brask-working-paint", "@keeper-mask", "@brask-working-alpha"]
+outs = ["live/actors/brask-working.webp"]
+
+[[assets]]
+id = "brask-working-raw"
+kind = "video"
+model = "homelab:wan2.2-i2v-a14b"
+start = "@brask-working-paint"
+loop = true
+duration = 5
+prompt = '''A locked-off camera looks at the lit window of a crane cab at night. Inside, an old bearded engineer in a leather apron works at his bench, bent over a brass radio housing: his hands move as he solders, a thin curl of smoke rises from the iron, he leans in and back a little; the magnifier lamp glows steadily. The window frame, the cab walls, the railing and the sky outside do not move at all.'''
+out = "art/loops/brask-working-raw.mp4"
+
+[[assets]]
+id = "brask-working-loop"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "clip", "{in}", "{out}", "200", "200", "16"]
+inputs = ["@brask-working-raw"]
+outs = ["live/loops/brask-working.mp4"]
+
+[[assets]]
+id = "brask-working-loop-mask"
+kind = "command"
+run = ["cp", "{in}", "{out}"]
+inputs = ["@keeper-loop-mask"]
+outs = ["live/loops/brask-working-mask.png"]
+
+[[assets]]
+id = "brask-dozing-paint"            # from the working pose, so he stays the same man (from the empty cab the
+kind = "edit"                       # edit left him out: only a boot showed)
+model = "homelab:qwen-image-edit-2511"
+input = "@brask-working-paint"
+mask = "@keeper-mask"
+prompt = '''Change only the old engineer's pose: he has stopped working and is dozing on his stool at the bench, leaning back against the cab wall with his arms folded across his chest, his head tipped back and his eyes half closed. The soldering iron lies on the bench beside the brass radio housing, the work lamp turned low. He is the same man, same face, beard, goggles, shirt and apron, in the same place in the cab. Keep the cab's walls, the window frame, the railing and everything outside the window exactly as they are.'''
+out = "art/keeper/brask-dozing.png"
+
+[[assets]]
+id = "brask-dozing-win"            # the window alone, so the cut-out finds Brask and not the cab
+kind = "command"
+run = ["python3", "../../theme/tools/set-patch.py", "box", "{in}", "1000", "1000", "170", "240", "390", "540", "{out}"]
+inputs = ["@brask-dozing-paint"]
+outs = ["art/keeper/brask-dozing-win.png"]
+
+[[assets]]
+id = "brask-dozing-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@brask-dozing-win"
+out = "art/keeper/brask-dozing-cut.png"
+
+[[assets]]
+id = "brask-dozing-alpha"          # the cut-out back at the plate's scale (1/5)
+kind = "command"
+run = ["python3", "-c", "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGBA').resize((78, 108), Image.LANCZOS).save(sys.argv[2])", "{in}", "{out}"]
+inputs = ["@brask-dozing-cut"]
+outs = ["art/keeper/brask-dozing-alpha.png"]
+
+[[assets]]
+id = "sprite-brask-dozing"
+kind = "command"
+run = ["python3", "../../theme/tools/set-patch.py", "cut", "{in}", "art/keeper/brask-dozing.png", "art/keeper/keeper-mask.png", "{out}", "--feather", "2", "--alpha", "art/keeper/brask-dozing-alpha.png@34,48"]
+inputs = ["@keeper-crop", "@brask-dozing-paint", "@keeper-mask", "@brask-dozing-alpha"]
+outs = ["live/actors/brask-dozing.webp"]
+
+[[assets]]
+id = "brask-dozing-raw"
+kind = "video"
+model = "homelab:wan2.2-i2v-a14b"
+start = "@brask-dozing-paint"
+loop = true
+duration = 5
+prompt = '''A locked-off camera looks at the lit window of a crane cab at night. Inside, an old bearded engineer leans back on his stool with his arms folded, dozing: his chest rises and falls slowly, his head nods a little; the low lamp glows softly and steadily. The window frame, the cab walls, the railing and the sky outside do not move at all.'''
+out = "art/loops/brask-dozing-raw.mp4"
+
+[[assets]]
+id = "brask-dozing-loop"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "clip", "{in}", "{out}", "200", "200", "16"]
+inputs = ["@brask-dozing-raw"]
+outs = ["live/loops/brask-dozing.mp4"]
+
+[[assets]]
+id = "brask-dozing-loop-mask"
+kind = "command"
+run = ["cp", "{in}", "{out}"]
+inputs = ["@keeper-loop-mask"]
+outs = ["live/loops/brask-dozing-mask.png"]
+
+[[assets]]
+id = "brask-asleep-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@keeper-box"
+mask = "@keeper-mask"
+prompt = '''Inside the lit window of the crane cab, Brask, the same old foundry engineer with a short grey beard and leather welding apron, now fast asleep: leaning back in his chair with his heavy work boots up on the workbench, crossed at the ankles, his arms folded, his chin on his chest, his goggles down over his eyes, the work lamp turned down to a dim glow. Keep the cab's walls, the window frame, the railing, the counterweight and the orange night sky outside the window exactly as they are.'''
+out = "art/keeper/brask-asleep.png"
+
+[[assets]]
+id = "brask-asleep-win"            # the window alone, so the cut-out finds Brask and not the cab
+kind = "command"
+run = ["python3", "../../theme/tools/set-patch.py", "box", "{in}", "1000", "1000", "170", "240", "390", "540", "{out}"]
+inputs = ["@brask-asleep-paint"]
+outs = ["art/keeper/brask-asleep-win.png"]
+
+[[assets]]
+id = "brask-asleep-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@brask-asleep-win"
+out = "art/keeper/brask-asleep-cut.png"
+
+[[assets]]
+id = "brask-asleep-alpha"          # the cut-out back at the plate's scale (1/5)
+kind = "command"
+run = ["python3", "-c", "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGBA').resize((78, 108), Image.LANCZOS).save(sys.argv[2])", "{in}", "{out}"]
+inputs = ["@brask-asleep-cut"]
+outs = ["art/keeper/brask-asleep-alpha.png"]
+
+[[assets]]
+id = "sprite-brask-asleep"
+kind = "command"
+run = ["python3", "../../theme/tools/set-patch.py", "cut", "{in}", "art/keeper/brask-asleep.png", "art/keeper/keeper-mask.png", "{out}", "--feather", "2", "--alpha", "art/keeper/brask-asleep-alpha.png@34,48"]
+inputs = ["@keeper-crop", "@brask-asleep-paint", "@keeper-mask", "@brask-asleep-alpha"]
+outs = ["live/actors/brask-asleep.webp"]
+
+[[assets]]
+id = "brask-asleep-raw"
+kind = "video"
+model = "homelab:wan2.2-i2v-a14b"
+start = "@brask-asleep-paint"
+loop = true
+duration = 5
+prompt = '''A locked-off camera looks at the dim window of a crane cab at night. Inside, an old bearded engineer sleeps with his boots up on the bench and his arms folded: his chest rises and falls slowly with each breath; the dim lamp glows low and steady. The window frame, the cab walls, the railing and the sky outside do not move at all.'''
+out = "art/loops/brask-asleep-raw.mp4"
+
+[[assets]]
+id = "brask-asleep-loop"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "clip", "{in}", "{out}", "200", "200", "16"]
+inputs = ["@brask-asleep-raw"]
+outs = ["live/loops/brask-asleep.mp4"]
+
+[[assets]]
+id = "brask-asleep-loop-mask"
+kind = "command"
+run = ["cp", "{in}", "{out}"]
+inputs = ["@keeper-loop-mask"]
+outs = ["live/loops/brask-asleep-mask.png"]
+
+[[assets]]
+id = "brask-event-paint"
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@keeper-box"
+mask = "@keeper-mask"
+prompt = '''Inside the lit window of the crane cab, Brask, the same old foundry engineer with a short grey beard, leather welding apron and goggles pushed up on his bald head, now standing at the window facing out toward the viewer, holding a radio handset to his mouth with one hand and raising the other hand in a greeting, the work lamp bright behind him. Keep the cab's walls, the window frame, the railing, the counterweight and the orange night sky outside the window exactly as they are.'''
+out = "art/keeper/brask-event.png"
+
+[[assets]]
+id = "brask-event-win"            # the window alone, so the cut-out finds Brask and not the cab
+kind = "command"
+run = ["python3", "../../theme/tools/set-patch.py", "box", "{in}", "1000", "1000", "170", "240", "390", "540", "{out}"]
+inputs = ["@brask-event-paint"]
+outs = ["art/keeper/brask-event-win.png"]
+
+[[assets]]
+id = "brask-event-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@brask-event-win"
+out = "art/keeper/brask-event-cut.png"
+
+[[assets]]
+id = "brask-event-alpha"          # the cut-out back at the plate's scale (1/5)
+kind = "command"
+run = ["python3", "-c", "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGBA').resize((78, 108), Image.LANCZOS).save(sys.argv[2])", "{in}", "{out}"]
+inputs = ["@brask-event-cut"]
+outs = ["art/keeper/brask-event-alpha.png"]
+
+[[assets]]
+id = "sprite-brask-event"
+kind = "command"
+run = ["python3", "../../theme/tools/set-patch.py", "cut", "{in}", "art/keeper/brask-event.png", "art/keeper/keeper-mask.png", "{out}", "--feather", "2", "--alpha", "art/keeper/brask-event-alpha.png@34,48"]
+inputs = ["@keeper-crop", "@brask-event-paint", "@keeper-mask", "@brask-event-alpha"]
+outs = ["live/actors/brask-event.webp"]
+
+
+
+# ---------------------------------------------------------------- the creatures (stage 5)
+# Painted on the lab on a plain grey ground in the scene's light (the warm orange glow of the
+# pour from below, the orange night sky behind), cut out with Lucida, made sprites. What only
+# glows (the pour, an ember burst, the furnace, the smoking ground, the relay's lamp) is painted on black, looped
+# with Wan 2.2 and finished with theme/tools/glow-loop.py, for an additive actor.
+[[assets]]
+id = "golem"                      # 3:4 and small in frame: at 1:1 its feet were cut off
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "3:4"
+prompt = '''A half-built forge-golem, an original walking machine of a foundry world, full body, side view facing right, mid-stride: a tall heavy humanoid frame of raw black cast iron and bare unfinished steel, an open ribcage of riveted girders with a glowing orange furnace core inside, one arm finished as a thick plated limb, the other still bare pistons, cables and a socket where a gun mount was never fitted, a small boxy helmet head with two narrow slit eyes glowing orange, casting seams, grey primer patches and chalked foundry marks on its plates. Lit warmly from below and behind by molten orange light, deep shadows, night. Painterly used-future concept art, on a plain flat mid-grey background. The whole machine from the top of its head down to its feet planted on the ground, small in the middle of the picture with empty grey space all around it.'''
+out = "art/actors/golem.png"
+
+[[assets]]
+id = "golem-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@golem"
+out = "art/actors/golem-cut.png"
+
+[[assets]]
+id = "sprite-golem"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "120", "--sharpen"]
+inputs = ["@golem-cut"]
+outs = ["live/actors/golem.webp"]
+
+[[assets]]
+id = "golem-front"                # "needs you": it turns to the cab and raises a glowing arm
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@golem"
+prompt = '''The same half-built forge-golem, now stopped and turned to face the viewer head-on, standing on both feet, its slit eyes glowing bright orange straight out of the picture. It raises its finished plated arm to shoulder height with the open hand glowing orange-hot from inside, as if to say: here, you're needed. Its other arm hangs at its side, still bare pistons and cables. One machine, whole, with no loose parts beside it, its raised hand well inside the picture with grey space above it. Keep its design, its iron and steel, its glowing core, the warm light from below and the plain mid-grey background exactly the same.'''
+out = "art/actors/golem-front.png"
+
+[[assets]]
+id = "golem-front-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@golem-front"
+out = "art/actors/golem-front-cut.png"
+
+[[assets]]
+id = "sprite-golem-front"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "120", "--sharpen"]
+inputs = ["@golem-front-cut"]
+outs = ["live/actors/golem-front.webp"]
+
+[[assets]]
+id = "golem-mast"                 # a finished one, retooled by Brask: it carries a mast, not a gun mount
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@golem"
+prompt = '''The same forge-golem, now finished and retooled: its bare arm is plated in black iron like the other, no skin anywhere, and on its back where a gun mount would go it carries a tall slim lattice radio mast with two small whip antennas, strapped upright with steel bands. Its plates are wire-brushed clean and its core glows a calm steady amber. Keep its walking pose, its design, the warm light from below and the plain mid-grey background exactly the same.'''
+out = "art/actors/golem-mast.png"
+
+[[assets]]
+id = "golem-mast-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@golem-mast"
+out = "art/actors/golem-mast-cut.png"
+
+[[assets]]
+id = "sprite-golem-mast"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "150", "--sharpen"]
+inputs = ["@golem-mast-cut"]
+outs = ["live/actors/golem-mast.webp"]
+
+[[assets]]
+id = "crow"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "1:1"
+prompt = '''A cinder-crow, an original alien bird of a foundry world, full body, side view facing right, in flight with its wings spread wide: a lean soot-black bird with a long forked tail, four narrow wings in two pairs, feathers like thin flakes of black slag whose tips glow ember orange, a hooked iron-grey beak and two small glowing orange eyes. Lit warmly from below by an orange glow, night. Painterly used-future concept art, on a plain flat mid-grey background, the whole bird in frame.'''
+out = "art/actors/crow.png"
+
+[[assets]]
+id = "crow-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@crow"
+out = "art/actors/crow-cut.png"
+
+[[assets]]
+id = "sprite-crow"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "40"]
+inputs = ["@crow-cut"]
+outs = ["live/actors/crow.webp"]
+
+[[assets]]
+id = "crow-roost"                 # idle: the crows roost on the stacks' rims
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@crow"
+prompt = '''The same cinder-crow, now perched and roosting, seen from the side facing right: its four wings folded flat along its back, its long forked tail hanging down, its head tucked low, gripping with its claws, its ember-tipped feathers glowing dimly. Keep its design, the warm light from below and the plain mid-grey background exactly the same.'''
+out = "art/actors/crow-roost.png"
+
+[[assets]]
+id = "crow-roost-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@crow-roost"
+out = "art/actors/crow-roost-cut.png"
+
+[[assets]]
+id = "sprite-crow-roost"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "30"]
+inputs = ["@crow-roost-cut"]
+outs = ["live/actors/crow-roost.webp"]
+
+[[assets]]
+id = "ingot-win"                  # a fill won: an ingot stamped clean
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "1:1"
+prompt = '''A single fresh steel ingot lying flat, seen at a three-quarter angle from slightly above: a long trapezoid bar still glowing orange-hot at its edges and cooling to dark grey on top, its top face cleanly stamped with a simple deep ring mark, crisp edges, a wisp of heat shimmer. Warm light, night. Painterly used-future concept art, on a plain flat mid-grey background, the whole ingot in frame.'''
+out = "art/actors/ingot-win.png"
+
+[[assets]]
+id = "ingot-win-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@ingot-win"
+out = "art/actors/ingot-win-cut.png"
+
+[[assets]]
+id = "sprite-ingot-win"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "36", "--sharpen"]
+inputs = ["@ingot-win-cut"]
+outs = ["live/actors/ingot-win.webp"]
+
+[[assets]]
+id = "ingot-loss"                 # a fill lost: the same ingot scrapped
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@ingot-win"
+prompt = '''The same steel ingot, now scrapped: cracked across its middle with a jagged split, one end slumped and misshapen, bubbled and pitted, the ring mark gone, its glow gone dull dark red in the crack, a daub of white chalk cross on it marking it as scrap. Keep the angle, the size, the warm light and the plain mid-grey background exactly the same.'''
+out = "art/actors/ingot-loss.png"
+
+[[assets]]
+id = "ingot-loss-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@ingot-loss"
+out = "art/actors/ingot-loss-cut.png"
+
+[[assets]]
+id = "sprite-ingot-loss"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "36", "--sharpen"]
+inputs = ["@ingot-loss-cut"]
+outs = ["live/actors/ingot-loss.webp"]
+
+# ---------------------------------------------------------------- what glows: stills on black, then loops
+[[assets]]
+id = "pour"                       # the network: a crucible's pour at a furnace door
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "3:4"
+prompt = '''A thick stream of white-hot molten metal pouring down from the tipped lip of a crucible at the top of the picture, falling in a glowing rope that splashes into a small pool of molten orange metal at the bottom, sparks flying out from the splash. Only the glowing metal and the sparks are visible: everything else is pure black. Seen from the side, on a pure black background.'''
+out = "art/glow/pour.png"
+
+[[assets]]
+id = "pour-raw"
+kind = "video"
+model = "homelab:wan2.2-i2v-a14b"
+start = "@pour"
+loop = true
+duration = 4
+prompt = '''A locked-off camera. The thick stream of white-hot molten metal pours steadily downward, rippling and glowing as it falls, splashing into the molten pool at the bottom, sparks bursting from the splash and winking out. The black around it stays pure black. The stream stays in the same place.'''
+out = "art/loops/pour-raw.mp4"
+
+[[assets]]
+id = "pour-loop"
+kind = "command"
+run = ["uv", "run", "--with", "numpy", "python", "../../theme/tools/glow-loop.py", "{in}", "{out}", "--width", "240"]
+inputs = ["@pour-raw"]
+outs = ["live/loops/pour.mp4"]
+
+[[assets]]
+id = "embers"                     # a notification: an ember burst
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "1:1"
+prompt = '''A burst of glowing orange and yellow embers and sparks flying outward from one bright point in the middle, trailing short glowing streaks, a few larger glowing cinders among them. Only the embers glow: everything else is pure black. On a pure black background.'''
+out = "art/glow/embers.png"
+
+[[assets]]
+id = "embers-raw"
+kind = "video"
+model = "homelab:wan2.2-i2v-a14b"
+start = "@embers"
+loop = true
+duration = 4
+prompt = '''A locked-off camera. The glowing embers and sparks fly outward from the bright point, flicker, drift up on the heat and wink out one by one while new ones burst from the middle. The black around them stays pure black.'''
+out = "art/loops/embers-raw.mp4"
+
+[[assets]]
+id = "embers-loop"
+kind = "command"
+run = ["uv", "run", "--with", "numpy", "python", "../../theme/tools/glow-loop.py", "{in}", "{out}", "--width", "320"]
+inputs = ["@embers-raw"]
+outs = ["live/loops/embers.mp4"]
+
+[[assets]]
+id = "furnace"                    # the CPU: the furnace glow, from a low glow to a shower of sparks
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "16:9"
+prompt = '''The glow of a great foundry furnace seen through its open arched mouth: a wall of orange and yellow fire roiling inside, white-hot at its heart, a shower of sparks spilling out of the arch. Only the fire, its glow and the sparks are visible: everything else is pure black. On a pure black background.'''
+out = "art/glow/furnace.png"
+
+[[assets]]
+id = "furnace-raw"
+kind = "video"
+model = "homelab:wan2.2-i2v-a14b"
+start = "@furnace"
+loop = true
+duration = 5
+prompt = '''A locked-off camera. The fire inside the furnace mouth roils and churns, its white-hot heart pulsing, flames licking up the arch, sparks spilling out and falling. The black around it stays pure black. The furnace stays in the same place and size.'''
+out = "art/loops/furnace-raw.mp4"
+
+[[assets]]
+id = "furnace-loop"
+kind = "command"
+run = ["uv", "run", "--with", "numpy", "python", "../../theme/tools/glow-loop.py", "{in}", "{out}", "--width", "480"]
+inputs = ["@furnace-raw"]
+outs = ["live/loops/furnace.mp4"]
+
+[[assets]]
+id = "relay-lamp"                 # VECTOR: the relay's signal lamp, lit while he speaks
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "1:1"
+prompt = '''A small round glass signal lamp glowing warm white with an amber halo, short soft light rays around it, as seen at night from a distance. Only the lamp's light is visible: everything else is pure black. On a pure black background.'''
+out = "art/glow/relay-lamp.png"
+
+[[assets]]
+id = "sprite-relay-lamp"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "48"]
+inputs = ["@relay-lamp"]
+outs = ["live/actors/relay-lamp.webp"]
+
+[[assets]]
+id = "smoke"                      # lab health: the ground smoking, thin when all is well, thick when it isn't
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "16:9"
+prompt = '''Low drifting smoke and steam rising from cracked hot ground, wide and flat along the bottom of the picture, its billows lit warm orange from below by a glow under the cracks, fading to thin grey wisps as it rises. Only the lit smoke and the thin glowing cracks are visible: everything else is pure black. On a pure black background.'''
+out = "art/glow/smoke.png"
+
+[[assets]]
+id = "smoke-raw"
+kind = "video"
+model = "homelab:wan2.2-i2v-a14b"
+start = "@smoke"
+loop = true
+duration = 5
+prompt = '''A locked-off camera. The low smoke and steam drift slowly sideways and rise from the hot cracked ground, billowing and thinning into wisps, the glow under the cracks pulsing gently. The black around it stays pure black. Nothing else moves.'''
+out = "art/loops/smoke-raw.mp4"
+
+[[assets]]
+id = "smoke-loop"
+kind = "command"
+run = ["uv", "run", "--with", "numpy", "python", "../../theme/tools/glow-loop.py", "{in}", "{out}", "--width", "640"]
+inputs = ["@smoke-raw"]
+outs = ["live/loops/smoke.mp4"]
