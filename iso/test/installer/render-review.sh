@@ -38,7 +38,10 @@ env -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR=$rt XDG_CONFIG_HOME=$
     GDK_BACKEND=wayland GSK_RENDERER=cairo BROMIGOS_INSTALLER_PROBE="$here/fixtures/probe-windows-uefi.json" \
     BROMIGOS_EDITION_DIRS="$lib/../../share/bromigos-iso/editions" BROMIGOS_REDUCED_MOTION=1 BROMIGOS_ISO_REPO_DIR="$store" \
     BROMIGOS_NO_USB=1 BROMIGOS_HOMELAB_LIB="$src/homelab/lib" BROMIGOS_REVIEW_SRC="$src" PYTHONPATH="$lib:$src/lib:$src/desktop/lib" \
-    timeout 300 python3 "$here/render_review.py" "$out" --size "$size"
-for n in desktop-welcome desktop-progress server-welcome; do
-    [[ -s $out/$n.png ]] || { echo "render-review: $n.png wasn't drawn" >&2; exit 1; }
+    timeout 300 python3 "$here/render_review.py" "$rt/drawn" --size "$size"
+# drawn into a fresh folder, so a picture left in OUTDIR by an earlier run can't pass for this one's
+names=(desktop-welcome desktop-progress server-welcome)
+for n in "${names[@]}"; do
+    [[ -s $rt/drawn/$n.png ]] || { echo "render-review: $n.png wasn't drawn" >&2; exit 1; }
 done
+for n in "${names[@]}"; do cp "$rt/drawn/$n.png" "$out/$n.png"; done

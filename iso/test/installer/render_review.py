@@ -1,6 +1,7 @@
 """Three installer screens drawn offscreen for a before-and-after review: the desktop's
 Welcome step, the desktop's Install step (its progress, half way) and bromigOS Server's
-Welcome step. render-review.sh runs it, once per revision.
+Welcome step. render-review.sh runs it, once per revision. The Install step's numbers are
+made up, so its picture carries a "Sample data" chip.
 
 It takes the window from whichever bromigos_installer is on PYTHONPATH and swaps gui.py's
 render_all (every step, 48 pictures) for a plan of these three, so the same pictures come
@@ -24,6 +25,16 @@ import sys
 from bromigos_installer import common, gui
 
 PLAN = ("desktop-welcome", "desktop-progress", "server-welcome")
+SAMPLE = "Sample data for review: not a live install"
+
+
+def sample_badge(win):
+    """A chip above the Install step's status, so nobody reads the made-up 41 % and 52 % as a
+    real install's. Only these pictures have it: the installer itself never shows it."""
+    chip = gui.Gtk.Label(label=SAMPLE, halign=gui.Gtk.Align.START)
+    chip.add_css_class("dg-chip")
+    chip.add_css_class("warn")
+    win.status.get_parent().prepend(chip)
 
 
 def render_review(win, out):
@@ -45,6 +56,7 @@ def render_review(win, out):
         elif name == "desktop-progress":
             win.a.update(edition="desktop")
             win.show_step("install")
+            sample_badge(win)
             win._stage(41, "Copying bromigOS onto the disk (52%)")
             for t in ("Creating partitions: /dev/nvme0n1", "luks2 formatting mapper dev: /dev/mapper/root",
                       "Copying the live system: 52%"):

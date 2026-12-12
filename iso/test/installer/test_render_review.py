@@ -56,6 +56,47 @@ def real_methods():
     return names
 
 
+def install_sets_status():
+    """Whether gui.py's build_install makes self.status, the label render_review's sample chip
+    goes above (its parent box takes the chip)."""
+    tree = ast.parse((LIB / "bromigos_installer" / "gui.py").read_text())
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.name == "build_install":
+            return any(isinstance(t, ast.Attribute) and t.attr == "status"
+                       for n in ast.walk(node) if isinstance(n, ast.Assign) for t in n.targets)
+    return False
+
+
+class FakeLabel:
+    """A stand-in for Gtk.Label: only the calls render_review makes, and only the keywords
+    Gtk.Label takes there."""
+
+    def __init__(self, label="", halign=None):
+        self.text, self.classes = label, []
+
+    def add_css_class(self, name):
+        self.classes.append(name)
+
+
+class FakeBox:
+    def __init__(self):
+        self.children = []
+
+    def prepend(self, child):
+        self.children.insert(0, child)
+
+
+class FakeStatus:
+    """The Install step's status label; its parent is the box beside the ring."""
+
+    def __init__(self):
+        self.box = FakeBox()
+        self.box.children.append(self)
+
+    def get_parent(self):
+        return self.box
+
+
 class FakeWindow:
     """A stand-in for gui.Window (GTK isn't needed): it keeps the answers in common.defaults()
     as the real one does (gui.py, Window.__init__), and refuses what the real one can't do: a
@@ -69,6 +110,7 @@ class FakeWindow:
         self.lines = []
         self.quit = False
         self.real = real_methods()
+        self.status = None
 
     def __getattribute__(self, name):
         if name in ("_probed", "show_step", "_stage", "_line", "get_application"):
@@ -85,6 +127,7 @@ class FakeWindow:
             raise AttributeError(f"the real window has no build_{sid}")
         self.step = sid
         self.pct, self.lines = None, []
+        self.status = FakeStatus() if sid == "install" and install_sets_status() else None
 
     def _stage(self, pct, text):
         if not isinstance(pct, int) or not 0 <= pct <= 100:
@@ -101,6 +144,13 @@ class FakeWindow:
             def quit(self):
                 win.quit = True
         return App()
+
+
+def badges(win):
+    """The texts of the chips above the status, when the step has one."""
+    if win.status is None:
+        return []
+    return [c.text for c in win.status.get_parent().children if isinstance(c, FakeLabel)]
 
 
 class Plan(unittest.TestCase):
@@ -124,8 +174,9 @@ class Plan(unittest.TestCase):
         gui.ART = "/usr/share/plymouth/themes/bromigos"
         gui.render_all = original = object()
         gui.GLib = types.SimpleNamespace(timeout_add=lambda ms, fn: self.timers.append(fn))
+        gui.Gtk = types.SimpleNamespace(Label=FakeLabel, Align=types.SimpleNamespace(START="start"))
         gui.snapshot = lambda win, path: self.shots.append((os.path.basename(path), win.a["edition"], win.step,
-                                                           win.pct, len(win.lines)))
+                                                           win.pct, len(win.lines), badges(win)))
         gui.main = lambda argv: self.calls.append((list(argv), gui.render_all, common.online())) or 0
         self.gui, self.original = gui, original
         mods = {"bromigos_installer.gui": gui}
@@ -160,6 +211,9 @@ class Plan(unittest.TestCase):
         self.assertEqual(progress[1:3], ("desktop", "install"))
         self.assertTrue(25 <= progress[3] <= 75, progress)      # half way
         self.assertGreater(progress[4], 0)                    # its log has lines
+        self.assertEqual(progress[5], [self.rr.SAMPLE])       # and says its numbers are sample data
+        self.assertIn("Sample data", self.rr.SAMPLE)
+        self.assertEqual((welcome[5], server[5]), ([], []))
         self.assertEqual(server[1:3], ("server", "welcome"))
         self.assertEqual(win.a["disk"], json.loads(FIXTURE.read_text())["disks"][0]["path"])
 
@@ -184,6 +238,34 @@ class Plan(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("OUTDIR", r.stderr)
 
+    def test_old_pictures_in_outdir_dont_pass_for_new_ones(self):
+        """A run that draws nothing fails, even when OUTDIR still holds an earlier run's three
+        pictures, and leaves them as they were. weston is a stand-in that only opens its socket;
+        timeout stands in for the drawing and draws nothing."""
+        tmp = tempfile.mkdtemp(prefix="brr-stale.")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        bin_, out = os.path.join(tmp, "bin"), os.path.join(tmp, "out")
+        os.makedirs(bin_)
+        os.makedirs(out)
+        stubs = {"weston": f"#!{sys.executable}\nimport os, socket, time\n"
+                           "s = socket.socket(socket.AF_UNIX)\n"
+                           "s.bind(os.path.join(os.environ['XDG_RUNTIME_DIR'], 'wl-render'))\ntime.sleep(60)\n",
+                 "timeout": "#!/bin/sh\nexit 0\n"}
+        for name, text in stubs.items():
+            with open(os.path.join(bin_, name), "w") as f:
+                f.write(text)
+            os.chmod(os.path.join(bin_, name), 0o755)
+        for n in NAMES:
+            with open(os.path.join(out, f"{n}.png"), "wb") as f:
+                f.write(b"an earlier run's picture")
+        r = subprocess.run(["bash", str(SCRIPT), out], capture_output=True, text=True, timeout=60,
+                           env=dict(os.environ, PATH=bin_ + os.pathsep + os.environ.get("PATH", "")))
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("desktop-welcome.png wasn't drawn", r.stderr)
+        for n in NAMES:
+            with open(os.path.join(out, f"{n}.png"), "rb") as f:
+                self.assertEqual(f.read(), b"an earlier run's picture", n)
+
 
 @unittest.skipUnless(shutil.which("weston") or os.environ.get("BROMIGOS_REQUIRE_GUI") == "1", "needs weston")
 class Drawn(unittest.TestCase):
@@ -203,19 +285,29 @@ class Drawn(unittest.TestCase):
             self.assertEqual(png_size(p), (1280, 800), p)
 
     def test_checkout_and_its_own_revision_draw_the_same(self):
+        required = os.environ.get("BROMIGOS_REQUIRE_GUI") == "1"
+        try:
+            import PIL  # noqa: F401
+        except ImportError:
+            if required:
+                self.fail("BROMIGOS_REQUIRE_GUI=1, but Pillow isn't installed to compare the pixels")
+            self.skipTest("needs Pillow to compare the pixels")
+        if not shutil.which("git"):
+            if required:
+                self.fail("BROMIGOS_REQUIRE_GUI=1, but git isn't installed to take a revision from")
+            self.skipTest("needs git to take a revision from")
         here = os.path.join(self.tmp, "checkout")
         self.render(here)
         head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify", "HEAD"], capture_output=True, text=True)
         dirty = subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain", "--", "iso/profile", "lib", "desktop/lib",
                                 "desktop/art", "themes/wick/emblem", "homelab/lib"], capture_output=True, text=True)
         if head.returncode or dirty.returncode or dirty.stdout.strip():
+            why = head.stderr + dirty.stderr + dirty.stdout
+            if required:
+                self.fail(f"BROMIGOS_REQUIRE_GUI=1, but there's no clean git checkout to take a revision from: {why}")
             self.skipTest("no clean git checkout to take a revision from")
         rev = os.path.join(self.tmp, "rev")
         self.render(rev, "--rev", head.stdout.strip())
-        try:
-            import PIL  # noqa: F401
-        except ImportError:
-            self.skipTest("needs Pillow to compare the pixels")
         for n in NAMES:
             self.assertEqual(pixels(os.path.join(here, f"{n}.png")), pixels(os.path.join(rev, f"{n}.png")), n)
 
