@@ -1,4 +1,4 @@
-# The coordinator's MCP server (`bromigos mcp`)
+# VECTOR's MCP server (`bromigos mcp`), used by the coordinator
 
 The coordinator is the Claude Code session that runs the build on the owner's workstation: it reads how work flows, reviews and merges, briefs builders and answers what the system can answer. Until this server it did all of that through `gh`, `kubectl` reads, shell scripts and GitHub issues, with no direct line to the lead, VECTOR, the runs, the session store or the trackers. `bromigos mcp` is that line: an MCP server on stdio whose tools read and act on the lab's session store as a seat of its own.
 
@@ -50,7 +50,7 @@ bromigos mcp serve --seat vector --tools reads --transport http --listen 127.0.0
 
 ## Who it is: a seat, never the owner
 
-The server signs in as a **seat**: a service identity of the platform, defined in the platform repository (`identity/kratos/service-identities/<name>.json`) like the lab's sandbox tester and desk check. The coordinator's is `coordinator`. It is a **member** (never an owner) of each company it coordinates, in the session store's members list. So the store itself bounds it: an owners' page, an owners' line, an owner's direction to VECTOR, a reserved question and an owner's order are refused to it there, whatever the client asks.
+The server signs in as a **seat**: a service identity of the platform, defined in the platform repository (`identity/kratos/service-identities/<name>.json`) like the lab's sandbox tester and desk check. Since 2026-12-12 it is **VECTOR's own account**, `vector` (owner's decision): the one agent above the companies, and the only such identity. Its sign-in address is VECTOR's own Google Workspace seat. It was the coordinator's seat (`coordinator`), renamed in place by the platform's seeder (`metadata_public.formerly`), so its account id, its memberships and every record stay, and `--seat coordinator` still means `vector` while the move lasts. It is a **member** of each company that chooses to add it, with the role that company grants (our own company: a member with `seat: vector`; another company: only what that company's own session decides), in the session store's members list. So the store itself bounds it: an owners' page, an owners' line, an owner's direction to VECTOR, a reserved question and an owner's order are refused to it there, whatever the client asks.
 
 - **Its sign-in identifier and where its password is** come from that definition (`traits.email`, `password_in_vault`), read from your checkout of the platform repository: `$BROMIGOS_PLATFORM_REPO`, else `repos.platform` in your private overlay.
 - **The password** is read with the `vault` command, with the Vault token the process has. The coordinator's session runs with the builders' narrow token (its `VAULT_CONFIG_PATH` names the builders' token helper), and the builders' Vault policy reads the seat's entry. The password is held in memory for one sign-in, never printed, logged or written.
@@ -63,10 +63,10 @@ The server signs in as a **seat**: a service identity of the platform, defined i
 The definition is a platform pull request; the Vault policy line is a lab pull request (the builders' reads). Then one command, with the owner's own Vault login and gcloud sign-in:
 
 ```
-bromigos lab identity add coordinator --apply
+bromigos lab identity add vector --apply
 ```
 
-It puts a random password in Vault where the definition says, seeds the identity (printing its account id), and runs the lab's Vault play with the definition's tag (`builders`), so the builders' token can read the password. The account id it prints goes into the session store's members list for each company, as `member` (a lab pull request). `bromigos mcp check` then signs in and lists the companies and roles.
+For `vector`, the definition keeps the coordinator's Vault entry, so the password already there is kept and the seeder renames the coordinator's identity to VECTOR's in place (`service_identity_renamed`). For a new seat, it puts a random password in Vault where the definition says, seeds the identity (printing its account id), and runs the lab's Vault play with the definition's tag (`builders`), so the builders' token can read the password. The account id it prints goes into the session store's members list for each company, as `member` (a lab pull request). `bromigos mcp check` then signs in and lists the companies and roles.
 
 ## Install
 
@@ -149,7 +149,7 @@ A write whose work outlives its call (a job run now: the shift doctor's checks, 
 
 A database migration batch would be a task the same way; the store serves no migration to a seat, so there is none here.
 
-**The coordinator's seat.** Running a job now, deciding intake and closing a card are owners' choices in the store; the seat may also make those three, and nothing else an owner may, once its member row in the store's configuration says `seat: coordinator` (`{sub, role: member, seat: coordinator}`, agents#2255, the chart's members list, homelab#779). Even then an owners-only job, an owners-only item or card, a stop or proposal that is the owner's, an item labelled `needs-owner` and anything a founder question is open on stay the founders'. The store records them `by: coordinator`. Without the row, or for those, the tool says why in words.
+**VECTOR's seat.** Running a job now, deciding intake and closing a card are owners' choices in the store; the seat may also make those three, and nothing else an owner may, once its member row in the store's configuration says `seat: vector` (`{sub, role: member, seat: vector}`; the store still takes `seat: coordinator` as the same seat during the move; agents#2255, the chart's members list, homelab#779). Even then an owners-only job, an owners-only item or card, a stop or proposal that is the owner's, an item labelled `needs-owner` and anything a founder question is open on stay the founders'. The store records them `by: vector` (older records say `by: coordinator`, the same identity), with `asked_by` when a person's request started the act. Reserved acts (money, arming, funds, legal, secrets, sending as a person: a reserved request, the mailbox's sends and decisions, a founder's export, owners' switches) are refused to VECTOR's account with `403 needs_person` and the one step the person takes, whatever role a company gives it. Without the row, or for those, the tool says why in words.
 
 What stays the owner's is the store's to refuse: an owner's direction to VECTOR (a message with no target), owners' pages and lines, reserved questions, an owner's order, page rights, switches and budgets.
 
