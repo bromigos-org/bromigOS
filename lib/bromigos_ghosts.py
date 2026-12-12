@@ -47,6 +47,8 @@ EVENT_PAGE = 200
 EVENT_PAGES = 25                  # show reads at most this many pages (5000 events)
 LIVE_S = 180                      # a Claude Code transcript written this recently is live
 BRODEC_TIMEOUT_S = 5
+BUSY = (502, 503, 504)            # the store (or the proxy before it) couldn't take the request: nothing was done
+RETRY_WAIT_S = 4.0                # longest wait before one more try, whatever Retry-After asks
 BRODEC_MAX = 64 << 20             # longest brodecd answer read
 BRODEC_API = 1                    # brodec_proto::API_VERSION
 TAIL_SCAN = 64 << 20              # how far back a transcript is searched for its title
@@ -358,6 +360,21 @@ def _refusal(status, said, raw, headers):
                        status, body)
 
 
+def retry_after(value):
+    """Retry-After in seconds (delta-seconds or an HTTP date), or None when absent or unreadable."""
+    if not value:
+        return None
+    value = str(value).strip()
+    if value.isdigit():
+        return float(value)
+    try:
+        import email.utils
+        when = email.utils.parsedate_to_datetime(value)
+    except (TypeError, ValueError, IndexError):
+        return None
+    return max(0.0, when.timestamp() - now()) if when is not None else None
+
+
 def _error_words(body):
     try:
         d = json.loads(body)
@@ -383,10 +400,21 @@ class Store:
         self.down = None           # why the store didn't answer, once it hasn't
         self.stale = None          # the oldest cached answer shown instead: its time
         self.offline_ok = True     # answer from the cache when the store doesn't (not while watching)
+        # A long-lived client (the coordinator's MCP server) turns these on; a one-shot command keeps them off:
+        self.retries = 0           # more tries after a 502/503/504, or (a GET's) a dropped or refused connection
+        self.refresh_on = (401,)   # statuses that get one try with a fresh token
+        self.sleep = sleep
 
     @property
     def host(self):
         return urllib.parse.urlsplit(self.url).netloc
+
+    def fresh(self):
+        """Forget what one command keeps: that the store didn't answer, how stale the cache was, and the
+        token (its source is asked again, and a seat's signs in again once its token is near expiry)."""
+        self.down = None
+        self.stale = None
+        self._token = None
 
     def token(self):
         if self._token is None:
@@ -397,10 +425,13 @@ class Store:
         return self._token
 
     def _request(self, path, headers=None, timeout=None, method="GET", body=None):
-        """An open response for METHOD path, after one refresh on 401. Raises Problem; a refusal
-        carries the HTTP status and the store's JSON body (`.status`, `.body`)."""
+        """An open response for METHOD path, after one refresh on 401 (and on each status in
+        self.refresh_on). With self.retries, a 502/503/504 and a GET's lost connection are tried
+        again, each on a new connection, after Retry-After (at most RETRY_WAIT_S) or a short backoff.
+        Raises Problem; a refusal carries the HTTP status and the store's JSON body (`.status`, `.body`)."""
         data = json.dumps(body).encode() if body is not None else None
-        for attempt in (0, 1):
+        refreshed, tries = False, 0
+        while True:
             req = urllib.request.Request(self.url + path, data=data, method=method, headers={
                 "Authorization": f"Bearer {self.token()}", "Accept": "application/json",
                 "User-Agent": "bromigos-ghosts/1", **({"Content-Type": "application/json"} if data else {}),
@@ -411,7 +442,8 @@ class Store:
                 raw = e.read(64 << 10)
                 e.close()
                 said = _error_words(raw)
-                if e.code == 401 and attempt == 0:
+                if e.code in self.refresh_on and not refreshed:
+                    refreshed = True
                     used, self._token = self._token, None
                     # (with BROMIGOS_TOKEN set the default refresh is None: that token is used
                     # alone, and the keyring isn't read)
@@ -419,15 +451,32 @@ class Store:
                     if fresh:
                         self._token = fresh
                         continue
-                    if self._own_sign_in and used and used == _env_token():
+                    if e.code == 401 and self._own_sign_in and used and used == _env_token():
                         raise Denied(ENV_TOKEN_REFUSED, 401, _refusal(e.code, said, raw, e.headers).body)
-                    if self._own_sign_in and _signed_out_words() == SIGN_IN_EXPIRED:
+                    if e.code == 401 and self._own_sign_in and _signed_out_words() == SIGN_IN_EXPIRED:
                         raise SignedOut(SIGN_IN_EXPIRED, 401, {})
+                if e.code in BUSY and tries < self.retries:
+                    self.sleep(self._wait(tries, e.headers))
+                    tries += 1
+                    continue
                 raise _refusal(e.code, said, raw, e.headers)
             except (urllib.error.URLError, OSError, ValueError) as e:
                 reason = getattr(e, "reason", None) or e
+                # A dropped, reset or refused connection is tried again on a new one; a timeout isn't
+                # (the store took the time already), nor a write that may have arrived.
+                if (method == "GET" and isinstance(reason, OSError) and not isinstance(reason, TimeoutError)
+                        and tries < self.retries):
+                    self.sleep(self._wait(tries, None))
+                    tries += 1
+                    continue
                 raise Unreachable(clean(str(reason), 120) or "no answer")
-        raise Denied("the store refused your sign-in. Run `bromigos login` again.")
+
+    @staticmethod
+    def _wait(tries, headers):
+        """Seconds before the next try: the store's Retry-After (seconds or a date), else 0.5, 1, 2 …;
+        never more than RETRY_WAIT_S."""
+        asked = retry_after(headers.get("Retry-After") if headers else None)
+        return min(RETRY_WAIT_S, asked if asked is not None else 0.5 * (2 ** tries))
 
     def send(self, method, path, body, params=None, timeout=None):
         """The JSON answer to a write (POST or PUT with a JSON body), or to a read the store answers
@@ -452,6 +501,7 @@ class Store:
         """The JSON answer to GET path?params. When the store doesn't answer, the last answer
         kept for it (self.stale says how old), else Unreachable."""
         full = self._path(path, params)
+        missed = None
         if self.down is None:
             try:
                 with self._request(full) as r:
@@ -469,9 +519,9 @@ class Store:
                     self.cache.put(full, body, now())
                 return body
             except Unreachable as e:
-                self.down = e.words
+                self.down, missed = e.words, e
         if not self.offline_ok:
-            raise Unreachable(self.down)
+            raise missed or Unreachable(self.down)        # this request's own, with its status
         hit = self.cache.get(full) if cached else None
         if hit is None:
             raise Unreachable(f"the session store at {self.host} didn't answer: {self.down}. "

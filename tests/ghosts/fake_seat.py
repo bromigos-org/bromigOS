@@ -159,6 +159,11 @@ class StoreState:
         self.seat = False       # its member row says `seat: coordinator`
         self.job = {"job_id": "shift-doctor", "runs": [], "changes": []}     # GET /v1/t/{c}/schedules/shift-doctor's `job`
         self.lock = threading.Lock()
+        self.down = False       # an outage: 503 to everything (2026-12-11, the store crash-looping)
+        self.busy = 0           # 503 to this many requests, then answer
+        self.retry_after = "1"  # what a 503 asks for
+        self.drops = 0          # close this many connections without an answer (a dropped keep-alive)
+        self.revoked = set()    # tokens answered 403 (revoked before their expiry)
 
 
 class StoreHandler(BaseHTTPRequestHandler):
@@ -184,6 +189,25 @@ class StoreHandler(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(n) or b"{}") if n else None
         with st.lock:
             st.requests.append((method, u.path, qs, token, body))
+            drop = st.drops > 0
+            st.drops -= 1 if drop else 0
+            busy = st.down or st.busy > 0
+            st.busy -= 1 if st.busy > 0 and not st.down else 0
+        if drop:
+            self.close_connection = True
+            return
+        if busy:
+            self.send_response(503)
+            if st.retry_after is not None:
+                self.send_header("Retry-After", st.retry_after)
+            raw = json.dumps({"schema": 1, "error": {"code": "unavailable", "message": "the store is starting"}}).encode()
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+        if token in st.revoked:
+            return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "token revoked"}})
         if token not in st.tokens:
             return self.send_json(401, {"schema": 1, "error": {"code": "unauthorized", "message": "token expired"}})
         if method == "GET" and contract_refuses(u.path, u.query):

@@ -30,6 +30,8 @@ It signs in as **a seat of its own**: a service identity of your platform, a mem
 
    adds the server to that directory's `.mcp.json` and turns it on in its `.claude/settings.local.json`. A Claude Code session started there has the tools. Nothing else in either file changes.
 
+If your lab's session store goes down, the tools say so (`store unreachable`, `store unavailable` or `signed out`) and the server keeps going: the first call after the store is back answers, without restarting the session.
+
 ## How the session finds its way
 
 The session sees three tools first: `flow` (is work flowing), `search` (find a tool, a ticket, a run or a page) and `act` (use any tool by name). Everything `search` finds says which tool opens it, with what. So the session's list of tools stays short, and the rest is one search away. It speaks MCP 2026-07-28, the current version, and the older handshake too.

@@ -584,6 +584,37 @@ class Tools:
             self._store, _cfg = self._store_for()
         return self._store
 
+    def _fresh_start(self):
+        """Each call asks the store anew. The store client keeps, for one command, that the store
+        didn't answer (`down`) and answers the rest of that command from it without asking: in this
+        long-lived server that turned one outage into a refusal on every later call (2026-12-11:
+        `error 503` for hours after the store was back, none of the calls reaching it)."""
+        if self._store is not None:
+            self._store.fresh()
+
+    def failure(self, e):
+        """(kind, words) for what the store said or didn't: `unreachable` (no answer), `unavailable`
+        (it, or the proxy before it, couldn't take the request: 502/503/504), `signed_out` (the seat's
+        sign-in was refused, even after a fresh one) or `refused` (the store answered no)."""
+        host = getattr(self._store, "host", None) or "the session store"
+        where = f"the session store at {host}" if self._store is not None else "the session store"
+        status = getattr(e, "status", None)
+        said = G._error_words(json.dumps(e.body)) if isinstance(getattr(e, "body", None), dict) and e.body else ""
+        if isinstance(e, G.SignedOut) and status is None:
+            return "signed_out", f"signed out: {e.words}; the next call signs in again"
+        if isinstance(e, G.Denied) and status == 401:
+            return "signed_out", (f"signed out: {where} refused the seat {self.seat}'s sign-in, even after signing "
+                                  f"in again" + (f" ({said})" if said else "")
+                                  + f". `bromigos mcp check --seat {self.seat}` says why; the next call signs in again")
+        if isinstance(e, G.Unreachable) and isinstance(status, int) and status >= 500:
+            tries = 1 + getattr(self._store, "retries", 0) if status in G.BUSY else 1
+            return "unavailable", (f"{where} is unavailable: it answered {status}"
+                                   + (f" ({said})" if said else "") + (f" to {tries} tries" if tries > 1 else "")
+                                   + "; the next call asks it again")
+        if isinstance(e, G.Unreachable) and status is None:
+            return "unreachable", f"{where} didn't answer: {e.words}; the next call asks it again"
+        return "refused", e.words
+
     def call(self, name, arguments, caller=None):
         """(failed, answer) for one tool call; a refusal or an unreachable store is (True, {error}).
         `caller` is who asked, as this request's own _meta says (client and its version): it goes on
@@ -601,6 +632,7 @@ class Tools:
                     self.caller = None
 
     def _call(self, name, arguments):
+        self._fresh_start()
         try:
             arguments = fit(name, arguments)
             failed, answer = False, getattr(self, "t_" + name)(**arguments)
@@ -611,7 +643,8 @@ class Tools:
         except Failed as e:
             failed, answer = True, e.answer
         except G.Problem as e:
-            failed, answer = True, {"error": e.words}
+            kind, words = self.failure(e)
+            failed, answer = True, {"error": words, "failure": kind}
             if getattr(e, "status", None):
                 answer["status"] = e.status
         if name in WRITES or name in SEAT_READS:
@@ -1145,11 +1178,26 @@ def answer_text(failed, answer):
 _HANDLES = ("ref", "page_id", "session_id", "task_id", "direction_id", "message_id", "key", "record", "file_id")
 
 
+FAILURES = {"unreachable": "store unreachable", "unavailable": "store unavailable", "signed_out": "signed out",
+            "refused": "refused"}
+
+
+def long_lived(store):
+    """A store client for a process that outlives one outage: a 502/503/504 or a lost connection is
+    tried again twice (Retry-After honoured, at most RETRY_WAIT_S each), and a 401 or 403 once with a
+    fresh sign-in (a seat's token revoked or expired early is refused either way)."""
+    store.retries = 2
+    store.refresh_on = (401, 403)
+    store.offline_ok = False
+    return store
+
+
 def summary(name, failed, answer):
     """The short text beside structuredContent: what happened in a line, and the handles to go on with."""
     if failed:
         status = f" ({answer['status']})" if answer.get("status") else ""
-        return f"{name}: refused{status}: {answer.get('error')}"
+        what = FAILURES.get(answer.get("failure"), "refused")
+        return f"{name}: {what}{status}: {answer.get('error')}"
     inner = answer.get("answer") if name == "act" and isinstance(answer.get("answer"), dict) else None
     if name == "act":
         if inner is None:

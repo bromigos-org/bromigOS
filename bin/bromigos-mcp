@@ -76,11 +76,10 @@ def store_for(seat_name="coordinator", environ=os.environ):
             try:
                 return seat.token()
             except S.SeatError as e:
-                raise G.Denied(f"the seat {seat_name} couldn't sign in: {e}") from None
+                raise G.SignedOut(f"the seat {seat_name} couldn't sign in: {e}") from None
 
         store = G.Store(cfg["url"], token=token, refresh=seat.refresh, cache=G.Cache(G.cache_dir(environ), cfg["url"]))
-        store.offline_ok = False
-        return store, cfg
+        return T.long_lived(store), cfg
     return make
 
 
