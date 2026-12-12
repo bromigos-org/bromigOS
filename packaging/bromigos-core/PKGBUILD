@@ -26,6 +26,7 @@ depends=('gcc-libs' 'glibc' 'openssl' 'git'   # git: bromigos ext (extensions ar
          # packaging/check-python-imports.py fails a PR whose command imports what isn't here
          'python'
          'python-mcp>=2.3' 'python-anyio' 'python-pydantic'   # bromigos mcp serve, bromigos-ghosts-mcp
+         'uvicorn'                          # bromigos mcp serve --tools reads --transport http (the lab's reads)
          'python-qrcode' 'python-pillow')   # bromigos qr (lib/bromigos_qr.py imports both at the top)
 makedepends=('cargo' 'git' 'python')
 # openssh: the SSH sign-in's tests sign for real; python-qrcode: bromigos login's QR code

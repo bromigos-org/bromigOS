@@ -296,6 +296,11 @@ AUDIT_FILE = os.path.join("bromigos", "mcp-audit.jsonl")
 # `act` uses any of them by name; `bromigos mcp serve --tools all` lists every tool flat instead.
 ENTRY = ("flow", "search", "act")
 KINDS = ("tools", "tickets", "sessions", "pages")
+# The reads alone (`bromigos mcp serve --tools reads`): what VECTOR's brain in the lab is served
+# (docs/coordinator-mcp.md, "VECTOR's reads in the lab"). Listed flat, each callable by its name, and
+# nothing else is: no write, no `act`, and not a company's calls or Drive documents.
+READS = ("flow", "search", "seat", "runs", "run", "tickets", "channel", "needs_you", "request", "sessions", "session",
+         "notes", "pages", "page", "usage", "doctor")
 
 
 def _entry_tools():
@@ -411,7 +416,14 @@ def definition(name):
 
 
 def listed(catalogue="entry"):
-    """tools/list: the entry set, or with "all" every tool."""
+    """tools/list: the entry set, with "reads" the reads alone, or with "all" every tool."""
+    if catalogue == "reads":
+        out = [definition(n) for n in READS]
+        for d in out:
+            if d["name"] == "search":
+                # nothing here goes through `act`: each thing found is opened by calling its `use.tool` by name
+                d["description"] = d["description"].replace("ready for `act`", "ready to call by its name")
+        return out
     return [definition(n) for n in (ENTRY if catalogue == "entry" else TOOLS)]
 
 
@@ -567,8 +579,11 @@ def task_wire(rec):
 class Tools:
     """What the tools do, apart from MCP, so they can be tested without a transport."""
 
-    def __init__(self, store_for, clock=time.time, environ=os.environ, seat=BY, spawn=None, sleep=time.sleep):
+    def __init__(self, store_for, clock=time.time, environ=os.environ, seat=BY, spawn=None, sleep=time.sleep, only=None):
         self._store_for = store_for
+        # The tools this server answers when it serves a narrower set (`--tools reads`): any other is refused
+        # here, whatever the client asks, before the store is called.
+        self.only = tuple(only) if only else None
         self._store = None
         self.clock = clock
         self.environ = environ
@@ -621,6 +636,8 @@ class Tools:
         the audit line of a write, and is never kept for the next call."""
         if name not in TOOLS:
             return True, {"error": f"no tool {G.clean(name, 40)}"}
+        if self.only is not None and name not in self.only:
+            return True, {"error": f"{G.clean(name, 40)} isn't served here: this server serves reads only ({', '.join(self.only)})"}
         arguments = arguments if isinstance(arguments, dict) else {}
         with self.lock:
             if caller is not None:
@@ -1118,7 +1135,7 @@ class Tools:
 
         if "tools" in kinds:
             for name, (title, desc, _schema, hints) in TOOLS.items():
-                if name not in ENTRY and hit(name, title, desc):
+                if name not in ENTRY and (self.only is None or name in self.only) and hit(name, title, desc):
                     out["tools"].append({"name": name, "title": title, "summary": desc.split(". ")[0].rstrip(".") + ".",
                                          "writes": not hints["readOnlyHint"]})
         data = [k for k in kinds if k != "tools"]
