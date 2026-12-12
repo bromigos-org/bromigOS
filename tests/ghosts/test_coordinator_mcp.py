@@ -647,6 +647,164 @@ class SeatSignIn(Base):
         self.assertFalse(self.vault_log.exists())
 
 
+class AfterAnOutage(Base):
+    """2026-12-11: the store crash-looped from about 15:00Z to 17:12Z, and the coordinator's long-running server
+    answered `refused: error 503` to every call for hours after it was back, none of its calls reaching the store:
+    the store client keeps, for one command, that the store didn't answer, and the server kept one client for its
+    whole life. Now each call asks the store anew, a 503 or a dropped connection is tried again (Retry-After
+    honoured, bounded), a refused token gets one fresh sign-in, and the words say which of those it was."""
+
+    def lived(self, tokens=None, sleeps=None, refresh=None):
+        tokens = tokens or ["seat-token"]
+        sleeps = sleeps if sleeps is not None else []
+
+        def make():
+            s = G.Store(self.url, token=lambda: tokens[0], refresh=refresh or (lambda used=None: None),
+                        cache=G.Cache(self.root / "c", self.url))
+            s.sleep = sleeps.append
+            return T.long_lived(s), {"url": self.url, "company": None}
+        return T.Tools(make, environ={"XDG_STATE_HOME": str(self.root / "state")}, spawn=self.works.append)
+
+    def reached(self):
+        return len(self.store_state.requests)
+
+    def test_the_first_call_after_the_store_is_back_answers(self):
+        # A plain store client (no retries), as the server had: the outage, then the store back.
+        tools = self.tools()
+        self.store_state.down = True
+        for _ in range(3):
+            failed, got = tools.call("seat", {})
+            self.assertTrue(failed)
+            self.assertEqual((got["failure"], got["status"]), ("unavailable", 503))
+        self.assertEqual(self.reached(), 3, "each call asked the store, none answered from a kept failure")
+        self.store_state.down = False
+        failed, got = tools.call("seat", {})
+        self.assertFalse(failed, got)
+        self.assertEqual(got["sub"], "seat-uid-1")
+        failed, got = tools.call("flow", {"companies": ["example-co"]})
+        self.assertFalse(failed, got)
+
+    def test_a_503_is_tried_again_after_its_retry_after(self):
+        sleeps = []
+        tools = self.lived(sleeps=sleeps)
+        self.store_state.busy = 2
+        failed, got = tools.call("seat", {})
+        self.assertFalse(failed, got)
+        self.assertEqual(sleeps, [1.0, 1.0])
+        self.assertEqual(self.reached(), 3)
+
+    def test_the_waits_are_bounded(self):
+        sleeps = []
+        tools = self.lived(sleeps=sleeps)
+        self.store_state.down, self.store_state.retry_after = True, "3600"
+        failed, got = tools.call("seat", {})
+        self.assertTrue(failed)
+        self.assertEqual(sleeps, [G.RETRY_WAIT_S, G.RETRY_WAIT_S], "an hour asked, four seconds waited")
+        self.assertEqual(self.reached(), 3, "three tries, then the answer")
+        self.assertEqual(got["failure"], "unavailable")
+        self.assertIn("is unavailable: it answered 503 (the store is starting) to 3 tries", got["error"])
+        self.assertTrue(T.summary("seat", True, got).startswith("seat: store unavailable (503): the session store at 127.0.0.1"))
+        sleeps.clear()
+        self.store_state.down, self.store_state.retry_after = False, None
+        self.store_state.busy = 2
+        self.assertFalse(tools.call("seat", {})[0])
+        self.assertEqual(sleeps, [0.5, 1.0], "no Retry-After: a short backoff")
+
+    def test_a_dropped_connection_is_tried_on_a_new_one(self):
+        sleeps = []
+        tools = self.lived(sleeps=sleeps)
+        self.store_state.drops = 1
+        failed, got = tools.call("seat", {})
+        self.assertFalse(failed, got)
+        self.assertEqual((self.reached(), sleeps), (2, [0.5]))
+
+    def test_a_write_whose_connection_dropped_is_not_sent_twice(self):
+        self.store_state.seat = True
+        tools = self.lived()
+        self.store_state.drops = 1
+        failed, got = tools.call("run_job", {"company": "example-co", "job": "shift-doctor"})
+        self.assertTrue(failed)
+        self.assertEqual(got["failure"], "unreachable")
+        self.assertEqual([m for m, *_ in self.store_state.requests], ["POST"], "it may have arrived: never sent again")
+
+    def test_an_expired_or_revoked_token_signs_in_again(self):
+        tokens, signed = ["old-token"], []
+
+        def refresh(used=None):
+            signed.append(1)
+            tokens[0] = "seat-token"
+            return "seat-token"
+        tools = self.lived(tokens=tokens, refresh=refresh)
+        failed, got = tools.call("seat", {})                    # expired: the store answers 401
+        self.assertFalse(failed, got)
+        self.assertEqual(len(signed), 1)
+        self.store_state.revoked = {"seat-token"}
+        tokens[0] = "seat-token"
+
+        def again(used=None):
+            signed.append(1)
+            self.store_state.tokens.add("newer-token")
+            tokens[0] = "newer-token"
+            return "newer-token"
+        tools._store._refresh_fn = again
+        failed, got = tools.call("seat", {})                    # revoked early: 403
+        self.assertFalse(failed, got)
+        self.assertEqual(len(signed), 2)
+
+    def test_the_token_is_asked_for_on_each_call(self):
+        tokens = ["seat-token"]
+        tools = self.lived(tokens=tokens)
+        self.assertFalse(tools.call("seat", {})[0])
+        self.store_state.tokens.add("next-token")
+        tokens[0] = "next-token"                                # the seat signed in again near its token's expiry
+        self.assertFalse(tools.call("seat", {})[0])
+        self.assertEqual(self.store_state.requests[-1][3], "next-token")
+
+    def test_the_words_say_what_failed(self):
+        tools = self.lived(tokens=["nobody"])
+        failed, got = tools.call("seat", {})
+        self.assertEqual(got["failure"], "signed_out")
+        self.assertIn("refused the seat coordinator's sign-in, even after signing in again (token expired)", got["error"])
+        self.assertTrue(T.summary("seat", True, got).startswith("seat: signed out (401):"))
+
+        def cannot():
+            raise G.SignedOut("the seat coordinator couldn't sign in: id.example didn't answer")
+        gone = T.Tools(lambda: (T.long_lived(G.Store(self.url, token=cannot, refresh=lambda used=None: None,
+                                                     cache=G.Cache(self.root / "c", self.url))), {}),
+                       environ={"XDG_STATE_HOME": str(self.root / "state")})
+        failed, got = gone.call("seat", {})
+        self.assertEqual((got["failure"], got["error"]), ("signed_out", "signed out: the seat coordinator couldn't sign "
+                                                         "in: id.example didn't answer; the next call signs in again"))
+        self.srv.shutdown()
+        self.srv.server_close()
+        sleeps = []
+        tools = self.lived(sleeps=sleeps)
+        failed, got = tools.call("seat", {})
+        self.assertEqual(got["failure"], "unreachable")
+        self.assertNotIn("status", got)
+        self.assertRegex(got["error"], r"^the session store at 127\.0\.0\.1:\d+ didn't answer: .*refused")
+        self.assertEqual(len(sleeps), 2, "a refused connection is tried again too")
+        self.assertTrue(T.summary("seat", True, got).startswith("seat: store unreachable: "))
+
+    def test_retry_after_as_seconds_or_a_date(self):
+        self.assertEqual(G.retry_after("30"), 30.0)
+        self.assertIsNone(G.retry_after(None))
+        self.assertIsNone(G.retry_after("soon"))
+        with unittest.mock.patch.object(G, "now", return_value=1_000_000_000.0):
+            self.assertEqual(G.retry_after("Sun, 09 Sep 2001 01:46:50 GMT"), 10.0)
+            self.assertEqual(G.retry_after("Sun, 09 Sep 2001 01:46:00 GMT"), 0.0)
+
+    def test_a_one_shot_command_still_fails_fast(self):
+        s = G.Store(self.url, token=lambda: "seat-token", refresh=lambda used=None: None, cache=G.Cache(self.root / "c", self.url))
+        s.offline_ok = False
+        self.store_state.down = True
+        with self.assertRaises(G.Unreachable):
+            s.get("/v1/me", cached=False)
+        with self.assertRaises(G.Unreachable):
+            s.get("/v1/me", cached=False)
+        self.assertEqual(self.reached(), 1, "`bromigos ghosts` asks once a command, and doesn't wait")
+
+
 class Install(Base):
     def test_install_keeps_every_other_entry(self):
         project = self.root / "work"
@@ -701,6 +859,38 @@ class OverStdio(Base):
         self.assertEqual(hidden.structured_content["runs"][0]["ref"], "GS-12", "a detailed tool is called by its own name too")
         self.assertTrue(bad.is_error)
         self.assertIn("refused", bad.content[0].text)
+
+    def test_the_running_server_answers_once_the_store_is_back(self):
+        """The real program, kept running across the outage, as Claude Code keeps it."""
+        self.store_state.retry_after = "0"
+        p = subprocess.Popen([sys.executable, str(REPO / "bin" / "bromigos-mcp")], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, text=True, env=self.env())
+        meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {"name": "test", "version": "0"}}
+
+        def ask(n, name, arguments):
+            p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": n, "method": "tools/call",
+                                      "params": {"name": name, "arguments": arguments, "_meta": meta}}) + "\n")
+            p.stdin.flush()
+            while True:
+                m = json.loads(p.stdout.readline())
+                if m.get("id") == n:
+                    return m["result"]
+        try:
+            self.store_state.down = True
+            down = [ask(1, "seat", {}), ask(2, "flow", {"companies": ["example-co"]})]
+            self.store_state.down = False
+            back = [ask(3, "seat", {}), ask(4, "flow", {"companies": ["example-co"]})]
+        finally:
+            p.stdin.close()
+            p.wait(timeout=30)
+            p.stdout.close()
+        for r in down:
+            self.assertTrue(r["isError"])
+            self.assertIn("store unavailable (503)", r["content"][0]["text"])
+        self.assertEqual(back[0]["structuredContent"]["sub"], "seat-uid-1")
+        self.assertFalse(back[1]["isError"], back[1])
+        self.assertTrue(back[1]["content"][0]["text"].startswith("flow over 7 days"))
 
     def test_a_long_write_is_a_task_for_a_client_of_the_tasks_extension(self):
         self.store_state.seat = True
