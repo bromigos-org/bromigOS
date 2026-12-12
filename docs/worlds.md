@@ -676,6 +676,14 @@ leg over the side. When the screen locks, Pip sleeps in a hammock.
 - **TV:** none. The gondola hangs in the open sky, with no natural place for a set, so
   Highwind gets no `[tv]` ([A world's TV](#a-worlds-tv)).
 
+Pip and the creatures are painted (stage 5) ahead of the scene (stage 4), in the light the
+design gives it: dusk, the cloud bands glowing amber below. Pip's four poses are stills
+for now. A loop of a cut-out figure needs a matte the lab's video model doesn't make yet,
+and once the scene is painted, Pip sits in the gondola, where a crop of the plate can loop.
+The glows (the lantern balloon, lightning, the storm-eye and the wind bands) loop. Their
+recipes are in `themes/highwind/art.toml`. If the painted scene's light differs, the
+stills are edited to match it.
+
 <!-- site:world:deepvein -->
 ### Deepvein
 

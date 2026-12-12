@@ -1,0 +1,425 @@
+# The recipes for this world's art (docs/art.md; the stages are in docs/worlds.md).
+format = 1
+
+# Every asset is made on the lab's own models, through its ComfyUI. A cloud model is
+# refused here; if the lab can't make something well, that's a lab ticket.
+lab_only = true
+
+# The three concept boards: genuinely different takes on the same post.
+# [[assets]]
+# id = "board-a"
+# kind = "image"
+# model = "homelab:qwen-image-2512"
+# prompt_file = "art/prompts/board-a.txt"
+# aspect = "16:9"
+# out = "art/boards/board-a.png"
+#
+# The scene, painted over the chosen board and the blockout (masked edits).
+# [[assets]]
+# id = "comp-v1"
+# kind = "edit"
+# model = "homelab:qwen-image-edit-2511"
+# input = "@board-a"
+# prompt_file = "art/prompts/comp.txt"
+# out = "art/comps/comp-v1.png"
+#
+# A creature or the keeper: a still on a plain ground, cut out, then a loop.
+# [[assets]]
+# id = "keeper"
+# kind = "edit"
+# model = "homelab:qwen-image-edit-2511"
+# input = "@comp-v1"
+# prompt_file = "art/prompts/keeper.txt"
+# out = "art/actors/keeper.png"
+# [[assets]]
+# id = "keeper-cut"
+# kind = "cutout"
+# model = "homelab:lucida"
+# input = "@keeper"
+# out = "art/actors/keeper-cut.png"
+# [[assets]]
+# id = "keeper-working"
+# kind = "video"
+# model = "homelab:wan2.2-i2v-a14b"
+# start = "@keeper"
+# loop = true
+# duration = 5
+# prompt_file = "art/prompts/keeper-working.txt"
+# out = "art/clips/keeper-working-raw.mp4"
+#
+# Local steps (layer split, looping, sizing) cost nothing and run anywhere.
+# [[assets]]
+# id = "layers"
+# kind = "command"
+# run = ["python3", "../../theme/tools/layer-split.py", "{in}", "{outs}"]
+# inputs = ["@comp-v1"]
+# outs = ["backgrounds/layers/00-sky.webp", "backgrounds/layers/40-near.webp"]
+
+
+# ---------------------------------------------------------------- the keeper and the creatures (stage 5)
+# Highwind's scene isn't painted yet ("Highwind 3. Paint the scene"), so each still is painted in
+# the light its design gives the scene (colors.toml: lantern gold on dusk indigo): dusk over a
+# gas giant, the cloud bands below glowing amber and cream, a deep indigo sky above. On a plain grey ground, cut out with Lucida,
+# made sprites. What only glows (lightning, the storm-eye, the lantern balloon) is painted on
+# black, looped with Wan 2.2 and finished with theme/tools/glow-loop.py, for an additive actor.
+# Pip Arro's poses are stills: a loop of a cut-out figure needs a matte the lab's video model
+# doesn't make yet (Rime's crawlers wait on the same), and in the scene Pip will sit in the
+# gondola, where a crop of the painted plate can loop instead.
+[[assets]]
+id = "pip"
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "3:4"
+prompt = '''Pip Arro, a wiry young sky courier and storm pilot, full body, standing three-quarter view facing right, checking a clipboard of cargo manifests held in one hand, a pencil in the other: short wind-tousled hair, flight goggles pushed up on the forehead, a patched faded orange and cream flight jacket with many pockets, a long cream scarf trailing in the wind, a climbing harness with carabiners and a coil of rope, fingerless gloves, sturdy boots. An original character, friendly and quick. Lit warmly from below by the amber glow of clouds, a cool indigo dusk rim light from above. Painterly used-future concept art, on a plain flat mid-grey background, the whole figure in frame.'''
+out = "art/keeper/pip-working.png"
+
+[[assets]]
+id = "pip-working-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@pip"
+out = "art/keeper/pip-working-cut.png"
+
+[[assets]]
+id = "sprite-pip-working"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "260"]
+inputs = ["@pip-working-cut"]
+outs = ["live/actors/pip-working.webp"]
+
+[[assets]]
+id = "pip-dozing"                 # idle: Pip hangs a leg over the side
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@pip"
+prompt = '''The same sky courier, same clothes, goggles, scarf and harness, now idle: sitting sideways on a low wooden cargo crate, one leg dangling loosely down, the other knee drawn up with an arm resting on it, leaning back relaxed and gazing out to the side, the clipboard set down on the crate. Keep the character's design, colours, the warm light from below, the cool rim light and the plain mid-grey background exactly the same.'''
+out = "art/keeper/pip-dozing.png"
+
+[[assets]]
+id = "pip-dozing-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@pip-dozing"
+out = "art/keeper/pip-dozing-cut.png"
+
+[[assets]]
+id = "sprite-pip-dozing"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "200"]
+inputs = ["@pip-dozing-cut"]
+outs = ["live/actors/pip-dozing.webp"]
+
+[[assets]]
+id = "pip-asleep"                 # locked: asleep in a hammock
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@pip"
+prompt = '''The same sky courier, same clothes and scarf, now fast asleep in a patched canvas hammock slung between two short ropes, lying on their back with one arm hanging over the edge, the goggles pulled down over their eyes, the scarf draped over them like a blanket, the boots crossed. Seen from the side, the whole hammock in frame. Keep the character's design, colours, the warm light from below, the cool rim light and the plain mid-grey background exactly the same.'''
+out = "art/keeper/pip-asleep.png"
+
+[[assets]]
+id = "pip-asleep-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@pip-asleep"
+out = "art/keeper/pip-asleep-cut.png"
+
+[[assets]]
+id = "sprite-pip-asleep"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "140"]
+inputs = ["@pip-asleep-cut"]
+outs = ["live/actors/pip-asleep.webp"]
+
+[[assets]]
+id = "pip-event"                  # an event (the roll call, a ghost that needs you): Pip signals with a lamp
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@pip"
+prompt = '''The same sky courier, same clothes, goggles, scarf and harness, now standing tall and facing the viewer, one arm raised high swinging a small brass signal lantern that glows bright warm white, the other hand cupped at the mouth calling out, the scarf streaming in the wind. Keep the character's design, colours, the warm light from below, the cool rim light and the plain mid-grey background exactly the same.'''
+out = "art/keeper/pip-event.png"
+
+[[assets]]
+id = "pip-event-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@pip-event"
+out = "art/keeper/pip-event-cut.png"
+
+[[assets]]
+id = "sprite-pip-event"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "260"]
+inputs = ["@pip-event-cut"]
+outs = ["live/actors/pip-event.webp"]
+
+[[assets]]
+id = "airship"                    # the agents
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "16:9"
+prompt = '''A small patched cargo airship of a cloud city, side view facing right, flying: a long stubby gas envelope of faded cream and ochre canvas panels stitched together with patches of other colours, a rigid keel underneath, a small enclosed gondola cabin with round lit windows, four ducted propellers on outriggers, tail fins with painted stripes, cargo nets slung under the keel, a round signal lamp at the bow that is dark. Lit warmly from below by the amber glow of the clouds, a cool indigo dusk rim light from above. Painterly used-future concept art, on a plain flat mid-grey background, the whole airship in frame.'''
+out = "art/actors/airship.png"
+
+[[assets]]
+id = "airship-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@airship"
+out = "art/actors/airship-cut.png"
+
+[[assets]]
+id = "sprite-airship"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "70", "--sharpen"]
+inputs = ["@airship-cut"]
+outs = ["live/actors/airship.webp"]
+
+[[assets]]
+id = "airship-front"              # "needs you": it turns to the gondola and flashes its signal lamp (three-quarters:
+                                  # head-on, the edit made the envelope glass)
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@airship"
+prompt = '''The same patched cargo airship, now banking toward the viewer, seen three-quarters from the front so its round bow comes at us while its long patchwork side, its gondola and its propellers still show. The round signal lamp at its bow flashes bright amber with a short starburst of light. Its envelope is the same opaque patched canvas. Keep its design, colours, the warm light from below and the cool rim light the same, the whole airship inside the picture, on a plain flat mid-grey background with no clouds.'''
+out = "art/actors/airship-front.png"
+
+[[assets]]
+id = "airship-front-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@airship-front"
+out = "art/actors/airship-front-cut.png"
+
+[[assets]]
+id = "sprite-airship-front"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "70", "--sharpen"]
+inputs = ["@airship-front-cut"]
+outs = ["live/actors/airship-front.webp"]
+
+[[assets]]
+id = "whale"                      # the network: sky-whales far out in the bands
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "16:9"
+prompt = '''A sky-whale, a gentle giant original alien creature that drifts in a gas giant's cloud bands, side view facing right, gliding: a huge long soft body like a whale's crossed with a manta ray, four broad translucent fins rippling along its sides, a long trailing tail fin, rows of soft glowing pale-gold spots along its flanks, a pale cream belly and a dusky violet-grey back, small kind eyes, gas sacs swelling along its back. Lit warmly from below by the amber glow of the clouds, a cool indigo dusk rim light from above. Painterly used-future concept art, on a plain flat mid-grey background, the whole creature in frame.'''
+out = "art/actors/whale.png"
+
+[[assets]]
+id = "whale-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@whale"
+out = "art/actors/whale-cut.png"
+
+[[assets]]
+id = "sprite-whale"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "120"]
+inputs = ["@whale-cut"]
+outs = ["live/actors/whale.webp"]
+
+[[assets]]
+id = "kitebird"                   # activity: kite-birds ride the updrafts
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "1:1"
+prompt = '''A kite-bird, an original alien flyer of a cloud world, seen from below and the side, soaring on an updraft: a small light body with a wide flat diamond-shaped wing membrane stretched between thin bony struts like a kite, cream and rust-red banded patterns on the membrane, a long ribbon-like double tail streaming behind, a small beaked head. Lit warmly from below by the amber glow of the clouds, at dusk. Painterly used-future concept art, on a plain flat mid-grey background, the whole creature in frame.'''
+out = "art/actors/kitebird.png"
+
+[[assets]]
+id = "kitebird-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@kitebird"
+out = "art/actors/kitebird-cut.png"
+
+[[assets]]
+id = "sprite-kitebird"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "44"]
+inputs = ["@kitebird-cut"]
+outs = ["live/actors/kitebird.webp"]
+
+[[assets]]
+id = "kitebird-perch"             # idle: perched on the cable
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@kitebird"
+prompt = '''The same kite-bird, now perched and resting, seen from the side facing right: gripping a short horizontal steel cable with its feet, its kite-like wing membrane folded down along its body like a closed umbrella, its ribbon tail hanging down. Keep its design, colours, the warm light from below and the plain mid-grey background exactly the same.'''
+out = "art/actors/kitebird-perch.png"
+
+[[assets]]
+id = "kitebird-perch-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@kitebird-perch"
+out = "art/actors/kitebird-perch-cut.png"
+
+[[assets]]
+id = "kitebird-perch-trim"         # the cable it was painted on taken off either side of it (the columns where
+kind = "command"                   # the cut-out is only cable), so it can sit on the scene's own cable
+run = ["python3", "-c", "import sys; import numpy as np; from PIL import Image; a = np.array(Image.open(sys.argv[1]).convert('RGBA')); on = (a[..., 3] > 128).sum(axis=0) > 60; x = np.flatnonzero(on); a[:, : x.min(), 3] = 0; a[:, x.max() + 1 :, 3] = 0; Image.fromarray(a).save(sys.argv[2])", "{in}", "{out}"]
+inputs = ["@kitebird-perch-cut"]
+outs = ["art/actors/kitebird-perch-trim.png"]
+
+[[assets]]
+id = "sprite-kitebird-perch"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "34"]
+inputs = ["@kitebird-perch-trim"]
+outs = ["live/actors/kitebird-perch.webp"]
+
+[[assets]]
+id = "net"                        # a fill won: a freight net of glowing gas canisters hauled up
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "3:4"
+prompt = '''A freight net of glowing gas canisters hanging from a single hook on a cable at the top: a bulging rope cargo net full of a dozen dented steel canisters, each with a round glass window glowing soft cyan with the gas inside, a brass tag on the net. Lit warmly from below by the amber glow of the clouds, at dusk. Painterly used-future concept art, on a plain flat mid-grey background, the whole net and its cable in frame.'''
+out = "art/actors/net.png"
+
+[[assets]]
+id = "net-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@net"
+out = "art/actors/net-cut.png"
+
+[[assets]]
+id = "net-trim"                    # the haul line it was painted on taken off above the net, all but a stub
+                                   # in its hook, so it hangs from the scene's own line
+kind = "command"
+run = ["python3", "-c", "import sys; import numpy as np; from PIL import Image; a = np.array(Image.open(sys.argv[1]).convert('RGBA')); h, w = a.shape[:2]; o = a[..., 3] > 128; y0 = int(np.flatnonzero(o.sum(axis=1) > 0.15 * w)[0]); xh = int(np.argmax(o[:y0].sum(axis=0))); m = int(0.04 * w); a[:y0, : max(0, xh - m), 3] = 0; a[:y0, xh + m :, 3] = 0; Image.fromarray(a).save(sys.argv[2])", "{in}", "{out}"]
+inputs = ["@net-cut"]
+outs = ["art/actors/net-trim.png"]
+
+[[assets]]
+id = "sprite-net"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "90"]
+inputs = ["@net-trim"]
+outs = ["live/actors/net.webp"]
+
+[[assets]]
+id = "net-cut-loose"              # a fill lost: the net cut loose, falling into the clouds
+kind = "edit"
+model = "homelab:qwen-image-edit-2511"
+input = "@net"
+prompt = '''The same freight net of gas canisters, now cut loose and falling: no hook and no cable above it, only a short frayed severed rope end trailing up from it, the net tumbling and tilted, a few canisters slipping out of it, their windows glowing dim red instead of cyan. Keep its design, the warm light from below and the plain mid-grey background exactly the same.'''
+out = "art/actors/net-loose.png"
+
+[[assets]]
+id = "net-loose-cut"
+kind = "cutout"
+model = "homelab:lucida"
+input = "@net-cut-loose"
+out = "art/actors/net-loose-cut.png"
+
+[[assets]]
+id = "sprite-net-loose"
+kind = "command"
+run = ["python3", "../../theme/tools/plate.py", "sprite", "{in}", "{out}", "90"]
+inputs = ["@net-loose-cut"]
+outs = ["live/actors/net-loose.webp"]
+
+# ---------------------------------------------------------------- what glows: stills on black, then loops
+[[assets]]
+id = "balloon"                    # VECTOR: a lantern weather-balloon bobbing by the gondola
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "3:4"
+prompt = '''A small lantern weather-balloon at dusk: a round patched cream balloon glowing softly from a warm lantern hung inside it, under it a little brass instrument basket with a spinning cup anemometer, a wind vane and a short whip antenna, a thin tether line trailing down. Only the balloon's glow and what it lights are visible: everything else is pure black. On a pure black background.'''
+out = "art/glow/balloon.png"
+
+[[assets]]
+id = "balloon-raw"
+kind = "video"
+model = "homelab:wan2.2-i2v-a14b"
+start = "@balloon"
+loop = true
+duration = 4
+prompt = '''A locked-off camera. The glowing lantern weather-balloon bobs gently up and down in the wind, swaying a little, its inner lantern flickering softly, the anemometer cups spinning, the tether line swinging. The black around it stays pure black. The balloon stays near the middle of the picture.'''
+out = "art/loops/balloon-raw.mp4"
+
+[[assets]]
+id = "balloon-loop"
+kind = "command"
+run = ["uv", "run", "--with", "numpy", "python", "../../theme/tools/glow-loop.py", "{in}", "{out}", "--width", "160"]
+inputs = ["@balloon-raw"]
+outs = ["live/loops/balloon.mp4"]
+
+[[assets]]
+id = "lightning"                  # a notification: lightning in the clouds
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "16:9"
+prompt = '''A flash of lightning inside a bank of storm clouds at dusk: a branching bolt of white-violet lightning forking sideways through the cloud, lighting the billowing cloud around it from within in violet and pale gold. Only the lightning and the clouds it lights are visible: everything else is pure black. On a pure black background.'''
+out = "art/glow/lightning.png"
+
+[[assets]]
+id = "lightning-raw"
+kind = "video"
+model = "homelab:wan2.2-i2v-a14b"
+start = "@lightning"
+loop = true
+duration = 3
+prompt = '''A locked-off camera. The lightning flickers and flashes inside the storm cloud, its branches crackling and pulsing, the cloud lighting up and dimming with each flash. The black around it stays pure black. The cloud stays in the same place.'''
+out = "art/loops/lightning-raw.mp4"
+
+[[assets]]
+id = "lightning-loop"
+kind = "command"
+run = ["uv", "run", "--with", "numpy", "python", "../../theme/tools/glow-loop.py", "{in}", "{out}", "--width", "480"]
+inputs = ["@lightning-raw"]
+outs = ["live/loops/lightning.mp4"]
+
+[[assets]]
+id = "stormeye"                   # lab health: a storm-eye forms and darkens as things get worse
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "1:1"
+prompt = '''A storm-eye in a gas giant's clouds seen from above at an angle: a great spiral vortex of cloud bands in amber, cream and dusky violet wound around a dark calm eye in the middle, faint lightning glowing in its walls. Only the vortex is visible: everything around it is pure black. On a pure black background.'''
+out = "art/glow/stormeye.png"
+
+[[assets]]
+id = "stormeye-raw"
+kind = "video"
+model = "homelab:wan2.2-i2v-a14b"
+start = "@stormeye"
+loop = true
+duration = 5
+prompt = '''A locked-off camera. The storm vortex turns slowly around its dark eye, its cloud bands sweeping round and round, faint lightning flickering in its walls. The black around it stays pure black. The vortex stays in the same place and size.'''
+out = "art/loops/stormeye-raw.mp4"
+
+[[assets]]
+id = "stormeye-loop"
+kind = "command"
+run = ["uv", "run", "--with", "numpy", "python", "../../theme/tools/glow-loop.py", "{in}", "{out}", "--width", "480"]
+inputs = ["@stormeye-raw"]
+outs = ["live/loops/stormeye.mp4"]
+
+[[assets]]
+id = "windbands"                  # the CPU: wind and cloud bands, from still to racing
+kind = "image"
+model = "homelab:qwen-image-2512"
+aspect = "16:9"
+prompt = '''Long thin streamers of wind-driven cloud racing sideways across the picture in parallel bands, wisps and curls of pale cream and amber vapour lit from below, faint streaks of motion. Only the cloud streamers are visible: everything else is pure black. On a pure black background.'''
+out = "art/glow/windbands.png"
+
+[[assets]]
+id = "windbands-raw"
+kind = "video"
+model = "homelab:wan2.2-i2v-a14b"
+start = "@windbands"
+loop = true
+duration = 5
+prompt = '''A locked-off camera. The streamers of cloud race steadily from left to right across the picture in their parallel bands, curling and stretching as they go, new wisps forming at the left. The black around them stays pure black.'''
+out = "art/loops/windbands-raw.mp4"
+
+[[assets]]
+id = "windbands-loop"
+kind = "command"
+run = ["uv", "run", "--with", "numpy", "python", "../../theme/tools/glow-loop.py", "{in}", "{out}", "--width", "640"]
+inputs = ["@windbands-raw"]
+outs = ["live/loops/windbands.mp4"]
