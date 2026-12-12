@@ -231,8 +231,9 @@ the reader: nothing is shown. The warning never stops the install.
    reduced motion, and the language for the new system. Each takes effect at once, and the
    new system starts the same way ([How you're guided](#how-youre-guided)).
 2. **Welcome.** The time zone, and whether there's a
-   network. The install doesn't need one: everything is on the USB stick. **Connect to
-   Wi-Fi…** is there for the one case that downloads (below).
+   network. The install doesn't need one: everything is on the USB stick. The Wi-Fi
+   button at the end of the Network row (**Connect to Wi-Fi** in the text installer) is
+   there for the one case that downloads (below).
 3. **Before you start**, shown only when there's something to say: running on battery,
    less than 4 GB of memory, a disk whose own health check says it's failing, a graphics
    card bromigOS can't drive well, and whether the machine started the UEFI or the BIOS

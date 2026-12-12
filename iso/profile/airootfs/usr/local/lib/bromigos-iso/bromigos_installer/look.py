@@ -96,6 +96,8 @@ window label, window button, window entry {{ font-family: {G.FAMILY}; }}
 .dg-fail {{ border: {edge}; border-radius: {R['cardLarge']}px; background-color: {t['redTint']};
   box-shadow: {'none' if hc else 'inset 0 0 0 1px ' + _alpha(t['red'], .3)}; padding: {S['card']}px {S['x20']}px; }}
 .bi-status {{ font-size: 1.15em; color: {t['ink2']}; }}
+.dg-phase.todo, .dg-phase.todo image {{ color: {t['ink'] if hc else t['ink3']}; }}
+.dg-phase.done, .dg-phase.done image {{ color: {t['ink'] if hc else t['ink2']}; }}
 .bi-big {{ font-size: 1.1em; font-weight: 600; padding: {S['x10']}px {S['x24']}px; letter-spacing: 0;
   border-radius: {R['pill']}px; }}
 button.bi-big {{ border: {edge}; }}

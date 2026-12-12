@@ -923,8 +923,10 @@ class Window(server_gui.ServerPages, Adw.ApplicationWindow):
         self.net_chip.add_css_class("quiet")
         hint(self.net_chip, "Online or not, checked just now")
         self.net_row.add_suffix(self.net_chip)
-        wifi = hint(Gtk.Button(label="Connect to Wi-Fi…", valign=Gtk.Align.CENTER),
-                    "Open the network settings to join a Wi-Fi network.")
+        wifi = hint(Gtk.Button(icon_name="network-wireless-symbolic", valign=Gtk.Align.CENTER),
+                    "Connect to Wi-Fi: open the network settings to join a Wi-Fi network.")
+        wifi.add_css_class("flat")
+        wifi.update_property([Gtk.AccessibleProperty.LABEL], ["Connect to Wi-Fi"])
         wifi.connect("clicked", lambda *_: self.open_wifi())
         self.net_row.add_suffix(wifi)
         g.add(self.net_row)
@@ -1705,6 +1707,7 @@ class Window(server_gui.ServerPages, Adw.ApplicationWindow):
         left.append(self.ring)
         self.pct = label("0 %", ("dg-pct",), wrap=False, xalign=0.5)
         left.append(self.pct)
+        left.append(label("Overall progress", ("dg-muted",), wrap=False, xalign=0.5))
         hero.append(left)
         right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, hexpand=True)
         self.status = label("Starting…", ("bi-status",))
