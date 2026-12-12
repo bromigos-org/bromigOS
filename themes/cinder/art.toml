@@ -87,9 +87,9 @@ out = "art/boards/board-c.png"
 # Judged 2026-12-11 by Qwen3.8-Flash-Next on the lab (scores out of 60 on the brief's six
 # points): C 52, B 45, A 32; its pick C, for the lava river leading to the lit cab, room for the
 # golems on the rails and gantries, and the teal quench pool against the orange.
-# Picked: C, the judge's top score (the coordinator, 2026-12-11), with the relay hanging under
-# the hook, the flame cast into the counterweight, the pine forest made foundry, and the cab
-# and the pour left empty for the live layer.
+# Proposed: C, with the relay hanging from the jib in place of the hook, the flame cast into the
+# counterweight, the pine forest made foundry, and the cab and the pour left empty for the live
+# layer. The pick itself is a person's or a lead's (docs/worlds.md, "Who decides").
 
 # ---------------------------------------------------------------- the plate, from board C
 # Upscaled to 2560x1440 with SeedVR2 7B, then masked edits with Qwen-Image-Edit-2511 on crops
