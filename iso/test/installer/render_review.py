@@ -4,14 +4,17 @@ Welcome step. render-review.sh runs it, once per revision.
 
 It takes the window from whichever bromigos_installer is on PYTHONPATH and swaps gui.py's
 render_all (every step, 48 pictures) for a plan of these three, so the same pictures come
-from an older checkout too. The Install step is filled the way render_all fills it.
+from an older checkout too. The Install step is filled the way render_all fills it. The
+network is always "not connected", the usual case on a USB stick: the real check
+(common.online: nmcli, else a name lookup that can take four seconds) would make the Welcome
+step's network row depend on the machine and on how fast it answers.
 
     python3 render_review.py OUTDIR [--size 1280x800]
 """
 import os
 import sys
 
-from bromigos_installer import gui
+from bromigos_installer import common, gui
 
 PLAN = ("desktop-welcome", "desktop-progress", "server-welcome")
 
@@ -54,6 +57,7 @@ def main(argv):
         print(__doc__.strip().splitlines()[-1].strip(), file=sys.stderr)
         return 2
     gui.render_all = render_review
+    common.online = lambda timeout=4: False     # one of the real check's answers, every time
     return gui.main(["--render", *argv])
 
 
