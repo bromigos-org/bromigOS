@@ -83,6 +83,13 @@ shell = true
 run = "cd homelab && MEDIA_SCREENSHOTS={out} PYTHONPATH=lib:../lib:tests python3 -m unittest -q tests.test_media_tui && for f in {out}/media-*.svg; do rsvg-convert -w 1600 -o ${f%.svg}.png $f; done"
 needs = ["python-textual", "rsvg-convert"]
 
+[jobs.panel-pictures]
+# The panels on their own, drawn by the widgets with demo readings in a theme's colours
+# (tools/screenshots/panel-pictures.py imports render.py, as manual-pictures.py does).
+run = "tools/screenshots/panel-pictures.py {out} --only {ids}"
+heavy = true
+needs = ["a GPU with EGL", "tesseract"]
+
 [jobs.manual-pictures]
 # The manual's pictures that used to be made by hand or in a VM (the launcher, the desktop
 # tour's callouts, the den's colours and TV, the snapshot list, Field Kit's boot menu): the
@@ -548,11 +555,12 @@ upstream = "bromigos.org:public/media/overlay-screensaver"
 [[assets]]
 id = "panels-cinder"
 out = ["docs/images/panels-cinder.webp"]
-shows = "bromigos.org's published still (panels-cinder)"
+shows = "The six panels in two columns, in Cinder's colours, demo readings"
 shown_in = ["docs/widgets.md"]
-how = "copy"
-sources = ["widgets/", "themes/cinder/"]
-upstream = "bromigos.org:public/media/widgets-cinder"
+how = "render"
+job = "panel-pictures"
+pick = "panels-cinder.webp"
+sources = ["widgets/", "themes/cinder/", "desktop/lib/bromigos_previews.py", "tools/screenshots/panel-pictures.py"]
 
 [[assets]]
 id = "boot-snapshots"
