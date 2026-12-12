@@ -11,7 +11,7 @@ This page is for people making or changing themes. To use them, read the manual'
 the designs for future ones, are in [worlds.md](worlds.md). The
 [glossary](../manual/src/glossary.md) defines bromigOS's terms.
 
-![The Customize window on its Themes tab: a grid of all eleven themes' previews, each the
+![The Customize window on its Themes tab: a grid of all nineteen themes' previews, each the
 whole desktop with a terminal and the panels in that theme, with Mire chosen](images/theme-switcher.webp)
 
 ## The themes bromigOS ships

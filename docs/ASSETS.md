@@ -425,7 +425,7 @@ resized to WebP for the repository.
     animated WebP loops cut from the pictures in this folder by `tools/media/clip.py`, from the
     storyboards in `tools/media/clips/` (a slow push in on each still, crossfades, no sound),
     under 2 MB each. They contain nothing the stills don't.
-  - `theme-switcher.webp`: the Customize window on its Themes tab, with all eleven
+  - `theme-switcher.webp`: the Customize window on its Themes tab, with all nineteen
     themes' previews (each the whole 1920×1080 desktop, drawn in the nested desktop),
     Mire chosen, over the Wick (`tools/screenshots/render.py`, `theme-switcher`: the
     switcher's own renderer, `tools/theme-switcher/render.sh` with
@@ -552,7 +552,7 @@ no likeness and no lab hosts.
 - **`theme-cinder.webp`**, on the Themes and worlds page. The desktop in Cinder, rendered
   offscreen with demo readings (`tools/screenshots/render.py`, `theme-cinder`).
 - **`theme-switcher.webp`**, on the Themes and worlds page. The Customize window on its
-  Themes tab over the Wick, with all eleven themes' previews and Mire chosen, rendered
+  Themes tab over the Wick, with all nineteen themes' previews and Mire chosen, rendered
   offscreen with demo readings (`tools/screenshots/render.py`, `theme-switcher`). The
   same picture as the docs'.
 - **`customize-widgets.webp`**, on the Themes and worlds page. The Customize window on its

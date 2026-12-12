@@ -269,7 +269,7 @@ sources = ["desktop/settings/bromigos_settings/", "desktop/settings/pages/", "de
 [[assets]]
 id = "theme-switcher"
 out = ["docs/images/theme-switcher.webp", "manual/src/images/theme-switcher.webp"]
-shows = "Customize on its Themes tab, all eleven previews"
+shows = "Customize on its Themes tab, all nineteen previews"
 shown_in = ["docs/theming.md", "manual/src/themes-and-worlds.md"]
 how = "render"
 job = "render"
