@@ -43,6 +43,7 @@ MODULES = {
     "qrcode": "python-qrcode",
     "rich": "python-rich",
     "textual": "python-textual",
+    "uvicorn": "uvicorn",
     "websockets": "python-websockets",
     # ours: what another bromigOS package installs into /usr/lib/bromigos/lib
     "bromigos_homelab": "bromigos-lab",

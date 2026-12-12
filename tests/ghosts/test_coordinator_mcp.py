@@ -808,7 +808,7 @@ class OverStdio(Base):
 
     def test_http_is_the_reads_alone_on_the_loopback(self):
         for args in (["--tools", "reads", "--listen", "0.0.0.0:8765"], ["--tools", "all", "--listen", "127.0.0.1:8765"],
-                     ["--tools", "reads", "--listen", "10.0.0.5:8765"]):
+                     ["--tools", "reads", "--listen", "203.0.113.5:8765"]):
             p = subprocess.run([sys.executable, str(REPO / "bin" / "bromigos-mcp"), "serve", "--transport", "http", *args],
                                capture_output=True, text=True, env=self.env(), timeout=30)
             self.assertEqual(p.returncode, 2, args)
