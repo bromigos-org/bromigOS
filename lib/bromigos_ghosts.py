@@ -429,10 +429,11 @@ class Store:
                 raise Unreachable(clean(str(reason), 120) or "no answer")
         raise Denied("the store refused your sign-in. Run `bromigos login` again.")
 
-    def send(self, method, path, body, params=None):
-        """The JSON answer to a write (POST or PUT with a JSON body). Never cached, never from the
-        cache: a write the store didn't answer is Unreachable."""
-        with self._request(self._path(path, params), method=method, body=body) as r:
+    def send(self, method, path, body, params=None, timeout=None):
+        """The JSON answer to a write (POST or PUT with a JSON body), or to a read the store answers
+        only to a POST (the coordinator's seat's reads, which wait for the company's broker: a longer
+        `timeout`). Never cached, never from the cache: a request the store didn't answer is Unreachable."""
+        with self._request(self._path(path, params), method=method, body=body, timeout=timeout) as r:
             raw = r.read(1 << 20)
         try:
             out = json.loads(raw) if raw.strip() else {}

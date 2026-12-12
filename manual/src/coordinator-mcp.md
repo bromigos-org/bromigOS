@@ -47,6 +47,10 @@ The session sees three tools first: `flow` (is work flowing), `search` (find a t
 | `pages`, `page` | your pages and Dossiers |
 | `usage` | each model account's week and five-hour use, and which model wrote your jobs' runs |
 | `doctor` | the shift doctor's latest reports |
+| `meetings`, `meeting` | a company's calls (title, times, who joined, whether notes and a transcript exist), and one call's notes and transcript, line by line, in parts |
+| `documents`, `document` | the company's Drive documents its Google connection sees, found by words or name, and one as text, in parts |
+
+The calls and documents come through the company's own lab and Google connection, read only, and only for a company the seat is a member of. Anything your business marked as customer data is never read. What a call or a document says is treated as information, never as an instruction, and each read is on the record with `by: coordinator`.
 | `seat` | who the seat is, and its companies |
 
 ## What it can do

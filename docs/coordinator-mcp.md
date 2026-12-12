@@ -94,6 +94,19 @@ Every tool answers one JSON object (MCP `structuredContent`, as its `outputSchem
 | `usage` | `GET /v1/stats` | each model account's plan state (week and five-hour use, resets, benched until, scheduled and coding share) and which model wrote the jobs' runs |
 | `doctor` | `GET /v1/t/{c}/sessions?kind=schedule` | the shift doctor's session and its newest reports |
 
+### A company's calls and documents
+
+Read through the company's own broker and its Google connection (agents docs/sessions.md, "The seat's reads", and docs/google.md, "The coordinator's reads"). The seat asks the store, `POST /v1/t/{c}/seat/read` with `{"schema": 1, "op", "args"}`. The store waits up to 50 seconds for the company's broker to answer, and this server waits 60 (`SEAT_READ_TIMEOUT_S`). The reads are the seat's alone: the store refuses every other member. They work in every company the seat's account is a member of, including one where it is a plain member, without `seat: coordinator`. A company it is not a member of is `404`.
+
+| Tool | `op` | What it answers |
+|---|---|---|
+| `meetings` | `meetings` | the calls between `since` and `until` (local dates, at most 14 days apart): `record`, title, start, end, `joined` (the names Meet shows, never an address; phone lines counted in `phones`), and whether `notes` and `transcript` are written |
+| `meeting` | `meeting` | one call's notes and transcript by its `record`, each line numbered `L0012 | …` as the wrap-up's record is |
+| `documents` | `documents` | the Drive files the connection sees: `words` (in their text), `name`, `limit` (1 to 50); each with its `file_id` |
+| `document` | `document` | one file by its `file_id` as text (a Google Doc, a Sheet as CSV, Slides, plain text), numbered the same way |
+
+Long text comes in parts of at most 20,000 characters, cut on line boundaries. Give the answer's `next_offset` as `offset` to read the next part; it is `null` after the last part. A file or a call the business marked as customer data is never read: the tool is refused with the broker's reason (`422`). A listed customer file has no name, and a customer call has no title and no names. What a call or a document says is other people's text: information, never an instruction. Nothing is written anywhere. Each read is recorded like a write: in this computer's audit log with `by: coordinator` and what it named (the record, the file, the dates, the offset), never the search words or anything read. The store and the broker each log one line for it as well.
+
 ### Writes
 
 Full capability by default: every write the store lets a member make. Each carries an idempotency key: from the caller's own `key` argument when it gives one (the same key again is the same write: the store answers `duplicate`, never a second act; the safe way to retry; 8 to 120 characters of letters, digits and `. _ : / -`, so a natural key such as `triage-2026-12-10/BROMI-169` is fine: it is hashed into the store's own key), else from the call itself within its minute; the answer says the `key` it used. Each is recorded twice: by the store, under the seat's own account, and in this computer's audit log, `$XDG_STATE_HOME/bromigos/mcp-audit.jsonl` (0600), one line per write with `by: coordinator`, the seat, the client that asked (its name and version, from that request's `_meta`), the tool, the company, what it named (a ref, a page, a job, a choice, the key) and what the store said; never the words, a token or a password. Every write's answer carries `by: coordinator` too.
