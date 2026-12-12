@@ -291,7 +291,7 @@ and nothing is written.
 | `wezterm.toml.tpl` | The terminal palette, as a WezTerm colour scheme named `bromigos` | `~/.config/wezterm/colors/bromigos.toml`, a link the `apps` hook makes; `wezterm.lua` picks the scheme |
 | `fastfetch.jsonc.tpl` | A whole fastfetch config: its keys, title, values, bars and logo in the theme's colours | `~/.config/fastfetch/config.jsonc`, a link the `apps` hook makes where you have no config of your own |
 | `starship.toml.tpl` | A whole starship prompt config: a palette named `bromigos` of the theme's colours, and the prompt's modules styled with it | `~/.config/starship.toml` (or `$STARSHIP_CONFIG`), a link the `apps` hook makes where you have no config of your own |
-| `yazi.toml.tpl` | The yazi file manager's colours, as a yazi flavor named `bromigos` | `~/.config/yazi/flavors/bromigos.yazi/flavor.toml`, a link the `apps` hook makes; yazi's `theme.toml` picks the flavor |
+| `yazi.toml.tpl` | The yazi file manager's colours, as a yazi flavor named `bromigos` | `~/.config/yazi/flavors/bromigos.yazi/flavor.toml` by default (see [Connect an app to the theme](#connect-an-app-to-the-theme) for the overrides), a link the `apps` hook makes; yazi's `theme.toml` picks the flavor |
 | `dunst.conf.tpl` | Notification colours | a drop-in in `~/.config/dunst/dunstrc.d/` |
 | `hyprland.lua.tpl` | Border and shadow colours, and a table of every colour | `hyprland.lua`, by `dofile` |
 | `kde.colors.tpl` | The Qt colour scheme, named `Bromigos` | `~/.local/share/color-schemes/Bromigos.colors` |
@@ -382,17 +382,26 @@ installed and nothing is at that path yet. WezTerm reads the scheme when it star
 reloads its config; the hook never signals it.
 
 ```toml
-# yazi, in ~/.config/yazi/theme.toml
+# yazi, in theme.toml in its config folder (below), ~/.config/yazi by default
 [flavor]
 dark = "bromigos"
 light = "bromigos"
 ```
 
-For yazi, the `apps` hook links `~/.config/yazi/flavors/bromigos.yazi/flavor.toml` to
-`current/yazi.toml`, when yazi is installed and nothing is at that path yet. If you set
-`YAZI_CONFIG_HOME`, or `XDG_CONFIG_HOME`, the link goes in that folder instead, as yazi
-reads it. The flavor sets only colours, so yazi's own icons and symbols stay. yazi reads it
-when it starts. The hook never runs or signals yazi.
+For yazi, the `apps` hook links `flavors/bromigos.yazi/flavor.toml` in yazi's config
+folder to `current/yazi.toml`, when yazi is installed and nothing is at that path yet. The
+`[flavor]` lines go in `theme.toml` in the same folder. yazi uses the first of these that
+applies, and the hook does the same; a variable counts only when it is an absolute path:
+
+1. `YAZI_CONFIG_HOME` set: `$YAZI_CONFIG_HOME/theme.toml` and
+   `$YAZI_CONFIG_HOME/flavors/bromigos.yazi/flavor.toml`, with no `yazi/` folder between.
+2. `XDG_CONFIG_HOME` set: `$XDG_CONFIG_HOME/yazi/theme.toml` and
+   `$XDG_CONFIG_HOME/yazi/flavors/bromigos.yazi/flavor.toml`.
+3. Neither: `~/.config/yazi/theme.toml` and
+   `~/.config/yazi/flavors/bromigos.yazi/flavor.toml`.
+
+The flavor sets only colours, so yazi's own icons and symbols stay. yazi reads it when it
+starts. The hook never runs or signals yazi.
 
 ```ini
 # foot, in foot.ini, at the top, before any [section]
