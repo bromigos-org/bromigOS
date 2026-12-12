@@ -55,13 +55,13 @@
  },
  "clip-desktop-tour": {
   "by": "media run",
-  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
+  "commit": "85968334e6b7788cf8b905514e0cc843be71d1ee",
   "files": 7,
-  "made": "2026-11-30T07:04Z",
+  "made": "2026-12-12T00:43Z",
   "outs": {
-   "docs/images/desktop-tour.webp": "b6051288ebe3467be4c39414d31f90deb7aa3747"
+   "docs/images/desktop-tour.webp": "7f63cbcfaecce0694827e6bf3c429e32d046d920"
   },
-  "sources": "70e4c75b9eb56d1f8eafacaa479a97d63a345ab14d2ca91da1354f5dc4b39d45"
+  "sources": "d6674adacb001239f0072d1f04c8f2233f909f5350631db44d62cf41f69a889e"
  },
  "customize-widgets": {
   "by": "media run",
@@ -76,11 +76,11 @@
  },
  "den-colour-themes": {
   "by": "media run",
-  "commit": "6c3ae8ae487739b65cc0664a70df2637d388704a",
+  "commit": "35e79c9f1b5e0f24bddbd1e85e13ff397469aef8",
   "files": 201,
-  "made": "2026-12-11T22:20Z",
+  "made": "2026-12-12T00:46Z",
   "outs": {
-   "docs/images/den-colour-themes.webp": "4c77dfda2e385f6d09f3ceb570661eec5fee6c32"
+   "docs/images/den-colour-themes.webp": "ee8aec15d7158ac5e14e6989b67e3ddf69074eed"
   },
   "sources": "65de8e00124215d95fc14d45e05ccaeff357ab6b5f172c4e51e070f0c3875d83"
  },
@@ -602,14 +602,14 @@
   "sources": "5bb4fcd489f67e7168afcffcea3b2ff2ddd3a7f23bbb39e63544747dab0330eb"
  },
  "panels-cinder": {
-  "by": "history",
-  "commit": "421add43a92438a390766ea5b3332d1070f49761",
-  "files": 25,
-  "made": "2026-10-09T16:47:39-07:00",
+  "by": "media run",
+  "commit": "35e79c9f1b5e0f24bddbd1e85e13ff397469aef8",
+  "files": 127,
+  "made": "2026-12-12T00:46Z",
   "outs": {
-   "docs/images/panels-cinder.webp": "736fa18010f1309cd6640b9b08f5fb21f18cee04"
+   "docs/images/panels-cinder.webp": "5c5c0bf8240f753bb0502c339602e71b37b7e1c6"
   },
-  "sources": "6db627a80768c3b8cd110b93dc1c3235b4883c476721af970ab3275a04e9b5ce"
+  "sources": "c98307912a3adaa96fcdbcff53bdaae7387fdbc41cd3cfae52b3f2c7fa34063b"
  },
  "readme-emblem": {
   "by": "history",
@@ -1001,9 +1001,9 @@
  },
  "theme-cinder": {
   "by": "media run",
-  "commit": "6c3ae8ae487739b65cc0664a70df2637d388704a",
+  "commit": "35e79c9f1b5e0f24bddbd1e85e13ff397469aef8",
   "files": 476,
-  "made": "2026-12-11T22:20Z",
+  "made": "2026-12-12T00:46Z",
   "outs": {
    "docs/images/cinder-desktop.webp": "cd1a5626987c6a60aab02e1b63b902ac26aad84a",
    "manual/src/images/theme-cinder.webp": "cd1a5626987c6a60aab02e1b63b902ac26aad84a"
@@ -1011,26 +1011,26 @@
   "sources": "b558e10c68c02a5bca72476d574895a0e59c19aae3f6b2f4d40856a8a4d1ad22"
  },
  "theme-switcher": {
-  "by": "media run",
-  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
-  "files": 287,
-  "made": "2026-11-30T07:01Z",
+  "by": "locked by hand",
+  "commit": "35e79c9f1b5e0f24bddbd1e85e13ff397469aef8",
+  "files": 460,
+  "made": "2026-12-11T16:45:09-08:00",
   "outs": {
-   "docs/images/theme-switcher.webp": "023216afa662443e278db19b25dc221c4c3b61a3",
-   "manual/src/images/theme-switcher.webp": "023216afa662443e278db19b25dc221c4c3b61a3"
+   "docs/images/theme-switcher.webp": "5e086d602bfe6384b1940dd1719a984c9854ea3c",
+   "manual/src/images/theme-switcher.webp": "5e086d602bfe6384b1940dd1719a984c9854ea3c"
   },
-  "sources": "9d246b1d89d2ec3e787b23013a2e7cd2db9eac3764aa8b680bc360ef577770de"
+  "sources": "a99ff94e3a8426358e27576835c0436b38e14615c43401ed45c3e4fbf3077bd2"
  },
  "themes-grid": {
-  "by": "media run",
-  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
-  "files": 556,
-  "made": "2026-11-30T07:01Z",
+  "by": "locked by hand",
+  "commit": "35e79c9f1b5e0f24bddbd1e85e13ff397469aef8",
+  "files": 745,
+  "made": "2026-12-11T16:45:09-08:00",
   "outs": {
-   "docs/images/themes-grid.webp": "d768a162e7ba814bb7288ec50ba7ededb191f893",
-   "manual/src/images/themes-grid.webp": "d768a162e7ba814bb7288ec50ba7ededb191f893"
+   "docs/images/themes-grid.webp": "6efe6bc684832be497a173633b5e8cfbbed29b0d",
+   "manual/src/images/themes-grid.webp": "6efe6bc684832be497a173633b5e8cfbbed29b0d"
   },
-  "sources": "759e75b6da4f30e5d49fb390113d9d68cc6544910e13e84dc6cb9edb5a045842"
+  "sources": "69987a8c2a00e5df1a9c4a5bc5d41abe6757781b133310bc7648ad51539facd1"
  },
  "timeline": {
   "by": "media run",
