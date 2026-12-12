@@ -96,7 +96,7 @@ Every tool answers one JSON object (MCP `structuredContent`, as its `outputSchem
 
 ### A company's calls and documents
 
-Read through the company's own broker and its Google connection (agents docs/sessions.md, "The seat's reads", and docs/google.md, "The coordinator's reads"). The seat asks the store, `POST /v1/t/{c}/seat/read` with `{"schema": 1, "op", "args"}`. The store waits up to 50 seconds for the company's broker to answer, and this server waits 60 (`SEAT_READ_TIMEOUT_S`). The reads are the seat's alone: the store refuses every other member, and a company the seat is not a member of is `404`.
+Read through the company's own broker and its Google connection (agents docs/sessions.md, "The seat's reads", and docs/google.md, "The coordinator's reads"). The seat asks the store, `POST /v1/t/{c}/seat/read` with `{"schema": 1, "op", "args"}`. The store waits up to 50 seconds for the company's broker to answer, and this server waits 60 (`SEAT_READ_TIMEOUT_S`). The reads are the seat's alone: the store refuses every other member. They work in every company the seat's account is a member of, including one where it is a plain member, without `seat: coordinator`. A company it is not a member of is `404`.
 
 | Tool | `op` | What it answers |
 |---|---|---|
