@@ -3,7 +3,7 @@ by the lab repository's own playbook (ansible/playbooks/maintenance/nas-shares.y
 own Vault login.
 
 A new share is a merged entry under `shares:` in the lab repository's
-helm/nas-volumes/values.yaml (such as k8s_git_mirrors, for the companies' git mirrors). The
+helm/nas-volumes/values.yaml (one per app that keeps its data on the NAS). The
 playbook reads the NAS's local admin login from Vault (secret/homelab/unifi), so it runs with a
 Vault login that may read that: yours. In order:
 
