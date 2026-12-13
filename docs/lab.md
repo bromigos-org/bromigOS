@@ -38,6 +38,7 @@ shows *unreachable*, and nothing crashes.
 | `bromigos lab connectors`, `list`, `search`, `show` | Browse the connector catalogue: outside services an agent could reach, and what each needs ([lab-connectors.md](lab-connectors.md)). |
 | `bromigos lab connect …` | Run `bromigos setup homelab …`: find services and write `homelab.toml`. |
 | `bromigos lab identity add NAME [--vault-tag TAG] [--apply]` | Get one of the platform's service identities ready in one step. In order, it puts the identity's password in Vault (only when there is none, never shown), seeds the identity with the platform's own seeder, and applies its Vault policy and role with the lab's own playbook, running the playbook's `--check` first. Without `--apply` it changes nothing: it checks what each step needs and says what it would do ([below](#a-service-identity)). |
+| `bromigos lab identity client CLIENT_ID [--apply]` | Get one of the platform's sign-in clients whose secret lives in the lab's Vault ready in one step, such as `homelab-forgejo` for the lab forge. It puts a random secret in Vault where the client's `secret_in_vault` says (only when there is none, never shown), then creates or replaces the client in the account system with it, by the platform's own script. Without `--apply` it changes nothing ([below](#a-sign-in-client)). |
 | `bromigos lab egress-ca COMPANY [--recertify] [--apply] [--homelab PATH]` | Make a company's lane egress CA and proxy token in Vault (`secret/homelab/arc/egress/COMPANY`), or recertify it with new names. It uses the lab repository's own `scripts/egress-ca.sh` and your own Vault login. It never shows a key, a token or a certificate's body. Without `--apply` it changes nothing: it says what it would write ([below](#a-companys-egress-ca)). |
 | `bromigos lab nas shares [--apply] [--homelab PATH]` | Make the NAS shares the lab declares (the lab repository's `helm/nas-volumes/values.yaml`, `shares:`) and the NAS doesn't have yet: the lab repository's own playbook `ansible/playbooks/maintenance/nas-shares.yml`, with your own Vault login (it reads the NAS's admin login from Vault). It runs the playbook's `--check` first, which names the shares it would make; with `--apply` it makes each one with its snapshot schedule, exports it over NFS to the cluster's nodes, and checks again. It never changes or removes a share that exists. Without `--apply` it changes nothing. |
 | `bromigos lab vault apply TAG [--apply] [--homelab PATH]` | Apply one part of the lab's Vault policies and roles: the lab repository's own playbook `ansible/playbooks/services/vault.yml --tags TAG`, with your own Vault login. TAG must be one of that playbook's tags. It runs the playbook's `--check` first; with `--apply` it runs the playbook, then the check again. Without `--apply` it changes nothing ([below](#the-labs-vault-policies)). |
@@ -1248,6 +1249,20 @@ bromigos lab identity add desk-check-example-co --vault-tag desk-check --apply  
 Before any step, it checks that every step can run (the seeder, `node`, `npm`, `gcloud`, `vault`, `ansible-playbook` and the playbook). With `--apply` it also checks your gcloud sign-in, for the account the platform's own deploy settings name. When the sign-in has expired, it runs `gcloud auth login` in your terminal first, then goes on. It stops at the first step that fails. Each step is safe to run again, so after a fix you run the same command. A password already in Vault says "already there, kept" and is never replaced.
 
 The playbook's own screen is cut down to plain lines: each task that adds or changes something, the playbook's own messages, and any failure with Ansible's reason. There are no cows and no timing tables.
+
+## A sign-in client
+
+Some of the platform's sign-in clients belong to a service in the lab, such as the lab forge (`homelab-forgejo`). Their secret must be the same in the account system and in the lab, so it lives in the lab's Vault, where the client's file says (`identity/hydra/clients/<client>.json`, `metadata.secret_in_vault`). `bromigos lab identity client <client>` gets one ready, with your Vault login and a gcloud sign-in as a project owner, using its own up-to-date copy of the platform repository as `identity add` does.
+
+```
+bromigos lab identity client homelab-forgejo            # checks and says, changes nothing
+bromigos lab identity client homelab-forgejo --apply    # does the two steps
+```
+
+1. **The secret.** A random one goes into Vault, only when there is none. It is never shown.
+2. **The client.** The platform's script `identity/deploy/gcp/seed-vault-client.sh` creates or replaces the client in the account system with that secret.
+
+Both steps are safe to run again: an existing secret is kept, and the client is replaced with the same one. The lab's service reads the secret from Vault by itself.
 
 ## The lab's Vault policies
 

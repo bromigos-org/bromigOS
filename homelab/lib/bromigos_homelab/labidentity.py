@@ -34,6 +34,20 @@ adds or changes and any failure.
 Vault's address: $VAULT_ADDR, else the overlay's endpoints.vault; its CA is $VAULT_CACERT
 or ~/.config/homelab/homelab-ca.crt.
 
+`bromigos lab identity client CLIENT_ID`: one of the platform's sign-in clients whose secret
+lives in the lab's Vault (identity/hydra/clients/CLIENT_ID.json with metadata.secret_in_vault,
+such as homelab-forgejo for the lab forge), made ready in one step, in order:
+
+  1. its secret in Vault, where secret_in_vault says: a new random one, written only when
+     there is none (never over one that is there), with your own Vault login. Never shown;
+  2. the client in the account system with that secret, by the platform's own script
+     (identity/deploy/gcp/seed-vault-client.sh CLIENT_ID, with your gcloud sign-in).
+
+    bromigos lab identity client CLIENT_ID [--apply] [--platform PATH]
+
+Without --apply it changes nothing and says what each step would do. Both steps are safe to
+repeat: an existing secret is kept, and the client is created or replaced with it.
+
 Exit status: 0 done (or, without --apply, everything ready), 1 a step failed, 2 a bad
 option or a definition that isn't there, 3 something a step needs is missing.
 """
@@ -57,6 +71,9 @@ NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 TAG = labvault.TAG
 VAULT_REF = re.compile(r"(homelab/arc/[A-Za-z0-9/_-]{1,200}) ([A-Za-z0-9_-]{1,64})")
 SEEDER = os.path.join("identity", "deploy", "gcp", "seed-vault-identity.sh")
+CLIENT_SEEDER = os.path.join("identity", "deploy", "gcp", "seed-vault-client.sh")
+# A client's secret in the lab's Vault: "secret/homelab/<path> <field>" (metadata.secret_in_vault).
+CLIENT_VAULT_REF = re.compile(r"secret/(homelab/[A-Za-z0-9/_-]{1,200}) ([A-Za-z0-9_-]{1,64})")
 PLAYBOOK = labvault.PLAYBOOK
 SEEDER_NEEDS = ("node", "npm", "gcloud", "vault", "bash")
 OK, FAILED, BAD, MISSING = labvault.OK, labvault.FAILED, labvault.BAD, labvault.MISSING
@@ -313,15 +330,92 @@ def add(argv, vault=None, run=run_step, which=shutil.which, fetch=None, gcloud=N
     return OK
 
 
+def client_definition(platform, client_id):
+    path = os.path.join(platform, "identity", "hydra", "clients", f"{client_id}.json")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except FileNotFoundError:
+        raise Stop(f"the platform has no sign-in client {client_id} (no {os.path.relpath(path, platform)}): "
+                   "its definition is a pull request to the platform first", BAD) from None
+    except (OSError, ValueError) as error:
+        raise Stop(f"{path} could not be read ({type(error).__name__})", BAD) from None
+    meta = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
+    match = CLIENT_VAULT_REF.fullmatch(str(meta.get("secret_in_vault") or ""))
+    if data.get("client_id") != client_id or not match or meta.get("placeholder"):
+        raise Stop(f"{path}: its client_id must be {client_id}, it must not be a placeholder, and its "
+                   "metadata.secret_in_vault \"secret/homelab/<path> <field>\"", BAD)
+    return {"path": "secret/" + match.group(1), "field": match.group(2)}
+
+
+def client(argv, vault=None, run=run_step, which=shutil.which, fetch=None, gcloud=None):
+    opts = {"apply": False, "platform": ""}
+    args, client_id = list(argv), ""
+    while args:
+        a = args.pop(0)
+        if a == "--apply":
+            opts["apply"] = True
+        elif a == "--platform" and args:
+            opts["platform"] = args.pop(0)
+        elif not a.startswith("-") and not client_id:
+            client_id = a
+        else:
+            raise Stop(f"unknown option {a[:40]}: bromigos lab identity client CLIENT_ID [--apply]", BAD)
+    if not NAME.fullmatch(client_id):
+        raise Stop("name the client as the platform's file does: bromigos lab identity client homelab-forgejo", BAD)
+    platform = repo(opts["platform"], "BROMIGOS_PLATFORM_REPO", "platform", fetch)
+    found = client_definition(platform, client_id)
+    if vault is None:
+        addr, token = vault_addr(), vault_token()
+        vault = lambda method, path, body=None: vault_call(addr, token, method, path, body)  # noqa: E731
+    seeder = os.path.join(platform, CLIENT_SEEDER)
+    if not os.path.isfile(seeder):
+        raise Stop(f"the platform repository ({platform}) has no {CLIENT_SEEDER}")
+    missing = [tool for tool in SEEDER_NEEDS if not which(tool)]
+    if missing:
+        raise Stop(f"this needs {', '.join(missing)} on this computer (and your gcloud sign-in as a project owner)")
+    apply = opts["apply"]
+    if apply:
+        (gcloud or ensure_gcloud)(platform)
+    say(f"{client_id}: {'doing' if apply else 'checking, changing nothing (--apply does it)'}")
+
+    # 1. its secret in Vault
+    state = password_state(vault, found["path"], found["field"])
+    if state == "no_field":
+        raise Stop(f"{found['path']} is there without the field {found['field']}: it is never overwritten here; "
+                   "add the field yourself, or remove the entry", FAILED)
+    if state == "there":
+        say(f"1. the secret: already there, kept (Vault, {found['path']} {found['field']})")
+    elif apply:
+        made = make_password(vault, found["path"], found["field"])
+        say(f"1. the secret: made in Vault at {found['path']} ({found['field']}), never shown" if made == "made"
+            else f"1. the secret: already there, kept (Vault, {found['path']} {found['field']})")
+    else:
+        say(f"1. the secret: would be made in Vault at {found['path']} ({found['field']}), random, never shown")
+
+    # 2. the client in the account system
+    if not apply:
+        say(f"2. the client: would be created or replaced by the platform's script ({CLIENT_SEEDER} {client_id}), "
+            "with that secret and your gcloud sign-in")
+        say("ready: run it again with --apply")
+        return OK
+    say(f"2. the client: the platform's script ({CLIENT_SEEDER} {client_id})")
+    if run(["bash", seeder, client_id], platform) != 0:
+        say("2. the client: the script failed (its own words are above). Run this again after the fix")
+        return FAILED
+    say(f"done: {client_id} is in the account system with its secret from Vault; the lab reads the same secret")
+    return OK
+
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help", "help") or "--help" in argv or "-h" in argv:
         print(__doc__.strip())
         return OK if argv else BAD
-    if argv[0] != "add":
-        print("bromigos lab identity: the one verb is add. bromigos lab identity --help", file=sys.stderr)
+    if argv[0] not in ("add", "client"):
+        print("bromigos lab identity: the verbs are add and client. bromigos lab identity --help", file=sys.stderr)
         return BAD
     try:
-        return add(argv[1:])
+        return (client if argv[0] == "client" else add)(argv[1:])
     except Stop as stop:
         print(f"bromigos lab identity: {stop.words}", file=sys.stderr)
         return stop.code
