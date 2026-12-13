@@ -43,6 +43,7 @@ shows *unreachable*, and nothing crashes.
 | `bromigos lab nas shares [--apply] [--homelab PATH]` | Make the NAS shares the lab declares (the lab repository's `helm/nas-volumes/values.yaml`, `shares:`) and the NAS doesn't have yet: the lab repository's own playbook `ansible/playbooks/maintenance/nas-shares.yml`, with your own Vault login (it reads the NAS's admin login from Vault). It runs the playbook's `--check` first, which names the shares it would make; with `--apply` it makes each one with its snapshot schedule, exports it over NFS to the cluster's nodes, and checks again. It never changes or removes a share that exists. Without `--apply` it changes nothing. |
 | `bromigos lab vault apply TAG [--apply] [--homelab PATH]` | Apply one part of the lab's Vault policies and roles: the lab repository's own playbook `ansible/playbooks/services/vault.yml --tags TAG`, with your own Vault login. TAG must be one of that playbook's tags. It runs the playbook's `--check` first; with `--apply` it runs the playbook, then the check again. Without `--apply` it changes nothing ([below](#the-labs-vault-policies)). |
 | `bromigos lab gateway-keys [--apply] [--homelab PATH]` | Make the model gateway's missing keys and set every key's model list: the lab repository's own playbook `ansible/playbooks/services/litellm-keys.yml`, with your own Vault login, from the lab repository's current master. Without `--apply` it runs the playbook's `--check` and lists which keys it would make or update, by alias. With `--apply` it runs the playbook, then checks again that every key is there by its alias. It never shows a key ([below](#the-gateways-keys)). |
+| `bromigos lab router [--apply] [--homelab PATH] [--kubeconfig PATH]` | Put the lab's LAN names (the lab repository's `ansible/inventory/group_vars/gateway.yml`, `nginx_services:`) and its wildcard TLS certificates on the gateway: the lab repository's own playbook `ansible/playbooks/gateway/udm.yml`, with your own Vault login and the lab's kubeconfig. Without `--apply` it runs the playbook's `--check --diff` and lists the LAN names it would add, change or remove. With `--apply` it runs the playbook, checks again, and asks the gateway's DNS for every declared name. It never shows a key ([below](#the-gateways-lan-names)). |
 | `bromigos lab link` | Link this computer to your Bromigos account as a lab, from bromigos.org/link ([below](#link-this-computer-to-your-account)). |
 | `bromigos lab target …` | Run `bromigos target …`: choose where AI runs ([targets.md](targets.md)). |
 | Super+Shift+H | Open the Lab deck, a hologram of the rack lit by the same readings. |
@@ -1319,6 +1320,24 @@ bromigos lab gateway-keys --apply    # the check, the playbook, then the check a
 - **What it never shows.** A key's value. It shows aliases, model lists and the Vault path and field a new key goes to. The playbook hides every task that handles a key, and a line that looks like a key or a token is never shown.
 
 Exit status: 0 done (or, without `--apply`, the check passed), 1 the playbook failed or a key isn't there after it, 2 a bad option, 3 something it needs is missing (`ansible-playbook`, a Vault login, the lab repository or its current `master`).
+
+## The gateway's LAN names
+
+The lab's web apps are reached on the LAN by a name of their own, `NAME.<lab domain>`. The gateway answers for those names and its own proxy sends each one on to its app, with the lab's wildcard certificates. The names are the lab repository's `ansible/inventory/group_vars/gateway.yml` `nginx_services:` list. A merged new name reaches the gateway only through the lab's own playbook, `ansible/playbooks/gateway/udm.yml`. That playbook reads the wildcard certificates from the cluster's cert-manager Secrets and its other secrets from Vault, so it needs your logins, and the step is yours:
+
+```
+bromigos lab router            # the playbook's check: which LAN names it would add or change, changes nothing
+bromigos lab router --apply    # the check, the playbook, the check again, then every name asked of the gateway's DNS
+```
+
+- **The lab repository.** The command fetches its own copy, into `~/.cache/bromigos/repos/homelab`, newest from GitHub on every run, as `bromigos lab vault apply` does. `--homelab PATH` uses a folder of yours instead, as it is.
+- **The lab's kubeconfig.** The playbook reads the cluster through the lab repository's `ansible/kubeconfig.yml`, which is never in git. The command links yours into its copy: `--kubeconfig PATH`, else `$BROMIGOS_LAB_KUBECONFIG`, else the one in your own checkout of the lab repository (`~/github.com/bromigos-org/homelab/ansible/kubeconfig.yml`). It never reads the file. A folder given with `--homelab` must have its own.
+- **What it lists.** The playbook's `--check --diff` of the gateway's proxy file, read as names: the LAN names it *would add*, *would change* (a different app behind the name) and *would remove*. Every other task the playbook would change is said by its name, such as a new certificate. After `--apply`, the second check must find no name left to add, change or remove.
+- **The names' check.** After `--apply`, it asks the gateway's own DNS (`dig`) for every declared name. Each must answer with the gateway's LAN address (the lab repository's `udm_lan_ip`). Without `dig` it asks this computer's resolver (`getent`) and says so. A name that doesn't answer, or answers another address, is listed, and the command exits 1.
+- **Your Vault login.** The playbook uses yours: `$VAULT_TOKEN` when it is set, else `~/.vault-token` (`vault login`). The command says which one, and never shows the token. Without either, it stops before anything runs. Vault's CA is `$VAULT_CACERT`, else `~/.config/homelab/homelab-ca.crt` when it is there.
+- **What it never shows.** A key, a token or a certificate's body. The playbook hides the tasks that write the keys, and a line that looks like a key or a certificate is never shown.
+
+Exit status: 0 done (or, without `--apply`, the check passed), 1 the playbook failed or a name isn't on the gateway after it, 2 a bad option, 3 something it needs is missing (`ansible-playbook`, a Vault login, the lab's kubeconfig, the lab repository or its playbook).
 
 ## A provider's key
 
