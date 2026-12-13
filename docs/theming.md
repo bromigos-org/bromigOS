@@ -445,8 +445,9 @@ parse KDL, the language of niri's config, so it can get a gradient wrong both wa
 gradient line that is switched off by a `/* */` block comment or a `/-` before the section
 around it. It misses a gradient on the same line as its section, such as
 `focus-ring { active-gradient ... }`, and one in a file that `config.kdl` includes. So no
-warning doesn't mean no gradient hides the theme's colour. Unverified: whether a colour in an included file also replaces a gradient set
-earlier; this guide was not checked against a running niri.
+warning does not rule out a gradient that hides the theme's colour. Unverified: whether a
+colour in an included file also replaces a gradient set earlier; this guide was not checked
+against a running niri.
 
 ```ini
 # fuzzel, in fuzzel.ini, at the top, before any [section]. Write the full path.
