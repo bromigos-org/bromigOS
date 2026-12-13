@@ -440,7 +440,12 @@ A gradient hides the theme's colour. niri draws `active-gradient`, `inactive-gra
 sets one, the theme's colour doesn't show. To use the theme's colours, delete those
 gradient lines from your `config.kdl`, or comment them out with `//`. Each theme switch, the
 hook names every gradient line it finds in `config.kdl` (or `$NIRI_CONFIG`), on its error
-output. Unverified: whether a colour in an included file also replaces a gradient set
+output. This warning is best-effort. The hook reads the file one line at a time and doesn't
+parse KDL, the language of niri's config, so it can get a gradient wrong both ways. It flags a
+gradient line that is switched off by a `/* */` block comment or a `/-` before the section
+around it. It misses a gradient on the same line as its section, such as
+`focus-ring { active-gradient ... }`, and one in a file that `config.kdl` includes. So no
+warning doesn't mean no gradient hides the theme's colour. Unverified: whether a colour in an included file also replaces a gradient set
 earlier; this guide was not checked against a running niri.
 
 ```ini
