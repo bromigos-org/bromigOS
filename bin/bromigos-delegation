@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+# bromigos:summary=Let your own VECTOR act as you in each of your companies: connect, status, disconnect (also `bromigos vector connect`)
+# bromigos:args=connect [--scope "..."] [--no-browser] | status [--json] | disconnect
+# bromigos:examples=bromigos vector connect; bromigos vector status; bromigos vector disconnect
+"""bromigos-delegation (`bromigos vector connect | status | disconnect`, package bromigos-core).
+
+Everyone has their own VECTOR, which acts as that person with exactly their membership and role
+in each company they belong to; it has no seat of its own (lib/bromigos_delegate.py, the
+platform's docs/cli-contract.md section 14).
+
+  connect      grant it once: your browser shows what VECTOR may do as you, you choose Allow, and
+               the grant (a refresh token and VECTOR's key) goes to your own Vault entry,
+               secret/personal/<your account id>/vector, with your own Vault token. Nothing secret
+               is printed. --scope picks fewer of: ghosts:answer ghosts:send (openid
+               offline_access lab:read are always asked).
+  status       whether it's connected, and your role in each company as VECTOR sees it (it signs
+               in with the delegation itself, so this proves it works).
+  disconnect   revoke the grant and delete the Vault entry; VECTOR's next call as you is refused.
+
+The sign-in system's address: BROMIGOS_AUTH_URL, else https://auth.bromigos.org. Vault: the
+`vault` command with your VAULT_ADDR and token. The store: ~/.config/bromigos/ghosts.toml's url.
+"""
+import json
+import os
+import sys
+
+for d in (os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib"), "/usr/lib/bromigos/lib"):
+    if os.path.isfile(os.path.join(d, "bromigos_delegate.py")):
+        sys.path.insert(0, d)
+        break
+import bromigos_delegate as D  # noqa: E402
+
+USAGE = "usage: bromigos vector connect [--scope \"...\"] [--no-browser] | status [--json] | disconnect"
+
+
+def _auth():
+    return (os.environ.get("BROMIGOS_AUTH_URL") or D.AUTH).rstrip("/")
+
+
+def _vault(sub):
+    return D.CliVault(D.vault_path(sub))
+
+
+def connect(args):
+    scope, browser = " ".join(D.SCOPES), True
+    while args:
+        a = args.pop(0)
+        if a == "--scope" and args:
+            extra = args.pop(0).split()
+            scope = " ".join(dict.fromkeys([*D.REQUIRED, *extra]))
+        elif a == "--no-browser":
+            browser = False
+        else:
+            print(USAGE, file=sys.stderr)
+            return 2
+    opener = None
+    if browser:
+        try:
+            import bromigos_login
+            opener = bromigos_login.open_browser if bromigos_login.graphical() else None
+        except ImportError:
+            opener = None
+    record = D.connect(_vault, scope=scope, auth=_auth(), open_url=opener)
+    print(f"VECTOR is connected as you ({record['sub']}): {record['scope']}.")
+    print(f"The grant is in your Vault at {record['vault']}; nothing secret was printed.")
+    print("Every company records what it does as \"VECTOR for you\". `bromigos vector status` checks it; "
+          "`bromigos vector disconnect` ends it.")
+    return 0
+
+
+def status(args):
+    as_json = args == ["--json"]
+    if args and not as_json:
+        print(USAGE, file=sys.stderr)
+        return 2
+    record = D.read_record()
+    if record is None:
+        out = {"connected": False, "next": "bromigos vector connect"}
+        print(json.dumps(out) if as_json else "Not connected to your companies: `bromigos vector connect` lets VECTOR act as you.")
+        return 1
+    out = {"connected": True, "sub": record["sub"], "vault": record["vault"], "scope": record.get("scope"),
+           "connected_at": record.get("connected_at"), "key": record["jkt"][:12], "companies": []}
+    try:
+        delegation = D.Delegation(_vault(record["sub"]))
+        delegation.token()
+        import bromigos_ghosts as G
+        cfg = G.load_config()
+        import tempfile
+        with tempfile.TemporaryDirectory() as empty:     # never an answer kept from your own sign-in
+            me = G.Store(cfg["url"], delegation=delegation, cache=G.Cache(empty, cfg["url"])).get("/v1/me", cached=False)
+        out["companies"] = [{"company": t.get("slug"), "role": t.get("role")} for t in me.get("tenants") or []]
+    except D.Revoked as e:
+        out.update(connected=False, problem=str(e), next="bromigos vector connect")
+    except Exception as e:  # noqa: BLE001 (the store or Vault: said in words, never a token)
+        out.update(problem=f"{type(e).__name__}: {str(e)[:200]}")
+    if as_json:
+        print(json.dumps(out))
+    else:
+        print(f"VECTOR acts as you ({out['sub']}) since {out.get('connected_at') or '?'}, key {out['key']}…, "
+              f"scopes {out.get('scope') or '?'}.")
+        for c in out["companies"]:
+            print(f"  {c['company']}: {c['role']}")
+        if out.get("problem"):
+            print(f"  Not working now: {out['problem']}" + (f" ({out['next']})" if out.get("next") else ""))
+        elif not out["companies"]:
+            print("  You belong to no company in the lab's session store yet.")
+    return 0 if out["connected"] and not out.get("problem") else 1
+
+
+def disconnect(args):
+    if args:
+        print(USAGE, file=sys.stderr)
+        return 2
+    record = D.read_record()
+    if record is None:
+        print("Not connected here (no ~/.config/bromigos/vector.json). If you connected elsewhere, disconnect there, "
+              "or end it in Settings → Devices (\"your VECTOR\").")
+        return 1
+    said = D.disconnect(_vault(record["sub"]), auth=_auth())
+    D.drop_record()
+    print(said[0].upper() + said[1:] + ".")
+    return 0
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0
+    verb, rest = argv[0], list(argv[1:])
+    run = {"connect": connect, "status": status, "disconnect": disconnect}.get(verb)
+    if run is None:
+        print(USAGE, file=sys.stderr)
+        return 2
+    try:
+        return run(rest)
+    except D.DelegateError as e:
+        print(f"bromigos vector {verb}: {e}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -220,6 +220,29 @@ If your [homelab](homelab.md) keeps his notes in an ECHOMANCER memory service, c
 memory clears them there too. A VECTOR that's running can still recall them for up to ten
 minutes, until he next reads the list. `bromigos vector restart` makes him forget at once.
 
+## Let VECTOR act as you in your companies
+
+Your VECTOR can work in each company you belong to, as you: read how work is going, pass your
+words to that company's own agent, and follow what happens to them. He does it with **your own
+membership and role** in each company, nothing more and nothing less. He never gets an account or
+a seat of his own there.
+
+1. Run `bromigos vector connect`. Your browser shows what VECTOR may do as you, and what stays
+   yours: moving money, reading secrets, anything legal and sending mail as you. Choose
+   **Allow**.
+2. The grant goes to your own Vault entry (`secret/personal/<your account id>/vector`), written
+   with your own Vault sign-in. Nothing secret is printed. It is bound to VECTOR's own key, so a
+   copy of it is useless to anyone else.
+3. `bromigos vector status` says whether he's running, then signs in as you and lists your role
+   in each company, to show the grant works.
+
+Every company records what VECTOR does there as "VECTOR for <your name>". He never changes a
+company's agent, its rules, its members or its code. If you stop him, every company's own
+agent carries on as before.
+
+To end it, run `bromigos vector disconnect`, or go to your account's Settings, then Devices,
+then "your VECTOR". His next call as you is refused.
+
 ## If VECTOR doesn't answer
 
 - If the bar shows a red VECTOR OFF, his [emergency switch](#the-emergency-switch) is off.

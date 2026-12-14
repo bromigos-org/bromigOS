@@ -22,6 +22,9 @@ Never the owner's `bromigos login`, never a root token.
                                         loopback only: VECTOR's brain in the lab, from beside it
                                         in its own pod (docs/coordinator-mcp.md)
   bromigos mcp check [--seat NAME]      sign in as the seat, and say who it is and what it can read
+  bromigos mcp serve|check --delegation as the person who connected VECTOR (`bromigos vector connect`),
+                                        with their own role in each company and no seat: the
+                                        target, the seat being scaffolding (docs/coordinator-mcp.md)
   bromigos mcp tools                    the tools, one line each
   bromigos mcp install --project DIR [--seat NAME] [--platform PATH]
                                         add the server to DIR/.mcp.json and turn it on in
@@ -95,6 +98,33 @@ def store_for(seat_name=S.DEFAULT, environ=os.environ):
                 raise G.SignedOut(f"the seat {seat_name} couldn't sign in: {e}") from None
 
         store = G.Store(cfg["url"], token=token, refresh=seat.refresh, cache=G.Cache(G.cache_dir(environ), cfg["url"]))
+        return T.long_lived(store), cfg
+    return make
+
+
+def delegation_of(environ=os.environ):
+    """A person's delegation to VECTOR (lib/bromigos_delegate.py), instead of a seat. In the lab (VECTOR's
+    service in the person's space): BROMIGOS_DELEGATION_SUB (their account id), BROMIGOS_DELEGATION_VAULT_ROLE
+    (the pod's Kubernetes role in Vault) and VAULT_ADDR; the pod reads and updates that one entry. On the
+    person's own computer: the record `bromigos vector connect` left (~/.config/bromigos/vector.json) and
+    their own `vault` command."""
+    import bromigos_delegate as D
+    role = environ.get("BROMIGOS_DELEGATION_VAULT_ROLE", "").strip()
+    if role:
+        sub = environ.get("BROMIGOS_DELEGATION_SUB", "").strip()
+        addr = environ.get("VAULT_ADDR", "").strip() or "http://vault.vault.svc:8200"
+        return D.Delegation(D.HttpVault(D.vault_path(sub), addr, role))
+    record = D.read_record(environ)
+    if record is None:
+        raise D.DelegateError("no delegation here: `bromigos vector connect` grants it")
+    return D.Delegation(D.CliVault(D.vault_path(record["sub"]), environ=environ))
+
+
+def delegated_store_for(environ=os.environ):
+    """The store as the person, through their delegation (DPoP-bound): no seat, no password."""
+    def make():
+        cfg = G.load_config(environ)
+        store = G.Store(cfg["url"], delegation=delegation_of(environ), cache=G.Cache(G.cache_dir(environ), cfg["url"]))
         return T.long_lived(store), cfg
     return make
 
@@ -193,7 +223,7 @@ def listen_address(listen):
     return host, int(port)
 
 
-def serve(seat, catalogue="entry", transport="stdio", text="short", listen="127.0.0.1:8765"):
+def serve(seat, catalogue="entry", transport="stdio", text="short", listen="127.0.0.1:8765", delegation=False):
     logging.basicConfig(stream=sys.stderr, level=os.environ.get("BROMIGOS_MCP_LOG", "WARNING").upper(),
                         format="bromigos mcp: %(message)s")
     address = None
@@ -208,7 +238,8 @@ def serve(seat, catalogue="entry", transport="stdio", text="short", listen="127.
             return 2
     try:
         import anyio
-        srv = server(T.Tools(store_for(seat), only=T.READS if catalogue == "reads" else None), catalogue, text)
+        maker = delegated_store_for() if delegation else store_for(seat)
+        srv = server(T.Tools(maker, only=T.READS if catalogue == "reads" else None), catalogue, text)
         if address:
             import uvicorn
     except ImportError as e:
@@ -224,8 +255,20 @@ def serve(seat, catalogue="entry", transport="stdio", text="short", listen="127.
     return 0
 
 
-def check(seat):
+def check(seat, delegation=False):
     """Sign in as the seat and read who it is: exit 0 when it can read at least one company."""
+    if delegation:
+        import bromigos_delegate as D
+        try:
+            failed, me = T.Tools(delegated_store_for()).call("seat", {})
+        except (D.DelegateError, G.Problem) as e:
+            print(f"bromigos mcp: {getattr(e, 'words', None) or e}", file=sys.stderr)
+            return 1
+        if failed:
+            print(f"bromigos mcp: the delegation couldn't read the store: {me.get('error')}", file=sys.stderr)
+            return 1
+        print(f"VECTOR for account {me.get('sub')}: {', '.join(c.get('company', '?') for c in me.get('companies') or []) or 'no company'}.")
+        return 0 if me.get("companies") else 1
     try:
         who = S.Seat(seat).who()
         failed, me = T.Tools(store_for(seat)).call("seat", {})
@@ -303,6 +346,7 @@ def main(argv):
     p = argparse.ArgumentParser(prog="bromigos mcp", add_help=False)
     p.add_argument("action", nargs="?", default="serve", choices=("serve", "check", "tools", "install"))
     p.add_argument("--seat", default=S.DEFAULT)
+    p.add_argument("--delegation", action="store_true")
     p.add_argument("--project")
     p.add_argument("--platform")
     p.add_argument("--tools", dest="catalogue", default="entry", choices=("entry", "reads", "all"))
@@ -325,13 +369,13 @@ def main(argv):
         print(f"MCP {SPEC}; listed first: {', '.join(T.ENTRY)} (serve --tools all lists every one)")
         return 0
     if args.action == "check":
-        return check(args.seat)
+        return check(args.seat, args.delegation)
     if args.action == "install":
         if not args.project:
             print("bromigos mcp install: --project DIR (the directory the coordinator's Claude Code session starts in)", file=sys.stderr)
             return 2
         return install(args.project, args.seat, args.platform)
-    return serve(args.seat, args.catalogue, args.transport, args.text, args.listen)
+    return serve(args.seat, args.catalogue, args.transport, args.text, args.listen, args.delegation)
 
 
 if __name__ == "__main__":

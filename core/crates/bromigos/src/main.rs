@@ -113,7 +113,8 @@ enum Cmd {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<OsString>,
     },
-    /// VECTOR (any bromigos-holo command: off, on, vector, ask, status, mute, …)
+    /// VECTOR (any bromigos-holo command: off, on, vector, ask, status, mute, …; and
+    /// connect, disconnect: let him act as you in your companies, bromigos-delegation)
     #[command(disable_help_flag = true)]
     Vector {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -818,7 +819,7 @@ fn run(paths: &Paths, dirs: &[std::path::PathBuf], cmd: Cmd) -> Result<i32> {
         Cmd::Anim(a) => anim_cmd(paths, a),
         Cmd::Live { args } => live_cmd(paths, args),
         Cmd::Fieldkit { args } => fieldkit::fieldkit_cmd(args),
-        Cmd::Vector { args } => Ok(exec_or_report(&paths.holo_bin, &args)),
+        Cmd::Vector { args } => Ok(vector_cmd(paths, dirs, &args)),
         Cmd::Wallpaper { args } => Ok(exec_or_report(&paths.wallpaper_bin, &args)),
         Cmd::Profile(a) => profile_cmd(paths, a),
         Cmd::Art(a) => art::art_cmd(paths, a),
@@ -1111,6 +1112,41 @@ fn setup_homelab_with_file(argv: &[OsString]) -> bool {
                 || a == "--answers"
                 || a.starts_with("--answers=")
         })
+}
+
+/// What `bromigos vector …` runs: the delegation's words (connect, disconnect) go to
+/// bromigos-delegation, his status is the daemon's and then the delegation's, and every other
+/// word is bromigos-holo's.
+fn vector_route(args: &[OsString]) -> VectorRoute {
+    match (args.first().and_then(|a| a.to_str()), args.len()) {
+        (Some("connect" | "disconnect"), _) => VectorRoute::Delegation,
+        (Some("status"), 1) => VectorRoute::Both,
+        _ => VectorRoute::Holo,
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum VectorRoute {
+    Holo,
+    Delegation,
+    Both,
+}
+
+fn vector_cmd(paths: &Paths, dirs: &[std::path::PathBuf], args: &[OsString]) -> i32 {
+    let delegation = commands::find(dirs, "bromigos-delegation");
+    match (vector_route(args), delegation) {
+        (VectorRoute::Delegation, Some(d)) => exec_or_report(&d, args),
+        (VectorRoute::Delegation, None) => {
+            eprintln!("bromigos vector: bromigos-delegation isn't installed (bromigos-core)");
+            127
+        }
+        (VectorRoute::Both, Some(d)) => {
+            // His daemon first (as before), then whether he can act as you in your companies.
+            let _ = Command::new(&paths.holo_bin).args(args).status();
+            exec_or_report(&d, args)
+        }
+        _ => exec_or_report(&paths.holo_bin, args),
+    }
 }
 
 fn exec_or_report(prog: &Path, args: &[OsString]) -> i32 {
@@ -3311,4 +3347,26 @@ fn dens(paths: &Paths) -> Vec<String> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod vector_route_tests {
+    use super::{VectorRoute, vector_route};
+    use std::ffi::OsString;
+
+    fn words(w: &[&str]) -> Vec<OsString> {
+        w.iter().map(OsString::from).collect()
+    }
+
+    #[test]
+    fn the_delegation_words_and_status_and_everything_else() {
+        assert_eq!(vector_route(&words(&["connect"])), VectorRoute::Delegation);
+        assert_eq!(vector_route(&words(&["connect", "--scope", "ghosts:send"])), VectorRoute::Delegation);
+        assert_eq!(vector_route(&words(&["disconnect"])), VectorRoute::Delegation);
+        assert_eq!(vector_route(&words(&["status"])), VectorRoute::Both);
+        assert_eq!(vector_route(&words(&["status", "--json"])), VectorRoute::Holo);
+        assert_eq!(vector_route(&words(&["ask", "hi"])), VectorRoute::Holo);
+        assert_eq!(vector_route(&words(&["off"])), VectorRoute::Holo);
+        assert_eq!(vector_route(&words(&[])), VectorRoute::Holo);
+    }
 }

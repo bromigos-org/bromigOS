@@ -78,7 +78,8 @@ This page lists the commands by task first, then each one in full.
 
 | Command | What it does |
 |---|---|
-| [`bromigos vector`](#bromigos-vector) | Talk to [VECTOR](vector.md) and control him: `bromigos vector ask "…"`, `bromigos vector status`, and his emergency switch, `bromigos vector off` and `on`. |
+| [`bromigos vector`](#bromigos-vector) | Talk to [VECTOR](vector.md) and control him: `bromigos vector ask "…"`, `bromigos vector status`, and his emergency switch, `bromigos vector off` and `on`. `bromigos vector connect` lets him [act as you in your companies](vector.md#let-vector-act-as-you-in-your-companies), with your own role in each; `disconnect` ends it. |
+| [`bromigos delegation`](#bromigos-delegation) | The same as `bromigos vector connect`, `status` and `disconnect`: let [VECTOR act as you in your companies](vector.md#let-vector-act-as-you-in-your-companies). |
 | [`bromigos memory`](#bromigos-memory) | See, export or clear what VECTOR remembers. |
 | [`bromigos target`](#bromigos-target) | Choose [where AI work runs](where-ai-runs.md): your homelab, this machine or the cloud. |
 | [`bromigos art`](#bromigos-art) | Make a world's artwork, on your homelab's ComfyUI or through nolgia, which costs money. `plan` prices it first. For people making worlds. |
@@ -962,6 +963,24 @@ bromigos defaults apps editor
 ```
 
 From the `bromigos-desktop` package.
+
+### bromigos delegation
+
+Let your own VECTOR act as you in each of your companies: connect, status, disconnect (also `bromigos vector connect`).
+
+```text
+bromigos delegation connect [--scope "..."] [--no-browser] | status [--json] | disconnect
+```
+
+For example:
+
+```text
+bromigos vector connect
+bromigos vector status
+bromigos vector disconnect
+```
+
+From the `bromigos-core` package.
 
 ### bromigos desk
 
@@ -3236,7 +3255,7 @@ Options:
 ### bromigos vector
 
 ```text
-VECTOR (any bromigos-holo command: off, on, vector, ask, status, mute, …)
+VECTOR (any bromigos-holo command: off, on, vector, ask, status, mute, …; and connect, disconnect: let him act as you in your companies, bromigos-delegation)
 
 Usage: bromigos vector [ARGS]...
 
