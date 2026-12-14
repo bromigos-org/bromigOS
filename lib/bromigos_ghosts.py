@@ -26,6 +26,7 @@ import socket
 import sys
 import time
 import tomllib
+from typing import NamedTuple
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -2975,7 +2976,10 @@ GITHUB_ENTRIES = {"github-app-id": "the App's id", "github-app-key": "the App's 
                   "github-lab-pins-app-installation": "the pin bot App's installation",
                   # The scheduled jobs' App (`--schedule`): the engine's docs/schedules.md, "The scheduled jobs' own budget".
                   "github-schedule-app-id": "the scheduled jobs' App's id", "github-schedule-app-key": "the scheduled jobs' App's private key",
-                  "github-schedule-app-installation": "the scheduled jobs' App's installation"}
+                  "github-schedule-app-installation": "the scheduled jobs' App's installation",
+                  # The merge queue's App (`--merge-queue`): the engine's docs/merge-queue.md.
+                  "github-merge-queue-app-id": "the merge queue's App's id", "github-merge-queue-app-key": "the merge queue's App's private key",
+                  "github-merge-queue-app-installation": "the merge queue's App's installation"}
 GITHUB_STATES = {"made": ("●", "made"), "already": ("●", "already there"), "would_make": ("○", "would be made"),
                  "failed": ("✕", "failed")}
 GITHUB_WORKS = ("What works now: the lead reads the company's files when it answers a ghost's question, and each ghost's "
@@ -3019,15 +3023,66 @@ GITHUB_SCHEDULE_WORKS = ("What works now: once the lab has picked up the App (ab
                          "company's GitHub App as before.")
 
 
-def schedule_install_words(to_tick):
-    """Where to install the scheduled jobs' App: the repositories the lab lists (its project list
-    and the control repository), or in words when it lists none."""
+# The merge queue's App (`--merge-queue`; the engine's docs/merge-queue.md): the lab's merge queue
+# pushes its queue commits, merges on green, and labels and comments under it, with no person's
+# sign-in. Exactly what the queue does today.
+GITHUB_MERGE_QUEUE_PERMISSIONS = {"actions": "write", "checks": "read", "contents": "write", "issues": "write", "metadata": "read",
+                                  "pull_requests": "write", "statuses": "read"}
+GITHUB_MERGE_QUEUE_WORKS = ("What works now: once the lab has picked up the App (about ten minutes), the merge queue in the lab "
+                            "signs in with it: it pushes its queue commits, merges on green and comments as the App, never as a "
+                            "person. Until the lab's queue drives a repository, it only watches it.")
+
+
+class AppKind(NamedTuple):
+    """One single-job App the lab makes by the same two clicks (the engine's sessions/connect.py
+    APP_KINDS): its flag, Start's field, its name in words, its permissions and what it changes."""
+    kind: str
+    flag: str
+    body: str
+    noun: str            # "scheduled jobs' App"
+    permissions: dict
+    works: str
+    making: str          # what Create makes, with {company} and {org}
+    install_to: str      # where to install it when the lab lists no repositories
+    holds: str           # its permissions in words, as they should be
+    does: str            # what it does with its writes
+    older: str           # an older receiver's refusal, after "Nothing was started; "
+
+
+APP_KINDS = {
+    "schedule": AppKind(
+        "schedule", "--schedule", "schedule", "scheduled jobs' App", GITHUB_SCHEDULE_PERMISSIONS, GITHUB_SCHEDULE_WORKS,
+        "Making {company}'s scheduled jobs' App in {org}. Its scheduled jobs mint their GitHub tokens from it, so they spend a "
+        "GitHub allowance of their own, not the planner's. It may file their tickets and digests (issues: write) and rerun a "
+        "failed job (actions and pull requests: write); everything else it reads.",
+        "the same repositories as the fleet's App: the control repository and every work repository",
+        "actions, issues and pull requests, write, and checks, commit statuses, contents and metadata, read, nothing else",
+        "It files the scheduled jobs' tickets and digests and reruns a failed job; everything else it only reads.",
+        "the scheduled jobs go on minting from the company's GitHub App."),
+    "merge-queue": AppKind(
+        "merge-queue", "--merge-queue", "merge_queue", "merge queue's App", GITHUB_MERGE_QUEUE_PERMISSIONS, GITHUB_MERGE_QUEUE_WORKS,
+        "Making {company}'s merge queue's App in {org}. The lab's merge queue pushes its queue commits and merges on green with "
+        "it (contents and pull requests: write), labels and comments on queued pull requests (issues: write) and reruns a "
+        "failed job once (actions: write); checks and statuses it reads.",
+        "the repositories the merge queue serves (the lab's helm/merge-queue `repos`)",
+        "actions, contents, issues and pull requests, write, and checks, commit statuses and metadata, read, nothing else",
+        "It pushes the queue's commits, merges on green, labels, comments and reruns a failed job; checks and statuses it reads.",
+        "the merge queue goes on running on the workstation."),
+}
+
+
+def kind_install_words(spec, to_tick):
+    """Where to install a single-job App: the repositories the lab lists, or in words when it lists none."""
     names = [n for n in (to_tick if isinstance(to_tick, list) else []) if isinstance(n, str) and _REPO_NAME.fullmatch(n)][:50]
     if names:
         listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
         return f"Now install it: choose Only select repositories, then {listed}, and press Install. Not All repositories."
-    return ("Now install it: choose Only select repositories, tick the same repositories as the fleet's App: the control "
-            "repository and every work repository, and press Install. Not All repositories.")
+    return f"Now install it: choose Only select repositories, tick {spec.install_to}, and press Install. Not All repositories."
+
+
+def schedule_install_words(to_tick):
+    """Where to install the scheduled jobs' App (`kind_install_words`)."""
+    return kind_install_words(APP_KINDS["schedule"], to_tick)
 
 
 _REPO_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
@@ -3044,7 +3099,7 @@ def return_base(url):
     return f"{parts.scheme}://{parts.netloc}".lower() if parts.scheme and parts.netloc else ""
 
 
-def github_start(store, company, check, events=False, lab_pins=False, schedule=False):
+def github_start(store, company, check, events=False, lab_pins=False, schedule=False, kind=""):
     """POST /v1/connect/github/start {"company", "check", "base", "events"}: the App's description
     (`manifest`) and where this computer's page posts it (`post_url`, with the lab's one-use
     state), or `already` with what the App reads, or with `check` each entry's would_make|failed.
@@ -3060,8 +3115,9 @@ def github_start(store, company, check, events=False, lab_pins=False, schedule=F
         body["events"] = True
     if lab_pins:
         body["lab_pins"] = True
-    if schedule:
-        body["schedule"] = True
+    spec = APP_KINDS.get(kind or ("schedule" if schedule else ""))
+    if spec:
+        body[spec.body] = True
     base = return_base(store.url)
     try:
         try:
@@ -3079,10 +3135,10 @@ def github_start(store, company, check, events=False, lab_pins=False, schedule=F
                          "operator adds it first.", e.status, e.body)
         if lab_pins and e.reason == "lab_pins_app_unusable":
             raise Denied(connect_error(e), e.status, e.body)
-        if schedule and e.status == 400 and e.reason == "bad_request":
-            raise NotFound("your lab's receiver doesn't make the scheduled jobs' App yet (it is older than this bromigos). Nothing "
-                           "was started; the scheduled jobs go on minting from the company's GitHub App.", 404, e.body)
-        if schedule and e.reason == "schedule_app_unusable":
+        if spec and e.status == 400 and e.reason == "bad_request":
+            raise NotFound(f"your lab's receiver doesn't make the {spec.noun} yet (it is older than this bromigos). Nothing "
+                           f"was started; {spec.older}", 404, e.body)
+        if spec and e.reason == spec.body + "_app_unusable":
             raise Denied(connect_error(e), e.status, e.body)
         if events and e.status == 400 and e.reason == "bad_request":
             raise NotFound("your lab's receiver doesn't make the events App yet (it is older than this bromigos). Nothing was "
@@ -3249,18 +3305,21 @@ def lab_pins_permissions_line(permissions):
             "on, and never merges.")
 
 
-def schedule_permissions_line(permissions):
-    """The scheduled jobs' App's permissions in words: exactly what the jobs mint with; anything
-    more or less is said, never passed over."""
+def kind_permissions_line(spec, permissions):
+    """A single-job App's permissions in words: exactly its kind's; anything more or less is said,
+    never passed over."""
     pairs = [(clean(k, 40), clean(v, 10)) for k, v in sorted((permissions or {}).items())]
     if not pairs:
         return "GitHub didn't say the App's permissions."
     said = ", ".join(f"{k.replace('_', ' ')}: {v}" for k, v in pairs)
-    if dict(pairs) != GITHUB_SCHEDULE_PERMISSIONS:
-        return (f"Its permissions: {said}. Not what it should hold: actions, issues and pull requests, write, and checks, "
-                "commit statuses, contents and metadata, read, nothing else.")
-    return (f"Its permissions: {said}. It files the scheduled jobs' tickets and digests and reruns a failed job; everything else "
-            "it only reads.")
+    if dict(pairs) != spec.permissions:
+        return f"Its permissions: {said}. Not what it should hold: {spec.holds}."
+    return f"Its permissions: {said}. {spec.does}"
+
+
+def schedule_permissions_line(permissions):
+    """The scheduled jobs' App's permissions in words (`kind_permissions_line`)."""
+    return kind_permissions_line(APP_KINDS["schedule"], permissions)
 
 
 def events_permissions_line(permissions):
@@ -3282,7 +3341,7 @@ def render_github_check(doc, company):
                "each part of the App; it can't tell which are there already.", "")
     out += render_github_entries(doc, company)
     line = {"events": events_permissions_line, "lab-pins": lab_pins_permissions_line,
-            "schedule": schedule_permissions_line}.get(doc.get("kind"), permissions_line)
+            **{k: (lambda p, spec=spec: kind_permissions_line(spec, p)) for k, spec in APP_KINDS.items()}}.get(doc.get("kind"), permissions_line)
     asks = line(doc.get("permissions")).replace("Its permissions:", "The App would ask for:")
     out += [""] + wrap(asks, "")
     words = clean(doc.get("words"), 400)

@@ -269,6 +269,8 @@ class Command:
         # receiver from before it, 400).
         self.github_schedule_to_tick = ["app", "docs", "agents"]
         self.github_schedule_mode = None
+        # The merge queue's App (`--merge-queue`): the same answers by the same modes.
+        self.github_merge_queue_mode = None
         self.github_starts, self.github_flows = [], {}
         self.github_reads = {"listed": True, "repositories": ["app", "docs"], "missing": ["site"], "compared": True,
                              "permissions": {"contents": "read", "metadata": "read"}}
@@ -343,14 +345,18 @@ class CommandRoutes:
             flow["polls"] += 1
             app = {"name": "Example Co lab reader", "slug": "example-co-lab-reader"}
             if flow.get("schedule"):
-                names = ("github-schedule-app-id", "github-schedule-app-key", "github-schedule-app-installation")
-                app = {"name": "Example Co scheduled jobs", "slug": "example-co-scheduled-jobs"}
+                mq = bool(flow.get("merge_queue"))
+                names = tuple(f"github-{'merge-queue' if mq else 'schedule'}-app-{p}" for p in ("id", "key", "installation"))
+                app = ({"name": "Example Co merge queue", "slug": "example-co-merge-queue"} if mq else
+                       {"name": "Example Co scheduled jobs", "slug": "example-co-scheduled-jobs"})
                 body = ({"state": "pending", "app": None, "entries": [], "words": "Waiting for GitHub: press Create GitHub App."} if flow["polls"] == 1 else
                         {"state": "installing", "app": app, "entries": [{"name": n, "state": "made"} for n in names[:2]],
                          "words": "GitHub made Example Co scheduled jobs, and the lab stored it."} if flow["polls"] == 2 else
-                        {"state": "done", "app": app, "kind": "schedule", "entries": [{"name": n, "state": "made"} for n in names],
-                         "words": "Example Co scheduled jobs is installed. The lab picks it up within 10 minutes; from then on the "
-                                  "scheduled jobs spend their own GitHub allowance, not the fleet's."})
+                        {"state": "done", "app": app, "kind": "merge-queue" if mq else "schedule", "entries": [{"name": n, "state": "made"} for n in names],
+                         "words": (f"{app['name']} is installed. The lab picks it up within 10 minutes; the merge queue in the lab signs in "
+                                   "with it from then on." if mq else
+                                   "Example Co scheduled jobs is installed. The lab picks it up within 10 minutes; from then on the "
+                                   "scheduled jobs spend their own GitHub allowance, not the fleet's.")})
                 self.send_json(200, dict({"schema": 1, "flow": parts[4], "company": flow["company"]}, **body))
                 return True
             if flow.get("lab_pins"):
@@ -726,37 +732,39 @@ class CommandRoutes:
                                          "words": "The lab doesn't have the App yet: its copy of the entries takes up to about 10 minutes."})
                 else:
                     self.send_json(200, dict({"schema": 1, "company": body["company"]}, **st.github_reads))
-            elif body.get("schedule"):
+            elif body.get("schedule") or body.get("merge_queue"):
+                mq = bool(body.get("merge_queue"))
+                kind, slug, noun = ("merge-queue", "merge-queue", "merge queue's App") if mq else ("schedule", "scheduled-jobs", "scheduled jobs' App")
                 st.github_starts.append(body)
-                names = ("github-schedule-app-id", "github-schedule-app-key", "github-schedule-app-installation")
-                perms = {"actions": "write", "checks": "read", "contents": "read", "issues": "write", "metadata": "read",
+                names = tuple(f"github-{'merge-queue' if mq else 'schedule'}-app-{p}" for p in ("id", "key", "installation"))
+                perms = {"actions": "write", "checks": "read", "contents": "write" if mq else "read", "issues": "write", "metadata": "read",
                          "pull_requests": "write", "statuses": "read"}
-                app = {"name": "Example Co scheduled jobs", "slug": "example-co-scheduled-jobs"}
-                if st.github_schedule_mode == "old":
+                app = {"name": "Example Co " + slug.replace("-", " "), "slug": "example-co-" + slug}
+                if (st.github_merge_queue_mode if mq else st.github_schedule_mode) == "old":
                     self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "The body is {company, check, base, events or lab_pins}."}})
                 elif body.get("check"):
-                    self.send_json(200, {"schema": 1, "company": body["company"], "check": True, "kind": "schedule", "org": site["org"],
+                    self.send_json(200, {"schema": 1, "company": body["company"], "check": True, "kind": kind, "org": site["org"],
                                          "permissions": perms, "entries": [{"name": n, "state": "would_make"} for n in names],
-                                         "words": "Checked: the lab would make 3 of the scheduled jobs' App's 3 entries if missing. Nothing was written."})
-                elif st.github_schedule_mode == "already":
-                    self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "already", "kind": "schedule",
+                                         "words": f"Checked: the lab would make 3 of the {noun}'s 3 entries if missing. Nothing was written."})
+                elif (st.github_merge_queue_mode if mq else st.github_schedule_mode) == "already":
+                    self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "already", "kind": kind,
                                          "org": site["org"], "to_tick": st.github_schedule_to_tick, "app": app,
-                                         "words": f"{body['company']}'s scheduled jobs' App is there already and installed: nothing was started."})
-                elif st.github_schedule_mode == "install":
+                                         "words": f"{body['company']}'s {noun} is there already and installed: nothing was started."})
+                elif (st.github_merge_queue_mode if mq else st.github_schedule_mode) == "install":
                     flow = f"gfl_{len(st.github_flows):022d}"
-                    st.github_flows[flow] = {"by": token, "polls": 2, "company": body["company"], "schedule": True}
-                    self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "install", "kind": "schedule",
+                    st.github_flows[flow] = {"by": token, "polls": 2, "company": body["company"], "schedule": True, "merge_queue": mq}
+                    self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "install", "kind": kind,
                                          "org": site["org"], "to_tick": st.github_schedule_to_tick, "app": app, "flow": flow,
-                                         "install_url": "https://github.com/apps/example-co-scheduled-jobs/installations/new?state=" + "i" * 43,
-                                         "words": "Example Co scheduled jobs was made before; install it.", "expires_at": "2026-11-28T10:00:00Z"})
+                                         "install_url": "https://github.com/apps/example-co-" + slug + "/installations/new?state=" + "i" * 43,
+                                         "words": app["name"] + " was made before; install it.", "expires_at": "2026-11-28T10:00:00Z"})
                 else:
                     flow = f"gfl_{len(st.github_flows):022d}"
-                    st.github_flows[flow] = {"by": token, "polls": 0, "company": body["company"], "schedule": True}
-                    manifest = {"name": f"{body['company']} scheduled jobs", "url": site["site"], "public": False, "default_permissions": perms,
+                    st.github_flows[flow] = {"by": token, "polls": 0, "company": body["company"], "schedule": True, "merge_queue": mq}
+                    manifest = {"name": f"{body['company']} " + slug.replace("-", " "), "url": site["site"], "public": False, "default_permissions": perms,
                                 "default_events": [], "hook_attributes": {"url": site["site"], "active": False},
                                 "redirect_url": "https://lab.example/v1/connect/github/created",
                                 "setup_url": "https://lab.example/v1/connect/github/installed"}
-                    self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "started", "kind": "schedule",
+                    self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "status": "started", "kind": kind,
                                          "flow": flow, "org": site["org"], "to_tick": st.github_schedule_to_tick, "permissions": perms,
                                          "manifest": manifest, "words": "GitHub opens next.",
                                          "post_url": f"https://github.com/organizations/{site['org']}/settings/apps/new?state=" + "s" * 43,

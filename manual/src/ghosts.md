@@ -595,6 +595,21 @@ digests and rerun a failed check; everything else it only reads. Your lab keeps 
 and installation, each once. You never copy anything, and no key reaches your computer.
 Until it is there, the jobs go on as before.
 
+### Give the merge queue its own identity
+
+The merge queue that tests and merges your company's pull requests can run in your lab. It
+signs in as an App of its own, never as you:
+
+```
+bromigos connect github --company example-co --merge-queue            # two clicks on GitHub
+bromigos connect github --company example-co --merge-queue --check    # write nothing, only check
+```
+
+**Create GitHub App**, then **Install** on the repositories the command lists (Only select
+repositories). It pushes the queue's commits, merges on green, labels and comments; checks and
+statuses it only reads. Your lab keeps its id, key and installation, each once, and no key
+reaches your computer. Until it is there, the queue keeps running where it runs today.
+
 It reads, and holds two more permissions: **Actions: read and write**, so your lab can start the
 planner's heartbeat again if it ever stops, and **Variables: read**, so it starts it only while
 your agents are switched on. Both work only in the repositories you install it on.
