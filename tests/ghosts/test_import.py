@@ -38,7 +38,7 @@ CONVERSATIONS = [
      "chat_messages": [
          {"sender": "human", "created_at": "2026-11-29T18:02:00Z",
           "content": [{"type": "text", "text": f"Plan onboarding. Key {KEY}; ask a customer at buyer@shop.example or (661) 555-0134, "
-                                               "ship to 4500 W Avenue L, Lancaster, CA 93536; cc ops@team.example.com."}]},
+                                               "ship to 4500 W Harbor Street, Springfield, IL 62701; cc ops@team.example.com."}]},
          {"sender": "assistant", "created_at": "2026-11-29T18:03:00Z",
           "content": [{"type": "text", "text": "Here is the plan."},
                       {"type": "tool_use", "name": "artifacts", "input": {"id": "plan", "command": "create", "title": "Onboarding plan",
@@ -119,7 +119,7 @@ class ImportClaudeExport(Base):
                          [("conversation", CONVERSATIONS[0]["uuid"], MEMBER_MAIL), ("conversation", CONVERSATIONS[1]["uuid"], MEMBER_MAIL),
                           ("artifacts", "list", MEMBER_MAIL)], "the empty conversation and every one of Omar's are never sent")
         everything = json.dumps(sent)
-        for never in (KEY, MEMBER_NAME, OTHER_NAME, OTHER_MAIL, "buyer@shop.example", "555-0134", "4500 W Avenue", "acct-1", "my raise",
+        for never in (KEY, MEMBER_NAME, OTHER_NAME, OTHER_MAIL, "buyer@shop.example", "555-0134", "4500 W Harbor", "acct-1", "my raise",
                       "Hire two", "offer letter"):
             self.assertNotIn(never, everything)
         item = sent[0]["item"]
