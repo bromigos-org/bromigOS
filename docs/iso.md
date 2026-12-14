@@ -392,6 +392,11 @@ table before any wipe. A refusal leaves the disk contents unchanged. Close whate
 is using the disk and release it before trying again. Alongside installs and
 reinstalls do not release LVM groups.
 
+Erasing the old partitions makes udev read each one again. If the kernel is still
+reading one when the new partition table is written, the plugin waits for udev and
+makes the partitions again, up to three times. Any other partitioning error stops the
+install as before.
+
 The live system is the system the medium installs, so the installer copies it onto the
 disk, as Fedora, Ubuntu, Pop!_OS and EndeavourOS do. The store adds only what the live
 system lacks. Nothing needs the network.
