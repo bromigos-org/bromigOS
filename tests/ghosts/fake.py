@@ -207,6 +207,7 @@ class Store:
         self.reqs = json.loads(json.dumps(REQUESTS))
         self.answers = {}             # answer_key -> (request id, the resolution)
         self.posts = []               # (method, path, body) of every write
+        self.saved_pages = []         # bodies of POST /v1/t/{t}/pages
         self.claude_imports = {}      # "<kind>:<key>" -> the item's SHA-256 (bromigos import claude-export)
         self.claude_mine = {TOKEN: ["jane@team.example.com"]}     # the addresses each sign-in connected for the company
         self.claude_domains = ["team.example.com"]                # the company's own domains
@@ -380,6 +381,12 @@ class Handler(CommandRoutes, MailRoutes, BaseHTTPRequestHandler):
             return self.send_json(200, {"schema": 1, "seen_seq": st.seen[rest[1]]})
         if len(rest) == 3 and rest[0] == "requests" and rest[2] == "answer" and self.command == "POST":
             return self._answer(rest[1], body)
+        if rest == ["pages"] and self.command == "POST":
+            # a page save (docs/pages.md): the same key again is the store's duplicate
+            seen = any(p.get("key") == body.get("key") for p in st.saved_pages)
+            st.saved_pages.append(body)
+            return self.send_json(200, {"schema": 1, "status": "duplicate" if seen else "saved",
+                                        "page_id": "pg_" + "0" * 25 + str(len(st.saved_pages) % 10), "version": 1})
         if rest == ["imports", "claude"] and self.command == "POST":
             return self._claude_import(body)
         if rest == ["imports", "claude", "check"] and self.command == "POST":

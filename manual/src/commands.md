@@ -97,6 +97,7 @@ This page lists the commands by task first, then each one in full.
 | [`bromigos mail`](#bromigos-mail) | What [the lab's mail keeper](ghosts.md#your-mail) did in your mailboxes and your say over what it sends. `triage --company example-co` lists what needs you first, then the labels and filters it made for you and the rest it did, each with why and whether you can undo it. `switch ask --company example-co` makes each send wait for your Send; `switch auto --rule follow_ups` lets follow-ups go by themselves; `switch drafts` stops all sending. `sends` lists what waits for you, with the Gmail link to read each draft, and `send r-512` sends one. For a company's owners. |
 | [`bromigos company`](#bromigos-company) | Have your lab make [a company's generated secrets](ghosts.md#make-a-companys-secrets), the ones nobody has to choose, and see what's still to do by hand. `setup example-co --check` only checks whether each could be made. For a company's owners. |
 | [`bromigos import`](#bromigos-import) | Bring what you made with Claude into your lab: `claude-export ZIP --company example-co` takes [your own conversations in a Claude Team export](ghosts.md#bring-in-what-you-made-with-claude), and each becomes one of the company's documents, linked to its call, that its ghosts turn into tickets and work. Other members' are counted, never brought in. Run it with `--check` first. For a company's owners. |
+| [`bromigos context`](#bromigos-context) | Take [your context](ghosts.md#take-your-context-with-you) to another AI tool or computer, and bring it back: `export --out ~/my-context.zip --company example-co` puts your instructions, Agent Skills and the company's pages in one Agent Plugin folder that Codex, Copilot, Cursor and other tools install as it is; `import ~/my-context.zip --check` says what it would bring in. |
 | [`bromigos desk`](#bromigos-desk) | Sign VECTOR's Google seat in on [its desk](ghosts.md#sign-vectors-seat-in), once: `sign-in --company example-co` starts a desk with no call, opens its live view with the keyboard and mouse, and says when the seat is signed in. `doctor --company example-co` checks the desk line by line, green or red, with a fix for each red line. `sso --company example-co` sets up [its sign-in with no password](ghosts.md#vectors-seat-signs-itself-in): your lab becomes the seat's single sign-on, and the desk signs it in by itself. For a company's owners. |
 | [`bromigos traces`](#bromigos-traces) | Open [the lab's trace store](traces.md), where you see what every ghost, company, ticket and model spent: `sign-in` opens it and puts its admin password on your clipboard, read from the cluster with your own kube access. |
 | [`bromigos ghost setup`](#bromigos-ghost-setup) | Connect [ghost](ghosts.md#ghost-the-coding-agent-you-drive), the coding agent in your terminal, to your lab's model gateway: your key from Vault with your own Vault login, into your keyring, never shown. When your lab has a ticket service, also [your company's tickets](ghosts.md#tickets-from-ghost), with nothing to fill in: your company map with your own GitHub login, and your own tickets key, made when you have none. Run `vault login` and `gh auth login` first. |
@@ -925,6 +926,25 @@ For example:
 bromigos console status
 sudo bromigos console font large
 sudo bromigos console font default
+```
+
+From the `bromigos-core` package.
+
+### bromigos context
+
+Take your context with you, or bring it in: your instructions, Agent Skills and a company's pages as one Agent Plugin folder other AI tools install.
+
+```text
+bromigos context export [--out DIR|FILE.zip] [--company NAME] [--skills DIR]... [--json] | import BUNDLE [--company NAME] [--claude] [--force] [--check] [--json]
+```
+
+For example:
+
+```text
+bromigos context export
+bromigos context export --out ~/my-context.zip --company example-co
+bromigos context import ~/my-context.zip --check
+bromigos context import ~/my-context --company example-co
 ```
 
 From the `bromigos-core` package.

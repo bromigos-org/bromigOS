@@ -25,6 +25,8 @@ on:
       - "bin/bromigos-connect"
       - "bin/bromigos-company"
       - "bin/bromigos-import"
+      - "bin/bromigos-context"
+      - "lib/bromigos_context.py"
       - "lib/bromigos_claude_export.py"
       - "bin/bromigos-desk"
       # a new command in bin/ needs its install line (tests/ghosts/test_packaged.py)
@@ -81,6 +83,8 @@ on:
       - "bin/bromigos-connect"
       - "bin/bromigos-company"
       - "bin/bromigos-import"
+      - "bin/bromigos-context"
+      - "lib/bromigos_context.py"
       - "lib/bromigos_claude_export.py"
       - "bin/bromigos-desk"
       # a new command in bin/ needs its install line (tests/ghosts/test_packaged.py)
@@ -161,5 +165,6 @@ jobs:
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_connect_gsetup.py'"
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_company.py'"
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_import.py'"
+          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_context.py'"
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_coordinator_mcp.py'"
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p 'test_desk.py'"
