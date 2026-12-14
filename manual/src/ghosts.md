@@ -578,6 +578,23 @@ repositories). The App may push a branch and write a pull request there, and not
 anywhere; it never merges. Your lab keeps its id, key and installation, each once. You never
 copy anything, and no key reaches your computer.
 
+### Give your scheduled jobs their own GitHub allowance
+
+GitHub limits how many calls each App makes an hour. Your company's scheduled jobs (the daily
+briefs, the doctors, the keepers) and your ghosts' planner share one App, so on a busy hour one
+can run out for the other. A fourth App gives the scheduled jobs an allowance of their own:
+
+```
+bromigos connect github --company example-co --schedule            # two clicks on GitHub
+bromigos connect github --company example-co --schedule --check    # write nothing, only check
+```
+
+**Create GitHub App**, then **Install** on the repositories the command lists (Only select
+repositories): the same ones as your company's GitHub App. It may file the jobs' tickets and
+digests and rerun a failed check; everything else it only reads. Your lab keeps its id, key
+and installation, each once. You never copy anything, and no key reaches your computer.
+Until it is there, the jobs go on as before.
+
 It reads, and holds two more permissions: **Actions: read and write**, so your lab can start the
 planner's heartbeat again if it ever stops, and **Variables: read**, so it starts it only while
 your agents are switched on. Both work only in the repositories you install it on.
