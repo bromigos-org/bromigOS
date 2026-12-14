@@ -30,6 +30,65 @@ game installers, NAS share discovery and public DNS setup are not built yet. See
 
 <!-- releases: tools/release/release.py adds each release below this line, newest first -->
 
+## 0.1.9
+<!-- release: 0.1.9 -->
+
+*14 December 2026 · On the stable channel.*
+
+This release brings ghost, the coding agent, to every desktop, a delegation that lets your own VECTOR act as you, one command to take your instructions and skills to other tools and back, and a Flow view of your companies' work. The installer no longer fails when the disk's old partitions were still being read.
+
+### Before you update
+
+- Have your password ready: on an older desktop, `bromigos update` installs the `bromigos` package and ghost with it.
+- VECTOR's background services restart after the update, so an open connection to VECTOR's tools may drop.
+- VECTOR: if you reach the local tool server directly and a secure gateway is set up, connect through the gateway after the update.
+
+### New
+
+- **ghost, the coding agent**, comes with every desktop and is a choice in the server installer. `bromigos ghost setup` connects it to your company's tickets with nothing to fill in.
+- **Your own VECTOR acts as you.** `bromigos vector connect` lets VECTOR act with exactly your own access in each company; `bromigos vector status` and `bromigos vector disconnect` check or end it.
+- **`bromigos context export` and `import`** carry your instructions, Agent Skills and company pages as one Agent Plugin, a format other coding tools can install as is, and bring one back. Secrets are masked and a skill that breaks the rules is left out.
+- **Flow.** The Lab board (Shift › Flow) and a desktop panel show each company's work as a line from queued to live, with its checks running and stuck work set aside.
+- **`bromigos connect github --schedule` and `--merge-queue`** give a company's scheduled jobs and the lab's merge queue their own GitHub App, in two clicks, so they no longer share one hourly allowance.
+- **VECTOR's desk:** `bromigos desk sign-in` signs VECTOR's seat in with one command, `bromigos desk sso` sets up sign-in with no password once per company, and `bromigos desk doctor` lists what's healthy and how to fix what isn't.
+- **Mail:** `bromigos mail triage` lists what needs you, what was done for you and each mailbox's last pass. `bromigos mail switch`, `sends` and `send` set what may be sent for you per mailbox and send the drafts waiting.
+- **`bromigos import claude-export`** brings a Claude Team export into your lab, masked, one conversation at a time.
+- **More of the lab in one step:** `bromigos lab router` (the lab's names and certificates on the gateway), `lab keys` (an outside provider's key into the lab's Vault), `lab nas shares`, `lab identity client` and `lab vault apply`.
+- **Local models with llama.cpp.** `bromigos setup` picks llama.cpp when it suits your graphics (CPU, Vulkan or CUDA), installs and starts it.
+- **The lab's names on a joined computer.** Settings › Network checks that this computer resolves the lab's names, with one Fix.
+
+### Improved
+
+- **This computer's pages look like the account pages.** The pages your browser opens for `bromigos login`, `connect google`, `connect github` and VECTOR's sign-in now have the Bromigos look, load nothing from outside, and say clearly when something failed.
+- **`bromigos vector status`** names each part (VECTOR on this computer, then in your companies) and, when a company refuses VECTOR's grant, says that it is VECTOR's grant and not your own sign-in, with the step to reconnect.
+- ghost can run several jobs at once across your own computers' models, and finds your recent Claude Code and Codex sessions so you can continue them.
+- Ghosts use the new cast everywhere ("Builder · Max"), each with its own portrait on the desktop.
+- niri's borders and focus ring take the active theme's colours, and the theme pictures are drawn again.
+- `bromigos connect` sign-ins fall back to this computer when the lab's sign-in is slow, and ask each setup question once.
+
+### Fixed
+
+- **Installing from the ISO** no longer fails when the kernel was still reading the disk's old partitions: the installer waits and makes the partitions again.
+- The terminal is restored after setup screens, and Ctrl-C ends long waits in `bromigos connect`. Opening a web page from a command no longer prints browser messages.
+- `bromigos desk sign-in` never waits silently: a failed or stalled start is said in one line, and running it again carries on.
+
+### VECTOR
+
+This release makes updates restart background services automatically, lets the local tool server work behind a secure gateway, and gives tool clients clearer safety hints.
+
+#### New
+
+- `bromigos update` now restarts VECTOR's background services after an upgrade, so updated tools take effect without a manual restart.
+- The local tool server can run behind a secure gateway. When a gateway is known, direct connections are blocked.
+
+#### Improved
+
+- Tool listings now include clearer safety hints, so apps that use VECTOR's tools can tell which actions are read-only, destructive, repeatable, or reach outside VECTOR.
+
+### Known issues
+
+- Some USB writing tools may refuse to write the bromigOS ISO; use another USB writer.
+
 ## 0.1.8
 <!-- release: 0.1.8 -->
 
