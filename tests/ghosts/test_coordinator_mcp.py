@@ -429,6 +429,75 @@ class WriteTools(Base):
             with self.assertRaises(jsonschema.ValidationError):
                 jsonschema.validate({k: v for k, v in args.items() if k != "reason"}, schema)
 
+    # -- the seat's tracker writes (agents docs/sessions.md, "The seat's tracker writes"; BROMI-1958) ------
+
+    def test_label_item_puts_a_label_on_through_the_broker_keyed_and_audited(self):
+        args = {"company": "example-co", "ref": "plane:exa-8", "label": "docs", "reason": "Only the\ndocs change."}
+        failed, got = self.call("label_item", args)
+        self.assertTrue(failed, "the seat's alone until its member row says seat: vector")
+        self.assertIn("a person edits the tracker directly", got["error"])
+        self.store_state.seat = True
+        failed, got = self.call("label_item", dict(args, key="triage-2026-12-14/EXA-8"))
+        self.assertFalse(failed, got)
+        self.assertEqual((got["ref"], got["label"], got["tracker"], got["result"], got["by"]), ("EXA-8", "docs", "plane", "posted", "vector"))
+        body = self.posted("/seat/tracker")[-1]
+        self.assertEqual((body["schema"], body["op"], body["ref"], body["label"], body["reason"]), (1, "label", "EXA-8", "docs", "Only the docs change."))
+        self.assertRegex(body["key"], "^[0-9a-f]{32}$")
+        self.assertEqual(self.call("label_item", dict(args, key="triage-2026-12-14/EXA-8"))[1]["result"], "present", "the same key is the same write")
+        failed, got = self.call("label_item", {"company": "example-co", "ref": "EXA-8", "label": "nope"})
+        self.assertTrue(failed)
+        self.assertIn("found, never made", got["error"])
+        for label in ("ghost-ready", "needs-owner", "queued"):
+            failed, got = self.call("label_item", {"company": "example-co", "ref": "EXA-8", "label": label})
+            self.assertTrue(failed, label)
+            self.assertIn("starts or holds work", got["error"])
+        self.assertEqual(len(self.posted("/seat/tracker")), 4, "a reserved label never reaches the store")
+        failed, got = self.call("label_item", {"company": "example-co", "ref": "GS-12", "label": "docs"})
+        self.assertTrue(failed, "a ghost's ticket is not a tracker item")
+        audit = [a for a in self.audit() if a["tool"] == "label_item"]
+        self.assertEqual(audit[1]["named"], {"ref": "plane:exa-8", "key": "triage-2026-12-14/EXA-8"})
+        self.assertNotIn("Only the", json.dumps(self.audit()), "never the words")
+
+    def test_a_tracker_write_on_an_owners_only_item_is_refused(self):
+        self.store_state.seat = True
+        for tool, extra in (("label_item", {"label": "docs"}), ("link_issue", {"issue": "bromigos-org/agents#2482"})):
+            failed, got = self.call(tool, {"company": "example-co", "ref": "EXA-9", **extra})
+            self.assertTrue(failed, tool)
+            self.assertEqual(got["error"], "the store refused " + ("labelling" if tool == "label_item" else "linking")
+                             + " the item: an owners-only item is the owners' to change")
+
+    def test_link_issue_links_a_github_issue_or_pull_request(self):
+        self.store_state.seat = True
+        failed, got = self.call("link_issue", {"company": "example-co", "ref": "EXA-8", "issue": "bromigos-org/agents#2482"})
+        self.assertFalse(failed, got)
+        self.assertEqual((got["linked"], got["result"]), ("bromigos-org/agents#2482", "posted"))
+        self.assertEqual(self.posted("/seat/tracker")[-1]["url"], "https://github.com/bromigos-org/agents/issues/2482")
+        failed, got = self.call("link_issue", {"company": "example-co", "ref": "EXA-8", "issue": "https://github.com/bromigos-org/bromigOS/pull/495"})
+        self.assertEqual((failed, got["linked"]), (False, "bromigos-org/bromigOS#495"))
+        failed, got = self.call("link_issue", {"company": "example-co", "ref": "EXA-8", "issue": "https://evil.example/a/b/issues/1"})
+        self.assertTrue(failed)
+        self.assertEqual(len(self.posted("/seat/tracker")), 2)
+
+    def test_file_ticket_files_a_decision_ready_ticket_directly(self):
+        self.store_state.seat = True
+        args = {"company": "example-co", "title": "Let the seat label  items", "why": "It edits Plane by hand.", "done_when": "The tools exist.",
+                "size": "medium", "project": "exa", "labels": ["docs"], "key": "file-2026-12-14/seat-labels"}
+        failed, got = self.call("file_ticket", args)
+        self.assertFalse(failed, got)
+        self.assertEqual((got["ref"], got["result"], got["title"], got["by"]), ("EXA-41", "created", "Let the seat label items", "vector"))
+        body = self.posted("/seat/tracker")[-1]
+        self.assertEqual((body["op"], body["project"], body["labels"], body["text"]),
+                         ("file", "EXA", ["docs"], "Why: It edits Plane by hand.\n\nDone when: The tools exist.\n\nSize: medium"))
+        self.assertEqual(self.call("file_ticket", args)[1]["result"], "present", "the same key is the item it made")
+        failed, got = self.call("file_ticket", dict(args, labels=["agent-ready"], key="file-2026-12-14/other"))
+        self.assertTrue(failed)
+        self.assertNotIn("edits Plane", json.dumps(self.audit()), "never the words")
+        if jsonschema:
+            schema = T.TOOLS["file_ticket"][2]
+            for bad in ({"size": "huge"}, {"title": "x"}, {"labels": ["a"] * 6}, {"project": "e x"}):
+                with self.assertRaises(jsonschema.ValidationError, msg=bad):
+                    jsonschema.validate(dict(args, **bad), schema)
+
     def test_your_own_key_makes_a_retry_the_same_write(self):
         args = {"company": "example-co", "text": "Status?", "key": "coord-2026-12-09-1"}
         first = self.call("tell_lead", args)[1]
@@ -437,7 +506,8 @@ class WriteTools(Base):
         self.assertEqual(first["key"], self.posted("/direction")[0]["key"])
         self.assertEqual(self.audit()[0]["named"]["key"], "coord-2026-12-09-1")
         hints = {n: T.TOOLS[n][3]["idempotentHint"] for n in T.WRITES}
-        self.assertEqual(sorted(n for n, h in hints.items() if h), ["answer_request", "close_card", "decide_proposal", "order_session"])
+        self.assertEqual(sorted(n for n, h in hints.items() if h), ["answer_request", "close_card", "decide_proposal", "label_item", "link_issue",
+                                                                   "order_session"])
 
     def test_a_job_run_now_is_a_task_followed_to_its_outcome(self):
         self.store_state.seat = True
