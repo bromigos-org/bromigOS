@@ -42,7 +42,7 @@ jobs:
         run: >-
           pacman -Syu --noconfirm --needed git python lua zsh python-pillow desktop-file-utils
           python-cairo python-psutil python-gobject pango libxkbcommon gtk4 libadwaita
-          xorg-server-xvfb xorg-xauth >/dev/null
+          xorg-server-xvfb xorg-xauth hyprlang pkgconf gcc >/dev/null
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: unittest
         # as a normal user, like makepkg's check(): root ignores the read-only dirs some
@@ -56,3 +56,16 @@ jobs:
         # here instead of skipping them, and -v lists each one as it runs.
         run: |
           su builder -c "cd '$GITHUB_WORKSPACE/desktop' && xvfb-run -a env BROMIGOS_REQUIRE_GTK=1 PYTHONPATH=lib python -m unittest -v tests/test_shift_calendar_gtk.py"
+      - name: the lock screen's config on the real hyprlang
+        # #541: hyprlang (found by pkg-config) and gcc (C++23) from the tools step let
+        # RealHyprlangTest build its harness; any skipped test fails this step. The
+        # test file comes with the lock screen's world colours (#243); until that
+        # lands, this step says so and passes.
+        shell: bash
+        run: |
+          if [ ! -f "$GITHUB_WORKSPACE/desktop/tests/test_hyprlock_config.py" ]; then
+            echo "::notice::desktop/tests/test_hyprlock_config.py is not on this branch yet (it comes with #243); nothing to run"
+            exit 0
+          fi
+          su builder -c "cd '$GITHUB_WORKSPACE/desktop' && PYTHONPATH=lib python -m unittest -v tests/test_hyprlock_config.py" 2>&1 | tee /tmp/hyprlock-tests.log
+          if grep -q "skipped" /tmp/hyprlock-tests.log; then echo "::error::a lock screen config test was skipped"; exit 1; fi
