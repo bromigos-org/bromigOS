@@ -389,8 +389,11 @@ def _error_words(body):
 class Store:
     """The session store's read API (port 8092): GET with the bearer token, JSON back."""
 
-    def __init__(self, url, token=None, refresh=None, cache=None, timeout=TIMEOUT_S):
+    def __init__(self, url, token=None, refresh=None, cache=None, timeout=TIMEOUT_S, delegation=None):
         self.url = url
+        # A person's delegation to VECTOR (lib/bromigos_delegate.py): each call carries `DPoP <token>`
+        # and a proof signed by VECTOR's key, never a bearer token.
+        self.delegation = delegation
         self._token_fn = token or (lambda: _default_token())
         self._refresh_fn = refresh or (lambda used=None: _default_refresh(used))
         self._own_sign_in = refresh is None       # the person's own `bromigos login`, not a service token
@@ -432,8 +435,10 @@ class Store:
         data = json.dumps(body).encode() if body is not None else None
         refreshed, tries = False, 0
         while True:
+            auth = (self.delegation.headers(method, self.url + path) if self.delegation is not None
+                    else {"Authorization": f"Bearer {self.token()}"})
             req = urllib.request.Request(self.url + path, data=data, method=method, headers={
-                "Authorization": f"Bearer {self.token()}", "Accept": "application/json",
+                **auth, "Accept": "application/json",
                 "User-Agent": "bromigos-ghosts/1", **({"Content-Type": "application/json"} if data else {}),
                 **(headers or {})})
             try:
@@ -442,7 +447,11 @@ class Store:
                 raw = e.read(64 << 10)
                 e.close()
                 said = _error_words(raw)
-                if e.code in self.refresh_on and not refreshed:
+                if self.delegation is not None and e.code == 401 and not refreshed:
+                    refreshed = True
+                    self.delegation.forget()     # the next try refreshes, and finds a revoked grant out
+                    continue
+                if self.delegation is None and e.code in self.refresh_on and not refreshed:
                     refreshed = True
                     used, self._token = self._token, None
                     # (with BROMIGOS_TOKEN set the default refresh is None: that token is used

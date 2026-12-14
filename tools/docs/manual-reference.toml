@@ -250,7 +250,8 @@ rows = [
 [[commands]]
 title = "VECTOR and AI"
 rows = [
-  { route = "vector", text = "Talk to [VECTOR](vector.md) and control him: `bromigos vector ask \"…\"`, `bromigos vector status`, and his emergency switch, `bromigos vector off` and `on`." },
+  { route = "vector", text = "Talk to [VECTOR](vector.md) and control him: `bromigos vector ask \"…\"`, `bromigos vector status`, and his emergency switch, `bromigos vector off` and `on`. `bromigos vector connect` lets him [act as you in your companies](vector.md#let-vector-act-as-you-in-your-companies), with your own role in each; `disconnect` ends it." },
+  { route = "delegation", text = "The same as `bromigos vector connect`, `status` and `disconnect`: let [VECTOR act as you in your companies](vector.md#let-vector-act-as-you-in-your-companies)." },
   { route = "memory", text = "See, export or clear what VECTOR remembers." },
   { route = "target", text = "Choose [where AI work runs](where-ai-runs.md): your homelab, this machine or the cloud." },
   { route = "art", text = "Make a world's artwork, on your homelab's ComfyUI or through nolgia, which costs money. `plan` prices it first. For people making worlds." },

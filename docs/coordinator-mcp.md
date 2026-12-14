@@ -50,6 +50,14 @@ bromigos mcp serve --seat vector --tools reads --transport http --listen 127.0.0
 
 ## Who it is: a seat, never the owner
 
+> **The seat is scaffolding (orchestrator design 2026-12-12, §2).** The target has no VECTOR
+> seat in any company: each person's VECTOR acts with **that person's own membership and role**,
+> by delegation (`bromigos vector connect`, `lib/bromigos_delegate.py`, the platform's client
+> `vector`, bound to VECTOR's key with DPoP). The seat stays only until delegation works end to
+> end. Then it retires in two steps: these tools sign in through the same delegated path, as a
+> client of their own, and after 14 days with no seat call its member rows, its `seat: vector`
+> handling in the store, its Vault entry and `vector.json` are removed (P3-8).
+
 The server signs in as a **seat**: a service identity of the platform, defined in the platform repository (`identity/kratos/service-identities/<name>.json`) like the lab's sandbox tester and desk check. Since 2026-12-12 it is **VECTOR's own account**, `vector` (owner's decision): the one agent above the companies, and the only such identity. Its sign-in address is VECTOR's own Google Workspace seat. It was the coordinator's seat (`coordinator`), renamed in place by the platform's seeder (`metadata_public.formerly`), so its account id, its memberships and every record stay, and `--seat coordinator` still means `vector` while the move lasts. It is a **member** of each company that chooses to add it, with the role that company grants (our own company: a member with `seat: vector`; another company: only what that company's own session decides), in the session store's members list. So the store itself bounds it: an owners' page, an owners' line, an owner's direction to VECTOR, a reserved question and an owner's order are refused to it there, whatever the client asks.
 
 - **Its sign-in identifier and where its password is** come from that definition (`traits.email`, `password_in_vault`), read from your checkout of the platform repository: `$BROMIGOS_PLATFORM_REPO`, else `repos.platform` in your private overlay.
