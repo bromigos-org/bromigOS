@@ -482,6 +482,39 @@ item, 2 for a bad option or a file that isn't an export, 3 when you aren't signe
 an owner of that company, or named an address that isn't yours, and 4 when your lab didn't
 answer.
 
+### Take your context with you
+
+Your instructions, your skills and your company's pages are yours to take to another AI tool or
+another computer, and to bring back. `bromigos context` puts them in one folder in the open formats
+most AI tools now read:
+
+- **Your instructions** as an `AGENTS.md`: the first you have of OpenCode's, Codex's, Claude
+  Code's, Copilot's and Gemini CLI's own instructions file.
+- **Your skills** as [Agent Skills](https://agentskills.io): every skill in `~/.agents/skills`,
+  `~/.claude/skills` and the other tools' skill folders, each once.
+- **A company's pages** (its Dossiers) as Markdown, with `--company`.
+
+The folder is an [Agent Plugin](https://agent-plugins.org), so Codex, Copilot, Cursor, VS Code and
+other tools that take Agent Plugins install it as it is.
+
+```
+bromigos context export --out ~/my-context.zip --company example-co
+bromigos context import ~/my-context.zip --check                       # a dry run
+bromigos context import ~/my-context.zip --company example-co
+```
+
+**Bringing it in** puts the skills in `~/.agents/skills` (with `--claude`, in Claude Code's
+`~/.claude/skills` too). The instructions become your OpenCode `AGENTS.md`, which
+[ghost](#ghost-the-coding-agent-you-drive) reads, unless you already have one. With `--company`,
+each page becomes one of that company's Dossiers, written as yours; the same page brought in again
+is not doubled. A skill you already have stays as it is unless you add `--force`. `import` also
+takes any other Agent Plugin, and installs its skills.
+
+**Left out and masked.** A skill another tool would refuse (its name, or no description) is left
+out and named. So is a skill with something shaped like a secret in it. Keys, tokens and passwords
+in your instructions and pages are masked. Pages are read and written with your own sign-in
+(`bromigos login`). Nothing else is sent anywhere.
+
 ### Give your ghosts read access to your code
 
 Your lab reads a company's private repositories with the company's own GitHub App. Until the
