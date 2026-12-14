@@ -66,6 +66,10 @@ by the store under the seat's own account:
     decide_proposal  POST /v1/t/{c}/intake/{ref}/decide        accept (promote) or decline a proposal
     close_card       POST /v1/t/{c}/cards/{ref}/close           close a ghost's ticket (GS-12) or a tracker item
                                                                (PROJ-5) as done or not planned, with a reason
+    label_item       POST /v1/t/{c}/seat/tracker  label         put a tracker item's label (found, never made) on it
+    link_issue       POST /v1/t/{c}/seat/tracker  link          link a GitHub issue or pull request to a tracker item
+    file_ticket      POST /v1/t/{c}/seat/tracker  file          file a decision-ready ticket in the company's tracker
+                                                               directly (Plane or Linear), not through the lead
     answer_request   POST /v1/t/{c}/requests/{id}/answer       only one the seat is eligible for, never reserved,
                                                                never a founder question
     note_session     POST /v1/t/{c}/sessions/{id}/messages     a note or an ask to a session
@@ -81,7 +85,10 @@ by the store under the seat's own account:
 decide_proposal, close_card and run_job are owners' choices in the store, which VECTOR's
 seat may also make once its member row says `seat: vector` (agents#2255); never for an
 owners-only job, an owners-only item or card, a founder's own card or anything a founder question
-is open on. A refusal says which.
+is open on. A refusal says which. label_item, link_issue and file_ticket are the seat's alone: the
+store asks the company's broker, which writes through its own Plane or Linear client, keyed by the
+call's key (agents docs/sessions.md, "The seat's tracker writes"); never on an owners-only item or
+one a founder question is open on, never a label that starts or holds work.
 
 Every answer is the store's own words and numbers, cut to what a coordinator reads; a number the
 store can't know is null with its reason, never a zero.
@@ -132,6 +139,16 @@ KEY = {"type": "string", "pattern": "^[A-Za-z0-9._:/-]{8,120}$",
 CARD = {"type": "string", "maxLength": 120,
         "description": "A ghost's ticket: GS-12, ses_…, or org/repo#34 (its issue); or a tracker item: PROJ-5 (or plane:PROJ-5)."}
 ITEM_REF = re.compile(r"[A-Za-z][A-Za-z0-9]{0,11}-[0-9]{1,9}")
+# A tracker item label_item and link_issue change: PROJ-5 (or plane:PROJ-5, linear:ENG-3).
+ITEM = {"type": "string", "pattern": "^((plane|linear):)?[A-Za-z][A-Za-z0-9]{0,11}-[0-9]{1,9}$",
+        "description": "A tracker item: PROJ-5 (or plane:PROJ-5, linear:ENG-3)."}
+REASON = {"type": "string", "maxLength": 300, "description": "Why, in one line (at most 300 characters): the item's comment says it."}
+LABEL = {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._:/-]{0,49}$", "description": "A label's name, as the tracker has it."}
+# A GitHub issue or pull request link_issue links: its address, or org/repo#34.
+GITHUB = re.compile(r"https://github\.com/([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100})/(issues|pull)/([1-9][0-9]{0,8})")
+GITHUB_SHORT = re.compile(r"([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100})#([1-9][0-9]{0,8})")
+# Labels the store and the broker refuse the seat (agents sessions/seatwrites.py): what starts or holds work.
+RESERVED_LABEL = re.compile(r"(?i).*ready|queued|needs-owner|needs-founder|for:(lead|coordinator)|moved|agent-filed|shipping:.*|kind:.*")
 TASK_ID = {"type": "string", "pattern": "^task_[0-9a-z]{26}$"}
 DATE = {"type": "string", "pattern": "^20[0-9]{2}-[0-9]{2}-[0-9]{2}$", "description": "A local date, YYYY-MM-DD."}
 OFFSET = {"type": "integer", "minimum": 1, "maximum": 1000000, "description": "The first line of the part (default 1)."}
@@ -261,6 +278,28 @@ WRITES = {
                    _obj(["company", "ref", "outcome", "reason"], company=SLUG, ref=CARD,
                         outcome={"type": "string", "enum": ["done", "not_planned"]},
                         reason={"type": "string", "minLength": 1, "maxLength": 300}, key=KEY), SETTLES),
+    "label_item": ("Label a tracker item", "Put a label on an item of the company's tracker (Plane or Linear), by its ref "
+                   "(PROJ-5), with a comment that says VECTOR did it and why. The label must exist in the tracker (found, "
+                   "never made). Never a label that starts or holds work (a ready label, queued, needs-owner, for:lead, "
+                   "shipping:…, kind:…), never an owners-only item or one a founder question is open on: a refusal says which. "
+                   "Keyed: the same key again is the same write (`present`).",
+                   _obj(["company", "ref", "label"], company=SLUG, ref=ITEM, label=LABEL, reason=REASON, key=KEY), SETTLES),
+    "link_issue": ("Link a GitHub issue to a tracker item", "Link a GitHub issue or pull request (its address, or "
+                   "org/repo#34) to an item of the company's tracker, by its ref (PROJ-5): Plane's link, Linear's attachment, "
+                   "with a comment that says so. Never an owners-only item or one a founder question is open on. Keyed.",
+                   _obj(["company", "ref", "issue"], company=SLUG, ref=ITEM,
+                        issue={"type": "string", "maxLength": 300,
+                               "description": "https://github.com/org/repo/issues/34 (or /pull/34), or org/repo#34."},
+                        reason=REASON, key=KEY), SETTLES),
+    "file_ticket": ("File a ticket", "File a decision-ready ticket in the company's tracker directly (not through the lead): "
+                    "a plain title, why, what done looks like, its size. It lands as an ordinary item labelled agent-filed, "
+                    "never ready for a ghost: starting work stays the tick's. `project` names the tracker project when the "
+                    "company has more than one. Keyed: the same key again is the item it made (`present`).",
+                    _obj(["company", "title", "why", "done_when"], company=SLUG, title={"type": "string", "minLength": 3, "maxLength": 120},
+                         why={"type": "string", "minLength": 3, "maxLength": 3000}, done_when={"type": "string", "minLength": 3, "maxLength": 1000},
+                         size={"type": "string", "enum": ["small", "medium", "large"]},
+                         project={"type": "string", "pattern": "^[A-Za-z0-9]{1,12}$"},
+                         labels={"type": "array", "items": LABEL, "maxItems": 5, "uniqueItems": True}, key=KEY), WRITE),
     "answer_request": ("Answer a question", "Answer an open question on the system's behalf, by Q-n: only one the seat is "
                        "eligible for, never a reserved one (money, arming, funds, legal, secrets, sending as a person) and never "
                        "a founder question; those are refused here before anything is sent.",
@@ -393,6 +432,9 @@ OUTPUTS = {
     "propose_ticket": _out(["company", "status", "proposed", "by"], company=_S, status=_SN, direction_id=_SN, proposed=_S, by=_S),
     "decide_proposal": _out(["company", "ref", "by"], company=_S, ref=_S, status=_SN, choice_id=_SN, by=_S),
     "close_card": _out(["company", "ref", "by"], company=_S, ref=_S, outcome=_S, status=_SN, choice_id=_SN, session_id=_SN, by=_S),
+    "label_item": _out(["company", "ref", "result", "by"], company=_S, ref=_S, label=_S, tracker=_SN, project=_SN, result=_S, by=_S),
+    "link_issue": _out(["company", "ref", "linked", "result", "by"], company=_S, ref=_S, linked=_S, tracker=_SN, project=_SN, result=_S, by=_S),
+    "file_ticket": _out(["company", "result", "by"], company=_S, ref=_SN, url=_SN, title=_S, tracker=_SN, project=_SN, result=_S, by=_S),
     "answer_request": _out(["company", "ref", "status", "by"], company=_S, ref=_S, status=_S, resolution=_ON, by=_S),
     "note_session": _out(["company", "session_id", "status", "by"], company=_S, session_id=_S, status=_SN, message_id=_SN,
                          state=_SN, by=_S),
@@ -986,6 +1028,73 @@ class Tools:
                 "device": self._device()}
         got = self._owners("closing a card", lambda: self._send(f"/v1/t/{G.q(slug)}/cards/{G.q(card)}/close", body))
         return {"company": slug, "ref": card, "outcome": outcome, **{k: v for k, v in got.items() if k != "schema"}, "key": body["key"]}
+
+    def _seat_write(self, company, what, body):
+        """One write to the company's tracker through its broker (agents docs/sessions.md, "The seat's
+        tracker writes"): the store's refusal said in words."""
+        slug = _slug(company)
+        try:
+            got = self.store().send("POST", f"/v1/t/{G.q(slug)}/seat/tracker", {"schema": 1, **body}, timeout=SEAT_READ_TIMEOUT_S)
+        except G.Problem as e:
+            if getattr(e, "status", None) in (403, 404, 409, 422):
+                said = ((e.body.get("error") or {}).get("message") if isinstance(e.body, dict) and isinstance(e.body.get("error"), dict)
+                        else None) or e.words
+                raise Refused(f"the store refused {what}: {G.clean(said, 200)}") from None
+            raise
+        data = got.get("data") if isinstance(got.get("data"), dict) else {}
+        return slug, got, data
+
+    @staticmethod
+    def _item(ref):
+        bare = ref.split(":", 1)[1] if ref.lower().startswith(("plane:", "linear:")) else ref
+        if not ITEM_REF.fullmatch(bare) or bare.upper().startswith("GS-"):
+            raise Refused(f"{G.clean(ref, 40)!r} isn't a tracker item's ref (PROJ-5)")
+        return bare.upper()
+
+    def t_label_item(self, company, ref, label, reason=None, key=None):
+        item = self._item(ref)
+        if RESERVED_LABEL.fullmatch(label.strip()):
+            raise Refused(f"{G.clean(label, 50)!r} starts or holds work: the tick's and the founders' label, never the seat's")
+        body = {"key": self._key("label_item", [_slug(company), item, label], key), "op": "label", "ref": item, "label": label}
+        reason = " ".join(str(reason or "").split())
+        if reason:
+            body["reason"] = reason
+        slug, got, data = self._seat_write(company, "labelling the item", body)
+        return {"company": slug, "ref": item, "label": label, "tracker": got.get("tracker"), "project": got.get("project"),
+                "result": data.get("result") or "done", "key": body["key"]}
+
+    def t_link_issue(self, company, ref, issue, reason=None, key=None):
+        item = self._item(ref)
+        text = str(issue or "").strip()
+        full, short = GITHUB.fullmatch(text), GITHUB_SHORT.fullmatch(text)
+        if full:
+            url, linked = text, f"{full.group(1)}/{full.group(2)}#{full.group(4)}"
+        elif short:
+            url, linked = f"https://github.com/{short.group(1)}/{short.group(2)}/issues/{short.group(3)}", text
+        else:
+            raise Refused(f"{G.clean(issue, 60)!r} isn't a GitHub issue or pull request (its address, or org/repo#34)")
+        body = {"key": self._key("link_issue", [_slug(company), item, url], key), "op": "link", "ref": item, "url": url}
+        reason = " ".join(str(reason or "").split())
+        if reason:
+            body["reason"] = reason
+        slug, got, data = self._seat_write(company, "linking the item", body)
+        return {"company": slug, "ref": item, "linked": linked, "tracker": got.get("tracker"), "project": got.get("project"),
+                "result": data.get("result") or "done", "key": body["key"]}
+
+    def t_file_ticket(self, company, title, why, done_when, size=None, project=None, labels=None, key=None):
+        title = " ".join(str(title).split())
+        for label in labels or []:
+            if RESERVED_LABEL.fullmatch(str(label).strip()):
+                raise Refused(f"{G.clean(label, 50)!r} starts or holds work: the tick's and the founders' label, never the seat's")
+        text = f"Why: {why.strip()}\n\nDone when: {done_when.strip()}" + (f"\n\nSize: {size}" if size else "")
+        body = {"key": self._key("file_ticket", [_slug(company), title, project], key), "op": "file", "title": title, "text": text}
+        if project:
+            body["project"] = project.upper()
+        if labels:
+            body["labels"] = list(labels)
+        slug, got, data = self._seat_write(company, "filing the ticket", body)
+        return {"company": slug, "ref": data.get("ref"), "url": data.get("url"), "title": title, "tracker": got.get("tracker"),
+                "project": got.get("project"), "result": data.get("result") or "done", "key": body["key"]}
 
     def t_answer_request(self, company, ref, choice, note=None, key=None):
         slug = _slug(company)

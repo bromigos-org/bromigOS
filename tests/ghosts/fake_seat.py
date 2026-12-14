@@ -271,11 +271,37 @@ class StoreHandler(BaseHTTPRequestHandler):
                                                                 "message": "file_id: marked as holding customer data; its content stays out of the lab"}})
         return self.send_json(200, {"schema": 1, "op": op, "by": "vector", "data": SEAT_READS[op](args)})
 
+    def _seat_tracker(self, body):
+        """VECTOR's seat's tracker writes, as the store answers once the company's broker made them: the seat's
+        alone, never an owners-only item (EXA-9), a key seen before is `present` (agents sessions/seatwrites.py)."""
+        st = self.state
+        if not st.seat:
+            return self.send_json(403, {"schema": 1, "error": {"code": "forbidden",
+                                                                "message": "VECTOR's seat's tracker writes; a person edits the tracker directly"}})
+        op, key = body.get("op"), body.get("key")
+        if body.get("schema") != 1 or op not in ("label", "link", "file") or not re.fullmatch(r"[0-9a-f]{32}", str(key)) \
+                or set(body) - {"schema", "key", "op", "ref", "label", "url", "reason", "title", "text", "project", "labels"}:
+            return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
+        if body.get("ref") == "EXA-9":
+            return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "an owners-only item is the owners' to change"}})
+        if op == "label" and body.get("label") == "nope":
+            return self.send_json(422, {"schema": 1, "error": {"code": "refused",
+                                                                "message": "no label named nope in EXA: labels are found, never made"}})
+        with st.lock:
+            dup = ("tracker", key) in st.keys
+            st.keys.add(("tracker", key))
+        data = ({"result": "present" if dup else "created", "ref": "EXA-41", "url": "https://plane.example/EXA-41", "project": "EXA"}
+                if op == "file" else {"result": "present" if dup else "posted", "ref": body.get("ref")})
+        return self.send_json(200, {"schema": 1, "op": op, "by": "vector", "tracker": "plane", "project": "EXA",
+                                    **({"ref": body["ref"]} if body.get("ref") else {}), "data": data})
+
     def _write(self, rest, body):
         """The writes, as the store answers a member: an owner's thing is refused; a key seen before is `duplicate`."""
         st = self.state
         if rest == ["seat", "read"]:
             return self._seat_read(body)
+        if rest == ["seat", "tracker"]:
+            return self._seat_tracker(body)
         with st.lock:
             dup = body.get("key") in st.keys or body.get("answer_key") in st.keys
             st.keys.add(body.get("key") or body.get("answer_key"))
