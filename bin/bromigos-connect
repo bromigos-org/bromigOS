@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # bromigos:summary=What each of your companies has connected for its agents (Google Workspace, mail, the tracker, GitHub, the model accounts, its own tools, budgets and switches, social accounts) and how each stands, from your lab's session store
-# bromigos:args=[--company NAME] [--json] | github --company NAME [--events|--lab-pins] [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--ask-again] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | google setup --company NAME [--account ADDRESS] [--project ID] [--mail] [--connection NAME] [--from DIR] [--check] [--yes] [--no-browser] | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test | gcloud --company NAME --project ID [--lab-repo DIR] [--check] [--yes] [--show] [--jwks FILE] [--no-pr] | claude [--label NAME] | claude --rotate N [--label NAME] | claude --number N --label NAME
-# bromigos:examples=bromigos connect; bromigos connect --company example-co; bromigos connect --json; bromigos connect github --company example-co; bromigos connect github --company example-co --check; bromigos connect github --company example-co --events; bromigos connect github --company example-co --lab-pins; bromigos connect google --company example-co --customer-data none; bromigos connect google --company example-co --customer-data none --mail --customer-mail none; bromigos connect google --company example-co --connection sam --use meeting; bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co; bromigos connect google setup --company example-co --account you@example.com; bromigos connect google setup --company example-co --account admin@example.com --mail --connection sam; bromigos connect google setup --company personal --account you@gmail.com --mail; bromigos connect admin --company example-co --name funnel; bromigos connect token --company example-co --name studio --project drafts; bromigos connect token --company example-co --name notify_slack; bromigos connect token --company example-co --name notify_slack --test; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab --check; bromigos connect gcloud --company example-co --project example-prod --show; bromigos connect claude --label personal; bromigos connect claude --rotate 2; bromigos connect claude --number 1 --label personal
+# bromigos:args=[--company NAME] [--json] | github --company NAME [--events|--lab-pins|--schedule] [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--ask-again] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | google setup --company NAME [--account ADDRESS] [--project ID] [--mail] [--connection NAME] [--from DIR] [--check] [--yes] [--no-browser] | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test | gcloud --company NAME --project ID [--lab-repo DIR] [--check] [--yes] [--show] [--jwks FILE] [--no-pr] | claude [--label NAME] | claude --rotate N [--label NAME] | claude --number N --label NAME
+# bromigos:examples=bromigos connect; bromigos connect --company example-co; bromigos connect --json; bromigos connect github --company example-co; bromigos connect github --company example-co --check; bromigos connect github --company example-co --events; bromigos connect github --company example-co --lab-pins; bromigos connect github --company example-co --schedule; bromigos connect google --company example-co --customer-data none; bromigos connect google --company example-co --customer-data none --mail --customer-mail none; bromigos connect google --company example-co --connection sam --use meeting; bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co; bromigos connect google setup --company example-co --account you@example.com; bromigos connect google setup --company example-co --account admin@example.com --mail --connection sam; bromigos connect google setup --company personal --account you@gmail.com --mail; bromigos connect admin --company example-co --name funnel; bromigos connect token --company example-co --name studio --project drafts; bromigos connect token --company example-co --name notify_slack; bromigos connect token --company example-co --name notify_slack --test; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab --check; bromigos connect gcloud --company example-co --project example-prod --show; bromigos connect claude --label personal; bromigos connect claude --rotate 2; bromigos connect claude --number 1 --label personal
 """bromigos-connect (`bromigos connect`): your companies' connections for their agents (docs/ghosts.md).
 
 Your ghosts work through accounts their company connects: its Google Workspace, its tracker,
@@ -46,6 +46,15 @@ and the Lab board show the same list.
                                       repository alone. The same two clicks, then Install on that
                                       one repository. The lab keeps its id, key and installation,
                                       each once; no key reaches this computer. It never merges
+      --schedule                      make the scheduled jobs' App instead: the company's scheduled
+                                      jobs mint their GitHub tokens from it, so they spend an hourly
+                                      GitHub allowance of their own, not the one the planner's tick
+                                      and the work runs share (actions, issues and pull requests:
+                                      write; checks, commit statuses, contents and metadata: read;
+                                      no webhook). The same two clicks, then Install on the same
+                                      repositories as the company's GitHub App. The lab keeps its
+                                      id, key and installation, each once; no key reaches this
+                                      computer
       --check                         write nothing and start nothing: only check whether the lab
                                       could keep each part
       --no-browser                    print this computer's page address instead of opening it
@@ -606,7 +615,7 @@ def github(argv):
                 say("--company needs a value")
                 return G.BAD
             got[a] = args.pop(0)
-        elif a in ("--check", "--no-browser", "--events", "--lab-pins"):
+        elif a in ("--check", "--no-browser", "--events", "--lab-pins", "--schedule"):
             got[a] = True
         else:
             say(f"unknown option {G.clean(a, 30)}. `bromigos connect --help` lists them.")
@@ -617,19 +626,22 @@ def github(argv):
         return G.BAD
     events = "--events" in got
     lab_pins = "--lab-pins" in got
-    if events and lab_pins:
-        say("--events and --lab-pins make two different Apps: name one")
+    schedule = "--schedule" in got
+    if events + lab_pins + schedule > 1:
+        say("--events, --lab-pins and --schedule make different Apps: name one")
         return G.BAD
     try:
         cfg = G.load_config()
         store = G.Store(cfg["url"], cache=G.Cache(G.cache_dir(), cfg["url"]))
-        doc = G.github_start(store, company, "--check" in got, events=events, lab_pins=lab_pins)
+        doc = G.github_start(store, company, "--check" in got, events=events, lab_pins=lab_pins, schedule=schedule)
         if "--check" in got:
             print(G.render_github_check(doc, company))
             return 1 if G.github_failed(doc) else G.OK
         org = doc.get("org") if isinstance(doc.get("org"), str) and G._ORG_NAME.fullmatch(doc["org"]) else ""
         if lab_pins:
             return lab_pins_app(store, company, org, doc, "--no-browser" in got)
+        if schedule:
+            return schedule_app(store, company, org, doc, "--no-browser" in got)
         if events and doc.get("status") in ("update", "review", "already"):
             return events_app_made_before(company, org, doc, "--no-browser" in got)
         if events:
@@ -790,12 +802,45 @@ def events_app_made_before(company, org, doc, no_browser):
     return G.OK
 
 
-def make_app(store, company, org, post_url, manifest, flow, no_browser, events=False, lab_pins=""):
+def schedule_app(store, company, org, doc, no_browser):
+    """The scheduled jobs' App: `already` (installed: nothing to do), `install` (made before, not
+    installed: its install page), or `started` (two clicks). Every address is checked."""
+    status = doc.get("status")
+    install = G.schedule_install_words(doc.get("to_tick"))
+    if status == "already":
+        print("\n".join(G.wrap(G.clean(doc.get("words"), 300) or f"{company}'s scheduled jobs' App is there already: nothing was started.", "")))
+        return G.OK
+    if status == "install":
+        url = doc.get("install_url") or ""
+        if not (url.startswith("https://github.com/apps/") and "/installations/new?state=" in url and doc.get("flow")):
+            say("the lab answered without the App's install page: nothing was started")
+            return G.UNREACHABLE
+        print("\n".join(G.wrap(G.clean(doc.get("words"), 300), "")))
+        opened = False
+        if not no_browser:
+            opened = B.launch(url)
+        print(("Your browser opened GitHub. If it did not, open:" if opened else "Open this in your browser on this computer:") + f"\n\n  {url}\n")
+        print("\n".join(G.wrap(install, "   ", first="2. ")))
+        return after_flow(store, company, org, wait_flow(store, doc.get("flow") or "", "installing", schedule=install), schedule=True)
+    post_url, manifest, flow = doc.get("post_url") or "", doc.get("manifest"), doc.get("flow") or ""
+    if not (status == "started" and org and post_url.startswith(f"{apps_settings(org, doc)}/apps/new?state=")
+            and isinstance(manifest, dict) and manifest.get("default_permissions") == G.GITHUB_SCHEDULE_PERMISSIONS and flow):
+        say("the lab answered without the scheduled jobs' App's description: nothing was started")
+        return G.UNREACHABLE
+    return make_app(store, company, org, post_url, manifest, flow, no_browser, schedule=install)
+
+
+def make_app(store, company, org, post_url, manifest, flow, no_browser, events=False, lab_pins="", schedule=""):
     """This computer's page posts the description; then wait for GitHub's two clicks, then for the
     lab to have the App, and say what it reads (for the events App, what now works)."""
     address, stop = G.serve_page(G.manifest_page(post_url, manifest))
     try:
-        if lab_pins:
+        if schedule:
+            print("\n".join(G.wrap(f"Making {company}'s scheduled jobs' App in {org}. Its scheduled jobs mint their GitHub tokens "
+                                  "from it, so they spend a GitHub allowance of their own, not the planner's. It may file their "
+                                  "tickets and digests (issues: write) and rerun a failed job (actions and pull requests: write); "
+                                  "everything else it reads.", "")))
+        elif lab_pins:
             print("\n".join(G.wrap(f"Making the lab's pin bot App for {company} in {org}. It pushes the \"Lab follows main\" branch "
                                   f"and writes its pull request (contents and pull requests: write) on {lab_pins} alone, and never "
                                   "merges.", "")))
@@ -813,10 +858,10 @@ def make_app(store, company, org, post_url, manifest, flow, no_browser, events=F
               + f"\n\n  {address}\n")
         print("1. On GitHub, press Create GitHub App.")
         print("\n".join(G.wrap(G.browser_back_words(store), "   ")))
-        state = wait_flow(store, flow, "pending", events=events, lab_pins=lab_pins)
+        state = wait_flow(store, flow, "pending", events=events, lab_pins=lab_pins, schedule=schedule)
     finally:
         stop()
-    return after_flow(store, company, org, state, events=events, lab_pins=bool(lab_pins))
+    return after_flow(store, company, org, state, events=events, lab_pins=bool(lab_pins), schedule=bool(schedule))
 
 
 def install_app(store, company, org, doc, no_browser):
@@ -833,14 +878,14 @@ def install_app(store, company, org, doc, no_browser):
     return after_flow(store, company, org, wait_flow(store, doc.get("flow") or "", "installing"))
 
 
-def wait_flow(store, flow, said, events=False, lab_pins=""):
+def wait_flow(store, flow, said, events=False, lab_pins="", schedule=""):
     """The lab's flow until it's done or refused, or the hour ends ({} then). Ctrl-C ends it, however
     the terminal sends it (lib/bromigos_term.py)."""
     with T.waiting():
-        return _wait_flow(store, flow, said, events, lab_pins)
+        return _wait_flow(store, flow, said, events, lab_pins, schedule)
 
 
-def _wait_flow(store, flow, said, events, lab_pins):
+def _wait_flow(store, flow, said, events, lab_pins, schedule=""):
     deadline = G.now() + 3600
     while G.now() < deadline:
         G.sleep(2)
@@ -850,14 +895,14 @@ def _wait_flow(store, flow, said, events, lab_pins):
             said = "installing"
             name = G.clean((state.get("app") or {}).get("name"), 80) or "The App"
             print("\n".join(G.wrap(f"GitHub made {name}, and the lab kept its id and key.", "")))
-            step = G.lab_pins_install_words(lab_pins) if lab_pins else (G.GITHUB_EVENTS_INSTALL if events else INSTALL_STEP)
+            step = (schedule or G.lab_pins_install_words(lab_pins)) if (schedule or lab_pins) else (G.GITHUB_EVENTS_INSTALL if events else INSTALL_STEP)
             print("\n".join(G.wrap(step, "   ", first="2. ")))
         if now_ in ("done", "refused"):
             return state
     return {}
 
 
-def after_flow(store, company, org, state, events=False, lab_pins=False):
+def after_flow(store, company, org, state, events=False, lab_pins=False, schedule=False):
     """The flow's end: refused in the lab's words, or installed, then what the App reads (for the
     events App, what now works: it reads nothing for the lab to list)."""
     if not state:
@@ -871,8 +916,9 @@ def after_flow(store, company, org, state, events=False, lab_pins=False):
     name = G.clean((state.get("app") or {}).get("name"), 80) or "The App"
     print("\n".join(G.wrap(G.clean(state.get("words"), 300) or f"{name} is installed.", "")))
     print("\n".join(G.render_github_entries(state, company)))
-    if events or lab_pins:
-        print("\n".join(G.wrap(G.GITHUB_LAB_PINS_WORKS if lab_pins else G.GITHUB_EVENTS_WORKS, "")))
+    if events or lab_pins or schedule:
+        works = G.GITHUB_SCHEDULE_WORKS if schedule else G.GITHUB_LAB_PINS_WORKS if lab_pins else G.GITHUB_EVENTS_WORKS
+        print("\n".join(G.wrap(works, "")))
         return G.OK
     return wait_reads(store, company, org, name)
 

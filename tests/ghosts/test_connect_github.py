@@ -160,6 +160,55 @@ class ConnectGitHub(Base):
         self.assertNotIn("can read 2 repositories", flat, "the pin bot App reads nothing for the lab to list")
         self.assert_nothing_secret(out, err, page)
 
+    def test_schedule_two_clicks_on_the_listed_repositories_then_what_works(self):
+        code, out, err = self.run_connect("github", "--company", "example-co", "--schedule", "--no-browser")
+        self.assertEqual((code, err), (G.OK, ""), out)
+        self.assertEqual(self.store.command.github_starts[-1], {"company": "example-co", "check": False, "surface": "cli", "schedule": True,
+                                                                "base": self.url.lower()})
+        (_address, page), = self.pages
+        manifest = json.loads(html.unescape(re.search(r'<input type=hidden name=manifest value="([^"]+)">', page).group(1)))
+        self.assertEqual(manifest["default_permissions"], G.GITHUB_SCHEDULE_PERMISSIONS)
+        self.assertEqual((manifest["default_events"], manifest["hook_attributes"]["active"]), ([], False))
+        flat = " ".join(out.split())
+        self.assertIn("Making example-co's scheduled jobs' App in example-org.", flat)
+        self.assertIn("a GitHub allowance of their own", flat)
+        self.assertIn("Now install it: choose Only select repositories, then app, docs and agents, and press Install.", flat)
+        self.assertIn("the scheduled jobs' App's installation", flat)
+        self.assertIn("no longer starve the planner's tick", flat)
+        self.assertNotIn("can read 2 repositories", flat, "the scheduled jobs' App reads nothing for the lab to list")
+        self.assert_nothing_secret(out, err, page)
+
+    def test_schedule_with_no_list_says_which_repositories_in_words(self):
+        self.store.command.github_schedule_to_tick = []
+        code, out, err = self.run_connect("github", "--company", "example-co", "--schedule", "--no-browser")
+        self.assertEqual((code, err), (G.OK, ""), out)
+        self.assertIn("the same repositories as the fleet's App: the control repository and every work repository", " ".join(out.split()))
+
+    def test_schedule_check_already_install_and_an_older_receiver(self):
+        code, out, err = self.run_connect("github", "--company", "example-co", "--schedule", "--check", fetch_page=False)
+        self.assertEqual((code, err), (G.OK, ""), out)
+        flat = " ".join(out.split())
+        self.assertIn("The App would ask for: actions: write, checks: read, contents: read, issues: write, metadata: read, "
+                      "pull requests: write, statuses: read.", flat)
+        self.assertIn("the scheduled jobs' App's private key", flat)
+        self.store.command.github_schedule_mode = "already"
+        code, out, err = self.run_connect("github", "--company", "example-co", "--schedule", fetch_page=False)
+        self.assertEqual(code, G.OK)
+        self.assertIn("scheduled jobs' App is there already", out)
+        self.store.command.github_schedule_mode = "install"
+        code, out, err = self.run_connect("github", "--company", "example-co", "--schedule", "--no-browser", fetch_page=False)
+        self.assertEqual((code, err), (G.OK, ""), out)
+        flat = " ".join(out.split())
+        self.assertIn("https://github.com/apps/example-co-scheduled-jobs/installations/new?state=", flat)
+        self.assertIn("then app, docs and agents", flat)
+        self.store.command.github_schedule_mode = "old"
+        code, out, err = self.run_connect("github", "--company", "example-co", "--schedule", fetch_page=False)
+        self.assertEqual(code, G.DENIED)
+        self.assertIn("doesn't make the scheduled jobs' App yet", err)
+        for other in ("--events", "--lab-pins"):
+            code, out, err = self.run_connect("github", "--company", "example-co", "--schedule", other, fetch_page=False)
+            self.assertEqual(code, G.BAD, other)
+
     def test_lab_pins_check_already_and_the_labs_refusals(self):
         code, out, err = self.run_connect("github", "--company", "example-co", "--lab-pins", "--check", fetch_page=False)
         self.assertEqual((code, err), (G.OK, ""), out)
