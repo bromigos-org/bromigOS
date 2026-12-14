@@ -398,10 +398,15 @@ class _Callback(http.server.BaseHTTPRequestHandler):
         q = urllib.parse.parse_qs(url.query)
         self.server.result.update({k: v[0] for k, v in q.items() if v})
         ok = "code" in self.server.result
-        page = ("<!doctype html><title>VECTOR</title><body style='font:16px system-ui;margin:3em'>"
-                + ("<h1>VECTOR is connected</h1><p>You can close this tab; the terminal says the rest.</p>" if ok else
-                   "<h1>VECTOR wasn't connected</h1><p>Nothing was granted. The terminal says why.</p>") + "</body>")
-        body = page.encode()
+        import bromigos_localpage
+        body = (bromigos_localpage.page("VECTOR · connected", "VECTOR acts as you", label="Bromigos account · VECTOR",
+                                        words=["You allowed it. Your VECTOR can now act as you in each of your companies, with "
+                                               "your own role in each, and every company records it as \u201cVECTOR for you\u201d.",
+                                               "You can close this tab: the terminal finishes the rest."],
+                                        note="To end it: bromigos vector disconnect, or Settings \u2192 Devices on your account.")
+                if ok else
+                bromigos_localpage.page("VECTOR · not connected", "Not connected", ok=False, label="Bromigos account · VECTOR",
+                                        words=["Nothing was granted. The terminal says why."]))
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))

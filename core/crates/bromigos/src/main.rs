@@ -1142,6 +1142,8 @@ fn vector_cmd(paths: &Paths, dirs: &[std::path::PathBuf], args: &[OsString]) -> 
         }
         (VectorRoute::Both, Some(d)) => {
             // His daemon first (as before), then whether he can act as you in your companies.
+            // Each part says what it is: the daemon alone prints a bare "not running" (2026-12-14).
+            println!("VECTOR on this computer (voice and hologram):");
             let _ = Command::new(&paths.holo_bin).args(args).status();
             exec_or_report(&d, args)
         }

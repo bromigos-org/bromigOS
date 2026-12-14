@@ -68,6 +68,40 @@ def connect(args):
     return 0
 
 
+def _refusal_words(e):
+    """What went wrong, in words that name the right sign-in. A refusal by the session store is of
+    VECTOR's delegation (its DPoP token), never of your `bromigos login` (2026-12-14: the owner
+    was told to run `bromigos login` for a refused delegation)."""
+    status, body = getattr(e, "status", None), getattr(e, "body", None)
+    if status in (401, 403) and isinstance(body, dict):
+        err = body.get("error")
+        code = err.get("code") if isinstance(err, dict) else (err if isinstance(err, str) else None)
+        said = (err.get("message") if isinstance(err, dict) else None) or body.get("message") or ""
+        words = (f"the session store refused VECTOR's delegation ({code or status})"
+                 + (f": {str(said)[:200]}" if said else "")
+                 + ". This is VECTOR's grant, not your `bromigos login`.")
+        if status == 401:
+            return {"problem": words, "refused": code or status, "next": "bromigos vector connect"}
+        return {"problem": words, "refused": code or status}
+    return {"problem": f"{type(e).__name__}: {str(e)[:200]}"}
+
+
+def _token_facts(delegation, record):
+    """The access token VECTOR used, as facts only (never the token): whose, which client, whether
+    it is bound to VECTOR's key, and how long it has left."""
+    import time
+    token = getattr(delegation, "_access", None) if delegation is not None else None
+    if not token:
+        return None
+    try:
+        c = D.claims_of(token)
+    except Exception:  # noqa: BLE001
+        return None
+    return {"sub": c.get("sub"), "client_id": c.get("client_id"),
+            "bound_to_key": (c.get("cnf") or {}).get("jkt") == record.get("jkt"),
+            "expires_in_s": int(c.get("exp", 0) - time.time())}
+
+
 def status(args):
     as_json = args == ["--json"]
     if args and not as_json:
@@ -80,6 +114,7 @@ def status(args):
         return 1
     out = {"connected": True, "sub": record["sub"], "vault": record["vault"], "scope": record.get("scope"),
            "connected_at": record.get("connected_at"), "key": record["jkt"][:12], "companies": []}
+    delegation = None
     try:
         delegation = D.Delegation(_vault(record["sub"]))
         delegation.token()
@@ -92,16 +127,24 @@ def status(args):
     except D.Revoked as e:
         out.update(connected=False, problem=str(e), next="bromigos vector connect")
     except Exception as e:  # noqa: BLE001 (the store or Vault: said in words, never a token)
-        out.update(problem=f"{type(e).__name__}: {str(e)[:200]}")
+        out.update(_refusal_words(e))
+        facts = _token_facts(delegation, record)
+        if facts:
+            out["token"] = facts
     if as_json:
         print(json.dumps(out))
     else:
+        print("VECTOR in your companies:")
         print(f"VECTOR acts as you ({out['sub']}) since {out.get('connected_at') or '?'}, key {out['key']}…, "
               f"scopes {out.get('scope') or '?'}.")
         for c in out["companies"]:
             print(f"  {c['company']}: {c['role']}")
         if out.get("problem"):
-            print(f"  Not working now: {out['problem']}" + (f" ({out['next']})" if out.get("next") else ""))
+            print(f"  Not working now: {out['problem']}" + (f" Next: `{out['next']}`." if out.get("next") else ""))
+            t = out.get("token")
+            if t:
+                print(f"  The token VECTOR used (nothing secret): account {t['sub']}, client {t['client_id']}, "
+                      f"bound to its key: {'yes' if t['bound_to_key'] else 'NO'}, expires in {t['expires_in_s']} s.")
         elif not out["companies"]:
             print("  You belong to no company in the lab's session store yet.")
     return 0 if out["connected"] and not out.get("problem") else 1
