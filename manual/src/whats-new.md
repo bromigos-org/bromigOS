@@ -30,6 +30,64 @@ game installers, NAS share discovery and public DNS setup are not built yet. See
 
 <!-- releases: tools/release/release.py adds each release below this line, newest first -->
 
+## 0.1.9
+<!-- release: 0.1.9 -->
+
+*14 December 2026 · On the stable channel.*
+
+This release adds easier setup for the coding agent and VECTOR's desk, a Flow view for work, and tools for context and mail. It also improves themes, terminal behavior, and updates.
+
+### Before you update
+
+- Run `bromigos update` with your password ready; it may install extra packages and restart unfocused apps.
+- Save unsaved work before updating, because some running apps may restart.
+- Updating VECTOR restarts its background services; active connections to VECTOR's tools may drop.
+- VECTOR: If you use the local tool server directly, a detected secure gateway may require connecting through it after the update.
+
+### New
+
+- A coding agent is included on desktop installs and can be set up with `bromigos ghost setup`. It can also connect a company ticket service without manual filling.
+- `bromigos desk sign-in` signs VECTOR's seat in on its desk with one command.
+- `bromigos desk doctor` checks VECTOR's desk and shows what is healthy or needs fixing.
+- `bromigos desk sso` sets up passwordless sign-in for VECTOR's seat, once per company.
+- The Lab board and desktop have a Flow view showing work moving through stages, running checks, and stuck items.
+- `bromigos vector connect` lets VECTOR act as you with your own account access; `bromigos vector status` and `bromigos vector disconnect` check or stop it.
+- `bromigos context export` saves your instructions, skills, and company pages as a portable bundle; `bromigos context import` brings them back.
+- `bromigos mail triage` lists what needs you, what was handled, and recent mail passes for a company.
+- Settings > Network has a Lab's names check with a one-click Fix for computers on the lab network.
+- `bromigos setup vector` can choose, install, and start a local model server when your hardware fits.
+
+### Improved
+
+- The coding agent can run several jobs at once, use several model servers, and keep recent coding sessions available for continuing.
+- Coding agents now use named cast roles and their own portraits across the desktop, shift, board, and notices; old names in past records show as the new cast names.
+- Window borders, focus rings, theme switcher, and theme previews now follow the active theme and show refreshed artwork.
+- The `bromigos connect` account sign-in commands fall back to this computer when the lab's sign-in is slow, and ask setup questions only once.
+- `bromigos update` brings older desktop installs missing packages, restarts background services and unfocused apps, and tells you when a full restart is still needed.
+
+### Fixed
+
+- Installing from the ISO no longer fails when the kernel is still reading old partitions.
+- The terminal is restored after setup screens, and Ctrl-C can stop long waits in `bromigos connect`. Opening web pages from commands no longer prints browser messages.
+- If a VECTOR desk start fails or stalls, `bromigos desk sign-in` says so and lets you stop or rerun it.
+
+### VECTOR
+
+This release makes updates restart background services automatically, lets the local tool server work behind a secure gateway, and gives tool clients clearer safety hints.
+
+#### New
+
+- `bromigos update` now restarts VECTOR's background services after an upgrade, so updated tools take effect without a manual restart.
+- The local tool server can run behind a secure gateway. When a gateway is known, direct connections are blocked.
+
+#### Improved
+
+- Tool listings now include clearer safety hints, so apps that use VECTOR's tools can tell which actions are read-only, destructive, repeatable, or reach outside VECTOR.
+
+### Known issues
+
+- Some USB writing tools may refuse to write the bromigOS ISO; use another USB writer.
+
 ## 0.1.8
 <!-- release: 0.1.8 -->
 
