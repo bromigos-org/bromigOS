@@ -178,6 +178,41 @@ class ConnectGitHub(Base):
         self.assertNotIn("can read 2 repositories", flat, "the scheduled jobs' App reads nothing for the lab to list")
         self.assert_nothing_secret(out, err, page)
 
+    def test_merge_queue_two_clicks_by_the_same_flow_then_what_works(self):
+        code, out, err = self.run_connect("github", "--company", "example-co", "--merge-queue", "--no-browser")
+        self.assertEqual((code, err), (G.OK, ""), out)
+        self.assertEqual(self.store.command.github_starts[-1], {"company": "example-co", "check": False, "surface": "cli", "merge_queue": True,
+                                                                "base": self.url.lower()})
+        (_address, page), = self.pages
+        manifest = json.loads(html.unescape(re.search(r'<input type=hidden name=manifest value="([^"]+)">', page).group(1)))
+        self.assertEqual(manifest["default_permissions"], G.GITHUB_MERGE_QUEUE_PERMISSIONS)
+        self.assertEqual((manifest["default_events"], manifest["hook_attributes"]["active"]), ([], False))
+        flat = " ".join(out.split())
+        self.assertIn("Making example-co's merge queue's App in example-org.", flat)
+        self.assertIn("Now install it: choose Only select repositories, then app, docs and agents, and press Install.", flat)
+        self.assertIn("the merge queue's App's installation", flat)
+        self.assertIn("never as a person", flat)
+        self.assert_nothing_secret(out, err, page)
+
+    def test_merge_queue_check_already_and_one_kind_at_a_time(self):
+        code, out, err = self.run_connect("github", "--company", "example-co", "--merge-queue", "--check", fetch_page=False)
+        self.assertEqual((code, err), (G.OK, ""), out)
+        flat = " ".join(out.split())
+        self.assertIn("The App would ask for: actions: write, checks: read, contents: write, issues: write, metadata: read, "
+                      "pull requests: write, statuses: read.", flat)
+        self.assertIn("the merge queue's App's private key", flat)
+        self.store.command.github_merge_queue_mode = "already"
+        code, out, err = self.run_connect("github", "--company", "example-co", "--merge-queue", fetch_page=False)
+        self.assertEqual(code, G.OK)
+        self.assertIn("merge queue's App is there already", out)
+        self.store.command.github_merge_queue_mode = "old"
+        code, out, err = self.run_connect("github", "--company", "example-co", "--merge-queue", fetch_page=False)
+        self.assertIn("doesn't make the merge queue's App yet", " ".join((out + err).split()))
+        self.assertIn("the merge queue goes on running on the workstation", " ".join((out + err).split()))
+        code, out, err = self.run_connect("github", "--company", "example-co", "--merge-queue", "--schedule", fetch_page=False)
+        self.assertEqual(code, G.BAD)
+        self.assertIn("name one", out + err)
+
     def test_schedule_with_no_list_says_which_repositories_in_words(self):
         self.store.command.github_schedule_to_tick = []
         code, out, err = self.run_connect("github", "--company", "example-co", "--schedule", "--no-browser")
