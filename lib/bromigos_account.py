@@ -1193,8 +1193,14 @@ def pkce_flow(provider, on_prompt, cancelled=lambda: False, timeout=300, account
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
-            msg = "Signed in to bromigOS. You can close this tab." if ok else "Sign-in failed: " + got["error"]
-            self.wfile.write(f"<!doctype html><title>bromigOS</title><p>{msg}</p>".encode())
+            import bromigos_localpage
+            self.wfile.write(
+                bromigos_localpage.page("bromigOS · signed in", "Signed in", label="bromigOS · sign-in",
+                                        words=["This computer is signed in. You can close this tab."])
+                if ok else
+                bromigos_localpage.page("bromigOS · sign-in failed", "Not signed in", ok=False, label="bromigOS · sign-in",
+                                        words=["The sign-in didn't finish.", f"What came back: {got['error']}"],
+                                        note="Go back to the terminal and try again."))
 
         def log_message(self, *a):
             pass

@@ -2861,8 +2861,12 @@ def catch_loopback(port, state, wait_s=600):
             if ok:
                 got.update(code=q.get("code"), error=q.get("error"))
                 done.set()
-            words = "Done. Go back to the terminal." if ok and q.get("code") else "Not connected. Go back to the terminal."
-            body = f"<!doctype html><meta charset=utf-8><title>bromigos connect</title><p>{words}</p>".encode()
+            import bromigos_localpage
+            done_ok = bool(ok and q.get("code"))
+            body = bromigos_localpage.page("bromigos connect · " + ("done" if done_ok else "not connected"),
+                                           "Connected" if done_ok else "Not connected", ok=done_ok, label="Bromigos · connect",
+                                           words=["Done. Go back to the terminal: it finishes the rest." if done_ok
+                                                  else "Nothing was connected. Go back to the terminal: it says why."])
             self.send_response(200 if ok else 400)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
@@ -3220,15 +3224,21 @@ def manifest_page(post_url, manifest):
     GitHub's manifest flow requires): it sends itself, and has a button for a browser that runs
     no script."""
     import html
+    import urllib.parse as _up
+    import bromigos_localpage
     action = html.escape(post_url, quote=True)
     value = html.escape(json.dumps(manifest, separators=(",", ":")), quote=True)
-    return ("<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-            "<meta name=referrer content=no-referrer><title>bromigos connect github</title>"
-            "<body style='font:16px/1.5 system-ui,sans-serif;max-width:34em;margin:3em auto;padding:0 1em'>"
-            f"<form id=manifest method=post action=\"{action}\"><input type=hidden name=manifest value=\"{value}\">"
-            "<p>Sending the App's description to GitHub. On GitHub, press <b>Create GitHub App</b>.</p>"
+    target = _up.urlsplit(post_url)
+    origin = f"{target.scheme}://{target.netloc}"
+    form = (f"<form id=manifest method=post action=\"{action}\"><input type=hidden name=manifest value=\"{value}\">"
             "<p><button type=submit>Continue to GitHub</button></p></form>"
-            "<script>document.getElementById('manifest').submit()</script></body></html>").encode("utf-8")
+            "<script>document.getElementById('manifest').submit()</script>")
+    # This page alone posts out, to GitHub, and runs its one inline line that sends the form.
+    csp = ("default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+           f"base-uri 'none'; form-action {origin}")
+    return bromigos_localpage.page("bromigos connect github", "Sending it to GitHub", label="Bromigos · connect github",
+                                   words=["Sending the App's description to GitHub. On GitHub, press Create GitHub App."],
+                                   form=form, csp=csp, face=False)
 
 
 def serve_page(body):
