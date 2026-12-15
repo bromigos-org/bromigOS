@@ -79,6 +79,17 @@ def light_share(path, box):
     return light / total, (pb.get_width(), pb.get_height())
 
 
+def gtk_minor():
+    """GTK 4's minor version (no display needed to ask)."""
+    import gi
+    try:
+        gi.require_version("Gtk", "4.0")
+        from gi.repository import Gtk
+    except (ImportError, ValueError) as e:
+        raise AssertionError(f"GTK 4 for Python is missing: {e}")
+    return Gtk.get_minor_version()
+
+
 @unittest.skipUnless(shutil.which("weston") or os.environ.get("BROMIGOS_REQUIRE_GUI") == "1", "needs weston")
 class WelcomeInBothEditions(unittest.TestCase):
 
@@ -106,6 +117,10 @@ class WelcomeInBothEditions(unittest.TestCase):
             self.assertNotEqual(a.read(), b.read(), "the Server's Welcome is drawn in its own look")
 
     def test_no_light_slabs_on_the_dark_page(self):
+        # the Settings sheet colours libadwaita through CSS variables (--window-bg-color), which GTK
+        # reads from 4.16 on; an older GTK ignores them and draws the page white, unlike the medium
+        if gtk_minor() < 16:
+            self.skipTest("the Settings sheet needs GTK 4.16 or newer (the medium's and the ISO check's)")
         # the page right of the rail and above the bottom bar: only text is light there
         for name in ("gui-welcome.png", "gui-welcome-server.png"):
             with self.subTest(name):
