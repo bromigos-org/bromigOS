@@ -24,7 +24,9 @@ with your own credentials:
      server's answer are redacted from the room right after, so the password doesn't stay in its
      history. Then it signs in once as the bot, to prove the password and set its display name;
   5. the sandbox tester's BRODEC record: `users/<the tester's account id>` in the platform's
-     Firestore, with your own gcloud login. The platform's `brodecMatrixToken` gives a Matrix
+     Firestore, with your own gcloud login: the one --gcloud-account names, else the first
+     signed-in one bromigos-org lets read (the active first; it never changes which is active),
+     said by name. The platform's `brodecMatrixToken` gives a Matrix
      sign-in only to an account with that document (or an admins/ entry): this writes it with one
      field, `sandboxTester: true`, and nothing else. No callsign, so no public profile: a public
      profile (profiles/<callsign>) is made only by claiming a username. The platform's own
@@ -38,7 +40,8 @@ says what is already in place and changes nothing there.
   --apply                do it (else only check and say)
   --homelab PATH         the lab repository, as it is (else $BROMIGOS_HOMELAB_REPO; else bromigos's
                          own up-to-date copy)
-  --gcloud-account NAME  the gcloud login for the platform's Firestore (else gcloud's active one)
+  --gcloud-account NAME  the gcloud login for the platform's Firestore (else the first signed-in one
+                         that may read bromigos-org's, the active first)
 
 One run does it all. After it, the tester (a builder signed in as it) runs `bromigos company setup
 sandbox`; scripts/sandbox-secrets.sh is only the builders' fallback for a lost secret.
@@ -154,27 +157,53 @@ class World:
         except (urllib.error.URLError, OSError) as e:
             raise Stop(f"{urllib.parse.urlsplit(url).netloc} didn't answer ({type(e).__name__})") from None
 
-    def vault_field(self, path, field):
-        """A field of one entry, with your own Vault login, into memory; None when it isn't there."""
+    def vault_entry(self, path):
+        """One entry's fields, with your own Vault login, into memory (never shown); None when there is
+        no such entry. Any other answer stops, with Vault's own words (they carry no value)."""
         if not shutil.which("vault"):
             raise Stop("this needs the vault command on this computer")
-        p = self.run(["vault", "kv", "get", "-mount=secret", f"-field={field}", path], capture_output=True, text=True,
+        p = self.run(["vault", "kv", "get", "-mount=secret", "-format=json", path], capture_output=True, text=True,
                      stdin=subprocess.DEVNULL, timeout=TIMEOUT_S)
-        return p.stdout.strip() if p.returncode == 0 and p.stdout.strip() else None
+        if p.returncode == 0:
+            try:
+                data = (json.loads(p.stdout or "{}").get("data") or {}).get("data")
+            except ValueError:
+                raise Stop(f"Vault's answer for secret/{path} wasn't the entry it should be") from None
+            return dict(data) if isinstance(data, dict) else None
+        if "no value found" in (p.stderr or "").lower():
+            return None
+        raise Stop(f"Vault didn't read secret/{path} with your login: {_vault_words(p)}")
+
+    def vault_field(self, path, field):
+        """A field of one entry, into memory; None when it, or its entry, isn't there."""
+        value = (self.vault_entry(path) or {}).get(field)
+        return value if isinstance(value, str) and value.strip() else None
 
     def vault_set(self, path, field, value):
-        """One field into one entry with your own Vault login, the value on stdin (never argv): a patch,
-        which keeps the entry's other fields; a new entry when there is none yet."""
-        if not shutil.which("vault"):
-            raise Stop("this needs the vault command on this computer")
-        for verb in ("patch", "put"):
-            p = self.run(["vault", "kv", verb, "-mount=secret", path, f"{field}=-"], input=value, capture_output=True,
-                         text=True, timeout=TIMEOUT_S)
-            if p.returncode == 0:
-                return
-            if verb == "patch" and "no value found" not in (p.stderr or "").lower() and "not found" not in (p.stderr or "").lower():
-                break
-        raise Stop(f"Vault refused to write {field} into secret/{path} with your login")
+        """One field into one entry with your own Vault login, the value on stdin (never argv). An entry
+        that is there gets a patch, which keeps its other fields; one that isn't is put whole, as JSON on
+        stdin (2026-12-15: a patch of an entry not there yet failed, and the refusal was swallowed)."""
+        if self.vault_entry(path) is None:
+            argv, stdin = ["vault", "kv", "put", "-mount=secret", path, "-"], json.dumps({field: value})
+        else:
+            argv, stdin = ["vault", "kv", "patch", "-mount=secret", path, f"{field}=-"], value
+        p = self.run(argv, input=stdin, capture_output=True, text=True, timeout=TIMEOUT_S)
+        if p.returncode != 0:
+            raise Stop(f"Vault refused to write {field} into secret/{path} with your login: {_vault_words(p)}")
+
+    def gcloud_accounts(self):
+        """gcloud's signed-in accounts, the active one first; it never changes which one is active."""
+        if not shutil.which("gcloud"):
+            raise Stop("this needs gcloud on this computer, signed in as a platform admin")
+        p = subprocess.run(["gcloud", "auth", "list", "--format=json"], capture_output=True, text=True,
+                           stdin=subprocess.DEVNULL, timeout=TIMEOUT_S)
+        try:
+            rows = json.loads(p.stdout or "[]") if p.returncode == 0 else []
+        except ValueError:
+            rows = []
+        rows = [r for r in rows if isinstance(r, dict) and r.get("account")]
+        rows.sort(key=lambda r: r.get("status") != "ACTIVE")
+        return [r["account"] for r in rows]
 
     def gcloud_token(self, account):
         if not shutil.which("gcloud"):
@@ -206,6 +235,15 @@ class World:
 
 
 # ------------------------------------------------------------------ Matrix
+
+def _vault_words(p):
+    """The first line of what the vault command said on failing: its own words, never a value."""
+    for line in ((p.stderr or "") + "\n" + (p.stdout or "")).splitlines():
+        line = line.strip()
+        if line and not line.startswith(("*", "URL:")):
+            return line[:200]
+    return f"exit {p.returncode}"
+
 
 def _login(world, hs, user, password, device):
     status, body = world.http("POST", f"{hs}/_matrix/client/v3/login", {
@@ -350,9 +388,27 @@ def profile_step(world, f, apply, account):
     """users/<tester> in the platform's Firestore: one field, no callsign, no public profile."""
     uid = f["tester"]
     base = FIRESTORE.format(project=GCP_PROJECT)
-    who = world.gcloud_account(account)
-    token = world.gcloud_token(account)
-    status, doc = world.http("GET", f"{base}/users/{uid}", token=token)
+    # The gcloud login that may read the platform's Firestore: the one named, else each signed-in
+    # one in turn, the active first, never changing which is active (2026-12-15: the active one
+    # was NOLGIA's, and bromigos-org answered 403).
+    tried = []
+    for who in ([account] if account else world.gcloud_accounts()):
+        try:
+            token = world.gcloud_token(who)
+        except Stop:
+            tried.append(f"{who} (no fresh login)")
+            continue
+        status, doc = world.http("GET", f"{base}/users/{uid}", token=token)
+        if status in (401, 403):
+            tried.append(f"{who} ({status})")
+            continue
+        break
+    else:
+        say(f"5. no gcloud login here may read {GCP_PROJECT}'s Firestore" + (f": tried {', '.join(tried)}" if tried else
+            ": none is signed in") + f". Sign in with your Bromigos account (`gcloud auth login`), or name it with "
+            "--gcloud-account; nothing changed")
+        return "failed"
+    say(f"5. the platform's Firestore ({GCP_PROJECT}) as {who}" + (f", after {', '.join(tried)}" if tried else ""))
     if status == 200:
         public = "displayName" in (doc.get("fields") or {})
         say(f"5. the tester's BRODEC record users/{uid}: in place" + (

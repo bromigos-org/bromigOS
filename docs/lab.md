@@ -1357,7 +1357,9 @@ In order, each with your own login:
    `bromigos lab sandbox setup --admin-command | wl-copy` (to a pipe only).
 5. **The tester's BRODEC record.** The platform's `brodecMatrixToken` gives a Matrix sign-in only to
    an account with a `users/<account id>` document (or an `admins/` entry). The command writes the
-   tester's, with your gcloud login (a platform admin's; `--gcloud-account` names another), with
+   tester's with your gcloud login. That's the one `--gcloud-account` names, else the first
+   signed-in account bromigos-org lets read (the active one first; it never switches which is
+   active), and it says which it used. It writes it with
    one field, `sandboxTester: true`. No callsign: a public profile (`profiles/<callsign>`, the page
    at bromigos.org/u/…) is made only by claiming a username, so there is none. The platform's own
    trigger adds the signed-in-only card `operatives/<id>` with the id alone.
