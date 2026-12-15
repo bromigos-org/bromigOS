@@ -5,6 +5,7 @@ import contextlib
 import io
 import os
 import tempfile
+import json
 import unittest
 from unittest import mock
 
@@ -45,7 +46,8 @@ class World(S.World):
     """Every outside call answered from memory, and written down."""
 
     def __init__(self, bot_exists=False, bot_signs_in=False, profile=False, vault_pw=True, room_encrypted=False,
-                 named=False, answer="Created user with user_id: @vector-sandbox:brodec.ai"):
+                 named=False, answer="Created user with user_id: @vector-sandbox:brodec.ai",
+                 accounts=("admin@example",), refused=()):
         self.calls, self.prompts, self.applied, self.keys = [], [], [], []
         fields = ("password", "recovery_key", "store_key", "api_server_key", "on")
         self.vault = {("homelab/arc/sandbox/vector", k): (BOT_PW if k == "password" else "x" * 64) for k in fields} if vault_pw else {}
@@ -55,6 +57,8 @@ class World(S.World):
         self.bot_exists, self.bot_signs_in, self.profile = bot_exists, bot_signs_in, profile
         self.vault_pw, self.room_encrypted, self.named, self.answer_words = vault_pw, room_encrypted, named, answer
         self.sent = None
+        # gcloud: its signed-in accounts (the active first), and those bromigos-org refuses
+        self.accounts, self.refused = list(accounts), set(refused)
 
     def http(self, method, url, body=None, token=None):
         self.calls.append((method, url, body))
@@ -85,6 +89,8 @@ class World(S.World):
                                     "content": {"body": self.answer_words}}, {"event_id": "$cmd"}]}
         if "/redact/" in url:
             return 200, {}
+        if url.startswith(FS) and token and token.removeprefix("token-") in self.refused:
+            return 403, {"error": {"status": "PERMISSION_DENIED"}}
         if url == f"{FS}/users/TesterUid0000":
             return (200, {"fields": {"sandboxTester": {"booleanValue": True}}}) if self.profile else (404, {})
         if url == f"{FS}/users?documentId=TesterUid0000":
@@ -100,8 +106,11 @@ class World(S.World):
         self.vault_writes.append((path, field))
         self.vault[(path, field)] = value
 
+    def gcloud_accounts(self):
+        return list(self.accounts)
+
     def gcloud_token(self, account):
-        return "gcloud-token"
+        return f"token-{account}"
 
     def gcloud_account(self, account):
         return account or "admin@example"
@@ -258,6 +267,33 @@ class Setup(unittest.TestCase):
         self.assertIn("didn't make it", said)
         self.assertEqual(len([u for m, u in w.writes() if "/redact/" in u]), 2)
 
+    def test_the_firestore_step_uses_the_gcloud_login_that_may_read_bromigos_org(self):
+        """2026-12-15: gcloud's active account was NOLGIA's, and bromigos-org answered 403. Each
+        signed-in account is tried in turn; the one that may read is used and named; none switched."""
+        w = World(vault_pw=True, bot_exists=True, bot_signs_in=True, named=True,
+                  accounts=("admin@nolgia.ai", "owner@bromigos.example"), refused=("admin@nolgia.ai",))
+        code, out = self.run_setup(w, "--apply")
+        self.assertEqual(code, S.OK, out)
+        self.assertIn("as owner@bromigos.example, after admin@nolgia.ai (403)", out)
+        self.assertIn("written as owner@bromigos.example", out)
+        self.assertNotIn("FAILED", out)
+
+    def test_no_gcloud_login_that_may_read_says_so_and_changes_nothing(self):
+        w = World(vault_pw=True, bot_exists=True, bot_signs_in=True, named=True,
+                  accounts=("admin@nolgia.ai",), refused=("admin@nolgia.ai",))
+        code, out = self.run_setup(w, "--apply")
+        self.assertNotEqual(code, S.OK)
+        self.assertIn("no gcloud login here may read bromigos-org's Firestore: tried admin@nolgia.ai (403)", out)
+        self.assertNotIn(("POST", f"{FS}/users?documentId=TesterUid0000"), w.writes())
+
+    def test_a_named_gcloud_account_is_the_only_one_tried(self):
+        w = World(vault_pw=True, bot_exists=True, bot_signs_in=True, named=True,
+                  accounts=("admin@nolgia.ai", "owner@bromigos.example"))
+        code, out = self.run_setup(w, "--apply", "--gcloud-account", "admin@nolgia.ai")
+        self.assertEqual(code, S.OK, out)
+        self.assertIn("as admin@nolgia.ai", out)
+        self.assertNotIn("owner@bromigos.example", out)
+
     def test_main_says_its_one_verb(self):
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
@@ -274,42 +310,69 @@ class Setup(unittest.TestCase):
 
 
 class VaultSet(unittest.TestCase):
-    """The real World's Vault write: the value on stdin, never in the command's arguments."""
+    """The real World's Vault calls: the value on stdin, never in the command's arguments; an entry
+    not there yet put whole; a refusal said in Vault's own words (2026-12-15: a patch of a missing
+    entry failed, and its refusal was swallowed)."""
 
-    def test_the_value_goes_on_stdin_and_a_patch_keeps_the_other_fields(self):
+    class P:
+        def __init__(self, code, out="", err=""):
+            self.returncode, self.stdout, self.stderr = code, out, err
+
+    def world(self, answers):
         ran = []
-
-        class P:
-            def __init__(self, code, err=""):
-                self.returncode, self.stderr, self.stdout = code, err, ""
 
         def run(argv, **kw):
             ran.append((argv, kw))
-            return P(0)
+            return answers(argv)
         w = S.World()
         w.run = run
+        return w, ran
+
+    def test_an_entry_that_is_there_gets_a_patch_with_the_value_on_stdin(self):
+        entry = json.dumps({"data": {"data": {"on": "1"}}})
+        w, ran = self.world(lambda argv: self.P(0, entry) if argv[2] == "get" else self.P(0))
         with mock.patch.object(S.shutil, "which", return_value="/usr/bin/vault"):
             w.vault_set("homelab/arc/sandbox/vector", "password", "s3cret-value")
-        (argv, kw), = ran
+        (get, _), (argv, kw) = ran
+        self.assertEqual(get, ["vault", "kv", "get", "-mount=secret", "-format=json", "homelab/arc/sandbox/vector"])
         self.assertEqual(argv, ["vault", "kv", "patch", "-mount=secret", "homelab/arc/sandbox/vector", "password=-"])
         self.assertEqual(kw["input"], "s3cret-value")
         self.assertNotIn("s3cret-value", " ".join(argv))
 
-    def test_a_new_entry_is_put(self):
-        ran = []
-
-        class P:
-            def __init__(self, code, err=""):
-                self.returncode, self.stderr, self.stdout = code, err, ""
-
-        def run(argv, **kw):
-            ran.append(argv[2])
-            return P(2, "No value found at secret/data/x") if argv[2] == "patch" else P(0)
-        w = S.World()
-        w.run = run
+    def test_an_entry_not_there_yet_is_put_whole_as_json_on_stdin(self):
+        missing = self.P(2, "", "No value found at secret/data/homelab/arc/sandbox/vector")
+        w, ran = self.world(lambda argv: missing if argv[2] == "get" else self.P(0))
         with mock.patch.object(S.shutil, "which", return_value="/usr/bin/vault"):
-            w.vault_set("homelab/arc/sandbox/vector", "on", "v")
-        self.assertEqual(ran, ["patch", "put"])
+            w.vault_set("homelab/arc/sandbox/vector", "password", "s3cret-value")
+        (_, _), (argv, kw) = ran
+        self.assertEqual(argv, ["vault", "kv", "put", "-mount=secret", "homelab/arc/sandbox/vector", "-"])
+        self.assertEqual(json.loads(kw["input"]), {"password": "s3cret-value"})
+        self.assertNotIn("s3cret-value", " ".join(argv))
+
+    def test_a_refusal_says_vaults_own_words_and_never_the_value(self):
+        entry = json.dumps({"data": {"data": {}}})
+        refused = self.P(2, "", "Error writing data to secret/data/x: Error making API request.\n\nURL: PATCH https://v/x\nCode: 403. Errors:\n\n* permission denied")
+        w, _ = self.world(lambda argv: self.P(0, entry) if argv[2] == "get" else refused)
+        with mock.patch.object(S.shutil, "which", return_value="/usr/bin/vault"), self.assertRaises(S.Stop) as caught:
+            w.vault_set("homelab/arc/sandbox/vector", "password", "s3cret-value")
+        self.assertIn("Error writing data to secret/data/x: Error making API request.", str(caught.exception))
+        self.assertNotIn("s3cret-value", str(caught.exception))
+
+    def test_a_read_that_fails_is_never_taken_for_a_missing_field(self):
+        down = self.P(2, "", "Error making API request.\n\nURL: GET https://v\n* dial tcp: connection refused")
+        w, ran = self.world(lambda argv: down)
+        with mock.patch.object(S.shutil, "which", return_value="/usr/bin/vault"), self.assertRaises(S.Stop) as caught:
+            w.vault_field("homelab/arc/sandbox/vector", "password")
+        self.assertIn("didn't read secret/homelab/arc/sandbox/vector", str(caught.exception))
+        self.assertEqual(len(ran), 1, "nothing written after a failed read")
+
+    def test_a_field_is_read_from_the_entry(self):
+        entry = json.dumps({"data": {"data": {"password": "pw", "on": ""}}})
+        w, _ = self.world(lambda argv: self.P(0, entry))
+        with mock.patch.object(S.shutil, "which", return_value="/usr/bin/vault"):
+            self.assertEqual(w.vault_field("p", "password"), "pw")
+            self.assertIsNone(w.vault_field("p", "on"), "an empty field is missing")
+            self.assertIsNone(w.vault_field("p", "nope"))
 
 
 if __name__ == "__main__":
