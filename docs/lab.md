@@ -42,6 +42,7 @@ shows *unreachable*, and nothing crashes.
 | `bromigos lab egress-ca COMPANY [--recertify] [--apply] [--homelab PATH]` | Make a company's lane egress CA and proxy token in Vault (`secret/homelab/arc/egress/COMPANY`), or recertify it with new names. It uses the lab repository's own `scripts/egress-ca.sh` and your own Vault login. It never shows a key, a token or a certificate's body. Without `--apply` it changes nothing: it says what it would write ([below](#a-companys-egress-ca)). |
 | `bromigos lab nas shares [--apply] [--homelab PATH]` | Make the NAS shares the lab declares (the lab repository's `helm/nas-volumes/values.yaml`, `shares:`) and the NAS doesn't have yet: the lab repository's own playbook `ansible/playbooks/maintenance/nas-shares.yml`, with your own Vault login (it reads the NAS's admin login from Vault). It runs the playbook's `--check` first, which names the shares it would make; with `--apply` it makes each one with its snapshot schedule, exports it over NFS to the cluster's nodes, and checks again. It never changes or removes a share that exists. Without `--apply` it changes nothing. |
 | `bromigos lab vault apply TAG [--apply] [--homelab PATH]` | Apply one part of the lab's Vault policies and roles: the lab repository's own playbook `ansible/playbooks/services/vault.yml --tags TAG`, with your own Vault login. TAG must be one of that playbook's tags. It runs the playbook's `--check` first; with `--apply` it runs the playbook, then the check again. Without `--apply` it changes nothing ([below](#the-labs-vault-policies)). |
+| `bromigos lab sandbox setup [--apply] [--homelab PATH] [--gcloud-account NAME]` | The owner's steps for the sandbox VECTOR, the lab's test VECTOR whose one owner is the sandbox tester, in one command: the Vault tags `builders`, `vector-delegation` and `sandbox-vector-proof`, the gateway's keys, the sandbox VECTOR's Matrix account and the tester's BRODEC record, each with your own login. Without `--apply` it only checks and says. Again, it says what is already in place and changes nothing there ([below](#the-sandbox-vector)). |
 | `bromigos lab gateway-keys [--apply] [--homelab PATH]` | Make the model gateway's missing keys and set every key's model list: the lab repository's own playbook `ansible/playbooks/services/litellm-keys.yml`, with your own Vault login, from the lab repository's current master. Without `--apply` it runs the playbook's `--check` and lists which keys it would make or update, by alias. With `--apply` it runs the playbook, then checks again that every key is there by its alias. It never shows a key ([below](#the-gateways-keys)). |
 | `bromigos lab router [--apply] [--homelab PATH] [--kubeconfig PATH]` | Put the lab's LAN names (the lab repository's `ansible/inventory/group_vars/gateway.yml`, `nginx_services:`) and its wildcard TLS certificates on the gateway: the lab repository's own playbook `ansible/playbooks/gateway/udm.yml`, with your own Vault login and the lab's kubeconfig. Without `--apply` it runs the playbook's `--check --diff` and lists the LAN names it would add, change or remove. With `--apply` it runs the playbook, checks again, and asks the gateway's DNS for every declared name. It never shows a key ([below](#the-gateways-lan-names)). |
 | `bromigos lab link` | Link this computer to your Bromigos account as a lab, from bromigos.org/link ([below](#link-this-computer-to-your-account)). |
@@ -1320,6 +1321,58 @@ bromigos lab gateway-keys --apply    # the check, the playbook, then the check a
 - **What it never shows.** A key's value. It shows aliases, model lists and the Vault path and field a new key goes to. The playbook hides every task that handles a key, and a line that looks like a key or a token is never shown.
 
 Exit status: 0 done (or, without `--apply`, the check passed), 1 the playbook failed or a key isn't there after it, 2 a bad option, 3 something it needs is missing (`ansible-playbook`, a Vault login, the lab repository or its current `master`).
+
+## The sandbox VECTOR
+
+The lab proves VECTOR end to end with nobody real: a second VECTOR, `@vector-sandbox:brodec.ai`,
+whose one owner is the sandbox tester, a test person, driven every hour and after every change by
+the lab's own proof (the lab repository's `docs/sandbox.md`, "The sandbox's lead and VECTOR" and
+"The VECTOR proof"). What it needs that only you may do is one command:
+
+```
+bromigos lab sandbox setup            # checks each step and says what it would do, changing nothing
+bromigos lab sandbox setup --apply    # does each step that isn't in place yet, and says what it did
+```
+
+In order, each with your own login:
+
+1. **Vault.** The lab's Vault playbook for the tags `builders`, `vector-delegation` and
+   `sandbox-vector-proof`, as `bromigos lab vault apply TAG` does (its check, the playbook, the
+   check again), with your Vault login.
+2. **The gateway's keys**, as `bromigos lab gateway-keys` does: among them the sandbox lead's
+   `sandbox-lead`, the lab's own models only.
+3. **The sandbox VECTOR's Matrix account**, with the password the builders' `scripts/sandbox-secrets.sh`
+   made in Vault (read into memory, never shown). Sign-up on the homeserver is closed, so it is
+   made the way an admin makes an account there: `!admin users create-user`, sent into the admin
+   room `#admins:brodec.ai` as you. You type your Matrix password once; it is kept nowhere, and
+   your session is signed out after. The command and the server's answer are redacted from the
+   room at once, so the password doesn't stay in its history. Then it signs in once as the
+   account, to prove the password and set its display name. If the admin room were encrypted, the
+   server couldn't read the command: then it says so and gives the one paste,
+   `bromigos lab sandbox setup --admin-command | wl-copy` (to a pipe only).
+4. **The tester's BRODEC record.** The platform's `brodecMatrixToken` gives a Matrix sign-in only to
+   an account with a `users/<account id>` document (or an `admins/` entry). The command writes the
+   tester's, with your gcloud login (a platform admin's; `--gcloud-account` names another), with
+   one field, `sandboxTester: true`. No callsign: a public profile (`profiles/<callsign>`, the page
+   at bromigos.org/u/…) is made only by claiming a username, so there is none. The platform's own
+   trigger adds the signed-in-only card `operatives/<id>` with the id alone.
+
+**Running it again is safe.** Each step checks first: the playbook's check finds nothing to change,
+the account already signs in with Vault's password, the record is already there. It says so and
+changes nothing.
+
+**What stays the builders'**, in this order with your command:
+
+1. you: `bromigos lab sandbox setup --apply`. Step 3 waits the first time (there is no password in
+   Vault yet), and the command exits 3 saying so;
+2. a builder: `scripts/sandbox-secrets.sh` (it needs step 1's `builders` policy);
+3. you: `bromigos lab sandbox setup --apply` again. Steps 1, 2 and 4 say they are in place; step 3
+   makes the account;
+4. the tester (a builder signed in as it): `bromigos company setup sandbox`;
+5. then the lab repository's switch-on pull request merges.
+
+Exit status: 0 done (or, without `--apply`, ready), 1 a step failed (it says which and why),
+2 a bad option, 3 something it needs is missing, or step 3 waits for the builders' secrets.
 
 ## The gateway's LAN names
 
