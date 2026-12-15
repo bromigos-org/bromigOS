@@ -49,8 +49,7 @@ def _read(path):
     with open(path) as f:
         return f.read()
 
-# the Settings window (bromigos-desktop) on the medium; render-gui.sh points it at the repository's
-SETTINGS = os.environ.get("BROMIGOS_SETTINGS_DIR") or "/usr/lib/bromigos/settings"
+SETTINGS = "/usr/lib/bromigos/settings"
 ART = "/usr/share/plymouth/themes/bromigos"
 NEXT_FLAG = "/tmp/bromigos-installer-next"
 
@@ -2127,7 +2126,7 @@ def snapshot(win, path):
 def render_all(win, out):
     """Each step, drawn with the fake back end (the recorded disks), to OUT/gui-STEP.png."""
     os.makedirs(out, exist_ok=True)
-    plan = [("guide", {}), ("guide-on", {}), ("welcome", {}), ("welcome-server", {}), ("checks", {}), ("edition", {}), ("keyboard", {}), ("disk", {}), ("disk-erase", {}),
+    plan = [("guide", {}), ("guide-on", {}), ("welcome", {}), ("checks", {}), ("edition", {}), ("keyboard", {}), ("disk", {}), ("disk-erase", {}),
             ("disk-advanced", {}), ("bitlocker", {}), ("user-problems", {}),
             ("user", {"full_name": "Alex Rivera", "password": "correct-horse-battery"}), ("encryption", {}),
             ("encryption-own", {}), ("encryption-off", {}), ("ssh", {}), ("summary", {}), ("summary-what", {}),
@@ -2162,14 +2161,6 @@ def render_all(win, out):
                 win.guidance_rows["high_contrast"][1].set_active(False)
                 return False
             GLib.timeout_add(900, undo)
-        elif sid == "welcome-server":             # the same Welcome as bromigOS Server's boot entry shows it, in its look
-            win.a.update(edition="server")
-            win.show_step("welcome")
-
-            def desktop():
-                win.a.update(edition="desktop")
-                return False
-            GLib.timeout_add(900, desktop)        # after the picture (500 ms), before the next step
         elif sid.startswith("server-"):
             server_gui.render_step(win, sid)
         elif sid == "disk-erase":

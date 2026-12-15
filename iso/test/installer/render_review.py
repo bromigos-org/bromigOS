@@ -13,11 +13,10 @@ step's network row depend on the machine and on how fast it answers.
 On the medium, the Welcome step's emblem takes its ring and flame from
 /usr/share/plymouth/themes/bromigos. Here they come from the checkout being drawn
 (BROMIGOS_REVIEW_SRC), from where bromigos-settings takes them: themes/wick/emblem/lock.
-The Settings stylesheet (/usr/lib/bromigos/settings) is left out, as in render-gui.sh, so
-the window uses its own fallback sheet. That stylesheet sets libadwaita's colours as CSS
-variables, which a libadwaita older than 1.6 ignores, and the page would be drawn light.
+With --welcome-only, load the revision's Settings stylesheet as on the medium. Its CSS
+variables need GTK 4.16 or newer. The three-screen review uses the fallback sheet.
 
-    python3 render_review.py OUTDIR [--size 1280x800]
+    python3 render_review.py OUTDIR [--size 1280x800] [--welcome-only]
 """
 import os
 import sys
@@ -37,13 +36,13 @@ def sample_badge(win):
     win.status.get_parent().prepend(chip)
 
 
-def render_review(win, out):
-    """Each screen in PLAN to OUT/NAME.png, then quit."""
+def render_review(win, out, plan=PLAN):
+    """Draw each requested screen to OUT/NAME.png, then quit."""
     os.makedirs(out, exist_ok=True)
     win.probe = gui.backend.probe()
     win._probed(win.probe)
     win.a.update(disk=win.probe["disks"][0]["path"], mode=None)
-    todo = list(PLAN)
+    todo = list(plan)
 
     def step():
         if not todo:
@@ -77,9 +76,12 @@ def main(argv):
         return 2
     gui.render_all = render_review
     common.online = lambda timeout=4: False     # one of the real check's answers, every time
-    src = os.environ.get("BROMIGOS_REVIEW_SRC")
-    if src:
-        gui.ART = os.path.join(src, "themes/wick/emblem/lock")
+    src = os.environ.get("BROMIGOS_REVIEW_SRC") or os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
+    gui.ART = os.path.join(src, "themes/wick/emblem/lock")
+    if "--welcome-only" in argv:
+        argv = [arg for arg in argv if arg != "--welcome-only"]
+        gui.SETTINGS = os.path.join(src, "desktop/settings")
+        gui.render_all = lambda win, out: render_review(win, out, ("desktop-welcome", "server-welcome"))
     return gui.main(["--render", *argv])
 
 

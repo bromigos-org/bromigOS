@@ -207,11 +207,7 @@ alone) and `test_gui_cascade.py` (the sheets in the window's order, drawn in a h
 weston, in normal and high contrast: rounded corners read from the pixels, and text colours as GTK
 computed them). It skips only where weston isn't installed. A bare compositor gives GTK no font DPI, which
 squeezes the page in pictures from `render-gui.sh`; give it one with `XDG_CONFIG_HOME`
-pointing at a `gtk-4.0/settings.ini` that sets `gtk-xft-dpi=98304`. `render-gui.sh` loads the
-repository's `desktop/settings` as the Settings stylesheet (`BROMIGOS_SETTINGS_DIR`), as the medium
-has it in `/usr/lib/bromigos/settings`; that sheet needs GTK 4.16 or newer. It draws the Welcome step
-in both editions, `gui-welcome.png` and bromigOS Server's `gui-welcome-server.png`
-(`test_render_welcome.py`). Every control has a hover hint,
+pointing at a `gtk-4.0/settings.ini` that sets `gtk-xft-dpi=98304`. Every control has a hover hint,
 and in the text installer the hint line at the bottom says what the focused control does.
 Nothing on any disk changes until **Install** is pressed on the summary.
 
@@ -219,8 +215,10 @@ For a before-and-after review of the installer's look, `iso/test/installer/rende
 [--rev REV]` draws just three screens: the desktop's Welcome, the desktop's Install step half
 way, and bromigOS Server's Welcome. It sets the font DPI itself. With `--rev`, it takes the
 installer from that revision and draws it with this checkout's `render_review.py`. So both
-sides show the same screens on the same recorded disks. For example, run it once with
-`--rev 9b2bbf72^` and once without, to compare the look before and after the Ghost UI.
+sides show the same screens on the same recorded disks. Add `--welcome-only` to draw just
+`desktop-welcome.png` and `server-welcome.png` with the revision's Settings stylesheet
+(GTK 4.16 or newer). For the Welcome comparison, run it with `--welcome-only --rev 9b2bbf72^`
+for the before pair and with `--welcome-only` for the after pair.
 
 The **Before you start** step (`common.checks`; the plain prompts print the same lines)
 asks the medium's `bromigos-iso-secureboot check` ([secureboot.md](secureboot.md)): exit 1
@@ -403,11 +401,6 @@ It also protects the live medium and checks that the kernel can reread the parti
 table before any wipe. A refusal leaves the disk contents unchanged. Close whatever
 is using the disk and release it before trying again. Alongside installs and
 reinstalls do not release LVM groups.
-
-Erasing the old partitions makes udev read each one again. If the kernel is still
-reading one when the new partition table is written, the plugin waits for udev and
-makes the partitions again, up to three times. Any other partitioning error stops the
-install as before.
 
 The live system is the system the medium installs, so the installer copies it onto the
 disk, as Fedora, Ubuntu, Pop!_OS and EndeavourOS do. The store adds only what the live

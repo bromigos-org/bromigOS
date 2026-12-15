@@ -1,16 +1,7 @@
-"""The Welcome step in both editions, drawn offscreen by render-gui.sh (issue #543): the desktop
-edition's gui-welcome.png and bromigOS Server's gui-welcome-server.png, on the same recorded disks.
+"""The two Welcome screens in the installer review, on the same recorded disks.
 
-The pictures stand in for the medium, which has the Settings stylesheet at
-/usr/lib/bromigos/settings (bromigos-desktop): render-gui.sh points the installer at the
-repository's desktop/settings, so the page is drawn with the sheets the medium loads. Without it
-bromigOS Server's square fallback sheet gives libadwaita's lists no colour, and its Time zone and
-Network rows came out as white slabs on the dark page.
-
-In a headless weston of its own: skipped only where weston isn't installed; the ISO check
-(iso-check.yml) sets BROMIGOS_REQUIRE_GUI=1, and there a missing weston fails.
-
-  python -m unittest test_render_welcome
+The runner loads the revision's Settings stylesheet as the medium does. The pixel
+test checks that libadwaita's lists blend into the dark Welcome pages.
 """
 import os
 import shutil
@@ -27,6 +18,7 @@ sys.path.insert(0, os.path.join(ROOT, "desktop/lib"))
 import bromigos_ghostui as G  # noqa: E402
 from bromigos_installer import look  # noqa: E402
 from test_gui_style import prop, world  # noqa: E402
+from test_render_review import png_size  # noqa: E402
 
 
 def contrast(a, b):
@@ -99,30 +91,29 @@ class WelcomeInBothEditions(unittest.TestCase):
             raise AssertionError("BROMIGOS_REQUIRE_GUI=1, but weston isn't installed")
         cls.out = tempfile.mkdtemp(prefix="brw.")
         cls.addClassCleanup(shutil.rmtree, cls.out, True)
-        cfg = os.path.join(cls.out, "config")
-        os.makedirs(os.path.join(cfg, "gtk-4.0"))
-        with open(os.path.join(cfg, "gtk-4.0", "settings.ini"), "w") as f:     # 96 dpi (docs/iso.md)
-            f.write("[Settings]\ngtk-xft-dpi=98304\n")
-        env = dict(os.environ, BROMIGOS_INSTALLER_RENDER_ONLY="welcome", XDG_CONFIG_HOME=cfg)
         cls.pics = os.path.join(cls.out, "pics")
-        r = subprocess.run([os.path.join(HERE, "render-gui.sh"), cls.pics], capture_output=True, text=True, env=env,
-                           timeout=400)
+        r = subprocess.run([os.path.join(HERE, "render-review.sh"), cls.pics, "--welcome-only"],
+                           capture_output=True, text=True, timeout=400)
         if r.returncode:
-            raise AssertionError(f"render-gui.sh exited {r.returncode}:\n{r.stderr[-2000:]}")
+            raise AssertionError(f"render-review.sh exited {r.returncode}:\n{r.stderr[-2000:]}")
 
     def test_both_editions_drawn(self):
-        self.assertEqual(sorted(os.listdir(self.pics)), ["gui-welcome-server.png", "gui-welcome.png"])
-        with open(os.path.join(self.pics, "gui-welcome.png"), "rb") as a, \
-                open(os.path.join(self.pics, "gui-welcome-server.png"), "rb") as b:
+        self.assertEqual(sorted(os.listdir(self.pics)), ["desktop-welcome.png", "server-welcome.png"])
+        for name in ("desktop-welcome.png", "server-welcome.png"):
+            self.assertEqual(png_size(os.path.join(self.pics, name)), (1280, 800))
+        with open(os.path.join(self.pics, "desktop-welcome.png"), "rb") as a, \
+                open(os.path.join(self.pics, "server-welcome.png"), "rb") as b:
             self.assertNotEqual(a.read(), b.read(), "the Server's Welcome is drawn in its own look")
 
     def test_no_light_slabs_on_the_dark_page(self):
         # the Settings sheet colours libadwaita through CSS variables (--window-bg-color), which GTK
         # reads from 4.16 on; an older GTK ignores them and draws the page white, unlike the medium
         if gtk_minor() < 16:
+            if os.environ.get("BROMIGOS_REQUIRE_GUI") == "1":
+                self.fail("the ISO check requires GTK 4.16 or newer")
             self.skipTest("the Settings sheet needs GTK 4.16 or newer (the medium's and the ISO check's)")
         # the page right of the rail and above the bottom bar: only text is light there
-        for name in ("gui-welcome.png", "gui-welcome-server.png"):
+        for name in ("desktop-welcome.png", "server-welcome.png"):
             with self.subTest(name):
                 share, size = light_share(os.path.join(self.pics, name), (240, 260, 1280, 720))
                 self.assertEqual(size, (1280, 800))
