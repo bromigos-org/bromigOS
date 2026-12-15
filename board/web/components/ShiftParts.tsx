@@ -1,7 +1,8 @@
 // The company room's small shared parts (docs/shift.md, "On the Lab board"): a ghost's face, the
 // company's chip, a card's age, a column's head and the words that fit a card. The room
 // (views/Room.tsx), its proof shelf (components/ProofShelf.tsx) and a ticket's page
-// (views/Session.tsx) each take them from here, so none of the three imports another to render.
+// (views/Session.tsx) each take them from here. The room imports and renders the shelf and the page;
+// the shelf and the page import neither the room nor each other, so each renders on its own.
 import { Icon } from "@/components/ui";
 import type { ShiftLane, ShiftRow } from "@/lib/api/types";
 import { castGhost, monogram } from "@/lib/ghosts";

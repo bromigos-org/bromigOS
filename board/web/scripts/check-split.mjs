@@ -18,15 +18,47 @@ function file(spec, from) {
   return null; // JSON, CSS or a generated file: no imports of its own to follow
 }
 
+// Every way a module names another: `import x from "m"`, `import type`, `export ... from "m"`, a
+// side-effect `import "m"`, a literal dynamic `import("m")` and `require("m")`, across line breaks.
+// Comments are not stripped: a commented-out import is counted too, which only makes the check stricter.
+const IMPORTS = [
+  /\bfrom\s*["']([^"']+)["']/g,
+  /\bimport\s*["']([^"']+)["']/g,
+  /\bimport\s*\(\s*["'`]([^"'`$]+)["'`]\s*\)/g,
+  /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g,
+];
+
+/** The module names a source text imports, by every form above. */
+export function specifiers(text) {
+  return IMPORTS.flatMap((re) => [...text.matchAll(re)].map((m) => m[1]));
+}
+
+// The scanner checks itself first, so a form it stops seeing fails here rather than passing quietly.
+const SELF = [
+  ['import { A } from "./a";', "./a"],
+  ['import {\n  A,\n  B,\n} from "@/b";', "@/b"],
+  ['import type { C } from "./c";', "./c"],
+  ['export { D } from "./d";', "./d"],
+  ['export * from "./e";', "./e"],
+  ['import "./f";', "./f"],
+  ['const G = lazy(() => import("./g"));', "./g"],
+  ["const H = await import(`./h`);", "./h"],
+  ['const I = require("./i");', "./i"],
+];
+for (const [text, want] of SELF)
+  if (!specifiers(text).includes(want)) {
+    console.error(`check-split's scanner misses ${JSON.stringify(text)}`);
+    process.exit(2);
+  }
+
 /** Every board file `start` reaches through its imports (type-only imports too: they still couple). */
 function reach(start) {
   const seen = new Set([start]);
   const todo = [start];
   while (todo.length) {
     const f = todo.pop();
-    const text = readFileSync(f, "utf8");
-    for (const m of text.matchAll(/(?:^|\n)\s*(?:import|export)\b[^;]*?from\s+["']([^"']+)["']/g)) {
-      const next = file(m[1], f);
+    for (const spec of specifiers(readFileSync(f, "utf8"))) {
+      const next = file(spec, f);
       if (next && !seen.has(next)) {
         seen.add(next);
         todo.push(next);
