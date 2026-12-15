@@ -232,6 +232,25 @@ class Plan(unittest.TestCase):
         self.assertEqual(self.rr.main([]), 2)
         self.assertEqual(self.calls, [])
 
+    def test_welcome_only_draws_both_editions_on_the_recorded_disks(self):
+        with tempfile.TemporaryDirectory(prefix="brr-welcome-plan.") as out:
+            with mock.patch.dict(os.environ, {"BROMIGOS_REVIEW_SRC": str(ROOT)}):
+                self.assertEqual(self.rr.main([out, "--welcome-only"]), 0)
+            (argv, render_all, online), = self.calls
+            self.assertEqual(argv, ["--render", out])
+            self.assertIs(online, False)
+            self.assertEqual(self.gui.SETTINGS, str(ROOT / "desktop/settings"))
+            win = FakeWindow(self.common)
+            render_all(win, out)
+            self.run_timers()
+        self.assertTrue(win.quit)
+        self.assertEqual(
+            [shot[:3] for shot in self.shots],
+            [("desktop-welcome.png", "desktop", "welcome"),
+             ("server-welcome.png", "server", "welcome")],
+        )
+        self.assertEqual(win.a["disk"], json.loads(FIXTURE.read_text())["disks"][0]["path"])
+
     def test_needs_an_outdir(self):
         r = subprocess.run(["bash", str(SCRIPT)], capture_output=True, text=True)
         self.assertNotEqual(r.returncode, 0)

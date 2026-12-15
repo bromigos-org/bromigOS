@@ -217,9 +217,18 @@ way, and bromigOS Server's Welcome. It sets the font DPI itself. With `--rev`, i
 installer from that revision and draws it with this checkout's `render_review.py`. So both
 sides show the same screens on the same recorded disks. Add `--welcome-only` to draw just
 `desktop-welcome.png` and `server-welcome.png` with the revision's Settings stylesheet
-(GTK 4.16 or newer). For the Welcome comparison, run it with `--welcome-only --rev 9b2bbf72^`
-for the before pair and with `--welcome-only --rev HEAD` for the after pair. Then both
-sides are drawn the same way, from what is committed.
+(GTK 4.16 or newer). For the Welcome comparison in #543, run these from the repository
+root with the current `origin/main` ref and the review branch checked out:
+
+```sh
+iso/test/installer/render-review.sh /tmp/welcome-before --welcome-only --rev '9b2bbf72^'
+after_tree=$(git merge-tree --write-tree HEAD origin/main) &&
+    iso/test/installer/render-review.sh /tmp/welcome-after --welcome-only --rev "$after_tree"
+```
+
+The second command draws the tree Git would produce by merging main into the review
+branch. It leaves the branch and working files alone. Submit the four PNGs separately
+with `media render`, giving each its edition, before or after state, and sample-data caption.
 
 The **Before you start** step (`common.checks`; the plain prompts print the same lines)
 asks the medium's `bromigos-iso-secureboot check` ([secureboot.md](secureboot.md)): exit 1
