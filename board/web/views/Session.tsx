@@ -13,7 +13,8 @@ import { Choices } from "@/components/Choices";
 import { sendChoice } from "@/lib/act";
 import { Icon } from "@/components/ui";
 import type { ShiftRoom, ShiftRow } from "@/lib/api/types";
-import { CoChip, Face, proofOnce, roleOf } from "./Room";
+import { CoChip, Face, proofOnce } from "@/components/ShiftParts";
+import { roleOf } from "@/lib/ghosts";
 
 type Point = ShiftRow["points"][number];
 const POINT_WORD: Record<Point["status"], string> = { fixed: "Fixed", new: "New", still_open: "Still open", passed: "Passed", open: "Open" };
