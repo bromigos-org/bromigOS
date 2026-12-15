@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # bromigos:summary=What your ghosts (AI coding agents) are doing and asking, across every company: the Command Center (what needs you, what's running, what's coming up, what finished), the calendar of scheduled jobs, the crew, the company's tracker, their sessions from your lab's session store, one in full, one live, their requests and your answers, and the BRODEC jobs and Claude Code sessions on this computer
-# bromigos:args=[--company NAME] [--json] | status [--company NAME] [--json] | schedule [status] [--company NAME] [--json] | schedule run ID [--company NAME] [--no-wait] [--json] | acts [status] [--company NAME] [--json] | acts stop|start --company NAME [--no-wait|--check] | calendar [--day|--week|--month] [--company NAME] [--json] | crew [--company NAME] [--json] | cast [--json] | tracker [--mine|--ghost ID|--assignee NAME] [--all] [--company NAME] [--json] | pages [WORDS] [--company NAME] [--json] | page WORDS [--company NAME] [--json] | feedback REF|--schedule ID|--ghost ID up|down|none [--comment TEXT] | direct TEXT [--company NAME] | list [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish
-# bromigos:examples=bromigos ghosts; bromigos ghosts status; bromigos ghosts status --company example-co; bromigos ghosts schedule; bromigos ghosts schedule run morning-brief --company example-co; bromigos ghosts acts; bromigos ghosts acts stop --company example-co; bromigos ghosts calendar; bromigos ghosts calendar --month --company example-co; bromigos ghosts crew; bromigos ghosts tracker; bromigos ghosts tracker --mine; bromigos ghosts tracker --ghost builder --all; bromigos ghosts pages; bromigos ghosts page money; bromigos ghosts feedback GS-12 down --comment "too long"; bromigos ghosts direct "pause the research job" --company example-co; bromigos ghosts list; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json; bromigos ghosts requests; bromigos ghosts requests show Q-41; bromigos ghosts answer Q-41 --choice house; bromigos ghosts inbox; bromigos ghosts seen GS-12; bromigos ghosts notices --follow; bromigos ghosts register; bromigos ghosts mailbox accept preview; bromigos ghosts send GS-214 "the API moved to v2"; bromigos ghosts edition new GS-214 --to owner,member
+# bromigos:args=[--company NAME] [--json] | status [--company NAME] [--json] | schedule [status] [--company NAME] [--json] | schedule run ID [--company NAME] [--no-wait] [--json] | acts [status] [--company NAME] [--json] | acts stop|start --company NAME [--no-wait|--check] | calendar [--day|--week|--month] [--company NAME] [--json] | crew [--company NAME] [--json] | cast [--json] | tracker [--mine|--ghost ID|--assignee NAME] [--all] [--company NAME] [--json] | pages [WORDS] [--company NAME] [--json] | page WORDS [--company NAME] [--json] | feedback REF|--schedule ID|--ghost ID up|down|none [--comment TEXT] | direct TEXT [--company NAME] | list [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | answer --recommended [--company NAME] [--yes] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish
+# bromigos:examples=bromigos ghosts; bromigos ghosts status; bromigos ghosts status --company example-co; bromigos ghosts schedule; bromigos ghosts schedule run morning-brief --company example-co; bromigos ghosts acts; bromigos ghosts acts stop --company example-co; bromigos ghosts calendar; bromigos ghosts calendar --month --company example-co; bromigos ghosts crew; bromigos ghosts tracker; bromigos ghosts tracker --mine; bromigos ghosts tracker --ghost builder --all; bromigos ghosts pages; bromigos ghosts page money; bromigos ghosts feedback GS-12 down --comment "too long"; bromigos ghosts direct "pause the research job" --company example-co; bromigos ghosts list; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json; bromigos ghosts requests; bromigos ghosts requests show Q-41; bromigos ghosts answer Q-41 --choice house; bromigos ghosts answer --recommended --company example-co; bromigos ghosts inbox; bromigos ghosts seen GS-12; bromigos ghosts notices --follow; bromigos ghosts register; bromigos ghosts mailbox accept preview; bromigos ghosts send GS-214 "the API moved to v2"; bromigos ghosts edition new GS-214 --to owner,member
 """bromigos-ghosts (`bromigos ghosts`): what your ghosts are doing (docs/ghosts.md).
 
 A ghost is an AI coding agent that works for you. Each piece of its work is a session, kept
@@ -138,6 +138,17 @@ read place, your own coding sessions, your notes, your mailboxes and your editio
                                       answered first, it says who answered where
       --note TEXT                     a few words for the ghost with your answer
       --company NAME, --json          as for list
+  bromigos ghosts answer --recommended
+                                      every open request you can answer, each with the option
+                                      recommended to you and why (a standing decision that
+                                      settles it, "Settled by SD-4, confirm"), then one step
+                                      confirms them all: type yes. A reserved one counts only
+                                      when you also type its short id on that line
+                                      ("yes Q-42"); a piped answer never answers one
+      --company NAME                  one company (default: every company you're in)
+      --yes                           answer the ones that aren't reserved without asking
+                                      (a script); reserved ones are left for a terminal
+      --json                          what was answered, as JSON
   bromigos ghosts inbox               the requests waiting on you, and the sessions with news
                                       since you last read them, in every company
       --company NAME, --json          as for list
@@ -502,6 +513,8 @@ def cmd_request_show(args):
 
 
 def cmd_answer(args):
+    if "--recommended" in args:
+        return cmd_answer_recommended(args)
     got, rest = options(args, ("--json",), ("--company", "--choice", "--note"))
     if len(rest) != 1:
         raise G.Bad("answer takes one request and its --choice: answer Q-41 --choice ID")
@@ -595,6 +608,99 @@ def cmd_answer(args):
     elif rec.get("continue"):
         words += "\nThe lead may start follow-up work from it, checked by the fleet's policy like any other start."
     return outcome(res["status"], G.OK, words, resolution=r, sig=res["sig"])
+
+
+def recommended_rows(store, cfg, got):
+    """(company, the full request, its view) of every open request you may answer that names a
+    recommended option you can give: on a reserved request, never one that would approve it."""
+    out = []
+    for slug, rows, _more, _state in request_blocks(store, cfg, {"--company": got.get("--company"), "--all": True}):
+        for row in rows:
+            ref = row.get("request_id") or row.get("short_id")
+            try:
+                rec = G.get_request(store, slug, ref, cached=False) if ref else None
+            except G.NotFound:
+                rec = None
+            if not isinstance(rec, dict):
+                continue
+            v = W.request_view(rec, G.now())
+            opt = next((o for o in v["options"] if o["id"] == v["recommendation"]), None)
+            if v["state"] != "open" or v["eligible_me"] is False or opt is None or (v["reserved"] and opt["kind"] == "choose"):
+                continue
+            out.append((slug, rec, v, opt))
+    return out
+
+
+def cmd_answer_recommended(args):
+    """`answer --recommended`: every open request with its recommendation, confirmed in one step."""
+    got, rest = options(args, ("--json", "--yes", "--recommended"), ("--company",))
+    if rest:
+        raise G.Bad("answer --recommended takes no request: it answers every open one with its recommendation")
+    as_json = "--json" in got
+    out = sys.stderr if as_json else sys.stdout
+    cfg = G.load_config()
+    store = store_for(cfg)
+    rows = recommended_rows(store, cfg, got)
+    if store.stale is not None:
+        print(G.stale_head(store, G.now()), file=out)
+        raise G.Unreachable("can't answer while the session store isn't answering.")
+    if not rows:
+        print("Nothing to confirm: no open request you can answer has a recommendation.", file=out)
+        if as_json:
+            dump({"kind": "ghosts.answer.recommended", "answered": [], "left": []})
+        return G.OK
+    for slug, rec, v, opt in rows:
+        mark = f" · reserved ({v['word'].lower()}): type {v['short']}" if v["reserved"] else ""
+        print(f"{slug}  {v['short']}  {v['word']}{mark}\n  {v['question']}", file=out)
+        print(f"  → {opt['label']}" + (f": {opt['effect']}" if opt.get("effect") else ""), file=out)
+        why = G.clean(rec.get("pick_why"), 200) or v["why"]
+        if why:
+            print("\n".join(G.wrap(f"  because {why}", "    ")), file=out)
+    reserved = [r for r in rows if r[2]["reserved"]]
+    plain = [r for r in rows if not r[2]["reserved"]]
+    typed = set()
+    if "--yes" in got:
+        go = bool(plain)
+    elif not interactive():
+        raise G.Bad("confirm them at a terminal (type yes), or pass --yes for the ones that aren't reserved. "
+                    "A piped answer counts for nothing.")
+    else:
+        prompt = f"\nType yes to answer {len(rows)} with the recommendation"
+        if reserved:
+            prompt += " (the reserved ones only with their ids on the same line: yes " + " ".join(r[2]["short"] for r in reserved) + ")"
+        line = ask(prompt + ", or press Enter to leave them: ").split()
+        go = bool(line) and line[0].lower() == "yes"
+        typed = {w.upper() for w in line[1:]} if go else set()
+    if not go and not typed:
+        print("Nothing answered.", file=out)
+        if as_json:
+            dump({"kind": "ghosts.answer.recommended", "answered": [], "left": [r[2]["short"] for r in rows]})
+        return G.OK
+    done, left, failed = [], [], []
+    for slug, rec, v, opt in rows:
+        if v["reserved"] and v["short"].upper() not in typed:
+            left.append(v["short"])
+            continue
+        try:
+            res = G.answer(store, slug, rec, opt["id"])
+        except G.Conflict as e:
+            c = G.conflict_view(e)
+            failed.append((v["short"], c["reason"] or "conflict"))
+            continue
+        except (G.Denied, G.Unreachable) as e:
+            failed.append((v["short"], getattr(e, "reason", "") or "refused"))
+            continue
+        done.append({"company": slug, "short_id": v["short"], "choice": opt["id"], "label": opt["label"], "status": res["status"]})
+    for d in done:
+        print(f"Answered {d['short_id']}: {d['label']}.", file=out)
+    for short, why in failed:
+        print(f"Not answered {short}: {why.replace('_', ' ')}.", file=out)
+    if left:
+        print("Left for you, reserved: " + ", ".join(left) + ". Type their ids at a terminal to confirm them.", file=out)
+    if as_json:
+        dump({"kind": "ghosts.answer.recommended", "answered": done, "left": left,
+              "failed": [{"short_id": s, "reason": r} for s, r in failed]})
+    return G.UNREACHABLE if failed else G.OK
 
 
 def cmd_inbox(args):
