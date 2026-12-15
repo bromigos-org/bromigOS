@@ -1618,6 +1618,11 @@ def schedule_edit(action, args):
         if job is None:
             raise G.NotFound(f"no job {rest[0]} in {slug} that you can see (`bromigos ghosts schedule --company {slug}` lists them).")
         if action in ("pause", "resume") and bool(job.get("enabled")) == (action == "resume"):
+            # nothing to send, so the store's own owners-only refusal never comes: the Command
+            # Center's role for this sign-in (`companies[].role`) stands in for it
+            cos = W.companies_of(G.command_center(store, [slug], days=1, done_limit=1))
+            if (cos.get(slug) or {}).get("role") != "owner":
+                raise G.Denied("only an owner of the company changes its scheduled jobs.")
             state = "on" if job.get("enabled") else "paused"
             if "--json" in got:
                 dump({"kind": "ghosts.schedule_change", "company": slug, "action": action, "job": job["id"], "status": "unchanged",
@@ -1638,7 +1643,7 @@ def schedule_edit(action, args):
     text = job_words(action, slug, fields, job)
     if asking:
         print(text.split("\n", 1)[1])
-        if ask("Send this to VECTOR? [Y/n] ").strip().lower() not in ("", "y", "yes"):
+        if ask("Send this to VECTOR? [y/N] ").strip().lower() not in ("y", "yes"):
             print("Nothing was sent.")
             return G.OK
     try:

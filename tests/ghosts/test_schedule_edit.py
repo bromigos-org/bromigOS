@@ -10,8 +10,41 @@ import json
 import os
 from unittest import mock
 
+import fake
+import fake_command
 from test_ghosts import CLI, Base, G  # noqa: F401
 from test_schedule_acts import JOBS, job
+
+DRAFT_REQ = "req_9w8v7t6s5r4q3p2n1m0k9j8h7g"
+
+
+def drafted_from(direction):
+    """What VECTOR puts in Needs you for an owner's direction: a `schedule_draft` card whose
+    request is the owner's yes. Its shape is the store's own (fake_command.NEEDS's other-co draft,
+    read the same way by homelab/lib/bromigos_homelab/overview.py `_draft` and board's overview):
+    action, the job's id, title and when, its pull request, `because: "asked"`, and the options Add
+    it (merge the job file) and Not now (close the pull request). Built from the direction's own
+    lines, so a direction that wasn't sent, or lost an answer, drafts nothing that matches."""
+    said = dict(line.split(": ", 1) for line in direction["text"].splitlines()[1:])
+    title, when = said["Title"], said["When"]
+    ident = "-".join(title.lower().split())
+    req = fake.request(DRAFT_REQ, "Q-9", category="direction", question=f"Add the job {title}?",
+                       requester={"kind": "ghost", "id": "vector"}, recommendation="add",
+                       eligible={"roles": ["owner"], "subs": []},
+                       options=[{"id": "add", "label": "Add it", "effect": "Merge the job file", "kind": "choose"},
+                                {"id": "not_now", "label": "Not now", "effect": "Close the pull request", "kind": "decline"}])
+    card = {"company": direction["company"], "kind": "schedule_draft", "urgency": 2, "title": f"Add the job {title}?",
+            "why": "VECTOR drafted a job", "at": "2026-11-28T11:48:00Z", "due_at": "2026-11-28T17:00:00Z",
+            "session_id": fake.SES2, "short_id": "GS-13", "ghost": fake_command.ghost("vector"), "schedule_id": None,
+            "request": fake_command.request_row(DRAFT_REQ, "Q-9", f"Add the job {title}?", recommendation="add",
+                                                options=req["options"]),
+            "schedule": {"action": said["Action"], "company": direction["company"], "id": ident, "title": title, "when": when,
+                         "cron": "0 9 * * 1", "timezone": "UTC", "next_run": "2026-11-30T09:00:00Z", "tools": ["tracker-read"],
+                         "may_file": 0, "auto_start": False, "model_tier": "local", "ghost_role": "scribe",
+                         "pr": {"repo": "agents", "number": 31, "url": "https://github.com/example-co/agents/pull/31"},
+                         "because": "asked"},
+            "open": f"/c/{direction['company']}/s/{fake.SES2}/request/{DRAFT_REQ}"}
+    return req, card
 
 
 class Edit(Base):
@@ -130,10 +163,45 @@ class Edit(Base):
         self.assertEqual(self.sent(), [])
 
     def test_listed_with_its_next_run_once_merged(self):
-        self.run_cli("schedule", "add", "--company", "example-co", "--title", "Weekly digest", "--does", "Sum up",
-                     "--when", "every Monday at 9:00")
-        # the pull request VECTOR drafted is merged: the store lists the job from the control repository
-        self.store.command.schedules.append(job("example-co", "weekly-digest", "Weekly digest", "local", "2026-11-30T09:00:00Z"))
-        doc = json.loads(self.run_cli("schedule", "--company", "example-co", "--json")[1])
-        mine = next(j for j in doc["schedules"] if j["id"] == "weekly-digest")
-        self.assertEqual((mine["enabled"], mine["next_run"]), (True, "2026-11-30T09:00:00Z"))
+        # the founder's answers, as `schedule add` sends them
+        code, _, _ = self.run_cli("schedule", "add", "--company", "example-co", "--title", "Weekly digest", "--does", "Sum up",
+                                  "--when", "every Monday at 9:00")
+        self.assertEqual((code, len(self.sent())), (0, 1))
+        # VECTOR drafts the job from that direction: its pull request waits in Needs you for the owner's yes
+        req, card = drafted_from(self.sent()[0])
+        self.assertEqual((card["schedule"]["id"], card["schedule"]["when"]), ("weekly-digest", "every Monday at 9:00"))
+        self.store.reqs[DRAFT_REQ] = req
+        listed = lambda: json.loads(self.run_cli("schedule", "--company", "example-co", "--json")[1])["schedules"]  # noqa: E731
+        with mock.patch.object(fake_command, "NEEDS", fake_command.NEEDS + [card]):
+            code, out, _ = self.run_cli("--company", "example-co")
+        self.assertEqual(code, 0)
+        self.assertIn("Add the job Weekly digest?", out)
+        self.assertNotIn("weekly-digest", [j["id"] for j in listed()])         # nothing runs before the yes
+        # the owner's yes, on the draft's own request
+        code, out, _ = self.run_cli("answer", "Q-9", "--choice", "add", "--company", "example-co")
+        self.assertEqual(code, 0, out)
+        self.assertEqual((req["state"], req["resolution"]["choice"], req["resolution"]["role"]), ("answered", "add", "owner"))
+        # the yes merges the drafted file: the store lists the job from the control repository
+        self.store.command.schedules.append(job("example-co", card["schedule"]["id"], card["schedule"]["title"], "local",
+                                                card["schedule"]["next_run"]))
+        mine = next(j for j in listed() if j["id"] == "weekly-digest")
+        self.assertEqual((mine["title"], mine["enabled"], mine["next_run"]), ("Weekly digest", True, "2026-11-30T09:00:00Z"))
+
+    def test_a_blank_answer_at_the_last_question_sends_nothing(self):
+        patch, asked = self.at_terminal(["Weekly digest", "Sum up the week", "every Monday at 9:00", "", ""])
+        with patch:
+            code, out, _ = self.run_cli("schedule", "add", "--company", "example-co")
+        self.assertEqual((code, self.sent()), (0, []))
+        self.assertIn("[y/N]", asked[-1])
+        self.assertIn("Nothing was sent.", out)
+
+    def test_only_an_owner_hears_a_job_is_already_so(self):
+        self.store.accept.add("member-token")
+        os.environ["BROMIGOS_TOKEN"] = "member-token"
+        for verb, ident in (("pause", "recap"), ("resume", "morning")):    # already paused, already on
+            with self.subTest(verb=verb):
+                code, out, err = self.run_cli("schedule", verb, ident, "--company", "example-co")
+                self.assertEqual(code, G.DENIED)
+                self.assertIn("only an owner", err)
+                self.assertNotIn("already", out)
+        self.assertEqual(self.sent(), [])
