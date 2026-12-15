@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # bromigos:summary=What your ghosts (AI coding agents) are doing and asking, across every company: the Command Center (what needs you, what's running, what's coming up, what finished), the calendar of scheduled jobs, the crew, the company's tracker, their sessions from your lab's session store, one in full, one live, their requests and your answers, and the BRODEC jobs and Claude Code sessions on this computer
-# bromigos:args=[--company NAME] [--json] | status [--company NAME] [--json] | schedule [status] [--company NAME] [--json] | schedule run ID [--company NAME] [--no-wait] [--json] | acts [status] [--company NAME] [--json] | acts stop|start --company NAME [--no-wait|--check] | calendar [--day|--week|--month] [--company NAME] [--json] | crew [--company NAME] [--json] | cast [--json] | tracker [--mine|--ghost ID|--assignee NAME] [--all] [--company NAME] [--json] | pages [WORDS] [--company NAME] [--json] | page WORDS [--company NAME] [--json] | feedback REF|--schedule ID|--ghost ID up|down|none [--comment TEXT] | direct TEXT [--company NAME] | list [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish
-# bromigos:examples=bromigos ghosts; bromigos ghosts status; bromigos ghosts status --company example-co; bromigos ghosts schedule; bromigos ghosts schedule run morning-brief --company example-co; bromigos ghosts acts; bromigos ghosts acts stop --company example-co; bromigos ghosts calendar; bromigos ghosts calendar --month --company example-co; bromigos ghosts crew; bromigos ghosts tracker; bromigos ghosts tracker --mine; bromigos ghosts tracker --ghost builder --all; bromigos ghosts pages; bromigos ghosts page money; bromigos ghosts feedback GS-12 down --comment "too long"; bromigos ghosts direct "pause the research job" --company example-co; bromigos ghosts list; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json; bromigos ghosts requests; bromigos ghosts requests show Q-41; bromigos ghosts answer Q-41 --choice house; bromigos ghosts inbox; bromigos ghosts seen GS-12; bromigos ghosts notices --follow; bromigos ghosts register; bromigos ghosts mailbox accept preview; bromigos ghosts send GS-214 "the API moved to v2"; bromigos ghosts edition new GS-214 --to owner,member
+# bromigos:args=[--company NAME] [--json] | status [--company NAME] [--json] | schedule [status] [--company NAME] [--json] | schedule run ID [--company NAME] [--no-wait] [--json] | schedule add [--title T --does TEXT --when W --model local|claude|gateway] [--company NAME] [--json] | schedule change ID [--title T] [--does TEXT] [--when W] [--model M] [--company NAME] [--json] | schedule pause|resume ID [--company NAME] [--json] | acts [status] [--company NAME] [--json] | acts stop|start --company NAME [--no-wait|--check] | calendar [--day|--week|--month] [--company NAME] [--json] | crew [--company NAME] [--json] | cast [--json] | tracker [--mine|--ghost ID|--assignee NAME] [--all] [--company NAME] [--json] | pages [WORDS] [--company NAME] [--json] | page WORDS [--company NAME] [--json] | feedback REF|--schedule ID|--ghost ID up|down|none [--comment TEXT] | direct TEXT [--company NAME] | list [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish
+# bromigos:examples=bromigos ghosts; bromigos ghosts status; bromigos ghosts status --company example-co; bromigos ghosts schedule; bromigos ghosts schedule run morning-brief --company example-co; bromigos ghosts schedule add --company example-co; bromigos ghosts schedule pause morning-brief --company example-co; bromigos ghosts acts; bromigos ghosts acts stop --company example-co; bromigos ghosts calendar; bromigos ghosts calendar --month --company example-co; bromigos ghosts crew; bromigos ghosts tracker; bromigos ghosts tracker --mine; bromigos ghosts tracker --ghost builder --all; bromigos ghosts pages; bromigos ghosts page money; bromigos ghosts feedback GS-12 down --comment "too long"; bromigos ghosts direct "pause the research job" --company example-co; bromigos ghosts list; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json; bromigos ghosts requests; bromigos ghosts requests show Q-41; bromigos ghosts answer Q-41 --choice house; bromigos ghosts inbox; bromigos ghosts seen GS-12; bromigos ghosts notices --follow; bromigos ghosts register; bromigos ghosts mailbox accept preview; bromigos ghosts send GS-214 "the API moved to v2"; bromigos ghosts edition new GS-214 --to owner,member
 """bromigos-ghosts (`bromigos ghosts`): what your ghosts are doing (docs/ghosts.md).
 
 A ghost is an AI coding agent that works for you. Each piece of its work is a session, kept
@@ -64,6 +64,22 @@ read place, your own coding sessions, your notes, your mailboxes and your editio
                                       answer (15 minutes at most) and prints it
       --company NAME                  which company (asked when you're in more than one)
       --no-wait                       print the choice and stop
+  bromigos ghosts schedule add        add a job (an owner's): asks what it is called, what it
+                                      does each run, when, and on which model, then sends it to
+                                      VECTOR, who drafts the job's file as a pull request in the
+                                      company's control repository and puts it in Needs you.
+                                      Your yes there merges it. Nothing is written by hand
+      --title T, --does TEXT, --when W
+                                      the answers, without being asked (all three are needed
+                                      when it isn't run at a terminal)
+      --model local|claude|gateway    the lab's model (free, the default), Claude (plan
+                                      tokens) or the lab's gateway (metered)
+      --company NAME, --json          as above
+  bromigos ghosts schedule change ID  change a job the same way: only what you give (or type)
+                                      changes; a blank answer keeps it
+  bromigos ghosts schedule pause|resume ID
+                                      pause a job or put it back on, the same way. A job that
+                                      already is so sends nothing
   bromigos ghosts acts                making things, per company: the switch (on, off or
                                       stopped), the outward switch, and each budget: spent,
                                       left, the caps, what was refused or held today
@@ -1492,8 +1508,10 @@ def cmd_schedule(args):
                 print(G.stale_head(store, G.now()))
             print(G.render_schedules(doc, G.now()))
         return G.UNREACHABLE if stale_head else G.OK
+    if verb in SCHEDULE_EDITS:
+        return schedule_edit(verb, rest_args)
     if verb != "run":
-        raise G.Bad(f"schedule takes status or run, not {G.clean(verb, 30)!r}")
+        raise G.Bad(f"schedule takes status, run, add, change, pause or resume, not {G.clean(verb, 30)!r}")
     got, rest = options(rest_args, ("--json", "--no-wait"), ("--company",))
     if len(rest) != 1 or not G.JOB_ID.fullmatch(rest[0]):
         raise G.Bad("schedule run takes one job's id, as `bromigos ghosts schedule` lists it")
@@ -1530,6 +1548,120 @@ def cmd_schedule(args):
         print(G.clean(last.get("line"), 300) or {"queued": "No tick has taken it yet: it waits for the next one. "
                                                  "`bromigos ghosts` shows when it does."}.get(state, state))
     return {"done": G.OK, "refused": G.DENIED}.get(state, G.UNREACHABLE)
+
+
+# `schedule add|change|pause|resume`: a job is a file in the company's control repository, and
+# its format is the engine's. So the command writes no file: it asks what the job should be and
+# sends that, as decision-ready words, to the company's lead (the same write as `direct`). VECTOR
+# drafts the job's file as a pull request and puts it in Needs you with its preview; only the
+# owner's yes merges it.
+SCHEDULE_EDITS = ("add", "change", "pause", "resume")
+JOB_MODELS = {"local": "local", "claude": "subscription", "gateway": "frontier"}
+JOB_FIELDS = (("--title", "Title", "What is the job called (for example: Weekly digest)? ", 80),
+              ("--does", "What it does", "What should it do each run (for example: sum up the week's merged work)? ", 600),
+              ("--when", "When", "When should it run (for example: every Monday at 9:00)? ", 80))
+
+
+def job_answers(got, asking, keep):
+    """The fields given or typed: {"--title": ..., "--model": ...}. `keep`: a blank answer keeps the
+    job as it is (a change), else every field but the model is needed."""
+    out = {}
+    for opt, _label, question, most in JOB_FIELDS:
+        text = got.get(opt)
+        if text is None and asking:
+            text = ask(question if not keep else question.rstrip("? ") + " (blank keeps it)? ")
+        text = " ".join(str(text or "").split())
+        if len(text) > most:
+            raise G.Bad(f"{opt} takes at most {most} characters")
+        if text:
+            out[opt] = text
+    model = got.get("--model")
+    if model is None and asking:
+        model = ask("Which model: local (the lab's model, free), claude (plan tokens) or gateway (metered)? "
+                    + ("(blank keeps it) " if keep else "[local] ")).strip().lower() or (None if keep else "local")
+    if model is not None:
+        if model not in JOB_MODELS:
+            raise G.Bad("--model is local, claude or gateway")
+        out["--model"] = model
+    return out
+
+
+def job_words(action, slug, fields, job=None):
+    """The words VECTOR reads: what to draft, and every answer on its own line."""
+    lines = [f"Please draft this change to {slug}'s scheduled jobs as a pull request in the control repository "
+             f"(from `bromigos ghosts schedule {action}`). Only my yes merges it.", f"Action: {action}"]
+    if job:
+        lines.append(f"Job: {job['id']}" + (f" ({G.clean(job.get('title'), 80)})" if job.get("title") else ""))
+    for opt, label, _q, _most in JOB_FIELDS:
+        if opt in fields:
+            lines.append(f"{label}: {fields[opt]}")
+    if "--model" in fields:
+        lines.append(f"Model: {fields['--model']} ({G.JOB_TIER_WORDS[JOB_MODELS[fields['--model']]]})")
+    return "\n".join(lines)
+
+
+def schedule_edit(action, args):
+    vals = ("--company",) + (("--title", "--does", "--when", "--model") if action in ("add", "change") else ())
+    got, rest = options(args, ("--json",), vals)
+    if action == "add" and rest:
+        raise G.Bad(f"schedule add takes no {G.clean(rest[0], 30)!r}: the job's id is VECTOR's to pick from its title")
+    if action != "add" and (len(rest) != 1 or not G.JOB_ID.fullmatch(rest[0])):
+        raise G.Bad(f"schedule {action} takes one job's id, as `bromigos ghosts schedule` lists it")
+    asking = interactive() and "--json" not in got
+    cfg = G.load_config()
+    store = store_for(cfg)
+    slug = one_company(store, cfg, got.get("--company"))
+    job = None
+    if action != "add":
+        jobs = G.schedules(store, [slug]).get("schedules") or []
+        job = next((j for j in jobs if isinstance(j, dict) and j.get("company") == slug and j.get("id") == rest[0]), None)
+        if job is None:
+            raise G.NotFound(f"no job {rest[0]} in {slug} that you can see (`bromigos ghosts schedule --company {slug}` lists them).")
+        if action in ("pause", "resume") and bool(job.get("enabled")) == (action == "resume"):
+            state = "on" if job.get("enabled") else "paused"
+            if "--json" in got:
+                dump({"kind": "ghosts.schedule_change", "company": slug, "action": action, "job": job["id"], "status": "unchanged",
+                      "enabled": bool(job.get("enabled"))})
+            else:
+                print(f"{job['id']} is already {state} in {slug}: nothing was sent.")
+            return G.OK
+    given = any(k in got for k in ("--title", "--does", "--when", "--model"))
+    # a change asks only when nothing was given; an add asks for whatever is missing
+    fields = job_answers(got, asking and (action == "add" or not given), keep=action == "change") if action in ("add", "change") else {}
+    if action == "add":
+        missing = [opt for opt, *_ in JOB_FIELDS if opt not in fields]
+        if missing:
+            raise G.Bad(f"schedule add needs {', '.join(missing)} (or run it at a terminal, where it asks): nothing was sent")
+        fields.setdefault("--model", "local")
+    if action == "change" and not fields:
+        raise G.Bad("schedule change needs what changes: --title, --does, --when or --model. Nothing was sent")
+    text = job_words(action, slug, fields, job)
+    if asking:
+        print(text.split("\n", 1)[1])
+        if ask("Send this to VECTOR? [Y/n] ").strip().lower() not in ("", "y", "yes"):
+            print("Nothing was sent.")
+            return G.OK
+    try:
+        res = G.direct(store, slug, text)
+    except G.Denied as e:
+        if e.status == 403 and e.reason == "scope_missing":
+            raise scope_words(e, "ghosts:answer", "change a scheduled job")
+        if e.status == 403:
+            raise G.Denied("only an owner of the company changes its scheduled jobs.")
+        raise
+    if "--json" in got:
+        dump({"kind": "ghosts.schedule_change", "company": slug, "action": action, "job": job["id"] if job else None,
+              "changes": {k[2:]: v for k, v in fields.items()}, "status": res.get("status"),
+              "direction_id": res.get("direction_id"), "at": res.get("at")})
+        return G.OK
+    what = {"add": f"add the job {fields.get('--title', '')!r}", "change": f"change {rest[0] if rest else ''}",
+            "pause": f"pause {rest[0] if rest else ''}", "resume": f"resume {rest[0] if rest else ''}"}[action]
+    print(f"Sent to VECTOR for {slug}: {what}" + (" (already sent)" if res.get("status") == "duplicate" else "") + ".")
+    print("\n".join(G.wrap("VECTOR drafts the job's file as a pull request in the company's control repository and puts it "
+                           "in Needs you (`bromigos ghosts`) with its preview: when it runs, what it reads and may write, its "
+                           "model. Your yes there merges it; then `bromigos ghosts schedule --company " + slug
+                           + "` shows it with its next run.", "")))
+    return G.OK
 
 
 def cmd_acts(args):
