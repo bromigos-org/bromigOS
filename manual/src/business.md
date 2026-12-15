@@ -144,6 +144,15 @@ and tests stay yours. Then it adds the settings your manifest has and your contr
 repository lacks, and keeps every setting already there. Both go in one pull request, whose
 checks run everything. `--check` lists the settings it would add.
 
+A new, empty control repository (your own space's) gets its first commit straight on its
+default branch instead. Add `--switch-on` to finish the setup in the same command: it turns
+the space on, starts its first tick, waits for it and says whether its status reached your
+lab.
+
+```bash
+bromigos business engine take personal --to main --switch-on
+```
+
 A control repository that's still empty, such as your personal space's just after you made
 it, has nothing to open a pull request against. The first take puts your manifest's settings
 and the engine in one commit on its default branch, sets the repository's variables, and makes

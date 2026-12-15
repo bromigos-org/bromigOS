@@ -49,6 +49,7 @@ class FakeGh:
     def __init__(self, root, push=True, empty=False):
         self.root, self.push, self.calls, self.empty = root, push, [], empty
         self.variables, self.no_environments = {}, False
+        self.has_tick, self.runs, self.dispatch_fails, self.mirror, self.polls, self.done_after = True, [1, 2], False, "success", 0, 2
         self.origin = os.path.join(root, "origin.git")
         if empty:
             subprocess.run(["git", "init", "-q", "--bare", "-b", "main", self.origin], check=True, capture_output=True)
@@ -86,6 +87,23 @@ class FakeGh:
         if argv[1:3] == ["repo", "clone"]:
             depth = ["--depth", "1"] if "--depth" in argv else []
             return subprocess.run(["git", "clone", "-q", *depth, "file://" + self.origin, argv[4]], capture_output=True, text=True)
+        if argv[1] == "api" and "/contents/.github/workflows/tick.yml" in argv[2]:
+            return ok("d" * 40 + "\n") if self.has_tick else subprocess.CompletedProcess(argv, 1, "", "HTTP 404: Not Found")
+        if argv[1] == "api" and "/actions/workflows/tick.yml/runs" in argv[2]:
+            return ok(json.dumps({"workflow_runs": [{"id": i} for i in self.runs]}))
+        if argv[1:3] == ["workflow", "run"]:
+            if self.dispatch_fails:
+                return subprocess.CompletedProcess(argv, 1, "", "HTTP 422: Workflow does not have 'workflow_dispatch' trigger")
+            self.runs.insert(0, 900 + len(self.runs))
+            return ok()
+        if argv[1] == "api" and argv[2].endswith("/jobs?per_page=100"):
+            return ok(json.dumps({"jobs": [{"steps": [{"name": "Plan", "conclusion": "success"},
+                                                      {"name": E.MIRROR_STEP, "conclusion": self.mirror}]}]}))
+        if argv[1] == "api" and "/actions/runs/" in argv[2]:
+            self.polls += 1
+            done = self.polls >= self.done_after
+            return ok(json.dumps({"id": int(argv[2].rsplit("/", 1)[1]), "html_url": "https://github.com/example-org/agents/actions/runs/1",
+                                  "status": "completed" if done else "in_progress", "conclusion": "success" if done else None}))
         if argv[1:3] == ["pr", "create"]:
             return ok("https://github.com/example-org/agents/pull/7\n")
         if argv[1:3] == ["pr", "view"]:
@@ -227,6 +245,91 @@ class FirstTake(unittest.TestCase):
                 self.assertEqual(cli.main(["engine", "take", "nobody", "--lab-repo", str(lab), "--to", "main"]), 2)
         finally:
             E.take = real
+
+
+class SwitchOn(unittest.TestCase):
+    """--switch-on: the kill switch on and one tick started, once the default branch carries the
+    engine; its run waited for, and the step that leaves the feed with the broker said."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="engine-switch-")
+        self.gh = FakeGh(self.tmp.name, empty=True)
+        self.slept = []
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def switch(self, **kw):
+        return E.switch_on("example-org/agents", "main", run=self.gh, sleep=self.slept.append, **kw)
+
+    def test_on_started_waited_for_and_the_mirror_said(self):
+        out = self.switch()
+        self.assertEqual(self.gh.variables, {"AGENTS_ENABLED": "true"})
+        self.assertIn(["workflow", "run", "tick.yml", "--repo", "example-org/agents", "--ref", "main"], self.gh.calls)
+        self.assertEqual((out["status"], out["conclusion"], out["mirror"]), ("completed", "success", "success"))
+        self.assertIn("/actions/runs/902", " ".join(" ".join(c) for c in self.gh.calls), "the run it started, not an older one")
+        self.assertEqual(self.slept, [15], "polled until the run finished")
+
+    def test_no_tick_on_the_branch_switches_nothing_on(self):
+        self.gh.has_tick = False
+        with self.assertRaises(E.A.ReadError) as e:
+            self.switch()
+        self.assertIn("no .github/workflows/tick.yml on main", str(e.exception))
+        self.assertEqual(self.gh.variables, {})
+
+    def test_a_refused_dispatch_leaves_it_on_for_the_schedule(self):
+        self.gh.dispatch_fails = True
+        out = self.switch()
+        self.assertEqual(self.gh.variables, {"AGENTS_ENABLED": "true"})
+        self.assertIn("its schedule starts it within ten minutes", out["status"])
+        self.assertIsNone(out["run"])
+
+    def test_wait_zero_starts_it_and_returns(self):
+        self.gh.done_after = 99
+        out = self.switch(wait=0)
+        self.assertEqual(out["status"], "in_progress")
+        self.assertIsNone(out["mirror"])
+        self.assertEqual(self.slept, [])
+
+    def test_the_command_takes_then_switches_on_and_fails_when_the_mirror_failed(self):
+        lab = Path(self.tmp.name, "lab")
+        (lab / "business" / "manifests").mkdir(parents=True)
+        text = (FIX / "own-account-co.yaml").read_text().replace("org: pat-example", "org: example-org").replace("name: own-ghosts", "name: agents")
+        (lab / "business" / "manifests" / "own-space.yaml").write_text(text)
+        real_take, real_switch = E.take, E.switch_on
+        E.take = lambda control, engine, ref, check=False, **kw: real_take(control, engine, ref, check=check, run=self.gh, **kw)
+        E.switch_on = lambda control, base, wait=900: real_switch(control, base, run=self.gh, wait=wait, sleep=self.slept.append)
+        self.gh.mirror = "failure"
+        try:
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = cli.main(["engine", "take", "own-space", "--lab-repo", str(lab), "--to", "main", "--switch-on"])
+            self.assertEqual(code, 1, "on, but the feed never reached the broker")
+            self.assertIn("AGENTS_ENABLED is on in example-org/agents", out.getvalue())
+            self.assertIn("its status feed left with the lab's broker: failure", out.getvalue())
+            self.assertNotIn("is left off", out.getvalue())
+            self.assertEqual(self.gh.variables["AGENTS_ENABLED"], "true")
+            self.assertEqual(self.gh.variables["AGENT_APP"], "none")
+        finally:
+            E.take, E.switch_on = real_take, real_switch
+
+    def test_a_pull_request_take_switches_nothing_on(self):
+        os.makedirs(os.path.join(self.tmp.name, "full"))
+        gh = FakeGh(os.path.join(self.tmp.name, "full"))
+        manifest = Path(self.tmp.name, "example-co.yaml")
+        manifest.write_text((FIX / "example-co.yaml").read_text())
+        real_take = E.take
+        E.take = lambda control, engine, ref, check=False, **kw: real_take(control, engine, ref, check=check, run=gh, **kw)
+        try:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                code = cli.main(["engine", "take", str(manifest), "--to", "main", "--engine", "example-org/engine",
+                                 "--control-repo", "example-org/agents", "--switch-on"])
+            self.assertEqual(code, 1)
+            self.assertIn("not switched on: the default branch carries that engine only once its pull request is merged", out.getvalue())
+            self.assertNotIn("AGENTS_ENABLED", gh.variables)
+        finally:
+            E.take = real_take
 
 
 if __name__ == "__main__":

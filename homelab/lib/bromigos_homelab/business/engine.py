@@ -25,6 +25,12 @@ the lane, so the copy's own CI runs there) and makes the `agents` environment, l
 default branch: the settings a control repository needs before its first run. A repository
 that has commits is never pushed to directly.
 
+`switch_on` (`--switch-on`) is the last step of a space's setup: once the default branch carries
+the engine (a first take just pushed, or nothing left to take), the kill switch `AGENTS_ENABLED`
+goes on and one tick is started there and then, and it waits for that run and says how it ended,
+with the step that leaves the status feed with the lab's broker. A take that opened a pull request
+switches nothing on: the default branch doesn't carry that engine until it is merged.
+
 `check` changes nothing: it says what would change. Every step that can be refused says who
 refused it. Standard library, PyYAML (as the rest of business/ reads YAML) and the `gh` and
 `git` commands only.
@@ -39,6 +45,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 
 import yaml
 
@@ -88,6 +95,53 @@ def first_settings(control, base, variables, run=subprocess.run):
         # there yet (no App, so no App secrets), so say it and go on.
         env = f"not made: {e}"
     return {"variables": done, "environment": env}
+
+
+TICK = ".github/workflows/tick.yml"
+# The tick's step that leaves the status feed with the lab's broker (the engine's tick.yml): a
+# warning there, never a failed run, so its own conclusion is read and said.
+MIRROR_STEP = "Mirror the status feed into the lab"
+
+
+def _runs(control, base, run):
+    doc = json.loads(_run(["gh", "api", f"repos/{control}/actions/workflows/tick.yml/runs?event=workflow_dispatch&branch={base}&per_page=10"], run=run))
+    return [r for r in doc.get("workflow_runs") or [] if isinstance(r, dict) and isinstance(r.get("id"), int)]
+
+
+def switch_on(control, base, run=subprocess.run, wait=900, sleep=time.sleep, clock=time.monotonic):
+    """The kill switch on and one tick started on `base`: {"enabled", "run", "status", "conclusion",
+    "mirror"}. `wait` seconds at most for the run (0: start it and return). Refused, with nothing
+    changed, when `base` carries no tick."""
+    if not REPO.fullmatch(control or "") or not REF.fullmatch(base or ""):
+        raise A.ReadError("unreadable", "the control repository is OWNER/NAME and its branch a plain name")
+    try:
+        _run(["gh", "api", f"repos/{control}/contents/{TICK}?ref={base}", "--jq", ".sha"], run=run)
+    except A.ReadError:
+        raise A.ReadError("failed", f"{control} has no {TICK} on {base}: nothing was switched on (take the engine first)") from None
+    before = {r["id"] for r in _runs(control, base, run)}
+    _run(["gh", "variable", "set", "AGENTS_ENABLED", "--body", "true", "--repo", control], run=run)
+    out = {"enabled": True, "run": None, "status": None, "conclusion": None, "mirror": None}
+    try:
+        _run(["gh", "workflow", "run", "tick.yml", "--repo", control, "--ref", base], run=run)
+    except A.ReadError as e:
+        # On all the same: GitHub's own schedule starts the tick within ten minutes.
+        out["status"] = f"not started: {e}; its schedule starts it within ten minutes"
+        return out
+    end = clock() + max(0, wait)
+    found = None
+    while True:
+        found = found or next((r for r in _runs(control, base, run) if r["id"] not in before), None)
+        if found:
+            found = json.loads(_run(["gh", "api", f"repos/{control}/actions/runs/{found['id']}"], run=run))
+            out.update(run=found.get("html_url"), status=found.get("status"), conclusion=found.get("conclusion"))
+        if (found and found.get("status") == "completed") or clock() >= end:
+            break
+        sleep(15)
+    if found and found.get("status") == "completed":
+        jobs = json.loads(_run(["gh", "api", f"repos/{control}/actions/runs/{found['id']}/jobs?per_page=100"], run=run))
+        steps = [s for j in jobs.get("jobs") or [] for s in j.get("steps") or [] if s.get("name") == MIRROR_STEP]
+        out["mirror"] = steps[0].get("conclusion") if steps else "not run"
+    return out
 
 
 def resolve(engine, ref, run=subprocess.run):
