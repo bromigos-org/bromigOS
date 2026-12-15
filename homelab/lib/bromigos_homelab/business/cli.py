@@ -5,7 +5,7 @@
   bromigos business render FILE --diff --control-repo OWNER/NAME [--lab-repo PATH] [--target …] [--json]
   bromigos business adopt ID [--control-repo OWNER/NAME] [--lab-repo PATH] [--out FILE] [--secrets MODE] [--json]
   bromigos business provision tickets FILE [--lab-repo PATH --write | [--lab-repo PATH] --pr [--branch NAME]] [--out DIR] [--json]
-  bromigos business engine take FILE --to REF [--engine OWNER/NAME] [--control-repo OWNER/NAME] [--check] [--json]
+  bromigos business engine take FILE --to REF [--engine OWNER/NAME] [--control-repo OWNER/NAME] [--switch-on [--wait S]] [--check] [--json]
 
 Everything here reads, except `provision` and `engine take`. `engine take` opens a pull request
 in the control repository with your gh login (the engine fetched at REF, the control repository
@@ -395,9 +395,10 @@ def cmd_engine(args):
     except (A.ReadError, OSError, subprocess.TimeoutExpired, yamltext.RenderError) as e:
         return _err(str(e), args.json)
     rep = out["report"]
+    switched, why_not = _switch(args, control, out)
     if args.json:
-        _dump(dict({"ok": True, "id": doc["id"]}, **out))
-        return 0 if out["checks_ok"] else 1
+        _dump(dict({"ok": True, "id": doc["id"], "switched_on": switched, "not_switched_on": why_not}, **out))
+        return 0 if out["checks_ok"] and _switch_ok(args, switched) else 1
     n = len(rep["add"]) + len(rep["change"]) + len(rep["remove"])
     print(f"  as {out['as']}; engine commit {out['commit']} (was {rep.get('was') or 'not recorded'})")
     print(f"  {'would take' if args.check else 'took'} {n} file{'s' if n != 1 else ''}: {len(rep['add'])} new, "
@@ -415,7 +416,9 @@ def cmd_engine(args):
     if first and first.get("pushed"):
         print(f"{_c('●', '32')} {control} was empty: the first commit is on {out['base']} (head {first['pushed'][:12]})")
         print(f"  variables set: {', '.join(first['variables']) or 'none'}; the agents environment: {first['environment']}")
-        print("  Its kill switch AGENTS_ENABLED is left off: nothing runs by itself until you switch it on.")
+        if not switched:
+            print("  Its kill switch AGENTS_ENABLED is left off: nothing runs by itself until you switch it on "
+                  "(this command again with --switch-on).")
     elif first:
         print(f"  {control} is empty: the first take pushes one commit to {out['base']} and sets "
               f"{', '.join(first['variables']) or 'no variables'} and the agents environment")
@@ -424,7 +427,48 @@ def cmd_engine(args):
         print("  Its CI runs the whole suite and the copy suite: look at its checks before merging.")
     elif not args.check and not n and not any(s["add"] for s in settings.values()):
         print(f"{_c('●', '32')} nothing to take: {control} already carries this engine and its settings")
-    return 0 if out["checks_ok"] else 1
+    if switched:
+        _say_switched(control, switched)
+    elif args.switch_on and not args.check:
+        print(_c(f"  not switched on: {why_not}", "33"))
+    elif args.switch_on:
+        print(f"  --switch-on would then set AGENTS_ENABLED=true on {control} and start one tick on {out['base']}")
+    return 0 if out["checks_ok"] and _switch_ok(args, switched) else 1
+
+
+def _switch_ok(args, switched):
+    """Not asked for, or on, and the tick it started (when it finished within the wait) ran and
+    left its feed with the broker."""
+    if not args.switch_on or args.check:
+        return True
+    if not switched:
+        return False
+    return switched["status"] != "completed" or (switched["conclusion"] == "success" and switched["mirror"] == "success")
+
+
+def _switch(args, control, out):
+    """(the switch's report, None) or (None, why it was not switched on)."""
+    if not args.switch_on or args.check:
+        return None, None
+    if not out["checks_ok"]:
+        return None, "the engine's checks in the copy failed"
+    if out["pull_request"]:
+        return None, "the default branch carries that engine only once its pull request is merged; merge it, then run this again"
+    try:
+        return E.switch_on(control, out["base"], wait=args.wait), None
+    except (A.ReadError, OSError, subprocess.TimeoutExpired) as e:
+        return None, str(e)
+
+
+def _say_switched(control, s):
+    print(f"{_c('●', '32')} AGENTS_ENABLED is on in {control}")
+    if not s["run"]:
+        print(f"  the tick: {s['status'] or 'started; its run did not show within the wait'}")
+        return
+    print(f"  the tick: {s['status']}{', ' + s['conclusion'] if s['conclusion'] else ''}: {s['run']}")
+    if s["mirror"] is not None:
+        good = s["mirror"] == "success"
+        print(f"  {_c('●', '32') if good else _c('✕', '31')} its status feed left with the lab's broker: {s['mirror']}")
 
 
 # ------------------------------------------------------------------ parser
@@ -482,6 +526,9 @@ def parser():
     tk.add_argument("--to", required=True, metavar="REF", help="the engine's branch, tag or commit (resolved to its commit first)")
     tk.add_argument("--engine", metavar="OWNER/NAME", help="the engine's repository (default: the manifest's engine.source)")
     tk.add_argument("--control-repo", metavar="OWNER/NAME", help="default: the manifest's github.org and control_repo")
+    tk.add_argument("--switch-on", action="store_true", help="then, once the default branch carries the engine, set the kill "
+                    "switch AGENTS_ENABLED to true and start one tick, and say how it ended")
+    tk.add_argument("--wait", type=int, default=900, metavar="SECONDS", help="with --switch-on: how long to wait for that tick (default 900; 0: don't)")
     tk.add_argument("--check", action="store_true", help="say what would change; change nothing")
     tk.add_argument("--json", action="store_true")
     tk.set_defaults(func=cmd_engine)

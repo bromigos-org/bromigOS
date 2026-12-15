@@ -416,7 +416,24 @@ commit to the default branch. Then it sets the repository variables the manifest
 `CI_RUNNER` (the lane, so the copy's own CI runs there), and makes the `agents` environment
 limited to the default branch. On a plan without environments for private repositories it says
 so and goes on: with no App, nothing lives there yet. `AGENTS_ENABLED`, the kill switch, is
-left off. A repository with commits is never pushed to directly.
+left off unless you ask for it (below). A repository with commits is never pushed to directly.
+
+**Switching it on: `--switch-on`.** Until the kill switch is on, no tick runs: nothing reaches the
+lab's broker, and the space's status feed stays empty. `--switch-on` is the last step of a
+space's setup, in the same command: once the default branch carries the engine (a first take
+just pushed, or there was nothing left to take), it sets `AGENTS_ENABLED` to `true`, starts one
+tick on the default branch (`gh workflow run tick.yml`), waits for that run (`--wait SECONDS`,
+default 900; `0` starts it and returns) and says how it ended, with the tick's step that leaves
+the status feed with the lab's broker. A take that opened a pull request switches nothing on:
+the default branch carries that engine only once it is merged, so merge it and run the command
+again. A default branch without `.github/workflows/tick.yml` is refused with nothing changed.
+When GitHub refuses the dispatch, the switch stays on and GitHub's own schedule starts the tick
+within ten minutes. Exit 1 when it was not switched on, or the tick it started failed or left
+no feed with the broker.
+
+```bash
+bromigos business engine take personal --to main --switch-on   # the personal space, from empty to ticking
+```
 
 **A company id instead of FILE.** `bromigos business engine take personal --to main` reads
 `business/manifests/personal.yaml` from the lab repository (bromigos's own copy, fetched newest;
