@@ -256,8 +256,8 @@ class Plan(unittest.TestCase):
         self.assertEqual(win.a["disk"], json.loads(FIXTURE.read_text())["disks"][0]["path"])
 
     def test_welcome_only_refuses_a_gtk_older_than_4_16(self):
-        """The Settings sheet's CSS variables need GTK 4.16: an older GTK draws the page white,
-        unlike the medium, so --welcome-only draws nothing there rather than a wrong picture."""
+        """The Settings sheet's CSS variables need GTK 4.16: an older GTK doesn't draw the step
+        as the medium does, so --welcome-only draws nothing there rather than a wrong picture."""
         self.gtk_version = (4, 14)
         with mock.patch("sys.stderr") as err:
             self.assertEqual(self.rr.main(["/tmp/brr-out", "--welcome-only"]), 1)

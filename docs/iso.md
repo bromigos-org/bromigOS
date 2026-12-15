@@ -217,8 +217,8 @@ way, and bromigOS Server's Welcome. It sets the font DPI itself. With `--rev`, i
 installer from that revision and draws it with this checkout's `render_review.py`. So both
 sides show the same screens on the same recorded disks. Add `--welcome-only` to draw just
 `desktop-welcome.png` and `server-welcome.png` with the revision's Settings stylesheet.
-That needs GTK 4.16 or newer: an older GTK draws the page white, so the script stops there
-and draws nothing. For the Welcome comparison in #543, run these from the repository
+That needs GTK 4.16 or newer, which reads the sheet's CSS variables. An older GTK doesn't
+draw the step as the medium does, so the script stops there and draws nothing. For the Welcome comparison in #543, run these from the repository
 root with the current `origin/main` ref and the review branch checked out:
 
 ```sh

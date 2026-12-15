@@ -90,7 +90,7 @@ class WelcomeInBothEditions(unittest.TestCase):
         if not shutil.which("weston"):
             raise AssertionError("BROMIGOS_REQUIRE_GUI=1, but weston isn't installed")
         # the Settings sheet colours libadwaita through CSS variables (--window-bg-color), which GTK
-        # reads from 4.16 on; on an older GTK render_review.py draws nothing rather than a white page
+        # reads from 4.16 on; on an older GTK render_review.py draws nothing rather than a wrong page
         if gtk_minor() < 16:
             if os.environ.get("BROMIGOS_REQUIRE_GUI") == "1":
                 raise AssertionError("the ISO check requires GTK 4.16 or newer")

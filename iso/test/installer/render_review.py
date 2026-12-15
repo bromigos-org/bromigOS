@@ -82,8 +82,8 @@ def main(argv):
     if "--welcome-only" in argv:
         gtk = (gui.Gtk.get_major_version(), gui.Gtk.get_minor_version())
         if gtk < (4, 16):
-            # an older GTK ignores the sheet's CSS variables and draws the page white: a picture
-            # unlike the medium's, which mustn't pass for a review render
+            # an older GTK ignores the sheet's CSS variables (--window-bg-color and the rest): a
+            # picture unlike the medium's, which mustn't pass for a review render
             print(f"render_review: --welcome-only needs GTK 4.16 or newer, not {gtk[0]}.{gtk[1]}",
                   file=sys.stderr)
             return 1
