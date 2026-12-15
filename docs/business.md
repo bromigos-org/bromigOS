@@ -421,7 +421,11 @@ with one exception: a repository whose every commit is a first take of this comm
 never finished, for example because the engine's checks failed). Running the same command again
 finishes it the same way: the next commit goes on top of the first take's, on the default
 branch, and the variables and the environment are set again. With nothing left to add, it pushes
-nothing and only sets them.
+nothing and only sets them. Only the default branch's commits count: a pull request an older take
+opened meanwhile (on `engine/<commit>`, titled `Engine: take …`) doesn't make the setup look
+finished. Once the setup is finished, the command closes those pull requests with a comment and
+deletes their branches. Nobody else's pull request is touched, and a close GitHub refuses is
+reported without undoing the setup.
 
 A first take, and its rerun, also makes the business's own folders that the engine's checks read
 when the repository has none: `schedules/`, empty (a `.gitkeep`), since the engine's

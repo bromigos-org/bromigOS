@@ -60,6 +60,7 @@ class FakeGh:
         self.variables, self.no_environments = {}, False
         self.has_tick, self.runs, self.dispatch_fails, self.mirror, self.polls, self.done_after = True, [1, 2], False, "success", 0, 2
         self.policies, self.base, self.take = [], "main", None
+        self.open_prs, self.close_fails = [], False
         self.log = "2026-12-15T07:30:00Z The status feed of 2026-12-15T07:29:58Z was left with the account broker, for screens inside the lab.\n"
         self.origin = os.path.join(root, "origin.git")
         if empty:
@@ -125,6 +126,14 @@ class FakeGh:
             done = self.polls >= self.done_after
             return ok(json.dumps({"id": int(argv[2].rsplit("/", 1)[1]), "html_url": "https://github.com/example-org/agents/actions/runs/1",
                                   "status": "completed" if done else "in_progress", "conclusion": "success" if done else None}))
+        if argv[1:3] == ["pr", "list"]:
+            return ok(json.dumps([p for p in self.open_prs if p["state"] == "OPEN"]))
+        if argv[1:3] == ["pr", "close"]:
+            if self.close_fails:
+                return subprocess.CompletedProcess(argv, 1, "", "HTTP 403: Resource not accessible")
+            pr = next(p for p in self.open_prs if str(p["number"]) == argv[3])
+            pr["state"], pr["comment"], pr["deleted"] = "CLOSED", argv[argv.index("--comment") + 1], "--delete-branch" in argv
+            return ok()
         if argv[1:3] == ["pr", "create"]:
             return ok("https://github.com/example-org/agents/pull/7\n")
         if argv[1:3] == ["pr", "view"]:
@@ -345,6 +354,52 @@ class UnfinishedFirstTake(unittest.TestCase):
         self.assertNotIn("first", out)
         self.assertEqual(self.log()[0], "My own words", "never pushed to directly")
 
+    def with_old_pull_request(self):
+        """What the old take's rerun left (2026-12-15, the owner's update at 00:46): its own pull
+        request #1 on engine/<commit>, the default branch still only the first take; and someone
+        else's pull request beside it."""
+        work = os.path.join(self.tmp.name, "pr")
+        subprocess.run(["git", "clone", "-q", self.gh.origin, work], check=True)
+        g = lambda *a: subprocess.run(["git", "-C", work, *a], check=True, capture_output=True)  # noqa: E731
+        g("switch", "-c", "engine/8daf1e855ffd")
+        Path(work, "scripts", "new.py").write_text("newer\n")
+        g("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-qam", "Engine: take 8daf1e855ffd from example-org/engine")
+        g("push", "-q", "origin", "engine/8daf1e855ffd")
+        self.gh.open_prs[:] = [
+            {"number": 1, "headRefName": "engine/8daf1e855ffd", "title": "Engine: take 8daf1e855ffd from example-org/engine",
+             "url": "https://github.com/example-org/agents/pull/1", "state": "OPEN"},
+            {"number": 2, "headRefName": "my-idea", "title": "My idea", "url": "https://github.com/example-org/agents/pull/2", "state": "OPEN"}]
+
+    def test_its_own_open_pull_request_counts_for_nothing_and_is_closed(self):
+        self.with_old_pull_request()
+        out = self.take()
+        self.assertTrue(out["first"]["resumed"], "only the default branch's commits count")
+        self.assertIsNone(out["pull_request"])
+        self.assertEqual(len(self.log()), 2)
+        self.assertTrue(self.log()[0].endswith(", finished"))
+        self.assertEqual(out["first"]["pull_requests"], {"closed": ["https://github.com/example-org/agents/pull/1"], "failed": []})
+        mine, theirs = self.gh.open_prs
+        self.assertEqual((mine["state"], mine["deleted"]), ("CLOSED", True))
+        self.assertIn(f"the setup is finished on master (head {out['first']['pushed'][:12]})", mine["comment"])
+        self.assertEqual(theirs["state"], "OPEN", "nobody else's pull request is touched")
+        self.assertFalse([c for c in self.gh.calls if c[:2] == ["pr", "create"]])
+
+    def test_a_run_with_nothing_left_to_push_still_closes_it(self):
+        self.take()
+        self.with_old_pull_request()
+        out = self.take()
+        self.assertIsNone(out["first"]["pushed"])
+        self.assertEqual(out["first"]["pull_requests"]["closed"], ["https://github.com/example-org/agents/pull/1"])
+
+    def test_a_close_github_refuses_is_said_and_the_setup_still_done(self):
+        self.with_old_pull_request()
+        self.gh.close_fails = True
+        out = self.take()
+        self.assertTrue(out["checks_ok"])
+        self.assertTrue(out["first"]["pushed"])
+        self.assertEqual(out["first"]["pull_requests"]["closed"], [])
+        self.assertIn("#1: ", out["first"]["pull_requests"]["failed"][0])
+
     def test_check_changes_nothing(self):
         out = self.take(check=True)
         self.assertEqual(out["seeded"], ["schedules/"])
@@ -361,6 +416,7 @@ class UnfinishedFirstTake(unittest.TestCase):
         E.take = lambda control, engine, ref, check=False, **kw: real_take(control, engine, ref, check=check, run=self.gh, **kw)
         E.switch_on = lambda control, base, wait=900: real_switch(control, base, run=self.gh, wait=wait, sleep=slept.append)
         try:
+            self.with_old_pull_request()
             out, err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 code = cli.main(["engine", "take", "own-space", "--lab-repo", str(lab), "--to", "main", "--switch-on"])
@@ -370,6 +426,7 @@ class UnfinishedFirstTake(unittest.TestCase):
             self.assertIn("setup had not finished: the next commit is on master, its default branch (--to main names the engine's commit)", said)
             self.assertIn("AGENTS_ENABLED is on in example-org/agents", said)
             self.assertIn("its status feed left with the lab's broker: success", said)
+            self.assertIn("closed this command's own pull request, which the finished setup replaces: https://github.com/example-org/agents/pull/1", said)
             self.assertIn(["workflow", "run", "tick.yml", "--repo", "example-org/agents", "--ref", "master"], self.gh.calls)
         finally:
             E.take, E.switch_on = real_take, real_switch
