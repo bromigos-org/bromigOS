@@ -295,7 +295,7 @@ def build(ctx):
                    hint="bromigos lab doctor: it only reads. Fix on a line repairs this computer only, after your "
                         "password", key="doctor")
     doctor = _lab_doctor()
-    doctor.run(ctx, gd, [], lambda: _waiting(gd, "Running the checks (up to a minute)…"))
+    doctor.run(ctx, gd, [], lambda text=None: _waiting(gd, text or "Running the checks (up to a minute)…"))
 
     # ---------------------------------------------------------------- targets
     gt = ctx.group(page, "Where AI runs", "The lab first; the cloud only where you listed it.",

@@ -59,12 +59,19 @@ class Group(list):
 class Ctx:
     """The settings context's calls this page makes (bromigos_settings/context.py: row, note,
     toast, json, clear_group). json answers only the two commands the doctor runs; anything else is
-    refused, as a command that isn't installed. A password prompt that is dismissed makes pkexec
-    exit 126 with nothing on stdout, which context.json passes on as (None, stderr)."""
+    refused, as a command that isn't installed. pkexec as polkit documents it (pkexec(1), EXIT
+    STATUS; src/programs/pkexec.c, read 2026-12-15): a dismissed password prompt exits 126, and a
+    program that isn't there (or can't run) exits 127 with "Cannot run program …", both with
+    nothing on stdout, which context.json passes on as (None, stderr). pkexec here runs only the
+    repair's exact command, and only from an executable file.
 
-    def __init__(self, pc, root, password=True):
+    hold: answers wait in `pending` until the test runs them (context.json answers later, from a
+    thread). doctor_answers: how many doctor runs answer; later ones give no document."""
+
+    def __init__(self, pc, root, password=True, hold=False, doctor_answers=None):
         self.pc, self.root, self.password = pc, root, password
-        self.ran, self.toasts = [], []
+        self.hold, self.doctor_answers = hold, doctor_answers
+        self.ran, self.toasts, self.pending = [], [], []
 
     def row(self, group, title, subtitle="", hint=None, buttons=(), icon=None, activate=None, key=None,
             advanced=None, control=None):
@@ -91,10 +98,25 @@ class Ctx:
 
     def json(self, argv, done, stdin=None):
         self.ran.append(list(argv))
-        m = sys.modules["lab_page_doctor"]
-        if argv == m.DOCTOR:
+        if self.hold:
+            self.pending.append(lambda: self._answer(list(argv), done))
+        else:
+            self._answer(list(argv), done)
+
+    def _answer(self, argv, done):
+        if argv == ["bromigos", "lab", "doctor", "--json"]:
+            runs = sum(1 for a in self.ran if a == argv)
+            if self.doctor_answers is not None and runs > self.doctor_answers:
+                done(None, "bromigos lab doctor: no answer from the lab")
+                return
             done(doctor_doc(N.check(self.root, self.pc.run, self.pc.resolve) + [OTHER]), "")
-        elif argv[:1] == ["pkexec"] and argv[2:] == ["network", "names", "--fix", "--json"]:
+        elif argv[:1] == ["pkexec"] and len(argv) > 1:
+            prog = argv[1]
+            if not (os.path.isfile(prog) and os.access(prog, os.X_OK)):
+                done(None, f"Cannot run program {prog}: No such file or directory")
+                return
+            if os.path.basename(prog) != "bromigos-lab" or argv[2:] != ["network", "names", "--fix", "--json"]:
+                raise AssertionError(f"not the repair the doctor's Fix runs: {argv}")
             if not self.password:
                 done(None, "Error executing command as another user: Request dismissed")
                 return
@@ -121,14 +143,24 @@ class DoctorNamesFix(unittest.TestCase):
         env = mock.patch.dict(os.environ, {"BROMIGOS_TAILSCALE": "tailscale"})
         env.start()
         self.addCleanup(env.stop)
-        lab = mock.patch.object(self.m, "LAB_BIN", sys.executable)    # bromigos-lab "installed"
+        self.lab_bin = os.path.join(self.root, "bromigos-lab")       # bromigos-lab "installed" (never run)
+        with open(self.lab_bin, "w") as f:
+            f.write("#!/bin/sh\nexit 1\n")
+        os.chmod(self.lab_bin, 0o755)
+        lab = mock.patch.object(self.m, "LAB_BIN", self.lab_bin)
         lab.start()
         self.addCleanup(lab.stop)
         self.pc = STAND_IN.Computer(self.root)        # resolved off, plain resolv.conf, the router answers
 
-    def open_doctor(self, password=True):
-        ctx, group, rows = Ctx(self.pc, self.root, password), Group(), []
-        self.m.run(ctx, group, rows, lambda: group.add({"title": "Running the checks", "buttons": []}) or group[-1])
+    def open_doctor(self, password=True, **kw):
+        ctx, group, rows = Ctx(self.pc, self.root, password, **kw), Group(), []
+
+        def waiting(text=None):
+            group.add({"title": text or "Running the checks", "buttons": [], "waiting": True})
+            return group[-1]
+        self.m.run(ctx, group, rows, waiting)
+        while ctx.pending:
+            ctx.pending.pop(0)()
         return ctx, group
 
     def test_a_broken_lookup_shows_one_fix_and_other_failures_none(self):
@@ -148,8 +180,7 @@ class DoctorNamesFix(unittest.TestCase):
         ctx, group = self.open_doctor()
         self.assertEqual(self.pc.resolve("desk.net.example"), [STAND_IN.ROUTER], "broken before the click")
         fix_buttons(group)[0][1][1]()                   # one click
-        self.assertEqual(ctx.ran[1], ["pkexec", "/usr/lib/bromigos/bin/bromigos-lab", "network", "names", "--fix",
-                                      "--json"],
+        self.assertEqual(ctx.ran[1], ["pkexec", self.lab_bin, "network", "names", "--fix", "--json"],
                          "the repair runs as root once, through the password prompt")
         self.assertEqual(ctx.ran[2], ["bromigos", "lab", "doctor", "--json"], "then the doctor again")
         self.assertEqual(len(ctx.ran), 3, "one click, one repair, one doctor run")
@@ -171,10 +202,41 @@ class DoctorNamesFix(unittest.TestCase):
         self.assertEqual(len(fix_buttons(group)), 1, "still broken: Fix is still offered")
         self.assertEqual(self.pc.resolve("desk.net.example"), [STAND_IN.ROUTER])
 
+    def test_while_the_repair_runs_there_is_no_fix_to_click_again(self):
+        ctx, group = self.open_doctor(hold=True)
+        fix_buttons(group)[0][1][1]()
+        self.assertEqual(fix_buttons(group), [], "the Fix button is gone while the repair runs")
+        self.assertTrue(any(r.get("waiting") and "Repairing" in r["title"] for r in group))
+        ctx.pending.pop(0)()                            # the repair answers; the doctor runs again
+        self.assertEqual(fix_buttons(group), [], "and while the doctor runs again")
+        ctx.pending.pop(0)()
+        self.assertEqual([a[0] for a in ctx.ran].count("pkexec"), 1, "one click, one repair")
+        self.assertIn("●  This computer's own name on the lab network", titles(group))
+
+    def test_a_failed_repair_and_a_silent_doctor_keep_fix_and_check_again(self):
+        ctx, group = self.open_doctor(password=False, doctor_answers=1)
+        fix_buttons(group)[0][1][1]()
+        self.assertIn("Not repaired", ctx.toasts[-1])
+        labels = [b[0] for r in group if isinstance(r, dict) for b in r["buttons"]]
+        self.assertEqual(labels, ["Check again", "Fix"], "the doctor didn't answer: both ways on stay")
+        self.assertTrue(any("didn't answer" in t for t in titles(group)))
+        ctx.password = True
+        fix_buttons(group)[0][1][1]()                   # the retry repairs
+        self.assertEqual(self.pc.resolve("desk.net.example"), ["100.64.0.9"])
+
+    def test_pkexec_refuses_a_program_that_isnt_there(self):
+        ctx, answers = Ctx(self.pc, self.root), []
+        ctx.json(["pkexec", os.path.join(self.root, "missing", "bromigos-lab"), "network", "names", "--fix",
+                  "--json"], lambda d, e: answers.append((d, e)))
+        self.assertIsNone(answers[0][0])
+        self.assertIn("Cannot run program", answers[0][1])
+        self.assertEqual(self.pc.resolve("desk.net.example"), [STAND_IN.ROUTER], "nothing repaired")
+
     def test_the_fix_runs_bromigos_lab_through_the_password_prompt(self):
         m = page_module()
         self.assertEqual(m.NAMES_FIX, ["pkexec", "/usr/lib/bromigos/bin/bromigos-lab", "network", "names",
                                        "--fix", "--json"])
+        self.assertEqual(m.names_fix(), m.NAMES_FIX, "the installed path, by default")
         self.assertIn(m.NAMES_REPAIR, N.FIX, "the doctor's own words name the repair the button runs")
 
 
@@ -196,6 +258,14 @@ class DoctorView(unittest.TestCase):
     def test_fragile_resolver_is_offered_the_fix(self):
         v = self.m.doctor_view(doctor_doc([self.f("names.resolver", "warn", "Repair it with one action: " + N.FIX)]))
         self.assertTrue(v["rows"][0]["fix"])
+
+    def test_the_repairable_line_is_shown_after_twelve_other_failures(self):
+        others = [self.f(f"tls.site{i:02}", "fail", "Renew it", check="tls") for i in range(13)]
+        doc = {"findings": others + [self.f("names.self", "fail", "Repair it with one action: " + N.FIX)],
+               "summary": {"fail": 14}}
+        rows = self.m.doctor_view(doc)["rows"]
+        self.assertEqual(len(rows), 12)
+        self.assertEqual([r["title"] for r in rows if r["fix"]], ["✖  names.self"])
 
     def test_passing_lines_show_only_for_the_check_just_repaired(self):
         doc = doctor_doc([self.f("names.self", "ok"), self.f("tls.x", "ok", check="tls")])
