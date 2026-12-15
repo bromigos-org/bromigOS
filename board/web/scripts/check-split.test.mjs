@@ -4,9 +4,10 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { check, specifiers, scan } from "./check-split.mjs";
+import { check, resolveSpec, scan } from "./check-split.mjs";
 
 /** A board with the shelf, the page and the room; `files` adds or replaces files in it. */
 function board(files) {
@@ -39,7 +40,7 @@ test("a board whose shelf and page are apart passes", () => {
 });
 
 test("the real board passes", () => {
-  assert.deepEqual(check(join(dirname(new URL(import.meta.url).pathname), "..")), []);
+  assert.deepEqual(check(fileURLToPath(new URL("../", import.meta.url))), []);
 });
 
 // Each form names the room from the shelf; every one must be refused.
@@ -53,6 +54,7 @@ const FORMS = {
   "a comment before the path": 'const R = lazy(() => import(/* webpackChunkName: "room" */ "@/views/Room"));',
   "a line comment before the path": 'const R = import(\n  // the room\n  "@/views/Room"\n);',
   "a second argument": 'const R = import("@/views/Room", { with: { type: "module" } });',
+  "an escaped path after a comment": String.raw`const R = import(/* room */ "@/views/R\u006fom", {});`,
   "a trailing comma": 'const R = import(\n  "@/views/Room",\n);',
   "a template literal": "const R = await import(`@/views/Room`);",
   "a require": 'const R = require("../views/Room");',
@@ -79,6 +81,17 @@ test("a hop through an extensionless JavaScript file is followed", () => {
   assert.deepEqual(got, ["the proof shelf imports views/Session.tsx"]);
 });
 
+test("the resolver finds JavaScript files and directory indexes without extensions", (t) => {
+  const root = board({
+    "lib/bridge.js": "",
+    "lib/nested/index.jsx": "",
+  });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const from = join(root, "components/ProofShelf.tsx");
+  assert.deepEqual(resolveSpec("@/lib/bridge", from, root), { file: join(root, "lib/bridge.js") });
+  assert.deepEqual(resolveSpec("../lib/nested", from, root), { file: join(root, "lib/nested/index.jsx") });
+});
+
 test("a hop through a folder's index file is followed", () => {
   const got = faults({
     "views/Session.tsx": 'import { x } from "@/lib/parts";\n',
@@ -98,6 +111,22 @@ test("an import of a board file that is not there is refused", () => {
   assert.deepEqual(got, ['the ticket\'s page reaches an import it cannot follow (views/Session.tsx: "./Gone" names no file)']);
 });
 
+test("a computed specifier starting with a literal is refused", () => {
+  const got = faults({
+    "components/ProofShelf.tsx": 'const suffix = "Room";\nconst R = import("@/views/" + suffix);',
+  });
+  assert.deepEqual(got, [
+    "the proof shelf reaches an import it cannot follow (components/ProofShelf.tsx: import(nonliteral))",
+  ]);
+});
+
+test("JSX text and comments mentioning a forbidden import do not add dependencies", () => {
+  const got = faults({
+    "components/ProofShelf.tsx": '/* import("../views/Room") */\nexport const ProofShelf = () => <p>import("../views/Room")</p>;',
+  });
+  assert.deepEqual(got, []);
+});
+
 test("data files and packages are not followed", () => {
   assert.deepEqual(
     faults({ "components/ProofShelf.tsx": 'import roster from "@/lib/roster.gen.json";\nimport "./x.css";\nimport { useState } from "react";\n' }),
@@ -115,7 +144,7 @@ test("the scanner keeps strings, comments and regular expressions apart", () => 
     'const e = await import("./e");',
     "const f = obj.import;",
   ].join("\n");
-  assert.deepEqual(scan(text), { specs: ["./e"], loose: [] });
-  // The second reading may count the commented ones (stricter); it must never lose ./e
-  assert.ok(specifiers(text).includes("./e"));
+  const result = scan(text);
+  assert.deepEqual(result, { specs: ["./e"], loose: [] });
+  assert.ok(result.specs.includes("./e"));
 });

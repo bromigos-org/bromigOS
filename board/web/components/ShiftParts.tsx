@@ -101,4 +101,3 @@ export const proofOnce = (proof: ShiftRow["proof"]): ShiftRow["proof"] => {
   const once = proof.filter((p) => !seen.has(p.label) && seen.add(p.label));
   return [...once.filter((p) => p.kind === "pr"), ...once.filter((p) => p.kind !== "pr")];
 };
-
