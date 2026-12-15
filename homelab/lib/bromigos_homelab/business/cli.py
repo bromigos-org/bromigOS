@@ -422,12 +422,14 @@ def cmd_engine(args):
         else:
             print(f"{_c('●', '32')} {control} was empty: the first commit is on {where} (head {first['pushed'][:12]})")
         print(f"  variables set: {', '.join(first['variables']) or 'none'}; the agents environment: {first['environment']}")
+        _say_closed(first)
         if not switched:
             print("  Its kill switch AGENTS_ENABLED is left off: nothing runs by itself until you switch it on "
                   "(this command again with --switch-on).")
     elif first and first.get("resumed") and not args.check:
         print(f"{_c('●', '32')} {control}'s setup had not finished, and its {out['base']} already carries this engine; "
               f"variables set: {', '.join(first.get('variables') or []) or 'none'}; the agents environment: {first.get('environment')}")
+        _say_closed(first)
     elif first and first.get("resumed"):
         print(f"  {control}'s setup had not finished: this take pushes its commit to {out['base']} and sets "
               f"{', '.join(first['variables']) or 'no variables'} and the agents environment")
@@ -470,6 +472,14 @@ def _switch(args, control, out):
         return E.switch_on(control, out["base"], wait=args.wait), None
     except (A.ReadError, OSError, subprocess.TimeoutExpired) as e:
         return None, str(e)
+
+
+def _say_closed(first):
+    prs = first.get("pull_requests") or {}
+    for url in prs.get("closed") or []:
+        print(f"  closed this command's own pull request, which the finished setup replaces: {url}")
+    for why in prs.get("failed") or []:
+        print(_c(f"  a pull request of this command's left open: {why}", "33"))
 
 
 def _say_switched(control, s):
