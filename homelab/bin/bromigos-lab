@@ -149,7 +149,8 @@
   bromigos lab sandbox setup [--apply] [--homelab PATH] [--gcloud-account NAME]
                                     the sandbox VECTOR's owner steps in one: the Vault tags builders,
                                     vector-delegation and sandbox-vector-proof, the gateway's keys,
-                                    its Matrix account (made in the admin room as you, the command
+                                    its secrets in Vault (made when missing, never shown), its
+                                    Matrix account (made in the admin room as you, the command
                                     redacted after) and the sandbox tester's BRODEC record (no public
                                     profile), each with your own login; says what each did, and what
                                     was already in place (without --apply: only checks and says)

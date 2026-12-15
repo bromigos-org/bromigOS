@@ -6,6 +6,7 @@ import io
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 from bromigos_homelab import labsandbox as S
 
@@ -46,6 +47,11 @@ class World(S.World):
     def __init__(self, bot_exists=False, bot_signs_in=False, profile=False, vault_pw=True, room_encrypted=False,
                  named=False, answer="Created user with user_id: @vector-sandbox:brodec.ai"):
         self.calls, self.prompts, self.applied, self.keys = [], [], [], []
+        fields = ("password", "recovery_key", "store_key", "api_server_key", "on")
+        self.vault = {("homelab/arc/sandbox/vector", k): (BOT_PW if k == "password" else "x" * 64) for k in fields} if vault_pw else {}
+        if vault_pw:
+            self.vault[("homelab/arc/sandbox/tester", "matrix_recovery_key")] = "y" * 64
+        self.vault_writes = []
         self.bot_exists, self.bot_signs_in, self.profile = bot_exists, bot_signs_in, profile
         self.vault_pw, self.room_encrypted, self.named, self.answer_words = vault_pw, room_encrypted, named, answer
         self.sent = None
@@ -56,7 +62,7 @@ class World(S.World):
             user, pw = body["identifier"]["user"], body["password"]
             if user == "@owner0000000000000000000:brodec.ai" and pw == OWNER_PW:
                 return 200, {"access_token": "owner-token"}
-            if user == "@vector-sandbox:brodec.ai" and pw == BOT_PW and self.bot_signs_in:
+            if user == "@vector-sandbox:brodec.ai" and pw == self.vault.get(("homelab/arc/sandbox/vector", "password")) and self.bot_signs_in:
                 return 200, {"access_token": "bot-token"}
             return 403, {"errcode": "M_FORBIDDEN"}
         if url.endswith("/logout"):
@@ -71,6 +77,7 @@ class World(S.World):
             return (200, {}) if self.room_encrypted else (404, {})
         if "/send/m.room.message/" in url:
             self.sent = body["body"]
+            assert self.sent.endswith(self.vault[("homelab/arc/sandbox/vector", "password")])
             self.bot_exists = self.bot_signs_in = True
             return 200, {"event_id": "$cmd"}
         if "/messages?" in url:
@@ -86,8 +93,12 @@ class World(S.World):
         raise AssertionError(f"unexpected call {method} {url}")
 
     def vault_field(self, path, field):
-        assert (path, field) == ("homelab/arc/sandbox/vector", "password"), (path, field)
-        return BOT_PW if self.vault_pw else None
+        return self.vault.get((path, field))
+
+    def vault_set(self, path, field, value):
+        assert (path, field) not in self.vault, "a field that is there is never replaced"
+        self.vault_writes.append((path, field))
+        self.vault[(path, field)] = value
 
     def gcloud_token(self, account):
         return "gcloud-token"
@@ -150,6 +161,7 @@ class Setup(unittest.TestCase):
         self.assertTrue(all("--apply" not in a for a in w.applied + w.keys), "the checks only")
         self.assertEqual(w.writes(), [])
         self.assertEqual(w.prompts, [], "no password asked for a check")
+        self.assertIn("in place, kept", said)
         self.assertIn("would make it in #admins:brodec.ai", said)
         self.assertIn("would write it", said)
         self.assertIn("ready: run it again with --apply", said)
@@ -180,14 +192,39 @@ class Setup(unittest.TestCase):
         self.assertIn("in place, and Vault's password signs in", said)
         self.assertIn("users/TesterUid0000: in place", said)
 
-    def test_without_the_builders_secrets_the_account_waits_and_the_rest_runs(self):
+    def test_one_run_from_an_empty_vault_entry_makes_the_password_the_account_and_the_record(self):
         w = World(vault_pw=False)
-        code, said = self.run_setup(w, "--apply")
-        self.assertEqual(code, S.MISSING)
-        self.assertIn("scripts/sandbox-secrets.sh", said)
-        self.assertEqual([a[0] for a in w.applied], list(S.VAULT_TAGS), "the Vault steps run first")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = S.setup(["--homelab", self.root, "--apply"], world=w)
+        said = out.getvalue()
+        self.assertEqual(code, S.OK, said)
+        made = w.vault[("homelab/arc/sandbox/vector", "password")]
+        self.assertRegex(made, r"^[0-9a-f]{64}$", "32 random bytes")
+        self.assertNotIn(made, said, "never shown")
+        self.assertEqual(sorted(w.vault_writes), sorted([("homelab/arc/sandbox/vector", f) for f in S.BOT_FIELDS]
+                                                       + [("homelab/arc/sandbox/tester", "matrix_recovery_key")]))
+        self.assertEqual(w.sent, f"!admin users create-user vector-sandbox {made}", "registered with the new password, same run")
         self.assertIn(("POST", f"{FS}/users?documentId=TesterUid0000"), w.writes())
-        self.assertFalse([u for m, u in w.writes() if "/send/" in u])
+        self.assertIn("never shown", said)
+        self.assertIn("done: every step is in place", said)
+
+    def test_a_password_that_is_there_is_kept(self):
+        w = World(bot_exists=True, bot_signs_in=True, profile=True, named=True)
+        code, said = self.run_setup(w, "--apply")
+        self.assertEqual(code, S.OK, said)
+        self.assertEqual(w.vault_writes, [])
+        self.assertEqual(w.vault[("homelab/arc/sandbox/vector", "password")], BOT_PW)
+        self.assertIn("in place, kept", said)
+
+    def test_the_dry_run_on_an_empty_entry_writes_nothing(self):
+        w = World(vault_pw=False)
+        code, said = self.run_setup(w)
+        self.assertEqual(code, S.OK, said)
+        self.assertEqual((w.vault_writes, w.writes(), w.prompts), ([], [], []))
+        self.assertIn("would make the bot's password", said)
+        self.assertIn("(never shown)", said)
+
 
     def test_an_account_that_exists_with_another_password_is_left_alone(self):
         w = World(bot_exists=True, bot_signs_in=False, profile=True)
@@ -234,6 +271,45 @@ class Setup(unittest.TestCase):
     def test_the_steps_reuse_the_lab_s_own_commands(self):
         self.assertIs(S.Stop, S.labvault.Stop)
         self.assertEqual(S.VAULT_TAGS, ("builders", "vector-delegation", "sandbox-vector-proof"))
+
+
+class VaultSet(unittest.TestCase):
+    """The real World's Vault write: the value on stdin, never in the command's arguments."""
+
+    def test_the_value_goes_on_stdin_and_a_patch_keeps_the_other_fields(self):
+        ran = []
+
+        class P:
+            def __init__(self, code, err=""):
+                self.returncode, self.stderr, self.stdout = code, err, ""
+
+        def run(argv, **kw):
+            ran.append((argv, kw))
+            return P(0)
+        w = S.World()
+        w.run = run
+        with mock.patch.object(S.shutil, "which", return_value="/usr/bin/vault"):
+            w.vault_set("homelab/arc/sandbox/vector", "password", "s3cret-value")
+        (argv, kw), = ran
+        self.assertEqual(argv, ["vault", "kv", "patch", "-mount=secret", "homelab/arc/sandbox/vector", "password=-"])
+        self.assertEqual(kw["input"], "s3cret-value")
+        self.assertNotIn("s3cret-value", " ".join(argv))
+
+    def test_a_new_entry_is_put(self):
+        ran = []
+
+        class P:
+            def __init__(self, code, err=""):
+                self.returncode, self.stderr, self.stdout = code, err, ""
+
+        def run(argv, **kw):
+            ran.append(argv[2])
+            return P(2, "No value found at secret/data/x") if argv[2] == "patch" else P(0)
+        w = S.World()
+        w.run = run
+        with mock.patch.object(S.shutil, "which", return_value="/usr/bin/vault"):
+            w.vault_set("homelab/arc/sandbox/vector", "on", "v")
+        self.assertEqual(ran, ["patch", "put"])
 
 
 if __name__ == "__main__":

@@ -1341,8 +1341,13 @@ In order, each with your own login:
    check again), with your Vault login.
 2. **The gateway's keys**, as `bromigos lab gateway-keys` does: among them the sandbox lead's
    `sandbox-lead`, the lab's own models only.
-3. **The sandbox VECTOR's Matrix account**, with the password the builders' `scripts/sandbox-secrets.sh`
-   made in Vault (read into memory, never shown). Sign-up on the homeserver is closed, so it is
+3. **The sandbox's secrets that nobody chooses**, made when missing, with your Vault login: the
+   sandbox VECTOR's entry (`homelab/arc/sandbox/vector`: its Matrix password, its identity's and
+   store's keys, its stub brain's key, its switch) and the tester's Matrix recovery key. Each is 32
+   random bytes made in memory and written to Vault on stdin, never shown, never in a command's
+   arguments, never logged. A field that is there is kept, never replaced. The builders'
+   `scripts/sandbox-secrets.sh` stays only as the fallback for a lost one.
+4. **The sandbox VECTOR's Matrix account**, with that password from Vault (read into memory, never shown). Sign-up on the homeserver is closed, so it is
    made the way an admin makes an account there: `!admin users create-user`, sent into the admin
    room `#admins:brodec.ai` as you. You type your Matrix password once; it is kept nowhere, and
    your session is signed out after. The command and the server's answer are redacted from the
@@ -1350,7 +1355,7 @@ In order, each with your own login:
    account, to prove the password and set its display name. If the admin room were encrypted, the
    server couldn't read the command: then it says so and gives the one paste,
    `bromigos lab sandbox setup --admin-command | wl-copy` (to a pipe only).
-4. **The tester's BRODEC record.** The platform's `brodecMatrixToken` gives a Matrix sign-in only to
+5. **The tester's BRODEC record.** The platform's `brodecMatrixToken` gives a Matrix sign-in only to
    an account with a `users/<account id>` document (or an `admins/` entry). The command writes the
    tester's, with your gcloud login (a platform admin's; `--gcloud-account` names another), with
    one field, `sandboxTester: true`. No callsign: a public profile (`profiles/<callsign>`, the page
@@ -1358,21 +1363,15 @@ In order, each with your own login:
    trigger adds the signed-in-only card `operatives/<id>` with the id alone.
 
 **Running it again is safe.** Each step checks first: the playbook's check finds nothing to change,
-the account already signs in with Vault's password, the record is already there. It says so and
+the secrets are kept, the account already signs in with Vault's password, the record is already there. It says so and
 changes nothing.
 
-**What stays the builders'**, in this order with your command:
-
-1. you: `bromigos lab sandbox setup --apply`. Step 3 waits the first time (there is no password in
-   Vault yet), and the command exits 3 saying so;
-2. a builder: `scripts/sandbox-secrets.sh` (it needs step 1's `builders` policy);
-3. you: `bromigos lab sandbox setup --apply` again. Steps 1, 2 and 4 say they are in place; step 3
-   makes the account;
-4. the tester (a builder signed in as it): `bromigos company setup sandbox`;
-5. then the lab repository's switch-on pull request merges.
+**One run.** `bromigos lab sandbox setup --apply` does every step in one go. After it, the tester (a
+builder signed in as it) runs `bromigos company setup sandbox`, and then the lab repository's
+switch-on pull request merges.
 
 Exit status: 0 done (or, without `--apply`, ready), 1 a step failed (it says which and why),
-2 a bad option, 3 something it needs is missing, or step 3 waits for the builders' secrets.
+2 a bad option, 3 something it needs is missing.
 
 ## The gateway's LAN names
 

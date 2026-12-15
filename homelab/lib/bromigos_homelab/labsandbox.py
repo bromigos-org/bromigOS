@@ -11,14 +11,19 @@ with your own credentials:
      your own Vault login;
   2. the model gateway's keys, as `bromigos lab gateway-keys` does (the sandbox lead's
      `sandbox-lead`, the lab's own models only);
-  3. the sandbox VECTOR's Matrix account (`@vector-sandbox:brodec.ai` as the lab repository
-     names it), with the password the builders' scripts/sandbox-secrets.sh made in Vault. Sign-up
+  3. the sandbox's secrets that nobody chooses, made when missing with your own Vault login (32
+     random bytes each, in memory, into Vault on stdin, never shown or logged): the sandbox VECTOR's
+     entry (its Matrix password, its identity's and store's keys, its stub brain's key, its switch)
+     and the tester's Matrix recovery key. A field that is there is kept, never replaced
+     (scripts/sandbox-secrets.sh stays only as the fallback for a lost one);
+  4. the sandbox VECTOR's Matrix account (`@vector-sandbox:brodec.ai` as the lab repository
+     names it), with that password from Vault. Sign-up
      on the homeserver is closed, so it is made the way an admin makes an account there: the
      command `!admin users create-user`, sent into the admin room `#admins:<server>` as you,
      signed in with your own Matrix password (typed here, never kept). The command and the
      server's answer are redacted from the room right after, so the password doesn't stay in its
      history. Then it signs in once as the bot, to prove the password and set its display name;
-  4. the sandbox tester's BRODEC record: `users/<the tester's account id>` in the platform's
+  5. the sandbox tester's BRODEC record: `users/<the tester's account id>` in the platform's
      Firestore, with your own gcloud login. The platform's `brodecMatrixToken` gives a Matrix
      sign-in only to an account with that document (or an admins/ entry): this writes it with one
      field, `sandboxTester: true`, and nothing else. No callsign, so no public profile: a public
@@ -35,12 +40,11 @@ says what is already in place and changes nothing there.
                          own up-to-date copy)
   --gcloud-account NAME  the gcloud login for the platform's Firestore (else gcloud's active one)
 
-What stays the builders': scripts/sandbox-secrets.sh (after step 1 has run, before step 3: so a
-first --apply stops at step 3 and asks for it; run --apply again after it), and, as the tester,
-`bromigos company setup sandbox`.
+One run does it all. After it, the tester (a builder signed in as it) runs `bromigos company setup
+sandbox`; scripts/sandbox-secrets.sh is only the builders' fallback for a lost secret.
 
 Exit status: 0 done (or, without --apply, ready), 1 a step failed, 2 a bad option, 3 something it
-needs is missing or a step waits for the builders.
+needs is missing.
 """
 from __future__ import annotations
 
@@ -65,6 +69,8 @@ VAULT_TAGS = ("builders", "vector-delegation", "sandbox-vector-proof")
 INSTANCE = os.path.join("helm", "brodec-vector", "instances", "sandbox.yaml")
 BRIDGE_VALUES = os.path.join("helm", "brodec-vector", "values.yaml")
 STORE_VALUES = os.path.join("helm", "session-store", "values.yaml")
+BOT_FIELDS = ("password", "recovery_key", "store_key", "api_server_key", "on")
+TESTER_ENTRY = "homelab/arc/sandbox/tester"
 FIRESTORE = "https://firestore.googleapis.com/v1/projects/{project}/databases/(default)/documents"
 GCP_PROJECT = "bromigos-org"
 TIMEOUT_S = 30
@@ -127,6 +133,8 @@ def facts(homelab):
 class World:
     """HTTP, Vault, gcloud and the password prompt. Tests give stand-ins for each."""
 
+    run = staticmethod(subprocess.run)
+
     def http(self, method, url, body=None, token=None):
         req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body is not None else None,
                                      headers={"Accept": "application/json", "Content-Type": "application/json",
@@ -150,9 +158,23 @@ class World:
         """A field of one entry, with your own Vault login, into memory; None when it isn't there."""
         if not shutil.which("vault"):
             raise Stop("this needs the vault command on this computer")
-        p = subprocess.run(["vault", "kv", "get", "-mount=secret", f"-field={field}", path], capture_output=True, text=True,
-                           stdin=subprocess.DEVNULL, timeout=TIMEOUT_S)
+        p = self.run(["vault", "kv", "get", "-mount=secret", f"-field={field}", path], capture_output=True, text=True,
+                     stdin=subprocess.DEVNULL, timeout=TIMEOUT_S)
         return p.stdout.strip() if p.returncode == 0 and p.stdout.strip() else None
+
+    def vault_set(self, path, field, value):
+        """One field into one entry with your own Vault login, the value on stdin (never argv): a patch,
+        which keeps the entry's other fields; a new entry when there is none yet."""
+        if not shutil.which("vault"):
+            raise Stop("this needs the vault command on this computer")
+        for verb in ("patch", "put"):
+            p = self.run(["vault", "kv", verb, "-mount=secret", path, f"{field}=-"], input=value, capture_output=True,
+                         text=True, timeout=TIMEOUT_S)
+            if p.returncode == 0:
+                return
+            if verb == "patch" and "no value found" not in (p.stderr or "").lower() and "not found" not in (p.stderr or "").lower():
+                break
+        raise Stop(f"Vault refused to write {field} into secret/{path} with your login")
 
     def gcloud_token(self, account):
         if not shutil.which("gcloud"):
@@ -200,14 +222,35 @@ def _q(text):
     return urllib.parse.quote(text, safe="")
 
 
+def secrets_step(world, f, apply):
+    """The sandbox's secrets that nobody chooses, made here when missing (32 random bytes as hex, in
+    memory, into Vault on stdin, never shown): the sandbox VECTOR's entry (its Matrix password, its
+    identity's and store's keys, its stub brain's key, its switch) and the tester's Matrix recovery
+    key. A field that is there is kept, never replaced. scripts/sandbox-secrets.sh is only the
+    fallback, for a lost field."""
+    wanted = [(f["entry"], field) for field in BOT_FIELDS] + [(TESTER_ENTRY, "matrix_recovery_key")]
+    missing = [(path, field) for path, field in wanted if not world.vault_field(path, field)]
+    if not missing:
+        say(f"3. the sandbox's secrets in Vault (secret/{f['entry']}, the tester's Matrix recovery key): in place, kept")
+        return "done"
+    names = ", ".join(f"{field} in secret/{path}" for path, field in missing)
+    if not apply:
+        say(f"3. would make the bot's password and the sandbox's other missing secrets in Vault: {names} (never shown)")
+        return "would"
+    for path, field in missing:
+        world.vault_set(path, field, secrets.token_hex(32))
+    say(f"3. made in Vault with your login (never shown): {names}")
+    return "done"
+
+
 def bot_step(world, f, apply):
     """The sandbox VECTOR's Matrix account: there and signing in with Vault's password, or made."""
     hs, bot = f["homeserver"].rstrip("/"), f["bot"]
     password = world.vault_field(f["entry"], "password")
     if not password:
-        say(f"3. {bot}: waits for its password in Vault secret/{f['entry']} (a builder runs scripts/sandbox-secrets.sh "
-            "after step 1; then run this again)")
-        return "waits"
+        say(f"4. {bot}: would be made once its password is in Vault (step 3)" if not apply else
+            f"4. {bot}: no password in Vault secret/{f['entry']} after step 3")
+        return "would" if not apply else "failed"
     token, status, _ = _login(world, hs, bot, password, "bromigos lab sandbox (signed out at once)")
     if token:
         status, profile = world.http("GET", f"{hs}/_matrix/client/v3/profile/{_q(bot)}/displayname", token=token)
@@ -215,16 +258,16 @@ def bot_step(world, f, apply):
         if apply and not named:
             world.http("PUT", f"{hs}/_matrix/client/v3/profile/{_q(bot)}/displayname", {"displayname": f["display"]}, token)
         _logout(world, hs, token)
-        say(f"3. {bot}: in place, and Vault's password signs in" + ("" if named else
+        say(f"4. {bot}: in place, and Vault's password signs in" + ("" if named else
             (f"; its display name set to {f['display']}" if apply else f"; would set its display name to {f['display']}")))
         return "done" if apply or named else "would"
     status, _ = world.http("GET", f"{hs}/_matrix/client/v3/profile/{_q(bot)}")
     if status == 200:
-        say(f"3. {bot}: exists, but Vault's password doesn't sign in: nothing changed. "
+        say(f"4. {bot}: exists, but Vault's password doesn't sign in: nothing changed. "
             f"Its password is set by an admin: `!admin users reset-password {f['localpart']}` in #admins:{f['server']}")
         return "failed"
     if not apply:
-        say(f"3. {bot}: not made yet: would make it in #admins:{f['server']} as you (your Matrix password asked for), "
+        say(f"4. {bot}: not made yet: would make it in #admins:{f['server']} as you (your Matrix password asked for), "
             "then redact the command, then sign in once as it")
         return "would"
     return make_bot(world, f, password)
@@ -234,22 +277,22 @@ def make_bot(world, f, password):
     hs, bot, admins = f["homeserver"].rstrip("/"), f["bot"], f"#admins:{f['server']}"
     mine = world.password(f"Your Matrix password ({f['owner']}), for {admins}: ")
     if not mine:
-        say("3. no password given: the account isn't made")
+        say("4. no password given: the account isn't made")
         return "failed"
     token, status, errcode = _login(world, hs, f["owner"], mine, "bromigos lab sandbox setup (signed out at once)")
     mine = None
     if not token:
-        say(f"3. your Matrix sign-in was refused ({status} {errcode or ''}): the account isn't made")
+        say(f"4. your Matrix sign-in was refused ({status} {errcode or ''}): the account isn't made")
         return "failed"
     try:
         status, room = world.http("GET", f"{hs}/_matrix/client/v3/directory/room/{_q(admins)}", token=token)
         room_id = room.get("room_id") if status == 200 else None
         if not room_id:
-            say(f"3. {admins} isn't found ({status}): the account isn't made")
+            say(f"4. {admins} isn't found ({status}): the account isn't made")
             return "failed"
         status, _ = world.http("GET", f"{hs}/_matrix/client/v3/rooms/{_q(room_id)}/state/m.room.encryption/", token=token)
         if status == 200:
-            say(f"3. {admins} is encrypted, so the server can't read a command sent from here. The one paste: "
+            say(f"4. {admins} is encrypted, so the server can't read a command sent from here. The one paste: "
                 "`bromigos lab sandbox setup --admin-command | wl-copy`, paste it into the room, then --apply again")
             return "failed"
         server_bot = f"@{f['server'].split('.')[0]}:{f['server']}"
@@ -258,7 +301,7 @@ def make_bot(world, f, password):
                                   f"bromigos-sandbox-{secrets.token_hex(8)}", {"msgtype": "m.text", "body": command}, token)
         command = None
         if status != 200 or not sent.get("event_id"):
-            say(f"3. the admin room refused the command ({status}): the account isn't made")
+            say(f"4. the admin room refused the command ({status}): the account isn't made")
             return "failed"
         answer = _answer(world, hs, room_id, sent["event_id"], server_bot, token)
         for event in [sent["event_id"]] + ([answer["event_id"]] if answer else []):
@@ -266,21 +309,21 @@ def make_bot(world, f, password):
                        {"reason": "it carried a password"}, token)
         words = (answer or {}).get("body", "")
         if not answer:
-            say(f"3. the server didn't answer in {REPLY_WAIT_S} s; the command is redacted. Run this again: it checks first")
+            say(f"4. the server didn't answer in {REPLY_WAIT_S} s; the command is redacted. Run this again: it checks first")
             return "failed"
         if "created" not in words.lower():
-            say("3. the server didn't make it (its answer, redacted from the room, said no account was created)")
+            say("4. the server didn't make it (its answer, redacted from the room, said no account was created)")
             return "failed"
     finally:
         _logout(world, hs, token)
     token, status, _ = _login(world, hs, bot, password, "bromigos lab sandbox (signed out at once)")
     password = None
     if not token:
-        say(f"3. {bot}: made, but Vault's password doesn't sign in ({status})")
+        say(f"4. {bot}: made, but Vault's password doesn't sign in ({status})")
         return "failed"
     world.http("PUT", f"{hs}/_matrix/client/v3/profile/{_q(bot)}/displayname", {"displayname": f["display"]}, token)
     _logout(world, hs, token)
-    say(f"3. {bot}: made in {admins} (the command and the answer redacted), Vault's password signs in, "
+    say(f"4. {bot}: made in {admins} (the command and the answer redacted), Vault's password signs in, "
         f"display name {f['display']}")
     return "done"
 
@@ -312,25 +355,25 @@ def profile_step(world, f, apply, account):
     status, doc = world.http("GET", f"{base}/users/{uid}", token=token)
     if status == 200:
         public = "displayName" in (doc.get("fields") or {})
-        say(f"4. the tester's BRODEC record users/{uid}: in place" + (
+        say(f"5. the tester's BRODEC record users/{uid}: in place" + (
             "; it has a displayName, so it may have a public profile (not this command's doing; nothing changed)" if public else
             ", with no callsign (no public profile)"))
         return "done"
     if status != 404:
-        say(f"4. the platform's Firestore answered {status} for users/{uid} (as {who}): nothing changed")
+        say(f"5. the platform's Firestore answered {status} for users/{uid} (as {who}): nothing changed")
         return "failed"
     if not apply:
-        say(f"4. the tester's BRODEC record users/{uid}: missing; would write it as {who} with one field, "
+        say(f"5. the tester's BRODEC record users/{uid}: missing; would write it as {who} with one field, "
             "sandboxTester: true (no callsign, so no public profile)")
         return "would"
     status, _ = world.http("POST", f"{base}/users?documentId={uid}", {"fields": {"sandboxTester": {"booleanValue": True}}}, token)
     if status == 409:
-        say(f"4. the tester's BRODEC record users/{uid}: in place (written meanwhile)")
+        say(f"5. the tester's BRODEC record users/{uid}: in place (written meanwhile)")
         return "done"
     if status != 200:
-        say(f"4. writing users/{uid} failed ({status}, as {who}): nothing changed")
+        say(f"5. writing users/{uid} failed ({status}, as {who}): nothing changed")
         return "failed"
-    say(f"4. the tester's BRODEC record users/{uid}: written as {who}, one field (sandboxTester: true); "
+    say(f"5. the tester's BRODEC record users/{uid}: written as {who}, one field (sandboxTester: true); "
         "the platform's brodecMatrixToken now gives the tester a Matrix sign-in. No public profile")
     return "done"
 
@@ -359,7 +402,7 @@ def setup(argv, world=None, fetch=None):
             raise Stop("refusing to print a password to a terminal: pipe it (| wl-copy) and paste it into the admin room", BAD)
         password = world.vault_field(f["entry"], "password")
         if not password:
-            raise Stop(f"no password in Vault secret/{f['entry']} yet: a builder runs scripts/sandbox-secrets.sh")
+            raise Stop(f"no password in Vault secret/{f['entry']} yet: `bromigos lab sandbox setup --apply` makes it")
         sys.stdout.write(f"!admin users create-user {f['localpart']} {password}")
         return OK
     do = opts["apply"]
@@ -372,6 +415,7 @@ def setup(argv, world=None, fetch=None):
         results[f"vault {tag}"] = _run(lambda: world.vault_apply([tag, *with_repo]))
     say("2. the model gateway's keys (the sandbox lead's sandbox-lead among them)")
     results["gateway keys"] = _run(lambda: world.gateway_keys(with_repo))
+    results["secrets"] = _guard(lambda: secrets_step(world, f, do))
     results["bot account"] = _guard(lambda: bot_step(world, f, do))
     results["tester record"] = _guard(lambda: profile_step(world, f, do, opts["account"]))
     failed = [k for k, v in results.items() if v == "failed"]
@@ -380,7 +424,7 @@ def setup(argv, world=None, fetch=None):
         say("not done: " + ", ".join(failed) + " (each says why above); run this again once it's mended: it checks first")
         return FAILED
     if waits:
-        say("waiting: " + ", ".join(waits) + ". A builder runs scripts/sandbox-secrets.sh now; then run this again with --apply")
+        say("waiting: " + ", ".join(waits))
         return MISSING
     if not do:
         say("ready: run it again with --apply")
