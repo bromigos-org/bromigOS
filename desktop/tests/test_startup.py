@@ -36,7 +36,16 @@ class StartupTest(CmdTest):
         self.assertEqual(osd["when"], "when swayosd is installed")
         self.assertIn("on-screen display", osd["what"])
         self.assertTrue(all(o["what"] for o in d["own"]), [o for o in d["own"] if not o["what"]])
-        self.assertNotIn("…", " ".join(c for c in cmds if not c.startswith("swayosd")))   # the loop over yours isn't listed
+        # the loop over yours isn't listed; VECTOR's launcher is found at login (bromigos/vector.lua)
+        self.assertNotIn("…", " ".join(c for c in cmds if not c.startswith(("swayosd", "sh -c 'bromigos session adopt;"))))
+        adopt = [o for o in d["own"] if "bromigos session adopt" in o["command"]]
+        self.assertEqual([o["command"] for o in adopt],
+                         ["sh -c 'bromigos session adopt; exec … start >/dev/null 2>&1'", "bromigos session adopt"])
+        self.assertEqual([o["when"] for o in adopt],
+                         ["when VECTOR is installed, unless bromigos.vector_autostart = false",
+                          "when VECTOR isn't installed, or with bromigos.vector_autostart = false"])
+        self.assertIn("VECTOR started", adopt[0]["what"])
+        self.assertIn("old session", adopt[1]["what"])
         self.assertFalse(d["xdg_autostart_run"])
 
     def test_yours_add_remove(self):

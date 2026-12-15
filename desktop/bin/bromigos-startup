@@ -100,6 +100,9 @@ def own(dirpath=None):
             if m:
                 cond = m.group(1)
                 continue
+            if s == "else":
+                cond = f"not ({cond})" if cond else None
+                continue
             if s == "end":
                 cond = None
                 continue
@@ -129,6 +132,10 @@ def _guess(cmd):
 def _when(cond):
     if not cond:
         return None
+    if cond.startswith("holo"):
+        return "when VECTOR is installed, unless bromigos.vector_autostart = false"
+    if cond.startswith("not (holo"):
+        return "when VECTOR isn't installed, or with bromigos.vector_autostart = false"
     if "polkit" in cond:
         return "unless bromigos.polkit = false"
     if "osd" in cond:

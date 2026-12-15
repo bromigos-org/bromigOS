@@ -123,6 +123,7 @@ bromigos = {
         { first = 1, last = 10, monitor = "DP-1" },
     },
     polkit = false,
+    vector_autostart = false,
     hw = false,
     gestures = false,
     apps = { terminal = "kitty", files = "pcmanfm" },
@@ -144,6 +145,7 @@ hl.window_rule({ match = { class = "Steam" }, workspace = "4" })
 | `monitors` | Pins these outputs to a mode, position and scale | none: every output is automatic |
 | `workspaces` | Opens these workspaces on this monitor | split left to right |
 | `polkit` | `false` stops bromigOS starting its polkit agent | on |
+| `vector_autostart` | `false` stops VECTOR starting at login. He then starts the first time you use him | on, when VECTOR is installed |
 | `hw` | `false` ignores this machine's GPU environment | on |
 | `gestures` | `false` turns off the touchpad gestures | on |
 | `apps` | The terminal and file manager the keys start | kitty, pcmanfm |
@@ -255,6 +257,12 @@ Wayland socket is there, `ready` waits for the session to be found, up to 20 sec
 Where a runtime directory has no user manager of its own, as in a nested test desktop or
 the theme previews, or with `BROMIGOS_NO_UNITS=1`, they start the old way, through the
 compositor. They never reach a user manager over a borrowed D-Bus.
+
+VECTOR's daemon works the same way, as `bromigos-vector.service` from the bromigos-vector
+package. Login runs `bromigos-holo start` right after `bromigos session adopt`, in one
+command, so he can speak up before you first use him. He comes back after a crash, and a
+stop you ask for (`bromigos vector stop`) stays a stop. `bromigos.vector_autostart = false`
+keeps him from starting at login. See vector's `docs/interfaces.md`, "His service".
 
 The rest of the session's programs that an update starts again (the panels,
 notifications, the on-screen display, the idle policy, the wallpaper's `swaybg`) start

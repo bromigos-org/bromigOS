@@ -71,7 +71,9 @@ there is nothing to change. It does not run the import or adopt operations below
   session it still execs `CMD`, with the environment unchanged.
 - `session adopt` runs at login. It imports, then stops VECTOR's daemon if that daemon
   belongs to another session. It tries `bromigos-holo stop now` first, then `kill`. It
-  prints nothing unless you pass `--json`.
+  prints nothing unless you pass `--json`. The defaults' `hyprland.lua` then runs
+  `bromigos-holo start` in the same command, so VECTOR starts in this session
+  (`bromigos.vector_autostart = false` turns that off).
 
 `session hold` and `session release` protect Hyprland during a package transaction.
 pacman runs them through two hooks that bromigos-core installs:
@@ -202,7 +204,7 @@ is newer is reloaded instead.
 | The live layer | `bromigos-live restart` (its user service, `bromigos-live.service`) |
 | waybar | `bromigos-bar restart` (its user service, `bromigos-bar.service`) |
 | The widgets, dunst | Stopped, then started again through Hyprland's `exec` |
-| VECTOR and his voice server | `bromigos-holo restart` |
+| VECTOR and his voice server | `bromigos-holo restart` (his user service, `bromigos-vector.service`, where bromigos-vector has it) |
 | The OSD | `swayosd-server`, also started with the theme's style when it's installed but not running |
 | hypridle (`idle`) | The policy rendered again, then hypridle started through Hyprland's `exec` |
 | dunst's config | `dunstctl reload` |
