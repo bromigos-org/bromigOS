@@ -9,9 +9,9 @@
 # and MTEB leaderboards, OmniDocBench and olmOCR-bench, vendor and community benchmarks (each
 # model's `cite`). Figures marked est. in vram_note are computed, not measured.
 format = 1
-version = 12
+version = 13
 researched = "2026-10-09"
-refreshed = "2026-12-08"
+refreshed = "2026-12-15"
 
 [licence.apache-2]
 hub = ["apache-2.0"]
@@ -10599,6 +10599,7 @@ dismissed = "a robot action model (Hub pipeline: robotics), not an image model; 
 
 
 
+
 [[pending]]
 id = "hf:black-forest-labs/flux-3-action-so101"
 kind = "newer in family"
@@ -10613,6 +10614,7 @@ review = true
 found = "2026-10-09"
 state = "dismissed"
 dismissed = "a robot action model (Hub pipeline: robotics), not an image model; FLUX.2 [dev] stays"
+
 
 
 
@@ -10639,257 +10641,6 @@ dismissed = "a robot action model (Hub pipeline: robotics), not an image model; 
 
 
 
-[[pending]]
-id = "licence:voxtream2:cc-by-nc-4.0"
-kind = "licence changed"
-capability = "tts"
-title = "VoXtream2: licence"
-why = "the Hub says cc-by-nc-4.0; the catalog has cc-by-4 (CC BY 4.0). Check the card before changing it: the licence filter depends on it"
-repo = "herimor/voxtream2"
-evidence = ["https://huggingface.co/herimor/voxtream2"]
-licence = "cc-by-nc-4.0"
-model = "voxtream2"
-review = true
-found = "2026-10-19"
-state = "pending review"
-
-
-
-
-
-[[pending]]
-id = "hf:black-forest-labs/flux-3-image-klein-pup"
-kind = "newer in family"
-capability = "image"
-title = "black-forest-labs/flux-3-image-klein-pup: newer flux2"
-why = "black-forest-labs published it 4 days ago (54 likes); the catalog's flux2 is FLUX.2 [dev] (2025-11)"
-repo = "black-forest-labs/flux-3-image-klein-pup"
-evidence = ["https://huggingface.co/black-forest-labs/flux-3-image-klein-pup"]
-stack = "needs support: no ComfyUI-native repackage (Comfy-Org) yet"
-model = "flux2-dev"
-review = true
-found = "2026-10-19"
-state = "pending review"
-
-
-
-
-
-[[pending]]
-id = "hf:black-forest-labs/flux-3-image-klein-comfy"
-kind = "newer in family"
-capability = "image"
-title = "black-forest-labs/flux-3-image-klein-comfy: newer flux2"
-why = "black-forest-labs published it 5 days ago (931 likes); the catalog's flux2 is FLUX.2 [dev] (2025-11)"
-repo = "black-forest-labs/flux-3-image-klein-comfy"
-evidence = ["https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy"]
-stack = "needs support: no ComfyUI-native repackage (Comfy-Org) yet"
-model = "flux2-dev"
-review = true
-found = "2026-10-19"
-state = "pending review"
-
-
-
-
-
-[[pending]]
-id = "hf:black-forest-labs/flux-3-image-klein"
-kind = "newer in family"
-capability = "image"
-title = "black-forest-labs/flux-3-image-klein: newer flux2"
-why = "black-forest-labs published it 6 days ago (524 likes); the catalog's flux2 is FLUX.2 [dev] (2025-11)"
-repo = "black-forest-labs/flux-3-image-klein"
-evidence = ["https://huggingface.co/black-forest-labs/flux-3-image-klein"]
-stack = "needs support: no ComfyUI-native repackage (Comfy-Org) yet"
-model = "flux2-dev"
-review = true
-found = "2026-10-19"
-state = "pending review"
-
-
-
-
-
-[[pending]]
-id = "hf:black-forest-labs/flux-3-image-klein-base"
-kind = "newer in family"
-capability = "image"
-title = "black-forest-labs/flux-3-image-klein-base: newer flux2"
-why = "black-forest-labs published it 6 days ago (150 likes); the catalog's flux2 is FLUX.2 [dev] (2025-11)"
-repo = "black-forest-labs/flux-3-image-klein-base"
-evidence = ["https://huggingface.co/black-forest-labs/flux-3-image-klein-base"]
-stack = "needs support: no ComfyUI-native repackage (Comfy-Org) yet"
-model = "flux2-dev"
-review = true
-found = "2026-10-19"
-state = "pending review"
-
-
-
-
-
-[[pending]]
-id = "hf:tencent/Hy-Memory-30B-A3B"
-kind = "new model"
-capability = "llm"
-title = "tencent/Hy-Memory-30B-A3B: trending text-generation"
-why = "new in the last 60 days (4 days old), 214 likes, 1571 downloads"
-repo = "tencent/Hy-Memory-30B-A3B"
-evidence = ["https://huggingface.co/tencent/Hy-Memory-30B-A3B"]
-stack = "ready (vllm, sglang)"
-licence = "apache-2.0"
-review = true
-found = "2026-10-19"
-state = "pending review"
-
-
-
-
-
-[[pending]]
-id = "hf:reflection/Beam-1.0-501B-A23B"
-kind = "new model"
-capability = "llm"
-title = "reflection/Beam-1.0-501B-A23B: trending text-generation"
-why = "new in the last 60 days (11 days old), 159 likes, 2097 downloads"
-repo = "reflection/Beam-1.0-501B-A23B"
-evidence = ["https://huggingface.co/reflection/Beam-1.0-501B-A23B"]
-stack = "needs support: no vLLM, llama.cpp, Ollama or MLX support on the Hub yet"
-licence = "apache-2.0"
-review = true
-found = "2026-10-19"
-state = "pending review"
-
-
-
-
-
-[[pending]]
-id = "hf:nvidia/NVIDIA-Nemotron-Labs-Dory1.0-4B-BF16"
-kind = "new model"
-capability = "llm"
-title = "nvidia/NVIDIA-Nemotron-Labs-Dory1.0-4B-BF16: trending text-generation"
-why = "new in the last 60 days (3 days old), 137 likes, 1779 downloads"
-repo = "nvidia/NVIDIA-Nemotron-Labs-Dory1.0-4B-BF16"
-evidence = ["https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory1.0-4B-BF16"]
-stack = "ready (vllm, sglang)"
-licence = "other"
-review = true
-found = "2026-10-19"
-state = "pending review"
-
-
-
-
-
-[[pending]]
-id = "hf:openbmb/MiniCPM-V-4.7-35B-A3B"
-kind = "new model"
-capability = "llm"
-title = "openbmb/MiniCPM-V-4.7-35B-A3B: trending image-text-to-text"
-why = "new in the last 60 days (12 days old), 1050 likes, 76410 downloads"
-repo = "openbmb/MiniCPM-V-4.7-35B-A3B"
-evidence = ["https://huggingface.co/openbmb/MiniCPM-V-4.7-35B-A3B"]
-stack = "ready (vllm, sglang)"
-licence = "apache-2.0"
-review = true
-found = "2026-10-19"
-state = "pending review"
-
-
-
-
-
-[[pending]]
-id = "hf:meta-models/Muse-Spark-Open-816B-A42B"
-kind = "new model"
-capability = "llm"
-title = "meta-models/Muse-Spark-Open-816B-A42B: trending image-text-to-text"
-why = "new in the last 60 days (33 days old), 576 likes, 2109 downloads"
-repo = "meta-models/Muse-Spark-Open-816B-A42B"
-evidence = ["https://huggingface.co/meta-models/Muse-Spark-Open-816B-A42B"]
-stack = "ready (vllm, sglang)"
-licence = "other"
-review = true
-found = "2026-10-19"
-state = "pending review"
-
-
-
-
-
-[[pending]]
-id = "hf:openbmb/MiniCPM-V-4.7-1B"
-kind = "new model"
-capability = "llm"
-title = "openbmb/MiniCPM-V-4.7-1B: trending image-text-to-text"
-why = "new in the last 60 days (13 days old), 392 likes, 33388 downloads"
-repo = "openbmb/MiniCPM-V-4.7-1B"
-evidence = ["https://huggingface.co/openbmb/MiniCPM-V-4.7-1B"]
-stack = "ready (vllm, sglang)"
-licence = "apache-2.0"
-review = true
-found = "2026-10-19"
-state = "pending review"
-
-
-
-
-
-[[pending]]
-id = "hf:OpenMOSS-Team/MOSS-Image-Base"
-kind = "new model"
-capability = "image"
-title = "OpenMOSS-Team/MOSS-Image-Base: trending text-to-image"
-why = "new in the last 60 days (8 days old), 358 likes, 2774 downloads"
-repo = "OpenMOSS-Team/MOSS-Image-Base"
-evidence = ["https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base"]
-stack = "ready (ComfyUI: Comfy-Org/MOSS-Image)"
-licence = "apache-2.0"
-review = true
-found = "2026-10-19"
-state = "pending review"
-
-
-
-
-
-[[pending]]
-id = "hf:fishaudio/drama-3"
-kind = "new model"
-capability = "tts"
-title = "fishaudio/drama-3: trending text-to-speech"
-why = "new in the last 60 days (18 days old), 757 likes, 11795 downloads"
-repo = "fishaudio/drama-3"
-evidence = ["https://huggingface.co/fishaudio/drama-3"]
-stack = "needs support: a new voice-service backend (check its runtime)"
-licence = "other"
-review = true
-found = "2026-10-19"
-state = "pending review"
-
-
-
-
-
-[[pending]]
-id = "hf:cloud0day3/antalia-mini"
-kind = "new model"
-capability = "tts"
-title = "cloud0day3/antalia-mini: trending text-to-speech"
-why = "new in the last 60 days (11 days old), 48 likes, 3722 downloads"
-repo = "cloud0day3/antalia-mini"
-evidence = ["https://huggingface.co/cloud0day3/antalia-mini"]
-stack = "needs support: a new voice-service backend (check its runtime)"
-licence = "apache-2.0"
-review = true
-found = "2026-10-19"
-state = "pending review"
-
-
-
-
 
 [[pending]]
 id = "hf:RecursiveSI/flint"
@@ -10904,6 +10655,7 @@ licence = "apache-2.0"
 review = true
 found = "2026-10-26"
 state = "pending review"
+
 
 
 
@@ -10927,6 +10679,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "hf:KRAFTON/Raon-1-mini-preview"
 kind = "new model"
@@ -10940,6 +10693,7 @@ licence = "apache-2.0"
 review = true
 found = "2026-10-26"
 state = "pending review"
+
 
 
 
@@ -10963,6 +10717,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "hf:MiniMaxAI/MiniMax-M3.1-Flash"
 kind = "new model"
@@ -10976,6 +10731,7 @@ licence = "other"
 review = true
 found = "2026-10-26"
 state = "pending review"
+
 
 
 
@@ -10999,6 +10755,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "hf:briaai/Fibo-2.0-dev"
 kind = "new model"
@@ -11012,6 +10769,7 @@ licence = "other"
 review = true
 found = "2026-10-26"
 state = "pending review"
+
 
 
 
@@ -11035,6 +10793,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "hf:AuroraAI-Research/AuroraASR-1M"
 kind = "new model"
@@ -11048,6 +10807,7 @@ licence = "apache-2.0"
 review = true
 found = "2026-10-26"
 state = "pending review"
+
 
 
 
@@ -11071,6 +10831,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "hf:baidu/Unlimited-OCR-2"
 kind = "new model"
@@ -11084,6 +10845,7 @@ licence = "mit"
 review = true
 found = "2026-11-02"
 state = "pending review"
+
 
 
 
@@ -11107,6 +10869,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "hf:sensenova/SenseNova-6.8-Code2Video"
 kind = "new model"
@@ -11120,6 +10883,7 @@ licence = "apache-2.0"
 review = true
 found = "2026-11-02"
 state = "pending review"
+
 
 
 
@@ -11143,6 +10907,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "hf:speridlabs/idol"
 kind = "new model"
@@ -11156,6 +10921,7 @@ licence = "apache-2.0"
 review = true
 found = "2026-11-02"
 state = "pending review"
+
 
 
 
@@ -11179,6 +10945,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "hf:Axion1-0/Axion-1.0-35B"
 kind = "new model"
@@ -11192,6 +10959,7 @@ licence = "apache-2.0"
 review = true
 found = "2026-11-09"
 state = "pending review"
+
 
 
 
@@ -11215,6 +10983,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "hf:Cactus-Compute/mirage"
 kind = "new model"
@@ -11228,6 +10997,7 @@ licence = "apache-2.0"
 review = true
 found = "2026-11-09"
 state = "pending review"
+
 
 
 
@@ -11251,6 +11021,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "hf:Linum-AI/pjit-21k"
 kind = "new model"
@@ -11264,6 +11035,7 @@ licence = "apache-2.0"
 review = true
 found = "2026-11-09"
 state = "pending review"
+
 
 
 
@@ -11286,6 +11058,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "survey:hunyuan3d-v3-api"
 kind = "survey"
@@ -11301,6 +11074,7 @@ tier_reason = "Published Output must be labelled as AI-generated (HY 3D ToS s.6.
 in_use = "nolgia (credits): the workstation and Wick (vector assets/holo), 2026-10-04; the rack made with it (bromigOS homelab/holo) was remade in Blender on 2026-11-11"
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -11335,6 +11109,7 @@ licence_url = "https://github.com/mit-han-lab/torchsparse/blob/master/LICENSE"
 
 
 
+
 [[pending]]
 id = "survey:holopart"
 kind = "survey"
@@ -11352,6 +11127,7 @@ memory_gb = 10.0
 parts = true
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -11382,6 +11158,7 @@ licence_url = "https://huggingface.co/Qwen/Qwen3.5-4B"
 
 
 
+
 [[pending]]
 id = "survey:hi3d-1.0"
 kind = "survey"
@@ -11398,6 +11175,7 @@ tier_reason = "'Powered by Hi3D 1.0' label required in integrated products; noti
 memory_gb = 96.0
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -11423,6 +11201,7 @@ state = "pending review"
 name = "Hunyuan3D-2.1 (base model; coarse stage)"
 licence = "tencent"
 licence_url = "https://huggingface.co/tencent/Hunyuan3D-2.1/blob/main/LICENSE"
+
 
 
 
@@ -11458,6 +11237,7 @@ licence_url = "https://github.com/nv-tlabs/PartField"
 
 
 
+
 [[pending]]
 id = "survey:hi3dgen"
 kind = "survey"
@@ -11488,6 +11268,7 @@ licence_url = "https://huggingface.co/Stable-X/yoso-normal-v1-8-1"
 
 
 
+
 [[pending]]
 id = "survey:hunyuan3d-part"
 kind = "survey"
@@ -11505,6 +11286,7 @@ memory_gb = 16.0
 parts = true
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -11530,6 +11312,7 @@ state = "pending review"
 name = "Qwen-Image-Edit-2511"
 licence = "apache-2"
 licence_url = "https://huggingface.co/Qwen/Qwen-Image-Edit-2511"
+
 
 
 
@@ -11564,6 +11347,7 @@ licence_url = "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/blob/mai
 
 
 
+
 [[pending]]
 id = "survey:minimax-h3-image"
 kind = "survey"
@@ -11579,6 +11363,7 @@ tier = "no"
 tier_reason = "Excludes the US (and EU, UK, KR); name shown in the UI."
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -11608,6 +11393,7 @@ licence_url = "https://github.com/facebookresearch/dinov2/blob/main/LICENSE"
 
 
 
+
 [[pending]]
 id = "survey:da3-mono-large"
 kind = "survey"
@@ -11633,6 +11419,7 @@ licence_url = "https://github.com/facebookresearch/dinov2/blob/main/LICENSE"
 
 
 
+
 [[pending]]
 id = "survey:depth-pro"
 kind = "survey"
@@ -11648,6 +11435,7 @@ tier = "no"
 tier_reason = "Research purposes only."
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -11682,6 +11470,7 @@ licence_url = "https://github.com/Wan-Video/Wan2.2/blob/main/LICENSE.txt"
 
 
 
+
 [[pending]]
 id = "survey:relayvsr-x2"
 kind = "survey"
@@ -11707,6 +11496,7 @@ licence_url = "https://www.apache.org/licenses/LICENSE-2.0"
 
 
 
+
 [[pending]]
 id = "survey:rife-4.26-native"
 kind = "survey"
@@ -11727,6 +11517,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "survey:gimm-vfi"
 kind = "survey"
@@ -11741,6 +11532,7 @@ tier = "no"
 tier_reason = "Non-commercial."
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -11780,6 +11572,7 @@ licence_url = "https://huggingface.co/inclusionAI"
 
 
 
+
 [[pending]]
 id = "survey:moss-soundeffect-v2"
 kind = "survey"
@@ -11810,6 +11603,7 @@ licence_url = ""
 
 
 
+
 [[pending]]
 id = "survey:ace-step-1.5"
 kind = "survey"
@@ -11835,6 +11629,7 @@ licence_url = "https://huggingface.co/Qwen"
 
 
 
+
 [[pending]]
 id = "survey:magenta-realtime-2"
 kind = "survey"
@@ -11851,6 +11646,7 @@ tier_reason = "CC-BY with simple credit."
 memory_gb = 6.0
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -11880,6 +11676,7 @@ licence_url = "https://github.com/facebookresearch/dinov2/blob/main/LICENSE"
 
 
 
+
 [[pending]]
 id = "survey:d-fine"
 kind = "survey"
@@ -11895,6 +11692,7 @@ tier_reason = "Apache-2.0; Objects365 weights may carry dataset terms."
 memory_gb = 1.0
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -11919,6 +11717,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "survey:yunet-sface"
 kind = "survey"
@@ -11934,6 +11733,7 @@ tier_reason = "MIT / Apache-2.0; training data unnamed."
 memory_gb = 0.1
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -11954,6 +11754,7 @@ tier_reason = "Apache-2.0."
 memory_gb = 3.8
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -11988,6 +11789,7 @@ licence_url = "https://huggingface.co/google/siglip2-so400m-patch14-384"
 
 
 
+
 [[pending]]
 id = "survey:nuextract3"
 kind = "survey"
@@ -12013,6 +11815,7 @@ licence_url = "https://huggingface.co/Qwen/Qwen3.5-4B"
 
 
 
+
 [[pending]]
 id = "survey:qwen3-reranker-0.6b"
 kind = "survey"
@@ -12033,6 +11836,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "survey:ettin-reranker"
 kind = "survey"
@@ -12049,6 +11853,7 @@ tier_reason = "Apache-2.0."
 memory_gb = 0.5
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -12078,6 +11883,7 @@ licence_url = "https://huggingface.co/mistralai"
 
 
 
+
 [[pending]]
 id = "survey:chronos-2"
 kind = "survey"
@@ -12094,6 +11900,7 @@ tier_reason = "Apache-2.0."
 memory_gb = 0.5
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -12118,6 +11925,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "survey:toto-open-base"
 kind = "survey"
@@ -12134,6 +11942,7 @@ tier_reason = "Apache-2.0."
 memory_gb = 0.6
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -12163,6 +11972,7 @@ licence_url = "https://huggingface.co/mistralai/Ministral-3-3B-Instruct-2512"
 
 
 
+
 [[pending]]
 id = "survey:qwen3guard-gen-0.6b"
 kind = "survey"
@@ -12183,6 +11993,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "survey:granite-guardian-3.3-8b"
 kind = "survey"
@@ -12199,6 +12010,7 @@ tier_reason = "Apache-2.0."
 memory_gb = 9.0
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -12228,6 +12040,7 @@ licence_url = "https://huggingface.co/kyutai/moshiko-pytorch-bf16"
 
 
 
+
 [[pending]]
 id = "survey:audioseal"
 kind = "survey"
@@ -12244,6 +12057,7 @@ tier_reason = "MIT."
 memory_gb = 0.2
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -12278,6 +12092,7 @@ licence_url = "https://github.com/modelscope/3D-Speaker"
 
 
 
+
 [[pending]]
 id = "survey:nemotron-3-diarization"
 kind = "survey"
@@ -12294,6 +12109,7 @@ tier_reason = "OpenMDW-1.1 (between tiers; treated as clean). Avoid the -preview
 memory_gb = 0.4
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -12318,6 +12134,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "survey:ced-base"
 kind = "survey"
@@ -12334,6 +12151,7 @@ tier_reason = "Apache-2.0."
 memory_gb = 0.5
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -12358,6 +12176,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "survey:moonshine-streaming"
 kind = "survey"
@@ -12378,6 +12197,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "survey:microwakeword"
 kind = "survey"
@@ -12393,6 +12213,7 @@ tier_reason = "Apache-2.0."
 memory_gb = 0.01
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -12417,6 +12238,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "survey:seed-x-ppo-7b"
 kind = "survey"
@@ -12437,6 +12259,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "survey:pyscenedetect"
 kind = "survey"
@@ -12451,6 +12274,7 @@ tier = "clean"
 tier_reason = "BSD-3."
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -12475,6 +12299,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "survey:isolation-forest-flows"
 kind = "survey"
@@ -12489,6 +12314,7 @@ tier = "clean"
 tier_reason = "BSD-3."
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -12513,6 +12339,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "survey:blender-projection-bake"
 kind = "survey"
@@ -12527,6 +12354,7 @@ tier = "clean"
 tier_reason = "No model; our own paintings (made on Apache-2.0 models)."
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -12560,6 +12388,7 @@ licence_url = "https://github.com/graphdeco-inria/diff-gaussian-rasterization/bl
 
 
 
+
 [[pending]]
 id = "survey:step1x-3d-texture"
 kind = "survey"
@@ -12589,6 +12418,7 @@ licence_url = "https://github.com/Tencent-Hunyuan/Hunyuan3D-2/blob/main/LICENSE"
 
 
 
+
 [[pending]]
 id = "survey:hunyuan3d-2.1-paint"
 kind = "survey"
@@ -12604,6 +12434,7 @@ tier_reason = "Territory excludes EU/UK/KR; 1M MAU cap."
 memory_gb = 21.0
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -12637,6 +12468,7 @@ licence_url = "https://huggingface.co/stabilityai/stable-diffusion-2-1"
 
 
 
+
 [[pending]]
 id = "survey:seqtex"
 kind = "survey"
@@ -12666,6 +12498,7 @@ licence_url = "https://github.com/NVlabs/nvdiffrast/blob/main/LICENSE.txt"
 
 
 
+
 [[pending]]
 id = "survey:marigold-iid"
 kind = "survey"
@@ -12690,6 +12523,7 @@ licence_url = "https://huggingface.co/stabilityai/stable-diffusion-2-1"
 
 
 
+
 [[pending]]
 id = "survey:rgb-x"
 kind = "survey"
@@ -12705,6 +12539,7 @@ tier_reason = "Non-commercial."
 memory_gb = 8.0
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -12733,6 +12568,7 @@ licence_url = "https://huggingface.co/stabilityai/stable-diffusion-2-1"
 
 
 
+
 [[pending]]
 id = "survey:blender-remesh-uv"
 kind = "survey"
@@ -12747,6 +12583,7 @@ tier = "clean"
 tier_reason = "No model."
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -12769,6 +12606,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "survey:autoremesher-1.0"
 kind = "survey"
@@ -12783,6 +12621,7 @@ tier = "clean"
 tier_reason = "MIT (its Blender bridge is GPL-3)."
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -12806,6 +12645,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "survey:fastmesh"
 kind = "survey"
@@ -12825,6 +12665,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "survey:bpt"
 kind = "survey"
@@ -12840,6 +12681,7 @@ tier_reason = "Territory excludes EU/UK/KR."
 memory_gb = 12.0
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -12868,6 +12710,7 @@ licence_url = "https://github.com/Tencent-Hunyuan/bpt"
 
 
 
+
 [[pending]]
 id = "survey:partuv"
 kind = "survey"
@@ -12892,6 +12735,7 @@ licence_url = "https://github.com/nv-tlabs/PartField"
 
 
 
+
 [[pending]]
 id = "survey:blender-part-split"
 kind = "survey"
@@ -12908,6 +12752,7 @@ parts = true
 in_use = "the mascot's static-cast builds (scripts, parts/*.parts.json)"
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -12942,6 +12787,7 @@ licence_url = "https://github.com/facebookresearch/segment-anything/blob/main/LI
 
 
 
+
 [[pending]]
 id = "survey:find3d"
 kind = "survey"
@@ -12958,6 +12804,7 @@ memory_gb = 8.0
 parts = true
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -12988,6 +12835,7 @@ licence_url = "https://huggingface.co/Qwen"
 
 
 
+
 [[pending]]
 id = "survey:segvigen"
 kind = "survey"
@@ -13013,6 +12861,7 @@ licence_url = "https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md"
 
 
 
+
 [[pending]]
 id = "survey:partfield"
 kind = "survey"
@@ -13033,6 +12882,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "survey:blender-rigid-rig"
 kind = "survey"
@@ -13048,6 +12898,7 @@ tier_reason = "No model; rigid parts need no skin weights."
 in_use = "static-cast Blender builds (joint Empties)"
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -13076,6 +12927,7 @@ licence_url = "https://github.com/NeuralCarver/Michelangelo"
 
 
 
+
 [[pending]]
 id = "survey:magicarticulate"
 kind = "survey"
@@ -13091,6 +12943,7 @@ tier_reason = "Apache-2.0 code; lineage below the code unverified."
 memory_gb = 4.6
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -13115,6 +12968,7 @@ state = "pending review"
 name = "PartField (NVIDIA)"
 licence = "nvidia-nc"
 licence_url = "https://github.com/nv-tlabs/PartField"
+
 
 
 
@@ -13149,6 +13003,7 @@ licence_url = "https://github.com/NVlabs/nvdiffrast/blob/main/LICENSE.txt"
 
 
 
+
 [[pending]]
 id = "survey:riganything"
 kind = "survey"
@@ -13164,6 +13019,7 @@ tier_reason = "Non-commercial."
 memory_gb = 8.0
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -13186,6 +13042,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "survey:hy-motion-1.0"
 kind = "survey"
@@ -13202,6 +13059,7 @@ tier_reason = "Territory exclusion; humanoid only."
 memory_gb = 26.0
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -13230,6 +13088,7 @@ licence_url = "https://smpl.is.tue.mpg.de/modellicense.html"
 
 
 
+
 [[pending]]
 id = "survey:gvhmr"
 kind = "survey"
@@ -13254,6 +13113,7 @@ licence_url = "https://smpl.is.tue.mpg.de/modellicense.html"
 
 
 
+
 [[pending]]
 id = "survey:unimate"
 kind = "survey"
@@ -13269,6 +13129,7 @@ tier_reason = "Non-commercial checkpoints."
 memory_gb = 12.0
 found = "2026-11-10"
 state = "pending review"
+
 
 
 
@@ -13297,6 +13158,7 @@ licence_url = "https://huggingface.co/briaai/RMBG-1.4"
 
 
 
+
 [[pending]]
 id = "hf:KRAFTON/Raon-1-nano"
 kind = "new model"
@@ -13313,6 +13175,7 @@ downloads = 1510
 params_b = 3.53
 found = "2026-11-16"
 state = "pending review"
+
 
 
 
@@ -13337,6 +13200,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "hf:StarpowerTechnology/WVY-Blender-5m"
 kind = "new model"
@@ -13351,6 +13215,7 @@ likes = 45
 downloads = 435
 found = "2026-11-16"
 state = "pending review"
+
 
 
 
@@ -13375,6 +13240,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "hf:meituan-longcat/LongCat-2.5"
 kind = "new model"
@@ -13391,6 +13257,7 @@ downloads = 1850
 params_b = 1779.75
 found = "2026-11-16"
 state = "pending review"
+
 
 
 
@@ -13414,6 +13281,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "hf:Oomni/mithi-v1-flash"
 kind = "new model"
@@ -13429,6 +13297,7 @@ likes = 82
 downloads = 1085
 found = "2026-11-16"
 state = "pending review"
+
 
 
 
@@ -13452,6 +13321,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "hf:maxwell-model/Maxwell-V1-Flash"
 kind = "new model"
@@ -13468,6 +13338,7 @@ downloads = 3639
 params_b = 36.81
 found = "2026-11-24"
 state = "pending review"
+
 
 
 
@@ -13490,6 +13361,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "hf:thinkingmachines/Inkling-2-Mini"
 kind = "new model"
@@ -13506,6 +13378,7 @@ downloads = 41888
 params_b = 26.39
 found = "2026-11-24"
 state = "pending review"
+
 
 
 
@@ -13528,6 +13401,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "hf:sensenova/SenseNova-Loop-9B"
 kind = "new model"
@@ -13544,6 +13418,7 @@ downloads = 2036
 params_b = 9.66
 found = "2026-11-24"
 state = "pending review"
+
 
 
 
@@ -13566,6 +13441,7 @@ state = "pending review"
 
 
 
+
 [[pending]]
 id = "hf:thinkingmachines/TML-d24-varloop-research"
 kind = "new model"
@@ -13582,6 +13458,7 @@ downloads = 1755
 params_b = 26.39
 found = "2026-11-24"
 state = "pending review"
+
 
 
 
@@ -13603,6 +13480,7 @@ found = "2026-11-24"
 state = "pending review"
 
 
+
 [[pending]]
 id = "hf:KRAFTON/Raon-1-mini"
 kind = "new model"
@@ -13619,6 +13497,7 @@ downloads = 2593
 params_b = 28.78
 found = "2026-12-01"
 state = "pending review"
+
 
 
 [[pending]]
@@ -13639,6 +13518,7 @@ found = "2026-12-01"
 state = "pending review"
 
 
+
 [[pending]]
 id = "hf:knowledgator/EdgeCoder-Multilingual-61M"
 kind = "new model"
@@ -13657,6 +13537,7 @@ found = "2026-12-01"
 state = "pending review"
 
 
+
 [[pending]]
 id = "hf:inclusionAI/Ming-Image-0.2-Design"
 kind = "new model"
@@ -13672,6 +13553,7 @@ likes = 351
 downloads = 1300
 found = "2026-12-01"
 state = "pending review"
+
 
 
 [[pending]]
@@ -13692,6 +13574,7 @@ found = "2026-12-01"
 state = "pending review"
 
 
+
 [[pending]]
 id = "hf:Retro-Diffusion/rd-flow-64"
 kind = "new model"
@@ -13707,6 +13590,7 @@ likes = 86
 downloads = 4301
 found = "2026-12-01"
 state = "pending review"
+
 
 
 [[pending]]
@@ -13727,6 +13611,7 @@ found = "2026-12-01"
 state = "pending review"
 
 
+
 [[pending]]
 id = "hf:ai-sage/GigaAM-v4"
 kind = "new model"
@@ -13743,6 +13628,7 @@ downloads = 4422
 params_b = 0.24
 found = "2026-12-01"
 state = "pending review"
+
 
 
 [[pending]]
@@ -13762,6 +13648,7 @@ params_b = 0.78
 found = "2026-12-01"
 state = "pending review"
 
+
 [[pending]]
 id = "hf:Qwen/Qwen4-35B-A3B"
 kind = "newer in family"
@@ -13778,6 +13665,7 @@ downloads = 133411
 params_b = 56.82
 found = "2026-12-08"
 state = "pending review"
+
 
 [[pending]]
 id = "hf:openbmb/MiniCPM5-15B-A2.5B"
@@ -13796,6 +13684,7 @@ params_b = 15.0
 found = "2026-12-08"
 state = "pending review"
 
+
 [[pending]]
 id = "hf:black-forest-labs/flung-8b"
 kind = "new model"
@@ -13812,6 +13701,7 @@ downloads = 2217
 params_b = 9.03
 found = "2026-12-08"
 state = "pending review"
+
 
 [[pending]]
 id = "hf:RecursiveSI/flint-v1.1"
@@ -13830,6 +13720,7 @@ params_b = 39.79
 found = "2026-12-08"
 state = "pending review"
 
+
 [[pending]]
 id = "hf:Amazon-FMR/Ergo-bf16"
 kind = "new model"
@@ -13846,6 +13737,7 @@ downloads = 4143
 params_b = 1105.55
 found = "2026-12-08"
 state = "pending review"
+
 
 [[pending]]
 id = "hf:soketlabs/EKA-1"
@@ -13864,6 +13756,7 @@ params_b = 26.3
 found = "2026-12-08"
 state = "pending review"
 
+
 [[pending]]
 id = "hf:InfiX-ai/InfiX-V1-base"
 kind = "new model"
@@ -13880,6 +13773,7 @@ downloads = 5216
 params_b = 210.62
 found = "2026-12-08"
 state = "pending review"
+
 
 [[pending]]
 id = "hf:baidu/Unlimited-SVG"
@@ -13898,6 +13792,7 @@ params_b = 3.34
 found = "2026-12-08"
 state = "pending review"
 
+
 [[pending]]
 id = "hf:google/medgemma-2-26B-A4B-it"
 kind = "new model"
@@ -13914,6 +13809,7 @@ downloads = 6562
 params_b = 25.81
 found = "2026-12-08"
 state = "pending review"
+
 
 [[pending]]
 id = "hf:mistralai/Mistral-Multimodal-Embed-1B"
@@ -13932,6 +13828,7 @@ params_b = 1.24
 found = "2026-12-08"
 state = "pending review"
 
+
 [[pending]]
 id = "hf:apple/DepthPro2-H"
 kind = "new model"
@@ -13947,6 +13844,236 @@ likes = 41
 downloads = 4903
 params_b = 0.87
 found = "2026-12-08"
+state = "pending review"
+
+[[pending]]
+id = "licence:moge-2:cc-by-nc-sa-4.0"
+kind = "licence changed"
+capability = "depth"
+title = "MoGe-2 ViT-L (normal): licence"
+why = "the Hub says cc-by-nc-sa-4.0; the catalog has mit (MIT). Check the card before changing it: the licence filter depends on it"
+repo = "Ruicheng/moge-2-vitl-normal"
+evidence = ["https://huggingface.co/Ruicheng/moge-2-vitl-normal"]
+licence = "cc-by-nc-sa-4.0"
+model = "moge-2"
+review = true
+found = "2026-12-15"
+state = "pending review"
+
+[[pending]]
+id = "hf:Zyphra/ZAYA1.5-8B-Diffusion"
+kind = "new model"
+capability = "llm"
+title = "Zyphra/ZAYA1.5-8B-Diffusion: trending text-generation"
+why = "new in the last 60 days (5 days old), 209 likes, 1973 downloads"
+repo = "Zyphra/ZAYA1.5-8B-Diffusion"
+evidence = ["https://huggingface.co/Zyphra/ZAYA1.5-8B-Diffusion"]
+stack = "ready (vllm, sglang)"
+licence = "apache-2.0"
+review = true
+likes = 209
+downloads = 1973
+params_b = 9.51
+found = "2026-12-15"
+state = "pending review"
+
+[[pending]]
+id = "hf:Rhine-AI/basil-1b"
+kind = "new model"
+capability = "llm"
+title = "Rhine-AI/basil-1b: trending text-generation"
+why = "new in the last 60 days (6 days old), 62 likes, 1338 downloads"
+repo = "Rhine-AI/basil-1b"
+evidence = ["https://huggingface.co/Rhine-AI/basil-1b"]
+stack = "needs support: no vLLM, llama.cpp, Ollama or MLX support on the Hub yet"
+review = true
+likes = 62
+downloads = 1338
+params_b = 1.0
+found = "2026-12-15"
+state = "pending review"
+
+[[pending]]
+id = "hf:thinkingmachines/Inkling-2-Mini-Base"
+kind = "new model"
+capability = "llm"
+title = "thinkingmachines/Inkling-2-Mini-Base: trending image-text-to-text"
+why = "new in the last 60 days (5 days old), 382 likes, 4565 downloads"
+repo = "thinkingmachines/Inkling-2-Mini-Base"
+evidence = ["https://huggingface.co/thinkingmachines/Inkling-2-Mini-Base"]
+stack = "ready (vllm, sglang)"
+licence = "apache-2.0"
+review = true
+likes = 382
+downloads = 4565
+params_b = 26.39
+found = "2026-12-15"
+state = "pending review"
+
+[[pending]]
+id = "hf:Cloudflare/clef-2"
+kind = "new model"
+capability = "llm"
+title = "Cloudflare/clef-2: trending image-text-to-text"
+why = "new in the last 60 days (6 days old), 342 likes, 1537 downloads"
+repo = "Cloudflare/clef-2"
+evidence = ["https://huggingface.co/Cloudflare/clef-2"]
+stack = "ready (vllm, sglang)"
+licence = "apache-2.0"
+review = true
+likes = 342
+downloads = 1537
+params_b = 56.82
+found = "2026-12-15"
+state = "pending review"
+
+[[pending]]
+id = "hf:tencent/WeMM-Embedding-Omni-0.9B"
+kind = "new model"
+capability = "embed"
+title = "tencent/WeMM-Embedding-Omni-0.9B: trending feature-extraction"
+why = "new in the last 60 days (8 days old), 42 likes, 1753 downloads"
+repo = "tencent/WeMM-Embedding-Omni-0.9B"
+evidence = ["https://huggingface.co/tencent/WeMM-Embedding-Omni-0.9B"]
+stack = "needs support: no vLLM, llama.cpp, Ollama or MLX support on the Hub yet"
+licence = "apache-2.0"
+review = true
+likes = 42
+downloads = 1753
+params_b = 0.96
+found = "2026-12-15"
+state = "pending review"
+
+[[pending]]
+id = "hf:ideogram-ai/Ideogram-4.6-dev"
+kind = "new model"
+capability = "image-edit"
+title = "ideogram-ai/Ideogram-4.6-dev: trending image-to-image"
+why = "new in the last 60 days (13 days old), 1136 likes, 7358 downloads"
+repo = "ideogram-ai/Ideogram-4.6-dev"
+evidence = ["https://huggingface.co/ideogram-ai/Ideogram-4.6-dev"]
+stack = "ready (ComfyUI: Comfy-Org/Ideogram-4)"
+licence = "other"
+review = true
+likes = 1136
+downloads = 7358
+params_b = 9.28
+found = "2026-12-15"
+state = "pending review"
+
+[[pending]]
+id = "hf:ideogram-ai/Ideogram-4.6-dev-Comfy"
+kind = "new model"
+capability = "image-edit"
+title = "ideogram-ai/Ideogram-4.6-dev-Comfy: trending image-to-image"
+why = "new in the last 60 days (7 days old), 959 likes, 352488 downloads"
+repo = "ideogram-ai/Ideogram-4.6-dev-Comfy"
+evidence = ["https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy"]
+stack = "ready (ComfyUI: Comfy-Org/Ideogram-4)"
+licence = "other"
+review = true
+likes = 959
+downloads = 352488
+found = "2026-12-15"
+state = "pending review"
+
+[[pending]]
+id = "hf:ideogram-ai/Ideogram-4.6-dev-nf4"
+kind = "new model"
+capability = "image-edit"
+title = "ideogram-ai/Ideogram-4.6-dev-nf4: trending image-to-image"
+why = "new in the last 60 days (12 days old), 69 likes, 2241 downloads"
+repo = "ideogram-ai/Ideogram-4.6-dev-nf4"
+evidence = ["https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-nf4"]
+stack = "ready (ComfyUI: Comfy-Org/Ideogram-4)"
+licence = "other"
+review = true
+likes = 69
+downloads = 2241
+params_b = 4.94
+found = "2026-12-15"
+state = "pending review"
+
+[[pending]]
+id = "hf:CCP6/DopeRef"
+kind = "new model"
+capability = "video"
+title = "CCP6/DopeRef: trending image-to-video"
+why = "new in the last 60 days (5 days old), 53 likes, 14758 downloads"
+repo = "CCP6/DopeRef"
+evidence = ["https://huggingface.co/CCP6/DopeRef"]
+stack = "needs support: no ComfyUI-native repackage (Comfy-Org) yet"
+licence = "other"
+review = true
+likes = 53
+downloads = 14758
+found = "2026-12-15"
+state = "pending review"
+
+[[pending]]
+id = "hf:facebook/grog3d"
+kind = "new model"
+capability = "3d"
+title = "facebook/grog3d: trending image-to-3d"
+why = "new in the last 60 days (19 days old), 334 likes, 674 downloads"
+repo = "facebook/grog3d"
+evidence = ["https://huggingface.co/facebook/grog3d"]
+stack = "needs support: no ComfyUI-native repackage (Comfy-Org) yet"
+licence = "fair-noncommercial-research-license"
+review = true
+likes = 334
+downloads = 674
+found = "2026-12-15"
+state = "pending review"
+
+[[pending]]
+id = "hf:wushuang98/Direct3D-V3"
+kind = "new model"
+capability = "3d"
+title = "wushuang98/Direct3D-V3: trending image-to-3d"
+why = "new in the last 60 days (25 days old), 131 likes, 6573 downloads"
+repo = "wushuang98/Direct3D-V3"
+evidence = ["https://huggingface.co/wushuang98/Direct3D-V3"]
+stack = "ready (ComfyUI: Comfy-Org/Direct3D-v3)"
+licence = "mit"
+review = true
+likes = 131
+downloads = 6573
+found = "2026-12-15"
+state = "pending review"
+
+[[pending]]
+id = "hf:CohereLabs/cohere-transcribe-2.0"
+kind = "new model"
+capability = "stt"
+title = "CohereLabs/cohere-transcribe-2.0: trending automatic-speech-recognition"
+why = "new in the last 60 days (10 days old), 1050 likes, 29947 downloads"
+repo = "CohereLabs/cohere-transcribe-2.0"
+evidence = ["https://huggingface.co/CohereLabs/cohere-transcribe-2.0"]
+stack = "needs support: a new voice-service backend (check its runtime)"
+licence = "apache-2.0"
+review = true
+likes = 1050
+downloads = 29947
+params_b = 2.15
+found = "2026-12-15"
+state = "pending review"
+
+[[pending]]
+id = "hf:CohereLabs/cohere-transcribe-2.0-nano"
+kind = "new model"
+capability = "stt"
+title = "CohereLabs/cohere-transcribe-2.0-nano: trending automatic-speech-recognition"
+why = "new in the last 60 days (10 days old), 572 likes, 22559 downloads"
+repo = "CohereLabs/cohere-transcribe-2.0-nano"
+evidence = ["https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano"]
+stack = "needs support: a new voice-service backend (check its runtime)"
+licence = "apache-2.0"
+review = true
+likes = 572
+downloads = 22559
+params_b = 0.46
+found = "2026-12-15"
 state = "pending review"
 [[archived]]
 id = "survey:trellis-image-large"
@@ -14277,3 +14404,213 @@ found = "2026-10-12"
 state = "archived"
 archived = "2026-12-08"
 reason = "no decision in 8 weeks; the last recommendation was watch: waiting for support: no ComfyUI-native repackage (Comfy-Org) yet; Apache 2.0 (clean); 189 likes, 706 downloads"
+[[archived]]
+id = "licence:voxtream2:cc-by-nc-4.0"
+kind = "licence changed"
+capability = "tts"
+title = "VoXtream2: licence"
+why = "the Hub says cc-by-nc-4.0; the catalog has cc-by-4 (CC BY 4.0). Check the card before changing it: the licence filter depends on it"
+repo = "herimor/voxtream2"
+evidence = ["https://huggingface.co/herimor/voxtream2"]
+licence = "cc-by-nc-4.0"
+model = "voxtream2"
+review = true
+found = "2026-10-19"
+state = "archived"
+archived = "2026-12-15"
+reason = "no decision in 8 weeks; the last recommendation was adopt: the Hub now says 'cc-by-nc-4.0' (CC BY-NC 4.0 (non-commercial)); the catalog has CC BY 4.0; read the card, then set the model's licence: the licence filter and region checks depend on it"
+[[archived]]
+id = "hf:black-forest-labs/flux-3-image-klein-pup"
+kind = "newer in family"
+capability = "image"
+title = "black-forest-labs/flux-3-image-klein-pup: newer flux2"
+why = "black-forest-labs published it 4 days ago (54 likes); the catalog's flux2 is FLUX.2 [dev] (2025-11)"
+repo = "black-forest-labs/flux-3-image-klein-pup"
+evidence = ["https://huggingface.co/black-forest-labs/flux-3-image-klein-pup"]
+stack = "needs support: no ComfyUI-native repackage (Comfy-Org) yet"
+model = "flux2-dev"
+review = true
+found = "2026-10-19"
+state = "archived"
+archived = "2026-12-15"
+reason = "no decision in 8 weeks; the last recommendation was ignore: bromigOS's stack can't run it yet (no ComfyUI-native repackage (Comfy-Org) yet); and few people use it (54 likes)"
+[[archived]]
+id = "hf:black-forest-labs/flux-3-image-klein-comfy"
+kind = "newer in family"
+capability = "image"
+title = "black-forest-labs/flux-3-image-klein-comfy: newer flux2"
+why = "black-forest-labs published it 5 days ago (931 likes); the catalog's flux2 is FLUX.2 [dev] (2025-11)"
+repo = "black-forest-labs/flux-3-image-klein-comfy"
+evidence = ["https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy"]
+stack = "needs support: no ComfyUI-native repackage (Comfy-Org) yet"
+model = "flux2-dev"
+review = true
+found = "2026-10-19"
+state = "archived"
+archived = "2026-12-15"
+reason = "no decision in 8 weeks; the last recommendation was watch: waiting for support: no ComfyUI-native repackage (Comfy-Org) yet; a newer flux2 (the catalog's FLUX.2 [dev] is not the top for image); the Hub names no licence; 931 likes"
+[[archived]]
+id = "hf:black-forest-labs/flux-3-image-klein"
+kind = "newer in family"
+capability = "image"
+title = "black-forest-labs/flux-3-image-klein: newer flux2"
+why = "black-forest-labs published it 6 days ago (524 likes); the catalog's flux2 is FLUX.2 [dev] (2025-11)"
+repo = "black-forest-labs/flux-3-image-klein"
+evidence = ["https://huggingface.co/black-forest-labs/flux-3-image-klein"]
+stack = "needs support: no ComfyUI-native repackage (Comfy-Org) yet"
+model = "flux2-dev"
+review = true
+found = "2026-10-19"
+state = "archived"
+archived = "2026-12-15"
+reason = "no decision in 8 weeks; the last recommendation was watch: waiting for support: no ComfyUI-native repackage (Comfy-Org) yet; a newer flux2 (the catalog's FLUX.2 [dev] is not the top for image); the Hub names no licence; 524 likes"
+[[archived]]
+id = "hf:black-forest-labs/flux-3-image-klein-base"
+kind = "newer in family"
+capability = "image"
+title = "black-forest-labs/flux-3-image-klein-base: newer flux2"
+why = "black-forest-labs published it 6 days ago (150 likes); the catalog's flux2 is FLUX.2 [dev] (2025-11)"
+repo = "black-forest-labs/flux-3-image-klein-base"
+evidence = ["https://huggingface.co/black-forest-labs/flux-3-image-klein-base"]
+stack = "needs support: no ComfyUI-native repackage (Comfy-Org) yet"
+model = "flux2-dev"
+review = true
+found = "2026-10-19"
+state = "archived"
+archived = "2026-12-15"
+reason = "no decision in 8 weeks; the last recommendation was watch: waiting for support: no ComfyUI-native repackage (Comfy-Org) yet; a newer flux2 (the catalog's FLUX.2 [dev] is not the top for image); the Hub names no licence; 150 likes"
+[[archived]]
+id = "hf:tencent/Hy-Memory-30B-A3B"
+kind = "new model"
+capability = "llm"
+title = "tencent/Hy-Memory-30B-A3B: trending text-generation"
+why = "new in the last 60 days (4 days old), 214 likes, 1571 downloads"
+repo = "tencent/Hy-Memory-30B-A3B"
+evidence = ["https://huggingface.co/tencent/Hy-Memory-30B-A3B"]
+stack = "ready (vllm, sglang)"
+licence = "apache-2.0"
+review = true
+found = "2026-10-19"
+state = "archived"
+archived = "2026-12-15"
+reason = "no decision in 8 weeks; the last recommendation was watch: ready and licensed, but little evidence yet; 214 likes, 1571 downloads; Apache 2.0 (clean); about 18 GiB at 4-bit, fits one 24 GB card at 4-bit"
+[[archived]]
+id = "hf:reflection/Beam-1.0-501B-A23B"
+kind = "new model"
+capability = "llm"
+title = "reflection/Beam-1.0-501B-A23B: trending text-generation"
+why = "new in the last 60 days (11 days old), 159 likes, 2097 downloads"
+repo = "reflection/Beam-1.0-501B-A23B"
+evidence = ["https://huggingface.co/reflection/Beam-1.0-501B-A23B"]
+stack = "needs support: no vLLM, llama.cpp, Ollama or MLX support on the Hub yet"
+licence = "apache-2.0"
+review = true
+found = "2026-10-19"
+state = "archived"
+archived = "2026-12-15"
+reason = "no decision in 8 weeks; the last recommendation was watch: waiting for support: no vLLM, llama.cpp, Ollama or MLX support on the Hub yet; Apache 2.0 (clean); 159 likes, 2097 downloads"
+[[archived]]
+id = "hf:nvidia/NVIDIA-Nemotron-Labs-Dory1.0-4B-BF16"
+kind = "new model"
+capability = "llm"
+title = "nvidia/NVIDIA-Nemotron-Labs-Dory1.0-4B-BF16: trending text-generation"
+why = "new in the last 60 days (3 days old), 137 likes, 1779 downloads"
+repo = "nvidia/NVIDIA-Nemotron-Labs-Dory1.0-4B-BF16"
+evidence = ["https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory1.0-4B-BF16"]
+stack = "ready (vllm, sglang)"
+licence = "other"
+review = true
+found = "2026-10-19"
+state = "archived"
+archived = "2026-12-15"
+reason = "no decision in 8 weeks; the last recommendation was watch: its licence is 'other' on the Hub: read the card; the licence decides whether it can be a pick; about 4 GiB at 4-bit, fits one 24 GB card at 8-bit; 137 likes, 1779 downloads"
+[[archived]]
+id = "hf:openbmb/MiniCPM-V-4.7-35B-A3B"
+kind = "new model"
+capability = "llm"
+title = "openbmb/MiniCPM-V-4.7-35B-A3B: trending image-text-to-text"
+why = "new in the last 60 days (12 days old), 1050 likes, 76410 downloads"
+repo = "openbmb/MiniCPM-V-4.7-35B-A3B"
+evidence = ["https://huggingface.co/openbmb/MiniCPM-V-4.7-35B-A3B"]
+stack = "ready (vllm, sglang)"
+licence = "apache-2.0"
+review = true
+found = "2026-10-19"
+state = "archived"
+archived = "2026-12-15"
+reason = "no decision in 8 weeks; the last recommendation was adopt: ready (vllm, sglang); Apache 2.0 (clean); about 21 GiB at 4-bit, fits one 24 GB card at 4-bit; 1050 likes, 76k downloads; research its quality, peak VRAM and speed, then add it as a [[model]]"
+[[archived]]
+id = "hf:meta-models/Muse-Spark-Open-816B-A42B"
+kind = "new model"
+capability = "llm"
+title = "meta-models/Muse-Spark-Open-816B-A42B: trending image-text-to-text"
+why = "new in the last 60 days (33 days old), 576 likes, 2109 downloads"
+repo = "meta-models/Muse-Spark-Open-816B-A42B"
+evidence = ["https://huggingface.co/meta-models/Muse-Spark-Open-816B-A42B"]
+stack = "ready (vllm, sglang)"
+licence = "other"
+review = true
+found = "2026-10-19"
+state = "archived"
+archived = "2026-12-15"
+reason = "no decision in 8 weeks; the last recommendation was watch: its licence is 'other' on the Hub: read the card; the licence decides whether it can be a pick; about 458 GiB at 4-bit, fits eight 80 GB cards; 576 likes, 2109 downloads"
+[[archived]]
+id = "hf:openbmb/MiniCPM-V-4.7-1B"
+kind = "new model"
+capability = "llm"
+title = "openbmb/MiniCPM-V-4.7-1B: trending image-text-to-text"
+why = "new in the last 60 days (13 days old), 392 likes, 33388 downloads"
+repo = "openbmb/MiniCPM-V-4.7-1B"
+evidence = ["https://huggingface.co/openbmb/MiniCPM-V-4.7-1B"]
+stack = "ready (vllm, sglang)"
+licence = "apache-2.0"
+review = true
+found = "2026-10-19"
+state = "archived"
+archived = "2026-12-15"
+reason = "no decision in 8 weeks; the last recommendation was ignore: 1B parameters: far smaller than the smallest llm model the catalog keeps (4.66B), so it won't be a pick"
+[[archived]]
+id = "hf:OpenMOSS-Team/MOSS-Image-Base"
+kind = "new model"
+capability = "image"
+title = "OpenMOSS-Team/MOSS-Image-Base: trending text-to-image"
+why = "new in the last 60 days (8 days old), 358 likes, 2774 downloads"
+repo = "OpenMOSS-Team/MOSS-Image-Base"
+evidence = ["https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base"]
+stack = "ready (ComfyUI: Comfy-Org/MOSS-Image)"
+licence = "apache-2.0"
+review = true
+found = "2026-10-19"
+state = "archived"
+archived = "2026-12-15"
+reason = "no decision in 8 weeks; the last recommendation was adopt: ready (ComfyUI: Comfy-Org/MOSS-Image); Apache 2.0 (clean); its size isn't known yet; 358 likes, 2774 downloads; research its quality, peak VRAM and speed, then add it as a [[model]]"
+[[archived]]
+id = "hf:fishaudio/drama-3"
+kind = "new model"
+capability = "tts"
+title = "fishaudio/drama-3: trending text-to-speech"
+why = "new in the last 60 days (18 days old), 757 likes, 11795 downloads"
+repo = "fishaudio/drama-3"
+evidence = ["https://huggingface.co/fishaudio/drama-3"]
+stack = "needs support: a new voice-service backend (check its runtime)"
+licence = "other"
+review = true
+found = "2026-10-19"
+state = "archived"
+archived = "2026-12-15"
+reason = "no decision in 8 weeks; the last recommendation was watch: waiting for support: a new voice-service backend (check its runtime); its licence is 'other' on the Hub: read the card; 757 likes, 12k downloads"
+[[archived]]
+id = "hf:cloud0day3/antalia-mini"
+kind = "new model"
+capability = "tts"
+title = "cloud0day3/antalia-mini: trending text-to-speech"
+why = "new in the last 60 days (11 days old), 48 likes, 3722 downloads"
+repo = "cloud0day3/antalia-mini"
+evidence = ["https://huggingface.co/cloud0day3/antalia-mini"]
+stack = "needs support: a new voice-service backend (check its runtime)"
+licence = "apache-2.0"
+review = true
+found = "2026-10-19"
+state = "archived"
+archived = "2026-12-15"
+reason = "no decision in 8 weeks; the last recommendation was ignore: bromigOS's stack can't run it yet (a new voice-service backend (check its runtime)); and few people use it (48 likes, 3722 downloads)"

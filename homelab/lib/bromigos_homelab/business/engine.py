@@ -26,7 +26,9 @@ default branch: the settings a control repository needs before its first run. A 
 that has commits is never pushed to directly, but for one whose every commit is a first take of
 this command's (an unfinished first take, such as one whose checks failed): its rerun pushes the
 next commit on top of them the same way, and sets the same variables, so the same command
-finishes the setup. Such a take (first, or the rerun of an unfinished one) also makes the
+finishes the setup. A pull request an older take opened meanwhile (engine/<commit>, "Engine: take
+...") counts for nothing there: only the default branch's commits do. Once the rerun has
+finished, it closes those, with a comment, and deletes their branches. Such a take (first, or the rerun of an unfinished one) also makes the
 business's own folders the engine's loaders read (SEEDED: `schedules/`), empty, when the clone
 has none, before the engine's take runs its checks; any other take runs on the fresh clone as it is.
 
@@ -97,6 +99,36 @@ def unfinished_first(repo, base, run=subprocess.run):
     the setup never finished, so the next take still lands on `base` directly."""
     subjects = json.loads(_run(["gh", "api", f"repos/{repo}/commits?sha={base}&per_page=20", "--jq", "[.[].commit.message]"], run=run))
     return 0 < len(subjects) < 20 and all(isinstance(m, str) and m.startswith(FIRST_TITLE) for m in subjects)
+
+
+OWN_PR_BRANCH = re.compile(r"engine/[0-9a-f]{12}")
+OWN_PR_TITLE = "Engine: take "
+
+
+def close_own_prs(control, base, head, run=subprocess.run):
+    """The pull requests this command opened against `base` while the setup was unfinished
+    (branch engine/<commit>, title "Engine: take ..."), closed with a comment and their branch
+    deleted, now that `base` carries the engine itself: {"closed": [urls], "failed": [why]}.
+    Nobody else's pull request is touched. Never fatal: the setup is done either way."""
+    out = {"closed": [], "failed": []}
+    try:
+        prs = json.loads(_run(["gh", "pr", "list", "--repo", control, "--state", "open", "--base", base,
+                               "--json", "number,headRefName,title,url", "--limit", "50"], run=run) or "[]")
+    except (A.ReadError, ValueError) as e:
+        out["failed"].append(f"its open pull requests can't be listed: {e}")
+        return out
+    for pr in prs:
+        if not (isinstance(pr, dict) and OWN_PR_BRANCH.fullmatch(str(pr.get("headRefName")))
+                and str(pr.get("title") or "").startswith(OWN_PR_TITLE)):
+            continue
+        try:
+            _run(["gh", "pr", "close", str(pr["number"]), "--repo", control, "--delete-branch", "--comment",
+                  f"Closed by `bromigos business engine take`: the setup is finished on {base} (head {head[:12]}), "
+                  "which now carries the engine and the business's settings itself, so this pull request has nothing left to do."], run=run)
+            out["closed"].append(pr.get("url") or f"#{pr['number']}")
+        except A.ReadError as e:
+            out["failed"].append(f"#{pr['number']}: {e}")
+    return out
 
 
 def seed(ctl):
@@ -447,6 +479,8 @@ def take(control, engine, ref, check=False, run=subprocess.run, python=sys.execu
         if resumed and not changed:
             # Nothing to add, but the settings may be what the last run didn't get to.
             out["first"].update(first_settings(control, base, variables or {}, run))
+            head = _run(["git", "-C", ctl, "rev-parse", "HEAD"], run=run).strip()
+            out["first"]["pull_requests"] = close_own_prs(control, base, head, run)
             return out
         if not changed:
             return out
@@ -463,6 +497,8 @@ def take(control, engine, ref, check=False, run=subprocess.run, python=sys.execu
             _run(["git", "-C", ctl, "push", "-q", "origin", f"HEAD:refs/heads/{base}"], run=run, timeout=600)
             head = _run(["git", "-C", ctl, "rev-parse", "HEAD"], run=run).strip()
             out["first"].update(pushed=head, **first_settings(control, base, variables or {}, run))
+            if resumed:
+                out["first"]["pull_requests"] = close_own_prs(control, base, head, run)
             return out
         branch = f"engine/{sha[:12]}"
         _run(["git", "-C", ctl, "switch", "-c", branch], run=run)
