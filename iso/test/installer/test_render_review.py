@@ -173,7 +173,11 @@ class Plan(unittest.TestCase):
         gui.ART = "/usr/share/plymouth/themes/bromigos"
         gui.render_all = original = object()
         gui.GLib = types.SimpleNamespace(timeout_add=lambda ms, fn: self.timers.append(fn))
-        gui.Gtk = types.SimpleNamespace(Label=FakeLabel, Align=types.SimpleNamespace(START="start"))
+        # GTK's own version calls (gtk_get_major_version, gtk_get_minor_version), as on the medium
+        self.gtk_version = (4, 24)
+        gui.Gtk = types.SimpleNamespace(Label=FakeLabel, Align=types.SimpleNamespace(START="start"),
+                                        get_major_version=lambda: self.gtk_version[0],
+                                        get_minor_version=lambda: self.gtk_version[1])
         gui.snapshot = lambda win, path: self.shots.append((os.path.basename(path), win.a["edition"], win.step,
                                                            win.pct, len(win.lines), badges(win)))
         gui.main = lambda argv: self.calls.append((list(argv), gui.render_all, common.online())) or 0
@@ -250,6 +254,15 @@ class Plan(unittest.TestCase):
              ("server-welcome.png", "server", "welcome")],
         )
         self.assertEqual(win.a["disk"], json.loads(FIXTURE.read_text())["disks"][0]["path"])
+
+    def test_welcome_only_refuses_a_gtk_older_than_4_16(self):
+        """The Settings sheet's CSS variables need GTK 4.16: an older GTK draws the page white,
+        unlike the medium, so --welcome-only draws nothing there rather than a wrong picture."""
+        self.gtk_version = (4, 14)
+        with mock.patch("sys.stderr") as err:
+            self.assertEqual(self.rr.main(["/tmp/brr-out", "--welcome-only"]), 1)
+        self.assertEqual(self.calls, [])
+        self.assertIn("4.16", "".join(c.args[0] for c in err.write.call_args_list))
 
     def test_needs_an_outdir(self):
         r = subprocess.run(["bash", str(SCRIPT)], capture_output=True, text=True)

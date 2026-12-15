@@ -89,6 +89,12 @@ class WelcomeInBothEditions(unittest.TestCase):
     def setUpClass(cls):
         if not shutil.which("weston"):
             raise AssertionError("BROMIGOS_REQUIRE_GUI=1, but weston isn't installed")
+        # the Settings sheet colours libadwaita through CSS variables (--window-bg-color), which GTK
+        # reads from 4.16 on; on an older GTK render_review.py draws nothing rather than a white page
+        if gtk_minor() < 16:
+            if os.environ.get("BROMIGOS_REQUIRE_GUI") == "1":
+                raise AssertionError("the ISO check requires GTK 4.16 or newer")
+            raise unittest.SkipTest("the Settings sheet needs GTK 4.16 or newer (the medium's and the ISO check's)")
         cls.out = tempfile.mkdtemp(prefix="brw.")
         cls.addClassCleanup(shutil.rmtree, cls.out, True)
         cls.pics = os.path.join(cls.out, "pics")
@@ -106,12 +112,6 @@ class WelcomeInBothEditions(unittest.TestCase):
             self.assertNotEqual(a.read(), b.read(), "the Server's Welcome is drawn in its own look")
 
     def test_no_light_slabs_on_the_dark_page(self):
-        # the Settings sheet colours libadwaita through CSS variables (--window-bg-color), which GTK
-        # reads from 4.16 on; an older GTK ignores them and draws the page white, unlike the medium
-        if gtk_minor() < 16:
-            if os.environ.get("BROMIGOS_REQUIRE_GUI") == "1":
-                self.fail("the ISO check requires GTK 4.16 or newer")
-            self.skipTest("the Settings sheet needs GTK 4.16 or newer (the medium's and the ISO check's)")
         # the page right of the rail and above the bottom bar: only text is light there
         for name in ("desktop-welcome.png", "server-welcome.png"):
             with self.subTest(name):

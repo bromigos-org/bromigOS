@@ -14,7 +14,8 @@ On the medium, the Welcome step's emblem takes its ring and flame from
 /usr/share/plymouth/themes/bromigos. Here they come from the checkout being drawn
 (BROMIGOS_REVIEW_SRC), from where bromigos-settings takes them: themes/wick/emblem/lock.
 With --welcome-only, load the revision's Settings stylesheet as on the medium. Its CSS
-variables need GTK 4.16 or newer. The three-screen review uses the fallback sheet.
+variables need GTK 4.16 or newer, so on an older GTK it draws nothing and exits 1. The
+three-screen review uses the fallback sheet.
 
     python3 render_review.py OUTDIR [--size 1280x800] [--welcome-only]
 """
@@ -79,6 +80,13 @@ def main(argv):
     src = os.environ.get("BROMIGOS_REVIEW_SRC") or os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
     gui.ART = os.path.join(src, "themes/wick/emblem/lock")
     if "--welcome-only" in argv:
+        gtk = (gui.Gtk.get_major_version(), gui.Gtk.get_minor_version())
+        if gtk < (4, 16):
+            # an older GTK ignores the sheet's CSS variables and draws the page white: a picture
+            # unlike the medium's, which mustn't pass for a review render
+            print(f"render_review: --welcome-only needs GTK 4.16 or newer, not {gtk[0]}.{gtk[1]}",
+                  file=sys.stderr)
+            return 1
         argv = [arg for arg in argv if arg != "--welcome-only"]
         gui.SETTINGS = os.path.join(src, "desktop/settings")
         gui.render_all = lambda win, out: render_review(win, out, ("desktop-welcome", "server-welcome"))
