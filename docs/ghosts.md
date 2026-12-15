@@ -181,6 +181,7 @@ waiting in the tracker's intake).
 record, both owners only, both needing the sign-in's `ghosts:answer` (a personal access
 token never has it). Feedback changes nothing by itself; direction reaches the company's
 lead the way the owner's BRODEC chat does, and the tick decides what starts.
+`schedule add`, `change`, `pause` and `resume` send their answers to the lead the same way.
 
 | Route | Used by | What the client reads |
 |---|---|---|
@@ -189,7 +190,7 @@ lead the way the owner's BRODEC chat does, and the tick decides what starts.
 | `GET /v1/crew?companies=&days=` | `crew` | `crew[] {company, ghost, roles, schedules, week, success_rate, success_basis, cost_tier, now, plate {open, started, due_soon, items[]}}` |
 | `GET /v1/tracker?companies=&assignee=&open=` | `tracker` | `items[] {company, ref, title, state, group, due, cycle {name}, assignees[] {kind, ghost, name}, intake, url}`, `cycles[]` and `modules[]` `{company, name, end\|target, total, done, percent}`; a store without it answers `404` |
 | `POST /v1/t/{tenant}/feedback` | `feedback` | `{schema, key, target {kind: session\|schedule\|ghost, ref}, rating: up\|down\|null, comment, device}` → `status` (`recorded`, `duplicate`) |
-| `POST /v1/t/{tenant}/direction` | `direct` | `{schema, key, text, voice: false, device}` → `status` (`queued`, `duplicate`), `direction_id` |
+| `POST /v1/t/{tenant}/direction` | `direct`, `schedule add\|change\|pause\|resume` | `{schema, key, text, voice: false, device}` → `status` (`queued`, `duplicate`), `direction_id` |
 
 Ghost ids are drawn only through the cast (below, "Faces"), company names
 and titles are cleaned like every other text of the store's, and `color` is an index into
