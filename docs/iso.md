@@ -218,7 +218,8 @@ installer from that revision and draws it with this checkout's `render_review.py
 sides show the same screens on the same recorded disks. Add `--welcome-only` to draw just
 `desktop-welcome.png` and `server-welcome.png` with the revision's Settings stylesheet
 (GTK 4.16 or newer). For the Welcome comparison, run it with `--welcome-only --rev 9b2bbf72^`
-for the before pair and with `--welcome-only` for the after pair.
+for the before pair and with `--welcome-only --rev HEAD` for the after pair. Then both
+sides are drawn the same way, from what is committed.
 
 The **Before you start** step (`common.checks`; the plain prompts print the same lines)
 asks the medium's `bromigos-iso-secureboot check` ([secureboot.md](secureboot.md)): exit 1
