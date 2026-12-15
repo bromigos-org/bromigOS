@@ -166,8 +166,7 @@ class Plan(unittest.TestCase):
         self.addCleanup(setattr, common, "online", common.online)
         self.addCleanup(setattr, backend, "FAKE", backend.FAKE)
         backend.FAKE = True
-        os.environ["BROMIGOS_INSTALLER_PROBE"] = str(FIXTURE)
-        self.addCleanup(os.environ.pop, "BROMIGOS_INSTALLER_PROBE", None)
+        self.enterContext(mock.patch.dict(os.environ, {"BROMIGOS_INSTALLER_PROBE": str(FIXTURE)}))
         self.timers, self.shots, self.calls = [], [], []
         gui = types.ModuleType("bromigos_installer.gui")
         gui.backend = backend
