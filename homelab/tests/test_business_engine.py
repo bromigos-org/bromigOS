@@ -33,10 +33,19 @@ print(json.dumps({"schema": 1, "commit": commit, "was": None, "add": ["scripts/n
 '''
 
 
-def engine_tarball():
+# The engine's own check as the real one has it: `plan --check` loads schedules/, and fails
+# without it ("[Errno 2] No such file or directory: '.../control/schedules'", 2026-12-15).
+PLAN_CHECK_TAKE = FAKE_TAKE.replace(
+    '"checks": [] if check else [{"check": "plan --check", "ok": True, "said": ""}]',
+    '"checks": [] if check else [{"check": "plan --check", "ok": os.path.isdir(os.path.join(into, "schedules")), '
+    '"said": "" if os.path.isdir(os.path.join(into, "schedules")) else "::error::[Errno 2] No such file or directory: "'
+    ' + repr(os.path.join(into, "schedules"))}]')
+
+
+def engine_tarball(take=None):
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
-        data = FAKE_TAKE.encode()
+        data = (take or FAKE_TAKE).encode()
         info = tarfile.TarInfo("example-org-engine-bbbbbbb/scripts/engine.py")
         info.size = len(data)
         tar.addfile(info, _io.BytesIO(data))
@@ -50,6 +59,8 @@ class FakeGh:
         self.root, self.push, self.calls, self.empty = root, push, [], empty
         self.variables, self.no_environments = {}, False
         self.has_tick, self.runs, self.dispatch_fails, self.mirror, self.polls, self.done_after = True, [1, 2], False, "success", 0, 2
+        self.policies, self.base, self.take = [], "main", None
+        self.log = "2026-12-15T07:30:00Z The status feed of 2026-12-15T07:29:58Z was left with the account broker, for screens inside the lab.\n"
         self.origin = os.path.join(root, "origin.git")
         if empty:
             subprocess.run(["git", "init", "-q", "--bare", "-b", "main", self.origin], check=True, capture_output=True)
@@ -71,18 +82,28 @@ class FakeGh:
         if argv[1:3] == ["api", "user"]:
             return ok("example-founder\n")
         if argv[1:3] == ["api", "repos/example-org/agents"]:
-            return ok(json.dumps({"default_branch": "main", "permissions": {"push": self.push}}))
+            return ok(json.dumps({"default_branch": self.base, "permissions": {"push": self.push}}))
         if argv[1:3] == ["api", "repos/example-org/agents/branches"]:
             return ok("0\n" if self.empty else "1\n")
         if argv[1:3] == ["variable", "set"]:
             self.variables[argv[3]] = argv[5]
             return ok()
+        if argv[1:4] == ["api", "-X", "POST"] and not self.no_environments:
+            self.policies.append(argv[-1].split("=", 1)[1])
         if argv[1:4] == ["api", "-X", "PUT"] or argv[1:4] == ["api", "-X", "POST"]:
             return subprocess.CompletedProcess(argv, 1, "", "HTTP 404: Not Found") if self.no_environments else ok("{}")
+        if argv[1] == "api" and argv[2].startswith("repos/example-org/agents/commits?sha="):
+            branch = argv[2].split("sha=")[1].split("&")[0]
+            out = subprocess.run(["git", "--git-dir", self.origin, "log", "--format=%B%x00", branch], capture_output=True, text=True).stdout
+            return ok(json.dumps([m.strip() for m in out.split("\x00") if m.strip()][:20]))
+        if argv[1] == "api" and argv[2].endswith("/deployment-branch-policies") and "-X" not in argv:
+            return ok(json.dumps(self.policies))
+        if argv[1] == "api" and argv[2].endswith("/logs"):
+            return ok(self.log)
         if argv[1] == "api" and "/commits/" in argv[2]:
             return ok(SHA + "\n") if argv[2].endswith("/main") else subprocess.CompletedProcess(argv, 1, "", "No commit found for SHA: nope")
         if argv[1] == "api" and "/tarball/" in argv[2]:
-            kw["stdout"].write(engine_tarball())
+            kw["stdout"].write(engine_tarball(self.take))
             return subprocess.CompletedProcess(argv, 0, None, b"")
         if argv[1:3] == ["repo", "clone"]:
             depth = ["--depth", "1"] if "--depth" in argv else []
@@ -97,7 +118,7 @@ class FakeGh:
             self.runs.insert(0, 900 + len(self.runs))
             return ok()
         if argv[1] == "api" and argv[2].endswith("/jobs?per_page=100"):
-            return ok(json.dumps({"jobs": [{"steps": [{"name": "Plan", "conclusion": "success"},
+            return ok(json.dumps({"jobs": [{"id": 77, "steps": [{"name": "Plan", "conclusion": "success"},
                                                       {"name": E.MIRROR_STEP, "conclusion": self.mirror}]}]}))
         if argv[1] == "api" and "/actions/runs/" in argv[2]:
             self.polls += 1
@@ -247,6 +268,113 @@ class FirstTake(unittest.TestCase):
             E.take = real
 
 
+class UnfinishedFirstTake(unittest.TestCase):
+    """The personal space's first take of 2026-12-15: pushed to its default branch (master) with
+    no schedules/, so the engine's plan --check failed and nothing was switched on. The same
+    command again finishes it: schedules/ made, the commit on top of the first take's on master
+    (never a pull request, never main), the variables set again, and the check passing."""
+
+    SETTINGS = {"business.yml": "business: Own Space\n"}
+    VARIABLES = {"AGENT_APP": "none", "AGENT_LANE": "own-space-agents", "CI_RUNNER": "own-space-agents"}
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="engine-unfinished-")
+        self.gh = FakeGh(self.tmp.name, empty=True)
+        self.gh.take, self.gh.base = PLAN_CHECK_TAKE, "master"
+        # What the old take left: one commit on master, the first take's, without schedules/.
+        seed = os.path.join(self.tmp.name, "left")
+        os.makedirs(os.path.join(seed, "scripts"))
+        Path(seed, "business.yml").write_text("business: Own Space\n")
+        Path(seed, "scripts", "new.py").write_text("new\n")
+        Path(seed, ".engine.json").write_text(json.dumps({"commit": "a" * 40}))
+        git = lambda *a: subprocess.run(["git", "-C", seed, *a], check=True, capture_output=True)  # noqa: E731
+        git("init", "-q", "-b", "master")
+        git("add", "-A")
+        git("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-qm", f"Engine: the first take, {'a' * 12} from example-org/engine")
+        git("push", "-q", self.gh.origin, "master")
+        subprocess.run(["git", "--git-dir", self.gh.origin, "symbolic-ref", "HEAD", "refs/heads/master"], check=True)
+        self.gh.empty = False
+        self.gh.policies.append("master")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def take(self, **kw):
+        return E.take("example-org/agents", "example-org/engine", "main", run=self.gh, settings=self.SETTINGS, variables=self.VARIABLES, **kw)
+
+    def log(self, branch="master"):
+        return subprocess.run(["git", "--git-dir", self.gh.origin, "log", "--format=%s", branch], capture_output=True, text=True).stdout.splitlines()
+
+    def test_the_rerun_finishes_it_on_its_own_default_branch(self):
+        out = self.take()
+        self.assertTrue(out["checks_ok"], out["report"]["checks"])
+        self.assertEqual(out["seeded"], ["schedules/"])
+        self.assertIsNone(out["pull_request"])
+        self.assertTrue(out["first"]["resumed"])
+        subjects = self.log()
+        self.assertEqual(len(subjects), 2)
+        self.assertTrue(subjects[0].startswith("Engine: the first take, " + SHA[:12]) and subjects[0].endswith(", finished"))
+        files = subprocess.run(["git", "--git-dir", self.gh.origin, "ls-tree", "-r", "--name-only", "master"], capture_output=True, text=True).stdout
+        self.assertIn("schedules/.gitkeep", files.split())
+        branches = subprocess.run(["git", "--git-dir", self.gh.origin, "branch", "--list", "--format=%(refname:short)"], capture_output=True, text=True).stdout.split()
+        self.assertEqual(branches, ["master"], "--to names the engine's commit: no main, no engine/ branch")
+        self.assertEqual(self.gh.variables, self.VARIABLES)
+        self.assertEqual(self.gh.policies, ["master"], "the environment's branch is not added twice")
+        self.assertEqual(out["first"]["environment"], "made")
+
+    def test_a_third_run_has_nothing_to_push_and_sets_the_variables_again(self):
+        self.take()
+        self.gh.variables.clear()
+        out = self.take()
+        self.assertEqual(out["seeded"], [])
+        self.assertIsNone(out["first"]["pushed"])
+        self.assertTrue(out["checks_ok"])
+        self.assertEqual(len(self.log()), 2)
+        self.assertEqual(self.gh.variables, self.VARIABLES)
+
+    def test_a_repository_with_anyone_elses_commit_gets_a_pull_request(self):
+        work = os.path.join(self.tmp.name, "work")
+        subprocess.run(["git", "clone", "-q", self.gh.origin, work], check=True)
+        Path(work, "README.md").write_text("mine\n")
+        g = lambda *a: subprocess.run(["git", "-C", work, *a], check=True, capture_output=True)  # noqa: E731
+        g("add", "-A")
+        g("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-qm", "My own words")
+        g("push", "-q", "origin", "master")
+        out = self.take()
+        self.assertEqual(out["seeded"], [], "only a first take's clone is seeded")
+        self.assertNotIn("first", out)
+        self.assertEqual(self.log()[0], "My own words", "never pushed to directly")
+
+    def test_check_changes_nothing(self):
+        out = self.take(check=True)
+        self.assertEqual(out["seeded"], ["schedules/"])
+        self.assertIsNone(out["first"]["pushed"])
+        self.assertEqual(len(self.log()), 1)
+        self.assertEqual(self.gh.variables, {})
+
+    def test_the_command_says_where_it_landed_and_switches_on(self):
+        lab = Path(self.tmp.name, "lab")
+        (lab / "business" / "manifests").mkdir(parents=True)
+        text = (FIX / "own-account-co.yaml").read_text().replace("org: pat-example", "org: example-org").replace("name: own-ghosts", "name: agents")
+        (lab / "business" / "manifests" / "own-space.yaml").write_text(text)
+        real_take, real_switch, slept = E.take, E.switch_on, []
+        E.take = lambda control, engine, ref, check=False, **kw: real_take(control, engine, ref, check=check, run=self.gh, **kw)
+        E.switch_on = lambda control, base, wait=900: real_switch(control, base, run=self.gh, wait=wait, sleep=slept.append)
+        try:
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = cli.main(["engine", "take", "own-space", "--lab-repo", str(lab), "--to", "main", "--switch-on"])
+            said = out.getvalue()
+            self.assertEqual(code, 0, said + err.getvalue())
+            self.assertIn("made, empty: schedules/", said)
+            self.assertIn("setup had not finished: the next commit is on master, its default branch (--to main names the engine's commit)", said)
+            self.assertIn("AGENTS_ENABLED is on in example-org/agents", said)
+            self.assertIn("its status feed left with the lab's broker: success", said)
+            self.assertIn(["workflow", "run", "tick.yml", "--repo", "example-org/agents", "--ref", "master"], self.gh.calls)
+        finally:
+            E.take, E.switch_on = real_take, real_switch
+
+
 class SwitchOn(unittest.TestCase):
     """--switch-on: the kill switch on and one tick started, once the default branch carries the
     engine; its run waited for, and the step that leaves the feed with the broker said."""
@@ -284,6 +412,12 @@ class SwitchOn(unittest.TestCase):
         self.assertIn("its schedule starts it within ten minutes", out["status"])
         self.assertIsNone(out["run"])
 
+    def test_the_mirror_is_read_from_its_words_not_its_conclusion(self):
+        self.gh.log = "Run python3 scripts/feed_mirror.py\n##[warning]the status feed was not mirrored into the lab: 403 refused: bad_environment\n"
+        self.assertEqual(self.switch()["mirror"], "failure: 403 refused: bad_environment")
+        self.gh.mirror = "skipped"
+        self.assertTrue(self.switch()["mirror"].startswith("not run"))
+
     def test_wait_zero_starts_it_and_returns(self):
         self.gh.done_after = 99
         out = self.switch(wait=0)
@@ -299,14 +433,15 @@ class SwitchOn(unittest.TestCase):
         real_take, real_switch = E.take, E.switch_on
         E.take = lambda control, engine, ref, check=False, **kw: real_take(control, engine, ref, check=check, run=self.gh, **kw)
         E.switch_on = lambda control, base, wait=900: real_switch(control, base, run=self.gh, wait=wait, sleep=self.slept.append)
-        self.gh.mirror = "failure"
+        # The step succeeds whatever happens (continue-on-error, exit 0): only its words tell.
+        self.gh.log = "##[warning]the status feed was not mirrored into the lab: the broker refused the feed (403 bad_environment)\n"
         try:
             out, err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 code = cli.main(["engine", "take", "own-space", "--lab-repo", str(lab), "--to", "main", "--switch-on"])
             self.assertEqual(code, 1, "on, but the feed never reached the broker")
             self.assertIn("AGENTS_ENABLED is on in example-org/agents", out.getvalue())
-            self.assertIn("its status feed left with the lab's broker: failure", out.getvalue())
+            self.assertIn("its status feed left with the lab's broker: failure: the broker refused the feed (403 bad_environment)", out.getvalue())
             self.assertNotIn("is left off", out.getvalue())
             self.assertEqual(self.gh.variables["AGENTS_ENABLED"], "true")
             self.assertEqual(self.gh.variables["AGENT_APP"], "none")

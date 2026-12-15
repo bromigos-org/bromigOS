@@ -412,20 +412,32 @@ def cmd_engine(args):
             print(f"  {'would add' if args.check else 'added'} to {name}: {what}")
         if s["differs"]:
             print(_c(f"  kept in {name}, though the manifest says otherwise: {', '.join(s['differs'])}", "2"))
+    if out.get("seeded"):
+        print(f"  {'would make' if args.check else 'made'}, empty: {', '.join(out['seeded'])} (the engine's checks read it)")
     first = out.get("first")
+    where = f"{out['base']}, its default branch (--to {args.to} names the engine's commit)"
     if first and first.get("pushed"):
-        print(f"{_c('●', '32')} {control} was empty: the first commit is on {out['base']} (head {first['pushed'][:12]})")
+        if first.get("resumed"):
+            print(f"{_c('●', '32')} {control}'s setup had not finished: the next commit is on {where} (head {first['pushed'][:12]})")
+        else:
+            print(f"{_c('●', '32')} {control} was empty: the first commit is on {where} (head {first['pushed'][:12]})")
         print(f"  variables set: {', '.join(first['variables']) or 'none'}; the agents environment: {first['environment']}")
         if not switched:
             print("  Its kill switch AGENTS_ENABLED is left off: nothing runs by itself until you switch it on "
                   "(this command again with --switch-on).")
+    elif first and first.get("resumed") and not args.check:
+        print(f"{_c('●', '32')} {control}'s setup had not finished, and its {out['base']} already carries this engine; "
+              f"variables set: {', '.join(first.get('variables') or []) or 'none'}; the agents environment: {first.get('environment')}")
+    elif first and first.get("resumed"):
+        print(f"  {control}'s setup had not finished: this take pushes its commit to {out['base']} and sets "
+              f"{', '.join(first['variables']) or 'no variables'} and the agents environment")
     elif first:
         print(f"  {control} is empty: the first take pushes one commit to {out['base']} and sets "
               f"{', '.join(first['variables']) or 'no variables'} and the agents environment")
     if out["pull_request"]:
         print(f"{_c('●', '32')} pull request ({out.get('pr_state', '?').lower()}, head {str(out.get('pr_head') or '')[:12]}): {out['pull_request']}")
         print("  Its CI runs the whole suite and the copy suite: look at its checks before merging.")
-    elif not args.check and not n and not any(s["add"] for s in settings.values()):
+    elif not args.check and not n and not out.get("seeded") and not any(s["add"] for s in settings.values()):
         print(f"{_c('●', '32')} nothing to take: {control} already carries this engine and its settings")
     if switched:
         _say_switched(control, switched)
