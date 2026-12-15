@@ -133,6 +133,16 @@ def _studio(ctx, page):
     refresh()
 
 
+def _lab_doctor():
+    """The Doctor group's code (_lab_doctor.py, next to this page): it needs no GTK, so its tests
+    run without a display."""
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_lab_doctor.py")
+    spec = importlib.util.spec_from_file_location("bromigos_settings_lab_doctor", p)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def _waiting(g, text):
     w = Gtk.Label(label=text, xalign=0)
     w.add_css_class("dim-label")
@@ -282,22 +292,10 @@ def build(ctx):
     # ---------------------------------------------------------------- doctor
     gd = ctx.group(page, "Doctor", "Checks with fixes in plain words: DNS, certificates, GPUs, disks and NAS, "
                                    "backups, GitOps drift, tokens, targets.",
-                   hint="bromigos lab doctor: only reads; nothing here changes the lab", key="doctor")
-    wait_d = _waiting(gd, "Running the checks (up to a minute)…")
-
-    def doctor(doc, err):
-        gd.remove(wait_d)
-        if not doc:
-            ctx.note(gd, f"bromigos lab doctor didn't answer: {err}", "warn")
-            return
-        s = doc.get("summary") or {}
-        ctx.row(gd, f"{s.get('ok', 0)} ok · {s.get('warn', 0)} to look at · {s.get('fail', 0)} failing",
-                f"{s.get('skip', 0)} skipped (nothing to check)",
-                hint="Each finding below has its fix; the dashboard's Doctor tab lists the ok ones too")
-        for f in [f for f in doc.get("findings", []) if f["status"] in ("fail", "warn")][:12]:
-            ctx.row(gd, f"{MARK.get(f['status'])}  {f['title']}", f"{f.get('detail') or ''}\n→ {f.get('fix') or ''}",
-                    hint=f"{f['id']}: {f.get('fix') or f.get('detail')}")
-    ctx.json(["bromigos", "lab", "doctor", "--json"], doctor)
+                   hint="bromigos lab doctor: it only reads. Fix on a line repairs this computer only, after your "
+                        "password", key="doctor")
+    doctor = _lab_doctor()
+    doctor.run(ctx, gd, [], lambda text=None: _waiting(gd, text or "Running the checks (up to a minute)…"))
 
     # ---------------------------------------------------------------- targets
     gt = ctx.group(page, "Where AI runs", "The lab first; the cloud only where you listed it.",

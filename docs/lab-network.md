@@ -184,6 +184,8 @@ The same repair runs by itself:
 
 `bromigos lab doctor` shows the findings as its `names` check. Settings › Network shows them
 as **Lab's names**, with **Fix**, which runs the repair through `pkexec` (one password prompt).
+Settings › Lab › Doctor offers the same **Fix** on a failing `names` line. After the repair
+it runs the doctor again and lists the `names` lines that pass.
 
 [lab-names-triage.md](lab-names-triage.md) records where a joined desktop can still miss
 the repair, read from the code.
