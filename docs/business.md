@@ -416,7 +416,21 @@ commit to the default branch. Then it sets the repository variables the manifest
 `CI_RUNNER` (the lane, so the copy's own CI runs there), and makes the `agents` environment
 limited to the default branch. On a plan without environments for private repositories it says
 so and goes on: with no App, nothing lives there yet. `AGENTS_ENABLED`, the kill switch, is
-left off unless you ask for it (below). A repository with commits is never pushed to directly.
+left off unless you ask for it (below). A repository with commits is never pushed to directly,
+with one exception: a repository whose every commit is a first take of this command's (its setup
+never finished, for example because the engine's checks failed). Running the same command again
+finishes it the same way: the next commit goes on top of the first take's, on the default
+branch, and the variables and the environment are set again. With nothing left to add, it pushes
+nothing and only sets them.
+
+A first take, and its rerun, also makes the business's own folders that the engine's checks read
+when the repository has none: `schedules/`, empty (a `.gitkeep`), since the engine's
+`plan --check` loads it. A space whose jobs run in the lab has no schedules of its own, and an
+empty folder is what says so.
+
+`--to` names the engine's commit, never the control repository's branch: the take always lands
+on the repository's own default branch (on a personal account, often `master`, and the lab's
+broker expects that branch), and the command says which.
 
 **Switching it on: `--switch-on`.** Until the kill switch is on, no tick runs: nothing reaches the
 lab's broker, and the space's status feed stays empty. `--switch-on` is the last step of a

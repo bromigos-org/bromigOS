@@ -144,6 +144,9 @@ class StrictGh:
             return ok(json.dumps({"default_branch": "main", "permissions": {"push": True}}))
         if argv[1:3] == ["api", "repos/example-org/agents/branches"]:
             return ok(f"{len(self.branches())}\n")
+        if argv[1] == "api" and argv[2].startswith("repos/example-org/agents/commits?sha="):
+            out = git("--git-dir", self.origin, "log", "--format=%B%x00", argv[2].split("sha=")[1].split("&")[0])
+            return ok(json.dumps([m.strip() for m in out.split("\x00") if m.strip()][:20]))
         if argv[1:3] == ["api", "repos/example-org/engine/commits/main"]:
             return ok(SHA + "\n")
         if argv[1:3] == ["api", f"repos/example-org/engine/tarball/{SHA}"]:

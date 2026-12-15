@@ -23,7 +23,15 @@ directory without business.yml), then the engine's files, and pushes that one co
 default branch. Then it sets the repository variables the manifest renders (and `CI_RUNNER`,
 the lane, so the copy's own CI runs there) and makes the `agents` environment, limited to the
 default branch: the settings a control repository needs before its first run. A repository
-that has commits is never pushed to directly.
+that has commits is never pushed to directly, but for one whose every commit is a first take of
+this command's (an unfinished first take, such as one whose checks failed): its rerun pushes the
+next commit on top of them the same way, and sets the same variables, so the same command
+finishes the setup. Such a take (first, or the rerun of an unfinished one) also makes the
+business's own folders the engine's loaders read (SEEDED: `schedules/`), empty, when the clone
+has none, before the engine's take runs its checks; any other take runs on the fresh clone as it is.
+
+`--to` names the engine's commit, never the control repository's branch: the take always lands
+on the control repository's own default branch.
 
 `switch_on` (`--switch-on`) is the last step of a space's setup: once the default branch carries
 the engine (a first take just pushed, or nothing left to take), the kill switch `AGENTS_ENABLED`
@@ -78,6 +86,32 @@ def is_empty(repo, run=subprocess.run):
     return _run(["gh", "api", f"repos/{repo}/branches", "--jq", "length"], run=run).strip() == "0"
 
 
+FIRST_TITLE = "Engine: the first take"
+# The business's own folders every control repository has and the engine's loaders read
+# (scripts/plan.py --check lists schedules/): made empty, with a .gitkeep, when missing.
+SEEDED = ("schedules",)
+
+
+def unfinished_first(repo, base, run=subprocess.run):
+    """Whether every commit on `base` is one of this command's first takes (at most 19 of them):
+    the setup never finished, so the next take still lands on `base` directly."""
+    subjects = json.loads(_run(["gh", "api", f"repos/{repo}/commits?sha={base}&per_page=20", "--jq", "[.[].commit.message]"], run=run))
+    return 0 < len(subjects) < 20 and all(isinstance(m, str) and m.startswith(FIRST_TITLE) for m in subjects)
+
+
+def seed(ctl):
+    """The SEEDED folders the clone lacks, made with a .gitkeep: their names."""
+    made = []
+    for name in SEEDED:
+        path = os.path.join(ctl, name)
+        if os.path.lexists(path):
+            continue
+        os.makedirs(path)
+        open(os.path.join(path, ".gitkeep"), "w").close()
+        made.append(name + "/")
+    return made
+
+
 def first_settings(control, base, variables, run=subprocess.run):
     """The repository variables and the `agents` environment (deployment branch: the default
     branch alone) of a control repository's first take. {"variables": [...], "environment": ok|why}."""
@@ -88,7 +122,10 @@ def first_settings(control, base, variables, run=subprocess.run):
     try:
         _run(["gh", "api", "-X", "PUT", f"repos/{control}/environments/agents", "-F", "deployment_branch_policy[protected_branches]=false",
               "-F", "deployment_branch_policy[custom_branch_policies]=true"], run=run)
-        _run(["gh", "api", "-X", "POST", f"repos/{control}/environments/agents/deployment-branch-policies", "-f", f"name={base}"], run=run)
+        have = json.loads(_run(["gh", "api", f"repos/{control}/environments/agents/deployment-branch-policies",
+                                "--jq", "[.branch_policies[].name]"], run=run) or "[]")
+        if base not in have:
+            _run(["gh", "api", "-X", "POST", f"repos/{control}/environments/agents/deployment-branch-policies", "-f", f"name={base}"], run=run)
         env = "made"
     except A.ReadError as e:
         # A private repository on a plan without environments: nothing the first take needs lives
@@ -99,8 +136,11 @@ def first_settings(control, base, variables, run=subprocess.run):
 
 TICK = ".github/workflows/tick.yml"
 # The tick's step that leaves the status feed with the lab's broker (the engine's tick.yml): a
-# warning there, never a failed run, so its own conclusion is read and said.
+# warning there, never a failed run, so what it printed is read (mirrored()).
 MIRROR_STEP = "Mirror the status feed into the lab"
+# What its script (the engine's scripts/feed_mirror.py) prints, left or not.
+MIRROR_LEFT = "was left with the account broker"
+MIRROR_NOT = "the status feed was not mirrored into the lab:"
 
 
 def _runs(control, base, run):
@@ -138,10 +178,30 @@ def switch_on(control, base, run=subprocess.run, wait=900, sleep=time.sleep, clo
             break
         sleep(15)
     if found and found.get("status") == "completed":
-        jobs = json.loads(_run(["gh", "api", f"repos/{control}/actions/runs/{found['id']}/jobs?per_page=100"], run=run))
-        steps = [s for j in jobs.get("jobs") or [] for s in j.get("steps") or [] if s.get("name") == MIRROR_STEP]
-        out["mirror"] = steps[0].get("conclusion") if steps else "not run"
+        out["mirror"] = mirrored(control, found["id"], run)
     return out
+
+
+def mirrored(control, run_id, run=subprocess.run):
+    """Whether the tick's run left its feed with the broker: "success", or what stopped it. The
+    step never fails a tick (continue-on-error, and its script exits 0 whatever happens), so its
+    conclusion says nothing: its own words in the job's log do."""
+    jobs = json.loads(_run(["gh", "api", f"repos/{control}/actions/runs/{run_id}/jobs?per_page=100"], run=run))
+    for job in jobs.get("jobs") or []:
+        step = next((s for s in job.get("steps") or [] if s.get("name") == MIRROR_STEP), None)
+        if step is None:
+            continue
+        if step.get("conclusion") in ("skipped", None):
+            return "not run (skipped: the tick's plan did not finish, or AGENT_BROKER_URL is unset)"
+        try:
+            log = _run(["gh", "api", f"repos/{control}/actions/jobs/{job['id']}/logs"], run=run)
+        except A.ReadError as e:
+            return f"unknown: its log can't be read ({e})"
+        if MIRROR_LEFT in log:
+            return "success"
+        said = re.search(re.escape(MIRROR_NOT) + r"\s*(.*)", log)
+        return "failure: " + (said.group(1).strip()[:300] if said else "the step said neither")
+    return "not run"
 
 
 def resolve(engine, ref, run=subprocess.run):
@@ -348,6 +408,7 @@ def take(control, engine, ref, check=False, run=subprocess.run, python=sys.execu
         eng, ctl = os.path.join(area, "engine"), os.path.join(area, "control")
         fetch(engine, sha, eng, run)
         first = is_empty(control, run)
+        resumed = not first and unfinished_first(control, base, run)
         if first:
             _run(["gh", "repo", "clone", control, ctl, "--", "--quiet"], run=run, timeout=600)
             _run(["git", "-C", ctl, "symbolic-ref", "HEAD", f"refs/heads/{base}"], run=run)
@@ -359,6 +420,9 @@ def take(control, engine, ref, check=False, run=subprocess.run, python=sys.execu
                     handle.write(text)
         else:
             _run(["gh", "repo", "clone", control, ctl, "--", "--quiet", "--depth", "1", "--branch", base], run=run, timeout=600)
+        # A first take's (or its rerun's) folders, before the engine's take, like its settings: the
+        # engine's checks load them. Any other take runs on the fresh clone as it is.
+        seeded = seed(ctl) if first or resumed else []
         argv = [python, "-I", os.path.join(eng, "scripts", "engine.py"), "take", "--into", ctl, "--commit", sha, "--engine", engine, "--json"]
         if check:
             argv.append("--check")
@@ -371,19 +435,31 @@ def take(control, engine, ref, check=False, run=subprocess.run, python=sys.execu
             raise A.ReadError("failed", f"the engine refused: {report['error']}")
         added = _settings(ctl, files, write=not check)
         out = {"control": control, "engine": engine, "commit": sha, "as": login, "base": base, "report": report,
-               "settings": added, "checks_ok": p.returncode == 0 and all(c.get("ok") for c in report.get("checks") or []), "pull_request": None}
-        if first:
-            out["first"] = {"empty": True, "variables": sorted(variables or {}), "pushed": None}
-        changed = report.get("add") or report.get("change") or report.get("remove") or any(v["add"] for v in added.values())
-        if check or not changed:
+               "settings": added, "checks_ok": p.returncode == 0 and all(c.get("ok") for c in report.get("checks") or []), "pull_request": None,
+               "seeded": seeded}
+        if first or resumed:
+            out["first"] = {"empty": first, "resumed": resumed, "variables": sorted(variables or {}), "pushed": None}
+        changed = report.get("add") or report.get("change") or report.get("remove") or any(v["add"] for v in added.values()) or seeded
+        if check:
             return out
-        if first:
-            # Nothing to open a pull request against: the first commit goes to the default branch.
-            title = f"Engine: the first take, {sha[:12]} from {engine}"
+        if resumed and changed and not _run(["git", "-C", ctl, "status", "--porcelain"], run=run).strip():
+            changed = False     # the engine counted files, but the clone already had them all
+        if resumed and not changed:
+            # Nothing to add, but the settings may be what the last run didn't get to.
+            out["first"].update(first_settings(control, base, variables or {}, run))
+            return out
+        if not changed:
+            return out
+        if first or resumed:
+            # Nothing to open a pull request against (empty), or the setup isn't finished: the
+            # commit goes to the default branch, on top of the first take's when there is one.
+            title = f"{FIRST_TITLE}, {sha[:12]} from {engine}" + (", finished" if resumed else "")
+            what = (f"into the empty {control}: the manifest's settings" if first else
+                    f"again into {control}, whose setup had not finished: what it lacked")
             _run(["git", "-C", ctl, "add", "-A"], run=run)
             _run(["git", "-C", ctl, "-c", f"user.name={login}", "-c", f"user.email={login}@users.noreply.github.com",
-                  "commit", "-q", "-m", title, "-m", f"`bromigos business engine take` into the empty {control}: the manifest's "
-                  f"settings, then {engine} at {sha} by its own `scripts/engine.py take`."], run=run)
+                  "commit", "-q", "-m", title, "-m", f"`bromigos business engine take` {what}, then {engine} at {sha} "
+                  "by its own `scripts/engine.py take`."], run=run)
             _run(["git", "-C", ctl, "push", "-q", "origin", f"HEAD:refs/heads/{base}"], run=run, timeout=600)
             head = _run(["git", "-C", ctl, "rev-parse", "HEAD"], run=run).strip()
             out["first"].update(pushed=head, **first_settings(control, base, variables or {}, run))
