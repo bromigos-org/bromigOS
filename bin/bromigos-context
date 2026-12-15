@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+# bromigos:summary=Take your context with you, or bring it in: your instructions, Agent Skills and a company's pages as one Agent Plugin folder other AI tools install
+# bromigos:args=export [--out DIR|FILE.zip] [--company NAME] [--skills DIR]... [--json] | import BUNDLE [--company NAME] [--claude] [--force] [--check] [--json]
+# bromigos:examples=bromigos context export; bromigos context export --out ~/my-context.zip --company example-co; bromigos context import ~/my-context.zip --check; bromigos context import ~/my-context --company example-co
+"""bromigos-context (`bromigos context`): your context as one portable folder (docs/context.md).
+
+  bromigos context export [--out DIR|FILE.zip] [--company NAME] [--skills DIR]...
+                                      your own instructions (the first you have of OpenCode's,
+                                      Codex's, Claude Code's, Copilot's and Gemini CLI's), your Agent
+                                      Skills (~/.agents/skills, ~/.claude/skills and the other tools'
+                                      folders, each once) and, with --company, that company's pages,
+                                      as one Agent Plugin: a folder, or a zip when --out ends in .zip.
+                                      Codex, Copilot, Cursor, VS Code and other tools that take Agent
+                                      Plugins install it as it is
+  bromigos context import BUNDLE [--company NAME]
+                                      a bundle (a folder or a zip; any Agent Plugin's skills too) in:
+                                      skills into ~/.agents/skills (--claude: ~/.claude/skills too),
+                                      the instructions as your OpenCode AGENTS.md when you have none
+                                      (ghost reads it), and with --company its pages as that company's
+                                      Dossiers, written as yours
+      --check                         say what it would do, change nothing (import)
+      --force                         replace skills you have under the same name (import)
+      --json                          the result as JSON
+
+Secret-shaped text (keys, tokens, passwords) is masked in instructions and pages, and a skill with
+some in it is left out and named. A skill a tool would refuse (its name, its description) is left
+out and named. Pages are read and written with your own sign-in (`bromigos login`); nothing else is
+sent anywhere.
+
+Exit status: 0 done, 1 something was left out or refused, 2 a bad option or bundle, 3 not signed in
+or not a member of that company, 4 the lab didn't answer.
+"""
+import hashlib
+import json
+import os
+import pathlib
+import sys
+import tempfile
+import time
+import urllib.parse
+
+here = os.path.dirname(os.path.realpath(__file__))
+for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib/bromigos/lib")):
+    if os.path.isdir(candidate):
+        sys.path.insert(0, candidate)
+
+import bromigos_context as C  # noqa: E402
+import bromigos_ghosts as G  # noqa: E402
+import bromigos_pages as P  # noqa: E402
+
+USAGE = __doc__.split("\n\n", 1)[1]
+LEFT_OUT = 1
+
+
+def say(words):
+    print("bromigos context: " + words, file=sys.stderr)
+
+
+def parse(argv, valued=("--out", "--company", "--skills")):
+    got, rest = {"--skills": []}, []
+    args = list(argv)
+    while args:
+        a = args.pop(0)
+        if a in valued:
+            if not args:
+                raise G.Bad(f"{a} needs a value")
+            value = args.pop(0)
+            if a == "--skills":
+                got[a].append(value)
+            else:
+                got[a] = value
+        elif a in ("--json", "--check", "--force", "--claude"):
+            got[a] = True
+        elif a.startswith("-"):
+            raise G.Bad(f"unknown option {G.clean(a, 30)}. `bromigos context --help` lists them.")
+        else:
+            rest.append(a)
+    company = got.get("--company")
+    if company is not None and not G._SLUG.fullmatch(company):
+        raise G.Bad("name the company by its short name, as `bromigos connect` lists it: --company example-co")
+    return got, rest
+
+
+def store():
+    cfg = G.load_config()
+    return G.Store(cfg["url"], cache=G.Cache(G.cache_dir(), cfg["url"]))
+
+
+def company_pages(company):
+    """[(company, title, markdown)] of a company's pages, read with your own sign-in."""
+    s = store()
+    out = []
+    for slug_, page in P.pages(s, [company]):
+        try:
+            doc = P.live(s, slug_, page["page_id"])
+        except G.NotFound:
+            say(f"left out the page {G.clean(page.get('title'), 60)!r}: the store no longer has it")
+            continue
+        out.append((slug_, str(page.get("title") or "A page"), C.page_markdown(doc)))
+    return out
+
+
+def export(argv):
+    got, rest = parse(argv)
+    if rest:
+        raise G.Bad("export takes no words, only options: bromigos context export --out ~/my-context.zip")
+    h = C.homes()
+    found = C.own_instructions(h)
+    instructions = (found[0], found[1].read_text("utf-8", "replace")) if found else None
+    skills, left = C.gather_skills(C.skill_roots(h, got["--skills"]))
+    pages = company_pages(got["--company"]) if got.get("--company") else []
+    target = pathlib.Path(os.path.expanduser(got.get("--out") or f"my-context-{time.strftime('%Y-%m-%d', time.gmtime(G.now()))}"))
+    as_zip = target.suffix == ".zip"
+    if target.exists() and (as_zip or any(target.iterdir())):
+        raise G.Bad(f"{G.home_short(str(target))} is there already; name another --out")
+    if as_zip:
+        with tempfile.TemporaryDirectory(prefix="bromigos-context-") as tmp:
+            folder = pathlib.Path(tmp) / "my-context"
+            manifest = C.build(folder, name="my-context", instructions=instructions, skills=skills, pages=pages)
+            C.zip_folder(folder, target)
+    else:
+        manifest = C.build(target, name="my-context", instructions=instructions, skills=skills, pages=pages)
+    ext = manifest["extensions"][C.EXT]
+    doc = {"kind": "context.export", "out": str(target), "instructions": ext.get("instructions"), "skills": ext["skills"],
+           "pages": [{"company": p["company"], "title": p["title"]} for p in ext["pages"]], "left_out": left}
+    if got.get("--json"):
+        print(json.dumps(doc, indent=1, ensure_ascii=False))
+    else:
+        print(f"Your context is in {G.home_short(str(target))}:")
+        print(f"  Instructions: {'from ' + ext['instructions']['from'] if ext.get('instructions') else 'none found'}")
+        print(f"  Skills: {len(ext['skills'])}" + (f" ({', '.join(ext['skills'][:8])}{', …' if len(ext['skills']) > 8 else ''})" if ext["skills"] else ""))
+        print(f"  Pages: {len(ext['pages'])}" + (f" from {got['--company']}" if got.get("--company") else " (add --company NAME for a company's pages)"))
+        for row in left:
+            print(f"  Left out {row['skill']}: {row['why']}")
+        print("Install it in another tool as an Agent Plugin, or bring it in on another computer with `bromigos context import`.")
+    return LEFT_OUT if left else G.OK
+
+
+def save_page(s, company, page):
+    """A bundle's page as a new Dossier of the company, written as you; the same page again is the store's duplicate."""
+    key = "context-" + hashlib.sha256((company + "\0" + page["title"] + "\0" + page["text"]).encode()).hexdigest()[:32]
+    text = page["text"][:20000]
+    body = {"schema": 1, "key": key, "name": C.slug(page["title"]), "home": {"kind": "company"}, "title": page["title"][:120] if len(page["title"]) >= 3 else f"Page {page['title']}",
+            "audience": "members", "pinned": False, "why": "Brought in with bromigos context import", "state": "final", "layout": "document",
+            "widgets": [{"id": "ghost", "kind": "note", "size": "wide", "options": {"text": text}}]}
+    answer = s.send("POST", f"/v1/t/{urllib.parse.quote(company, safe='')}/pages", body)
+    return str(answer.get("status") or "saved")
+
+
+def import_(argv):
+    got, rest = parse(argv)
+    if len(rest) != 1:
+        raise G.Bad("name one bundle, a folder or a zip: bromigos context import ~/my-context.zip --check")
+    try:
+        bundle = C.read_bundle(pathlib.Path(os.path.expanduser(rest[0])))
+    except C.BundleError as e:
+        raise G.Bad(str(e))
+    h = C.homes()
+    skills, left = C.bundle_skills(bundle)
+    pages = C.bundle_pages(bundle)
+    check, force = bool(got.get("--check")), bool(got.get("--force"))
+    bases = [h["home"] / ".agents" / "skills"] + ([h["claude"] / "skills"] if got.get("--claude") else [])
+    done = {"added": [], "replaced": [], "kept": []}
+    for skill, files in skills.items():
+        for base in bases:
+            there = (base / skill).exists()
+            outcome = ("replaced" if there else "added") if (force or not there) else "kept"
+            if not check:
+                base.mkdir(parents=True, exist_ok=True)
+                outcome = C.install_skill(base, skill, files, force=force)
+            if base == bases[0]:
+                done[outcome].append(skill)
+    instructions = None
+    if "AGENTS.md" in bundle["files"]:
+        mine = h["config"] / "opencode" / "AGENTS.md"
+        instructions = {"to": str(mine), "written": False, "kept_yours": mine.exists()}
+        if not mine.exists() and not check:
+            mine.parent.mkdir(parents=True, exist_ok=True)
+            mine.write_bytes(bundle["files"]["AGENTS.md"])
+            instructions["written"] = True
+    saved = []
+    if pages and got.get("--company"):
+        s = None if check else store()
+        for page in pages:
+            saved.append({"title": page["title"], "status": "would save" if check else save_page(s, got["--company"], page)})
+    doc = {"kind": "context.import", "check": check, "bundle": bundle["manifest"].get("name"), "skills": done, "left_out": left,
+           "instructions": instructions, "pages": saved, "pages_in_bundle": len(pages)}
+    if got.get("--json"):
+        print(json.dumps(doc, indent=1, ensure_ascii=False))
+    else:
+        verb = "Would bring in" if check else "Brought in"
+        print(f"{verb} {bundle['manifest'].get('name')}:")
+        print(f"  Skills: {len(done['added'])} added, {len(done['replaced'])} replaced, {len(done['kept'])} kept as you had them"
+              + (" (--force replaces them)" if done["kept"] else ""))
+        for row in left:
+            print(f"  Left out {row['skill']}: {row['why']}")
+        if instructions:
+            if instructions["kept_yours"]:
+                print(f"  Instructions: you have your own at {G.home_short(instructions['to'])}; the bundle's AGENTS.md is left in the bundle")
+            else:
+                print(f"  Instructions: {'would be' if check else 'now'} {G.home_short(instructions['to'])} (ghost and OpenCode read it)")
+        if pages and not got.get("--company"):
+            print(f"  Pages: {len(pages)} in the bundle; add --company NAME to save them as that company's Dossiers")
+        elif saved:
+            print(f"  Pages: {len(saved)} {'would be saved' if check else 'saved'} as {got['--company']}'s Dossiers")
+    return LEFT_OUT if left else G.OK
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(USAGE)
+        return G.OK if argv else G.BAD
+    verb, rest = argv[0], argv[1:]
+    try:
+        if verb == "export":
+            return export(rest)
+        if verb == "import":
+            return import_(rest)
+        raise G.Bad(f"unknown verb {G.clean(verb, 30)}: export or import")
+    except C.BundleError as e:
+        say(str(e))
+        return G.BAD
+    except G.Unreachable as e:
+        say(f"your lab didn't answer ({G.lab_unreachable(e)}). Run the same command again.")
+        return e.code
+    except G.Problem as e:
+        say(e.words)
+        return e.code
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

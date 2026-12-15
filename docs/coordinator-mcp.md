@@ -1,4 +1,4 @@
-# The coordinator's MCP server (`bromigos mcp`)
+# VECTOR's MCP server (`bromigos mcp`), used by the coordinator
 
 The coordinator is the Claude Code session that runs the build on the owner's workstation: it reads how work flows, reviews and merges, briefs builders and answers what the system can answer. Until this server it did all of that through `gh`, `kubectl` reads, shell scripts and GitHub issues, with no direct line to the lead, VECTOR, the runs, the session store or the trackers. `bromigos mcp` is that line: an MCP server on stdio whose tools read and act on the lab's session store as a seat of its own.
 
@@ -26,7 +26,7 @@ The server targets **MCP 2026-07-28** and the August 2026 roadmap, through the o
 
 ### Over HTTP, later
 
-The transport is stdio, and the server object is built apart from it (`server()`), so Streamable HTTP for the lab is the SDK's stateless Streamable HTTP app on the same object. It isn't served yet (`--transport http` refuses, in words): over the network a seat's password grant is not enough. The design:
+The transport is stdio, and the server object is built apart from it (`server()`), so Streamable HTTP for the lab is the SDK's stateless Streamable HTTP app on the same object. Over the network it isn't served yet (`--transport http` refuses, in words): a seat's password grant is not enough. The one exception is the reads on the loopback, above. The design:
 
 - **OAuth 2.1** with the lab's authorization server (Hydra) as the authorization server and this server as a protected resource: Protected Resource Metadata (RFC 9728) names it; a client gets a token by the authorization-code flow with PKCE (a person's client) or client credentials (a seat), with the resource indicator (RFC 8707) so a token for this server is good for nothing else.
 - **DPoP-bound tokens** (RFC 9449): each request carries a proof signed with the client's key, so a token that leaks is useless without the key.
@@ -35,9 +35,30 @@ The transport is stdio, and the server object is built apart from it (`server()`
 
 MCP Apps (`ui://` resources), such as a flow dashboard with this text as its fallback, are for later.
 
+## VECTOR's reads in the lab (`--tools reads`)
+
+VECTOR's brain (the `bromigo-brodec` Hermes release in the lab) reads how each company is doing through this same server, so it answers with the workstation off (orchestrator design 2026-12-12, P1-5). It runs as a second container in the brain's own pod, from the image `ghcr.io/bromigos-org/bromigos-mcp` (`packaging/containers/bromigos-mcp/`, published by `.github/workflows/mcp-image.yml` from the released `bromigos-core`):
+
+```
+bromigos mcp serve --seat vector --tools reads --transport http --listen 127.0.0.1:8765
+```
+
+- **The reads alone.** `--tools reads` lists `flow`, `search`, `seat`, `runs`, `run`, `tickets`, `channel`, `needs_you`, `request`, `sessions`, `session`, `notes`, `pages`, `page`, `usage` and `doctor`, each callable by its name; `act`, every write and a company's calls and Drive documents are not served, and a call to one is refused before the store is asked. `search` lists only those tools.
+- **Loopback only.** Streamable HTTP (stateless, JSON answers) is served only with `--tools reads` and only on `127.0.0.1`, `::1` or `localhost`; anything else is refused as before. Only the containers of the brain's own pod reach it.
+- **As VECTOR's own seat.** It signs in as the seat `vector` (VECTOR's own Bromigos account), a member of each company that adds it, with the role that company grants; the store bounds what it reads. In the pod there is no platform checkout and no `vault` command, so `BROMIGOS_SEAT_IDENTIFIER` and `BROMIGOS_SEAT_PASSWORD_FILE` (mounted from the seat's Vault entry by the chart's ExternalSecret) say who it is. Until that file exists every tool answers "the seat vector has no password here yet", and the brain says so.
+- **The store's address** is `/config/bromigos/ghosts.toml`'s `url` (a ConfigMap), as for `bromigos ghosts`.
+
 ## Who it is: a seat, never the owner
 
-The server signs in as a **seat**: a service identity of the platform, defined in the platform repository (`identity/kratos/service-identities/<name>.json`) like the lab's sandbox tester and desk check. The coordinator's is `coordinator`. It is a **member** (never an owner) of each company it coordinates, in the session store's members list. So the store itself bounds it: an owners' page, an owners' line, an owner's direction to VECTOR, a reserved question and an owner's order are refused to it there, whatever the client asks.
+> **The seat is scaffolding (orchestrator design 2026-12-12, §2).** The target has no VECTOR
+> seat in any company: each person's VECTOR acts with **that person's own membership and role**,
+> by delegation (`bromigos vector connect`, `lib/bromigos_delegate.py`, the platform's client
+> `vector`, bound to VECTOR's key with DPoP). The seat stays only until delegation works end to
+> end. Then it retires in two steps: these tools sign in through the same delegated path, as a
+> client of their own, and after 14 days with no seat call its member rows, its `seat: vector`
+> handling in the store, its Vault entry and `vector.json` are removed (P3-8).
+
+The server signs in as a **seat**: a service identity of the platform, defined in the platform repository (`identity/kratos/service-identities/<name>.json`) like the lab's sandbox tester and desk check. Since 2026-12-12 it is **VECTOR's own account**, `vector` (owner's decision): the one agent above the companies, and the only such identity. Its sign-in address is VECTOR's own Google Workspace seat. It was the coordinator's seat (`coordinator`), renamed in place by the platform's seeder (`metadata_public.formerly`), so its account id, its memberships and every record stay, and `--seat coordinator` still means `vector` while the move lasts. It is a **member** of each company that chooses to add it, with the role that company grants (our own company: a member with `seat: vector`; another company: only what that company's own session decides), in the session store's members list. So the store itself bounds it: an owners' page, an owners' line, an owner's direction to VECTOR, a reserved question and an owner's order are refused to it there, whatever the client asks.
 
 - **Its sign-in identifier and where its password is** come from that definition (`traits.email`, `password_in_vault`), read from your checkout of the platform repository: `$BROMIGOS_PLATFORM_REPO`, else `repos.platform` in your private overlay.
 - **The password** is read with the `vault` command, with the Vault token the process has. The coordinator's session runs with the builders' narrow token (its `VAULT_CONFIG_PATH` names the builders' token helper), and the builders' Vault policy reads the seat's entry. The password is held in memory for one sign-in, never printed, logged or written.
@@ -50,10 +71,10 @@ The server signs in as a **seat**: a service identity of the platform, defined i
 The definition is a platform pull request; the Vault policy line is a lab pull request (the builders' reads). Then one command, with the owner's own Vault login and gcloud sign-in:
 
 ```
-bromigos lab identity add coordinator --apply
+bromigos lab identity add vector --apply
 ```
 
-It puts a random password in Vault where the definition says, seeds the identity (printing its account id), and runs the lab's Vault play with the definition's tag (`builders`), so the builders' token can read the password. The account id it prints goes into the session store's members list for each company, as `member` (a lab pull request). `bromigos mcp check` then signs in and lists the companies and roles.
+For `vector`, the definition keeps the coordinator's Vault entry, so the password already there is kept and the seeder renames the coordinator's identity to VECTOR's in place (`service_identity_renamed`). For a new seat, it puts a random password in Vault where the definition says, seeds the identity (printing its account id), and runs the lab's Vault play with the definition's tag (`builders`), so the builders' token can read the password. The account id it prints goes into the session store's members list for each company, as `member` (a lab pull request). `bromigos mcp check` then signs in and lists the companies and roles.
 
 ## Install
 
@@ -66,6 +87,8 @@ adds the server to `DIR/.mcp.json` (Claude Code's project servers) and turns it 
 ## The tools
 
 Every tool answers one JSON object (MCP `structuredContent`, as its `outputSchema` says, beside a short text); a refusal is an error result with `error` in words and, from the store, its `status`. A number the store can't know is null with its reason, never a zero. Arguments are held to the tool's `inputSchema` before the store is asked: a whole number sent as `7.0` or `"7"` is sent as 7, and one outside its range (days are 7 to 90, as the store's `/v1/stats` takes them) is refused here in words that name the range, where the store would answer only "bad request". `tests/ghosts/store_contract.json` is what the store accepts on these reads; the tests' stand-in store refuses the rest as the store does, and the store's own tests hold it to the same file.
+
+**When the store is down.** A failed call says which way it failed, in `failure` and the text's first words: `store unreachable` (no answer: refused, dropped or timed out), `store unavailable` (it, or the proxy before it, answered 502, 503 or 504), `signed out` (the seat's sign-in was refused even after a fresh one, or the seat couldn't sign in) or `refused` (the store said no). The server outlives an outage: each call asks the store anew (nothing of a failed call is kept for the next), signs the seat in again when its token is near expiry, tries a 502/503/504 twice more after its `Retry-After` (at most 4 s a wait; 0.5 s then 1 s without one), tries a read whose connection dropped or was refused twice more on a new connection (never a write, which may have arrived, nor a timeout), and gives a token the store refuses (401 or 403) one fresh sign-in. So the first call after the store is back answers. Until 2026-12-12 it kept the first failure for its whole life: after the store's crash loop of 2026-12-11 every call answered `refused: error 503` without reaching the store until Claude Code restarted it.
 
 ### The entry set
 
@@ -117,6 +140,9 @@ Full capability by default: every write the store lets a member make. Each carri
 | `propose_ticket` | the same | a decision-ready ticket (title, why, done when, size) asked of the lead, who files it as a proposal |
 | `decide_proposal` | `POST /v1/t/{c}/intake/{ref}/decide` | accept (promote) or decline a proposal in the tracker's intake: an owners' choice the coordinator's seat may also make (below) |
 | `close_card` | `POST /v1/t/{c}/cards/{ref}/close` | close a card whose work needs nothing more, `done` or `not_planned`, with a required one-line `reason` (at most 300 characters) the closed issue or item carries: a ghost's ticket (`GS-12`, `ses_…`, `org/repo#34`: its GitHub issue, closed by the tick) or a tracker item (`PROJ-5` or `plane:PROJ-5`: through Plane or Linear, said done once the tracker took it). Refused for a card that is running, closed already, or still in the tracker's intake (`decide_proposal` decides those). An owners' choice the coordinator's seat may also make (below) |
+| `label_item` | `POST /v1/t/{c}/seat/tracker`, `op: label` | put a label on a tracker item (`PROJ-5`, `plane:PROJ-5`, `linear:ENG-3`), with a comment saying VECTOR did it and an optional one-line `reason`. The label must exist in the tracker (found, never made: a missing one is refused, the comment stays). Never a label that starts or holds work: a ready label, `queued`, `needs-owner`, `needs-founder`, `for:lead`, `for:coordinator`, `moved`, `agent-filed`, `shipping:…`, `kind:…` (refused here before anything is sent, and by the store and the broker) |
+| `link_issue` | `POST /v1/t/{c}/seat/tracker`, `op: link` | link a GitHub issue or pull request (its address, or `org/repo#34`) to a tracker item: Plane's link, Linear's attachment, with a comment saying so |
+| `file_ticket` | `POST /v1/t/{c}/seat/tracker`, `op: file` | file a decision-ready ticket (title, why, done when, size; optional `labels`) in the company's tracker directly, not through the lead: an ordinary item labelled `agent-filed`, never ready for a ghost. `project` names the tracker project when the company has more than one. Its answer gives the new item's `ref` and `url` |
 | `answer_request` | `POST /v1/t/{c}/requests/{id}/answer` | answers an open question on the system's behalf. Refused here, before anything is sent, for a reserved one, a founder question, one the seat isn't eligible for, or a choice that isn't an option; the store refuses the same |
 | `note_session` | `POST /v1/t/{c}/sessions/{id}/messages` | a note, or an ask that wants a reply |
 | `order_session` | `POST /v1/t/{c}/sessions/{id}/orders` | stop, pause or resume; a member's is an ask that an owner's yes carries out |
@@ -134,14 +160,15 @@ A write whose work outlives its call (a job run now: the shift doctor's checks, 
 
 A database migration batch would be a task the same way; the store serves no migration to a seat, so there is none here.
 
-**The coordinator's seat.** Running a job now, deciding intake and closing a card are owners' choices in the store; the seat may also make those three, and nothing else an owner may, once its member row in the store's configuration says `seat: coordinator` (`{sub, role: member, seat: coordinator}`, agents#2255, the chart's members list, homelab#779). Even then an owners-only job, an owners-only item or card, a stop or proposal that is the owner's, an item labelled `needs-owner` and anything a founder question is open on stay the founders'. The store records them `by: coordinator`. Without the row, or for those, the tool says why in words.
+**VECTOR's seat.** Running a job now, deciding intake and closing a card are owners' choices in the store; the seat may also make those three, and nothing else an owner may, once its member row in the store's configuration says `seat: vector` (`{sub, role: member, seat: vector}`; the store still takes `seat: coordinator` as the same seat during the move; agents#2255, the chart's members list, homelab#779). Even then an owners-only job, an owners-only item or card, a stop or proposal that is the owner's, an item labelled `needs-owner` and anything a founder question is open on stay the founders'. The store records them `by: vector` (older records say `by: coordinator`, the same identity), with `asked_by` when a person's request started the act. Reserved acts (money, arming, funds, legal, secrets, sending as a person: a reserved request, the mailbox's sends and decisions, a founder's export, owners' switches) are refused to VECTOR's account with `403 needs_person` and the one step the person takes, whatever role a company gives it. Without the row, or for those, the tool says why in words.
+
+**The seat's tracker writes.** `label_item`, `link_issue` and `file_ticket` are VECTOR's seat's alone (a member row with `seat: vector`; any other member or an owner is told to edit the tracker directly). The store asks the company's account broker, which makes the write through its own Plane or Linear client, as the tick's updates and creates are made, keyed by the call's key (`seat/<key>`): the same key again answers `result: present`, never a second label, link or item (agents#3067: docs/sessions.md, "The seat's tracker writes", and docs/plane.md, "VECTOR's seat's writes"). An owners-only item and one a founder question is open on stay the founders'. Per company the broker makes at most 120 labels and links and 20 new items a day, and each new item also takes one of the business's 40 daily creates; past that the tool says `daily_cap`. The store records each `by: vector` with the op, the ref and the outcome, never a label, an address, a title or a word. Closing an item is `close_card`.
 
 What stays the owner's is the store's to refuse: an owner's direction to VECTOR (a message with no target), owners' pages and lines, reserved questions, an owner's order, page rights, switches and budgets.
 
 ### Not yet served by the store
 
 - **The model gateway's spend per route and per role.** `usage.gateway` says `unavailable` with what it needs: a read of the gateway's spend on the store's people's port (BROMI-1959).
-- **Tracker writes beyond intake and closing** (label, link a GitHub issue, file a ticket directly) go through the broker's tracker clients, which only a company's tick may call today (BROMI-1958). Until a route for a member seat exists, `propose_ticket` asks the lead.
 - **One shift doctor check alone**: the doctor runs all its checks as one scheduled job (`run_job shift-doctor`).
 
 ## Tests

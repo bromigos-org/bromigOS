@@ -389,6 +389,24 @@ bromigos connect github --company example-co --lab-pins --check    # write nothi
 
 The start carries `"lab_pins": true`; the rest is the same flow. The lab's answer names the one repository (`repository`, from the lab's settings) and a description with exactly `contents: write`, `pull_requests: write` and `metadata: read`, no webhook and no events; the command starts nothing for any other. The install step names that repository alone. An App the lab holds already answers `already` (installed) or `install` (its install page). A lab whose settings name no repository answers 409 (`no_lab_pins_repository`), and a receiver from before the App refuses the field; the command says each in plain words and starts nothing (exit 3). `--events` and `--lab-pins` together are a bad option (exit 2).
 
+**The scheduled jobs' App** (`--schedule`; the engine's docs/schedules.md, "The scheduled jobs' own budget"). A fourth App per company. The company's scheduled jobs mint their GitHub tokens from it, so they spend an hourly GitHub allowance of their own instead of the one the planner's tick and the work runs share:
+
+```text
+bromigos connect github --company example-co --schedule            # make it
+bromigos connect github --company example-co --schedule --check    # write nothing, start nothing
+```
+
+The start carries `"schedule": true`; the rest is the same flow. The lab's answer has a description with exactly `actions: write`, `issues: write`, `pull_requests: write`, `checks: read`, `statuses: read`, `contents: read` and `metadata: read`, no webhook and no events; the command starts nothing for any other. The install step names the repositories the lab lists (`to_tick`: the company's work repositories and its control repository), or says them in words when it lists none. An App the lab holds already answers `already` (installed) or `install` (its install page). A receiver from before the App refuses the field, and the command says so in plain words and starts nothing (exit 3): the scheduled jobs go on minting from the company's GitHub App. Only one of `--events`, `--lab-pins`, `--schedule` and `--merge-queue` at a time (exit 2 otherwise).
+
+**The merge queue's App** (`--merge-queue`; the engine's docs/merge-queue.md). A fifth App per company, for the merge queue that runs in the lab (the lab's `helm/merge-queue`): it pushes its queue commits, merges on green, labels and comments, and reruns a failed job once, under its own identity instead of a person's sign-in. It is the scheduled jobs' flow with other names and permissions: both are rows of `APP_KINDS` (here in lib/bromigos_ghosts.py, and in the engine's sessions/connect.py), so the command, its checks and its words are one code path.
+
+```
+bromigos connect github --company example-co --merge-queue            # make it
+bromigos connect github --company example-co --merge-queue --check    # write nothing, start nothing
+```
+
+The start carries `"merge_queue": true`. The description has exactly `actions`, `contents`, `issues` and `pull_requests: write`, and `checks`, `statuses` and `metadata: read`, no webhook and no events. The lab keeps `github-merge-queue-app-id`, `-key` and `-installation`, which the queue's chart reads. A receiver from before it refuses the field, and the command says so and starts nothing (exit 3): the merge queue goes on running on the workstation.
+
 ### The Claude pool
 
 Every Claude subscription the agents work on is in one development pool that every company shares (the engine's docs/accounts.md). `bromigos connect claude` (`lib/bromigos_claude_connect.py`) adds one, once, for every company; `--rotate N` gives account N a new token; `--number N --label NAME` only names one; `--label NAME` names a new one. There is no `--company`.

@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 COMPANY = "example-co"
 PASSWORD = "a-long-test-password-not-a-real-one"
-IDENTIFIER = "coordinator@coordinator.invalid"
+IDENTIFIER = "vector@seat.invalid"
 SES = "ses_0k2m4n6p8q0r2s4t6v8w0x2y4z"
 SES_DOCTOR = "ses_1a3b5c7d9e1f3g5h7j9k1m3n5p"
 REQ = "req_0a1b2c3d4e5f6g7h8j9k0m1n2p"
@@ -156,9 +156,14 @@ class StoreState:
         self.requests = []      # (method, path, query, token, body)
         self.keys = set()       # idempotency keys the writes carried
         self.role = "member"    # the seat's role in example-co
-        self.seat = False       # its member row says `seat: coordinator`
+        self.seat = False       # its member row says `seat: vector`
         self.job = {"job_id": "shift-doctor", "runs": [], "changes": []}     # GET /v1/t/{c}/schedules/shift-doctor's `job`
         self.lock = threading.Lock()
+        self.down = False       # an outage: 503 to everything (2026-12-11, the store crash-looping)
+        self.busy = 0           # 503 to this many requests, then answer
+        self.retry_after = "1"  # what a 503 asks for
+        self.drops = 0          # close this many connections without an answer (a dropped keep-alive)
+        self.revoked = set()    # tokens answered 403 (revoked before their expiry)
 
 
 class StoreHandler(BaseHTTPRequestHandler):
@@ -184,6 +189,25 @@ class StoreHandler(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(n) or b"{}") if n else None
         with st.lock:
             st.requests.append((method, u.path, qs, token, body))
+            drop = st.drops > 0
+            st.drops -= 1 if drop else 0
+            busy = st.down or st.busy > 0
+            st.busy -= 1 if st.busy > 0 and not st.down else 0
+        if drop:
+            self.close_connection = True
+            return
+        if busy:
+            self.send_response(503)
+            if st.retry_after is not None:
+                self.send_header("Retry-After", st.retry_after)
+            raw = json.dumps({"schema": 1, "error": {"code": "unavailable", "message": "the store is starting"}}).encode()
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+        if token in st.revoked:
+            return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "token revoked"}})
         if token not in st.tokens:
             return self.send_json(401, {"schema": 1, "error": {"code": "unauthorized", "message": "token expired"}})
         if method == "GET" and contract_refuses(u.path, u.query):
@@ -238,20 +262,46 @@ class StoreHandler(BaseHTTPRequestHandler):
         """The coordinator's seat's reads, as the store answers once the company's broker has: the seat's alone."""
         st = self.state
         if not st.seat:
-            return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "the coordinator's seat's reads"}})
+            return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "VECTOR's seat's reads"}})
         op, args = body.get("op"), body.get("args") or {}
         if body.get("schema") != 1 or op not in SEAT_READS:
             return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
         if args.get("file_id") == CUSTOMER_FILE:
             return self.send_json(422, {"schema": 1, "error": {"code": "refused",
                                                                 "message": "file_id: marked as holding customer data; its content stays out of the lab"}})
-        return self.send_json(200, {"schema": 1, "op": op, "by": "coordinator", "data": SEAT_READS[op](args)})
+        return self.send_json(200, {"schema": 1, "op": op, "by": "vector", "data": SEAT_READS[op](args)})
+
+    def _seat_tracker(self, body):
+        """VECTOR's seat's tracker writes, as the store answers once the company's broker made them: the seat's
+        alone, never an owners-only item (EXA-9), a key seen before is `present` (agents sessions/seatwrites.py)."""
+        st = self.state
+        if not st.seat:
+            return self.send_json(403, {"schema": 1, "error": {"code": "forbidden",
+                                                                "message": "VECTOR's seat's tracker writes; a person edits the tracker directly"}})
+        op, key = body.get("op"), body.get("key")
+        if body.get("schema") != 1 or op not in ("label", "link", "file") or not re.fullmatch(r"[0-9a-f]{32}", str(key)) \
+                or set(body) - {"schema", "key", "op", "ref", "label", "url", "reason", "title", "text", "project", "labels"}:
+            return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
+        if body.get("ref") == "EXA-9":
+            return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "an owners-only item is the owners' to change"}})
+        if op == "label" and body.get("label") == "nope":
+            return self.send_json(422, {"schema": 1, "error": {"code": "refused",
+                                                                "message": "no label named nope in EXA: labels are found, never made"}})
+        with st.lock:
+            dup = ("tracker", key) in st.keys
+            st.keys.add(("tracker", key))
+        data = ({"result": "present" if dup else "created", "ref": "EXA-41", "url": "https://plane.example/EXA-41", "project": "EXA"}
+                if op == "file" else {"result": "present" if dup else "posted", "ref": body.get("ref")})
+        return self.send_json(200, {"schema": 1, "op": op, "by": "vector", "tracker": "plane", "project": "EXA",
+                                    **({"ref": body["ref"]} if body.get("ref") else {}), "data": data})
 
     def _write(self, rest, body):
         """The writes, as the store answers a member: an owner's thing is refused; a key seen before is `duplicate`."""
         st = self.state
         if rest == ["seat", "read"]:
             return self._seat_read(body)
+        if rest == ["seat", "tracker"]:
+            return self._seat_tracker(body)
         with st.lock:
             dup = body.get("key") in st.keys or body.get("answer_key") in st.keys
             st.keys.add(body.get("key") or body.get("answer_key"))
@@ -265,7 +315,7 @@ class StoreHandler(BaseHTTPRequestHandler):
             return self.send_json(202, {"schema": 1, "status": "queued", "choice_id": "chc_2", "choice": body.get("choice")})
         if len(rest) == 3 and rest[0] == "cards" and rest[2] == "close":
             if st.role != "owner" and not st.seat:
-                return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "closing a card is the owners' and the coordinator's"}})
+                return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "closing a card is the owners' and VECTOR's"}})
             if rest[1] == "EXA-9":
                 return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "this item waits for the founders: they decide it"}})
             if not body.get("reason") or body.get("outcome") not in ("done", "not_planned"):

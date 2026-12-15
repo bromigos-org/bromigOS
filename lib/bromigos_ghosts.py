@@ -26,6 +26,7 @@ import socket
 import sys
 import time
 import tomllib
+from typing import NamedTuple
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -47,6 +48,8 @@ EVENT_PAGE = 200
 EVENT_PAGES = 25                  # show reads at most this many pages (5000 events)
 LIVE_S = 180                      # a Claude Code transcript written this recently is live
 BRODEC_TIMEOUT_S = 5
+BUSY = (502, 503, 504)            # the store (or the proxy before it) couldn't take the request: nothing was done
+RETRY_WAIT_S = 4.0                # longest wait before one more try, whatever Retry-After asks
 BRODEC_MAX = 64 << 20             # longest brodecd answer read
 BRODEC_API = 1                    # brodec_proto::API_VERSION
 TAIL_SCAN = 64 << 20              # how far back a transcript is searched for its title
@@ -358,6 +361,21 @@ def _refusal(status, said, raw, headers):
                        status, body)
 
 
+def retry_after(value):
+    """Retry-After in seconds (delta-seconds or an HTTP date), or None when absent or unreadable."""
+    if not value:
+        return None
+    value = str(value).strip()
+    if value.isdigit():
+        return float(value)
+    try:
+        import email.utils
+        when = email.utils.parsedate_to_datetime(value)
+    except (TypeError, ValueError, IndexError):
+        return None
+    return max(0.0, when.timestamp() - now()) if when is not None else None
+
+
 def _error_words(body):
     try:
         d = json.loads(body)
@@ -372,8 +390,11 @@ def _error_words(body):
 class Store:
     """The session store's read API (port 8092): GET with the bearer token, JSON back."""
 
-    def __init__(self, url, token=None, refresh=None, cache=None, timeout=TIMEOUT_S):
+    def __init__(self, url, token=None, refresh=None, cache=None, timeout=TIMEOUT_S, delegation=None):
         self.url = url
+        # A person's delegation to VECTOR (lib/bromigos_delegate.py): each call carries `DPoP <token>`
+        # and a proof signed by VECTOR's key, never a bearer token.
+        self.delegation = delegation
         self._token_fn = token or (lambda: _default_token())
         self._refresh_fn = refresh or (lambda used=None: _default_refresh(used))
         self._own_sign_in = refresh is None       # the person's own `bromigos login`, not a service token
@@ -383,10 +404,21 @@ class Store:
         self.down = None           # why the store didn't answer, once it hasn't
         self.stale = None          # the oldest cached answer shown instead: its time
         self.offline_ok = True     # answer from the cache when the store doesn't (not while watching)
+        # A long-lived client (the coordinator's MCP server) turns these on; a one-shot command keeps them off:
+        self.retries = 0           # more tries after a 502/503/504, or (a GET's) a dropped or refused connection
+        self.refresh_on = (401,)   # statuses that get one try with a fresh token
+        self.sleep = sleep
 
     @property
     def host(self):
         return urllib.parse.urlsplit(self.url).netloc
+
+    def fresh(self):
+        """Forget what one command keeps: that the store didn't answer, how stale the cache was, and the
+        token (its source is asked again, and a seat's signs in again once its token is near expiry)."""
+        self.down = None
+        self.stale = None
+        self._token = None
 
     def token(self):
         if self._token is None:
@@ -397,12 +429,17 @@ class Store:
         return self._token
 
     def _request(self, path, headers=None, timeout=None, method="GET", body=None):
-        """An open response for METHOD path, after one refresh on 401. Raises Problem; a refusal
-        carries the HTTP status and the store's JSON body (`.status`, `.body`)."""
+        """An open response for METHOD path, after one refresh on 401 (and on each status in
+        self.refresh_on). With self.retries, a 502/503/504 and a GET's lost connection are tried
+        again, each on a new connection, after Retry-After (at most RETRY_WAIT_S) or a short backoff.
+        Raises Problem; a refusal carries the HTTP status and the store's JSON body (`.status`, `.body`)."""
         data = json.dumps(body).encode() if body is not None else None
-        for attempt in (0, 1):
+        refreshed, tries = False, 0
+        while True:
+            auth = (self.delegation.headers(method, self.url + path) if self.delegation is not None
+                    else {"Authorization": f"Bearer {self.token()}"})
             req = urllib.request.Request(self.url + path, data=data, method=method, headers={
-                "Authorization": f"Bearer {self.token()}", "Accept": "application/json",
+                **auth, "Accept": "application/json",
                 "User-Agent": "bromigos-ghosts/1", **({"Content-Type": "application/json"} if data else {}),
                 **(headers or {})})
             try:
@@ -411,7 +448,12 @@ class Store:
                 raw = e.read(64 << 10)
                 e.close()
                 said = _error_words(raw)
-                if e.code == 401 and attempt == 0:
+                if self.delegation is not None and e.code == 401 and not refreshed:
+                    refreshed = True
+                    self.delegation.forget()     # the next try refreshes, and finds a revoked grant out
+                    continue
+                if self.delegation is None and e.code in self.refresh_on and not refreshed:
+                    refreshed = True
                     used, self._token = self._token, None
                     # (with BROMIGOS_TOKEN set the default refresh is None: that token is used
                     # alone, and the keyring isn't read)
@@ -419,15 +461,32 @@ class Store:
                     if fresh:
                         self._token = fresh
                         continue
-                    if self._own_sign_in and used and used == _env_token():
+                    if e.code == 401 and self._own_sign_in and used and used == _env_token():
                         raise Denied(ENV_TOKEN_REFUSED, 401, _refusal(e.code, said, raw, e.headers).body)
-                    if self._own_sign_in and _signed_out_words() == SIGN_IN_EXPIRED:
+                    if e.code == 401 and self._own_sign_in and _signed_out_words() == SIGN_IN_EXPIRED:
                         raise SignedOut(SIGN_IN_EXPIRED, 401, {})
+                if e.code in BUSY and tries < self.retries:
+                    self.sleep(self._wait(tries, e.headers))
+                    tries += 1
+                    continue
                 raise _refusal(e.code, said, raw, e.headers)
             except (urllib.error.URLError, OSError, ValueError) as e:
                 reason = getattr(e, "reason", None) or e
+                # A dropped, reset or refused connection is tried again on a new one; a timeout isn't
+                # (the store took the time already), nor a write that may have arrived.
+                if (method == "GET" and isinstance(reason, OSError) and not isinstance(reason, TimeoutError)
+                        and tries < self.retries):
+                    self.sleep(self._wait(tries, None))
+                    tries += 1
+                    continue
                 raise Unreachable(clean(str(reason), 120) or "no answer")
-        raise Denied("the store refused your sign-in. Run `bromigos login` again.")
+
+    @staticmethod
+    def _wait(tries, headers):
+        """Seconds before the next try: the store's Retry-After (seconds or a date), else 0.5, 1, 2 …;
+        never more than RETRY_WAIT_S."""
+        asked = retry_after(headers.get("Retry-After") if headers else None)
+        return min(RETRY_WAIT_S, asked if asked is not None else 0.5 * (2 ** tries))
 
     def send(self, method, path, body, params=None, timeout=None):
         """The JSON answer to a write (POST or PUT with a JSON body), or to a read the store answers
@@ -452,6 +511,7 @@ class Store:
         """The JSON answer to GET path?params. When the store doesn't answer, the last answer
         kept for it (self.stale says how old), else Unreachable."""
         full = self._path(path, params)
+        missed = None
         if self.down is None:
             try:
                 with self._request(full) as r:
@@ -469,9 +529,9 @@ class Store:
                     self.cache.put(full, body, now())
                 return body
             except Unreachable as e:
-                self.down = e.words
+                self.down, missed = e.words, e
         if not self.offline_ok:
-            raise Unreachable(self.down)
+            raise missed or Unreachable(self.down)        # this request's own, with its status
         hit = self.cache.get(full) if cached else None
         if hit is None:
             raise Unreachable(f"the session store at {self.host} didn't answer: {self.down}. "
@@ -2801,8 +2861,12 @@ def catch_loopback(port, state, wait_s=600):
             if ok:
                 got.update(code=q.get("code"), error=q.get("error"))
                 done.set()
-            words = "Done. Go back to the terminal." if ok and q.get("code") else "Not connected. Go back to the terminal."
-            body = f"<!doctype html><meta charset=utf-8><title>bromigos connect</title><p>{words}</p>".encode()
+            import bromigos_localpage
+            done_ok = bool(ok and q.get("code"))
+            body = bromigos_localpage.page("bromigos connect · " + ("done" if done_ok else "not connected"),
+                                           "Connected" if done_ok else "Not connected", ok=done_ok, label="Bromigos · connect",
+                                           words=["Done. Go back to the terminal: it finishes the rest." if done_ok
+                                                  else "Nothing was connected. Go back to the terminal: it says why."])
             self.send_response(200 if ok else 400)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
@@ -2913,7 +2977,13 @@ GITHUB_ENTRIES = {"github-app-id": "the App's id", "github-app-key": "the App's 
                   "event-relay-key": "the company's relay key",
                   # The lab's pin bot's App (`--lab-pins`): the engine's docs/lab-pins.md.
                   "github-lab-pins-app-id": "the pin bot App's id", "github-lab-pins-app-key": "the pin bot App's private key",
-                  "github-lab-pins-app-installation": "the pin bot App's installation"}
+                  "github-lab-pins-app-installation": "the pin bot App's installation",
+                  # The scheduled jobs' App (`--schedule`): the engine's docs/schedules.md, "The scheduled jobs' own budget".
+                  "github-schedule-app-id": "the scheduled jobs' App's id", "github-schedule-app-key": "the scheduled jobs' App's private key",
+                  "github-schedule-app-installation": "the scheduled jobs' App's installation",
+                  # The merge queue's App (`--merge-queue`): the engine's docs/merge-queue.md.
+                  "github-merge-queue-app-id": "the merge queue's App's id", "github-merge-queue-app-key": "the merge queue's App's private key",
+                  "github-merge-queue-app-installation": "the merge queue's App's installation"}
 GITHUB_STATES = {"made": ("●", "made"), "already": ("●", "already there"), "would_make": ("○", "would be made"),
                  "failed": ("✕", "failed")}
 GITHUB_WORKS = ("What works now: the lead reads the company's files when it answers a ghost's question, and each ghost's "
@@ -2945,6 +3015,80 @@ def lab_pins_install_words(repository):
             "repositories.")
 
 
+# The scheduled jobs' App (`--schedule`; the engine's docs/schedules.md, "The scheduled jobs' own
+# budget"): the company's scheduled jobs mint their GitHub tokens from it, so they spend an hourly
+# allowance of their own instead of the one the planner's tick and the work runs share. Exactly
+# the permissions they mint with today.
+GITHUB_SCHEDULE_PERMISSIONS = {"actions": "write", "checks": "read", "contents": "read", "issues": "write", "metadata": "read",
+                               "pull_requests": "write", "statuses": "read"}
+GITHUB_SCHEDULE_WORKS = ("What works now: once the lab has picked up the App (about ten minutes), the company's scheduled jobs "
+                         "mint their GitHub tokens from it, so they spend a GitHub allowance of their own and no longer starve the "
+                         "planner's tick, or get starved by it. Without it, or whenever it can't be used, they mint from the "
+                         "company's GitHub App as before.")
+
+
+# The merge queue's App (`--merge-queue`; the engine's docs/merge-queue.md): the lab's merge queue
+# pushes its queue commits, merges on green, and labels and comments under it, with no person's
+# sign-in. Exactly what the queue does today.
+GITHUB_MERGE_QUEUE_PERMISSIONS = {"actions": "write", "checks": "read", "contents": "write", "issues": "write", "metadata": "read",
+                                  "pull_requests": "write", "statuses": "read"}
+GITHUB_MERGE_QUEUE_WORKS = ("What works now: once the lab has picked up the App (about ten minutes), the merge queue in the lab "
+                            "signs in with it: it pushes its queue commits, merges on green and comments as the App, never as a "
+                            "person. Until the lab's queue drives a repository, it only watches it.")
+
+
+class AppKind(NamedTuple):
+    """One single-job App the lab makes by the same two clicks (the engine's sessions/connect.py
+    APP_KINDS): its flag, Start's field, its name in words, its permissions and what it changes."""
+    kind: str
+    flag: str
+    body: str
+    noun: str            # "scheduled jobs' App"
+    permissions: dict
+    works: str
+    making: str          # what Create makes, with {company} and {org}
+    install_to: str      # where to install it when the lab lists no repositories
+    holds: str           # its permissions in words, as they should be
+    does: str            # what it does with its writes
+    older: str           # an older receiver's refusal, after "Nothing was started; "
+
+
+APP_KINDS = {
+    "schedule": AppKind(
+        "schedule", "--schedule", "schedule", "scheduled jobs' App", GITHUB_SCHEDULE_PERMISSIONS, GITHUB_SCHEDULE_WORKS,
+        "Making {company}'s scheduled jobs' App in {org}. Its scheduled jobs mint their GitHub tokens from it, so they spend a "
+        "GitHub allowance of their own, not the planner's. It may file their tickets and digests (issues: write) and rerun a "
+        "failed job (actions and pull requests: write); everything else it reads.",
+        "the same repositories as the fleet's App: the control repository and every work repository",
+        "actions, issues and pull requests, write, and checks, commit statuses, contents and metadata, read, nothing else",
+        "It files the scheduled jobs' tickets and digests and reruns a failed job; everything else it only reads.",
+        "the scheduled jobs go on minting from the company's GitHub App."),
+    "merge-queue": AppKind(
+        "merge-queue", "--merge-queue", "merge_queue", "merge queue's App", GITHUB_MERGE_QUEUE_PERMISSIONS, GITHUB_MERGE_QUEUE_WORKS,
+        "Making {company}'s merge queue's App in {org}. The lab's merge queue pushes its queue commits and merges on green with "
+        "it (contents and pull requests: write), labels and comments on queued pull requests (issues: write) and reruns a "
+        "failed job once (actions: write); checks and statuses it reads.",
+        "the repositories the merge queue serves (the lab's helm/merge-queue `repos`)",
+        "actions, contents, issues and pull requests, write, and checks, commit statuses and metadata, read, nothing else",
+        "It pushes the queue's commits, merges on green, labels, comments and reruns a failed job; checks and statuses it reads.",
+        "the merge queue goes on running on the workstation."),
+}
+
+
+def kind_install_words(spec, to_tick):
+    """Where to install a single-job App: the repositories the lab lists, or in words when it lists none."""
+    names = [n for n in (to_tick if isinstance(to_tick, list) else []) if isinstance(n, str) and _REPO_NAME.fullmatch(n)][:50]
+    if names:
+        listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+        return f"Now install it: choose Only select repositories, then {listed}, and press Install. Not All repositories."
+    return f"Now install it: choose Only select repositories, tick {spec.install_to}, and press Install. Not All repositories."
+
+
+def schedule_install_words(to_tick):
+    """Where to install the scheduled jobs' App (`kind_install_words`)."""
+    return kind_install_words(APP_KINDS["schedule"], to_tick)
+
+
 _REPO_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
 _ORG_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}")
 # A GitHub App's slug, and an organisation's installation page (the events App made before).
@@ -2959,7 +3103,7 @@ def return_base(url):
     return f"{parts.scheme}://{parts.netloc}".lower() if parts.scheme and parts.netloc else ""
 
 
-def github_start(store, company, check, events=False, lab_pins=False):
+def github_start(store, company, check, events=False, lab_pins=False, schedule=False, kind=""):
     """POST /v1/connect/github/start {"company", "check", "base", "events"}: the App's description
     (`manifest`) and where this computer's page posts it (`post_url`, with the lab's one-use
     state), or `already` with what the App reads, or with `check` each entry's would_make|failed.
@@ -2975,6 +3119,9 @@ def github_start(store, company, check, events=False, lab_pins=False):
         body["events"] = True
     if lab_pins:
         body["lab_pins"] = True
+    spec = APP_KINDS.get(kind or ("schedule" if schedule else ""))
+    if spec:
+        body[spec.body] = True
     base = return_base(store.url)
     try:
         try:
@@ -2991,6 +3138,11 @@ def github_start(store, company, check, events=False, lab_pins=False):
             raise Denied(f"your lab's settings name no repository for {company}'s pin bot yet, so nothing was started. The lab's "
                          "operator adds it first.", e.status, e.body)
         if lab_pins and e.reason == "lab_pins_app_unusable":
+            raise Denied(connect_error(e), e.status, e.body)
+        if spec and e.status == 400 and e.reason == "bad_request":
+            raise NotFound(f"your lab's receiver doesn't make the {spec.noun} yet (it is older than this bromigos). Nothing "
+                           f"was started; {spec.older}", 404, e.body)
+        if spec and e.reason == spec.body + "_app_unusable":
             raise Denied(connect_error(e), e.status, e.body)
         if events and e.status == 400 and e.reason == "bad_request":
             raise NotFound("your lab's receiver doesn't make the events App yet (it is older than this bromigos). Nothing was "
@@ -3072,15 +3224,21 @@ def manifest_page(post_url, manifest):
     GitHub's manifest flow requires): it sends itself, and has a button for a browser that runs
     no script."""
     import html
+    import urllib.parse as _up
+    import bromigos_localpage
     action = html.escape(post_url, quote=True)
     value = html.escape(json.dumps(manifest, separators=(",", ":")), quote=True)
-    return ("<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-            "<meta name=referrer content=no-referrer><title>bromigos connect github</title>"
-            "<body style='font:16px/1.5 system-ui,sans-serif;max-width:34em;margin:3em auto;padding:0 1em'>"
-            f"<form id=manifest method=post action=\"{action}\"><input type=hidden name=manifest value=\"{value}\">"
-            "<p>Sending the App's description to GitHub. On GitHub, press <b>Create GitHub App</b>.</p>"
+    target = _up.urlsplit(post_url)
+    origin = f"{target.scheme}://{target.netloc}"
+    form = (f"<form id=manifest method=post action=\"{action}\"><input type=hidden name=manifest value=\"{value}\">"
             "<p><button type=submit>Continue to GitHub</button></p></form>"
-            "<script>document.getElementById('manifest').submit()</script></body></html>").encode("utf-8")
+            "<script>document.getElementById('manifest').submit()</script>")
+    # This page alone posts out, to GitHub, and runs its one inline line that sends the form.
+    csp = ("default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+           f"base-uri 'none'; form-action {origin}")
+    return bromigos_localpage.page("bromigos connect github", "Sending it to GitHub", label="Bromigos · connect github",
+                                   words=["Sending the App's description to GitHub. On GitHub, press Create GitHub App."],
+                                   form=form, csp=csp, face=False)
 
 
 def serve_page(body):
@@ -3157,6 +3315,23 @@ def lab_pins_permissions_line(permissions):
             "on, and never merges.")
 
 
+def kind_permissions_line(spec, permissions):
+    """A single-job App's permissions in words: exactly its kind's; anything more or less is said,
+    never passed over."""
+    pairs = [(clean(k, 40), clean(v, 10)) for k, v in sorted((permissions or {}).items())]
+    if not pairs:
+        return "GitHub didn't say the App's permissions."
+    said = ", ".join(f"{k.replace('_', ' ')}: {v}" for k, v in pairs)
+    if dict(pairs) != spec.permissions:
+        return f"Its permissions: {said}. Not what it should hold: {spec.holds}."
+    return f"Its permissions: {said}. {spec.does}"
+
+
+def schedule_permissions_line(permissions):
+    """The scheduled jobs' App's permissions in words (`kind_permissions_line`)."""
+    return kind_permissions_line(APP_KINDS["schedule"], permissions)
+
+
 def events_permissions_line(permissions):
     """The events App's permissions in words: reads, plus the two it holds for the planner's
     heartbeat (GITHUB_EVENTS_WRITES); any other write is said, never passed over."""
@@ -3175,7 +3350,8 @@ def render_github_check(doc, company):
     out = wrap(f"Checked {company}: nothing was written and nothing was started. This only checks whether the lab could keep "
                "each part of the App; it can't tell which are there already.", "")
     out += render_github_entries(doc, company)
-    line = {"events": events_permissions_line, "lab-pins": lab_pins_permissions_line}.get(doc.get("kind"), permissions_line)
+    line = {"events": events_permissions_line, "lab-pins": lab_pins_permissions_line,
+            **{k: (lambda p, spec=spec: kind_permissions_line(spec, p)) for k, spec in APP_KINDS.items()}}.get(doc.get("kind"), permissions_line)
     asks = line(doc.get("permissions")).replace("Its permissions:", "The App would ask for:")
     out += [""] + wrap(asks, "")
     words = clean(doc.get("words"), 400)

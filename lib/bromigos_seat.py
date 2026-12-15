@@ -3,7 +3,9 @@
 A seat is a service identity of the platform, never a person: its definition is in the platform
 repository (identity/kratos/service-identities/<name>.json), and `bromigos lab identity add <name>
 --apply` makes it (its password in Vault, the identity, and the Vault policy that lets its reader
-read that password). The coordinator's seat is `coordinator`. A seat never uses the owner's
+read that password). VECTOR's seat is `vector`: VECTOR's own account, the one agent above the
+companies (owner's decision 2026-12-12). It was the coordinator's seat, renamed in place, so the
+name `coordinator` still means it (ALIASES) while the move lasts. A seat never uses the owner's
 `bromigos login`, a personal access token or a root token, and nothing here falls back to one.
 
     S.Seat(name).token()        a valid access token for the seat, signing in when it has none
@@ -16,13 +18,18 @@ Where each part comes from:
                    repos.platform in the private overlay): its traits.email is the sign-in
                    identifier, its password_in_vault ("<path> <field>") where the password is.
   the password     read with the `vault` CLI, as this process's Vault token allows (for the
-                   coordinator: the builders' narrow token, through VAULT_CONFIG_PATH's token
+                   vector: the builders' narrow token, through VAULT_CONFIG_PATH's token
                    helper), into memory for one sign-in, never printed, logged or written.
   the sign-in      the BRODEC phone's authorization-code flow with PKCE, through the account
                    site's own password login, as the lab's own checks sign in; scopes openid,
                    offline_access, lab:read, ghosts:answer and ghosts:send.
   the token        kept in this process's memory; refreshed with its refresh token; when that
                    fails, signed in again.
+
+In the lab (a pod has no checkout of the platform and no `vault` command): BROMIGOS_SEAT_IDENTIFIER
+(the seat's sign-in identifier) and BROMIGOS_SEAT_PASSWORD_FILE (a file holding its password, mounted
+from the seat's Vault entry by the chart's ExternalSecret) say both instead. The file is read for each
+sign-in, never printed, logged or kept; until it exists the seat says so and signs in to nothing.
 
 BROMIGOS_SEAT_TOKEN, when set, is a token used alone (a test's stand-in, or one made elsewhere):
 never refreshed, and nothing is read from Vault.
@@ -57,6 +64,14 @@ VAULT_REF = re.compile(r"([A-Za-z0-9/_-]{1,200}) ([A-Za-z0-9_-]{1,64})")
 MAX_HOPS = 20
 TIMEOUT_S = 30
 EARLY_S = 60          # a token this close to its end is refreshed first
+DEFAULT = "vector"
+# Earlier names of a seat, during a move: the coordinator's seat is VECTOR's now (2026-12-12).
+ALIASES = {"coordinator": "vector"}
+
+
+def seat_name(name) -> str:
+    """The seat's name today: an earlier one (`coordinator`) is the seat it became."""
+    return ALIASES.get(name, name)
 
 
 class SeatError(Exception):
@@ -121,6 +136,21 @@ def vault_password(path, field, run=subprocess.run, environ=os.environ) -> str:
         raise SeatError("Vault gave no password for the seat: it has none yet (the owner's `bromigos lab identity add` "
                         "makes it), or this Vault token may not read it")
     return out.stdout.strip()
+
+
+def file_password(path, name) -> str:
+    """The password from the file the lab mounts (the seat's Vault entry, through an ExternalSecret)."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            secret = handle.read(4096).strip()
+    except FileNotFoundError:
+        raise SeatError(f"the seat {name} has no password here yet (its Vault entry isn't written, or the lab hasn't "
+                        "synced it): its reads answer nothing until it has") from None
+    except OSError as error:
+        raise SeatError(f"the seat's password file could not be read ({type(error).__name__})") from None
+    if not secret:
+        raise SeatError(f"the seat {name}'s password file is empty")
+    return secret
 
 
 def _pkce():
@@ -226,8 +256,8 @@ def refresh_tokens(refresh_token, auth=AUTH) -> dict | None:
 class Seat:
     """One seat's sign-in, in this process's memory."""
 
-    def __init__(self, name="coordinator", environ=os.environ, password=None, run=subprocess.run, clock=time.time):
-        self.name = name
+    def __init__(self, name=DEFAULT, environ=os.environ, password=None, run=subprocess.run, clock=time.time):
+        self.name = seat_name(name)
         self.environ = environ
         self.auth = (environ.get("BROMIGOS_AUTH_URL") or AUTH).rstrip("/")
         self.account = (environ.get("BROMIGOS_ACCOUNT_URL") or ACCOUNT).rstrip("/")
@@ -239,13 +269,22 @@ class Seat:
         self.fixed = environ.get("BROMIGOS_SEAT_TOKEN", "").strip() or None
 
     def _definition(self):
+        identifier = self.environ.get("BROMIGOS_SEAT_IDENTIFIER", "").strip()
+        password_file = self.environ.get("BROMIGOS_SEAT_PASSWORD_FILE", "").strip()
+        if identifier or password_file:
+            # In the lab: both are given, or the seat says which is missing.
+            if not (identifier and "@" in identifier and password_file):
+                raise SeatError("in the lab both BROMIGOS_SEAT_IDENTIFIER (an address) and BROMIGOS_SEAT_PASSWORD_FILE are set, "
+                                "or neither")
+            return {"identifier": identifier, "file": password_file}
         return definition(self.name, platform_repo(self.environ))
 
     def who(self) -> dict:
         if self.fixed:
             return {"seat": self.name, "identifier": None, "password_from": None, "token": "BROMIGOS_SEAT_TOKEN"}
         d = self._definition()
-        return {"seat": self.name, "identifier": d["identifier"], "password_from": "vault", "token": "signed in by this process"}
+        return {"seat": self.name, "identifier": d["identifier"], "password_from": "file" if d.get("file") else "vault",
+                "token": "signed in by this process"}
 
     def _keep(self, tokens):
         self._tokens = tokens
@@ -255,7 +294,12 @@ class Seat:
 
     def _sign_in(self):
         d = self._definition()
-        secret = self._password() if self._password else vault_password(d["path"], d["field"], self._run, self.environ)
+        if self._password:
+            secret = self._password()
+        elif d.get("file"):
+            secret = file_password(d["file"], self.name)
+        else:
+            secret = vault_password(d["path"], d["field"], self._run, self.environ)
         try:
             return self._keep(sign_in(d["identifier"], secret, self.auth, self.account))
         finally:

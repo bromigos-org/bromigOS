@@ -26,6 +26,7 @@ depends=('gcc-libs' 'glibc' 'openssl' 'git'   # git: bromigos ext (extensions ar
          # packaging/check-python-imports.py fails a PR whose command imports what isn't here
          'python'
          'python-mcp>=2.3' 'python-anyio' 'python-pydantic'   # bromigos mcp serve, bromigos-ghosts-mcp
+         'uvicorn'                          # bromigos mcp serve --tools reads --transport http (the lab's reads)
          'python-qrcode' 'python-pillow')   # bromigos qr (lib/bromigos_qr.py imports both at the top)
 makedepends=('cargo' 'git' 'python')
 # openssh: the SSH sign-in's tests sign for real; python-qrcode: bromigos login's QR code
@@ -36,7 +37,7 @@ checkdepends=('desktop-file-utils' 'rsync' 'npm' 'openssh' 'python-qrcode' 'pyth
               'i3-wm')         # tests/theme_i3: i3 -C checks the X11 session's config with each theme's colours
 optdepends=('python-textual: the console welcome tour (bromigos welcome-console)'
             'python-rich: the console welcome tour (bromigos welcome-console)'
-            'python-cryptography: lab jobs that act with a sealed token (bromigos activity)'
+            'python-cryptography: lab jobs that act with a sealed token (bromigos activity), and the key of your VECTOR (bromigos vector connect)'
             'python-websockets: a lab job'"'"'s live progress from ComfyUI (bromigos activity)'
             'qrencode: the pairing QR in the console welcome tour (bromigos welcome-console)'
             'terminus-font: readable text console font sizes'
@@ -315,6 +316,9 @@ package() {
   # `bromigos mcp` (docs/coordinator-mcp.md): the coordinator's MCP server (stdio), as a service
   # identity of its own (lib/bromigos_seat.py), never the owner's sign-in
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-mcp
+  # `bromigos vector connect|status|disconnect` (and `bromigos delegation`): let your own VECTOR act
+  # as you in your companies (lib/bromigos_delegate.py)
+  install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-delegation
   # `bromigos connect` (docs/ghosts.md): what each company has connected for its agents, and how
   # each stands, from the lab's session store; a founder's connects through the lab's receiver,
   # among them `connect github` (the company's GitHub App; its code is this launcher and lib/*.py)
@@ -328,6 +332,9 @@ package() {
   # `bromigos import claude-export` (docs/ghosts.md): a Claude Team export read here, masked, and
   # handed to the lab's session store one conversation at a time (lib/bromigos_claude_export.py)
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-import
+  # `bromigos context` (docs/context.md): your instructions, Agent Skills and a company's pages as one
+  # Agent Plugin folder other tools install, and back in (lib/bromigos_context.py)
+  install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-context
   # `bromigos desk` (docs/ghosts.md): sign VECTOR's Google seat in on its desk, one command
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-desk
   # Hyprland's auto-reload held off while a transaction replaces the desktop's default

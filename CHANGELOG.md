@@ -25,6 +25,138 @@ when it's cut.
 
 <!-- releases: tools/release/release.py adds each release below this line, newest first -->
 
+## [0.1.9] - 2026-12-14
+<!-- release: 0.1.9 -->
+
+Since v0.1.8. In plain words: the manual's What's new (manual/src/whats-new.md).
+
+### Fixed
+
+- Bromigos mcp: the coordinator's server answers again once the session store is back (#548) ([1295fc0](https://github.com/bromigos-org/bromigOS/commit/1295fc00256f3ec7eae15e48c924748720fc0e71))
+
+### Desktop
+
+- desktop tests: run the lock screen's config tests on the real hyprlang, none skipped (#541) (#557) ([1e2a16a](https://github.com/bromigos-org/bromigOS/commit/1e2a16adab17c28edb674a2998dfcf51a5d29508))
+
+### Themes and art
+
+- theme: niri's borders and focus ring take the active theme's colours (#508) ([2ac40af](https://github.com/bromigos-org/bromigOS/commit/2ac40afdb0a0d867f4c02709badd8768533fa6e6))
+
+### Homelab
+
+- lab catalog: weekly refresh 2026-12-08 (metadata, pending review entries, archive) ([7b25eb7](https://github.com/bromigos-org/bromigOS/commit/7b25eb753e6f4ce5879e605a2655d7691ad6cc9b))
+- lab: bromigos lab vault apply TAG, the lab's Vault policies by the lab's own playbook (BROMI-709) (#501) ([0c542b2](https://github.com/bromigos-org/bromigOS/commit/0c542b24758ed0dcc6ad50f8c90d66ef41b633d6))
+- homelab tests: a home of their own, never the developer's lab config (#529) ([f7ec730](https://github.com/bromigos-org/bromigOS/commit/f7ec730c905bb908d7e3d07a11c31d0787139b62))
+
+### VECTOR
+
+- vector status names the refused sign-in; this computer's pages look like the account pages (#563) ([bcda4d8](https://github.com/bromigos-org/bromigOS/commit/bcda4d817ed17ba72c6555f214d2ce954031ecd5))
+
+### Docs
+
+- docs: why the lab's names might not resolve on a joined desktop, read from the code (#536) ([f8a107e](https://github.com/bromigos-org/bromigOS/commit/f8a107e1b47022dc0e2eee484faf4d6224ac1e39))
+
+### Other
+
+- board: run a pinned ShellCheck image; fix test.sh's grep pipe race (BROMI-1596) (#434) ([5021fc5](https://github.com/bromigos-org/bromigOS/commit/5021fc5f5d8556afdf492ad3ceb5eeb05780a763))
+- ghost with bromigOS: the bromigos-ghost package and bromigos ghost setup (BROMI-1605) (#437) ([5e8bb15](https://github.com/bromigos-org/bromigOS/commit/5e8bb159ca6f4deab6b7ad4058b66cf1751df062))
+- bromigos update installs the bromigos package on a desktop that lacks it, so older installs get ghost (BROMI-1605) (#438) ([ed3b495](https://github.com/bromigos-org/bromigOS/commit/ed3b49515ad5ad6bb35d34008f9b9addb90ddb18))
+- bromigos-ghost 0.1.1: parallel jobs and tickets from a session (BROMI-1608, BROMI-1609) (#439) ([ec2eeae](https://github.com/bromigos-org/bromigOS/commit/ec2eeae870515310716f3564d58b490b06410dbb))
+- ghost 0.1.2 and bromigos ghost setup connects your company's tickets (BROMI-1610) (#440) ([dd417c3](https://github.com/bromigos-org/bromigOS/commit/dd417c3c10bf369dcce75819d7356cdb89cbc1b2))
+- bromigos ghost setup connects your company's tickets with nothing to fill in (BROMI-1610) (#441) ([e5aa249](https://github.com/bromigos-org/bromigOS/commit/e5aa2495ba66eff9425357103eda98899e564284))
+- Desktop CI: the shift calendar's clicks on real GTK 4, required (BROMI-404) (#377) ([414cc6e](https://github.com/bromigos-org/bromigOS/commit/414cc6e9692f63b65ef5190a13247eb4b5431498))
+- bromigos ghosts mcp: MCP 2026-07-28, tool hints and output schemas (BROMI-1670) (#442) ([3acf17d](https://github.com/bromigos-org/bromigOS/commit/3acf17df5157b45159eea23372a4e41cfbe5639e))
+- Lab connectors: sign in with your own account, the MCP 2026-07-28 way; Notion first (BROMI-1671) (#443) ([4e0bf3a](https://github.com/bromigos-org/bromigOS/commit/4e0bf3a4d9d8ae4dbf0345546611ef263881af8e))
+- Explain why ghosts status cannot read runs on a default independent fleet (#444) ([e01ec74](https://github.com/bromigos-org/bromigOS/commit/e01ec74a381b7c09ee1b459a015693032d08c064))
+- bromigos-ghost 0.1.3: jobs across several of your own computers' models (BROMI-1807) (#445) ([506480b](https://github.com/bromigos-org/bromigOS/commit/506480b947117d72e648ae834a9c6fddd45363e1))
+- Manual and ISO docs: what to do when balenaEtcher fails with requestMetadata (BROMI-1826) (#446) ([abe16ed](https://github.com/bromigos-org/bromigOS/commit/abe16ed45796091a47ef8ca9806770290f05eeaf))
+- connect: put the terminal back after Claude Code's screen, and Ctrl-C ends long waits (BROMI-1828) (#447) ([4dfa0f2](https://github.com/bromigos-org/bromigOS/commit/4dfa0f280b0d9ab37b31195d3b37a23cbdda7bec))
+- bromigos-ghost 0.1.4: ghost finds your Claude Code and Codex sessions by itself (BROMI-1827) (#448) ([5f15853](https://github.com/bromigos-org/bromigOS/commit/5f1585390d68664de13007ff9ccc06a6f49e0bc0))
+- connect google: sign in through this computer when the lab's address hangs; setup's plain words, public redirect, answers asked once (BROMI-1839) (#449) ([e160392](https://github.com/bromigos-org/bromigOS/commit/e16039232cd7196d54aa4b1eae9bef9b020d7307))
+- connect gcloud: roles.run_as is reconciled too; acting as a runtime account the file no longer gives is taken away (#454) ([61ac985](https://github.com/bromigos-org/bromigOS/commit/61ac985940f09ec0c0069e5b7362a97190c8877b))
+- bromigos mail: the founder's send switch per mailbox, the sends waiting, and Send (BROMI-1838) (#450) ([0ca0e59](https://github.com/bromigos-org/bromigOS/commit/0ca0e59abda0f73d6f8149935f4098ac2664abfc))
+- bromigos import claude-export: a Claude Team export handed to the lab, masked, one conversation at a time (#452) ([5b462f4](https://github.com/bromigos-org/bromigOS/commit/5b462f49403f2f30ecd293e39636ad0af119a955))
+- connect google: ask the lab whether its sign-in clients are there before any question (BROMI-1840) (#451) ([aa7939f](https://github.com/bromigos-org/bromigOS/commit/aa7939f65f4aa2dcd7d96383f9620cb600492291))
+- bromigos desk sign-in: sign VECTOR's seat in with one command (BROMI-1847) (#455) ([958c839](https://github.com/bromigos-org/bromigOS/commit/958c839a73aaa2443e5d323445487b83a7423143))
+- connect gcloud: say each read of the plan; connect: type-ahead never answers a question (#453) ([b71c3b8](https://github.com/bromigos-org/bromigOS/commit/b71c3b8340f655aa4ec3a9b1aedc83d964210dd2))
+- connect gcloud: a meet event topic, published to by Meet's push account, with Workspace Events on (#456) ([b51d69b](https://github.com/bromigos-org/bromigOS/commit/b51d69b5c972d3d7c1f815d2bed13d5c080d9f7c))
+- bromigos desk doctor: the desk's green or red list, with each red line's fix (#457) ([11e5852](https://github.com/bromigos-org/bromigOS/commit/11e5852c54297f67918fda963ceba27ff16bebb6))
+- bromigos desk sso: set up VECTOR's seat to sign in with no password, once per company (#458) ([c0baded](https://github.com/bromigos-org/bromigOS/commit/c0baded7154b5a58f78b9043ebb118139758ef07))
+- bromigos lab identity add: a platform service identity ready in one step (#459) ([9993fce](https://github.com/bromigos-org/bromigOS/commit/9993fce26230859a3c87d9a5145aead7b6f462b3))
+- Packages publish again: shim pinned to Fedora's released 16.1-7, Koji pins checked (#461) ([491a694](https://github.com/bromigos-org/bromigOS/commit/491a6941d7b2be408231f87a7d7e7a5a3eb3d242))
+- bromigos ghosts tracker: documented, with its screen, options and where else it shows (#476) ([48dd363](https://github.com/bromigos-org/bromigOS/commit/48dd363eff45acdf9d6964782e42e8523dfef561))
+- bromigos desk sign-in: a desk run that failed is said in one line, not waited on (#474) ([2bc1846](https://github.com/bromigos-org/bromigOS/commit/2bc184664835f8bc37749729d0a03ec03c3a5674))
+- bromigos mcp: the coordinator's MCP server, read tools, as a seat of its own (#467) ([fc02b2b](https://github.com/bromigos-org/bromigOS/commit/fc02b2bdfa9e56a72bbcb70360d4c72381f2cf75))
+- Manual and board docs: the Lab board's Command Center, every company's week, the shift window's default (#477) ([e3b41b4](https://github.com/bromigos-org/bromigOS/commit/e3b41b4a45da408b71d2351c4ba1293ad11743dc))
+- board web: make the contract's jobs on the samples' own clock (#482) ([499dfbc](https://github.com/bromigos-org/bromigOS/commit/499dfbc40d91aecfe9415a708ed2eabc12a49316))
+- bromigos mcp: the write tools, each keyed and audited by: coordinator (#470) ([f29dca1](https://github.com/bromigos-org/bromigOS/commit/f29dca135cf472a7e9acdd05b3f2fbbdc6d581be))
+- bromigos lab identity and update: no repo paths, no stale-hash warning, no "restart it yourself" (#475) ([0ddc5f6](https://github.com/bromigos-org/bromigOS/commit/0ddc5f6410e8a47eab1486c02dd7738972bb3959))
+- Ghosts: the new cast everywhere ("Builder · Max"), never "a ghost" (#471) ([590701d](https://github.com/bromigos-org/bromigOS/commit/590701d8a5f9472c17ad414906c7f5f1fe67fe43))
+- The cast's faces: every ghost but VECTOR has its own portrait on the desktop (#472) ([2cf8d51](https://github.com/bromigos-org/bromigOS/commit/2cf8d51a7d45b49252a15c443d4b97e51b5b3aff))
+- Ghosts: old roster names never reach a surface; stored history unchanged (#473) ([6b70e54](https://github.com/bromigos-org/bromigOS/commit/6b70e54ff22436fbe1e1b01ada71437f28f9e276))
+- bromigos-board-web check(): look for the cast's faces, not the old roster's (#490) ([600d527](https://github.com/bromigos-org/bromigOS/commit/600d5278f36bb7364e1b0d36d0b74e4de89ceb31))
+- Package builds on PRs: a change to a package's inputs runs its makepkg check() before merge (#491) ([743b510](https://github.com/bromigos-org/bromigOS/commit/743b510c636feb2ceeb33eb6dc0ae6794ed95a4e))
+- bromigos-core depends on python-mcp and what its Python commands import (#492) ([bcf048d](https://github.com/bromigos-org/bromigOS/commit/bcf048d404a4dcb6fb05c62072ac1ef4d68c2422))
+- bromigos desk sign-in: never a silent wait; Ctrl-C and run again follows the same start (#493) ([9879f16](https://github.com/bromigos-org/bromigOS/commit/9879f168f87ffe0a2c6b66fdc9df747a1927bd65))
+- packages: build and check the changed packages on pull requests, publish nothing (GS-231, #363) (#494) ([60d12b0](https://github.com/bromigos-org/bromigOS/commit/60d12b0929886af4819f9c1fa8b2b577697bd3cd))
+- bromigos mcp: close_card, and a key that takes "/" (#495) ([a1a9f0d](https://github.com/bromigos-org/bromigOS/commit/a1a9f0dc9f1f0e06015e5bc39e79c680617fb4c7))
+- Flow: every company's work on a line, with its GitHub Actions running (#496) ([3da6d4b](https://github.com/bromigos-org/bromigOS/commit/3da6d4b06527e6108f8e8ba332a0e96820db6294))
+- mcp: hold arguments to each tool's schema before the store sees them, and the stand-in store to the store's contract (#497) ([01c5009](https://github.com/bromigos-org/bromigOS/commit/01c50093cd97746f6f2f4e6ca0c5500b086f27d3))
+- Setup picks llama.cpp where it fits, installs and starts it, and lists it for the lab console (BROMI-176) (#502) ([34dddf9](https://github.com/bromigos-org/bromigOS/commit/34dddf94a4e5b659eba476a29d64d29aff62c4aa))
+- ghosts status: show reviews waiting for their reviewers' plan reset (BROMI-1541) (#503) ([c4e82cf](https://github.com/bromigos-org/bromigOS/commit/c4e82cf76240f3aef8eec729b9fa9b720c394cf0))
+- bromigos mail triage, and a personal Google account in connect google setup (BROMI-709) (#500) ([05684c5](https://github.com/bromigos-org/bromigOS/commit/05684c5b6b09c713b300ad69b6eb074e588bbffe))
+- business setup control-repo: the business's private control repository, made by an owner, guided (BROMI-709) (#499) ([5f24afd](https://github.com/bromigos-org/bromigOS/commit/5f24afd91205aa8223ec1dd36b3fa9e507d47175))
+- Wall off outside fleets' ghost shells: egress proxy, network policies, in-shell check (BROMI-1521) (#505) ([1db778b](https://github.com/bromigos-org/bromigOS/commit/1db778bf343d9c5c401a5872405ce5b815c87a5e))
+- Lab board in the manual: the tracker on the big screen, your own due tickets, fresh pictures (BROMI-201, BROMI-285, BROMI-290) (#498) ([4f32122](https://github.com/bromigos-org/bromigOS/commit/4f32122fa522c405d09eb96cdfa53fedb071e3fa))
+- CI: a public repository never asks for a homelab runner (BROMI-325) (#504) ([e040aca](https://github.com/bromigos-org/bromigOS/commit/e040aca4cf21ef288139da5f3ba888acfd11d286))
+- bromigos lab egress-ca COMPANY: a company's egress CA and proxy token in Vault (BROMI-48) (#507) ([268937d](https://github.com/bromigos-org/bromigOS/commit/268937d5e52be76cea1092918b62346fa6550cb6))
+- bromigos lab gateway-keys: the model gateway's keys by the lab's own playbook, with the owner's Vault login (#511) ([e14fdcc](https://github.com/bromigos-org/bromigOS/commit/e14fdcc5343617e075503ea57f7c5fb7d7c2dbb1))
+- A computer on the lab's private network resolves the lab's names, with one Fix (GS-415) (#510) ([ff0536d](https://github.com/bromigos-org/bromigOS/commit/ff0536d91019bb291a05b18e525ac3a77974b8d3))
+- business setup control-repo: a control repository on your own account, and its own runner App (personal space) (#512) ([188c0c7](https://github.com/bromigos-org/bromigOS/commit/188c0c73e4958a1f97a26e7410d5d8c30ff791a2))
+- business engine take: an empty control repository's first take, a manifest by company id, manifests with no App (personal space) (#513) ([6d881e7](https://github.com/bromigos-org/bromigOS/commit/6d881e76dd449f5efcfbfabfafc7ae444207f7d4))
+- tests: a generic Workspace address in test_connect_gsetup (public hygiene) (#517) ([94f7bca](https://github.com/bromigos-org/bromigOS/commit/94f7bca2128bb8671af3586d99054437524d345e))
+- Open every page through one quiet helper: no browser noise in the terminal (#521) ([f4962da](https://github.com/bromigos-org/bromigOS/commit/f4962da46a4cc3e72e7ce2c48ab587c8eb6f8a55))
+- connect google setup: a default project id of the company's own, checked before anything is made (#519) ([e3e3287](https://github.com/bromigos-org/bromigOS/commit/e3e3287fe5154d771287d56599ed281077bf0096))
+- previews: a weston that dies part-way is started again, so every theme keeps its bar and terminal (#484) (#525) ([ea2ab25](https://github.com/bromigos-org/bromigOS/commit/ea2ab25430467ab9da2c313781a3e90c74ae01c0))
+- manual: the hand-made pictures drawn by a command, headless, and drawn again (#463) (#526) ([1a1852c](https://github.com/bromigos-org/bromigOS/commit/1a1852cfacd578d02d8cd39b003d9d280023eb22))
+- Installer: ghost, the coding agent, is one of the choices (bromigOS#429) (#528) ([fc309db](https://github.com/bromigos-org/bromigOS/commit/fc309db981121931bfa7638879ccd447cd789757))
+- manual: the installer and Field Kit pictures drawn again; install-pictures.sh exits 0 when it worked (#488, #489) (#527) ([7d15953](https://github.com/bromigos-org/bromigOS/commit/7d159534624221280a48161b5056a4d920be3fdd))
+- cinder: the desktop scene painted on the lab, and its layers (GS-100) (#530) ([568b20f](https://github.com/bromigos-org/bromigOS/commit/568b20f4ed3a54f8627f081afb02ffd5b8c550a6))
+- Worlds: Sunder's provisional design in Planned worlds, with what its names and lore still need (#533) ([4d5a847](https://github.com/bromigos-org/bromigOS/commit/4d5a847b0a9318c455d73fe8333749e603c1f28a))
+- highwind: Pip Arro and the creatures painted on the lab (GS-74, #279) (#532) ([48f8f7a](https://github.com/bromigos-org/bromigOS/commit/48f8f7a10b065ac80487c77f1aa3a35954c89708))
+- cinder: Brask and the creatures painted on the lab (GS-101) (#531) ([d10f52b](https://github.com/bromigos-org/bromigOS/commit/d10f52bf6dbd65a7738d021fc06608022e7ff939))
+- media: panels-cinder drawn headless; themes-grid and theme-switcher drawn again (#534) ([e1e6498](https://github.com/bromigos-org/bromigOS/commit/e1e64986490b1c9d971067d40d0c17df3a90cf20))
+- Coordinator's seat: read a company's calls and Drive documents (#535) ([05a89f6](https://github.com/bromigos-org/bromigOS/commit/05a89f6796a4d9c0335a95015f1e46f4656b0e2d))
+- theming: show where yazi's theme.toml and flavor go for each config folder (#542) ([bce090a](https://github.com/bromigos-org/bromigOS/commit/bce090a76ac51781cda276a5a2ab731350bc8ced))
+- bromigos mcp: the reads alone, for VECTOR's brain in the lab (P1-5) (#547) ([3ad6d4d](https://github.com/bromigos-org/bromigOS/commit/3ad6d4d34d9f48c6643a16001c762b0c5a140f72))
+- bromigos lab nas shares: make the NAS shares the lab declares, with your own Vault login (#550) ([ad4ab34](https://github.com/bromigos-org/bromigOS/commit/ad4ab34acc72e844f52a7ead922060b4e0739681))
+- bromigos mcp: sign in as VECTOR's seat (--seat vector), coordinator an alias (#549) ([5c6c07d](https://github.com/bromigos-org/bromigOS/commit/5c6c07da0b0276f0ea924c0f7ea3eca73ba2c211))
+- bromigos lab keys: an outside provider's key into the lab's Vault (#552) ([d2b4f6d](https://github.com/bromigos-org/bromigOS/commit/d2b4f6dc8c5c37de8a1ae6edb90edf895db34b86))
+- bromigos lab identity client: a lab sign-in client's secret and client in one step (#551) ([426a54e](https://github.com/bromigos-org/bromigOS/commit/426a54e74b8444db7c2ddbeac3e1350a606f4134))
+- labnas: no lab share name in the shipped docstring (#554) ([ca06008](https://github.com/bromigos-org/bromigOS/commit/ca06008b939de081a3c45bb8c77564cb755c7983))
+- bromigos lab router: the lab's LAN names and certificates onto the gateway (#553) ([13d6046](https://github.com/bromigos-org/bromigOS/commit/13d60462f639a96d2c0c6f9931fb3bafcc4292fb))
+- Tests: a neutral made-up address in the Claude export redaction test (#555) ([dfa3bbe](https://github.com/bromigos-org/bromigOS/commit/dfa3bbee10e9c15374c17bbc26a90fb40342ad32))
+- bromigos vector connect | status | disconnect: a person's delegation to their own VECTOR (#558) ([8a202c9](https://github.com/bromigos-org/bromigOS/commit/8a202c949a21f30ff9128a68ce876223183437b3))
+- bromigos connect github --schedule: the scheduled jobs' own App, so they spend a GitHub allowance of their own (#556) ([eb5bd29](https://github.com/bromigos-org/bromigOS/commit/eb5bd294c5723c5950b7fefe7017f45e45f4b8dc))
+- bromigos mcp: label_item, link_issue and file_ticket through the store's seat tracker route (BROMI-1958) (#559) ([3f0af2a](https://github.com/bromigos-org/bromigOS/commit/3f0af2ac62094fbebf2a57e3aaae483a3f8dcbcd))
+- bromigos connect github --merge-queue: the lab merge queue's own App, by the --schedule flow (#561) ([4e63483](https://github.com/bromigos-org/bromigOS/commit/4e634834cad39d2ac11a8d7436afff08ff9256fa))
+- Installer: wait for udev and make the partitions again when the kernel was still reading the old ones (#560) ([975ebd6](https://github.com/bromigos-org/bromigOS/commit/975ebd6069cb5286c18a34b098749cd44d179bdb))
+- bromigos context: your instructions, skills and pages as one Agent Plugin, out and in (#562) ([730d2ad](https://github.com/bromigos-org/bromigOS/commit/730d2adcb9a4fa1f236c529a0520718a41531469))
+
+### VECTOR (bromigos-vector)
+
+#### Added
+
+- Bromigos update restarts VECTOR's user services after an upgrade (BROMI-1717) (#50) ([d0a6f0c](https://github.com/bromigos-org/vector/commit/d0a6f0c5136019aece9ec6051961f251425cce01))
+
+#### Other
+
+- VECTOR's LAN tool server behind the lab's TLS front door (BROMI-1668) (#49) ([0bc56ff](https://github.com/bromigos-org/vector/commit/0bc56ff1d7bc01f0fc5ef397be868289b53d25c6))
+- VECTOR's MCP servers: 2026-07-28 beside the older protocol, reviewed hints on every act tool (BROMI-1667) (#48) ([f7b6473](https://github.com/bromigos-org/vector/commit/f7b647345f664a21cea55c07b4bc562bd0a0ee67))
+- Protect VECTOR's memory-version code and test (#51) ([d575000](https://github.com/bromigos-org/vector/commit/d575000b0234d107c42682cfcd5e808026c1354f))
+- packages: build and check bromigos-vector on pull requests, publish nothing (GS-235, #40) (#54) ([8b6a0eb](https://github.com/bromigos-org/vector/commit/8b6a0ebf557205f7b27c25c39b61ecc5edc301bc))
+- VECTOR's LAN tool server learns the lab's front door by itself (BROMI-1668) (#55) ([1e427b2](https://github.com/bromigos-org/vector/commit/1e427b27b5b667d328cfce3474540f384aaca187))
+
 ## [0.1.8] - 2026-12-06
 <!-- release: 0.1.8 -->
 

@@ -1264,6 +1264,21 @@ from the lab repository's current master. The new key's value goes straight into
 key is there by its alias. It never shows a key.
 [docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#the-gateways-keys)
 
+**The gateway's LAN names.** A new LAN name for a lab app, in the lab repository's
+`ansible/inventory/group_vars/gateway.yml` (`nginx_services:`), reaches the gateway when an
+owner runs `bromigos lab router --apply`. It runs the lab's own playbook with your Vault login
+and the lab's kubeconfig, and puts the names and the wildcard certificates on the gateway.
+Without `--apply`, it lists which LAN names it would add or change. With it, it checks again
+and asks the gateway's DNS for every name. It never shows a key.
+[docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#the-gateways-lan-names)
+
+**A provider's key.** A key only a person can get, from an outside provider's sign-up (the
+GIF provider BRODEC uses, for one), goes into the lab's Vault with
+`bromigos lab keys set NAME --apply`. It asks for the key without showing it, stores it
+where the lab's service reads it, with your Vault login, and reads it back. `bromigos lab
+keys` lists the ones the lab names. Without `--apply`, it only checks.
+[docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#a-providers-key)
+
 - On this server, they're systemd credentials in `/etc/credstore.encrypted/`, encrypted
   with `systemd-creds` and its default key (the TPM2 chip and the host key). Host services
   read them with `LoadCredentialEncrypted=`. Containers read them as files in

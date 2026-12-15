@@ -78,7 +78,8 @@ This page lists the commands by task first, then each one in full.
 
 | Command | What it does |
 |---|---|
-| [`bromigos vector`](#bromigos-vector) | Talk to [VECTOR](vector.md) and control him: `bromigos vector ask "…"`, `bromigos vector status`, and his emergency switch, `bromigos vector off` and `on`. |
+| [`bromigos vector`](#bromigos-vector) | Talk to [VECTOR](vector.md) and control him: `bromigos vector ask "…"`, `bromigos vector status`, and his emergency switch, `bromigos vector off` and `on`. `bromigos vector connect` lets him [act as you in your companies](vector.md#let-vector-act-as-you-in-your-companies), with your own role in each; `disconnect` ends it. |
+| [`bromigos delegation`](#bromigos-delegation) | The same as `bromigos vector connect`, `status` and `disconnect`: let [VECTOR act as you in your companies](vector.md#let-vector-act-as-you-in-your-companies). |
 | [`bromigos memory`](#bromigos-memory) | See, export or clear what VECTOR remembers. |
 | [`bromigos target`](#bromigos-target) | Choose [where AI work runs](where-ai-runs.md): your homelab, this machine or the cloud. |
 | [`bromigos art`](#bromigos-art) | Make a world's artwork, on your homelab's ComfyUI or through nolgia, which costs money. `plan` prices it first. For people making worlds. |
@@ -96,6 +97,7 @@ This page lists the commands by task first, then each one in full.
 | [`bromigos mail`](#bromigos-mail) | What [the lab's mail keeper](ghosts.md#your-mail) did in your mailboxes and your say over what it sends. `triage --company example-co` lists what needs you first, then the labels and filters it made for you and the rest it did, each with why and whether you can undo it. `switch ask --company example-co` makes each send wait for your Send; `switch auto --rule follow_ups` lets follow-ups go by themselves; `switch drafts` stops all sending. `sends` lists what waits for you, with the Gmail link to read each draft, and `send r-512` sends one. For a company's owners. |
 | [`bromigos company`](#bromigos-company) | Have your lab make [a company's generated secrets](ghosts.md#make-a-companys-secrets), the ones nobody has to choose, and see what's still to do by hand. `setup example-co --check` only checks whether each could be made. For a company's owners. |
 | [`bromigos import`](#bromigos-import) | Bring what you made with Claude into your lab: `claude-export ZIP --company example-co` takes [your own conversations in a Claude Team export](ghosts.md#bring-in-what-you-made-with-claude), and each becomes one of the company's documents, linked to its call, that its ghosts turn into tickets and work. Other members' are counted, never brought in. Run it with `--check` first. For a company's owners. |
+| [`bromigos context`](#bromigos-context) | Take [your context](ghosts.md#take-your-context-with-you) to another AI tool or computer, and bring it back: `export --out ~/my-context.zip --company example-co` puts your instructions, Agent Skills and the company's pages in one Agent Plugin folder that Codex, Copilot, Cursor and other tools install as it is; `import ~/my-context.zip --check` says what it would bring in. |
 | [`bromigos desk`](#bromigos-desk) | Sign VECTOR's Google seat in on [its desk](ghosts.md#sign-vectors-seat-in), once: `sign-in --company example-co` starts a desk with no call, opens its live view with the keyboard and mouse, and says when the seat is signed in. `doctor --company example-co` checks the desk line by line, green or red, with a fix for each red line. `sso --company example-co` sets up [its sign-in with no password](ghosts.md#vectors-seat-signs-itself-in): your lab becomes the seat's single sign-on, and the desk signs it in by itself. For a company's owners. |
 | [`bromigos traces`](#bromigos-traces) | Open [the lab's trace store](traces.md), where you see what every ghost, company, ticket and model spent: `sign-in` opens it and puts its admin password on your clipboard, read from the cluster with your own kube access. |
 | [`bromigos ghost setup`](#bromigos-ghost-setup) | Connect [ghost](ghosts.md#ghost-the-coding-agent-you-drive), the coding agent in your terminal, to your lab's model gateway: your key from Vault with your own Vault login, into your keyring, never shown. When your lab has a ticket service, also [your company's tickets](ghosts.md#tickets-from-ghost), with nothing to fill in: your company map with your own GitHub login, and your own tickets key, made when you have none. Run `vault login` and `gh auth login` first. |
@@ -874,7 +876,7 @@ From the `bromigos-core` package.
 What each of your companies has connected for its agents (Google Workspace, mail, the tracker, GitHub, the model accounts, its own tools, budgets and switches, social accounts) and how each stands, from your lab's session store.
 
 ```text
-bromigos connect [--company NAME] [--json] | github --company NAME [--events|--lab-pins] [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--ask-again] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | google setup --company NAME [--account ADDRESS] [--project ID] [--mail] [--connection NAME] [--from DIR] [--check] [--yes] [--no-browser] | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test | gcloud --company NAME --project ID [--lab-repo DIR] [--check] [--yes] [--show] [--jwks FILE] [--no-pr] | claude [--label NAME] | claude --rotate N [--label NAME] | claude --number N --label NAME
+bromigos connect [--company NAME] [--json] | github --company NAME [--events|--lab-pins|--schedule|--merge-queue] [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--ask-again] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | google setup --company NAME [--account ADDRESS] [--project ID] [--mail] [--connection NAME] [--from DIR] [--check] [--yes] [--no-browser] | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test | gcloud --company NAME --project ID [--lab-repo DIR] [--check] [--yes] [--show] [--jwks FILE] [--no-pr] | claude [--label NAME] | claude --rotate N [--label NAME] | claude --number N --label NAME
 ```
 
 For example:
@@ -887,6 +889,8 @@ bromigos connect github --company example-co
 bromigos connect github --company example-co --check
 bromigos connect github --company example-co --events
 bromigos connect github --company example-co --lab-pins
+bromigos connect github --company example-co --schedule
+bromigos connect github --company example-co --merge-queue
 bromigos connect google --company example-co --customer-data none
 bromigos connect google --company example-co --customer-data none --mail --customer-mail none
 bromigos connect google --company example-co --connection sam --use meeting
@@ -922,6 +926,25 @@ For example:
 bromigos console status
 sudo bromigos console font large
 sudo bromigos console font default
+```
+
+From the `bromigos-core` package.
+
+### bromigos context
+
+Take your context with you, or bring it in: your instructions, Agent Skills and a company's pages as one Agent Plugin folder other AI tools install.
+
+```text
+bromigos context export [--out DIR|FILE.zip] [--company NAME] [--skills DIR]... [--json] | import BUNDLE [--company NAME] [--claude] [--force] [--check] [--json]
+```
+
+For example:
+
+```text
+bromigos context export
+bromigos context export --out ~/my-context.zip --company example-co
+bromigos context import ~/my-context.zip --check
+bromigos context import ~/my-context --company example-co
 ```
 
 From the `bromigos-core` package.
@@ -962,6 +985,24 @@ bromigos defaults apps editor
 ```
 
 From the `bromigos-desktop` package.
+
+### bromigos delegation
+
+Let your own VECTOR act as you in each of your companies: connect, status, disconnect (also `bromigos vector connect`).
+
+```text
+bromigos delegation connect [--scope "..."] [--no-browser] | status [--json] | disconnect
+```
+
+For example:
+
+```text
+bromigos vector connect
+bromigos vector status
+bromigos vector disconnect
+```
+
+From the `bromigos-core` package.
 
 ### bromigos desk
 
@@ -1901,7 +1942,7 @@ From the `bromigos-desktop` package.
 Your homelab's console: status, models, jobs, doctor and guided maintenance (no arguments: the live dashboard).
 
 ```text
-bromigos lab [status [--json] | models [list|load|unload|recommend|plan|upgrades] … | run KIND [PRESET] [--prompt …] [--input FILE] [--text …] [--cloud] [--wait] | jobs [list|watch|logs|cancel|retry] [ID] | doctor [--json] | tasks [--json] [--all] [--repo OWNER/NAME] | shift [--demo FILE] | maintenance [check|status|plan shutdown|startup|CHANGE|run PLAN_ID|resume RUN_ID] … | power [status|plan TARGET on|off|run PLAN_ID|resume RUN_ID] … | network [setup|join|connect|status|approve|remove|rotate] … | media search|get|status|upcoming|language … | provision [--guided [--start-over] | --local … --plan|--apply | --check ITEM | plan|apply|cluster|add-node|remove-node|vm|storage|capacity|add SERVICE|remove SERVICE --repo PATH …] | secrets [status|set|generate|rotate|recovery] … | identity add NAME [--vault-tag TAG] [--apply] | egress-ca COMPANY [--recertify] [--apply] | vault apply TAG [--apply] [--homelab PATH] | gateway-keys [--apply] [--homelab PATH] | app-data [status|move [--dry-run]|remove-old] | studio [status | plan | apply | rollback [CAPABILITY] | upgrade [--apply]] [--licence L] [--json] | apps [list [--all] | show ID | add ID… [--plan] | remove ID [--delete-data] [--plan] | restart ID | logs ID [-f] | budget [ID…]] [--json] | deploy ID | restart ID | logs ID | backups [list | show [ID] [PATH] | restore [ID] [PATH…] [--to DIR | --in-place [--apply]] | test [--all] | run | check | go-bag [status | drives | setup [DRIVE] [--erase] | run | forget] | copy-databases | holds [PATH…] | job PATH…] [--from go-bag] [--json] | connectors [list [--kind one-click|key] [--category NAME] [--all] | search WORDS | show ID] [--json] | connect … | link [--intent self-hosted|hosted] [--json] | target …]
+bromigos lab [status [--json] | models [list|load|unload|recommend|plan|upgrades] … | run KIND [PRESET] [--prompt …] [--input FILE] [--text …] [--cloud] [--wait] | jobs [list|watch|logs|cancel|retry] [ID] | doctor [--json] | tasks [--json] [--all] [--repo OWNER/NAME] | shift [--demo FILE] | maintenance [check|status|plan shutdown|startup|CHANGE|run PLAN_ID|resume RUN_ID] … | power [status|plan TARGET on|off|run PLAN_ID|resume RUN_ID] … | network [setup|join|connect|status|approve|remove|rotate] … | media search|get|status|upcoming|language … | provision [--guided [--start-over] | --local … --plan|--apply | --check ITEM | plan|apply|cluster|add-node|remove-node|vm|storage|capacity|add SERVICE|remove SERVICE --repo PATH …] | secrets [status|set|generate|rotate|recovery] … | identity add NAME [--vault-tag TAG] [--apply] | identity client CLIENT_ID [--apply] | egress-ca COMPANY [--recertify] [--apply] | vault apply TAG [--apply] [--homelab PATH] | nas shares [--apply] [--homelab PATH] | gateway-keys [--apply] [--homelab PATH] | router [--apply] [--homelab PATH] [--kubeconfig PATH] | keys [list|set NAME [--apply] [--replace]] [--homelab PATH] | app-data [status|move [--dry-run]|remove-old] | studio [status | plan | apply | rollback [CAPABILITY] | upgrade [--apply]] [--licence L] [--json] | apps [list [--all] | show ID | add ID… [--plan] | remove ID [--delete-data] [--plan] | restart ID | logs ID [-f] | budget [ID…]] [--json] | deploy ID | restart ID | logs ID | backups [list | show [ID] [PATH] | restore [ID] [PATH…] [--to DIR | --in-place [--apply]] | test [--all] | run | check | go-bag [status | drives | setup [DRIVE] [--erase] | run | forget] | copy-databases | holds [PATH…] | job PATH…] [--from go-bag] [--json] | connectors [list [--kind one-click|key] [--category NAME] [--all] | search WORDS | show ID] [--json] | connect … | link [--intent self-hosted|hosted] [--json] | target …]
 ```
 
 For example:
@@ -2047,7 +2088,7 @@ From the `bromigos-core` package.
 
 ### bromigos mcp
 
-The coordinator's MCP server (stdio): read and act on flow, runs, tickets, the lead's channel, Needs you, sessions, pages, usage and the shift doctor, as a seat of its own.
+VECTOR's MCP server (stdio): read and act on flow, runs, tickets, the lead's channel, Needs you, sessions, pages, usage and the shift doctor, as VECTOR's own account.
 
 ```text
 bromigos mcp
@@ -2059,7 +2100,7 @@ For example:
 bromigos mcp check
 bromigos mcp tools
 bromigos mcp install --project ~/work
-bromigos mcp serve --seat coordinator
+bromigos mcp serve --seat vector
 ```
 
 From the `bromigos-core` package.
@@ -3236,7 +3277,7 @@ Options:
 ### bromigos vector
 
 ```text
-VECTOR (any bromigos-holo command: off, on, vector, ask, status, mute, …)
+VECTOR (any bromigos-holo command: off, on, vector, ask, status, mute, …; and connect, disconnect: let him act as you in your companies, bromigos-delegation)
 
 Usage: bromigos vector [ARGS]...
 

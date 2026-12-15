@@ -482,6 +482,39 @@ item, 2 for a bad option or a file that isn't an export, 3 when you aren't signe
 an owner of that company, or named an address that isn't yours, and 4 when your lab didn't
 answer.
 
+### Take your context with you
+
+Your instructions, your skills and your company's pages are yours to take to another AI tool or
+another computer, and to bring back. `bromigos context` puts them in one folder in the open formats
+most AI tools now read:
+
+- **Your instructions** as an `AGENTS.md`: the first you have of OpenCode's, Codex's, Claude
+  Code's, Copilot's and Gemini CLI's own instructions file.
+- **Your skills** as [Agent Skills](https://agentskills.io): every skill in `~/.agents/skills`,
+  `~/.claude/skills` and the other tools' skill folders, each once.
+- **A company's pages** (its Dossiers) as Markdown, with `--company`.
+
+The folder is an [Agent Plugin](https://agent-plugins.org), so Codex, Copilot, Cursor, VS Code and
+other tools that take Agent Plugins install it as it is.
+
+```
+bromigos context export --out ~/my-context.zip --company example-co
+bromigos context import ~/my-context.zip --check                       # a dry run
+bromigos context import ~/my-context.zip --company example-co
+```
+
+**Bringing it in** puts the skills in `~/.agents/skills` (with `--claude`, in Claude Code's
+`~/.claude/skills` too). The instructions become your OpenCode `AGENTS.md`, which
+[ghost](#ghost-the-coding-agent-you-drive) reads, unless you already have one. With `--company`,
+each page becomes one of that company's Dossiers, written as yours; the same page brought in again
+is not doubled. A skill you already have stays as it is unless you add `--force`. `import` also
+takes any other Agent Plugin, and installs its skills.
+
+**Left out and masked.** A skill another tool would refuse (its name, or no description) is left
+out and named. So is a skill with something shaped like a secret in it. Keys, tokens and passwords
+in your instructions and pages are masked. Pages are read and written with your own sign-in
+(`bromigos login`). Nothing else is sent anywhere.
+
 ### Give your ghosts read access to your code
 
 Your lab reads a company's private repositories with the company's own GitHub App. Until the
@@ -577,6 +610,38 @@ bromigos connect github --company example-co --lab-pins --check    # write nothi
 repositories). The App may push a branch and write a pull request there, and nothing else
 anywhere; it never merges. Your lab keeps its id, key and installation, each once. You never
 copy anything, and no key reaches your computer.
+
+### Give your scheduled jobs their own GitHub allowance
+
+GitHub limits how many calls each App makes an hour. Your company's scheduled jobs (the daily
+briefs, the doctors, the keepers) and your ghosts' planner share one App, so on a busy hour one
+can run out for the other. A fourth App gives the scheduled jobs an allowance of their own:
+
+```
+bromigos connect github --company example-co --schedule            # two clicks on GitHub
+bromigos connect github --company example-co --schedule --check    # write nothing, only check
+```
+
+**Create GitHub App**, then **Install** on the repositories the command lists (Only select
+repositories): the same ones as your company's GitHub App. It may file the jobs' tickets and
+digests and rerun a failed check; everything else it only reads. Your lab keeps its id, key
+and installation, each once. You never copy anything, and no key reaches your computer.
+Until it is there, the jobs go on as before.
+
+### Give the merge queue its own identity
+
+The merge queue that tests and merges your company's pull requests can run in your lab. It
+signs in as an App of its own, never as you:
+
+```
+bromigos connect github --company example-co --merge-queue            # two clicks on GitHub
+bromigos connect github --company example-co --merge-queue --check    # write nothing, only check
+```
+
+**Create GitHub App**, then **Install** on the repositories the command lists (Only select
+repositories). It pushes the queue's commits, merges on green, labels and comments; checks and
+statuses it only reads. Your lab keeps its id, key and installation, each once, and no key
+reaches your computer. Until it is there, the queue keeps running where it runs today.
 
 It reads, and holds two more permissions: **Actions: read and write**, so your lab can start the
 planner's heartbeat again if it ever stops, and **Variables: read**, so it starts it only while

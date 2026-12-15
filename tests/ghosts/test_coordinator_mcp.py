@@ -325,13 +325,13 @@ class WriteTools(Base):
     def test_tell_lead_posts_in_general_with_a_target_and_is_audited(self):
         failed, got = self.call("tell_lead", {"company": "example-co", "text": "What holds GS-12?"})
         self.assertFalse(failed, got)
-        self.assertEqual((got["status"], got["by"]), ("queued", "coordinator"))
+        self.assertEqual((got["status"], got["by"]), ("queued", "vector"))
         body = self.posted("/direction")[0]
         self.assertEqual(body["target"], {"kind": "company"})
         self.assertEqual(body["device"]["surface"], "cli")
         self.assertRegex(body["key"], "^[0-9a-f]{32}$")
         line = self.audit()[0]
-        self.assertEqual((line["by"], line["tool"], line["company"], line["ok"]), ("coordinator", "tell_lead", "example-co", True))
+        self.assertEqual((line["by"], line["tool"], line["company"], line["ok"]), ("vector", "tell_lead", "example-co", True))
         self.assertNotIn("What holds", json.dumps(line))                    # never the words
         self.assertEqual(self.call("tell_lead", {"company": "example-co", "text": "What holds GS-12?"})[1]["status"], "duplicate")
 
@@ -380,14 +380,14 @@ class WriteTools(Base):
         self.assertEqual(self.call("run_job", {"company": "example-co", "job": "shift-doctor"})[1]["status"], "queued")
         self.assertIn(("POST", "/v1/t/example-co/schedules/shift-doctor/run", {}), self.asked())
         self.assertEqual({a["tool"] for a in self.audit()}, {"note_session", "order_session", "save_page", "comment_page", "decide_proposal", "run_job"})
-        self.assertTrue(all(a["by"] == "coordinator" for a in self.audit()))
+        self.assertTrue(all(a["by"] == "vector" for a in self.audit()))
 
     def test_owners_choices_need_the_coordinators_seat(self):
         for tool, args in (("run_job", {"company": "example-co", "job": "shift-doctor"}),
                            ("decide_proposal", {"company": "example-co", "ref": "EXA-7", "choice": "accept"})):
             failed, got = self.call(tool, args)
             self.assertTrue(failed, tool)
-            self.assertIn("seat: coordinator", got["error"])
+            self.assertIn("seat: vector", got["error"])
         self.assertEqual(self.works, [], "nothing to follow")
         self.store_state.seat = True
         self.assertFalse(self.call("decide_proposal", {"company": "example-co", "ref": "EXA-7", "choice": "accept"})[0])
@@ -400,11 +400,11 @@ class WriteTools(Base):
         args = {"company": "example-co", "ref": "plane:exa-8", "outcome": "not_planned", "reason": "Superseded by\nEXA-12."}
         failed, got = self.call("close_card", args)
         self.assertTrue(failed, "an owners' choice until the member row says seat: coordinator")
-        self.assertIn("seat: coordinator", got["error"])
+        self.assertIn("seat: vector", got["error"])
         self.store_state.seat = True
         failed, got = self.call("close_card", dict(args, key="triage-2026-12-10/EXA-8"))
         self.assertFalse(failed, got)
-        self.assertEqual((got["ref"], got["outcome"], got["status"], got["by"]), ("EXA-8", "not_planned", "queued", "coordinator"))
+        self.assertEqual((got["ref"], got["outcome"], got["status"], got["by"]), ("EXA-8", "not_planned", "queued", "vector"))
         body = self.posted("/cards/EXA-8/close")[0]
         self.assertEqual((body["outcome"], body["reason"], body["device"]["surface"]), ("not_planned", "Superseded by EXA-12.", "cli"))
         self.assertRegex(body["key"], "^[0-9a-f]{32}$")
@@ -429,6 +429,75 @@ class WriteTools(Base):
             with self.assertRaises(jsonschema.ValidationError):
                 jsonschema.validate({k: v for k, v in args.items() if k != "reason"}, schema)
 
+    # -- the seat's tracker writes (agents docs/sessions.md, "The seat's tracker writes"; BROMI-1958) ------
+
+    def test_label_item_puts_a_label_on_through_the_broker_keyed_and_audited(self):
+        args = {"company": "example-co", "ref": "plane:exa-8", "label": "docs", "reason": "Only the\ndocs change."}
+        failed, got = self.call("label_item", args)
+        self.assertTrue(failed, "the seat's alone until its member row says seat: vector")
+        self.assertIn("a person edits the tracker directly", got["error"])
+        self.store_state.seat = True
+        failed, got = self.call("label_item", dict(args, key="triage-2026-12-14/EXA-8"))
+        self.assertFalse(failed, got)
+        self.assertEqual((got["ref"], got["label"], got["tracker"], got["result"], got["by"]), ("EXA-8", "docs", "plane", "posted", "vector"))
+        body = self.posted("/seat/tracker")[-1]
+        self.assertEqual((body["schema"], body["op"], body["ref"], body["label"], body["reason"]), (1, "label", "EXA-8", "docs", "Only the docs change."))
+        self.assertRegex(body["key"], "^[0-9a-f]{32}$")
+        self.assertEqual(self.call("label_item", dict(args, key="triage-2026-12-14/EXA-8"))[1]["result"], "present", "the same key is the same write")
+        failed, got = self.call("label_item", {"company": "example-co", "ref": "EXA-8", "label": "nope"})
+        self.assertTrue(failed)
+        self.assertIn("found, never made", got["error"])
+        for label in ("ghost-ready", "needs-owner", "queued"):
+            failed, got = self.call("label_item", {"company": "example-co", "ref": "EXA-8", "label": label})
+            self.assertTrue(failed, label)
+            self.assertIn("starts or holds work", got["error"])
+        self.assertEqual(len(self.posted("/seat/tracker")), 4, "a reserved label never reaches the store")
+        failed, got = self.call("label_item", {"company": "example-co", "ref": "GS-12", "label": "docs"})
+        self.assertTrue(failed, "a ghost's ticket is not a tracker item")
+        audit = [a for a in self.audit() if a["tool"] == "label_item"]
+        self.assertEqual(audit[1]["named"], {"ref": "plane:exa-8", "key": "triage-2026-12-14/EXA-8"})
+        self.assertNotIn("Only the", json.dumps(self.audit()), "never the words")
+
+    def test_a_tracker_write_on_an_owners_only_item_is_refused(self):
+        self.store_state.seat = True
+        for tool, extra in (("label_item", {"label": "docs"}), ("link_issue", {"issue": "bromigos-org/agents#2482"})):
+            failed, got = self.call(tool, {"company": "example-co", "ref": "EXA-9", **extra})
+            self.assertTrue(failed, tool)
+            self.assertEqual(got["error"], "the store refused " + ("labelling" if tool == "label_item" else "linking")
+                             + " the item: an owners-only item is the owners' to change")
+
+    def test_link_issue_links_a_github_issue_or_pull_request(self):
+        self.store_state.seat = True
+        failed, got = self.call("link_issue", {"company": "example-co", "ref": "EXA-8", "issue": "bromigos-org/agents#2482"})
+        self.assertFalse(failed, got)
+        self.assertEqual((got["linked"], got["result"]), ("bromigos-org/agents#2482", "posted"))
+        self.assertEqual(self.posted("/seat/tracker")[-1]["url"], "https://github.com/bromigos-org/agents/issues/2482")
+        failed, got = self.call("link_issue", {"company": "example-co", "ref": "EXA-8", "issue": "https://github.com/bromigos-org/bromigOS/pull/495"})
+        self.assertEqual((failed, got["linked"]), (False, "bromigos-org/bromigOS#495"))
+        failed, got = self.call("link_issue", {"company": "example-co", "ref": "EXA-8", "issue": "https://evil.example/a/b/issues/1"})
+        self.assertTrue(failed)
+        self.assertEqual(len(self.posted("/seat/tracker")), 2)
+
+    def test_file_ticket_files_a_decision_ready_ticket_directly(self):
+        self.store_state.seat = True
+        args = {"company": "example-co", "title": "Let the seat label  items", "why": "It edits Plane by hand.", "done_when": "The tools exist.",
+                "size": "medium", "project": "exa", "labels": ["docs"], "key": "file-2026-12-14/seat-labels"}
+        failed, got = self.call("file_ticket", args)
+        self.assertFalse(failed, got)
+        self.assertEqual((got["ref"], got["result"], got["title"], got["by"]), ("EXA-41", "created", "Let the seat label items", "vector"))
+        body = self.posted("/seat/tracker")[-1]
+        self.assertEqual((body["op"], body["project"], body["labels"], body["text"]),
+                         ("file", "EXA", ["docs"], "Why: It edits Plane by hand.\n\nDone when: The tools exist.\n\nSize: medium"))
+        self.assertEqual(self.call("file_ticket", args)[1]["result"], "present", "the same key is the item it made")
+        failed, got = self.call("file_ticket", dict(args, labels=["agent-ready"], key="file-2026-12-14/other"))
+        self.assertTrue(failed)
+        self.assertNotIn("edits Plane", json.dumps(self.audit()), "never the words")
+        if jsonschema:
+            schema = T.TOOLS["file_ticket"][2]
+            for bad in ({"size": "huge"}, {"title": "x"}, {"labels": ["a"] * 6}, {"project": "e x"}):
+                with self.assertRaises(jsonschema.ValidationError, msg=bad):
+                    jsonschema.validate(dict(args, **bad), schema)
+
     def test_your_own_key_makes_a_retry_the_same_write(self):
         args = {"company": "example-co", "text": "Status?", "key": "coord-2026-12-09-1"}
         first = self.call("tell_lead", args)[1]
@@ -437,7 +506,8 @@ class WriteTools(Base):
         self.assertEqual(first["key"], self.posted("/direction")[0]["key"])
         self.assertEqual(self.audit()[0]["named"]["key"], "coord-2026-12-09-1")
         hints = {n: T.TOOLS[n][3]["idempotentHint"] for n in T.WRITES}
-        self.assertEqual(sorted(n for n, h in hints.items() if h), ["answer_request", "close_card", "decide_proposal", "order_session"])
+        self.assertEqual(sorted(n for n, h in hints.items() if h), ["answer_request", "close_card", "decide_proposal", "label_item", "link_issue",
+                                                                   "order_session"])
 
     def test_a_job_run_now_is_a_task_followed_to_its_outcome(self):
         self.store_state.seat = True
@@ -501,7 +571,7 @@ class CallsAndDocuments(Base):
     def test_the_seat_lists_its_companys_calls(self):
         failed, got = self.call("meetings", {"company": "example-co", "since": "2026-11-29"})
         self.assertFalse(failed, got)
-        self.assertEqual((got["by"], got["calls"][0]["record"], got["calls"][0]["joined"]), ("coordinator", "rec-29", ["Ada Founder", "Guest Investor"]))
+        self.assertEqual((got["by"], got["calls"][0]["record"], got["calls"][0]["joined"]), ("vector", "rec-29", ["Ada Founder", "Guest Investor"]))
         self.assertEqual(self.posted("/seat/read")[0], {"schema": 1, "op": "meetings", "args": {"since": "2026-11-29"}}, "no empty `until`")
 
     def test_a_calls_notes_in_numbered_parts(self):
@@ -526,7 +596,7 @@ class CallsAndDocuments(Base):
     def test_a_customer_file_is_refused_in_the_stores_words(self):
         failed, got = self.call("document", {"company": "example-co", "file_id": F.CUSTOMER_FILE})
         self.assertTrue(failed)
-        self.assertEqual((got["status"], got["by"]), (422, "coordinator"))
+        self.assertEqual((got["status"], got["by"]), (422, "vector"))
         self.assertIn("customer data", got["error"])
 
     def test_not_a_member_or_not_the_seat_is_refused(self):
@@ -542,7 +612,7 @@ class CallsAndDocuments(Base):
         self.call("meeting", {"company": "example-co", "record": "rec-29"})
         lines = self.audit()
         self.assertEqual([(l["by"], l["tool"], l["company"], l["ok"]) for l in lines],
-                         [("coordinator", "documents", "example-co", True), ("coordinator", "meeting", "example-co", True)])
+                         [("vector", "documents", "example-co", True), ("vector", "meeting", "example-co", True)])
         self.assertEqual(lines[1]["named"], {"record": "rec-29"})
         said = json.dumps(lines)
         for word in ("brief plan", "Ship the brief", "Notes"):
@@ -567,6 +637,47 @@ class CallsAndDocuments(Base):
             self.assertTrue(T.TOOLS[name][3]["readOnlyHint"], name)
 
 
+class ReadsOnly(Base):
+    """`--tools reads`: VECTOR's brain in the lab is served the reads and nothing else (orchestrator design P1-5)."""
+
+    def reads(self):
+        def make():
+            s = G.Store(self.url, token=lambda: "seat-token", refresh=lambda used=None: None, cache=G.Cache(self.root / "c", self.url))
+            s.offline_ok = False
+            return s, {"url": self.url, "company": None}
+        return T.Tools(make, environ={"XDG_STATE_HOME": str(self.root / "state")}, spawn=self.works.append, only=T.READS)
+
+    def test_the_listing_is_the_reads_alone(self):
+        listed = T.listed("reads")
+        self.assertEqual([t["name"] for t in listed], list(T.READS))
+        for t in listed:
+            self.assertTrue(t["annotations"]["readOnlyHint"], t["name"])
+            self.assertFalse(t["annotations"]["destructiveHint"], t["name"])
+        self.assertNotIn("act", [t["name"] for t in listed])
+        self.assertNotIn("`act`", next(t for t in listed if t["name"] == "search")["description"])
+        for name in ("meetings", "meeting", "documents", "document", "transcript"):
+            self.assertNotIn(name, T.READS, "a company's calls and Drive documents are not the brain's")
+
+    def test_every_write_is_refused_before_the_store_is_asked(self):
+        tools = self.reads()
+        for name in [n for n in T.TOOLS if n not in T.READS]:
+            failed, answer = tools.call(name, {"company": "example-co"})
+            self.assertTrue(failed, name)
+            self.assertIn("reads only", answer["error"])
+        self.assertEqual(self.asked(), [], "nothing reached the store")
+        self.assertFalse((self.root / "state" / "bromigos" / "mcp-audit.jsonl").exists())
+
+    def test_reads_answer_and_search_lists_only_reads(self):
+        tools = self.reads()
+        failed, flow = tools.call("flow", {"companies": ["example-co"]})
+        self.assertFalse(failed)
+        self.assertEqual(flow["companies"]["example-co"]["days"][0]["merged"], 2)
+        failed, found = tools.call("search", {})
+        self.assertFalse(failed)
+        self.assertTrue(found["tools"])
+        self.assertTrue(all(not t["writes"] and t["name"] in T.READS for t in found["tools"]))
+
+
 class SeatSignIn(Base):
     def setUp(self):
         super().setUp()
@@ -577,15 +688,15 @@ class SeatSignIn(Base):
         platform = self.root / "platform"
         defs = platform / "identity" / "kratos" / "service-identities"
         defs.mkdir(parents=True)
-        (defs / "coordinator.json").write_text(json.dumps({
-            "key": "coordinator", "schema_id": "service", "traits": {"email": F.IDENTIFIER, "display_name": "Coordinator"},
-            "metadata_public": {}, "password_in_vault": "test/seats/coordinator password"}))
+        (defs / "vector.json").write_text(json.dumps({
+            "key": "vector", "schema_id": "service", "traits": {"email": F.IDENTIFIER, "display_name": "VECTOR"},
+            "metadata_public": {}, "password_in_vault": "test/seats/vector password"}))
         # a stand-in `vault` that prints the password for that entry alone, and records how it was asked
         bindir = self.root / "bin"
         bindir.mkdir()
         self.vault_log = self.root / "vault.log"
         vault = bindir / "vault"
-        entry = "/".join(("test", "seats", "coordinator"))
+        entry = "/".join(("test", "seats", "vector"))
         asked = f"kv get -mount=secret -field=password {entry}"
         vault.write_text("#!/bin/sh\n"
                          f"echo \"$@\" >> '{self.vault_log}'\n"
@@ -597,25 +708,25 @@ class SeatSignIn(Base):
                     "BROMIGOS_TOKEN": "the-owners-own-token"}
 
     def test_the_seat_signs_in_with_its_own_password_never_the_owners_token(self):
-        seat = S.Seat("coordinator", self.env)
+        seat = S.Seat("vector", self.env)
         token = seat.token()
         self.assertEqual(token, self.signin.issued[-1])
         self.assertNotEqual(token, "the-owners-own-token")
         self.assertEqual(self.signin.password_tries, [F.IDENTIFIER])
         self.assertEqual(seat.token(), token)                       # kept in memory: no second sign-in
         self.assertEqual(self.signin.logins, 1)
-        self.assertEqual(seat.who(), {"seat": "coordinator", "identifier": F.IDENTIFIER, "password_from": "vault",
+        self.assertEqual(seat.who(), {"seat": "vector", "identifier": F.IDENTIFIER, "password_from": "vault",
                                       "token": "signed in by this process"})
 
     def test_a_refused_token_is_refreshed_then_used(self):
-        seat = S.Seat("coordinator", self.env)
+        seat = S.Seat("vector", self.env)
         first = seat.token()
         fresh = seat.refresh(first)
         self.assertNotEqual(fresh, first)
         self.assertEqual(self.signin.logins, 1)                     # refreshed, not signed in again
 
     def test_through_the_store(self):
-        seat = S.Seat("coordinator", self.env)
+        seat = S.Seat("vector", self.env)
         self.store_state.tokens = set()
         store = G.Store(self.url, token=seat.token, refresh=seat.refresh, cache=G.Cache(self.root / "c", self.url))
         store.offline_ok = False
@@ -626,25 +737,208 @@ class SeatSignIn(Base):
         self.assertEqual(len(sent), 2)                               # its token, then one refreshed: never the owner's
 
     def test_a_wrong_password_is_refused_in_words(self):
-        seat = S.Seat("coordinator", self.env, password=lambda: "wrong")
+        seat = S.Seat("vector", self.env, password=lambda: "wrong")
         with self.assertRaisesRegex(S.SeatError, "password was not taken"):
             seat.token()
 
     def test_no_definition_no_vault_entry(self):
         env = dict(self.env, BROMIGOS_PLATFORM_REPO=str(self.root / "nowhere"))
-        with self.assertRaisesRegex(S.SeatError, "no service identity coordinator"):
-            S.Seat("coordinator", env).token()
+        with self.assertRaisesRegex(S.SeatError, "no service identity vector"):
+            S.Seat("vector", env).token()
         defs = self.root / "platform" / "identity" / "kratos" / "service-identities"
         (defs / "other.json").write_text(json.dumps({"key": "other", "traits": {"email": "o@x.invalid"},
                                                      "password_in_vault": "test/seats/other password"}))
         with self.assertRaisesRegex(S.SeatError, "Vault gave no password"):
             S.Seat("other", self.env).token()
 
+    def test_in_the_lab_the_password_comes_from_its_mounted_file(self):
+        secret = self.root / "seat-password"
+        env = {"BROMIGOS_AUTH_URL": self.auth, "BROMIGOS_ACCOUNT_URL": self.auth, "BROMIGOS_SEAT_IDENTIFIER": F.IDENTIFIER,
+               "BROMIGOS_SEAT_PASSWORD_FILE": str(secret), "PATH": os.environ.get("PATH", "")}
+        seat = S.Seat("vector", env)
+        with self.assertRaisesRegex(S.SeatError, "no password here yet"):
+            seat.token()                                             # not synced yet: says so, signs in to nothing
+        self.assertEqual(self.signin.logins, 0)
+        secret.write_text(F.PASSWORD + "\n")
+        self.assertEqual(seat.token(), self.signin.issued[-1])
+        self.assertEqual(seat.who(), {"seat": "vector", "identifier": F.IDENTIFIER, "password_from": "file",
+                                      "token": "signed in by this process"})
+        self.assertFalse(self.vault_log.exists(), "no Vault and no platform checkout in the lab")
+        with self.assertRaisesRegex(S.SeatError, "or neither"):
+            S.Seat("vector", dict(env, BROMIGOS_SEAT_IDENTIFIER="")).token()
+
+    def test_the_coordinators_seat_is_vectors_now(self):
+        """The coordinator's seat was renamed in place to VECTOR's (2026-12-12): the old name still
+        signs in, as `vector`, with VECTOR's definition and Vault entry."""
+        seat = S.Seat("coordinator", self.env)
+        self.assertEqual(seat.name, "vector")
+        self.assertEqual(seat.token(), self.signin.issued[-1])
+        self.assertEqual(seat.who()["seat"], "vector")
+        self.assertEqual(S.Seat(environ=self.env).name, "vector", "VECTOR's seat by default")
+
     def test_a_fixed_token_is_used_alone(self):
-        seat = S.Seat("coordinator", dict(self.env, BROMIGOS_SEAT_TOKEN="fixed"))
+        seat = S.Seat("vector", dict(self.env, BROMIGOS_SEAT_TOKEN="fixed"))
         self.assertEqual(seat.token(), "fixed")
         self.assertIsNone(seat.refresh("fixed"))
         self.assertFalse(self.vault_log.exists())
+
+
+class AfterAnOutage(Base):
+    """2026-12-11: the store crash-looped from about 15:00Z to 17:12Z, and the coordinator's long-running server
+    answered `refused: error 503` to every call for hours after it was back, none of its calls reaching the store:
+    the store client keeps, for one command, that the store didn't answer, and the server kept one client for its
+    whole life. Now each call asks the store anew, a 503 or a dropped connection is tried again (Retry-After
+    honoured, bounded), a refused token gets one fresh sign-in, and the words say which of those it was."""
+
+    def lived(self, tokens=None, sleeps=None, refresh=None):
+        tokens = tokens or ["seat-token"]
+        sleeps = sleeps if sleeps is not None else []
+
+        def make():
+            s = G.Store(self.url, token=lambda: tokens[0], refresh=refresh or (lambda used=None: None),
+                        cache=G.Cache(self.root / "c", self.url))
+            s.sleep = sleeps.append
+            return T.long_lived(s), {"url": self.url, "company": None}
+        return T.Tools(make, environ={"XDG_STATE_HOME": str(self.root / "state")}, spawn=self.works.append)
+
+    def reached(self):
+        return len(self.store_state.requests)
+
+    def test_the_first_call_after_the_store_is_back_answers(self):
+        # A plain store client (no retries), as the server had: the outage, then the store back.
+        tools = self.tools()
+        self.store_state.down = True
+        for _ in range(3):
+            failed, got = tools.call("seat", {})
+            self.assertTrue(failed)
+            self.assertEqual((got["failure"], got["status"]), ("unavailable", 503))
+        self.assertEqual(self.reached(), 3, "each call asked the store, none answered from a kept failure")
+        self.store_state.down = False
+        failed, got = tools.call("seat", {})
+        self.assertFalse(failed, got)
+        self.assertEqual(got["sub"], "seat-uid-1")
+        failed, got = tools.call("flow", {"companies": ["example-co"]})
+        self.assertFalse(failed, got)
+
+    def test_a_503_is_tried_again_after_its_retry_after(self):
+        sleeps = []
+        tools = self.lived(sleeps=sleeps)
+        self.store_state.busy = 2
+        failed, got = tools.call("seat", {})
+        self.assertFalse(failed, got)
+        self.assertEqual(sleeps, [1.0, 1.0])
+        self.assertEqual(self.reached(), 3)
+
+    def test_the_waits_are_bounded(self):
+        sleeps = []
+        tools = self.lived(sleeps=sleeps)
+        self.store_state.down, self.store_state.retry_after = True, "3600"
+        failed, got = tools.call("seat", {})
+        self.assertTrue(failed)
+        self.assertEqual(sleeps, [G.RETRY_WAIT_S, G.RETRY_WAIT_S], "an hour asked, four seconds waited")
+        self.assertEqual(self.reached(), 3, "three tries, then the answer")
+        self.assertEqual(got["failure"], "unavailable")
+        self.assertIn("is unavailable: it answered 503 (the store is starting) to 3 tries", got["error"])
+        self.assertTrue(T.summary("seat", True, got).startswith("seat: store unavailable (503): the session store at 127.0.0.1"))
+        sleeps.clear()
+        self.store_state.down, self.store_state.retry_after = False, None
+        self.store_state.busy = 2
+        self.assertFalse(tools.call("seat", {})[0])
+        self.assertEqual(sleeps, [0.5, 1.0], "no Retry-After: a short backoff")
+
+    def test_a_dropped_connection_is_tried_on_a_new_one(self):
+        sleeps = []
+        tools = self.lived(sleeps=sleeps)
+        self.store_state.drops = 1
+        failed, got = tools.call("seat", {})
+        self.assertFalse(failed, got)
+        self.assertEqual((self.reached(), sleeps), (2, [0.5]))
+
+    def test_a_write_whose_connection_dropped_is_not_sent_twice(self):
+        self.store_state.seat = True
+        tools = self.lived()
+        self.store_state.drops = 1
+        failed, got = tools.call("run_job", {"company": "example-co", "job": "shift-doctor"})
+        self.assertTrue(failed)
+        self.assertEqual(got["failure"], "unreachable")
+        self.assertEqual([m for m, *_ in self.store_state.requests], ["POST"], "it may have arrived: never sent again")
+
+    def test_an_expired_or_revoked_token_signs_in_again(self):
+        tokens, signed = ["old-token"], []
+
+        def refresh(used=None):
+            signed.append(1)
+            tokens[0] = "seat-token"
+            return "seat-token"
+        tools = self.lived(tokens=tokens, refresh=refresh)
+        failed, got = tools.call("seat", {})                    # expired: the store answers 401
+        self.assertFalse(failed, got)
+        self.assertEqual(len(signed), 1)
+        self.store_state.revoked = {"seat-token"}
+        tokens[0] = "seat-token"
+
+        def again(used=None):
+            signed.append(1)
+            self.store_state.tokens.add("newer-token")
+            tokens[0] = "newer-token"
+            return "newer-token"
+        tools._store._refresh_fn = again
+        failed, got = tools.call("seat", {})                    # revoked early: 403
+        self.assertFalse(failed, got)
+        self.assertEqual(len(signed), 2)
+
+    def test_the_token_is_asked_for_on_each_call(self):
+        tokens = ["seat-token"]
+        tools = self.lived(tokens=tokens)
+        self.assertFalse(tools.call("seat", {})[0])
+        self.store_state.tokens.add("next-token")
+        tokens[0] = "next-token"                                # the seat signed in again near its token's expiry
+        self.assertFalse(tools.call("seat", {})[0])
+        self.assertEqual(self.store_state.requests[-1][3], "next-token")
+
+    def test_the_words_say_what_failed(self):
+        tools = self.lived(tokens=["nobody"])
+        failed, got = tools.call("seat", {})
+        self.assertEqual(got["failure"], "signed_out")
+        self.assertIn("refused the seat vector's sign-in, even after signing in again (token expired)", got["error"])
+        self.assertTrue(T.summary("seat", True, got).startswith("seat: signed out (401):"))
+
+        def cannot():
+            raise G.SignedOut("the seat coordinator couldn't sign in: id.example didn't answer")
+        gone = T.Tools(lambda: (T.long_lived(G.Store(self.url, token=cannot, refresh=lambda used=None: None,
+                                                     cache=G.Cache(self.root / "c", self.url))), {}),
+                       environ={"XDG_STATE_HOME": str(self.root / "state")})
+        failed, got = gone.call("seat", {})
+        self.assertEqual((got["failure"], got["error"]), ("signed_out", "signed out: the seat coordinator couldn't sign "
+                                                         "in: id.example didn't answer; the next call signs in again"))
+        self.srv.shutdown()
+        self.srv.server_close()
+        sleeps = []
+        tools = self.lived(sleeps=sleeps)
+        failed, got = tools.call("seat", {})
+        self.assertEqual(got["failure"], "unreachable")
+        self.assertNotIn("status", got)
+        self.assertRegex(got["error"], r"^the session store at 127\.0\.0\.1:\d+ didn't answer: .*refused")
+        self.assertEqual(len(sleeps), 2, "a refused connection is tried again too")
+        self.assertTrue(T.summary("seat", True, got).startswith("seat: store unreachable: "))
+
+    def test_retry_after_as_seconds_or_a_date(self):
+        self.assertEqual(G.retry_after("30"), 30.0)
+        self.assertIsNone(G.retry_after(None))
+        self.assertIsNone(G.retry_after("soon"))
+        with unittest.mock.patch.object(G, "now", return_value=1_000_000_000.0):
+            self.assertEqual(G.retry_after("Sun, 09 Sep 2001 01:46:50 GMT"), 10.0)
+            self.assertEqual(G.retry_after("Sun, 09 Sep 2001 01:46:00 GMT"), 0.0)
+
+    def test_a_one_shot_command_still_fails_fast(self):
+        s = G.Store(self.url, token=lambda: "seat-token", refresh=lambda used=None: None, cache=G.Cache(self.root / "c", self.url))
+        s.offline_ok = False
+        self.store_state.down = True
+        with self.assertRaises(G.Unreachable):
+            s.get("/v1/me", cached=False)
+        with self.assertRaises(G.Unreachable):
+            s.get("/v1/me", cached=False)
+        self.assertEqual(self.reached(), 1, "`bromigos ghosts` asks once a command, and doesn't wait")
 
 
 class Install(Base):
@@ -654,16 +948,16 @@ class Install(Base):
         (project / ".mcp.json").write_text(json.dumps({"mcpServers": {"other": {"command": "x"}}}))
         (project / ".claude" / "settings.local.json").write_text(json.dumps({"env": {"A": "1"}, "enabledMcpjsonServers": ["other"]}))
         env = {"BROMIGOS_PLATFORM_REPO": "/somewhere/platform", "VAULT_CONFIG_PATH": "/somewhere/vault.hcl"}
-        self.assertEqual(BIN.install(str(project), "coordinator", None, env), 0)
+        self.assertEqual(BIN.install(str(project), "vector", None, env), 0)
         mcp_doc = json.loads((project / ".mcp.json").read_text())
         settings = json.loads((project / ".claude" / "settings.local.json").read_text())
         self.assertEqual(set(mcp_doc["mcpServers"]), {"other", "bromigos"})
         entry = mcp_doc["mcpServers"]["bromigos"]
-        self.assertEqual(entry["args"], ["serve", "--seat", "coordinator"])
+        self.assertEqual(entry["args"], ["serve", "--seat", "vector"])
         self.assertEqual(entry["env"], env)
         self.assertEqual(settings["env"], {"A": "1"})
         self.assertEqual(settings["enabledMcpjsonServers"], ["other", "bromigos"])
-        self.assertEqual(BIN.install(str(project), "coordinator", None, env), 0)      # again: the same files
+        self.assertEqual(BIN.install(str(project), "vector", None, env), 0)      # again: the same files
         self.assertEqual(json.loads((project / ".mcp.json").read_text()), mcp_doc)
         self.assertEqual(json.loads((project / ".claude" / "settings.local.json").read_text())["enabledMcpjsonServers"], ["other", "bromigos"])
 
@@ -701,6 +995,38 @@ class OverStdio(Base):
         self.assertEqual(hidden.structured_content["runs"][0]["ref"], "GS-12", "a detailed tool is called by its own name too")
         self.assertTrue(bad.is_error)
         self.assertIn("refused", bad.content[0].text)
+
+    def test_the_running_server_answers_once_the_store_is_back(self):
+        """The real program, kept running across the outage, as Claude Code keeps it."""
+        self.store_state.retry_after = "0"
+        p = subprocess.Popen([sys.executable, str(REPO / "bin" / "bromigos-mcp")], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, text=True, env=self.env())
+        meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {"name": "test", "version": "0"}}
+
+        def ask(n, name, arguments):
+            p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": n, "method": "tools/call",
+                                      "params": {"name": name, "arguments": arguments, "_meta": meta}}) + "\n")
+            p.stdin.flush()
+            while True:
+                m = json.loads(p.stdout.readline())
+                if m.get("id") == n:
+                    return m["result"]
+        try:
+            self.store_state.down = True
+            down = [ask(1, "seat", {}), ask(2, "flow", {"companies": ["example-co"]})]
+            self.store_state.down = False
+            back = [ask(3, "seat", {}), ask(4, "flow", {"companies": ["example-co"]})]
+        finally:
+            p.stdin.close()
+            p.wait(timeout=30)
+            p.stdout.close()
+        for r in down:
+            self.assertTrue(r["isError"])
+            self.assertIn("store unavailable (503)", r["content"][0]["text"])
+        self.assertEqual(back[0]["structuredContent"]["sub"], "seat-uid-1")
+        self.assertFalse(back[1]["isError"], back[1])
+        self.assertTrue(back[1]["content"][0]["text"].startswith("flow over 7 days"))
 
     def test_a_long_write_is_a_task_for_a_client_of_the_tasks_extension(self):
         self.store_state.seat = True
@@ -748,6 +1074,55 @@ class OverStdio(Base):
         self.assertEqual(p.returncode, 2)
         self.assertIn("OAuth 2.1", p.stderr)
         self.assertEqual(p.stdout, "", "nothing on stdout: it is the protocol's")
+
+    def test_http_is_the_reads_alone_on_the_loopback(self):
+        for args in (["--tools", "reads", "--listen", "0.0.0.0:8765"], ["--tools", "all", "--listen", "127.0.0.1:8765"],
+                     ["--tools", "reads", "--listen", "203.0.113.5:8765"]):
+            p = subprocess.run([sys.executable, str(REPO / "bin" / "bromigos-mcp"), "serve", "--transport", "http", *args],
+                               capture_output=True, text=True, env=self.env(), timeout=30)
+            self.assertEqual(p.returncode, 2, args)
+            self.assertIn("loopback", p.stderr)
+        self.assertEqual(BIN.listen_address("127.0.0.1:8765"), ("127.0.0.1", 8765))
+        self.assertEqual(BIN.listen_address("[::1]:9"), ("::1", 9))
+        self.assertIsNone(BIN.listen_address("127.0.0.1:0"))
+
+    def test_the_reads_over_loopback_http(self):
+        try:
+            import uvicorn  # noqa: F401
+        except ImportError:
+            self.skipTest("uvicorn isn't installed")
+        import socket
+        from mcp.client.session import ClientSession
+        from mcp.client.streamable_http import streamable_http_client
+
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        p = subprocess.Popen([sys.executable, str(REPO / "bin" / "bromigos-mcp"), "serve", "--seat", "vector", "--tools", "reads",
+                              "--transport", "http", "--listen", f"127.0.0.1:{port}"],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=self.env())
+        self.addCleanup(p.wait, 10)
+        self.addCleanup(p.terminate)
+        for _ in range(100):
+            with socket.socket() as s:
+                if s.connect_ex(("127.0.0.1", port)) == 0:
+                    break
+            time.sleep(0.1)
+
+        async def talk():
+            async with streamable_http_client(f"http://127.0.0.1:{port}/mcp") as (r, w, *_):
+                async with ClientSession(r, w) as s:
+                    await s.initialize()
+                    names = [t.name for t in (await s.list_tools()).tools]
+                    flow = await s.call_tool("flow", {"companies": ["example-co"]})
+                    write = await s.call_tool("tell_lead", {"company": "example-co", "text": "hello"})
+                    return names, flow, write
+        names, flow, write = asyncio.run(asyncio.wait_for(talk(), 60))
+        self.assertEqual(names, list(T.READS))
+        self.assertEqual(flow.structured_content["companies"]["example-co"]["days"][0]["merged"], 2)
+        self.assertTrue(write.is_error)
+        self.assertIn("reads only", write.content[0].text)
+        self.assertFalse(any(m == "POST" for m, _p, _q in self.asked()), "nothing was written to the store")
 
     def session(self, *requests):
         p = subprocess.Popen([sys.executable, str(REPO / "bin" / "bromigos-mcp")], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
