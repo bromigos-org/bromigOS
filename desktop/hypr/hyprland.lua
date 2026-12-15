@@ -19,6 +19,7 @@
 --   config     a table merged over the hl.config() below (e.g. input = { kb_options = "caps:escape" })
 --   unbind     { "XF86AudioMicMute", ... }: default binds you make yourself instead
 --   polkit     false: don't start bromigOS's polkit agent (hyprpolkitagent)
+--   vector_autostart  false: don't start VECTOR at login (he starts when first used)
 --   hw         false: skip saved and automatic GPU selection
 --   gestures   false: no touchpad gestures (three fingers sideways switch workspaces)
 --   autostart  { "cmd", ... }: more commands at login, after bromigOS's
@@ -133,8 +134,18 @@ fit_outputs()
 
 -- Autostart: runs once at login (not on reload). The live layer starts from bromigos/live.lua.
 hl.on("hyprland.start", function()
-    -- this session's display for systemd/D-Bus, and VECTOR's daemon moved off any old session
-    hl.exec_cmd("bromigos session adopt")
+    -- VECTOR's launcher, when VECTOR is installed (bromigos/vector.lua finds it) and starts at login
+    local holo = B.vector_autostart ~= false and require("bromigos.vector").holo
+    if holo then
+        -- this session's display for systemd/D-Bus and VECTOR's daemon moved off any old session,
+        -- then VECTOR started, in that order: on duty from login so he can speak up, his daemon a
+        -- user service that comes back after a crash (bromigos-holo start; it shows nothing).
+        -- An older bromigos-vector without `start` refuses it quietly and nothing starts.
+        hl.exec_cmd("sh -c 'bromigos session adopt; exec " .. holo .. " start >/dev/null 2>&1'")
+    else
+        -- this session's display for systemd/D-Bus, and VECTOR's daemon moved off any old session
+        hl.exec_cmd("bromigos session adopt")
+    end
     -- XEmbed tray icons in the bar; the bridge needs Wayland click forwarding.
     hl.exec_cmd("env XDG_SESSION_TYPE=wayland xembedsniproxy")
     -- the bar: a user service that comes back by itself if it stops (desktop/bin/bromigos-bar)

@@ -18,6 +18,25 @@ one in the [first run](first-run.md). To choose or change it, see
 
 ![VECTOR on the desk, answering a question about the homelab in his chat box](images/vector.webp)
 
+## He starts when you log in
+
+VECTOR starts when you log in, without showing himself. That way he can speak up before
+you first use him: about homelab alerts, with a short brief when you come back, and when
+something you asked the lab for arrives. If he crashes, he comes back by himself within a
+few seconds. If he crashes again and again, he stops trying, and `bromigos vector status`
+says so. Run `bromigos vector start` to start him again.
+
+`bromigos vector stop` stops him until you start him again, use him, or next log in.
+
+To keep him from starting at login, add `vector_autostart = false` to the `bromigos`
+table at the top of `~/.config/hypr/hyprland.lua`:
+
+```lua
+bromigos = { vector_autostart = false }
+```
+
+Then he starts the first time you use him, as in earlier releases.
+
 ## Type to VECTOR
 
 1. Press <kbd>Super</kbd>+<kbd>E</kbd>. VECTOR appears with a box to type in.
@@ -246,7 +265,11 @@ then "your VECTOR". His next call as you is refused.
 ## If VECTOR doesn't answer
 
 - If the bar shows a red VECTOR OFF, his [emergency switch](#the-emergency-switch) is off.
-- `bromigos vector status` says whether he's running.
+  He still runs while he's off.
+- `bromigos vector status` says whether he's running. "not running" means you stopped him,
+  he isn't set to start at login and you haven't used him yet, or he failed. When he
+  crashed, it says whether he's coming back or has stopped trying.
+- `bromigos vector start` starts him if he isn't running, without showing him.
 - `bromigos vector restart` restarts him.
 - `bromigos target` shows whether his brain and voice answer.
 

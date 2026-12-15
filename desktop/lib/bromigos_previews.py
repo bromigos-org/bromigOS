@@ -971,7 +971,8 @@ class Nested:
             conf = f.read()
         conf = re.sub(r'dofile\("[^"]*/default/hypr/hyprland\.lua"\)',
                       'dofile(os.getenv("BROMIGOS_SHARE_DIR") .. "/default/hypr/hyprland.lua")', conf)
-        conf = conf.replace("bromigos = {\n", "bromigos = {\n    polkit = false,\n"
+        # no polkit agent and no VECTOR started at login: a preview is a picture, not a session
+        conf = conf.replace("bromigos = {\n", "bromigos = {\n    polkit = false,\n    vector_autostart = false,\n"
                             f'    monitors = {{ {{ output = "WAYLAND-1", mode = "{DESK_W}x{DESK_H}", '
                             'position = "0x0", scale = 1 } },\n'
                             "    config = { xwayland = { enabled = false }, misc = { disable_watchdog_warning = true },"

@@ -99,7 +99,8 @@ class Nest:
             conf = f.read()
         conf = conf.replace('dofile("/usr/share/bromigos/default/hypr/hyprland.lua")',
                             'dofile(os.getenv("BROMIGOS_SHARE_DIR") .. "/default/hypr/hyprland.lua")')
-        conf = conf.replace("bromigos = {\n", "bromigos = {\n    polkit = false,\n"
+        # no polkit agent, and no VECTOR started at login: the machine's own VECTOR stays out of the sandbox
+        conf = conf.replace("bromigos = {\n", "bromigos = {\n    polkit = false,\n    vector_autostart = false,\n"
                             "    config = { xwayland = { enabled = false } },\n", 1)
         self.lua = os.path.join(self.home, ".config", "hypr", "hyprland.lua")
         with open(self.lua, "w") as f:

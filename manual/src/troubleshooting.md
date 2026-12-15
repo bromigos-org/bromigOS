@@ -71,8 +71,8 @@ reloads once the new settings check out.
 ## VECTOR doesn't answer, or is silent
 
 1. If the bar shows a red VECTOR OFF, see [VECTOR is off](#vector-is-off).
-2. Run `bromigos vector status` to see whether he's running. `bromigos vector restart`
-   restarts him.
+2. Run `bromigos vector status` to see whether he's running. If he isn't,
+   `bromigos vector start` starts him. `bromigos vector restart` restarts him.
 3. Run `bromigos mute status`, in case the desktop's sound is muted.
 4. Run `bromigos target`. It shows where his brain and voice run, and whether each one
    answers. His voice uses the first that answers: your homelab's voice service, your
