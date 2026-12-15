@@ -119,9 +119,13 @@ def fix_buttons(group):
     return [(r, b) for r in group if isinstance(r, dict) for b in r["buttons"] if b[0] == "Fix"]
 
 
-@unittest.skipUnless(HAVE_GTK, "GTK 4 and libadwaita's Python bindings aren't installed")
+# BROMIGOS_REQUIRE_GTK=1 (as desktop-tests.yml sets for the shift calendar) fails these instead of
+# skipping them when GTK 4 or a display is missing.
+@unittest.skipUnless(HAVE_GTK or os.environ.get("BROMIGOS_REQUIRE_GTK") == "1",
+                     "GTK 4 and libadwaita's Python bindings aren't installed")
 class DoctorNamesFix(unittest.TestCase):
     def setUp(self):
+        self.assertTrue(HAVE_GTK, "BROMIGOS_REQUIRE_GTK=1, but GTK 4's Python bindings are missing")
         self.m = page_module()
         sys.modules["lab_page_doctor"] = self.m
         self.addCleanup(sys.modules.pop, "lab_page_doctor", None)
@@ -187,9 +191,13 @@ class DoctorNamesFix(unittest.TestCase):
         self.assertIn(m.NAMES_REPAIR, N.FIX, "the doctor's own words name the repair the button runs")
 
 
-@unittest.skipUnless(HAVE_GTK, "GTK 4 and libadwaita's Python bindings aren't installed")
+# BROMIGOS_REQUIRE_GTK=1 (as desktop-tests.yml sets for the shift calendar) fails these instead of
+# skipping them when GTK 4 or a display is missing.
+@unittest.skipUnless(HAVE_GTK or os.environ.get("BROMIGOS_REQUIRE_GTK") == "1",
+                     "GTK 4 and libadwaita's Python bindings aren't installed")
 class DoctorView(unittest.TestCase):
     def setUp(self):
+        self.assertTrue(HAVE_GTK, "BROMIGOS_REQUIRE_GTK=1, but GTK 4's Python bindings are missing")
         self.m = page_module()
 
     def f(self, id, status, fix="", check="names"):
