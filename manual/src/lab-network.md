@@ -65,7 +65,8 @@ stops working after a day if nobody uses it. Then use the code on the new machin
 
 Joining also sets the machine up to find the others by name, such as `builder.` followed by
 your network's names. If a machine ever stops finding them, the lab doctor says so. One step
-repairs it: **Fix** under **Lab's names** in Settings › Network, or
+repairs it: **Fix** under **Lab's names** in Settings › Network, **Fix** on the doctor's
+line in Settings › Lab, or
 
 ```bash
 bromigos lab network names --fix

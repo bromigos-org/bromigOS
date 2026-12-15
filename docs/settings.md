@@ -685,7 +685,10 @@ This page needs `bromigos-homelab`. It shows:
 - GPUs and models, with a button to unload what ComfyUI holds;
 - the model catalog's planner, when it's installed;
 - recent jobs, with buttons to open the result or cancel;
-- the doctor's findings with their fixes;
+- the doctor's findings with their fixes. When the lab's names don't resolve on this
+  computer, that line has **Fix**. It runs `bromigos lab network names --fix` through
+  `pkexec`, so it asks for the password once. Then the doctor runs again and shows the
+  `names` lines that now pass;
 - where AI runs.
 
 **Your Bromigos lab** is there with or without `bromigos-homelab`. Its **Open…** opens the
