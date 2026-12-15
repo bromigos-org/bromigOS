@@ -761,6 +761,52 @@ pub(crate) fn session_env(paths: &Paths) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
+/// SIGTERM to each, then `grace` for them to go; what is still there then gets SIGKILL
+/// and 2 s more. An error only for what outlives even that. VECTOR's processes get this
+/// (2026-12-15: his daemon finishing a turn, or his voice server freeing its models, took
+/// longer than [`stop`]'s 3 s, and `bromigos update` said "vector FAILED" and exited 1).
+pub(crate) fn stop_or_kill(pids: &[i32], grace: Duration) -> Result<(), String> {
+    use rustix::process::{Pid, Signal, kill_process};
+    let signal = |sig: Signal| {
+        for &p in pids {
+            if let Some(pid) = Pid::from_raw(p)
+                && session::pid_alive(p)
+            {
+                let _ = kill_process(pid, sig);
+            }
+        }
+    };
+    let gone_within = |d: Duration| {
+        let deadline = Instant::now() + d;
+        loop {
+            if pids.iter().all(|p| !session::pid_alive(*p)) {
+                return true;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    };
+    signal(Signal::TERM);
+    if gone_within(grace) {
+        return Ok(());
+    }
+    signal(Signal::KILL);
+    if gone_within(Duration::from_secs(2)) {
+        return Ok(());
+    }
+    let left: Vec<i32> = pids
+        .iter()
+        .copied()
+        .filter(|p| session::pid_alive(*p))
+        .collect();
+    Err(format!("still running after SIGKILL: {left:?}"))
+}
+
+/// How long VECTOR's processes get to stop on SIGTERM before SIGKILL ([`stop_or_kill`]).
+pub(crate) const VECTOR_GRACE: Duration = Duration::from_secs(10);
+
 /// SIGTERM to each, then waits up to 3 s for them to go.
 pub(crate) fn stop(pids: &[i32]) -> Result<(), String> {
     use rustix::process::{Pid, Signal, kill_process};
@@ -895,11 +941,21 @@ pub fn execute(paths: &Paths, plans: &[Plan]) -> Vec<Done> {
                 ),
                 (Some(Piece::Vector), Need::Restart) => (
                     "restarted",
-                    // the voice server too (bromigos-holo restart leaves it up); the app
-                    // starts a fresh one on the new code the next time he speaks
-                    stop(&p.pids).and_then(|_| {
-                        run_quiet(Command::new(&paths.holo_bin).arg("restart").envs(envs()))
-                    }),
+                    // his daemon stopped his own way first (after the current turn at most;
+                    // with bromigos-vector.service, the service too), then whatever is left,
+                    // his voice server among it (his restart leaves it up; the app starts a
+                    // fresh one on the new code the next time he speaks), given 10 s and
+                    // then SIGKILL, then started again
+                    {
+                        let _ = run_quiet(
+                            Command::new(&paths.holo_bin)
+                                .args(["stop", "now"])
+                                .envs(envs()),
+                        );
+                        stop_or_kill(&p.pids, VECTOR_GRACE).and_then(|_| {
+                            run_quiet(Command::new(&paths.holo_bin).arg("restart").envs(envs()))
+                        })
+                    },
                 ),
                 // each started again in the session (relaunch), not as a child of this command
                 (Some(Piece::Widgets), Need::Restart) => (
@@ -1798,6 +1854,45 @@ pub fn check(paths: &Paths, no_aur: bool) -> Check {
 
 #[cfg(test)]
 mod tests {
+
+    /// A process that ignores SIGTERM (a voice server still freeing its models, a daemon in
+    /// its turn): stop_or_kill ends it with SIGKILL after the grace, and says Ok.
+    #[test]
+    fn stop_or_kill_ends_what_ignores_sigterm() {
+        let mut child = std::process::Command::new("sh")
+            .args(["-c", "trap '' TERM; while :; do sleep 0.05; done"])
+            .spawn()
+            .expect("sh");
+        let pid = child.id() as i32;
+        std::thread::sleep(Duration::from_millis(200));
+        let reaper = std::thread::spawn(move || child.wait());
+        let started = Instant::now();
+        assert_eq!(stop_or_kill(&[pid], Duration::from_millis(500)), Ok(()));
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "the grace, then SIGKILL"
+        );
+        let _ = reaper.join();
+        assert!(!session::pid_alive(pid));
+    }
+
+    #[test]
+    fn stop_or_kill_is_quick_for_what_stops_on_sigterm_and_for_none() {
+        assert_eq!(stop_or_kill(&[], Duration::from_secs(10)), Ok(()));
+        let mut child = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .expect("sleep");
+        let pid = child.id() as i32;
+        let reaper = std::thread::spawn(move || child.wait());
+        let started = Instant::now();
+        assert_eq!(stop_or_kill(&[pid], Duration::from_secs(10)), Ok(()));
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "SIGTERM was enough"
+        );
+        let _ = reaper.join();
+    }
     use super::*;
 
     #[test]
