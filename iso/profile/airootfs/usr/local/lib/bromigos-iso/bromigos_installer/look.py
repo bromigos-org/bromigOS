@@ -188,7 +188,8 @@ button.suggested-action {{ background-color: {c['primary']}; color: {c['void']};
 
 
 def square_css(c, high_contrast=False):
-    """bromigOS Server's own parts in the square DRIFTGLASS look, as before #262."""
+    """bromigOS Server's own parts in the square DRIFTGLASS look, as before #262; its rows' helper
+    text undimmed in the text colour (libadwaita dims it to 0.55, 2.5:1 in the Wick; #543)."""
     def a(h, al):
         h = h.lstrip("#")
         return f"rgba({int(h[0:2], 16)},{int(h[2:4], 16)},{int(h[4:6], 16)},{al})"
@@ -221,6 +222,7 @@ progressbar > trough {{ min-height: 10px; background-color: {a(c['dim'], .3)}; b
 progressbar > trough > progress {{ min-height: 10px; background-color: {c['primary']}; border-radius: 0;
   box-shadow: 0 0 8px {a(c['primary'], .45 if not hc else 0)}; }}
 textview, textview text {{ background-color: {c['void']}; color: {c['muted']}; font-size: 0.85em; }}
+row .subtitle {{ color: {c['text']}; opacity: 1; }}
 """
 
 

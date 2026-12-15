@@ -207,7 +207,11 @@ alone) and `test_gui_cascade.py` (the sheets in the window's order, drawn in a h
 weston, in normal and high contrast: rounded corners read from the pixels, and text colours as GTK
 computed them). It skips only where weston isn't installed. A bare compositor gives GTK no font DPI, which
 squeezes the page in pictures from `render-gui.sh`; give it one with `XDG_CONFIG_HOME`
-pointing at a `gtk-4.0/settings.ini` that sets `gtk-xft-dpi=98304`. Every control has a hover hint,
+pointing at a `gtk-4.0/settings.ini` that sets `gtk-xft-dpi=98304`. `render-gui.sh` loads the
+repository's `desktop/settings` as the Settings stylesheet (`BROMIGOS_SETTINGS_DIR`), as the medium
+has it in `/usr/lib/bromigos/settings`; that sheet needs GTK 4.16 or newer. It draws the Welcome step
+in both editions, `gui-welcome.png` and bromigOS Server's `gui-welcome-server.png`
+(`test_render_welcome.py`). Every control has a hover hint,
 and in the text installer the hint line at the bottom says what the focused control does.
 Nothing on any disk changes until **Install** is pressed on the summary.
 
