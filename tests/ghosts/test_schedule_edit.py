@@ -1,4 +1,4 @@
-"""`bromigos ghosts schedule add|change|pause|resume`: a job asked for at the terminal (or given
+"""`bromigos ghosts schedule add`: a job asked for at the terminal (or given
 as options) is queued for the company's lead as one schedule action, JSON data in the `text` of
 the documented direction write (docs/ghosts.md, "The Command Center": `POST /v1/t/{tenant}/direction`
 takes `{schema, key, text, voice: false, device}`). The stand-in store is fake_command.py, whose
@@ -69,8 +69,12 @@ class Edit(Base):
         # field beyond the action and the owner's own answers (so nothing addressed to the model)
         self.assertEqual(body["text"], json.dumps(expected, ensure_ascii=False))
         self.assertEqual(self.sent()[-1]["text"], body["text"])
-        self.assertNotIn("pull request", out)
-        self.assertNotIn("merge", out)
+        # the text is shown as it is sent (--yes skips only the question); the command's own words,
+        # around it, promise no pull request and no merge
+        self.assertIn("exactly as shown:\n" + body["text"] + "\n", out)
+        own = out.replace(body["text"], "")
+        self.assertNotIn("pull request", own)
+        self.assertNotIn("merge", own)
         self.assert_no_job_added()
 
     def test_add_at_a_terminal_shows_the_text_and_confirms(self):
@@ -98,8 +102,16 @@ class Edit(Base):
         self.assertEqual(code, G.BAD)
         self.assertIn("--yes", err)
         self.assertEqual(self.sent(), [])
-        code, _, err = self.run_cli("schedule", "pause", "morning", "--company", "example-co")
-        self.assertEqual((code, self.sent()), (G.BAD, []))
+
+    def test_confirm_with_yes_skips_the_question_not_the_text(self):
+        patch, asked = self.at_terminal([])
+        with patch:
+            code, out, _ = self.run_cli("schedule", "add", "--company", "example-co", *WEEKLY, "--model", "local", "--yes")
+        self.assertEqual((code, asked, len(self.sent())), (0, [], 1))
+        self.assertIn("exactly as shown:\n" + self.sent()[-1]["text"] + "\n", out)
+        code, out, _ = self.run_cli("schedule", "add", "--company", "other-co", *WEEKLY, "--yes")    # piped, the same
+        self.assertEqual((code, len(self.sent())), (0, 2))
+        self.assertIn("exactly as shown:\n" + self.sent()[-1]["text"] + "\n", out)
 
     def test_confirm_needed_with_json_even_at_a_terminal(self):
         patch, asked = self.at_terminal([])
@@ -127,43 +139,14 @@ class Edit(Base):
         self.assertTrue(doc["direction_id"].startswith("dir_"))
         self.assert_no_job_added()
 
-    def test_pause_and_resume(self):
-        code, out, _ = self.run_cli("schedule", "pause", "morning", "--company", "example-co", "--yes")
-        self.assertEqual(code, 0)
-        self.assertIn("Queued for VECTOR in example-co: schedule pause morning.", out)
-        self.assertEqual(self.action(), {"kind": "bromigos.schedule_action", "schema": 1, "action": "pause",
-                                         "company": "example-co", "job": "morning"})
-        # recap is paused already: nothing is sent; resuming it is
-        code, out, _ = self.run_cli("schedule", "pause", "recap", "--company", "example-co", "--yes")
-        self.assertEqual((code, len(self.sent())), (0, 1))
-        self.assertIn("already paused", out)
-        self.assertEqual(self.run_cli("schedule", "resume", "recap", "--company", "example-co", "--yes")[0], 0)
-        self.assertEqual(self.action()["action"], "resume")
-        self.assertIn("already on", self.run_cli("schedule", "resume", "morning", "--company", "example-co", "--yes")[1])
-        self.assertEqual(len(self.sent()), 2)
+    def test_add_is_the_only_edit(self):
+        # the narrowed ticket queues an add; changing, pausing or resuming a job is not offered here
+        for verb in ("change", "pause", "resume"):
+            code, _, err = self.run_cli("schedule", verb, "morning", "--company", "example-co", "--yes")
+            self.assertEqual(code, G.BAD)
+            self.assertIn("schedule takes status, run or add", err)
+        self.assertEqual(self.sent(), [])
         self.assert_no_job_added()
-
-    def test_change_and_unknown_job(self):
-        code, _, _ = self.run_cli("schedule", "change", "morning", "--company", "example-co", "--when", "every weekday at 8:00", "--yes")
-        self.assertEqual(code, 0)
-        self.assertEqual(self.action(), {"kind": "bromigos.schedule_action", "schema": 1, "action": "change",
-                                         "company": "example-co", "job": "morning", "when": "every weekday at 8:00"})
-        self.assertEqual(self.run_cli("schedule", "change", "morning", "--company", "example-co", "--yes")[0], G.BAD)
-        code, _, err = self.run_cli("schedule", "pause", "watch", "--company", "example-co", "--yes")    # other-co's job
-        self.assertEqual(code, G.DENIED)
-        self.assertIn("no job watch in example-co", err)
-        self.assertEqual(self.run_cli("schedule", "pause", "Not An Id", "--company", "example-co", "--yes")[0], G.BAD)
-        self.assertEqual(len(self.sent()), 1)
-
-    def test_change_at_a_terminal_keeps_what_is_blank(self):
-        patch, _ = self.at_terminal(["", "", "every Friday at 17:00", "", "yes"])
-        with patch:
-            code, _, _ = self.run_cli("schedule", "change", "morning", "--company", "example-co")
-        self.assertEqual(code, 0)
-        doc = self.action()
-        self.assertEqual(doc["when"], "every Friday at 17:00")
-        self.assertNotIn("model_tier", doc)
-        self.assertNotIn("title", doc)
 
     def test_only_an_owner(self):
         self.store.accept.add("member-token")
