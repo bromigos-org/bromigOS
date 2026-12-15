@@ -133,75 +133,14 @@ def _studio(ctx, page):
     refresh()
 
 
-DOCTOR = ["bromigos", "lab", "doctor", "--json"]
-# the lab's names (private DNS) on this computer: the one-action repair the doctor names, run as root
-# once through the password prompt (polkit), as Settings › Network's Fix does (network.py NAMES_FIX)
-LAB_BIN = "/usr/lib/bromigos/bin/bromigos-lab"
-NAMES_REPAIR = "bromigos lab network names --fix"
-NAMES_FIX = ["pkexec", LAB_BIN, "network", "names", "--fix", "--json"]
-
-
-def doctor_view(doc, shown=()):
-    """The Doctor group from `bromigos lab doctor --json` (None when it didn't answer):
-    {"summary": (title, subtitle), "rows": [{title, subtitle, hint, fix}]}. A row for each failing
-    or to-look-at finding (at most 12), and, for a check in `shown` (the one a Fix just repaired),
-    its passing findings too, so the doctor says the repair worked. `fix` is true on the first line
-    whose own fix is the lab's names' one-action repair: one Fix runs it, whatever line it's on."""
-    if not doc:
-        return None
-    s = doc.get("summary") or {}
-    found = [f for f in doc.get("findings") or [] if isinstance(f, dict)]
-    pick = [f for f in found if f.get("status") in ("fail", "warn")][:12]
-    pick += [f for f in found if f.get("status") == "ok" and f.get("check") in shown]
-    rows, offered = [], False
-    for f in pick:
-        fix = f.get("status") in ("fail", "warn") and NAMES_REPAIR in (f.get("fix") or "") and not offered
-        offered = offered or fix
-        if f.get("status") == "ok":
-            sub = f.get("detail") or "passes"
-        else:
-            sub = f"{f.get('detail') or ''}\n→ " + ("Fix repairs it in one step (it asks for your password once)"
-                                                    if fix else f.get("fix") or "")
-        rows.append({"title": f"{MARK.get(f.get('status'), '·')}  {f.get('title') or f.get('id')}", "subtitle": sub,
-                     "hint": f"{f.get('id')}: {f.get('fix') or f.get('detail')}", "fix": fix})
-    return {"summary": (f"{s.get('ok', 0)} ok · {s.get('warn', 0)} to look at · {s.get('fail', 0)} failing",
-                        f"{s.get('skip', 0)} skipped (nothing to check)"), "rows": rows}
-
-
-def _doctor(ctx, gd, rows, shown=()):
-    """Runs the doctor and fills its group; again after a Fix, showing that check's passing lines."""
-    ctx.clear_group(gd, rows)
-    wait = _waiting(gd, "Running the checks (up to a minute)…")
-    rows.append(wait)
-
-    def got(doc, err):
-        ctx.clear_group(gd, rows)
-        v = doctor_view(doc, shown)
-        if v is None:
-            rows.append(ctx.note(gd, f"bromigos lab doctor didn't answer: {err}", "warn"))
-            return
-        rows.append(ctx.row(gd, *v["summary"],
-                            hint="Each finding below has its fix; the dashboard's Doctor tab lists the ok ones too"))
-        for r in v["rows"]:
-            buttons = [("Fix", lambda: _names_fix(ctx, gd, rows),
-                        "Repairs this computer's lookups of the lab's names in one step (it asks for your "
-                        "password once), then runs the doctor again")] if r["fix"] else []
-            rows.append(ctx.row(gd, r["title"], r["subtitle"], hint=r["hint"], buttons=buttons,
-                                advanced={"runs": NAMES_REPAIR} if r["fix"] else None))
-    ctx.json(DOCTOR, got)
-
-
-def _names_fix(ctx, gd, rows):
-    """The doctor's Fix for the lab's names: the repair as root, then the doctor again."""
-    if not os.access(LAB_BIN, os.X_OK):
-        ctx.toast("The repair comes with bromigos-lab, which isn't installed here")
-        return
-
-    def done(doc, err):
-        ctx.toast(((doc or {}).get("words") or f"Not repaired: {err or 'the password prompt was dismissed'}")[:200],
-                  timeout=8)
-        _doctor(ctx, gd, rows, shown=("names",))
-    ctx.json(NAMES_FIX, done)
+def _lab_doctor():
+    """The Doctor group's code (_lab_doctor.py, next to this page): it needs no GTK, so its tests
+    run without a display."""
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_lab_doctor.py")
+    spec = importlib.util.spec_from_file_location("bromigos_settings_lab_doctor", p)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def _waiting(g, text):
@@ -355,7 +294,8 @@ def build(ctx):
                                    "backups, GitOps drift, tokens, targets.",
                    hint="bromigos lab doctor: it only reads. Fix on a line repairs this computer only, after your "
                         "password", key="doctor")
-    _doctor(ctx, gd, [])
+    doctor = _lab_doctor()
+    doctor.run(ctx, gd, [], lambda: _waiting(gd, "Running the checks (up to a minute)…"))
 
     # ---------------------------------------------------------------- targets
     gt = ctx.group(page, "Where AI runs", "The lab first; the cloud only where you listed it.",

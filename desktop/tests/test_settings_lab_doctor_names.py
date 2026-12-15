@@ -1,11 +1,12 @@
-"""Settings › Lab › Doctor (settings/pages/lab.py, doctor_view, _doctor, _names_fix): a failing
+"""Settings › Lab › Doctor (settings/pages/_lab_doctor.py, which lab.py loads: doctor_view, run,
+_names_fix): a failing
 check of the lab's names (private DNS) gets one Fix; clicking it runs the one-action repair through
 the password prompt, then runs the doctor again, which shows the names lookup passing.
 
 The computer is homelab's own stand-in (homelab/tests/test_labnames.py, Computer: resolved off, a
 plain resolv.conf, the router answering every name), and the doctor's lines and the repair's answer
 come from the real labnames.check() and labnames.fix() run against it. No window, no real
-`bromigos`, no root."""
+`bromigos`, no root, and no GTK: the module imports none, so these run on any machine."""
 import importlib.util
 import os
 import shutil
@@ -19,15 +20,6 @@ DESKTOP = os.path.dirname(HERE)
 REPO = os.path.dirname(DESKTOP)
 sys.path[:0] = [os.path.join(DESKTOP, "settings"), os.path.join(DESKTOP, "lib"), os.path.join(REPO, "homelab", "lib")]
 
-try:
-    import gi
-    gi.require_version("Gtk", "4.0")
-    gi.require_version("Adw", "1")
-    from gi.repository import Adw, Gtk  # noqa: F401
-    HAVE_GTK = True
-except (ImportError, ValueError):
-    HAVE_GTK = False
-
 from bromigos_homelab import labnames as N  # noqa: E402
 
 
@@ -39,7 +31,7 @@ def load(name, path):
 
 
 def page_module():
-    return load("lab_page_doctor", os.path.join(DESKTOP, "settings", "pages", "lab.py"))
+    return load("lab_page_doctor", os.path.join(DESKTOP, "settings", "pages", "_lab_doctor.py"))
 
 
 STAND_IN = load("homelab_test_labnames", os.path.join(REPO, "homelab", "tests", "test_labnames.py"))
@@ -119,13 +111,8 @@ def fix_buttons(group):
     return [(r, b) for r in group if isinstance(r, dict) for b in r["buttons"] if b[0] == "Fix"]
 
 
-# BROMIGOS_REQUIRE_GTK=1 (as desktop-tests.yml sets for the shift calendar) fails these instead of
-# skipping them when GTK 4 or a display is missing.
-@unittest.skipUnless(HAVE_GTK or os.environ.get("BROMIGOS_REQUIRE_GTK") == "1",
-                     "GTK 4 and libadwaita's Python bindings aren't installed")
 class DoctorNamesFix(unittest.TestCase):
     def setUp(self):
-        self.assertTrue(HAVE_GTK, "BROMIGOS_REQUIRE_GTK=1, but GTK 4's Python bindings are missing")
         self.m = page_module()
         sys.modules["lab_page_doctor"] = self.m
         self.addCleanup(sys.modules.pop, "lab_page_doctor", None)
@@ -141,7 +128,7 @@ class DoctorNamesFix(unittest.TestCase):
 
     def open_doctor(self, password=True):
         ctx, group, rows = Ctx(self.pc, self.root, password), Group(), []
-        self.m._doctor(ctx, group, rows)
+        self.m.run(ctx, group, rows, lambda: group.add({"title": "Running the checks", "buttons": []}) or group[-1])
         return ctx, group
 
     def test_a_broken_lookup_shows_one_fix_and_other_failures_none(self):
@@ -191,13 +178,8 @@ class DoctorNamesFix(unittest.TestCase):
         self.assertIn(m.NAMES_REPAIR, N.FIX, "the doctor's own words name the repair the button runs")
 
 
-# BROMIGOS_REQUIRE_GTK=1 (as desktop-tests.yml sets for the shift calendar) fails these instead of
-# skipping them when GTK 4 or a display is missing.
-@unittest.skipUnless(HAVE_GTK or os.environ.get("BROMIGOS_REQUIRE_GTK") == "1",
-                     "GTK 4 and libadwaita's Python bindings aren't installed")
 class DoctorView(unittest.TestCase):
     def setUp(self):
-        self.assertTrue(HAVE_GTK, "BROMIGOS_REQUIRE_GTK=1, but GTK 4's Python bindings are missing")
         self.m = page_module()
 
     def f(self, id, status, fix="", check="names"):
