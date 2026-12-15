@@ -42,19 +42,33 @@ class Edit(Base):
         return mock.patch.multiple(CLI, interactive=lambda: True, ask=ask), asked
 
     def test_add_queues_a_weekly_digest_action(self):
-        code, out, err = self.run_cli("schedule", "add", "--company", "example-co", *WEEKLY, "--yes")
+        # What the client itself writes, before the stand-in store sees it: fake_command.py records
+        # every body with an extra `company` of its own, so the body is checked here, as sent.
+        writes = []
+        real_send = G.Store.send
+
+        def send(store, method, path, body, *a, **kw):
+            writes.append((method, path, copy.deepcopy(body)))
+            return real_send(store, method, path, body, *a, **kw)
+        with mock.patch.object(G.Store, "send", send):
+            code, out, err = self.run_cli("schedule", "add", "--company", "example-co", *WEEKLY, "--yes")
         self.assertEqual((code, err), (0, ""))
         self.assertIn("Queued for VECTOR in example-co: schedule add.", out)
         self.assertEqual(len(self.sent()), 1)
-        body = self.sent()[-1]
-        self.assertEqual(set(body), {"schema", "key", "text", "voice", "device", "company"})   # the documented body, and the fake's company
-        self.assertEqual((body["company"], body["voice"], body["device"]["surface"]), ("example-co", False, "cli"))
+        self.assertEqual([(m, p) for m, p, _ in writes], [("POST", "/v1/t/example-co/direction")])
+        body = writes[0][2]
+        # exactly the store's documented direction body, no field of ours (docs/ghosts.md, the
+        # Command Center's routes: `{schema, key, text, voice: false, device}`)
+        self.assertEqual(set(body), {"schema", "key", "text", "voice", "device"})
+        self.assertEqual((body["schema"], body["voice"], body["device"]["surface"]), (1, False, "cli"))
         self.assertRegex(body["key"], "^[0-9a-f]{32}$")
-        self.assertEqual(self.action(), {"kind": "bromigos.schedule_action", "schema": 1, "action": "add", "company": "example-co",
-                                         "job": None, "title": "Weekly digest", "does": "Sum up the week's merged work",
-                                         "when": "every Monday at 9:00", "model_tier": "local"})
-        # the text is that JSON object and nothing else: no words addressed to the model
-        self.assertTrue(body["text"].startswith("{") and body["text"].endswith("}"))
+        expected = {"kind": "bromigos.schedule_action", "schema": 1, "action": "add", "company": "example-co",
+                    "job": None, "title": "Weekly digest", "does": "Sum up the week's merged work",
+                    "when": "every Monday at 9:00", "model_tier": "local"}
+        # the text is exactly that JSON object, byte for byte: no words before or after it, and no
+        # field beyond the action and the owner's own answers (so nothing addressed to the model)
+        self.assertEqual(body["text"], json.dumps(expected, ensure_ascii=False))
+        self.assertEqual(self.sent()[-1]["text"], body["text"])
         self.assertNotIn("pull request", out)
         self.assertNotIn("merge", out)
         self.assert_no_job_added()
