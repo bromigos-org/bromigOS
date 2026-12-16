@@ -21,7 +21,9 @@ nothing (it says "kept" for each part that was already right):
      session reads (ghost.json `context.instructions`): a worktree per job, every GitHub write
      through the push wrapper (--wrapper), never a merge from a job. --also-read adds your own
      rules files the same way.
-  4. which company the folder's sessions belong to (`companyFolders`), and your session store
+  4. the Lead's shell runs commands (`jobs.lead.shell: "full"`), so it watches CI and merge loops
+     itself with background shells and monitors (ghost 0.1.6); ghost's hard denies still apply.
+     Which company the folder's sessions belong to (`companyFolders`), and your session store
      (`account.store`, from ~/.config/bromigos/ghosts.toml) so they show in BRODEC once you have
      run `ghost login`.
   5. BRODEC's machine agent: `[ghost] enabled = true` in /etc/brodec-machine/machine.toml, so the
@@ -313,6 +315,15 @@ def ghost_config(config, v, rules_path, kept):
         listed += [p for p in wanted if p not in listed]
         parts.append(("the builders' rules (context.instructions)", listed != instructions))
         cfg["context"] = {**context, "instructions": listed}
+
+    # The coordinator's Lead runs the long waits itself (CI, merge loops) with background shells and
+    # monitors, so its shell runs commands; ghost's hard denies (push, merge, ...) still apply. A ghost
+    # older than 0.1.6 ignores `jobs`.
+    jobs = cfg.get("jobs") if isinstance(cfg.get("jobs"), dict) else {}
+    lead = jobs.get("lead") if isinstance(jobs.get("lead"), dict) else {}
+    new_jobs = {**jobs, "lead": {**lead, "shell": "full"}}
+    parts.append(("the Lead runs commands, for background shells and monitors (jobs.lead.shell)", new_jobs != jobs))
+    cfg["jobs"] = new_jobs
 
     folders = cfg.get("companyFolders") if isinstance(cfg.get("companyFolders"), dict) else {}
     key = short(v["folder"])

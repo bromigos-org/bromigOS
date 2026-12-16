@@ -1062,7 +1062,10 @@ says "kept" for each part that was already right. In order, it:
 3. writes the builders' rules into a file every ghost session reads: each job that writes
    code works in its own git worktree, every GitHub write goes through your push wrapper
    (`--wrapper`), and no job ever merges. `--also-read FILE` adds rules files of your own;
-4. files the folder's sessions under your company and connects your session store (from
+4. lets ghost's Lead run commands (`jobs.lead.shell: "full"`), so it watches CI and merge
+   loops itself with background shells and monitors that wake it when something happens
+   (ghost 0.1.6 or later); a push or a merge is still refused. It also files the folder's
+   sessions under your company and connects your session store (from
    `~/.config/bromigos/ghosts.toml`), so BRODEC shows them once you've run `ghost login`;
 5. turns on ghost sessions in BRODEC's machine agent (`[ghost]` in
    `/etc/brodec-machine/machine.toml`), so your phone and desktop list and steer them. That

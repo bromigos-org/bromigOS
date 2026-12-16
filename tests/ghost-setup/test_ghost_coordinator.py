@@ -100,6 +100,7 @@ class Coordinator(Base):
         self.assertEqual(cfg["context"]["instructions"], [rules])
         self.assertEqual(cfg["companyFolders"], {"~/org": "example-co"})
         self.assertEqual(cfg["account"], {"store": "https://sessions.example.org"})
+        self.assertEqual(cfg["jobs"], {"lead": {"shell": "full"}}, "the Lead runs the long waits itself")
         with open(rules) as f:
             text = f.read()
         self.assertIn(f"{self.wrapper} git push -u origin BRANCH", text)
