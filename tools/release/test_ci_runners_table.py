@@ -90,13 +90,14 @@ def runner_cell(job):
     if m.group("nopr"):
         exceptions.append("a pull request")
     if m.group("hosted"):
-        exceptions.append("a run started with the `hosted` input")
+        exceptions.append("a run started with the `hosted` input set to true")
     never = f"; GitHub's `{fallback}` for " + " and for ".join(exceptions) if exceptions else ""
     if plain:
         return (f"`CI_RUNNER` (the paid hosted runner) when set, else GitHub's `{fallback}`; "
                 f"GitHub's `{fallback}` in a public repository when `CI_RUNNER` is a `homelab-` label" + never)
-    wanted = " or ".join(f"`{n}`" for n in names)
-    return (f"GitHub's `{fallback}` while public; once private, {wanted} when set, "
+    # `a || b` takes the first one set: the first variable wins when both are.
+    wanted = ", else ".join(f"`{n}` when set" for n in names)
+    return (f"GitHub's `{fallback}` while public; once private, {wanted}, "
             f"else GitHub's `{fallback}`" + never)
 
 
@@ -191,8 +192,15 @@ class TheTableFollowsTheWorkflows(unittest.TestCase):
         self.assertEqual(lab_cell(paid), "Yes, once private and `CI_RUNNER` names a lab runner")
         self.assertEqual(runner_cell(smoke), "GitHub's `ubuntu-latest` while public; once private, `CI_RUNNER_SMOKE` when set, "
                          "else GitHub's `ubuntu-latest`; GitHub's `ubuntu-latest` for a pull request "
-                         "and for a run started with the `hosted` input")
+                         "and for a run started with the `hosted` input set to true")
         self.assertEqual(lab_cell(smoke), "Yes, once private")
+        both = {"key": "runs-on", "body": [], "value": "${{ " + PRIVATE_GUARD + "!inputs.hosted && (vars.CI_RUNNER_PACKAGES || vars.CI_RUNNER) || 'ubuntu-24.04' }}"}
+        self.assertEqual(runner_cell(both), "GitHub's `ubuntu-24.04` while public; once private, `CI_RUNNER_PACKAGES` when set, "
+                         "else `CI_RUNNER` when set, else GitHub's `ubuntu-24.04`; GitHub's `ubuntu-24.04` "
+                         "for a run started with the `hosted` input set to true")
+        no_input = {"key": "runs-on", "body": [], "value": "${{ " + PRIVATE_GUARD + "(vars.CI_RUNNER_PACKAGES || vars.CI_RUNNER) || 'ubuntu-24.04' }}"}
+        self.assertEqual(runner_cell(no_input), "GitHub's `ubuntu-24.04` while public; once private, `CI_RUNNER_PACKAGES` when set, "
+                         "else `CI_RUNNER` when set, else GitHub's `ubuntu-24.04`")
         self.assertEqual(runner_cell(fixed), "GitHub's `ubuntu-24.04`")
         self.assertEqual(lab_cell(fixed), "No: a fixed GitHub label, and it uses the repository's secrets")
 
