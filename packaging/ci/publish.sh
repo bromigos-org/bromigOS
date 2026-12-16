@@ -23,6 +23,7 @@
 #   PKGS_PUBLIC_BUCKET          bucket) that gets a copy of the channel after every publish,
 #   PKGS_PUBLIC_ACCESS_KEY_ID   under the same lease. Unset, no mirror.
 #   PKGS_PUBLIC_SECRET_ACCESS_KEY
+#   PKGS_PUBLIC_SESSION_TOKEN   with short-lived credentials (.github/actions/pkgs-credentials)
 #   PKGS_MIRROR_ONLY=0  1: build nothing, only bring the mirror up to date with this channel
 #   PKGS_PRIMARY=s3     which bucket is the primary, the one read and written first:
 #                       s3      the PKGS_S3_* bucket, with PKGS_PUBLIC_* as its mirror;
@@ -131,9 +132,11 @@ echo "publish: signing as $fpr"
 # Remote pkgs: is the primary, remote pub: the public mirror when there is one.
 rcl() { rclone --config /dev/null --stats 0 "$@"; }
 s3_remote() {   # s3_remote NAME PROVIDER PREFIX: remote NAME from PREFIX_ENDPOINT and its key
-  local n=$1 e="${3}_ENDPOINT" a="${3}_ACCESS_KEY_ID" k="${3}_SECRET_ACCESS_KEY"
+  local n=$1 e="${3}_ENDPOINT" a="${3}_ACCESS_KEY_ID" k="${3}_SECRET_ACCESS_KEY" t="${3}_SESSION_TOKEN"
   export "RCLONE_CONFIG_${n}_TYPE=s3" "RCLONE_CONFIG_${n}_PROVIDER=$2" "RCLONE_CONFIG_${n}_NO_CHECK_BUCKET=true"
   export "RCLONE_CONFIG_${n}_ENDPOINT=${!e}" "RCLONE_CONFIG_${n}_ACCESS_KEY_ID=${!a}" "RCLONE_CONFIG_${n}_SECRET_ACCESS_KEY=${!k}"
+  # a session token: short-lived credentials (.github/actions/pkgs-credentials); empty with a stored key
+  export "RCLONE_CONFIG_${n}_SESSION_TOKEN=${!t:-}"
   if [[ $2 == Cloudflare ]]; then export "RCLONE_CONFIG_${n}_REGION=auto"
   else export "RCLONE_CONFIG_${n}_REGION=us-east-1" "RCLONE_CONFIG_${n}_FORCE_PATH_STYLE=true"; fi
 }
@@ -145,7 +148,7 @@ if [[ $primary == public ]]; then
   s3_remote PKGS Cloudflare PKGS_PUBLIC
   bucket=$PKGS_PUBLIC_BUCKET
   meta=(--header-upload "Cache-Control: no-cache")
-  unset PKGS_PUBLIC_ACCESS_KEY_ID PKGS_PUBLIC_SECRET_ACCESS_KEY PKGS_S3_ACCESS_KEY_ID PKGS_S3_SECRET_ACCESS_KEY
+  unset PKGS_PUBLIC_ACCESS_KEY_ID PKGS_PUBLIC_SECRET_ACCESS_KEY PKGS_PUBLIC_SESSION_TOKEN PKGS_S3_ACCESS_KEY_ID PKGS_S3_SECRET_ACCESS_KEY
   echo "publish: the public bucket is the primary; there's no mirror"
 else
   s3_remote PKGS Other PKGS_S3
@@ -159,7 +162,7 @@ else
       [[ -n "${!v:-}" ]] || { echo "publish: PKGS_PUBLIC_BUCKET is set but $v isn't" >&2; exit 2; }
     done
     s3_remote PUB Cloudflare PKGS_PUBLIC
-    unset PKGS_PUBLIC_ACCESS_KEY_ID PKGS_PUBLIC_SECRET_ACCESS_KEY
+    unset PKGS_PUBLIC_ACCESS_KEY_ID PKGS_PUBLIC_SECRET_ACCESS_KEY PKGS_PUBLIC_SESSION_TOKEN
     gdest="pub:$PKGS_PUBLIC_BUCKET/$prefix"
     mirror=1
     echo "publish: mirroring to the public bucket too"

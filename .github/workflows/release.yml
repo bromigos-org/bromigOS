@@ -40,6 +40,10 @@ permissions:
 jobs:
   release:
     name: Tag, publish, GitHub Releases
+    permissions:
+      contents: write
+      actions: read
+      id-token: write   # pkgs.bromigos.org's short-lived credentials (.github/actions/pkgs-credentials)
     outputs:
       tag: ${{ steps.cut.outputs.tag }}
     if: >-
@@ -77,6 +81,13 @@ jobs:
           path: .release/vector
           token: ${{ secrets.RELEASE_TOKEN }}
 
+      # short-lived bucket credentials from this job's OIDC token; until PKGS_OIDC_URL is
+      # set, the stored PKGS_PUBLIC_* key below (the fallback; docs/public.md)
+      - name: pkgs.bromigos.org credentials
+        uses: ./.github/actions/pkgs-credentials
+        with:
+          exchange_url: ${{ vars.PKGS_OIDC_URL }}
+          ttl: "11700"
       - name: Cut
         id: cut
         shell: bash
@@ -97,8 +108,8 @@ jobs:
           PKGS_PRIMARY: ${{ !inputs.hosted && vars.CI_RUNNER_SMOKE && vars.CI_RUNNER_PACKAGES && 's3' || 'public' }}
           PKGS_PUBLIC_ENDPOINT: ${{ secrets.PKGS_PUBLIC_ENDPOINT }}
           PKGS_PUBLIC_BUCKET: ${{ secrets.PKGS_PUBLIC_BUCKET }}
-          PKGS_PUBLIC_ACCESS_KEY_ID: ${{ secrets.PKGS_PUBLIC_ACCESS_KEY_ID }}
-          PKGS_PUBLIC_SECRET_ACCESS_KEY: ${{ secrets.PKGS_PUBLIC_SECRET_ACCESS_KEY }}
+          PKGS_PUBLIC_ACCESS_KEY_ID: ${{ env.PKGS_PUBLIC_ACCESS_KEY_ID || secrets.PKGS_PUBLIC_ACCESS_KEY_ID }}
+          PKGS_PUBLIC_SECRET_ACCESS_KEY: ${{ env.PKGS_PUBLIC_SECRET_ACCESS_KEY || secrets.PKGS_PUBLIC_SECRET_ACCESS_KEY }}
           PKGS_GPG_PRIVATE_KEY: ${{ secrets.PKGS_GPG_PRIVATE_KEY }}
           PKGS_GPG_PASSPHRASE: ${{ secrets.PKGS_GPG_PASSPHRASE }}
         run: |

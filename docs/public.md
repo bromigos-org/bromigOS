@@ -13,7 +13,7 @@ copy current.
 | Piece | State now |
 |---|---|
 | The bucket, `bromigos-pkgs` | In the Bromigos Cloudflare account's R2. Public at `https://pkgs.bromigos.org`, and at its r2.dev address until the machines that use that have moved ([The r2.dev address](#the-r2dev-address)). |
-| Its writer | An R2 API token that may read and write this bucket only. CI uses its S3 key, because `publish.sh` speaks the S3 protocol. |
+| Its writer | An R2 API token that may read and write this bucket only. CI uses its S3 key, because `publish.sh` speaks the S3 protocol. It's being replaced by [short-lived credentials](#short-lived-publish-credentials). |
 | The copy | Every publish, in both repositories, copies its channel to the bucket under the same lease. The manual is copied too. |
 | `install.sh` | Its default repository, `PUBLIC_REPO`, is `https://pkgs.bromigos.org`. |
 | The go-live changes | Landed on 2026-10-09: the `go-public` branch in bromigOS and `os-get-public` in bromigos.org, with the custom domain. |
@@ -224,10 +224,67 @@ The private key and its passphrase are in the deployment's secret store and in C
 secrets, never in a repository. To replace the key, follow
 [Rotating the signing key](../packaging/README.md#rotating-the-signing-key).
 
+## Short-lived publish credentials
+
+CI writes to the bucket with credentials that expire within hours, not a stored key.
+R2 has no trusted-publisher setting of its own, so a small exchange stands in for one.
+It's a Cloudflare Worker, `tools/pkgs-oidc/worker.js`. Each publishing job has
+`permissions: id-token: write` and runs `.github/actions/pkgs-credentials` before the
+step that writes. The action asks GitHub for the job's OIDC token, with the audience
+`pkgs.bromigos.org`, and posts it to the exchange.
+
+The exchange checks GitHub's signature on the token, then its claims:
+
+- the audience;
+- the repository, `bromigos-org/bromigOS`;
+- the workflow file, one of the publishing workflows;
+- the ref: `main` or a `v*` tag. `release.yml` may also publish from its release pull
+  request into `main`, since that's when it runs.
+
+When they pass, the exchange asks R2 for temporary credentials on `bromigos-pkgs`. They
+can read and write objects there, and last as long as the job asks, at most four hours.
+The action masks them, and the publish scripts pass the session token to rclone. The
+Cloudflare API token that makes them is the Worker's own secret, so it never reaches
+GitHub.
+
+Until the repository variable `PKGS_OIDC_URL` is set, the action does nothing and says
+so. The steps then use the stored `PKGS_PUBLIC_*` key, as before. That's the fallback.
+Once the variable is set, a failed exchange fails the job. It never falls back silently.
+
+### Switching it on
+
+1. In the Cloudflare dashboard, R2, **Manage R2 API Tokens**, create a token with
+   **Object Read & Write** on `bromigos-pkgs` only. Its Access Key ID is the parent of
+   the temporary credentials. Its secret isn't needed: don't save it.
+2. Under **My Profile**, **API Tokens**, create a custom token with **Account, Workers R2
+   Storage, Edit** on the Bromigos account. This one is the Worker's `CF_API_TOKEN`.
+3. Deploy the Worker from `tools/pkgs-oidc`:
+
+   ```bash
+   npx wrangler deploy --var ACCOUNT_ID:<account id> --var PARENT_ACCESS_KEY_ID:<step 1's key id>
+   npx wrangler secret put CF_API_TOKEN      # paste step 2's token
+   ```
+
+4. In GitHub, the repository's **Settings**, **Secrets and variables**, **Actions**,
+   **Variables**, add `PKGS_OIDC_URL` with the Worker's address, for example
+   `https://pkgs-oidc.<subdomain>.workers.dev`.
+5. Run the manual's workflow on `main` (`gh workflow run manual`). Its log says
+   "Short-lived credentials for the public bucket, valid until …".
+6. Revoke the old key. In R2, **Manage R2 API Tokens**, delete the token whose Access
+   Key ID is in `PKGS_PUBLIC_ACCESS_KEY_ID`. Then delete the `PKGS_PUBLIC_ACCESS_KEY_ID`
+   and `PKGS_PUBLIC_SECRET_ACCESS_KEY` secrets in GitHub.
+
+To go back, delete `PKGS_OIDC_URL` and store a new R2 key in those two secrets.
+
+`node --test tools/pkgs-oidc/` tests the exchange and the action against stand-ins for
+GitHub and Cloudflare. `release-tools.yml` runs it.
+
 ## Files
 
 | File | What |
 |---|---|
+| `tools/pkgs-oidc/worker.js`, `wrangler.toml` | The publish-credentials exchange ([Short-lived publish credentials](#short-lived-publish-credentials)) |
+| `.github/actions/pkgs-credentials` | The action each publishing job runs to get those credentials |
 | `tools/release/go-public.sh` | The command; `--repos` makes the GitHub repositories public, `--ci` moves CI to GitHub's runners |
 | `tools/release/test_go_public.py` | Its tests, with a stubbed Cloudflare API and bucket, and throwaway repositories |
 | `packaging/ci/publish.sh` | Publishes each channel, then copies it to the mirror |
