@@ -368,6 +368,18 @@ It leaves account entry to the installed operating system. The desktop launcher
 opens the same native Settings page used for later setup. The user workflow is
 in [Fleet setup](../manual/src/fleet.md).
 
+`fleetsetup/guided.py` is `bromigos fleet setup` in a terminal. It walks the
+Settings page's steps in order and runs the same `bromigos fleet` and
+`bromigos business` commands the page runs, with `sudo` where the page uses
+`pkexec`. Each plan's fingerprint goes straight to the command that applies
+it. Finished steps and answers (paths, names and slugs, never keys) are kept in
+`~/.local/state/bromigos/fleet-setup.json`, so a stopped run resumes at the same
+step. `company_document()` builds the same company document as the page's
+**Save company**; `bromigos business init` still validates and saves it. The
+desktop launcher `bromigos-fleet-setup` hands over to it when there's no
+graphical session, or with `--terminal`. The server's welcome tour offers it
+through `bromigos_firstrun.fleet_setup_offer()`.
+
 `fleetsetup/cluster.py` reuses the local provisioner for the reviewed K3s step.
 It adds Helm and the GitHub CLI through the same package helper. It refuses to
 replace a machine's membership in another cluster. Runtime apply selects an

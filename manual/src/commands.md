@@ -106,7 +106,7 @@ This page lists the commands by task first, then each one in full.
 | [`bromigos mcp`](#bromigos-mcp) | The [coordinator's MCP server](coordinator-mcp.md): a Claude Code session that runs your build reads and acts on how work flows, runs, tickets, the lead's channel, Needs you, sessions, pages, usage and the shift doctor, as a service identity of its own, never your sign-in; every act is recorded with `by: coordinator`. `check` signs it in and says what it can read; `install --project DIR` adds it to that directory's Claude Code settings. |
 | [`bromigos shift`](#bromigos-shift) | Open [the shift](lab.md#the-shift) on the desktop: the shift window, or Peek with `peek`. `open /c/example-co/s/GS-226` opens one session, and `open --ref example-co/app#211` the session for an issue or pull request. `notify set` sets a company's quiet hours, how finished work is told, and which of your notices also go to its [Slack or Discord](ghosts.md#notices-in-slack-or-discord) (`--outside`). |
 | [`bromigos fleet`](#bromigos-fleet) | Set up and check a local AI worker fleet. `init` saves a request, `plan` lists prerequisites, `apply` installs a reviewed runtime bundle, and `status` checks service readiness. See [Fleet setup](fleet.md). |
-| [`bromigos fleet setup`](#bromigos-fleet-setup) | Open the native [Fleet setup](fleet.md) page in Settings. |
+| [`bromigos fleet setup`](#bromigos-fleet-setup) | Set up a fleet step by step: the [Fleet setup](fleet.md) page in Settings on a desktop, or [the same steps in the terminal](fleet.md#set-up-in-the-terminal) over SSH or with `--terminal`. It resumes where it stopped. |
 | [`bromigos business`](#bromigos-business) | Check a [business manifest](business.md), render the files it makes, and compare them with what's live. `adopt` writes one for a business you set up by hand. `provision tickets` sets up its tracker in your lab, as a pull request to your lab repository. |
 | [`bromigos hw salvage`](#bromigos-hw-salvage) | See what this computer could run as a home server, before you [install bromigOS Server](server-setup.md#check-the-computer-first) on it. It reads the hardware and changes nothing. |
 
@@ -1316,12 +1316,13 @@ Arguments:
 Set up and inspect your own local coding fleet.
 
 ```text
-bromigos fleet init FILE --company-manifest PATH --runtime-bundle PATH [--kubeconfig PATH --context NAME] [--json] | plan [FILE] [--trust-local-bundle] [--json] | apply [FILE] --expected-plan DIGEST [--trust-local-bundle] [--json] | status [FILE] [--refresh-cluster] [--json] | activate [FILE] --expected-plan DIGEST [--json] | prepare COMPANY --out DIR [--local-endpoint URL] [--json] | cluster {plan,apply} [--expected-plan DIGEST] [--json] | github-app {check,import-runner,publish-agent} COMPANY --key-file PATH --role {runner,agent} [--expected-plan DIGEST] [--json] | bundle COMPANY --settings FILE --out DIR [--json] | releases [--json] | repository plan FILE [--json] | repository publish FILE --expected-plan DIGEST [--json] | repository app-links --org ORG --slug SLUG --role {runner,agent} [--json] | provider {status,login,probe,keys} [FILE] [--json]
+bromigos fleet setup [--from STEP] [--restart] | init FILE --company-manifest PATH --runtime-bundle PATH [--kubeconfig PATH --context NAME] [--json] | plan [FILE] [--trust-local-bundle] [--json] | apply [FILE] --expected-plan DIGEST [--trust-local-bundle] [--json] | status [FILE] [--refresh-cluster] [--json] | activate [FILE] --expected-plan DIGEST [--json] | prepare COMPANY --out DIR [--local-endpoint URL] [--json] | cluster {plan,apply} [--expected-plan DIGEST] [--json] | github-app {check,import-runner,publish-agent} COMPANY --key-file PATH --role {runner,agent} [--expected-plan DIGEST] [--json] | bundle COMPANY --settings FILE --out DIR [--json] | releases [--json] | repository plan FILE [--json] | repository publish FILE --expected-plan DIGEST [--json] | repository app-links --org ORG --slug SLUG --role {runner,agent} [--json] | provider {status,login,probe,keys} [FILE] [--json]
 ```
 
 For example:
 
 ```text
+bromigos fleet setup
 bromigos fleet status --json
 bromigos fleet plan fleet.json --json
 ```
@@ -1330,10 +1331,10 @@ From the `bromigos-homelab` package.
 
 ### bromigos fleet setup
 
-Open native fleet setup; installer setup intent is offered once per user.
+Set up a fleet: the Settings page on a desktop, the same steps in this terminal without one.
 
 ```text
-bromigos fleet setup [--if-pending]
+bromigos fleet setup [--if-pending] [--terminal [--from STEP] [--restart]]
 ```
 
 From the `bromigos-desktop` package.

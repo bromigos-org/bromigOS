@@ -9,6 +9,7 @@ from bromigos_homelab.business.manifest import ManifestError
 
 from . import channel, cluster, githubaccounts, providers, repository
 from .config import DEFAULT_CONFIG, SetupConfig, SetupError, load, save
+from .guided import STEPS, main as guided
 from .health import refresh_cluster, status
 from .result import Result
 from .runtime import apply, plan
@@ -23,6 +24,11 @@ def main(argv: list[str] | None = None) -> int:
     channel.add_parser(commands)
     repository.add_parser(commands)
     commands.add_parser('releases', help='List OS-pinned public runtime versions').add_argument('--json', action='store_true')
+    guide = commands.add_parser("setup", help="Walk the whole setup in this terminal, step by step; resumes where it stopped")
+    guide.add_argument("--from", dest="start", choices=[name for name, _ in STEPS], default="",
+                       help="Start again at this step, keeping earlier answers as defaults")
+    guide.add_argument("--restart", action="store_true", help="Start again at the first step")
+    guide.add_argument("--state", type=Path, default=None, help="Where progress is kept (default ~/.local/state/bromigos/fleet-setup.json)")
     bundle_parser = commands.add_parser("bundle", help="Compile a locally reviewed runtime bundle; no public release is fetched")
     bundle_parser.add_argument("company", type=Path)
     bundle_parser.add_argument("--settings", type=Path, required=True)
@@ -47,6 +53,8 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--trust-local-bundle", action="store_true",
                                  help="Trust the reviewed company settings and compiled runtime, including bundles prepared from the verified public catalog")
     args = parser.parse_args(argv)
+    if args.command == "setup":
+        return guided(args.state, args.start, args.restart)
     try:
         match args.command:
             case "repository":
