@@ -1,6 +1,7 @@
 # The release tool's tests (tools/release/test_release.py: versions, the files a release
 # writes, the GitHub Release text, the privacy rules, the checksums, git-cliff's groups),
-# shellcheck on its scripts, and the release workflows parsed. docs/release.md.
+# shellcheck on its scripts, the release workflows parsed, and the publish-credentials
+# exchange (tools/pkgs-oidc) with its action. docs/release.md.
 name: release-tools
 
 on:
@@ -9,9 +10,9 @@ on:
   # own, if it is turned on. Both are tested like a pull request: nothing is published.
   push:
     branches: [main, "merge-queue/**"]
-    paths: ["tools/release/**", ".github/workflows/*.yml", "packaging/ci/publish.sh"]
+    paths: ["tools/release/**", "tools/pkgs-oidc/**", ".github/actions/**", ".github/workflows/*.yml", "packaging/ci/publish.sh"]
   pull_request:
-    paths: ["tools/release/**", ".github/workflows/*.yml", "packaging/ci/publish.sh"]
+    paths: ["tools/release/**", "tools/pkgs-oidc/**", ".github/actions/**", ".github/workflows/*.yml", "packaging/ci/publish.sh"]
   merge_group:
   workflow_dispatch:
     inputs:
@@ -30,13 +31,15 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: tools
-        run: pacman -Syu --noconfirm --needed git git-cliff python python-yaml shellcheck jq >/dev/null
+        run: pacman -Syu --noconfirm --needed git git-cliff python python-yaml shellcheck jq nodejs >/dev/null
       - uses: actions/checkout@v5
       - name: tests
         run: |
           git config --global --add safe.directory '*'
           git config --global user.name ci && git config --global user.email ci@localhost
           python3 -m unittest discover -s tools/release -v
+      - name: the publish-credentials exchange and its action (tools/pkgs-oidc)
+        run: node --test tools/pkgs-oidc/
       - name: shellcheck
         run: shellcheck -S warning tools/release/checksums.sh tools/release/go-public.sh packaging/ci/publish.sh
       - name: the workflows parse

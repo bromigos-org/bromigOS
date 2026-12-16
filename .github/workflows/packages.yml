@@ -184,6 +184,9 @@ jobs:
 
   publish:
     name: Build, sign and publish
+    permissions:
+      contents: read
+      id-token: write   # pkgs.bromigos.org's short-lived credentials (.github/actions/pkgs-credentials)
     if: github.event_name != 'pull_request'
     # The repo variable CI_RUNNER_PACKAGES names a self-hosted amd64 runner
     # that can reach the private bucket. The job's container runs in that runner's
@@ -223,6 +226,13 @@ jobs:
       - name: Prepare the container
         run: packaging/ci/prepare-container.sh "$GITHUB_WORKSPACE"
 
+      # short-lived bucket credentials from this job's OIDC token; until PKGS_OIDC_URL is
+      # set, the stored PKGS_PUBLIC_* key below (the fallback; docs/public.md)
+      - name: pkgs.bromigos.org credentials
+        uses: ./.github/actions/pkgs-credentials
+        with:
+          exchange_url: ${{ vars.PKGS_OIDC_URL }}
+          ttl: "4500"
       - name: Build, sign and publish
         env:
           PKGS_S3_ENDPOINT: ${{ secrets.PKGS_S3_ENDPOINT }}
@@ -234,8 +244,8 @@ jobs:
           # the public mirror (packaging/README.md, "The public mirror"); unset, publish.sh skips it
           PKGS_PUBLIC_ENDPOINT: ${{ secrets.PKGS_PUBLIC_ENDPOINT }}
           PKGS_PUBLIC_BUCKET: ${{ secrets.PKGS_PUBLIC_BUCKET }}
-          PKGS_PUBLIC_ACCESS_KEY_ID: ${{ secrets.PKGS_PUBLIC_ACCESS_KEY_ID }}
-          PKGS_PUBLIC_SECRET_ACCESS_KEY: ${{ secrets.PKGS_PUBLIC_SECRET_ACCESS_KEY }}
+          PKGS_PUBLIC_ACCESS_KEY_ID: ${{ env.PKGS_PUBLIC_ACCESS_KEY_ID || secrets.PKGS_PUBLIC_ACCESS_KEY_ID }}
+          PKGS_PUBLIC_SECRET_ACCESS_KEY: ${{ env.PKGS_PUBLIC_SECRET_ACCESS_KEY || secrets.PKGS_PUBLIC_SECRET_ACCESS_KEY }}
           PKGS_MIRROR_ONLY: ${{ inputs.mirror_only && '1' || '0' }}
           # the private bucket is the primary only where the job can reach it
           PKGS_PRIMARY: ${{ !inputs.hosted && vars.CI_RUNNER_PACKAGES && 's3' || 'public' }}
@@ -249,7 +259,7 @@ jobs:
         # publish.sh through its environment, never its command line.
         run: >-
           sudo -u builder
-          --preserve-env=PKGS_S3_ENDPOINT,PKGS_S3_BUCKET,PKGS_S3_ACCESS_KEY_ID,PKGS_S3_SECRET_ACCESS_KEY,PKGS_GPG_PRIVATE_KEY,PKGS_GPG_PASSPHRASE,PKGS_PUBLIC_ENDPOINT,PKGS_PUBLIC_BUCKET,PKGS_PUBLIC_ACCESS_KEY_ID,PKGS_PUBLIC_SECRET_ACCESS_KEY,PKGS_MIRROR_ONLY,PKGS_PRIMARY,PKGS_ROOT,PKGS_KEEP,PKGS_REBUILD,PKGS_ONLY,PKGS_CHANNEL,GITHUB_REPOSITORY,GITHUB_RUN_ID,CARGO_HOME,BROMIGOS_CARGO_TARGET_DIR,SRCDEST
+          --preserve-env=PKGS_S3_ENDPOINT,PKGS_S3_BUCKET,PKGS_S3_ACCESS_KEY_ID,PKGS_S3_SECRET_ACCESS_KEY,PKGS_GPG_PRIVATE_KEY,PKGS_GPG_PASSPHRASE,PKGS_PUBLIC_ENDPOINT,PKGS_PUBLIC_BUCKET,PKGS_PUBLIC_ACCESS_KEY_ID,PKGS_PUBLIC_SECRET_ACCESS_KEY,PKGS_PUBLIC_SESSION_TOKEN,PKGS_MIRROR_ONLY,PKGS_PRIMARY,PKGS_ROOT,PKGS_KEEP,PKGS_REBUILD,PKGS_ONLY,PKGS_CHANNEL,GITHUB_REPOSITORY,GITHUB_RUN_ID,CARGO_HOME,BROMIGOS_CARGO_TARGET_DIR,SRCDEST
           packaging/ci/publish.sh
 
   aur-bootstrap:

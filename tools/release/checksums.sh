@@ -49,9 +49,11 @@ mkdir -p "$out"
 export RCLONE_CONFIG_PKGS_TYPE=s3 RCLONE_CONFIG_PKGS_PROVIDER=$provider RCLONE_CONFIG_PKGS_REGION=$region
 export RCLONE_CONFIG_PKGS_ENDPOINT="${!endpoint}" RCLONE_CONFIG_PKGS_ACCESS_KEY_ID="${!akid}"
 export RCLONE_CONFIG_PKGS_SECRET_ACCESS_KEY="${!secret}"
+session="${v}_SESSION_TOKEN"   # short-lived credentials (.github/actions/pkgs-credentials); empty with a stored key
+export RCLONE_CONFIG_PKGS_SESSION_TOKEN="${!session:-}"
 export RCLONE_CONFIG_PKGS_FORCE_PATH_STYLE=true RCLONE_CONFIG_PKGS_NO_CHECK_BUCKET=true
 bucket=${!bucket}
-unset PKGS_S3_ACCESS_KEY_ID PKGS_S3_SECRET_ACCESS_KEY PKGS_PUBLIC_ACCESS_KEY_ID PKGS_PUBLIC_SECRET_ACCESS_KEY
+unset PKGS_S3_ACCESS_KEY_ID PKGS_S3_SECRET_ACCESS_KEY PKGS_PUBLIC_ACCESS_KEY_ID PKGS_PUBLIC_SECRET_ACCESS_KEY PKGS_PUBLIC_SESSION_TOKEN
 rcl() { rclone --config /dev/null --stats 0 "$@"; }
 
 gpg --batch --quiet --import "$root/packaging/keys/bromigos.asc" 2>/dev/null

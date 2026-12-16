@@ -71,6 +71,9 @@ jobs:
 
   publish:
     name: Check, sign and publish
+    permissions:
+      contents: read
+      id-token: write   # pkgs.bromigos.org's short-lived credentials (.github/actions/pkgs-credentials)
     needs: check
     if: needs.check.outputs.channels != ''
     # GitHub's hosted runner for now: a publish job stays there until a release on the paid runner is proven
@@ -91,14 +94,21 @@ jobs:
           install -d -o builder -g builder /tmp/brodec-desktop
           packaging/ci/brodec-desktop.sh fetch /tmp/brodec-desktop
           chown -R builder:builder /tmp/brodec-desktop
+      # short-lived bucket credentials from this job's OIDC token; until PKGS_OIDC_URL is
+      # set, the stored PKGS_PUBLIC_* key below (the fallback; docs/public.md)
+      - name: pkgs.bromigos.org credentials
+        uses: ./.github/actions/pkgs-credentials
+        with:
+          exchange_url: ${{ vars.PKGS_OIDC_URL }}
+          ttl: "3600"
       - name: Sign and publish to each channel
         env:
           PKGS_GPG_PRIVATE_KEY: ${{ secrets.PKGS_GPG_PRIVATE_KEY }}
           PKGS_GPG_PASSPHRASE: ${{ secrets.PKGS_GPG_PASSPHRASE }}
           PKGS_PUBLIC_ENDPOINT: ${{ secrets.PKGS_PUBLIC_ENDPOINT }}
           PKGS_PUBLIC_BUCKET: ${{ secrets.PKGS_PUBLIC_BUCKET }}
-          PKGS_PUBLIC_ACCESS_KEY_ID: ${{ secrets.PKGS_PUBLIC_ACCESS_KEY_ID }}
-          PKGS_PUBLIC_SECRET_ACCESS_KEY: ${{ secrets.PKGS_PUBLIC_SECRET_ACCESS_KEY }}
+          PKGS_PUBLIC_ACCESS_KEY_ID: ${{ env.PKGS_PUBLIC_ACCESS_KEY_ID || secrets.PKGS_PUBLIC_ACCESS_KEY_ID }}
+          PKGS_PUBLIC_SECRET_ACCESS_KEY: ${{ env.PKGS_PUBLIC_SECRET_ACCESS_KEY || secrets.PKGS_PUBLIC_SECRET_ACCESS_KEY }}
           PKGS_PRIMARY: public
           PKGS_PREBUILT: /tmp/brodec-desktop
           PKGS_KEEP: "3"
@@ -110,7 +120,7 @@ jobs:
           for ch in $CHANNELS; do
             echo "::group::$ch"
             PKGS_CHANNEL=$ch sudo -u builder \
-              --preserve-env=PKGS_GPG_PRIVATE_KEY,PKGS_GPG_PASSPHRASE,PKGS_PUBLIC_ENDPOINT,PKGS_PUBLIC_BUCKET,PKGS_PUBLIC_ACCESS_KEY_ID,PKGS_PUBLIC_SECRET_ACCESS_KEY,PKGS_PRIMARY,PKGS_PREBUILT,PKGS_KEEP,PKGS_REBUILD,PKGS_CHANNEL,GITHUB_REPOSITORY,GITHUB_RUN_ID \
+              --preserve-env=PKGS_GPG_PRIVATE_KEY,PKGS_GPG_PASSPHRASE,PKGS_PUBLIC_ENDPOINT,PKGS_PUBLIC_BUCKET,PKGS_PUBLIC_ACCESS_KEY_ID,PKGS_PUBLIC_SECRET_ACCESS_KEY,PKGS_PUBLIC_SESSION_TOKEN,PKGS_PRIMARY,PKGS_PREBUILT,PKGS_KEEP,PKGS_REBUILD,PKGS_CHANNEL,GITHUB_REPOSITORY,GITHUB_RUN_ID \
               packaging/ci/publish.sh
             echo "::endgroup::"
           done

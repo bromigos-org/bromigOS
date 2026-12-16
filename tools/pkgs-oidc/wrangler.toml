@@ -1,0 +1,18 @@
+# The publish-credentials exchange (worker.js; docs/public.md, "Short-lived publish credentials").
+# Deploy: `wrangler deploy` with the account's ID in CLOUDFLARE_ACCOUNT_ID, then
+# `wrangler secret put CF_API_TOKEN`. Its workers.dev address goes in the repository
+# variable PKGS_OIDC_URL.
+name = "pkgs-oidc"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+AUDIENCE = "pkgs.bromigos.org"
+BUCKET = "bromigos-pkgs"
+REPOSITORIES = "bromigos-org/bromigOS"
+WORKFLOWS = "packages.yml manual.yml iso.yml release.yml release-promote.yml brodec-desktop.yml brodec-faces.yml brodec-lab.yml brodec-machine.yml"
+REFS = "refs/heads/main refs/tags/v*"
+PULL_REQUEST_WORKFLOWS = "release.yml"
+MAX_TTL = "14400"
+# ACCOUNT_ID and PARENT_ACCESS_KEY_ID: set at deploy (`--var ACCOUNT_ID:… --var PARENT_ACCESS_KEY_ID:…`)

@@ -31,6 +31,9 @@ permissions:
 jobs:
   manual:
     name: Build and publish
+    permissions:
+      contents: read
+      id-token: write   # pkgs.bromigos.org's short-lived credentials (.github/actions/pkgs-credentials)
     runs-on: ${{ github.event.repository.private && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !inputs.hosted && (vars.CI_RUNNER_PACKAGES || vars.CI_RUNNER) || 'ubuntu-24.04' }}
     container:
       image: ghcr.io/archlinux/archlinux:base-devel
@@ -41,6 +44,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build
         run: manual/publish.sh --build-only "$RUNNER_TEMP/book"
+      # short-lived bucket credentials from this job's OIDC token; until PKGS_OIDC_URL is
+      # set, the stored PKGS_PUBLIC_* key below (the fallback; docs/public.md)
+      - name: pkgs.bromigos.org credentials
+        if: github.event_name != 'pull_request' && github.event_name != 'merge_group' && !startsWith(github.ref, 'refs/heads/merge-queue/')
+        uses: ./.github/actions/pkgs-credentials
+        with:
+          exchange_url: ${{ vars.PKGS_OIDC_URL }}
+          ttl: "3600"
       - name: Publish
         if: github.event_name != 'pull_request' && github.event_name != 'merge_group' && !startsWith(github.ref, 'refs/heads/merge-queue/')
         env:
@@ -50,8 +61,8 @@ jobs:
           PKGS_S3_SECRET_ACCESS_KEY: ${{ secrets.PKGS_S3_SECRET_ACCESS_KEY }}
           PKGS_PUBLIC_ENDPOINT: ${{ secrets.PKGS_PUBLIC_ENDPOINT }}
           PKGS_PUBLIC_BUCKET: ${{ secrets.PKGS_PUBLIC_BUCKET }}
-          PKGS_PUBLIC_ACCESS_KEY_ID: ${{ secrets.PKGS_PUBLIC_ACCESS_KEY_ID }}
-          PKGS_PUBLIC_SECRET_ACCESS_KEY: ${{ secrets.PKGS_PUBLIC_SECRET_ACCESS_KEY }}
+          PKGS_PUBLIC_ACCESS_KEY_ID: ${{ env.PKGS_PUBLIC_ACCESS_KEY_ID || secrets.PKGS_PUBLIC_ACCESS_KEY_ID }}
+          PKGS_PUBLIC_SECRET_ACCESS_KEY: ${{ env.PKGS_PUBLIC_SECRET_ACCESS_KEY || secrets.PKGS_PUBLIC_SECRET_ACCESS_KEY }}
           # as packages.yml: the private bucket only where the job can reach it
           PKGS_PRIMARY: ${{ github.event.repository.private && !inputs.hosted && vars.CI_RUNNER_PACKAGES && 's3' || 'public' }}
           PKGS_ROOT: ${{ inputs.prefix }}

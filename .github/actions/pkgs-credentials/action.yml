@@ -1,0 +1,31 @@
+# Write credentials for pkgs.bromigos.org's bucket (Cloudflare R2), short-lived.
+#
+# With exchange_url set (the repository variable PKGS_OIDC_URL), this job's GitHub OIDC
+# token is traded at that exchange (tools/pkgs-oidc, a Cloudflare Worker) for R2 temporary
+# credentials that expire after ttl seconds. They are masked and exported for the next
+# steps as PKGS_PUBLIC_ACCESS_KEY_ID, PKGS_PUBLIC_SECRET_ACCESS_KEY and
+# PKGS_PUBLIC_SESSION_TOKEN. The job needs `permissions: id-token: write`.
+#
+# FALLBACK: with exchange_url empty, nothing is exported and the steps keep using the stored
+# PKGS_PUBLIC_* secrets (`env.X || secrets.X` in each step). That is the state until the
+# exchange is deployed and PKGS_OIDC_URL is set; then the stored key is revoked
+# (docs/public.md, "Short-lived publish credentials"). With exchange_url set, a failed trade
+# fails the job: it never falls back silently.
+name: pkgs.bromigos.org credentials
+description: Short-lived write credentials for the public package bucket, from GitHub's OIDC token
+inputs:
+  exchange_url:
+    description: "The exchange's URL (vars.PKGS_OIDC_URL); empty: use the stored key (fallback)"
+    required: false
+    default: ""
+  audience:
+    description: The OIDC token's audience, as the exchange expects it
+    required: false
+    default: pkgs.bromigos.org
+  ttl:
+    description: Seconds the credentials last; cover the longest step that uses them
+    required: false
+    default: "7200"
+runs:
+  using: node24
+  main: index.js

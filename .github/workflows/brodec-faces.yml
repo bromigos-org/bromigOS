@@ -61,6 +61,9 @@ jobs:
 
   publish:
     name: Publish a new release
+    permissions:
+      contents: read
+      id-token: write   # pkgs.bromigos.org's short-lived credentials (.github/actions/pkgs-credentials)
     if: github.event_name != 'pull_request' && github.event_name != 'merge_group' && !startsWith(github.ref, 'refs/heads/merge-queue/')
     # GitHub's hosted runner for now: a publish job stays there until a release on the paid runner is proven
     runs-on: ubuntu-latest
@@ -96,13 +99,21 @@ jobs:
         env:
           BRODEC_DEPLOY_KEY: ${{ secrets.BRODEC_DEPLOY_KEY }}
         run: packaging/ci/brodec-faces.sh fetch "$RUNNER_TEMP/faces"
+      # short-lived bucket credentials from this job's OIDC token; until PKGS_OIDC_URL is
+      # set, the stored PKGS_PUBLIC_* key below (the fallback; docs/public.md)
+      - name: pkgs.bromigos.org credentials
+        if: steps.missing.outputs.publish == 'true'
+        uses: ./.github/actions/pkgs-credentials
+        with:
+          exchange_url: ${{ vars.PKGS_OIDC_URL }}
+          ttl: "3600"
       - name: Upload to pkgs.bromigos.org
         if: steps.missing.outputs.publish == 'true'
         env:
           PKGS_PUBLIC_ENDPOINT: ${{ secrets.PKGS_PUBLIC_ENDPOINT }}
           PKGS_PUBLIC_BUCKET: ${{ secrets.PKGS_PUBLIC_BUCKET }}
-          PKGS_PUBLIC_ACCESS_KEY_ID: ${{ secrets.PKGS_PUBLIC_ACCESS_KEY_ID }}
-          PKGS_PUBLIC_SECRET_ACCESS_KEY: ${{ secrets.PKGS_PUBLIC_SECRET_ACCESS_KEY }}
+          PKGS_PUBLIC_ACCESS_KEY_ID: ${{ env.PKGS_PUBLIC_ACCESS_KEY_ID || secrets.PKGS_PUBLIC_ACCESS_KEY_ID }}
+          PKGS_PUBLIC_SECRET_ACCESS_KEY: ${{ env.PKGS_PUBLIC_SECRET_ACCESS_KEY || secrets.PKGS_PUBLIC_SECRET_ACCESS_KEY }}
         run: |
           command -v rclone >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq rclone >/dev/null; }
           packaging/ci/brodec-faces.sh publish "$RUNNER_TEMP/faces"

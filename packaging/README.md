@@ -581,7 +581,8 @@ deployment's secret store, never in this repository.
 | `PKGS_GPG_PRIVATE_KEY`, `PKGS_GPG_PASSPHRASE` | The signing key matching `keys/bromigos.asc` |
 | `PKGS_PUBLIC_ENDPOINT` | The public mirror's S3 endpoint, `https://<account>.r2.cloudflarestorage.com` |
 | `PKGS_PUBLIC_BUCKET` | The public mirror's bucket, `bromigos-pkgs` |
-| `PKGS_PUBLIC_ACCESS_KEY_ID`, `PKGS_PUBLIC_SECRET_ACCESS_KEY` | The S3 key of an R2 API token that may read and write that bucket only |
+| `PKGS_PUBLIC_ACCESS_KEY_ID`, `PKGS_PUBLIC_SECRET_ACCESS_KEY` | The S3 key of an R2 API token that may read and write that bucket only. The fallback until `PKGS_OIDC_URL` is set; then it's revoked ([Short-lived publish credentials](../docs/public.md#short-lived-publish-credentials)) |
+| `PKGS_OIDC_URL` (a variable) | The publish-credentials exchange. Set, each publishing job trades its GitHub OIDC token there for R2 credentials that expire within hours, and needs no stored key |
 | `BRODEC_DEPLOY_KEY` | An SSH private key whose public half is a read-only deploy key on BRODEC's repository. Only `brodec-desktop.yml` and `brodec-lab.yml` use it. Without it, those workflows do nothing |
 
 The secrets are only ever environment variables. `publish.sh` never prints them and never
