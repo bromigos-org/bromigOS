@@ -55,10 +55,11 @@ The lab's names resolve only when **systemd-resolved is the resolver** and
 - The installer's default reach answer is `brodec`
   (`homelab/lib/bromigos_homelab/reach.py:52`). With it, `reach.stage()` writes none of
   the resolver files. Only `lab-network` and `tailscale` do.
-- Nothing else in the repository turns on systemd-resolved for a desktop. A search for
-  `systemd-resolved` finds it only in `labnames.py`, `reach.py`, the Settings page that
-  runs the repair, the lab's DNS filter in `localprovision.py`, and a comment in
-  `mdnsnames.py` about which resolvers answer `.local` names.
+- Nothing else in the repository turns on systemd-resolved for a desktop. A search of the
+  code that ships (tests and docs left out) for `systemd-resolved` finds it only in
+  `labnames.py`, `reach.py`, the Settings page that runs the repair, the lab's DNS filter
+  in `localprovision.py`, and a comment in `mdnsnames.py` about which resolvers answer
+  `.local` names.
 
 So on a desktop installed with the default answers, the names resolve only after
 `labnames.ensure` or `bromigos lab network names --fix` has run and finished. Tailscale

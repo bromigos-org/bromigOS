@@ -113,13 +113,30 @@ class RepairStoppedPartway(unittest.TestCase):
         self.assertEqual(planned[:2], ["Turn on systemd-resolved", "NetworkManager hands DNS to systemd-resolved"])
         self.assertIn("Point /etc/resolv.conf at systemd-resolved", planned)
 
+        asked = []
+
+        def tailscale_ip(argv, args):
+            """`tailscale ip [-4|-6]`: this computer's addresses on the network, one per line, IPv4
+            first; -4 only the IPv4 one (Tailscale's CLI reference, https://tailscale.com/kb/1080/cli,
+            "ip", read 2026-12-16). The addresses are the recorded `tailscale status`'s own
+            (test_labnames.ME). Anything else, such as another flag or a machine's name this stand-in
+            doesn't know, is refused, as the real command refuses what it can't answer."""
+            ips = ME["TailscaleIPs"]
+            v4 = [a for a in ips if ":" not in a]
+            v6 = [a for a in ips if ":" in a]
+            answers = {(): v4 + v6, ("-4",): v4, ("-6",): v6}
+            if tuple(args) not in answers:
+                return subprocess.CompletedProcess(argv, 1, "", "stand-in: unsupported tailscale ip " + " ".join(args))
+            return subprocess.CompletedProcess(argv, 0, "".join(a + "\n" for a in answers[tuple(args)]), "")
+
         def run(argv, input=None, **kw):
             bare = list(argv[1:]) if argv[:1] == ["pkexec"] else list(argv)
             if argv[:1] == ["pkexec"] and bare[:1] == ["install"]:
                 return subprocess.CompletedProcess(argv, 126, "", "Error executing command as another user: "
                                                                   "Request dismissed")
             if bare[:2] == ["tailscale", "ip"]:
-                return subprocess.CompletedProcess(argv, 0, ME["TailscaleIPs"][0] + "\n", "")
+                asked.append(bare)
+                return tailscale_ip(argv, bare[2:])
             return pc.run(bare, input=input, **kw)
 
         real_steps = L.steps
@@ -128,6 +145,7 @@ class RepairStoppedPartway(unittest.TestCase):
             out = R.join_now(R.encode("https://net.example.org", "k" * 48), run=run,
                              names=lambda run, prefix: L.ensure(run, prefix))
 
+        self.assertEqual(asked, [["tailscale", "ip", "-4"]], "join_now asks only for its IPv4 address")
         self.assertTrue(out["ok"], "the join is reported as a success")
         self.assertEqual(out["names"], ["Turn on systemd-resolved"], "the repair stopped at its second step")
         self.assertIn("Its names now resolve here", out["words"])
