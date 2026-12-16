@@ -87,11 +87,13 @@ class Declared(unittest.TestCase):
         self.assertIsNone(CHECK.closest({("mire", "wick-mire"): 0.0}))
 
 
-@unittest.skipUnless(HAVE_PIL, "Pillow draws the stand-in previews")
 class Run(unittest.TestCase):
-    """check.py OUTDIR on stand-in previews: one flat colour per theme."""
+    """check.py OUTDIR on stand-in previews: one flat colour per theme. These need Pillow, as
+    check.py does, and fail without it rather than skip, so a pass means they ran."""
 
     def setUp(self):
+        if not HAVE_PIL:
+            self.fail("Pillow is not installed: check.py and these tests need it (python3-pil, python-pillow)")
         self.out = tempfile.mkdtemp(prefix="theme-switcher-check-")
         self.addCleanup(shutil.rmtree, self.out, ignore_errors=True)
         os.makedirs(os.path.join(self.out, "previews"))
@@ -110,14 +112,14 @@ class Run(unittest.TestCase):
                            "seconds": 1}, f)
         Image.new("RGB", (1366, 768)).save(os.path.join(self.out, "switcher-1366x768.png"))
 
-    def run_check(self):
+    def run_check(self, root=None):
         import sys
         argv = sys.argv
         sys.argv = ["check.py", self.out, "1366x768"]
         buf = io.StringIO()
         try:
             with redirect_stdout(buf):
-                rc = CHECK.main()
+                rc = CHECK.main(root or CHECK.ROOT)
         finally:
             sys.argv = argv
         return rc, buf.getvalue()
@@ -146,14 +148,34 @@ class Run(unittest.TestCase):
         self.assertEqual(rc, 1, text)
         self.assertIn("closest: nord and rime, 0.0", text)
 
+    def copy_themes(self):
+        """A root holding a copy of every shipped theme's colors.toml, as check.py reads them."""
+        root = tempfile.mkdtemp(prefix="theme-switcher-root-")
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        for t in THEMES:
+            os.makedirs(os.path.join(root, "themes", t))
+            shutil.copy(os.path.join(ROOT, "themes", t, "colors.toml"), os.path.join(root, "themes", t))
+        return root
+
+    def test_the_copied_themes_pass_as_shipped(self):
+        root = self.copy_themes()
+        self.draw(same=[("mire", "wick-mire")])
+        rc, text = self.run_check(root)
+        self.assertEqual(rc, 0, text)
+        self.assertIn("PASS  mire and wick-mire may match: one palette on purpose (their colors.toml equal)", text)
+
     def test_a_declared_pair_whose_palettes_part_fails(self):
-        self.draw()
-        real = CHECK.palette
-        CHECK.palette = lambda t, root=CHECK.ROOT: {"primary": t} if t == "wick-mire" else real(t, root)
-        self.addCleanup(setattr, CHECK, "palette", real)
-        rc, text = self.run_check()
+        root = self.copy_themes()
+        path = os.path.join(root, "themes", "wick-mire", "colors.toml")
+        with open(path) as f:
+            text = f.read()
+        self.assertIn('primary = "#b8e05a"', text)
+        with open(path, "w") as f:
+            f.write(text.replace('primary = "#b8e05a"', 'primary = "#b8e05b"', 1))
+        self.draw(same=[("mire", "wick-mire")])
+        rc, text = self.run_check(root)
         self.assertEqual(rc, 1, text)
-        self.assertIn("FAIL  mire and wick-mire", text)
+        self.assertIn("FAIL  mire and wick-mire may match: one palette on purpose (their colors.toml differ)", text)
 
 
 if __name__ == "__main__":

@@ -63,7 +63,7 @@ def closest(diffs):
     return worst
 
 
-def main():
+def main(root=ROOT):
     out = sys.argv[1]
     sizes = sys.argv[2:] or SIZES
     fails = []
@@ -73,7 +73,7 @@ def main():
         if not ok:
             fails.append(what)
 
-    themes = sorted(os.path.basename(d.rstrip("/")) for d in glob.glob(os.path.join(ROOT, "themes", "*/"))
+    themes = sorted(os.path.basename(d.rstrip("/")) for d in glob.glob(os.path.join(root, "themes", "*/"))
                     if os.path.exists(os.path.join(d, "colors.toml")))
     previews = {}
     for t in themes:
@@ -106,8 +106,9 @@ def main():
                             for r in REGIONS)
     for a, b in sorted(tuple(sorted(p)) for p in SAME_PALETTE):
         if (a, b) in diffs:
-            check(palette(a) == palette(b), f"{a} and {b} may match: one palette on purpose "
-                                            f"(their colors.toml {'equal' if palette(a) == palette(b) else 'differ'})")
+            same = palette(a, root) == palette(b, root)
+            check(same, f"{a} and {b} may match: one palette on purpose "
+                        f"(their colors.toml {'equal' if same else 'differ'})")
     worst = closest(diffs)
     if worst:
         check(worst[0] >= MIN_DIFF, f"every preview differs from every other in the theme's colours "
