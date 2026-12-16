@@ -2,7 +2,9 @@
 
 This note records what the code does when a bromigOS desktop joins the lab's private
 network, and why the network's names might still not resolve there. It's a reading of
-the code, not a test on a real desktop. It's for whoever checks the report on a joined
+the code, not a test on a real desktop. It was last checked against the code on
+2026-12-16, and `homelab/tests/test_lab_names_triage.py` checks that each `file:line` below
+still lands on the code it describes. It's for whoever checks the report on a joined
 desktop next. [lab-network.md](lab-network.md) is the full reference for the network.
 
 A few terms first:
@@ -53,9 +55,11 @@ The lab's names resolve only when **systemd-resolved is the resolver** and
 - The installer's default reach answer is `brodec`
   (`homelab/lib/bromigos_homelab/reach.py:52`). With it, `reach.stage()` writes none of
   the resolver files. Only `lab-network` and `tailscale` do.
-- Nothing else in the repository turns on systemd-resolved for a desktop. A search for
-  `systemd-resolved` finds it only in `labnames.py`, `reach.py`, the Settings page that
-  runs the repair, and the lab's DNS filter in `localprovision.py`.
+- Nothing else in the repository turns on systemd-resolved for a desktop. A search of the
+  code that ships (tests and docs left out) for `systemd-resolved` finds it only in
+  `labnames.py`, `reach.py`, the Settings page that runs the repair, the lab's DNS filter
+  in `localprovision.py`, and a comment in `mdnsnames.py` about which resolvers answer
+  `.local` names.
 
 So on a desktop installed with the default answers, the names resolve only after
 `labnames.ensure` or `bromigos lab network names --fix` has run and finished. Tailscale
@@ -81,26 +85,28 @@ steps that did run and raises nothing
 success and lists those steps after "Its names now resolve here:"
 (`homelab/lib/bromigos_homelab/reach.py:287-291`). It never runs the check again.
 
-A stand-in run showed this. In it, `tailscale up` worked, systemd-resolved was off and
-the second repair step was refused. `join_now()` returned `ok: true` and said:
+A stand-in run shows this (`homelab/tests/test_lab_names_triage.py`). In it,
+`tailscale up` works, systemd-resolved is off and the second repair step is
+refused. `join_now()` returns `ok: true` and says:
 
 ```text
-This machine is on your lab's network as 100.64.0.5. Its names now resolve here: turn on systemd-resolved.
+This machine is on your lab's network as 100.64.0.9. Its names now resolve here: turn on systemd-resolved.
 ```
 
-But `/etc/resolv.conf` still didn't point at systemd-resolved, so the names wouldn't
+But `/etc/resolv.conf` still doesn't point at systemd-resolved, so the names don't
 resolve.
 
 One more thing makes the report harder to act on. When `bromigos connect google` can't
 look up the lab's sign-in name, it prints `PRIVATE_NAMES`
-(`lib/bromigos_ghosts.py:2778-2780`, used at `bin/bromigos-connect:316` and
-`bin/bromigos-connect:402`). That message says to let Tailscale "set this computer's
+(`lib/bromigos_ghosts.py:2839-2841`, used at `bin/bromigos-connect:333` and
+`bin/bromigos-connect:419`). That message says to let Tailscale "set this computer's
 name lookups". It doesn't name the one repair, `bromigos lab network names --fix`. The
-lab doctor's message does (`homelab/lib/bromigos_homelab/ghostsdoctor.py:85`).
+lab doctor's message does (`homelab/lib/bromigos_homelab/ghostsdoctor.py:85-91`).
 
 ## What a live check should look at
 
-On the desktop from the report, these answer which case it is:
+The live check, and the report's update, are a separate ticket. On the desktop from the
+report, these answer which case it is:
 
 ```bash
 bromigos lab network names           # which finding fails
