@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Root setup in a fresh archlinux:base-devel container, before publish.sh:
+# Root setup in a fresh Arch base-devel container (ghcr.io/archlinux/archlinux:base-devel), before publish.sh:
 # the tools publish.sh needs, and an unprivileged `builder` (makepkg refuses
 # root) that may run pacman through sudo to install build dependencies.
 # Usage: prepare-container.sh <checkout dir>

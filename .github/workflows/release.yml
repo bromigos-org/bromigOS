@@ -51,7 +51,7 @@ jobs:
     # need that runner, and holding it would deadlock (2026-10-09: v0.1.2-rc1 waited 2 h on
     # itself). On GitHub's runner, the public bucket (PKGS_PRIMARY below).
     runs-on: ${{ github.event.repository.private && !inputs.hosted && vars.CI_RUNNER_SMOKE || 'ubuntu-latest' }}
-    container: archlinux:base
+    container: ghcr.io/archlinux/archlinux:base
     timeout-minutes: 180
     env:
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}

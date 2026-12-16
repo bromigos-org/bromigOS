@@ -54,7 +54,7 @@ jobs:
   makepkg:
     name: makepkg and check() of ${{ matrix.package }}
     runs-on: ${{ github.event.repository.private && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-24.04' }}
-    container: archlinux:base-devel
+    container: ghcr.io/archlinux/archlinux:base-devel
     timeout-minutes: 30
     strategy:
       fail-fast: false

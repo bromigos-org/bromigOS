@@ -80,7 +80,7 @@ rm -f "$names" "$names.db"
 (( ${#want[@]} )) || { echo "every package is in $channel as this ref has it"; exit 0; }
 (( list )) && exit 0
 
-docker run --rm -i -v "$src:/src:ro" -v "$out:/out" -e "PKGS=${want[*]}" archlinux:base-devel bash -s <<'BUILD'
+docker run --rm -i -v "$src:/src:ro" -v "$out:/out" -e "PKGS=${want[*]}" ghcr.io/archlinux/archlinux:base-devel bash -s <<'BUILD'
 set -euo pipefail
 pacman -Syu --noconfirm --needed git sudo >/dev/null
 useradd -m builder

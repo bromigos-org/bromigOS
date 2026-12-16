@@ -57,7 +57,7 @@ jobs:
     name: Refresh the lab model catalog
     runs-on: ${{ github.event.repository.private && !inputs.hosted && vars.CI_RUNNER_PACKAGES || 'ubuntu-latest' }}
     container:
-      image: archlinux:base
+      image: ghcr.io/archlinux/archlinux:base
     timeout-minutes: 45
     steps:
       - name: Tools

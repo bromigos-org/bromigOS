@@ -255,8 +255,8 @@ cases:
   package folders), `channel`, `mirror_only`, `hosted` and `prefix`. The last two are for
   tests: see [When the public bucket is the primary](#when-the-public-bucket-is-the-primary).
 
-Pull requests never run it. It runs `ci/publish.sh` in an `archlinux:base-devel`
-container. The script does this:
+Pull requests never run it. It runs `ci/publish.sh` in an Arch `base-devel`
+container (`ghcr.io/archlinux/archlinux:base-devel`, see [Where CI's images come from](#where-cis-images-come-from)). The script does this:
 
 1. It imports the signing key into a throwaway keyring, and checks that it's the key in
    `keys/bromigos.asc`.
@@ -618,6 +618,28 @@ waited in the queue until GitHub dropped it (2026-12-11: `CI_RUNNER` named
 publish, sign or release stay on GitHub's runner. A paid runner reports itself as
 self-hosted (`runner.environment`), so a step that only runs on `github-hosted`, like the
 ISO build's KVM and tools setup in `iso.yml`, is skipped there.
+
+### Where CI's images come from
+
+No job pulls from Docker Hub. On 2026-12-16 GitHub's runners began answering every Docker Hub
+pull with "unauthorized: incorrect username or password" (then "too many failed login
+attempts"), and every job whose container was `archlinux:base` failed before its first step.
+No workflow passed Docker Hub credentials: the ones Docker Hub refused were the runner's own,
+and nothing in this repository could mend them. So:
+
+| Image | From |
+|---|---|
+| Arch Linux (`base`, `base-devel`, `latest`) | `ghcr.io/archlinux/archlinux:<tag>`, published daily by the Arch Linux project |
+| Docker's official images (Ubuntu, Debian, Fedora) | `public.ecr.aws/docker/library/<name>:<tag>`, Amazon's mirror, the same digests |
+| ShellCheck | its release binary, checked against a pinned sha256 (`.github/scripts/shellcheck.sh`) |
+
+All of them pull with no login. `image-pulls.yml` holds every workflow, CI script and
+Containerfile to that (`.github/scripts/image_pulls.py lint`), pulls each image on GitHub's
+runner and on the paid one, and says by name which image failed and what the registry
+answered. It runs on a change to any of them and every three hours on `main`, where
+`main-watch.yml` opens its `main-broken` issue when it fails. Its summary also says whether
+Docker Hub still refuses the runner and which registries the runner's Docker config holds
+credentials for (names only).
 
 ### Build times
 

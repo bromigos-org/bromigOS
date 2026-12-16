@@ -29,7 +29,7 @@ permissions:
 jobs:
   check:
     runs-on: ${{ github.event.repository.private && github.event_name != 'pull_request' && !inputs.hosted && vars.CI_RUNNER_SMOKE || 'ubuntu-latest' }}
-    container: archlinux:base
+    container: ghcr.io/archlinux/archlinux:base
     timeout-minutes: 20
     steps:
       - name: tools
