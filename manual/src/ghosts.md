@@ -1105,6 +1105,22 @@ question is shown again as it stands now.
 
 `--note "a few words"` sends a line with your answer.
 
+### Confirm them all at once
+
+Many questions arrive already settled: a decision you made before (your company's standing
+decisions) or your own answer to the same question. Those come with that answer recommended,
+and the reason starts "Settled by SD-4, confirm". To go through every open one in one step:
+
+```sh
+bromigos ghosts answer --recommended --company example-co
+```
+
+It lists each open question you can answer, with the option recommended to you and why, then
+asks once. Type `yes` to answer them all with their recommendation. A reserved one counts
+only when you type its short id on the same line, such as `yes Q-42 Q-43`; the rest of the
+reserved ones stay open for you. Press Enter to leave them all. In a script, `--yes` answers
+the ones that aren't reserved and never a reserved one.
+
 ## What needs you
 
 ```sh

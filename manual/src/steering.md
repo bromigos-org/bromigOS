@@ -38,6 +38,8 @@ ran out.
 - **In the lab console's Shift tab**, select the question and press <kbd>a</kbd>.
 - **In a terminal**, run `bromigos ghosts answer Q-41 --choice support`. It prints the whole
   request before it sends anything. See [Answer what they ask](ghosts.md#answer-what-they-ask).
+  To confirm every open question with its recommendation in one step, run
+  `bromigos ghosts answer --recommended`. See [Confirm them all at once](ghosts.md#confirm-them-all-at-once).
 - **On the Lab board**, the lab's owner can answer when signed in with their Bromigos account.
   Anyone else sees the command to run instead.
 

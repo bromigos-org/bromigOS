@@ -274,6 +274,68 @@ class Answer(Base):
         self.assertIn("Which track", err)           # the request goes to stderr beside JSON
 
 
+class AnswerRecommended(Base):
+    """`answer --recommended`: every open request with its recommendation, confirmed in one step
+    (the owner, 2026-12-15: 49 questions waited, about 25 already settled; one tap each was too many)."""
+
+    def answers(self):
+        return [b for m, p, b in self.store.posts if p.endswith("/answer")]
+
+    def at_terminal(self, typed):
+        asked = []
+        with mock.patch.object(CLI, "interactive", lambda: True), mock.patch.object(CLI, "ask", lambda p: asked.append(p) or typed):
+            got = self.run_cli("answer", "--recommended")
+        return got + (asked,)
+
+    def test_shows_each_with_its_recommendation_then_one_yes_answers_the_plain_ones(self):
+        code, out, err, asked = self.at_terminal("yes")
+        self.assertEqual((code, err), (0, ""))
+        for want in ("Q-41  Direction", "Which track goes under the demo video?", "→ House track: Uses the bundled loop",
+                     "because It matches the last two demos.", "Q-42  Money · reserved (money): type Q-42", "→ Use a free track instead"):
+            self.assertIn(want, out)
+        self.assertNotIn("Q-40", out, "an answered one is not offered")
+        self.assertIn("Type yes to answer 2 with the recommendation", asked[0])
+        self.assertIn("yes Q-42", asked[0], "says how to take the reserved one too")
+        self.assertEqual([b["choice"] for b in self.answers()], ["house"], "one step; the reserved one only with its id")
+        self.assertIn("Answered Q-41: House track.", out)
+        self.assertIn("Left for you, reserved: Q-42.", out)
+
+    def test_a_reserved_one_counts_with_its_id_on_the_same_line(self):
+        code, out, _, _ = self.at_terminal("yes q-42")
+        self.assertEqual(code, 0)
+        self.assertEqual(sorted(b["choice"] for b in self.answers()), ["free", "house"])
+        self.assertNotIn("Left for you", out)
+
+    def test_enter_answers_nothing(self):
+        code, out, _, _ = self.at_terminal("")
+        self.assertEqual((code, self.answers()), (0, []))
+        self.assertIn("Nothing answered.", out)
+
+    def test_a_pipe_answers_nothing_and_yes_flag_never_a_reserved_one(self):
+        with mock.patch.object(CLI, "interactive", lambda: False):
+            code, _, err = self.run_cli("answer", "--recommended")
+            self.assertEqual((code, self.answers()), (2, []))
+            self.assertIn("A piped answer counts for nothing", err)
+            code, out, _ = self.run_cli("answer", "--recommended", "--yes", "--json")
+        self.assertEqual(code, 0)
+        self.assertEqual([b["choice"] for b in self.answers()], ["house"])
+        d = json.loads(out)
+        self.assertEqual((d["kind"], [a["short_id"] for a in d["answered"]], d["left"]), ("ghosts.answer.recommended", ["Q-41"], ["Q-42"]))
+
+    def test_never_an_option_that_would_approve_a_reserved_request(self):
+        rec = dict(fake.REQUESTS[fake.REQ2], options=fake.REQUESTS[fake.REQ2]["options"] + [{"id": "buy", "label": "Buy it", "kind": "choose"}],
+                   recommendation="buy")
+        real = G.get_request
+        with mock.patch.object(G, "get_request", lambda store, slug, ref, cached=True: rec if ref in (fake.REQ2, "Q-42") else real(store, slug, ref, cached)):
+            code, out, _, _ = self.at_terminal("yes Q-42")
+        self.assertEqual(code, 0)
+        self.assertNotIn("Q-42", out)
+        self.assertEqual([b["choice"] for b in self.answers()], ["house"])
+
+    def test_takes_no_request(self):
+        self.assertEqual(self.run_cli("answer", "--recommended", "Q-41")[0], 2)
+
+
 class InboxSeenNotices(Base):
     def test_inbox(self):
         code, out, _ = self.run_cli("inbox")
