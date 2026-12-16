@@ -266,6 +266,21 @@
    "voice": "nightshade"
   },
   {
+   "id": "artist",
+   "job": "Artist",
+   "name": "Iris",
+   "display": "Artist · Iris",
+   "handle": "@artist",
+   "gender": "f",
+   "line": "Makes 3D models, technical art and renders in Blender, and turns them into the pictures and clips we ship.",
+   "roles": [
+    "artist"
+   ],
+   "icon": "brush",
+   "portrait": null,
+   "voice": null
+  },
+  {
    "id": "ci_doctor",
    "job": "CI Doctor",
    "name": "Cole",
