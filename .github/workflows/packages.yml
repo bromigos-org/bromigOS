@@ -291,21 +291,13 @@ jobs:
           docker run --rm -v "$PWD:/work:ro" ghcr.io/archlinux/archlinux:base-devel bash /work/packaging/ci/test-aur-bootstrap.sh /work
       - name: Publish bromigos-mirrorlist
         if: steps.configured.outputs.ready == 'true'
-        uses: KSXGitHub/github-actions-deploy-aur@v4.1.1
-        with:
-          pkgname: bromigos-mirrorlist
-          pkgbuild: packaging/aur/bromigos-mirrorlist/PKGBUILD
-          assets: packaging/aur/bromigos-mirrorlist/bromigos-mirrorlist
-          commit_username: blackflame
-          commit_email: packages@bromigos.org
-          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        # Arch's own image from GHCR, not the action's Docker Hub one (packaging/ci/aur-publish.sh)
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: packaging/ci/aur-publish.sh bromigos-mirrorlist packaging/aur/bromigos-mirrorlist/PKGBUILD packaging/aur/bromigos-mirrorlist/bromigos-mirrorlist
       - name: Publish bromigos-keyring
         if: steps.configured.outputs.ready == 'true'
-        uses: KSXGitHub/github-actions-deploy-aur@v4.1.1
-        with:
-          pkgname: bromigos-keyring
-          pkgbuild: packaging/aur/bromigos-keyring/PKGBUILD
-          assets: packaging/aur/bromigos-keyring/bromigos-keyring.install
-          commit_username: blackflame
-          commit_email: packages@bromigos.org
-          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        # Arch's own image from GHCR, not the action's Docker Hub one (packaging/ci/aur-publish.sh)
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: packaging/ci/aur-publish.sh bromigos-keyring packaging/aur/bromigos-keyring/PKGBUILD packaging/aur/bromigos-keyring/bromigos-keyring.install

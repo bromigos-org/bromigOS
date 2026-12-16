@@ -53,13 +53,10 @@ jobs:
           -v "$PWD:/work:ro" ghcr.io/archlinux/archlinux:base-devel
           bash /work/packaging/ci/test-aur-lab.sh /work
       - name: Publish bromigos-lab
-        uses: KSXGitHub/github-actions-deploy-aur@v4.1.1
-        with:
-          pkgname: bromigos-lab
-          pkgbuild: packaging/aur/bromigos-lab/PKGBUILD
-          commit_username: blackflame
-          commit_email: packages@bromigos.org
-          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        # Arch's own image from GHCR, not the action's Docker Hub one (packaging/ci/aur-publish.sh)
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: packaging/ci/aur-publish.sh bromigos-lab packaging/aur/bromigos-lab/PKGBUILD
       - name: Publish the component release
         env:
           SOURCE_TAG: ${{ steps.release.outputs.tag }}
