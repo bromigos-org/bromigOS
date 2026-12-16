@@ -52,7 +52,7 @@ def citations():
 
 def lines(path, first, last):
     with open(os.path.join(REPO, path), encoding="utf-8") as f:
-        whole = f.read().split("\n")  # not splitlines(): it also breaks at \x0c and the like
+        whole = f.read().split("\n")  # not splitlines(): it also breaks at U+2028 and the like
     return whole, "\n".join(whole[first - 1:last])
 
 
