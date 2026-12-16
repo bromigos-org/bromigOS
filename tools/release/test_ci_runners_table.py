@@ -22,6 +22,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 DOC = os.path.join(ROOT, "docs", "ci-runners.md")
 PLAIN_GUARD = "(github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && "
 PRIVATE_GUARD = "github.event.repository.private && "
+# GitHub's own hosted runner labels: ubuntu-latest, ubuntu-24.04, windows-2022, macos-14 and so on
+# (https://docs.github.com/en/actions/using-github-hosted-runners/about-github-hosted-runners,
+# read 2026-12-16). Anything else in a plain runs-on is refused, not guessed.
+GITHUB_LABEL = re.compile(r"^(ubuntu|windows|macos)-(latest|\d[\w.-]*)$")
 HEADER = "| Workflow | Job | Configured at | Configured runner | Lab candidate | Billed minutes |"
 # Every routing condition a runs-on may hold, in the order the workflows write them. Each
 # changes where a job runs, so each must show in its cell.
@@ -47,8 +51,14 @@ def jobs(root=ROOT):
         current = None
         for i in range(start + 1, len(lines)):
             line = lines[i]
-            m = re.match(r"^  ([A-Za-z0-9_-]+):\s*$", line)
-            if m:
+            if re.match(r"^[^\s#]", line):
+                break  # the next top-level key: jobs: has ended
+            if re.match(r"^  [^\s#]", line):
+                # A job's id. Only the block form is read; refuse any other (a flow mapping
+                # such as `id: {runs-on: x}`) rather than leave the job out of the table.
+                m = re.match(r"^  ([A-Za-z0-9_-]+):\s*(#.*)?$", line)
+                if not m:
+                    raise ValueError(f"{name}:{i + 1}: a job this table can't read: {line.strip()}")
                 if current:
                     yield current
                 current = {"file": name, "id": m.group(1), "name": None, "line": None,
@@ -73,6 +83,10 @@ def runner_cell(job):
     if job["key"] == "uses":
         return f"Calls `{os.path.basename(value.split('@')[0])}`; its own row says where"
     if not value.startswith("${{"):
+        if not GITHUB_LABEL.match(value):
+            # A list, a group, `self-hosted` or a lab label is not GitHub's runner: refuse it
+            # rather than call it one.
+            raise ValueError(f"{job['file']}:{job['line']}: a runs-on this table doesn't know: {value}")
         return f"GitHub's `{value}`"
     expr = value[3:-2].strip()
     m = RUNS_ON.match(expr)
@@ -107,6 +121,8 @@ def lab_cell(job):
         return "As the called workflow's row"
     value = job["value"]
     if not value.startswith("${{"):
+        if not GITHUB_LABEL.match(value):
+            raise ValueError(f"{job['file']}:{job['line']}: a runs-on this table doesn't know: {value}")
         uses_secrets = any("secrets." in l for l in job["body"])
         return "No: a fixed GitHub label" + (", and it uses the repository's secrets" if uses_secrets else "")
     if re.search(r"vars\.CI_RUNNER_", value):
@@ -147,7 +163,12 @@ class TheTableFollowsTheWorkflows(unittest.TestCase):
         self.jobs = list(jobs())
 
     def test_every_job_has_a_row(self):
-        self.assertGreater(len(self.jobs), 60)
+        # Counted apart from jobs(): every runner line in the workflows has its job.
+        lines = [(os.path.basename(p), n + 1) for p in sorted(
+                     glob.glob(os.path.join(ROOT, ".github", "workflows", "*.yml"))
+                     + glob.glob(os.path.join(ROOT, ".github", "workflows", "*.yaml")))
+                 for n, l in enumerate(open(p).read().split("\n")) if re.match(r"^    (runs-on|uses): ", l)]
+        self.assertEqual(sorted(lines), sorted((j["file"], j["line"]) for j in self.jobs))
         cited = {cells(r)[2] for r in self.rows}
         for job in self.jobs:
             with self.subTest(job=f"{job['file']} {job['id']}"):
@@ -231,6 +252,34 @@ class TheTableFollowsTheWorkflows(unittest.TestCase):
                 with open(os.path.join(root, ".github", "workflows", name), "w") as f:
                     f.write("on: push\njobs:\n  one:\n    runs-on: ubuntu-latest\n")
             self.assertEqual([(j["file"], j["line"]) for j in jobs(root)], [("a.yml", 4), ("b.yaml", 4)])
+
+    def _workflow(self, text):
+        root = tempfile.mkdtemp()
+        os.makedirs(os.path.join(root, ".github", "workflows"))
+        with open(os.path.join(root, ".github", "workflows", "w.yml"), "w") as f:
+            f.write(text)
+        return root
+
+    def test_a_job_on_one_line_is_refused_not_left_out(self):
+        root = self._workflow("on: push\njobs:\n  one:\n    runs-on: ubuntu-latest\n  two: {runs-on: ubuntu-latest}\n")
+        with self.assertRaises(ValueError):
+            list(jobs(root))
+
+    def test_keys_after_jobs_are_not_jobs(self):
+        root = self._workflow("on: push\njobs:\n  one:  # the only job\n    runs-on: ubuntu-latest\nenv:\n  A: b\n")
+        self.assertEqual([j["id"] for j in jobs(root)], ["one"])
+
+    def test_a_runner_that_is_not_githubs_is_refused(self):
+        for value in ("[self-hosted, linux]", "self-hosted", "homelab-packages", "", "ubuntu"):
+            job = {"key": "runs-on", "body": [], "value": value, "file": "x.yml", "line": 1}
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    runner_cell(job)
+                with self.assertRaises(ValueError):
+                    lab_cell(job)
+        for value in ("ubuntu-latest", "ubuntu-24.04", "windows-2022", "macos-14"):
+            self.assertEqual(runner_cell({"key": "runs-on", "body": [], "value": value}), f"GitHub's `{value}`")
+
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--table"]:
