@@ -7,7 +7,8 @@
     asked for (the whole desktop, not its top-left corner);
   - every preview differs from every other where the theme shows: the bar and the SYSTEM
     panel (the den is the same behind every colour theme, so the whole picture can be
-    close between two of them);
+    close between two of them). Only a pair declared in SAME_PALETTE may match, and then
+    its two colors.toml must hold one palette;
   - the switcher was drawn at each size given, at that size.
 
   tools/theme-switcher/check.py OUTDIR [WxH …]     (default sizes: render.sh's four)
@@ -20,8 +21,12 @@ import json
 import os
 import re
 import sys
+import tomllib
 
-from PIL import Image, ImageChops, ImageStat
+try:
+    from PIL import Image, ImageChops, ImageStat
+except ImportError:     # declared(), palette() and closest() need no pictures
+    Image = ImageChops = ImageStat = None
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", ".."))
 SIZES = ["1366x768", "1920x1080", "2560x1440", "3440x1440"]
@@ -29,6 +34,33 @@ PIECES = {"background", "bar", "panel:system", "panel:network", "terminal"}
 # where a preview wears the theme, in the saved 1280x720 picture: the bar, the SYSTEM panel
 REGIONS = [(0, 0, 1280, 22), (19, 34, 331, 345)]
 MIN_DIFF = 2.0
+# Themes that wear one palette on purpose: Wick · Mire is the den in Mire's colours, its
+# colors.toml a copy of Mire's (docs/theming.md, "The den in a world's colours"). Their
+# previews may match; every other pair must still differ by MIN_DIFF.
+SAME_PALETTE = {frozenset({"mire", "wick-mire"})}
+
+
+def declared(a, b):
+    """True when themes a and b are declared to share one palette."""
+    return frozenset((a, b)) in SAME_PALETTE
+
+
+def palette(theme, root=ROOT):
+    """A theme's colours, as its colors.toml holds them (comments left out)."""
+    with open(os.path.join(root, "themes", theme, "colors.toml"), "rb") as f:
+        return tomllib.load(f)
+
+
+def closest(diffs):
+    """The closest pair that is not declared, as (difference, a, b), from {(a, b): difference};
+    None when every pair is declared."""
+    worst = None
+    for (a, b), d in sorted(diffs.items()):
+        if declared(a, b):
+            continue
+        if worst is None or d < worst[0]:
+            worst = (d, a, b)
+    return worst
 
 
 def main():
@@ -68,12 +100,15 @@ def main():
                                                         f"{'; '.join(meta.get('notes', []))})" if missing else
                                                         f" ({meta.get('background')}, {meta.get('seconds')} s)"))
         previews[t] = im
-    worst = None
+    diffs = {}
     for a, b in itertools.combinations(sorted(previews), 2):
-        d = min(sum(ImageStat.Stat(ImageChops.difference(previews[a].crop(r), previews[b].crop(r))).mean) / 3
-                for r in REGIONS)
-        if worst is None or d < worst[0]:
-            worst = (d, a, b)
+        diffs[(a, b)] = min(sum(ImageStat.Stat(ImageChops.difference(previews[a].crop(r), previews[b].crop(r))).mean) / 3
+                            for r in REGIONS)
+    for a, b in sorted(tuple(sorted(p)) for p in SAME_PALETTE):
+        if (a, b) in diffs:
+            check(palette(a) == palette(b), f"{a} and {b} may match: one palette on purpose "
+                                            f"(their colors.toml {'equal' if palette(a) == palette(b) else 'differ'})")
+    worst = closest(diffs)
     if worst:
         check(worst[0] >= MIN_DIFF, f"every preview differs from every other in the theme's colours "
                                     f"(closest: {worst[1]} and {worst[2]}, {worst[0]:.1f} >= {MIN_DIFF})")

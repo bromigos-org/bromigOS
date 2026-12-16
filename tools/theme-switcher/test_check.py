@@ -1,0 +1,149 @@
+"""The theme switcher's all-pairs colour check (check.py) without a display.
+
+Mire and Wick · Mire wear one palette on purpose (docs/theming.md, "The den in a world's
+colours"), so their previews may match; any other pair of previews that matches is still a
+failure. The pictures here are drawn with Pillow, one flat colour per theme, standing in for
+render.sh's previews; the themes are this checkout's own.
+
+    python3 -m unittest discover -s tools/theme-switcher -v
+"""
+import glob
+import importlib.machinery
+import importlib.util
+import io
+import json
+import os
+import shutil
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+
+
+def load_check():
+    loader = importlib.machinery.SourceFileLoader("theme_switcher_check", os.path.join(HERE, "check.py"))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+CHECK = load_check()
+THEMES = sorted(os.path.basename(d.rstrip("/")) for d in glob.glob(os.path.join(ROOT, "themes", "*/"))
+                if os.path.exists(os.path.join(d, "colors.toml")))
+
+try:
+    from PIL import Image
+    HAVE_PIL = True
+except ImportError:
+    HAVE_PIL = False
+
+
+class Declared(unittest.TestCase):
+    """Which pairs may match, without drawing anything."""
+
+    def test_mire_and_wick_mire_are_declared(self):
+        self.assertTrue(CHECK.declared("mire", "wick-mire"))
+        self.assertTrue(CHECK.declared("wick-mire", "mire"))
+
+    def test_other_pairs_are_not(self):
+        for a, b in (("mire", "tidewell"), ("wick", "wick-mire"), ("tidewell", "wick-tidewell"),
+                     ("nord", "dracula")):
+            with self.subTest(pair=(a, b)):
+                self.assertFalse(CHECK.declared(a, b))
+
+    def test_the_declared_pair_keeps_one_palette_today(self):
+        self.assertEqual(CHECK.palette("mire"), CHECK.palette("wick-mire"))
+        self.assertTrue(CHECK.palette("mire"))
+
+    def test_every_declared_theme_ships(self):
+        for pair in CHECK.SAME_PALETTE:
+            for t in pair:
+                with self.subTest(theme=t):
+                    self.assertIn(t, THEMES)
+
+    def test_closest_skips_the_declared_pair(self):
+        diffs = {("mire", "wick-mire"): 0.0, ("nord", "rime"): 9.0, ("dracula", "nord"): 5.0}
+        self.assertEqual(CHECK.closest(diffs), (5.0, "dracula", "nord"))
+
+    def test_closest_keeps_an_undeclared_match(self):
+        diffs = {("mire", "wick-mire"): 0.0, ("tidewell", "wick-tidewell"): 0.0, ("nord", "rime"): 9.0}
+        self.assertEqual(CHECK.closest(diffs), (0.0, "tidewell", "wick-tidewell"))
+
+    def test_closest_of_nothing_undeclared(self):
+        self.assertIsNone(CHECK.closest({("mire", "wick-mire"): 0.0}))
+
+
+@unittest.skipUnless(HAVE_PIL, "Pillow draws the stand-in previews")
+class Run(unittest.TestCase):
+    """check.py OUTDIR on stand-in previews: one flat colour per theme."""
+
+    def setUp(self):
+        self.out = tempfile.mkdtemp(prefix="theme-switcher-check-")
+        self.addCleanup(shutil.rmtree, self.out, ignore_errors=True)
+        os.makedirs(os.path.join(self.out, "previews"))
+
+    def draw(self, same=()):
+        """A preview for every shipped theme, each its own grey-blue, except that each pair in
+        `same` gets one picture for both."""
+        colour = {t: (40 + 9 * i, 60 + 5 * i, 200 - 7 * i) for i, t in enumerate(THEMES)}
+        for a, b in same:
+            colour[b] = colour[a]
+        for t in THEMES:
+            stem = os.path.join(self.out, "previews", f"{t}-0123456789ab")
+            Image.new("RGB", (1280, 720), colour[t]).save(stem + ".jpg", quality=95)
+            with open(stem + ".json", "w") as f:
+                json.dump({"desktop": "composed", "pieces": sorted(CHECK.PIECES), "background": "still",
+                           "seconds": 1}, f)
+        Image.new("RGB", (1366, 768)).save(os.path.join(self.out, "switcher-1366x768.png"))
+
+    def run_check(self):
+        import sys
+        argv = sys.argv
+        sys.argv = ["check.py", self.out, "1366x768"]
+        buf = io.StringIO()
+        try:
+            with redirect_stdout(buf):
+                rc = CHECK.main()
+        finally:
+            sys.argv = argv
+        return rc, buf.getvalue()
+
+    def colour_lines(self, text):
+        return [l for l in text.splitlines() if "differs from every other" in l or "one palette" in l]
+
+    def test_mire_and_wick_mire_may_match(self):
+        self.draw(same=[("mire", "wick-mire")])
+        rc, text = self.run_check()
+        self.assertEqual(rc, 0, text)
+        lines = self.colour_lines(text)
+        self.assertTrue(any(l.startswith("PASS") and "mire and wick-mire" in l for l in lines), text)
+        self.assertTrue(all(l.startswith("PASS") for l in lines), text)
+
+    def test_an_undeclared_match_still_fails(self):
+        self.draw(same=[("mire", "wick-mire"), ("tidewell", "wick-tidewell")])
+        rc, text = self.run_check()
+        self.assertEqual(rc, 1, text)
+        self.assertIn("FAIL  every preview differs from every other in the theme's colours "
+                      "(closest: tidewell and wick-tidewell, 0.0", text)
+
+    def test_two_unrelated_themes_that_match_still_fail(self):
+        self.draw(same=[("nord", "rime")])
+        rc, text = self.run_check()
+        self.assertEqual(rc, 1, text)
+        self.assertIn("closest: nord and rime, 0.0", text)
+
+    def test_a_declared_pair_whose_palettes_part_fails(self):
+        self.draw()
+        real = CHECK.palette
+        CHECK.palette = lambda t, root=CHECK.ROOT: {"primary": t} if t == "wick-mire" else real(t, root)
+        self.addCleanup(setattr, CHECK, "palette", real)
+        rc, text = self.run_check()
+        self.assertEqual(rc, 1, text)
+        self.assertIn("FAIL  mire and wick-mire", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
