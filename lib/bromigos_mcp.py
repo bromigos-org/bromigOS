@@ -788,12 +788,22 @@ class Tools:
                 ghost_merged[row["company"]] = ghost_merged.get(row["company"], 0) + (_count(row) or 0)
         middle = {step: _count((flow.get("middle") or {}).get(step)) for step in MIDDLE}
         holds = {}
-        for section in ("now", "others", "not_yet", "gone"):
-            for card in command.get(section) or []:
-                if not isinstance(card, dict):
-                    continue
-                key = (card.get("company"), section, card.get("mover") or "unknown", card.get("waits_for") or card.get("plain") or "")
-                holds[key] = holds.get(key, 0) + 1
+        counted = command.get("held_counts")
+        if isinstance(counted, list):
+            # The store's own counts, over its whole lists: each list it shows is cut at 50, and on
+            # 2026-12-16 the builders' 113 cards read as 17 when counted from them.
+            for row in counted:
+                if isinstance(row, dict) and isinstance(row.get("count"), int):
+                    key = (row.get("company"), row.get("section"), row.get("mover") or "unknown", row.get("waits_for") or "")
+                    holds[key] = holds.get(key, 0) + row["count"]
+        else:
+            # A store from before held_counts: count the cards it shows.
+            for section in ("now", "others", "not_yet", "gone"):
+                for card in command.get(section) or []:
+                    if not isinstance(card, dict):
+                        continue
+                    key = (card.get("company"), section, card.get("mover") or "unknown", card.get("waits_for") or card.get("plain") or "")
+                    holds[key] = holds.get(key, 0) + 1
         needs = {}
         for card in command.get("needs_you") or []:
             if isinstance(card, dict):
