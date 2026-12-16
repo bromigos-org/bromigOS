@@ -12,6 +12,8 @@ files. Nothing here opens a terminal.
   connect_lab()                 Find my lab, writing what it found to homelab.toml
   use_lab_file(path)            a homelab.toml (or a Field Kit stick's lab connection) to use
   provision_plan()              bromigos-lab's reviewed plan for making this computer the lab (text)
+  fleet_setup_offer()           `bromigos fleet setup`, the guided fleet setup, when the fleet tools are here:
+                                (command, words, icon, pending) or None
   set_brain(kind, …)            bromigos setup vector …
   hello(name)                   VECTOR's first words through his brain (and his voice, when he has one)
   brain()                       his brain when it answers: {url, model, key} (his own settings), or None
@@ -239,6 +241,23 @@ def provision_plan(repo=None):
     repo = repo or os.path.join(HOME, "lab")
     code, out, err = run(["bromigos", "lab", "provision", "plan", "--repo", repo, "--preset", "core"], timeout=180)
     return code == 0, (out or err).strip()
+
+
+FLEET_TOOL = "/usr/lib/bromigos/bin/bromigos-fleet"
+FLEET_PENDING = "/var/lib/bromigos/fleet/setup-pending"
+
+
+def fleet_setup_offer(tool=FLEET_TOOL, pending=FLEET_PENDING):
+    """The terminal's guided fleet setup (`bromigos fleet setup`: the Settings page's steps, one at a
+    time, resuming where it stopped), when bromigos-lab's fleet tools are installed. pending: the
+    installer recorded Fleet among the lab choices, so it's offered first."""
+    if not os.path.exists(tool):
+        return None
+    asked = os.path.exists(pending)
+    words = ("You chose a fleet at install. " if asked else "") + (
+        "Sets up your company's coding workers on this computer, step by step: it shows each plan, asks "
+        "before each change and resumes where it stopped")
+    return ("bromigos fleet setup", words, "lab", asked)
 
 
 # ── VECTOR ──────────────────────────────────────────────────────────────────────────────

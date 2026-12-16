@@ -927,6 +927,10 @@ def main(argv):
                     t.add_row(Text.assemble((ic(icon_name), "bold " + col("primary"))),
                               Text.assemble((cmd, "bold " + col("text")), "\n", (what, col("muted"))))
             page.mount(Static(t, classes="glass"))
+            fleet = None if sample else F.fleet_setup_offer()     # the guided fleet setup, when the fleet tools are here
+            if fleet:
+                page.mount(Static(icon_rows([(fleet[2], Text.assemble((fleet[0], "bold " + col("text")), "\n",
+                                                                      (fleet[1], col("muted"))))]), classes="glass"))
             c = server_settings(sample)                             # this server's role: what's worth knowing for it
             role = ((c.get("roles") or {}).get("enabled") or [None])[0]
             if ROLE_TOUR.get(role):

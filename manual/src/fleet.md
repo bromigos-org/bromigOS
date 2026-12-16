@@ -2,7 +2,9 @@
 
 A fleet runs coding workers for your company using your own GitHub and model
 provider accounts. Open **Settings → Lab → Fleet setup**, or run
-`bromigos fleet setup`. The Welcome tour opens the same page.
+`bromigos fleet setup`. The Welcome tour opens the same page. On a server, or
+over SSH, `bromigos fleet setup` walks the same steps in the terminal. See
+[Set up in the terminal](#set-up-in-the-terminal).
 
 ## Prepare the computer and company
 
@@ -107,9 +109,44 @@ jobs:
 Each line starts with `ok`, `FAIL` or `note`. The job fails if anything private answers,
 or if GitHub or the gateway doesn't.
 
+## Set up in the terminal
+
+`bromigos fleet setup` walks the page's steps in order, in the terminal. It
+runs when there's no desktop session, for example over SSH. On a desktop, add
+`--terminal`. The server's welcome tour offers it under **What's here**.
+
+1. Prepare this computer (the local cluster)
+2. Your company and GitHub Apps
+3. Runner App key
+4. Public runtime
+5. Save the setup request
+6. Review and apply the plan
+7. Publish to your control repository
+8. Agent App keys
+9. Your provider accounts
+10. Activate scheduler
+
+Each step runs the same command as the page's button. It shows the plan and
+asks yes or no before changing anything. It hands the plan's fingerprint to the
+next command, so you never copy one. Steps that need administrator rights ask
+for your password through `sudo`. GitHub pages are printed, and they open in
+your browser when there's a desktop.
+
+Answer **no**, or press Ctrl+C, and setup stops. Run `bromigos fleet setup`
+again and it continues at the same step. Your earlier answers are offered as
+defaults. Progress is kept in `~/.local/state/bromigos/fleet-setup.json`. That
+file holds paths, names and App slugs only, never keys or tokens. To redo a
+step and those after it, use `--from STEP`, for example
+`bromigos fleet setup --from runtime`. `--restart` starts from the first step.
+
+Setup stops at a step that has blockers, and lists them. Fix them and run it
+again. Merging the engine's pull request in GitHub is still your step. Setup
+waits for you to say it's merged.
+
 ## Terminal commands
 
-The same backend supports terminal setup:
+The guided setup runs these commands for you. You can also run them one at a
+time:
 
 ```bash
 bromigos fleet cluster plan --json
@@ -155,8 +192,8 @@ reviewed fingerprint. Each command's `--help` lists its required inputs.
 
 Select **Fleet** in the installer's lab setup choices. This saves setup intent.
 After login, the desktop opens the same setup page.
-Credentials are supplied after installation. Server users can use the commands
-above.
+Credentials are supplied after installation. On a server, run
+`bromigos fleet setup`.
 
 Each company gets separate services, storage and secret names. Adding another
 company reuses the verified shared Kata installation. A different Kata version,

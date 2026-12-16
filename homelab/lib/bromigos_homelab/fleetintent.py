@@ -11,4 +11,4 @@ def install(host: Host, _item: dict) -> None:
     """Record setup intent only; never claim that a worker runtime was started."""
     host.write("var/lib/bromigos/fleet/setup-pending", "Fleet setup requested during installation.\n")
     host.emit("::note fleet-setup Setup requested. On the desktop, Fleet setup opens after login. "
-              "On a server, use bromigos fleet init, plan and apply. No fleet has started.")
+              "On a server, run bromigos fleet setup. No fleet has started.")
