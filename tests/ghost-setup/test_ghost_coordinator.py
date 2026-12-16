@@ -20,7 +20,29 @@ if [ "$1" = setup ]; then
   printf '{"gateway": {"url": "%s", "key": "keyring"}}\\n' "$3" > "$HOME/.config/ghost-shift/ghost.json"
 fi
 if [ "$1" = whoami ]; then exit "${GHOST_WHOAMI_EXIT:-1}"; fi
+if [ "$1" = handoff ] && [ "$2" = key ] && [ -n "$GHOST_HANDOFF_KEY" ]; then
+  printf '%s\nfingerprint SHA256:abc\n' "$GHOST_HANDOFF_KEY"
+fi
 exit 0
+"""
+
+MACHINE_KEY = "ed25519:" + "M" * 42 + "Q="
+LAPTOP_KEY = "ed25519:" + "L" * 42 + "Q="
+
+LEAD_VALUES = """# The example lead.
+business: example-co
+
+settings:
+  trialReview:
+    model: plan-review
+    until: "2026-12-16"
+
+other: kept
+"""
+
+FAKE_GH = """#!/bin/sh
+printf 'GH %s\\n' "$*" >> "$GHOST_LOG"
+echo "https://forge.example/lab/pull/7"
 """
 
 FAKE_MCP = """#!/bin/sh
@@ -117,6 +139,90 @@ class Coordinator(Base):
         self.assertNotIn("changed:", again.stdout)
         self.assertGreaterEqual(again.stdout.count("kept:"), 6)
         self.assertFalse([c for c in self.calls() if c.startswith("ARGS setup")], "the gateway step is not run again")
+
+    def lab(self):
+        """A lab repository of the test's own (a bare repository), with the company's lead values, and a gh."""
+        import subprocess
+        t = self.tmp.name
+        bare = os.path.join(t, "lab.git")
+        work = os.path.join(t, "lab-work")
+        git = lambda *a, cwd=work: subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True, env=self.git_env())
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", bare], check=True)
+        os.makedirs(os.path.join(work, "helm", "lead", "businesses"))
+        git("init", "-q", "-b", "main")
+        with open(os.path.join(work, "helm", "lead", "businesses", "example-co.yaml"), "w") as f:
+            f.write(LEAD_VALUES)
+        git("add", "-A")
+        git("commit", "-qm", "lead values")
+        git("remote", "add", "origin", bare)
+        git("push", "-q", "origin", "main")
+        bindir = os.path.join(t, "bin")
+        os.makedirs(bindir, exist_ok=True)
+        with open(os.path.join(bindir, "gh"), "w") as f:
+            f.write(FAKE_GH)
+        os.chmod(os.path.join(bindir, "gh"), 0o755)
+        return bare, work, git, bindir
+
+    def git_env(self):
+        return {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.org", "GIT_COMMITTER_NAME": "t",
+                "GIT_COMMITTER_EMAIL": "t@example.org", "HOME": self.home}
+
+    def keyed(self, *args, key=MACHINE_KEY, bindir=None):
+        env = {**{k: v for k, v in self.git_env().items() if k.startswith("GIT_")}, "GHOST_HANDOFF_KEY": key,
+               "PATH": bindir + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin")}
+        return self.coordinator("--wrapper", self.wrapper, "--no-gateway", "--no-machine", "--no-check", *args, env=env)
+
+    def test_the_machines_handoff_key_is_pinned_by_pull_request_once(self):
+        import subprocess
+        bare, work, git, bindir = self.lab()
+        p = self.keyed("--lab-repo", bare, bindir=bindir)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("changed: a pull request pins this machine's hand-off key for example-co's lead: https://forge.example/lab/pull/7", p.stdout)
+        heads = subprocess.run(["git", "--git-dir", bare, "branch", "--list", "ghost-handoff-key-*"], capture_output=True, text=True).stdout.split()
+        self.assertEqual(len(heads), 1)
+        shown = subprocess.run(["git", "--git-dir", bare, "show", f"{heads[0]}:helm/lead/businesses/example-co.yaml"], capture_output=True, text=True).stdout
+        self.assertIn(f'settings:\n  handoffKeys:\n    - "{MACHINE_KEY}"  # {os.uname().nodename}\n  trialReview:', shown)
+        self.assertIn("other: kept", shown)
+        self.assertTrue([c for c in self.calls() if c.startswith("GH pr create --head ghost-handoff-key-example-co-")])
+        self.assertEqual(self.files()["coordinator.json"].count(bare), 1, "the lab repository is remembered")
+        # Again while the pull request is open: nothing new.
+        again = self.keyed(bindir=bindir)
+        self.assertIn("kept: the pull request pinning this machine's hand-off key is open", again.stdout)
+        # Merged: pinned.
+        git("pull", "-q", "origin", heads[0])
+        git("push", "-q", "origin", "HEAD:main")
+        git("push", "-q", "origin", "--delete", heads[0])
+        merged = self.keyed(bindir=bindir)
+        self.assertIn("kept: this machine's hand-off key is pinned for example-co's lead", merged.stdout)
+
+    def test_another_machines_key_is_pinned_with_its_name_and_a_bad_one_refused(self):
+        import subprocess
+        bare, work, git, bindir = self.lab()
+        p = self.keyed("--lab-repo", bare, "--pin-key", LAPTOP_KEY, "--machine-name", "laptop", bindir=bindir)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("changed: a pull request pins this machine's hand-off key", p.stdout)
+        head = subprocess.run(["git", "--git-dir", bare, "branch", "--list", "ghost-handoff-key-*"], capture_output=True, text=True).stdout.split()[0]
+        shown = subprocess.run(["git", "--git-dir", bare, "show", f"{head}:helm/lead/businesses/example-co.yaml"], capture_output=True, text=True).stdout
+        self.assertIn(f'    - "{LAPTOP_KEY}"  # laptop\n', shown)
+        bad = self.keyed("--lab-repo", bare, "--pin-key", "ed25519:short", bindir=bindir)
+        self.assertEqual(bad.returncode, 2)
+        self.assertIn("--pin-key takes a machine's key", bad.stderr)
+
+    def test_an_older_ghost_says_so_and_nothing_is_pinned(self):
+        p = self.coordinator("--wrapper", self.wrapper, "--no-gateway", "--no-machine", "--no-check", "--lab-repo", "/nowhere.git")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("not yet: hand-off key: this ghost makes no hand-off key yet (`ghost handoff key` needs ghost 0.1.6 or later)", p.stdout)
+
+    def test_the_key_goes_into_the_lead_values_however_they_start(self):
+        import sys
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+        import bromigos_ghost_coordinator as C
+        k = MACHINE_KEY
+        self.assertEqual(C.with_key("business: x\n", k), f'business: x\n\nsettings:\n  handoffKeys:\n    - "{k}"  # {{name}}\n')
+        self.assertEqual(C.with_key("settings:\n  handoffKeys: []\nz: 1\n", k), f'settings:\n  handoffKeys:\n    - "{k}"  # {{name}}\nz: 1\n')
+        two = C.with_key(f'settings:\n  handoffKeys:\n    - "{LAPTOP_KEY}"  # laptop\n  other: 1\n', k)
+        self.assertEqual(two, f'settings:\n  handoffKeys:\n    - "{LAPTOP_KEY}"  # laptop\n    - "{k}"  # {{name}}\n  other: 1\n')
+        self.assertIsNone(C.with_key(two, k), "there already")
 
     def test_print_writes_and_runs_nothing(self):
         p = self.coordinator("--wrapper", self.wrapper, "--print")

@@ -1070,12 +1070,19 @@ says "kept" for each part that was already right. In order, it:
 5. turns on ghost sessions in BRODEC's machine agent (`[ghost]` in
    `/etc/brodec-machine/machine.toml`), so your phone and desktop list and steer them. That
    file is root's, so `sudo` asks for your password once. `--no-machine` skips this.
+6. pins this machine's hand-off key for your company's lead, so a ghost session here can be
+   handed to your fleet: `ghost handoff key` makes the key on first use (the private key never
+   leaves this machine) and prints its public `ed25519:` line, and setup opens a pull request in
+   your lab repository adding it to the lead's `handoffKeys`, through your push wrapper. Once it
+   is pinned, or while its pull request is open, it does nothing. For a machine with no
+   `bromigos` command, such as a laptop, run `ghost handoff key` there and pin its line from
+   here: `--pin-key ed25519:... --machine-name laptop`. `--no-handoff-key` skips this.
 
 It sets no models: your lab's gateway already answers to ghost's role names with the routes
 your fleet uses, so each job falls back the same way, from a ChatGPT plan to Copilot to your
 lab's own models. `--print` shows everything it would write, with nothing secret in it, and
 changes nothing. What you give once (`--folder`, `--company`, `--wrapper`, `--vault-config`,
-`--also-read`) is remembered for later runs. In your private overlay you can set
+`--also-read`, `--lab-repo`) is remembered for later runs. In your private overlay you can set
 `ghost.coordinator.push_wrapper`, `ghost.coordinator.vault_config` and
 `ghost.coordinator.rules` instead.
 

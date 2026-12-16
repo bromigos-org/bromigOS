@@ -29,6 +29,14 @@ nothing (it says "kept" for each part that was already right):
   5. BRODEC's machine agent: `[ghost] enabled = true` in /etc/brodec-machine/machine.toml, so the
      phone and the desktop list and steer this computer's ghost sessions. The file is root's, so
      sudo asks for your password once; --no-machine skips it.
+  5b. this machine's hand-off key: `ghost handoff key` makes it on first use (the private key stays
+     here) and prints its public `ed25519:` line; a pull request in the lab repository (--lab-repo,
+     its URL or a checkout of it,
+     else the overlay's ghost.coordinator.lab_repo, else its homelab checkout's remote), through the
+     push wrapper, adds it to the company's lead `settings.handoffKeys`, so a session here can be
+     handed to the fleet. Pinned already, or its pull request open: nothing. --pin-key ed25519:...
+     [--machine-name NAME] pins another machine's key the same way (a laptop with no bromigos
+     command); --no-handoff-key skips it.
   6. checks: that the seat signs in (`bromigos mcp check`) and whether ghost is signed in to your
      account (`ghost whoami`); --no-check skips them.
 
@@ -66,13 +74,20 @@ SEAT = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 SECRETISH = re.compile(r"key|token|secret|password|credential", re.I)
 MACHINE_TOML = "/etc/brodec-machine/machine.toml"
 SYSTEM_GHOST = "/usr/lib/ghost-shift/"
+# A machine's public hand-off key, as `ghost handoff key` prints it (ghost 0.1.6), and where the lab pins
+# each company's: its lead's settings, `handoffKeys` (homelab helm/lead).
+HANDOFF_KEY = re.compile(r"ed25519:[A-Za-z0-9+/]{43}=")
+LEAD_VALUES = "helm/lead/businesses/{company}.yaml"
+GITHUB = re.compile(r"(?:https://github\.com/|git@github\.com:)([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
 
 USAGE = ("usage: bromigos ghost setup coordinator [--folder DIR] [--company NAME] [--seat NAME] [--wrapper PATH]\n"
          "                                        [--vault-config PATH] [--platform PATH] [--also-read FILE]...\n"
-         "                                        [--no-gateway | --keys-again] [--no-machine] [--no-check] [--print]\n"
+         "                                        [--lab-repo URL] [--pin-key ed25519:... [--machine-name NAME]]\n"
+         "                                        [--no-gateway | --keys-again] [--no-machine] [--no-handoff-key]\n"
+         "                                        [--no-check] [--print]\n"
          "                                        [the options of bromigos ghost setup]")
-OWN_VALUED = ("--folder", "--company", "--seat", "--wrapper", "--vault-config", "--platform", "--also-read")
-OWN_FLAGS = ("--no-gateway", "--keys-again", "--no-machine", "--no-check", "--print")
+OWN_VALUED = ("--folder", "--company", "--seat", "--wrapper", "--vault-config", "--platform", "--also-read", "--lab-repo", "--pin-key", "--machine-name")
+OWN_FLAGS = ("--no-gateway", "--keys-again", "--no-machine", "--no-handoff-key", "--no-check", "--print")
 # `bromigos ghost setup`'s own options, handed on to step 1.
 GATEWAY_VALUED = ("--gateway", "--vault", "--store", "--tickets", "--tickets-vault", "--companies")
 GATEWAY_FLAGS = ("--no-tickets", "--no-doctor")
@@ -226,8 +241,123 @@ def resolve(opts, kept, priv, environ=os.environ, cwd=None):
     for p in also:
         if not os.path.isfile(p):
             raise Stop(f"no rules file {p}")
+    lab_repo = opts.get("lab-repo") or kept.get("lab_repo") or str(priv.get("ghost.coordinator.lab_repo", "") or "") or lab_remote(priv)
+    # A checkout of it, as the other bromigos commands take --lab-repo: its own remote.
+    if lab_repo and os.path.isdir(os.path.expanduser(lab_repo)) and not lab_repo.endswith(".git"):
+        lab_repo = lab_remote(None, os.path.expanduser(lab_repo)) or lab_repo
+    if re.fullmatch(r"[\w.-]+/[\w.-]+", lab_repo or ""):
+        lab_repo = f"https://github.com/{lab_repo}.git"
+    pin = opts.get("pin-key") or ""
+    if pin and not HANDOFF_KEY.fullmatch(pin):
+        raise Stop(f"--pin-key takes a machine's key as `ghost handoff key` prints it (ed25519: and 32 bytes in base64)")
     return {"folder": folder, "company": company, "seat": seat, "wrapper": wrapper, "vault_config": vault_config,
-            "platform": platform, "also_read": also, "store": store.get("url")}
+            "platform": platform, "also_read": also, "store": store.get("url"), "lab_repo": lab_repo, "pin": pin,
+            "machine_name": opts.get("machine-name") or ""}
+
+
+def lab_remote(priv, checkout=None):
+    """The lab repository's remote, from a checkout of it (else the overlay's, paths.homelab_repo), or ""."""
+    checkout = checkout or (priv.path("homelab_repo", "") if hasattr(priv, "path") else "")
+    if not checkout or not os.path.isdir(checkout):
+        return ""
+    got = subprocess.run(["git", "-C", checkout, "remote", "get-url", "origin"], capture_output=True, text=True)
+    return got.stdout.strip() if got.returncode == 0 else ""
+
+
+def machine_key(ghost, run):
+    """(this machine's public hand-off key, None) from `ghost handoff key`, or (None, why not)."""
+    if not ghost:
+        return None, "ghost isn't installed"
+    try:
+        got = run([ghost, "handoff", "key"], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return None, f"`ghost handoff key` didn't run ({e})"
+    found = HANDOFF_KEY.search(got.stdout or "")
+    if got.returncode != 0 or not found:
+        return None, "this ghost makes no hand-off key yet (`ghost handoff key` needs ghost 0.1.6 or later)"
+    return found.group(0), None
+
+
+def with_key(text, key):
+    """The lead's values with `key` in settings.handoffKeys, everything else as it was; None when it is there."""
+    if key in text:
+        return None
+    item = f'    - "{key}"  # {{name}}\n'
+    lines = text.splitlines(keepends=True)
+    if lines and not lines[-1].endswith("\n"):
+        lines[-1] += "\n"
+    top = next((i for i, l in enumerate(lines) if l.rstrip() == "settings:"), None)
+    if top is None:
+        return "".join(lines) + "\nsettings:\n  handoffKeys:\n" + item
+    end = next((i for i in range(top + 1, len(lines)) if lines[i].strip() and not lines[i].startswith((" ", "#"))), len(lines))
+    at = next((i for i in range(top + 1, end) if re.match(r"  handoffKeys:", lines[i])), None)
+    if at is None:
+        return "".join(lines[:top + 1] + ["  handoffKeys:\n", item] + lines[top + 1:])
+    if re.match(r"  handoffKeys:\s*\[\s*\]\s*(#.*)?$", lines[at]):
+        return "".join(lines[:at] + ["  handoffKeys:\n", item] + lines[at + 1:])
+    last = at
+    for i in range(at + 1, end):
+        if lines[i].startswith("    - "):
+            last = i
+        elif lines[i].strip() and not lines[i].lstrip().startswith("#"):
+            break
+    return "".join(lines[:last + 1] + [item] + lines[last + 1:])
+
+
+def pin_step(key, name, v, run):
+    """Pins a machine's hand-off key for the company's lead: a pull request in the lab repository through the
+    push wrapper, unless it is pinned already or its pull request is open. Returns the line to say."""
+    company = v["company"]
+    if not v["lab_repo"]:
+        return ("not yet: where the lab's settings live is unknown, so this machine's hand-off key isn't pinned "
+                "(--lab-repo URL, or ghost.coordinator.lab_repo in the private overlay)")
+    if not v["wrapper"]:
+        return "not yet: this machine's hand-off key isn't pinned: the pull request goes through the push wrapper (--wrapper PATH)"
+    import hashlib
+    tag = hashlib.sha256(key.encode()).hexdigest()[:8]
+    branch = f"ghost-handoff-key-{company}-{tag}"
+    path = LEAD_VALUES.format(company=company)
+    w = v["wrapper"]
+    with tempfile.TemporaryDirectory(prefix="ghost-handoff-key-") as tmp:
+        repo = os.path.join(tmp, "lab")
+        cloned = run([w, "git", "clone", "-q", "--depth", "1", v["lab_repo"], repo], capture_output=True, text=True, timeout=300)
+        if cloned.returncode != 0:
+            return f"not yet: the lab repository didn't clone ({(cloned.stderr or '').strip().splitlines()[-1:] or ['?']})"
+        file = os.path.join(repo, path)
+        if not os.path.isfile(file):
+            return f"not yet: the lab repository has no {path}: is {company} a business there?"
+        with open(file, encoding="utf-8") as f:
+            text = f.read()
+        new = with_key(text, key)
+        if new is None:
+            return f"kept: this machine's hand-off key is pinned for {company}'s lead"
+        pending = run([w, "git", "ls-remote", "--heads", "origin", branch], cwd=repo, capture_output=True, text=True, timeout=120)
+        if pending.returncode == 0 and pending.stdout.strip():
+            return f"kept: the pull request pinning this machine's hand-off key is open (branch {branch}); it counts once merged"
+        with open(file, "w", encoding="utf-8") as f:
+            f.write(new.replace("{name}", name))
+        title = f"lead: pin {name}'s ghost hand-off key for {company}"
+        body = (f"Pins the public ghost hand-off key of the machine **{name}** for {company}'s lead "
+                f"(`settings.handoffKeys`), so a ghost session there can be handed to the fleet.\n\n"
+                f"- Key: `{key}` (public; `ghost handoff key` on that machine prints it, the private key never leaves it)\n"
+                f"- Opened by `bromigos ghost setup coordinator` on that machine.\n\n"
+                "The lead refuses settings it doesn't know: merge this once the lead image that reads `handoff_keys` is pinned.\n")
+        steps = [
+            [w, "git", "checkout", "-q", "-b", branch],
+            [w, "git", "commit", "-q", "-am", title],
+            [w, "git", "push", "-q", "-u", "origin", branch],
+        ]
+        for step in steps:
+            done = run(step, cwd=repo, capture_output=True, text=True, timeout=300)
+            if done.returncode != 0:
+                return f"not yet: pinning this machine's hand-off key stopped at `{' '.join(step[1:3])}` ({(done.stderr or '').strip()[:200]})"
+        github = GITHUB.match(v["lab_repo"])
+        pr = run([w, "gh", "pr", "create", *(["-R", github.group(1)] if github else []), "--head", branch,
+                  "--title", title, "--body", body], cwd=repo, capture_output=True, text=True, timeout=120)
+        link = (pr.stdout or "").strip().splitlines()[-1:] or [""]
+        if pr.returncode != 0:
+            return f"not yet: the branch {branch} is pushed, but the pull request didn't open ({(pr.stderr or '').strip()[:200]})"
+        return f"changed: a pull request pins this machine's hand-off key for {company}'s lead: {link[0]}"
 
 
 def mcp_command(environ=os.environ):
@@ -449,7 +579,7 @@ def main(argv, gateway_setup, priv, environ=os.environ, cwd=None, run=subprocess
             old_rules = f.read()
     except OSError:
         pass
-    remembered = {k: values[k] for k in ("folder", "company", "seat", "wrapper", "vault_config", "platform", "also_read")}
+    remembered = {k: values[k] for k in ("folder", "company", "seat", "wrapper", "vault_config", "platform", "also_read", "lab_repo")}
     if show:
         print(f"--- {short(config_path)} (keys stay in your keyring; nothing secret is in this file)")
         print(dumps(hidden(new_config)), end="")
@@ -485,6 +615,22 @@ def main(argv, gateway_setup, priv, environ=os.environ, cwd=None, run=subprocess
     if ghost and not os.path.realpath(ghost).startswith(SYSTEM_GHOST) and not environ.get("BROMIGOS_GHOST"):
         say(f"note: BRODEC answers only the system-wide ghost under {SYSTEM_GHOST} (the bromigos-ghost package); "
             f"this one is {ghost}")
+
+    # 5b. the hand-off key: this machine's own (made by ghost on first use; the private key never leaves it),
+    # pinned for the company's lead by pull request, so a session here can be handed to the fleet. With
+    # --pin-key, another machine's key instead (one with no bromigos command, such as a laptop).
+    if opts["no-handoff-key"]:
+        say("hand-off key: skipped (--no-handoff-key)")
+    elif show:
+        say(f"would check that {'that machine' if values['pin'] else 'this machine'}'s hand-off key is pinned for "
+            f"{values['company']}'s lead, and open a pull request in the lab repository if not")
+    else:
+        if values["pin"]:
+            key, why, name = values["pin"], None, values["machine_name"] or "another machine"
+        else:
+            key, why = machine_key(ghost, run)
+            name = os.uname().nodename
+        say(pin_step(key, name, values, run) if key else f"not yet: hand-off key: {why}")
 
     # 6. checks
     signed_in = None
