@@ -7,6 +7,8 @@ Pictures draws those previews with Pillow, one flat colour per theme, standing i
 render.sh's, and runs check.py end to end. The themes are this checkout's own.
 
     python3 -m unittest discover -s tools/theme-switcher -v
+
+The desktop tests run all of them too (desktop/tests/test_theme_switcher_check.py), with Pillow.
 """
 import glob
 import importlib.machinery
