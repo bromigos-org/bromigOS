@@ -119,57 +119,6 @@ pub struct PeripheralHere {
     pub enabled: bool,
 }
 
-/// VECTOR's brain, for a machine whose best local server is `fit`
-/// (bromigos_core::llamacpp::recommend). Where llama.cpp fits (no GPU, AMD or Intel through
-/// Vulkan, one NVIDIA card) it comes first and is chosen; several NVIDIA cards keep Ollama.
-fn vector_page(fit: &bromigos_core::llamacpp::Fit) -> Page {
-    let llama = Choice {
-        label: format!(
-            "llama.cpp on this computer ({}){}",
-            bromigos_core::llamacpp::URL,
-            if fit.backend == "llamacpp" { format!(": recommended, {}", fit.why) } else { String::new() }
-        ),
-        value: "llamacpp".into(),
-        fields: vec![Field { key: "model", label: "model (blank: VECTOR's default)", value: String::new() }],
-    };
-    let ollama = Choice {
-        label: format!(
-            "A local Ollama ({OLLAMA_URL}){}",
-            if fit.backend == "ollama" { format!(": recommended, {}", fit.why) } else { String::new() }
-        ),
-        value: "ollama".into(),
-        fields: vec![Field { key: "model", label: "model (blank: VECTOR's default)", value: String::new() }],
-    };
-    let local = if fit.backend == "llamacpp" { vec![llama, ollama] } else { vec![ollama, llama] };
-    let mut choices = local;
-    choices.push(Choice {
-        label: "Another OpenAI-compatible server".into(),
-        value: "openai".into(),
-        fields: vec![
-            Field { key: "base_url", label: "base URL (…/v1)", value: String::new() },
-            Field { key: "api_key_file", label: "API key file (blank: none)", value: String::new() },
-            Field { key: "model", label: "model", value: String::new() },
-        ],
-    });
-    choices.push(choice("Not now (VECTOR tries a local Ollama)", "none"));
-    Page {
-        section: "vector",
-        item: String::new(),
-        title: "VECTOR's brain",
-        help: format!(
-            "VECTOR talks to an OpenAI-compatible model server. On this computer: llama.cpp \
-             (setup installs it with the GPU support this machine needs and starts it; \
-             `bromigos lab models load` loads a model) or Ollama (pacman -S ollama; ollama pull a \
-             model). This machine: {}. Any other server works too: your homelab's LiteLLM, vLLM, \
-             a hosted API. The key stays in a file you point at.",
-            fit.why
-        ),
-        choices,
-        sel: 0,
-        focus: None,
-    }
-}
-
 /// The pages for `sections` (all, or one), from what's known.
 pub fn pages(cx: &Context, sections: &[&str]) -> Vec<Page> {
     pages_on(cx, sections, &bromigos_core::snapshot::RootFs)
@@ -177,7 +126,11 @@ pub fn pages(cx: &Context, sections: &[&str]) -> Vec<Page> {
 
 /// The pages, with this machine's hardware read from `machine` (`bromigos hw`'s detection;
 /// the root file system for `pages`, a machine in files for a test).
-fn pages_on(cx: &Context, sections: &[&str], machine: &dyn bromigos_core::snapshot::Files) -> Vec<Page> {
+fn pages_on(
+    cx: &Context,
+    sections: &[&str],
+    machine: &dyn bromigos_core::snapshot::Files,
+) -> Vec<Page> {
     let mut out = vec![];
     for s in sections {
         match *s {
@@ -367,9 +320,56 @@ fn pages_on(cx: &Context, sections: &[&str], machine: &dyn bromigos_core::snapsh
                     focus: None,
                 });
             }
-            "vector" => out.push(vector_page(&bromigos_core::llamacpp::recommend(
-                &bromigos_core::hw::detect(machine),
-            ))),
+            "vector" => {
+                // where llama.cpp fits (no GPU, AMD or Intel through Vulkan, one NVIDIA card)
+                // it comes first and is chosen; several NVIDIA cards keep Ollama
+                let fit = bromigos_core::llamacpp::recommend(&bromigos_core::hw::detect(machine));
+                let llama = Choice {
+                    label: format!(
+                        "llama.cpp on this computer ({}){}",
+                        bromigos_core::llamacpp::URL,
+                        if fit.backend == "llamacpp" { format!(": recommended, {}", fit.why) } else { String::new() }
+                    ),
+                    value: "llamacpp".into(),
+                    fields: vec![Field { key: "model", label: "model (blank: VECTOR's default)", value: String::new() }],
+                };
+                let ollama = Choice {
+                    label: format!(
+                        "A local Ollama ({OLLAMA_URL}){}",
+                        if fit.backend == "ollama" { format!(": recommended, {}", fit.why) } else { String::new() }
+                    ),
+                    value: "ollama".into(),
+                    fields: vec![Field { key: "model", label: "model (blank: VECTOR's default)", value: String::new() }],
+                };
+                let local = if fit.backend == "llamacpp" { vec![llama, ollama] } else { vec![ollama, llama] };
+                let mut choices = local;
+                choices.push(Choice {
+                    label: "Another OpenAI-compatible server".into(),
+                    value: "openai".into(),
+                    fields: vec![
+                        Field { key: "base_url", label: "base URL (…/v1)", value: String::new() },
+                        Field { key: "api_key_file", label: "API key file (blank: none)", value: String::new() },
+                        Field { key: "model", label: "model", value: String::new() },
+                    ],
+                });
+                choices.push(choice("Not now (VECTOR tries a local Ollama)", "none"));
+                out.push(Page {
+                    section: "vector",
+                    item: String::new(),
+                    title: "VECTOR's brain",
+                    help: format!(
+                        "VECTOR talks to an OpenAI-compatible model server. On this computer: llama.cpp \
+                         (setup installs it with the GPU support this machine needs and starts it; \
+                         `bromigos lab models load` loads a model) or Ollama (pacman -S ollama; ollama pull a \
+                         model). This machine: {}. Any other server works too: your homelab's LiteLLM, vLLM, \
+                         a hosted API. The key stays in a file you point at.",
+                        fit.why
+                    ),
+                    choices,
+                    sel: 0,
+                    focus: None,
+                })
+            }
             "voice" => out.push(Page {
                 section: "voice",
                 item: String::new(),
@@ -1193,157 +1193,161 @@ mod tests {
         assert_eq!(p.chosen().value, "");
         assert!(answers(&[p], &[]).create.is_none());
     }
-}
 
-/// Setup's VECTOR page on machines read the way `bromigos hw` reads them (bromigOS
-/// #587): where no GPU a model can use is found, setup picks llama.cpp on the CPU.
-#[cfg(test)]
-mod vector_page_tests {
-    use super::*;
-    use bromigos_core::snapshot::Files;
+    mod vector_page_tests {
+        use super::*;
+        use bromigos_core::snapshot::Files;
 
-    /// A machine's file system in memory: sysfs as the kernel shows it.
-    #[derive(Default)]
-    struct Mem(BTreeMap<String, String>);
+        /// A machine's file system in memory: sysfs as the kernel shows it.
+        #[derive(Default)]
+        struct Mem(BTreeMap<String, String>);
 
-    impl Mem {
-        /// A PCI display device bound to `driver`, with its DRM card and connectors.
-        fn gpu(mut self, slot: &str, id: &str, driver: &str, card: &str, conns: &[&str]) -> Self {
-            let ue = format!("DRIVER={driver}\nPCI_CLASS=30000\nPCI_ID={id}\nPCI_SLOT_NAME={slot}\n");
-            self.0.insert(format!("/sys/bus/pci/devices/{slot}/uevent"), ue.clone());
-            self.0.insert(format!("/sys/class/drm/{card}/device/uevent"), ue);
-            for c in conns {
-                self.0.insert(format!("/sys/class/drm/{card}-{c}/status"), "connected\n".into());
+        impl Mem {
+            /// A PCI display device bound to `driver`, with its DRM card and connectors.
+            fn gpu(mut self, slot: &str, id: &str, driver: &str, card: &str, conns: &[&str]) -> Self {
+                let ue =
+                    format!("DRIVER={driver}\nPCI_CLASS=30000\nPCI_ID={id}\nPCI_SLOT_NAME={slot}\n");
+                self.0
+                    .insert(format!("/sys/bus/pci/devices/{slot}/uevent"), ue.clone());
+                self.0
+                    .insert(format!("/sys/class/drm/{card}/device/uevent"), ue);
+                for c in conns {
+                    self.0.insert(
+                        format!("/sys/class/drm/{card}-{c}/status"),
+                        "connected\n".into(),
+                    );
+                }
+                self
             }
-            self
         }
-    }
 
-    impl Files for Mem {
-        fn exists(&self, path: &str) -> bool {
-            let pre = format!("{}/", path.trim_end_matches('/'));
-            self.0.contains_key(path) || self.0.keys().any(|k| k.starts_with(&pre))
+        impl Files for Mem {
+            fn exists(&self, path: &str) -> bool {
+                let pre = format!("{}/", path.trim_end_matches('/'));
+                self.0.contains_key(path) || self.0.keys().any(|k| k.starts_with(&pre))
+            }
+            fn read(&self, path: &str) -> Option<String> {
+                self.0.get(path).cloned()
+            }
+            fn list(&self, dir: &str) -> Vec<String> {
+                let pre = format!("{}/", dir.trim_end_matches('/'));
+                let mut v: Vec<String> = self
+                    .0
+                    .keys()
+                    .filter_map(|k| k.strip_prefix(&pre))
+                    .filter_map(|r| r.split('/').next())
+                    .filter(|n| !n.is_empty())
+                    .map(String::from)
+                    .collect();
+                v.dedup();
+                v
+            }
         }
-        fn read(&self, path: &str) -> Option<String> {
-            self.0.get(path).cloned()
+
+        /// `bromigos setup vector`'s page, the way setup builds it: `pages`, with the machine
+        /// read from `m` instead of the root file system.
+        fn page_for(m: &Mem) -> Page {
+            let mut ps = pages_on(&cx(false), &["vector"], m);
+            assert_eq!(ps.len(), 1);
+            ps.remove(0)
         }
-        fn list(&self, dir: &str) -> Vec<String> {
-            let pre = format!("{}/", dir.trim_end_matches('/'));
-            let mut v: Vec<String> = self
-                .0
-                .keys()
-                .filter_map(|k| k.strip_prefix(&pre))
-                .filter_map(|r| r.split('/').next())
-                .filter(|n| !n.is_empty())
-                .map(String::from)
-                .collect();
-            v.dedup();
-            v
+
+        #[test]
+        fn the_whole_first_run_answers_llama_cpp_on_a_cpu_only_machine() {
+            // Build the same pages as `bromigos setup` and accept each initial choice.
+            let m = Mem::default().gpu("0000:03:00.0", "1A03:2000", "ast", "card0", &["VGA-1"]);
+            let ps = pages_on(&cx(false), bromigos_core::setup::SECTIONS, &m);
+            for page in &ps {
+                assert_eq!(page_problem(page), None, "{}", page.section);
+            }
+            let v = answers(&ps, &[])
+                .vector
+                .expect("the first run records the model backend");
+            assert_eq!(v.backend, "llamacpp");
+            assert_eq!(v.base_url.as_deref(), Some(bromigos_core::llamacpp::URL));
+            // the same first run on two NVIDIA cards answers Ollama: the default follows the machine
+            let two = Mem::default()
+                .gpu("0000:01:00.0", "10DE:2F04", "nvidia", "card0", &["DP-1"])
+                .gpu("0000:02:00.0", "10DE:2F04", "nvidia", "card1", &[]);
+            let ps = pages_on(&cx(false), bromigos_core::setup::SECTIONS, &two);
+            assert_eq!(answers(&ps, &[]).vector.unwrap().backend, "ollama");
         }
-    }
 
-    /// What setup knows besides the hardware: nothing in particular (no monitors, no
-    /// homelab, no ComfyUI).
-    fn cx() -> Context {
-        Context {
-            monitors: vec![],
-            aur: String::new(),
-            aur_on: true,
-            hardware: String::new(),
-            hardware_todo: false,
-            themes: vec!["wick".into()],
-            current_theme: "wick".into(),
-            dens: vec![],
-            homelab_installed: false,
-            homelab_ai: false,
-            nolgia_installed: false,
-            gpu: false,
-            x11_reasons: vec![],
-            servers: vec![],
-            peripherals: vec![],
-            accessibility: Settings::default(),
-            lite_reasons: vec![],
+        #[test]
+        fn a_cpu_only_machine_gets_llama_cpp_chosen() {
+            let machines = [
+                ("no GPU at all", 0, Mem::default()),
+                (
+                    "a server's BMC display",
+                    1,
+                    Mem::default().gpu("0000:03:00.0", "1A03:2000", "ast", "card0", &["VGA-1"]),
+                ),
+                (
+                    "a VM's display",
+                    1,
+                    Mem::default().gpu(
+                        "0000:00:02.0",
+                        "1AF4:1050",
+                        "virtio-pci",
+                        "card0",
+                        &["Virtual-1"],
+                    ),
+                ),
+            ];
+            for (what, found, m) in &machines {
+                let d = bromigos_core::hw::detect(m);
+                assert_eq!(d.gpus.len(), *found, "{what}: {:?}", d.gpus);
+                assert!(
+                    d.gpus.iter().all(|g| !matches!(
+                        g.stack,
+                        bromigos_core::hw::Stack::NvidiaOpen
+                            | bromigos_core::hw::Stack::Amdgpu
+                            | bromigos_core::hw::Stack::Intel
+                    )),
+                    "{what}: read as having a compute GPU: {:?}",
+                    d.gpus
+                );
+                let p = page_for(m);
+                assert_eq!(p.sel, 0, "{what}");
+                assert_eq!(p.chosen().value, "llamacpp", "{what}");
+                assert!(
+                    p.chosen()
+                        .label
+                        .contains(": recommended, no GPU it can use: llama.cpp on the CPU"),
+                    "{what}: {}",
+                    p.chosen().label
+                );
+                assert!(
+                    p.help.contains("This machine: no GPU it can use"),
+                    "{what}: {}",
+                    p.help
+                );
+                let v = answers(&[p], &[])
+                    .vector
+                    .expect("the page answers the vector section");
+                assert_eq!(v.backend, "llamacpp", "{what}");
+                assert_eq!(
+                    v.base_url.as_deref(),
+                    Some(bromigos_core::llamacpp::URL),
+                    "{what}"
+                );
+            }
         }
-    }
 
-    /// `bromigos setup vector`'s page, the way setup builds it: `pages`, with the machine
-    /// read from `m` instead of the root file system.
-    fn page_for(m: &Mem) -> Page {
-        let mut ps = pages_on(&cx(), &["vector"], m);
-        assert_eq!(ps.len(), 1);
-        ps.remove(0)
-    }
-
-    #[test]
-    fn the_whole_first_run_answers_llama_cpp_on_a_cpu_only_machine() {
-        // every section, as `bromigos setup` with no section asks them, and Enter on each
-        // page: nobody picks a backend, setup's own choice is the answer
-        let m = Mem::default().gpu("0000:03:00.0", "1A03:2000", "ast", "card0", &["VGA-1"]);
-        let ps = pages_on(&cx(), bromigos_core::setup::SECTIONS, &m);
-        assert!(ps.iter().any(|p| p.section == "vector"), "the first run asks VECTOR's brain");
-        let v = answers(&ps, &[]).vector.expect("the first run answers VECTOR's brain");
-        assert_eq!(v.backend, "llamacpp");
-        assert_eq!(v.base_url.as_deref(), Some(bromigos_core::llamacpp::URL));
-        // the same first run on two NVIDIA cards answers Ollama: the default follows the machine
-        let two = Mem::default()
-            .gpu("0000:01:00.0", "10DE:2F04", "nvidia", "card0", &["DP-1"])
-            .gpu("0000:02:00.0", "10DE:2F04", "nvidia", "card1", &[]);
-        let ps = pages_on(&cx(), bromigos_core::setup::SECTIONS, &two);
-        assert_eq!(answers(&ps, &[]).vector.unwrap().backend, "ollama");
-    }
-
-    #[test]
-    fn a_cpu_only_machine_gets_llama_cpp_chosen() {
-        let machines = [
-            ("no GPU at all", 0, Mem::default()),
-            (
-                "a server's BMC display",
-                1,
-                Mem::default().gpu("0000:03:00.0", "1A03:2000", "ast", "card0", &["VGA-1"]),
-            ),
-            (
-                "a VM's display",
-                1,
-                Mem::default().gpu("0000:00:02.0", "1AF4:1050", "virtio-pci", "card0", &["Virtual-1"]),
-            ),
-        ];
-        for (what, found, m) in &machines {
-            let d = bromigos_core::hw::detect(m);
-            assert_eq!(d.gpus.len(), *found, "{what}: {:?}", d.gpus);
+        #[test]
+        fn several_nvidia_cards_still_put_ollama_first() {
+            // the other side of the choice: not every machine gets llama.cpp
+            let m = Mem::default()
+                .gpu("0000:01:00.0", "10DE:2F04", "nvidia", "card0", &["DP-1"])
+                .gpu("0000:02:00.0", "10DE:2F04", "nvidia", "card1", &[]);
+            let p = page_for(&m);
+            assert_eq!(p.chosen().value, "ollama");
+            assert_eq!(p.choices[1].value, "llamacpp");
             assert!(
-                d.gpus.iter().all(|g| !matches!(
-                    g.stack,
-                    bromigos_core::hw::Stack::NvidiaOpen
-                        | bromigos_core::hw::Stack::Amdgpu
-                        | bromigos_core::hw::Stack::Intel
-                )),
-                "{what}: read as having a compute GPU: {:?}",
-                d.gpus
+                !p.choices[1].label.contains("recommended"),
+                "{}",
+                p.choices[1].label
             );
-            let p = page_for(m);
-            assert_eq!(p.sel, 0, "{what}");
-            assert_eq!(p.chosen().value, "llamacpp", "{what}");
-            assert!(
-                p.chosen().label.contains(": recommended, no GPU it can use: llama.cpp on the CPU"),
-                "{what}: {}",
-                p.chosen().label
-            );
-            assert!(p.help.contains("This machine: no GPU it can use"), "{what}: {}", p.help);
-            let v = answers(&[p], &[]).vector.expect("the page answers the vector section");
-            assert_eq!(v.backend, "llamacpp", "{what}");
-            assert_eq!(v.base_url.as_deref(), Some(bromigos_core::llamacpp::URL), "{what}");
         }
-    }
-
-    #[test]
-    fn several_nvidia_cards_still_put_ollama_first() {
-        // the other side of the choice: not every machine gets llama.cpp
-        let m = Mem::default()
-            .gpu("0000:01:00.0", "10DE:2F04", "nvidia", "card0", &["DP-1"])
-            .gpu("0000:02:00.0", "10DE:2F04", "nvidia", "card1", &[]);
-        let p = page_for(&m);
-        assert_eq!(p.chosen().value, "ollama");
-        assert_eq!(p.choices[1].value, "llamacpp");
-        assert!(!p.choices[1].label.contains("recommended"), "{}", p.choices[1].label);
     }
 }

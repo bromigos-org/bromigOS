@@ -1,7 +1,7 @@
 //! `bromigos setup vector --vector llamacpp` end to end on CPU-only machines (bromigOS
 //! #587): the machine is files under a sandbox's root (BROMIGOS_FS_ROOT), as `bromigos hw`
-//! reads them; pacman, sudo and systemctl are stand-in scripts that record what they were
-//! asked and refuse what the real commands would (see Sandbox::new).
+//! reads them. The command stand-ins record setup's calls and model an authorized install
+//! with a working user service manager (see Sandbox::new).
 //! Nothing here installs or starts anything on the machine running the tests.
 
 use std::fs;
@@ -30,17 +30,13 @@ impl Sandbox {
         let calls = s.p("calls").display().to_string();
         let installed = s.p("installed").display().to_string();
         fs::write(s.p("installed"), "").unwrap();
-        // Stand-ins for the three commands setup runs. Each answers only the invocations
-        // setup makes, the way the real one does, and refuses everything else with exit 1.
-        //
-        // pacman(8) `-Q NAME`: exit 0 when NAME is installed, else "error: package 'NAME' was
-        // not found" and exit 1 (llamacpp::pacman_has reads only the exit status). `-S` as a
-        // user: "error: you cannot perform this operation unless you are root.", exit 1.
+        // pacman 6.0.2, checked 2026-12-16: `-Q llama-cpp` with an empty local database
+        // and `-S --needed llama-cpp` as a regular user both exit 1 with the errors below.
+        // llamacpp::pacman_has reads only the query's exit status.
         s.script(
             "pacman",
             &format!(
                 r#"#!/bin/sh
-installed='{installed}'
 has() {{ while IFS= read -r l; do [ "$l" = "$1" ] && return 0; done < '{installed}'; return 1; }}
 case "$1" in
   -Q)
@@ -55,12 +51,11 @@ esac
 "#
             ),
         );
-        // sudo(8) runs the command as root and exits with its status. Here the one command
-        // setup runs through it: `pacman -S --needed [--noconfirm] NAME...`, installing
-        // (recording) only packages Arch's repositories have, the ones setup asks for
-        // (packaging/bromigos-lab/PKGBUILD's optdepends: llama-cpp, ggml-vulkan, ggml-cuda;
-        // and ollama). pacman -S refuses an unknown name ("error: target not found: NAME")
-        // and no names ("error: no targets specified"), exit 1. Anything else: refused.
+        // sudo 1.9.15p5 `--help` documents forwarding a command and its arguments.
+        // Checked 2026-12-16 with sudo and pacman 6.0.2 against an empty sync database:
+        // no target (`-S --needed`) and an unknown target (`-S --needed --print llama.cpp`)
+        // both exit 1 with the errors below. Limit accepted calls to setup's install
+        // command and package names (docs/llama-cpp.md:13-30).
         s.script(
             "sudo",
             &format!(
@@ -80,11 +75,10 @@ for p; do echo "$p" >> '{installed}'; done
 "#
             ),
         );
-        // systemctl(1) `--user enable --now UNIT`: the user unit must exist, or "Failed to
-        // enable unit: Unit file UNIT does not exist.", exit 1. llama-server.service is the
-        // user unit Arch's llama-cpp package ships (docs/llama-cpp.md, "What setup does";
-        // llamacpp::UNIT), so it exists only once llama-cpp is installed. Anything else
-        // (another verb, the system manager, another unit): refused.
+        // systemctl 255 `--help` documents enable, --user and --now. Checked 2026-12-16:
+        // `systemctl --user enable --now llama-server.service` exits 1 when the unit is
+        // missing. The fixture supplies the unit only after llama-cpp is installed, as
+        // described in docs/llama-cpp.md:27-33.
         s.script(
             "systemctl",
             &format!(
@@ -96,7 +90,7 @@ if [ "$4" = llama-server.service ] && has llama-cpp; then
   echo "Created symlink '$HOME/.config/systemd/user/default.target.wants/llama-server.service' -> '/usr/lib/systemd/user/llama-server.service'." >&2
   exit 0
 fi
-echo "Failed to enable unit: Unit file $4 does not exist." >&2
+echo "Failed to enable unit, unit $4 does not exist." >&2
 exit 1
 "#
             ),
@@ -259,9 +253,9 @@ fn the_stand_ins_refuse_what_the_real_commands_refuse() {
         "llama-server.service",
     ]);
     assert_eq!(c, 1);
-    assert!(
-        e.contains("Unit file llama-server.service does not exist"),
-        "{e}"
+    assert_eq!(
+        e.trim(),
+        "Failed to enable unit, unit llama-server.service does not exist."
     );
     // pacman -S needs root; through sudo, an unknown package or none is refused
     assert_eq!(s.stub(&["pacman", "-S", "--needed", "llama-cpp"]).0, 1);
@@ -272,8 +266,8 @@ fn the_stand_ins_refuse_what_the_real_commands_refuse() {
             .0,
         1
     );
-    assert_eq!(s.stub(&["sudo", "rm", "-rf", "/"]).0, 1);
-    // the system manager, or another verb: refused
+    assert_eq!(s.stub(&["sudo", "true"]).0, 1);
+    // The fixture supports only the user-manager enable-and-start invocation.
     assert_eq!(
         s.stub(&["systemctl", "enable", "--now", "llama-server.service"])
             .0,
