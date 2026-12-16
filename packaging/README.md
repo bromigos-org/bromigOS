@@ -633,6 +633,7 @@ and nothing in this repository could mend them. So:
 | Arch Linux (`base`, `base-devel`, `latest`) | `ghcr.io/archlinux/archlinux:<tag>`, published daily by the Arch Linux project |
 | Docker's official images (Ubuntu, Debian, Fedora) | `public.ecr.aws/docker/library/<name>:<tag>`, Amazon's mirror, the same digests |
 | ShellCheck | its release binary, checked against a pinned sha256 (`.github/scripts/shellcheck.sh`) |
+| Publishing to the AUR | `packaging/ci/aur-publish.sh` in the Arch image above, not a Docker action built `FROM archlinux:base` (`AUR_DRY_RUN=1` does everything but the push) |
 
 All of them pull with no login. `image-pulls.yml` holds every workflow, CI script and
 Containerfile to that (`.github/scripts/image_pulls.py lint`), pulls each image on GitHub's
