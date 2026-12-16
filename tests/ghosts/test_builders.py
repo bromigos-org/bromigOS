@@ -1,0 +1,481 @@
+"""VECTOR's builders (docs/builders.md): the builder host against a stand-in session store, a stand-in of ghost's
+control socket on a temporary Unix socket, a stand-in wrapper and `gh`, and a real git with a local bare
+repository as GitHub. And VECTOR's MCP tools for them, each answer held to its output schema.
+
+    PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p test_builders.py
+"""
+import json
+import os
+import pathlib
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+
+HERE = pathlib.Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+sys.path.insert(0, str(REPO / "lib"))
+sys.path.insert(0, str(HERE))
+
+import bromigos_builders as B  # noqa: E402
+import bromigos_ghosts as G  # noqa: E402
+import bromigos_mcp as T  # noqa: E402
+import fake_seat as F  # noqa: E402
+
+try:
+    import jsonschema
+except ImportError:
+    jsonschema = None
+
+GIT_ENV = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+
+FAKE_GH = r'''
+import json, os, sys
+log = os.environ["FAKE_GH_LOG"]
+with open(log, "a") as f:
+    f.write(json.dumps(sys.argv[1:]) + "\n")
+args = sys.argv[1:]
+if args[:2] == ["api", "user"]:
+    print(json.dumps({"login": "builder-bot", "id": 42}))
+elif args[:2] == ["pr", "create"]:
+    print("https://github.com/example-co/widgets/pull/35")
+elif args[:2] == ["pr", "view"]:
+    with open(os.environ["FAKE_GH_PR"]) as f:
+        print(f.read())
+elif args[:2] == ["repo", "view"]:
+    print("main")
+'''
+
+
+class FakeGhost:
+    """ghost's control socket, cut to what the host calls: hello, session.start, events.read, steer."""
+
+    def __init__(self, path):
+        self.path = path
+        self.started = []       # session.start's params
+        self.steers = []        # steer's params
+        self.events = {}        # session -> [event]
+        self.refuse_start = None
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.bind(path)
+        self.sock.listen(8)
+        self.alive = True
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self):
+        while self.alive:
+            try:
+                conn, _ = self.sock.accept()
+            except OSError:
+                return
+            with conn:
+                buf = b""
+                while b"\n" not in buf:
+                    chunk = conn.recv(65536)
+                    if not chunk:
+                        break
+                    buf += chunk
+                req = json.loads(buf.split(b"\n", 1)[0])
+                conn.sendall((json.dumps(self.answer(req)) + "\n").encode())
+
+    def answer(self, req):
+        m, p = req["method"], req.get("params") or {}
+        ok = lambda result: {"id": req["id"], "ok": True, "result": result}  # noqa: E731
+        if m == "hello":
+            return ok({"protocol": "ghost-shift.control/1", "methods": ["session.start"]})
+        if m == "session.start":
+            if self.refuse_start:
+                return {"id": req["id"], "ok": False, "error": {"code": "unavailable", "message": self.refuse_start}}
+            self.started.append(p)
+            sid = f"ses_ghost{len(self.started)}"
+            self.events[sid] = [{"seq": 1, "type": "session.started", "data": {}},
+                                {"seq": 2, "type": "state.changed", "data": {"state": "working"}}]
+            return ok({"session": sid, "job": p.get("job"), "mode": p.get("mode")})
+        if m == "events.read":
+            evs = [e for e in self.events.get(p["session"], []) if e["seq"] > int(p.get("after") or 0)]
+            last = max([e["seq"] for e in self.events.get(p["session"], [])] or [0])
+            return ok({"events": evs, "last_seq": last, "more": False})
+        if m == "steer":
+            self.steers.append(p)
+            return ok({"steer": "str_1"})
+        return {"id": req["id"], "ok": False, "error": {"code": "bad_request", "message": m}}
+
+    def finish(self, sid):
+        evs = self.events[sid]
+        evs.append({"seq": evs[-1]["seq"] + 1, "type": "state.changed", "data": {"state": "idle"}})
+
+    def close(self):
+        self.alive = False
+        self.sock.close()
+
+
+def git(*args, cwd=None):
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True,
+                          env={**os.environ, **GIT_ENV}).stdout
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = pathlib.Path(self.tmp.name)
+        # the store, as VECTOR's seat
+        self.st = F.StoreState({"seat-token"})
+        self.st.seat = True
+        self.srv, self.url = F.serve(F.StoreHandler, state=self.st)
+        self.addCleanup(self.srv.server_close)
+        self.addCleanup(self.srv.shutdown)
+        # GitHub: a bare repository with one commit on main
+        remote = self.root / "remote" / "widgets.git"
+        remote.parent.mkdir(parents=True)
+        git("init", "-q", "--bare", "-b", "main", str(remote))
+        seed = self.root / "seed"
+        git("clone", "-q", str(remote), str(seed))
+        (seed / "README.md").write_text("widgets\n")
+        git("-c", "user.name=t", "-c", "user.email=t@t", "-C", str(seed), "add", "README.md")
+        git("-c", "user.name=t", "-c", "user.email=t@t", "-C", str(seed), "commit", "-q", "-m", "first")
+        git("-C", str(seed), "push", "-q", "origin", "HEAD:main")
+        self.remote = remote
+        # the wrapper and gh
+        (self.root / "fake_gh.py").write_text(FAKE_GH)
+        self.gh_log = self.root / "gh.log"
+        self.pr_file = self.root / "pr.json"
+        self.set_pr(state="OPEN", author="builder-bot", base="main")
+        wrapper = self.root / "as-builders.sh"
+        wrapper.write_text(f'#!/bin/sh\nif [ "$1" = gh ]; then shift; exec {sys.executable} {self.root}/fake_gh.py "$@"; fi\nexec "$@"\n')
+        wrapper.chmod(0o755)
+        self.environ = {**os.environ, **GIT_ENV, "FAKE_GH_LOG": str(self.gh_log), "FAKE_GH_PR": str(self.pr_file),
+                        "XDG_STATE_HOME": str(self.root / "state"), "XDG_RUNTIME_DIR": str(self.root / "run"),
+                        "XDG_CONFIG_HOME": str(self.root / "config")}
+        self.environ.pop("DISPLAY", None)
+        self.environ.pop("WAYLAND_DISPLAY", None)
+        self.cfg = dict(json.loads(json.dumps(B.DEFAULTS)), root=str(self.root / "builders"), wrapper=str(wrapper), org="example-co",
+                        remote=f"file://{self.root}/remote/{{repo}}.git", repos={"engine": "widgets", "lab": "widgets"},
+                        companies=["example-co"], vault_config="/etc/vault-builders.hcl")
+        (self.root / "run" / "ghost-shift").mkdir(parents=True)
+        self.ghost = FakeGhost(str(self.root / "run" / "ghost-shift" / "control.sock"))
+        self.addCleanup(self.ghost.close)
+
+    def set_pr(self, **kw):
+        pr = {"number": 35, "state": kw.get("state", "OPEN"), "isDraft": kw.get("draft", False), "author": {"login": kw.get("author")},
+              "baseRefName": kw.get("base", "main"), "headRefName": "builder/exa-7", "labels": [{"name": n} for n in kw.get("labels", [])],
+              "url": "https://github.com/example-co/widgets/pull/35", "headRefOid": "a" * 40}
+        self.pr_file.write_text(json.dumps(pr))
+
+    def store(self):
+        s = G.Store(self.url, token=lambda: "seat-token", refresh=lambda used=None: None, cache=G.Cache(self.root / "c", self.url))
+        s.offline_ok = False
+        return s
+
+    def host(self, **kw):
+        return B.Host(self.cfg, self.store(), environ=self.environ, host_name="workstation", **kw)
+
+    def tools(self):
+        return T.Tools(lambda: (self.store(), {"url": self.url}), environ={"XDG_STATE_HOME": str(self.root / "state")})
+
+    def call(self, name, args):
+        failed, answer = self.tools().call(name, args)
+        json.dumps(answer)
+        if jsonschema and not failed:
+            jsonschema.validate(answer, T.OUTPUTS[name])
+        self.assertTrue(T.summary(name, failed, answer))
+        return failed, answer
+
+    def gh_calls(self):
+        if not self.gh_log.exists():
+            return []
+        return [json.loads(x) for x in self.gh_log.read_text().splitlines()]
+
+
+class Guards(unittest.TestCase):
+    def test_a_founders_card_is_never_a_builders(self):
+        self.assertIn("needs-owner", B.reserved({"card_labels": ["repo:agents", "needs-owner"]}))
+        self.assertIn("legal", B.reserved({"card_title": "Sign the legal terms with the bank"}))
+        self.assertIn("money", B.reserved({"text": "move the money to the new account"}))
+        self.assertIsNone(B.reserved({"card_title": "Let the lab queue drive brodec", "card_labels": ["repo:homelab", "lab"]}))
+
+    def test_cards_slugs_and_repositories(self):
+        self.assertEqual(B.card_slug("BROMI-123"), "bromi-123")
+        self.assertEqual(B.card_slug("plane:BROMI-5"), "bromi-5")
+        self.assertEqual(B.card_slug("example-co/agents#12"), "agents-12")
+        with self.assertRaises(B.Refused):
+            B.card_ref("rm -rf /")
+        cfg = dict(B.DEFAULTS, repos={"engine": "agents", "lab": "homelab"})
+        self.assertEqual(B.repo_for({"card_labels": ["lab", "repo:brodec"], "kind": "lab"}, cfg), "brodec")
+        self.assertEqual(B.repo_for({"kind": "lab"}, cfg), "homelab")
+        self.assertEqual(B.repo_for({"card": "example-co/vector#3"}, cfg), "vector")
+        with self.assertRaises(B.Refused):
+            B.repo_for({"kind": "engine"}, dict(B.DEFAULTS))
+
+    def test_the_brief_carries_the_builders_rules(self):
+        text = B.brief({"card_title": "Fix it", "text": "please fix"}, {"card": "EXA-7", "kind": "lab", "repo": "widgets",
+                                                                       "worktree": "/w", "branch": "builder/exa-7", "base": "main"},
+                       dict(B.DEFAULTS, org="example-co"))
+        for words in ("never push", "Never merge", "never `git stash`", "--context default", "never `kubectl get secret`",
+                      "No sudo", "owner's own sign-in", "every 2 minutes", "Needs agents#N", "builder/exa-7"):
+            self.assertIn(words, text)
+
+    def test_the_config_refuses_what_it_doesnt_know(self):
+        with tempfile.TemporaryDirectory() as d:
+            env = {"XDG_CONFIG_HOME": d}
+            path = B.write_config({"org": "example-co", "wrapper": "/bin/true", "max_running": 2, "repos": {"engine": "agents"}}, env)
+            cfg = B.load_config(env)
+            self.assertEqual((cfg["org"], cfg["max_running"], cfg["repos"]["engine"], cfg["repos"]["lab"]), ("example-co", 2, "agents", ""))
+            with open(path, "a") as f:
+                f.write("colour = \"red\"\n")
+            with self.assertRaises(B.BuilderError):
+                B.load_config(env)
+
+
+class HostOverGhost(Base):
+    def test_start_follow_push_pull_request_and_queue_without_a_merge(self):
+        failed, got = self.call("start_builder", {"company": "example-co", "card": "EXA-7", "kind": "lab", "text": "Make the importer read CSV"})
+        self.assertFalse(failed, got)
+        self.assertEqual((got["status"], got["by"]), ("queued", "vector"))
+        bid = got["builder_id"]
+        host = self.host()
+        done = host.tick()
+        self.assertEqual(done, {"example-co": [(got["ask_id"], "done")]})
+        # ghost's session: the builder job, auto, in a worktree of its own, with the rules
+        start = self.ghost.started[0]
+        self.assertEqual((start["job"], start["mode"]), ("builder", "auto"))
+        worktree = pathlib.Path(start["folder"])
+        self.assertTrue((worktree / "README.md").exists())
+        self.assertEqual(git("-C", str(worktree), "rev-parse", "--abbrev-ref", "HEAD").strip(), "builder/exa-7")
+        self.assertIn("Make the importer read CSV", start["text"])
+        self.assertIn("never push", start["text"])
+        ask_id, result = self.st.results[0]
+        self.assertEqual(result["state"], "done")
+        self.assertEqual((result["builder"]["state"], result["builder"]["runner"], result["builder"]["ghost_session"]),
+                         ("working", "ghost", "ses_ghost1"))
+        self.assertEqual(result["builder"]["host"], "workstation")
+        # the session commits and ends its turn: the host pushes as the builders and opens the pull request
+        (worktree / "importer.py").write_text("print('csv')\n")
+        git("-C", str(worktree), "add", "importer.py")
+        git("-C", str(worktree), "commit", "-q", "-m", "Read CSV in the importer")
+        self.assertEqual(git("-C", str(worktree), "log", "-1", "--format=%an <%ae>").strip(),
+                         "builder-bot <42+builder-bot@users.noreply.github.com>")
+        self.ghost.finish("ses_ghost1")
+        changed = host.follow()
+        self.assertEqual([r["state"] for r in changed], ["pr_open"])
+        self.assertEqual(changed[0]["pr"], "example-co/widgets#35")
+        self.assertIn("builder/exa-7", git("-C", str(self.remote), "branch", "--list"))
+        create = next(c for c in self.gh_calls() if c[:2] == ["pr", "create"])
+        body = create[create.index("--body") + 1]
+        self.assertIn(bid, body)
+        self.assertIn("EXA-7", body)
+        self.assertTrue(body.rstrip().endswith("🤖 Generated with [Claude Code](https://claude.com/claude-code)"))
+        self.assertEqual(create[create.index("--base") + 1], "main")
+        self.assertEqual(self.st.states[-1][1]["state"], "pr_open")
+        self.assertEqual(self.st.states[-1][1]["pr"], "example-co/widgets#35")
+        # queued for review: the label and one comment, as the builders; no merge anywhere
+        failed, got = self.call("queue_pr", {"company": "example-co", "pr": "example-co/widgets#35", "builder": bid})
+        self.assertFalse(failed, got)
+        host.tick()
+        _ask, result = self.st.results[-1]
+        self.assertEqual(result["state"], "done", result)
+        self.assertEqual(result["builder"]["state"], "queued")
+        calls = self.gh_calls()
+        self.assertIn(["pr", "edit", "35", "-R", "example-co/widgets", "--add-label", "builder-review"], calls)
+        self.assertEqual(len([c for c in calls if c[:2] == ["pr", "comment"]]), 1)
+        self.assertFalse([c for c in calls if "merge" in c], "the host never merges")
+        # the queue merged it: the follow loop says so and the builder ends
+        self.set_pr(state="MERGED", author="builder-bot")
+        changed = host.follow()
+        self.assertEqual([r["state"] for r in changed], ["merged"])
+
+    def test_one_builder_per_card_and_never_a_founders_card(self):
+        failed, got = self.call("start_builder", {"company": "example-co", "card": "EXA-7"})
+        self.assertFalse(failed, got)
+        failed, again = self.call("start_builder", {"company": "example-co", "card": "EXA-7", "text": "other words"})
+        self.assertTrue(failed)
+        self.assertIn("has a builder", again["error"])
+        self.assertIn(got["builder_id"], again["error"])
+        failed, founders = self.call("start_builder", {"company": "example-co", "card": "EXA-9"})
+        self.assertTrue(failed)
+        self.assertIn("founders", founders["error"])
+        # the host's own guards, if an ask got through: its registry, and reserved labels
+        host = self.host()
+        host.tick()
+        state, said, _rec = host.carry("example-co", {"ask_id": "bda_x", "op": "start", "card": "EXA-7", "card_labels": []})
+        self.assertEqual(state, "refused")
+        self.assertIn("One session per card", said)
+        state, said, _rec = host.carry("example-co", {"ask_id": "bda_y", "op": "start", "card": "EXA-8", "card_labels": ["needs-founder"]})
+        self.assertEqual(state, "refused")
+        self.assertIn("founders", said)
+        self.assertEqual(len(self.ghost.started), 1)
+
+    def test_at_most_max_running(self):
+        self.cfg["max_running"] = 1
+        host = self.host()
+        self.assertEqual(host.carry("example-co", {"ask_id": "a1", "op": "start", "card": "EXA-1"})[0], "done")
+        state, said, _ = host.carry("example-co", {"ask_id": "a2", "op": "start", "card": "EXA-2"})
+        self.assertEqual(state, "refused")
+        self.assertIn("at most 1", said)
+
+    def test_steer_and_stop_reach_the_session(self):
+        failed, got = self.call("start_builder", {"company": "example-co", "card": "EXA-7"})
+        host = self.host()
+        host.tick()
+        bid = got["builder_id"]
+        self.assertFalse(self.call("steer_builder", {"company": "example-co", "builder": bid, "text": "Also update the docs"})[0])
+        host.tick()
+        self.assertEqual(self.ghost.steers[0], {"session": "ses_ghost1", "kind": "message", "text": "Also update the docs"})
+        failed, got = self.call("stop_builder", {"company": "example-co", "builder": bid, "why": "the card was closed"})
+        self.assertFalse(failed, got)
+        host.tick()
+        self.assertEqual(self.ghost.steers[1], {"session": "ses_ghost1", "kind": "stop"})
+        self.assertEqual(self.st.results[-1][1]["builder"]["state"], "stopped")
+        self.assertIn("worktree", self.st.results[-1][1]["line"])
+        failed, got = self.call("steer_builder", {"company": "example-co", "builder": bid, "text": "more"})
+        self.assertTrue(failed)
+        self.assertIn("ended", got["error"])
+
+    def test_a_turn_with_no_commit_opens_nothing(self):
+        self.call("start_builder", {"company": "example-co", "card": "EXA-7"})
+        host = self.host()
+        host.tick()
+        self.ghost.finish("ses_ghost1")
+        changed = host.follow()
+        self.assertEqual(changed[0]["state"], "idle")
+        self.assertIn("no commit", changed[0]["line"])
+        self.assertFalse([c for c in self.gh_calls() if c[:2] == ["pr", "create"]])
+
+    def test_ghost_refusing_the_job_is_a_failed_ask_in_its_words(self):
+        self.ghost.refuse_start = "no live agent for the job builder: its chain needs chatgpt-main"
+        self.call("start_builder", {"company": "example-co", "card": "EXA-7"})
+        self.host().tick()
+        _ask, result = self.st.results[0]
+        self.assertEqual(result["state"], "failed")
+        self.assertIn("chatgpt-main", result["line"])
+
+
+class QueueChecks(Base):
+    def queue(self, **pr):
+        self.set_pr(**pr)
+        return self.host().carry("example-co", {"ask_id": "bda_q", "op": "queue_pr", "pr": "example-co/widgets#35"})
+
+    def test_only_an_open_ready_builders_pull_request_into_the_default_branch(self):
+        for pr, words in (({"author": "someone"}, "not the builders"), ({"author": "builder-bot", "draft": True}, "draft"),
+                          ({"author": "builder-bot", "state": "MERGED"}, "merged, not open"),
+                          ({"author": "builder-bot", "base": "release"}, "not the default branch")):
+            state, said, _ = self.queue(**pr)
+            self.assertEqual(state, "refused", pr)
+            self.assertIn(words, said)
+        self.assertFalse([c for c in self.gh_calls() if c[:2] in (["pr", "edit"], ["pr", "comment"])])
+        state, said, _ = self.host().carry("example-co", {"ask_id": "bda_q", "op": "queue_pr", "pr": "other-org/widgets#35"})
+        self.assertEqual(state, "refused")
+
+    def test_already_labelled_is_said_not_labelled_again(self):
+        state, said, _ = self.queue(author="builder-bot", labels=["builder-review"])
+        self.assertEqual(state, "done")
+        self.assertIn("already", said)
+        self.assertFalse([c for c in self.gh_calls() if c[:2] == ["pr", "edit"]])
+
+    def test_no_wrapper_no_github(self):
+        self.cfg["wrapper"] = ""
+        state, said, _ = self.queue(author="builder-bot")
+        self.assertEqual(state, "refused")
+        self.assertIn("never yours", said)
+
+
+class HostOverShell(Base):
+    def setUp(self):
+        super().setUp()
+        self.ghost.close()
+        os.unlink(self.ghost.path)
+        fake = self.root / "fake-ghost.sh"
+        fake.write_text("#!/bin/sh\n"
+                        "echo \"$@\" > args.txt\n"
+                        "printf 'x\\n' > made.txt\n"
+                        "git add made.txt && git commit -q -m 'Made by the shell builder'\n")
+        fake.chmod(0o755)
+        self.cfg["ghost"] = str(fake)
+
+    def wait_done(self, host, rec_id):
+        for _ in range(100):
+            rec = host.registry.get(rec_id)
+            if B._proc_start(rec["pid"]) is None:
+                return rec
+            time.sleep(0.05)
+        self.fail("the shell builder didn't finish")
+
+    def test_no_ghost_host_runs_it_as_a_shell_job_and_follows_it(self):
+        host = self.host()
+        state, said, rec = host.carry("example-co", {"ask_id": "a1", "op": "start", "card": "EXA-7", "card_title": "Ship it"})
+        self.assertEqual(state, "done", said)
+        self.assertEqual(rec["runner"], "shell")
+        self.wait_done(host, rec["builder_id"])
+        args = (pathlib.Path(rec["worktree"]) / "args.txt").read_text()
+        self.assertIn("run --auto --agent builder --title", args)
+        changed = host.follow()
+        self.assertEqual([r["state"] for r in changed], ["pr_open"])
+        state, said, _ = host.carry("example-co", {"ask_id": "a2", "op": "steer", "builder_id": rec["builder_id"], "text": "x"})
+        self.assertEqual(state, "refused")
+        self.assertIn("can't be steered", said)
+
+    def test_stop_ends_only_the_process_it_started(self):
+        fake = self.root / "slow-ghost.sh"
+        fake.write_text("#!/bin/sh\nsleep 30\n")
+        fake.chmod(0o755)
+        self.cfg["ghost"] = str(fake)
+        bystander = subprocess.Popen(["sleep", "30"])
+        self.addCleanup(bystander.wait)
+        self.addCleanup(bystander.kill)
+        host = self.host()
+        _state, _said, rec = host.carry("example-co", {"ask_id": "a1", "op": "start", "card": "EXA-7"})
+        self.assertIsNotNone(B._proc_start(rec["pid"]))
+        state, said, rec2 = host.carry("example-co", {"ask_id": "a2", "op": "stop", "builder_id": rec["builder_id"]})
+        self.assertEqual((state, rec2["state"]), ("done", "stopped"))
+        self.wait_done(host, rec["builder_id"])
+        self.assertIsNone(bystander.poll(), "nothing else was touched")
+
+
+class Tools(Base):
+    def test_builders_read_and_flow_block(self):
+        self.call("start_builder", {"company": "example-co", "card": "EXA-7"})
+        failed, got = self.call("builders", {"company": "example-co"})
+        self.assertFalse(failed, got)
+        self.assertEqual(got["builders"][0]["card"], "EXA-7")
+        failed, flow = self.call("flow", {"companies": ["example-co"]})
+        self.assertFalse(failed, flow)
+        block = flow["builders"]["example-co"]
+        self.assertEqual((block["state"], block["count"], block["open"][0]["card"]), ("ok", 1, "EXA-7"))
+
+    def test_an_older_store_is_said_in_words_never_a_zero(self):
+        self.st.builders_served = False
+        failed, flow = self.call("flow", {"companies": ["example-co"]})
+        self.assertFalse(failed, flow)
+        self.assertEqual(flow["builders"]["example-co"]["state"], "unavailable")
+        self.assertIsNone(flow["builders"]["example-co"]["open"])
+        failed, got = self.call("builders", {"company": "example-co"})
+        self.assertFalse(failed)
+        self.assertIn("doesn't keep builders yet", got["say"])
+        failed, got = self.call("start_builder", {"company": "example-co", "card": "EXA-7"})
+        self.assertTrue(failed)
+
+    def test_writes_are_audited_by_vector_and_stop_is_destructive(self):
+        self.call("start_builder", {"company": "example-co", "card": "EXA-7", "key": "start-exa-7-0001"})
+        lines = [json.loads(x) for x in (self.root / "state" / "bromigos" / "mcp-audit.jsonl").read_text().splitlines()]
+        self.assertEqual((lines[-1]["tool"], lines[-1]["by"], lines[-1]["named"]["card"]), ("start_builder", "vector", "EXA-7"))
+        self.assertTrue(T.TOOLS["stop_builder"][3]["destructiveHint"])
+        self.assertTrue(T.TOOLS["builders"][3]["readOnlyHint"])
+        self.assertIn("builders", T.READS)
+        for name in ("start_builder", "steer_builder", "stop_builder", "queue_pr"):
+            self.assertNotIn(name, T.READS)
+        failed, found = self.call("search", {"q": "builder"})
+        self.assertEqual({t["name"] for t in found["tools"]} >= {"builders", "start_builder", "steer_builder", "stop_builder"}, True)
+        failed, found = self.call("search", {"q": "pull request"})
+        self.assertIn("queue_pr", [t["name"] for t in found["tools"]])
+
+    def test_the_same_key_is_the_same_ask(self):
+        a = self.call("start_builder", {"company": "example-co", "card": "EXA-7", "key": "start-exa-7-0001"})[1]
+        b = self.call("start_builder", {"company": "example-co", "card": "EXA-7", "key": "start-exa-7-0001"})[1]
+        self.assertEqual((b["status"], b["ask_id"]), ("duplicate", a["ask_id"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

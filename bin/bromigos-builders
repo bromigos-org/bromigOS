@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+# bromigos:summary=VECTOR's builders on this computer: the host that starts, steers, stops and follows builder sessions, and queues their pull requests
+# bromigos:examples=bromigos builders list; bromigos builders start PROJ-12 --kind lab; bromigos builders queue-pr org/repo#34; bromigos builders host --once
+"""bromigos-builders: VECTOR's builders (docs/builders.md).
+
+A builder is a coding session for one card's engine or lab work, which no ghost can do. VECTOR, the
+lead or the shift doctor asks the lab's session store for one; the builder host on a computer with
+ghost takes the ask, starts the session in a worktree of its own, follows it, pushes its branch and
+opens its pull request as the builders' own GitHub identity, and, when asked, sends that pull request
+to review and the merge queue. Nothing here merges.
+
+  bromigos builders host [--once]       take the store's asks and follow the builders, every few seconds
+                                        (what the user service runs); --once: one pass, then exit
+  bromigos builders list [--all]        the company's builders, from the store
+  bromigos builders start CARD [--kind engine|lab] [--text WORDS]
+                                        ask for a builder for a card (PROJ-12 or org/repo#34)
+  bromigos builders steer BUILDER WORDS a message to a running builder's session
+  bromigos builders stop BUILDER [--why WORDS]
+  bromigos builders queue-pr ORG/REPO#N [--builder BUILDER]
+                                        a builder's pull request into review and the merge queue
+  bromigos builders install --org ORG --wrapper CMD [--root DIR] [--engine-repo R] [--lab-repo R]
+                                        [--vault-config FILE] [--max-running N] [--company C]
+                                        write ~/.config/bromigos/builders.toml and turn the user service on
+
+start, steer, stop and queue-pr go through the store as VECTOR's seat, the same path the lab's lead
+uses, so the host is the one that carries every ask out. `--company` picks the company (default: the
+config's first, else the seat's first). The store's address is ~/.config/bromigos/ghosts.toml's `url`;
+the seat signs in as `bromigos mcp` does (lib/bromigos_seat.py), never with your own sign-in.
+"""
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+here = os.path.dirname(os.path.realpath(__file__))
+for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib/bromigos/lib")):
+    if os.path.isdir(candidate):
+        sys.path.insert(0, candidate)
+
+import bromigos_builders as B  # noqa: E402
+import bromigos_ghosts as G  # noqa: E402
+import bromigos_mcp as T  # noqa: E402
+
+
+def seat_store(seat_name, environ=os.environ):
+    """The store as VECTOR's seat, for a long-lived process."""
+    import bromigos_seat as S
+    cfg = G.load_config(environ)
+    seat = S.Seat(S.seat_name(seat_name), environ)
+
+    def token():
+        try:
+            return seat.token()
+        except S.SeatError as e:
+            raise G.SignedOut(f"the seat {seat_name} couldn't sign in: {e}") from None
+
+    store = G.Store(cfg["url"], token=token, refresh=seat.refresh, cache=G.Cache(G.cache_dir(environ), cfg["url"]))
+    return T.long_lived(store)
+
+
+def say(words):
+    print(f"bromigos builders: {words}", file=sys.stderr, flush=True)
+
+
+def tools(seat):
+    return T.Tools(lambda: (seat_store(seat), {}))
+
+
+def company_of(given, cfg, tool):
+    if given:
+        return given
+    if cfg.get("companies"):
+        return cfg["companies"][0]
+    failed, me = tool.call("seat", {})
+    if failed or not me.get("companies"):
+        raise SystemExit(f"bromigos builders: no company: {me.get('error') or 'the seat is a member of none'}")
+    return me["companies"][0]["company"]
+
+
+def show(failed, answer):
+    if failed:
+        say(answer.get("error"))
+        return 1
+    print(json.dumps(answer, indent=2, ensure_ascii=False))
+    return 0
+
+
+def install(args):
+    values = {"org": args.org, "wrapper": args.wrapper, "root": args.root, "vault_config": args.vault_config,
+              "max_running": args.max_running, "companies": [args.company] if args.company else [],
+              "repos": {"engine": args.engine_repo or "", "lab": args.lab_repo or ""}}
+    path = B.write_config({k: v for k, v in values.items() if v not in (None, "")})
+    B.load_config()                                     # what it wrote reads back
+    env_path = os.path.join(B.config_dir(), "bromigos", "builders.env")
+    lines = []
+    for name in ("BROMIGOS_PLATFORM_REPO",):
+        if os.environ.get(name):
+            lines.append(f"{name}={os.environ[name]}")
+    if args.vault_config:
+        lines.append(f"VAULT_CONFIG_PATH={os.path.expanduser(args.vault_config)}")
+    with open(env_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + ("\n" if lines else ""))
+    os.chmod(env_path, 0o600)
+    command = shutil.which("bromigos-builders", path="/usr/lib/bromigos/bin") or os.path.realpath(__file__)
+    unit_dir = os.path.join(B.config_dir(), "systemd", "user")
+    os.makedirs(unit_dir, exist_ok=True)
+    unit = os.path.join(unit_dir, B.UNIT_NAME)
+    packaged = os.path.join("/usr/lib/systemd/user", B.UNIT_NAME)
+    if not os.path.exists(packaged) or command != "/usr/lib/bromigos/bin/bromigos-builders":
+        with open(unit, "w", encoding="utf-8") as f:
+            f.write(B.unit_text(command))
+    print(f"Wrote {path} and {env_path}.")
+    if args.no_start:
+        print(f"Turn it on with: systemctl --user enable --now {B.UNIT_NAME}")
+        return 0
+    got = subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True, text=True)
+    got = subprocess.run(["systemctl", "--user", "enable", "--now", B.UNIT_NAME], capture_output=True, text=True)
+    if got.returncode != 0:
+        say(f"systemctl couldn't turn {B.UNIT_NAME} on: {(got.stderr or '').strip()[:200]}")
+        return 1
+    print(f"{B.UNIT_NAME} is on: `journalctl --user -u {B.UNIT_NAME}` says what it does.")
+    return 0
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__)
+        return 0
+    p = argparse.ArgumentParser(prog="bromigos builders")
+    p.add_argument("--seat", default="vector")
+    p.add_argument("--company")
+    sub = p.add_subparsers(dest="action", required=True)
+    h = sub.add_parser("host")
+    h.add_argument("--once", action="store_true")
+    ls = sub.add_parser("list")
+    ls.add_argument("--all", action="store_true")
+    ls.add_argument("--card")
+    st = sub.add_parser("start")
+    st.add_argument("card")
+    st.add_argument("--kind", choices=B.KINDS)
+    st.add_argument("--text")
+    sr = sub.add_parser("steer")
+    sr.add_argument("builder")
+    sr.add_argument("text", nargs="+")
+    sp = sub.add_parser("stop")
+    sp.add_argument("builder")
+    sp.add_argument("--why")
+    qp = sub.add_parser("queue-pr")
+    qp.add_argument("pr")
+    qp.add_argument("--builder")
+    ins = sub.add_parser("install")
+    ins.add_argument("--org", required=True)
+    ins.add_argument("--wrapper", required=True)
+    ins.add_argument("--root")
+    ins.add_argument("--engine-repo")
+    ins.add_argument("--lab-repo")
+    ins.add_argument("--vault-config")
+    ins.add_argument("--max-running", type=int)
+    ins.add_argument("--no-start", action="store_true")
+    args = p.parse_args(argv)
+    if args.action == "install":
+        return install(args)
+    try:
+        cfg = B.load_config()
+    except B.BuilderError as e:
+        say(str(e))
+        return 2
+    if args.action == "host":
+        try:
+            host = B.Host(cfg, seat_store(args.seat), log=lambda w: print(w, flush=True))
+            if args.company:
+                host.cfg = dict(cfg, companies=[args.company])
+            if args.once:
+                done = host.tick(wait=0)
+                print(json.dumps(done))
+                return 0
+            host.run()
+        except (G.Problem, B.BuilderError) as e:
+            say(getattr(e, "words", None) or str(e))
+            return 1
+        except KeyboardInterrupt:
+            return 130
+    tool = tools(args.seat)
+    company = company_of(args.company, cfg, tool)
+    if args.action == "list":
+        return show(*tool.call("builders", {"company": company, "open": not args.all, **({"card": args.card} if args.card else {})}))
+    if args.action == "start":
+        a = {"company": company, "card": args.card}
+        a.update({k: v for k, v in (("kind", args.kind), ("text", args.text)) if v})
+        return show(*tool.call("start_builder", a))
+    if args.action == "steer":
+        return show(*tool.call("steer_builder", {"company": company, "builder": args.builder, "text": " ".join(args.text)}))
+    if args.action == "stop":
+        return show(*tool.call("stop_builder", {"company": company, "builder": args.builder, **({"why": args.why} if args.why else {})}))
+    if args.action == "queue-pr":
+        return show(*tool.call("queue_pr", {"company": company, "pr": args.pr, **({"builder": args.builder} if args.builder else {})}))
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

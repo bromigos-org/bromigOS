@@ -49,6 +49,7 @@ The session sees three tools first: `flow` (is work flowing), `search` (find a t
 | `pages`, `page` | your pages and Dossiers |
 | `usage` | each model account's week and five-hour use, and which model wrote your jobs' runs |
 | `doctor` | the shift doctor's latest reports |
+| `builders` | the builder sessions VECTOR started for engine and lab work: their card, state and pull request (`flow` shows the open ones too) |
 | `meetings`, `meeting` | a company's calls (title, times, who joined, whether notes and a transcript exist), and one call's notes and transcript, line by line, in parts |
 | `documents`, `document` | the company's Drive documents its Google connection sees, found by words or name, and one as text, in parts. A file named like a credential's is flagged and can't be opened |
 | `files_report`, `archive_plan` | Company Files in numbers (indexed, noted, grouped, with a few titles per group), and what the archive job would move before it is ever turned on; both only read |
@@ -69,6 +70,9 @@ The calls and documents come through the company's own lab and Google connection
 | `note_session`, `order_session` | leave a session a note; ask to stop, pause or resume it (your yes carries it out) |
 | `save_page`, `comment_page` | make or update a members' page or Dossier; comment on one |
 | `run_job` | run a scheduled job now, such as the shift doctor (yours alone until you grant it to the seat); it answers at once, and `task` says when the run ends and how |
+| `start_builder` | start a builder for a card no ghost can do (engine or lab work): your builder host runs it in its own worktree, and opens its pull request as your builders' GitHub account. Never for a card that waits for you, and one per card |
+| `steer_builder`, `stop_builder` | send a running builder a message, or stop it (its work is kept) |
+| `queue_pr` | send a builder's pull request to review and the merge queue: a reviewer of another model family approves it and the queue merges it when it is green. Nobody's own account merges it |
 
 Every one of them is recorded under the seat's own name in your lab, and on the computer in `~/.local/state/bromigos/mcp-audit.jsonl` with `by: vector` (what it did and where, never the words).
 

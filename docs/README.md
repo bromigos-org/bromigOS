@@ -98,6 +98,7 @@ manual's [Files and folders](../manual/src/files.md) lists them for users.
 | [business.md](business.md) | Business manifests: one file per company for its coding agents, and `bromigos business` |
 | [ghosts.md](ghosts.md) | `bromigos ghosts`: the read-only client for a lab's session store (what the coding agents are doing, one session in full, live follow with resume) and the local view of BRODEC jobs and Claude Code sessions |
 | [coordinator-mcp.md](coordinator-mcp.md) | `bromigos mcp`: the coordinator's MCP server (stdio), its tools over the session store, and the seat it signs in as (a service identity of its own, never the owner's sign-in) |
+| [builders.md](builders.md) | `bromigos builders`: VECTOR's builder host, which starts, steers, stops and follows builder sessions for engine and lab work and queues their pull requests for review and the merge queue |
 | [targets.md](targets.md) | Where AI work runs: your homelab, this machine or the cloud |
 | [tinygrad.md](tinygrad.md) | A study of tinygrad: where it could help bromigOS, with a yes or no for each use |
 

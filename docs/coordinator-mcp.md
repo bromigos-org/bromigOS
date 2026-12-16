@@ -43,7 +43,7 @@ VECTOR's brain (the `bromigo-brodec` Hermes release in the lab) reads how each c
 bromigos mcp serve --seat vector --tools reads --transport http --listen 127.0.0.1:8765
 ```
 
-- **The reads alone.** `--tools reads` lists `flow`, `search`, `seat`, `runs`, `run`, `tickets`, `channel`, `needs_you`, `request`, `sessions`, `session`, `notes`, `pages`, `page`, `usage` and `doctor`, each callable by its name; `act`, every write and a company's calls and Drive documents are not served, and a call to one is refused before the store is asked. `search` lists only those tools.
+- **The reads alone.** `--tools reads` lists `flow`, `search`, `seat`, `runs`, `run`, `tickets`, `channel`, `needs_you`, `request`, `sessions`, `session`, `notes`, `pages`, `page`, `usage`, `doctor` and `builders`, each callable by its name; `act`, every write and a company's calls and Drive documents are not served, and a call to one is refused before the store is asked. `search` lists only those tools.
 - **Loopback only.** Streamable HTTP (stateless, JSON answers) is served only with `--tools reads` and only on `127.0.0.1`, `::1` or `localhost`; anything else is refused as before. Only the containers of the brain's own pod reach it.
 - **As VECTOR's own seat.** It signs in as the seat `vector` (VECTOR's own Bromigos account), a member of each company that adds it, with the role that company grants; the store bounds what it reads. In the pod there is no platform checkout and no `vault` command, so `BROMIGOS_SEAT_IDENTIFIER` and `BROMIGOS_SEAT_PASSWORD_FILE` (mounted from the seat's Vault entry by the chart's ExternalSecret) say who it is. Until that file exists every tool answers "the seat vector has no password here yet", and the brain says so.
 - **The store's address** is `/config/bromigos/ghosts.toml`'s `url` (a ConfigMap), as for `bromigos ghosts`.
@@ -127,6 +127,7 @@ Every tool answers one JSON object (MCP `structuredContent`, as its `outputSchem
 | `pages`, `page` | `GET /v1/t/{c}/pages`, `…/pages/{id}[/versions/{n}]`, `…/pages/{id}/live` | pages and Dossiers; one page's declaration, or its widgets now |
 | `usage` | `GET /v1/stats` | each model account's plan state (week and five-hour use, resets, benched until, scheduled and coding share) and which model wrote the jobs' runs |
 | `doctor` | `GET /v1/t/{c}/sessions?kind=schedule` | the shift doctor's session and its newest reports |
+| `builders` | `GET /v1/t/{c}/builders` | the company's builder sessions ([builders.md](builders.md)): card, kind, repository, state in a line, the computer and ghost session it runs in, branch, pull request, who asked, its newest asks. `flow` adds each company's open ones as `builders` (`unavailable`, with why, where the store doesn't keep builders yet: never a zero) |
 
 ### A company's calls and documents
 
@@ -162,6 +163,10 @@ Full capability by default: every write the store lets a member make. Each carri
 | `save_page` | `POST /v1/t/{c}/pages` | a new members' page or Dossier, or a page's next version (`page` and `base`) |
 | `comment_page` | `POST /v1/t/{c}/pages/{id}/comments` | a comment on a page or a widget, or a reply |
 | `run_job` | `POST /v1/t/{c}/schedules/{id}/run`, then `GET /v1/t/{c}/schedules/{id}` | a scheduled job now; the shift doctor is `shift-doctor` (it runs every check). A task (below). An owners' choice the coordinator's seat may also make, like `decide_proposal` |
+| `start_builder` | `POST /v1/t/{c}/builders`, `op: start` | a builder session for a card on the builder lane (`kind` engine or lab; `text`: what to do). The company's builder host starts it in a worktree of its own, as a ghost session or a shell job, follows it, pushes its branch and opens its pull request as the builders' own GitHub identity ([builders.md](builders.md)). Refused for a founders' card (needs-owner, owners-only, a founder question open, reserved words) and while the card has an open builder: one per card |
+| `steer_builder` | the same, `op: steer` | a message to a running builder's session |
+| `stop_builder` | the same, `op: stop` | stop a builder's session; its worktree and commits are kept. Destructive |
+| `queue_pr` | the same, `op: queue_pr` | a builder's pull request (opened by the builders' login, open, ready, into the default branch) into review and the merge queue: the `builder-review` label the engine's review of another model family and the lab's merge queue take. Nothing merges by a person's account |
 | `task` (a read) | this computer's task files | where a long write stands, by its `task_id` |
 
 ### Long writes are tasks

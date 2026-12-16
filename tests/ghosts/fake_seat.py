@@ -173,6 +173,12 @@ class StoreState:
         self.retry_after = "1"  # what a 503 asks for
         self.drops = 0          # close this many connections without an answer (a dropped keep-alive)
         self.revoked = set()    # tokens answered 403 (revoked before their expiry)
+        # VECTOR's builders (docs/builders.md; agents docs/sessions.md, "Builders"): the store's side
+        self.builders_served = True     # False: an older store, which answers 404 to every builders route
+        self.builders = []      # the store's builder rows
+        self.asks = []          # {ask_id, op, builder_id, card, …, state: pending|taken|done|refused|failed}
+        self.results = []       # (ask_id, body) the host posted
+        self.states = []        # (builder_id, body) the host's follow loop posted
 
 
 class StoreHandler(BaseHTTPRequestHandler):
@@ -233,6 +239,8 @@ class StoreHandler(BaseHTTPRequestHandler):
         if parts[:3] != ["v1", "t", COMPANY]:
             return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
         rest = parts[3:]
+        if rest[:1] == ["builders"]:
+            return self._builders(method, rest[1:], qs, body or {})
         if method == "GET":
             if rest == ["sessions"]:
                 rows = [DOCTOR_ROW] if qs.get("kind") == "schedule" else [ROW, ROW2]
@@ -266,6 +274,86 @@ class StoreHandler(BaseHTTPRequestHandler):
         if method == "POST":
             return self._write(rest, body or {})
         return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+
+    def _builders(self, method, rest, qs, body):
+        """The store's builders routes as CONTRACT.md has them: asks of the company's builder host, its results and states."""
+        st = self.state
+        nf = {"schema": 1, "error": {"code": "not_found", "message": "not found"}}
+        if not st.builders_served:
+            return self.send_json(404, nf)
+        with st.lock:
+            if method == "GET" and rest == []:
+                rows = [b for b in st.builders if qs.get("open") != "true" or b["state"] not in ("merged", "stopped", "failed", "done")]
+                if qs.get("card"):
+                    rows = [b for b in rows if b["card"] == qs["card"]]
+                return self.send_json(200, {"schema": 1, "builders": json.loads(json.dumps(rows)), "more": False})
+            if method == "GET" and rest == ["asks"]:
+                if not st.seat:
+                    return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "the builder host is VECTOR's seat"}})
+                out = [a for a in st.asks if a["state"] == "pending"][:4]
+                for a in out:
+                    a["state"] = "taken"
+                return self.send_json(200, {"schema": 1, "asks": [{k: v for k, v in a.items() if k != "state"} for a in out]})
+            if method == "POST" and rest == []:
+                if not st.seat and st.role != "owner":
+                    return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "VECTOR's or an owner's"}})
+                op, key = body.get("op"), body.get("key")
+                if body.get("schema") != 1 or op not in ("start", "steer", "stop", "queue_pr") or not key:
+                    return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
+                dup = next((a for a in st.asks if a.get("key") == key), None)
+                if dup:
+                    return self.send_json(202, {"schema": 1, "status": "duplicate", "ask_id": dup["ask_id"], "builder_id": dup.get("builder_id"),
+                                                "op": op, "say": "Asked already.", "by": "vector"})
+                n = len(st.asks) + 1
+                ask = {"ask_id": "bda_%026d" % n, "op": op, "key": key, "state": "pending", "asked_at": "2026-12-16T10:00:00Z", "by": "vector"}
+                if op == "start":
+                    card = body.get("card")
+                    if card == "EXA-9":
+                        return self.send_json(403, {"schema": 1, "error": {"code": "reserved", "message": "the card is a founders' matter"},
+                                                    "say": "EXA-9 waits for the founders: no builder for it."})
+                    other = next((b for b in st.builders if b["card"] == card and b["state"] not in ("merged", "stopped", "failed", "done")), None)
+                    if other:
+                        return self.send_json(409, {"schema": 1, "error": {"code": "already", "message": "a builder for this card is open"},
+                                                    "builder_id": other["builder_id"], "say": f"{card} has a builder: {other['builder_id']}."})
+                    bid = "bld_%026d" % (len(st.builders) + 1)
+                    st.builders.append({"builder_id": bid, "card": card, "card_title": "Ship the importer", "kind": body.get("kind") or "engine",
+                                        "repo": None, "state": "asked", "line": "asked", "by": "vector", "session_id": "ses_bld000000000000000000001",
+                                        "asked_at": "2026-12-16T10:00:00Z", "updated_at": "2026-12-16T10:00:00Z", "asks": []})
+                    ask.update(builder_id=bid, card=card, card_title="Ship the importer", card_url="https://plane.example/EXA-7",
+                               card_labels=["repo:widgets"], kind=body.get("kind") or "engine", text=body.get("text"))
+                elif op in ("steer", "stop"):
+                    found = next((b for b in st.builders if b["builder_id"] == body.get("builder")), None)
+                    if not found:
+                        return self.send_json(404, nf)
+                    if found["state"] in ("merged", "stopped", "failed", "done"):
+                        return self.send_json(409, {"schema": 1, "error": {"code": "ended", "message": "that builder has ended"}})
+                    ask.update(builder_id=found["builder_id"], card=found["card"], text=body.get("text"), why=body.get("why"))
+                else:
+                    ask.update(pr=body.get("pr"), builder_id=body.get("builder"))
+                st.asks.append(ask)
+                return self.send_json(202, {"schema": 1, "status": "queued", "ask_id": ask["ask_id"], "builder_id": ask.get("builder_id"),
+                                            "op": op, "say": "Asked: the builder host takes it at its next pass.", "by": "vector"})
+            if method == "POST" and len(rest) == 3 and rest[0] == "asks" and rest[2] == "result":
+                if not st.seat:
+                    return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "the builder host is VECTOR's seat"}})
+                ask = next((a for a in st.asks if a["ask_id"] == rest[1]), None)
+                if not ask or body.get("state") not in ("done", "refused", "failed"):
+                    return self.send_json(404 if not ask else 400, nf)
+                ask["state"] = body["state"]
+                st.results.append((rest[1], body))
+                row = next((b for b in st.builders if b["builder_id"] == ask.get("builder_id")), None)
+                if row and body.get("builder"):
+                    row.update(body["builder"])
+                return self.send_json(200, {"schema": 1, "ask_id": rest[1], "state": body["state"], "builder": row})
+            if method == "POST" and len(rest) == 2 and rest[1] == "state":
+                if not st.seat:
+                    return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "the builder host is VECTOR's seat"}})
+                row = next((b for b in st.builders if b["builder_id"] == rest[0]), None)
+                st.states.append((rest[0], body))
+                if row:
+                    row.update({k: v for k, v in body.items() if k not in ("schema", "key")})
+                return self.send_json(200, {"schema": 1, "builder": row or {"builder_id": rest[0]}})
+        return self.send_json(404, nf)
 
     def _seat_read(self, body):
         """The coordinator's seat's reads, as the store answers once the company's broker has: the seat's alone."""

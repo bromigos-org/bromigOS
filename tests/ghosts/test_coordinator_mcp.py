@@ -99,7 +99,7 @@ class ReadTools(Base):
             if t["name"] != "act":
                 self.assertEqual(t["annotations"]["readOnlyHint"], t["name"] not in T.WRITES, t["name"])
             self.assertFalse(t["annotations"]["openWorldHint"], t["name"])
-        self.assertEqual([t["name"] for t in listed if t["annotations"]["destructiveHint"]], ["act", "order_session"])
+        self.assertEqual([t["name"] for t in listed if t["annotations"]["destructiveHint"]], ["act", "order_session", "stop_builder"])
         self.assertFalse(T.TOOLS["act"][3]["readOnlyHint"], "act reaches the writes")
         self.assertEqual(set(T.TOOLS["act"][2]["properties"]["tool"]["enum"]), set(T.TOOLS) - set(T.ENTRY))
 
@@ -536,7 +536,7 @@ class WriteTools(Base):
         self.assertEqual(self.audit()[0]["named"]["key"], "coord-2026-12-09-1")
         hints = {n: T.TOOLS[n][3]["idempotentHint"] for n in T.WRITES}
         self.assertEqual(sorted(n for n, h in hints.items() if h), ["answer_request", "close_card", "decide_proposal", "label_item", "link_issue",
-                                                                   "order_session"])
+                                                                   "order_session", "queue_pr", "stop_builder"])
 
     def test_a_job_run_now_is_a_task_followed_to_its_outcome(self):
         self.store_state.seat = True

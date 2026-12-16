@@ -316,6 +316,11 @@ package() {
   # `bromigos mcp` (docs/coordinator-mcp.md): the coordinator's MCP server (stdio), as a service
   # identity of its own (lib/bromigos_seat.py), never the owner's sign-in
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-mcp
+  # `bromigos builders` (docs/builders.md): VECTOR's builder host, which starts, follows and queues the builder
+  # sessions VECTOR, the lead or the shift doctor ask for; its user unit is shipped off, and
+  # `bromigos builders install` turns it on where the builders run
+  install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-builders
+  install -Dm0644 -t "$pkgdir/usr/lib/systemd/user/" "$startdir"/bromigos-builders-host.service
   # `bromigos vector connect|status|disconnect` (and `bromigos delegation`): let your own VECTOR act
   # as you in your companies (lib/bromigos_delegate.py)
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-delegation
