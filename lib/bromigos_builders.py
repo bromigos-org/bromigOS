@@ -68,6 +68,7 @@ MAX_LINE = 300
 MAX_BRIEF = 12000
 ASK_WAIT_S = 20
 GH_TIMEOUT_S = 120
+PR_CHECK_S = 300          # a queued pull request's state is asked of GitHub at most this often (the rate limit is shared)
 GIT_TIMEOUT_S = 600
 
 DEFAULTS = {
@@ -807,8 +808,9 @@ class Host:
         return changed
 
     def _follow_one(self, rec):
-        if rec.get("state") in ("queued", "pr_open") and rec.get("pr"):
-            got = self.git.pr_view(rec["pr"]) if rec.get("state") == "queued" else None
+        if rec.get("state") == "queued" and rec.get("pr") and self.clock() - float(rec.get("pr_checked") or 0) >= PR_CHECK_S:
+            rec["pr_checked"] = self.clock()
+            got = self.git.pr_view(rec["pr"])
             if got is not None and got.get("state") == "MERGED":
                 rec.update(state="merged", line=f"{rec['pr']} merged")
                 return

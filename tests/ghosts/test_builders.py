@@ -284,6 +284,10 @@ class HostOverGhost(Base):
         self.assertFalse([c for c in calls if "merge" in c], "the host never merges")
         # the queue merged it: the follow loop says so and the builder ends
         self.set_pr(state="MERGED", author="builder-bot")
+        views = len([c for c in self.gh_calls() if c[:2] == ["pr", "view"]])
+        self.assertEqual(host.follow(), [], "GitHub is asked about a queued pull request at most every PR_CHECK_S")
+        self.assertEqual(len([c for c in self.gh_calls() if c[:2] == ["pr", "view"]]), views)
+        host.clock = lambda: time.time() + B.PR_CHECK_S + 1
         changed = host.follow()
         self.assertEqual([r["state"] for r in changed], ["merged"])
 
