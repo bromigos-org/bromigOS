@@ -222,6 +222,17 @@ class Pictures(Cases, unittest.TestCase):
             sys.argv = argv
         return rc, buf.getvalue()
 
+    def test_declared_match_still_requires_a_complete_preview(self):
+        self.draw(same=[("mire", "wick-mire")])
+        metadata = os.path.join(self.out, "previews", "wick-mire-0123456789ab.json")
+        os.remove(metadata)
+
+        rc, output = self.run_check()
+
+        self.assertEqual(rc, 1, output)
+        self.assertIn("FAIL  wick-mire: every piece drawn (missing ", output)
+        self.assertIn("PASS  mire and wick-mire may match: one palette on purpose", output)
+
     def test_flat_difference_is_what_pillow_measures(self):
         # JPEG keeps a flat colour to within 1 per channel, so two previews' gap may move by up
         # to 2; the verdict against MIN_DIFF must agree, and one colour for both must measure 0.

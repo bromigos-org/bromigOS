@@ -130,7 +130,8 @@ def main(root=ROOT):
         if not os.path.exists(p):
             check(False, f"switcher at {s}: {p} missing")
             continue
-        w, h = Image.open(p).size
+        with Image.open(p) as image:
+            w, h = image.size
         check(f"{w}x{h}" == s, f"switcher at {s}: drawn at {w}x{h}")
     print(f"{len(fails)} failed" if fails else "all passed")
     return 1 if fails else 0
