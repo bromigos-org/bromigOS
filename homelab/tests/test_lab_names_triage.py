@@ -3,8 +3,10 @@ describes, and the gap it reports (a join whose repair stopped partway still say
 is what the code does. When the code moves, this fails and the note is brought up to date with it."""
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -14,6 +16,9 @@ sys.path.insert(0, os.path.join(REPO, "homelab", "lib"))
 
 from bromigos_homelab import labnames as L
 from bromigos_homelab import reach as R
+
+sys.path.insert(0, HERE)  # test_labnames.Computer: the repository's own stand-in computer
+from test_labnames import ME, Computer
 
 NOTE = os.path.join(REPO, "docs", "lab-names-triage.md")
 CITE = re.compile(r"`((?:[\w.-]+/)*[\w.-]+\.[\w]+|bin/[\w.-]+):(\d+)(?:-(\d+))?`")
@@ -80,37 +85,57 @@ class Citations(unittest.TestCase):
 
 
 class RepairStoppedPartway(unittest.TestCase):
-    """The note's stand-in: tailscale up works, systemd-resolved is off, and the second repair step
-    (NetworkManager's file, written through pkexec) is refused. The steps are labnames.steps' own words
-    and commands for a computer whose resolver is off (labnames.py:200-216)."""
+    """The note's stand-in, on test_labnames.Computer (the repository's own stand-in computer: a fake
+    root with NetworkManager's plain /etc/resolv.conf, systemd-resolved off, a recorded `tailscale
+    status`). The repair's steps are labnames.steps' own for that computer. pkexec refuses the second
+    one, NetworkManager's file: pkexec exits 126 when the person dismisses its password dialog
+    (pkexec(1), "RETURN VALUE"). Afterwards labnames.check, the doctor's own check, says the names
+    don't resolve, while join_now has said they do."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root)
+        env = mock.patch.dict(os.environ, {"BROMIGOS_TAILSCALE": "tailscale"})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def quoted(self):
+        """The join's words as the note quotes them: the text block after "A stand-in run shows this"."""
+        with open(NOTE, encoding="utf-8") as f:
+            text = f.read()
+        block = re.search(r"A stand-in run shows this.*?```text\n(.*?)\n```", text, re.DOTALL)
+        self.assertIsNotNone(block, "the note quotes the stand-in's words")
+        return block.group(1)
 
     def test_partway_repair_is_reported_as_names_resolving(self):
-        steps = [("Turn on systemd-resolved", ["systemctl", "enable", "--now", "systemd-resolved.service"], None),
-                 ("NetworkManager hands DNS to systemd-resolved",
-                  ["install", "-D", "-m", "0644", "/dev/stdin", L.NM_CONF], L.NM_TEXT),
-                 ("Point /etc/resolv.conf at systemd-resolved", ["ln", "-sfn", L.STUB, L.RESOLV_CONF], None)]
-        ran = []
+        pc = Computer(self.root)
+        planned = [words for words, _, _ in L.steps(self.root, pc.run)]
+        self.assertEqual(planned[:2], ["Turn on systemd-resolved", "NetworkManager hands DNS to systemd-resolved"])
+        self.assertIn("Point /etc/resolv.conf at systemd-resolved", planned)
 
-        def run(argv, **kw):
-            ran.append(argv)
-            bare = [a for a in argv if a not in ("sudo", "pkexec")]
-            if bare[:1] == ["install"]:
-                return subprocess.CompletedProcess(argv, 126, "", "Request dismissed")  # pkexec's refusal code
-            return subprocess.CompletedProcess(argv, 0, "100.64.0.5\n" if "ip" in bare else "", "")
+        def run(argv, input=None, **kw):
+            bare = list(argv[1:]) if argv[:1] == ["pkexec"] else list(argv)
+            if argv[:1] == ["pkexec"] and bare[:1] == ["install"]:
+                return subprocess.CompletedProcess(argv, 126, "", "Error executing command as another user: "
+                                                                  "Request dismissed")
+            if bare[:2] == ["tailscale", "ip"]:
+                return subprocess.CompletedProcess(argv, 0, ME["TailscaleIPs"][0] + "\n", "")
+            return pc.run(bare, input=input, **kw)
 
-        with mock.patch.object(L, "steps", lambda root, run: steps), \
-                mock.patch.object(R.shutil, "which", lambda name: "/usr/bin/" + name), \
-                mock.patch.object(R, "_elevate", lambda: ["pkexec"]), \
-                mock.patch.dict(os.environ, {"BROMIGOS_TAILSCALE": ""}):
+        real_steps = L.steps
+        with mock.patch.object(L, "steps", lambda root, run: real_steps(self.root, run)), \
+                mock.patch.object(R, "_elevate", lambda: ["pkexec"]):
             out = R.join_now(R.encode("https://net.example.org", "k" * 48), run=run,
                              names=lambda run, prefix: L.ensure(run, prefix))
-        self.assertFalse(any(a[1:2] == ["ln"] for a in ran), "the repair stopped before /etc/resolv.conf")
-        self.assertTrue(out["ok"])
-        self.assertEqual(out["names"], ["Turn on systemd-resolved"])
-        self.assertEqual(out["words"], "This machine is on your lab's network as 100.64.0.5. "
-                                       "Its names now resolve here: turn on systemd-resolved.")
-        with open(NOTE, encoding="utf-8") as f:
-            self.assertIn(out["words"], f.read(), "the note quotes what join_now says")
+
+        self.assertTrue(out["ok"], "the join is reported as a success")
+        self.assertEqual(out["names"], ["Turn on systemd-resolved"], "the repair stopped at its second step")
+        self.assertIn("Its names now resolve here", out["words"])
+        self.assertFalse(pc.linked, "/etc/resolv.conf still doesn't point at systemd-resolved")
+        found = {f["id"]: f["status"] for f in L.check(self.root, pc.run, pc.resolve)}
+        self.assertEqual(found["names.resolver"], "fail")
+        self.assertEqual(found["names.self"], "fail", "the computer's own name doesn't resolve to it")
+        self.assertEqual(self.quoted(), out["words"], "the note quotes what join_now says today")
 
 
 if __name__ == "__main__":

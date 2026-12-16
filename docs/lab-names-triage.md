@@ -89,7 +89,7 @@ A stand-in run shows this (`homelab/tests/test_lab_names_triage.py`). In it,
 refused. `join_now()` returns `ok: true` and says:
 
 ```text
-This machine is on your lab's network as 100.64.0.5. Its names now resolve here: turn on systemd-resolved.
+This machine is on your lab's network as 100.64.0.9. Its names now resolve here: turn on systemd-resolved.
 ```
 
 But `/etc/resolv.conf` still doesn't point at systemd-resolved, so the names don't
