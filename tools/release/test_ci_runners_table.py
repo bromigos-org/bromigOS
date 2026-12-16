@@ -14,6 +14,7 @@ Run: python3 -m unittest discover -s tools/release -v
 import glob
 import os
 import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -22,10 +23,16 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 DOC = os.path.join(ROOT, "docs", "ci-runners.md")
 PLAIN_GUARD = "(github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && "
 PRIVATE_GUARD = "github.event.repository.private && "
-# GitHub's own hosted runner labels: ubuntu-latest, ubuntu-24.04, windows-2022, macos-14 and so on
-# (https://docs.github.com/en/actions/using-github-hosted-runners/about-github-hosted-runners,
-# read 2026-12-16). Anything else in a plain runs-on is refused, not guessed.
-GITHUB_LABEL = re.compile(r"^(ubuntu|windows|macos)-(latest|\d[\w.-]*)$")
+# GitHub's standard hosted runner labels, named one by one: a self-hosted runner may carry
+# any label, `ubuntu-24.04-lab` included, so no pattern can tell GitHub's apart. From
+# https://docs.github.com/en/actions/using-github-hosted-runners/about-github-hosted-runners
+# (the standard runners' table). A label missing here is refused, never called GitHub's:
+# add it when a workflow uses it.
+GITHUB_LABELS = frozenset({
+    "ubuntu-latest", "ubuntu-24.04", "ubuntu-22.04", "ubuntu-24.04-arm", "ubuntu-22.04-arm",
+    "windows-latest", "windows-2025", "windows-2022", "windows-11-arm",
+    "macos-latest", "macos-15", "macos-14", "macos-13",
+})
 HEADER = "| Workflow | Job | Configured at | Configured runner | Lab candidate | Billed minutes |"
 # Every routing condition a runs-on may hold, in the order the workflows write them. Each
 # changes where a job runs, so each must show in its cell.
@@ -51,9 +58,16 @@ def jobs(root=ROOT):
         current = None
         for i in range(start + 1, len(lines)):
             line = lines[i]
+            if not line.strip() or line.lstrip(" ").startswith("#"):
+                if current:
+                    current["body"].append(line)
+                continue
             if re.match(r"^[^\s#]", line):
                 break  # the next top-level key: jobs: has ended
-            if re.match(r"^  [^\s#]", line):
+            indent = len(line) - len(line.lstrip(" "))
+            if line[indent] == "\t":
+                raise ValueError(f"{name}:{i + 1}: a tab in the indentation: {line.strip()}")
+            if indent == 2:
                 # A job's id. Only the block form is read; refuse any other (a flow mapping
                 # such as `id: {runs-on: x}`) rather than leave the job out of the table.
                 m = re.match(r"^  ([A-Za-z0-9_-]+):\s*(#.*)?$", line)
@@ -62,19 +76,30 @@ def jobs(root=ROOT):
                 if current:
                     yield current
                 current = {"file": name, "id": m.group(1), "name": None, "line": None,
-                           "key": None, "value": None, "body": []}
+                           "key": None, "value": None, "body": [], "keys": False}
                 continue
-            if current is None:
-                continue
+            # Jobs two spaces under jobs:, their keys two more. Any other indentation (jobs
+            # four spaces in, a job's keys six) is refused: read as it is, it would leave
+            # the job out of the table or miss its runner.
+            if current is None or indent < 4 or (not current["keys"] and indent != 4):
+                raise ValueError(f"{name}:{i + 1}: an indentation this table can't read: {line.rstrip()}")
+            current["keys"] = True
             current["body"].append(line)
             m = re.match(r"^    name: (.*)$", line)
             if m and current["name"] is None:
                 current["name"] = m.group(1).strip().strip('"')
-            m = re.match(r"^    (runs-on|uses): (.*)$", line)
+            m = re.match(r"^    (runs-on|uses):(.*)$", line)
             if m and current["line"] is None:
                 current["line"], current["key"], current["value"] = i + 1, m.group(1), m.group(2).strip()
         if current:
             yield current
+
+
+def github_label(job, label):
+    """The label, when it is one of GitHub's own; otherwise refused."""
+    if label not in GITHUB_LABELS:
+        raise ValueError(f"{job['file']}:{job['line']}: not a GitHub-hosted label this table knows: {label!r}")
+    return label
 
 
 def runner_cell(job):
@@ -83,17 +108,15 @@ def runner_cell(job):
     if job["key"] == "uses":
         return f"Calls `{os.path.basename(value.split('@')[0])}`; its own row says where"
     if not value.startswith("${{"):
-        if not GITHUB_LABEL.match(value):
-            # A list, a group, `self-hosted` or a lab label is not GitHub's runner: refuse it
-            # rather than call it one.
-            raise ValueError(f"{job['file']}:{job['line']}: a runs-on this table doesn't know: {value}")
-        return f"GitHub's `{value}`"
+        # A list, a group, `self-hosted` or a lab label is not GitHub's runner: refuse it
+        # rather than call it one.
+        return f"GitHub's `{github_label(job, value)}`"
     expr = value[3:-2].strip()
     m = RUNS_ON.match(expr)
     if not m:
         # A routing condition this table doesn't know: fail rather than describe it wrongly.
         raise ValueError(f"{job['file']}:{job['line']}: a runs-on this table doesn't know: {value}")
-    fallback = m.group("fallback")
+    fallback = github_label(job, m.group("fallback"))
     names = re.findall(r"vars\.(CI_RUNNER\w*)", m.group("vars"))
     plain = m.group("guard") == PLAIN_GUARD
     if plain and names != ["CI_RUNNER"]:
@@ -121,10 +144,10 @@ def lab_cell(job):
         return "As the called workflow's row"
     value = job["value"]
     if not value.startswith("${{"):
-        if not GITHUB_LABEL.match(value):
-            raise ValueError(f"{job['file']}:{job['line']}: a runs-on this table doesn't know: {value}")
+        github_label(job, value)
         uses_secrets = any("secrets." in l for l in job["body"])
         return "No: a fixed GitHub label" + (", and it uses the repository's secrets" if uses_secrets else "")
+    runner_cell(job)  # refuses what the runner cell can't describe, the fallback included
     if re.search(r"vars\.CI_RUNNER_", value):
         return "Yes, once private"
     return "Yes, once private and `CI_RUNNER` names a lab runner"
@@ -153,6 +176,20 @@ def doc_rows():
     return text, rows
 
 
+def runner_lines(root=ROOT):
+    """Every line in the workflows that picks a runner, read apart from jobs() and at any
+    indentation: each runs-on, and each uses that calls a workflow (a step's uses names an
+    action, never a .github/workflows file)."""
+    found = []
+    for path in sorted(glob.glob(os.path.join(root, ".github", "workflows", "*.yml"))
+                       + glob.glob(os.path.join(root, ".github", "workflows", "*.yaml"))):
+        with open(path) as f:
+            for n, l in enumerate(f, 1):
+                if re.match(r"^\s*(- )?runs-on:", l) or re.match(r"^\s*(- )?uses:\s*['\"]?\S*\.github/workflows/", l):
+                    found.append((os.path.basename(path), n))
+    return found
+
+
 def cells(line):
     return [c.strip() for c in re.split(r"(?<!\\)\|", line)[1:-1]]
 
@@ -164,11 +201,7 @@ class TheTableFollowsTheWorkflows(unittest.TestCase):
 
     def test_every_job_has_a_row(self):
         # Counted apart from jobs(): every runner line in the workflows has its job.
-        lines = [(os.path.basename(p), n + 1) for p in sorted(
-                     glob.glob(os.path.join(ROOT, ".github", "workflows", "*.yml"))
-                     + glob.glob(os.path.join(ROOT, ".github", "workflows", "*.yaml")))
-                 for n, l in enumerate(open(p).read().split("\n")) if re.match(r"^    (runs-on|uses): ", l)]
-        self.assertEqual(sorted(lines), sorted((j["file"], j["line"]) for j in self.jobs))
+        self.assertEqual(sorted(runner_lines()), sorted((j["file"], j["line"]) for j in self.jobs))
         cited = {cells(r)[2] for r in self.rows}
         for job in self.jobs:
             with self.subTest(job=f"{job['file']} {job['id']}"):
@@ -255,6 +288,7 @@ class TheTableFollowsTheWorkflows(unittest.TestCase):
 
     def _workflow(self, text):
         root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
         os.makedirs(os.path.join(root, ".github", "workflows"))
         with open(os.path.join(root, ".github", "workflows", "w.yml"), "w") as f:
             f.write(text)
@@ -279,6 +313,51 @@ class TheTableFollowsTheWorkflows(unittest.TestCase):
                     lab_cell(job)
         for value in ("ubuntu-latest", "ubuntu-24.04", "windows-2022", "macos-14"):
             self.assertEqual(runner_cell({"key": "runs-on", "body": [], "value": value}), f"GitHub's `{value}`")
+
+    def test_other_indentation_is_refused(self):
+        """Only jobs two spaces under jobs: and their keys two more are read. Any other
+        indentation is refused, so no job is left out of the table unseen."""
+        for text in ("on: push\njobs:\n    one:\n      runs-on: ubuntu-latest\n",
+                     "on: push\njobs:\n  one:\n      runs-on: ubuntu-latest\n",
+                     "on: push\njobs:\n  one:\n    runs-on: ubuntu-latest\n   two:\n     runs-on: ubuntu-latest\n",
+                     "on: push\njobs:\n\tone:\n\t\truns-on: ubuntu-latest\n"):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                list(jobs(self._workflow(text)))
+
+    def test_the_coverage_scan_sees_any_indentation(self):
+        root = self._workflow("on: push\njobs:\n    one:\n      runs-on: ubuntu-latest\n"
+                              "    two:\n      uses: ./.github/workflows/x.yml\n"
+                              "    three:\n      runs-on:\n        group: big\n"
+                              "    four:\n      runs-on: ubuntu-latest\n      steps:\n        - uses: actions/checkout@v4\n")
+        self.assertEqual(runner_lines(root), [("w.yml", 4), ("w.yml", 6), ("w.yml", 8), ("w.yml", 11)])
+
+    def test_a_runs_on_with_no_value_on_its_line_is_refused(self):
+        root = self._workflow("on: push\njobs:\n  one:\n    runs-on:\n      group: big\n")
+        (job,) = jobs(root)
+        self.assertEqual(job["line"], 4)
+        with self.assertRaises(ValueError):
+            runner_cell(job)
+
+    def test_a_custom_label_is_refused(self):
+        """A self-hosted runner may carry any label, ubuntu-24.04-lab included; only GitHub's
+        own labels are called GitHub's."""
+        for value in ("ubuntu-24.04-lab", "ubuntu-latest-gpu", "macos-14-lab", "windows-2022-big"):
+            job = {"key": "runs-on", "body": [], "value": value, "file": "x.yml", "line": 1}
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    runner_cell(job)
+                with self.assertRaises(ValueError):
+                    lab_cell(job)
+
+    def test_an_unknown_fallback_is_refused(self):
+        for fallback in ("ubuntu-24.04-lab", "homelab-amd64", "self-hosted"):
+            value = "${{ " + PRIVATE_GUARD + "vars.CI_RUNNER_SMOKE || '" + fallback + "' }}"
+            job = {"key": "runs-on", "body": [], "value": value, "file": "x.yml", "line": 1}
+            with self.subTest(fallback=fallback):
+                with self.assertRaises(ValueError):
+                    runner_cell(job)
+                with self.assertRaises(ValueError):
+                    lab_cell(job)
 
 
 if __name__ == "__main__":
