@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 # bromigos:summary=Connect ghost, the coding agent in your terminal, to your lab's model gateway and your company's tickets in one step
-# bromigos:args=[--gateway URL] [--vault PATH#FIELD] [--tickets URL] [--tickets-vault PATH#FIELD] [--companies OWNER/REPO] [--no-tickets] [--store keyring|file] [--no-doctor]
+# bromigos:args=[--gateway URL] [--vault PATH#FIELD] [--tickets URL] [--tickets-vault PATH#FIELD] [--companies OWNER/REPO] [--no-tickets] [--store keyring|file] [--no-doctor] | coordinator [--folder DIR] [--company NAME] [--wrapper PATH] [--vault-config PATH] [--also-read FILE]... [--no-gateway|--keys-again] [--no-machine] [--no-check] [--print]
 """bromigos-ghost-setup (`bromigos ghost setup`, package bromigos-core): connect ghost (package
 bromigos-ghost) to your lab's model gateway.
 
     bromigos ghost setup [--gateway URL] [--vault PATH#FIELD] [--tickets URL] [--tickets-vault PATH#FIELD]
                          [--companies OWNER/REPO] [--no-tickets] [--store keyring|file] [--no-doctor]
+    bromigos ghost setup coordinator [...]   ghost set up to do the coordinator's job in one folder:
+                         VECTOR's tools, the builders' rules, sessions in BRODEC
+                         (lib/bromigos_ghost_coordinator.py; `bromigos ghost setup coordinator --help`)
 
 What it does, in order:
   1. reads your gateway key from Vault, with your own Vault login ($VAULT_TOKEN, else
@@ -345,6 +348,9 @@ def vault_addr():
 
 
 def main(argv):
+    if argv[:1] == ["coordinator"]:
+        import bromigos_ghost_coordinator as C
+        return C.main(argv[1:], gateway_setup=main, priv=PRIV)
     try:
         opts = parse(argv)
         ghost = ghost_bin()

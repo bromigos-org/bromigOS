@@ -1038,6 +1038,44 @@ you have one). If your lab differs from the usual, you can set things for one ru
 set them in your private overlay, as `endpoints.ghost_tickets`, `vault.paths.ghost_tickets`
 and `ghost.companies`. `--no-tickets` skips tickets.
 
+### ghost as the coordinator
+
+If you coordinate your companies' build from one folder (where a Claude Code session with
+VECTOR's tools runs today), one command sets ghost up to do the same job there:
+
+```bash
+cd ~/your-org-folder
+bromigos ghost setup coordinator --wrapper ~/bin/push-as-builder.sh
+ghost login     # once, if it says so: your sessions show in BRODEC
+ghost
+```
+
+It changes only what is missing or different, so you can run it again at any time; it
+says "kept" for each part that was already right. In order, it:
+
+1. runs `bromigos ghost setup` (the gateway and your tickets) if ghost has no gateway yet.
+   `--keys-again` runs it anyway, `--no-gateway` never;
+2. gives ghost VECTOR's tools: the `bromigos` MCP server as VECTOR's seat (`flow`, `search`,
+   `act`), the same server a Claude Code session in that folder uses. Its settings hold only
+   paths, such as the Vault configuration the seat signs in with; the seat's password stays in
+   Vault;
+3. writes the builders' rules into a file every ghost session reads: each job that writes
+   code works in its own git worktree, every GitHub write goes through your push wrapper
+   (`--wrapper`), and no job ever merges. `--also-read FILE` adds rules files of your own;
+4. files the folder's sessions under your company and connects your session store (from
+   `~/.config/bromigos/ghosts.toml`), so BRODEC shows them once you've run `ghost login`;
+5. turns on ghost sessions in BRODEC's machine agent (`[ghost]` in
+   `/etc/brodec-machine/machine.toml`), so your phone and desktop list and steer them. That
+   file is root's, so `sudo` asks for your password once. `--no-machine` skips this.
+
+It sets no models: your lab's gateway already answers to ghost's role names with the routes
+your fleet uses, so each job falls back the same way, from a ChatGPT plan to Copilot to your
+lab's own models. `--print` shows everything it would write, with nothing secret in it, and
+changes nothing. What you give once (`--folder`, `--company`, `--wrapper`, `--vault-config`,
+`--also-read`) is remembered for later runs. In your private overlay you can set
+`ghost.coordinator.push_wrapper`, `ghost.coordinator.vault_config` and
+`ghost.coordinator.rules` instead.
+
 ## On this computer
 
 ```bash
