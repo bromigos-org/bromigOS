@@ -50,7 +50,7 @@ jobs:
       - name: Install and test with no bromigOS desktop
         run: >-
           docker run --rm --memory=4g --cpus=2 --pids-limit=512
-          -v "$PWD:/work:ro" archlinux:base-devel
+          -v "$PWD:/work:ro" ghcr.io/archlinux/archlinux:base-devel
           bash /work/packaging/ci/test-aur-lab.sh /work
       - name: Publish bromigos-lab
         uses: KSXGitHub/github-actions-deploy-aur@v4.1.1

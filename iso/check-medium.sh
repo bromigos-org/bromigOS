@@ -43,7 +43,7 @@ echo "==> unpacking $(basename "$iso")"
 xorriso -osirrox on -indev "$iso" -extract / "$w/iso" >/dev/null 2>&1
 chmod -R u+w "$w/iso"
 sfs=$(ls "$w"/iso/*/x86_64/airootfs.sfs | head -1)
-docker run --rm -v "$w:/w" archlinux:latest bash -c \
+docker run --rm -v "$w:/w" ghcr.io/archlinux/archlinux:latest bash -c \
     "pacman -Sy --noconfirm squashfs-tools >/dev/null 2>&1 && setpriv --reuid=$(id -u) --regid=$(id -g) --clear-groups \
      unsquashfs -no-xattrs -ignore-errors -quiet -no-progress -d /w/root /w/iso/${sfs#"$w"/iso/}" >/dev/null 2>&1 || true
 [[ -d $w/root/etc ]] || { echo "iso/check-medium.sh: the squashfs didn't unpack" >&2; exit 1; }

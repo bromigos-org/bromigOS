@@ -26,7 +26,7 @@ jobs:
   build:
     name: Test and build ARM64 package
     runs-on: ${{ github.event.repository.private && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-24.04' }}
-    container: ubuntu:24.04
+    container: public.ecr.aws/docker/library/ubuntu:24.04
     timeout-minutes: 15
     outputs:
       version: ${{ steps.build.outputs.version }}
@@ -65,7 +65,7 @@ jobs:
     needs: build
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-24.04' }}
-    container: ubuntu:24.04
+    container: public.ecr.aws/docker/library/ubuntu:24.04
     timeout-minutes: 10
     permissions:
       contents: write

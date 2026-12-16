@@ -32,7 +32,7 @@ jobs:
     name: Python imports of ${{ matrix.package }} are in its depends
     runs-on: ${{ github.event.repository.private && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.CI_RUNNER_LIGHT || vars.CI_RUNNER) || 'ubuntu-24.04' }}
     # Arch's Python: the one the packages run on, and its standard library
-    container: archlinux:base
+    container: ghcr.io/archlinux/archlinux:base
     timeout-minutes: 5
     strategy:
       fail-fast: false

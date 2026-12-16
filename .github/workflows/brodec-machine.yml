@@ -72,7 +72,7 @@ jobs:
     # GitHub's hosted runner for now: a publish job stays there until a release on the paid runner is proven
     runs-on: ubuntu-latest
     container:
-      image: archlinux:base-devel
+      image: ghcr.io/archlinux/archlinux:base-devel
     timeout-minutes: 45
     steps:
       - name: git

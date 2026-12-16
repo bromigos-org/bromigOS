@@ -22,6 +22,7 @@ on:
       - brodec-faces
       - brodec-lab
       - brodec-machine
+      - browser tests
       - core tests
       - desktop tests
       - diagrams
@@ -29,6 +30,7 @@ on:
       - ghost setup tests
       - ghosts tests
       - homelab tests
+      - image pulls
       - install-smoke
       - iso-check
       - iso
@@ -37,6 +39,7 @@ on:
       - launcher
       - live tests
       - manual
+      - mcp image
       - media
       - package builds
       - package checks

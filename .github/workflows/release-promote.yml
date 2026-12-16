@@ -35,7 +35,7 @@ jobs:
     # a homelab runner for the private bucket, but not the packages one it waits for (see
     # release.yml); on GitHub's runner, the public bucket
     runs-on: ${{ github.event.repository.private && !inputs.hosted && vars.CI_RUNNER_SMOKE || 'ubuntu-latest' }}
-    container: archlinux:base
+    container: ghcr.io/archlinux/archlinux:base
     timeout-minutes: 180
     env:
       DRY_RUN: ${{ inputs.dry_run && '1' || '' }}

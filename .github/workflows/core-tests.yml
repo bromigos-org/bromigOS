@@ -54,7 +54,7 @@ jobs:
     # the package builder with a cargo cache of its own on the node.
     runs-on: ${{ github.event.repository.private && github.event_name != 'pull_request' && !inputs.hosted && vars.CI_RUNNER_PACKAGES || 'ubuntu-latest' }}
     container:
-      image: archlinux:base-devel
+      image: ghcr.io/archlinux/archlinux:base-devel
       volumes: ${{ github.event.repository.private && github.event_name != 'pull_request' && !inputs.hosted && vars.CI_RUNNER_PACKAGES && fromJSON('["/ci-cache:/ci-cache"]') || fromJSON('[]') }}
     timeout-minutes: 45
     steps:

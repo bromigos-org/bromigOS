@@ -7,7 +7,7 @@
 #
 #   docker build -f board/container/Containerfile -t bromigos-board board/container
 #   docker run -p 8080:8080 -e BOARD_ADDRESS=board.mylab.example -v board:/var/lib/bromigos-board bromigos-board
-FROM archlinux:base
+FROM ghcr.io/archlinux/archlinux:base
 
 LABEL org.opencontainers.image.source="https://github.com/bromigos-org/bromigOS" \
       org.opencontainers.image.title="bromigos-board" \

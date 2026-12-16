@@ -4,7 +4,7 @@
 #
 # Runs as user 10001 with a read-only root filesystem: it writes only to /data (its volume)
 # and /tmp. ffmpeg reads voice messages and pdftotext reads PDFs sent to VECTOR.
-FROM debian:trixie-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad
+FROM public.ecr.aws/docker/library/debian:trixie-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates ffmpeg poppler-utils \
     && rm -rf /var/lib/apt/lists/* \

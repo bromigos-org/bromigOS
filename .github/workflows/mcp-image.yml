@@ -28,6 +28,7 @@ on:
       - "lib/bromigos_mcp.py"
       - "lib/bromigos_seat.py"
       - ".github/workflows/mcp-image.yml"
+      - ".github/scripts/shellcheck.sh"
   workflow_dispatch:
 
 concurrency:
@@ -46,9 +47,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: shellcheck
-        run: >-
-          docker run --rm -v "$PWD:/src:ro" -w /src koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149
-          packaging/containers/bromigos-mcp/test.sh
+        run: .github/scripts/shellcheck.sh packaging/containers/bromigos-mcp/test.sh
       - name: Build from the published package
         run: docker build -f packaging/containers/bromigos-mcp/Containerfile -t bromigos-mcp:test packaging/containers/bromigos-mcp
       - name: Start it and use it, with this checkout's server

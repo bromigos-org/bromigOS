@@ -13,7 +13,7 @@
 # As a person's delegation instead of a seat (`serve --delegation`): BROMIGOS_DELEGATION_SUB,
 # BROMIGOS_DELEGATION_VAULT_ROLE and VAULT_ADDR, and the pod's ServiceAccount token; python-cryptography
 # signs each call's DPoP proof with VECTOR's key (lib/bromigos_delegate.py).
-FROM archlinux:base
+FROM ghcr.io/archlinux/archlinux:base
 
 LABEL org.opencontainers.image.source="https://github.com/bromigos-org/bromigOS" \
       org.opencontainers.image.title="bromigos-mcp" \

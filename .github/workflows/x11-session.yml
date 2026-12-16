@@ -26,7 +26,7 @@ jobs:
   starts:
     name: The X11 session starts (Xvfb)
     runs-on: ${{ (github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
-    container: archlinux:base
+    container: ghcr.io/archlinux/archlinux:base
     timeout-minutes: 10
     steps:
       - name: Packages (the session's optional dependencies, a virtual X server)

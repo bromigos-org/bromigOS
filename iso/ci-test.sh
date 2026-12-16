@@ -83,7 +83,7 @@ if [[ ${BROMIGOS_ISOTEST_IN_CONTAINER:-0} != 1 ]]; then
     exec docker run --rm --device /dev/kvm --network host "${mounts[@]}" \
         -e BROMIGOS_ISOTEST_IN_CONTAINER=1 -e BROMIGOS_ISOTEST_MEM -e BROMIGOS_ISOTEST_SMP -e BROMIGOS_VM_OWNER=none \
         -e GITHUB_ACTIONS -e BROMIGOS_ISOTEST_AVAIL_MIB -e BROMIGOS_ISOTEST_PASS_WAIT \
-        archlinux:latest "$here/ci-test.sh" "$iso" --out "$out" --suite "$suite" --jobs "$njobs" \
+        ghcr.io/archlinux/archlinux:latest "$here/ci-test.sh" "$iso" --out "$out" --suite "$suite" --jobs "$njobs" \
         ${profile:+--profile "$profile"} ${sbcert:+--secureboot-cert "$sbcert"} ${sbpkg:+--secureboot-package "$sbpkg"} "${dev[@]}"
 fi
 

@@ -80,5 +80,5 @@ addhost=(); [[ -n $hosts ]] && addhost=(--add-host "${hosts#* }:${hosts%% *}")
 # --privileged: pacstrap and arch-chroot mount proc/sys/dev in the work dir; mksquashfs
 # and xorriso need nothing special. The work dir is a volume (tmpfs would eat RAM).
 docker run --rm --privileged "${addhost[@]}" "${mounts[@]}" "${env[@]}" \
-    -w /src/iso archlinux:latest /src/iso/build-in-container.sh
+    -w /src/iso ghcr.io/archlinux/archlinux:latest /src/iso/build-in-container.sh
 ls -la "$out"/*.iso 2>/dev/null | tail -2

@@ -1,0 +1,68 @@
+# Every image CI starts in comes from a registry that needs no login, and pulls on the runners CI
+# uses (.github/scripts/image_pulls.py).
+#
+# On 2026-12-16 from about 20:17 UTC every job on GitHub's runners whose container was Docker Hub's
+# archlinux:base or archlinux:base-devel failed in "Initialize containers": Docker Hub answered the
+# runner "unauthorized: incorrect username or password", then "too many failed login attempts".
+# No workflow passed Docker Hub credentials; they were the runner's own. So CI pulls Arch Linux's
+# own images from GHCR (ghcr.io/archlinux/archlinux) and Docker's official images through Amazon's
+# public mirror (public.ecr.aws/docker/library), and this says, by name, when one of them stops
+# pulling: on a change to a workflow, a CI script or a Containerfile, and every three hours on the
+# default branch, where main watch opens its main-broken issue when it fails.
+name: image pulls
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/**"
+      - ".github/scripts/**"
+      - "iso/*.sh"
+      - "iso/fieldkit/*.sh"
+      - "packaging/ci/*.sh"
+      - "**/Containerfile*"
+      - "**/Dockerfile*"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/image-pulls.yml"
+      - ".github/scripts/image_pulls.py"
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-pulls-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: No CI image from Docker Hub
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m unittest discover -s .github/scripts -p 'test_image_pulls.py' -v
+      - run: python3 .github/scripts/image_pulls.py lint
+
+  pull:
+    name: Every CI image pulls on GitHub's runners
+    # GitHub's own runners, where job containers broke: a public repository's pull requests run there
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 .github/scripts/image_pulls.py pull
+
+  pull-paid:
+    name: Every CI image pulls on the paid runner
+    # the paid runner CI_RUNNER names, which most workflows use for this repository's own branches;
+    # in a public repository never the lab's (packaging/README.md)
+    if: vars.CI_RUNNER != '' && (github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ (github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 .github/scripts/image_pulls.py pull

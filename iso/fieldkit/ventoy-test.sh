@@ -57,7 +57,7 @@ make_stick() {
     rm -f "$part"; truncate -s "$len" "$part"
     local mounts=(-v "$(realpath "$part"):/part1.img" -v "$ventoy:/ventoy:ro") i=0
     for iso in "$@"; do mounts+=(-v "$(realpath "$iso"):/iso/$i-$(basename "$iso"):ro"); i=$((i + 1)); done
-    docker run --rm --privileged "${mounts[@]}" archlinux:latest bash -euc '
+    docker run --rm --privileged "${mounts[@]}" ghcr.io/archlinux/archlinux:latest bash -euc '
         xzcat /ventoy/tool/x86_64/mkexfatfs.xz > /tmp/mkexfatfs; chmod +x /tmp/mkexfatfs
         /tmp/mkexfatfs -n Ventoy -s 64 /part1.img >/dev/null
         # the container sees no loop device nodes: make them (the kernel exFAT driver mounts it)
