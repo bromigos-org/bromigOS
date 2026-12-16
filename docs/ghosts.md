@@ -609,9 +609,36 @@ The secret is asked without being shown (or read from a pipe, one value a line).
 
 **`bromigos ghosts schedule run ID --company NAME`** runs one now. It is an owner's choice on the job, the same as the card's Run now (`POST /v1/t/{company}/schedules/{id}/run`). The next tick carries it out with every guard a planned run has, on a Claude account that has room, so nobody picks an account by hand or retries a benched one. The command waits for the tick's answer, up to 15 minutes (`GET /v1/t/{company}/choices/{id}`), and prints its line: "Started: Morning brief runs now." or "Not started: …" (exit 3). `--no-wait` stops after the choice is queued.
 
-**`bromigos ghosts schedule add --company NAME`** queues a new job for the company's lead without writing its file by hand. At a terminal it asks four things: what the job is called, what it does each run, when it runs ("every Monday at 9:00"), and its model (the lab's model, free, by default; Claude, on plan tokens; or the lab's gateway, metered). Then it shows the exact text it will send and sends it only on `y` or `yes`; `--yes` skips the question, never the text (only `--json` leaves it out). `--title`, `--does`, `--when` and `--model local|claude|gateway` give the answers without being asked. Piped, or with `--json`, it never asks: the first three answers are needed, and it sends nothing without `--yes`. The text is one schedule action as JSON data, sent through the same write as `direct` (`POST /v1/t/{company}/direction`; owners only): `{"kind": "bromigos.schedule_action", "schema": 1, "action": "add", "company", "job": null, "title", "does", "when", "model_tier"}`, where `model_tier` is `local`, `subscription` (Claude) or `frontier` (the gateway). A job is a file in the company's control repository, in the engine's format, so the command writes no file and opens no pull request. What becomes of the action is the engine's.
+**`bromigos ghosts schedule add --company NAME`** queues a job request for VECTOR.
+At a terminal, it asks for the job's title, what it does each run, when it runs, and which model it uses.
+The lab's local model is the default. Use `--title`, `--does`, `--when` and
+`--model local|claude|gateway` to supply answers on the command line.
 
-With `--json`, it prints `ghosts.schedule_action`: `company`, `action`, `job`, `sent` (the action as sent), `status`, `direction_id` and `at`.
+The command shows the exact text before asking whether to send it. Answer `y` or
+`yes` to send. With `--yes`, it skips confirmation. In a pipe or with `--json`,
+supply `--title`, `--does`, `--when` and `--yes`. JSON mode reports the sent
+action in `sent` without a separate preview.
+
+The CLI sends one JSON action as the `text` of the owner-only direction write
+(`POST /v1/t/{company}/direction`), which `direct` also uses. A weekly digest
+using the default model sends this action.
+
+```json
+{
+  "kind": "bromigos.schedule_action",
+  "schema": 1,
+  "action": "add",
+  "company": "example-co",
+  "job": null,
+  "title": "Weekly digest",
+  "does": "Sum up the week's merged work",
+  "when": "every Monday at 9:00",
+  "model_tier": "local"
+}
+```
+
+The `claude` option sends `subscription` as the model tier and `gateway` sends
+`frontier`. Creating the job file and opening its pull request are engine work.
 
 **`bromigos ghosts acts`** shows making things, per company: the switch (on, off or stopped), the outward switch, and each budget: what was spent, what's left, the caps per act and per run, and what was refused or held today. These are the company's `switches` and `budget.*` connection rows.
 

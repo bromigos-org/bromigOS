@@ -10,6 +10,7 @@ merges or lists the job: that is the engine's, so no test adds the job to the st
 import copy
 import json
 import os
+import sys
 from unittest import mock
 
 from test_ghosts import CLI, Base, G  # noqa: F401
@@ -32,12 +33,14 @@ class Edit(Base):
     def assert_no_job_added(self):
         self.assertEqual(self.store.command.schedules, JOBS)
 
-    def at_terminal(self, answers):
+    def at_terminal(self, answers, before_confirmation=None):
         typed = iter(answers)
         asked = []
 
         def ask(prompt):
             asked.append(prompt)
+            if prompt == "Send it? [y/N] " and before_confirmation is not None:
+                before_confirmation()
             return next(typed)
         return mock.patch.multiple(CLI, interactive=lambda: True, ask=ask), asked
 
@@ -78,14 +81,25 @@ class Edit(Base):
         self.assert_no_job_added()
 
     def test_add_at_a_terminal_shows_the_text_and_confirms(self):
-        patch, asked = self.at_terminal(["Weekly digest", "Sum up the week", "every Monday at 9:00", "claude", "y"])
+        previews = []
+
+        def before_confirmation():
+            self.assertEqual(self.sent(), [])
+            previews.append(sys.stdout.getvalue())
+
+        patch, asked = self.at_terminal(
+            ["Weekly digest", "Sum up the week", "every Monday at 9:00", "claude", "y"],
+            before_confirmation=before_confirmation,
+        )
         with patch:
-            code, out, _ = self.run_cli("schedule", "add", "--company", "example-co")
+            code, _, _ = self.run_cli("schedule", "add", "--company", "example-co")
         self.assertEqual(code, 0)
         self.assertEqual(len(asked), 5)
         self.assertIn("When should it run", asked[2])
         self.assertIn("Send it? [y/N]", asked[4])
-        self.assertIn(self.sent()[-1]["text"], out)                     # the exact text, shown before the yes
+        self.assertEqual(len(self.sent()), 1)
+        self.assertEqual(previews, ["This goes to VECTOR for example-co, exactly as shown:\n"
+                                    + self.sent()[0]["text"] + "\n"])
         self.assertEqual(self.action()["model_tier"], "subscription")
         self.assert_no_job_added()
 
