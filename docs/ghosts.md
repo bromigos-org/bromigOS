@@ -609,6 +609,37 @@ The secret is asked without being shown (or read from a pipe, one value a line).
 
 **`bromigos ghosts schedule run ID --company NAME`** runs one now. It is an owner's choice on the job, the same as the card's Run now (`POST /v1/t/{company}/schedules/{id}/run`). The next tick carries it out with every guard a planned run has, on a Claude account that has room, so nobody picks an account by hand or retries a benched one. The command waits for the tick's answer, up to 15 minutes (`GET /v1/t/{company}/choices/{id}`), and prints its line: "Started: Morning brief runs now." or "Not started: …" (exit 3). `--no-wait` stops after the choice is queued.
 
+**`bromigos ghosts schedule add --company NAME`** queues a job request for VECTOR.
+At a terminal, it asks for the job's title, what it does each run, when it runs, and which model it uses.
+The lab's local model is the default. Use `--title`, `--does`, `--when` and
+`--model local|claude|gateway` to supply answers on the command line.
+
+The command shows the exact text before asking whether to send it. Answer `y` or
+`yes` to send. With `--yes`, it skips confirmation. In a pipe or with `--json`,
+supply `--title`, `--does`, `--when` and `--yes`. JSON mode reports the sent
+action in `sent` without a separate preview.
+
+The CLI sends one JSON action as the `text` of the owner-only direction write
+(`POST /v1/t/{company}/direction`), which `direct` also uses. A weekly digest
+using the default model sends this action.
+
+```json
+{
+  "kind": "bromigos.schedule_action",
+  "schema": 1,
+  "action": "add",
+  "company": "example-co",
+  "job": null,
+  "title": "Weekly digest",
+  "does": "Sum up the week's merged work",
+  "when": "every Monday at 9:00",
+  "model_tier": "local"
+}
+```
+
+The `claude` option sends `subscription` as the model tier and `gateway` sends
+`frontier`. Creating the job file and opening its pull request are engine work.
+
 **`bromigos ghosts acts`** shows making things, per company: the switch (on, off or stopped), the outward switch, and each budget: what was spent, what's left, the caps per act and per run, and what was refused or held today. These are the company's `switches` and `budget.*` connection rows.
 
 **`bromigos ghosts acts stop --company NAME`** stops every act of one company at once; `acts start` lifts the stop. Only a founder can do this. The lab's receiver writes the stop (`POST /v1/connect/acts/stop` with `{"company", "stopped"}`), and the broker refuses every act within about two minutes. The command then waits until the lab itself reports the switch as stopped or started. If the lab hasn't reported it within ten minutes, the command exits 5 and points at `bromigos lab doctor`. A receiver older than this route answers 404, and the command says so.
@@ -949,6 +980,7 @@ Every `--json` output is an object with `"schema": 1` and a `kind`:
 | `tracker --json` | `ghosts.tracker` | `companies`, `items`, `cycles`, `modules`, `projects`, and the three stale fields |
 | `feedback --json` | `ghosts.feedback` | `company`, `target`, `status`, `feedback_id`, `at` |
 | `direct --json` | `ghosts.direction` | `company`, `status`, `direction_id`, `at` |
+| `schedule add --json --yes` | `ghosts.schedule_action` | `company`, `action`, `job`, `sent`, `status`, `direction_id`, `at` |
 | `show REF --json` | `ghosts.show` | `company`, `session` (the store's record with `work`, `attempts`, `provider_refs`, `capabilities`), `events`, and the three stale fields |
 | `show brodec:<job> --json` (from brodecd) | `ghosts.local_job` | `job` |
 | `watch REF --json` | `ghosts.event` | one object a line: `company`, `session_id`, `event` |
