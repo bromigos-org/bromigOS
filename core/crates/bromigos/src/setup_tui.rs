@@ -172,6 +172,12 @@ fn vector_page(fit: &bromigos_core::llamacpp::Fit) -> Page {
 
 /// The pages for `sections` (all, or one), from what's known.
 pub fn pages(cx: &Context, sections: &[&str]) -> Vec<Page> {
+    pages_on(cx, sections, &bromigos_core::snapshot::RootFs)
+}
+
+/// The pages, with this machine's hardware read from `machine` (`bromigos hw`'s detection;
+/// the root file system for `pages`, a machine in files for a test).
+fn pages_on(cx: &Context, sections: &[&str], machine: &dyn bromigos_core::snapshot::Files) -> Vec<Page> {
     let mut out = vec![];
     for s in sections {
         match *s {
@@ -362,7 +368,7 @@ pub fn pages(cx: &Context, sections: &[&str]) -> Vec<Page> {
                 });
             }
             "vector" => out.push(vector_page(&bromigos_core::llamacpp::recommend(
-                &bromigos_core::hw::detect(&bromigos_core::snapshot::RootFs),
+                &bromigos_core::hw::detect(machine),
             ))),
             "voice" => out.push(Page {
                 section: "voice",
@@ -1236,8 +1242,54 @@ mod vector_page_tests {
         }
     }
 
+    /// What setup knows besides the hardware: nothing in particular (no monitors, no
+    /// homelab, no ComfyUI).
+    fn cx() -> Context {
+        Context {
+            monitors: vec![],
+            aur: String::new(),
+            aur_on: true,
+            hardware: String::new(),
+            hardware_todo: false,
+            themes: vec!["wick".into()],
+            current_theme: "wick".into(),
+            dens: vec![],
+            homelab_installed: false,
+            homelab_ai: false,
+            nolgia_installed: false,
+            gpu: false,
+            x11_reasons: vec![],
+            servers: vec![],
+            peripherals: vec![],
+            accessibility: Settings::default(),
+            lite_reasons: vec![],
+        }
+    }
+
+    /// `bromigos setup vector`'s page, the way setup builds it: `pages`, with the machine
+    /// read from `m` instead of the root file system.
     fn page_for(m: &Mem) -> Page {
-        vector_page(&bromigos_core::llamacpp::recommend(&bromigos_core::hw::detect(m)))
+        let mut ps = pages_on(&cx(), &["vector"], m);
+        assert_eq!(ps.len(), 1);
+        ps.remove(0)
+    }
+
+    #[test]
+    fn the_whole_first_run_answers_llama_cpp_on_a_cpu_only_machine() {
+        // every section, as `bromigos setup` with no section asks them, and Enter on each
+        // page: nobody picks a backend, setup's own choice is the answer
+        let m = Mem::default().gpu("0000:03:00.0", "1A03:2000", "ast", "card0", &["VGA-1"]);
+        let ps = pages_on(&cx(), bromigos_core::setup::SECTIONS, &m);
+        assert!(ps.iter().any(|p| p.section == "vector"), "the first run asks VECTOR's brain");
+        let v = answers(&ps, &[]).vector.expect("the first run answers VECTOR's brain");
+        assert_eq!(v.backend, "llamacpp");
+        assert_eq!(v.base_url.as_deref(), Some(bromigos_core::llamacpp::URL));
+        // the same first run on two NVIDIA cards answers Ollama: the default follows the machine
+        let two = Mem::default()
+            .gpu("0000:01:00.0", "10DE:2F04", "nvidia", "card0", &["DP-1"])
+            .gpu("0000:02:00.0", "10DE:2F04", "nvidia", "card1", &[]);
+        let ps = pages_on(&cx(), bromigos_core::setup::SECTIONS, &two);
+        assert_eq!(answers(&ps, &[]).vector.unwrap().backend, "ollama");
     }
 
     #[test]
