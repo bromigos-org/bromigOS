@@ -15,6 +15,14 @@ use serde_json::Value;
 /// Held while a script is written and while a child is spawned (ETXTBSY, as in cli.rs).
 static FORK: Mutex<()> = Mutex::new(());
 
+// Pacman 6.0.2, LC_ALL=C, 2026-12-16. The core.db and extra.db snapshots
+// came from https://geo.mirror.pkgbuild.com/ (core/os/x86_64 and extra/os/x86_64).
+// `pacman -S --needed --noconfirm --print --print-format '%r/%n %v' TARGET`
+// exited 0 for each target below. These are the requested targets' output rows.
+// On the same DBs, llama.cpp exited 1 with "error: target not found: llama.cpp".
+// With an empty extra.db, llama-cpp exited 1 with "error: target not found: llama-cpp".
+const SYNC_TARGETS: &str = "extra/llama-cpp 1.1.1-1\nextra/ggml-vulkan 1.2.0-3\nextra/ggml-cuda 1.2.0-3\nextra/ollama 0.40.22-2\n";
+
 struct Sandbox {
     dir: tempfile::TempDir,
 }
@@ -29,19 +37,23 @@ impl Sandbox {
         }
         let calls = s.p("calls").display().to_string();
         let installed = s.p("installed").display().to_string();
+        let sync_targets = s.p("sync-targets").display().to_string();
         fs::write(s.p("installed"), "").unwrap();
+        fs::write(s.p("sync-targets"), SYNC_TARGETS).unwrap();
         // pacman 6.0.2, checked 2026-12-16: `-Q llama-cpp` with an empty local database
         // and `-S --needed llama-cpp` as a regular user both exit 1 with the errors below.
+        // `-Q llama.cpp` also exits 1 with "error: package 'llama.cpp' was not found".
         // llamacpp::pacman_has reads only the query's exit status.
         s.script(
             "pacman",
             &format!(
                 r#"#!/bin/sh
-has() {{ while IFS= read -r l; do [ "$l" = "$1" ] && return 0; done < '{installed}'; return 1; }}
 case "$1" in
   -Q)
     [ "$#" -eq 2 ] || {{ echo "pacman stand-in: -Q takes one package here" >&2; exit 1; }}
-    has "$2" && {{ echo "$2 1-1"; exit 0; }}
+    while read -r name version; do
+      [ "$name" = "$2" ] && {{ echo "$name $version"; exit 0; }}
+    done < '{installed}'
     echo "error: package '$2' was not found" >&2; exit 1 ;;
   -S*)
     echo "error: you cannot perform this operation unless you are root." >&2; exit 1 ;;
@@ -54,8 +66,8 @@ esac
         // sudo 1.9.15p5 `--help` documents forwarding a command and its arguments.
         // Checked 2026-12-16 with sudo and pacman 6.0.2 against an empty sync database:
         // no target (`-S --needed`) and an unknown target (`-S --needed --print llama.cpp`)
-        // both exit 1 with the errors below. Limit accepted calls to setup's install
-        // command and package names (docs/llama-cpp.md:13-30).
+        // both exit 1 with the errors below. Resolve targets from the scenario's recorded
+        // sync rows before updating the installed database.
         s.script(
             "sudo",
             &format!(
@@ -65,13 +77,18 @@ echo "sudo $*" >> '{calls}'
 shift 3
 [ "$1" = --noconfirm ] && shift
 [ "$#" -gt 0 ] || {{ echo "error: no targets specified (use -h for help)" >&2; exit 1; }}
+resolve() {{
+  while read -r target version; do
+    [ "${{target#*/}}" = "$1" ] && {{ echo "$version"; return 0; }}
+  done < '{sync_targets}'
+  echo "error: target not found: $1" >&2
+  return 1
+}}
+for p; do resolve "$p" > /dev/null || exit 1; done
 for p; do
-  case "$p" in
-    llama-cpp|ggml-vulkan|ggml-cuda|ollama) ;;
-    *) echo "error: target not found: $p" >&2; exit 1 ;;
-  esac
+  version=$(resolve "$p") || exit 1
+  printf '%s %s\n' "$p" "$version" >> '{installed}'
 done
-for p; do echo "$p" >> '{installed}'; done
 "#
             ),
         );
@@ -84,7 +101,7 @@ for p; do echo "$p" >> '{installed}'; done
             &format!(
                 r#"#!/bin/sh
 echo "systemctl $*" >> '{calls}'
-has() {{ while IFS= read -r l; do [ "$l" = "$1" ] && return 0; done < '{installed}'; return 1; }}
+has() {{ while read -r name version; do [ "$name" = "$1" ] && return 0; done < '{installed}'; return 1; }}
 [ "$#" -eq 4 ] && [ "$1" = --user ] && [ "$2" = enable ] && [ "$3" = --now ] || {{ echo "systemctl stand-in: unsupported: $*" >&2; exit 1; }}
 if [ "$4" = llama-server.service ] && has llama-cpp; then
   echo "Created symlink '$HOME/.config/systemd/user/default.target.wants/llama-server.service' -> '/usr/lib/systemd/user/llama-server.service'." >&2
@@ -237,8 +254,31 @@ fn amd_graphics_get_the_vulkan_plugin_too() {
 }
 
 #[test]
-fn the_stand_ins_refuse_what_the_real_commands_refuse() {
+fn setup_stops_when_pacman_cannot_resolve_llama_cpp() {
     let s = Sandbox::new();
+    fs::write(s.p("sync-targets"), "").unwrap();
+    let o = s.setup_vector();
+    assert_eq!(o.status.code(), Some(1), "{o:?}");
+    let doc: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(doc["setup"][0]["section"], "vector", "{doc}");
+    assert_eq!(doc["setup"][0]["ok"], false, "{doc}");
+    assert!(
+        doc["setup"][0]["detail"]
+            .as_str()
+            .unwrap()
+            .contains("`sudo pacman -S --needed --noconfirm llama-cpp` exited 1"),
+        "{doc}"
+    );
+    assert_eq!(s.calls(), ["sudo pacman -S --needed --noconfirm llama-cpp"]);
+    assert!(!s.p("home/.config/bromigos/homelab.toml").exists());
+    assert!(!s.p("home/.config/bromigos/vector/vector.toml").exists());
+
+    fs::write(s.p("sync-targets"), SYNC_TARGETS).unwrap();
+    let (c, e) = s.stub(&["pacman", "-Q", "llama.cpp"]);
+    assert_eq!(
+        (c, e.trim()),
+        (1, "error: package 'llama.cpp' was not found")
+    );
     // before llama-cpp is installed: no package, no unit
     let (c, e) = s.stub(&["pacman", "-Q", "llama-cpp"]);
     assert_eq!(
