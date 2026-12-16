@@ -54,9 +54,20 @@ class Declared(unittest.TestCase):
             with self.subTest(pair=(a, b)):
                 self.assertFalse(CHECK.declared(a, b))
 
-    def test_the_declared_pair_keeps_one_palette_today(self):
-        self.assertEqual(CHECK.palette("mire"), CHECK.palette("wick-mire"))
-        self.assertTrue(CHECK.palette("mire"))
+    def write_theme(self, root, name, text):
+        os.makedirs(os.path.join(root, "themes", name))
+        with open(os.path.join(root, "themes", name, "colors.toml"), "w") as f:
+            f.write(text)
+
+    def test_palette_reads_colours_not_comments(self):
+        root = tempfile.mkdtemp(prefix="theme-palette-")
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        self.write_theme(root, "a", '# the world\nprimary = "#b8e05a"   # firefly\n[colors]\ncyan = "#58e0e8"\n')
+        self.write_theme(root, "b", '# the den in the world\'s colours\nprimary = "#b8e05a"\n[colors]\ncyan = "#58e0e8"\n')
+        self.write_theme(root, "c", 'primary = "#b8e05a"\n[colors]\ncyan = "#58e0e9"\n')
+        self.assertEqual(CHECK.palette("a", root), {"primary": "#b8e05a", "colors": {"cyan": "#58e0e8"}})
+        self.assertEqual(CHECK.palette("a", root), CHECK.palette("b", root))
+        self.assertNotEqual(CHECK.palette("a", root), CHECK.palette("c", root))
 
     def test_every_declared_theme_ships(self):
         for pair in CHECK.SAME_PALETTE:
