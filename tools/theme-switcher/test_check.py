@@ -2,8 +2,9 @@
 
 Mire and Wick · Mire wear one palette on purpose (docs/theming.md, "The den in a world's
 colours"), so their previews may match; any other pair of previews that matches is still a
-failure. The pictures here are drawn with Pillow, one flat colour per theme, standing in for
-render.sh's previews; the themes are this checkout's own.
+failure. Run checks the rules on the differences flat previews measure, without Pillow;
+Pictures draws those previews with Pillow, one flat colour per theme, standing in for
+render.sh's, and runs check.py end to end. The themes are this checkout's own.
 
     python3 -m unittest discover -s tools/theme-switcher -v
 """
@@ -11,6 +12,7 @@ import glob
 import importlib.machinery
 import importlib.util
 import io
+import itertools
 import json
 import os
 import shutil
@@ -87,42 +89,36 @@ class Declared(unittest.TestCase):
         self.assertIsNone(CHECK.closest({("mire", "wick-mire"): 0.0}))
 
 
-class Run(unittest.TestCase):
-    """check.py OUTDIR on stand-in previews: one flat colour per theme. These need Pillow, as
-    check.py does, and fail without it rather than skip, so a pass means they ran."""
+def flat_colours(same=()):
+    """One flat colour per shipped theme, each its own grey-blue, except that each pair in `same`
+    gets one colour for both."""
+    colour = {t: (40 + 9 * i, 60 + 5 * i, 200 - 7 * i) for i, t in enumerate(THEMES)}
+    for a, b in same:
+        colour[b] = colour[a]
+    return colour
 
-    def setUp(self):
-        if not HAVE_PIL:
-            self.fail("Pillow is not installed: check.py and these tests need it (python3-pil, python-pillow)")
-        self.out = tempfile.mkdtemp(prefix="theme-switcher-check-")
-        self.addCleanup(shutil.rmtree, self.out, ignore_errors=True)
-        os.makedirs(os.path.join(self.out, "previews"))
 
-    def draw(self, same=()):
-        """A preview for every shipped theme, each its own grey-blue, except that each pair in
-        `same` gets one picture for both."""
-        colour = {t: (40 + 9 * i, 60 + 5 * i, 200 - 7 * i) for i, t in enumerate(THEMES)}
-        for a, b in same:
-            colour[b] = colour[a]
-        for t in THEMES:
-            stem = os.path.join(self.out, "previews", f"{t}-0123456789ab")
-            Image.new("RGB", (1280, 720), colour[t]).save(stem + ".jpg", quality=95)
-            with open(stem + ".json", "w") as f:
-                json.dump({"desktop": "composed", "pieces": sorted(CHECK.PIECES), "background": "still",
-                           "seconds": 1}, f)
-        Image.new("RGB", (1366, 768)).save(os.path.join(self.out, "switcher-1366x768.png"))
+def flat_difference(ca, cb):
+    """check.py's difference() for two previews of one flat colour each: in every region the
+    mean difference per channel is the gap between the two colours. Pictures pins this to
+    what Pillow measures on real JPEG previews."""
+    return sum(abs(x - y) for x, y in zip(ca, cb)) / 3
 
-    def run_check(self, root=None):
-        import sys
-        argv = sys.argv
-        sys.argv = ["check.py", self.out, "1366x768"]
-        buf = io.StringIO()
-        try:
-            with redirect_stdout(buf):
-                rc = CHECK.main(root or CHECK.ROOT)
-        finally:
-            sys.argv = argv
-        return rc, buf.getvalue()
+
+def copy_themes(case):
+    """A root holding a copy of every shipped theme's colors.toml, as check.py reads them."""
+    root = tempfile.mkdtemp(prefix="theme-switcher-root-")
+    case.addCleanup(shutil.rmtree, root, ignore_errors=True)
+    for t in THEMES:
+        os.makedirs(os.path.join(root, "themes", t))
+        shutil.copy(os.path.join(ROOT, "themes", t, "colors.toml"), os.path.join(root, "themes", t))
+    return root
+
+
+class Cases:
+    """The colour check's cases, run two ways: Run feeds check.py's colour_rules() the
+    differences flat previews measure (no Pillow needed); Pictures draws the previews and runs
+    check.py's main() on them (Pillow)."""
 
     def colour_lines(self, text):
         return [l for l in text.splitlines() if "differs from every other" in l or "one palette" in l]
@@ -148,24 +144,15 @@ class Run(unittest.TestCase):
         self.assertEqual(rc, 1, text)
         self.assertIn("closest: nord and rime, 0.0", text)
 
-    def copy_themes(self):
-        """A root holding a copy of every shipped theme's colors.toml, as check.py reads them."""
-        root = tempfile.mkdtemp(prefix="theme-switcher-root-")
-        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
-        for t in THEMES:
-            os.makedirs(os.path.join(root, "themes", t))
-            shutil.copy(os.path.join(ROOT, "themes", t, "colors.toml"), os.path.join(root, "themes", t))
-        return root
-
     def test_the_copied_themes_pass_as_shipped(self):
-        root = self.copy_themes()
+        root = copy_themes(self)
         self.draw(same=[("mire", "wick-mire")])
         rc, text = self.run_check(root)
         self.assertEqual(rc, 0, text)
         self.assertIn("PASS  mire and wick-mire may match: one palette on purpose (their colors.toml equal)", text)
 
     def test_a_declared_pair_whose_palettes_part_fails(self):
-        root = self.copy_themes()
+        root = copy_themes(self)
         path = os.path.join(root, "themes", "wick-mire", "colors.toml")
         with open(path) as f:
             text = f.read()
@@ -177,6 +164,75 @@ class Run(unittest.TestCase):
         self.assertEqual(rc, 1, text)
         self.assertIn("FAIL  mire and wick-mire may match: one palette on purpose (their colors.toml differ)", text)
 
+
+class Run(Cases, unittest.TestCase):
+    """check.py's colour rules (colour_rules: the declared pair, its palettes, the closest other
+    pair) on the differences of flat stand-in previews. Needs no Pillow."""
+
+    def draw(self, same=()):
+        colour = flat_colours(same)
+        self.diffs = {(a, b): flat_difference(colour[a], colour[b])
+                      for a, b in itertools.combinations(sorted(THEMES), 2)}
+
+    def run_check(self, root=None):
+        lines, fails = [], []
+
+        def check(ok, what):
+            lines.append(f"{'PASS' if ok else 'FAIL'}  {what}")
+            if not ok:
+                fails.append(what)
+
+        CHECK.colour_rules(self.diffs, root or CHECK.ROOT, check)
+        return (1 if fails else 0), "\n".join(lines)
+
+
+class Pictures(Cases, unittest.TestCase):
+    """check.py OUTDIR end to end on stand-in previews drawn with Pillow: one flat colour per
+    theme. These need Pillow, as check.py does, and fail without it rather than skip, so a pass
+    means they ran."""
+
+    def setUp(self):
+        if not HAVE_PIL:
+            self.fail("Pillow is not installed: check.py and these tests need it (python3-pil, python-pillow)")
+        self.out = tempfile.mkdtemp(prefix="theme-switcher-check-")
+        self.addCleanup(shutil.rmtree, self.out, ignore_errors=True)
+        os.makedirs(os.path.join(self.out, "previews"))
+
+    def draw(self, same=()):
+        colour = flat_colours(same)
+        for t in THEMES:
+            stem = os.path.join(self.out, "previews", f"{t}-0123456789ab")
+            Image.new("RGB", (1280, 720), colour[t]).save(stem + ".jpg", quality=95)
+            with open(stem + ".json", "w") as f:
+                json.dump({"desktop": "composed", "pieces": sorted(CHECK.PIECES), "background": "still",
+                           "seconds": 1}, f)
+        Image.new("RGB", (1366, 768)).save(os.path.join(self.out, "switcher-1366x768.png"))
+
+    def run_check(self, root=None):
+        import sys
+        argv = sys.argv
+        sys.argv = ["check.py", self.out, "1366x768"]
+        buf = io.StringIO()
+        try:
+            with redirect_stdout(buf):
+                rc = CHECK.main(root or CHECK.ROOT)
+        finally:
+            sys.argv = argv
+        return rc, buf.getvalue()
+
+    def test_flat_difference_is_what_pillow_measures(self):
+        # JPEG keeps a flat colour to within 1 per channel, so two previews' gap may move by up
+        # to 2; the verdict against MIN_DIFF must agree, and one colour for both must measure 0.
+        self.draw(same=[("mire", "wick-mire")])
+        colour = flat_colours(same=[("mire", "wick-mire")])
+        ims = {t: Image.open(os.path.join(self.out, "previews", f"{t}-0123456789ab.jpg")).convert("RGB")
+               for t in THEMES}
+        for a, b in itertools.combinations(sorted(THEMES), 2):
+            measured, flat = CHECK.difference(ims[a], ims[b]), flat_difference(colour[a], colour[b])
+            with self.subTest(pair=(a, b), measured=measured, flat=flat):
+                self.assertAlmostEqual(measured, flat, delta=2.0)
+                self.assertEqual(measured >= CHECK.MIN_DIFF, flat >= CHECK.MIN_DIFF)
+        self.assertEqual(CHECK.difference(ims["mire"], ims["wick-mire"]), 0.0)
 
 if __name__ == "__main__":
     unittest.main()

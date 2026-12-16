@@ -63,6 +63,27 @@ def closest(diffs):
     return worst
 
 
+def difference(a, b):
+    """How far apart two previews are where the theme shows: the mean difference per channel in
+    the closer of REGIONS (needs Pillow)."""
+    return min(sum(ImageStat.Stat(ImageChops.difference(a.crop(r), b.crop(r))).mean) / 3 for r in REGIONS)
+
+
+def colour_rules(diffs, root, check):
+    """The all-pairs colour check on the measured differences, {(a, b): difference}: a declared
+    pair passes while its two colors.toml hold one palette, and the closest other pair must
+    differ by MIN_DIFF. check(ok, what) reports each line."""
+    for a, b in sorted(tuple(sorted(p)) for p in SAME_PALETTE):
+        if (a, b) in diffs:
+            same = palette(a, root) == palette(b, root)
+            check(same, f"{a} and {b} may match: one palette on purpose "
+                        f"(their colors.toml {'equal' if same else 'differ'})")
+    worst = closest(diffs)
+    if worst:
+        check(worst[0] >= MIN_DIFF, f"every preview differs from every other in the theme's colours "
+                                    f"(closest: {worst[1]} and {worst[2]}, {worst[0]:.1f} >= {MIN_DIFF})")
+
+
 def main(root=ROOT):
     out = sys.argv[1]
     sizes = sys.argv[2:] or SIZES
@@ -102,17 +123,8 @@ def main(root=ROOT):
         previews[t] = im
     diffs = {}
     for a, b in itertools.combinations(sorted(previews), 2):
-        diffs[(a, b)] = min(sum(ImageStat.Stat(ImageChops.difference(previews[a].crop(r), previews[b].crop(r))).mean) / 3
-                            for r in REGIONS)
-    for a, b in sorted(tuple(sorted(p)) for p in SAME_PALETTE):
-        if (a, b) in diffs:
-            same = palette(a, root) == palette(b, root)
-            check(same, f"{a} and {b} may match: one palette on purpose "
-                        f"(their colors.toml {'equal' if same else 'differ'})")
-    worst = closest(diffs)
-    if worst:
-        check(worst[0] >= MIN_DIFF, f"every preview differs from every other in the theme's colours "
-                                    f"(closest: {worst[1]} and {worst[2]}, {worst[0]:.1f} >= {MIN_DIFF})")
+        diffs[(a, b)] = difference(previews[a], previews[b])
+    colour_rules(diffs, root, check)
     for s in sizes:
         p = os.path.join(out, f"switcher-{s}.png")
         if not os.path.exists(p):
