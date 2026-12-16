@@ -13,7 +13,7 @@ real readings, your homelab is on screen, and an AI with a voice lives on your d
 [![install-smoke](https://github.com/bromigos-org/bromigOS/actions/workflows/install-smoke.yml/badge.svg?branch=main)](https://github.com/bromigos-org/bromigOS/actions/workflows/install-smoke.yml)
 [![iso-check](https://github.com/bromigos-org/bromigOS/actions/workflows/iso-check.yml/badge.svg?branch=main)](https://github.com/bromigos-org/bromigOS/actions/workflows/iso-check.yml)
 
-[Install](#install) · [Manual](manual/src/index.md) · [Docs](docs/README.md) ·
+[Install](#install) · [Manual](https://pkgs.bromigos.org/bromigos/manual/index.html) · [Docs](docs/README.md) ·
 [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) ·
 [Website](https://bromigos.org/os)
 
@@ -115,6 +115,12 @@ Dialogs support arrows and Enter, with Cancel selected before destructive change
 Its provisioner creates reviewed VM and Kubernetes plans, with monitoring.
 `bromigos lab maintenance` guides an ordered shutdown and startup for rack work.
 `bromigos lab power` reads supported PDU outlets and plans reviewed power changes.
+On a bromigOS Server, the **Lab board** shows the lab in a browser on your home network:
+each machine, your drives and backups, your apps and what your lab is making
+([the Lab board](https://pkgs.bromigos.org/bromigos/manual/lab-board.html)). If a fleet of coding agents works through your
+repositories, `bromigos lab tasks` and a Tasks card show what needs you and what's being
+worked on. `bromigos lab connectors` lists the outside services an agent in your lab could
+use and what each one needs.
 All of it stays off until you set it up.
 
 ![bromigos lab in a terminal: cards for nodes, GPUs, services, models, GitOps apps,
@@ -151,6 +157,22 @@ and `bromigos bluetooth` (with `bromigos bluetooth tui` in the terminal). See
 [Playing games](manual/src/games.md#for-power-users),
 [Hardware](manual/src/hardware.md#for-power-users) and
 [Bluetooth](manual/src/bluetooth.md#for-power-users).
+
+### Dictation
+
+Hold the Menu key to dictate into the selected app. A panel at the top centre shows
+microphone activity and your words. Release to insert the text and dismiss the panel.
+See [Dictation](manual/src/dictation.md).
+
+### Den TV controls
+
+Skip advances the channel's saved schedule; switching away and back keeps its progress.
+
+Control each den screen with its hover menu, the MEDIA remote or your number pad.
+Use **SKIP** in the hover menu or MEDIA widget to play the next item.
+The full-screen player has a volume slider that opens when you hover its speaker.
+Choose an episode, movie or YouTube video from Den TV, the media library or VECTOR.
+See [the den controls](manual/src/themes-and-worlds.md#den-tv-controls).
 
 ## Nineteen themes
 
@@ -260,8 +282,8 @@ No internet needed. A smaller ISO for repair, the lab and servers, on the same
 menu: fix a bromigOS install that won't start (a black screen, a broken boot menu, a bad
 update), image or erase disks, run the lab console, or install **bromigOS Server**, the
 headless edition, with no network. Every bromigOS install also has it in its boot menu,
-and the desktop ISO's menu has a **Field Kit (repair, lab and tools)** entry. See [docs/fieldkit.md](docs/fieldkit.md) and
-[docs/server.md](docs/server.md).
+and the desktop ISO's menu has a **Field Kit (repair, lab and tools)** entry. See the manual's [Field Kit](https://pkgs.bromigos.org/bromigos/manual/fieldkit.html) and
+[bromigOS Server](https://pkgs.bromigos.org/bromigos/manual/server.html) pages.
 
 More detail: the manual's [Install](manual/src/install.md) page, and
 [docs/install.md](docs/install.md) and [docs/iso.md](docs/iso.md) for what each step does.
@@ -315,7 +337,8 @@ Each machine follows a *channel*. The default, `stable`, gets tagged releases.
 
 ## Read more
 
-- **[The manual](manual/src/index.md)** explains how to use bromigOS. Start with
+- **[The manual](https://pkgs.bromigos.org/bromigos/manual/index.html)** explains how to use bromigOS (its source is in
+  [manual/src](manual/src/index.md)). Start with
   [Getting around](manual/src/desktop.md) and [Common tasks](manual/src/common-tasks.md).
   Its [glossary](manual/src/glossary.md) defines every bromigOS term.
 - **[docs/](docs/README.md)** explains how bromigOS is built and how to extend it with
@@ -330,8 +353,10 @@ Each machine follows a *channel*. The default, `stable`, gets tagged releases.
 
 bromigOS is in early access. Installing on Arch, the ISO, updates with rollback, the
 themes and worlds, VECTOR, the widgets, Settings and the homelab console all work today.
-Lab provisioning now includes Proxmox and KVM VMs, cluster growth and monitoring.
-Further service setup and Git-based changes remain planned. The decisions
+So do bromigOS Server and the Field Kit ISO, the Lab board, the Creation studio, your
+server's apps from the command line, and backups with test restores and a Go Bag copy.
+Lab provisioning includes Proxmox and KVM VMs, cluster growth and monitoring.
+What changed in each release is in [What's new](https://pkgs.bromigos.org/bromigos/manual/whats-new.html). The decisions
 are in [docs/PLAN.md](docs/PLAN.md).
 
 ## The story behind it
@@ -350,19 +375,3 @@ records where each one comes from and whether it may ship.
 
 bromigOS is based on Arch Linux. It is not affiliated with or endorsed by the Arch Linux
 project.
-
-## Dictation
-
-Hold the Menu key to dictate into the selected app. A panel at the top centre shows
-microphone activity and your words. Release to insert the text and dismiss the panel.
-See [Dictation](manual/src/dictation.md).
-
-## Den TV controls
-
-Skip advances the channel's saved schedule; switching away and back keeps its progress.
-
-Control each den screen with its hover menu, the MEDIA remote or your number pad.
-Use **SKIP** in the hover menu or MEDIA widget to play the next item.
-The full-screen player has a volume slider that opens when you hover its speaker.
-Choose an episode, movie or YouTube video from Den TV, the media library or VECTOR.
-See [the den controls](manual/src/themes-and-worlds.md#den-tv-controls).
