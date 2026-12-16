@@ -133,6 +133,16 @@ class ReadTools(Base):
         self.assertEqual([r["short_id"] for r in got["runs"]], ["GS-12", "GS-13"])
         self.assertEqual(got["runs"][0]["writer"]["model"], "Claude Opus")
         self.assertEqual([r["short_id"] for r in self.call("runs", {"company": "example-co", "ghost": "ADA"})[1]["runs"]], ["GS-13"])
+        # The store's own shape: the ghost as a record, named by id, job, name or "Job · Name" (2026-12-16: an Internal server error).
+        before = F.ROW2["ghost"]
+        F.ROW2["ghost"] = {"id": "designer", "roster": "public", "assigned_by": "registry"}
+        self.addCleanup(F.ROW2.__setitem__, "ghost", before)
+        for word in ("designer", "Designer", "Diego", "Designer · Diego", "@designer"):
+            failed, got = self.call("runs", {"company": "example-co", "ghost": word})
+            self.assertFalse(failed, got)
+            self.assertEqual([r["short_id"] for r in got["runs"]], ["GS-13"], word)
+            self.assertEqual((got["runs"][0]["ghost"], got["runs"][0]["ghost_id"]), ("Designer · Diego", "designer"), "named, as its schema says")
+        self.assertEqual(self.call("runs", {"company": "example-co", "ghost": "tester"})[1]["runs"], [])
         self.assertEqual([r["short_id"] for r in self.call("runs", {"company": "example-co", "model": "opus"})[1]["runs"]], ["GS-12"])
         _f, got = self.call("runs", {"company": "example-co", "ticket": "example-co/widgets#34"})
         self.assertEqual([r["short_id"] for r in got["runs"]], ["GS-12"])

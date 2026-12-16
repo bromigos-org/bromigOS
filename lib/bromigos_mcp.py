@@ -105,6 +105,7 @@ import time
 
 import bromigos_ghostmail as M
 import bromigos_ghosts as G
+import bromigos_ghostwords as W
 
 SLUG = {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$", "description": "A company's short name, such as bromigos."}
 COMPANIES = {"type": "array", "items": SLUG, "maxItems": 10,
@@ -518,12 +519,21 @@ def _count(block):
     return block.get("count") if isinstance(block, dict) and isinstance(block.get("count"), int) else None
 
 
+def _ghost_words(ghost):
+    """(the ghost as its name says it, "Designer · Diego"; its cast id): the store sends a run's ghost as
+    {id, roster, assigned_by, identity_version}, which the tools' outputSchema (a string) refused."""
+    if isinstance(ghost, dict):
+        return (W.ghost_name(ghost) or None), (W.ghost_id(ghost.get("id")) if isinstance(ghost.get("id"), str) else None)
+    return ghost, (W.ghost_id(ghost) if isinstance(ghost, str) else None)
+
+
 def _short(row):
     """A session row as the coordinator reads it."""
     snap = row.get("snapshot") if isinstance(row.get("snapshot"), dict) else {}
+    ghost, ghost_id = _ghost_words(row.get("ghost"))
     return {k: v for k, v in {
         "ref": row.get("short_id") or row.get("session_id"), "short_id": row.get("short_id"), "session_id": row.get("session_id"), "kind": row.get("kind"), "title": row.get("title"),
-        "lane": snap.get("lane"), "phrase": snap.get("phrase"), "ghost": row.get("ghost"), "waits_for": row.get("waits_for"),
+        "lane": snap.get("lane"), "phrase": snap.get("phrase"), "ghost": ghost, "ghost_id": ghost_id, "waits_for": row.get("waits_for"),
         "mover": row.get("mover"), "writer": row.get("writer"), "reviewer": row.get("reviewer"),
         "updated_at": row.get("updated_at"), "closed_at": row.get("closed_at")}.items() if v is not None}
 
@@ -829,10 +839,16 @@ class Tools:
             page = self._get(f"/v1/t/{G.q(slug)}/sessions", {"kind": "fleet_task", "lane": lane, "q": q, "limit": 200 if (ghost or model) else limit})
             rows = G.rows_of(page)
         out = []
+        # The store gives a run's ghost as {id, roster, assigned_by, ...}; an older store or a fixture as a word.
+        # A person names it by id, handle, job, name or "Job · Name" (W.ghost_id), or an old lore callsign.
+        wanted = (W.ghost_id(ghost) or str(ghost).strip().lower()) if ghost else None
         for row in rows:
             writer = row.get("writer") if isinstance(row.get("writer"), dict) else {}
-            if ghost and (row.get("ghost") or "").lower() != ghost.lower():
-                continue
+            if wanted:
+                worn = row.get("ghost")
+                worn = worn.get("id") if isinstance(worn, dict) else worn
+                if not isinstance(worn, str) or wanted not in (worn.lower(), W.ghost_id(worn)):
+                    continue
             if model and model.lower() not in " ".join(str(writer.get(k) or "") for k in ("model", "family", "harness")).lower():
                 continue
             out.append(_short(row))
