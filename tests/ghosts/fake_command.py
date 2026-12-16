@@ -242,7 +242,8 @@ class Command:
         self.claude = []              # what POST /v1/connect/claude/store took, in order (the test reads it)
         self.no_claude_route = False  # a receiver older than the Claude pool
         self.tools_names = {"example-co": {"admin": True, "connections": {"funnel": "client", "studio": "token", "notify_slack": "token"}}}
-        self.tool_report = "connected"  # what the lab reports for a stored row: connected, refused, or None (never reports)
+        self.tool_report = "connected"  # what the lab reports for a stored row: connected, refused, stored, or None (never reports)
+        self.tool_answer = {}           # more of the receiver's answer to a stored value (`wait`, `uses`)
         # `bromigos company setup`: what the lab's settings say it makes per company, each with what its write
         # comes to (made, already, or a failure's reason), and what it can't make; a company not here answers 409
         self.setup = {"example-co": {"secrets": [("signing_key", "made", None), ("webhook_secret", "already", None),
@@ -703,7 +704,7 @@ class CommandRoutes:
                 row = f"tool.{name}" if name else "admin"
                 st.tools[(body["company"], row)] = fields
                 self.send_json(200, {"schema": 1, "stored": [{"field": k, "ends_in": "••••" + v[-4:]} for k, v in fields.items()], "row": row,
-                                     "synced_within_s": 420, "words": "Stored. The lab uses it within about 7 minutes."})
+                                     "synced_within_s": 420, "words": "Stored. The lab uses it within about 7 minutes.", **st.tool_answer})
             return True
         if rest[:2] == ["connect", "github"] and len(rest) == 3 and rest[2] in ("start", "reads"):
             # the receiver's checks, in its order: the sign-in's scope, the company, the owner, the settings

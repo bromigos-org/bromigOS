@@ -74,12 +74,50 @@ class ConnectTools(Base):
         self.assertIn("refused: invalid_client", err)
 
     def test_the_lab_never_reports_it(self):
+        """2026-12-16: the owner's `connect token --name gemini_api` waited past its "about 20
+        minutes". At the limit it ends, saying the value is stored and why it may not be in use."""
         self.store.command.tool_report = None
         clock = itertools.count(G.now(), 60)
-        with mock.patch.object(G, "now", lambda: next(clock)):
-            code, _out, err = self.run_connect("token", "--company", "example-co", "--name", "studio", stdin=Pipe(TOKEN + "\n"))
-        self.assertEqual(code, 5)
-        self.assertIn("bromigos lab doctor", err)
+        with mock.patch.object(G, "now", lambda: next(clock)), mock.patch.object(G, "sleep", lambda s: None):
+            code, out, err = self.run_connect("token", "--company", "example-co", "--name", "studio", stdin=Pipe(TOKEN + "\n"))
+        self.assertEqual((code, err), (0, ""))
+        said = " ".join(out.split())
+        self.assertIn("at most 17 minutes", said)
+        self.assertIn("Stored: the lab holds the studio connection of example-co, not in use yet.", said)
+        self.assertIn("hasn't reported it in use within 17 minutes", said)
+        self.assertIn("bromigos lab doctor", said)
+
+    def test_the_wait_ends_at_its_limit_whatever_is_in_flight(self):
+        """A request the lab never answers (or a sign-in being renewed) cannot hold the wait open:
+        the wall clock ends it at the limit."""
+        class Stuck:
+            def get(self, *_a, **_k):
+                time.sleep(30)
+        began = time.monotonic()
+        state, row = G.wait_for_report(Stuck(), "example-co", "tool.studio", G.now(), settle=1, budget=0)
+        self.assertEqual((state, row), ("timeout", None))
+        self.assertLess(time.monotonic() - began, 5)
+
+    def test_a_value_nothing_uses_yet_is_said_stored(self):
+        """The lab reports a stored connection whose reader is off as `stored` (the engine's
+        connection_feed.py): the wait ends at once, saying so and what will use it."""
+        self.store.command.tool_report = "stored"
+        self.store.command.tool_answer = {"uses": "the gateway's paid model routes, once their switch is on"}
+        code, out, err = self.run_connect("token", "--company", "example-co", "--name", "studio", stdin=Pipe(TOKEN + "\n"))
+        self.assertEqual((code, err), (0, ""))
+        said = " ".join(out.split())
+        self.assertIn("Stored: the lab holds the studio connection of example-co, not in use yet. What uses it: the gateway's paid model "
+                      "routes, once their switch is on.", said)
+        self.assertNotIn(TOKEN, out)
+
+    def test_the_lab_says_there_is_nothing_to_wait_for(self):
+        self.store.command.tool_report = None
+        self.store.command.tool_answer = {"wait": False}
+        with mock.patch.object(G, "wait_for_report", lambda *a, **k: self.fail("nothing to wait for")):
+            code, out, err = self.run_connect("token", "--company", "example-co", "--name", "studio", stdin=Pipe(TOKEN + "\n"))
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("not in use yet. It is used once the part of the lab that reads it is switched on.", " ".join(out.split()))
+        self.assertNotIn("Waiting", out)
 
     def test_refusals(self):
         code, _out, err = self.run_connect("token", "--company", "example-co", "--name", "social", stdin=Pipe(TOKEN + "\n"))

@@ -149,7 +149,10 @@ and the Lab board show the same list.
   bromigos connect token --company NAME --name CONNECTION [--project ID]
                                       a product connection that signs in with a token: asks the
                                       token without showing it; --project is the product's id of
-                                      the project its drafts are filed into. Then waits the same
+                                      the project its drafts are filed into. Then waits the same,
+                                      never past the limit it prints. A value nothing in the lab
+                                      uses yet (its reader is switched off) is said to be stored,
+                                      not in use yet, with what will use it, and the wait ends
       --no-wait                       hand it over and stop: `bromigos connect` shows the row
                                       when the lab reports it
   bromigos connect token --company NAME --name notify_slack
@@ -1030,10 +1033,17 @@ def tool(kind, argv):
         fields = None
         ends = ", ".join(f"{G.clean(x.get('field'), 20)} ending {G.clean(x.get('ends_in'), 12)}" for x in res.get("stored") or [])
         print("\n".join(G.wrap(G.clean(res.get("words"), 300) or "Stored.", "")) + (f" ({ends})" if ends else ""))
-        if "--no-wait" in got:
+        # What reads it, in the lab's own words (its settings' `uses`), when the lab says.
+        uses = G.clean(res.get("uses"), 300)
+        if "--no-wait" in got or res.get("wait") is False:
+            # The lab says nothing reports this connection's use (its reader is off, or none
+            # exists yet): the value is stored, and there is nothing to wait for.
+            if res.get("wait") is False:
+                print("\n".join(G.wrap(stored_words(label, company, uses), "")))
             return after_notice(store, company, name, G.OK) if notice else G.OK
         settle = int(res.get("synced_within_s") or 420)
-        print(f"Waiting for the lab to report it (up to about {settle // 60 + 10} minutes)...")
+        limit = settle // 60 + 10
+        print(f"Waiting for the lab to report it (at most {limit} minutes; Ctrl-C stops waiting, the value stays stored)...")
         with T.waiting():
             state, row = G.wait_for_report(store, company, G.clean(res.get("row"), 80) or ("tool." + name if name else "admin"), since, settle)
         if state == "connected":
@@ -1044,14 +1054,27 @@ def tool(kind, argv):
             say(f"the lab tried it and it was refused: {G.clean((row or {}).get('refused_reason'), 120) or 'no reason given'}. "
                 "Check the value and run this again.")
             code = G.DENIED
+        elif state == "stored":
+            print("\n".join(G.wrap(stored_words(label, company, uses or G.clean((row or {}).get("detail"), 300)), "")))
+            code = G.OK
         else:
-            say(f"the lab hasn't reported {label} yet (it says {G.clean((row or {}).get('state'), 20) or 'nothing'}). "
-                f"`bromigos connect --company {company}` shows it when it does; `bromigos lab doctor` checks why.")
-            code = 5
+            # The limit passed. The value is stored either way: say so first, then what is missing.
+            print("\n".join(G.wrap(stored_words(label, company, uses) + f" The lab hasn't reported it in use within {limit} minutes "
+                                   f"(it says {G.clean((row or {}).get('state'), 20) or 'nothing about it yet'}). That is expected while "
+                                   "what reads it is switched off. If it should be in use by now, `bromigos lab doctor` checks why.", "")))
+            code = G.OK
         return after_notice(store, company, name, code) if notice else code
     except G.Problem as e:
         say(G.connect_error(e))
         return e.code
+
+
+def stored_words(label, company, uses=""):
+    """What a founder is told when the value is in the lab but nothing reports its use: it is
+    stored, it is not in use yet, what will start using it, and where it will show."""
+    reader = f" What uses it: {uses.rstrip('.')}." if uses else " It is used once the part of the lab that reads it is switched on."
+    return (f"Stored: the lab holds {label} of {company}, not in use yet.{reader} "
+            f"`bromigos connect --company {company}` shows it as connected once it is.")
 
 
 def after_notice(store, company, channel, code):
