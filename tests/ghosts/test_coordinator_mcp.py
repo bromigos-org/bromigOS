@@ -124,6 +124,15 @@ class ReadTools(Base):
         stats = [q for m, p, q in self.asked() if p == "/v1/stats"][0]
         self.assertEqual((stats["companies"], stats["bucket"], stats["days"]), ("example-co", "day", "7"))
 
+    def test_flow_takes_the_stores_counts_over_its_whole_lists(self):
+        """The Command Center's lists are cut at 50: its held_counts count every card."""
+        counts = [{"company": F.COMPANY, "section": "others", "mover": "builder", "waits_for": "A builder takes it", "count": 113},
+                  {"company": F.COMPANY, "section": "others", "mover": "reviewer", "waits_for": "Waits for the reviewer", "count": 2}]
+        with unittest.mock.patch.dict(F.COMMAND, {"held_counts": counts}):
+            failed, got = self.call("flow", {"companies": ["example-co"]})
+        self.assertFalse(failed, got)
+        self.assertEqual(got["held"], [dict(c) for c in counts])
+
     def test_flow_reads_every_company_of_the_seat_by_default(self):
         self.call("flow")
         self.assertEqual([p for m, p, q in self.asked()][:2], ["/v1/me", "/v1/stats"])
