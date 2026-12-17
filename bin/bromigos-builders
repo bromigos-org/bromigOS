@@ -102,9 +102,7 @@ def install(args):
             lines.append(f"{name}={os.environ[name]}")
     if args.vault_config:
         lines.append(f"VAULT_CONFIG_PATH={os.path.expanduser(args.vault_config)}")
-    with os.fdopen(os.open(env_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + ("\n" if lines else ""))
-    os.chmod(env_path, 0o600)
+    B.write_private(env_path, "\n".join(lines) + ("\n" if lines else ""))
     command = shutil.which("bromigos-builders", path="/usr/lib/bromigos/bin") or os.path.realpath(__file__)
     unit_dir = os.path.join(B.config_dir(), "systemd", "user")
     os.makedirs(unit_dir, exist_ok=True)

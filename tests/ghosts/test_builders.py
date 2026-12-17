@@ -123,10 +123,11 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root = pathlib.Path(self.tmp.name)
+        self.root = pathlib.Path(self.tmp.name).resolve()
         # the store, as VECTOR's seat
         self.st = F.StoreState({"seat-token"})
         self.st.seat = True
+        self.st.ask_who = {"asked_by": {"sub": OWNER, "name": "The owner"}}
         self.srv, self.url = F.serve(F.StoreHandler, state=self.st)
         self.addCleanup(self.srv.server_close)
         self.addCleanup(self.srv.shutdown)
@@ -275,6 +276,7 @@ class OnlyTheOwners(Base):
                     {"by": "member", "asked_by": OWNER}, {"by": "member", "asked_by": None}, {"by": ["lead"], "asked_by": None},
                     {"by": "vector", "asked_by": "someone-else"}, {"by": "lead", "asked_by": {"sub": "someone-else", "name": "Sam"}},
                     {"by": "vector", "asked_by": {"person_id": OWNER, "name": "a handle, not an account id"}},
+                    {"by": "vector", "asked_by": None}, {"by": "vector", "asked_by": OWNER}, {"by": "doctor", "asked_by": {"sub": "someone-else"}},
                     {"by": "vector", "asked_by": {}}, {"by": "vector", "asked_by": ""}, {"by": "vector", "asked_by": False},
                     {"by": "owner", "asked_by": None}, {"by": "owner"}, {"by": "owner", "asked_by": {"sub": "another-owner"}}):
             for op in ("start", "steer", "stop", "queue_pr"):
@@ -287,12 +289,25 @@ class OnlyTheOwners(Base):
     def test_his_own_ask_and_the_systems_for_him_start(self):
         self.cfg["max_running"] = 12
         host = self.host()
-        for n, who in enumerate(({"by": "owner", "asked_by": {"sub": OWNER, "name": "The owner"}}, {"by": "vector", "asked_by": OWNER},
-                                 {"by": "vector", "asked_by": None}, {"by": "lead", "asked_by": None}, {"by": "doctor", "asked_by": None}), 1):
+        for n, who in enumerate(({"by": "owner", "asked_by": {"sub": OWNER, "name": "The owner"}}, {"by": "vector", "asked_by": {"sub": OWNER}},
+                                 {"by": "lead", "asked_by": {"sub": OWNER}}, {"by": "lead", "asked_by": None}, {"by": "doctor", "asked_by": None}), 1):
             state, said, _ = host.carry("example-co", {"ask_id": f"a{n}", "op": "start", "card": f"EXA-{n}", **who})
             self.assertEqual(state, "done", said)
         self.assertEqual(len(self.ghost.started), 5)
         self.assertNotIn(OWNER, (self.root / "state" / "bromigos" / "builders.json").read_text())
+
+    def test_the_tools_name_nobody_and_pass_on_the_stores_refusal(self):
+        self.st.ask_who = {"asked_by": None}
+        bld = "bld_" + "0" * 26
+        for name, args in (("start_builder", {"card": "EXA-7"}), ("steer_builder", {"builder": bld, "text": "x"}),
+                           ("stop_builder", {"builder": bld}), ("queue_pr", {"pr": "example-co/widgets#35"})):
+            failed, got = self.call(name, {"company": "example-co", **args})
+            self.assertTrue(failed, name)
+            self.assertIn("Nobody is named on this ask", got["error"])
+        for method, _path, _q, _token, body in self.st.requests:
+            self.assertFalse({"asked_by", "by", "owner", "sub"} & set(body or {}), "a tool claims nobody asked for it")
+        self.assertEqual(self.st.asks, [])
+        self.nothing_ran()
 
     def test_through_the_store_a_strangers_ask_is_answered_refused(self):
         self.st.ask_who = {"asked_by": {"sub": "someone-else", "name": "Sam"}}
@@ -317,7 +332,7 @@ class OnlyTheOwners(Base):
                     for run in (self.host().tick, self.host().follow):
                         with self.assertRaises(B.NotReady) as e:
                             run()
-                        self.assertIn("chmod go-w", str(e.exception))
+                        self.assertIn(f"{path} can be written by others", str(e.exception))
                     self.assertEqual(self.ask(**SYSTEM)[0], "refused")
                     path.chmod(mode)
         (conf / "builders.toml").chmod(0o666)
@@ -356,6 +371,121 @@ class OnlyTheOwners(Base):
         self.assertEqual(got.returncode, 2)
         self.assertIn("only narrows", got.stderr)
         self.assertIn("RestartPreventExitStatus=2", B.unit_text("x"))
+
+
+class OnlyHisToChange(unittest.TestCase):
+    """The way to the settings and the state, link by link and folder by folder (bromigos_builders.checked)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name).resolve()
+        (self.root / "dots" / "bromigos").mkdir(parents=True, mode=0o755)
+        (self.root / "dots").chmod(0o755)
+        self.real = self.root / "dots" / "bromigos"
+        (self.real / "builders.toml").write_text('org = "example-co"\n')
+        (self.real / "builders.toml").chmod(0o644)
+        (self.root / "config").mkdir(mode=0o755)
+        self.link = self.root / "config" / "bromigos"
+
+    def load(self):
+        return B.load_config({"XDG_CONFIG_HOME": str(self.root / "config")})
+
+    def refused(self, unsafe, words="can be written by others"):
+        for path in (self.link, self.link / "builders.toml"):
+            with self.assertRaises(B.NotReady) as e:
+                B.only_mine(path)
+            self.assertIn(f"{unsafe} {words}", str(e.exception))
+        with self.assertRaises(B.NotReady):
+            self.load()
+
+    def test_a_link_to_a_safe_folder_is_fine_whatever_its_own_mode(self):
+        for target in (self.real, "../dots/bromigos"):
+            with self.subTest(target=target):
+                self.link.symlink_to(target)
+                self.assertEqual(os.lstat(self.link).st_mode & 0o777, 0o777, "a link's own mode, which says nothing")
+                B.only_mine(self.link, self.link / "builders.toml", self.link / "not-there.json")
+                self.assertEqual(self.load()["org"], "example-co")
+                self.link.unlink()
+
+    def test_a_link_whose_target_others_can_write_to_is_refused(self):
+        self.link.symlink_to(self.real)
+        for mode in (0o775, 0o757):
+            self.real.chmod(mode)
+            self.refused(self.real)
+
+    def test_a_link_whose_targets_parent_others_can_write_to_is_refused(self):
+        self.link.symlink_to(self.real)
+        (self.root / "dots").chmod(0o777)
+        self.refused(self.root / "dots")
+
+    def test_a_link_in_a_folder_others_can_write_to_is_refused(self):
+        self.link.symlink_to(self.real)
+        (self.root / "config").chmod(0o777)
+        self.refused(self.root / "config")
+
+    def test_a_link_on_the_way_is_held_to_the_same(self):
+        hop = self.root / "hop"
+        hop.mkdir()
+        (hop / "on").symlink_to(self.real)
+        self.link.symlink_to(hop / "on")
+        self.assertEqual(self.load()["org"], "example-co")
+        hop.chmod(0o777)
+        self.refused(hop)
+
+    def test_a_plain_folder_both_ways(self):
+        self.link.mkdir(mode=0o755)
+        (self.link / "builders.toml").write_text('org = "example-co"\n')
+        (self.link / "builders.toml").chmod(0o600)
+        self.assertEqual(self.load()["org"], "example-co")
+        self.link.chmod(0o777)
+        self.refused(self.link)
+        self.link.chmod(0o755)
+        (self.root / "config").chmod(0o775)
+        self.refused(self.root / "config")
+
+    def test_only_a_sticky_folder_of_roots_is_excused_and_only_as_a_parent(self):
+        me, other = os.getuid(), os.getuid() + 1
+        st = lambda uid, mode: os.stat_result((0o040000 | mode, 1, 1, 1, uid, 0, 0, 0, 0, 0))  # noqa: E731
+        self.assertIsNone(B._unsafe(st(0, 0o1777), parent=True))
+        self.assertIn("written", B._unsafe(st(0, 0o1777), parent=False))
+        self.assertIn("written", B._unsafe(st(0, 0o777), parent=True))
+        if me:
+            self.assertIn("written", B._unsafe(st(me, 0o1777), parent=True))
+        self.assertIn("another user", B._unsafe(st(other, 0o755), parent=True))
+        self.assertIsNone(B._unsafe(st(me, 0o755), parent=False))
+
+    def test_links_in_a_circle_end(self):
+        self.link.symlink_to(self.link)
+        with self.assertRaises(B.NotReady):
+            B.only_mine(self.link)
+
+    def test_what_was_checked_is_what_is_read_though_the_name_is_swapped(self):
+        fd = B.checked(self.real / "builders.toml")
+        (self.root / "evil").write_text('org = "evil"\n')
+        os.replace(self.root / "evil", self.real / "builders.toml")
+        with os.fdopen(fd) as f:
+            self.assertIn("example-co", f.read())
+
+    def test_a_write_follows_no_link_left_in_its_way(self):
+        victim = self.root / "victim"
+        victim.write_text("untouched")
+        (self.real / "builders.json.tmp").symlink_to(victim)
+        B.Registry(str(self.real / "builders.json")).save({})
+        self.assertEqual(victim.read_text(), "untouched")
+        self.assertEqual(os.lstat(self.real / "builders.json").st_mode & 0o7777, 0o600)
+
+    def test_no_descriptor_is_left_open(self):
+        self.link.symlink_to(self.real)
+        before = len(os.listdir("/proc/self/fd"))
+        for _ in range(5):
+            self.load()
+            B.only_mine(self.link / "not-there.json")
+            (self.root / "dots").chmod(0o777)
+            with self.assertRaises(B.NotReady):
+                self.load()
+            (self.root / "dots").chmod(0o755)
+        self.assertEqual(len(os.listdir("/proc/self/fd")), before)
 
 
 class HostOverGhost(Base):

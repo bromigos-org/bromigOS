@@ -35,9 +35,10 @@ a wrapper the host starts nothing.
 
 Whose builders these are: one person's models, gateway and lab. `owner_sub` (that person's account id) and
 `companies` are required in builders.toml, with no default: without either the host takes no ask at all. Every
-ask must say who it is from: `by` is vector, lead, doctor or owner, and `asked_by` is null (the system, on the
-owner's behalf) or that same account id; `by: owner` needs the id. A field the store left out is a refusal, never
-a pass. The host also refuses to run while its settings, registry or state folder can be written by anyone else.
+ask must say who it is from: `by` is vector, lead, doctor or owner, and `asked_by` names that same account id. Only
+the lead's and the doctor's may name nobody (null: the system's own, on the owner's behalf). A field the store left out is a refusal, never
+a pass. The host also refuses to run while its settings, registry or state folder, or any folder on the way to
+them, can be changed by anyone but its user or root.
 
 Guards, beside the store's own: never a reserved card (a founders' label, or money, arming, funds,
 legal, secrets or sending as a person in its words); one builder per card; at most `max_running` at
@@ -70,6 +71,7 @@ LOG_DIR = os.path.join("bromigos", "builders")
 SOCKET = os.path.join("ghost-shift", "control.sock")
 KINDS = ("engine", "lab")
 ASKERS = ("vector", "lead", "doctor", "owner")      # who an ask may be `by`; any other, or none, is refused
+SYSTEM_ASKERS = ("lead", "doctor")                  # who may ask with no person named: the system's own, for the owner
 ENDED = ("merged", "stopped", "failed", "done")
 STATES = ("asked", "starting", "working", "needs_you", "idle", "pr_open", "queued") + ENDED
 REVIEW_LABEL = "builder-review"
@@ -172,26 +174,113 @@ def config_path(environ=os.environ):
     return os.path.join(config_dir(environ), CONFIG_FILE)
 
 
-def only_mine(*paths):
-    """Raise NotReady when one of these (or the folder a file really is in) can be written by anyone but this user
-    or root: whoever can write them decides whose asks this computer carries out, and with what. A missing one is fine."""
-    seen = set()
-    for path in paths:
-        real = os.path.realpath(path)
-        for each in (real,) if os.path.isdir(real) else (os.path.dirname(real), real):
-            if each in seen:
+def _unsafe(st, parent):
+    """Why a file or folder isn't this user's alone to change, or None. A parent may also be root's sticky folder (/tmp)."""
+    if st.st_uid not in (os.getuid(), 0):
+        return "belongs to another user"
+    if st.st_mode & (stat.S_IWGRP | stat.S_IWOTH) and not (parent and st.st_uid == 0 and st.st_mode & stat.S_ISVTX):
+        return "can be written by others"
+    return None
+
+
+def checked(path):
+    """An open descriptor of the file or folder `path` leads to (None when there is none), once every step there is this
+    user's or root's alone to change. The walk goes from / one name at a time, each opened without following a link and
+    judged by its own descriptor, so what was judged is what is used. A link is followed by hand: the folder that holds it
+    has passed, its owner is checked, and its target is walked the same way; its own mode says nothing and is never read.
+    Raises NotReady, naming the real file or folder that isn't safe."""
+    path = os.path.join(os.getcwd(), path)
+    todo = [n for n in path.split("/") if n not in ("", ".")]
+    stack = [(os.open("/", os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC), "/")]
+    links = 0
+
+    def judge(fd, real, parent):
+        why = _unsafe(os.fstat(fd), parent)
+        if why:
+            raise NotReady(f"{real} {why}: the host doesn't run")
+
+    try:
+        judge(*stack[0], parent=True)
+        while todo:
+            name = todo.pop(0)
+            here, at = stack[-1]
+            if name == "..":
+                if len(stack) > 1:
+                    os.close(stack.pop()[0])
                 continue
-            seen.add(each)
+            real = os.path.join(at, name)
             try:
-                st = os.stat(each)
+                fd = os.open(name, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=here)
             except FileNotFoundError:
-                continue
+                return None
             except OSError as e:
-                raise NotReady(f"{each} couldn't be checked ({type(e).__name__}): the host doesn't run") from None
-            if st.st_uid not in (os.getuid(), 0):
-                raise NotReady(f"{each} belongs to another user: the host doesn't run")
-            if st.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
-                raise NotReady(f"{each} can be written by others: the host doesn't run. Mend it with: chmod go-w {shlex.quote(each)}")
+                raise NotReady(f"{real} couldn't be checked ({type(e).__name__}): the host doesn't run") from None
+            st = os.fstat(fd)
+            if stat.S_ISDIR(st.st_mode):
+                stack.append((fd, real))
+                judge(fd, real, parent=True)
+                continue
+            try:
+                if stat.S_ISLNK(st.st_mode):
+                    links += 1
+                    if links > 40:
+                        raise NotReady(f"{real} is a link in a circle: the host doesn't run")
+                    if st.st_uid not in (os.getuid(), 0):
+                        raise NotReady(f"{real} is another user's link: the host doesn't run")
+                    target = os.readlink("", dir_fd=fd)
+                    if target.startswith("/"):
+                        while len(stack) > 1:
+                            os.close(stack.pop()[0])
+                    todo = [n for n in target.split("/") if n not in ("", ".")] + todo
+                    continue
+                if todo or not stat.S_ISREG(st.st_mode):
+                    raise NotReady(f"{real} isn't a {'folder' if todo else 'plain file'}: the host doesn't run")
+                judge(fd, real, parent=False)
+                return os.open(f"/proc/self/fd/{fd}", os.O_RDONLY | os.O_CLOEXEC)      # the very file that was judged
+            finally:
+                os.close(fd)
+        judge(*stack[-1], parent=False)
+        return os.dup(stack[-1][0])
+    finally:
+        for fd, _at in stack:
+            os.close(fd)
+
+
+def only_mine(*paths):
+    """Raise NotReady when one of these, or anything on the way to it, can be changed by anyone but this user or root:
+    whoever can decides whose asks this computer carries out, and with what. A missing one is fine, its parents checked."""
+    for path in paths:
+        fd = checked(path)
+        if fd is not None:
+            os.close(fd)
+
+
+def folder(path):
+    """A descriptor of this folder, made when missing (0700), checked: what is read or written there goes through it."""
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = checked(path)
+    if fd is None or not stat.S_ISDIR(os.fstat(fd).st_mode):
+        if fd is not None:
+            os.close(fd)
+        raise NotReady(f"{path} isn't a folder: the host doesn't run")
+    return fd
+
+
+def write_private(path, text):
+    """Replace a file (0600) in one step, inside its checked folder's own descriptor; no link there is followed."""
+    name, at = os.path.basename(path), folder(os.path.dirname(path))
+    tmp = name + ".tmp"
+    try:
+        try:
+            os.unlink(tmp, dir_fd=at)               # left by a run that was cut short
+        except FileNotFoundError:
+            pass
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=at)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, name, src_dir_fd=at, dst_dir_fd=at)
+    finally:
+        os.close(at)
 
 
 def whose(cfg):
@@ -215,8 +304,8 @@ def stranger(ask, cfg):
         return "the store didn't say which person asked (no `asked_by`), so nothing is started for them"
     who = ask["asked_by"]
     if who is None:
-        return "an owner's ask has to name the owner (`asked_by`)" if by == "owner" else None
-    sub = who.get("sub") if isinstance(who, dict) else who
+        return None if by in SYSTEM_ASKERS else f"the ask is {by}'s and names nobody: it has to name this host's owner (`asked_by`)"
+    sub = who.get("sub") if isinstance(who, dict) else None
     if not isinstance(sub, str) or sub != owner:
         return "someone other than this host's owner asked: only he, or the system for him, uses its models and lab"
     return None
@@ -226,11 +315,11 @@ def load_config(environ=os.environ, path=None):
     """builders.toml over the defaults. Unknown keys are refused, so a typo is said, not ignored."""
     cfg = json.loads(json.dumps(DEFAULTS))
     path = path or config_path(environ)
-    if os.path.exists(path):
-        only_mine(path)
-        if tomllib is None:
-            raise BuilderError("reading builders.toml needs Python 3.11 or newer")
-        with open(path, "rb") as f:
+    fd = checked(path)
+    if fd is not None:
+        with os.fdopen(fd, "rb") as f:
+            if tomllib is None:
+                raise BuilderError("reading builders.toml needs Python 3.11 or newer")
             try:
                 given = tomllib.load(f)
             except tomllib.TOMLDecodeError as e:
@@ -273,11 +362,7 @@ def write_config(values, environ=os.environ):
         out.append("[repos]")
         out += [f"{k} = {toml(v)}" for k, v in repos.items() if v]
     path = config_path(environ)
-    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-    tmp = path + ".tmp"
-    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
-        f.write("\n".join(out) + "\n")
-    os.replace(tmp, path)
+    write_private(path, "\n".join(out) + "\n")
     return path
 
 
@@ -356,22 +441,18 @@ class Registry:
         self.path = path
 
     def load(self):
-        try:
-            with open(self.path, encoding="utf-8") as f:
-                data = json.load(f)
-        except FileNotFoundError:
+        fd = checked(self.path)
+        if fd is None:
             return {}
+        try:
+            with os.fdopen(fd, encoding="utf-8") as f:
+                data = json.load(f)
         except (OSError, ValueError) as e:
             raise BuilderError(f"{self.path} couldn't be read ({type(e).__name__}): fix or move it; nothing was started") from None
         return data.get("builders") if isinstance(data, dict) and isinstance(data.get("builders"), dict) else {}
 
     def save(self, builders):
-        os.makedirs(os.path.dirname(self.path), mode=0o700, exist_ok=True)
-        tmp = self.path + ".tmp"
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"schema": 1, "builders": builders}, f, indent=1, sort_keys=True)
-        os.replace(tmp, self.path)
+        write_private(self.path, json.dumps({"schema": 1, "builders": builders}, indent=1, sort_keys=True))
 
     def get(self, builder_id):
         return self.load().get(builder_id)
@@ -516,13 +597,17 @@ class ShellRunner:
         return True
 
     def start(self, rec, text, env=None):
-        os.makedirs(self.log_dir, mode=0o700, exist_ok=True)
+        at = folder(self.log_dir)
         log = os.path.join(self.log_dir, f"{rec['builder_id']}.log")
         done = os.path.join(self.log_dir, f"{rec['builder_id']}.exit")
         argv = shlex.split(self.ghost) + ["run", "--auto", "--agent", self.job, "--title", line(f"Builder: {rec['card']}", 120), text]
         # The exit status lands in a file of its own, so the follow loop can tell a finished run from a failed one.
         script = 'out="$1"; shift; "$@"; echo $? > "$out"'
-        with open(log, "ab") as out:
+        try:
+            fd = os.open(os.path.basename(log), os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=at)
+        finally:
+            os.close(at)
+        with os.fdopen(fd, "ab") as out:
             proc = self.popen(["sh", "-c", script, "sh", done] + argv, cwd=rec["worktree"], stdin=subprocess.DEVNULL,
                               stdout=out, stderr=subprocess.STDOUT, start_new_session=True, env=env)
         return {"runner": "shell", "pid": proc.pid, "pid_start": _proc_start(proc.pid), "log": log, "exit_file": done}
@@ -535,7 +620,10 @@ class ShellRunner:
         if self._alive(rec):
             return "working", "working"
         try:
-            with open(rec.get("exit_file") or "", encoding="utf-8") as f:
+            fd = checked(rec["exit_file"]) if rec.get("exit_file") else None
+            if fd is None:
+                raise FileNotFoundError
+            with os.fdopen(fd, encoding="utf-8") as f:
                 code = f.read().strip()
         except OSError:
             code = ""

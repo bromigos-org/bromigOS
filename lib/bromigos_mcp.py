@@ -1414,7 +1414,9 @@ class Tools:
                 "more": bool(doc.get("more"))}
 
     def _builder_ask(self, company, what, body):
-        """One ask of the company's builder host, through the store (POST /v1/t/{c}/builders): its refusal in its words."""
+        """One ask of the company's builder host, through the store (POST /v1/t/{c}/builders): its refusal in its words.
+        It never says which person asked: this server can't know that, wherever it runs, and the store refuses an ask
+        of VECTOR's that names nobody (docs/builders.md, "Whose builders these are")."""
         slug = _slug(company)
         try:
             got = self._send(f"/v1/t/{G.q(slug)}/builders", {"schema": 1, **body})

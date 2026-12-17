@@ -177,7 +177,7 @@ class StoreState:
         self.builders_served = True     # False: an older store, which answers 404 to every builders route
         self.builders = []      # the store's builder rows
         self.asks = []          # {ask_id, op, builder_id, card, …, state: pending|taken|done|refused|failed}
-        self.ask_who = {"asked_by": None}       # who the store says asked: null is the system, for the owner
+        self.ask_who = {"asked_by": None}       # who the store says asked; VECTOR's ask that names nobody is refused
         self.results = []       # (ask_id, body) the host posted
         self.states = []        # (builder_id, body) the host's follow loop posted
 
@@ -301,6 +301,9 @@ class StoreHandler(BaseHTTPRequestHandler):
                 op, key = body.get("op"), body.get("key")
                 if body.get("schema") != 1 or op not in ("start", "steer", "stop", "queue_pr") or not key:
                     return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
+                if st.ask_who.get("asked_by", "") is None:
+                    return self.send_json(403, {"schema": 1, "error": {"code": "not_the_owners", "message": "the ask names nobody"},
+                                                "say": "Nobody is named on this ask: builders are their owner's alone to start."})
                 dup = next((a for a in st.asks if a.get("key") == key), None)
                 if dup:
                     return self.send_json(202, {"schema": 1, "status": "duplicate", "ask_id": dup["ask_id"], "builder_id": dup.get("builder_id"),
