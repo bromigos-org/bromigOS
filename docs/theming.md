@@ -1175,6 +1175,10 @@ reflection and are cut at their waterline. A layer can sway from its rooted bott
 **A layer that glows.** `glow = { signal, min, max, ease }` scales a layer's light with a
 signal, from `min` to `max`, eased over `ease` seconds. Rime's aurora is its own layer,
 brighter with the network's throughput.
+With `cover = true` only the layer's light changes: it still hides what's behind it, where
+it would otherwise fade out as it dims. `cool = [r, g, b]` is the colour its light takes as
+the glow goes to 0. Cinder's lava river dims and cools red with the lab's health this way,
+over a foundry layer that has the same river painted in.
 
 **A dry world.** A world without a water layer has no water at all. Leave out `[water]`, as
 Rime does.
@@ -1300,6 +1304,9 @@ More about each kind:
   `error_color`.
 - **`signal`**: the state is the signal's value, such as `"0"`, `"1"` and `"2"` for lab
   health, or VECTOR's states. A state with `hidden = true` hides the actor.
+  `levels = [a, b, …]` steps a reading from 0 to 1: the state is `"0"` below `a`, `"1"`
+  from `a`, `"2"` from `b`, and so on. Cinder's furnace glows in four steps with the CPU,
+  and each of its crucibles starts pouring at its own level of network traffic.
 - **`crowd`**: `spots` places it. `around` and `spread` make it circle, and a small
   spread keeps a school together. `croak` with `hop_every` makes frogs hop between spots, and
   `sound` plays at each croak.
