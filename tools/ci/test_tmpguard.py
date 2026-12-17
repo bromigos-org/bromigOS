@@ -4,6 +4,7 @@ Run: python3 -m unittest -v tools/ci/test_tmpguard.py
 """
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -99,6 +100,67 @@ class Unittest(Base):
         done = self.guard(FAILS)
         self.assertEqual(done.returncode, 1)
         self.assertIn("a plain failure", done.stderr)
+
+
+SKIPS = """
+    import unittest
+
+    class Skips(unittest.TestCase):
+        def test_fine(self):
+            pass
+
+        @unittest.skipUnless(False, "needs a program")
+        def test_decorated(self):
+            pass
+
+        def test_inside(self):
+            with self.subTest(n=1):
+                self.skipTest("needs another")
+
+    class Whole(unittest.TestCase):
+        @classmethod
+        def setUpClass(cls):
+            raise unittest.SkipTest("needs a third")
+
+        def test_never(self):
+            pass
+"""
+
+
+class NoSkips(Base):
+    """`--no-skips`, with the guard in a repository of its own so that it has its own list of exceptions."""
+
+    def guard(self, allowed, *options):
+        repo = os.path.join(self.tmp, "repo")
+        os.makedirs(os.path.join(repo, "tools", "ci"), exist_ok=True)
+        os.makedirs(os.path.join(repo, "tests"), exist_ok=True)
+        shutil.copy(GUARD, os.path.join(repo, "tools", "ci", "tmpguard.py"))
+        self.write("skips-allowed.txt", allowed, os.path.join(repo, "tools", "ci"))
+        self.write("test_it.py", SKIPS, os.path.join(repo, "tests"))
+        return self.run_(os.path.join(repo, "tools", "ci", "tmpguard.py"), *options, "discover", "-s", os.path.join(repo, "tests"))
+
+    def test_a_skip_fails_the_run_and_is_named(self):
+        done = self.guard("# none\n", "--no-skips")
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertIn("tmpguard: SKIPPED tests/test_it.py::Skips.test_decorated: needs a program", done.stderr)
+        self.assertIn("tmpguard: SKIPPED tests/test_it.py::Skips.test_inside: needs another", done.stderr)
+        self.assertIn("needs a third", done.stderr)
+        self.assertIn("tmpguard: FAILED: 3 skipped", done.stderr)
+        self.assertNotIn("SKIPPED tests/test_it.py::Skips.test_fine", done.stderr)
+
+    def test_one_named_with_its_reason_passes_and_is_still_said(self):
+        done = self.guard("tests/test_it.py::Skips.test_decorated: runs in the other job\n", "--no-skips")
+        self.assertIn("needs a program (allowed: runs in the other job)", done.stderr)
+        self.assertEqual(done.returncode, 1, "the two others still fail it")
+        self.assertIn("tmpguard: FAILED: 2 skipped", done.stderr)
+
+    def test_an_exception_needs_a_reason(self):
+        done = self.guard("tests/test_it.py::Skips.test_decorated\n", "--no-skips")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("skips-allowed.txt:1: a line is FILE::Class.test: the reason", done.stderr)
+
+    def test_without_the_option_a_skip_is_as_before(self):
+        self.assertEqual(self.guard("").returncode, 0)
 
 
 @unittest.skipUnless(importlib.util.find_spec("pytest"), "pytest is not installed")

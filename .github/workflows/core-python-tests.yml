@@ -1,0 +1,108 @@
+name: core python tests
+
+# bromigos-core's Python commands that had no workflow of their own (sign-in, console, keyring, splash, storage,
+# Wake-on-LAN, the drift shapes, the mascot, QR codes) and Secure Boot. Their package builds run these tests too
+# (packaging/bromigos-core and bromigos-secureboot, check()), but packages.yml doesn't run in the merge queue, so
+# until 2026-12-17 a queued change that broke one was only seen on main.
+
+on:
+  pull_request:
+    paths:
+      - "bin/**"
+      - "lib/**"
+      - "migrations/**"
+      - "themes/**"
+      - "secureboot/**"
+      - "packaging/bromigos-core/**"
+      - "packaging/bromigos-secureboot/**"
+      - "tests/account/**"
+      - "tests/console/**"
+      - "tests/drift/**"
+      - "tests/keyring/**"
+      - "tests/mascot/**"
+      - "tests/qr/**"
+      - "tests/splash/**"
+      - "tests/storage/**"
+      - "tests/wake-on-lan/**"
+      - "tools/ci/tmpguard.py"
+      - "tools/ci/skips-allowed.txt"
+      - ".github/workflows/core-python-tests.yml"
+  # merge-queue/**: the coordinator's merge queue tests each queued pull request merged
+  # onto main with the ones ahead of it, before it squash-merges; merge_group: GitHub's
+  # own, if it is turned on. Both are tested like a pull request: nothing is published.
+  push:
+    branches: ["merge-queue/**"]
+    paths:
+      - "bin/**"
+      - "lib/**"
+      - "migrations/**"
+      - "themes/**"
+      - "secureboot/**"
+      - "packaging/bromigos-core/**"
+      - "packaging/bromigos-secureboot/**"
+      - "tests/account/**"
+      - "tests/console/**"
+      - "tests/drift/**"
+      - "tests/keyring/**"
+      - "tests/mascot/**"
+      - "tests/qr/**"
+      - "tests/splash/**"
+      - "tests/storage/**"
+      - "tests/wake-on-lan/**"
+      - "tools/ci/tmpguard.py"
+      - "tools/ci/skips-allowed.txt"
+      - ".github/workflows/core-python-tests.yml"
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: core-python-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: ${{ matrix.name }}
+    # the paid runner CI_RUNNER names, never the lab's; a fork's pull request gets GitHub's (packaging/README.md)
+    runs-on: ${{ (github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    container: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Core Python tests
+            folders: tests/account tests/console tests/drift tests/keyring tests/mascot tests/splash tests/storage tests/wake-on-lan
+            # openssh: signs for real; python-rich: the drift shapes; rsync, npm: storage's copies and clean-up;
+            # zbar, python-qrcode, python-pillow: the sign-in's QR code; librsvg: the mascot in half-blocks
+            packages: openssh python-rich python-qrcode python-pillow python-numpy rsync npm zbar librsvg
+          - name: QR codes in every theme
+            folders: tests/qr
+            packages: python-qrcode python-pillow python-numpy zbar zxing-cpp
+          - name: Secure Boot
+            folders: secureboot/tests
+            packages: grub openssl sbsigntools
+    steps:
+      - name: tools
+        env:
+          PACKAGES: ${{ matrix.packages }}
+        run: |
+          read -ra packages <<< "$PACKAGES"
+          pacman -Syu --noconfirm --needed git python "${packages[@]}" >/dev/null
+      - uses: actions/checkout@v5
+      - name: unittest (a skipped test fails, unless tools/ci/skips-allowed.txt says why)
+        env:
+          FOLDERS: ${{ matrix.folders }}
+        run: |
+          # as makepkg runs check(): a normal user
+          useradd -m builder
+          chown -R builder "$GITHUB_WORKSPACE"
+          failed=()
+          for folder in $FOLDERS; do
+            echo "::group::$folder"
+            su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s '$folder' -v" || failed+=("$folder")
+            echo "::endgroup::"
+          done
+          (( ${#failed[@]} == 0 )) || { echo "::error::failed: ${failed[*]}"; exit 1; }
