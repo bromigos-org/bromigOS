@@ -121,7 +121,7 @@ class Coordinator(Base):
         rules = os.path.join(self.gdir, "coordinator-rules.md")
         self.assertEqual(cfg["context"]["instructions"], [rules])
         self.assertEqual(cfg["companyFolders"], {"~/org": "example-co"})
-        self.assertEqual(cfg["account"], {"store": "https://sessions.example.org"})
+        self.assertEqual(cfg["account"], {"store": "https://sessions.example.org", "transcripts": True})
         self.assertEqual(cfg["jobs"], {"lead": {"shell": "full"}}, "the Lead runs the long waits itself")
         with open(rules) as f:
             text = f.read()
@@ -253,7 +253,7 @@ class Coordinator(Base):
                        "mcp": {"servers": {"docs": {"type": "remote", "url": "https://docs.example/mcp"},
                                            "bromigos": {"type": "local", "command": ["old"], "timeout": 30000}}},
                        "context": {"instructions": [mine], "skills": False},
-                       "companyFolders": {"~/work/acme": "acme"}}, f)
+                       "companyFolders": {"~/work/acme": "acme"}, "account": {"transcripts": False}}, f)
         p = self.coordinator("--no-machine", "--no-check")
         self.assertEqual(p.returncode, 0, p.stderr)
         cfg = self.config()
@@ -264,6 +264,7 @@ class Coordinator(Base):
         self.assertIs(cfg["context"]["skills"], False)
         self.assertEqual(cfg["companyFolders"], {"~/work/acme": "acme", "~/org": "example-co"})
         self.assertNotIn("ARGS setup --gateway https://gateway.example/v1 --key-stdin", self.calls())
+        self.assertEqual(cfg["account"], {"store": "https://sessions.example.org", "transcripts": False}, "words kept here stay here")
 
     def test_the_folders_claude_code_mcp_entry_gives_the_paths(self):
         platform = os.path.join(self.home, "platform")

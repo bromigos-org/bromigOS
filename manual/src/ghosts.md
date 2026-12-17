@@ -1066,7 +1066,10 @@ says "kept" for each part that was already right. In order, it:
    loops itself with background shells and monitors that wake it when something happens
    (ghost 0.1.6 or later); a push or a merge is still refused. It also files the folder's
    sessions under your company and connects your session store (from
-   `~/.config/bromigos/ghosts.toml`), so BRODEC shows them once you've run `ghost login`;
+   `~/.config/bromigos/ghosts.toml`), so BRODEC shows them once you've run `ghost login`. It
+   also sends your own sessions' words there (`account.transcripts`; only your account can
+   read them), so `ghost continue` on your laptop carries one on; `false` in ghost.json keeps
+   them on this machine;
 5. turns on ghost sessions in BRODEC's machine agent (`[ghost]` in
    `/etc/brodec-machine/machine.toml`), so your phone and desktop list and steer them. That
    file is root's, so `sudo` asks for your password once. `--no-machine` skips this.

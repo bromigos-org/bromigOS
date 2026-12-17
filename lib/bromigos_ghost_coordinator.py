@@ -25,7 +25,8 @@ nothing (it says "kept" for each part that was already right):
      itself with background shells and monitors (ghost 0.1.6); ghost's hard denies still apply.
      Which company the folder's sessions belong to (`companyFolders`), and your session store
      (`account.store`, from ~/.config/bromigos/ghosts.toml) so they show in BRODEC once you have
-     run `ghost login`.
+     run `ghost login`, and `account.transcripts` so `ghost continue` on another of your computers
+     carries one on there (only your own account can read them; set it to false to keep them here).
   5. BRODEC's machine agent: `[ghost] enabled = true` in /etc/brodec-machine/machine.toml, so the
      phone and the desktop list and steer this computer's ghost sessions. The file is root's, so
      sudo asks for your password once; --no-machine skips it.
@@ -468,8 +469,10 @@ def ghost_config(config, v, rules_path, kept):
 
     if v["store"] and cfg.get("account") is not False:
         account = cfg.get("account") if isinstance(cfg.get("account"), dict) else {}
-        new_account = {**account, "store": v["store"]}
-        parts.append(("your session store, for BRODEC (account.store)", new_account != account))
+        # `transcripts`: the words of your own ghost sessions go up too, readable by your own account only,
+        # so `ghost continue` on another of your computers carries one on there (ghost 0.1.6).
+        new_account = {**account, "store": v["store"], "transcripts": account.get("transcripts", True)}
+        parts.append(("your session store, for BRODEC and for continuing sessions on your other computers (account)", new_account != account))
         cfg["account"] = new_account
     elif cfg.get("account") is False:
         parts.append(("your session store (ghost.json has `account: false`: left off)", False))
