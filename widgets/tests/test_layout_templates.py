@@ -5,6 +5,7 @@ overlaps another, all are inside the area, none covers a scene's focal points, a
 covers more than a third of the screen but Everything (which says so). Widgets that can't
 show anything are left out with the reason; small screens take smaller sizes; Tidy up
 untangles the stacking bug's layout; a saved layout comes back where it was."""
+import atexit
 import json
 import os
 import shutil
@@ -16,7 +17,9 @@ import unittest
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
-os.environ.setdefault("XDG_CONFIG_HOME", tempfile.mkdtemp())       # no user's layouts
+_CONFIG = tempfile.TemporaryDirectory()       # no user's layouts
+atexit.register(_CONFIG.cleanup)
+os.environ.setdefault("XDG_CONFIG_HOME", _CONFIG.name)
 import arrange as A  # noqa: E402
 import layouts as L  # noqa: E402
 
@@ -32,7 +35,9 @@ _CATALOG = None
 def catalog():
     global _CATALOG
     if _CATALOG is None:
-        home = tempfile.mkdtemp(prefix="layouts-")
+        made = tempfile.TemporaryDirectory(prefix="layouts-")
+        atexit.register(made.cleanup)
+        home = made.name
         env = dict(os.environ, HOME=home, XDG_CONFIG_HOME=os.path.join(home, ".config"),
                    XDG_STATE_HOME=os.path.join(home, ".state"), XDG_DATA_HOME=os.path.join(home, ".data"),
                    XDG_CACHE_HOME=os.path.join(home, ".cache"), BROMIGOS_WIDGETS_DEMO="1",
@@ -163,7 +168,7 @@ class Fitting(unittest.TestCase):
 
 class Scenes(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp()
+        self.tmp = self.enterContext(tempfile.TemporaryDirectory())
         self.old = {k: os.environ.get(k) for k in ("BROMIGOS_SHARE_DIR", "XDG_STATE_HOME", "XDG_CONFIG_HOME")}
         os.environ.update(BROMIGOS_SHARE_DIR=os.path.join(self.tmp, "share"),
                           XDG_STATE_HOME=os.path.join(self.tmp, "state"), XDG_CONFIG_HOME=os.path.join(self.tmp, "config"))

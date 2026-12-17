@@ -11,9 +11,7 @@
 
 The pictures themselves are checked by hand, on a GPU: live/tests/offscreen_world_tv.py.
 """
-import atexit
 import os
-import shutil
 import sys
 import tempfile
 import tomllib
@@ -21,9 +19,12 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import tmpgone  # noqa: E402
 if "bromigos_tv" not in sys.modules:           # never the user's own state (as test_tv_screens)
     _SANDBOX = tempfile.mkdtemp(prefix="bromigos-worldtv-env-")
-    atexit.register(shutil.rmtree, _SANDBOX, True)
+    tmpgone.at_exit(_SANDBOX)
     for _k, _sub in (("XDG_CACHE_HOME", "cache"), ("XDG_STATE_HOME", "state"), ("XDG_CONFIG_HOME", "config")):
         os.environ[_k] = os.path.join(_SANDBOX, _sub)
     os.environ.setdefault("BROMIGOS_HOMELAB_CONFIG", os.path.join(_SANDBOX, "none.toml"))

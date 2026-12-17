@@ -53,7 +53,7 @@ class Runner:
 
 class Apply(unittest.TestCase):
     def setUp(self):
-        self.root = tempfile.mkdtemp()
+        self.root = self.enterContext(tempfile.TemporaryDirectory())
         self.homelab = os.path.join(self.root, "homelab")
         self.ansible = os.path.join(self.homelab, "ansible")
         os.makedirs(os.path.join(self.ansible, "playbooks", "services"))

@@ -27,7 +27,7 @@ SERVER = '[server]\nrole = "lab"\nlab = "none"\nssh_mode = "keys"\nunlock = "non
 
 class Match(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="answers-")
+        self.tmp = self.enterContext(tempfile.TemporaryDirectory(prefix="answers-"))
         with open(PROBE) as f:
             self.probe = json.load(f)
         self.cpuinfo = os.path.join(self.tmp, "cpuinfo")
@@ -145,7 +145,7 @@ class Restart(unittest.TestCase):
         self.assertFalse(common.restarts_by_itself({"auto_started": True, "restart": False}))
 
     def test_the_key_is_checked(self):
-        d = tempfile.mkdtemp()
+        d = self.enterContext(tempfile.TemporaryDirectory())
         p = os.path.join(d, "install.toml")
         with open(p, "w") as f:
             f.write(BASE + 'disk_model = "Samsung*"\nrestart = "no"\n' + SERVER)

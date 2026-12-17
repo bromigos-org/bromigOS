@@ -24,7 +24,7 @@ SCHEMA = [
 
 class WidgetSettings(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp()
+        self.tmp = self.enterContext(tempfile.TemporaryDirectory())
         self.old = os.environ.get("XDG_CONFIG_HOME")
         os.environ["XDG_CONFIG_HOME"] = os.path.join(self.tmp, "config")
 

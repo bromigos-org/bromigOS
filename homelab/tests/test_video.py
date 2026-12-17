@@ -78,7 +78,7 @@ class VideoServersTest(unittest.TestCase):
     def setUpClass(cls):
         cls.jf, cls.jh = serve(FX["jellyfin"], "Authorization", 'MediaBrowser Token="jf-key"')
         cls.px, cls.ph = serve(FX["plex"], "X-Plex-Token", "plex-token")
-        cls.tmp = tempfile.mkdtemp(prefix="bromigos-video-")
+        cls.tmp = cls.enterClassContext(tempfile.TemporaryDirectory(prefix="bromigos-video-"))
         with open(os.path.join(cls.tmp, "jf-key"), "w") as f:
             f.write("jf-key\n")
         cls.toml = os.path.join(cls.tmp, "homelab.toml")

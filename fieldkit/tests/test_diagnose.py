@@ -9,8 +9,24 @@ from unittest import mock
 from bromigos_fieldkit import diagnose, repairs, system
 
 
+# Temp folders made outside a test (module helpers), removed when the module's tests end
+# (tools/ci/tmpguard.py: a test run leaves nothing in the temp folder).
+_TMPDIRS_KEPT: list = []
+
+
+def _tmpdir_kept(*args, **kwargs):
+    path = tempfile.mkdtemp(*args, **kwargs)
+    _TMPDIRS_KEPT.append(path)
+    return path
+
+
+def tearDownModule():  # noqa: N802 (unittest's name)
+    while _TMPDIRS_KEPT:
+        shutil.rmtree(_TMPDIRS_KEPT.pop(), ignore_errors=True)
+
+
 def tree(files):
-    root = Path(tempfile.mkdtemp(prefix="fieldkit-test-"))
+    root = Path(_tmpdir_kept(prefix="fieldkit-test-"))
     for rel, text in files.items():
         p = root / rel.lstrip("/")
         p.parent.mkdir(parents=True, exist_ok=True)

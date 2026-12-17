@@ -136,7 +136,7 @@ class World(S.World):
 
 class Setup(unittest.TestCase):
     def setUp(self):
-        self.root = tempfile.mkdtemp()
+        self.root = self.enterContext(tempfile.TemporaryDirectory())
         for path, text in ((S.INSTANCE, INSTANCE), (S.BRIDGE_VALUES, BRIDGE), (S.STORE_VALUES, STORE)):
             os.makedirs(os.path.join(self.root, os.path.dirname(path)), exist_ok=True)
             with open(os.path.join(self.root, path), "w") as f:

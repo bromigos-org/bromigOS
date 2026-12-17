@@ -112,7 +112,7 @@ class ServerTourSizes(unittest.TestCase):
         tour = os.path.join(HERE, "../../../bin/bromigos-welcome-console")
         env = dict(os.environ, PYTHONPATH=os.path.join(HERE, "../../../lib"))
         for w, h in SIZES:
-            out = os.path.join(SHOTS, "sizes", f"server-{w}x{h}") if SHOTS else tempfile.mkdtemp()
+            out = os.path.join(SHOTS, "sizes", f"server-{w}x{h}") if SHOTS else self.enterContext(tempfile.TemporaryDirectory())
             with self.subTest(size=f"{w}x{h}"):
                 r = subprocess.run([sys.executable, tour, "--render", out, "--size", f"{w}x{h}"], env=env,
                                    capture_output=True, text=True, timeout=180)

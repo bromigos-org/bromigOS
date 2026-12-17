@@ -115,7 +115,7 @@ class RegistryTest(unittest.TestCase):
 
     def test_list_needs_no_display(self):
         env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "DISPLAY")}
-        env["XDG_CONFIG_HOME"] = tempfile.mkdtemp()
+        env["XDG_CONFIG_HOME"] = self.enterContext(tempfile.TemporaryDirectory())
         out = subprocess.run([sys.executable, os.path.join(DESKTOP, "settings", "bromigos-settings"), "--list", "--json"],
                              capture_output=True, text=True, env=env, timeout=60)
         self.assertEqual(out.returncode, 0, out.stderr)
@@ -125,7 +125,7 @@ class RegistryTest(unittest.TestCase):
 
     def test_search_needs_no_display(self):
         env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "DISPLAY")}
-        env["XDG_CONFIG_HOME"] = tempfile.mkdtemp()
+        env["XDG_CONFIG_HOME"] = self.enterContext(tempfile.TemporaryDirectory())
         out = subprocess.run([sys.executable, os.path.join(DESKTOP, "settings", "bromigos-settings"), "--search",
                               "microphone", "--json"], capture_output=True, text=True, env=env, timeout=60)
         self.assertEqual(out.returncode, 0, out.stderr)

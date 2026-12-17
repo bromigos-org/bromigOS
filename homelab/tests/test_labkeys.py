@@ -51,7 +51,7 @@ class Pipe(io.StringIO):
 
 class Keys(unittest.TestCase):
     def setUp(self):
-        self.homelab = tempfile.mkdtemp()
+        self.homelab = self.enterContext(tempfile.TemporaryDirectory())
         os.makedirs(os.path.join(self.homelab, "vault"))
         self.write_list([GIF])
         env = mock.patch.dict(os.environ, {"VAULT_TOKEN": "stand-in"})
