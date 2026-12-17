@@ -23,6 +23,7 @@ on:
       - brodec-lab
       - brodec-machine
       - browser tests
+      - core python tests
       - core tests
       - desktop tests
       - diagrams

@@ -40,7 +40,7 @@ jobs:
       - name: tools
         # bromigos-desktop's makedepends and checkdepends (packaging/bromigos-desktop/PKGBUILD)
         run: >-
-          pacman -Syu --noconfirm --needed git python lua zsh python-pillow desktop-file-utils
+          pacman -Syu --noconfirm --needed git python lua zsh python-pillow desktop-file-utils weston gtk4 libadwaita python-gobject python-numpy rofi
           python-cairo python-psutil python-gobject pango libxkbcommon gtk4 libadwaita
           xorg-server-xvfb xorg-xauth hyprlang pkgconf gcc >/dev/null
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

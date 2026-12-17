@@ -85,7 +85,7 @@ optdepends=('bromigos-fieldkit: Field Kit in the boot menu, for repairs when the
             'podman-docker: the docker command, run by Podman (the edition installs it)'
             'docker: Docker'"'"'s engine, only for the Game server role with a lab'"'"'s Pelican panel (Wings needs it; it replaces podman-docker)'
             'cockpit: a web admin on port 9090, local network only (bromigos server role add cockpit)')
-checkdepends=('python' 'nftables')
+checkdepends=('python' 'nftables' 'shellcheck')
 backup=('etc/ssh/sshd_config.d/10-bromigos-server.conf' 'etc/avahi/services/bromigos-lab.service')
 install=$pkgname.install
 options=('!debug')

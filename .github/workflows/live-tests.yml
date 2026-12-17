@@ -41,7 +41,7 @@ jobs:
         # mpv as users do, with its yt-dlp hook, and since mpv 0.42 a refused file no longer
         # ends in an error while that hook can't find yt-dlp (two tests timed out).
         run: >-
-          pacman -Syu --noconfirm --needed git python python-numpy python-gobject gdk-pixbuf2
+          pacman -Syu --noconfirm --needed git python python-numpy python-gobject gdk-pixbuf2 gtk3 gtk-layer-shell python-opengl
           desktop-file-utils python-opengl python-cairo python-pillow gtk3 mpv ffmpeg
           yt-dlp deno python-mpv >/dev/null
       - uses: actions/checkout@v5

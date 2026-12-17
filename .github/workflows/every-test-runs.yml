@@ -29,5 +29,7 @@ jobs:
         run: python3 -c 'import yaml' 2>/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq python3-yaml; }
       - name: the check's own tests
         run: python3 tools/ci/tmpguard.py --no-skips tools/ci/test_tests_run.py
+      - name: every workflow on a lab runner is on the re-run list (.github/workflows/rerun-stopped.yml)
+        run: python3 tools/ci/tmpguard.py --no-skips discover -s .github/scripts -p 'test_rerun_stopped.py'
       - name: every test file, and every suite
         run: python3 tools/ci/tests_run.py

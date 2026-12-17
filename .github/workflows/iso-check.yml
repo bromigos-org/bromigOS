@@ -33,7 +33,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: tools
-        run: pacman -Syu --noconfirm --needed git shellcheck python python-pillow archinstall archiso grub >/dev/null
+        run: pacman -Syu --noconfirm --needed git shellcheck python python-pillow archinstall archiso grub rsync >/dev/null
       - uses: actions/checkout@v5
       - name: shellcheck
         run: |

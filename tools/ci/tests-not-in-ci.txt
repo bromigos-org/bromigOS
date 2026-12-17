@@ -3,7 +3,6 @@
 
 # On pull requests, not in the merge queue.
 .github/scripts/test_image_pulls.py: runs in image-pulls.yml, which pulls every CI image from its registry and isn't started for the queue
-.github/scripts/test_rerun_stopped.py: runs in rerun-stopped.yml, on a change to that script
 board/container/test.sh: runs in board-image.yml: it builds and starts the board's image
 packaging/containers/bromigos-mcp/test.sh: runs in mcp-image.yml: it builds and starts the MCP server's image
 

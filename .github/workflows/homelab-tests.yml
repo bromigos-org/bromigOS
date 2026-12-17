@@ -48,7 +48,7 @@ jobs:
         # rsync, and test_lab_backups.py restores from a real repository. python-yaml and
         # python-jsonschema are bromigos-lab dependencies for company and fleet setup
         run: >-
-          pacman -Syu --noconfirm --needed git python python-pytest helm kubectl python-textual desktop-file-utils
+          pacman -Syu --noconfirm --needed git python python-pytest helm kubectl python-textual desktop-file-utils python-mcp python-qrcode adwaita-icon-theme
           python-cairo python-gobject pango python-psutil python-zeroconf python-tomlkit rsync restic
           python-yaml python-jsonschema >/dev/null
       - uses: actions/checkout@v5
