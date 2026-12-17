@@ -1,5 +1,5 @@
 """`bromigos mail`: the founder's own send switch per mailbox (drafts, ask, auto), the sends
-waiting for his Send, and his Send, against the stand-in receiver and store (fake_command.py),
+waiting for their Send, and that Send, against the stand-in receiver and store (fake_command.py),
 to the engine's documented contract (docs/mail.md, "Sending").
 
     PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p test_mail_send.py

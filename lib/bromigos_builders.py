@@ -238,7 +238,7 @@ def whose(cfg):
 
 
 def stranger(ask, cfg):
-    """Why this ask isn't the owner's or the system's on his behalf, or None. A missing field refuses. Never says an id."""
+    """Why this ask isn't the owner's or the system's on the owner's behalf, or None. A missing field refuses. Never says an id."""
     _companies, owner = whose(cfg)
     by = ask.get("by")
     if by not in ASKERS:
@@ -253,7 +253,7 @@ def stranger(ask, cfg):
         return None if by in SYSTEM_ASKERS else f"the ask is {by}'s and names nobody: it has to name this host's owner (`asked_by`)"
     sub = who.get("sub") if isinstance(who, dict) else None
     if not isinstance(sub, str) or sub != owner:
-        return "someone other than this host's owner asked: only he, or the system for him, uses its models and lab"
+        return "someone other than this host's owner asked: only the owner, or the system for the owner, uses its models and lab"
     return None
 
 
