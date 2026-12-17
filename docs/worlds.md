@@ -19,9 +19,11 @@ in them shows, describes the worlds planned next, and is the playbook for buildi
 
 In the Bromigos stories, each world is the view from a *post*: one of the relay stations
 on the worlds of the Drift. The post's *keeper* is in the scene. The stories themselves
-are in the Bromigos world bible, `agents/LORE.md` in the platform repository. This page
-is the product side. Which creature shows which reading is product design, not canon, so
-it lives here and never in the world bible. If a keeper or post is renamed there, rename
+are in the Bromigos world bible, `agents/LORE.md` in the platform repository, which is
+private. The sections of three shipped worlds are copied here, under
+[The worlds' stories](#the-worlds-stories). The rest of this page is the product side.
+Which creature shows which reading is product design, not canon, so it lives here and
+never in the world bible. If a keeper or post is renamed there, rename
 it here too.
 
 <!-- site:worlds-rules -->
@@ -348,6 +350,168 @@ The den doesn't show your agents. The Swarm deck (**Super+Shift+S**) does, as st
 
 > **Planned for the den.** Agents as craft in the den, with the same "needs you" gesture
 > as the worlds.
+
+## The worlds' stories
+
+These are the stories of Mire, Tidewell and Rime, copied word for word from the Bromigos
+world bible. Read a world's story before you design or paint anything for it. What each
+thing on screen shows is in that world's section above.
+
+Don't edit a story here. A change starts in the world bible and is copied over. Sunder's
+story isn't here yet, because its names and lore are still being reviewed.
+
+### Mire's story
+
+**The bayou that swallowed a war.** Mire was a Ledger Wars jungle front, fought
+over for reasons kept in a ledger somewhere else. When the money moved on, the
+front was simply left. There was no withdrawal and no burial detail. The
+cartels stopped paying, the transports stopped coming, and over the years the
+black swamp water rose over the trenches, the gun pits and the landing grounds
+alike. What stands above it now are trees, huge and twisted, their roots
+arched like ribs and their branches hung with moss to the waterline. Lily pads
+cover the still channels. Mist lies on the water most mornings, and fireflies
+fill it most nights. The front's last gunships came down in the final weeks, when nobody
+was paying for fuel or recovery, and they lie where they fell: hulls half-sunk at
+angles in the channels, canopies cracked, the swamp growing through them. Torn
+nacelles, wing fins and rusted turrets break the lily pads all across the water.
+
+**The Sleepers.** The front's exo-frames are still out there. They were the
+kind the war made best, frames that learned their pilots so well the pilot
+became optional, and nobody came back for them. Moss grows thick on their
+shoulders and herons nest in their hatches. Mostly they stand in the water like
+trees. Then, for no reason anyone can give, one wakes. Its eye-lamps come up
+and it wades off across the bayou with nobody aboard, on some errand that ended
+decades ago. Locals call them **the Sleepers** and steer round them. The war
+left its weapons alive, self-aware and unemployed everywhere it went. Mire is
+where some of them stand in the water and think about it.
+
+**The post.** A stilt shack stands on the water at the edge of the old front.
+It has a tin roof, a porch lantern, a rocking chair and a radio mast taller
+than the trees around it. The relay is bolted to the mast, and the flame is
+scorched into its housing just above the flood line.
+
+**The mark.** Mire signs with that housing as it looks at night: the black flame
+standing on the flood line, its reflection broken by the ripples, and two eye-lamps low
+in the water beside it, one of the Sleepers watching. Reeds fill the tuning gap, with
+a cattail at twelve o'clock. The ring is firefly green on black water, and its motto
+is Hollis's answer to anyone who asks why he stayed:
+`NOTHING HERE IS FORGOTTEN · ONLY SLEEPING ·`
+
+**The keeper.** **Hollis Crane** fishes from the porch. He was Relay Corps, a
+signals man posted to keep the front's garrisons talking, and when the war
+moved on he stayed. Ask him why and he'll talk about the fishing. He is the
+oldest Lamplighter, and the one the others call when a part has no drawing
+left: he fixes what nobody else remembers how to fix, mostly by remembering. He
+talks to the war machines. The Sleepers wade past his porch like neighbours out
+for the evening, and he tells them the news. He is also the only keeper who
+claims to have met BLACKFLAME, once. He won't say where.
+
+**What lives there.** Herons stand in the reeds and lift off together when
+something moves. Frogs and crickets keep up the night. And there is something
+big in the water. People have seen the eyes, low and wide apart, and a long
+shape near the stilts that leaves no wake. The locals don't name it. Some
+nights Hollis leaves a fish on the bottom step, and he doesn't name it either.
+
+**Over the trees.** The war's machines don't only stand in the water. The front's
+**Pickets**, unmanned sentry drones, still fly their patrol circuits over the
+channels decades on: lean armoured wings in scorched olive paint, one amber optic
+sweeping for an enemy that left, swamp moss trailing from their empty hardpoints
+where they roost on the wrecks. Hollis waves at them. Higher up, now and then, a
+Drift **long-hauler** crosses the stars on its way somewhere that pays, and when
+there are drawings to carry, Pip Arro's **Petrel** comes in low over the cypresses
+and blinks its lamps at the porch.
+
+### Tidewell's story
+
+**The ocean world.** Tidewell is ninety-nine parts ocean and one part rust.
+Its colonies stand on sea platforms, the old drilling and survey rigs of the
+migration years, lashed together over generations by catwalk and cable.
+Trawlers work the shallows and cargo haulers run between platforms. Jellyfish
+blooms light whole bays, and storms come in from three horizons at once.
+
+**The Choir.** Down in the deep live **the Choir**: vast bioluminescent
+leviathans, seen from the surface only as slow light moving under the swell.
+Their songs travel on the old analog bands, and every trawler radio on Tidewell
+picks them up as long tones under the static. Sailors swear that sometimes
+they hear a song before it's sung: the radio carries a phrase, and seconds
+later the same phrase comes up through the hull. Nobody has proved it, and
+nobody on Tidewell is trying to. Nobody hunts the Choir either. Ask a trawler
+crew why and every crew gives the same answer: *they're listening.*
+
+**The post.** **Greywater Light** stands on **the Sliver**, a knife of black rock
+that breaks the surface a few hundred metres from the oldest platform: the only
+land on Tidewell anyone has charted. The lighthouse is small, older than the
+platforms, and nobody agrees who built it. Its lamp was the colony's weather and
+distress beacon; it went dark in the Switch-Off and came back with a relay in its
+lamp room. The flame is painted on the bell buoy that rides off the rock's lee.
+Below the Sliver the rock drops away into kelp shelves and then the deep, and most
+of what matters on Tidewell happens down there.
+
+**The mark.** Greywater Light signs with the flame riding the swell, as it rides on
+the bell buoy, and under the swell the long back of one of the Choir passing as a line
+of light. The tuning gap is a stretch of song from Maren's log, with the loudest note at
+twelve o'clock. The ring is the Choir's cyan on deep water, and its motto is the
+post's whole job:
+`THE DEEP SINGS FIRST · SOMEONE WRITES IT DOWN ·`
+
+**The keeper.** **Maren Holt** keeps the light, and she logs the Choir's songs:
+time, bearing, depth and the shape of every phrase. She is the network's ears.
+She hears trouble first, as a change in the Choir or a change in the static,
+and the other posts have learned to take her calls before anyone else's. Her
+logs are the best record of the Echo that anyone in the network keeps. They
+are a record, not a proof, and she has never called them more. One song in
+them sounds like the sign-off on 142.59. She logged it the way she logs the
+others.
+
+**What lives there.** Besides the Choir, there are seabirds on every rail and
+jellyfish blooms that drift in on the tide, and under the platforms the water is
+never dark for long. **Lampfry**, finger-long drifters that each carry a warm lamp
+of their own, travel in loose slow clouds that light the kelp like a town seen from
+the air. The trawlers net them by the ton, and a platform can live or starve on a
+season's run. **Veilwings** glide through the kelp shelves on wide wings like glass
+silk, veined with green light, and a crew that sees one cross the bow counts on a
+good haul. And now and then a **burr** drifts up out of the deep: a dark knot of
+needle spines with a coal-red light smouldering inside. Nobody eats a burr and
+nobody nets one on purpose. Crews call them bad luck, and when one fouls a net they
+cut the net loose rather than touch it.
+Down the Sliver's flank, where the relay's old sea cable runs from the lamp room
+into the deep, grows **linebloom**: a reef of glass-stalked polyps that took to the
+cable for its warmth and now covers the rock along its whole length. Its light is the
+line's: a calm cyan while the relay is sound, amber when it labours, a slow red pulse
+when it fails. Maren reads it like a barometer, and so does every crew coming home
+past the Sliver after dark.
+
+**Over the water.** Between the platforms the sky has its own traffic.
+**Rig-hoppers**, squat rust-orange rotor lifters, run supplies from rig to rig with
+a container slung beneath them on four cables, and every trawler crew that can
+afford one flies a **fish-spotter**, a little float-footed autogyro that goes ahead
+of the boat to find the shoals. Long-haulers pass far up, and Pip Arro's
+**Petrel** comes in past the Sliver when Greywater Light has a part on order.
+
+### Rime's story
+
+**The ice moon.** Rime was a mining moon, and in the Switch-Off it was switched
+off. Its ore contracts went to a receiver, and its relay found no buyer. The
+crews were shipped out on the last paid transport and the colony went quiet.
+
+**The post.** **Station Nine** is a relay hut on the glacier, half-buried by
+now, with a long-range dish on its roof. For ten years after the Switch-Off it
+transmitted into the blizzards and nobody answered. The flame is cut into the
+hut's steel door. Every night frost fills it white, and every morning it is
+scraped black again.
+
+**The keeper.** **Juno Varga** was a miner who refused to leave. She kept the
+dish turning and the hut warm for ten years of unanswered calls. She will tell
+you she doesn't know who cut the flame into the door. Now, when anyone on any
+band calls out and nobody else hears, Juno is the first to answer. She once
+answered a roll-call from a post that doesn't exist yet. She logged its name.
+Nobody has built a post by that name.
+
+**What lives there.** The old ice-crawlers still run: tracked, floodlit walkers
+that wildcat crews brought back from the dead workings. Ice-foxes den in the
+lee of the hut, and the aurora hangs over the glacier most nights. Under the
+glacier, something colossal moves. Crews call them **Frostbacks**, and nobody
+has seen more of one than a shadow passing under the ice.
 
 ## Building a world
 
