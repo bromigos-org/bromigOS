@@ -27,7 +27,7 @@ class Audit(unittest.TestCase):
         self.assertNotIn("curl", json.dumps(got))
 
     def test_tail_of_a_big_log(self):
-        path = os.path.join(tempfile.mkdtemp(), "vector-audit.log")
+        path = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "vector-audit.log")
         with open(path, "w") as f:
             for i in range(4000):
                 f.write(json.dumps({"t": "2026-10-09T10:00:00-0700", "tool": f"t{i}", "ok": True, "args": {"x": i}}) + "\n")
@@ -38,7 +38,7 @@ class Audit(unittest.TestCase):
 
 class Status(unittest.TestCase):
     def test_read(self):
-        path = os.path.join(tempfile.mkdtemp(), "s.json")
+        path = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "s.json")
         self.assertIsNone(V.read_status(path))
         with open(path, "w") as f:
             json.dump({"state": "idle", "switch": "off"}, f)
@@ -54,7 +54,7 @@ class Daemon(unittest.TestCase):
         """A stand-in daemon on a socket in a temp dir: answers "status" with reply."""
         import socket
         import threading
-        path = os.path.join(tempfile.mkdtemp(), "bromigos-holo.sock")
+        path = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "bromigos-holo.sock")
         srv = socket.socket(socket.AF_UNIX)
         srv.bind(path)
         srv.listen(4)
@@ -77,7 +77,7 @@ class Daemon(unittest.TestCase):
         self.assertEqual(V.daemon_status(path)["pid"], 954742)
 
     def test_nothing_answers(self):
-        self.assertIsNone(V.daemon_status(os.path.join(tempfile.mkdtemp(), "none.sock")))
+        self.assertIsNone(V.daemon_status(os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "none.sock")))
 
     def test_window_closed_is_standing_by_not_not_running(self):
         path = self.serve(json.dumps({"pid": 954742, "motion": "full", "switch": "on"}).encode())
@@ -91,7 +91,7 @@ class Daemon(unittest.TestCase):
         self.assertFalse(any("isn't running" in t for t in tips))
 
     def test_a_state_file_left_behind_is_not_running(self):
-        st = V.merged_status({"state": "idle", "switch": "on"}, V.daemon_status(os.path.join(tempfile.mkdtemp(), "x")))
+        st = V.merged_status({"state": "idle", "switch": "on"}, V.daemon_status(os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "x")))
         self.assertIsNone(st)
 
     def test_the_switch_is_the_daemons(self):
@@ -101,7 +101,7 @@ class Daemon(unittest.TestCase):
 
     def test_the_panel_asks_the_daemon(self):
         path = self.serve(json.dumps({"pid": 7, "switch": "on"}).encode())
-        state = os.path.join(tempfile.mkdtemp(), "bromigos-vector.json")
+        state = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "bromigos-vector.json")
         with open(state, "w") as f:
             json.dump({"state": "off", "switch": "on"}, f)
         # The panel's poller thread asks the daemon too, at once: point it at the stand-in, or

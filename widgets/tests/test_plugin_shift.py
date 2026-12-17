@@ -18,7 +18,7 @@ FIXTURE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__
 @unittest.skipIf(P.SD is None or P.SD.S is None, "the shift's reader (bromigos-lab's) isn't on the path")
 class ShiftPanelTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp()
+        self.tmp = self.enterContext(tempfile.TemporaryDirectory())
         self.env = mock.patch.dict(os.environ, {"XDG_STATE_HOME": self.tmp, "XDG_RUNTIME_DIR": self.tmp})
         self.env.start()
 

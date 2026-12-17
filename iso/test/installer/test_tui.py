@@ -5,8 +5,10 @@ bromigos-iso-install. Also run in the test VM against the real disks (iso/test.s
   python -m unittest discover -s iso/test/installer
 """
 import asyncio
+import atexit
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -15,6 +17,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 LIB = os.path.join(HERE, "../../profile/airootfs/usr/local/lib/bromigos-iso")
 SHARE = os.path.join(HERE, "../../profile/airootfs/usr/local/share/bromigos-iso")
 STORE = tempfile.mkdtemp(prefix="bromigos-store-")
+atexit.register(shutil.rmtree, STORE, True)
 for name in ("bromigos-1-1-x86_64", "bromigos-desktop-1-1-x86_64", "bromigos-core-1-1-x86_64", "bromigos-lab-1-1-any"):
     os.makedirs(os.path.join(STORE, "bromigos", "x86_64"), exist_ok=True)
     open(os.path.join(STORE, "bromigos", "x86_64", name + ".pkg.tar.zst"), "w").close()
@@ -132,7 +135,7 @@ class TUI(unittest.TestCase):
         d["options"]["reinstall"] = {"ok": True, "boot": "/dev/sda1", "root": "/dev/sda2", "encrypted": True, "esp": None,
                                      "boot_is_esp": True, "users": [], "label": "Reinstall bromigOS and keep my files",
                                      "words": "A fresh bromigOS system; your home folder and everything in it stay."}
-        path = os.path.join(tempfile.mkdtemp(), "probe.json")
+        path = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "probe.json")
         with open(path, "w") as f:
             json.dump(doc, f)
         old = os.environ["BROMIGOS_INSTALLER_PROBE"]
@@ -166,7 +169,7 @@ class TUI(unittest.TestCase):
 
     def test_checks_step_says_secure_boot(self):
         """The medium's Secure Boot reader (exit 1: on) becomes the Checks step, in its own words."""
-        tool = os.path.join(tempfile.mkdtemp(), "sb")
+        tool = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "sb")
         with open(tool, "w") as f:
             f.write("#!/bin/sh\n[ \"$1\" = check ] || exit 0\nprintf 'Secure Boot is on.\\n\\nThe installed system can\\047t start with it on yet. How: https://bromigos.org/download#secure-boot\\n'; exit 1\n")
         os.chmod(tool, 0o755)
@@ -506,7 +509,7 @@ class AnswerFile(unittest.TestCase):
     def run_file(self, text):
         if not HAVE:
             self.skipTest("textual isn't installed")
-        path = os.path.join(tempfile.mkdtemp(), "install.toml")
+        path = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "install.toml")
         with open(path, "w") as f:
             f.write(text)
         os.environ["BROMIGOS_ANSWERS"] = path
@@ -595,7 +598,7 @@ class ServerWelcome(unittest.TestCase):
 
     def test_quiet_unless_pending(self):
         import subprocess
-        env = dict(os.environ, XDG_STATE_HOME=tempfile.mkdtemp())
+        env = dict(os.environ, XDG_STATE_HOME=self.enterContext(tempfile.TemporaryDirectory()))
         r = subprocess.run([sys.executable, self.BIN, "--if-pending"], env=env, capture_output=True, text=True, timeout=30)
         self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
 
@@ -603,13 +606,13 @@ class ServerWelcome(unittest.TestCase):
         if not HAVE:
             self.skipTest("textual isn't installed")
         import subprocess
-        out = tempfile.mkdtemp()
+        out = self.enterContext(tempfile.TemporaryDirectory())
         env = dict(os.environ, PYTHONPATH=os.path.join(HERE, "../../../lib"))
         r = subprocess.run([sys.executable, self.BIN, "--render", out], env=env, capture_output=True, text=True, timeout=120)
         self.assertEqual(r.returncode, 0, r.stderr[-800:])
         self.assertEqual(sorted(os.listdir(out)), sorted(f"server-welcome-{s}.svg" for s in ("network", "ssh", "vector", "lab", "provision", "phone", "tour", "done")))
         # pictures with a brain (the sample one): the lab step again, at its Ask VECTOR box
-        out = tempfile.mkdtemp()
+        out = self.enterContext(tempfile.TemporaryDirectory())
         env.pop("BROMIGOS_VECTOR_BRAIN", None)
         r = subprocess.run([sys.executable, self.BIN, "--render", out], env=env, capture_output=True, text=True, timeout=120)
         self.assertEqual(r.returncode, 0, r.stderr[-800:])
@@ -620,7 +623,7 @@ class ServerWelcome(unittest.TestCase):
         if not HAVE:
             self.skipTest("textual isn't installed")
         import subprocess
-        tmp = tempfile.mkdtemp()
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
         os.makedirs(os.path.join(tmp, "bin"))
         with open(os.path.join(tmp, "bin", "brodec-machine"), "w") as f:
             f.write("#!/bin/sh\n[ \"$1\" = pair ] || exit 2\n"
@@ -643,7 +646,7 @@ class ServerWelcome(unittest.TestCase):
 class Words(unittest.TestCase):
     def test_secure_boot_from_the_medium(self):
         from bromigos_installer import common as c
-        tool = os.path.join(tempfile.mkdtemp(), "sb")
+        tool = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "sb")
         with open(tool, "w") as f:
             f.write("#!/bin/sh\ncase $1 in check) [ -e \"$0.off\" ] && exit 0; printf 'Secure Boot is on.\\n\\nTurn it off after installing. How: https://bromigos.org/download#secure-boot\\n'; exit 1 ;; esac\n")
         os.chmod(tool, 0o755)
@@ -666,7 +669,7 @@ class Words(unittest.TestCase):
         """bromigos-secureboot on the medium: check exits 0 with its words, a note (not a
         warning: nothing stops or warns), and the last page says how to approve the key."""
         from bromigos_installer import common as c
-        tool = os.path.join(tempfile.mkdtemp(), "sb")
+        tool = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "sb")
         with open(tool, "w") as f:
             f.write("#!/bin/sh\ncase $1 in check) printf 'Secure Boot is on.\\n\\nSecure Boot can stay on. How: https://bromigos.org/download#secure-boot\\n'; exit 0 ;; esac\n")
         os.chmod(tool, 0o755)

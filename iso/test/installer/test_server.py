@@ -118,7 +118,7 @@ class Presets(unittest.TestCase):
         import tomllib
         with open(server.preset_path(), "rb") as f:
             text = f.read().decode()
-        d = tempfile.mkdtemp()
+        d = self.enterContext(tempfile.TemporaryDirectory())
         path = os.path.join(d, "presets.toml")
         with open(path, "w") as f:
             f.write(text + '\n[[roles]]\nid = "mediabox"\ntitle = "Media box"\nsummary = "Films."\nhint = "Big disks."\n'
@@ -328,7 +328,7 @@ class GitHub(unittest.TestCase):
         self.assertEqual(len(server.all_keys(a)), 2)
 
     def read(self, text):
-        d = tempfile.mkdtemp()
+        d = self.enterContext(tempfile.TemporaryDirectory())
         p = os.path.join(d, "install.toml")
         with open(p, "w") as f:
             f.write(text)
@@ -499,7 +499,7 @@ class AnswerFiles(unittest.TestCase):
         self.assertEqual(p["updates"]["mode"], "download")
 
     def test_problems_said_plainly(self):
-        d = tempfile.mkdtemp()
+        d = self.enterContext(tempfile.TemporaryDirectory())
         p = os.path.join(d, "install.toml")
         with open(p, "w") as f:
             f.write('[install]\nedition = "server"\ndisk = "/dev/nvme0n1"\nmode = "erase"\nuser = "admin"\npassword = "pw-pw"\n'
@@ -523,7 +523,7 @@ class AnswerFiles(unittest.TestCase):
                     address="192.0.2.10", prefix="24", gateway="192.0.2.1", dns="192.0.2.1", update_window="01:00-03:00")
         text = common.answers_toml(dict(a, password="pw-pw"), secrets=True)
         self.assertIn("[server]", text)
-        d = tempfile.mkdtemp()
+        d = self.enterContext(tempfile.TemporaryDirectory())
         p = os.path.join(d, "install.toml")
         with open(p, "w") as f:
             f.write(text)
@@ -534,7 +534,7 @@ class AnswerFiles(unittest.TestCase):
         self.assertEqual(server.plan(b)["updates"], server.plan(a)["updates"])
 
     def test_yaml_dotted_keys(self):
-        d = tempfile.mkdtemp()
+        d = self.enterContext(tempfile.TemporaryDirectory())
         p = os.path.join(d, "install.yaml")
         with open(p, "w") as f:
             f.write("edition: server\ndisk: /dev/nvme0n1\nmode: erase\nuser: admin\npassword: pw-pw\nserver.role: lab\n"
@@ -552,7 +552,7 @@ class ArchinstallConfig(unittest.TestCase):
         a = answers(role, **kw)
         doc = common.backend_answers(a, {"options": {}})
         doc["disk"] = "/dev/vda"
-        d = tempfile.mkdtemp()
+        d = self.enterContext(tempfile.TemporaryDirectory())
         path = os.path.join(d, "answers.json")
         with open(path, "w") as f:
             json.dump(doc, f)
@@ -598,7 +598,7 @@ class Apply(unittest.TestCase):
         from bromigos_installer import server_apply
         a = answers(role, **kw)
         doc = common.backend_answers(a, {"options": {}})
-        root = tempfile.mkdtemp()
+        root = self.enterContext(tempfile.TemporaryDirectory())
         for p, text in (("etc/default/grub", 'GRUB_DEFAULT=0\nGRUB_CMDLINE_LINUX_DEFAULT="loglevel=3 quiet"\n'
                                              'GRUB_CMDLINE_LINUX="cryptdevice=PARTUUID=abcd:root root=/dev/mapper/root"\n'),
                         ("etc/fstab", "# fstab\n"), ("etc/nsswitch.conf", "hosts: mymachines resolve [!UNAVAIL=return] files myhostname dns\n"),
@@ -738,7 +738,7 @@ class Apply(unittest.TestCase):
         ans = answers("games", **a)
         server.srv(ans)["services"]["pelican-wings"] = True
         doc = common.backend_answers(ans, {"options": {}})
-        root = tempfile.mkdtemp()
+        root = self.enterContext(tempfile.TemporaryDirectory())
         server_apply.Apply(doc, root, "admin", dry=True, online=False).all()
         dj = json.loads(self.read(root, "/etc/docker/daemon.json"))
         self.assertEqual(dj["registry-mirrors"], ["https://registry.lab.example"])
@@ -753,7 +753,7 @@ class Apply(unittest.TestCase):
         import tomllib
         from bromigos_installer import server_apply
         doc = common.backend_answers(answers(role, **keys), {"options": {}})
-        root = tempfile.mkdtemp()
+        root = self.enterContext(tempfile.TemporaryDirectory())
         os.makedirs(os.path.join(root, "usr/lib/bromigos/server"))
         open(os.path.join(root, "usr/lib/bromigos/server/bromigos-server"), "w").close()
         os.makedirs(os.path.join(root, "usr/share/bromigos/server"))
@@ -811,7 +811,7 @@ class Apply(unittest.TestCase):
         self.assertNotIn("web", rules, "the presets have no rule set named web: it is bromigos-server's 'open to everyone'")
         shared = [n for n in rules if os.path.exists(os.path.join(self.SERVER_SHARE, f"allow-{n}.nft"))]
         self.assertIn("web-lan", shared)
-        root = tempfile.mkdtemp()
+        root = self.enterContext(tempfile.TemporaryDirectory())
         os.makedirs(os.path.join(root, "usr/share/bromigos/server"))
         ap = server_apply.Apply(common.backend_answers(answers("home"), {"options": {}}), root, "admin", dry=True, online=False)
         for n in shared:
@@ -883,7 +883,7 @@ class NvidiaDriver(unittest.TestCase):
         from bromigos_installer import server_apply
         a = answers("lab")
         doc = common.backend_answers(a, {"options": {}})
-        root = tempfile.mkdtemp()
+        root = self.enterContext(tempfile.TemporaryDirectory())
         ap = server_apply.Apply(doc, root, "admin", dry=True, online=online)
         ap.run = lambda cmd, **kw: (ap.cmds.append(cmd), (rc, ""))[1]
         import contextlib
@@ -947,7 +947,7 @@ class NvidiaDriver(unittest.TestCase):
         self.assertNotIn("none was found", " ".join(PV.budget(["model-serving"], dict(hw, ram_gb=64, disk_gb=500))["notes"]))
 
     def test_answers_installs_the_firmware_parts_the_stick_has(self):
-        store = tempfile.mkdtemp(prefix="bromigos-store-fk-")
+        store = self.enterContext(tempfile.TemporaryDirectory(prefix="bromigos-store-fk-"))
         shutil.copytree(test_tui.STORE, store, dirs_exist_ok=True)
         os.makedirs(os.path.join(store, "core", "os", "x86_64"), exist_ok=True)
         for name in ("linux-firmware-intel", "linux-firmware-realtek", "linux-firmware-cirrus"):
@@ -999,7 +999,7 @@ class MultiRole(unittest.TestCase):
         self.assertEqual(server.combo_notes(["home"], {"cpu": 1, "ram_gb": 1}), [])
 
     def test_answer_file_roles(self):
-        d = tempfile.mkdtemp()
+        d = self.enterContext(tempfile.TemporaryDirectory())
         p = os.path.join(d, "install.toml")
         with open(p, "w") as f:
             f.write('[install]\nedition = "server"\ndisk = "/dev/nvme0n1"\nmode = "erase"\nuser = "admin"\npassword = "pw-pw"\n'
@@ -1174,7 +1174,7 @@ class Secrets(unittest.TestCase):
         from bromigos_installer import server_apply
         a = self.doc()
         doc = common.backend_answers(a, {"options": {}})
-        root = tempfile.mkdtemp()
+        root = self.enterContext(tempfile.TemporaryDirectory())
         server_apply.Apply(doc, root, "admin", dry=True, online=False).all()
         for d, _, files in os.walk(os.path.join(root, "etc")):
             for f in files:
@@ -1204,7 +1204,7 @@ class Secrets(unittest.TestCase):
         self.assertEqual([b["id"] for b in server.secretstore().backends()], ["vault", "openbao", "local", "sops"])
 
     def test_plain_secret_in_settings_is_refused(self):
-        d = tempfile.mkdtemp()
+        d = self.enterContext(tempfile.TemporaryDirectory())
         p = os.path.join(d, "install.toml")
         with open(p, "w") as f:
             f.write('[install]\nedition = "server"\ndisk = "/dev/nvme0n1"\nmode = "erase"\nuser = "admin"\npassword = "pw-pw"\n'
@@ -1520,7 +1520,7 @@ class GraphicalSteps(unittest.TestCase):
         if not shutil.which("weston"):
             self.skipTest("weston is needed (headless, for the offscreen pictures)")
         out = os.environ.get("BROMIGOS_INSTALLER_SHOTS") and os.path.join(os.environ["BROMIGOS_INSTALLER_SHOTS"], "server-gui") \
-            or tempfile.mkdtemp()
+            or self.enterContext(tempfile.TemporaryDirectory())
         env = dict(os.environ, BROMIGOS_INSTALLER_RENDER_ONLY="server-")
         r = subprocess.run([os.path.join(HERE, "render-gui.sh"), out, "--probe", os.path.join(HERE, "fixtures/probe-server.json")],
                            capture_output=True, text=True, env=env, timeout=400)

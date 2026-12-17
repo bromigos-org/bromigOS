@@ -41,7 +41,7 @@ class Runner:
 
 class Add(unittest.TestCase):
     def setUp(self):
-        self.root = tempfile.mkdtemp()
+        self.root = self.enterContext(tempfile.TemporaryDirectory())
         self.platform = os.path.join(self.root, "platform")
         self.homelab = os.path.join(self.root, "homelab")
         os.makedirs(os.path.join(self.platform, "identity", "kratos", "service-identities"))
@@ -187,7 +187,7 @@ class Client(unittest.TestCase):
     """`bromigos lab identity client`: a sign-in client whose secret is in the lab's Vault."""
 
     def setUp(self):
-        self.root = tempfile.mkdtemp()
+        self.root = self.enterContext(tempfile.TemporaryDirectory())
         self.platform = os.path.join(self.root, "platform")
         os.makedirs(os.path.join(self.platform, "identity", "hydra", "clients"))
         os.makedirs(os.path.join(self.platform, "identity", "deploy", "gcp"))
@@ -263,14 +263,14 @@ class Client(unittest.TestCase):
 
 class Gcloud(unittest.TestCase):
     def setUp(self):
-        self.platform = tempfile.mkdtemp()
+        self.platform = self.enterContext(tempfile.TemporaryDirectory())
         os.makedirs(os.path.join(self.platform, "identity", "deploy", "gcp"))
         with open(os.path.join(self.platform, "identity", "deploy", "gcp", "config.sh"), "w") as handle:
             handle.write('ACCOUNT="${IDENTITY_GCLOUD_ACCOUNT-owner@example.com}"\ngc() { :; }\n')
 
     def test_the_account_is_the_platforms_own(self):
         self.assertEqual(L.gcloud_account(self.platform), "owner@example.com")
-        self.assertEqual(L.gcloud_account(tempfile.mkdtemp()), "")
+        self.assertEqual(L.gcloud_account(self.enterContext(tempfile.TemporaryDirectory())), "")
 
     def test_a_fresh_sign_in_is_left_alone(self):
         logins = []

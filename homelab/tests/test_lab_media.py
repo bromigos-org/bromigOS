@@ -137,7 +137,7 @@ class Languages(unittest.TestCase):
         self.assertTrue(added.endswith('[media]\naudio = ["ja"]\n'))
 
     def test_write_through_a_symlink(self):
-        tmp = tempfile.mkdtemp()
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
         real = os.path.join(tmp, "real.toml")
         with open(real, "w") as f:
             f.write('name = "LAB"\n')
@@ -180,7 +180,7 @@ class Stack(unittest.TestCase):
     def setUp(self):
         self.srv = F.Server()
         self.st = self.srv.state
-        self.tmp = tempfile.mkdtemp(prefix="media-")
+        self.tmp = self.enterContext(tempfile.TemporaryDirectory(prefix="media-"))
         self.toml = F.homelab_toml(os.path.join(self.tmp, "homelab.toml"), self.srv.url, self.apps, self.media)
         self.patches = [mock.patch.object(config, "USER", self.toml),
                         mock.patch.object(M, "STATE_FILE", os.path.join(self.tmp, "state.json")),

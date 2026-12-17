@@ -1,6 +1,7 @@
 """Every built-in panel drawn at every size class it declares (its start, smallest and
 largest), with demo.py's made-up readings: it draws without an error, each class gets its
 own layout, and every hover region has a hint and sits inside the panel."""
+import atexit
 import os
 import sys
 import tempfile
@@ -8,7 +9,9 @@ import unittest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-os.environ.setdefault("XDG_CONFIG_HOME", tempfile.mkdtemp())       # no user's weather.toml or layout
+_CONFIG = tempfile.TemporaryDirectory()       # no user's weather.toml or layout
+atexit.register(_CONFIG.cleanup)
+os.environ.setdefault("XDG_CONFIG_HOME", _CONFIG.name)
 import demo  # noqa: E402,F401  (made-up readings: never this machine's)
 import cairo  # noqa: E402
 

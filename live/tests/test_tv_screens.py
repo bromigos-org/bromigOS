@@ -25,7 +25,6 @@ desktop, no network.
   screens changed, through a symlink, atomically, and a change that wouldn't parse refused;
 - screens = "any", [tv] screens, the aliases.
 """
-import atexit
 import json
 import os
 import shutil
@@ -38,11 +37,14 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import tmpgone  # noqa: E402
 # never the user's own cache, state or config: set before bromigos_tv is first imported
 # (its paths are read then), whichever test module comes first
 if "bromigos_tv" not in sys.modules:
     _SANDBOX = tempfile.mkdtemp(prefix="bromigos-tvscr-env-")
-    atexit.register(shutil.rmtree, _SANDBOX, True)
+    tmpgone.at_exit(_SANDBOX)
     for _k, _sub in (("XDG_CACHE_HOME", "cache"), ("XDG_STATE_HOME", "state"), ("XDG_CONFIG_HOME", "config")):
         os.environ[_k] = os.path.join(_SANDBOX, _sub)
     os.environ.setdefault("BROMIGOS_HOMELAB_CONFIG", os.path.join(_SANDBOX, "none.toml"))
@@ -103,8 +105,11 @@ def homelab(t, *servers):
 
 
 def make_tv(t, cfg):
-    """A TV whose threads are done before the test's sandbox goes."""
+    """A TV whose threads are done before the test's sandbox goes, and which never asks this machine's
+    sound server whether it is muted (a test sets `desktop_muted`): `pactl` on its own thread outlived
+    the test and wrote PulseAudio's folder in its runtime folder, or in /tmp."""
     tv = livetv.TV(cfg, log=lambda *a: None)
+    tv._check_desktop_mute = lambda: None
     t.addCleanup(lambda: (tv.worker.join(15), tv.resolver.join(15)))
     t.addCleanup(tv.close)
     return tv

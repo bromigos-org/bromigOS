@@ -27,7 +27,7 @@ def line():
 @unittest.skipIf(P.FL is None or P.SP.SD is None or P.SP.SD.S is None, "the line's reader (bromigos-lab's) isn't on the path")
 class FlowPanelTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp()
+        self.tmp = self.enterContext(tempfile.TemporaryDirectory())
         self.env = mock.patch.dict(os.environ, {"XDG_STATE_HOME": self.tmp, "XDG_RUNTIME_DIR": self.tmp, "XDG_CONFIG_HOME": self.tmp})
         self.env.start()
 

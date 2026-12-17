@@ -37,7 +37,7 @@ class Base(unittest.TestCase):
         self.srv = F.Server()
         self.st = self.srv.state
         self.st.names[PLAYLIST] = "Little SDO"
-        self.tmp = tempfile.mkdtemp(prefix="pf-")
+        self.tmp = self.enterContext(tempfile.TemporaryDirectory(prefix="pf-"))
         self.toml = F.homelab_toml(self.tmp, self.srv.url, self.extra())
         self.patches = [mock.patch.object(config, "USER", self.toml),
                         mock.patch.dict(os.environ, {"PINCHFLAT_URL": "", "PINCHFLAT_AUTH": "",

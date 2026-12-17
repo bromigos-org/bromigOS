@@ -10,9 +10,9 @@ on:
   # own, if it is turned on. Both are tested like a pull request: nothing is published.
   push:
     branches: [main, "merge-queue/**"]
-    paths: ["tools/release/**", "tools/pkgs-oidc/**", ".github/actions/**", ".github/workflows/*.yml", "packaging/ci/publish.sh"]
+    paths: ["tools/release/**", "tools/pkgs-oidc/**", ".github/actions/**", ".github/workflows/*.yml", "packaging/ci/publish.sh", "tools/ci/*tmpguard.py"]
   pull_request:
-    paths: ["tools/release/**", "tools/pkgs-oidc/**", ".github/actions/**", ".github/workflows/*.yml", "packaging/ci/publish.sh"]
+    paths: ["tools/release/**", "tools/pkgs-oidc/**", ".github/actions/**", ".github/workflows/*.yml", "packaging/ci/publish.sh", "tools/ci/*tmpguard.py"]
   merge_group:
   workflow_dispatch:
     inputs:
@@ -37,7 +37,9 @@ jobs:
         run: |
           git config --global --add safe.directory '*'
           git config --global user.name ci && git config --global user.email ci@localhost
-          python3 -m unittest discover -s tools/release -v
+          python3 tools/ci/tmpguard.py discover -s tools/release -v
+      - name: the temp guard the suites run under (tools/ci/tmpguard.py)
+        run: python3 -m unittest -v tools/ci/test_tmpguard.py
       - name: the publish-credentials exchange and its action (tools/pkgs-oidc)
         run: node --test tools/pkgs-oidc/
       - name: shellcheck

@@ -50,7 +50,7 @@ class Parse(unittest.TestCase):
 
 class Sparse(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp()
+        self.tmp = self.enterContext(tempfile.TemporaryDirectory())
         self.p = [mock.patch.object(U, "CACHE_FILE", os.path.join(self.tmp, "updates.json")),
                   mock.patch.object(U, "PACMAN_DB", os.path.join(self.tmp, "local"))]
         for p in self.p:

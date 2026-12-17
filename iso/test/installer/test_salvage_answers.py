@@ -67,7 +67,7 @@ def scan(name):
 
 class Answers(unittest.TestCase):
     def read(self, doc):
-        path = os.path.join(tempfile.mkdtemp(prefix="salvage-"), "install.toml")
+        path = os.path.join(self.enterContext(tempfile.TemporaryDirectory(prefix="salvage-")), "install.toml")
         with open(path, "w") as f:
             f.write(S.answers_toml(doc))
         return common.read_answer_file(path)
@@ -98,7 +98,7 @@ class Answers(unittest.TestCase):
     def test_the_file_is_for_the_computer_that_was_scanned(self):
         doc = scan("office-pc")
         a, _ = self.read(doc)
-        cpuinfo = os.path.join(tempfile.mkdtemp(prefix="salvage-"), "cpuinfo")
+        cpuinfo = os.path.join(self.enterContext(tempfile.TemporaryDirectory(prefix="salvage-")), "cpuinfo")
         probe = {"disks": []}
         with mock.patch.object(common, "CPUINFO", cpuinfo):
             with open(cpuinfo, "w") as f:

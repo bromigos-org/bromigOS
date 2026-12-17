@@ -179,6 +179,7 @@ def build():
     ms = int(NOW.timestamp() * 1000)
     company = L.shift_company(S, S.room(src, "example-co", now=NOW), view, source="example-co", state="ok", words="",
                               read_at=ms, acts=True)
+    os.unlink(tmp.name)
     return {"schema": L.SCHEMA, "configured": True, "companies": [company], "errors": {}, "following": True}
 
 

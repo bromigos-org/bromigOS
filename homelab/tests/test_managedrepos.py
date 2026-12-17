@@ -21,7 +21,7 @@ def sh(*args, cwd=None):
 @unittest.skipUnless(shutil.which("git"), "needs git")
 class Managed(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp()
+        self.tmp = self.enterContext(tempfile.TemporaryDirectory())
         self.old_env = {k: os.environ.get(k) for k in GIT_ENV}
         os.environ.update(GIT_ENV)
         self.home = os.path.join(self.tmp, "home")
@@ -127,7 +127,7 @@ class Managed(unittest.TestCase):
 
 class Source(unittest.TestCase):
     def test_without_a_checkout_github_by_the_users_protocol(self):
-        home = tempfile.mkdtemp()
+        home = self.enterContext(tempfile.TemporaryDirectory())
         self.assertEqual(R.source("homelab", home=home, protocol=lambda: "ssh"), "git@github.com:bromigos-org/homelab.git")
         self.assertEqual(R.source("homelab", home=home, protocol=lambda: "https"), "https://github.com/bromigos-org/homelab.git")
         os.makedirs(os.path.join(home, ".ssh"))

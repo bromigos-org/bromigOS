@@ -12,6 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(__file__))
 import test_tv_screens as S
+import tmpgone
 
 from live import tvlink as L  # noqa: E402
 
@@ -35,7 +36,7 @@ class Runtime:
     """A throwaway $XDG_RUNTIME_DIR for one test."""
     def setUp(self):
         self.run = tempfile.mkdtemp(prefix="bromigos-link-run-")
-        self.addCleanup(shutil.rmtree, self.run, True)
+        self.addCleanup(tmpgone.remove, self.run)         # the player and its sound may still be writing there
         os.chmod(self.run, 0o700)
         p = mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": self.run})
         p.start()

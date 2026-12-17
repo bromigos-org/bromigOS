@@ -21,7 +21,7 @@ def write(root, rel, text):
 
 class Sysfs(unittest.TestCase):
     def test_amd(self):
-        root = tempfile.mkdtemp()
+        root = self.enterContext(tempfile.TemporaryDirectory())
         dev = "card1/device"
         write(root, f"{dev}/vendor", "0x1002\n")
         write(root, f"{dev}/product_name", "AMD Radeon RX 7900 XTX\n")
@@ -42,7 +42,7 @@ class Sysfs(unittest.TestCase):
         self.assertIn("process", g["note"])
 
     def test_intel_says_load_needs_intel_gpu_top(self):
-        root = tempfile.mkdtemp()
+        root = self.enterContext(tempfile.TemporaryDirectory())
         write(root, "card0/device/vendor", "0x8086\n")
         write(root, "card0/gt_cur_freq_mhz", "1300\n")
         g, = gpu.SysfsReader(root).read()
@@ -51,7 +51,7 @@ class Sysfs(unittest.TestCase):
         self.assertIn("intel_gpu_top", g["note"])
 
     def test_nothing(self):
-        self.assertFalse(gpu.SysfsReader(tempfile.mkdtemp()).ok)
+        self.assertFalse(gpu.SysfsReader(self.enterContext(tempfile.TemporaryDirectory())).ok)
 
 
 class Procs(unittest.TestCase):

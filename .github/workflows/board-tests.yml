@@ -78,7 +78,7 @@ jobs:
         run: |
           useradd -m builder
           chown -R builder "$GITHUB_WORKSPACE"
-          su builder -c "cd '$GITHUB_WORKSPACE/board' && BOARD_NEED_CADDY=1 PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s tests -v"
+          su builder -c "cd '$GITHUB_WORKSPACE/board' && BOARD_NEED_CADDY=1 PYTHONDONTWRITEBYTECODE=1 python ../tools/ci/tmpguard.py discover -s tests -v"
 
   integration:
     name: Board on a Server (systemd)

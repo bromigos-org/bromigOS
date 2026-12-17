@@ -439,8 +439,12 @@ def render(path, demo):
     Gtk, Gdk, GLib, _LS = load_gtk()
     if not Gtk.init_check():
         raise RuntimeError("no display to render on")
-    import tempfile
-    os.environ.setdefault("XDG_STATE_HOME", tempfile.mkdtemp())
+    if not os.environ.get("XDG_STATE_HOME"):
+        import atexit
+        import shutil
+        import tempfile
+        os.environ["XDG_STATE_HOME"] = tempfile.mkdtemp()
+        atexit.register(shutil.rmtree, os.environ["XDG_STATE_HOME"], True)     # gone with the process
     sh = Shell(Gtk, Gdk, GLib, None, namespace=NAMESPACE, ghost=True)
     peek = Peek(sh, lambda: None, snapshot=lambda: D.fetch(demo=demo), src_factory=lambda: S.FixtureSource(demo))
     loop = GLib.MainLoop()
