@@ -24,6 +24,9 @@ export default {
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
   images: { unoptimized: true },
+  // Each page's entry chunk carries its own runtime. With Next's shared runtime (the default since
+  // 16.4) every page starts with an inline script, which the board's Content-Security-Policy refuses.
+  experimental: { turbopackSharedRuntime: false },
   generateBuildId: buildId,
   env: { NEXT_PUBLIC_BOARD_FIXTURES: fixtures ? "1" : "0" },
 };

@@ -437,6 +437,10 @@ class CaddyTests(unittest.TestCase):
             self.assertIn("header_up X-Bromigos-Local {http.request.local.host}", inner, block)
         # a default: the API's own, stricter policy isn't replaced
         self.assertIn("?Content-Security-Policy \"default-src 'self';", body)
+        # the whole policy, word for word: an addition such as script-src 'unsafe-inline' would let
+        # inline scripts run. The page keeps to it (web/scripts/postbuild.mjs), never the other way round.
+        self.assertEqual(re.findall(r'Content-Security-Policy "([^"]*)"', SITE.read_text()),
+                         ["default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"])
         self.assertIn("header @bromigos_board_home Strict-Transport-Security", body)
         self.assertIn(" 403\n", body)
 
