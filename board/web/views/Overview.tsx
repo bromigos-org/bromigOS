@@ -779,7 +779,7 @@ export function Overview({ route }: { route: Route }) {
       {ok && tab === "connections" && <Connections rows={view.connections} cos={cos} now={now} canAct={ok.can_act} actWhy={ok.act_why}
         actCompanies={ok.act_companies} />}
       {ok && tab === "station" && <Station only={only} cos={cos} />}
-      {ok && tab === "flow" && <Flow fl={ok.flow_line} cos={cos} only={only} now={Date.now()} />}
+      {ok && tab === "flow" && <Flow fl={ok.flow_line} repos={ok.merge_line} cos={cos} only={only} now={Date.now()} />}
     </section>
   );
 }

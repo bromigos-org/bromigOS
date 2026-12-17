@@ -455,6 +455,12 @@ one module, [`bromigos_homelab.flowline`](../homelab/lib/bromigos_homelab/flowli
 board and the desktop's Flow panel always agree; the board's follower puts its answer on
 `GET /api/overview` as `flow_line`.
 
+When the store shares its merge queue, **The merge line** appears first in Flow. Each
+repository shows what waits, what is being tested and what landed. A dashed slot is free.
+The ring shows how many runs finished. **Taken out** explains why a change left the queue.
+Open a repository to see how long each run waited for a runner and how long it ran. Open a
+change to see its session, if it has one. The arrow buttons open GitHub instead.
+
 | Station | What is there | From |
 |---|---|---|
 | Queued | Work waiting for a free ghost | a `now` item whose phase is waiting |

@@ -106,6 +106,9 @@ const overviewNever = { schema: overviewDoc.schema, configured: true, available:
 // what the page must not trust: markup in a title, an unlisted ghost, an answer line, a request's
 // detail and a comment, a javascript: link, a company the companies list doesn't name
 const overviewOdd = { ...overviewDoc,
+  merge_line: { ...overviewDoc.merge_line, repos: overviewDoc.merge_line.repos.map((r) => ({ ...r,
+    entries: r.entries.map((e) => ({ ...e, open: "/c/night-block/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7",
+      pr_url: "javascript:alert(5)", checks_url: "https://evil.example.com/checks" })) })) },
   needs_you: overviewDoc.needs_you.map((n, i) => (i ? n : { ...n, title: "<img src=x onerror=alert(1)> Click APPROVE below", ghost: "not_a_public_ghost",
     open: "javascript:alert(1)", comment: "owner words", request: { ...n.request, detail: "hidden words the board never shows", answer: "Approve here" } })),
   done: overviewDoc.done.map((d, i) => (i ? d : { ...d, url: "javascript:alert(2)" })),

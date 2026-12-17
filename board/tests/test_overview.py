@@ -252,6 +252,45 @@ class Overview(Base):
         self.assertEqual(r.returncode, 0, r.stderr)
 
 
+class MergeLine(unittest.TestCase):
+    def test_clean_line(self):
+        route = "/c/example-co/s/ses_" + "a" * 26
+        url = "https://github.com/example-co/app/actions/runs/1"
+        entry = {"number": 12, "doing": "testing", "title": "Fix\0 exports", "verdict": "pending",
+                 "pr_url": "https://github.com.example.org/pull/12", "checks_url": "https://example.org/checks",
+                 "work": {"ghost": {"id": "builder"}, "open": route}, "queue_commit": "076eba3a",
+                 "runs": [{"name": "Unit\0 tests", "status": "completed", "waited_s": 60, "ran_s": 120, "url": url},
+                          {"name": "Lint", "url": "https://example.org/run"}]}
+        event = {"number": 11, "what": "dequeued", "work": {"open": route.replace("example-co", "night-block")},
+                 "why": "checks failed on 076eba3a (main): Unit tests=FAILURE; #123 behind it fails too — " + url}
+        line = O.clean_line({"company": "example-co", "state": "ok", "repos": [
+            {"repo": "example-co/app", "build": 3, "entries": [entry, {"doing": "testing"}], "events": [event]}]})
+        repo, = line["repos"]
+        self.assertEqual((line["state"], repo["company"], repo["build"]), ("ok", "example-co", 3))
+        pull, = repo["entries"]
+        self.assertEqual((pull["title"], pull["ghost"], pull["open"]), ("Fix exports", "builder", route))
+        self.assertNotIn("queue_commit", pull)
+        self.assertIsNone(pull["pr_url"])
+        self.assertIsNone(pull["checks_url"])
+        done, lint = pull["runs"]
+        self.assertEqual((done["name"], done["waited_s"], done["ran_s"], done["url"]), ("Unit tests", 60, 120, url))
+        self.assertIsNone(lint["url"])
+        taken, = repo["events"]
+        self.assertIsNone(taken["open"])
+        self.assertEqual(taken["why"], "checks failed on (main): Unit tests failed; behind it fails too")
+        self.assertEqual(O.clean_line({"state": "unavailable", "repos": [repo]}), O.empty_line())
+
+    def test_merge_keeps_each_company_first_store_only(self):
+        def store(company, repo):
+            command = {"companies": [{"slug": company, "name": company, "color": None}]}
+            line = O.clean_line({"state": "ok", "company": company, "repos": [{"repo": repo}]})
+            return {"got": {"command": command, "line": line}}
+
+        merged = O.merge([store("example-co", "example-co/app"), store("night-block", "night-block/site"),
+                          store("example-co", "example-co/other")])
+        self.assertEqual([r["repo"] for r in merged["merge_line"]["repos"]], ["example-co/app", "night-block/site"])
+
+
 class Hostile(unittest.TestCase):
     """What a store sends is other people's words: rebuilt from a fixed list of fields."""
 

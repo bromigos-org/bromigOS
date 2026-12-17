@@ -5258,6 +5258,154 @@
    }
   ]
  },
+ "merge_line": {
+  "state": "ok",
+  "repos": [
+   {
+    "company": "example-co",
+    "as_of": "2026-11-30T18:00:00Z",
+    "repo": "example-co/app",
+    "name": "app",
+    "branch": "main",
+    "shadow": false,
+    "stale": false,
+    "age_s": 30,
+    "build": 3,
+    "entries": [
+     {
+      "number": 51,
+      "title": "Retry the upload when the bucket answers 503",
+      "pr_url": "https://github.com/example-co/app/pull/51",
+      "ghost": "builder",
+      "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7",
+      "position": 1,
+      "front": false,
+      "doing": "testing",
+      "verdict": "pending",
+      "failing": [],
+      "waited_s": 1800,
+      "testing_s": 1320,
+      "checks_url": "https://github.com/example-co/app/pull/51/checks",
+      "runs": [
+       {
+        "name": "Unit tests",
+        "status": "completed",
+        "conclusion": "success",
+        "running": false,
+        "waited_s": 120,
+        "ran_s": 960,
+        "url": "https://github.com/example-co/app/actions/runs/51"
+       },
+       {
+        "name": "Upload",
+        "status": "in_progress",
+        "conclusion": null,
+        "running": true,
+        "waited_s": 60,
+        "ran_s": 1260,
+        "url": null
+       }
+      ]
+     },
+     {
+      "number": 52,
+      "title": "Cache the parser tables",
+      "pr_url": null,
+      "ghost": "builder",
+      "open": null,
+      "position": 2,
+      "front": false,
+      "doing": "testing",
+      "verdict": "green",
+      "failing": [],
+      "waited_s": null,
+      "testing_s": 720,
+      "checks_url": null,
+      "runs": [
+       {
+        "name": "Lint",
+        "status": "completed",
+        "conclusion": "success",
+        "running": false,
+        "waited_s": 30,
+        "ran_s": 90,
+        "url": null
+       }
+      ]
+     },
+     {
+      "number": 53,
+      "title": "Name the reviewer in the receipt",
+      "pr_url": "https://github.com/example-co/app/pull/53",
+      "ghost": "writer",
+      "open": null,
+      "position": 3,
+      "front": true,
+      "doing": "waiting",
+      "verdict": null,
+      "failing": [],
+      "waited_s": 540,
+      "testing_s": null,
+      "checks_url": null,
+      "runs": []
+     },
+     {
+      "number": 54,
+      "title": "Split the nightly job in two",
+      "pr_url": null,
+      "ghost": null,
+      "open": null,
+      "position": 4,
+      "front": false,
+      "doing": "deferred",
+      "verdict": null,
+      "failing": [],
+      "waited_s": 420,
+      "testing_s": null,
+      "checks_url": null,
+      "runs": []
+     }
+    ],
+    "events": [
+     {
+      "number": 50,
+      "title": "Read the config once at start",
+      "pr_url": "https://github.com/example-co/app/pull/50",
+      "ghost": "builder",
+      "open": null,
+      "what": "merged",
+      "at": "2026-11-30T17:49:00Z",
+      "why": "",
+      "shadow": false
+     },
+     {
+      "number": 49,
+      "title": "Move the export button",
+      "pr_url": null,
+      "ghost": "designer",
+      "open": null,
+      "what": "dequeued",
+      "at": "2026-11-30T17:30:00Z",
+      "why": "Unit tests failed; failing: test_export_menu",
+      "shadow": false
+     }
+    ]
+   },
+   {
+    "company": "example-co",
+    "as_of": "2026-11-30T18:00:00Z",
+    "repo": "example-co/site",
+    "name": "site",
+    "branch": "main",
+    "shadow": true,
+    "stale": false,
+    "age_s": 60,
+    "build": 2,
+    "entries": [],
+    "events": []
+   }
+  ]
+ },
  "flow_line": {
   "stations": [
    {

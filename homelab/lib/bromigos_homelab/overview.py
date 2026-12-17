@@ -29,7 +29,7 @@ from datetime import datetime, timedelta, timezone
 
 from . import shift as S
 
-KINDS = ("command", "calendar", "schedules", "crew", "connections", "flow", "checks")
+KINDS = ("command", "calendar", "schedules", "crew", "connections", "flow", "checks", "line")
 DAYS_AHEAD = 7
 CALENDAR_BEFORE = timedelta(days=7)     # a week view of any week around now: a week back, eight on
 CALENDAR_AFTER = timedelta(days=8)
@@ -98,7 +98,8 @@ def read(src, companies, now=None):
         command = clean_command(src.command(names, days=DAYS_AHEAD))
     except S.NoCommandCenter:
         raise Absent("/v1/svc/command") from None
-    out = {"command": command, "calendar": None, "schedules": None, "crew": None, "connections": None, "flow": None, "checks": None}
+    out = dict.fromkeys(KINDS)
+    out["command"] = command
     for key, call in (("calendar", lambda: clean_calendar(src.calendar(now - CALENDAR_BEFORE, now + CALENDAR_AFTER, names))),
                       ("schedules", lambda: clean_schedules(src._across("/v1/svc/schedules", names))),
                       ("crew", lambda: clean_crew(src.crew(names, days=DAYS_AHEAD))),
@@ -106,7 +107,8 @@ def read(src, companies, now=None):
                       # the work in motion (bromigos_homelab.flowline): the week's flow and the
                       # runner queue from the statistics, and the pull requests' live checks
                       ("flow", lambda: clean_flow(src.stats(names, days=FLOW_DAYS))),
-                      ("checks", lambda: clean_checks(src.checks(names)))):
+                      ("checks", lambda: clean_checks(src.checks(names))),
+                      ("line", lambda: clean_line(src.line(names)))):
         try:
             out[key] = call()
         except S.NoCommandCenter:
@@ -584,6 +586,77 @@ def clean_checks(doc):
     return {"companies": companies, "state": "ok" if doc.get("state") == "ok" else "unavailable", "runs": runs, "as_of": ages}
 
 
+def _line_words(value, limit=200):
+    text = _text(value, limit)
+    return re.sub(r"(?<!\S)\S*(?:ses_|GS-\d|[0-9a-fA-F]{32})\S*", "…", text)
+
+
+def _line_reason(value):
+    text = _text(value, 4096).split(" — https://", 1)[0]
+    words = []
+    for word in text.split():
+        token = re.sub(r"^[^a-zA-Z0-9#]+|[^a-zA-Z0-9#]+$", "", word)
+        if (re.fullmatch(r"[a-fA-F0-9]{7,}", token) and re.search(r"[0-9]", token)
+                or re.fullmatch(r"#\d*", token) or "https://" in word or "http://" in word):
+            continue
+        words.append(word)
+    text = " ".join(words).replace(" ()", "").replace("( ", "(").replace(" ;", ";")
+    for status, phrase in (("FAILURE", "failed"), ("TIMED_OUT", "timed out"), ("CANCELLED", "was cancelled"),
+                           ("NOT_SUCCESSFUL", "did not succeed"), ("NEVER_STARTED", "never started")):
+        text = text.replace("=" + status, " " + phrase)
+    return _line_words(text, 4096)
+
+
+def _github(value):
+    url = S.link(value)
+    return url if url.startswith("https://github.com/") and "\\" not in url and len(url) <= 2048 else None
+
+
+def _line_pull(row, company):
+    work = row.get("work") if isinstance(row.get("work"), dict) else {}
+    route = work.get("open")
+    prefix = f"/c/{company}/s/"
+    valid = isinstance(route, str) and route.startswith(prefix) and _re(route[len(prefix):], _SES)
+    return {"number": row["number"], "title": _line_words(row.get("title")) or "Untitled work",
+            "pr_url": _github(row.get("pr_url")), "ghost": _ghost(work.get("ghost")), "open": route if valid else None}
+
+
+def _line_run(run):
+    return {"name": _line_words(run.get("name"), 120) or "Checks", "status": _one(run.get("status"), RUN_STATES),
+            "conclusion": _one(run.get("conclusion"), RUN_ENDS), "running": run.get("running") is True,
+            "waited_s": _int(run.get("waited_s")), "ran_s": _int(run.get("ran_s")), "url": _github(run.get("url"))}
+
+
+def clean_line(doc):
+    """One company's merge queue. Keep the queue's order, not its commit ids or author logins."""
+    if not isinstance(doc, dict) or doc.get("state") != "ok" or not _company(doc) or not isinstance(doc.get("repos"), list):
+        return empty_line()
+    company = doc["company"]
+    repos = []
+    for r in _list(doc["repos"], 256):
+        if not _re(r.get("repo"), _REPO):
+            continue
+        entries, events = [], []
+        for i, e in enumerate(_list(r.get("entries"), 256), 1):
+            if not _int(e.get("number"), 1) or e.get("doing") not in ("testing", "waiting", "deferred"):
+                continue
+            failing = e.get("failing") if isinstance(e.get("failing"), list) else []
+            entries.append({**_line_pull(e, company), "position": _int(e.get("position"), 1) or i, "front": e.get("front") is True,
+                            "doing": e["doing"], "verdict": _one(e.get("verdict"), ("pending", "green", "red", "held", "nochecks")),
+                            "failing": [_line_words(f, 120) for f in failing[:128] if isinstance(f, str)],
+                            "waited_s": _int(e.get("waited_s")), "testing_s": _int(e.get("testing_s")),
+                            "checks_url": _github(e.get("checks_url")), "runs": [_line_run(x) for x in _list(e.get("runs"), 256)]})
+        for e in _list(r.get("events"), 40):
+            if _int(e.get("number"), 1) and e.get("what") in ("merged", "dequeued", "lost"):
+                events.append({**_line_pull(e, company), "what": e["what"], "at": _time(e.get("at")),
+                               "why": _line_reason(e.get("why")), "shadow": e.get("shadow") is True})
+        repos.append({"company": company, "as_of": _time(doc.get("as_of")), "repo": r["repo"], "name": _line_words(r.get("name"), 100) or r["repo"],
+                      "branch": _line_words(r.get("branch"), 120), "shadow": r.get("shadow") is True,
+                      "stale": r.get("stale") is True or bool(doc.get("stale_reason")), "age_s": _int(r.get("age_s")),
+                      "build": _int(r.get("build")), "entries": entries, "events": events})
+    return {"state": "ok", "repos": repos}
+
+
 def merge(stores):
     """The board's one page from each store's last answers ([{"state", "words", "got", …}]):
     each company once (the first store that names it), the lists put together in their own
@@ -597,7 +670,7 @@ def merge(stores):
                 companies.append(dict(c, color=c["color"] if c["color"] is not None else len(companies) % 8))
     out = {"companies": companies, "needs_you": [], "now": [], "upcoming": [], "done": [], "calendar": [], "schedules": [],
            "crew": [], "any_ghost": [], "projects": [], "connections": [], "sources": {}, "generated_at": None, "calendar_from": None, "calendar_to": None, "truncated": False,
-           "flow": empty_flow(), "checks": empty_checks()}
+           "flow": empty_flow(), "checks": empty_checks(), "merge_line": empty_line()}
     for i, st in enumerate(stores):
         got = st.get("got") or {}
         cmd = got.get("command") or {}
@@ -636,6 +709,11 @@ def merge(stores):
         out["checks"]["state"] = "ok" if checks.get("state") == "ok" or out["checks"]["state"] == "ok" else out["checks"]["state"]
         out["checks"]["runs"] += keep(checks.get("runs"))
         out["checks"]["as_of"] += keep(checks.get("as_of"))
+        line = got.get("line") or {}
+        repos = keep(line.get("repos"))
+        if line.get("state") == "ok" and repos:
+            out["merge_line"]["state"] = "ok"
+            out["merge_line"]["repos"] += repos
     # urgency first, then the soonest due (none last), then the newest: stable sorts, last key first
     out["needs_you"].sort(key=lambda n: n["at"] or "", reverse=True)
     out["needs_you"].sort(key=lambda n: n["due_at"] or "9999")
@@ -666,6 +744,10 @@ def empty_flow():
 
 def empty_checks():
     return {"state": "absent", "runs": [], "as_of": []}
+
+
+def empty_line():
+    return {"state": "absent", "repos": []}
 
 
 class FixtureSource:
@@ -701,3 +783,6 @@ class FixtureSource:
 
     def checks(self, companies=None):
         return self._across("/v1/svc/checks", companies)
+
+    def line(self, companies=None):
+        return self._across("/v1/svc/line", companies)

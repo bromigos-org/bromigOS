@@ -8,6 +8,26 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { open } from "./helpers";
 
+test("the merge line opens a repository's runs and keeps session and GitHub links separate", async ({ page }) => {
+  await open(page, "command", "room/flow");
+  const line = page.getByRole("region", { name: "The merge line" });
+  await expect(line).toBeVisible();
+  await expect(line.locator(".ml-free span")).toHaveCount(1);
+  await expect(line).toContainText("Pending · 1/2");
+  await expect(line).toContainText("Unit tests failed; failing: test_export_menu");
+  await expect(line.locator("a.ml-body", { hasText: "Retry the upload" })).toHaveAttribute("href", "#c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7");
+  await expect(line.locator('a[href="https://github.com/example-co/app/pull/51"]')).toBeVisible();
+  const repo = line.getByRole("button", { name: /app main/ });
+  await expect(line.locator(".ml-run")).toHaveCount(0);
+  await repo.click();
+  await expect(repo).toHaveAttribute("aria-expanded", "true");
+  const run = line.locator(".ml-run", { hasText: "Unit tests" });
+  await expect(run).toContainText("Runner wait 2 min");
+  await expect(run).toContainText("Run time 16 min");
+  await repo.click();
+  await expect(line.locator(".ml-run")).toHaveCount(0);
+});
+
 test("the line: every company, eight stations, a train for each piece of work", async ({ page }) => {
   const o = await open(page, "command", "room/flow");
   const fl = page.locator("div.fl");
@@ -61,6 +81,7 @@ test("the checks: each run going now, its jobs, links to the pull request and th
 test("a company chip narrows the line; the page has no accessibility violations", async ({ page }) => {
   await open(page, "command", "room/flow");
   await page.locator("button.ov-cochip", { hasText: "Example Labs" }).click();
+  await expect(page.locator(".ml")).toHaveCount(0);
   await expect(page.locator(".fl-line")).toHaveCount(1);
   await expect(page.locator(".fl-line")).toContainText("Example Labs");
   const axe = await new AxeBuilder({ page }).include("div.fl").analyze();
@@ -86,6 +107,7 @@ test("what the service must not send is never shown as given", async ({ page }) 
   await expect(fl.locator("img[src='x']")).toHaveCount(0);
   await expect(fl.locator("a[href^='javascript:']")).toHaveCount(0);
   await expect(fl.locator("a[href*='evil.example.com']")).toHaveCount(0);
+  await expect(fl.locator(".ml a[href^='#c/night-block/']")).toHaveCount(0);
   expect(o.errors).toEqual([]);
 });
 

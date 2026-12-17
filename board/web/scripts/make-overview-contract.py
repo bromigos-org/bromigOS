@@ -91,6 +91,31 @@ def flow_checks():
                       "jobs": []}]}
 
 
+def merge_line():
+    repo = "example-co/app"
+    url = f"https://github.com/{repo}"
+    return {"state": "ok", "company": "example-co", "as_of": "2026-11-30T18:00:00Z", "repos": [
+        {"repo": repo, "name": "app", "branch": "main", "build": 3, "age_s": 30,
+         "entries": [
+             {"number": 51, "title": "Retry the upload when the bucket answers 503", "doing": "testing", "verdict": "pending",
+              "testing_s": 1320, "waited_s": 1800, "pr_url": url + "/pull/51", "checks_url": url + "/pull/51/checks",
+              "work": {"ghost": {"id": "builder"}, "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaba7"},
+              "runs": [{"name": "Unit tests", "status": "completed", "conclusion": "success", "waited_s": 120, "ran_s": 960,
+                        "url": url + "/actions/runs/51"},
+                       {"name": "Upload", "status": "in_progress", "running": True, "waited_s": 60, "ran_s": 1260}]},
+             {"number": 52, "title": "Cache the parser tables", "doing": "testing", "verdict": "green", "testing_s": 720,
+              "work": {"ghost": {"id": "builder"}}, "runs": [{"name": "Lint", "status": "completed", "conclusion": "success",
+                                                             "waited_s": 30, "ran_s": 90}]},
+             {"number": 53, "title": "Name the reviewer in the receipt", "doing": "waiting", "front": True, "waited_s": 540,
+              "work": {"ghost": {"id": "writer"}}, "pr_url": url + "/pull/53"},
+             {"number": 54, "title": "Split the nightly job in two", "doing": "deferred", "waited_s": 420}],
+         "events": [{"number": 50, "title": "Read the config once at start", "what": "merged", "at": "2026-11-30T17:49:00Z",
+                     "work": {"ghost": {"id": "builder"}}, "pr_url": url + "/pull/50"},
+                    {"number": 49, "title": "Move the export button", "what": "dequeued", "at": "2026-11-30T17:30:00Z",
+                     "work": {"ghost": {"id": "designer"}}, "why": "Unit tests=FAILURE; failing: test_export_menu"}]},
+        {"repo": "example-co/site", "name": "site", "branch": "main", "build": 2, "shadow": True, "age_s": 60}]}
+
+
 def with_cards(store):
     """The shared fixture with the store's cards and purpose lines added."""
     cmd = store["command"]
@@ -109,6 +134,7 @@ def with_cards(store):
         if n.get("kind") == "stuck":
             n["card"] = STUCK_CARD
     store["stats"], store["checks"] = flow_stats(), flow_checks()
+    store["line"] = merge_line()
     return store
 
 

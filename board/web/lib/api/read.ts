@@ -18,6 +18,7 @@ import type {
   OvSchedule,
 } from "./types";
 import { FLOW_STATIONS, RUN_STATES, type FlowChecks, type FlowLine, type FlowRun, type FlowTrain } from "./types";
+import type { MergeEntry, MergeEvent, MergeRepo } from "./types";
 import { CHOICE_KINDS, JOB_STATES, MODEL_TIERS, OV_CAL_KINDS, OV_DONE_KINDS, OV_NEED_KINDS, SHIFT_LANES, SHIFT_PHASES, STEP_STATES, type ShiftPhase } from "./types";
 
 type Obj = Record<string, unknown>;
@@ -888,6 +889,7 @@ export function readOverview(doc: unknown): OverviewDoc {
       state: (["ok", "down", "absent", "never"] as const).find((x) => x === h.state) ?? "down", ever_read: bool(h.ever_read), last_ok_at: num(h.last_ok_at),
       words: str(h.words) } : null)),
     flow_line: readFlowLine(d.flow_line, seen),
+    merge_line: readMergeLine(d.merge_line, seen),
   };
 }
 
@@ -897,6 +899,35 @@ const GITHUB = (v: unknown): string | null => {
   return u && u.startsWith("https://github.com/") ? u : null;
 };
 const REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
+
+function readMergeLine(v: unknown, companies: Set<string>): MergeRepo[] {
+  const line = obj(v);
+  if (line?.state !== "ok") return [];
+  return each(line.repos, (r): MergeRepo | null => {
+    const company = str(r.company), repo = str(r.repo);
+    if (!companies.has(company) || !REPO.test(repo)) return null;
+    const pull = (e: Obj) => {
+      const route = open(e.open);
+      return { number: count(e.number), title: titled(e.title) || "Untitled work", ghost: ghostId(e.ghost), pr_url: GITHUB(e.pr_url),
+        open: route?.startsWith(`/c/${company}/s/`) && route.split("/").length === 5 ? route : null };
+    };
+    return { company, as_of: time(r.as_of), repo, name: str(r.name) || repo, branch: str(r.branch), shadow: bool(r.shadow), stale: bool(r.stale),
+      build: whole(r.build), age_s: whole(r.age_s),
+      entries: each(r.entries, (e): MergeEntry | null => {
+        const doing = maybe(e.doing, ["testing", "waiting", "deferred"] as const);
+        if (!doing || !count(e.number)) return null;
+        return { ...pull(e), doing, position: count(e.position), front: bool(e.front), failing: strs(e.failing),
+          verdict: maybe(e.verdict, ["green", "red", "pending", "held", "nochecks"] as const), checks_url: GITHUB(e.checks_url),
+          waited_s: whole(e.waited_s), testing_s: whole(e.testing_s), runs: each(e.runs, (x) => ({ name: str(x.name),
+            status: str(x.status), conclusion: str(x.conclusion), running: bool(x.running), waited_s: whole(x.waited_s),
+            ran_s: whole(x.ran_s), url: GITHUB(x.url) })).slice(0, 256) };
+      }).slice(0, 256),
+      events: each(r.events, (e): MergeEvent | null => {
+        const what = maybe(e.what, ["merged", "dequeued", "lost"] as const);
+        return what && count(e.number) ? { ...pull(e), what, at: time(e.at), why: str(e.why), shadow: bool(e.shadow) } : null;
+      }).slice(0, 40) };
+  });
+}
 
 function flowChecks(v: unknown): FlowChecks | null {
   const o = obj(v);
