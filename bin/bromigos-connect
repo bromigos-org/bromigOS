@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # bromigos:summary=What each of your companies has connected for its agents (Google Workspace, mail, the tracker, GitHub, the model accounts, its own tools, budgets and switches, social accounts) and how each stands, from your lab's session store
-# bromigos:args=[--company NAME] [--json] | github --company NAME [--events|--lab-pins|--schedule|--merge-queue] [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--ask-again] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | google setup --company NAME [--account ADDRESS] [--project ID] [--mail] [--connection NAME] [--from DIR] [--check] [--yes] [--no-browser] | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test | gcloud --company NAME --project ID [--lab-repo DIR] [--check] [--yes] [--show] [--jwks FILE] [--no-pr] | claude [--label NAME] | claude --rotate N [--label NAME] | claude --number N --label NAME
-# bromigos:examples=bromigos connect; bromigos connect --company example-co; bromigos connect --json; bromigos connect github --company example-co; bromigos connect github --company example-co --check; bromigos connect github --company example-co --events; bromigos connect github --company example-co --lab-pins; bromigos connect github --company example-co --schedule; bromigos connect github --company example-co --merge-queue; bromigos connect google --company example-co --customer-data none; bromigos connect google --company example-co --customer-data none --mail --customer-mail none; bromigos connect google --company example-co --connection sam --use meeting; bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co; bromigos connect google setup --company example-co --account you@example.com; bromigos connect google setup --company example-co --account admin@example.com --mail --connection sam; bromigos connect google setup --company personal --account you@gmail.com --mail; bromigos connect admin --company example-co --name funnel; bromigos connect token --company example-co --name studio --project drafts; bromigos connect token --company example-co --name notify_slack; bromigos connect token --company example-co --name notify_slack --test; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab --check; bromigos connect gcloud --company example-co --project example-prod --show; bromigos connect claude --label personal; bromigos connect claude --rotate 2; bromigos connect claude --number 1 --label personal
+# bromigos:args=[--company NAME] [--json] | github --company NAME [--events|--lab-pins|--schedule|--merge-queue] [--check] [--no-browser] | github --company NAME --missing [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--ask-again] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | google setup --company NAME [--account ADDRESS] [--project ID] [--mail] [--connection NAME] [--from DIR] [--check] [--yes] [--no-browser] | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test | gcloud --company NAME --project ID [--lab-repo DIR] [--check] [--yes] [--show] [--jwks FILE] [--no-pr] | claude [--label NAME] | claude --rotate N [--label NAME] | claude --number N --label NAME
+# bromigos:examples=bromigos connect; bromigos connect --company example-co; bromigos connect --json; bromigos connect github --company example-co; bromigos connect github --company example-co --check; bromigos connect github --company example-co --events; bromigos connect github --company example-co --missing; bromigos connect github --company example-co --lab-pins; bromigos connect github --company example-co --schedule; bromigos connect github --company example-co --merge-queue; bromigos connect google --company example-co --customer-data none; bromigos connect google --company example-co --customer-data none --mail --customer-mail none; bromigos connect google --company example-co --connection sam --use meeting; bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co; bromigos connect google setup --company example-co --account you@example.com; bromigos connect google setup --company example-co --account admin@example.com --mail --connection sam; bromigos connect google setup --company personal --account you@gmail.com --mail; bromigos connect admin --company example-co --name funnel; bromigos connect token --company example-co --name studio --project drafts; bromigos connect token --company example-co --name notify_slack; bromigos connect token --company example-co --name notify_slack --test; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab --check; bromigos connect gcloud --company example-co --project example-prod --show; bromigos connect claude --label personal; bromigos connect claude --rotate 2; bromigos connect claude --number 1 --label personal
 """bromigos-connect (`bromigos connect`): your companies' connections for their agents (docs/ghosts.md).
 
 Your ghosts work through accounts their company connects: its Google Workspace, its tracker,
@@ -36,9 +36,16 @@ and the Lab board show the same list.
                                       two clicks, then Install on the same repositories and the
                                       company's control repository. The lab keeps its id, key,
                                       webhook secret and installation, each once, and makes the
-                                      company's relay key. An events App made before without those
-                                      two permissions: it opens the App's permissions page instead,
-                                      and GitHub asks you once to approve the change
+                                      company's relay key. An events App made before that
+                                      lacks a permission: it names exactly what is missing and
+                                      opens the App's permissions page instead, and GitHub asks you
+                                      once to approve the change. Nothing missing: it says so and
+                                      opens nothing
+      --missing                       walk through the permissions the company's Apps lack right
+                                      now, the events App and then the agents' own App: for each,
+                                      exactly what to set on GitHub's page, then the page that
+                                      accepts it. Makes no App. Nothing missing: it says so and
+                                      opens nothing
       --lab-pins                      make the lab's pin bot App instead: the App the lab's "Lab
                                       follows main" bot pushes its branch and writes its one pull
                                       request with (contents and pull requests: write, metadata:
@@ -626,7 +633,7 @@ def github(argv):
                 say("--company needs a value")
                 return G.BAD
             got[a] = args.pop(0)
-        elif a in ("--check", "--no-browser", "--events", "--lab-pins", *(k.flag for k in G.APP_KINDS.values())):
+        elif a in ("--check", "--no-browser", "--events", "--lab-pins", "--missing", *(k.flag for k in G.APP_KINDS.values())):
             got[a] = True
         else:
             say(f"unknown option {G.clean(a, 30)}. `bromigos connect --help` lists them.")
@@ -641,10 +648,15 @@ def github(argv):
     if events + lab_pins + len(kinds) > 1:
         say("--events, --lab-pins, --schedule and --merge-queue make different Apps: name one")
         return G.BAD
+    if "--missing" in got and (events or lab_pins or kinds or "--check" in got):
+        say("--missing goes through the Apps by itself and makes none: give it alone, with --company")
+        return G.BAD
     spec = kinds[0] if kinds else None
     try:
         cfg = G.load_config()
         store = G.Store(cfg["url"], cache=G.Cache(G.cache_dir(), cfg["url"]))
+        if "--missing" in got:
+            return missing_permissions(store, company, "--no-browser" in got)
         doc = G.github_start(store, company, "--check" in got, events=events, lab_pins=lab_pins, kind=spec.kind if spec else "")
         if "--check" in got:
             print(G.render_github_check(doc, company))
@@ -760,8 +772,14 @@ def events_app_made_before(company, org, doc, no_browser):
     adds = doc.get("adds") if isinstance(doc.get("adds"), dict) else None
     drops = [EVENTS_DROPPED[e] for e in (doc.get("drops") or []) if isinstance(e, str) and e in EVENTS_DROPPED] \
         if isinstance(doc.get("drops"), list) else []
-    # A lab from before `drops` always meant permissions to add.
-    adding = adds is None or bool(adds)
+    setting = G.settings_words(adds)
+    # A lab that doesn't say which permissions are missing, or names one this command doesn't know:
+    # nothing is opened, so no page is ever shown with the wrong instructions (2026-12-16).
+    if status == "update" and not setting and (adds is None or adds or not drops):
+        say("the lab didn't say which permissions the events App is missing in a way this bromigos knows, so nothing was opened. "
+            "Update bromigOS and your lab, then run this again.")
+        return G.UNREACHABLE
+    adding = bool(adds)
     words = G.clean(doc.get("words"), 500)
     if status == "already":
         print("\n".join(G.wrap(words or f"{company}'s events App is there already, with every permission it needs: nothing was "
@@ -781,9 +799,7 @@ def events_app_made_before(company, org, doc, no_browser):
         say("the lab answered without the events App's page on GitHub: nothing was started")
         return G.UNREACHABLE
     if status == "update" and adding:
-        print("\n".join(G.wrap(f"{name} was made before, without the two permissions the lab now asks of it. They let the lab "
-                                "start the planner's heartbeat again when it has stopped, and read whether the company's agents "
-                                "are switched on.", "")))
+        print("\n".join(G.wrap(f"{name} was made before, and is missing: {missing_words(adds)}. Nothing else is missing.", "")))
     elif status == "update":
         print("\n".join(G.wrap(f"{name} was made before, and still sends GitHub's events for every CI job and step: more than "
                                 "the lab's event relay may answer in a day. Its check suites already say when CI ends.", "")))
@@ -796,7 +812,7 @@ def events_app_made_before(company, org, doc, no_browser):
     print(("Your browser opened GitHub. If it did not, open:" if opened else "Open this in your browser:") + f"\n\n  {url}\n")
     untick = (f" Under Subscribe to events, untick {' and '.join(drops)}." if drops else "")
     if status == "update" and adding:
-        print("\n".join(G.wrap(f"On that page, set Actions to Read and write, and Variables to Read-only.{untick} Leave everything "
+        print("\n".join(G.wrap(f"On that page, set {setting}.{untick} Leave everything "
                                 "else as it is, and press Save changes.", "   ", first="1. ")))
         print("\n".join(G.wrap(f"GitHub then asks once to approve the new permissions for the App's installation on {org}: "
                                 "press Review request, then Accept new permissions.", "   ", first="2. ")))
@@ -812,6 +828,89 @@ def events_app_made_before(company, org, doc, no_browser):
     if words:
         print("\n".join(G.wrap(words, "")))
     return G.OK
+
+
+def missing_words(adds):
+    """"Commit statuses (Read-only)": what an App lacks, as a list."""
+    return ", ".join(f"{G.GITHUB_SETTINGS[k]} ({G.GITHUB_LEVELS[adds[k]]})" for k in G.GITHUB_SETTINGS if k in adds)
+
+
+APP_WORDS = {"events": "events App", "agents": "agents' App"}
+
+
+def missing_permissions(store, company, no_browser):
+    """`connect github --missing`: the events App, then the agents' own App. For each that lacks
+    something, GitHub's page for it with exactly what to set, then the page that accepts it. One
+    page at a time on a terminal (Enter goes on); otherwise every step is printed at once."""
+    doc = G.github_missing(store, company)
+    org = doc.get("org") if isinstance(doc.get("org"), str) and G._ORG_NAME.fullmatch(doc["org"]) else ""
+    todo, unsure, steps = [], False, sys.stdin.isatty()
+    for row in doc["apps"]:
+        row = row if isinstance(row, dict) else {}
+        what = f"{company}'s {APP_WORDS.get(row.get('kind'), 'App')}"
+        app = row.get("app") if isinstance(row.get("app"), dict) else {}
+        name, slug, status = G.clean(app.get("name"), 80), app.get("slug"), row.get("status")
+        read = f" (read {G.clean(row['read_at'], 20)})" if isinstance(row.get("read_at"), str) else ""
+        if status == "already":
+            print("\n".join(G.wrap(f"✓ {what}, {name}: nothing is missing{read}.", "  ", first="")))
+            continue
+        lacks = row.get("adds") if status == "update" else row.get("accepts")
+        pages = apps_settings(org, doc)
+        good = (status in ("update", "review") and org and isinstance(slug, str) and G._APP_SLUG.fullmatch(slug) and G.settings_words(lacks)
+                and (status == "review" or row.get("update_url") == f"{pages}/apps/{slug}/permissions")
+                and G._INSTALLATION_URL.fullmatch(row.get("review_url") or "") and row["review_url"].startswith(f"{pages}/installations/"))
+        if good:
+            todo.append((what, name, status, lacks, row, read))
+            continue
+        unsure = True
+        why = ("it isn't installed on " + (org or "the organisation") if status == "not_installed" else
+               "your lab hasn't read it yet; its planner reads it on every round" if row.get("why") == "not_read" else
+               "your lab couldn't ask GitHub just now" if status == "unknown" else "your lab's answer isn't one this bromigos knows")
+        print("\n".join(G.wrap(f"⚠ {what}{', ' + name if name else ''}: not checked: {why}.", "  ", first="")))
+    if not todo:
+        print("\n".join(G.wrap("Nothing was opened. Run this again in a while for what wasn't checked." if unsure else
+                               "Every permission is there. Nothing was opened.", "")))
+        return G.UNREACHABLE if unsure else G.OK
+    for number, (what, name, status, lacks, row, read) in enumerate(todo, 1):
+        print(f"\n{number} of {len(todo)}: {name}")
+        waits = " It is set on the App and waits for your approval." if status == "review" else ""
+        print("\n".join(G.wrap(f"This is {what}. Missing{read}: {missing_words(lacks)}. Nothing else.{waits}", "")))
+        pages = [(row["update_url"], f"On the page, set {G.settings_words(lacks)}. Leave everything else as it is, and press Save changes.")] \
+            if status == "update" else []
+        pages.append((row["review_url"], "Accept it on the installation: press Review request, then Accept new permissions."))
+        for step, (url, words) in enumerate(pages, 1):
+            opened = steps and not no_browser and B.launch(url)
+            print(("\nYour browser opened GitHub. If it did not, open:" if opened else "\nOpen this in your browser:") + f"\n\n  {url}\n")
+            print("\n".join(G.wrap(words, "   ", first=f"{step}. ")))
+            if steps:
+                try:
+                    ask("\nPress Enter when that is done. ")
+                except EOFError:
+                    steps = False
+    if not steps:
+        print("\n".join(G.wrap("\nWhen every step is done, run this again: it says what is still missing.", "")))
+        return G.OK
+    return missing_left(store, company, [row["kind"] for _w, _n, _s, _l, row, _r in todo])
+
+
+def missing_left(store, company, kinds):
+    """After the steps: the events App is asked again now; the agents' App is read on the planner's next round."""
+    print()
+    left = {row.get("kind"): row for row in G.github_missing(store, company)["apps"] if isinstance(row, dict)}
+    code = G.OK
+    if "events" in kinds:
+        row = left.get("events") or {}
+        lacks = {**(row.get("accepts") or {}), **(row.get("adds") or {})}
+        if row.get("status") == "already":
+            print("✓ The events App has everything now.")
+        else:
+            code = 1
+            print("\n".join(G.wrap("⚠ The events App isn't complete yet" + (f": still missing {missing_words(lacks)}" if G.settings_words(lacks) else "")
+                                   + ". Run this again to go back to its page.", "  ", first="")))
+    if "agents" in kinds:
+        print("\n".join(G.wrap("The lab reads the agents' App again on its planner's next round, within about half an hour. Run this again "
+                               "then: it should say nothing is missing.", "")))
+    return code
 
 
 def kind_app(store, company, org, doc, no_browser, spec):

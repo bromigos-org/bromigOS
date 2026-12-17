@@ -647,11 +647,18 @@ It reads, and holds two more permissions: **Actions: read and write**, so your l
 planner's heartbeat again if it ever stops, and **Variables: read**, so it starts it only while
 your agents are switched on. Both work only in the repositories you install it on.
 
-An events App made before these two permissions: run the same command. It opens the App's
-permissions page on GitHub instead of making a new App. Set Actions to Read and write and
-Variables to Read-only, and press **Save changes**; GitHub then asks once to approve the new
-permissions for the installation (**Review request**, then **Accept new permissions**). Nothing
-else about the App changes.
+When your lab needs a permission an App made earlier doesn't have, one command walks you through
+it, the events App first and then the App your agents work as:
+
+```
+bromigos connect github --company example-co --missing
+```
+
+For each App it names exactly what is missing right now, as GitHub shows it, and opens the App's
+permissions page. Set what it names and press **Save changes**, then press Enter. It opens the
+page that accepts the change: **Review request**, then **Accept new permissions**. It makes no
+new App and changes nothing else. When nothing is missing, it says so and opens nothing.
+`--events` on an events App made before does the same for that App alone.
 
 An events App made before December 2026 also sends an event for every CI job and step (Check run
 and Workflow run), more than your lab's event relay may answer in a day; its check suites already

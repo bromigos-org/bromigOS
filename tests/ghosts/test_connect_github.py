@@ -291,14 +291,114 @@ class ConnectGitHub(Base):
         self.assertEqual((code, err), (G.OK, ""), out)
         flat = " ".join(out.split())
         self.assertIn("https://github.com/organizations/example-org/settings/apps/example-co-lab-events/permissions", out)
-        self.assertIn("Example Co lab events was made before, without the two permissions the lab now asks of it.", flat)
-        self.assertIn("1. On that page, set Actions to Read and write, and Variables to Read-only.", flat)
+        self.assertIn("Example Co lab events was made before, and is missing: Actions (Read and write), Variables (Read-only). "
+                      "Nothing else is missing.", flat)
+        self.assertIn("1. On that page, set Actions to Read and write and Variables to Read-only.", flat)
         self.assertIn("press Save changes", flat)
         self.assertIn("2. GitHub then asks once to approve the new permissions for the App's installation on example-org: "
                       "press Review request, then Accept new permissions.", flat)
         self.assertIn("its webhook, its events and its other permissions stay as they are", flat)
         self.assertIn("The lab picks up the new permissions by itself", flat)
         self.assertEqual((self.pages, self.store.command.github_flows), ([], {}), "nothing is created")
+
+    def test_only_what_is_missing_right_now_is_named(self):
+        """2026-12-16: an events App that lacked Commit statuses alone was sent to its page with
+        "set Actions to Read and write, and Variables to Read-only"."""
+        self.store.command.github_events_mode = "update"
+        self.store.command.github_events_adds = {"statuses": "read"}
+        code, out, err = self.run_connect("github", "--company", "example-co", "--events", "--no-browser", fetch_page=False)
+        flat = " ".join(out.split())
+        self.assertEqual((code, err), (G.OK, ""), out)
+        self.assertIn("is missing: Commit statuses (Read-only). Nothing else is missing.", flat)
+        self.assertIn("1. On that page, set Commit statuses to Read-only. Leave everything else as it is", flat)
+        self.assertNotIn("Actions", flat)
+        self.assertNotIn("Variables", flat)
+        # A lab that doesn't say, or names one this command doesn't know: no page, never a guess.
+        for adds in (None, {}, {"statuses": "read", "something_new": "write"}):
+            self.store.command.github_events_adds = adds
+            code, out, err = self.run_connect("github", "--company", "example-co", "--events", "--no-browser", fetch_page=False)
+            self.assertEqual((code, out), (G.UNREACHABLE, ""), adds)
+            self.assertIn("so nothing was opened", err)
+
+    SETTINGS = "https://github.com/organizations/example-org/settings"
+
+    def lacking(self, kind, adds, number, status="update", **more):
+        slug = f"example-co-{kind}"
+        row = {"kind": kind, "app": {"name": f"Example Co {kind}", "slug": slug}, "status": status, "accepts": adds,
+               "review_url": f"{self.SETTINGS}/installations/{number}", **more}
+        if status == "update":
+            row.update(adds=adds, update_url=f"{self.SETTINGS}/apps/{slug}/permissions")
+        return row
+
+    def walk(self, *argv, tty=True):
+        pressed, opened = [], []
+        with mock.patch.object(CONNECT, "ask", lambda prompt="": pressed.append(prompt) or ""), \
+                mock.patch.object(CONNECT.B, "launch", lambda url: opened.append(url) or True), \
+                mock.patch.object(CONNECT.sys.stdin, "isatty", lambda: tty, create=True):
+            code, out, err = self.run_connect("github", "--company", "example-co", "--missing", *argv, fetch_page=False)
+        return code, " ".join(out.split()), err, pressed, opened
+
+    def test_missing_walks_both_apps_in_turn(self):
+        done = {"kind": "events", "app": {"name": "Example Co events", "slug": "example-co-events"}, "status": "already"}
+        events, agents = self.lacking("events", {"statuses": "read"}, 77), self.lacking("agents", {"actions_variables": "write"}, 88, read_at="2026-12-17T02:30:00Z")
+        self.store.command.github_missing = [[events, agents], [done, agents]]
+        code, flat, err, pressed, opened = self.walk()
+        self.assertEqual((code, err), (G.OK, ""), flat)
+        self.assertEqual(opened, [f"{self.SETTINGS}/apps/example-co-events/permissions", f"{self.SETTINGS}/installations/77",
+                                  f"{self.SETTINGS}/apps/example-co-agents/permissions", f"{self.SETTINGS}/installations/88"], "one page at a time, in order")
+        self.assertEqual(len(pressed), 4)
+        first, second = flat.split("2 of 2: Example Co agents")
+        self.assertIn("1 of 2: Example Co events This is example-co's events App. Missing: Commit statuses (Read-only). Nothing else.", first)
+        self.assertIn("1. On the page, set Commit statuses to Read-only. Leave everything else as it is, and press Save changes.", first)
+        self.assertNotIn("Variables", first)
+        self.assertIn("Missing (read 2026-12-17T02:30:00Z): Variables (Read and write). Nothing else.", second)
+        self.assertIn("set Variables to Read and write", second)
+        self.assertIn("2. Accept it on the installation: press Review request, then Accept new permissions.", second)
+        self.assertIn("✓ The events App has everything now.", second)
+        self.assertEqual(self.store.command.github_starts[0], {"company": "example-co", "missing": True, "surface": "cli"})
+        self.assertEqual(self.store.command.github_flows, {}, "no App is made")
+
+    def test_missing_nothing_opens_nothing(self):
+        self.store.command.github_missing = [[{"kind": k, "app": {"name": f"Example Co {k}", "slug": f"example-co-{k}"}, "status": "already"} for k in ("events", "agents")]]
+        code, flat, err, pressed, opened = self.walk()
+        self.assertEqual((code, err, pressed, opened), (G.OK, "", [], []), flat)
+        self.assertIn("Every permission is there. Nothing was opened.", flat)
+        self.assertNotIn("https://", flat)
+
+    def test_missing_only_accepts_what_is_saved_already_and_says_what_is_left(self):
+        row = self.lacking("events", {"statuses": "read"}, 77, status="review")
+        self.store.command.github_missing = [[row]]
+        code, flat, _err, _pressed, opened = self.walk()
+        self.assertEqual((code, opened), (1, [f"{self.SETTINGS}/installations/77"]), flat)
+        self.assertIn("It is set on the App and waits for your approval.", flat)
+        self.assertNotIn("Save changes", flat)
+        self.assertIn("still missing Commit statuses (Read-only)", flat)
+
+    def test_missing_never_guesses_and_never_calls_an_unread_app_complete(self):
+        good = {"kind": "events", "app": {"name": "Example Co events", "slug": "example-co-events"}, "status": "already"}
+        foreign = dict(self.lacking("agents", {"actions_variables": "write"}, 88), update_url="https://github.com/organizations/someone-else/settings/apps/example-co-agents/permissions")
+        for row, words in (({"kind": "agents", "status": "unknown", "why": "not_read"}, "your lab hasn't read it yet"),
+                           ({"kind": "agents", "status": "unknown", "why": "unknown"}, "couldn't ask GitHub just now"),
+                           (self.lacking("agents", {"something_new": "write"}, 88), "isn't one this bromigos knows"), (foreign, "isn't one this bromigos knows")):
+            self.store.command.github_missing = [[good, row]]
+            code, flat, _err, _pressed, opened = self.walk()
+            self.assertEqual((code, opened), (G.UNREACHABLE, []), flat)
+            self.assertIn(words, flat)
+            self.assertNotIn("Every permission is there", flat)
+
+    def test_missing_without_a_terminal_prints_every_step_and_opens_nothing(self):
+        self.store.command.github_missing = [[self.lacking("events", {"statuses": "read"}, 77), self.lacking("agents", {"actions_variables": "write"}, 88)]]
+        code, flat, err, pressed, opened = self.walk(tty=False)
+        self.assertEqual((code, err, pressed, opened), (G.OK, "", [], []), flat)
+        self.assertEqual(flat.count("https://github.com/"), 4)
+        self.assertIn("run this again: it says what is still missing", flat)
+
+    def test_missing_is_alone_and_an_older_lab_says_so(self):
+        for other in ("--events", "--schedule", "--check"):
+            self.assertEqual(self.run_connect("github", "--company", "example-co", "--missing", other, fetch_page=False)[0], G.BAD, other)
+        code, out, err = self.run_connect("github", "--company", "example-co", "--missing", fetch_page=False)
+        self.assertEqual((code, out), (G.DENIED, ""))
+        self.assertIn("it is older than this bromigos", err)
 
     def test_an_events_app_that_still_sends_every_ci_job_is_asked_to_untick_them(self):
         """agents #1378: an events App made with check_run and workflow_run is asked to drop them
@@ -321,7 +421,7 @@ class ConnectGitHub(Base):
         self.store.command.github_events_mode = "update+drops"
         code, out, err = self.run_connect("github", "--company", "example-co", "--events", "--no-browser", fetch_page=False)
         flat = " ".join(out.split())
-        self.assertIn("set Actions to Read and write, and Variables to Read-only. Under Subscribe to events, untick Check run and "
+        self.assertIn("set Actions to Read and write and Variables to Read-only. Under Subscribe to events, untick Check run and "
                       "Workflow run. Leave everything else as it is, and press Save changes.", flat)
         self.assertIn("press Review request, then Accept new permissions", flat)
         self.assertIn("its other events and its other permissions stay as they are", flat)

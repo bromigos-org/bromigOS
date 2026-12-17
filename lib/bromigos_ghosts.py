@@ -3133,6 +3133,23 @@ _REPO_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
 _ORG_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}")
 # A GitHub App's slug, and an organisation's installation page (the events App made before).
 _APP_SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,60}")
+# A permission's name and level as GitHub's own page shows them (an App's Permissions, Repository).
+GITHUB_SETTINGS = {"actions": "Actions", "actions_variables": "Variables", "administration": "Administration", "checks": "Checks",
+                   "contents": "Contents", "issues": "Issues", "metadata": "Metadata", "pull_requests": "Pull requests",
+                   "statuses": "Commit statuses", "workflows": "Workflows"}
+GITHUB_LEVELS = {"read": "Read-only", "write": "Read and write"}
+
+
+def settings_words(adds):
+    """"Variables to Read and write, and Commit statuses to Read-only": exactly the permissions the
+    lab says are missing, in the words of GitHub's page. "" when there are none, or when one isn't
+    known by name here: the caller then opens nothing rather than say something wrong."""
+    if not isinstance(adds, dict) or not adds or any(k not in GITHUB_SETTINGS or v not in GITHUB_LEVELS for k, v in adds.items()):
+        return ""
+    words = [f"{GITHUB_SETTINGS[k]} to {GITHUB_LEVELS[adds[k]]}" for k in GITHUB_SETTINGS if k in adds]
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + (", and " if len(words) > 2 else " and ") + words[-1]
+
+
 _INSTALLATION_URL = re.compile(r"https://github\.com/(?:organizations/[A-Za-z0-9][A-Za-z0-9-]{0,38}/)?settings/installations/[1-9][0-9]{0,14}")
 
 
@@ -3141,6 +3158,21 @@ def return_base(url):
     where GitHub sends the browser back, so it is one this computer can open."""
     parts = urllib.parse.urlsplit(url or "")
     return f"{parts.scheme}://{parts.netloc}".lower() if parts.scheme and parts.netloc else ""
+
+
+def github_missing(store, company):
+    """POST /v1/connect/github/start {"company", "missing": true}: for the company's events App and
+    the agents' own App, the permissions each lacks right now, by GitHub's word. It starts nothing."""
+    try:
+        doc = store.send("POST", "/v1/connect/github/start", {"company": company, "missing": True, "surface": "cli"})
+    except Problem as e:
+        if e.status == 400 and e.reason == "bad_request":
+            raise NotFound("your lab can't list what its GitHub Apps lack yet (it is older than this bromigos). Nothing was opened.",
+                           404, e.body)
+        raise
+    if not isinstance(doc.get("apps"), list) or not doc["apps"]:
+        raise Unreachable("the lab's answer named no Apps")
+    return doc
 
 
 def github_start(store, company, check, events=False, lab_pins=False, schedule=False, kind=""):
