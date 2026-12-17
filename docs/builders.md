@@ -46,6 +46,15 @@ The brief says what the card is, where to work and what was asked, and gives the
 
 **queue_pr** checks the pull request (open, not a draft, into the default branch, opened by the builders' own login) and puts the label `builder-review` on it with one comment. That label is the engine's path for a builder's pull request (agents `docs/how-it-works.md`, "Builders' pull requests"): a reviewer of another model family, then the merge queue where it serves the repository. In the lab repository the queue commit's own checks (`validate`, with every touched chart's tests) are the chart and validate gate a person's script used to run. Nothing here merges.
 
+## Whose builders these are
+
+A builder spends one person's models, gateway and lab. So the host carries out his own asks, and the system's on his behalf, and nobody else's. The store decides that first; the host decides it again by itself, before any clone, worktree, session or GitHub call, and fails closed:
+
+- **`companies` and `owner_sub` are required.** `owner_sub` is his account id. There is no default and no reading of the seat's own companies: without either, the host takes no ask, says why and exits with status 2 (the user service doesn't restart it).
+- **Only the companies it names.** An ask for another is refused, and a builder of a company no longer named is left alone.
+- **Every ask says who it is from.** `by` is `vector`, `lead`, `doctor` or `owner`. `asked_by` is `null` (the system, for him) or the person, as an account id or `{"sub": …}`, and that has to be `owner_sub`. `by: owner` always needs it. Any other value, or a field the store left out, is refused, for every kind of ask.
+- **Only he can change that.** The host doesn't run while `builders.toml`, `builders.env`, the registry, or the settings, state or log folder belongs to another user or can be written by the group or others. It names the path and the `chmod` that mends it.
+
 ## Guards
 
 Beside the store's own, which come first:
@@ -58,7 +67,7 @@ Beside the store's own, which come first:
 ## Setting it up
 
 ```
-bromigos builders install --org ORG --wrapper /path/to/run-as-builders.sh \
+bromigos builders install --company COMPANY --owner-sub ACCOUNT_ID --org ORG --wrapper /path/to/run-as-builders.sh \
   --root DIR --engine-repo REPO --lab-repo REPO --vault-config FILE
 ```
 
@@ -75,7 +84,8 @@ writes `~/.config/bromigos/builders.toml` and `builders.env` (the Vault config a
 | `max_running` | 3 | builders at once |
 | `ghost`, `job` | `ghost`, `builder` | the shell runner's command, and ghost's job a builder runs as |
 | `vault_config` | | `VAULT_CONFIG_PATH` for the builders' narrow Vault token |
-| `companies` | the seat's | the companies to take asks for |
+| `companies` | (required) | the companies to take asks for (`--company`, once for each) |
+| `owner_sub` | (required) | the account id of the one person whose builders these are |
 | `poll_s` | 20 | the longest wait for an ask |
 | `rules` | | more lines for every brief |
 

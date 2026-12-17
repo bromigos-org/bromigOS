@@ -9,6 +9,7 @@ UnsetEnvironment=DISPLAY WAYLAND_DISPLAY
 ExecStart=/usr/lib/bromigos/bin/bromigos-builders host
 Restart=on-failure
 RestartSec=30
+RestartPreventExitStatus=2
 
 [Install]
 WantedBy=default.target

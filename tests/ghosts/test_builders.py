@@ -30,6 +30,8 @@ try:
 except ImportError:
     jsonschema = None
 
+OWNER = "owner-sub-1"
+SYSTEM = {"by": "lead", "asked_by": None}       # an ask of the system's, on the owner's behalf
 GIT_ENV = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
 
 FAKE_GH = r'''
@@ -154,7 +156,7 @@ class Base(unittest.TestCase):
         self.environ.pop("WAYLAND_DISPLAY", None)
         self.cfg = dict(json.loads(json.dumps(B.DEFAULTS)), root=str(self.root / "builders"), wrapper=str(wrapper), org="example-co",
                         remote=f"file://{self.root}/remote/{{repo}}.git", repos={"engine": "widgets", "lab": "widgets"},
-                        companies=["example-co"], vault_config="/etc/vault-builders.hcl")
+                        companies=["example-co"], owner_sub=OWNER, vault_config="/etc/vault-builders.hcl")
         (self.root / "run" / "ghost-shift").mkdir(parents=True)
         self.ghost = FakeGhost(str(self.root / "run" / "ghost-shift" / "control.sock"))
         self.addCleanup(self.ghost.close)
@@ -228,6 +230,132 @@ class Guards(unittest.TestCase):
                 f.write("colour = \"red\"\n")
             with self.assertRaises(B.BuilderError):
                 B.load_config(env)
+
+
+class OnlyTheOwners(Base):
+    """One person's models, gateway and lab: his own asks, or the system's for him, and no one else's. Fails closed."""
+
+    def nothing_ran(self):
+        self.assertEqual(self.ghost.started, [], "no ghost session")
+        self.assertEqual(self.ghost.steers, [])
+        self.assertFalse((self.root / "builders").exists(), "no clone and no worktree")
+        self.assertFalse((self.root / "state" / "bromigos" / "builders").exists(), "no shell job")
+        self.assertFalse((self.root / "state" / "bromigos" / "builders.json").exists())
+        self.assertEqual(self.gh_calls(), [], "GitHub was never asked")
+
+    def ask(self, company="example-co", op="start", **who):
+        return self.host().carry(company, {"ask_id": "a1", "op": op, "card": "EXA-7", "pr": "example-co/widgets#35", **who})
+
+    def test_without_its_companies_or_its_owner_it_takes_nothing(self):
+        for key, empties in (("companies", ([], "", None, "example-co", [""])), ("owner_sub", ("", None, 7, " "))):
+            for empty in empties:
+                with self.subTest(key=key, value=empty):
+                    self.cfg.update(companies=["example-co"], owner_sub=OWNER)
+                    self.cfg[key] = empty
+                    with self.assertRaises(B.NotReady) as e:
+                        self.host().tick()
+                    self.assertIn(key, str(e.exception))
+                    self.assertEqual(self.ask(**SYSTEM)[0], "refused")
+        self.assertEqual(self.st.requests, [], "the store wasn't asked, not even which companies the seat is in")
+        self.nothing_ran()
+
+    def test_another_companys_ask_is_refused(self):
+        self.assertEqual(self.ask(company="other-co", **SYSTEM)[0], "refused")
+        self.nothing_ran()
+        self.assertEqual(self.ask(**SYSTEM)[0], "done")        # the control: the same ask, his company
+
+    def test_an_ask_that_names_another_company_is_refused(self):
+        state, said, _ = self.host().carry("example-co", {**SYSTEM, "ask_id": "a1", "op": "start", "card": "EXA-7", "company": "other-co"})
+        self.assertEqual(state, "refused")
+        self.assertIn("other-co", said)
+        self.nothing_ran()
+
+    def test_anyone_else_or_a_field_left_out_is_refused(self):
+        for who in ({}, {"by": "lead"}, {"asked_by": None}, {"asked_by": OWNER}, {"by": None, "asked_by": OWNER},
+                    {"by": "member", "asked_by": OWNER}, {"by": "member", "asked_by": None}, {"by": ["lead"], "asked_by": None},
+                    {"by": "vector", "asked_by": "someone-else"}, {"by": "lead", "asked_by": {"sub": "someone-else", "name": "Sam"}},
+                    {"by": "vector", "asked_by": {"person_id": OWNER, "name": "a handle, not an account id"}},
+                    {"by": "vector", "asked_by": {}}, {"by": "vector", "asked_by": ""}, {"by": "vector", "asked_by": False},
+                    {"by": "owner", "asked_by": None}, {"by": "owner"}, {"by": "owner", "asked_by": {"sub": "another-owner"}}):
+            for op in ("start", "steer", "stop", "queue_pr"):
+                with self.subTest(who=who, op=op):
+                    state, said, rec = self.ask(op=op, **who)
+                    self.assertEqual((state, rec), ("refused", None))
+                    self.assertNotIn(OWNER, said)
+        self.nothing_ran()
+
+    def test_his_own_ask_and_the_systems_for_him_start(self):
+        self.cfg["max_running"] = 12
+        host = self.host()
+        for n, who in enumerate(({"by": "owner", "asked_by": {"sub": OWNER, "name": "The owner"}}, {"by": "vector", "asked_by": OWNER},
+                                 {"by": "vector", "asked_by": None}, {"by": "lead", "asked_by": None}, {"by": "doctor", "asked_by": None}), 1):
+            state, said, _ = host.carry("example-co", {"ask_id": f"a{n}", "op": "start", "card": f"EXA-{n}", **who})
+            self.assertEqual(state, "done", said)
+        self.assertEqual(len(self.ghost.started), 5)
+        self.assertNotIn(OWNER, (self.root / "state" / "bromigos" / "builders.json").read_text())
+
+    def test_through_the_store_a_strangers_ask_is_answered_refused(self):
+        self.st.ask_who = {"asked_by": {"sub": "someone-else", "name": "Sam"}}
+        self.assertFalse(self.call("start_builder", {"company": "example-co", "card": "EXA-7"})[0])
+        self.host().tick()
+        self.assertEqual(self.st.results[0][1]["state"], "refused")
+        self.nothing_ran()
+
+    def test_settings_or_state_others_can_write_stop_it(self):
+        conf, state = self.root / "config" / "bromigos", self.root / "state" / "bromigos"
+        for d in (conf, state, state / "builders"):
+            d.mkdir(parents=True, mode=0o700)
+        files = [conf / "builders.toml", conf / "builders.env", state / "builders.json"]
+        for f in files:
+            f.write_text("{}" if f.suffix == ".json" else "")
+            f.chmod(0o600)
+        for path in [conf, state, state / "builders", *files]:
+            mode = path.stat().st_mode & 0o777
+            for loose in (0o020, 0o002):
+                with self.subTest(path=path.name, loose=oct(loose)):
+                    path.chmod(mode | loose)
+                    for run in (self.host().tick, self.host().follow):
+                        with self.assertRaises(B.NotReady) as e:
+                            run()
+                        self.assertIn("chmod go-w", str(e.exception))
+                    self.assertEqual(self.ask(**SYSTEM)[0], "refused")
+                    path.chmod(mode)
+        (conf / "builders.toml").chmod(0o666)
+        with self.assertRaises(B.NotReady):
+            B.load_config(self.environ)
+        self.assertEqual((self.st.requests, self.ghost.started, self.gh_calls()), ([], [], []))
+        self.assertFalse((self.root / "builders").exists())
+
+    def test_a_builder_of_a_company_no_longer_named_is_left_alone(self):
+        host = self.host()
+        _state, _said, rec = host.carry("example-co", {**SYSTEM, "ask_id": "a1", "op": "start", "card": "EXA-7"})
+        self.ghost.finish("ses_ghost1")
+        self.cfg["companies"] = ["other-co"]
+        self.assertEqual(host.follow(), [])
+        state, _said, _ = host.carry("other-co", {**SYSTEM, "ask_id": "a2", "op": "stop", "builder_id": rec["builder_id"]})
+        self.assertEqual(state, "refused")
+        self.assertEqual(self.ghost.steers, [])
+
+    def test_the_command_says_why_and_exits_2_before_the_seat_signs_in(self):
+        run = lambda *a: subprocess.run([sys.executable, str(REPO / "bin" / "bromigos-builders"), *a],  # noqa: E731
+                                        capture_output=True, text=True, env=self.environ, timeout=60)
+        got = run("host", "--once")
+        self.assertEqual(got.returncode, 2, got.stderr)
+        self.assertIn("companies", got.stderr)
+        for missing in ("--company", "--owner-sub"):
+            args = {"--company": "example-co", "--owner-sub": OWNER, "--org": "example-co", "--wrapper": "/bin/true"}
+            args.pop(missing)
+            got = run("install", "--no-start", *[x for kv in args.items() for x in kv])
+            self.assertEqual(got.returncode, 2)
+            self.assertIn(missing, got.stderr)
+        got = run("install", "--no-start", "--company", "example-co", "--owner-sub", OWNER, "--org", "example-co", "--wrapper", "/bin/true")
+        self.assertEqual(got.returncode, 0, got.stderr)
+        cfg = B.load_config(self.environ)
+        self.assertEqual((cfg["companies"], cfg["owner_sub"]), (["example-co"], OWNER))
+        got = run("--company", "other-co", "host", "--once")
+        self.assertEqual(got.returncode, 2)
+        self.assertIn("only narrows", got.stderr)
+        self.assertIn("RestartPreventExitStatus=2", B.unit_text("x"))
 
 
 class HostOverGhost(Base):
@@ -304,10 +432,10 @@ class HostOverGhost(Base):
         # the host's own guards, if an ask got through: its registry, and reserved labels
         host = self.host()
         host.tick()
-        state, said, _rec = host.carry("example-co", {"ask_id": "bda_x", "op": "start", "card": "EXA-7", "card_labels": []})
+        state, said, _rec = host.carry("example-co", {**SYSTEM, "ask_id": "bda_x", "op": "start", "card": "EXA-7", "card_labels": []})
         self.assertEqual(state, "refused")
         self.assertIn("One session per card", said)
-        state, said, _rec = host.carry("example-co", {"ask_id": "bda_y", "op": "start", "card": "EXA-8", "card_labels": ["needs-founder"]})
+        state, said, _rec = host.carry("example-co", {**SYSTEM, "ask_id": "bda_y", "op": "start", "card": "EXA-8", "card_labels": ["needs-founder"]})
         self.assertEqual(state, "refused")
         self.assertIn("founders", said)
         self.assertEqual(len(self.ghost.started), 1)
@@ -315,8 +443,8 @@ class HostOverGhost(Base):
     def test_at_most_max_running(self):
         self.cfg["max_running"] = 1
         host = self.host()
-        self.assertEqual(host.carry("example-co", {"ask_id": "a1", "op": "start", "card": "EXA-1"})[0], "done")
-        state, said, _ = host.carry("example-co", {"ask_id": "a2", "op": "start", "card": "EXA-2"})
+        self.assertEqual(host.carry("example-co", {**SYSTEM, "ask_id": "a1", "op": "start", "card": "EXA-1"})[0], "done")
+        state, said, _ = host.carry("example-co", {**SYSTEM, "ask_id": "a2", "op": "start", "card": "EXA-2"})
         self.assertEqual(state, "refused")
         self.assertIn("at most 1", said)
 
@@ -360,7 +488,7 @@ class HostOverGhost(Base):
 class QueueChecks(Base):
     def queue(self, **pr):
         self.set_pr(**pr)
-        return self.host().carry("example-co", {"ask_id": "bda_q", "op": "queue_pr", "pr": "example-co/widgets#35"})
+        return self.host().carry("example-co", {**SYSTEM, "ask_id": "bda_q", "op": "queue_pr", "pr": "example-co/widgets#35"})
 
     def test_only_an_open_ready_builders_pull_request_into_the_default_branch(self):
         for pr, words in (({"author": "someone"}, "not the builders"), ({"author": "builder-bot", "draft": True}, "draft"),
@@ -370,7 +498,7 @@ class QueueChecks(Base):
             self.assertEqual(state, "refused", pr)
             self.assertIn(words, said)
         self.assertFalse([c for c in self.gh_calls() if c[:2] in (["pr", "edit"], ["pr", "comment"])])
-        state, said, _ = self.host().carry("example-co", {"ask_id": "bda_q", "op": "queue_pr", "pr": "other-org/widgets#35"})
+        state, said, _ = self.host().carry("example-co", {**SYSTEM, "ask_id": "bda_q", "op": "queue_pr", "pr": "other-org/widgets#35"})
         self.assertEqual(state, "refused")
 
     def test_already_labelled_is_said_not_labelled_again(self):
@@ -409,7 +537,7 @@ class HostOverShell(Base):
 
     def test_no_ghost_host_runs_it_as_a_shell_job_and_follows_it(self):
         host = self.host()
-        state, said, rec = host.carry("example-co", {"ask_id": "a1", "op": "start", "card": "EXA-7", "card_title": "Ship it"})
+        state, said, rec = host.carry("example-co", {**SYSTEM, "ask_id": "a1", "op": "start", "card": "EXA-7", "card_title": "Ship it"})
         self.assertEqual(state, "done", said)
         self.assertEqual(rec["runner"], "shell")
         self.wait_done(host, rec["builder_id"])
@@ -417,7 +545,7 @@ class HostOverShell(Base):
         self.assertIn("run --auto --agent builder --title", args)
         changed = host.follow()
         self.assertEqual([r["state"] for r in changed], ["pr_open"])
-        state, said, _ = host.carry("example-co", {"ask_id": "a2", "op": "steer", "builder_id": rec["builder_id"], "text": "x"})
+        state, said, _ = host.carry("example-co", {**SYSTEM, "ask_id": "a2", "op": "steer", "builder_id": rec["builder_id"], "text": "x"})
         self.assertEqual(state, "refused")
         self.assertIn("can't be steered", said)
 
@@ -430,9 +558,9 @@ class HostOverShell(Base):
         self.addCleanup(bystander.wait)
         self.addCleanup(bystander.kill)
         host = self.host()
-        _state, _said, rec = host.carry("example-co", {"ask_id": "a1", "op": "start", "card": "EXA-7"})
+        _state, _said, rec = host.carry("example-co", {**SYSTEM, "ask_id": "a1", "op": "start", "card": "EXA-7"})
         self.assertIsNotNone(B._proc_start(rec["pid"]))
-        state, said, rec2 = host.carry("example-co", {"ask_id": "a2", "op": "stop", "builder_id": rec["builder_id"]})
+        state, said, rec2 = host.carry("example-co", {**SYSTEM, "ask_id": "a2", "op": "stop", "builder_id": rec["builder_id"]})
         self.assertEqual((state, rec2["state"]), ("done", "stopped"))
         self.wait_done(host, rec["builder_id"])
         self.assertIsNone(bystander.poll(), "nothing else was touched")

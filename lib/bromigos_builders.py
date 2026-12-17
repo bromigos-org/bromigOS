@@ -33,6 +33,12 @@ wrapper's GitHub login). Every GitHub call (clone, fetch, push, `gh`) goes throu
 command that runs its arguments as the builders' GitHub identity, never the owner's sign-in. Without
 a wrapper the host starts nothing.
 
+Whose builders these are: one person's models, gateway and lab. `owner_sub` (that person's account id) and
+`companies` are required in builders.toml, with no default: without either the host takes no ask at all. Every
+ask must say who it is from: `by` is vector, lead, doctor or owner, and `asked_by` is null (the system, on the
+owner's behalf) or that same account id; `by: owner` needs the id. A field the store left out is a refusal, never
+a pass. The host also refuses to run while its settings, registry or state folder can be written by anyone else.
+
 Guards, beside the store's own: never a reserved card (a founders' label, or money, arming, funds,
 legal, secrets or sending as a person in its words); one builder per card; at most `max_running` at
 once. Standard library only.
@@ -48,6 +54,7 @@ import secrets
 import shlex
 import signal
 import socket
+import stat
 import subprocess
 import time
 
@@ -57,10 +64,12 @@ except ImportError:                       # pragma: no cover (Python < 3.11)
     tomllib = None
 
 CONFIG_FILE = os.path.join("bromigos", "builders.toml")
+ENV_FILE = os.path.join("bromigos", "builders.env")
 REGISTRY_FILE = os.path.join("bromigos", "builders.json")
 LOG_DIR = os.path.join("bromigos", "builders")
 SOCKET = os.path.join("ghost-shift", "control.sock")
 KINDS = ("engine", "lab")
+ASKERS = ("vector", "lead", "doctor", "owner")      # who an ask may be `by`; any other, or none, is refused
 ENDED = ("merged", "stopped", "failed", "done")
 STATES = ("asked", "starting", "working", "needs_you", "idle", "pr_open", "queued") + ENDED
 REVIEW_LABEL = "builder-review"
@@ -81,7 +90,8 @@ DEFAULTS = {
     "ghost": "ghost",                             # the ghost command, for the shell runner
     "job": "builder",                             # ghost's job a builder runs as
     "vault_config": "",                           # VAULT_CONFIG_PATH for the builders' narrow Vault token
-    "companies": [],                              # the companies to take asks for (default: the seat's)
+    "companies": [],                              # the companies to take asks for (required: no default)
+    "owner_sub": "",                              # the account id of the one person whose builders these are (required)
     "poll_s": 20,
     "rules": [],                                  # more rules for every brief, one line each
 }
@@ -92,6 +102,8 @@ RESERVED_WORDS = re.compile(r"(?i)\b(money|arming|arm the|funds?|payments?|billi
                             r"passwords?|send(?:ing)? as (?:a person|him|her|the owner|the founder))\b")
 _CARD = re.compile(r"(?:(?:plane|linear):)?[A-Za-z][A-Za-z0-9]{0,11}-[0-9]{1,9}|[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}#[0-9]{1,9}")
 _PR = re.compile(r"([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100})#([1-9][0-9]{0,8})")
+_SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+_SUB = re.compile(r"[!-~]{1,255}")
 _REPO = re.compile(r"[A-Za-z0-9._-]{1,100}")
 _BUILDER = re.compile(r"bld_[0-9a-z]{26}")
 _GHOST_STATES = {"working": "working", "blocked": "needs_you", "idle": "idle", "done": "idle"}
@@ -117,6 +129,10 @@ RULES = (
 
 class BuilderError(Exception):
     """Why something couldn't be done, in words (never a token, never a secret)."""
+
+
+class NotReady(BuilderError):
+    """The host may not run as it is set up: it takes no ask until that is mended."""
 
 
 class Refused(BuilderError):
@@ -156,11 +172,62 @@ def config_path(environ=os.environ):
     return os.path.join(config_dir(environ), CONFIG_FILE)
 
 
+def only_mine(*paths):
+    """Raise NotReady when one of these (or the folder a file really is in) can be written by anyone but this user
+    or root: whoever can write them decides whose asks this computer carries out, and with what. A missing one is fine."""
+    seen = set()
+    for path in paths:
+        real = os.path.realpath(path)
+        for each in (real,) if os.path.isdir(real) else (os.path.dirname(real), real):
+            if each in seen:
+                continue
+            seen.add(each)
+            try:
+                st = os.stat(each)
+            except FileNotFoundError:
+                continue
+            except OSError as e:
+                raise NotReady(f"{each} couldn't be checked ({type(e).__name__}): the host doesn't run") from None
+            if st.st_uid not in (os.getuid(), 0):
+                raise NotReady(f"{each} belongs to another user: the host doesn't run")
+            if st.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+                raise NotReady(f"{each} can be written by others: the host doesn't run. Mend it with: chmod go-w {shlex.quote(each)}")
+
+
+def whose(cfg):
+    """(companies, owner's account id) from the config, or NotReady: there is no default for either."""
+    companies, owner = cfg.get("companies"), cfg.get("owner_sub")
+    if not isinstance(companies, list) or not companies or not all(isinstance(c, str) and _SLUG.fullmatch(c) for c in companies):
+        raise NotReady("builders.toml names no `companies`: this host takes no ask until it says whose (`bromigos builders install --company C`)")
+    if not isinstance(owner, str) or not _SUB.fullmatch(owner):
+        raise NotReady("builders.toml has no `owner_sub`, the account id of the person whose builders these are: this host takes no ask "
+                       "until it does (`bromigos builders install --owner-sub ID`)")
+    return companies, owner
+
+
+def stranger(ask, cfg):
+    """Why this ask isn't the owner's or the system's on his behalf, or None. A missing field refuses. Never says an id."""
+    _companies, owner = whose(cfg)
+    by = ask.get("by")
+    if by not in ASKERS:
+        return f"the ask doesn't say it is from {', '.join(ASKERS[:-1])} or the {ASKERS[-1]}"
+    if "asked_by" not in ask:
+        return "the store didn't say which person asked (no `asked_by`), so nothing is started for them"
+    who = ask["asked_by"]
+    if who is None:
+        return "an owner's ask has to name the owner (`asked_by`)" if by == "owner" else None
+    sub = who.get("sub") if isinstance(who, dict) else who
+    if not isinstance(sub, str) or sub != owner:
+        return "someone other than this host's owner asked: only he, or the system for him, uses its models and lab"
+    return None
+
+
 def load_config(environ=os.environ, path=None):
     """builders.toml over the defaults. Unknown keys are refused, so a typo is said, not ignored."""
     cfg = json.loads(json.dumps(DEFAULTS))
     path = path or config_path(environ)
     if os.path.exists(path):
+        only_mine(path)
         if tomllib is None:
             raise BuilderError("reading builders.toml needs Python 3.11 or newer")
         with open(path, "rb") as f:
@@ -208,7 +275,7 @@ def write_config(values, environ=os.environ):
     path = config_path(environ)
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
     tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
         f.write("\n".join(out) + "\n")
     os.replace(tmp, path)
     return path
@@ -636,11 +703,17 @@ class Host:
         import urllib.parse
         return urllib.parse.quote(str(part), safe="")
 
+    def check(self):
+        """Raise NotReady unless this host may run: whose it is, and that only its user can change its settings and state."""
+        companies, _owner = whose(self.cfg)
+        base = os.path.join(state_dir(self.environ), "bromigos")
+        only_mine(config_path(self.environ), os.path.join(config_dir(self.environ), ENV_FILE), base, self.registry.path,
+                  os.path.join(state_dir(self.environ), LOG_DIR))
+        return list(companies)
+
     def companies(self):
-        if self.cfg.get("companies"):
-            return list(self.cfg["companies"])
-        me = self.store.get("/v1/me", cached=False)
-        return [t["slug"] for t in me.get("tenants") or [] if isinstance(t, dict) and isinstance(t.get("slug"), str)]
+        """The companies builders.toml names, and no other: never the seat's own list."""
+        return self.check()
 
     def asks(self, company, wait=ASK_WAIT_S):
         got = self.store.get(f"/v1/t/{self._q(company)}/builders/asks", {"wait": wait}, cached=False)
@@ -672,10 +745,13 @@ class Host:
         """(state, line, rec or None) for one ask: done, refused or failed."""
         op = ask.get("op")
         try:
+            self._admit(company, ask)
             if op == "start":
                 rec = self.start(company, ask)
                 return "done", rec["line"], rec
             rec = self.registry.get(ask.get("builder_id")) if ask.get("builder_id") else None
+            if rec is not None and rec.get("company") != company:
+                raise Refused(f"{rec['builder_id']} isn't a builder of {line(company, 63)}")
             if op == "steer":
                 rec = self._mine(rec, ask)
                 self.runner_of(rec).steer(rec, str(ask.get("text") or ""))
@@ -694,10 +770,19 @@ class Host:
                 said, rec = self.queue_pr(company, ask, rec)
                 return "done", said, rec
             return "refused", f"no ask {line(op, 20)!r} here: start, steer, stop or queue_pr", None
-        except Refused as e:
+        except (Refused, NotReady) as e:
             return "refused", str(e), None
         except BuilderError as e:
             return "failed", str(e), None
+
+    def _admit(self, company, ask):
+        """The first thing done with any ask, before a clone, a worktree, a session or a GitHub call."""
+        companies = self.check()
+        if company not in companies or ask.get("company", company) != company:
+            raise Refused(f"this host takes no asks for {line(ask.get('company') or company, 63)}: builders.toml doesn't name it")
+        why = stranger(ask, self.cfg)
+        if why:
+            raise Refused(why)
 
     def _mine(self, rec, ask):
         if rec is None:
@@ -788,7 +873,10 @@ class Host:
     def follow(self):
         """Read each running builder's session; a finished turn with commits gets its branch pushed and its pull request."""
         changed = []
+        companies = self.check()
         for rec in self.registry.open():
+            if rec.get("company") not in companies:
+                continue
             before = (rec.get("state"), rec.get("pr"), rec.get("line"))
             try:
                 self._follow_one(rec)
@@ -915,6 +1003,7 @@ def unit_text(command):
         f"ExecStart={command} host",
         "Restart=on-failure",
         "RestartSec=30",
+        "RestartPreventExitStatus=2",
         "",
         "[Install]",
         "WantedBy=default.target",

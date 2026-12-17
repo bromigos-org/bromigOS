@@ -177,6 +177,7 @@ class StoreState:
         self.builders_served = True     # False: an older store, which answers 404 to every builders route
         self.builders = []      # the store's builder rows
         self.asks = []          # {ask_id, op, builder_id, card, …, state: pending|taken|done|refused|failed}
+        self.ask_who = {"asked_by": None}       # who the store says asked: null is the system, for the owner
         self.results = []       # (ask_id, body) the host posted
         self.states = []        # (builder_id, body) the host's follow loop posted
 
@@ -305,7 +306,7 @@ class StoreHandler(BaseHTTPRequestHandler):
                     return self.send_json(202, {"schema": 1, "status": "duplicate", "ask_id": dup["ask_id"], "builder_id": dup.get("builder_id"),
                                                 "op": op, "say": "Asked already.", "by": "vector"})
                 n = len(st.asks) + 1
-                ask = {"ask_id": "bda_%026d" % n, "op": op, "key": key, "state": "pending", "asked_at": "2026-12-16T10:00:00Z", "by": "vector"}
+                ask = {"ask_id": "bda_%026d" % n, "op": op, "key": key, "state": "pending", "asked_at": "2026-12-16T10:00:00Z", "by": "vector", **st.ask_who}
                 if op == "start":
                     card = body.get("card")
                     if card == "EXA-9":

@@ -18,13 +18,17 @@ to review and the merge queue. Nothing here merges.
   bromigos builders stop BUILDER [--why WORDS]
   bromigos builders queue-pr ORG/REPO#N [--builder BUILDER]
                                         a builder's pull request into review and the merge queue
-  bromigos builders install --org ORG --wrapper CMD [--root DIR] [--engine-repo R] [--lab-repo R]
-                                        [--vault-config FILE] [--max-running N] [--company C]
+  bromigos builders install --company C --owner-sub ID --org ORG --wrapper CMD [--root DIR] [--engine-repo R] [--lab-repo R]
+                                        [--vault-config FILE] [--max-running N]
                                         write ~/.config/bromigos/builders.toml and turn the user service on
 
+--company and --owner-sub say whose builders these are: the companies this computer takes asks for, and the
+account id of the one person who may ask (himself, or VECTOR, the lead and the shift doctor for him). There is
+no default: without them the host takes nothing. Only his user may be able to write its settings and state.
+
 start, steer, stop and queue-pr go through the store as VECTOR's seat, the same path the lab's lead
-uses, so the host is the one that carries every ask out. `--company` picks the company (default: the
-config's first, else the seat's first). The store's address is ~/.config/bromigos/ghosts.toml's `url`;
+uses, so the host is the one that carries every ask out. `--company` (before the command) picks the company
+(default: the config's first). The store's address is ~/.config/bromigos/ghosts.toml's `url`;
 the seat signs in as `bromigos mcp` does (lib/bromigos_seat.py), never with your own sign-in.
 """
 import argparse
@@ -68,15 +72,12 @@ def tools(seat):
     return T.Tools(lambda: (seat_store(seat), {}))
 
 
-def company_of(given, cfg, tool):
+def company_of(given, cfg):
     if given:
         return given
     if cfg.get("companies"):
         return cfg["companies"][0]
-    failed, me = tool.call("seat", {})
-    if failed or not me.get("companies"):
-        raise SystemExit(f"bromigos builders: no company: {me.get('error') or 'the seat is a member of none'}")
-    return me["companies"][0]["company"]
+    raise SystemExit("bromigos builders: which company? Give --company before the command, or name it in builders.toml")
 
 
 def show(failed, answer):
@@ -89,18 +90,19 @@ def show(failed, answer):
 
 def install(args):
     values = {"org": args.org, "wrapper": args.wrapper, "root": args.root, "vault_config": args.vault_config,
-              "max_running": args.max_running, "companies": [args.company] if args.company else [],
+              "max_running": args.max_running, "companies": args.companies, "owner_sub": args.owner_sub,
               "repos": {"engine": args.engine_repo or "", "lab": args.lab_repo or ""}}
+    B.whose(values)
     path = B.write_config({k: v for k, v in values.items() if v not in (None, "")})
-    B.load_config()                                     # what it wrote reads back
-    env_path = os.path.join(B.config_dir(), "bromigos", "builders.env")
+    B.load_config()                                     # what it wrote reads back, from where only this user writes
+    env_path = os.path.join(B.config_dir(), B.ENV_FILE)
     lines = []
     for name in ("BROMIGOS_PLATFORM_REPO",):
         if os.environ.get(name):
             lines.append(f"{name}={os.environ[name]}")
     if args.vault_config:
         lines.append(f"VAULT_CONFIG_PATH={os.path.expanduser(args.vault_config)}")
-    with open(env_path, "w", encoding="utf-8") as f:
+    with os.fdopen(os.open(env_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + ("\n" if lines else ""))
     os.chmod(env_path, 0o600)
     command = shutil.which("bromigos-builders", path="/usr/lib/bromigos/bin") or os.path.realpath(__file__)
@@ -151,6 +153,8 @@ def main(argv):
     qp.add_argument("pr")
     qp.add_argument("--builder")
     ins = sub.add_parser("install")
+    ins.add_argument("--company", dest="companies", action="append", required=True)
+    ins.add_argument("--owner-sub", required=True)
     ins.add_argument("--org", required=True)
     ins.add_argument("--wrapper", required=True)
     ins.add_argument("--root")
@@ -161,7 +165,11 @@ def main(argv):
     ins.add_argument("--no-start", action="store_true")
     args = p.parse_args(argv)
     if args.action == "install":
-        return install(args)
+        try:
+            return install(args)
+        except B.BuilderError as e:
+            say(str(e))
+            return 2
     try:
         cfg = B.load_config()
     except B.BuilderError as e:
@@ -169,21 +177,27 @@ def main(argv):
         return 2
     if args.action == "host":
         try:
-            host = B.Host(cfg, seat_store(args.seat), log=lambda w: print(w, flush=True))
             if args.company:
-                host.cfg = dict(cfg, companies=[args.company])
+                if args.company not in B.whose(cfg)[0]:
+                    raise B.NotReady(f"builders.toml doesn't name {args.company}: --company only narrows what it names")
+                cfg = dict(cfg, companies=[args.company])
+            B.whose(cfg)                                # before the seat signs in or the store is asked
+            host = B.Host(cfg, seat_store(args.seat), log=lambda w: print(w, flush=True))
             if args.once:
                 done = host.tick(wait=0)
                 print(json.dumps(done))
                 return 0
             host.run()
+        except B.NotReady as e:                         # exit 2: the unit doesn't restart it until this is mended
+            say(str(e))
+            return 2
         except (G.Problem, B.BuilderError) as e:
             say(getattr(e, "words", None) or str(e))
             return 1
         except KeyboardInterrupt:
             return 130
     tool = tools(args.seat)
-    company = company_of(args.company, cfg, tool)
+    company = company_of(args.company, cfg)
     if args.action == "list":
         return show(*tool.call("builders", {"company": company, "open": not args.all, **({"card": args.card} if args.card else {})}))
     if args.action == "start":
