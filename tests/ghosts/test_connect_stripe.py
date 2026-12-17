@@ -1,0 +1,261 @@
+"""`bromigos connect stripe`: a company's Stripe test key, checked with a stand-in for Stripe, then
+handed to the stand-in lab receiver (fake_command.py). No key is ever printed or put in an argument.
+
+    PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p test_connect_stripe.py
+
+The stand-in for Stripe is a local HTTP server that answers as Stripe's API reference says
+(read 2026-12-17): https://docs.stripe.com/api/authentication (HTTP Basic auth, the key as the
+user name; no key or an unknown key: 401), https://docs.stripe.com/api/balance/balance_retrieve
+(GET /v1/balance answers a `balance` object with `livemode`), https://docs.stripe.com/api/errors
+(403 when the key may not make the request; an unknown route or verb: 404). Every error body has
+Stripe's shape, {"error": {"type", "message"}}, and the message quotes the key's ends, as Stripe's
+does. The live service is never called.
+
+The keys are made here from pieces, so no whole key is written in this file.
+"""
+import base64
+import contextlib
+import io
+import json
+import socket
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest import mock
+
+from test_connect import CONNECT
+from test_ghosts import Base, G  # noqa: F401
+
+import bromigos_stripe_connect as SK
+
+TEST_KEY = "sk_" + "test_" + "51Example" + "Ab3x" * 20 + "Q9wz"
+RESTRICTED_KEY = "rk_" + "test_" + "51Example" + "Rr7y" * 20 + "K2mn"
+NO_BALANCE_KEY = "rk_" + "test_" + "51Example" + "Nb0p" * 20 + "L5tu"
+UNKNOWN_KEY = "sk_" + "test_" + "51Example" + "Zz9z" * 20 + "Gone"
+LIVE_KEYS = ("sk_" + "live_" + "51Example" + "Lv1x" * 20 + "R3al", "rk_" + "live_" + "51Example" + "Lv2y" * 20 + "R4al")
+PUBLISHABLE = "pk_" + "test_" + "51Example" + "Pb4q" * 20 + "Op3n"
+
+
+class FakeStripe(ThreadingHTTPServer):
+    """api.stripe.com's GET /v1/balance, and its refusals, on 127.0.0.1."""
+
+    def __init__(self):
+        super().__init__(("127.0.0.1", 0), StripeHandler)
+        self.known = {TEST_KEY: "full", RESTRICTED_KEY: "full", NO_BALANCE_KEY: "no_balance"}
+        self.requests = []          # (method, path, the key it carried), in order
+        self.answer_status = None   # set to answer every request with this status (a 5xx, a 429)
+        self.thread = threading.Thread(target=self.serve_forever, daemon=True)
+        self.thread.start()
+
+    @property
+    def base(self):
+        return f"http://127.0.0.1:{self.server_address[1]}"
+
+    def stop(self):
+        self.shutdown()
+        self.server_close()
+
+
+class StripeHandler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def key(self):
+        got = self.headers.get("Authorization", "")
+        if got.startswith("Bearer "):
+            return got[len("Bearer "):]
+        if got.startswith("Basic "):
+            try:
+                user, _sep, _password = base64.b64decode(got[len("Basic "):]).decode().partition(":")
+            except ValueError:
+                return ""
+            return user
+        return ""
+
+    def send(self, status, doc):
+        raw = json.dumps(doc).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def error(self, status, kind, message):
+        self.send(status, {"error": {"type": kind, "message": message}})
+
+    def answer(self, method):
+        srv, key = self.server, self.key()
+        srv.requests.append((method, self.path, key))
+        if srv.answer_status:
+            return self.error(srv.answer_status, "api_error", "Something went wrong on Stripe's end.")
+        if not key:
+            return self.error(401, "invalid_request_error", "You did not provide an API key.")
+        if key not in srv.known:
+            return self.error(401, "invalid_request_error", f"Invalid API Key provided: {key[:8]}****{key[-4:]}")
+        if (method, self.path) != ("GET", "/v1/balance"):
+            return self.error(404, "invalid_request_error", f"Unrecognized request URL ({method}: {self.path}).")
+        if srv.known[key] == "no_balance":
+            return self.error(403, "invalid_request_error",
+                              f"The provided key '{key[:8]}***{key[-4:]}' does not have the required permissions for this endpoint.")
+        self.send(200, {"object": "balance", "livemode": False,
+                        "available": [{"amount": 0, "currency": "usd", "source_types": {"card": 0}}],
+                        "pending": [{"amount": 0, "currency": "usd", "source_types": {"card": 0}}]})
+
+    def do_GET(self):
+        self.answer("GET")
+
+    def do_POST(self):
+        self.answer("POST")
+
+
+class Pipe(io.StringIO):
+    def isatty(self):
+        return False
+
+
+class Tty(io.StringIO):
+    def isatty(self):
+        return True
+
+
+class StripeCheck(Base):
+    """SK.accepted against the stand-in: Stripe's own answers, reduced to yes or no and a reason."""
+
+    def setUp(self):
+        super().setUp()
+        self.stripe = FakeStripe()
+        self.addCleanup(self.stripe.stop)
+
+    def test_the_call_is_get_balance_with_the_key_as_basic_auth(self):
+        self.assertEqual(SK.accepted(TEST_KEY, base=self.stripe.base), (True, ""))
+        self.assertEqual(SK.accepted(RESTRICTED_KEY, base=self.stripe.base), (True, ""))
+        self.assertEqual(self.stripe.requests, [("GET", "/v1/balance", TEST_KEY), ("GET", "/v1/balance", RESTRICTED_KEY)])
+        self.assertEqual(SK.API, "https://api.stripe.com", "the real Stripe, by default")
+
+    def test_refusals_are_said_without_the_key(self):
+        for key, words in ((UNKNOWN_KEY, "doesn't accept this key (401"), (NO_BALANCE_KEY, "may not read the balance (403")):
+            ok, why = SK.accepted(key, base=self.stripe.base)
+            self.assertFalse(ok, key[-4:])
+            self.assertIn(words, why)
+            self.assertNotIn(key[-4:], why, "nothing of Stripe's message, which quotes the key's ends")
+        for status in (429, 500, 503):
+            self.stripe.answer_status = status
+            self.assertEqual(SK.accepted(TEST_KEY, base=self.stripe.base), (False, f"Stripe answered {status}, not the balance: try again in a minute"))
+
+    def test_a_live_mode_answer_or_no_answer_is_not_accepted(self):
+        class Answer(io.BytesIO):
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+        live = json.dumps({"object": "balance", "livemode": True, "available": [], "pending": []}).encode()
+        ok, why = SK.accepted(TEST_KEY, opener=lambda req, timeout: Answer(live))
+        self.assertEqual((ok, "live mode" in why), (False, True))
+        with socket.socket() as closed:
+            closed.bind(("127.0.0.1", 0))
+            port = closed.getsockname()[1]
+        ok, why = SK.accepted(TEST_KEY, base=f"http://127.0.0.1:{port}", timeout=2)
+        self.assertFalse(ok)
+        self.assertIn("couldn't be reached", why)
+
+    def test_the_shape_of_a_test_key(self):
+        self.assertEqual(SK.refusal(TEST_KEY), "")
+        self.assertEqual(SK.refusal(RESTRICTED_KEY), "")
+        for key in LIVE_KEYS:
+            self.assertIn("live key", SK.refusal(key))
+        self.assertIn("publishable", SK.refusal(PUBLISHABLE))
+        for key in ("sk_" + "test_", "sk_" + "test_short", "whsec_" + "x" * 30, "sk_" + "test_" + "a b" * 10):
+            self.assertIn("isn't a Stripe test key", SK.refusal(key), key)
+
+
+class ConnectStripe(Base):
+    def setUp(self):
+        super().setUp()
+        self.stripe = FakeStripe()
+        self.addCleanup(self.stripe.stop)
+        # The lab's settings name the company's stripe connection, a token (as they name studio).
+        self.store.command.tools_names["example-co"]["connections"]["stripe"] = "token"
+
+    def run_stripe(self, *argv, stdin=None, key=None):
+        out, err = io.StringIO(), io.StringIO()
+        real = SK.accepted
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+                mock.patch("sys.stdin", stdin or Pipe((key or "") + "\n")), \
+                mock.patch.object(SK, "accepted", lambda k: real(k, base=self.stripe.base)):
+            code = CONNECT.main(["stripe", *argv])
+        return code, out.getvalue(), err.getvalue()
+
+    def stored(self):
+        return self.store.command.tools.get(("example-co", "tool.stripe"))
+
+    def test_a_test_key_stripe_accepts_is_stored_and_never_printed(self):
+        asked = []
+
+        def hidden(prompt):
+            asked.append(prompt)
+            return TEST_KEY + "\n"
+        with mock.patch("getpass.getpass", hidden):
+            code, out, err = self.run_stripe("--company", "example-co", stdin=Tty(""))
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(asked, ["Stripe test key (not shown): "])
+        self.assertEqual(self.stripe.requests, [("GET", "/v1/balance", TEST_KEY)])
+        self.assertEqual(self.stored(), {"token": TEST_KEY})
+        self.assertIn("Stripe accepts the key (test mode).", out)
+        self.assertIn("token ending ••••Q9wz", out)
+        self.assertIn("the Stripe test key of example-co connected", out)
+        for piece in (TEST_KEY, TEST_KEY[:20], TEST_KEY[20:-4]):
+            self.assertNotIn(piece, out + err)
+
+    def test_a_restricted_test_key_from_a_pipe(self):
+        code, out, err = self.run_stripe("--company", "example-co", "--no-wait", key=RESTRICTED_KEY)
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(self.stored(), {"token": RESTRICTED_KEY})
+        self.assertNotIn(RESTRICTED_KEY, out + err)
+
+    def test_a_live_key_is_refused_before_anything_is_sent(self):
+        for key in LIVE_KEYS:
+            code, out, err = self.run_stripe("--company", "example-co", key=key)
+            self.assertEqual(code, G.DENIED, out + err)
+            self.assertIn("that is a live key", err)
+            self.assertIn("Nothing was sent to Stripe or the lab", err)
+            self.assertNotIn(key, out + err)
+        self.assertEqual(self.stripe.requests, [], "Stripe never heard of it")
+        self.assertIsNone(self.stored(), "the lab never got it")
+        self.assertEqual(self.store.command.tools, {})
+
+    def test_a_key_stripe_rejects_is_not_stored(self):
+        for key, words in ((UNKNOWN_KEY, "doesn't accept this key"), (NO_BALANCE_KEY, "may not read the balance")):
+            code, out, err = self.run_stripe("--company", "example-co", key=key)
+            self.assertEqual(code, G.DENIED, out + err)
+            self.assertIn(words, err)
+            self.assertIn("Nothing was stored.", err)
+            self.assertNotIn(key[-4:], out + err)
+        self.assertEqual([r[2] for r in self.stripe.requests], [UNKNOWN_KEY, NO_BALANCE_KEY])
+        self.assertIsNone(self.stored())
+        self.assertEqual(self.store.command.tools, {})
+
+    def test_not_a_test_key_or_wrong_options_send_nothing(self):
+        for argv, key in ((("--company", "example-co"), PUBLISHABLE), (("--company", "example-co"), "not-a-stripe-key"),
+                          (("--company", "example-co", "--name", "studio"), TEST_KEY),
+                          (("--company", "example-co", "--test"), TEST_KEY), ((), TEST_KEY),
+                          (("--company", "example-co", "--key", TEST_KEY), TEST_KEY)):
+            code, out, err = self.run_stripe(*argv, key=key)
+            self.assertNotEqual(code, 0, argv)
+            self.assertNotIn(TEST_KEY, out + err)
+        self.assertEqual(self.stripe.requests, [])
+        self.assertEqual(self.store.command.tools, {})
+
+    def test_a_lab_without_a_stripe_connection_says_so(self):
+        del self.store.command.tools_names["example-co"]["connections"]["stripe"]
+        code, _out, err = self.run_stripe("--company", "example-co", key=TEST_KEY)
+        self.assertNotEqual(code, 0)
+        self.assertIn("no connection 'stripe'", err)
+        self.assertEqual(self.store.command.tools, {})
+
+    def test_the_help_names_it(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(CONNECT.main(["--help"]), 0)
+        self.assertIn("bromigos connect stripe --company NAME", out.getvalue())

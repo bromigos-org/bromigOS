@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # bromigos:summary=What each of your companies has connected for its agents (Google Workspace, mail, the tracker, GitHub, the model accounts, its own tools, budgets and switches, social accounts) and how each stands, from your lab's session store
-# bromigos:args=[--company NAME] [--json] | github --company NAME [--events|--lab-pins|--schedule|--merge-queue] [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--ask-again] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | google setup --company NAME [--account ADDRESS] [--project ID] [--mail] [--connection NAME] [--from DIR] [--check] [--yes] [--no-browser] | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test | gcloud --company NAME --project ID [--lab-repo DIR] [--check] [--yes] [--show] [--jwks FILE] [--no-pr] | site --company NAME --site SITE --account ADDRESS [--check] | site --company NAME --site SITE --remove | claude [--label NAME] | claude --rotate N [--label NAME] | claude --number N --label NAME
-# bromigos:examples=bromigos connect; bromigos connect --company example-co; bromigos connect --json; bromigos connect github --company example-co; bromigos connect github --company example-co --check; bromigos connect github --company example-co --events; bromigos connect github --company example-co --lab-pins; bromigos connect github --company example-co --schedule; bromigos connect github --company example-co --merge-queue; bromigos connect google --company example-co --customer-data none; bromigos connect google --company example-co --customer-data none --mail --customer-mail none; bromigos connect google --company example-co --connection sam --use meeting; bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co; bromigos connect google setup --company example-co --account you@example.com; bromigos connect google setup --company example-co --account admin@example.com --mail --connection sam; bromigos connect google setup --company personal --account you@gmail.com --mail; bromigos connect admin --company example-co --name funnel; bromigos connect token --company example-co --name studio --project drafts; bromigos connect token --company example-co --name notify_slack; bromigos connect token --company example-co --name notify_slack --test; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab --check; bromigos connect gcloud --company example-co --project example-prod --show; bromigos connect site --company example-co --site forum --account agent@example.com; bromigos connect site --company example-co --site forum --account agent@example.com --check; bromigos connect site --company example-co --site forum --remove; bromigos connect claude --label personal; bromigos connect claude --rotate 2; bromigos connect claude --number 1 --label personal
+# bromigos:args=[--company NAME] [--json] | github --company NAME [--events|--lab-pins|--schedule|--merge-queue] [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--ask-again] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | google setup --company NAME [--account ADDRESS] [--project ID] [--mail] [--connection NAME] [--from DIR] [--check] [--yes] [--no-browser] | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test | gcloud --company NAME --project ID [--lab-repo DIR] [--check] [--yes] [--show] [--jwks FILE] [--no-pr] | site --company NAME --site SITE --account ADDRESS [--check] | site --company NAME --site SITE --remove | stripe --company NAME [--no-wait] | claude [--label NAME] | claude --rotate N [--label NAME] | claude --number N --label NAME
+# bromigos:examples=bromigos connect; bromigos connect --company example-co; bromigos connect --json; bromigos connect github --company example-co; bromigos connect github --company example-co --check; bromigos connect github --company example-co --events; bromigos connect github --company example-co --lab-pins; bromigos connect github --company example-co --schedule; bromigos connect github --company example-co --merge-queue; bromigos connect google --company example-co --customer-data none; bromigos connect google --company example-co --customer-data none --mail --customer-mail none; bromigos connect google --company example-co --connection sam --use meeting; bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co; bromigos connect google setup --company example-co --account you@example.com; bromigos connect google setup --company example-co --account admin@example.com --mail --connection sam; bromigos connect google setup --company personal --account you@gmail.com --mail; bromigos connect admin --company example-co --name funnel; bromigos connect token --company example-co --name studio --project drafts; bromigos connect token --company example-co --name notify_slack; bromigos connect token --company example-co --name notify_slack --test; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab; bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab --check; bromigos connect gcloud --company example-co --project example-prod --show; bromigos connect site --company example-co --site forum --account agent@example.com; bromigos connect site --company example-co --site forum --account agent@example.com --check; bromigos connect site --company example-co --site forum --remove; bromigos connect stripe --company example-co; bromigos connect claude --label personal; bromigos connect claude --rotate 2; bromigos connect claude --number 1 --label personal
 """bromigos-connect (`bromigos connect`): your companies' connections for their agents (docs/ghosts.md).
 
 Your ghosts work through accounts their company connects: its Google Workspace, its tracker,
@@ -195,6 +195,16 @@ and the Lab board show the same list.
       --check                         open nothing and store nothing: only ask whether the lab
                                       would keep this site's sign-in
       --remove                        remove that site's sign-in from the lab (no --account)
+  bromigos connect stripe --company NAME
+                                      the company's Stripe test key, for testing payments: asks
+                                      the key without showing it (or reads it from a pipe). Only a
+                                      test key is taken (sk_test_, or rk_test_ for a restricted
+                                      one); a live key is refused before anything is sent. Stripe
+                                      is asked whether it accepts the key (one read of the test
+                                      balance); a key it refuses is not stored. Then the lab keeps
+                                      it as the company's stripe connection and waits as token
+                                      does. A founder only
+      --no-wait                       hand it over and stop
   bromigos connect claude             add a Claude subscription to the Claude pool, which every
                                       company's agents share: `claude setup-token` runs here (the
                                       browser sign-in); its token is never shown or written down,
@@ -231,6 +241,7 @@ import bromigos_claude_connect as CC  # noqa: E402
 import bromigos_gcloud_connect as GC  # noqa: E402
 import bromigos_gsetup as GS  # noqa: E402
 import bromigos_site_connect as SC  # noqa: E402
+import bromigos_stripe_connect as SK  # noqa: E402
 import bromigos_term as T  # noqa: E402
 
 USAGE = __doc__.split("\n\n", 1)[1]
@@ -991,11 +1002,15 @@ def loopback(store, url, state, port, no_browser):
     return G.OK
 
 
-def tool(kind, argv):
-    """`connect admin` and `connect token`: one company's client or token, read hidden here."""
+def tool(kind, argv, check=None):
+    """`connect admin`, `connect token` and `connect stripe`: one company's client, token or Stripe
+    test key, read hidden here. `check` proves a Stripe key with Stripe (SK.accepted)."""
     args, got = list(argv), {}
     while args:
         a = args.pop(0)
+        if kind == "stripe" and a in ("--name", "--project", "--test"):
+            say(f"{a} isn't for stripe: its connection is always the company's stripe. `bromigos connect stripe --company NAME`.")
+            return G.BAD
         if a in ("--company", "--name", "--project"):
             if not args:
                 say(f"{a} needs a value")
@@ -1007,6 +1022,8 @@ def tool(kind, argv):
             say(f"unknown option {G.clean(a, 30)}. `bromigos connect --help` lists them. A secret is never an option: it is asked.")
             return G.BAD
     company, name = got.get("--company", ""), got.get("--name", "")
+    if kind == "stripe":
+        name = SK.CONNECTION
     if not G._SLUG.fullmatch(company):
         say("--company names the company (its short name, as `bromigos connect` lists it)")
         return G.BAD
@@ -1022,7 +1039,7 @@ def tool(kind, argv):
             say("--test is for a notice channel: --name notify_slack, notify_discord, or notify_slack_NAME, with no --project")
             return G.BAD
         return notice_test(company, name)
-    label = f"the {name} connection" if name else "the admin system"
+    label = "the Stripe test key" if kind == "stripe" else f"the {name} connection" if name else "the admin system"
     try:
         cfg = G.load_config()
         store = G.Store(cfg["url"], cache=G.Cache(G.cache_dir(), cfg["url"]))
@@ -1036,6 +1053,21 @@ def tool(kind, argv):
                 say("that isn't a client id (one line, no spaces). Nothing was stored.")
                 return G.BAD
             fields = {"client_id": client_id, "client_secret": G.read_secret("Client secret (not shown): ")}
+        elif kind == "stripe":
+            # A live key is refused here, before Stripe or the lab hears of it; a key Stripe refuses is not stored.
+            fields = {"token": G.read_secret("Stripe test key (not shown): ")}
+            why = SK.refusal(fields["token"])
+            if why:
+                fields = None
+                say(why + ".")
+                return G.DENIED
+            with T.waiting():
+                ok, why = (check or SK.accepted)(fields["token"])
+            if not ok:
+                fields = None
+                say(f"{G.clean(why, 300)}. Nothing was stored.")
+                return G.DENIED
+            print("Stripe accepts the key (test mode).")
         else:
             fields = {"token": G.read_secret("Webhook address (not shown): " if notice else "Token (not shown): ")}
             if notice and not G.is_webhook(name, fields["token"]):
@@ -1377,7 +1409,7 @@ def main(argv):
         return site(argv[1:])
     if argv[:1] == ["gcloud"] and not any(a in ("-h", "--help") for a in argv):
         return gcloud(argv[1:])
-    if argv[:1] in (["admin"], ["token"]) and not any(a in ("-h", "--help") for a in argv):
+    if argv[:1] in (["admin"], ["token"], ["stripe"]) and not any(a in ("-h", "--help") for a in argv):
         return tool(argv[0], argv[1:])
     if argv[:2] == ["google", "setup"] and not any(a in ("-h", "--help") for a in argv):
         return google_setup(argv[2:])
