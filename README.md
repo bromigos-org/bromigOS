@@ -14,7 +14,7 @@ real readings, your homelab is on screen, and an AI with a voice lives on your d
 [![iso-check](https://github.com/bromigos-org/bromigOS/actions/workflows/iso-check.yml/badge.svg?branch=main)](https://github.com/bromigos-org/bromigOS/actions/workflows/iso-check.yml)
 
 [Install](#install) · [Manual](https://pkgs.bromigos.org/bromigos/manual/index.html) · [Docs](docs/README.md) ·
-[Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) ·
+[What stays free](docs/free.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) ·
 [Website](https://bromigos.org/os)
 
 </div>
