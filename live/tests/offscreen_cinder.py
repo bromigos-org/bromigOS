@@ -40,11 +40,11 @@ QUIET = "0 w set hour 22; 0 w set user working; 0 w set net 0; 0 w set cpu 0.05;
 # name: (script after the quiet one, the time drawn, [(what, plate box, "brighter"|"darker"|"differs")])
 STATES = {
     "busy": ("0 w set net 0.9; 0 w set cpu 0.95", 3.0,
-             [("the far crucible pours", (1190, 850, 1230, 920), "brighter"),
-              ("the middle crucible pours", (885, 860, 925, 950), "brighter"),
+             [("the far crucible pours", (1340, 840, 1380, 915), "brighter"),
+              ("the middle crucible pours", (1030, 860, 1070, 950), "brighter"),
               ("the furnace throws sparks", (300, 860, 430, 975), "brighter")]),
     "agents": ("0 w set agents a:working,b:needs_you,c:finished", 6.0,
-               [("golems on the floor", (540, 940, 1160, 1075), "differs")]),
+               [("golems on the floor", (540, 900, 1300, 1075), "differs")]),
     "lab-down": ("0 w set health 2", 8.0,
                  [("the lava goes dark", (760, 1250, 1160, 1440), "darker")]),
     "speaking": ("0 w set vector speaking", 3.0,
@@ -54,7 +54,7 @@ STATES = {
                 ("an ember burst at the furnace", (300, 820, 430, 960), "differs"),
                 ("Brask up at the window", (1930, 420, 2000, 500), "differs")]),
     "critical": ("0.2 w event critical", 1.6,
-                 [("red embers along the floor", (850, 830, 960, 960), "differs")]),
+                 [("red embers along the floor", (1000, 830, 1110, 960), "differs")]),
     "fill-win": ("0.2 w event fill win", 4.0,
                  [("an ingot, stamped", (575, 1075, 690, 1125), "differs")]),
     "fill-loss": ("0.2 w event fill loss", 4.0,
