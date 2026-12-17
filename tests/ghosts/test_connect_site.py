@@ -158,6 +158,9 @@ if {mode!r} == "dies":
     dies()
 if {mode!r} == "ends at once":
     sys.exit(0)
+if {mode!r} == "silent":
+    import time
+    time.sleep(30)
 held = b""
 while True:
     data = os.read(3, 65536)
@@ -273,6 +276,14 @@ class Profile(OwnFolder):
         words, _ = self.told("dies later", lambda: self.assertTrue(self.gone(self.started()["pid"])))
         self.assertIn("stopped by itself before its sign-in could be read (SIGABRT). It said: It", words)
         self.assertNotIn("leave its window open", words)
+
+    def test_a_browser_that_never_answers_is_said_to_and_closed(self):
+        waited = []
+        with mock.patch.object(SC, "START_S", 1), mock.patch.object(SC, "CLOSE_S", 0.3), self.assertRaises(SC.Problem) as e:
+            SC.signed_in(self.browser("silent"), "https://forum.example.net/", HOSTS, lambda: waited.append(1))
+        self.assertEqual(e.exception.words, "the browser didn't answer in 1 s")
+        self.assertEqual(waited, [])
+        self.assert_left_nothing(self.started())
 
     def deep(self):
         """A run folder too deep for a browser's socket, as under a long TMPDIR."""
@@ -480,7 +491,11 @@ class RealBrowser(OwnFolder):
 
         def person():
             self.person()
-            page = next(t for t in made[0].call("Target.getTargets")["targetInfos"] if t["type"] == "page")
+            for _ in range(150):                    # the site answered; its page may not have its title yet
+                page = next(t for t in made[0].call("Target.getTargets")["targetInfos"] if t["type"] == "page")
+                if page["title"] == "Forum":         # while it loads, a page's title is its host
+                    break
+                time.sleep(0.1)
             self.assertEqual((page["title"], page["url"]), ("Forum", "http://forum.example.net/"))
             then(made[0], page)
         with mock.patch.object(SC.Browser, "started", keep):
