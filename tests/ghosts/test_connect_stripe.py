@@ -42,6 +42,7 @@ class FakeStripe(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), StripeHandler)
         self.known = {TEST_KEY: "full", RESTRICTED_KEY: "full", NO_BALANCE_KEY: "no_balance"}
         self.requests = []          # (method, path, the key it carried), in order
+        self.schemes = []           # the Authorization scheme of each request ("Basic", "Bearer", "")
         self.answer_status = None   # set to answer every request with this status (a 5xx, a 429)
         self.thread = threading.Thread(target=self.serve_forever, daemon=True)
         self.thread.start()
@@ -60,9 +61,14 @@ class StripeHandler(BaseHTTPRequestHandler):
         pass
 
     def key(self):
+        """The key from HTTP Basic auth, the key as the user name and no password, as
+        https://docs.stripe.com/api/authentication (read 2026-12-17) says requests authenticate.
+        Stripe's page also offers a Bearer header for cross-origin requests; bromigos connect
+        never sends one, so this stand-in takes Basic alone and treats any other scheme as no
+        key (Stripe's 401 "You did not provide an API key."). A client that drifted to another
+        scheme fails here."""
         got = self.headers.get("Authorization", "")
-        if got.startswith("Bearer "):
-            return got[len("Bearer "):]
+        self.server.schemes.append(got.partition(" ")[0])
         if got.startswith("Basic "):
             try:
                 user, _sep, _password = base64.b64decode(got[len("Basic "):]).decode().partition(":")
@@ -129,6 +135,27 @@ class StripeCheck(Base):
         self.assertEqual(SK.accepted(TEST_KEY, base=self.stripe.base), (True, ""))
         self.assertEqual(SK.accepted(RESTRICTED_KEY, base=self.stripe.base), (True, ""))
         self.assertEqual(self.stripe.requests, [("GET", "/v1/balance", TEST_KEY), ("GET", "/v1/balance", RESTRICTED_KEY)])
+        self.assertEqual(self.stripe.schemes, ["Basic", "Basic"])
+
+    def test_the_stand_in_refuses_what_stripe_refuses(self):
+        """No key, another auth scheme, an unknown route or verb: Stripe's refusals (docs/api/errors)."""
+        import urllib.error
+        import urllib.request
+
+        def status(path="/v1/balance", method="GET", auth=None):
+            req = urllib.request.Request(self.stripe.base + path, method=method, headers={"Authorization": auth} if auth else {})
+            try:
+                with urllib.request.urlopen(req, timeout=5) as answer:
+                    return answer.status
+            except urllib.error.HTTPError as error:
+                return error.code
+        basic = "Basic " + base64.b64encode((TEST_KEY + ":").encode()).decode()
+        self.assertEqual(status(), 401)
+        self.assertEqual(status(auth="Token " + TEST_KEY), 401)
+        self.assertEqual(status(auth="Bearer " + TEST_KEY), 401, "a scheme bromigos never sends is no key here")
+        self.assertEqual(status(path="/v1/nothing", auth=basic), 404)
+        self.assertEqual(status(method="POST", auth=basic), 404)
+        self.assertEqual(status(auth=basic), 200)
         self.assertEqual(SK.API, "https://api.stripe.com", "the real Stripe, by default")
 
     def test_refusals_are_said_without_the_key(self):
