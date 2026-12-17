@@ -1,0 +1,47 @@
+# Nothing private enters this public repository: every change is read for the names of the lab it
+# was written beside, private addresses and tokens (tools/privacy/check_change.py; docs/release.md,
+# "The privacy check"). It reads what the change adds, its file names, its commit messages and the
+# pull request's title and text, so it also runs when those are edited.
+#
+# The lab's names come from the secret LAB_NAMES, whose source is in the private lab repository.
+# GitHub gives no secrets to a fork's pull request or to Dependabot: there the shapes and the
+# hashed words are checked, and the push to main that follows a merge checks the rest.
+name: privacy
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: privacy-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  change:
+    name: Nothing private in the change
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      OURS: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') }}
+      BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+      HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The check itself works
+        run: python3 tools/privacy/test_check_change.py
+      - name: The change holds nothing private
+        env:
+          LAB_NAMES: ${{ secrets.LAB_NAMES }}
+        run: |
+          need=(); [[ $OURS == true ]] && need=(--need-names)
+          python3 tools/privacy/check_change.py "$BASE" "$HEAD" --event "$GITHUB_EVENT_PATH" "${need[@]}"
