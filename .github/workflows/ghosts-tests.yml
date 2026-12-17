@@ -2,48 +2,31 @@ name: ghosts tests
 
 # `bromigos ghosts` (docs/ghosts.md) on a pull request: the client against a stand-in session
 # store and a stand-in brodecd, its golden texts, and the public hygiene check of its files.
-# The package build runs these tests too (packaging/bromigos-core/PKGBUILD, check()), but
-# only once a change is on main.
+# The package build runs these tests too (packaging/bromigos-core/PKGBUILD, check()), but not in
+# the merge queue. Here the whole folder runs, and a skipped test fails unless
+# tools/ci/skips-allowed.txt names it with a reason.
 
 on:
   pull_request:
     paths:
-      - "lib/bromigos_ghosts.py"
-      - "lib/bromigos_ghostwords.py"
-      - "lib/bromigos_ghostmail.py"
-      - "lib/bromigos_claude_connect.py"
-      - "lib/bromigos_site_connect.py"
-      - "lib/bromigos_term.py"
-      - "lib/bromigos_gcloud_connect.py"
-      - "lib/bromigos_gsetup.py"
-      - "bin/bromigos-ghosts"
-      - "bin/bromigos-ghosts-mcp"
-      - "bin/bromigos-mcp"
-      - "lib/bromigos_mcp.py"
-      - "lib/bromigos_seat.py"
-      - "lib/bromigos_builders.py"
+      - "lib/**"
+      - "homelab/lib/bromigos_homelab/**"
+      - "homelab/tests/fixtures/shift/**"
+      - "brand/logos/bromigos-favicon-180.png"
       - "docs/builders.md"
-      - "packaging/bromigos-core/bromigos-builders-host.service"
       - "docs/coordinator-mcp.md"
+      - "tools/ci/tmpguard.py"
+      - "tools/ci/skips-allowed.txt"
       - "manual/src/coordinator-mcp.md"
-      - "bin/bromigos-connect"
-      - "bin/bromigos-company"
-      - "bin/bromigos-import"
-      - "bin/bromigos-context"
-      - "lib/bromigos_context.py"
-      - "lib/bromigos_claude_export.py"
-      - "bin/bromigos-desk"
       # a new command in bin/ needs its install line (tests/ghosts/test_packaged.py)
       - "bin/bromigos-*"
       - "desktop/bin/bromigos-*"
       - "packaging/*/PKGBUILD"
-      - "homelab/lib/bromigos_homelab/ghostsdoctor.py"
+      - "packaging/bromigos-core/bromigos-builders-host.service"
       - "tests/ghosts/**"
       - "docs/ghosts.md"
       - "manual/src/ghosts.md"
       # the token it reuses, and the rules the hygiene check reads
-      - "lib/bromigos_login.py"
-      - "lib/bromigos_account.py"
       - "tools/privacy/**"
       - "tools/release/privacy_guard.py"
       # files the hygiene check reads beyond the client's own: the Lab board's company room
@@ -54,10 +37,6 @@ on:
       - "docs/shift.md"
       - "manual/src/lab-board.md"
       # the desktop's and the lab console's shift, which show requests, notes, mailboxes and editions
-      - "homelab/lib/bromigos_homelab/shift.py"
-      - "homelab/lib/bromigos_homelab/shifttab.py"
-      - "homelab/tests/fixtures/shift/example-co.json"
-      - "homelab/tests/fixtures/shift/example-co.command.json"
       - "desktop/lib/bromigos_shift*.py"
       # the ghosts' cast (tests/ghosts/test_cast.py)
       - "desktop/art/ghosts/cast.json"
@@ -70,42 +49,24 @@ on:
   push:
     branches: ["merge-queue/**"]
     paths:
-      - "lib/bromigos_ghosts.py"
-      - "lib/bromigos_ghostwords.py"
-      - "lib/bromigos_ghostmail.py"
-      - "lib/bromigos_claude_connect.py"
-      - "lib/bromigos_site_connect.py"
-      - "lib/bromigos_term.py"
-      - "lib/bromigos_gcloud_connect.py"
-      - "lib/bromigos_gsetup.py"
-      - "bin/bromigos-ghosts"
-      - "bin/bromigos-ghosts-mcp"
-      - "bin/bromigos-mcp"
-      - "lib/bromigos_mcp.py"
-      - "lib/bromigos_seat.py"
-      - "lib/bromigos_builders.py"
+      - "lib/**"
+      - "homelab/lib/bromigos_homelab/**"
+      - "homelab/tests/fixtures/shift/**"
+      - "brand/logos/bromigos-favicon-180.png"
       - "docs/builders.md"
-      - "packaging/bromigos-core/bromigos-builders-host.service"
       - "docs/coordinator-mcp.md"
+      - "tools/ci/tmpguard.py"
+      - "tools/ci/skips-allowed.txt"
       - "manual/src/coordinator-mcp.md"
-      - "bin/bromigos-connect"
-      - "bin/bromigos-company"
-      - "bin/bromigos-import"
-      - "bin/bromigos-context"
-      - "lib/bromigos_context.py"
-      - "lib/bromigos_claude_export.py"
-      - "bin/bromigos-desk"
       # a new command in bin/ needs its install line (tests/ghosts/test_packaged.py)
       - "bin/bromigos-*"
       - "desktop/bin/bromigos-*"
       - "packaging/*/PKGBUILD"
-      - "homelab/lib/bromigos_homelab/ghostsdoctor.py"
+      - "packaging/bromigos-core/bromigos-builders-host.service"
       - "tests/ghosts/**"
       - "docs/ghosts.md"
       - "manual/src/ghosts.md"
       # the token it reuses, and the rules the hygiene check reads
-      - "lib/bromigos_login.py"
-      - "lib/bromigos_account.py"
       - "tools/privacy/**"
       - "tools/release/privacy_guard.py"
       # files the hygiene check reads beyond the client's own: the Lab board's company room
@@ -116,10 +77,6 @@ on:
       - "docs/shift.md"
       - "manual/src/lab-board.md"
       # the desktop's and the lab console's shift, which show requests, notes, mailboxes and editions
-      - "homelab/lib/bromigos_homelab/shift.py"
-      - "homelab/lib/bromigos_homelab/shifttab.py"
-      - "homelab/tests/fixtures/shift/example-co.json"
-      - "homelab/tests/fixtures/shift/example-co.command.json"
       - "desktop/lib/bromigos_shift*.py"
       # the ghosts' cast (tests/ghosts/test_cast.py)
       - "desktop/art/ghosts/cast.json"
@@ -157,24 +114,5 @@ jobs:
         run: |
           useradd -m builder
           chown -R builder "$GITHUB_WORKSPACE"
-          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_ghosts.py'"
-          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_cast.py'"
-          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_requests.py'"
-          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_mail.py'"
-          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_command.py'"
-          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_tracker.py'"
-          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_status.py'"
-          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_schedule_acts.py'"
-          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_connect.py'"
-          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_connect_tools.py'"
-          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_connect_claude.py'"
-          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_term.py'"
-          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_connect_gcloud.py'"
-          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_connect_gsetup.py'"
-          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_company.py'"
-          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_import.py'"
-          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_context.py'"
-          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_coordinator_mcp.py'"
-          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_builders.py'"
-          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_refusals.py'"
-          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_desk.py'"
+          # the whole folder, so a new test file runs without being named here
+          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s tests/ghosts"

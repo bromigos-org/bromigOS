@@ -1,0 +1,3 @@
+# Tests that may be skipped in CI, for the suites run with `tools/ci/tmpguard.py --no-skips`.
+# One a line: FILE::Class.test: the reason, and where the test does run. Any other skip fails its job.
+tests/ghosts/test_connect_site.py::RealBrowser.test_a_real_sign_in_on_a_local_site: needs a browser, and this job's container has none; runs nowhere in CI yet (its own job is the next pull request)
