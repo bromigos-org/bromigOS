@@ -71,6 +71,7 @@ LOG_DIR = os.path.join("bromigos", "builders")
 SOCKET = os.path.join("ghost-shift", "control.sock")
 KINDS = ("engine", "lab")
 ASKERS = ("vector", "lead", "doctor", "owner")      # who an ask may be `by`; any other, or none, is refused
+OWNER_VIA = "brodec-dm"                             # an ask's `via`, when it has one: the owner's own message in BRODEC
 SYSTEM_ASKERS = ("lead", "doctor")                  # who may ask with no person named: the system's own, for the owner
 ENDED = ("merged", "stopped", "failed", "done")
 STATES = ("asked", "starting", "working", "needs_you", "idle", "pr_open", "queued") + ENDED
@@ -300,6 +301,9 @@ def stranger(ask, cfg):
     by = ask.get("by")
     if by not in ASKERS:
         return f"the ask doesn't say it is from {', '.join(ASKERS[:-1])} or the {ASKERS[-1]}"
+    via = ask.get("via")
+    if via is not None and (via != OWNER_VIA or by != "owner"):
+        return f"the ask says it came a way this host doesn't know (`via`): only an owner's own message, {OWNER_VIA}"
     if "asked_by" not in ask:
         return "the store didn't say which person asked (no `asked_by`), so nothing is started for them"
     who = ask["asked_by"]
@@ -905,7 +909,7 @@ class Host:
         rec = {"builder_id": builder_id, "company": company, "card": card, "card_title": line(ask.get("card_title"), 200),
                "card_url": ask.get("card_url"), "kind": ask.get("kind") if ask.get("kind") in KINDS else "engine",
                "repo": repo, "base": base, "branch": branch, "worktree": worktree, "state": "starting",
-               "asked_by": ask.get("by"), "started_at": now_iso(self.clock), "updated_at": now_iso(self.clock)}
+               "asked_by": ask.get("by"), **({"via": OWNER_VIA} if ask.get("via") == OWNER_VIA else {}), "started_at": now_iso(self.clock), "updated_at": now_iso(self.clock)}
         self.git.add_worktree(clone, branch, worktree, base)
         text = brief(ask, rec, self.cfg)
         env = {k: v for k, v in self.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
@@ -1057,7 +1061,8 @@ class Host:
                 continue
             for ask in asks:
                 state, said, rec = self.carry(company, ask)
-                self.log(f"{company} {ask.get('op')} {ask['ask_id']}: {state}: {said}")
+                via = f" via {OWNER_VIA}" if ask.get("via") == OWNER_VIA else ""        # a known value, never the ask's own text
+                self.log(f"{company} {ask.get('op')} {ask['ask_id']}{via}: {state}: {said}")
                 try:
                     self.post_result(company, ask["ask_id"], state, said, rec)
                 except Exception as e:

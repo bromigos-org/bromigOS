@@ -65,7 +65,8 @@ class FakeGhost:
         self.sock.bind(path)
         self.sock.listen(8)
         self.alive = True
-        threading.Thread(target=self.serve, daemon=True).start()
+        self.thread = threading.Thread(target=self.serve, daemon=True)
+        self.thread.start()
 
     def serve(self):
         while self.alive:
@@ -110,7 +111,13 @@ class FakeGhost:
         evs.append({"seq": evs[-1]["seq"] + 1, "type": "state.changed", "data": {"state": "idle"}})
 
     def close(self):
+        """Stop the thread, then close the socket. The other way round, a thread about to accept() on the closed
+        descriptor could serve the next test's ghost, whose socket had been given the same number."""
+        if not self.alive:
+            return
         self.alive = False
+        self.sock.shutdown(socket.SHUT_RDWR)        # wakes accept()
+        self.thread.join(10)
         self.sock.close()
 
 
@@ -295,6 +302,32 @@ class OnlyTheOwners(Base):
             self.assertEqual(state, "done", said)
         self.assertEqual(len(self.ghost.started), 5)
         self.assertNotIn(OWNER, (self.root / "state" / "bromigos" / "builders.json").read_text())
+
+    def test_via_is_kept_and_loosens_nothing(self):
+        his = {"by": "owner", "asked_by": {"sub": OWNER}}
+        for who in ({**his, "via": "brodec"}, {**his, "via": "BRODEC-DM"}, {**his, "via": ""}, {**his, "via": True}, {**his, "via": ["brodec-dm"]},
+                    {"by": "owner", "asked_by": {"sub": "someone-else"}, "via": "brodec-dm"}, {"by": "owner", "asked_by": None, "via": "brodec-dm"},
+                    {"by": "owner", "via": "brodec-dm"}, {"asked_by": {"sub": OWNER}, "via": "brodec-dm"},
+                    {"by": "lead", "asked_by": None, "via": "brodec-dm"}, {"by": "vector", "asked_by": {"sub": OWNER}, "via": "brodec-dm"}):
+            for op in ("start", "steer", "stop", "queue_pr"):
+                with self.subTest(who=who, op=op):
+                    self.assertEqual(self.ask(op=op, **who)[0], "refused")
+        self.nothing_ran()
+        # his message in BRODEC, as the store hands it out: started, and the registry and the log say how it came
+        self.assertFalse(self.call("start_builder", {"company": "example-co", "card": "EXA-7"})[0])
+        self.st.asks[0].update(his, via="brodec-dm")
+        said = []
+        host = self.host(log=said.append)
+        host.tick()
+        self.assertEqual(self.st.results[0][1]["state"], "done")
+        rec = host.registry.open()[0]
+        self.assertEqual((rec["asked_by"], rec["via"]), ("owner", "brodec-dm"))
+        self.assertTrue(any("start" in w and "via brodec-dm" in w for w in said), said)
+        # an ask with none (a click), or null, is as before, and nothing is made up
+        for n, none in enumerate(({}, {"via": None}), 1):
+            state, _said, rec = host.carry("example-co", {"ask_id": f"b{n}", "op": "start", "card": f"EXA-{n}", **his, **none})
+            self.assertEqual(state, "done")
+            self.assertNotIn("via", rec)
 
     def test_the_tools_name_nobody_and_pass_on_the_stores_refusal(self):
         self.st.ask_who = {"asked_by": None}
