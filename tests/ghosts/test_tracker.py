@@ -5,8 +5,10 @@ the crew, against the stand-in store (fake_command.py) with its tracker switched
 """
 import json
 import unittest
+import unittest.mock
 
 import bromigos_ghostwords as W
+import fake_command as F
 from test_ghosts import Base, G, NOW  # noqa: F401
 
 
@@ -27,6 +29,14 @@ class Tracker(Base):
         self.assertIn("pat, Builder · Max · cycle Cycle 4", out)
         self.assertIn("nobody", out)                          # a ticket nobody has says so
         self.assertIn("Other Co: 0 tickets", out)
+
+    def test_an_old_list_says_how_old(self):
+        _code, out, _err = self.run_cli("tracker")
+        self.assertNotIn(" old:", out, "nothing said of a fresh list")
+        project = dict(F.TRACKER["projects"][0], age_minutes=361, age="6 hours", stale=True)
+        with unittest.mock.patch.dict(F.TRACKER, {"projects": [project]}):
+            _code, out, _err = self.run_cli("tracker")
+        self.assertRegex(out, r"Example Co: 2 tickets\n  EX as of [^,\n]*\d\d:\d\d, 6 hours old: what changed since isn't here\.")
 
     def test_mine_asks_the_store_for_mine(self):
         code, out, _ = self.run_cli("tracker", "--mine")

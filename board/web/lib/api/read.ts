@@ -874,6 +874,10 @@ export function readOverview(doc: unknown): OverviewDoc {
     const late = each(v, (s) => (time(s.stale_after) && at && time(s.stale_after)! < at && str(s.adapter) ? str(s.adapter) : null));
     if (late.length) stale[k] = late;
   }
+  const lists = each(d.ticket_lists, (t) => {
+    const synced = time(t.synced_at);
+    return bool(t.stale) && synced !== null && str(t.age) ? { company: str(t.company), project: str(t.project), synced_at: synced, age: str(t.age) } : null;
+  }).filter(known).sort((a, b) => (a.synced_at < b.synced_at ? -1 : 1));
   return {
     ...readActing(d),
     configured: bool(d.configured), available: bool(d.available) && companies.length > 0, following: bool(d.following),
@@ -884,6 +888,7 @@ export function readOverview(doc: unknown): OverviewDoc {
     calendar_from: time(d.calendar_from), calendar_to: time(d.calendar_to), truncated: bool(d.truncated),
     schedules: each(d.schedules, ovSchedule).filter(known), crew: each(d.crew, ovCrew).filter(known),
     projects: each(d.projects, ovProject).filter(known).filter((p) => p.status === "active"), stale, errors,
+    stale_tickets: lists.filter((t, i) => lists.findIndex((x) => x.company === t.company) === i),
     connections: each(d.connections, ovConnections).filter(known),
     health: each(d.health, (h): OvHealth | null => (SLUG.test(str(h.company)) ? { company: str(h.company),
       state: (["ok", "down", "absent", "never"] as const).find((x) => x === h.state) ?? "down", ever_read: bool(h.ever_read), last_ok_at: num(h.last_ok_at),

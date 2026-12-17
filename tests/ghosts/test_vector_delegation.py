@@ -504,7 +504,7 @@ class AsThePerson(unittest.TestCase):
             failed, _ = self.tools.call("act", {"tool": name, "arguments": {"company": "example-co"}})
             self.assertTrue(failed)
         self.assertEqual(self.store.sent, [])
-        self.assertEqual({"meetings", "meeting", "documents", "document", "files_report", "archive_plan", "label_item", "link_issue"},
+        self.assertEqual({"meetings", "meeting", "documents", "document", "files_report", "archive_plan", "ticket", "label_item", "link_issue"},
                          set(self.T.SEAT_ONLY), "every tool on a seat's route: a new one is added here on purpose")
         source = (REPO / "lib" / "bromigos_mcp.py").read_text()
         self.assertEqual(source.count("/seat/"), source.count("/seat/read") + source.count("/seat/tracker"), "a new kind of seat route")
