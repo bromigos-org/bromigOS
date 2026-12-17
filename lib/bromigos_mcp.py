@@ -1130,7 +1130,12 @@ class Tools:
                 **({"says": "; ".join(old) + ": what changed since isn't here."} if old else {})}
 
     def t_ticket(self, company, ref, offset=None):
-        return self._seat_read(company, "ticket", {"ref": ref, "offset": offset})
+        try:
+            return self._seat_read(company, "ticket", {"ref": ref, "offset": offset})
+        except G.Problem as e:
+            if getattr(e, "status", None) != 404:
+                raise
+            raise Refused(f"{ref} isn't in {_slug(company)}'s ticket list (no such item, or closed too long ago), or VECTOR isn't a member there")
 
     def t_channel(self, company, line=None, goal=None, before=None):
         slug = _slug(company)
