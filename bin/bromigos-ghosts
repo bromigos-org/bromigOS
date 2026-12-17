@@ -1867,7 +1867,7 @@ def cmd_yes(args):
             if "--json" in got:
                 dump({"kind": "ghosts.yes", "company": slug, "what": what, "status": "taken_back", "ids": [y["id"] for y in standing]})
             else:
-                print("\n".join(G.wrap(f"Taken back: {G.clean(standing[0].get('says'), 200)}. From the next time on, it needs your yes again.", "")))
+                print("\n".join(G.wrap(f"Taken back: {G.clean(standing[0].get('says'), 200)}. That yes no longer covers it.", "")))
             return G.OK
         want = next((w for w in doc.get("wanted") or [] if w.get("what") == what), None)
         if want is None and not any(y.get("lasts") == "always" for y in standing):

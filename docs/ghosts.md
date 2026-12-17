@@ -666,7 +666,7 @@ The `claude` option sends `subscription` as the model tier and `gateway` sends
 **`bromigos ghosts yes`** shows what you let the lab do outside the company until you take it back, per company you own: what each yes covers in plain words, who gave it, how often it was used and by what, and what goes outside with no lasting yes. A scheduled job and the mail keeper can't ask you each time, so this is how they get one:
 
 - `bromigos ghosts yes give act:publish --company NAME` gives it, after showing what it covers (`--yes` skips the question).
-- `bromigos ghosts yes back act:publish --company NAME` takes it back at once. The next time needs your yes again.
+- `bromigos ghosts yes back act:publish --company NAME` takes it back; it stops counting at once.
 
 Only an owner can give or take one back, signed in as themselves. What costs money, deletes something or touches a secret is asked every time, and no yes lasts for it.
 
