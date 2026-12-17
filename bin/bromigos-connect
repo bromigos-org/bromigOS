@@ -1018,6 +1018,10 @@ def tool(kind, argv, check=None):
             got[a] = args.pop(0)
         elif a in ("--no-wait", "--test"):
             got[a] = True
+        elif kind == "stripe":
+            # Never echoed: what was typed here could be the key itself, pasted as an argument.
+            say("an unknown option (not shown, in case it was the key). `bromigos connect stripe --company NAME` asks for the key; it is never an option.")
+            return G.BAD
         else:
             say(f"unknown option {G.clean(a, 30)}. `bromigos connect --help` lists them. A secret is never an option: it is asked.")
             return G.BAD

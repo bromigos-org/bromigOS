@@ -31,6 +31,7 @@ The key is never printed: what Stripe says back is reduced to its status, never 
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import re
 import urllib.error
@@ -41,6 +42,17 @@ CONNECTION = "stripe"
 TEST_KEY_RE = re.compile(r"(?:sk|rk)_test_[A-Za-z0-9]{10,247}")
 LIVE_PREFIXES = ("sk_live_", "rk_live_")
 PUBLISHABLE_PREFIXES = ("pk_test_", "pk_live_")
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse every redirect: urllib would follow one with the Authorization header (the key) to
+    whatever address it names. Stripe's API answers /v1/balance itself and never redirects."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
 
 
 def refusal(key: str) -> str:
@@ -57,7 +69,7 @@ def refusal(key: str) -> str:
     return ""
 
 
-def accepted(key: str, base: str = API, timeout: float = 20, opener=urllib.request.urlopen) -> tuple:
+def accepted(key: str, base: str = API, timeout: float = 20, opener=_OPENER.open) -> tuple:
     """(True, '') when Stripe answers GET /v1/balance with this key, in test mode; otherwise
     (False, why), the why never holding the key or Stripe's message."""
     auth = base64.b64encode((key + ":").encode()).decode()
@@ -66,12 +78,17 @@ def accepted(key: str, base: str = API, timeout: float = 20, opener=urllib.reque
     auth = None
     try:
         with opener(req, timeout=timeout) as answer:
-            status, raw = answer.status, answer.read(65536)
+            status, raw = answer.status, answer.read()   # all of it: a cut-off body raises IncompleteRead
     except urllib.error.HTTPError as error:
         status, raw = error.code, b""
-    except (urllib.error.URLError, OSError) as error:
-        reason = getattr(error, "reason", None) or error
-        return False, f"Stripe couldn't be reached ({str(reason).replace(key, '<key>')[:120]})"
+    except (urllib.error.URLError, OSError):
+        # Fixed words: an error's own text is never printed (it could quote what was sent).
+        return False, "Stripe couldn't be reached (no connection, or no answer in time)"
+    except http.client.HTTPException:
+        # A cut-off or malformed answer (IncompleteRead, BadStatusLine, ...).
+        return False, "Stripe's answer was cut off or malformed: try again in a minute"
+    if 300 <= status < 400:
+        return False, f"Stripe answered {status}, a redirect, which is never followed with the key"
     if status == 401:
         return False, "Stripe doesn't accept this key (401: it was mistyped, rolled or deleted)"
     if status == 403:

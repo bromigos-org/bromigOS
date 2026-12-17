@@ -44,6 +44,8 @@ class FakeStripe(ThreadingHTTPServer):
         self.requests = []          # (method, path, the key it carried), in order
         self.schemes = []           # the Authorization scheme of each request ("Basic", "Bearer", "")
         self.answer_status = None   # set to answer every request with this status (a 5xx, a 429)
+        self.redirect_to = None     # set to an address: answer every request with a 302 there
+        self.cut_off = False        # True: promise a longer body than is sent, then close
         self.thread = threading.Thread(target=self.serve_forever, daemon=True)
         self.thread.start()
 
@@ -70,11 +72,13 @@ class StripeHandler(BaseHTTPRequestHandler):
         got = self.headers.get("Authorization", "")
         self.server.schemes.append(got.partition(" ")[0])
         if got.startswith("Basic "):
+            # RFC 7617 section 2: the credentials are base64 of user-id ":" password; anything
+            # else (not base64, no colon) is no credentials at all.
             try:
-                user, _sep, _password = base64.b64decode(got[len("Basic "):]).decode().partition(":")
+                user, sep, _password = base64.b64decode(got[len("Basic "):], validate=True).decode().partition(":")
             except ValueError:
                 return ""
-            return user
+            return user if sep else ""
         return ""
 
     def send(self, status, doc):
@@ -91,6 +95,20 @@ class StripeHandler(BaseHTTPRequestHandler):
     def answer(self, method):
         srv, key = self.server, self.key()
         srv.requests.append((method, self.path, key))
+        if srv.redirect_to:
+            self.send_response(302)
+            self.send_header("Location", srv.redirect_to)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return None
+        if srv.cut_off:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", "500")
+            self.end_headers()
+            self.wfile.write(b'{"object": "bal')
+            self.close_connection = True
+            return None
         if srv.answer_status:
             return self.error(srv.answer_status, "api_error", "Something went wrong on Stripe's end.")
         if not key:
@@ -153,6 +171,8 @@ class StripeCheck(Base):
         self.assertEqual(status(), 401)
         self.assertEqual(status(auth="Token " + TEST_KEY), 401)
         self.assertEqual(status(auth="Bearer " + TEST_KEY), 401, "a scheme bromigos never sends is no key here")
+        self.assertEqual(status(auth="Basic " + base64.b64encode(TEST_KEY.encode()).decode()), 401, "no colon: not Basic credentials")
+        self.assertEqual(status(auth="Basic " + TEST_KEY), 401, "not base64")
         self.assertEqual(status(path="/v1/nothing", auth=basic), 404)
         self.assertEqual(status(method="POST", auth=basic), 404)
         self.assertEqual(status(auth=basic), 200)
@@ -186,6 +206,21 @@ class StripeCheck(Base):
         ok, why = SK.accepted(TEST_KEY, base=f"http://127.0.0.1:{port}", timeout=2)
         self.assertFalse(ok)
         self.assertIn("couldn't be reached", why)
+
+    def test_a_redirect_is_never_followed_with_the_key(self):
+        elsewhere = FakeStripe()
+        self.addCleanup(elsewhere.stop)
+        self.stripe.redirect_to = elsewhere.base + "/v1/balance"
+        ok, why = SK.accepted(TEST_KEY, base=self.stripe.base)
+        self.assertFalse(ok)
+        self.assertIn("a redirect, which is never followed", why)
+        self.assertEqual(len(self.stripe.requests), 1)
+        self.assertEqual(elsewhere.requests, [], "the redirect's target never saw the key")
+
+    def test_a_cut_off_answer_is_refused_in_fixed_words(self):
+        self.stripe.cut_off = True
+        ok, why = SK.accepted(TEST_KEY, base=self.stripe.base)
+        self.assertEqual((ok, why), (False, "Stripe's answer was cut off or malformed: try again in a minute"))
 
     def test_the_shape_of_a_test_key(self):
         self.assertEqual(SK.refusal(TEST_KEY), "")
@@ -249,6 +284,7 @@ class ConnectStripe(Base):
             self.assertIn("Nothing was sent to Stripe or the lab", err)
             self.assertNotIn(key, out + err)
         self.assertEqual(self.stripe.requests, [], "Stripe never heard of it")
+        self.assertEqual(self.store.requests, [], "the lab received no request at all")
         self.assertIsNone(self.stored(), "the lab never got it")
         self.assertEqual(self.store.command.tools, {})
 
@@ -273,6 +309,16 @@ class ConnectStripe(Base):
             self.assertNotIn(TEST_KEY, out + err)
         self.assertEqual(self.stripe.requests, [])
         self.assertEqual(self.store.command.tools, {})
+
+    def test_a_key_passed_as_an_argument_is_never_echoed(self):
+        for argv in ((TEST_KEY,), ("--company", "example-co", TEST_KEY), ("--company", "example-co", "--no-wait", TEST_KEY)):
+            code, out, err = self.run_stripe(*argv, key=TEST_KEY)
+            self.assertEqual(code, G.BAD, argv)
+            self.assertIn("not shown, in case it was the key", err)
+            for piece in (TEST_KEY[:8], TEST_KEY[:12], TEST_KEY[-4:]):
+                self.assertNotIn(piece, out + err, argv)
+        self.assertEqual(self.stripe.requests, [])
+        self.assertEqual(self.store.requests, [])
 
     def test_a_lab_without_a_stripe_connection_says_so(self):
         del self.store.command.tools_names["example-co"]["connections"]["stripe"]
