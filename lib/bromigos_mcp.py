@@ -104,6 +104,7 @@ the person who connected VECTOR, with their own role in each company, and the st
 <person>" and refuses their reserved acts. The seat's own routes (SEAT_ONLY: its tracker writes, a company's
 calls and Drive documents) are closed to a person's delegation in the store, so those tools are not served;
 `file_ticket` is, through the lead: it sends the structured proposal and follows it to the item the tracker got.
+The builder asks (BUILDER_ASKS) aren't served either: a delegation says the person's VECTOR asked, not the person.
 
 Every answer is the store's own words and numbers, cut to what a coordinator reads; a number the
 store can't know is null with its reason, never a zero.
@@ -403,6 +404,11 @@ READS = ("flow", "search", "seat", "runs", "run", "tickets", "channel", "needs_y
 # What only VECTOR's seat may do in the store (`/seat/read`, `/seat/tracker`): never served over a person's
 # delegation. `file_ticket` is the seat's route too, and goes through the lead instead (t_file_ticket).
 SEAT_ONLY = ("label_item", "link_issue", *SEAT_READS)
+# Not served over a person's delegation either, though the store's route would take it: it would show that the person's
+# VECTOR asked, not that the person did, and whether that may start a builder (their models, gateway and lab) is the
+# owner's to decide (docs/builders.md, "Whose builders these are").
+BUILDER_ASKS = ("start_builder", "steer_builder", "stop_builder", "queue_pr")
+NOT_DELEGATED = (*SEAT_ONLY, *BUILDER_ASKS)
 PERSON_FILES = ("File a decision-ready ticket in the company's tracker: a plain title, why, what done looks like, its size "
                 "(title, why and done when together at most 3,800 characters). Say the right company. It goes to the company's "
                 "lead, who files it within a few minutes as an ordinary item labelled agent-filed, never ready for a ghost: "
@@ -535,11 +541,11 @@ for _name in WRITES:
 
 def _for_person():
     """TOOLS as a person's delegation is served them: without the seat's own, `file_ticket` through the lead."""
-    out = {n: t for n, t in TOOLS.items() if n not in SEAT_ONLY}
+    out = {n: t for n, t in TOOLS.items() if n not in NOT_DELEGATED}
     title, _desc, schema, hints = out["file_ticket"]
     props = {k: v for k, v in schema["properties"].items() if k not in ("project", "labels")}
     out["file_ticket"] = (title, PERSON_FILES, dict(schema, properties=props), hints)
-    out.update(_entry_tools(SEAT_ONLY))
+    out.update(_entry_tools(NOT_DELEGATED))
     return out
 
 
@@ -796,6 +802,9 @@ class Tools:
         if self.person and name in SEAT_ONLY:
             return True, {"error": f"{name} is VECTOR's seat's own: the store closes it to a person's delegation. "
                                    "Tickets are filed with file_ticket; a tracker item is labelled in the tracker"}
+        if self.person and name in BUILDER_ASKS:
+            return True, {"error": f"{name} isn't served over a delegation: it would say your VECTOR asked, not that you did. "
+                                   "Builders are their owner's alone to start"}
         arguments = arguments if isinstance(arguments, dict) else {}
         with self.lock:
             if caller is not None:

@@ -336,7 +336,7 @@ class OnlyTheOwners(Base):
                            ("stop_builder", {"builder": bld}), ("queue_pr", {"pr": "example-co/widgets#35"})):
             failed, got = self.call(name, {"company": "example-co", **args})
             self.assertTrue(failed, name)
-            self.assertIn("Nobody is named on this ask", got["error"])
+            self.assertIn("VECTOR didn't say who asked for this, so nothing was done", got["error"])
         for method, _path, _q, _token, body in self.st.requests:
             self.assertFalse({"asked_by", "by", "owner", "sub"} & set(body or {}), "a tool claims nobody asked for it")
         self.assertEqual(self.st.asks, [])
@@ -348,6 +348,39 @@ class OnlyTheOwners(Base):
         self.host().tick()
         self.assertEqual(self.st.results[0][1]["state"], "refused")
         self.nothing_ran()
+
+    def test_a_persons_own_sign_in_reaches_none_of_the_hosts_routes(self):
+        """Not even an owner's: the store keeps them to VECTOR's seat, and the host then has nothing to carry out."""
+        self.assertFalse(self.call("start_builder", {"company": "example-co", "card": "EXA-7"})[0])
+        self.st.seat, self.st.role = False, "owner"
+        store, bld = self.store(), self.st.builders[0]["builder_id"]
+        for send in (lambda: store.get("/v1/t/example-co/builders/asks", {"wait": 0}, cached=False),
+                     lambda: store.send("POST", f"/v1/t/example-co/builders/asks/{self.st.asks[0]['ask_id']}/result", {"schema": 1, "state": "done"}),
+                     lambda: store.send("POST", f"/v1/t/example-co/builders/{bld}/state", {"schema": 1, "state": "merged"})):
+            with self.assertRaises(G.Problem) as e:
+                send()
+            self.assertEqual(e.exception.status, 403)
+        self.assertEqual(self.host().tick(), {})
+        self.assertEqual((self.st.asks[0]["state"], self.st.results, self.st.states), ("pending", [], []))
+        self.nothing_ran()
+
+    def test_the_host_signs_in_as_the_seat_or_not_at_all(self):
+        """A person who connected VECTOR on this computer (bromigos_delegate) is never the host's sign-in."""
+        conf = self.root / "config" / "bromigos"
+        conf.mkdir(parents=True, mode=0o700)
+        B.write_config({"companies": ["example-co"], "owner_sub": OWNER, "org": "example-co", "wrapper": "/bin/true"}, self.environ)
+        (conf / "ghosts.toml").write_text(f'url = "{self.url}"\n')
+        (conf / "vector.json").write_text(json.dumps({"sub": OWNER, "auth": self.url, "scope": "openid", "jkt": "x" * 43}))
+        env = {k: v for k, v in self.environ.items() if not k.startswith(("BROMIGOS_", "VAULT_"))}
+        env["HOME"] = str(self.root)
+        run = lambda **more: subprocess.run([sys.executable, str(REPO / "bin" / "bromigos-builders"), "host", "--once"],  # noqa: E731
+                                            capture_output=True, text=True, env={**env, **more}, timeout=60)
+        got = run()
+        self.assertIn("couldn't sign in", got.stdout + got.stderr)
+        self.assertEqual(self.st.requests, [], "nothing was asked as the person instead")
+        got = run(BROMIGOS_SEAT_TOKEN="seat-token")
+        self.assertEqual(got.returncode, 0, got.stderr)
+        self.assertEqual({(m, p, t) for m, p, _q, t, _b in self.st.requests}, {("GET", "/v1/t/example-co/builders/asks", "seat-token")})
 
     def test_settings_or_state_others_can_write_stop_it(self):
         conf, state = self.root / "config" / "bromigos", self.root / "state" / "bromigos"
