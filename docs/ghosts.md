@@ -663,10 +663,11 @@ using the default model sends this action.
 The `claude` option sends `subscription` as the model tier and `gateway` sends
 `frontier`. Creating the job file and opening its pull request are engine work.
 
-**`bromigos ghosts yes`** shows what you let the lab do outside the company until you take it back, per company you own: what each yes covers in plain words, who gave it, how often it was used and by what, and what goes outside with no lasting yes. A scheduled job and the mail keeper can't ask you each time, so this is how they get one:
+**`bromigos ghosts yes`** lists your standing approvals: what one job, one ghost or the mail keeper may do outside the company until you take it back, per company you own. It says what each covers in plain words, who gave it, how often it was used, and what goes outside with none. A scheduled job and the mail keeper can't ask you each time, so this is how they get one:
 
-- `bromigos ghosts yes give act:publish --company NAME` gives it, after showing what it covers (`--yes` skips the question).
-- `bromigos ghosts yes back act:publish --company NAME` takes it back; it stops counting at once.
+- `bromigos ghosts yes give act:publish --for schedule:blog-writer --company NAME` gives it to that job and no one else, after showing what it covers (`--yes` skips the question). Leave out `--for` when only one needs it.
+- `--for everyone` gives it to every job and every ghost in the lab. It is never the default: you have to say it.
+- `bromigos ghosts yes back act:publish --for schedule:blog-writer --company NAME` takes it back; it stops counting at once.
 
 Only an owner can give or take one back, signed in as themselves. What costs money, deletes something or touches a secret is asked every time, and no yes lasts for it.
 

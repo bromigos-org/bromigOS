@@ -1685,6 +1685,8 @@ def direct(store, slug, text, key=None, device=None):
 
 
 YES_WHAT = re.compile(r"(?:act|google|mail):[a-z][a-z0-9_]{0,63}")
+# Whom a yes covers: one job, one ghost, the mail keeper, or the whole lab, which is only ever said by name.
+YES_FOR = re.compile(r"mail|everyone|schedule:[a-z0-9][a-z0-9-]{0,62}|ghost:[a-z0-9][a-z0-9_-]{0,62}")
 
 
 def yeses(store, slug):
@@ -1696,8 +1698,8 @@ def yeses(store, slug):
         raise NotFound(f"no company {slug} that you can see, or the store at {store.host} keeps no lasting yeses yet.")
 
 
-def yes_give(store, slug, what):
-    return store.send("POST", f"/v1/t/{q(slug)}/yeses", {"what": what})
+def yes_give(store, slug, what, holder):
+    return store.send("POST", f"/v1/t/{q(slug)}/yeses", {"what": what, "for": holder})
 
 
 def yes_back(store, slug, yes_id):
@@ -1713,6 +1715,11 @@ def _since(stamp, t):
     return ago(t - at) if at else "some time ago"
 
 
+def _command(words, verb, row, slug):
+    """The one command for this row, whom it is for included, on two lines that paste as one."""
+    return [f"    {words}:", f"      bromigos ghosts yes {verb} {clean(row.get('what'), 72)} \\", f"        --for {clean(row.get('for'), 80)} --company {slug}"]
+
+
 def render_yeses(companies, t):
     """`bromigos ghosts yes`: per company, each yes in force, then what needs one. `companies`:
     [(name, slug, the store's answer)]."""
@@ -1720,21 +1727,22 @@ def render_yeses(companies, t):
     for name, slug, doc in companies:
         standing = [y for y in doc.get("yeses") or [] if isinstance(y, dict) and y.get("stands")]
         wanted = [w for w in doc.get("wanted") or [] if isinstance(w, dict)]
-        out.append(f"{clean(name, 40)}: " + (f"{len(standing)} lasting yes{'es' if len(standing) != 1 else ''} in force" if standing else "no lasting yes in force"))
+        out.append(f"{clean(name, 40)}: " + (f"{len(standing)} standing approval{'s' if len(standing) != 1 else ''} in force" if standing else "no standing approval in force"))
         for y in standing:
             out.append("")
             out += wrap(clean(y.get("says"), 200), "    ", first="  + ")
             out += wrap(clean(y.get("covers"), 300), "    ")
             used = _times(int(y.get("uses") or 0)) + (f", last {_since(y.get('last_used_at'), t)} by {clean(y.get('last_used_by'), 60)}" if y.get("last_used_at") else "")
             out += wrap(f"Given by {clean(y.get('given_by'), 40)} {_since(y.get('given_at'), t)}, {used}.", "    ")
-            out.append(f"    Take it back: bromigos ghosts yes back {clean(y.get('what'), 72)} --company {slug}")
+            out += _command("Take it back", "back", y, slug)
         if wanted:
-            out += ["", "  Goes outside the company with no lasting yes:"]
+            out += ["", "  Goes outside the company with no standing approval:"]
         for w in wanted:
             out += wrap(f"{clean(w.get('says'), 200)} ({clean(w.get('by_words'), 80)}, {_times(int(w.get('times') or 0)).replace('used', 'done')}"
                         + (f", {int(w['refused'])} refused" if w.get("refused") else "") + ")", "    ", first="  - ")
-            out.append(f"    Give it: bromigos ghosts yes give {clean(w.get('what'), 72)} --company {slug}" if w.get("can_give")
-                       else f"    Asked every time: {clean(w.get('asked_every_time'), 80)}.")
+            out += (_command("Give it", "give", w, slug) if w.get("can_give")
+                    else [f"    Asked every time: {clean(w.get('asked_every_time'), 80)}."] if w.get("asked_every_time")
+                    else ["    It asks you on a card when it needs one."])
         out.append("")
     return "\n".join(out).rstrip()
 

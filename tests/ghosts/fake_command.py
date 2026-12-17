@@ -68,20 +68,21 @@ def request_row(rid, short, question, category="direction", options=None, recomm
             "options": options or []}
 
 
-def yes_row(ident, what, says, uses=0, last=None, lasts="always"):
-    """One lasting yes, as the session store's GET /v1/t/{company}/yeses has it."""
+def yes_row(ident, what, says, uses=0, last=None, lasts="always", whom="schedule:blog-writer", words="the job Blog writer"):
+    """One standing approval, as the session store's GET /v1/t/{company}/yeses has it."""
     return {"id": ident, "what": what, "says": says, "lasts": lasts, "stands": True, "task": None, "request": None, "given_by": "Alex",
             "given_at": "2026-11-20T12:00:00Z", "expires_at": None, "taken_back_by": None, "taken_back_at": None, "uses": uses, "last_used_at": last,
-            "last_used_by": "the job Blog writer" if last else None,
-            "covers": "Every time anyone in the company's lab does this, until you take it back. So far: the job Blog writer."}
+            "last_used_by": words if last else None, "for": whom, "for_words": words, "wide": whom == "everyone", "can_widen": whom != "everyone",
+            "covers": ("Every job and every ghost in the company's lab may do this, until you take it back." if whom == "everyone"
+                       else f"Every time {words} does this, until you take it back. No one else in the lab.")}
 
 
 YESES = {"example-co": {
     "yeses": [yes_row("yes_" + "a" * 24, "act:publish", "Publish a finished article on the website", 14, "2026-11-28T10:00:00Z"),
               dict(yes_row("yes_" + "b" * 24, "act:old_one", "Something taken back"), stands=False)],
-    "wanted": [{"what": "mail:send", "says": "Send a mail the keeper wrote, when it follows a rule you set, without asking you first", "by": "mail",
+    "wanted": [{"what": "mail:send", "says": "Send a mail the keeper wrote, when it follows a rule you set, without asking you first", "for": "mail",
                 "by_words": "the mail keeper", "times": 3, "refused": 1, "last_at": "2026-11-28T09:00:00Z", "asked_every_time": None, "can_give": True},
-               {"what": "act:delete_post", "says": "Delete a post", "by": "ghost", "by_words": "ghosts at work", "times": 1, "refused": 0,
+               {"what": "act:delete_post", "says": "Delete a post", "for": "ghost:builder", "by_words": "Builder · Max", "times": 1, "refused": 0,
                 "last_at": "2026-11-27T09:00:00Z", "asked_every_time": "it deletes or cancels something", "can_give": False}]}}
 
 
@@ -1020,9 +1021,11 @@ class CommandRoutes:
             if self._co_roles().get(rest[1]) != "owner":
                 self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "an owner says what may go outside the company"}})
             elif len(rest) == 3:
-                want = next(w for w in held["wanted"] if w["what"] == body["what"])
-                held["wanted"].remove(want)
-                held["yeses"].append(yes_row("yes_" + "c" * 24, want["what"], want["says"]))
+                if set(body) != {"what", "for"}:
+                    self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "`for` is whom it covers"}})
+                    return True
+                held["wanted"] = [w for w in held["wanted"] if (w["what"], w["for"]) != (body["what"], body["for"])]
+                held["yeses"].append(yes_row("yes_" + "c" * 24, body["what"], "x", whom=body["for"], words=body["for"]))
                 self.send_json(200, {"schema": 1, "status": "standing", "id": "yes_" + "c" * 24})
             else:
                 for y in held["yeses"]:
