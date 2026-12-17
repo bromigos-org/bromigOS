@@ -2,22 +2,18 @@
 failing check of the lab's names (private DNS), which runs the one-action repair and then the
 doctor again (docs/settings.md, "Lab"). lab.py loads it; no GTK here, so its tests need no display.
 The leading underscore keeps the page registry from loading it as a page of its own."""
-import os
+from bromigos_settings.names_repair import LAB_BIN, NAMES_FIX as NAMES_FIX, names_fix_command, repair_names
 
 MARK = {"ok": "●", "warn": "▲", "crit": "✖", "unreachable": "?", "empty": "·", "unknown": "·", "fail": "✖",
         "skip": "·"}
 
 DOCTOR = ["bromigos", "lab", "doctor", "--json"]
-# the lab's names (private DNS) on this computer: the one-action repair the doctor names, run as root
-# once through the password prompt (polkit), as Settings › Network's Fix does (network.py NAMES_FIX)
-LAB_BIN = "/usr/lib/bromigos/bin/bromigos-lab"
 NAMES_REPAIR = "bromigos lab network names --fix"
-NAMES_FIX = ["pkexec", LAB_BIN, "network", "names", "--fix", "--json"]
 
 
 def names_fix():
     """The repair's command, from LAB_BIN as it is now (NAMES_FIX with the installed path)."""
-    return ["pkexec", LAB_BIN] + NAMES_FIX[2:]
+    return names_fix_command(LAB_BIN)
 
 
 def _repairable(f):
@@ -93,14 +89,8 @@ def _names_fix(ctx, gd, rows, waiting):
     """The doctor's Fix for the lab's names: the repair as root, then the doctor again. The group's
     lines (and so the Fix button) give way to a "repairing" line until the doctor answers again, so
     a second click can't start a second repair."""
-    if not os.access(LAB_BIN, os.X_OK):
-        ctx.toast("The repair comes with bromigos-lab, which isn't installed here")
-        return
-    ctx.clear_group(gd, rows)
-    rows.append(waiting("Repairing the lab's names (it asks for your password once)…"))
+    def repairing():
+        ctx.clear_group(gd, rows)
+        rows.append(waiting("Repairing the lab's names (it asks for your password once)…"))
 
-    def done(doc, err):
-        ctx.toast(((doc or {}).get("words") or f"Not repaired: {err or 'the password prompt was dismissed'}")[:200],
-                  timeout=8)
-        run(ctx, gd, rows, waiting, shown=("names",))
-    ctx.json(names_fix(), done)
+    repair_names(ctx, lambda: run(ctx, gd, rows, waiting, shown=("names",)), lab_bin=LAB_BIN, before=repairing)

@@ -15,12 +15,10 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 from bromigos_settings import Entry, Page  # noqa: E402
+from bromigos_settings.names_repair import LAB_BIN, NAMES_FIX as NAMES_FIX, repair_names  # noqa: E402
 
 NET = ["bromigos", "net"]
 NAMES = ["bromigos", "lab", "network", "names", "--json"]
-# the repair runs as root once, through the password prompt (polkit): bromigos-lab's own path
-LAB_BIN = "/usr/lib/bromigos/bin/bromigos-lab"
-NAMES_FIX = ["pkexec", LAB_BIN, "network", "names", "--fix", "--json"]
 
 
 def names_view(doc, err=""):
@@ -273,15 +271,7 @@ class NetworkPage:
         self.names_rows.append(r)
 
     def _names_fix(self):
-        if not os.access(LAB_BIN, os.X_OK):
-            self.ctx.toast("The repair comes with bromigos-lab, which isn't installed here")
-            return
-
-        def done(doc, err):
-            self.ctx.toast(((doc or {}).get("words") or f"Not repaired: {err or 'the password prompt was dismissed'}")[:200],
-                           timeout=8)
-            self._names()
-        self.ctx.json(NAMES_FIX, done)
+        repair_names(self.ctx, self._names, lab_bin=LAB_BIN)
 
     # ------------------------------------------------------------------ state
     def refresh(self):
