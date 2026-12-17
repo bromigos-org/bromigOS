@@ -1,0 +1,6 @@
+# What the standalone bromigos-mcp is built from (build.sh); requirements.txt is this, locked with hashes:
+#   uv pip compile --universal --python-version 3.13 --generate-hashes -o requirements.txt requirements.in
+mcp==2.3.0
+cryptography==51.0.1
+truststore
+pyinstaller

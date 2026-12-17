@@ -19,7 +19,7 @@ import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-sys.path.insert(0, str(REPO / "lib"))
+sys.path[:0] = [str(REPO / "lib"), str(HERE), str(REPO / "tools" / "privacy"), str(REPO / "tools" / "release")]
 
 import bromigos_delegate as D  # noqa: E402
 import bromigos_ghosts as G  # noqa: E402
@@ -324,6 +324,192 @@ class McpServesAsThePerson(unittest.TestCase):
 
 
 import unittest.mock  # noqa: E402
+
+
+class FakeSecurity:
+    """Apple's `security`, as far as the keychain store uses it: argv is kept for the test."""
+
+    def __init__(self, deaf=False):
+        self.items, self.argv, self.deaf = {}, [], deaf
+
+    def __call__(self, argv, input=None, **_):
+        import shlex
+        import subprocess
+        self.argv.append(argv)
+
+        def done(code, out="", err=""):
+            return subprocess.CompletedProcess(argv, code, out, err)
+        args = argv[1:]
+        if args == ["-i"]:
+            if not self.deaf:                   # (it exits 0 either way)
+                a = shlex.split(input)
+                self.items[a[a.index("-s") + 1], a[a.index("-a") + 1]] = a[a.index("-w") + 1]
+            return done(0)
+        key = args[args.index("-s") + 1], args[args.index("-a") + 1]
+        if key not in self.items:
+            return done(44, err="The specified item could not be found in the keychain.")
+        if args[0] == "delete-generic-password":
+            del self.items[key]
+            return done(0)
+        return done(0, self.items[key] + "\n")
+
+
+class OnAMac(unittest.TestCase):
+    ENTRY = {"refresh_token": "ory_rt_secret", "dpop_key": '{"d": "private"}', "sub": SUB}
+
+    def test_the_keychain_keeps_the_entry_and_argv_never_holds_it(self):
+        security = FakeSecurity()
+        kept = D.Keychain(SUB, run=security)
+        self.assertEqual(kept.read(), (None, 0))
+        self.assertTrue(kept.write(self.ENTRY))
+        self.assertEqual(kept.read(), (self.ENTRY, 1))
+        self.assertFalse(kept.write({**self.ENTRY, "refresh_token": "older"}, cas=0), "a newer one is never overwritten")
+        self.assertTrue(kept.write({**self.ENTRY, "refresh_token": "ory_rt_next"}, cas=1))
+        self.assertEqual(kept.read()[0]["refresh_token"], "ory_rt_next")
+        (item,) = security.items.values()
+        said = json.dumps(security.argv)
+        for secret in ("ory_rt_secret", "ory_rt_next", "private", item):
+            self.assertNotIn(secret, said)
+        kept.delete()
+        kept.delete()                           # already gone is fine
+        self.assertEqual(kept.read(), (None, 0))
+
+    def test_a_write_the_keychain_did_not_take_is_said(self):
+        with self.assertRaisesRegex(D.DelegateError, "didn't take"):
+            D.Keychain(SUB, run=FakeSecurity(deaf=True)).write(self.ENTRY)
+
+    def test_a_grant_that_could_not_be_kept_is_revoked(self):
+        ended, asked = [], {}
+
+        class Full(FakeVault):
+            def write(self, entry, cas=None):
+                raise D.DelegateError("no room")
+
+        def post(url, form):
+            return 200, {"access_token": jwt({"sub": SUB, "client_id": "vector", "cnf": {"jkt": asked["dpop_jkt"]}}), "refresh_token": "rt-new"}
+
+        def browser(url):
+            asked.update(dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query)))
+            back = asked["redirect_uri"] + "?" + urllib.parse.urlencode({"code": "c", "state": asked["state"]})
+            threading.Thread(target=lambda: urllib.request.urlopen(back, timeout=10).close(), daemon=True).start()
+            return True
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(D.DelegateError, "no room"):
+            D.connect(lambda sub: Full(), open_url=browser, say=lambda _: None, post_form=post,
+                      revoke_fn=lambda auth, token: ended.append(token), environ={"XDG_CONFIG_HOME": tmp})
+        self.assertEqual(ended, ["rt-new"])
+
+
+class AsThePerson(unittest.TestCase):
+    """The tools over a person's delegation (lib/bromigos_mcp.py, `person=True`)."""
+
+    def setUp(self):
+        import bromigos_mcp as T
+        self.T = T
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        case = self
+
+        class Store:
+            host, retries = "store.test", 0
+
+            def __init__(self):
+                self.items, self.sent, self.outcome, self.line = [], [], None, None
+
+            def fresh(self):
+                pass
+
+            def get(self, path, params=None, cached=True):
+                if path == "/v1/tracker":
+                    return {"items": list(self.items)}
+                return {"items": [{"id": "dir_1", "outcome": self.outcome, "answers": [{"text": "the fleet did not take it"}],
+                                   **({"line": self.line} if self.line else {})}] if self.outcome else []}
+
+            def send(self, method, path, body, timeout=None):
+                self.sent.append((path, body))
+                if path.endswith("/direction"):
+                    case.filed(body)
+                return {"status": "queued", "direction_id": "dir_1"}
+        self.store = Store()
+        self.filed = lambda body: None
+        self.tools = T.Tools(lambda: (self.store, {}), environ={"XDG_STATE_HOME": tmp.name}, spawn=lambda work: work(),
+                             sleep=lambda s: self.fail("the task should have ended"), person=True, seat="delegation")
+
+    def file(self, **more):
+        return self.tools.call("file_ticket", {"company": "example-co", "title": "Name the app", "why": "It is not named.",
+                                               "done_when": "It is named.", **more})
+
+    def row(self, ref, **more):
+        return {"company": "example-co", "ref": ref, "title": "Name the app", "url": "https://tracker.example/" + ref, **more}
+
+    def task(self, answer):
+        return self.tools.call("task", {"task_id": answer["task_id"]})[1]
+
+    def test_a_ticket_goes_through_the_lead_and_is_followed_to_its_item(self):
+        self.store.items = [self.row("EX-1")]                                   # an older one of that title
+        self.filed = lambda body: self.store.items.extend([dict(self.row("EX-2"), company="other-co"), self.row("EX-3")])
+        failed, answer = self.file()
+        self.assertFalse(failed, answer)
+        self.assertEqual([p for p, _ in self.store.sent], ["/v1/t/example-co/direction"])
+        task = self.task(answer)
+        self.assertEqual((task["status"], task["result"]["ref"]), ("completed", "EX-3"))
+
+    def test_one_waiting_in_the_intake_is_accepted(self):
+        self.filed = lambda body: self.store.items.append(self.row("EX-4", intake=True))
+        task = self.task(self.file()[1])
+        self.assertEqual(self.store.sent[-1][0], "/v1/t/example-co/intake/EX-4/decide")
+        self.assertIn("accepted", task["result"]["intake"])
+
+    def test_what_the_lead_did_not_file_is_said(self):
+        self.store.outcome = "kept"
+        task = self.task(self.file()[1])
+        self.assertEqual(task["status"], "failed")
+        self.assertIn("did not take it", task["error"])
+
+    def test_the_stores_own_word_on_it_is_taken(self):
+        self.store.outcome, self.store.line = "filed", "Filed EX-12: Name the app."        # before the tracker's copy has it
+        task = self.task(self.file()[1])
+        self.assertEqual((task["status"], task["result"]["ref"]), ("completed", "EX-12"))
+        self.store.outcome, self.store.line = "not_filed", "Not filed: Name the app. Why: tickets are off. Next: no ticket exists."
+        task = self.task(self.file(key="another-one")[1])
+        self.assertEqual(task["status"], "failed")
+        self.assertIn("tickets are off", task["error"])
+
+    def test_one_that_never_reaches_the_tracker_is_not_left_as_queued(self):
+        self.store.outcome = "proposing"                    # the lead took it; the company's rules then refused it
+        now = [1_800_000_000.0]
+        self.tools.clock = self.tools.tasks.clock = lambda: now[0]
+        self.tools.sleep = lambda s: now.__setitem__(0, now[0] + s)
+        task = self.task(self.file()[1])
+        self.assertEqual(task["status"], "failed")
+        self.assertIn("not filed", task["error"])
+
+    def test_no_tool_has_a_company_of_its_own(self):
+        import private_words
+        import privacy_guard
+        from test_hygiene import SHAPES, findings
+        said = json.dumps(self.T.listed("all", person=True), indent=1)
+        self.assertEqual(findings(said, privacy_guard.rules() + SHAPES, private_words.Finder()), [], "a private name in what a client is told")
+        self.assertNotIn("such as bromigos", said)
+        failed, answer = self.tools.call("file_ticket", {"title": "Name the app", "why": "It is not.", "done_when": "It is."})
+        self.assertTrue(failed, "a write names its company")
+        self.assertIn("company", answer["error"])
+        self.assertEqual(self.store.sent, [])
+
+    def test_the_seats_own_tools_are_neither_listed_nor_answered(self):
+        names = {t["name"] for t in self.T.listed("all", person=True)}
+        self.assertFalse(names & set(self.T.SEAT_ONLY))
+        act = next(t for t in self.T.listed("entry", person=True) if t["name"] == "act")
+        self.assertFalse(set(act["inputSchema"]["properties"]["tool"]["enum"]) & set(self.T.SEAT_ONLY))
+        for name in self.T.SEAT_ONLY:
+            failed, _ = self.tools.call("act", {"tool": name, "arguments": {"company": "example-co"}})
+            self.assertTrue(failed)
+        self.assertEqual(self.store.sent, [])
+        self.assertEqual({"meetings", "meeting", "documents", "document", "files_report", "archive_plan", "label_item", "link_issue"},
+                         set(self.T.SEAT_ONLY), "every tool on a seat's route: a new one is added here on purpose")
+        source = (REPO / "lib" / "bromigos_mcp.py").read_text()
+        self.assertEqual(source.count("/seat/"), source.count("/seat/read") + source.count("/seat/tracker"), "a new kind of seat route")
+        self.assertTrue(set(self.T.SEAT_ONLY) <= {t["name"] for t in self.T.listed("all")}, "the seat still has them")
+
 
 if __name__ == "__main__":
     unittest.main()

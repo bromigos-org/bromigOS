@@ -92,6 +92,12 @@ store asks the company's broker, which writes through its own Plane or Linear cl
 call's key (agents docs/sessions.md, "The seat's tracker writes"); never on an owners-only item or
 one a founder question is open on, never a label that starts or holds work.
 
+**As a person's delegation** (`bromigos mcp serve --delegation`; `Tools(…, person=True)`): the tools act as
+the person who connected VECTOR, with their own role in each company, and the store records "VECTOR for
+<person>" and refuses their reserved acts. The seat's own routes (SEAT_ONLY: its tracker writes, a company's
+calls and Drive documents) are closed to a person's delegation in the store, so those tools are not served;
+`file_ticket` is, through the lead: it sends the structured proposal and follows it to the item the tracker got.
+
 Every answer is the store's own words and numbers, cut to what a coordinator reads; a number the
 store can't know is null with its reason, never a zero.
 """
@@ -109,7 +115,7 @@ import bromigos_ghostmail as M
 import bromigos_ghosts as G
 import bromigos_ghostwords as W
 
-SLUG = {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$", "description": "A company's short name, such as bromigos."}
+SLUG = {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$", "description": "A company's short name, such as example-co."}
 COMPANIES = {"type": "array", "items": SLUG, "maxItems": 10,
              "description": "Companies to read (default: every one the seat is a member of)."}
 REF = {"type": "string", "maxLength": 120,
@@ -136,7 +142,7 @@ LINKS = {"type": "array", "items": {"type": "string", "pattern": "^https://", "m
 # The caller's own key is hashed into the store's 32-hex key (`_key`), so any of these characters is safe in it.
 KEY = {"type": "string", "pattern": "^[A-Za-z0-9._:/-]{8,120}$",
        "description": "Your idempotency key, 8 to 120 characters of letters, digits and . _ : / - (such as "
-                      "triage-2026-12-10/BROMI-169): the same key again is the same write, which the store answers `duplicate`. "
+                      "triage-2026-12-10/EXA-169): the same key again is the same write, which the store answers `duplicate`. "
                       "Without one, the same call within the same minute is."}
 # A card close_card closes: a ghost's ticket by its session (GS-12, ses_…, org/repo#34) or a tracker item (PROJ-5).
 CARD = {"type": "string", "maxLength": 120,
@@ -355,8 +361,18 @@ READS = ("flow", "search", "seat", "runs", "run", "tickets", "channel", "needs_y
          "notes", "pages", "page", "usage", "doctor")
 
 
-def _entry_tools():
-    detailed = [n for n in TOOLS if n not in ENTRY]
+# What only VECTOR's seat may do in the store (`/seat/read`, `/seat/tracker`): never served over a person's
+# delegation. `file_ticket` is the seat's route too, and goes through the lead instead (t_file_ticket).
+SEAT_ONLY = ("label_item", "link_issue", *SEAT_READS)
+PERSON_FILES = ("File a decision-ready ticket in the company's tracker: a plain title, why, what done looks like, its size "
+                "(title, why and done when together at most 3,800 characters). Say the right company. It goes to the company's "
+                "lead, who files it within a few minutes as an ordinary item labelled agent-filed, never ready for a ghost: "
+                "starting work stays the tick's. Long: it answers at once with a `task_id`, and the task follows it to the "
+                "item's `ref` and `url`. Keyed: the same key again is the same ticket.")
+
+
+def _entry_tools(left_out=()):
+    detailed = [n for n in TOOLS if n not in ENTRY and n not in left_out]
     writes = any(not TOOLS[n][3]["readOnlyHint"] for n in detailed)
     destroys = any(TOOLS[n][3]["destructiveHint"] for n in detailed)
     return {
@@ -453,7 +469,8 @@ OUTPUTS = {
     "close_card": _out(["company", "ref", "by"], company=_S, ref=_S, outcome=_S, status=_SN, choice_id=_SN, session_id=_SN, by=_S),
     "label_item": _out(["company", "ref", "result", "by"], company=_S, ref=_S, label=_S, tracker=_SN, project=_SN, result=_S, by=_S),
     "link_issue": _out(["company", "ref", "linked", "result", "by"], company=_S, ref=_S, linked=_S, tracker=_SN, project=_SN, result=_S, by=_S),
-    "file_ticket": _out(["company", "result", "by"], company=_S, ref=_SN, url=_SN, title=_S, tracker=_SN, project=_SN, result=_S, by=_S),
+    "file_ticket": _out(["company", "result", "by"], company=_S, ref=_SN, url=_SN, title=_S, tracker=_SN, project=_SN, result=_S,
+                        direction_id=_SN, task_id=_S, by=_S),
     "answer_request": _out(["company", "ref", "status", "by"], company=_S, ref=_S, status=_S, resolution=_ON, by=_S),
     "note_session": _out(["company", "session_id", "status", "by"], company=_S, session_id=_S, status=_SN, message_id=_SN,
                          state=_SN, by=_S),
@@ -469,23 +486,37 @@ for _name in WRITES:
     OUTPUTS[_name]["properties"].setdefault("key", _S)
 
 
-def definition(name):
+def _for_person():
+    """TOOLS as a person's delegation is served them: without the seat's own, `file_ticket` through the lead."""
+    out = {n: t for n, t in TOOLS.items() if n not in SEAT_ONLY}
+    title, _desc, schema, hints = out["file_ticket"]
+    props = {k: v for k, v in schema["properties"].items() if k not in ("project", "labels")}
+    out["file_ticket"] = (title, PERSON_FILES, dict(schema, properties=props), hints)
+    out.update(_entry_tools(SEAT_ONLY))
+    return out
+
+
+def definition(name, person=False):
     """One tool as MCP lists it: its schemas and what it does to the world (annotations)."""
-    title, desc, schema, hints = TOOLS[name]
+    title, desc, schema, hints = (PERSON_TOOLS if person else TOOLS)[name]
     return {"name": name, "title": title, "description": desc, "inputSchema": schema, "outputSchema": OUTPUTS[name],
             "annotations": dict(title=title, **hints)}
 
 
-def listed(catalogue="entry"):
-    """tools/list: the entry set, with "reads" the reads alone, or with "all" every tool."""
+def listed(catalogue="entry", person=False):
+    """tools/list: the entry set, with "reads" the reads alone, or with "all" every tool; `person` as a
+    person's delegation is served them."""
     if catalogue == "reads":
-        out = [definition(n) for n in READS]
+        out = [definition(n, person) for n in READS]
         for d in out:
             if d["name"] == "search":
                 # nothing here goes through `act`: each thing found is opened by calling its `use.tool` by name
                 d["description"] = d["description"].replace("ready for `act`", "ready to call by its name")
         return out
-    return [definition(n) for n in (ENTRY if catalogue == "entry" else TOOLS)]
+    return [definition(n, person) for n in (ENTRY if catalogue == "entry" else PERSON_TOOLS if person else TOOLS)]
+
+
+PERSON_TOOLS = _for_person()
 
 
 class Refused(Exception):
@@ -559,6 +590,7 @@ def _short(row):
 TASKS_EXTENSION = "io.modelcontextprotocol/tasks"
 TASK_POLL_S = 20
 TASK_DEADLINE_S = 45 * 60
+TICKET_WAIT_S = 30 * 60          # how long a person's ticket is followed before it is said not to have arrived
 TASK_KEEP_S = 24 * 3600
 TASKS_DIR = os.path.join("bromigos", "mcp-tasks")
 DONE = ("completed", "failed", "cancelled")
@@ -649,8 +681,11 @@ def task_wire(rec):
 class Tools:
     """What the tools do, apart from MCP, so they can be tested without a transport."""
 
-    def __init__(self, store_for, clock=time.time, environ=os.environ, seat=BY, spawn=None, sleep=time.sleep, only=None):
+    def __init__(self, store_for, clock=time.time, environ=os.environ, seat=BY, spawn=None, sleep=time.sleep, only=None,
+                 person=False):
         self._store_for = store_for
+        # As a person's delegation (`--delegation`): their own role, without the seat's own tools.
+        self.person = person
         # The tools this server answers when it serves a narrower set (`--tools reads`): any other is refused
         # here, whatever the client asks, before the store is called.
         self.only = tuple(only) if only else None
@@ -687,6 +722,9 @@ class Tools:
         said = G._error_words(json.dumps(e.body)) if isinstance(getattr(e, "body", None), dict) and e.body else ""
         if isinstance(e, G.SignedOut) and status is None:
             return "signed_out", f"signed out: {e.words}; the next call signs in again"
+        if isinstance(e, G.Denied) and status == 401 and self.person:
+            return "signed_out", (f"signed out: {where} refused VECTOR's delegation" + (f" ({said})" if said else "")
+                                  + ". `bromigos-mcp check --delegation` says why; `bromigos-mcp connect` grants it again")
         if isinstance(e, G.Denied) and status == 401:
             return "signed_out", (f"signed out: {where} refused the seat {self.seat}'s sign-in, even after signing "
                                   f"in again" + (f" ({said})" if said else "")
@@ -708,6 +746,9 @@ class Tools:
             return True, {"error": f"no tool {G.clean(name, 40)}"}
         if self.only is not None and name not in self.only:
             return True, {"error": f"{G.clean(name, 40)} isn't served here: this server serves reads only ({', '.join(self.only)})"}
+        if self.person and name in SEAT_ONLY:
+            return True, {"error": f"{name} is VECTOR's seat's own: the store closes it to a person's delegation. "
+                                   "Tickets are filed with file_ticket; a tracker item is labelled in the tracker"}
         arguments = arguments if isinstance(arguments, dict) else {}
         with self.lock:
             if caller is not None:
@@ -1016,6 +1057,8 @@ class Tools:
             return fn()
         except G.Problem as e:
             if getattr(e, "status", None) == 403:
+                if self.person:
+                    raise Refused(f"the store refused {what} here: {G.clean(e.words, 200)}") from None
                 if "owners'" in str(e.words) and "only" not in str(e.words) and "founder" not in str(e.words):
                     raise Refused(f"the store keeps {what} to a company's owners and VECTOR's seat, and this seat's member "
                                   f"row doesn't say `seat: vector` yet (agents#2255; the store said: {G.clean(e.words, 120)})") from None
@@ -1129,6 +1172,10 @@ class Tools:
 
     def t_file_ticket(self, company, title, why, done_when, size=None, project=None, labels=None, key=None):
         title = " ".join(str(title).split())
+        if self.person:
+            if project or labels:
+                raise Refused("the company's lead picks the project and the labels: leave them out")
+            return self._file_through_lead(_slug(company), title, why.strip(), done_when.strip(), size, key)
         for label in labels or []:
             if RESERVED_LABEL.fullmatch(str(label).strip()):
                 raise Refused(f"{G.clean(label, 50)!r} starts or holds work: the tick's and the founders' label, never the seat's")
@@ -1141,6 +1188,92 @@ class Tools:
         slug, got, data = self._seat_write(company, "filing the ticket", body)
         return {"company": slug, "ref": data.get("ref"), "url": data.get("url"), "title": title, "tracker": got.get("tracker"),
                 "project": got.get("project"), "result": data.get("result") or "done", "key": body["key"]}
+
+    def _file_through_lead(self, slug, title, why, done_when, size, key):
+        """A person's ticket: the structured proposal, which the company's lead files by code (agents
+        lead/channelasks.py), and a task that follows it to the tracker's item."""
+        if len(title) + len(why) + len(done_when) > 3800:
+            raise Refused("title, why and done when are at most 3,800 characters together: shorten the why")
+        before = {it.get("ref") for it in self._titled(slug, title)}
+        got = self.t_propose_ticket(slug, title, why, done_when, size=size, key=key)
+        if got.get("status") == "duplicate":
+            before = set()                            # the same ticket again: the item may be there already
+        task = self.tasks.new("file_ticket", slug, "with the company's lead: filed in the tracker within a few minutes")
+        self.spawn(lambda: self._follow_ticket(task["task_id"], slug, title, before, got.get("direction_id")))
+        return {"company": slug, "title": title, "result": "queued", "status": got.get("status"),
+                "direction_id": got.get("direction_id"), "task_id": task["task_id"],
+                "poll": {"tool": "task", "arguments": {"task_id": task["task_id"]}, "every_s": task["poll_interval_s"]},
+                "key": got["key"]}
+
+    def _titled(self, slug, title):
+        """The company's open tracker items with this title, as the lead may have cut it."""
+        want = title.casefold()
+
+        def same(found):
+            found = " ".join(str(found or "").split()).casefold()
+            cut = found.rstrip("….").rstrip()
+            return found in (want, f"proposal: {want}") or (len(cut) >= 60 and want.startswith(cut))
+
+        doc = self._get("/v1/tracker", {"companies": slug, "open": "true"})
+        return [it for it in doc.get("items") or [] if isinstance(it, dict) and it.get("company") == slug and same(it.get("title"))]
+
+    def _follow_ticket(self, task_id, slug, title, before, direction_id):
+        """The task of a person's ticket: until the tracker has the item (accepted, when it waits in the
+        intake and this person may), or the company says it wasn't filed. A store since agents#3717 says which
+        (`filed`, `not_filed`, with the line why); an older one says `proposing` for ever, so an item that
+        never comes is said as that, never left as queued."""
+        until = self.clock() + TICKET_WAIT_S
+        while True:
+            rec = self.tasks.get(task_id)
+            if rec is None or rec["status"] in DONE:
+                return
+            try:
+                with self.lock:
+                    self._fresh_start()
+                    item = next((it for it in self._titled(slug, title) if it.get("ref") not in before), None)
+                    said = None if item else self._lead_said(slug, direction_id)
+                    accepted = self._accept(slug, item) if item and item.get("intake") else None
+            except G.Problem as e:
+                self.tasks.update(task_id, status_message=f"the store couldn't be read just now: {G.clean(e.words, 120)}")
+            else:
+                if item:
+                    self.tasks.update(task_id, status="completed", status_message=f"filed as {item.get('ref')}" + (f"; {accepted}" if accepted else ""),
+                                      result={"company": slug, "title": item.get("title"), "result": "filed", "by": BY, **{k: item.get(k) for k in
+                                              ("ref", "url", "tracker", "project", "state")}, **({"intake": accepted} if accepted else {})})
+                    return
+                if said and said[0] == "filed":
+                    # The tracker's copy in the store comes a little later: the line names the item ("Filed EX-12: …").
+                    ref = re.match(r"Filed ([A-Za-z]{1,8}-[0-9]{1,9})\b", said[1])
+                    self.tasks.update(task_id, status="completed", status_message=G.clean(said[1], 200), result={
+                        "company": slug, "title": title, "result": "filed", "by": BY, "ref": ref.group(1) if ref else None, "url": None})
+                    return
+                if said and said[0] not in (None, "proposing", "starting"):
+                    self.tasks.update(task_id, status="failed", error=f"not filed: {G.clean(said[1], 600)}")
+                    return
+                if said:
+                    self.tasks.update(task_id, status_message=G.clean(said[1], 200))
+            if self.clock() >= until:
+                self.tasks.update(task_id, status="failed", error=(
+                    f"no such item in {slug}'s tracker after {TICKET_WAIT_S // 60} minutes, so treat it as not filed: the lead may have "
+                    "taken it and the company's own rules refused it. Look in the tracker before filing it again"))
+                return
+            self.sleep(TASK_POLL_S)
+
+    def _lead_said(self, slug, direction_id):
+        """(outcome, words) of what came of this message, or None while it has no answer."""
+        doc = self._get(f"/v1/t/{G.q(slug)}/directions", {"company": "general"})
+        item = next((i for i in doc.get("items") or [] if isinstance(i, dict) and direction_id and i.get("id") == direction_id), None)
+        answers = [a for a in (item or {}).get("answers") or [] if isinstance(a, dict)]
+        words = (item or {}).get("line") or (answers[-1].get("text") if answers else None)
+        return (item.get("outcome"), str(words)) if words else None
+
+    def _accept(self, slug, item):
+        """Accept the person's own ticket out of the intake, when the store lets them; in words."""
+        try:
+            self.t_decide_proposal(slug, item["ref"], "accept")
+            return "accepted out of the intake"
+        except (Refused, G.Problem) as e:
+            return f"it waits in the intake: {G.clean(getattr(e, 'words', None) or str(e), 120)}"
 
     def t_answer_request(self, company, ref, choice, note=None, key=None):
         slug = _slug(company)
@@ -1295,7 +1428,7 @@ class Tools:
             return all(w in hay for w in words)
 
         if "tools" in kinds:
-            for name, (title, desc, _schema, hints) in TOOLS.items():
+            for name, (title, desc, _schema, hints) in (PERSON_TOOLS if self.person else TOOLS).items():
                 if name not in ENTRY and (self.only is None or name in self.only) and hit(name, title, desc):
                     out["tools"].append({"name": name, "title": title, "summary": desc.split(". ")[0].rstrip(".") + ".",
                                          "writes": not hints["readOnlyHint"]})
@@ -1342,7 +1475,7 @@ class Tools:
         if tool not in TOOLS or tool in ENTRY:
             raise Refused(f"no detailed tool {G.clean(tool, 40)}: `search` lists them")
         if describe:
-            return {"tool": tool, "definition": definition(tool)}
+            return {"tool": tool, "definition": definition(tool, self.person and tool in PERSON_TOOLS)}
         failed, answer = self.call(tool, arguments if isinstance(arguments, dict) else {})
         if failed:
             raise Failed({"tool": tool, **answer})

@@ -60,6 +60,9 @@ def files():
     # the coordinator's MCP server and its seat's sign-in
     out += [REPO / "bin" / "bromigos-mcp", REPO / "lib" / "bromigos_mcp.py", REPO / "lib" / "bromigos_seat.py",
             REPO / "docs" / "coordinator-mcp.md", REPO / "manual" / "src" / "coordinator-mcp.md"]
+    # a person's delegation, and the standalone build a Mac gets
+    out += [REPO / "lib" / "bromigos_delegate.py", REPO / ".github" / "workflows" / "mcp-standalone.yml"]
+    out += sorted(p for p in (REPO / "packaging" / "standalone" / "bromigos-mcp").iterdir() if p.is_file() and p.name != "requirements.txt")
     # connections, and the doctor's ghosts checks
     out += [REPO / "bin" / "bromigos-connect", REPO / "lib" / "bromigos_gcloud_connect.py", REPO / "lib" / "bromigos_claude_connect.py", REPO / "lib" / "bromigos_term.py", REPO / "bin" / "bromigos-company", REPO / "bin" / "bromigos-import", REPO / "bin" / "bromigos-desk", REPO / "lib" / "bromigos_claude_export.py", REPO / "homelab" / "lib" / "bromigos_homelab" / "ghostsdoctor.py",
             REPO / "homelab" / "tests" / "test_lab_ghosts_doctor.py"]

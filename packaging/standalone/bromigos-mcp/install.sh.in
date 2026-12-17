@@ -1,0 +1,54 @@
+#!/bin/sh
+# bromigos-mcp @VERSION@ for a Mac with Apple silicon: VECTOR's tools over MCP, acting as you in your companies.
+#
+#   sh install.sh               install it, or bring it to this version; safe to run again
+#   sh install.sh --uninstall   remove it (run `bromigos-mcp disconnect` first to end its grant)
+#
+# Everything goes under ~/.local, without sudo: ~/.local/share/bromigos-mcp/@VERSION@ and the command
+# ~/.local/bin/bromigos-mcp. The download is checked against the sha256 below before anything is changed.
+set -eu
+VERSION=@VERSION@
+SHA256=@SHA256@
+BASE=${BROMIGOS_MCP_BASE:-https://github.com/bromigos-org/bromigOS/releases/download/mcp-v$VERSION}
+share=$HOME/.local/share/bromigos-mcp
+bin=$HOME/.local/bin
+say() { printf 'bromigos-mcp: %s\n' "$*"; }
+stop() { printf 'bromigos-mcp: %s\n' "$*" >&2; exit 1; }
+
+if [ "${1:-}" = --uninstall ]; then
+  rm -rf "$share"
+  [ ! -L "$bin/bromigos-mcp" ] || rm -f "$bin/bromigos-mcp"
+  say "removed"
+  exit 0
+fi
+[ $# -eq 0 ] || stop "usage: install.sh [--uninstall]"
+[ "$(uname -s)" = Darwin ] || stop "this build is for macOS; bromigOS has it already (bromigos mcp)"
+# A shell under Rosetta says x86_64 on Apple silicon too.
+[ "$(uname -m)" = arm64 ] || [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = 1 ] || stop "this build needs Apple silicon (M1 or newer)"
+if [ -e "$bin/bromigos-mcp" ] && [ ! -L "$bin/bromigos-mcp" ]; then stop "$bin/bromigos-mcp is a file this installer didn't make; move it first"; fi
+
+if [ "$(cat "$share/$VERSION/.sha256" 2>/dev/null || true)" = "$SHA256" ] && [ -x "$share/$VERSION/bromigos-mcp" ]; then
+  say "$VERSION is installed already"
+else
+  mkdir -p "$share"
+  work=$(mktemp -d "$share/.new.XXXXXX")
+  trap 'rm -rf "$work"' EXIT
+  trap 'exit 1' HUP INT TERM
+  say "downloading $VERSION"
+  curl -fsSL --retry 3 -o "$work/it.tar.gz" "$BASE/bromigos-mcp-$VERSION-macos-arm64.tar.gz" || stop "couldn't download it from $BASE"
+  got=$(shasum -a 256 "$work/it.tar.gz" | cut -d' ' -f1)
+  [ "$got" = "$SHA256" ] || stop "the download's sha256 is $got, not $SHA256: nothing was installed"
+  tar -xzf "$work/it.tar.gz" -C "$work"
+  "$work/bromigos-mcp/bromigos-mcp" --version >/dev/null || stop "the build doesn't start on this Mac: nothing was installed"
+  printf '%s\n' "$SHA256" > "$work/bromigos-mcp/.sha256"
+  rm -rf "${share:?}/$VERSION"
+  mv "$work/bromigos-mcp" "$share/$VERSION"
+fi
+mkdir -p "$bin"
+before=$(readlink "$bin/bromigos-mcp" || true)
+ln -sfn "$share/$VERSION/bromigos-mcp" "$bin/bromigos-mcp"
+# The version before this one stays: a server may still be running from it. Any older one goes.
+for old in "$share"/[0-9]*; do
+  case "$old/bromigos-mcp" in "$share/$VERSION/bromigos-mcp" | "$before") ;; *) rm -rf "$old" ;; esac
+done
+say "$("$bin/bromigos-mcp" --version) is at $bin/bromigos-mcp"

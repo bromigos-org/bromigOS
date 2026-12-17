@@ -84,6 +84,17 @@ bromigos mcp install --project DIR
 
 adds the server to `DIR/.mcp.json` (Claude Code's project servers) and turns it on in `DIR/.claude/settings.local.json` (`enabledMcpjsonServers`), keeping every other entry. The server entry carries `BROMIGOS_PLATFORM_REPO` and `VAULT_CONFIG_PATH` from the environment it was installed from, so the coordinator's session starts it with the same Vault token helper. `DIR` is the directory the coordinator's Claude Code session starts in. Running it again changes nothing.
 
+## As a person, without bromigOS (macOS)
+
+`serve --delegation` acts as the person who connected VECTOR, with their own role in each of their companies; nothing of it needs a seat, the builders' token or, on a Mac, a Vault.
+
+- **One download.** [packaging/standalone/bromigos-mcp](../packaging/standalone/bromigos-mcp/README.md) is this program for a Mac (Apple silicon) with everything inside, released as `mcp-v<version>`, installed under `~/.local` without sudo.
+- **Connecting.** `bromigos-mcp connect` opens the account system's consent page and waits for Allow. That is the person's own step, once per computer. The key and the refresh token are one item of the Mac's login keychain (`Keychain` in `lib/bromigos_delegate.py`), a grant of that Mac's own: `bromigos-mcp disconnect` ends it and leaves VECTOR's grant in the lab alone. Where there is a Vault, `bromigos mcp connect` is `bromigos vector connect`'s grant, kept in the person's own entry.
+- **Where the store is.** `BROMIGOS_STORE_URL`, else `url` in `ghosts.toml`, else `account.store` in ghost's settings.
+- **What is not served.** `label_item`, `link_issue`, `meetings`, `meeting`, `documents` and `document`: the store keeps those routes to VECTOR's seat. They are neither listed nor answered.
+- **`file_ticket` goes through the lead.** The seat writes to the tracker directly, which a delegation may not. A person's `file_ticket` sends the structured proposal the lead files by code, answers with a `task_id`, and the task follows it to the tracker item's `ref` and `url` (accepting it when it waits in the intake and the person may). It carries no `project` or `labels`. When the store says what came of the proposal (`filed` or `not_filed`, with the line why), the task says the same. A store that doesn't yet leaves it `proposing`, so there an item that hasn't come in 30 minutes fails the task, in words.
+- **The limits are the store's.** A reserved act answers `403 needs_person`, as for the seat, and each company's record says "VECTOR for" the person.
+
 ## The tools
 
 Every tool answers one JSON object (MCP `structuredContent`, as its `outputSchema` says, beside a short text); a refusal is an error result with `error` in words and, from the store, its `status`. A number the store can't know is null with its reason, never a zero. Arguments are held to the tool's `inputSchema` before the store is asked: a whole number sent as `7.0` or `"7"` is sent as 7, and one outside its range (days are 7 to 90, as the store's `/v1/stats` takes them) is refused here in words that name the range, where the store would answer only "bad request". `tests/ghosts/store_contract.json` is what the store accepts on these reads; the tests' stand-in store refuses the rest as the store does, and the store's own tests hold it to the same file.
