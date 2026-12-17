@@ -16,14 +16,17 @@ The command line is bin/bromigos-ghosts. Exit codes: 0 ok, 2 bad input, 3 denied
 out, refused, or no such session for you), 4 the store didn't answer (the last answer kept
 on this computer is shown, with its age).
 """
+import contextlib
 import glob
 import hashlib
 import json
 import os
 import re
 import secrets
+import signal
 import socket
 import sys
+import threading
 import time
 import tomllib
 from typing import NamedTuple
@@ -1921,9 +1924,9 @@ CONN_GROUP_WORDS = {"workspace": "Workspace", "mail": "Mail", "tracker": "Tracke
                     "tools": "Its own tools", "budgets": "Making things", "social": "Social"}
 CONN_STATE_WORDS = {"connected": "connected", "not_connected": "not connected", "needs_signin": "needs signing in again",
                     "refused": "refused", "expiring": "expires soon", "not_available": "not available yet", "on": "on", "off": "off",
-                    "stopped": "stopped", "benched": "benched"}
+                    "stopped": "stopped", "benched": "benched", "stored": "stored, not in use yet"}
 CONN_MARK = {"connected": "●", "on": "●", "benched": "◐", "expiring": "▲", "needs_signin": "✕", "refused": "✕", "stopped": "✕",
-             "not_connected": "○", "not_available": "·", "off": "○"}
+             "not_connected": "○", "not_available": "·", "off": "○", "stored": "◌"}
 CONN_GAPS = ("not_connected", "needs_signin", "refused", "expiring")
 
 
@@ -2526,24 +2529,61 @@ def store_tool(store, company, connection, fields):
         raise NotFound("your lab's receiver doesn't take tools' credentials yet (it is older than this bromigos).")
 
 
+class WaitOver(Exception):
+    """The wall clock passed a wait's limit (`limited`)."""
+
+
+@contextlib.contextmanager
+def limited(seconds):
+    """Raise WaitOver in the main thread once `seconds` of wall time have passed, whatever the code
+    inside is doing (a request the lab doesn't answer, a sign-in being renewed): a wait that says
+    "up to N minutes" ends then. Outside the main thread, or without SIGALRM, it adds nothing and
+    the caller's own deadline checks are the limit."""
+    if seconds <= 0:
+        raise WaitOver()
+    if threading.current_thread() is not threading.main_thread() or not hasattr(signal, "setitimer"):
+        yield
+        return
+
+    def ring(_signum, _frame):
+        raise WaitOver()
+    before = signal.signal(signal.SIGALRM, ring)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, before)
+
+
 def wait_for_report(store, company, row_id, since, settle, budget=ROW_WAIT_S, every=15, say=None):
     """(state words, row): wait until the lab reports the row after `since + settle` (the time it takes
-    the lab to use what was stored), or the row says it was refused. ("timeout", row) when it doesn't."""
+    the lab to use what was stored), or the row says it was refused, or the lab says it holds it
+    with nothing using it yet ("stored": the store's row for a connection no part of the lab
+    reports, the engine's connection_feed.py). ("timeout", row) at `budget + settle` seconds of
+    wall time, whatever was in flight then."""
     deadline, row = now() + budget + settle, None
-    while True:
-        conns = store.get("/v1/connections", {"companies": company}, cached=False)
-        block = next((c for c in conns.get("connections") or [] if isinstance(c, dict) and c.get("company") == company), {})
-        row = next((e for e in block.get("entries") or [] if isinstance(e, dict) and e.get("id") == row_id), None)
-        synced = moment(block.get("synced_at")) or 0
-        if row is not None and row.get("state") in ("refused", "needs_signin") and synced >= since:
-            return "refused", row
-        if row is not None and row.get("state") == "connected" and not row.get("pending") and synced >= since + settle:
-            return "connected", row
-        if now() >= deadline:
-            return "timeout", row
-        if say:
-            say(row)
-        sleep(every)
+    try:
+        with limited(deadline - now()):
+            while True:
+                conns = store.get("/v1/connections", {"companies": company}, cached=False)
+                block = next((c for c in conns.get("connections") or [] if isinstance(c, dict) and c.get("company") == company), {})
+                row = next((e for e in block.get("entries") or [] if isinstance(e, dict) and e.get("id") == row_id), None)
+                synced = moment(block.get("synced_at")) or 0
+                if row is not None and row.get("state") in ("refused", "needs_signin") and synced >= since:
+                    return "refused", row
+                if row is not None and row.get("state") == "connected" and not row.get("pending") and synced >= since + settle:
+                    return "connected", row
+                if row is not None and row.get("state") == "stored":
+                    return "stored", row
+                left = deadline - now()
+                if left <= 0:
+                    return "timeout", row
+                if say:
+                    say(row)
+                sleep(min(every, left))
+    except WaitOver:
+        return "timeout", row
 
 
 # ------------------------------------------------------------------ connecting

@@ -98,8 +98,8 @@ resolve.
 
 One more thing makes the report harder to act on. When `bromigos connect google` can't
 look up the lab's sign-in name, it prints `PRIVATE_NAMES`
-(`lib/bromigos_ghosts.py:2839-2841`, used at `bin/bromigos-connect:333` and
-`bin/bromigos-connect:419`). That message says to let Tailscale "set this computer's
+(`lib/bromigos_ghosts.py:2879-2881`, used at `bin/bromigos-connect:336` and
+`bin/bromigos-connect:422`). That message says to let Tailscale "set this computer's
 name lookups". It doesn't name the one repair, `bromigos lab network names --fix`. The
 lab doctor's message does (`homelab/lib/bromigos_homelab/ghostsdoctor.py:85-91`).
 
