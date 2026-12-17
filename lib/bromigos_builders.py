@@ -59,6 +59,8 @@ import stat
 import subprocess
 import time
 
+import bromigos_ownpath as ownpath
+
 try:
     import tomllib
 except ImportError:                       # pragma: no cover (Python < 3.11)
@@ -175,76 +177,16 @@ def config_path(environ=os.environ):
     return os.path.join(config_dir(environ), CONFIG_FILE)
 
 
-def _unsafe(st, parent):
-    """Why a file or folder isn't this user's alone to change, or None. A parent may also be root's sticky folder (/tmp)."""
-    if st.st_uid not in (os.getuid(), 0):
-        return "belongs to another user"
-    if st.st_mode & (stat.S_IWGRP | stat.S_IWOTH) and not (parent and st.st_uid == 0 and st.st_mode & stat.S_ISVTX):
-        return "can be written by others"
-    return None
+_unsafe = ownpath.unsafe
 
 
 def checked(path):
     """An open descriptor of the file or folder `path` leads to (None when there is none), once every step there is this
-    user's or root's alone to change. The walk goes from / one name at a time, each opened without following a link and
-    judged by its own descriptor, so what was judged is what is used. A link is followed by hand: the folder that holds it
-    has passed, its owner is checked, and its target is walked the same way; its own mode says nothing and is never read.
-    Raises NotReady, naming the real file or folder that isn't safe."""
-    path = os.path.join(os.getcwd(), path)
-    todo = [n for n in path.split("/") if n not in ("", ".")]
-    stack = [(os.open("/", os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC), "/")]
-    links = 0
-
-    def judge(fd, real, parent):
-        why = _unsafe(os.fstat(fd), parent)
-        if why:
-            raise NotReady(f"{real} {why}: the host doesn't run")
-
+    user's or root's alone to change (lib/bromigos_ownpath.py). Raises NotReady, naming the one that isn't."""
     try:
-        judge(*stack[0], parent=True)
-        while todo:
-            name = todo.pop(0)
-            here, at = stack[-1]
-            if name == "..":
-                if len(stack) > 1:
-                    os.close(stack.pop()[0])
-                continue
-            real = os.path.join(at, name)
-            try:
-                fd = os.open(name, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=here)
-            except FileNotFoundError:
-                return None
-            except OSError as e:
-                raise NotReady(f"{real} couldn't be checked ({type(e).__name__}): the host doesn't run") from None
-            st = os.fstat(fd)
-            if stat.S_ISDIR(st.st_mode):
-                stack.append((fd, real))
-                judge(fd, real, parent=True)
-                continue
-            try:
-                if stat.S_ISLNK(st.st_mode):
-                    links += 1
-                    if links > 40:
-                        raise NotReady(f"{real} is a link in a circle: the host doesn't run")
-                    if st.st_uid not in (os.getuid(), 0):
-                        raise NotReady(f"{real} is another user's link: the host doesn't run")
-                    target = os.readlink("", dir_fd=fd)
-                    if target.startswith("/"):
-                        while len(stack) > 1:
-                            os.close(stack.pop()[0])
-                    todo = [n for n in target.split("/") if n not in ("", ".")] + todo
-                    continue
-                if todo or not stat.S_ISREG(st.st_mode):
-                    raise NotReady(f"{real} isn't a {'folder' if todo else 'plain file'}: the host doesn't run")
-                judge(fd, real, parent=False)
-                return os.open(f"/proc/self/fd/{fd}", os.O_RDONLY | os.O_CLOEXEC)      # the very file that was judged
-            finally:
-                os.close(fd)
-        judge(*stack[-1], parent=False)
-        return os.dup(stack[-1][0])
-    finally:
-        for fd, _at in stack:
-            os.close(fd)
+        return ownpath.checked(path)
+    except ownpath.Unsafe as e:
+        raise NotReady(f"{e}: the host doesn't run") from None
 
 
 def only_mine(*paths):

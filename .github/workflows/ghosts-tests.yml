@@ -116,3 +116,33 @@ jobs:
           chown -R builder "$GITHUB_WORKSPACE"
           # the whole folder, so a new test file runs without being named here
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s tests/ghosts"
+
+  site-browser:
+    # `bromigos connect site` against a real browser and a website on the runner itself: with no window, and with one on
+    # a virtual display. On the runner and not in a container, where the browser's own sandbox doesn't start. A missing
+    # browser fails here; everywhere else (a package's check()) these tests are skipped without one.
+    name: Website sign-in in a real browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: the browser and the display
+        run: |
+          google-chrome-stable --version
+          # Ubuntu keeps user namespaces from programs, and the browser's own sandbox needs them. The runner is
+          # thrown away after this job; the browser keeps its sandbox, as on a person's computer.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          command -v Xvfb || { sudo apt-get update -qq && sudo apt-get install -y -qq xvfb; }
+      - name: unittest
+        env:
+          BROMIGOS_NEED_BROWSER: "1"
+        run: |
+          set -o pipefail
+          PYTHONPATH=lib python3 tools/ci/tmpguard.py discover -s tests/ghosts -p test_connect_site.py -v 2>&1 | tee "$RUNNER_TEMP/site.log"
+      - name: every real-browser test ran, by name
+        run: |
+          mapfile -t names < <(sed -n '/^class RealBrowser/,$ s/^    def \(test_[a-z_]*\).*/\1/p' tests/ghosts/test_connect_site.py)
+          [[ ${#names[@]} -ge 5 ]] || { echo "::error::found ${#names[@]} real-browser tests in the file"; exit 1; }
+          for n in "${names[@]}"; do
+            grep -E "^$n \(.*\) \.\.\. ok$" "$RUNNER_TEMP/site.log" || { echo "::error::$n did not run and pass"; exit 1; }
+          done

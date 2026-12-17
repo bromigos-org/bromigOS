@@ -1,7 +1,11 @@
 """`bromigos connect site`: the agents' account's sign-in to one website, from a fresh browser
 profile to the lab's receiver. The command against the stand-in lab (fake_command.py); the browser's
 part (lib/bromigos_site_connect.py) against a stand-in browser on the same pipe, and, where a
-Chromium is installed, against a real one with no window and a website on this computer.
+Chromium is installed, against a real one and a website on this computer: with no window, and with
+one on a display of the test's own (Xvfb, else weston with no output), never the person's.
+
+BROMIGOS_NEED_BROWSER=1 (the CI job "Website sign-in in a real browser"): a missing browser or
+display fails these tests rather than skipping them.
 
     PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p test_connect_site.py
 """
@@ -11,6 +15,7 @@ import io
 import json
 import os
 import pathlib
+import shutil
 import signal
 import stat
 import subprocess
@@ -140,9 +145,18 @@ import json, os, sys
 note = {note!r}
 profile = next(a.split("=", 1)[1] for a in sys.argv if a.startswith("--user-data-dir="))
 open(os.path.join(profile, "Cookies"), "w").write("kept on disk by the browser")
-json.dump({{"argv": sys.argv, "pid": os.getpid(), "profile": profile, "mode": os.stat(os.path.dirname(profile)).st_mode & 0o777}}, open(note + ".part", "w"))
+json.dump({{"argv": sys.argv, "pid": os.getpid(), "profile": profile, "mode": os.stat(os.path.dirname(profile)).st_mode & 0o777,
+           "tmp": os.environ["TMPDIR"], "tmp_mode": os.stat(os.environ["TMPDIR"]).st_mode & 0o777}}, open(note + ".part", "w"))
 os.rename(note + ".part", note)
-if {mode!r} == "closes":
+def dies():
+    sys.stderr.write("[1:1:1216/203001.208402:ERROR:a/b.cc:1] not this\\n[1:1:1216/203001.208402:FATAL:a/b.cc:315] It \\x1b[31mbroke.\\n")
+    sys.stderr.flush()
+    import resource, signal
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    os.kill(os.getpid(), signal.SIGABRT)
+if {mode!r} == "dies":
+    dies()
+if {mode!r} == "ends at once":
     sys.exit(0)
 held = b""
 while True:
@@ -158,7 +172,9 @@ while True:
         cookies = [{cookie!r}, dict({cookie!r}, name="else", domain=".tracker.example")]
         os.write(4, json.dumps({{"method": "Target.created", "params": {{}}}}).encode() + b"\\0")
         os.write(4, json.dumps({{"id": asked["id"], "result": {{"cookies": cookies}}}}).encode() + b"\\0")
-        if asked["method"] == "Browser.close":
+        if {mode!r} == "dies later":
+            dies()
+        if asked["method"] == "Browser.close" or {mode!r} == "closes":
             sys.exit(0)
 while {mode!r} == "stays":
     import time
@@ -203,8 +219,12 @@ class Profile(OwnFolder):
             time.sleep(0.05)
         return False
 
+    def short_ones(self):
+        return [n for n in os.listdir("/tmp") if n.startswith(f"{SC.PREFIX}{os.getpid()}-")]
+
     def assert_left_nothing(self, how):
         self.assertEqual(list(self.run_dir.iterdir()), [], "the profile is deleted")
+        self.assertEqual(self.short_ones(), [], "and the short folder, where there was one")
         self.assertTrue(self.gone(how["pid"]), "and the browser is closed")
 
     def test_a_fresh_profile_read_over_the_pipe_then_deleted(self):
@@ -234,6 +254,68 @@ class Profile(OwnFolder):
         self.assertIn("leave its window open", e.exception.words)
         self.assertEqual(list(self.run_dir.iterdir()), [])
 
+    def told(self, mode, wait=None):
+        waited = []
+        with self.assertRaises(SC.Problem) as e:
+            SC.signed_in(self.browser(mode), "https://forum.example.net/", HOSTS, wait or (lambda: waited.append(1)))
+        self.assert_left_nothing(self.started())
+        return e.exception.words, waited
+
+    def test_a_browser_that_stops_by_itself_is_never_the_persons_doing(self):
+        words, waited = self.told("dies")
+        self.assertEqual(words, "the browser stopped by itself as it started (SIGABRT). It said: It [31mbroke. You closed nothing.")
+        self.assertEqual(waited, [], "nobody is asked to sign in to a browser that isn't there")
+        self.note.unlink()
+        words, waited = self.told("ends at once")
+        self.assertEqual(words, "the browser stopped by itself as it started (exit status 0). It gave no reason. You closed nothing.")
+        self.assertEqual(waited, [])
+        self.note.unlink()
+        words, _ = self.told("dies later", lambda: self.assertTrue(self.gone(self.started()["pid"])))
+        self.assertIn("stopped by itself before its sign-in could be read (SIGABRT). It said: It", words)
+        self.assertNotIn("leave its window open", words)
+
+    def deep(self):
+        """A run folder too deep for a browser's socket, as under a long TMPDIR."""
+        self.run_dir = self.run_dir / ("a-long-folder-name-" * 4)
+        self.run_dir.mkdir(mode=0o700)
+        os.environ["XDG_RUNTIME_DIR"] = str(self.run_dir)
+
+    def fits(self, temporary):
+        return len(f"{temporary}/org.chromium.Chromium.XXXXXX/SingletonSocket") <= 107
+
+    def test_the_browsers_temporary_folder_is_its_own_short_one_where_the_runs_is_too_deep(self):
+        self.deep()
+        SC.signed_in(self.browser(), "https://forum.example.net/", HOSTS, self.started)
+        how = self.started()
+        self.assertFalse(self.fits(pathlib.Path(how["profile"]).parent / "t"), "the folder was too deep")
+        self.assertTrue(self.fits(how["tmp"]), how["tmp"])
+        self.assertTrue(how["tmp"].startswith(f"/tmp/{SC.PREFIX}"))
+        self.assertEqual(how["tmp_mode"], stat.S_IRWXU)
+        self.assertTrue(how["profile"].startswith(f"{self.run_dir}/"), "the profile, which holds the sign-in, stays where it was")
+        self.assert_left_nothing(how)
+
+    def test_it_stays_inside_the_runs_folder_where_it_fits(self):
+        for base in ("/run/user/1000", "/run/user/4294967294", "/tmp"):
+            self.assertLessEqual(len(f"{base}/{SC.PREFIX}4194304-abcdefgh/t") + SC.SOCKET_ROOM, SC.SOCKET_PATH, base)
+        short = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory(dir="/tmp")))
+        short.chmod(0o700)
+        with mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(short)}):
+            SC.signed_in(self.browser(), "https://forum.example.net/", HOSTS, self.started)
+        how = self.started()
+        self.assertEqual(pathlib.Path(how["tmp"]).parent, pathlib.Path(how["profile"]).parent)
+        self.assertEqual(list(short.iterdir()), [])
+
+    def test_a_short_folder_others_could_change_is_refused_before_a_browser_starts(self):
+        self.deep()
+        loose = pathlib.Path(self.tmp.name) / "loose"
+        loose.mkdir()
+        loose.chmod(0o777)
+        with mock.patch.object(SC, "SHORT", str(loose)), self.assertRaises(SC.Problem) as e:
+            SC.signed_in(self.browser(), "https://forum.example.net/", HOSTS, self.started)
+        self.assertIn(f"{loose.resolve()} can be written by others", e.exception.words)
+        self.assertFalse(self.note.exists(), "no browser was started")
+        self.assertEqual((list(loose.iterdir()), list(self.run_dir.iterdir())), ([], []))
+
     def test_a_browser_that_wont_start(self):
         with self.assertRaises(SC.Problem):
             SC.signed_in("/nonexistent/browser", "https://forum.example.net/", HOSTS, lambda: None)
@@ -262,16 +344,34 @@ class Profile(OwnFolder):
         (self.run_dir / f"bromigos-site-{dead.pid}-abc" / "profile").mkdir(parents=True)
         (self.run_dir / f"bromigos-site-{os.getpid()}-abc").mkdir()
         (self.run_dir / "something-else").mkdir()
-        SC.sweep()
+        short = pathlib.Path(self.tmp.name) / "short"
+        (short / f"bromigos-site-{dead.pid}-def").mkdir(parents=True)
+        with mock.patch.object(SC, "SHORT", str(short)):
+            SC.sweep()
         self.assertEqual(sorted(p.name for p in self.run_dir.iterdir()), [f"bromigos-site-{os.getpid()}-abc", "something-else"])
+        self.assertEqual(list(short.iterdir()), [], "and its short folder")
 
 
-@unittest.skipUnless(SC.find_browser(), "no Chromium, or a browser built on it, on this computer")
+NEED = os.environ.get("BROMIGOS_NEED_BROWSER") == "1"
+
+
+@unittest.skipUnless(SC.find_browser() or NEED, "no Chromium, or a browser built on it, on this computer")
 class RealBrowser(OwnFolder):
-    """A real browser with no window and no display, and a website of this test's on 127.0.0.1."""
+    """A real browser, and a website of this test's on 127.0.0.1: every name the browser looks up leads there. It never
+    sees the person's display: with no window, or with one on a display this test starts."""
 
-    def test_a_real_sign_in_on_a_local_site(self):
-        seen = threading.Event()
+    def setUp(self):
+        self.assertTrue(SC.find_browser(), "BROMIGOS_NEED_BROWSER=1 and there is no browser here: install one")
+        super().setUp()
+        env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET")}
+        # nor the person's settings: a home of its own, and no session bus
+        home = pathlib.Path(self.tmp.name) / "home"
+        home.mkdir()
+        env = {k: v for k, v in env.items() if not k.startswith("XDG_") or k == "XDG_RUNTIME_DIR"}
+        patch = mock.patch.dict(os.environ, dict(env, HOME=str(home), DBUS_SESSION_BUS_ADDRESS="disabled:"), clear=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+        seen = self.seen = threading.Event()
 
         class Site(http.server.BaseHTTPRequestHandler):
             def do_GET(self):  # noqa: N802
@@ -287,22 +387,114 @@ class RealBrowser(OwnFolder):
             def log_message(self, *a):
                 pass
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+        server.handle_error = lambda *a: None       # the browser's errands in https; a trace would land in the tests' own lines
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
+        self.more = (f"--host-resolver-rules=MAP * 127.0.0.1:{server.server_port}", "--disable-gpu",
+                     # only here: the site of this test has no certificate (the command opens https alone)
+                     "--disable-features=HttpsUpgrades,HttpsFirstBalancedMode,HttpsFirstBalancedModeAutoEnable")
 
-        def person():
-            self.assertTrue(seen.wait(30), "the browser opened the site")
-            time.sleep(1)
-        more = ("--headless=new", f"--host-resolver-rules=MAP * 127.0.0.1:{server.server_port}", "--disable-gpu",
-                # only here: the site of this test has no certificate (the command opens https alone)
-                "--disable-features=HttpsUpgrades,HttpsFirstBalancedMode,HttpsFirstBalancedModeAutoEnable")
-        env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
-        with mock.patch.dict(os.environ, env, clear=True):
-            kept, _others, _unfit = SC.signed_in(SC.find_browser(), "http://forum.example.net/", HOSTS, person, more=more)
+    def person(self):
+        self.assertTrue(self.seen.wait(30), "the browser opened the site")
+        time.sleep(1)
+
+    def sign_in(self, *more, wait=None):
+        return SC.signed_in(SC.find_browser(), "http://forum.example.net/", HOSTS, wait or self.person, more=(*self.more, *more))
+
+    def assert_deleted(self):
+        """The run's folders are gone. A browser with a window makes an (empty) settings marker, dconf/user, beside them."""
+        self.assertLessEqual({p.name for p in self.run_dir.iterdir()}, {"dconf"}, "the profile is deleted")
+        self.assertEqual([p for p in self.run_dir.rglob("*") if p.is_file() and p.read_bytes().strip(b"\0")], [], "and nothing is kept in what is left")
+        self.assertEqual([n for n in os.listdir("/tmp") if n.startswith(f"{SC.PREFIX}{os.getpid()}-")], [], "nor in /tmp")
+
+    def holds(self, kept):
         self.assertEqual(sorted((c["name"], c["value"], c["domain"]) for c in kept), [("kept", "yes", "forum.example.net"), ("sid", VALUE, ".example.net")])
         self.assertAlmostEqual(next(c["expires"] for c in kept if c["name"] == "kept"), time.time() + 864000, delta=60)
-        self.assertEqual(list(self.run_dir.iterdir()), [], "the profile is deleted")
+        self.assert_deleted()
+
+    def deep(self):
+        self.run_dir = self.run_dir / ("a-long-folder-name-" * 4)
+        self.run_dir.mkdir(mode=0o700)
+        os.environ["XDG_RUNTIME_DIR"] = str(self.run_dir)
+
+    def test_a_real_sign_in_on_a_local_site(self):
+        self.holds(self.sign_in("--headless=new")[0])
+
+    def test_a_real_sign_in_from_a_folder_too_deep_for_its_socket(self):
+        self.deep()
+        self.holds(self.sign_in("--headless=new")[0])
+
+    def test_a_real_browser_that_stops_by_itself_says_why(self):
+        # What happened until 2026-12-17: the browser in a folder too deep, and the person told they closed it.
+        self.deep()
+        waited = []
+        with mock.patch.object(SC, "SOCKET_ROOM", -10000), self.assertRaises(SC.Problem) as e:
+            self.sign_in("--headless=new", wait=lambda: waited.append(1))
+        self.assertIn("stopped by itself as it started", e.exception.words)
+        self.assertIn("Socket path too long", e.exception.words)
+        self.assertNotIn("leave its window open", e.exception.words)
+        self.assertEqual((waited, list(self.run_dir.iterdir())), ([], []))
+
+    def display(self):
+        """A display of this test's own, with nobody looking: the flag that puts the browser on it."""
+        own = tempfile.mkdtemp(prefix="site-display-", dir="/tmp")
+        self.addCleanup(shutil.rmtree, own, True)
+        if shutil.which("Xvfb"):
+            # :90 up, never a number a desktop uses; Xvfb ends at once on one that is taken
+            for wanted in range(90, 100):
+                read, write = os.pipe()
+                server = subprocess.Popen(["Xvfb", f":{wanted}", "-displayfd", str(write), "-screen", "0", "1280x900x24", "-nolisten", "tcp",
+                                           "-extension", "GLX"], pass_fds=(write,), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                os.close(write)
+                with os.fdopen(read) as f:
+                    number = f.readline().strip()
+                if number:
+                    break
+                server.wait(10)
+            self.assertEqual(number, str(wanted), "Xvfb started")
+            os.environ["DISPLAY"], flag = f":{number}", "--ozone-platform=x11"
+        elif shutil.which("weston"):
+            server = subprocess.Popen(["weston", "--backend=headless", "--no-config", "--idle-time=0", "--socket=site"], env=dict(os.environ, XDG_RUNTIME_DIR=own),
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            for _ in range(100):
+                if os.path.exists(f"{own}/site"):
+                    break
+                time.sleep(0.1)
+            self.assertTrue(os.path.exists(f"{own}/site"), "weston started")
+            os.environ["WAYLAND_DISPLAY"], flag = f"{own}/site", "--ozone-platform=wayland"
+        else:
+            self.assertFalse(NEED, "BROMIGOS_NEED_BROWSER=1 and there is no Xvfb here: install it")
+            self.skipTest("no Xvfb or weston here for a display of the test's own")
+        self.addCleanup(server.wait, 10)
+        self.addCleanup(server.terminate)
+        return flag
+
+    def windowed(self, then):
+        """Sign in with a window, and `then(browser)` when the site is open in it."""
+        flag, made, started = self.display(), [], SC.Browser.started
+
+        def keep(browser):
+            made.append(browser)
+            started(browser)
+
+        def person():
+            self.person()
+            page = next(t for t in made[0].call("Target.getTargets")["targetInfos"] if t["type"] == "page")
+            self.assertEqual((page["title"], page["url"]), ("Forum", "http://forum.example.net/"))
+            then(made[0], page)
+        with mock.patch.object(SC.Browser, "started", keep):
+            return self.sign_in(flag, wait=person)
+
+    def test_a_real_sign_in_in_a_window(self):
+        self.holds(self.windowed(lambda browser, page: None)[0])
+
+    def test_a_window_the_person_closes_is_said_to_be_closed(self):
+        with self.assertRaises(SC.Problem) as e:
+            self.windowed(lambda browser, page: browser.call("Target.closeTarget", targetId=page["targetId"]) and time.sleep(2))
+        self.assertIn("leave its window open", e.exception.words)
+        self.assertNotIn("by itself", e.exception.words)
+        self.assert_deleted()
 
 
 if __name__ == "__main__":

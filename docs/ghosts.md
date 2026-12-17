@@ -428,12 +428,15 @@ bromigos connect site --company example-co --site forum --remove
 ```
 
 - **The lab says first.** Before a browser opens, the lab's connections receiver (`POST /v1/connect/site/store` with `check`) meets every refusal it has: the site and its addresses must be in the lab's settings, the account must be one of the company's agents' accounts there, and its Vault must let the receiver write the entry. There is no option that says whose account it is.
-- **A browser of its own.** Chromium, or a browser built on it, opens on a profile made for this run: empty, in a folder only you can read, in memory under `$XDG_RUNTIME_DIR` when there is one. Your own browser's profile and cookies are never opened. The command asks that browser for its cookies over a pipe only it holds (`--remote-debugging-pipe`), not a port.
+- **A browser of its own.** Chromium, or a browser built on it, opens on a profile made for this run: empty, in a folder only you can read, in memory under `$XDG_RUNTIME_DIR` when there is one. Your own browser's profile and cookies are never opened. The command asks that browser for its cookies over a pipe only it holds (`--remote-debugging-pipe`), not a port. The browser's temporary folder is inside that folder too. A browser makes a socket there, whose path can have no more than 107 bytes, so where the folder is too deep (no `$XDG_RUNTIME_DIR` and a long `$TMPDIR`) the temporary folder alone is a new one in `/tmp`, open to you only, checked all the way from `/` (`lib/bromigos_ownpath.py`) and deleted with the rest. The profile, which holds the sign-in, never moves.
+- **A browser that stops by itself says so**, with how it ended and its own reason, as soon as it happens at the start: nobody is asked to sign in to a browser that isn't there, or told they closed it.
 - **Only the site's cookies** are kept: those a browser would send to the site's addresses. The rest are dropped and counted. A cookie with characters the lab can't send is left out and counted too.
 - **You see it before it is stored:** the site, its addresses, the account, how many cookies, and how long they should last as far as they say. A cookie's value is never printed, logged, put in an argument or written to a file by the command. Only `y` stores it.
 - **The profile is deleted** at the end, and after an error, Ctrl-C or a closed terminal. If it can't be, the command says where it is. A run that was killed outright is cleaned up by the next one.
 - **What nobody can check** is who signed in: cookies don't say. Sign in as the agents' account and not as yourself; the command asks you again before it stores anything.
 - **It may not work on every site.** A browser that a program can talk to tells the site so, and some sites (Google's sign-in among them) may refuse it. Some also end a sign-in that is used from another address.
+
+`tests/ghosts/test_connect_site.py` signs in with a real browser to a website on the same computer, with no window and in one on a display of the test's own. The ghosts tests' job "Website sign-in in a real browser" runs it and fails without a browser.
 
 Exit status: 0 stored, removed or checked, 2 a bad option, no terminal or no browser, 3 refused, not signed in, or you said no, 4 the lab didn't answer, 130 Ctrl-C.
 

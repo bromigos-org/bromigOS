@@ -9,6 +9,10 @@ agents, never a person's. Somebody signs it in once, by hand, here:
   * the cookies are asked of that browser over a pipe only this program holds
     (`--remote-debugging-pipe`: no port, so no other program can ask), and everything that is not
     the site's own is dropped at once;
+  * a browser makes a socket in its temporary folder, and a socket's path can have no more than 107 bytes. The
+    temporary folder is inside the run's own folder; where that is too deep, it alone is a folder of its own in
+    /tmp, only this user's and deleted with the rest. The profile never moves;
+  * a browser that stops by itself is said to have, with how and why, and never as a window the person closed;
   * the browser is closed and the folder deleted before this returns, also after an error,
     Ctrl-C, or the terminal closing. A run that was killed outright is swept by the next one.
 
@@ -29,6 +33,8 @@ import stat
 import tempfile
 import time
 
+import bromigos_ownpath as ownpath
+
 BROWSERS = ("chromium", "chromium-browser", "google-chrome-stable", "google-chrome", "brave", "brave-browser",
             "vivaldi-stable", "microsoft-edge-stable")
 SITE = re.compile(r"[a-z][a-z0-9-]{0,30}")
@@ -40,6 +46,11 @@ _VALUE = re.compile(r"[\x21\x23-\x2b\x2d-\x3a\x3c-\x5b\x5d-\x7e]{0,4096}")
 _PATH = re.compile(r"/[!-~]{0,255}")
 PREFIX = "bromigos-site-"
 ANSWER_S, CLOSE_S = 20, 8
+SHORT = "/tmp"
+# A Unix socket's path has at most 107 bytes (sun_path's 108, with its end). In its temporary folder a browser makes
+# org.chromium.Chromium.XXXXXX/SingletonSocket (Chrome, Brave and the others: a shorter name), and stops at once with
+# "Socket path too long" when that doesn't fit. Eight more, for a longer name some day.
+SOCKET_PATH, SOCKET_ROOM = 107, len("/org.chromium.Chromium.XXXXXX/SingletonSocket") + 8
 MAX_ANSWER = 16 << 20
 
 
@@ -78,15 +89,35 @@ def _running(pid):
     return True
 
 
-def sweep(base=None):
+def sweep(*bases):
     """Delete the profiles of runs that were killed before they could: this user's folders of this
     program's name, whose program is gone."""
-    base = base or _base()
-    for name in os.listdir(base):
-        found = re.fullmatch(re.escape(PREFIX) + r"([0-9]{1,10})-[A-Za-z0-9_]+", name)
-        path = os.path.join(base, name)
-        if found and not _running(int(found.group(1))) and not os.path.islink(path) and os.lstat(path).st_uid == os.getuid():
-            shutil.rmtree(path, ignore_errors=True)
+    for base in bases or {_base(), SHORT}:
+        for name in os.listdir(base) if os.path.isdir(base) else ():
+            found = re.fullmatch(re.escape(PREFIX) + r"([0-9]{1,10})-[A-Za-z0-9_]+", name)
+            path = os.path.join(base, name)
+            with contextlib.suppress(FileNotFoundError):        # another run's, gone meanwhile
+                if found and not _running(int(found.group(1))) and not os.path.islink(path) and os.lstat(path).st_uid == os.getuid():
+                    shutil.rmtree(path, ignore_errors=True)
+
+
+def _temporary(folder):
+    """(the browser's temporary folder, whether it is outside `folder`): inside it when a socket's path fits there, else a
+    folder of its own in SHORT that only this user can open, with every folder on the way this user's or root's to change."""
+    inside = os.path.join(folder, "t")
+    if len(os.fsencode(inside)) + SOCKET_ROOM <= SOCKET_PATH:
+        os.mkdir(inside, 0o700)
+        return inside, False
+    try:
+        short = tempfile.mkdtemp(prefix=f"{PREFIX}{os.getpid()}-", dir=SHORT)
+    except OSError as e:
+        raise Problem(f"the browser needs a folder with a short path, and none could be made in {SHORT} ({e.strerror})") from None
+    try:
+        os.close(ownpath.checked(short))
+    except ownpath.Unsafe as e:
+        os.rmdir(short)
+        raise Problem(f"the browser needs a folder with a short path that is yours alone, and {e}") from None
+    return short, True
 
 
 def _delete(folder):
@@ -137,9 +168,12 @@ def _undisturbed():
 class Browser:
     """One browser on one profile folder, talked to over its own pipe."""
 
-    def __init__(self, program, folder, url, more=()):
-        for name in ("profile", "t"):
-            os.mkdir(os.path.join(folder, name), 0o700)
+    def __init__(self, program, folder, url, more=(), temporary=None):
+        os.mkdir(os.path.join(folder, "profile"), 0o700)
+        temporary = temporary or _temporary(folder)[0]
+        # What it says on stderr, for the reason when it stops by itself: in the run's own folder, deleted with it.
+        self._words = os.path.join(folder, "said")
+        self.status, self.answered = None, False
         argv = [program, f"--user-data-dir={folder}/profile", "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check",
                 "--disable-sync", "--disable-extensions", "--disable-background-mode", "--disable-breakpad", "--password-store=basic", "--new-window",
                 *more, url]
@@ -149,9 +183,9 @@ class Browser:
         high = [fcntl.fcntl(fd, fcntl.F_DUPFD_CLOEXEC, 10) for fd in (theirs_in, theirs_out)]
         null = os.devnull
         try:
-            self.pid = os.posix_spawn(program, argv, dict(os.environ, TMPDIR=f"{folder}/t"), setpgroup=0, file_actions=[
+            self.pid = os.posix_spawn(program, argv, dict(os.environ, TMPDIR=temporary), setpgroup=0, file_actions=[
                 (os.POSIX_SPAWN_OPEN, 0, null, os.O_RDONLY, 0), (os.POSIX_SPAWN_OPEN, 1, null, os.O_WRONLY, 0),
-                (os.POSIX_SPAWN_OPEN, 2, null, os.O_WRONLY, 0), (os.POSIX_SPAWN_DUP2, high[0], 3), (os.POSIX_SPAWN_DUP2, high[1], 4)])
+                (os.POSIX_SPAWN_OPEN, 2, self._words, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_APPEND, 0o600), (os.POSIX_SPAWN_DUP2, high[0], 3), (os.POSIX_SPAWN_DUP2, high[1], 4)])
         except OSError as e:
             self.pid = None
             raise Problem(f"the browser didn't start ({e.strerror})") from None
@@ -160,14 +194,46 @@ class Browser:
                 os.close(fd)
         self._held, self._id = b"", 0
 
-    def call(self, method, seconds=ANSWER_S):
+    def _reason(self):
+        """Why it stopped, from its last FATAL line, or ""."""
+        until = time.monotonic() + 1                # a browser started through a script has its words passed on by it
+        while True:
+            try:
+                with open(self._words, "rb") as f:
+                    f.seek(max(0, os.fstat(f.fileno()).st_size - (1 << 16)))
+                    found = re.findall(r":FATAL:[^\]\n]*\] *([^\n]+)", f.read().decode("utf-8", "replace"))
+            except OSError:
+                return ""
+            if found or time.monotonic() > until:
+                return "".join(c for c in found[-1] if c.isprintable()).strip().rstrip(".")[:200] if found else ""
+            time.sleep(0.05)
+
+    def _gone(self):
+        """The Problem for a browser that isn't there any more: closed, or stopped by itself, and then how and why."""
+        self._ended(3)
+        if self.status is None:
+            return Problem("the browser stopped answering before its sign-in could be read. Run this again.")
+        if self.status == 0 and self.answered:
+            return Problem("the browser was closed before its sign-in could be read. Run this again, and leave its window open until it is asked for.")
+        how = f"exit status {self.status}"
+        if self.status < 0:
+            with contextlib.suppress(ValueError):
+                how = signal.Signals(-self.status).name
+        reason = self._reason()
+        return Problem(f"the browser stopped by itself {'before its sign-in could be read' if self.answered else 'as it started'} ({how}). "
+                       + (f"It said: {reason}." if reason else "It gave no reason.") + " You closed nothing.")
+
+    def started(self):
+        """Wait until it answers: a browser that can't run says so now, not after the person was asked to sign in."""
+        self.call("Browser.getVersion")
+
+    def call(self, method, seconds=ANSWER_S, **params):
         """One command's result."""
         self._id += 1
-        gone = Problem("the browser was closed before its sign-in could be read. Run this again, and leave its window open until it is asked for.")
         try:
-            os.write(self._out, json.dumps({"id": self._id, "method": method}).encode() + b"\0")
+            os.write(self._out, json.dumps({"id": self._id, "method": method, "params": params}).encode() + b"\0")
         except OSError:
-            raise gone from None
+            raise self._gone() from None
         until = time.monotonic() + seconds
         while True:
             while b"\0" in self._held:
@@ -179,22 +245,25 @@ class Browser:
                 if isinstance(said, dict) and said.get("id") == self._id:
                     if not isinstance(said.get("result"), dict):
                         raise Problem("the browser wouldn't say what the site left in it")
+                    self.answered = True
                     return said["result"]
             left = until - time.monotonic()
             if left <= 0 or not select.select([self._in], [], [], left)[0]:
                 raise Problem("the browser didn't answer")
             data = os.read(self._in, 1 << 16)
             if not data:
-                raise gone
+                raise self._gone()
             self._held += data
             if len(self._held) > MAX_ANSWER:
                 raise Problem("the browser's answer was too long")
 
     def _ended(self, seconds):
         until = time.monotonic() + seconds
-        while self.pid is not None:
+        while self.pid is not None and self.status is None:
             try:
-                if os.waitpid(self.pid, os.WNOHANG)[0]:
+                pid, status = os.waitpid(self.pid, os.WNOHANG)
+                if pid:
+                    self.status = os.waitstatus_to_exitcode(status)
                     return True
             except ChildProcessError:
                 return True
@@ -225,9 +294,11 @@ def signed_in(program, url, hosts, wait, now=time.time, more=()):
     with _ends_cleanly():
         sweep()
         folder = tempfile.mkdtemp(prefix=f"{PREFIX}{os.getpid()}-", dir=_base())
-        browser = None
+        browser, temporary, outside = None, None, False
         try:
-            browser = Browser(program, folder, url, more)
+            temporary, outside = _temporary(folder)
+            browser = Browser(program, folder, url, more, temporary)
+            browser.started()
             wait()
             return own_cookies(browser.call("Storage.getCookies").get("cookies"), hosts, now())
         finally:
@@ -236,7 +307,11 @@ def signed_in(program, url, hosts, wait, now=time.time, more=()):
                     if browser is not None:
                         browser.close()
                 finally:
-                    _delete(folder)
+                    try:
+                        _delete(folder)
+                    finally:
+                        if outside:
+                            _delete(temporary)
 
 
 # ------------------------------------------------------------------ the cookies
