@@ -76,8 +76,9 @@ jobs:
           - name: Core Python tests
             folders: tests/account tests/console tests/drift tests/keyring tests/mascot tests/splash tests/storage tests/wake-on-lan
             # openssh: signs for real; python-rich: the drift shapes; rsync, npm: storage's copies and clean-up;
-            # zbar, python-qrcode, python-pillow: the sign-in's QR code; librsvg: the mascot in half-blocks
-            packages: openssh python-rich python-qrcode python-pillow python-numpy rsync npm zbar librsvg
+            # zbar, python-qrcode, python-pillow: the sign-in's QR code; librsvg: the mascot in half-blocks;
+            # sudo: the keyring's setup asks it
+            packages: openssh python-rich python-qrcode python-pillow python-numpy rsync npm zbar librsvg sudo
           - name: QR codes in every theme
             folders: tests/qr
             packages: python-qrcode python-pillow python-numpy zbar zxing-cpp
