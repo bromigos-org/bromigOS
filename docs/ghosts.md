@@ -545,8 +545,8 @@ lab's mail keeper sends (the engine's docs/mail.md, "Sending").
   does. `--no-wait` skips that.
 - `triage --company C`: `GET /v1/t/{c}/mail` (owners; the store's own view of the mailbox page,
   the engine's docs/sessions.md "The mailbox"). One list, most urgent first: what needs the
-  founder (sends waiting for his Send, "make this a filter?" proposals), the labels and filters
-  the keeper made for him (`label_create`, `filter_create`, `label_add`: "done for you", each
+  founder (sends waiting for their Send, "make this a filter?" proposals), the labels and filters
+  the keeper made for them (`label_create`, `filter_create`, `label_add`: "done for you", each
   with why and whether it can still be undone), the rest it did (archived, marked read, drafted),
   then each mailbox's last pass with its counts, and "dry run" while the lab has the keeper only
   say what it would do. `--json` gives the same items with their `rank` and `group`. A store

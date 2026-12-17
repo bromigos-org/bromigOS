@@ -241,7 +241,7 @@ class Guards(unittest.TestCase):
 
 
 class OnlyTheOwners(Base):
-    """One person's models, gateway and lab: his own asks, or the system's for him, and no one else's. Fails closed."""
+    """One person's models, gateway and lab: the owner's own asks, or the system's for the owner, and no one else's. Fails closed."""
 
     def nothing_ran(self):
         self.assertEqual(self.ghost.started, [], "no ghost session")
@@ -270,7 +270,7 @@ class OnlyTheOwners(Base):
     def test_another_companys_ask_is_refused(self):
         self.assertEqual(self.ask(company="other-co", **SYSTEM)[0], "refused")
         self.nothing_ran()
-        self.assertEqual(self.ask(**SYSTEM)[0], "done")        # the control: the same ask, his company
+        self.assertEqual(self.ask(**SYSTEM)[0], "done")        # the control: the same ask, the owner's company
 
     def test_an_ask_that_names_another_company_is_refused(self):
         state, said, _ = self.host().carry("example-co", {**SYSTEM, "ask_id": "a1", "op": "start", "card": "EXA-7", "company": "other-co"})
@@ -304,8 +304,8 @@ class OnlyTheOwners(Base):
         self.assertNotIn(OWNER, (self.root / "state" / "bromigos" / "builders.json").read_text())
 
     def test_via_is_kept_and_loosens_nothing(self):
-        his = {"by": "owner", "asked_by": {"sub": OWNER}}
-        for who in ({**his, "via": "brodec"}, {**his, "via": "BRODEC-DM"}, {**his, "via": ""}, {**his, "via": True}, {**his, "via": ["brodec-dm"]},
+        owners = {"by": "owner", "asked_by": {"sub": OWNER}}
+        for who in ({**owners, "via": "brodec"}, {**owners, "via": "BRODEC-DM"}, {**owners, "via": ""}, {**owners, "via": True}, {**owners, "via": ["brodec-dm"]},
                     {"by": "owner", "asked_by": {"sub": "someone-else"}, "via": "brodec-dm"}, {"by": "owner", "asked_by": None, "via": "brodec-dm"},
                     {"by": "owner", "via": "brodec-dm"}, {"asked_by": {"sub": OWNER}, "via": "brodec-dm"},
                     {"by": "lead", "asked_by": None, "via": "brodec-dm"}, {"by": "vector", "asked_by": {"sub": OWNER}, "via": "brodec-dm"}):
@@ -313,9 +313,9 @@ class OnlyTheOwners(Base):
                 with self.subTest(who=who, op=op):
                     self.assertEqual(self.ask(op=op, **who)[0], "refused")
         self.nothing_ran()
-        # his message in BRODEC, as the store hands it out: started, and the registry and the log say how it came
+        # the owner's message in BRODEC, as the store hands it out: started, and the registry and the log say how it came
         self.assertFalse(self.call("start_builder", {"company": "example-co", "card": "EXA-7"})[0])
-        self.st.asks[0].update(his, via="brodec-dm")
+        self.st.asks[0].update(owners, via="brodec-dm")
         said = []
         host = self.host(log=said.append)
         host.tick()
@@ -325,7 +325,7 @@ class OnlyTheOwners(Base):
         self.assertTrue(any("start" in w and "via brodec-dm" in w for w in said), said)
         # an ask with none (a click), or null, is as before, and nothing is made up
         for n, none in enumerate(({}, {"via": None}), 1):
-            state, _said, rec = host.carry("example-co", {"ask_id": f"b{n}", "op": "start", "card": f"EXA-{n}", **his, **none})
+            state, _said, rec = host.carry("example-co", {"ask_id": f"b{n}", "op": "start", "card": f"EXA-{n}", **owners, **none})
             self.assertEqual(state, "done")
             self.assertNotIn("via", rec)
 

@@ -1,6 +1,6 @@
 """This computer's own pages (lib/bromigos_localpage.py) and what `bromigos vector status` says
 when the session store refuses VECTOR's delegation (2026-12-14: the owner saw a bare page after
-`bromigos vector connect`, and a refused delegation told him to run `bromigos login`)."""
+`bromigos vector connect`, and a refused delegation told them to run `bromigos login`)."""
 
 import base64
 import http.server

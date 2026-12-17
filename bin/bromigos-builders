@@ -23,8 +23,8 @@ to review and the merge queue. Nothing here merges.
                                         write ~/.config/bromigos/builders.toml and turn the user service on
 
 --company and --owner-sub say whose builders these are: the companies this computer takes asks for, and the
-account id of the one person who may ask (himself, or VECTOR, the lead and the shift doctor for him). There is
-no default: without them the host takes nothing. Only his user may be able to write its settings and state.
+account id of the one person who may ask (that person, or VECTOR, the lead and the shift doctor for them). There is
+no default: without them the host takes nothing. Only the owner's user may be able to write its settings and state.
 
 start, steer, stop and queue-pr go through the store as VECTOR's seat, the same path the lab's lead
 uses, so the host is the one that carries every ask out. `--company` (before the command) picks the company
