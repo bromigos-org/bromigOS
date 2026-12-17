@@ -8,6 +8,7 @@
 //! unquoted `#` would start a YAML comment, so a colour must be quoted.
 
 use std::collections::{BTreeSet, HashMap};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -314,6 +315,67 @@ fn recorded_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/theme_lazygit")
 }
 
+fn create_recording_dir(dir: &Path, fixtures: &Path) -> io::Result<PathBuf> {
+    let fixtures = std::fs::canonicalize(fixtures)?;
+    let destination = match std::fs::canonicalize(dir) {
+        Ok(path) => path,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {
+            // Only the final directory can be new. Resolve its parent before creating it.
+            let (Some(parent), Some(name)) = (dir.parent(), dir.file_name()) else {
+                return Err(err);
+            };
+            let parent = if parent.as_os_str().is_empty() {
+                Path::new(".")
+            } else {
+                parent
+            };
+            parent.canonicalize()?.join(name)
+        }
+        Err(err) => return Err(err),
+    };
+    if destination.starts_with(fixtures) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "record somewhere new, outside theme_lazygit/",
+        ));
+    }
+    std::fs::create_dir(&destination)?;
+    Ok(destination)
+}
+
+#[test]
+fn recording_destination_stays_outside_fixtures() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let fixtures = root.join("theme_lazygit");
+    std::fs::create_dir(&fixtures).unwrap();
+    std::fs::create_dir(fixtures.join("nested")).unwrap();
+    std::os::unix::fs::symlink(&fixtures, root.join("alias")).unwrap();
+
+    for destination in [
+        fixtures.join("new"),
+        fixtures.join("nested/new"),
+        root.join("alias/new"),
+        fixtures.join("nested/../new"),
+        fixtures.clone(),
+    ] {
+        let result = create_recording_dir(&destination, &fixtures);
+        assert!(
+            matches!(result, Err(ref err) if err.kind() == io::ErrorKind::PermissionDenied),
+            "expected {} to be refused, got {result:?}",
+            destination.display()
+        );
+    }
+    assert!(!fixtures.join("new").exists());
+    assert!(!fixtures.join("nested/new").exists());
+
+    let sibling = root.join("theme_lazygit-new");
+    let created = create_recording_dir(&sibling, &fixtures).unwrap();
+    assert_eq!(created, sibling.canonicalize().unwrap());
+    assert!(sibling.is_dir());
+    assert!(create_recording_dir(&sibling, &fixtures).is_err());
+}
+
 /// Two broken versions of wick's file, each refused by lazygit 0.66.3 (see the recording):
 /// a colour that isn't a list, and a list whose colour is unquoted (so `#` begins a comment).
 fn broken(wick: &str) -> [(&'static str, String); 2] {
@@ -565,14 +627,7 @@ fn lazygit_itself_loads_every_world() {
         let which = std::env::var("BROMIGOS_RECORD_LAZYGIT").expect(
             "BROMIGOS_RECORD_LAZYGIT=<which lazygit, how got> goes with BROMIGOS_RECORD_LAZYGIT_TO",
         );
-        let ours = std::fs::canonicalize(recorded_dir()).unwrap();
-        if let Ok(there) = std::fs::canonicalize(&dir) {
-            assert_ne!(
-                there, ours,
-                "record somewhere new, not into theme_lazygit/ itself"
-            );
-        }
-        std::fs::create_dir(&dir).unwrap_or_else(|e| {
+        let dir = create_recording_dir(&dir, &recorded_dir()).unwrap_or_else(|e| {
             panic!(
                 "{}: {e} (the recording goes to a new directory)",
                 dir.display()
