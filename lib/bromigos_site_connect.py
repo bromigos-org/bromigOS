@@ -46,6 +46,7 @@ _VALUE = re.compile(r"[\x21\x23-\x2b\x2d-\x3a\x3c-\x5b\x5d-\x7e]{0,4096}")
 _PATH = re.compile(r"/[!-~]{0,255}")
 PREFIX = "bromigos-site-"
 ANSWER_S, CLOSE_S = 20, 8
+START_S = 60            # a browser's first start on a slow or busy computer: its profile, its sandbox, its extensions
 SHORT = "/tmp"
 # A Unix socket's path has at most 107 bytes (sun_path's 108, with its end). In its temporary folder a browser makes
 # org.chromium.Chromium.XXXXXX/SingletonSocket (Chrome, Brave and the others: a shorter name), and stops at once with
@@ -194,9 +195,9 @@ class Browser:
                 os.close(fd)
         self._held, self._id = b"", 0
 
-    def _reason(self):
+    def _reason(self, wait=1):
         """Why it stopped, from its last FATAL line, or ""."""
-        until = time.monotonic() + 1                # a browser started through a script has its words passed on by it
+        until = time.monotonic() + wait                # a browser started through a script has its words passed on by it
         while True:
             try:
                 with open(self._words, "rb") as f:
@@ -225,7 +226,7 @@ class Browser:
 
     def started(self):
         """Wait until it answers: a browser that can't run says so now, not after the person was asked to sign in."""
-        self.call("Browser.getVersion")
+        self.call("Browser.getVersion", START_S)
 
     def call(self, method, seconds=ANSWER_S, **params):
         """One command's result."""
@@ -249,7 +250,10 @@ class Browser:
                     return said["result"]
             left = until - time.monotonic()
             if left <= 0 or not select.select([self._in], [], [], left)[0]:
-                raise Problem("the browser didn't answer")
+                if self._ended(0):                  # it stopped by itself and left the pipe open, as a script that ran it may
+                    raise self._gone()
+                reason = self._reason(0)
+                raise Problem(f"the browser didn't answer in {seconds} s" + (f". It said: {reason}" if reason else ""))
             data = os.read(self._in, 1 << 16)
             if not data:
                 raise self._gone()
