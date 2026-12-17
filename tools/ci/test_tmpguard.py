@@ -27,6 +27,9 @@ CLEAN = """
         def test_context(self):
             self.enterContext(tempfile.TemporaryDirectory())
 
+        def test_pulseaudios_own(self):
+            tempfile.mkdtemp(prefix="pulse-")           # its client library's, kept: not a test's
+
         def test_cleanup(self):
             made = tempfile.mkdtemp()
             self.addCleanup(shutil.rmtree, made, True)
@@ -84,7 +87,7 @@ class Unittest(Base):
     def test_a_suite_that_cleans_up_passes(self):
         done = self.guard(CLEAN)
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("Ran 3 tests", done.stderr)
+        self.assertIn("Ran 4 tests", done.stderr)
         self.assertNotIn("tmpguard:", done.stderr)
 
     def test_a_leak_fails_the_run_and_names_its_test(self):

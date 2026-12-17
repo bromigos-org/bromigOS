@@ -35,9 +35,13 @@ __all__ = ["GuardResult", "child", "left_behind", "main"]
 CHILD = "--tmpguard-child"
 
 
+# PulseAudio's client library makes one /tmp/pulse-* for a user with no XDG_RUNTIME_DIR and keeps it: not a test's.
+NOT_A_TESTS = ("pulse-",)
+
+
 def _listing(folder: str) -> list:
     try:
-        return os.listdir(folder) if folder else []
+        return [n for n in os.listdir(folder) if not n.startswith(NOT_A_TESTS)] if folder else []
     except OSError:
         return []
 
