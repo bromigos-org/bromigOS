@@ -15,11 +15,13 @@ The keys are made here from pieces, so no whole key is written in this file.
 """
 import base64
 import contextlib
+import getpass
 import io
 import json
 import socket
 import threading
 import time
+import warnings
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
@@ -50,6 +52,11 @@ class FakeStripe(ThreadingHTTPServer):
         self.oversized = False      # True: a whole balance padded past SK.MAX_ANSWER, with its length
         self.endless = False        # True: no length, and bytes until the client hangs up
         self.trickle = False        # True: no length, one byte every tenth of a second
+        self.balance_override = None
+        self.raw_balance = None
+        self.length_override = None
+        self.late_eof = False
+        self.closed_late = threading.Event()
         self.thread = threading.Thread(target=self.serve_forever, daemon=True)
         self.thread.start()
 
@@ -147,9 +154,26 @@ class StripeHandler(BaseHTTPRequestHandler):
         if srv.known[key] == "no_balance":
             return self.error(403, "invalid_request_error",
                               f"The provided key '{key[:8]}***{key[-4:]}' does not have the required permissions for this endpoint.")
-        self.send(200, {"object": "balance", "livemode": False,
-                        "available": [{"amount": 0, "currency": "usd", "source_types": {"card": 0}}],
-                        "pending": [{"amount": 0, "currency": "usd", "source_types": {"card": 0}}]})
+        balance = {"object": "balance", "livemode": False,
+                   "available": [{"amount": 0, "currency": "usd", "source_types": {"card": 0}}],
+                   "pending": [{"amount": 0, "currency": "usd", "source_types": {"card": 0}}]}
+        if srv.raw_balance is not None or srv.length_override is not None or srv.late_eof:
+            raw = srv.raw_balance if srv.raw_balance is not None else json.dumps(balance).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            if not srv.late_eof:
+                self.send_header("Content-Length", srv.length_override or str(len(raw)))
+            self.end_headers()
+            if srv.late_eof:
+                # Each pause is shorter than the client's socket timeout, but together they
+                # put EOF past the request deadline. The JSON itself arrives in time.
+                time.sleep(0.4)
+            self.wfile.write(raw)
+            if srv.late_eof:
+                time.sleep(0.6)
+                srv.closed_late.set()
+        else:
+            self.send(200, srv.balance_override if srv.balance_override is not None else balance)
 
     def do_GET(self):
         self.answer("GET")
@@ -265,6 +289,12 @@ class StripeCheck(Base):
         self.assertEqual((ok, why), (False, "Stripe couldn't be reached (no connection, or no answer in time)"))
         self.assertLess(time.monotonic() - started, 3, "the whole read is held to the time limit")
 
+    def test_complete_balance_with_late_eof_is_refused(self):
+        self.stripe.late_eof = True
+        ok, why = SK.accepted(TEST_KEY, base=self.stripe.base, timeout=0.75)
+        self.assertEqual((ok, why), (False, "Stripe couldn't be reached (no connection, or no answer in time)"))
+        self.assertFalse(self.stripe.closed_late.is_set(), "the client returned before the server sent EOF")
+
     def test_the_shape_of_a_test_key(self):
         self.assertEqual(SK.refusal(TEST_KEY), "")
         self.assertEqual(SK.refusal(RESTRICTED_KEY), "")
@@ -319,6 +349,18 @@ class ConnectStripe(Base):
         self.assertEqual(self.stored(), {"token": RESTRICTED_KEY})
         self.assertNotIn(RESTRICTED_KEY, out + err)
 
+    def test_refuses_to_prompt_if_terminal_echo_cannot_be_disabled(self):
+        def visible(_prompt):
+            warnings.warn("Can not control echo on the terminal.", getpass.GetPassWarning)
+            return TEST_KEY
+
+        with mock.patch("getpass.getpass", visible):
+            code, _out, err = self.run_stripe("--company", "example-co", stdin=Tty(""))
+        self.assertEqual(code, G.DENIED)
+        self.assertIn("can't hide", err)
+        self.assertEqual(self.stripe.requests, [])
+        self.assertEqual(self.store.requests, [])
+
     def test_a_live_key_is_refused_before_anything_is_sent(self):
         for key in LIVE_KEYS:
             code, out, err = self.run_stripe("--company", "example-co", key=key)
@@ -350,6 +392,33 @@ class ConnectStripe(Base):
         self.assertIn("Nothing was stored.", err)
         self.assertIsNone(self.stored())
         self.assertEqual(self.store.command.tools, {})
+
+    def test_an_incomplete_balance_stores_nothing(self):
+        # Stripe Balance attributes, API version 2024-06-20:
+        # https://docs.stripe.com/api/balance/balance_object
+        for fields in ({}, {"available": []}, {"pending": []},
+                       {"available": {}, "pending": []},
+                       {"available": [], "pending": [{"currency": "usd"}]}):
+            with self.subTest(fields=fields):
+                self.stripe.balance_override = {"object": "balance", "livemode": False, **fields}
+                code, _out, err = self.run_stripe("--company", "example-co", key=TEST_KEY)
+                self.assertEqual(code, G.DENIED)
+                self.assertIn("wasn't a balance", err)
+                self.assertEqual(self.store.requests, [])
+
+    def test_a_malformed_content_length_stores_nothing(self):
+        self.stripe.length_override = "9" * 5000
+        code, _out, err = self.run_stripe("--company", "example-co", key=TEST_KEY)
+        self.assertEqual(code, G.DENIED)
+        self.assertIn("cut off or malformed", err)
+        self.assertEqual(self.store.requests, [])
+
+    def test_deeply_nested_json_stores_nothing(self):
+        self.stripe.raw_balance = b"[" * 20000 + b"0" + b"]" * 20000
+        code, _out, err = self.run_stripe("--company", "example-co", key=TEST_KEY)
+        self.assertEqual(code, G.DENIED)
+        self.assertIn("wasn't a balance", err)
+        self.assertEqual(self.store.requests, [])
 
     def test_not_a_test_key_or_wrong_options_send_nothing(self):
         for argv, key in ((("--company", "example-co"), PUBLISHABLE), (("--company", "example-co"), "not-a-stripe-key"),

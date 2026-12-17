@@ -226,9 +226,11 @@ Discord didn't take, too), 4 the store didn't answer (the last list kept on this
 shown, with its age), 5 the lab didn't report a new connection, or a test message's outcome, in
 the time it takes.
 """
+import getpass
 import json
 import os
 import sys
+import warnings
 
 here = os.path.dirname(os.path.realpath(__file__))
 for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib/bromigos/lib")):
@@ -1059,7 +1061,14 @@ def tool(kind, argv, check=None):
             fields = {"client_id": client_id, "client_secret": G.read_secret("Client secret (not shown): ")}
         elif kind == "stripe":
             # A live key is refused here, before Stripe or the lab hears of it; a key Stripe refuses is not stored.
-            fields = {"token": G.read_secret("Stripe test key (not shown): ")}
+            with warnings.catch_warnings():
+                # getpass warns before falling back to input with echo enabled.
+                warnings.simplefilter("error", getpass.GetPassWarning)
+                try:
+                    fields = {"token": G.read_secret("Stripe test key (not shown): ")}
+                except getpass.GetPassWarning:
+                    say("this terminal can't hide the key. Use a terminal with hidden input. Nothing was stored.")
+                    return G.DENIED
             why = SK.refusal(fields["token"])
             if why:
                 fields = None

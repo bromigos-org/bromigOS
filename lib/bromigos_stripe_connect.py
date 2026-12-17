@@ -40,6 +40,8 @@ import time
 import urllib.error
 import urllib.request
 
+from bromigos_ghosts import WaitOver, limited
+
 API = "https://api.stripe.com"
 CONNECTION = "stripe"
 TEST_KEY_RE = re.compile(r"(?:sk|rk)_test_[A-Za-z0-9]{10,247}")
@@ -55,13 +57,15 @@ class _TooLong(Exception):
 def _read_bounded(answer, deadline: float) -> bytes:
     """The answer's body, at most MAX_ANSWER bytes, read by `deadline` (time.monotonic()).
     Too long: _TooLong. Shorter than its Content-Length: http.client.IncompleteRead. Past the
-    deadline: TimeoutError. The socket's own timeout still bounds each single read."""
+    deadline: TimeoutError. The caller also sets a wall-clock timer to interrupt blocking I/O."""
     raw = b""
     read = getattr(answer, "read1", answer.read)   # read1: what has come, never waiting to fill n
     while True:
-        if time.monotonic() > deadline:
+        if time.monotonic() >= deadline:
             raise TimeoutError
         chunk = read(min(8192, MAX_ANSWER + 1 - len(raw)))
+        if time.monotonic() >= deadline:
+            raise TimeoutError
         if not chunk:
             break
         raw += chunk
@@ -84,6 +88,17 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 _OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def _balance_entries(entries):
+    # https://docs.stripe.com/api/balance/balance_object (API version 2024-06-20)
+    return isinstance(entries, list) and all(
+        isinstance(entry, dict)
+        and type(entry.get("amount")) is int
+        and isinstance(entry.get("currency"), str)
+        and re.fullmatch(r"[a-z]{3}", entry["currency"]) is not None
+        for entry in entries
+    )
 
 
 def refusal(key: str) -> str:
@@ -109,16 +124,17 @@ def accepted(key: str, base: str = API, timeout: float = 20, opener=_OPENER.open
     auth = None
     deadline = time.monotonic() + timeout
     try:
-        with opener(req, timeout=timeout) as answer:
+        with limited(timeout), opener(req, timeout=timeout) as answer:
             status, raw = answer.status, _read_bounded(answer, deadline)
     except _TooLong:
         return False, "Stripe's answer was too long to be a balance: try again in a minute"
     except urllib.error.HTTPError as error:
         status, raw = error.code, b""
-    except (urllib.error.URLError, OSError):
+        error.close()
+    except (urllib.error.URLError, OSError, WaitOver):
         # Fixed words: an error's own text is never printed (it could quote what was sent).
         return False, "Stripe couldn't be reached (no connection, or no answer in time)"
-    except http.client.HTTPException:
+    except (http.client.HTTPException, ValueError):
         # A cut-off or malformed answer (IncompleteRead, BadStatusLine, ...).
         return False, "Stripe's answer was cut off or malformed: try again in a minute"
     if 300 <= status < 400:
@@ -132,9 +148,10 @@ def accepted(key: str, base: str = API, timeout: float = 20, opener=_OPENER.open
         return False, f"Stripe answered {status}, not the balance: try again in a minute"
     try:
         doc = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         doc = None
-    if not isinstance(doc, dict) or doc.get("object") != "balance":
+    if (not isinstance(doc, dict) or doc.get("object") != "balance"
+            or not all(_balance_entries(doc.get(field)) for field in ("available", "pending"))):
         return False, "Stripe's answer wasn't a balance: try again in a minute"
     if doc.get("livemode") is not False:
         return False, "Stripe says this key is in live mode: only a test key is taken here"
