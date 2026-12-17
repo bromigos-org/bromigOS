@@ -8,7 +8,9 @@ Testing payments needs a key from Stripe's test mode. A founder hands one to the
     lab. So is a publishable key (`pk_`), which isn't a secret;
   * Stripe is asked whether it knows the key: one `GET /v1/balance`, the key as the Basic auth
     user name. Only a 200 answer in test mode (`"livemode": false`) passes. A key Stripe refuses
-    (401), one that may not read the balance (403), or no answer, is not stored;
+    (401), one that may not read the balance (403), or no answer, is not stored. The answer is
+    read with a bound: over 64 KiB, cut short of its Content-Length, or not finished within the
+    time limit, and it is refused too;
   * then the lab's connections receiver keeps it as the company's `stripe` connection
     (POST /v1/connect/tools/store, as `bromigos connect token` does).
 
@@ -34,6 +36,7 @@ import base64
 import http.client
 import json
 import re
+import time
 import urllib.error
 import urllib.request
 
@@ -42,6 +45,34 @@ CONNECTION = "stripe"
 TEST_KEY_RE = re.compile(r"(?:sk|rk)_test_[A-Za-z0-9]{10,247}")
 LIVE_PREFIXES = ("sk_live_", "rk_live_")
 PUBLISHABLE_PREFIXES = ("pk_test_", "pk_live_")
+MAX_ANSWER = 64 * 1024   # a balance is a few hundred bytes; past this it isn't one
+
+
+class _TooLong(Exception):
+    pass
+
+
+def _read_bounded(answer, deadline: float) -> bytes:
+    """The answer's body, at most MAX_ANSWER bytes, read by `deadline` (time.monotonic()).
+    Too long: _TooLong. Shorter than its Content-Length: http.client.IncompleteRead. Past the
+    deadline: TimeoutError. The socket's own timeout still bounds each single read."""
+    raw = b""
+    read = getattr(answer, "read1", answer.read)   # read1: what has come, never waiting to fill n
+    while True:
+        if time.monotonic() > deadline:
+            raise TimeoutError
+        chunk = read(min(8192, MAX_ANSWER + 1 - len(raw)))
+        if not chunk:
+            break
+        raw += chunk
+        if len(raw) > MAX_ANSWER:
+            raise _TooLong
+    getheader = getattr(answer, "getheader", None)
+    length = getheader("Content-Length") if getheader else None
+    if length is not None and (not length.strip().isdigit() or int(length) != len(raw)):
+        # read(n) stops quietly when the connection closes early; the promised length says it did.
+        raise http.client.IncompleteRead(raw)
+    return raw
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -76,9 +107,12 @@ def accepted(key: str, base: str = API, timeout: float = 20, opener=_OPENER.open
     req = urllib.request.Request(base.rstrip("/") + "/v1/balance", method="GET",
                                  headers={"Authorization": "Basic " + auth, "User-Agent": "bromigos-connect"})
     auth = None
+    deadline = time.monotonic() + timeout
     try:
         with opener(req, timeout=timeout) as answer:
-            status, raw = answer.status, answer.read()   # all of it: a cut-off body raises IncompleteRead
+            status, raw = answer.status, _read_bounded(answer, deadline)
+    except _TooLong:
+        return False, "Stripe's answer was too long to be a balance: try again in a minute"
     except urllib.error.HTTPError as error:
         status, raw = error.code, b""
     except (urllib.error.URLError, OSError):

@@ -632,7 +632,7 @@ bromigos connect stripe --company example-co
 It asks for the key without showing it (or reads one line from a pipe). In Stripe's dashboard, turn on Test mode and copy the secret key under Developers, API keys. Then:
 
 1. Only a test key is taken: a secret key that starts `sk_test_`, or a restricted key that starts `rk_test_`. A live key (`sk_live_`, `rk_live_`) moves real money, so it is refused before anything is sent, to Stripe or to the lab. A publishable key (`pk_`) is refused too: it isn't a secret.
-2. Stripe is asked whether it accepts the key: one read of the test account's balance (`GET https://api.stripe.com/v1/balance`, the key as the user name). A key Stripe refuses is not stored, and neither is a restricted key that may not read the balance (give it Balance: Read) or a key Stripe can't be asked about right now. Exit 3.
+2. Stripe is asked whether it accepts the key: one read of the test account's balance (`GET https://api.stripe.com/v1/balance`, the key as the user name). A key Stripe refuses is not stored, and neither is a restricted key that may not read the balance (give it Balance: Read) or a key Stripe can't be asked about right now. An answer that isn't a whole balance (cut off, over 64 KiB, or not finished within the 20-second limit) doesn't count either. Exit 3.
 3. The lab's receiver keeps it as the company's `stripe` connection (`POST /v1/connect/tools/store`), and the command waits for the lab's report as `connect token` does. `--no-wait` stops after the hand-over.
 
 The key is never printed: the command says only how it ends, and nothing of what Stripe answers but its status. The lab's settings must name a `stripe` connection for the company, as they name every token; a lab that doesn't refuses it by name.

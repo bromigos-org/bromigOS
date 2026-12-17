@@ -19,6 +19,7 @@ import io
 import json
 import socket
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
@@ -46,6 +47,9 @@ class FakeStripe(ThreadingHTTPServer):
         self.answer_status = None   # set to answer every request with this status (a 5xx, a 429)
         self.redirect_to = None     # set to an address: answer every request with a 302 there
         self.cut_off = False        # True: promise a longer body than is sent, then close
+        self.oversized = False      # True: a whole balance padded past SK.MAX_ANSWER, with its length
+        self.endless = False        # True: no length, and bytes until the client hangs up
+        self.trickle = False        # True: no length, one byte every tenth of a second
         self.thread = threading.Thread(target=self.serve_forever, daemon=True)
         self.thread.start()
 
@@ -108,6 +112,29 @@ class StripeHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b'{"object": "bal')
             self.close_connection = True
+            return None
+        if srv.oversized:
+            raw = json.dumps({"object": "balance", "livemode": False, "available": [], "pending": [],
+                              "pad": "x" * (SK.MAX_ANSWER + 10)}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            with contextlib.suppress(OSError):
+                self.wfile.write(raw)
+            return None
+        if srv.endless or srv.trickle:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.close_connection = True
+            with contextlib.suppress(OSError):
+                self.wfile.write(b'{"object": "balance", "livemode": false, "pad": "')
+                for _ in range(100000 if srv.endless else 100):
+                    self.wfile.write(b"x" * 4096 if srv.endless else b"x")
+                    self.wfile.flush()
+                    if srv.trickle:
+                        time.sleep(0.1)
             return None
         if srv.answer_status:
             return self.error(srv.answer_status, "api_error", "Something went wrong on Stripe's end.")
@@ -222,6 +249,22 @@ class StripeCheck(Base):
         ok, why = SK.accepted(TEST_KEY, base=self.stripe.base)
         self.assertEqual((ok, why), (False, "Stripe's answer was cut off or malformed: try again in a minute"))
 
+    def test_an_answer_too_big_or_endless_is_refused(self):
+        for mode in ("oversized", "endless"):
+            setattr(self.stripe, mode, True)
+            started = time.monotonic()
+            ok, why = SK.accepted(TEST_KEY, base=self.stripe.base, timeout=5)
+            self.assertEqual((ok, why), (False, "Stripe's answer was too long to be a balance: try again in a minute"), mode)
+            self.assertLess(time.monotonic() - started, 5, mode)
+            setattr(self.stripe, mode, False)
+
+    def test_an_answer_that_trickles_past_the_time_limit_is_refused(self):
+        self.stripe.trickle = True
+        started = time.monotonic()
+        ok, why = SK.accepted(TEST_KEY, base=self.stripe.base, timeout=1)
+        self.assertEqual((ok, why), (False, "Stripe couldn't be reached (no connection, or no answer in time)"))
+        self.assertLess(time.monotonic() - started, 3, "the whole read is held to the time limit")
+
     def test_the_shape_of_a_test_key(self):
         self.assertEqual(SK.refusal(TEST_KEY), "")
         self.assertEqual(SK.refusal(RESTRICTED_KEY), "")
@@ -296,6 +339,15 @@ class ConnectStripe(Base):
             self.assertIn("Nothing was stored.", err)
             self.assertNotIn(key[-4:], out + err)
         self.assertEqual([r[2] for r in self.stripe.requests], [UNKNOWN_KEY, NO_BALANCE_KEY])
+        self.assertIsNone(self.stored())
+        self.assertEqual(self.store.command.tools, {})
+
+    def test_an_oversized_answer_stores_nothing(self):
+        self.stripe.oversized = True
+        code, out, err = self.run_stripe("--company", "example-co", key=TEST_KEY)
+        self.assertEqual(code, G.DENIED, out + err)
+        self.assertIn("too long to be a balance", err)
+        self.assertIn("Nothing was stored.", err)
         self.assertIsNone(self.stored())
         self.assertEqual(self.store.command.tools, {})
 
