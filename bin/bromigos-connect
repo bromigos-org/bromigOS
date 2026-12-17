@@ -195,16 +195,6 @@ and the Lab board show the same list.
       --check                         open nothing and store nothing: only ask whether the lab
                                       would keep this site's sign-in
       --remove                        remove that site's sign-in from the lab (no --account)
-  bromigos connect stripe --company NAME
-                                      the company's Stripe test key, for testing payments: asks
-                                      the key without showing it (or reads it from a pipe). Only a
-                                      test key is taken (sk_test_, or rk_test_ for a restricted
-                                      one); a live key is refused before anything is sent. Stripe
-                                      is asked whether it accepts the key (one read of the test
-                                      balance); a key it refuses is not stored. Then the lab keeps
-                                      it as the company's stripe connection and waits as token
-                                      does. A founder only
-      --no-wait                       hand it over and stop
   bromigos connect claude             add a Claude subscription to the Claude pool, which every
                                       company's agents share: `claude setup-token` runs here (the
                                       browser sign-in); its token is never shown or written down,
@@ -226,11 +216,9 @@ Discord didn't take, too), 4 the store didn't answer (the last list kept on this
 shown, with its age), 5 the lab didn't report a new connection, or a test message's outcome, in
 the time it takes.
 """
-import getpass
 import json
 import os
 import sys
-import warnings
 
 here = os.path.dirname(os.path.realpath(__file__))
 for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib/bromigos/lib")):
@@ -243,7 +231,6 @@ import bromigos_claude_connect as CC  # noqa: E402
 import bromigos_gcloud_connect as GC  # noqa: E402
 import bromigos_gsetup as GS  # noqa: E402
 import bromigos_site_connect as SC  # noqa: E402
-import bromigos_stripe_connect as SK  # noqa: E402
 import bromigos_term as T  # noqa: E402
 
 USAGE = __doc__.split("\n\n", 1)[1]
@@ -1007,6 +994,9 @@ def loopback(store, url, state, port, no_browser):
 def tool(kind, argv, check=None):
     """`connect admin`, `connect token` and `connect stripe`: one company's client, token or Stripe
     test key, read hidden here. `check` proves a Stripe key with Stripe (SK.accepted)."""
+    if kind == "stripe":
+        import bromigos_stripe_connect as SK
+
     args, got = list(argv), {}
     while args:
         a = args.pop(0)
@@ -1060,6 +1050,9 @@ def tool(kind, argv, check=None):
                 return G.BAD
             fields = {"client_id": client_id, "client_secret": G.read_secret("Client secret (not shown): ")}
         elif kind == "stripe":
+            import getpass
+            import warnings
+
             # A live key is refused here, before Stripe or the lab hears of it; a key Stripe refuses is not stored.
             with warnings.catch_warnings():
                 # getpass warns before falling back to input with echo enabled.
@@ -1415,6 +1408,22 @@ def claude(argv, setup=None, check=None):
         return e.code
 
 
+STRIPE_USAGE = """\
+
+Testing payments
+  bromigos connect stripe --company NAME
+                                      the company's Stripe test key, for testing payments: asks
+                                      the key without showing it (or reads it from a pipe). Only a
+                                      test key is taken (sk_test_, or rk_test_ for a restricted
+                                      one); a live key is refused before anything is sent. Stripe
+                                      is asked whether it accepts the key (one read of the test
+                                      balance); a key it refuses is not stored. Then the lab keeps
+                                      it as the company's stripe connection and waits as token
+                                      does. A founder only
+      --no-wait                       hand it over and stop
+"""
+
+
 def main(argv):
     if argv[:1] == ["claude"] and not any(a in ("-h", "--help") for a in argv):
         return claude(argv[1:])
@@ -1432,7 +1441,7 @@ def main(argv):
         return github(argv[1:])
     args, got = list(argv), {}
     if any(a in ("-h", "--help", "help") for a in args):
-        print(USAGE)
+        print(USAGE + STRIPE_USAGE)
         return G.OK
     while args:
         a = args.pop(0)
