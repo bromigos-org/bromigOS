@@ -12,7 +12,8 @@
 // store says it moved, a job's ring fills when a step finishes, a day's bar grows when work starts,
 // and a slow pulse runs along the Checks track only while Actions runs are going. Reduced motion
 // turns all of it off; the picture is complete without it.
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { MergeEntry, MergeEvent, MergeRepo, MergeRun } from "@/lib/api/types";
 import * as echarts from "echarts/core";
 import { BarChart, ScatterChart } from "echarts/charts";
 import { GridComponent, TooltipComponent } from "echarts/components";
@@ -332,14 +333,121 @@ function Checks({ runs, cos, now }: { runs: FlowRun[]; cos: Map<string, OvCompan
   );
 }
 
-export function Flow({ fl, cos, only, now }: { fl: FlowLine | null; cos: Map<string, OvCompany>; only: Set<string>; now: number }) {
+function duration(s: number | null) {
+  if (s === null) return "—";
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.floor(s / 60)} min`;
+  return `${Math.floor(s / 3600)} h ${String(Math.floor(s / 60) % 60).padStart(2, "0")}`;
+}
+
+function GitHub({ url, label }: { url: string | null; label: string }) {
+  const hint = `Open ${label} on GitHub`;
+  return url ? <a className="ml-link" href={url} target="_blank" rel="noopener noreferrer" title={hint} aria-label={hint}><Icon id="i-open" size={16} /></a> : null;
+}
+
+const verdicts = { green: "Green", red: "Red", held: "Held", pending: "Pending", nochecks: "No checks" };
+
+function MergeCar({ item, now }: { item: MergeEntry | MergeEvent; now: number }) {
+  const entry = "doing" in item ? item : null;
+  const event = "what" in item ? item : null;
+  const test = entry?.doing === "testing" ? entry : null;
+  const out = event && event.what !== "merged";
+  const done = test?.runs.filter((r) => r.status === "completed").length ?? 0;
+  const failed = out || test?.verdict === "red" || test?.verdict === "held";
+  const state = failed ? "failed" : test?.verdict === "green" || event ? "passed" : test?.verdict === "nochecks" ? "skipped"
+    : test?.runs.some((r) => r.running) ? "running" : "queued";
+  const elapsed = event ? (event.at ? `${since(event.at, now)} ago` : "") : duration(test ? test.testing_s : entry?.waited_s ?? null);
+  const who = castGhost(item.ghost);
+  const hint = [item.title, event?.why, test?.failing.join(", "), entry?.doing === "deferred" && "Conflicts with work ahead of it",
+    item.open && "Open this session"].filter(Boolean).join(". ");
+  const Body = item.open ? "a" : "span";
+  return <div className={`ml-car ml-${state}`}>
+    <Body className="ml-body" href={hrefOf(item.open)} title={hint}>
+      {entry && <span className="ml-num">{entry.position}</span>}
+      {test && <span className="ml-verdict" title={`${done} of ${test.runs.length} runs finished`}>
+        <svg className="fl-ring" width="30" height="30" aria-hidden="true">
+          <circle className="fl-ring-bg" cx="15" cy="15" r="13" />
+          <circle className="fl-ring-fg" cx="15" cy="15" r="13" pathLength="1" strokeDasharray="1"
+            strokeDashoffset={test.runs.length ? 1 - done / test.runs.length : 1} transform="rotate(-90 15 15)" />
+        </svg><i className="ml-mark" aria-hidden="true" />
+      </span>}
+      {who && <Face ghost={item.ghost} size={28} tone="quiet" />}
+      <span className="ml-copy"><strong>{item.title}</strong>
+        <span className="ml-meta"><span>{who?.callsign ?? (entry ? "A person" : "")}</span>
+          {entry?.front && <span className="ml-passed">Front</span>}
+          {entry?.doing === "deferred" && <span className="ml-late">Deferred</span>}
+          {test && <span className={`ml-${state}`}>{test.verdict ? verdicts[test.verdict] : "Unknown"} · {done}/{test.runs.length}</span>}
+          {event?.shadow && <span>Watching only</span>}
+          {out && <span className="ml-failed"><i className="ml-mark" aria-hidden="true" /> {event.why || "No reason given"}</span>}
+          <span className="ml-num">{elapsed}</span>
+        </span>
+      </span>
+    </Body>
+    <GitHub url={item.pr_url} label={`the pull request for ${item.title}`} />
+  </div>;
+}
+
+function MergeRunRow({ run }: { run: MergeRun }) {
+  const state = run.running ? "running" : !run.conclusion ? "queued" : run.conclusion === "success" ? "passed"
+    : ["neutral", "skipped", "cancelled"].includes(run.conclusion) ? "skipped" : "failed";
+  return <div className="ml-run">
+    <strong>{run.name}</strong><span className={`ml-${state}`}><i className="ml-mark" aria-hidden="true" /> {(run.conclusion || run.status || "unknown").replaceAll("_", " ")}</span>
+    <span>Runner wait <span className="ml-num">{duration(run.waited_s)}</span></span>
+    <span>Run time <span className="ml-num">{duration(run.ran_s)}</span></span>
+    <GitHub url={run.url} label={run.name} />
+  </div>;
+}
+
+function MergeTrack({ repo, now, company }: { repo: MergeRepo; now: number; company: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const testing = repo.entries.filter((e) => e.doing === "testing");
+  const waiting = repo.entries.filter((e) => e.doing !== "testing");
+  const landed = repo.events.filter((e) => e.what === "merged");
+  const out = repo.events.filter((e) => e.what !== "merged");
+  const free = Math.min(32, Math.max(0, (repo.build ?? 0) - testing.length));
+  const quiet = !expanded && !repo.entries.length;
+  const snapshot = repo.as_of ? Date.parse(repo.as_of) : now;
+  const car = (item: MergeEntry | MergeEvent) => <MergeCar key={`${item.number}:${"at" in item ? item.at : "entry"}`} item={item} now={snapshot} />;
+  return <div className={`ml-track${quiet ? " ml-quiet" : ""}${testing.length && !repo.stale ? " ml-live" : ""}`}>
+    <button type="button" className="ml-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+      title={`${expanded ? "Hide" : "Show"} runs and recent queue events for ${repo.repo}`}>
+      <Icon id="i-chev" size={16} /><strong>{repo.name}</strong><span>{repo.branch}</span><span className="ml-company">{company}</span>
+      {!repo.entries.length && <span>Nothing in line</span>}{repo.shadow && <span>Watching only</span>}
+      {repo.stale && <span className="ml-late">Stale</span>}{repo.age_s !== null && <span className="ml-num">{duration(repo.age_s)} ago</span>}
+    </button>
+    {!quiet && <>
+      <div className="ml-bays">
+        <div><div className="ml-head"><Icon id="s-wait" size={16} />Waiting <span className="ml-num">{waiting.length}</span></div>
+          {waiting.length ? waiting.map(car) : "No one waiting"}</div>
+        <div><div className="ml-head"><Icon id="i-job" size={16} />Testing <span className="ml-num">{testing.length}{repo.build !== null && ` / ${repo.build}`}</span></div>
+          {testing.map(car)}
+          {free > 0 && <div className="ml-free">{Array.from({ length: free }, (_, i) => <span key={i} title="An open test slot">— Free</span>)}</div>}
+        </div>
+        <div><div className="ml-head"><Icon id="s-ok" size={16} />Landed</div>
+          {landed.length ? landed.slice(0, expanded ? undefined : 3).map(car) : "No recent merges"}</div>
+      </div>
+      {out.length > 0 && <><div className="ml-head"><Icon id="s-warn" size={16} />Taken out</div>{out.slice(0, expanded ? undefined : 2).map(car)}</>}
+      {expanded && testing.map((e) => <div key={e.number} className="ml-runs">
+        <div className="ml-head">{e.title}<GitHub url={e.checks_url} label={`checks for ${e.title}`} /></div>
+        {e.runs.length ? e.runs.map((run, i) => <MergeRunRow key={i} run={run} />) : "No runs reported"}
+      </div>)}
+    </>}
+  </div>;
+}
+
+export function Flow({ fl, repos, cos, only, now }: { fl: FlowLine | null; repos: MergeRepo[]; cos: Map<string, OvCompany>; only: Set<string>; now: number }) {
   if (!fl) return <p className="muted">This lab&apos;s follower doesn&apos;t send the line yet: update bromigos-lab on the server.</p>;
   const keep = <T extends { company: string }>(rows: T[]) => (only.size ? rows.filter((r) => only.has(r.company)) : rows);
   const view = { ...fl, companies: keep(fl.companies) };
   const runs = keep(fl.runs);
+  const tracks = keep(repos);
   const stale = fl.checks_as_of.filter((a) => a.stale);
   return (
     <div className="fl">
+      {tracks.length > 0 && <section className="fl-card ml" aria-label="The merge line">
+        <h2 className="fl-h"><Icon id="i-layers" size={16} />The merge line</h2>
+        {tracks.map((r) => <MergeTrack key={`${r.company}:${r.repo}`} repo={r} company={cos.get(r.company)?.name ?? ""} now={now} />)}
+      </section>}
       <div className="fl-top">
         <Week fl={view} cos={cos} />
         <Runners fl={fl} runs={runs} />

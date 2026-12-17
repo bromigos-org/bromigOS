@@ -957,9 +957,25 @@ export interface OverviewDoc {
   health: OvHealth[];
   /** The work in motion, every company on one line each (bromigos_homelab.flowline); null from an older follower. */
   flow_line: FlowLine | null;
+  merge_line: MergeRepo[];
 }
 
-// ---------------------------------------------------------------- the line (GET /api/overview's flow_line)
+// ---------------------------------------------------------------- the merge queue (GET /api/overview's merge_line)
+export type MergePull = { number: number; title: string; pr_url: string | null; ghost: string | null; open: string | null };
+export type MergeRun = {
+  name: string; status: string; conclusion: string; running: boolean; waited_s: number | null; ran_s: number | null; url: string | null;
+};
+export type MergeEntry = MergePull & {
+  position: number; front: boolean; doing: "testing" | "waiting" | "deferred";
+  verdict: "green" | "red" | "pending" | "held" | "nochecks" | null; failing: string[];
+  waited_s: number | null; testing_s: number | null; checks_url: string | null; runs: MergeRun[];
+};
+export type MergeEvent = MergePull & { what: "merged" | "dequeued" | "lost"; at: string | null; why: string; shadow: boolean };
+export type MergeRepo = {
+  company: string; as_of: string | null; repo: string; name: string; branch: string; shadow: boolean; stale: boolean;
+  build: number | null; age_s: number | null; entries: MergeEntry[]; events: MergeEvent[];
+};
+
 // Every company's work in motion (docs/shift.md, "Flow"): one line a company, its stations in
 // the order work meets them, each piece of work a train at the station it has reached, and the
 // GitHub Actions runs on the companies' repositories with their jobs, as the store last had them.

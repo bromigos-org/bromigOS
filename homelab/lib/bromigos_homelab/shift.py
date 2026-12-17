@@ -457,6 +457,9 @@ class Source:
         """The pull requests' live checks (GitHub Actions runs and jobs): bromigos_homelab.flowline."""
         raise NoCommandCenter()
 
+    def line(self, companies=None):
+        raise NoCommandCenter()
+
     def feedback(self, tenant, kind, ref, rating, comment=None, surface="desktop"):
         raise ShiftError("Feedback needs bromigos-core and a signed-in store: bromigos ghosts feedback.", 4)
 
@@ -822,6 +825,9 @@ class StoreSource(Source):
     def checks(self, companies=None):
         return self._across("/v1/svc/checks" if self.service else "/v1/checks", companies)
 
+    def line(self, companies=None):
+        return self._across("/v1/svc/line" if self.service else "/v1/line", companies)
+
     def _post(self, path, body):
         store = self._writer()
         G = self._g
@@ -1151,6 +1157,10 @@ class FixtureSource(Source):
 
     def checks(self, companies=None):
         return self._narrow(self._cc("checks"), ("runs",), companies)
+
+    def line(self, companies=None):
+        doc = self._cc("line")
+        return doc if not companies or doc.get("company") in companies else {"state": "unavailable"}
 
     def feedback(self, tenant, kind, ref, rating, comment=None, surface="desktop"):
         self.__dict__.setdefault("feedback_given", []).append((tenant, kind, ref, rating, comment))

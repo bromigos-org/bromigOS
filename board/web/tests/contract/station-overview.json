@@ -1424,6 +1424,10 @@
   "runs": [],
   "as_of": []
  },
+ "merge_line": {
+  "state": "absent",
+  "repos": []
+ },
  "flow_line": {
   "stations": [
    {
