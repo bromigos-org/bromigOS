@@ -142,7 +142,7 @@ class VirtualPointerTest(unittest.TestCase):
             os.environ.update(env)
 
     def test_a_click(self):
-        tmp = tempfile.mkdtemp()
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
         path = os.path.join(tmp, "wl")
         srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         srv.bind(path)

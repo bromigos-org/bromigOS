@@ -1877,8 +1877,11 @@ def render(path, demo, route=None, tour=False, size=(WIDTH, HEIGHT), profile=Non
     Gtk, Gdk, GLib, _LS = P.load_gtk()
     if not Gtk.init_check():
         raise RuntimeError("no display to render on")
+    import atexit
+    import shutil
     import tempfile
     state = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, state, True)      # the picture's own state, gone with the process
     sh = P.Shell(Gtk, Gdk, GLib, None, namespace="bromigos-shift", ghost=True)
     sh.still = True                              # a picture: the states' stills, no loops mid-way
     w = Window(sh, src_factory=lambda: S.FixtureSource(demo), seen=S.Seen(os.path.join(state, "shift.json")))

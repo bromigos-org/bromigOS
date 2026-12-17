@@ -13,12 +13,29 @@ stand-ins and the drawing tests are skipped.
 """
 import importlib.util
 import os
+import shutil
 import sys
 import tempfile
 import time
 import types
 import unittest
 from unittest import mock
+
+
+# Temp folders made outside a test (module helpers), removed when the module's tests end
+# (tools/ci/tmpguard.py: a test run leaves nothing in the temp folder).
+_TMPDIRS_KEPT: list = []
+
+
+def _tmpdir_kept(*args, **kwargs):
+    path = tempfile.mkdtemp(*args, **kwargs)
+    _TMPDIRS_KEPT.append(path)
+    return path
+
+
+def tearDownModule():  # noqa: N802 (unittest's name)
+    while _TMPDIRS_KEPT:
+        shutil.rmtree(_TMPDIRS_KEPT.pop(), ignore_errors=True)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOMELAB = os.path.dirname(HERE)
@@ -51,7 +68,7 @@ def _stubs():
     S.human = lambda v, digits=1: f"{v}"
     S.duration = lambda s: f"{int(s)}s"
     P = types.ModuleType("panels")
-    P.__file__ = os.path.join(tempfile.mkdtemp(), "panels.py")
+    P.__file__ = os.path.join(_tmpdir_kept(), "panels.py")
 
     class Panel:
         sizes, default_size, min_size, max_size = {}, "standard", (240, 120), (1600, 1400)
@@ -64,7 +81,7 @@ def _stubs():
     P.copy_text = P.open_url = lambda *a: None
     K = types.ModuleType("_kit")
     K.KitPanel = Panel
-    K.STATE = tempfile.mkdtemp()
+    K.STATE = _tmpdir_kept()
     K.demo = lambda: False
 
     def iso_time(s):
@@ -181,7 +198,7 @@ class LabJobs(unittest.TestCase):
         self.assertIsNone(L.gpu_of({}))
 
     def test_reads_the_queue_files(self):
-        state = tempfile.mkdtemp()
+        state = self.enterContext(tempfile.TemporaryDirectory())
         sys.path.insert(0, os.path.join(HOMELAB, "lib"))
         from bromigos_homelab import jobqueue  # noqa: F401
         os.makedirs(os.path.join(state, "jobs"))
@@ -215,7 +232,7 @@ class Solar(unittest.TestCase):
         self.assertIsNone(SOLAR.self_powered({"production_w": 3000, "consumption_w": None}))
 
     def test_the_days_samples_on_disk(self):
-        d = tempfile.mkdtemp()
+        d = self.enterContext(tempfile.TemporaryDirectory())
         now = time.time()
         path = os.path.join(d, "solar-today.json")
         old = os.path.join(d, "solar-2000-01-01.json")
@@ -259,9 +276,11 @@ class Alerts(unittest.TestCase):
 
 @unittest.skipUnless(REAL, "needs cairo and PyGObject (the desktop has them)")
 class Drawing(unittest.TestCase):
-    def setUp(self):
-        import plugintest  # noqa: F401  (a throwaway config home)
-        self.PT = plugintest
+    @classmethod
+    def setUpClass(cls):
+        import plugintest   # makes a throwaway config home when it is imported
+        cls.PT = plugintest
+        cls.addClassCleanup(shutil.rmtree, plugintest._HOME, True)
 
     def test_every_size_class_with_demo_readings(self):
         with mock.patch.dict(os.environ, {"BROMIGOS_WIDGETS_DEMO": "1"}):

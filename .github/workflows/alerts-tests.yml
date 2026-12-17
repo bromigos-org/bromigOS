@@ -63,5 +63,5 @@ jobs:
         run: |
           useradd -m builder
           chown -R builder "$GITHUB_WORKSPACE"
-          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python -m unittest discover -s tests/alerts"
-          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=fieldkit/lib python -m unittest discover -s fieldkit/tests"
+          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/alerts"
+          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=fieldkit/lib python tools/ci/tmpguard.py discover -s fieldkit/tests"

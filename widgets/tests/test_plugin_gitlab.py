@@ -146,7 +146,7 @@ class TwoAccounts(unittest.TestCase):
         import tempfile
         import bromigos_account as A
         self.A = A
-        self.env = mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": tempfile.mkdtemp()})
+        self.env = mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": self.enterContext(tempfile.TemporaryDirectory())})
         self.env.start()
         A.KEYRING = A.MemoryKeyring()
         A._cache.clear()

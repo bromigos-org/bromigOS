@@ -4,6 +4,7 @@ Ready to install. DRIFTGLASS like the rest: the role cards are holograms (the sc
 FLARE is VECTOR), GLOW panels, a ✓ or ▲ beside every typed field as you type, a hover hint
 on every control. The words, checks and data are server.py's (the presets file); nothing
 here keeps a rule of its own."""
+import atexit
 import os
 import re
 import subprocess
@@ -100,8 +101,9 @@ def esc(t):
 
 
 def qr_png(payload, size=8):
-    """The payload as a QR PNG (qrencode, else python-qrcode), or None."""
+    """The payload as a QR PNG (qrencode, else python-qrcode), or None. Removed when the installer exits."""
     out = os.path.join(tempfile.gettempdir(), f"bromigos-ssh-qr-{abs(hash(payload))}.png")
+    atexit.register(lambda: os.path.exists(out) and os.unlink(out))
     try:
         r = subprocess.run(["qrencode", "-o", out, "-s", str(size), "-m", "2", "-l", "M", payload], capture_output=True, timeout=10)
         if r.returncode == 0 and os.path.exists(out):

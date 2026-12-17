@@ -53,7 +53,7 @@ class Settings(unittest.TestCase):
     """Each test its own voice-guide.json and accessibility.json."""
 
     def setUp(self):
-        self.tmp = tempfile.mkdtemp()
+        self.tmp = self.enterContext(tempfile.TemporaryDirectory())
         self.old = {k: os.environ.get(k) for k in ("BROMIGOS_GUIDE_STATE", "BROMIGOS_ACCESS_STATE")}
         os.environ["BROMIGOS_GUIDE_STATE"] = os.path.join(self.tmp, "voice-guide.json")
         os.environ["BROMIGOS_ACCESS_STATE"] = os.path.join(self.tmp, "accessibility.json")
@@ -231,7 +231,7 @@ class SpeechBoot(unittest.TestCase):
     def test_the_screen_reader_wins(self):
         words = "linux accessibility=on bromigos.install=text bromigos.voice=off".split()
         self.assertTrue(common.speech_boot(words))
-        root = tempfile.mkdtemp()
+        root = self.enterContext(tempfile.TemporaryDirectory())
         os.makedirs(os.path.join(root, "proc"))
         with open(os.path.join(root, "proc", "cmdline"), "w") as f:
             f.write(" ".join(words))
@@ -246,7 +246,7 @@ class SpeechBoot(unittest.TestCase):
     def test_a_screen_reader_in_the_new_system(self):
         sys.path.insert(0, LIB)
         import answers
-        path = os.path.join(tempfile.mkdtemp(), "a.json")
+        path = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "a.json")
         doc = {"disk": "/dev/sda", "user": "u", "password": "p", "desktop": False,
                "guidance": {"accessibility": {"screen_reader": True, "console_font": True}}}
         with open(path, "w") as f:
@@ -326,9 +326,9 @@ class AskVector(unittest.TestCase):
     def tour(self, brain, step="lab"):
         if not HAVE:
             self.skipTest("textual isn't installed")
-        out = tempfile.mkdtemp()
+        out = self.enterContext(tempfile.TemporaryDirectory())
         env = dict(os.environ, PYTHONPATH=os.path.join(REPO, "lib"), BROMIGOS_VECTOR_BRAIN=brain,
-                   XDG_STATE_HOME=tempfile.mkdtemp())
+                   XDG_STATE_HOME=self.enterContext(tempfile.TemporaryDirectory()))
         r = subprocess.run([sys.executable, CONSOLE_TOUR, "--live-shots", out, step, "2", "--size", "110x40"], env=env,
                            capture_output=True, text=True, timeout=120)
         self.assertEqual(r.returncode, 0, r.stderr[-800:])
@@ -345,7 +345,7 @@ class GraphicalInstaller(unittest.TestCase):
     def test_the_guidance_step_draws_first(self):
         if not (shutil.which("weston") and shutil.which("dbus-run-session")):
             self.skipTest("weston and dbus-run-session are needed")
-        out = tempfile.mkdtemp()
+        out = self.enterContext(tempfile.TemporaryDirectory())
         r = subprocess.run(["dbus-run-session", "--", "bash", os.path.join(HERE, "render-gui.sh"), out, "--size", "1024x600"],
                            capture_output=True, text=True, timeout=300)
         import re

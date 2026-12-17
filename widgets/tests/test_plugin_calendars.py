@@ -95,7 +95,7 @@ class Parse(unittest.TestCase):
         self.assertEqual(C.parse(data, lo=LO, hi=HI, tz=NY), [])
 
     def test_folder_of_files(self):
-        d = tempfile.mkdtemp()
+        d = self.enterContext(tempfile.TemporaryDirectory())
         for i in range(3):
             with open(os.path.join(d, f"{i}.ics"), "wb") as f:
                 f.write(ics([f"UID:f{i}", f"SUMMARY:Event {i}",

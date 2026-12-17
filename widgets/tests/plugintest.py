@@ -1,6 +1,8 @@
 """Helpers for the built-in plugin panels' tests: make a panel (with demo readings or
 none) in a throwaway config home, draw it offscreen, and check every size class."""
+import atexit
 import os
+import shutil
 import sys
 import tempfile
 
@@ -12,6 +14,7 @@ for p in (HERE, os.path.join(HERE, "plugins")):
         sys.path.insert(0, p)
 
 _HOME = tempfile.mkdtemp(prefix="bromigos-widget-test-")
+atexit.register(shutil.rmtree, _HOME, True)
 for k, sub in (("XDG_CONFIG_HOME", ".config"), ("XDG_STATE_HOME", ".local/state"), ("XDG_CACHE_HOME", ".cache"),
                ("XDG_DATA_HOME", ".local/share")):
     os.environ.setdefault(k, os.path.join(_HOME, sub))

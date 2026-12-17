@@ -124,6 +124,13 @@ on their own:
 The unit tests use stand-ins and recorded answers, so they need no GPU, no homelab and no
 running desktop.
 
+A test leaves nothing in the temp folder. Make a folder with
+`self.enterContext(tempfile.TemporaryDirectory())`, or remove it with `self.addCleanup`; a shell
+test removes its `mktemp -d` with a trap. CI runs the suites through `tools/ci/tmpguard.py`
+(`python tools/ci/tmpguard.py discover -s tests/account` in place of `python -m unittest
+discover -s tests/account`), and homelab's pytest run has the same check in
+`homelab/tests/tmpguard.py`: a leftover fails the run and names its test.
+
 Bigger tests run by hand:
 
 - **End to end in a nested Hyprland.** `desktop/tests/e2e_settings_nested.py`,

@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -18,6 +19,22 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import guard  # noqa: E402
 import release  # noqa: E402
 
+
+# Temp folders made outside a test (module helpers), removed when the module's tests end
+# (tools/ci/tmpguard.py: a test run leaves nothing in the temp folder).
+_TMPDIRS_KEPT: list = []
+
+
+def _tmpdir_kept(*args, **kwargs):
+    path = tempfile.mkdtemp(*args, **kwargs)
+    _TMPDIRS_KEPT.append(path)
+    return path
+
+
+def tearDownModule():  # noqa: N802 (unittest's name)
+    while _TMPDIRS_KEPT:
+        shutil.rmtree(_TMPDIRS_KEPT.pop(), ignore_errors=True)
+
 ENV = {"GIT_AUTHOR_NAME": "Jane Q. Hacker", "GIT_AUTHOR_EMAIL": "jane@example.org",
        "GIT_COMMITTER_NAME": "Jane Q. Hacker", "GIT_COMMITTER_EMAIL": "jane@example.org"}
 
@@ -28,7 +45,7 @@ def sh(repo, *args):
 
 
 def repo_with(tags_at):
-    d = tempfile.mkdtemp()
+    d = _tmpdir_kept()
     sh(d, "init", "-q", "-b", "main")
     for i, tag in enumerate(tags_at):
         sh(d, "commit", "-q", "--allow-empty", "-m", f"core: change {i}")
@@ -105,7 +122,7 @@ class Files(unittest.TestCase):
         self.assertIn("#### Added", cl)
 
     def test_cargo_version(self):
-        d = tempfile.mkdtemp()
+        d = self.enterContext(tempfile.TemporaryDirectory())
         os.makedirs(f"{d}/core/crates/a")
         os.makedirs(f"{d}/core/crates/b")
         open(f"{d}/core/Cargo.toml", "w").write(
@@ -243,7 +260,7 @@ class Privacy(unittest.TestCase):
 
 class Checksums(unittest.TestCase):
     def db(self, entries):
-        d = tempfile.mkdtemp()
+        d = self.enterContext(tempfile.TemporaryDirectory())
         p = f"{d}/bromigos.db.tar.gz"
         with tarfile.open(p, "w:gz") as t:
             for name, ver, sha in entries:

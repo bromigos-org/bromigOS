@@ -93,7 +93,7 @@ jobs:
         working-directory: homelab
         run: |
           python -m bromigos_homelab.catalog check --catalog share/lab/models.toml
-          python -m unittest tests.test_lab_catalog tests.test_lab_catalog_review
+          python ../tools/ci/tmpguard.py tests.test_lab_catalog tests.test_lab_catalog_review
 
       - name: Land the tested change (a pull request, or a commit to main)
         id: land

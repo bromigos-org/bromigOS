@@ -23,7 +23,7 @@ def load():
 
 class Welcome(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp()
+        self.tmp = self.enterContext(tempfile.TemporaryDirectory())
         self.env = dict(os.environ, XDG_STATE_HOME=os.path.join(self.tmp, "state"), PATH=os.path.join(self.tmp, "bin") + ":/usr/bin:/bin")
         os.makedirs(os.path.join(self.tmp, "bin"))
 
@@ -71,7 +71,7 @@ class Pairing(unittest.TestCase):
         sys.path.insert(0, os.path.join(HERE, "../../lib"))
         import bromigos_firstrun
         self.F = bromigos_firstrun
-        self.tmp = tempfile.mkdtemp()
+        self.tmp = self.enterContext(tempfile.TemporaryDirectory())
 
     def script(self, name, body):
         p = os.path.join(self.tmp, name)
@@ -161,7 +161,7 @@ class LabStep(unittest.TestCase):
         sys.path.insert(0, os.path.join(HERE, "../../lib"))
         import bromigos_firstrun
         self.F = bromigos_firstrun
-        self.tmp = tempfile.mkdtemp()
+        self.tmp = self.enterContext(tempfile.TemporaryDirectory())
 
     def script(self, name, body):
         p = os.path.join(self.tmp, name)

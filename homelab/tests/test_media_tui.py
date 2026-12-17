@@ -36,7 +36,7 @@ class Stack(unittest.TestCase):
     def setUp(self):
         self.srv = F.Server()
         self.st = self.srv.state
-        self.tmp = tempfile.mkdtemp(prefix="media-tui-")
+        self.tmp = self.enterContext(tempfile.TemporaryDirectory(prefix="media-tui-"))
         toml = F.homelab_toml(os.path.join(self.tmp, "homelab.toml"), self.srv.url, None,
                               '[media]\naudio = ["en", "ja"]\nsubtitles = ["en"]\n')
         self.channel_config = os.path.join(self.tmp, "live-config.toml")

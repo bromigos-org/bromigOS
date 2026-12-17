@@ -157,7 +157,7 @@ class Undo(unittest.TestCase):
 
 class LayoutFile(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp()
+        self.tmp = self.enterContext(tempfile.TemporaryDirectory())
         self.old = {k: os.environ.get(k) for k in ("XDG_CONFIG_HOME", "BROMIGOS_SHARE_DIR")}
         os.environ["XDG_CONFIG_HOME"] = os.path.join(self.tmp, "config")
         os.environ["BROMIGOS_SHARE_DIR"] = os.path.join(self.tmp, "share")
