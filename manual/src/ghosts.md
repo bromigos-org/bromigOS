@@ -684,6 +684,8 @@ A new, empty browser window opens at the site. Sign in there **as the ghosts' ac
 
 Your lab's settings name the sites and the ghosts' accounts, so any other address is refused. A ghost can then read that one site during one run. It can't post there. You need Chromium, or a browser built on it, and to be a founder of the company. When the site signs the account out, run the command again.
 
+If the browser stops by itself, the command says so and why; you didn't do anything wrong, and nothing was stored.
+
 Some sites refuse a browser that a program opened. If the sign-in page says so, this command can't sign in there.
 
 ### Your company's Google Cloud

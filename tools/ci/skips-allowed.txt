@@ -1,3 +1,7 @@
 # Tests that may be skipped in CI, for the suites run with `tools/ci/tmpguard.py --no-skips`.
 # One a line: FILE::Class.test: the reason, and where the test does run. Any other skip fails its job.
-tests/ghosts/test_connect_site.py::RealBrowser.test_a_real_sign_in_on_a_local_site: needs a browser, and this job's container has none; runs nowhere in CI yet (its own job is the next pull request)
+tests/ghosts/test_connect_site.py::RealBrowser.test_a_real_sign_in_on_a_local_site: needs a browser, and this job's container has none; runs in the job "Website sign-in in a real browser"
+tests/ghosts/test_connect_site.py::RealBrowser.test_a_real_sign_in_from_a_folder_too_deep_for_its_socket: needs a browser, and this job's container has none; runs in the job "Website sign-in in a real browser"
+tests/ghosts/test_connect_site.py::RealBrowser.test_a_real_browser_that_stops_by_itself_says_why: needs a browser, and this job's container has none; runs in the job "Website sign-in in a real browser"
+tests/ghosts/test_connect_site.py::RealBrowser.test_a_real_sign_in_in_a_window: needs a browser, and this job's container has none; runs in the job "Website sign-in in a real browser"
+tests/ghosts/test_connect_site.py::RealBrowser.test_a_window_the_person_closes_is_said_to_be_closed: needs a browser, and this job's container has none; runs in the job "Website sign-in in a real browser"
