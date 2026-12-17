@@ -65,6 +65,43 @@ class Schedule(Base):
         self.assertEqual(self.run_cli("schedule", "frobnicate")[0], G.BAD)
 
 
+class Yes(Base):
+    """What an owner let the lab do outside the company until taken back."""
+
+    def test_the_list(self):
+        code, out, err = self.run_cli("yes")
+        self.assertEqual((code, err), (0, ""))
+        self.golden("yes.txt", out)
+        self.assertIn("used 14 times", out)
+        self.assertNotIn("Something taken back", out)
+        self.assertIn("Asked every time: it deletes or cancels something.", out)
+        doc = json.loads(self.run_cli("yes", "--company", "example-co", "--json")[1])
+        self.assertEqual([y["what"] for y in doc["companies"][0]["yeses"] if y["stands"]], ["act:publish"])
+
+    def test_given_and_taken_back_in_one_step_each(self):
+        code, _out, err = self.run_cli("yes", "give", "mail:send", "--company", "example-co")
+        self.assertEqual(code, G.BAD)
+        self.assertIn("--yes", err)
+        code, out, _ = self.run_cli("yes", "give", "mail:send", "--company", "example-co", "--yes")
+        self.assertEqual(code, 0)
+        self.assertIn("without asking, until you take it back", " ".join(out.split()))
+        self.assertIn("mail:send", [y["what"] for y in self.store.command.yeses["example-co"]["yeses"]])
+        code, out, _ = self.run_cli("yes", "back", "act:publish", "--company", "example-co")
+        self.assertEqual(code, 0)
+        self.assertIn("Taken back: Publish a finished article on the website.", out)
+        self.assertFalse(self.store.command.yeses["example-co"]["yeses"][0]["stands"])
+
+    def test_what_it_refuses(self):
+        self.assertEqual(self.run_cli("yes", "give", "act:delete_post", "--company", "example-co", "--yes")[0], G.DENIED)
+        self.assertEqual(self.run_cli("yes", "give", "act:unheard_of", "--company", "example-co", "--yes")[0], G.BAD)
+        self.assertEqual(self.run_cli("yes", "back", "mail:send", "--company", "example-co")[0], G.BAD)
+        self.assertEqual(self.run_cli("yes", "give", "publish", "--company", "example-co")[0], G.BAD)
+        self.assertEqual(self.run_cli("yes", "frobnicate")[0], G.BAD)
+        code, _out, err = self.run_cli("yes", "--company", "other-co")
+        self.assertEqual(code, G.DENIED)
+        self.assertIn("only an owner", err)
+
+
 class Acts(Base):
     def test_the_budgets(self):
         code, out, err = self.run_cli("acts")

@@ -3,6 +3,7 @@
 POST /v1/t/{company}/feedback and /direction, written to the store's documented contract
 (docs/ghosts.md "The Command Center"). Every name is made up: two companies, example-co and
 other-co; the accounts are fake.py's. The time is the tests' NOW, Saturday 2026-11-28 12:00 UTC."""
+import copy
 import json
 import re
 import urllib.parse
@@ -65,6 +66,23 @@ def request_row(rid, short, question, category="direction", options=None, recomm
             "reserved": category == "money", "question": question, "cost": None, "audience": None,
             "recommendation": recommendation, "expires_at": expires, "state": "open", "version": 1, "eligible_me": True,
             "options": options or []}
+
+
+def yes_row(ident, what, says, uses=0, last=None, lasts="always"):
+    """One lasting yes, as the session store's GET /v1/t/{company}/yeses has it."""
+    return {"id": ident, "what": what, "says": says, "lasts": lasts, "stands": True, "task": None, "request": None, "given_by": "Alex",
+            "given_at": "2026-11-20T12:00:00Z", "expires_at": None, "taken_back_by": None, "taken_back_at": None, "uses": uses, "last_used_at": last,
+            "last_used_by": "the job Blog writer" if last else None,
+            "covers": "Every time anyone in the company's lab does this, until you take it back. So far: the job Blog writer."}
+
+
+YESES = {"example-co": {
+    "yeses": [yes_row("yes_" + "a" * 24, "act:publish", "Publish a finished article on the website", 14, "2026-11-28T10:00:00Z"),
+              dict(yes_row("yes_" + "b" * 24, "act:old_one", "Something taken back"), stands=False)],
+    "wanted": [{"what": "mail:send", "says": "Send a mail the keeper wrote, when it follows a rule you set, without asking you first", "by": "mail",
+                "by_words": "the mail keeper", "times": 3, "refused": 1, "last_at": "2026-11-28T09:00:00Z", "asked_every_time": None, "can_give": True},
+               {"what": "act:delete_post", "says": "Delete a post", "by": "ghost", "by_words": "ghosts at work", "times": 1, "refused": 0,
+                "last_at": "2026-11-27T09:00:00Z", "asked_every_time": "it deletes or cancels something", "can_give": False}]}}
 
 
 NEEDS = [
@@ -201,6 +219,7 @@ class Command:
         self.feedback = []            # bodies of every feedback taken
         self.directions = []          # bodies of every direction taken
         self.keys = {}
+        self.yeses = copy.deepcopy(YESES)  # GET /v1/t/{c}/yeses, per company
         self.schedules = []           # GET /v1/schedules' rows (the store's `schedules[]`)
         # `bromigos mail` (the engine's docs/mail.md, "Sending"): the switch bodies the receiver took, the
         # store's asks per company (GET /v1/t/{c}/mail/asks), and the Send / Not now bodies it took.
@@ -442,6 +461,13 @@ class CommandRoutes:
             line = None if state == "queued" else (st.run_refusal or f"Started: {ch['title']} runs now.")
             self.send_json(200, {"schema": 1, "choice_id": parts[4], "choice": "run_again", "state": state, "line": line,
                                  "session_id": JOBS})
+            return True
+        if parts[:2] == ["v1", "t"] and len(parts) == 4 and parts[3] == "yeses":
+            role = self._co_roles().get(parts[2])
+            if role != "owner":
+                self.send_json(403 if role else 404, {"schema": 1, "error": {"code": "forbidden", "message": "an owner says what may go outside the company"}})
+            else:
+                self.send_json(200, {"schema": 1, **st.yeses.get(parts[2], {"yeses": [], "wanted": []})})
             return True
         if parts[:1] != ["v1"] or len(parts) != 2 or parts[1] not in ("command", "calendar", "crew", "schedules", "tracker",
                                                                                   "connections"):
@@ -987,6 +1013,21 @@ class CommandRoutes:
                 self.send_json(200, {"schema": 1, "status": "stored", "stopped": body["stopped"], "synced_within_s": 120,
                                      "words": ("Stopped: every act of this business is refused within about two minutes."
                                                if body["stopped"] else "Stop lifted: acts go on within about two minutes, within the budgets.")})
+            return True
+        if rest[:1] == ["t"] and len(rest) in (3, 5) and rest[2] == "yeses":
+            # sessions/yeses.py: one given is in force at once, one taken back at once no more.
+            held = st.yeses.setdefault(rest[1], {"yeses": [], "wanted": []})
+            if self._co_roles().get(rest[1]) != "owner":
+                self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "an owner says what may go outside the company"}})
+            elif len(rest) == 3:
+                want = next(w for w in held["wanted"] if w["what"] == body["what"])
+                held["wanted"].remove(want)
+                held["yeses"].append(yes_row("yes_" + "c" * 24, want["what"], want["says"]))
+                self.send_json(200, {"schema": 1, "status": "standing", "id": "yes_" + "c" * 24})
+            else:
+                for y in held["yeses"]:
+                    y["stands"] = y["stands"] and y["id"] != rest[3]
+                self.send_json(200, {"schema": 1, "status": "taken_back", "id": rest[3]})
             return True
         if rest[:1] == ["t"] and len(rest) == 5 and rest[2] == "schedules" and rest[4] == "run":
             role = self._co_roles().get(rest[1])

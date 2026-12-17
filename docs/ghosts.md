@@ -663,6 +663,13 @@ using the default model sends this action.
 The `claude` option sends `subscription` as the model tier and `gateway` sends
 `frontier`. Creating the job file and opening its pull request are engine work.
 
+**`bromigos ghosts yes`** shows what you let the lab do outside the company until you take it back, per company you own: what each yes covers in plain words, who gave it, how often it was used and by what, and what goes outside with no lasting yes. A scheduled job and the mail keeper can't ask you each time, so this is how they get one:
+
+- `bromigos ghosts yes give act:publish --company NAME` gives it, after showing what it covers (`--yes` skips the question).
+- `bromigos ghosts yes back act:publish --company NAME` takes it back at once. The next time needs your yes again.
+
+Only an owner can give or take one back, signed in as themselves. What costs money, deletes something or touches a secret is asked every time, and no yes lasts for it.
+
 **`bromigos ghosts acts`** shows making things, per company: the switch (on, off or stopped), the outward switch, and each budget: what was spent, what's left, the caps per act and per run, and what was refused or held today. These are the company's `switches` and `budget.*` connection rows.
 
 **`bromigos ghosts acts stop --company NAME`** stops every act of one company at once; `acts start` lifts the stop. Only a founder can do this. The lab's receiver writes the stop (`POST /v1/connect/acts/stop` with `{"company", "stopped"}`), and the broker refuses every act within about two minutes. The command then waits until the lab itself reports the switch as stopped or started. If the lab hasn't reported it within ten minutes, the command exits 5 and points at `bromigos lab doctor`. A receiver older than this route answers 404, and the command says so.

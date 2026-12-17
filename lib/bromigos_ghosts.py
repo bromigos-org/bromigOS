@@ -1684,6 +1684,61 @@ def direct(store, slug, text, key=None, device=None):
         raise NotFound(f"no company {slug} that you can see, or the store at {store.host} takes no direction yet.")
 
 
+YES_WHAT = re.compile(r"(?:act|google|mail):[a-z][a-z0-9_]{0,63}")
+
+
+def yeses(store, slug):
+    """What an owner let the lab do outside the company until taken back, and what goes outside
+    with nothing to cover it: {"yeses": [...], "wanted": [...]}."""
+    try:
+        return store.get(f"/v1/t/{q(slug)}/yeses", cached=False)
+    except NotFound:
+        raise NotFound(f"no company {slug} that you can see, or the store at {store.host} keeps no lasting yeses yet.")
+
+
+def yes_give(store, slug, what):
+    return store.send("POST", f"/v1/t/{q(slug)}/yeses", {"what": what})
+
+
+def yes_back(store, slug, yes_id):
+    return store.send("POST", f"/v1/t/{q(slug)}/yeses/{q(yes_id)}/revoke", {})
+
+
+def _times(n):
+    return {0: "never used yet", 1: "used once", 2: "used twice"}.get(n, f"used {n} times")
+
+
+def _since(stamp, t):
+    at = moment(stamp)
+    return ago(t - at) if at else "some time ago"
+
+
+def render_yeses(companies, t):
+    """`bromigos ghosts yes`: per company, each yes in force, then what needs one. `companies`:
+    [(name, slug, the store's answer)]."""
+    out = []
+    for name, slug, doc in companies:
+        standing = [y for y in doc.get("yeses") or [] if isinstance(y, dict) and y.get("stands")]
+        wanted = [w for w in doc.get("wanted") or [] if isinstance(w, dict)]
+        out.append(f"{clean(name, 40)}: " + (f"{len(standing)} lasting yes{'es' if len(standing) != 1 else ''} in force" if standing else "no lasting yes in force"))
+        for y in standing:
+            out.append("")
+            out += wrap(clean(y.get("says"), 200), "    ", first="  + ")
+            out += wrap(clean(y.get("covers"), 300), "    ")
+            used = _times(int(y.get("uses") or 0)) + (f", last {_since(y.get('last_used_at'), t)} by {clean(y.get('last_used_by'), 60)}" if y.get("last_used_at") else "")
+            out += wrap(f"Given by {clean(y.get('given_by'), 40)} {_since(y.get('given_at'), t)}, {used}.", "    ")
+            out.append(f"    Take it back: bromigos ghosts yes back {clean(y.get('what'), 72)} --company {slug}")
+        if wanted:
+            out += ["", "  Goes outside the company with no lasting yes:"]
+        for w in wanted:
+            out += wrap(f"{clean(w.get('says'), 200)} ({clean(w.get('by_words'), 80)}, {_times(int(w.get('times') or 0)).replace('used', 'done')}"
+                        + (f", {int(w['refused'])} refused" if w.get("refused") else "") + ")", "    ", first="  - ")
+            out.append(f"    Give it: bromigos ghosts yes give {clean(w.get('what'), 72)} --company {slug}" if w.get("can_give")
+                       else f"    Asked every time: {clean(w.get('asked_every_time'), 80)}.")
+        out.append("")
+    return "\n".join(out).rstrip()
+
+
 def chip_text(c, width=13):
     """A company's chip in a terminal: "[Example Co] ", the same width on every line."""
     return f"[{cut(c['name'], width - 3)}]".ljust(width)
