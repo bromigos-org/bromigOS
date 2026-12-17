@@ -172,6 +172,7 @@ class StoreState:
         self.busy = 0           # 503 to this many requests, then answer
         self.retry_after = "1"  # what a 503 asks for
         self.drops = 0          # close this many connections without an answer (a dropped keep-alive)
+        self.refuse = None      # (methods, status, body, headers): the answer to every such request, whoever asks
         self.revoked = set()    # tokens answered 403 (revoked before their expiry)
         # VECTOR's builders (docs/builders.md; agents docs/sessions.md, "Builders"): the store's side
         self.builders_served = True     # False: an older store, which answers 404 to every builders route
@@ -219,6 +220,14 @@ class StoreHandler(BaseHTTPRequestHandler):
             raw = json.dumps({"schema": 1, "error": {"code": "unavailable", "message": "the store is starting"}}).encode()
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+        if st.refuse and method in st.refuse[0]:
+            raw = b"" if st.refuse[2] is None else json.dumps(st.refuse[2]).encode()
+            self.send_response(st.refuse[1])
+            for key, value in {**(st.refuse[3] if len(st.refuse) > 3 else {}), "Content-Length": str(len(raw))}.items():
+                self.send_header(key, value)
             self.end_headers()
             self.wfile.write(raw)
             return

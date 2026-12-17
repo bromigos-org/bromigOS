@@ -422,7 +422,7 @@ class WriteTools(Base):
         self.assertFalse(self.call("decide_proposal", {"company": "example-co", "ref": "EXA-7", "choice": "accept"})[0])
         failed, got = self.call("run_job", {"company": "example-co", "job": "money-week"})
         self.assertTrue(failed)
-        self.assertTrue(got["error"].startswith("the store refused running a job now here, and it stays the founders'"), got)
+        self.assertTrue(got["error"].startswith("the store refused running a job now: "), got)
         self.assertIn("an owners-only job is the owners' to run", got["error"])
 
     def test_close_card_closes_a_ghosts_ticket_or_a_tracker_item_with_its_reason(self):
@@ -444,7 +444,7 @@ class WriteTools(Base):
         self.assertRegex(sid, r"^/v1/t/example-co/cards/ses_[0-9a-z]+/close$", "a ghost's ticket by its session")
         failed, got = self.call("close_card", {"company": "example-co", "ref": "EXA-9", "outcome": "done", "reason": "x"})
         self.assertTrue(failed)
-        self.assertTrue(got["error"].startswith("the store refused closing a card here, and it stays the founders'"), got)
+        self.assertTrue(got["error"].startswith("the store refused closing a card: "), got)
         self.assertTrue(self.call("close_card", {"company": "example-co", "ref": "EXA-8", "outcome": "done", "reason": "  "})[0], "a reason is required")
         self.assertEqual([a["tool"] for a in self.audit()], ["close_card"] * 6)
         self.assertEqual(self.audit()[1]["named"], {"ref": "plane:exa-8", "key": "triage-2026-12-10/EXA-8"})

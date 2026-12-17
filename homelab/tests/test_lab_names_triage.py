@@ -43,7 +43,7 @@ WHAT = {
     (H + "ghostsdoctor.py", 85, 91): ["def resolver_fix", "labnames.FIX"],
     (ISO, 30, 32): ['"network_config"', '"type": "nm"'],
     (ISO, 85, 92): ['"services"', '"NetworkManager"'],
-    ("lib/bromigos_ghosts.py", 2891, 2893): ["PRIVATE_NAMES =", "set this computer's name", "lookups"],
+    ("lib/bromigos_ghosts.py", 2921, 2923): ["PRIVATE_NAMES =", "set this computer's name", "lookups"],
     ("bin/bromigos-connect", 352, 352): ["G.PRIVATE_NAMES"],
     ("bin/bromigos-connect", 438, 438): ["G.PRIVATE_NAMES"],
 }

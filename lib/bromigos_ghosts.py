@@ -349,18 +349,19 @@ def _refusal(status, said, raw, headers):
     body = body if isinstance(body, dict) else {}
     if status == 401:
         return Denied("the store refused your sign-in. Run `bromigos login` again.", status, body)
+    said = said if store_reason(body) else ""          # "bad request" alone is no reason
     if status == 403:
-        return Denied("the store says you may not do this" + (f": {said}" if said else "."), status, body)
+        return Denied("the store says you may not do this" + (f": {said}" if said else ", and gave no reason."), status, body)
     if status == 404:
-        return NotFound("not found", status, body)
+        return NotFound(said or "not found", status, body)
     if status == 409:
-        return Conflict(said or "the store refused it", status, body)
+        return Conflict(said or "the store refused it (409) and gave no reason", status, body)
     if status == 410:                              # an edition withdrawn or expired, for its audience
         return Denied(said or "withdrawn", status, body)
     if status in (400, 413, 422):
-        return Bad("the store didn't accept that" + (f": {said}" if said else "."), status, body)
+        return Bad("the store didn't accept that" + (f": {said}" if said else f" ({status}) and gave no reason."), status, body)
     retry = headers.get("Retry-After") if headers else None
-    return Unreachable(f"error {status}" + (f", it asks to try again in {clean(retry, 20)} s" if retry else ""),
+    return Unreachable(f"error {status}" + (f": {said}" if said and status < 500 else "") + (f", it asks to try again in {clean(retry, 20)} s" if retry else ""),
                        status, body)
 
 
@@ -379,11 +380,38 @@ def retry_after(value):
     return max(0.0, when.timestamp() - now()) if when is not None else None
 
 
+# Messages that only repeat the status. The store's fixed answers (BAD_REQUEST, FORBIDDEN, NOT_FOUND, TOO_LARGE)
+# say no more than that, so they are no reason a person can act on.
+NO_REASON = {"bad request", "forbidden", "not found", "body too large", "too large", "payload too large", "unauthorized", "conflict",
+             "gone", "refused", "error", "unprocessable", "unprocessable entity", "too many requests", "too many", "denied", "invalid"}
+
+
+def store_reason(body):
+    """Why the store refused, in its own words, or "": its `say` (words for a person), else its error's message when
+    that says more than the status does."""
+    if not isinstance(body, dict):
+        return ""
+    if isinstance(body.get("say"), str) and body["say"].strip():
+        return clean(body["say"], 300)
+    e = body.get("error")
+    said = clean((e.get("message") if isinstance(e, dict) else e) or "", 300) if isinstance(e, (dict, str)) else ""
+    code = str(e.get("code") or "") if isinstance(e, dict) else ""
+    plain = said.lower().rstrip(". ")
+    return "" if plain in NO_REASON or plain in (code.lower(), code.lower().replace("_", " ")) else said
+
+
+def refused_for_good(e):
+    """Did the store say no (a 4xx), rather than not answer? Then nothing was taken, and the Problem is said as it is."""
+    return isinstance(e.status, int) and 400 <= e.status < 500
+
+
 def _error_words(body):
     try:
         d = json.loads(body)
     except (ValueError, TypeError):
         return ""
+    if store_reason(d):
+        return store_reason(d)
     e = d.get("error") if isinstance(d, dict) else None
     if isinstance(e, dict):
         return clean(e.get("message") or e.get("code"), 200)
@@ -1389,6 +1417,8 @@ def answer(store, slug, rec, choice, note=None, key=None, device=None, tries=ANS
         status = got.get("status") if got.get("status") in ("applied", "duplicate") else "applied"
         return {"status": status, "resolution": got.get("resolution") if isinstance(got.get("resolution"), dict)
                 else {}, "sig": clean(got.get("sig"), 200), "answer_key": key}
+    if refused_for_good(last):
+        raise last
     raise Unreachable(f"the session store at {store.host} didn't confirm the answer ({last.words}). "
                       f"It may have been taken: run the same command again and the store keeps the first.")
 

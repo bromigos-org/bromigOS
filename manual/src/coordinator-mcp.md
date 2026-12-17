@@ -59,10 +59,12 @@ The calls and documents come through the company's own lab and Google connection
 
 ## What it can do
 
+When your lab says no to one of these, the tool says why in plain words. If your lab gives no reason, the tool says that, what it was given (the fields and their lengths, never the words) and what to try next.
+
 | Tool | Does |
 |---|---|
 | `tell_lead`, `propose_ticket` | post in a company's channel for the lead (or a ghost); ask the lead to file a ticket as a proposal |
-| `decide_proposal` | accept or decline a proposal waiting in your tracker's intake (yours alone until you grant it to the seat) |
+| `decide_proposal` | accept or decline a proposal, with a reason if you like: one waiting in your tracker's intake, or a card that waits for the lead or the coordinator (yours alone until you grant it to the seat; a card that needs an owner stays yours) |
 | `close_card` | close a ghost's ticket or a tracker item as done or not planned, with a one-line reason it carries (yours alone until you grant it to the seat; never a card that is running, or one that waits for you) |
 | `label_item`, `link_issue` | put a label on a tracker item, or link a GitHub issue or pull request to it, with a comment saying so (the seat's own; never an item only owners see, never a label that starts or holds work) |
 | `file_ticket` | file a decision-ready ticket in your tracker directly, not through the lead; it never starts work by itself |

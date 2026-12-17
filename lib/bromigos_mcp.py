@@ -106,6 +106,10 @@ calls and Drive documents) are closed to a person's delegation in the store, so 
 `file_ticket` is, through the lead: it sends the structured proposal and follows it to the item the tracker got.
 The builder asks (BUILDER_ASKS) aren't served either: a delegation says the person's VECTOR asked, not the person.
 
+**A refusal always says why**: the store's `say`, else its error's message, with the field, the limit and who when it
+sends them; when it gives no reason, the status, the fields given with their lengths, and what to do next, and that
+the store gave none (Tools.refusal).
+
 Every answer is the store's own words and numbers, cut to what a coordinator reads; a number the
 store can't know is null with its reason, never a zero.
 """
@@ -300,10 +304,13 @@ WRITES = {
                             why={"type": "string", "minLength": 3, "maxLength": 1000}, done_when={"type": "string", "minLength": 3, "maxLength": 1000},
                             size={"type": "string", "enum": ["small", "medium", "large"]}, line={"type": "string", "maxLength": 120},
                             links=LINKS, key=KEY), WRITE),
-    "decide_proposal": ("Accept or decline a proposal", "Accept (promote to ready) or decline a proposal waiting in a "
-                        "company's tracker intake, by its ref (PROJ-12), with a reason. The store allows it to VECTOR's "
-                        "seat (`seat: vector` on its member row), never for an owners-only item or one a founder "
-                        "question is open on: a refusal says which.",
+    "decide_proposal": ("Accept or decline a proposal", "Accept (it goes to the backlog) or decline (it is cancelled) a "
+                        "proposal, by its ref (PROJ-12): one waiting in a company's tracker intake, or an open item not started yet "
+                        "on the lead's or the coordinator's lane (`for:lead`, `for:coordinator`). A `reason` may go with either "
+                        "choice, at most 300 characters: the item's comment says it. The store allows it to VECTOR's seat "
+                        "(`seat: vector` on its member row); a card labelled `needs-owner` is an owner's to decide, as is an "
+                        "owners-only item or one a founder question is open on. A refusal says which. A store from before "
+                        "agents#3747 takes the intake's alone, and no reason with an accept.",
                         _obj(["company", "ref", "choice"], company=SLUG, ref={"type": "string", "pattern": "^[A-Za-z]{1,8}-[0-9]{1,9}$"},
                              choice={"type": "string", "enum": ["accept", "decline"]}, reason={"type": "string", "maxLength": 300}, key=KEY), SETTLES),
     "close_card": ("Close a card", "Close a card whose work needs nothing more, as `done` (it shipped, or another change did "
@@ -340,7 +347,8 @@ WRITES = {
                          labels={"type": "array", "items": LABEL, "maxItems": 5, "uniqueItems": True}, key=KEY), WRITE),
     "answer_request": ("Answer a question", "Answer an open question on the system's behalf, by Q-n: only one the seat is "
                        "eligible for, never a reserved one (money, arming, funds, legal, secrets, sending as a person) and never "
-                       "a founder question; those are refused here before anything is sent.",
+                       "a founder question; those are refused here before anything is sent. A `note` takes 500 characters (300 in a "
+                       "store from before agents#3747).",
                        _obj(["company", "ref", "choice"], company=SLUG, ref={"type": "string", "pattern": "^(Q-[0-9]{1,9}|req_[0-9a-z]{26})$"},
                             choice={"type": "string", "maxLength": 24}, note={"type": "string", "maxLength": 500}, key=KEY), SETTLES),
     "note_session": ("Note a session", "Leave a session (a ghost's run, a desk call) a note, or an ask that wants a reply. "
@@ -576,6 +584,48 @@ class Refused(Exception):
     """A call this server won't make, in words."""
 
 
+class StoreRefused(Exception):
+    """The store said no (a 4xx) to something a tool words its own way: `what` it was doing, and the Problem."""
+
+    def __init__(self, what, problem, hint=""):
+        super().__init__(what)
+        self.what, self.problem, self.hint = what, problem, hint
+
+
+# What a status means by itself, and what to do next, when the store gives no reason (Tools.refusal). The meaning of
+# the number and a next step: never a cause, which nobody here knows.
+BARE = {
+    400: ("it didn't take the request as it was sent", ""),
+    403: ("this account may not do that here", "`seat` says who this server is and its role in each company; an owner of the company can say what it may do."),
+    404: ("it has nothing by that name here, or doesn't serve this yet", "`search` finds a thing's ref, and `seat` lists the companies this server reads."),
+    409: ("it doesn't fit how things stand there now", "Read the thing again before another try: it may have been changed or decided meanwhile."),
+    410: ("it is no longer there", "Another try won't bring it back: `search` says what is there now."),
+    413: ("the request was too large", "Send less: shorten the longest of those."),
+    422: ("it read the request and didn't accept it", ""),
+    429: ("too many requests, or too much already waiting", "Wait a few minutes before another try."),
+}
+
+
+def given(name, arguments):
+    """The fields a tool was given, each with its length against the tool's own limit. Never a word of them."""
+    props = TOOLS[name][2].get("properties") or {}
+    out = []
+    for key, value in arguments.items():
+        schema = props.get(key)
+        if schema is None or value is None:
+            continue
+        if isinstance(value, str) and "maxLength" in schema:
+            most = schema["maxLength"]
+            out.append(f"{key} ({len(value)} of at most {most} characters" + (": over it)" if len(value) > most else ")"))
+        elif isinstance(value, (list, tuple)):
+            out.append(f"{key} ({len(value)}" + (f" of at most {schema['maxItems']}" if "maxItems" in schema else "") + " entries)")
+        elif isinstance(value, dict):
+            out.append(f"{key} ({len(json.dumps(value, ensure_ascii=False, default=str))} characters as JSON)")
+        else:
+            out.append(key)
+    return out
+
+
 def fit(name, arguments):
     """The arguments held to the tool's own input schema before the store sees them: a whole number may
     come as 7.0 or "7" (some clients send every number as a float), and one outside the schema's range is
@@ -772,15 +822,15 @@ class Tools:
         host = getattr(self._store, "host", None) or "the session store"
         where = f"the session store at {host}" if self._store is not None else "the session store"
         status = getattr(e, "status", None)
-        said = G._error_words(json.dumps(e.body)) if isinstance(getattr(e, "body", None), dict) and e.body else ""
+        said = G.store_reason(getattr(e, "body", None))
         if isinstance(e, G.SignedOut) and status is None:
             return "signed_out", f"signed out: {e.words}; the next call signs in again"
         if isinstance(e, G.Denied) and status == 401 and self.person:
-            return "signed_out", (f"signed out: {where} refused VECTOR's delegation" + (f" ({said})" if said else "")
+            return "signed_out", (f"signed out: {where} refused VECTOR's delegation" + (f" ({said})" if said else " and gave no reason")
                                   + ". `bromigos-mcp check --delegation` says why; `bromigos-mcp connect` grants it again")
         if isinstance(e, G.Denied) and status == 401:
             return "signed_out", (f"signed out: {where} refused the seat {self.seat}'s sign-in, even after signing "
-                                  f"in again" + (f" ({said})" if said else "")
+                                  f"in again" + (f" ({said})" if said else ", and gave no reason")
                                   + f". `bromigos mcp check --seat {self.seat}` says why; the next call signs in again")
         if isinstance(e, G.Unreachable) and isinstance(status, int) and status >= 500:
             tries = 1 + getattr(self._store, "retries", 0) if status in G.BUSY else 1
@@ -790,6 +840,45 @@ class Tools:
         if isinstance(e, G.Unreachable) and status is None:
             return "unreachable", f"{where} didn't answer: {e.words}; the next call asks it again"
         return "refused", e.words
+
+    def refusal(self, name, arguments, e, what=None, hint=""):
+        """The answer for the store's no (a 4xx other than 401): its own reason (`say`, else its error's message) with
+        the field, the limit and who, when it sends them. Without one, what is known and nothing else: the status and
+        what it means, the fields given with their lengths, and a next step (docs/coordinator-mcp.md, "When the store
+        says no")."""
+        body, status = e.body if isinstance(e.body, dict) else {}, e.status
+        err = body.get("error") if isinstance(body.get("error"), dict) else {}
+        what = what or f"`{name}`"
+        answer = {"failure": "refused", "status": status}
+        for key, value in (("code", err.get("code")), ("field", body.get("field")), ("limit", body.get("limit")), ("who", body.get("who")),
+                           ("builder_id", body.get("builder_id"))):
+            if isinstance(value, (list, tuple)) and value:
+                value = ", ".join(str(v) for v in value)
+            if isinstance(value, (str, int, float)) and not isinstance(value, bool) and value != "":
+                answer[key] = G.clean(value, 80) if isinstance(value, str) else value
+        more = []
+        if "field" in answer:
+            value = arguments.get(answer["field"])
+            more.append(f"field: {answer['field']}" + (f", {len(value)} characters given" if isinstance(value, str) else ""))
+        more += [f"{label}: {answer[key]}" for key, label in (("limit", "limit"), ("who", "who can"), ("builder_id", "builder")) if key in answer]
+        more = f" ({'; '.join(more)})" if more else ""
+        reason = G.store_reason(body)
+        if reason:
+            return {"error": f"the store refused {what}: {reason}{more}{hint}", **answer}
+        means, step = BARE.get(status, ("it refused the request", ""))
+        fields = given(name, arguments)
+        optional = [k for k in arguments if arguments[k] is not None and k not in TOOLS[name][2].get("required", ())]
+        if not step and optional:
+            step = (f"To find what it won't take, try again without {' and '.join(optional)}"
+                    + (" (or with less in it)" if len(optional) == 1 else ", then add them back one at a time") + ".")
+        step = step or "Check those against the tool's description (`act` with `describe: true`); whoever runs the store can look at its side."
+        code = f" beyond the code `{answer['code']}`" if answer.get("code") and str(answer["code"]).replace("_", " ") not in G.NO_REASON else ""
+        again = re.search(r"try again in [0-9][^.]{0,20} s\b", e.words or "")
+        return {"error": f"the store refused {what} and gave no reason{code}{more}. It answered {status}: {means}"
+                         + (f" (it asks to {again.group(0)})" if again else "") + ". "
+                         + (f"`{name}` was given {', '.join(fields)}. " if fields else "")
+                         + ("Those are this tool's limits; the store's may be lower. " if any(" of at most " in f for f in fields) else "")
+                         + step, **answer}
 
     def call(self, name, arguments, caller=None):
         """(failed, answer) for one tool call; a refusal or an unreachable store is (True, {error}).
@@ -826,11 +915,16 @@ class Tools:
             failed, answer = True, {"error": str(e)}
         except Failed as e:
             failed, answer = True, e.answer
+        except StoreRefused as e:
+            failed, answer = True, self.refusal(name, arguments, e.problem, e.what, e.hint)
         except G.Problem as e:
-            kind, words = self.failure(e)
-            failed, answer = True, {"error": words, "failure": kind}
-            if getattr(e, "status", None):
-                answer["status"] = e.status
+            if G.refused_for_good(e) and e.status != 401:
+                failed, answer = True, self.refusal(name, arguments, e)
+            else:
+                kind, words = self.failure(e)
+                failed, answer = True, {"error": words, "failure": kind}
+                if getattr(e, "status", None):
+                    answer["status"] = e.status
         if name in WRITES or name in SEAT_READS:
             answer["by"] = BY
             self.audit(name, arguments, failed, answer)
@@ -1111,18 +1205,26 @@ class Tools:
         raw = json.dumps([tool, given] if given else [tool, int(self.clock() // 60), arguments], sort_keys=True, default=str)
         return hashlib.sha256(raw.encode()).hexdigest()[:32]
 
-    def _owners(self, what, fn):
-        """An owners' choice VECTOR's seat may also make: the store's 403 said in words."""
+    def _refusing(self, what, fn):
+        """What `fn` answers; the store's no to it says `what` was being done (Tools.refusal words it)."""
         try:
             return fn()
         except G.Problem as e:
-            if getattr(e, "status", None) == 403:
-                if self.person:
-                    raise Refused(f"the store refused {what} here: {G.clean(e.words, 200)}") from None
-                if "owners'" in str(e.words) and "only" not in str(e.words) and "founder" not in str(e.words):
-                    raise Refused(f"the store keeps {what} to a company's owners and VECTOR's seat, and this seat's member "
-                                  f"row doesn't say `seat: vector` yet (agents#2255; the store said: {G.clean(e.words, 120)})") from None
-                raise Refused(f"the store refused {what} here, and it stays the founders': {G.clean(e.words, 160)}") from None
+            if not G.refused_for_good(e) or e.status == 401:
+                raise
+            raise StoreRefused(what, e) from None
+
+    def _owners(self, what, fn):
+        """An owners' choice VECTOR's seat may also make. When the store says it is the owners', the one thing that
+        mends it for a seat is said too."""
+        try:
+            return self._refusing(what, fn)
+        except StoreRefused as e:
+            said = G.store_reason(e.problem.body)
+            if (e.problem.status == 403 and not self.person and not e.problem.body.get("say") and "owners'" in said and "only" not in said
+                    and "founder" not in said):
+                e.hint = (". A company's owners and VECTOR's seat may, and the seat only once its member row says `seat: vector` "
+                          "(agents#2255)")
             raise
 
     def _device(self):
@@ -1160,7 +1262,7 @@ class Tools:
         body = {"schema": 1, "key": self._key("decide_proposal", [slug, ref, choice], key), "choice": choice, "device": self._device()}
         if reason:
             body["reason"] = reason
-        got = self._owners("deciding intake", lambda: self._send(f"/v1/t/{G.q(slug)}/intake/{G.q(ref.upper())}/decide", body))
+        got = self._owners("deciding that proposal", lambda: self._send(f"/v1/t/{G.q(slug)}/intake/{G.q(ref.upper())}/decide", body))
         return {"company": slug, "ref": ref.upper(), **{k: v for k, v in got.items() if k != "schema"}, "key": body["key"]}
 
     def t_close_card(self, company, ref, outcome, reason, key=None):
@@ -1182,14 +1284,8 @@ class Tools:
         """One write to the company's tracker through its broker (agents docs/sessions.md, "The seat's
         tracker writes"): the store's refusal said in words."""
         slug = _slug(company)
-        try:
-            got = self.store().send("POST", f"/v1/t/{G.q(slug)}/seat/tracker", {"schema": 1, **body}, timeout=SEAT_READ_TIMEOUT_S)
-        except G.Problem as e:
-            if getattr(e, "status", None) in (403, 404, 409, 422):
-                said = ((e.body.get("error") or {}).get("message") if isinstance(e.body, dict) and isinstance(e.body.get("error"), dict)
-                        else None) or e.words
-                raise Refused(f"the store refused {what}: {G.clean(said, 200)}") from None
-            raise
+        got = self._refusing(what, lambda: self.store().send("POST", f"/v1/t/{G.q(slug)}/seat/tracker", {"schema": 1, **body},
+                                                             timeout=SEAT_READ_TIMEOUT_S))
         data = got.get("data") if isinstance(got.get("data"), dict) else {}
         return slug, got, data
 
@@ -1427,20 +1523,7 @@ class Tools:
         It never says which person asked: this server can't know that, wherever it runs, and the store refuses an ask
         of VECTOR's that names nobody (docs/builders.md, "Whose builders these are")."""
         slug = _slug(company)
-        try:
-            got = self._send(f"/v1/t/{G.q(slug)}/builders", {"schema": 1, **body})
-        except G.Problem as e:
-            status = getattr(e, "status", None)
-            if status in (400, 403, 404, 409, 429):
-                err = e.body.get("error") if isinstance(e.body, dict) and isinstance(e.body.get("error"), dict) else {}
-                said = (e.body.get("say") if isinstance(e.body, dict) else None) or err.get("message") or e.words
-                extra = ""
-                if isinstance(e.body, dict) and e.body.get("builder_id"):
-                    extra = f" (builder {G.clean(e.body['builder_id'], 40)})"
-                if status == 404 and not err.get("message"):
-                    said = "the store doesn't know it, or doesn't keep builders yet"
-                raise Refused(f"the store refused {what}: {G.clean(said, 240)}{extra}") from None
-            raise
+        got = self._refusing(what, lambda: self._send(f"/v1/t/{G.q(slug)}/builders", {"schema": 1, **body}))
         return slug, got
 
     def t_start_builder(self, company, card, kind=None, text=None, why=None, key=None):
