@@ -60,6 +60,7 @@ def run(ctx, gd, rows, waiting, shown=()):
 
     def got(doc, err):
         ctx.clear_group(gd, rows)
+        _set_fixing(gd, False)                      # the doctor answered: a fresh Fix may run again
         v = doctor_view(doc, shown)
         if v is None:
             rows.append(ctx.note(gd, f"bromigos lab doctor didn't answer: {err}", "warn"))
@@ -85,11 +86,24 @@ def _fix_button(ctx, gd, rows, waiting):
             "then runs the doctor again")
 
 
+def _fixing(gd):
+    return getattr(gd, "_bromigos_fixing", False)
+
+
+def _set_fixing(gd, on):
+    gd._bromigos_fixing = on
+
+
 def _names_fix(ctx, gd, rows, waiting):
     """The doctor's Fix for the lab's names: the repair as root, then the doctor again. The group's
-    lines (and so the Fix button) give way to a "repairing" line until the doctor answers again, so
-    a second click can't start a second repair."""
+    lines (and so the Fix button) give way to a "repairing" line until the doctor answers again,
+    and until then any Fix (the same button clicked again before its row is gone, or an older one
+    firing late) is ignored, so one repair and one refresh run at a time (#620)."""
+    if _fixing(gd):
+        return
+
     def repairing():
+        _set_fixing(gd, True)                       # only once the repair really starts
         ctx.clear_group(gd, rows)
         rows.append(waiting("Repairing the lab's names (it asks for your password once)…"))
 
