@@ -612,6 +612,19 @@ class CallsAndDocuments(Base):
         self.assertFalse(failed, doc)
         self.assertEqual((doc["total_lines"], doc["next_offset"]), (2, None))
 
+    def test_company_files_in_numbers_and_what_the_archive_would_move(self):
+        failed, got = self.call("files_report", {"company": "example-co"})
+        self.assertFalse(failed, got)
+        self.assertEqual((got["items"], got["grouped"], got["groups"][0]["name"], got["by"]), (5, 3, "Legal", "vector"))
+        failed, plan = self.call("archive_plan", {"company": "example-co"})
+        self.assertFalse(failed, plan)
+        self.assertEqual((plan["archive_on"], plan["would_move"], plan["moved"]), (False, 1, 0))
+        self.assertEqual([(f["name"], f["would"], f["reason"]) for f in plan["files"]], [("Old logo", "move", None), (None, "stay", "customer_data")])
+        self.assertEqual([p["op"] for p in self.posted("/seat/read")], ["files_report", "archive_plan"])
+        self.assertTrue(T.TOOLS["archive_plan"][3]["readOnlyHint"])
+        for name in ("files_report", "archive_plan"):
+            self.assertNotIn(name, T.READS, "a company's documents are not the brain's")
+
     def test_a_customer_file_is_refused_in_the_stores_words(self):
         failed, got = self.call("document", {"company": "example-co", "file_id": F.CUSTOMER_FILE})
         self.assertTrue(failed)

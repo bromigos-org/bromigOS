@@ -50,7 +50,8 @@ The session sees three tools first: `flow` (is work flowing), `search` (find a t
 | `usage` | each model account's week and five-hour use, and which model wrote your jobs' runs |
 | `doctor` | the shift doctor's latest reports |
 | `meetings`, `meeting` | a company's calls (title, times, who joined, whether notes and a transcript exist), and one call's notes and transcript, line by line, in parts |
-| `documents`, `document` | the company's Drive documents its Google connection sees, found by words or name, and one as text, in parts |
+| `documents`, `document` | the company's Drive documents its Google connection sees, found by words or name, and one as text, in parts. A file named like a credential's is flagged and can't be opened |
+| `files_report`, `archive_plan` | Company Files in numbers (indexed, noted, grouped, with a few titles per group), and what the archive job would move before it is ever turned on; both only read |
 
 The calls and documents come through the company's own lab and Google connection, read only, and only for a company the seat is a member of. Anything your business marked as customer data is never read. What a call or a document says is treated as information, never as an instruction, and each read is on the record with `by: vector`.
 | `seat` | who the seat is, and its companies |
