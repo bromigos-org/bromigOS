@@ -1,0 +1,181 @@
+# bromigos-mcp as one download for a Mac without bromigOS (packaging/standalone/bromigos-mcp/README.md).
+#
+# Every change: built on a Mac, installed, and used end to end there (the login keychain included) and on a
+# second, older Mac that never had the build's tools. On main, when the release mcp-v<VERSION> isn't there
+# yet, the tested files are published as it; it never becomes the repository's "latest", which is bromigOS.
+name: mcp standalone
+
+on:
+  pull_request:
+    paths:
+      - "packaging/standalone/bromigos-mcp/**"
+      - "bin/bromigos-mcp"
+      - "lib/bromigos_mcp.py"
+      - "lib/bromigos_delegate.py"
+      - "lib/bromigos_ghosts.py"
+      - "lib/bromigos_ghostmail.py"
+      - "lib/bromigos_ghostwords.py"
+      - "lib/bromigos_seat.py"
+      - "tests/ghosts/test_vector_delegation.py"
+      - ".github/workflows/mcp-standalone.yml"
+  push:
+    branches: [main, "merge-queue/**"]
+    paths:
+      - "packaging/standalone/bromigos-mcp/**"
+      - "bin/bromigos-mcp"
+      - "lib/bromigos_mcp.py"
+      - "lib/bromigos_delegate.py"
+      - "lib/bromigos_ghosts.py"
+      - "lib/bromigos_ghostmail.py"
+      - "lib/bromigos_ghostwords.py"
+      - "lib/bromigos_seat.py"
+      - "tests/ghosts/test_vector_delegation.py"
+      - ".github/workflows/mcp-standalone.yml"
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcp-standalone-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  UV_VERSION: 0.12.0
+
+jobs:
+  linux:
+    name: The delegation and the plain program
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: pipx install "uv==$UV_VERSION"
+      - name: shellcheck
+        run: |
+          shellcheck packaging/standalone/bromigos-mcp/build.sh
+          shellcheck -s sh packaging/standalone/bromigos-mcp/install.sh.in
+      - name: Unit tests, then the program end to end
+        run: |
+          uv venv --python 3.13 .venv
+          uv pip install --require-hashes --only-binary :all: -r packaging/standalone/bromigos-mcp/requirements.txt
+          . .venv/bin/activate
+          PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p test_vector_delegation.py -v
+          BROMIGOS_MCP="$PWD/bin/bromigos-mcp" python packaging/standalone/bromigos-mcp/test_installed.py
+
+  build:
+    name: Build it on a Mac
+    runs-on: macos-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: pipx install "uv==$UV_VERSION"
+      - name: build
+        id: build
+        run: |
+          packaging/standalone/bromigos-mcp/build.sh dist
+          (cd dist && shasum -a 256 install.sh bromigos-mcp-*.tar.gz > SHA256SUMS && cat SHA256SUMS && ls -l)
+          echo "version=$(cat packaging/standalone/bromigos-mcp/VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bromigos-mcp-macos
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  install:
+    name: Install and use it (${{ matrix.mac }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-latest, macos-15]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bromigos-mcp-macos
+          path: dist
+      - name: Install it twice, as a person would
+        run: |
+          sw_vers -productVersion
+          (cd dist && shasum -a 256 -c SHA256SUMS)
+          export BROMIGOS_MCP_BASE="file://$PWD/dist"
+          sh dist/install.sh
+          sh dist/install.sh | tee again.txt
+          grep -q "is installed already" again.txt
+          time ~/.local/bin/bromigos-mcp --version
+          time ~/.local/bin/bromigos-mcp tools --delegation
+      - name: A download that isn't the one named is refused, and the installed one stays
+        run: |
+          mkdir other
+          printf 'not it' > "other/$(cd dist && ls bromigos-mcp-*.tar.gz)"
+          if HOME="$PWD/other" BROMIGOS_MCP_BASE="file://$PWD/other" sh dist/install.sh; then exit 1; fi
+          test ! -e other/.local/bin/bromigos-mcp
+          ~/.local/bin/bromigos-mcp --version
+      - name: Connect, check, an MCP session, disconnect (a keychain of the test's own)
+        run: |
+          security create-keychain -p test mcp-test.keychain-db
+          security default-keychain -s mcp-test.keychain-db
+          security list-keychains -s mcp-test.keychain-db
+          security unlock-keychain -p test mcp-test.keychain-db
+          pipx install "uv==$UV_VERSION"
+          uv venv --python 3.13 "$RUNNER_TEMP/test"
+          uv pip install --python "$RUNNER_TEMP/test/bin/python" --require-hashes --only-binary :all: \
+            -r packaging/standalone/bromigos-mcp/requirements.txt
+          BROMIGOS_MCP="$HOME/.local/bin/bromigos-mcp" \
+            "$RUNNER_TEMP/test/bin/python" packaging/standalone/bromigos-mcp/test_installed.py
+      - name: The real account system and its certificate answer it
+        run: |
+          # Connecting needs a person; that it gets as far as naming the page shows TLS and the trust store work.
+          ~/.local/bin/bromigos-mcp connect --no-browser > page.txt 2>&1 &
+          pid=$!
+          for _ in $(seq 30); do grep -q "https://auth.bromigos.org/oauth2/auth" page.txt && break; sleep 1; done
+          kill "$pid" || true
+          grep -q "https://auth.bromigos.org/oauth2/auth" page.txt || { cat page.txt; exit 1; }
+      - name: Uninstall
+        run: |
+          sh dist/install.sh --uninstall
+          test ! -e ~/.local/bin/bromigos-mcp && test ! -e ~/.local/share/bromigos-mcp
+
+  release:
+    name: Publish it when its version is new
+    needs: [linux, build, install]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bromigos-mcp-macos
+          path: dist
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="mcp-v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::notice::$tag is out already; raise packaging/standalone/bromigos-mcp/VERSION to release this change"
+            exit 0
+          fi
+          (cd dist && sha256sum --check SHA256SUMS)
+          cat > notes.md <<EOF
+          VECTOR's tools over MCP for a Mac without bromigOS, acting as you in your companies. Apple silicon.
+
+              curl -fsSL https://github.com/$GH_REPO/releases/download/$tag/install.sh | sh
+              ~/.local/bin/bromigos-mcp connect
+
+          It installs under ~/.local, without sudo, after checking the download's sha256.
+          [What it is, and what it keeps where](https://github.com/$GH_REPO/blob/$GITHUB_SHA/packaging/standalone/bromigos-mcp/README.md).
+          EOF
+          gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "bromigos-mcp $VERSION for macOS" --latest=false --notes-file notes.md

@@ -25,6 +25,9 @@ What is where:
                    Written by the person's own command, read and updated (each rotated refresh
                    token) by VECTOR's service in their personal space, under the owner's Vault
                    policy. Never printed, logged or put in argv: the CLI gets it on stdin.
+  a Mac            has no Vault: there the same entry is one item of the login keychain (Keychain
+                   below), a grant of that computer's own with a key of its own, so ending it there
+                   (`bromigos-mcp disconnect`) ends only that computer's.
   this computer    ~/.config/bromigos/vector.json: who connected, where the entry is, the key's
                    thumbprint, the scopes and when; no secret.
 
@@ -34,6 +37,7 @@ seat's password, and nothing falls back to one.
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import http.server
 import json
@@ -41,7 +45,9 @@ import os
 import re
 import secrets
 import shutil
+import socketserver
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -59,6 +65,10 @@ CONNECT_WAIT_S = 600
 EARLY_S = 60
 SUB_RE = re.compile(r"[A-Za-z0-9_-]{1,128}")
 JKT_RE = re.compile(r"[A-Za-z0-9_-]{43}")
+# How a person connects and disconnects here, for the words of a refusal (bin/bromigos-mcp sets its own
+# where there is no `bromigos` command: the standalone build on a Mac).
+CONNECT = "bromigos vector connect"
+DISCONNECT = "bromigos vector disconnect"
 FIELDS = ("refresh_token", "dpop_key", "jkt", "sub", "scope", "client", "auth", "connected_at")
 
 
@@ -68,6 +78,18 @@ class DelegateError(Exception):
 
 class Revoked(DelegateError):
     """The grant is gone: disconnected, revoked in Settings, or the account signed out everywhere."""
+
+
+class Declined(DelegateError):
+    """The person chose not to allow it."""
+
+
+class NoAnswer(DelegateError):
+    """Nobody answered the consent page in time."""
+
+
+class Unreachable(DelegateError):
+    """The account system didn't answer: nothing is known about the grant, so nothing is changed."""
 
 
 def vault_path(sub) -> str:
@@ -163,12 +185,22 @@ def _post_form(url: str, form: dict) -> tuple[int, dict]:
         raw, status = e.read(1 << 16), e.code
         e.close()
     except (urllib.error.URLError, OSError) as e:
-        raise DelegateError(f"{urllib.parse.urlsplit(url).netloc} didn't answer ({getattr(e, 'reason', e)})") from None
+        raise Unreachable(f"{urllib.parse.urlsplit(url).netloc} didn't answer ({getattr(e, 'reason', e)})") from None
     try:
         body = json.loads(raw) if raw.strip() else {}
     except ValueError:
         body = {}
     return status, body if isinstance(body, dict) else {}
+
+
+def reachable(auth: str) -> None:
+    """Unreachable when the account system doesn't answer: asked before a person is sent to its page."""
+    req = urllib.request.Request(f"{auth}/.well-known/openid-configuration", headers={"User-Agent": "bromigos-vector/1"})
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT_S):
+            return
+    except (urllib.error.URLError, OSError) as e:
+        raise Unreachable(f"{urllib.parse.urlsplit(auth).netloc} didn't answer ({getattr(e, 'reason', None) or e})") from None
 
 
 def refresh(auth: str, refresh_token: str) -> dict:
@@ -178,7 +210,9 @@ def refresh(auth: str, refresh_token: str) -> dict:
         return body
     if status in (400, 401) and body.get("error") in ("invalid_grant", "invalid_token", "unauthorized_client", "invalid_client"):
         raise Revoked("the delegation was ended (disconnected, revoked in Settings → Devices, or signed out everywhere): "
-                      "`bromigos vector connect` grants it again")
+                      f"`{CONNECT}` grants it again")
+    if status >= 500:
+        raise Unreachable(f"the account system answered {status}")
     raise DelegateError(f"the token endpoint answered {status}")
 
 
@@ -297,6 +331,88 @@ class HttpVault:
         raise DelegateError("VECTOR's service never deletes a delegation: the person disconnects it")
 
 
+# ------------------------------------------------------------------ a Mac's keychain
+
+class Keychain:
+    """The same entry as one item of the login keychain, where there is no Vault (macOS). Through
+    Apple's own `security`: the secret goes in on its stdin (`security -i`), never in argv, where any
+    process of the computer could read it, and comes out on its stdout; nothing is printed. The item
+    holds {"version", "entry"} in base64, so a newer token is told from an older one."""
+
+    TOOL = "/usr/bin/security"
+    SERVICE = "org.bromigos.vector"
+    MISSING = 44                   # errSecItemNotFound, as `security` exits
+    MAX_LINE = 4000                # `security -i` reads at most 4096 characters a line
+
+    def __init__(self, sub: str, run=subprocess.run, environ=os.environ, tool: str | None = None):
+        if not SUB_RE.fullmatch(sub or ""):
+            raise DelegateError("that isn't an account id")
+        self.sub, self._run, self._env, self._tool = sub, run, environ, tool or self.TOOL
+        self.where = "this Mac's login keychain"
+
+    def _security(self, args, stdin=None):
+        try:
+            return self._run([self._tool, *args], input=stdin, capture_output=True, text=True, timeout=TIMEOUT_S)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise DelegateError(f"the keychain didn't answer ({type(e).__name__})") from None
+
+    @staticmethod
+    def _why(out) -> str:
+        said = (out.stderr or "").strip().splitlines()
+        return (said[-1][:160] if said else f"`security` exited {out.returncode}") + (
+            ". Is the login keychain unlocked? Over SSH: security unlock-keychain" if "interaction" in (out.stderr or "").lower() else "")
+
+    def read(self) -> tuple[dict | None, int]:
+        out = self._security(["find-generic-password", "-s", self.SERVICE, "-a", self.sub, "-w"])
+        if out.returncode == self.MISSING:
+            return None, 0
+        if out.returncode:
+            raise DelegateError(f"the keychain didn't give the delegation: {self._why(out)}")
+        try:
+            kept = json.loads(base64.b64decode(out.stdout.strip(), validate=True))
+            return kept["entry"] or None, int(kept["version"])
+        except (ValueError, KeyError, TypeError):
+            raise DelegateError(f"the keychain's item isn't the entry it should be: `{CONNECT}` writes it again") from None
+
+    def write(self, entry: dict, cas: int | None = None) -> bool:
+        try:
+            _, version = self.read()
+        except DelegateError:
+            if cas is not None:
+                raise
+            version = 0             # a new grant replaces an item that can't be read
+        if cas is not None and cas != version:
+            return False
+        kept = base64.b64encode(json.dumps({"version": version + 1, "entry": entry}, separators=(",", ":")).encode()).decode()
+        line = f'add-generic-password -U -s {self.SERVICE} -a {self.sub} -l "Bromigos: VECTOR" -w {kept}\n'
+        if len(line) > self.MAX_LINE:
+            raise DelegateError("the delegation is too long for the keychain")
+        out = self._security(["-i"], stdin=line)
+        # `security -i` can exit 0 when its command failed: what was written is read back.
+        if out.returncode or self.read() != (entry, version + 1):
+            raise DelegateError(f"the keychain didn't take the delegation: {self._why(out)}")
+        return True
+
+    def delete(self) -> None:
+        out = self._security(["delete-generic-password", "-s", self.SERVICE, "-a", self.sub])
+        if out.returncode not in (0, self.MISSING):
+            raise DelegateError(f"the keychain didn't delete the delegation: {self._why(out)}")
+
+    @contextlib.contextmanager
+    def lock(self):
+        import fcntl
+        path = os.path.join(os.path.expanduser("~"), ".local", "state", "bromigos", "vector.lock")
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        with open(path, "a", encoding="ascii") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            yield
+
+
+def own_entry(sub: str, environ=os.environ):
+    """The person's entry from their own computer: the login keychain on a Mac, their Vault elsewhere."""
+    return Keychain(sub, environ=environ) if sys.platform == "darwin" else CliVault(vault_path(sub), environ=environ)
+
+
 # ------------------------------------------------------------------ using it
 
 class Delegation:
@@ -310,20 +426,26 @@ class Delegation:
     def _entry(self) -> tuple[dict, int]:
         entry, version = self.vault.read()
         if not entry:
-            raise Revoked("no delegation: the person hasn't connected VECTOR (`bromigos vector connect`), or disconnected it")
+            raise Revoked(f"no delegation: the person hasn't connected VECTOR (`{CONNECT}`), or disconnected it")
         if (entry.get("client") != CLIENT or not entry.get("refresh_token") or not JKT_RE.fullmatch(str(entry.get("jkt") or ""))
                 or not SUB_RE.fullmatch(str(entry.get("sub") or ""))):
-            raise DelegateError("the delegation's entry isn't whole: `bromigos vector connect` writes it again")
+            raise DelegateError(f"the delegation's entry isn't whole: `{CONNECT}` writes it again")
         return entry, version
 
     def token(self) -> str:
         if self._access and self._clock() < self._until:
             return self._access
+        # One refresh at a time where several programs share the entry (a Mac's keychain has no
+        # check-and-set); a Vault entry's `cas` does it there.
+        with getattr(self.vault, "lock", contextlib.nullcontext)():
+            return self._renew()
+
+    def _renew(self) -> str:
         entry, version = self._entry()
         try:
             key = json.loads(entry["dpop_key"])
         except (ValueError, TypeError):
-            raise DelegateError("the delegation's key isn't readable: `bromigos vector connect` makes a new one") from None
+            raise DelegateError(f"the delegation's key isn't readable: `{CONNECT}` makes a new one") from None
         if thumbprint(key) != entry["jkt"]:
             raise DelegateError("the delegation's key isn't the one its tokens are bound to")
         tokens = self._refresh(entry.get("auth") or AUTH, entry["refresh_token"])
@@ -386,6 +508,15 @@ def _pkce():
     return verifier, _b64(hashlib.sha256(verifier.encode("ascii")).digest())
 
 
+class _Loopback(http.server.HTTPServer):
+    """The callback's server. HTTPServer looks its own address up in the DNS as it starts, which a Mac can
+    take half a minute over; nothing here needs the name."""
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 class _Callback(http.server.BaseHTTPRequestHandler):
     result: dict = {}
     done: threading.Event
@@ -403,7 +534,7 @@ class _Callback(http.server.BaseHTTPRequestHandler):
                                         words=["You allowed it. Your VECTOR can now act as you in each of your companies, with "
                                                "your own role in each, and every company records it as \u201cVECTOR for you\u201d.",
                                                "You can close this tab: the terminal finishes the rest."],
-                                        note="To end it: bromigos vector disconnect, or Settings \u2192 Devices on your account.")
+                                        note=f"To end it: {DISCONNECT}, or Settings \u2192 Devices on your account.")
                 if ok else
                 bromigos_localpage.page("VECTOR · not connected", "Not connected", ok=False, label="Bromigos account · VECTOR",
                                         words=["Nothing was granted. The terminal says why."]))
@@ -438,7 +569,7 @@ def connect(vault_for, scope=" ".join(SCOPES), auth=AUTH, open_url=None, say=pri
     jkt = thumbprint(key)
     verifier, challenge = _pkce()
     state = secrets.token_urlsafe(24)
-    server = http.server.HTTPServer(("127.0.0.1", 0), _Callback)
+    server = _Loopback(("127.0.0.1", 0), _Callback)
     server.result, server.done = {}, threading.Event()
     port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.2}, daemon=True)
@@ -450,7 +581,7 @@ def connect(vault_for, scope=" ".join(SCOPES), auth=AUTH, open_url=None, say=pri
              "Open this on this computer, sign in, and choose Allow:\n  " + url +
              f"\n(Over SSH, forward the port first: ssh -L {port}:127.0.0.1:{port} <this computer>)"))
         if not server.done.wait(wait_s):
-            raise DelegateError(f"no answer from the browser in {wait_s // 60} minutes; nothing was granted")
+            raise NoAnswer(f"no answer from the browser in {wait_s // 60} minutes; nothing was granted")
     finally:
         server.shutdown()
         server.server_close()
@@ -458,7 +589,8 @@ def connect(vault_for, scope=" ".join(SCOPES), auth=AUTH, open_url=None, say=pri
     if got.get("state") != state:
         raise DelegateError("the browser's answer isn't this sign-in's (state); nothing was granted")
     if "error" in got:
-        raise DelegateError(f"not granted: {got.get('error_description') or got['error']}"[:200])
+        raise (Declined if got["error"] == "access_denied" else DelegateError)(
+            f"not granted: {got.get('error_description') or got['error']}"[:200])
     status, tokens = post(f"{auth}/oauth2/token", {"grant_type": "authorization_code", "code": got.get("code", ""),
                                                   "redirect_uri": f"http://127.0.0.1:{port}{CALLBACK_PATH}", "client_id": CLIENT,
                                                   "code_verifier": verifier})
@@ -477,9 +609,17 @@ def connect(vault_for, scope=" ".join(SCOPES), auth=AUTH, open_url=None, say=pri
         raise DelegateError("the token names no account")
     now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(clock()))
     granted = tokens.get("scope") or " ".join(words)
-    vault_for(sub).write({"refresh_token": tokens["refresh_token"], "dpop_key": json.dumps(key), "jkt": jkt, "sub": sub,
-                          "scope": granted, "client": CLIENT, "auth": auth, "connected_at": now})
-    record = {"sub": sub, "vault": f"{VAULT_MOUNT}/{vault_path(sub)}", "jkt": jkt, "scope": granted, "auth": auth, "connected_at": now}
+    entry = vault_for(sub)
+    try:
+        entry.write({"refresh_token": tokens["refresh_token"], "dpop_key": json.dumps(key), "jkt": jkt, "sub": sub,
+                     "scope": granted, "client": CLIENT, "auth": auth, "connected_at": now})
+    except DelegateError:
+        # A grant nobody keeps is ended, not left open on the account.
+        with contextlib.suppress(DelegateError):
+            revoke_fn(auth, tokens["refresh_token"])
+        raise
+    record = {"sub": sub, "vault": getattr(entry, "where", None) or f"{VAULT_MOUNT}/{vault_path(sub)}", "jkt": jkt,
+              "scope": granted, "auth": auth, "connected_at": now}
     write_record(record, environ)
     return record
 
@@ -488,13 +628,13 @@ def disconnect(vault, auth=None, revoke_fn=revoke) -> str:
     """Revoke the grant, then delete the entry. Says what was done, in words."""
     entry, _ = vault.read()
     if not entry:
-        return "nothing to disconnect: no delegation in your Vault"
+        return "nothing to disconnect: no delegation is kept"
     if entry.get("refresh_token"):
         try:
             revoke_fn(auth or entry.get("auth") or AUTH, entry["refresh_token"])
         except DelegateError:
             vault.delete()
-            raise DelegateError("the Vault entry is deleted, but the authorization server didn't confirm the revoke: "
+            raise DelegateError("the kept entry is deleted, but the authorization server didn't confirm the revoke: "
                                 "end it in Settings → Devices (\"your VECTOR\") too") from None
     vault.delete()
-    return "disconnected: the grant is revoked and its Vault entry deleted; VECTOR's next call as you is refused"
+    return "disconnected: the grant is revoked and its kept entry deleted; VECTOR's next call as you is refused"

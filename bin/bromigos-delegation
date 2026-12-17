@@ -38,7 +38,7 @@ def _auth():
 
 
 def _vault(sub):
-    return D.CliVault(D.vault_path(sub))
+    return D.own_entry(sub)
 
 
 def connect(args):
