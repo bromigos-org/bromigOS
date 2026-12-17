@@ -129,8 +129,8 @@ jobs:
       - name: the browser and the display
         run: |
           # the current stable Chrome, what a person gets, not whichever the runner's image happened to have
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --only-upgrade google-chrome-stable
+          curl -fsSLo "$RUNNER_TEMP/chrome.deb" https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+          sudo apt-get install -y -qq "$RUNNER_TEMP/chrome.deb"
           google-chrome-stable --version
           # Ubuntu keeps user namespaces from programs, and the browser's own sandbox needs them. The runner is
           # thrown away after this job; the browser keeps its sandbox, as on a person's computer.

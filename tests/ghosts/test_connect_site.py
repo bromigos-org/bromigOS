@@ -493,7 +493,7 @@ class RealBrowser(OwnFolder):
             self.person()
             for _ in range(150):                    # the site answered; its page may not have its title yet
                 page = next(t for t in made[0].call("Target.getTargets")["targetInfos"] if t["type"] == "page")
-                if page["title"]:
+                if page["title"] == "Forum":         # while it loads, a page's title is its host
                     break
                 time.sleep(0.1)
             self.assertEqual((page["title"], page["url"]), ("Forum", "http://forum.example.net/"))
