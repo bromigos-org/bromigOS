@@ -37,12 +37,14 @@ HEADER = "| Workflow | Job | Configured at | Configured runner | Lab candidate |
 # Every routing condition a runs-on may hold, in the order the workflows write them. Each
 # changes where a job runs, so each must show in its cell.
 FORK_CLAUSE = "(github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && "
+RUNNER_VARIABLE = r"vars\.CI_RUNNER(?:_PACKAGES|_SMOKE|_ISO|_LIGHT)?"
+LOCAL_WORKFLOW = "./.github/workflows/"
 RUNS_ON = re.compile(
     r"^(?P<guard>" + re.escape(PLAIN_GUARD) + "|" + re.escape(PRIVATE_GUARD) + r")"
     r"(?P<fork>" + re.escape(FORK_CLAUSE) + r")?"
     r"(?P<nopr>github\.event_name != 'pull_request' && )?"
     r"(?P<hosted>!inputs\.hosted && )?"
-    r"(?P<vars>vars\.CI_RUNNER\w*|\(vars\.CI_RUNNER\w* \|\| vars\.CI_RUNNER\w*\))"
+    rf"(?P<vars>{RUNNER_VARIABLE}|\({RUNNER_VARIABLE} \|\| {RUNNER_VARIABLE}\))"
     r" \|\| '(?P<fallback>[^']+)'$")
 
 
@@ -50,11 +52,15 @@ def jobs(root=ROOT):
     """Each job in .github/workflows (.yml and .yaml), in file order: (file, job id, name, line, key, value, body)."""
     # GitHub runs both .yml and .yaml workflow files.
     folder = os.path.join(root, ".github", "workflows")
-    for path in sorted(glob.glob(os.path.join(folder, "*.yml")) + glob.glob(os.path.join(folder, "*.yaml"))):
+    paths = sorted(glob.glob(os.path.join(folder, "*.yml")) + glob.glob(os.path.join(folder, "*.yaml")))
+    local_calls = {LOCAL_WORKFLOW + os.path.basename(path) for path in paths}
+    for path in paths:
         name = os.path.basename(path)
         with open(path) as f:
             lines = f.read().split("\n")
-        start = next(i for i, l in enumerate(lines) if l.rstrip() == "jobs:")
+        start = next((i for i, l in enumerate(lines) if l.rstrip() == "jobs:"), None)
+        if start is None:
+            raise ValueError(f"{name}: expected a block jobs mapping")
         current = None
         for i in range(start + 1, len(lines)):
             line = lines[i]
@@ -88,11 +94,21 @@ def jobs(root=ROOT):
             m = re.match(r"^    name: (.*)$", line)
             if m and current["name"] is None:
                 current["name"] = m.group(1).strip().strip('"')
-            m = re.match(r"^    (runs-on|uses):(.*)$", line)
-            if m and current["line"] is None:
-                current["line"], current["key"], current["value"] = i + 1, m.group(1), m.group(2).strip()
+            if indent == 4:
+                field = re.match(r"^    ([A-Za-z0-9_-]+):(.*)$", line)
+                if not field:
+                    raise ValueError(f"{name}:{i + 1}: unsupported job key syntax")
+                key, value = field.group(1), field.group(2).strip()
+                if key in ("runs-on", "uses"):
+                    if current["line"] is not None:
+                        raise ValueError(f"{name}:{i + 1}: more than one runner or reusable workflow")
+                    if key == "uses" and value not in local_calls:
+                        raise ValueError(f"{name}:{i + 1}: reusable workflow must name an inventoried local file")
+                    current["line"], current["key"], current["value"] = i + 1, key, value
         if current:
             yield current
+        else:
+            raise ValueError(f"{name}: no jobs found")
 
 
 def github_label(job, label):
@@ -106,13 +122,12 @@ def runner_cell(job):
     """What the job's runs-on (or uses) line configures, in words."""
     value = job["value"]
     if job["key"] == "uses":
-        return f"Calls `{os.path.basename(value.split('@')[0])}`; its own row says where"
+        return f"Calls `{value.removeprefix(LOCAL_WORKFLOW)}`; see that workflow's job rows"
     if not value.startswith("${{"):
         # A list, a group, `self-hosted` or a lab label is not GitHub's runner: refuse it
         # rather than call it one.
         return f"GitHub's `{github_label(job, value)}`"
-    expr = value[3:-2].strip()
-    m = RUNS_ON.match(expr)
+    m = RUNS_ON.fullmatch(value[3:-2].strip()) if value.endswith("}}") else None
     if not m:
         # A routing condition this table doesn't know: fail rather than describe it wrongly.
         raise ValueError(f"{job['file']}:{job['line']}: a runs-on this table doesn't know: {value}")
@@ -153,10 +168,14 @@ def lab_cell(job):
     return "Yes, once private and `CI_RUNNER` names a lab runner"
 
 
+def citation(job):
+    return f"`.github/workflows/{job['file']}:{job['line']}`"
+
+
 def row(job):
     title = f"`{job['id']}`" + (f": {job['name']}" if job["name"] else "")
     title = title.replace("|", "\\|")
-    return (f"| `{job['file']}` | {title} | `.github/workflows/{job['file']}:{job['line']}` | "
+    return (f"| `{job['file']}` | {title} | {citation(job)} | "
             f"{runner_cell(job)} | {lab_cell(job)} | unavailable |")
 
 
@@ -206,17 +225,15 @@ class TheTableFollowsTheWorkflows(unittest.TestCase):
         for job in self.jobs:
             with self.subTest(job=f"{job['file']} {job['id']}"):
                 self.assertIsNotNone(job["line"], "a job with neither runs-on nor uses")
-                self.assertIn(f"`.github/workflows/{job['file']}:{job['line']}`", cited,
+                self.assertIn(citation(job), cited,
                               "missing or stale: python3 tools/release/test_ci_runners_table.py --table")
         self.assertEqual(len(self.rows), len(self.jobs), "a row for a job that no longer exists")
 
     def test_each_cited_line_sets_the_runner(self):
-        for r in self.rows:
-            where = cells(r)[2].strip("`")
-            path, n = where.rsplit(":", 1)
-            with self.subTest(where=where), open(os.path.join(ROOT, path)) as f:
-                line = f.read().split("\n")[int(n) - 1]
-                self.assertRegex(line, r"^    (runs-on|uses): ")
+        citations = {citation(job) for job in self.jobs if job["key"] in ("runs-on", "uses")}
+        for index, row_text in enumerate(self.rows, 1):
+            with self.subTest(row=index):
+                self.assertTrue(cells(row_text)[2] in citations, "citation does not match an inventoried runner line")
 
     def test_runner_cells_match_the_workflows(self):
         self.assertEqual(self.rows, table().split("\n")[2:],
@@ -277,6 +294,33 @@ class TheTableFollowsTheWorkflows(unittest.TestCase):
                       "${{ vars.CI_RUNNER || 'ubuntu-latest' }}"):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 runner_cell({"key": "runs-on", "value": value, "file": "x.yml", "line": 1})
+
+    def test_an_unknown_runner_variable_is_refused(self):
+        for names in ("vars.CI_RUNNER_EXTRA", "(vars.CI_RUNNER_SMOKE || vars.CI_RUNNER_EXTRA)"):
+            value = "${{ " + PRIVATE_GUARD + names + " || 'ubuntu-latest' }}"
+            job = {"key": "runs-on", "value": value, "file": "w.yml", "line": 4}
+            with self.subTest(names=names), self.assertRaises(ValueError):
+                runner_cell(job)
+
+    def test_a_reusable_call_must_target_an_inventoried_local_workflow(self):
+        for target in ("./.github/workflows/missing.yml",
+                       "example/project/.github/workflows/w.yml@main"):
+            root = self._workflow(f"on: push\njobs:\n  one:\n    uses: {target}\n")
+            with self.subTest(target=target), self.assertRaises(ValueError):
+                for job in jobs(root):
+                    runner_cell(job)
+
+    def test_an_uninventoried_citation_is_rejected_without_opening_it(self):
+        check = TheTableFollowsTheWorkflows("test_each_cited_line_sets_the_runner")
+        check.jobs = []
+        check.rows = ["| w.yml | one | `../missing.yml:1` | runner | No | unavailable |"]
+        with self.assertRaises(AssertionError):
+            check.test_each_cited_line_sets_the_runner()
+
+    def test_unsupported_job_keys_are_refused(self):
+        root = self._workflow('on: push\njobs:\n  one:\n    "runs-on": ubuntu-latest\n')
+        with self.assertRaises(ValueError):
+            list(jobs(root))
 
     def test_yaml_workflows_count_too(self):
         with tempfile.TemporaryDirectory() as root:
