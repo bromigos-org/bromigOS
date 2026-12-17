@@ -53,7 +53,7 @@ jobs:
         run: |
           useradd -m builder
           chown -R builder "$GITHUB_WORKSPACE"
-          su builder -c "cd '$GITHUB_WORKSPACE' && python tools/ci/tmpguard.py discover -s tests/ghost-setup -v"
+          su builder -c "cd '$GITHUB_WORKSPACE' && python tools/ci/tmpguard.py --no-skips discover -s tests/ghost-setup -v"
 
   package:
     name: The bromigos-ghost package builds, passes ghost's tests and runs

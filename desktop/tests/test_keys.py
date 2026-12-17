@@ -265,7 +265,7 @@ class TitleThemeTest(unittest.TestCase):
         import subprocess
         out = subprocess.run(["rofi", "-theme-str", H.title_theme("BROMIGOS"), "-dump-theme"],
                              capture_output=True, text=True, timeout=20,
-                             env=dict(os.environ, HOME=tempfile.gettempdir())).stdout
+                             env=dict(os.environ, HOME=self.enterContext(tempfile.TemporaryDirectory()))).stdout
         block = out[out.index("textbox-title {"):]
         block = block[:block.index("}")]
         self.assertIn('"BROMIGOS";', block)

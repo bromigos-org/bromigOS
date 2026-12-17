@@ -5,3 +5,9 @@ tests/ghosts/test_connect_site.py::RealBrowser.test_a_real_sign_in_from_a_folder
 tests/ghosts/test_connect_site.py::RealBrowser.test_a_real_browser_that_stops_by_itself_says_why: needs a browser, and this job's container has none; runs in the job "Website sign-in in a real browser"
 tests/ghosts/test_connect_site.py::RealBrowser.test_a_real_sign_in_in_a_window: needs a browser, and this job's container has none; runs in the job "Website sign-in in a real browser"
 tests/ghosts/test_connect_site.py::RealBrowser.test_a_window_the_person_closes_is_said_to_be_closed: needs a browser, and this job's container has none; runs in the job "Website sign-in in a real browser"
+homelab/tests/test_lab_backups.py::AppData.test_a_real_mount_at_srv_apps: no user namespaces in CI's container, so no private mount or nft ruleset; runs where they are on (a person's computer)
+homelab/tests/test_lab_backups.py::AppData.test_on_a_real_mount_the_databases_copies_are_on_it_and_in_the_backup: no user namespaces in CI's container, so no private mount or nft ruleset; runs where they are on (a person's computer)
+homelab/tests/test_lab_backups.py::TheLabsOwnBackup.test_a_real_mount_at_srv_apps: no user namespaces in CI's container, so no private mount or nft ruleset; runs where they are on (a person's computer)
+server/tests/test_base_roles.py::Roles.test_every_rule_set_loads_where_nft_can_check_it: no user namespaces in CI's container, so no private mount or nft ruleset; runs where they are on (a person's computer)
+server/tests/test_server.py::Files.test_ruleset_loads_where_nft_can_check_it: no user namespaces in CI's container, so no private mount or nft ruleset; runs where they are on (a person's computer)
+settings/console/tests/test_console_setup.py::Font.test_fonts_palette_and_kmscon: needs ttf-geist-mono, which only bromigOS's own package repository has; runs on a machine with it
