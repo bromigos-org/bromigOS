@@ -417,6 +417,26 @@ Every Claude subscription the agents work on is in one development pool that eve
 
 Exit status: 0 stored, 2 a bad option or an account the pool doesn't have, 3 no token (stopped, not a setup token, or it didn't sign in), a receiver older than the pool, or not allowed, 4 the lab didn't answer.
 
+### A website's sign-in
+
+Some of the agents' work needs a website as a signed-in user. `bromigos connect site` (`lib/bromigos_site_connect.py`) signs the company's agents' own account in to one site, once, by a founder's hand, and gives the sign-in to the lab. A run that asks for the site can then read it signed in, for that run alone (the engine's docs/security.md, "A site sign-in for one run").
+
+```
+bromigos connect site --company example-co --site forum --account agent@example.com --check   # opens and stores nothing
+bromigos connect site --company example-co --site forum --account agent@example.com
+bromigos connect site --company example-co --site forum --remove
+```
+
+- **The lab says first.** Before a browser opens, the lab's connections receiver (`POST /v1/connect/site/store` with `check`) meets every refusal it has: the site and its addresses must be in the lab's settings, the account must be one of the company's agents' accounts there, and its Vault must let the receiver write the entry. There is no option that says whose account it is.
+- **A browser of its own.** Chromium, or a browser built on it, opens on a profile made for this run: empty, in a folder only you can read, in memory under `$XDG_RUNTIME_DIR` when there is one. Your own browser's profile and cookies are never opened. The command asks that browser for its cookies over a pipe only it holds (`--remote-debugging-pipe`), not a port.
+- **Only the site's cookies** are kept: those a browser would send to the site's addresses. The rest are dropped and counted. A cookie with characters the lab can't send is left out and counted too.
+- **You see it before it is stored:** the site, its addresses, the account, how many cookies, and how long they should last as far as they say. A cookie's value is never printed, logged, put in an argument or written to a file by the command. Only `y` stores it.
+- **The profile is deleted** at the end, and after an error, Ctrl-C or a closed terminal. If it can't be, the command says where it is. A run that was killed outright is cleaned up by the next one.
+- **What nobody can check** is who signed in: cookies don't say. Sign in as the agents' account and not as yourself; the command asks you again before it stores anything.
+- **It may not work on every site.** A browser that a program can talk to tells the site so, and some sites (Google's sign-in among them) may refuse it. Some also end a sign-in that is used from another address.
+
+Exit status: 0 stored, removed or checked, 2 a bad option, no terminal or no browser, 3 refused, not signed in, or you said no, 4 the lab didn't answer, 130 Ctrl-C.
+
 ### The company's Google Cloud identity
 
 `bromigos connect gcloud --company NAME --project ID --lab-repo DIR` (`lib/bromigos_gcloud_connect.py`) sets up, once, a service account of the company's project that the lab's account broker can act as with no stored key and no sign-in: the project's workload identity pool and OIDC provider are given the lab cluster's issuer and its **public** keys (`kubectl get --raw /.well-known/openid-configuration` and `/openid/v1/jwks`, read-only, or `--jwks FILE`; a key with a private part is refused), with the mapping `google.subject=assertion.sub` and the condition that the subject is the broker's own Kubernetes service account. The service account gets the read roles and one custom role of operational permissions the company's file lists (`<DIR>/helm/agent-broker/gcp/<company>.json`: `setup`, `roles`, `broker`), and `roles/iam.workloadIdentityUser` for exactly that one principal (`principal://…/subject/<subject>`, never a principal set). The founder's own gcloud sign-in on this computer does it, for this run only.

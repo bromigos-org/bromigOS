@@ -241,6 +241,8 @@ class Command:
         self.tools = {}               # (company, row) -> the fields the receiver took (the test reads them)
         self.claude = []              # what POST /v1/connect/claude/store took, in order (the test reads it)
         self.no_claude_route = False  # a receiver older than the Claude pool
+        self.sites, self.site_calls = {}, []   # what POST /v1/connect/site/store kept, and every call to it
+        self.site_refuses, self.no_site_route = None, False
         self.tools_names = {"example-co": {"admin": True, "connections": {"funnel": "client", "studio": "token", "notify_slack": "token"}}}
         self.tool_report = "connected"  # what the lab reports for a stored row: connected, refused, stored, or None (never reports)
         self.tool_answer = {}           # more of the receiver's answer to a stored value (`wait`, `uses`)
@@ -663,6 +665,24 @@ class CommandRoutes:
                 flow["used"] = True
                 self.send_json(200, {"schema": 1, "status": "connected", "account": "agents@example.com", "synced_within_s": 420,
                                  "words": "Connected as agents@example.com. Every screen shows it within about six minutes."})
+        if rest[:2] == ["connect", "site"] and len(rest) == 3 and not st.no_site_route:
+            # A website's sign-in (the engine's sessions/connect.py site_store, site_remove): the sites and the agents' accounts are the lab's settings.
+            st.site_calls.append((rest[2], dict(body)))
+            sites = {"forum": ["forum.example.net", "cdn.example.net"]} if body.get("company") == "example-co" else {}
+            code = (404, "unknown_site", "The lab's settings name no such site for this business: forum.") if body.get("site") not in sites else (
+                403, "not_an_agent_account", "That isn't one of this business's agents' accounts, so the lab won't keep its sign-in."
+            ) if rest[2] == "store" and body.get("account") != "agent@example.com" else st.site_refuses
+            if code:
+                self.send_json(code[0], {"schema": 1, "error": {"code": code[1], "message": code[2]}})
+            elif rest[2] == "remove":
+                st.sites.pop(body["site"], None)
+                self.send_json(200, {"schema": 1, "status": "removed", "words": "Removed the sign-in to forum."})
+            else:
+                if not body.get("check"):
+                    st.sites[body["site"]] = {k: body[k] for k in ("account", "cookies")}
+                self.send_json(200, {"schema": 1, "site": body["site"], "hosts": sites[body["site"]], "account": body["account"],
+                                     "words": "The lab can keep the sign-in. Nothing was written." if body.get("check") else "Stored the sign-in of agent@example.com to forum."})
+            return True
         if rest == ["connect", "claude", "store"]:
             # The Claude pool (the engine's sessions/connect.py store_claude): the pool's business is the lab's setting.
             role = self._co_roles().get("example-co")

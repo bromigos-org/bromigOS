@@ -1,0 +1,309 @@
+"""`bromigos connect site`: the agents' account's sign-in to one website, from a fresh browser
+profile to the lab's receiver. The command against the stand-in lab (fake_command.py); the browser's
+part (lib/bromigos_site_connect.py) against a stand-in browser on the same pipe, and, where a
+Chromium is installed, against a real one with no window and a website on this computer.
+
+    PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p test_connect_site.py
+"""
+import contextlib
+import http.server
+import io
+import json
+import os
+import pathlib
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import textwrap
+import threading
+import time
+import unittest
+from unittest import mock
+
+from test_connect import CONNECT
+from test_connect_tools import Pipe, Tty
+from test_ghosts import Base, G, REPO
+import bromigos_site_connect as SC
+
+VALUE = "s3cret-cookie-value"
+COOKIE = {"name": "sid", "value": VALUE, "domain": ".example.net", "path": "/", "expires": -1}
+HOSTS = ["forum.example.net", "cdn.example.net"]
+ASK = ("site", "--company", "example-co", "--site", "forum", "--account", "agent@example.com")
+
+
+class Command(Base):
+    def run_site(self, *argv, stdin=None, answers=("", "y"), read=None):
+        out, err, self.asked, left = io.StringIO(), io.StringIO(), [], list(answers)
+
+        def answer(prompt=""):
+            self.asked.append(prompt)
+            return left.pop(0)
+
+        def stand_in(program, url, hosts, wait):
+            self.opened = (program, url, hosts)
+            wait()
+            return [dict(COOKIE)], 3, 0
+        self.opened = None
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), mock.patch("sys.stdin", stdin or Tty("")), \
+                mock.patch("builtins.input", answer):
+            code = CONNECT.site(list(argv)[1:], read=read or stand_in, browser="/usr/bin/a-browser")
+        return code, " ".join(out.getvalue().split()), " ".join(err.getvalue().split())
+
+    def test_signs_in_shows_what_it_took_and_stores_it(self):
+        code, out, err = self.run_site(*ASK)
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(self.opened, ("/usr/bin/a-browser", "https://forum.example.net/", HOSTS))
+        self.assertEqual(self.store.command.sites["forum"], {"account": "agent@example.com", "cookies": [COOKIE]})
+        self.assertIn("Site: forum (forum.example.net, cdn.example.net) Account: agent@example.com Cookies: 1 of the site's (3 of other sites left behind)", out)
+        self.assertIn("not as yourself", out)
+        self.assertIn("Was that agent@example.com, and not you?", self.asked[1])
+        self.assertNotIn(VALUE, out + err + "".join(self.asked))
+        self.assertEqual([("check" in b, "cookies" in b) for _a, b in self.store.command.site_calls], [(True, False), (False, True)])
+        self.assertFalse(any("owner" in b for _a, b in self.store.command.site_calls))
+
+    def test_a_no_stores_nothing(self):
+        for answers in (("", ""), ("", "n")):
+            code, _out, err = self.run_site(*ASK, answers=answers)
+            self.assertEqual((code, self.store.command.sites), (G.DENIED, {}))
+            self.assertIn("nothing was stored", err)
+
+    def test_another_address_is_refused_before_a_browser_opens(self):
+        code, _out, err = self.run_site(*ASK[:-1], "nick@example.com")
+        self.assertEqual((code, self.opened, self.store.command.sites), (G.DENIED, None, {}))
+        self.assertIn("isn't one of this business's agents' accounts", err)
+        code, _out, err = self.run_site(*ASK, "--owner", "agent")
+        self.assertEqual((code, self.opened), (G.BAD, None))
+
+    def test_what_the_lab_refuses_comes_before_a_browser(self):
+        self.store.command.site_refuses = (409, "vault_policy", "The lab's receiver may not write it in Vault yet.")
+        code, _out, err = self.run_site(*ASK)
+        self.assertEqual((code, self.opened), (G.Conflict("").code, None))
+        self.assertIn("may not write it in Vault yet", err)
+        self.store.command.no_site_route = True
+        code, _out, err = self.run_site(*ASK)
+        self.assertEqual((code, self.opened), (G.DENIED, None))
+        self.assertIn("doesn't take websites' sign-ins yet", err)
+
+    def test_check_opens_and_stores_nothing(self):
+        code, out, err = self.run_site(*ASK, "--check", stdin=Pipe(""))
+        self.assertEqual((code, err, self.opened, self.store.command.sites), (0, "", None, {}))
+        self.assertIn("Site: forum (forum.example.net, cdn.example.net) Account: agent@example.com", out)
+        self.assertIn("Nothing was written", out)
+
+    def test_remove(self):
+        self.store.command.sites["forum"] = {}
+        code, out, _err = self.run_site("site", "--company", "example-co", "--site", "forum", "--remove", stdin=Pipe(""))
+        self.assertEqual((code, self.store.command.sites, self.opened), (0, {}, None))
+        self.assertIn("Removed the sign-in to forum", out)
+        self.assertEqual(self.run_site(*ASK, "--remove")[0], G.BAD)
+
+    def test_bad_options_and_no_terminal(self):
+        for argv in (ASK[:-2], ASK[:3], (*ASK[:4], "Forum", *ASK[5:]), (*ASK[:-1], "agent"), (*ASK, "--cookies", "x")):
+            self.assertEqual(self.run_site(*argv)[0], G.BAD, argv)
+        code, _out, err = self.run_site(*ASK, stdin=Pipe("y\ny\n"))
+        self.assertEqual((code, self.opened), (G.BAD, None))
+        self.assertIn("needs you at a terminal", err)
+
+    def test_a_site_left_signed_out(self):
+        code, _out, err = self.run_site(*ASK, read=lambda *a: ([], 2, 0))
+        self.assertEqual((code, self.store.command.sites), (G.DENIED, {}))
+        self.assertIn("it isn't signed in", err)
+
+
+class Cookies(unittest.TestCase):
+    def test_only_the_sites_own(self):
+        now = 1_800_000_000
+        found = [dict(COOKIE, size=9, httpOnly=True, secure=True, session=True), dict(COOKIE, name="own", domain="cdn.example.net", expires=now + 5.5),
+                 dict(COOKIE, domain=".other.example"), dict(COOKIE, domain="example.net"), dict(COOKIE, domain="www.example.net"),
+                 dict(COOKIE, domain=".xample.net"), dict(COOKIE, name="old", expires=now - 1), dict(COOKIE, name="odd", value='a"b'),
+                 dict(COOKIE, name="framed", partitionKey={"topLevelSite": "https://shop.example", "hasCrossSiteAncestor": True}),
+                 dict(COOKIE, name="top", partitionKey={"topLevelSite": "https://example.net", "hasCrossSiteAncestor": False})]
+        kept, others, unfit = SC.own_cookies(found, HOSTS, now)
+        self.assertEqual([c["name"] for c in kept], ["sid", "own", "top"])
+        self.assertEqual((others, unfit), (5, 1))
+        self.assertEqual([set(c) for c in kept], [{"name", "value", "domain", "path", "expires"}] * 3)
+
+    def test_how_long_it_lasts(self):
+        day = 86400
+        at = time.mktime((2027, 1, 3, 12, 0, 0, 0, 0, -1))
+        self.assertIn("the cookies don't say", SC.lasts([COOKIE]))
+        self.assertIn("its cookies end on 3 January 2027. The site can end", SC.lasts([dict(COOKIE, expires=int(at))]))
+        self.assertIn("the first of its cookies ends on 3 January 2027, the last on 5 January 2027, and 1 has no date",
+                      SC.lasts([COOKIE, dict(COOKIE, expires=int(at)), dict(COOKIE, expires=int(at + 2 * day))]))
+
+
+# A browser's half of the pipe: commands on 3, answers on 4, NUL after each. It notes how it was started.
+STAND_IN = '''#!{python}
+import json, os, sys
+note = {note!r}
+profile = next(a.split("=", 1)[1] for a in sys.argv if a.startswith("--user-data-dir="))
+open(os.path.join(profile, "Cookies"), "w").write("kept on disk by the browser")
+json.dump({{"argv": sys.argv, "pid": os.getpid(), "profile": profile, "mode": os.stat(os.path.dirname(profile)).st_mode & 0o777}}, open(note + ".part", "w"))
+os.rename(note + ".part", note)
+if {mode!r} == "closes":
+    sys.exit(0)
+held = b""
+while True:
+    data = os.read(3, 65536)
+    if not data:
+        break
+    held += data
+    while b"\\0" in held:
+        raw, held = held.split(b"\\0", 1)
+        asked = json.loads(raw)
+        if asked["method"] == "Browser.close" and {mode!r} == "stays":
+            continue
+        cookies = [{cookie!r}, dict({cookie!r}, name="else", domain=".tracker.example")]
+        os.write(4, json.dumps({{"method": "Target.created", "params": {{}}}}).encode() + b"\\0")
+        os.write(4, json.dumps({{"id": asked["id"], "result": {{"cookies": cookies}}}}).encode() + b"\\0")
+        if asked["method"] == "Browser.close":
+            sys.exit(0)
+while {mode!r} == "stays":
+    import time
+    time.sleep(1)
+'''
+
+
+class OwnFolder(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="site-")
+        self.addCleanup(self.tmp.cleanup)
+        self.run_dir = pathlib.Path(self.tmp.name) / "run"
+        self.run_dir.mkdir(mode=0o700)
+        self.note = pathlib.Path(self.tmp.name) / "note.json"
+        patch = mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(self.run_dir)})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+
+class Profile(OwnFolder):
+    def browser(self, mode="closes when asked"):
+        path = pathlib.Path(self.tmp.name) / "a-browser"
+        path.write_text(STAND_IN.format(python=sys.executable, note=str(self.note), mode=mode, cookie=COOKIE))
+        path.chmod(0o755)
+        return str(path)
+
+    def started(self):
+        for _ in range(200):
+            if self.note.exists():
+                return json.loads(self.note.read_text())
+            time.sleep(0.05)
+        self.fail("the stand-in browser never started")
+
+    def gone(self, pid):
+        for _ in range(100):
+            try:
+                state = pathlib.Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+            except (FileNotFoundError, ProcessLookupError):
+                return True
+            if state == "Z":
+                return True
+            time.sleep(0.05)
+        return False
+
+    def assert_left_nothing(self, how):
+        self.assertEqual(list(self.run_dir.iterdir()), [], "the profile is deleted")
+        self.assertTrue(self.gone(how["pid"]), "and the browser is closed")
+
+    def test_a_fresh_profile_read_over_the_pipe_then_deleted(self):
+        kept, others, _unfit = SC.signed_in(self.browser(), "https://forum.example.net/", HOSTS, self.started)
+        self.assertEqual((kept, others), ([COOKIE], 1))
+        how = self.started()
+        self.assertTrue(how["profile"].startswith(f"{self.run_dir}/bromigos-site-"), "in memory, never the person's own profile")
+        self.assertEqual(how["mode"], stat.S_IRWXU)
+        self.assertIn("--remote-debugging-pipe", how["argv"])
+        self.assertFalse([a for a in how["argv"] if a.startswith("--remote-debugging-port")], "no port another program could ask on")
+        self.assertNotIn(VALUE, " ".join(how["argv"]))
+        self.assert_left_nothing(how)
+
+    def test_an_error_and_a_browser_that_wont_close(self):
+        def fails():
+            self.started()
+            raise RuntimeError("something else broke")
+        with mock.patch.object(SC, "CLOSE_S", 0.3), self.assertRaises(RuntimeError):
+            SC.signed_in(self.browser("stays"), "https://forum.example.net/", HOSTS, fails)
+        self.assert_left_nothing(self.started())
+
+    def test_a_window_closed_too_early(self):
+        def closed():
+            self.assertTrue(self.gone(self.started()["pid"]))
+        with self.assertRaises(SC.Problem) as e:
+            SC.signed_in(self.browser("closes"), "https://forum.example.net/", HOSTS, closed)
+        self.assertIn("leave its window open", e.exception.words)
+        self.assertEqual(list(self.run_dir.iterdir()), [])
+
+    def test_a_browser_that_wont_start(self):
+        with self.assertRaises(SC.Problem):
+            SC.signed_in("/nonexistent/browser", "https://forum.example.net/", HOSTS, lambda: None)
+        self.assertEqual(list(self.run_dir.iterdir()), [])
+
+    def test_ctrl_c_and_a_closed_terminal_delete_it_too(self):
+        program = textwrap.dedent(f'''
+            import sys, time
+            sys.path.insert(0, {str(REPO / "lib")!r})
+            import bromigos_site_connect as SC
+            SC.signed_in({self.browser()!r}, "https://forum.example.net/", {HOSTS!r}, lambda: time.sleep(60))
+        ''')
+        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(signal=number.name):
+                self.note.unlink(missing_ok=True)
+                child = subprocess.Popen([sys.executable, "-c", program], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                how = self.started()
+                self.assertEqual(len(list(self.run_dir.iterdir())), 1)
+                child.send_signal(number)
+                self.assertNotEqual(child.wait(20), 0)
+                self.assert_left_nothing(how)
+
+    def test_a_killed_runs_profile_is_swept_by_the_next(self):
+        dead = subprocess.Popen([sys.executable, "-c", ""])
+        dead.wait()
+        (self.run_dir / f"bromigos-site-{dead.pid}-abc" / "profile").mkdir(parents=True)
+        (self.run_dir / f"bromigos-site-{os.getpid()}-abc").mkdir()
+        (self.run_dir / "something-else").mkdir()
+        SC.sweep()
+        self.assertEqual(sorted(p.name for p in self.run_dir.iterdir()), [f"bromigos-site-{os.getpid()}-abc", "something-else"])
+
+
+@unittest.skipUnless(SC.find_browser(), "no Chromium, or a browser built on it, on this computer")
+class RealBrowser(OwnFolder):
+    """A real browser with no window and no display, and a website of this test's on 127.0.0.1."""
+
+    def test_a_real_sign_in_on_a_local_site(self):
+        seen = threading.Event()
+
+        class Site(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802
+                self.send_response(200)
+                for cookie in (f"sid={VALUE}; Domain=example.net; Path=/; HttpOnly", "kept=yes; Max-Age=864000", "gone=x; Max-Age=0"):
+                    self.send_header("Set-Cookie", cookie)
+                self.send_header("Content-Type", "text/html")
+                self.end_headers()
+                self.wfile.write(b"<title>Forum</title>signed in")
+                if self.headers.get("Host") == "forum.example.net":      # not the browser's own errands, which end up here too
+                    seen.set()
+
+            def log_message(self, *a):
+                pass
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+        def person():
+            self.assertTrue(seen.wait(30), "the browser opened the site")
+            time.sleep(1)
+        more = ("--headless=new", f"--host-resolver-rules=MAP * 127.0.0.1:{server.server_port}", "--disable-gpu",
+                # only here: the site of this test has no certificate (the command opens https alone)
+                "--disable-features=HttpsUpgrades,HttpsFirstBalancedMode,HttpsFirstBalancedModeAutoEnable")
+        env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+        with mock.patch.dict(os.environ, env, clear=True):
+            kept, _others, _unfit = SC.signed_in(SC.find_browser(), "http://forum.example.net/", HOSTS, person, more=more)
+        self.assertEqual(sorted((c["name"], c["value"], c["domain"]) for c in kept), [("kept", "yes", "forum.example.net"), ("sid", VALUE, ".example.net")])
+        self.assertAlmostEqual(next(c["expires"] for c in kept if c["name"] == "kept"), time.time() + 864000, delta=60)
+        self.assertEqual(list(self.run_dir.iterdir()), [], "the profile is deleted")
+
+
+if __name__ == "__main__":
+    unittest.main()

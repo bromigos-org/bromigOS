@@ -2817,6 +2817,18 @@ def connect_use(store, company, connection, use):
     return store.send("POST", "/v1/connect/google/use", {"company": company, "connection": connection, "use": use, "surface": "cli"})
 
 
+def connect_site(store, act, body):
+    """A website's sign-in of the company's agents' account (`store`, `remove`); nothing of it comes back."""
+    try:
+        return store.send("POST", f"/v1/connect/site/{act}", dict(body, surface="cli"))
+    except NotFound as e:
+        b = getattr(e, "body", None) or {}
+        err = b.get("error") if isinstance(b, dict) else None
+        if isinstance(err, dict) and err.get("code") in ("unknown_company", "unknown_site"):
+            raise NotFound(clean(err.get("message"), 300) or e.words)
+        raise NotFound("your lab's receiver doesn't take websites' sign-ins yet (it is older than this bromigos).")
+
+
 def google_row(store, company, connection):
     """The company's row for that Google account in the list (`google.<name>`, or `google` for its
     main one when `connection` is empty), or None."""
