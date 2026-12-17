@@ -510,6 +510,20 @@ class AsThePerson(unittest.TestCase):
         self.assertEqual(source.count("/seat/"), source.count("/seat/read") + source.count("/seat/tracker"), "a new kind of seat route")
         self.assertTrue(set(self.T.SEAT_ONLY) <= {t["name"] for t in self.T.listed("all")}, "the seat still has them")
 
+    def test_a_delegation_never_asks_for_a_builder(self):
+        asks = {"start_builder", "steer_builder", "stop_builder", "queue_pr"}
+        self.assertEqual(set(self.T.BUILDER_ASKS), asks)
+        names = {t["name"] for t in self.T.listed("all", person=True)}
+        act = next(t for t in self.T.listed("entry", person=True) if t["name"] == "act")
+        self.assertFalse((names | set(act["inputSchema"]["properties"]["tool"]["enum"])) & asks)
+        self.assertIn("builders", names, "reading them is fine")
+        for name in asks:
+            for args in ((name, {"company": "example-co"}), ("act", {"tool": name, "arguments": {"company": "example-co"}})):
+                failed, answer = self.tools.call(*args)
+                self.assertTrue(failed)
+                self.assertIn("not that you did", answer["error"])
+        self.assertEqual(self.store.sent, [])
+
 
 if __name__ == "__main__":
     unittest.main()

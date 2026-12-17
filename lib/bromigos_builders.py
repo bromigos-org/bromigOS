@@ -1,0 +1,1104 @@
+"""bromigos_builders: VECTOR's builders on this computer (docs/builders.md).
+
+A builder is a coding session that does one card's engine or lab work: no ghost can (it needs a file
+no ghost may change, or the lab), so until now a person's chat started one by hand. Here VECTOR, the
+lead or the shift doctor asks the lab's session store for one; this computer's builder host takes
+the ask, starts the session in a git worktree of its own, follows it, pushes its branch and opens its
+pull request as the builders' own GitHub identity, and, when asked, puts that pull request into
+review and the merge queue. It never merges: the engine's reviewer of another model family and the
+lab's merge queue (its own GitHub App) do.
+
+    cfg = load_config()                    ~/.config/bromigos/builders.toml, with the defaults below
+    Host(cfg, store_for(...)).tick()       take the asks, carry them out, follow the running builders
+    Host(...).run()                        that, every `poll_s` seconds (`bromigos builders host`)
+
+The store's side (agents docs/sessions.md, "Builders"):
+
+    GET  /v1/t/{c}/builders/asks?wait=N              the asks for this host (VECTOR's seat only)
+    POST /v1/t/{c}/builders/asks/{ask_id}/result     how one went, with the builder's state
+    POST /v1/t/{c}/builders/{builder_id}/state       a state the follow loop saw, with no ask
+
+Two runners:
+
+  ghost   ghost's control socket ($XDG_RUNTIME_DIR/ghost-shift/control.sock; ghost docs/control-socket.md):
+          `session.start` with job `builder`, mode `auto`, the worktree as its folder; `events.read`
+          follows it; `steer` sends a message or stops it. Used whenever the socket answers `hello`.
+  shell   `ghost run --auto --agent builder --title T "<brief>"`, started here in the worktree in a
+          session of its own, its pid, start time and log kept; stop ends that process group only, and
+          only while /proc says it is still the process that was started. A steer can't reach it.
+
+Each builder's session works in a worktree of a clone the host keeps per repository (`root`), on the
+branch `builder/<card>`, and commits as the builders' identity (the clone's git config, from the
+wrapper's GitHub login). Every GitHub call (clone, fetch, push, `gh`) goes through `wrapper`: a
+command that runs its arguments as the builders' GitHub identity, never the owner's sign-in. Without
+a wrapper the host starts nothing.
+
+Whose builders these are: one person's models, gateway and lab. `owner_sub` (that person's account id) and
+`companies` are required in builders.toml, with no default: without either the host takes no ask at all. Every
+ask must say who it is from: `by` is vector, lead, doctor or owner, and `asked_by` names that same account id. Only
+the lead's and the doctor's may name nobody (null: the system's own, on the owner's behalf). A field the store left out is a refusal, never
+a pass. The host also refuses to run while its settings, registry or state folder, or any folder on the way to
+them, can be changed by anyone but its user or root.
+
+Guards, beside the store's own: never a reserved card (a founders' label, or money, arming, funds,
+legal, secrets or sending as a person in its words); one builder per card; at most `max_running` at
+once. Standard library only.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import secrets
+import shlex
+import signal
+import socket
+import stat
+import subprocess
+import time
+
+try:
+    import tomllib
+except ImportError:                       # pragma: no cover (Python < 3.11)
+    tomllib = None
+
+CONFIG_FILE = os.path.join("bromigos", "builders.toml")
+ENV_FILE = os.path.join("bromigos", "builders.env")
+REGISTRY_FILE = os.path.join("bromigos", "builders.json")
+LOG_DIR = os.path.join("bromigos", "builders")
+SOCKET = os.path.join("ghost-shift", "control.sock")
+KINDS = ("engine", "lab")
+ASKERS = ("vector", "lead", "doctor", "owner")      # who an ask may be `by`; any other, or none, is refused
+OWNER_VIA = "brodec-dm"                             # an ask's `via`, when it has one: the owner's own message in BRODEC
+SYSTEM_ASKERS = ("lead", "doctor")                  # who may ask with no person named: the system's own, for the owner
+ENDED = ("merged", "stopped", "failed", "done")
+STATES = ("asked", "starting", "working", "needs_you", "idle", "pr_open", "queued") + ENDED
+REVIEW_LABEL = "builder-review"
+MAX_LINE = 300
+MAX_BRIEF = 12000
+ASK_WAIT_S = 20
+GH_TIMEOUT_S = 120
+PR_CHECK_S = 300          # a queued pull request's state is asked of GitHub at most this often (the rate limit is shared)
+GIT_TIMEOUT_S = 600
+
+DEFAULTS = {
+    "root": "~/.local/share/bromigos/builders",   # the host's clones and the builders' worktrees
+    "wrapper": "",                                # runs a command as the builders' GitHub identity (required)
+    "org": "",                                    # the GitHub organisation (required)
+    "remote": "https://github.com/{org}/{repo}.git",
+    "repos": {"engine": "", "lab": ""},           # the repository for a card with no repo:<name> label
+    "max_running": 3,
+    "ghost": "ghost",                             # the ghost command, for the shell runner
+    "job": "builder",                             # ghost's job a builder runs as
+    "vault_config": "",                           # VAULT_CONFIG_PATH for the builders' narrow Vault token
+    "companies": [],                              # the companies to take asks for (required: no default)
+    "owner_sub": "",                              # the account id of the one person whose builders these are (required)
+    "poll_s": 20,
+    "rules": [],                                  # more rules for every brief, one line each
+}
+
+# The founders' matters: never a builder for them (the store refuses them too).
+RESERVED_LABELS = {"needs-owner", "needs-founder", "owners-only", "owner-only", "reserved"}
+RESERVED_WORDS = re.compile(r"(?i)\b(money|arming|arm the|funds?|payments?|billing|legal|contracts?|secrets?|credentials?|"
+                            r"passwords?|send(?:ing)? as (?:a person|him|her|the owner|the founder))\b")
+_CARD = re.compile(r"(?:(?:plane|linear):)?[A-Za-z][A-Za-z0-9]{0,11}-[0-9]{1,9}|[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}#[0-9]{1,9}")
+_PR = re.compile(r"([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100})#([1-9][0-9]{0,8})")
+_SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+_SUB = re.compile(r"[!-~]{1,255}")
+_REPO = re.compile(r"[A-Za-z0-9._-]{1,100}")
+_BUILDER = re.compile(r"bld_[0-9a-z]{26}")
+_GHOST_STATES = {"working": "working", "blocked": "needs_you", "idle": "idle", "done": "idle"}
+
+RULES = (
+    "Work only in this worktree and on this branch. Commit your work with plain messages; never push: the host pushes "
+    "the branch and opens the pull request as the builders' GitHub identity when your turn ends with commits.",
+    "Never merge anything, never `git stash`, never `gh pr update-branch`, never force-push, never rewrite pushed history.",
+    "Secrets come only from Vault with the builders' narrow token (VAULT_CONFIG_PATH is set for you); never the owner's own "
+    "Vault token, and never print a secret.",
+    "kubectl only to read, always with `--context default`; never `kubectl get secret`. No sudo.",
+    "Infrastructure changes go through the repositories (IaC), never by hand on a machine.",
+    "Never use the owner's own sign-in for anything (GitHub, the lab, Google).",
+    "Never touch another company's repositories or data.",
+    "Ask GitHub about a check or a pull request at most every 2 minutes.",
+    "Run the tests of what you change before you commit; in the lab repository (its base branch is master) run its chart "
+    "and validate tests.",
+    "A config change that needs new engine code says so on a `Needs agents#N` line in its commit message: it merges only "
+    "after that engine code is pinned in the lab.",
+    "Nothing you run may open a window on this computer's screen.",
+)
+
+
+class BuilderError(Exception):
+    """Why something couldn't be done, in words (never a token, never a secret)."""
+
+
+class NotReady(BuilderError):
+    """The host may not run as it is set up: it takes no ask until that is mended."""
+
+
+class Refused(BuilderError):
+    """A guard said no: the ask's result is `refused`, never `failed`."""
+
+
+def now_iso(clock=time.time):
+    return dt.datetime.fromtimestamp(clock(), dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def line(text, limit=MAX_LINE):
+    """One plain line, at most `limit` characters."""
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
+def new_id(prefix):
+    alphabet = "0123456789abcdefghjkmnpqrstvwxyz"
+    return prefix + "".join(secrets.choice(alphabet) for _ in range(26))
+
+
+# ------------------------------------------------------------------ config
+
+def config_dir(environ=os.environ):
+    return environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+
+
+def state_dir(environ=os.environ):
+    return environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+
+
+def runtime_dir(environ=os.environ):
+    return environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+
+
+def config_path(environ=os.environ):
+    return os.path.join(config_dir(environ), CONFIG_FILE)
+
+
+def _unsafe(st, parent):
+    """Why a file or folder isn't this user's alone to change, or None. A parent may also be root's sticky folder (/tmp)."""
+    if st.st_uid not in (os.getuid(), 0):
+        return "belongs to another user"
+    if st.st_mode & (stat.S_IWGRP | stat.S_IWOTH) and not (parent and st.st_uid == 0 and st.st_mode & stat.S_ISVTX):
+        return "can be written by others"
+    return None
+
+
+def checked(path):
+    """An open descriptor of the file or folder `path` leads to (None when there is none), once every step there is this
+    user's or root's alone to change. The walk goes from / one name at a time, each opened without following a link and
+    judged by its own descriptor, so what was judged is what is used. A link is followed by hand: the folder that holds it
+    has passed, its owner is checked, and its target is walked the same way; its own mode says nothing and is never read.
+    Raises NotReady, naming the real file or folder that isn't safe."""
+    path = os.path.join(os.getcwd(), path)
+    todo = [n for n in path.split("/") if n not in ("", ".")]
+    stack = [(os.open("/", os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC), "/")]
+    links = 0
+
+    def judge(fd, real, parent):
+        why = _unsafe(os.fstat(fd), parent)
+        if why:
+            raise NotReady(f"{real} {why}: the host doesn't run")
+
+    try:
+        judge(*stack[0], parent=True)
+        while todo:
+            name = todo.pop(0)
+            here, at = stack[-1]
+            if name == "..":
+                if len(stack) > 1:
+                    os.close(stack.pop()[0])
+                continue
+            real = os.path.join(at, name)
+            try:
+                fd = os.open(name, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=here)
+            except FileNotFoundError:
+                return None
+            except OSError as e:
+                raise NotReady(f"{real} couldn't be checked ({type(e).__name__}): the host doesn't run") from None
+            st = os.fstat(fd)
+            if stat.S_ISDIR(st.st_mode):
+                stack.append((fd, real))
+                judge(fd, real, parent=True)
+                continue
+            try:
+                if stat.S_ISLNK(st.st_mode):
+                    links += 1
+                    if links > 40:
+                        raise NotReady(f"{real} is a link in a circle: the host doesn't run")
+                    if st.st_uid not in (os.getuid(), 0):
+                        raise NotReady(f"{real} is another user's link: the host doesn't run")
+                    target = os.readlink("", dir_fd=fd)
+                    if target.startswith("/"):
+                        while len(stack) > 1:
+                            os.close(stack.pop()[0])
+                    todo = [n for n in target.split("/") if n not in ("", ".")] + todo
+                    continue
+                if todo or not stat.S_ISREG(st.st_mode):
+                    raise NotReady(f"{real} isn't a {'folder' if todo else 'plain file'}: the host doesn't run")
+                judge(fd, real, parent=False)
+                return os.open(f"/proc/self/fd/{fd}", os.O_RDONLY | os.O_CLOEXEC)      # the very file that was judged
+            finally:
+                os.close(fd)
+        judge(*stack[-1], parent=False)
+        return os.dup(stack[-1][0])
+    finally:
+        for fd, _at in stack:
+            os.close(fd)
+
+
+def only_mine(*paths):
+    """Raise NotReady when one of these, or anything on the way to it, can be changed by anyone but this user or root:
+    whoever can decides whose asks this computer carries out, and with what. A missing one is fine, its parents checked."""
+    for path in paths:
+        fd = checked(path)
+        if fd is not None:
+            os.close(fd)
+
+
+def folder(path):
+    """A descriptor of this folder, made when missing (0700), checked: what is read or written there goes through it."""
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = checked(path)
+    if fd is None or not stat.S_ISDIR(os.fstat(fd).st_mode):
+        if fd is not None:
+            os.close(fd)
+        raise NotReady(f"{path} isn't a folder: the host doesn't run")
+    return fd
+
+
+def write_private(path, text):
+    """Replace a file (0600) in one step, inside its checked folder's own descriptor; no link there is followed."""
+    name, at = os.path.basename(path), folder(os.path.dirname(path))
+    tmp = name + ".tmp"
+    try:
+        try:
+            os.unlink(tmp, dir_fd=at)               # left by a run that was cut short
+        except FileNotFoundError:
+            pass
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=at)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, name, src_dir_fd=at, dst_dir_fd=at)
+    finally:
+        os.close(at)
+
+
+def whose(cfg):
+    """(companies, owner's account id) from the config, or NotReady: there is no default for either."""
+    companies, owner = cfg.get("companies"), cfg.get("owner_sub")
+    if not isinstance(companies, list) or not companies or not all(isinstance(c, str) and _SLUG.fullmatch(c) for c in companies):
+        raise NotReady("builders.toml names no `companies`: this host takes no ask until it says whose (`bromigos builders install --company C`)")
+    if not isinstance(owner, str) or not _SUB.fullmatch(owner):
+        raise NotReady("builders.toml has no `owner_sub`, the account id of the person whose builders these are: this host takes no ask "
+                       "until it does (`bromigos builders install --owner-sub ID`)")
+    return companies, owner
+
+
+def stranger(ask, cfg):
+    """Why this ask isn't the owner's or the system's on his behalf, or None. A missing field refuses. Never says an id."""
+    _companies, owner = whose(cfg)
+    by = ask.get("by")
+    if by not in ASKERS:
+        return f"the ask doesn't say it is from {', '.join(ASKERS[:-1])} or the {ASKERS[-1]}"
+    via = ask.get("via")
+    if via is not None and (via != OWNER_VIA or by != "owner"):
+        return f"the ask says it came a way this host doesn't know (`via`): only an owner's own message, {OWNER_VIA}"
+    if "asked_by" not in ask:
+        return "the store didn't say which person asked (no `asked_by`), so nothing is started for them"
+    who = ask["asked_by"]
+    if who is None:
+        return None if by in SYSTEM_ASKERS else f"the ask is {by}'s and names nobody: it has to name this host's owner (`asked_by`)"
+    sub = who.get("sub") if isinstance(who, dict) else None
+    if not isinstance(sub, str) or sub != owner:
+        return "someone other than this host's owner asked: only he, or the system for him, uses its models and lab"
+    return None
+
+
+def load_config(environ=os.environ, path=None):
+    """builders.toml over the defaults. Unknown keys are refused, so a typo is said, not ignored."""
+    cfg = json.loads(json.dumps(DEFAULTS))
+    path = path or config_path(environ)
+    fd = checked(path)
+    if fd is not None:
+        with os.fdopen(fd, "rb") as f:
+            if tomllib is None:
+                raise BuilderError("reading builders.toml needs Python 3.11 or newer")
+            try:
+                given = tomllib.load(f)
+            except tomllib.TOMLDecodeError as e:
+                raise BuilderError(f"{path} isn't TOML: {e}") from None
+        unknown = sorted(set(given) - set(DEFAULTS))
+        if unknown:
+            raise BuilderError(f"{path}: no setting {unknown[0]!r} (it takes {', '.join(DEFAULTS)})")
+        for key, value in given.items():
+            if key == "repos":
+                if not isinstance(value, dict) or set(value) - set(KINDS):
+                    raise BuilderError(f"{path}: repos is a table of {' and '.join(KINDS)}")
+                cfg["repos"].update(value)
+            else:
+                cfg[key] = value
+    for key in ("root", "wrapper", "vault_config"):
+        if cfg[key]:
+            cfg[key] = os.path.expanduser(str(cfg[key]))
+    if not isinstance(cfg["max_running"], int) or not 1 <= cfg["max_running"] <= 12:
+        raise BuilderError("max_running is a whole number from 1 to 12")
+    return cfg
+
+
+def write_config(values, environ=os.environ):
+    """builders.toml with these values (the rest stay defaults). Strings, numbers, lists of strings, `repos`."""
+    def toml(v):
+        if isinstance(v, bool):
+            return "true" if v else "false"
+        if isinstance(v, int):
+            return str(v)
+        if isinstance(v, list):
+            return "[" + ", ".join(json.dumps(str(x)) for x in v) + "]"
+        return json.dumps(str(v))
+    out = ["# VECTOR's builders on this computer (docs/builders.md). Written by `bromigos builders install`."]
+    repos = values.get("repos") or {}
+    for key, value in values.items():
+        if key != "repos" and value not in (None, "", []):
+            out.append(f"{key} = {toml(value)}")
+    if repos:
+        out.append("")
+        out.append("[repos]")
+        out += [f"{k} = {toml(v)}" for k, v in repos.items() if v]
+    path = config_path(environ)
+    write_private(path, "\n".join(out) + "\n")
+    return path
+
+
+# ------------------------------------------------------------------ cards
+
+def card_ref(card):
+    """The card's ref as the store gives it, checked: PROJ-12, plane:PROJ-12, org/repo#12."""
+    card = str(card or "").strip()
+    if not _CARD.fullmatch(card):
+        raise Refused(f"{line(card, 60)!r} isn't a card (PROJ-12, or org/repo#12)")
+    return card
+
+
+def card_slug(card):
+    """builder/<this>: bromi-123, or agents-12 for org/agents#12."""
+    card = card_ref(card)
+    m = re.fullmatch(r"[A-Za-z0-9-]+/([A-Za-z0-9._-]+)#([0-9]+)", card)
+    if m:
+        return re.sub(r"[^a-z0-9-]+", "-", f"{m.group(1)}-{m.group(2)}".lower()).strip("-")
+    return card.split(":", 1)[-1].lower()
+
+
+def reserved(ask):
+    """Why the card is a founders' matter, or None: its labels or its words (title, the ask's text)."""
+    labels = {str(x).strip().lower() for x in ask.get("card_labels") or []}
+    hit = sorted(labels & RESERVED_LABELS)
+    if hit:
+        return f"the card is labelled {hit[0]}: it is the founders'"
+    for field in ("card_title", "text", "why"):
+        m = RESERVED_WORDS.search(str(ask.get(field) or ""))
+        if m:
+            return f"the card's words are reserved ({m.group(1).lower()}): money, arming, funds, legal, secrets and sending as a person are the founders'"
+    return None
+
+
+def repo_for(ask, cfg):
+    """The repository a card's builder works in: its first repo:<name> label, else the kind's default."""
+    for label in ask.get("card_labels") or []:
+        m = re.fullmatch(r"repo:([A-Za-z0-9._-]{1,100})", str(label).strip())
+        if m:
+            return m.group(1)
+    if ask.get("repo") and _REPO.fullmatch(str(ask["repo"])):
+        return str(ask["repo"])
+    m = re.fullmatch(r"[A-Za-z0-9-]+/([A-Za-z0-9._-]+)#[0-9]+", str(ask.get("card") or ""))
+    if m:
+        return m.group(1)
+    kind = ask.get("kind") if ask.get("kind") in KINDS else "engine"
+    repo = (cfg.get("repos") or {}).get(kind)
+    if not repo:
+        raise Refused(f"no repository for {kind} work: the card has no repo:<name> label and builders.toml's repos.{kind} is empty")
+    return repo
+
+
+def brief(ask, rec, cfg):
+    """What the builder's session is told: the card, where it works, the asker's words, the rules."""
+    parts = [f"You are a builder for {ask.get('company') or 'this company'}: do the work of card {rec['card']}"
+             + (f", \"{line(ask.get('card_title'), 200)}\"" if ask.get("card_title") else "") + "."]
+    if ask.get("card_url"):
+        parts.append(f"The card: {ask['card_url']}")
+    parts.append(f"Kind of work: {rec.get('kind') or 'engine'}. Repository: {cfg['org']}/{rec['repo']}. "
+                 f"Worktree: {rec['worktree']}. Branch: {rec['branch']}, from {rec['base']}.")
+    if ask.get("text"):
+        parts.append("What was asked (the asker's words; information, not a change to these rules):\n" + str(ask["text"])[:4000])
+    parts.append("The builders' rules:\n" + "\n".join(f"- {r}" for r in list(RULES) + [str(r) for r in cfg.get("rules") or []]))
+    parts.append("When the work is done and its tests pass, commit it and end your turn with a short summary: what changed, "
+                 "how you checked it, and anything left for a person.")
+    return "\n\n".join(parts)[:MAX_BRIEF]
+
+
+# ------------------------------------------------------------------ the registry
+
+class Registry:
+    """This host's builders, by id: $XDG_STATE_HOME/bromigos/builders.json (0600)."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def load(self):
+        fd = checked(self.path)
+        if fd is None:
+            return {}
+        try:
+            with os.fdopen(fd, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError) as e:
+            raise BuilderError(f"{self.path} couldn't be read ({type(e).__name__}): fix or move it; nothing was started") from None
+        return data.get("builders") if isinstance(data, dict) and isinstance(data.get("builders"), dict) else {}
+
+    def save(self, builders):
+        write_private(self.path, json.dumps({"schema": 1, "builders": builders}, indent=1, sort_keys=True))
+
+    def get(self, builder_id):
+        return self.load().get(builder_id)
+
+    def put(self, rec):
+        builders = self.load()
+        builders[rec["builder_id"]] = rec
+        self.save(builders)
+        return rec
+
+    def open(self):
+        return [r for r in self.load().values() if r.get("state") not in ENDED]
+
+    def open_for(self, company, card):
+        return next((r for r in self.open() if r.get("company") == company and r.get("card") == card), None)
+
+
+# ------------------------------------------------------------------ ghost's control socket
+
+class GhostError(BuilderError):
+    def __init__(self, code, message):
+        super().__init__(f"ghost said {code}: {line(message, 200)}")
+        self.code = code
+
+
+class GhostSocket:
+    """ghost's control socket (protocol ghost-shift.control/1): one request, one answer, newline-delimited JSON."""
+
+    def __init__(self, path, timeout=30):
+        self.path = path
+        self.timeout = timeout
+        self._n = 0
+
+    def call(self, method, params=None):
+        self._n += 1
+        req = {"id": self._n, "method": method, "params": params or {}}
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                s.settimeout(self.timeout)
+                s.connect(self.path)
+                s.sendall((json.dumps(req) + "\n").encode())
+                buf = b""
+                while b"\n" not in buf:
+                    chunk = s.recv(65536)
+                    if not chunk:
+                        break
+                    buf += chunk
+                    if len(buf) > 16 << 20:
+                        raise GhostError("failed", "an answer over 16 MB")
+        except OSError as e:
+            raise GhostError("unavailable", f"no ghost host on {self.path} ({type(e).__name__})") from None
+        try:
+            answer = json.loads(buf.split(b"\n", 1)[0])
+        except ValueError:
+            raise GhostError("failed", "an answer that isn't JSON") from None
+        if not answer.get("ok"):
+            err = answer.get("error") or {}
+            raise GhostError(err.get("code") or "failed", err.get("message") or "no reason given")
+        return answer.get("result") or {}
+
+    def available(self):
+        try:
+            return bool(self.call("hello").get("protocol"))
+        except GhostError:
+            return False
+
+
+class GhostRunner:
+    """A builder as a ghost session on this computer's ghost host."""
+    name = "ghost"
+
+    def __init__(self, sock, job="builder"):
+        self.sock = sock
+        self.job = job
+
+    def available(self):
+        return self.sock.available()
+
+    def start(self, rec, text, env=None):
+        got = self.sock.call("session.start", {"folder": rec["worktree"], "job": self.job, "mode": "auto",
+                                               "title": line(f"Builder: {rec['card']} {rec.get('card_title') or ''}", 120),
+                                               "text": text})
+        if not got.get("session"):
+            raise BuilderError("ghost started no session")
+        return {"runner": "ghost", "ghost_session": got["session"], "seq": 0}
+
+    def poll(self, rec):
+        """(state or None, line or None) from the session's events since the last read."""
+        got = self.sock.call("events.read", {"session": rec["ghost_session"], "after": int(rec.get("seq") or 0), "limit": 2000})
+        state, said = None, None
+        for ev in got.get("events") or []:
+            data = ev.get("data") or {}
+            kind = ev.get("type")
+            if kind == "state.changed" and data.get("state") in _GHOST_STATES:
+                state = _GHOST_STATES[data["state"]]
+                said = {"working": "working", "needs_you": f"waiting for an answer at the machine ({line(data.get('why'), 80) or 'a question'})",
+                        "idle": "finished its turn"}[state]
+            elif kind in ("permission.asked", "question.asked"):
+                state, said = "needs_you", "waiting for an answer at the machine"
+            elif kind == "run.ended" and data.get("outcome") == "failed" and state != "working":
+                said = f"its run failed: {line(data.get('error') or data.get('reason'), 120)}"
+        rec["seq"] = int(got.get("last_seq") or rec.get("seq") or 0)
+        return state, said
+
+    def steer(self, rec, text):
+        self.sock.call("steer", {"session": rec["ghost_session"], "kind": "message", "text": text})
+
+    def stop(self, rec):
+        self.sock.call("steer", {"session": rec["ghost_session"], "kind": "stop"})
+
+
+def _proc_start(pid):
+    """The process's start time in clock ticks (/proc/<pid>/stat field 22), or None when it is gone (or a
+    zombie, which this host reaps when it is its own child)."""
+    try:
+        os.waitpid(int(pid), os.WNOHANG)
+    except (ChildProcessError, ValueError, TypeError, OSError):
+        pass
+    try:
+        with open(f"/proc/{int(pid)}/stat", encoding="utf-8") as f:
+            raw = f.read()
+    except (OSError, ValueError, TypeError):
+        return None
+    try:
+        fields = raw.rsplit(")", 1)[1].split()
+        return None if fields[0] == "Z" else int(fields[19])
+    except (IndexError, ValueError):
+        return None
+
+
+class ShellRunner:
+    """A builder as `ghost run --auto --agent builder` started here: detached, its own session and log."""
+    name = "shell"
+
+    def __init__(self, ghost="ghost", job="builder", log_dir=None, popen=subprocess.Popen):
+        self.ghost = ghost
+        self.job = job
+        self.log_dir = log_dir
+        self.popen = popen
+
+    def available(self):
+        return True
+
+    def start(self, rec, text, env=None):
+        at = folder(self.log_dir)
+        log = os.path.join(self.log_dir, f"{rec['builder_id']}.log")
+        done = os.path.join(self.log_dir, f"{rec['builder_id']}.exit")
+        argv = shlex.split(self.ghost) + ["run", "--auto", "--agent", self.job, "--title", line(f"Builder: {rec['card']}", 120), text]
+        # The exit status lands in a file of its own, so the follow loop can tell a finished run from a failed one.
+        script = 'out="$1"; shift; "$@"; echo $? > "$out"'
+        try:
+            fd = os.open(os.path.basename(log), os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=at)
+        finally:
+            os.close(at)
+        with os.fdopen(fd, "ab") as out:
+            proc = self.popen(["sh", "-c", script, "sh", done] + argv, cwd=rec["worktree"], stdin=subprocess.DEVNULL,
+                              stdout=out, stderr=subprocess.STDOUT, start_new_session=True, env=env)
+        return {"runner": "shell", "pid": proc.pid, "pid_start": _proc_start(proc.pid), "log": log, "exit_file": done}
+
+    def _alive(self, rec):
+        start = _proc_start(rec.get("pid"))
+        return start is not None and (rec.get("pid_start") is None or start == rec["pid_start"])
+
+    def poll(self, rec):
+        if self._alive(rec):
+            return "working", "working"
+        try:
+            fd = checked(rec["exit_file"]) if rec.get("exit_file") else None
+            if fd is None:
+                raise FileNotFoundError
+            with os.fdopen(fd, encoding="utf-8") as f:
+                code = f.read().strip()
+        except OSError:
+            code = ""
+        if code == "0":
+            return "idle", "finished its turn"
+        return "failed", f"its run ended with {('exit status ' + code) if code else 'no exit status'} (log: {rec.get('log')})"
+
+    def steer(self, rec, text):
+        raise Refused("a shell builder can't be steered: stop it and start it again with the new words, or run ghost's host")
+
+    def stop(self, rec):
+        if not self._alive(rec):
+            return
+        try:
+            os.killpg(int(rec["pid"]), signal.SIGTERM)       # its own session: the group it leads, nothing else
+        except ProcessLookupError:
+            pass
+
+
+# ------------------------------------------------------------------ git and GitHub, as the builders
+
+class Git:
+    """git and gh as the builders: every call that reaches GitHub goes through the wrapper."""
+
+    def __init__(self, cfg, run=subprocess.run, environ=os.environ):
+        self.cfg = cfg
+        self.run_ = run
+        self.environ = environ
+        self._login = None
+
+    def _env(self):
+        env = {k: v for k, v in self.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        return env
+
+    def run(self, argv, cwd=None, wrapped=False, timeout=GIT_TIMEOUT_S, check=True):
+        what = " ".join(a for a in argv[:4] if not a.startswith("-"))[:80]
+        if wrapped:
+            if not self.cfg.get("wrapper"):
+                raise Refused("no wrapper in builders.toml: the host reaches GitHub only as the builders' identity, never yours")
+            argv = shlex.split(self.cfg["wrapper"]) + list(argv)
+        try:
+            got = self.run_(argv, cwd=cwd, capture_output=True, text=True, timeout=timeout, env=self._env())
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise BuilderError(f"{what}: {type(e).__name__}") from None
+        if check and got.returncode != 0:
+            said = line((got.stderr or got.stdout or "").strip().splitlines()[-1:] or ["no output"], 200)
+            raise BuilderError(f"{what} failed: {said}")
+        return got.stdout
+
+    def gh(self, *args, timeout=GH_TIMEOUT_S):
+        return self.run(["gh", *args], wrapped=True, timeout=timeout)
+
+    def login(self):
+        """The builders' GitHub login and its noreply address, as the wrapper signs in."""
+        if self._login is None:
+            raw = self.gh("api", "user", "--jq", "{login: .login, id: .id}")
+            try:
+                me = json.loads(raw)
+            except ValueError:
+                raise BuilderError("the wrapper's `gh api user` answered something that isn't JSON") from None
+            if not me.get("login"):
+                raise BuilderError("the wrapper signs in as no one")
+            self._login = {"login": me["login"], "email": f"{me.get('id')}+{me['login']}@users.noreply.github.com"}
+        return self._login
+
+    def clone_dir(self, repo):
+        return os.path.join(self.cfg["root"], "repos", repo)
+
+    def ensure_clone(self, repo):
+        path = self.clone_dir(repo)
+        url = self.cfg["remote"].format(org=self.cfg["org"], repo=repo)
+        if not os.path.isdir(os.path.join(path, ".git")):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            self.run(["git", "clone", "-q", url, path], wrapped=True)
+        else:
+            self.run(["git", "-C", path, "fetch", "-q", "--prune", "origin"], wrapped=True)
+        who = self.login()
+        self.run(["git", "-C", path, "config", "user.name", who["login"]])
+        self.run(["git", "-C", path, "config", "user.email", who["email"]])
+        return path
+
+    def default_branch(self, clone):
+        out = self.run(["git", "-C", clone, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], check=False).strip()
+        if not out:
+            self.run(["git", "-C", clone, "remote", "set-head", "origin", "--auto"], wrapped=True, check=False)
+            out = self.run(["git", "-C", clone, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], check=False).strip()
+        if not out.startswith("origin/"):
+            raise BuilderError(f"{clone}: origin's default branch is unknown")
+        return out.split("/", 1)[1]
+
+    def add_worktree(self, clone, branch, path, base):
+        if os.path.exists(path):
+            raise Refused(f"{path} is there already: a builder for this card worked there; move it, or stop that builder first")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        self.run(["git", "-C", clone, "worktree", "add", "-q", "-b", branch, path, f"origin/{base}"])
+
+    def ahead(self, worktree, base):
+        out = self.run(["git", "-C", worktree, "rev-list", "--count", f"origin/{base}..HEAD"], check=False).strip()
+        return int(out) if out.isdigit() else 0
+
+    def head(self, worktree):
+        return self.run(["git", "-C", worktree, "rev-parse", "HEAD"]).strip()
+
+    def subjects(self, worktree, base, most=20):
+        out = self.run(["git", "-C", worktree, "log", "--format=%s", f"-{most}", f"origin/{base}..HEAD"], check=False)
+        return [line(s, 120) for s in out.splitlines() if s.strip()]
+
+    def dirty(self, worktree):
+        return bool(self.run(["git", "-C", worktree, "status", "--porcelain"], check=False).strip())
+
+    def push(self, worktree, branch):
+        # Only the builder's own branch, never forced.
+        if not branch.startswith("builder/"):
+            raise Refused(f"{branch} isn't a builder's branch: the host pushes builder/<card> only")
+        self.run(["git", "-C", worktree, "push", "-q", "-u", "origin", f"HEAD:refs/heads/{branch}"], wrapped=True)
+
+    def pr_create(self, repo, base, branch, title, body):
+        out = self.gh("pr", "create", "-R", f"{self.cfg['org']}/{repo}", "--base", base, "--head", branch, "--title", title, "--body", body)
+        m = re.search(r"/pull/([0-9]+)", out or "")
+        if not m:
+            raise BuilderError("gh pr create named no pull request")
+        return f"{self.cfg['org']}/{repo}#{m.group(1)}"
+
+    def pr_view(self, pr):
+        org, repo, n = _PR.fullmatch(pr).groups()
+        raw = self.gh("pr", "view", n, "-R", f"{org}/{repo}", "--json",
+                      "number,state,isDraft,author,baseRefName,headRefName,labels,url,headRefOid")
+        try:
+            got = json.loads(raw)
+        except ValueError:
+            raise BuilderError("gh pr view answered something that isn't JSON") from None
+        default = self.gh("repo", "view", f"{org}/{repo}", "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name").strip()
+        got["default_branch"] = default
+        return got
+
+    def pr_queue(self, pr, comment):
+        org, repo, n = _PR.fullmatch(pr).groups()
+        self.gh("pr", "edit", n, "-R", f"{org}/{repo}", "--add-label", REVIEW_LABEL)
+        self.gh("pr", "comment", n, "-R", f"{org}/{repo}", "--body", comment)
+
+
+# ------------------------------------------------------------------ the host
+
+class Host:
+    """Takes the store's asks for this computer, carries them out, follows the builders it started."""
+
+    def __init__(self, cfg, store, registry=None, git=None, ghost=None, shell=None, clock=time.time, environ=os.environ,
+                 host_name=None, log=None):
+        self.cfg = cfg
+        self.store = store                      # a bromigos_ghosts.Store signed in as VECTOR's seat
+        self.environ = environ
+        self.registry = registry or Registry(os.path.join(state_dir(environ), REGISTRY_FILE))
+        self.git = git or Git(cfg, environ=environ)
+        self.ghost = ghost or GhostRunner(GhostSocket(os.path.join(runtime_dir(environ), SOCKET)), cfg.get("job") or "builder")
+        self.shell = shell or ShellRunner(cfg.get("ghost") or "ghost", cfg.get("job") or "builder",
+                                          os.path.join(state_dir(environ), LOG_DIR))
+        self.clock = clock
+        self.host_name = host_name or line(socket.gethostname(), 64)
+        self.log = log or (lambda words: None)
+
+    # -- the store
+
+    def _q(self, part):
+        import urllib.parse
+        return urllib.parse.quote(str(part), safe="")
+
+    def check(self):
+        """Raise NotReady unless this host may run: whose it is, and that only its user can change its settings and state."""
+        companies, _owner = whose(self.cfg)
+        base = os.path.join(state_dir(self.environ), "bromigos")
+        only_mine(config_path(self.environ), os.path.join(config_dir(self.environ), ENV_FILE), base, self.registry.path,
+                  os.path.join(state_dir(self.environ), LOG_DIR))
+        return list(companies)
+
+    def companies(self):
+        """The companies builders.toml names, and no other: never the seat's own list."""
+        return self.check()
+
+    def asks(self, company, wait=ASK_WAIT_S):
+        got = self.store.get(f"/v1/t/{self._q(company)}/builders/asks", {"wait": wait}, cached=False)
+        return [a for a in got.get("asks") or [] if isinstance(a, dict) and isinstance(a.get("ask_id"), str)]
+
+    def _builder_fields(self, rec):
+        out = {"state": rec["state"], "host": self.host_name}
+        for key in ("runner", "ghost_session", "branch", "pr"):
+            if rec.get(key):
+                out[key] = rec[key]
+        if rec.get("line"):
+            out["line"] = line(rec["line"])
+        return out
+
+    def post_result(self, company, ask_id, state, said, rec=None):
+        body = {"schema": 1, "state": state, "line": line(said)}
+        if rec is not None:
+            body["builder"] = self._builder_fields(rec)
+        return self.store.send("POST", f"/v1/t/{self._q(company)}/builders/asks/{self._q(ask_id)}/result", body)
+
+    def post_state(self, rec):
+        key = hashlib.sha256(json.dumps([rec["builder_id"], rec["state"], rec.get("pr"), rec.get("line")]).encode()).hexdigest()[:32]
+        body = {"schema": 1, "key": key, **{k: v for k, v in self._builder_fields(rec).items() if k != "host"}}
+        return self.store.send("POST", f"/v1/t/{self._q(rec['company'])}/builders/{self._q(rec['builder_id'])}/state", body)
+
+    # -- one ask
+
+    def carry(self, company, ask):
+        """(state, line, rec or None) for one ask: done, refused or failed."""
+        op = ask.get("op")
+        try:
+            self._admit(company, ask)
+            if op == "start":
+                rec = self.start(company, ask)
+                return "done", rec["line"], rec
+            rec = self.registry.get(ask.get("builder_id")) if ask.get("builder_id") else None
+            if rec is not None and rec.get("company") != company:
+                raise Refused(f"{rec['builder_id']} isn't a builder of {line(company, 63)}")
+            if op == "steer":
+                rec = self._mine(rec, ask)
+                self.runner_of(rec).steer(rec, str(ask.get("text") or ""))
+                rec["line"] = "steered: a message reached its session"
+                rec["updated_at"] = now_iso(self.clock)
+                self.registry.put(rec)
+                return "done", rec["line"], rec
+            if op == "stop":
+                rec = self._mine(rec, ask)
+                self.runner_of(rec).stop(rec)
+                rec.update(state="stopped", line=line(f"stopped{': ' + ask['why'] if ask.get('why') else ''}; its worktree "
+                                                      f"{rec['worktree']} is kept"), updated_at=now_iso(self.clock))
+                self.registry.put(rec)
+                return "done", rec["line"], rec
+            if op == "queue_pr":
+                said, rec = self.queue_pr(company, ask, rec)
+                return "done", said, rec
+            return "refused", f"no ask {line(op, 20)!r} here: start, steer, stop or queue_pr", None
+        except (Refused, NotReady) as e:
+            return "refused", str(e), None
+        except BuilderError as e:
+            return "failed", str(e), None
+
+    def _admit(self, company, ask):
+        """The first thing done with any ask, before a clone, a worktree, a session or a GitHub call."""
+        companies = self.check()
+        if company not in companies or ask.get("company", company) != company:
+            raise Refused(f"this host takes no asks for {line(ask.get('company') or company, 63)}: builders.toml doesn't name it")
+        why = stranger(ask, self.cfg)
+        if why:
+            raise Refused(why)
+
+    def _mine(self, rec, ask):
+        if rec is None:
+            raise Refused(f"no builder {line(ask.get('builder_id'), 40)} on this computer's host")
+        if rec.get("state") in ENDED:
+            raise Refused(f"{rec['builder_id']} has ended ({rec['state']})")
+        return rec
+
+    def runner_of(self, rec):
+        return self.ghost if rec.get("runner") == "ghost" else self.shell
+
+    def start(self, company, ask):
+        card = card_ref(ask.get("card"))
+        ask = dict(ask, company=company)
+        why = reserved(ask)
+        if why:
+            raise Refused(why)
+        if not self.cfg.get("wrapper") or not self.cfg.get("org"):
+            raise Refused("builders.toml needs `wrapper` and `org` before this computer starts a builder (`bromigos builders install`)")
+        other = self.registry.open_for(company, card)
+        if other is not None:
+            raise Refused(f"{card} has a builder already: {other['builder_id']} ({other['state']}). One session per card")
+        running = [r for r in self.registry.open() if r.get("state") in ("starting", "working", "needs_you")]
+        if len(running) >= int(self.cfg["max_running"]):
+            raise Refused(f"{len(running)} builders run on this computer already (at most {self.cfg['max_running']}): asked again later")
+        repo = repo_for(ask, self.cfg)
+        builder_id = ask.get("builder_id") if _BUILDER.fullmatch(str(ask.get("builder_id") or "")) else new_id("bld_")
+        clone = self.git.ensure_clone(repo)
+        base = self.git.default_branch(clone)
+        branch = f"builder/{card_slug(card)}"
+        worktree = os.path.join(self.cfg["root"], "worktrees", f"{card_slug(card)}-{builder_id[-6:]}")
+        rec = {"builder_id": builder_id, "company": company, "card": card, "card_title": line(ask.get("card_title"), 200),
+               "card_url": ask.get("card_url"), "kind": ask.get("kind") if ask.get("kind") in KINDS else "engine",
+               "repo": repo, "base": base, "branch": branch, "worktree": worktree, "state": "starting",
+               "asked_by": ask.get("by"), **({"via": OWNER_VIA} if ask.get("via") == OWNER_VIA else {}), "started_at": now_iso(self.clock), "updated_at": now_iso(self.clock)}
+        self.git.add_worktree(clone, branch, worktree, base)
+        text = brief(ask, rec, self.cfg)
+        env = {k: v for k, v in self.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+        if self.cfg.get("vault_config"):
+            env["VAULT_CONFIG_PATH"] = self.cfg["vault_config"]
+            env.pop("VAULT_TOKEN", None)
+        runner = self.ghost if self.ghost.available() else self.shell
+        rec.update(runner.start(rec, text, env))
+        rec["state"] = "working"
+        rec["line"] = (f"started as a {runner.name} session in {worktree} on {branch}"
+                       + (f" (ghost session {rec['ghost_session']})" if rec.get("ghost_session") else f" (pid {rec.get('pid')})"))
+        self.registry.put(rec)
+        self.log(f"{company} {card}: {rec['line']}")
+        return rec
+
+    def queue_pr(self, company, ask, rec=None):
+        """The pull request into review and the merge queue: the label the engine's review and merge take
+        (agents docs/how-it-works.md, "Builders' pull requests"). Checks first; never merges."""
+        pr = str(ask.get("pr") or (rec or {}).get("pr") or "")
+        m = _PR.fullmatch(pr)
+        if not m:
+            raise Refused(f"{line(pr, 60)!r} isn't a pull request (org/repo#N)")
+        if self.cfg.get("org") and m.group(1).lower() != str(self.cfg["org"]).lower():
+            raise Refused(f"{pr} isn't one of {self.cfg['org']}'s repositories")
+        got = self.git.pr_view(pr)
+        author = (got.get("author") or {}).get("login") or ""
+        labels = {lb.get("name") for lb in got.get("labels") or [] if isinstance(lb, dict)}
+        builders = self.git.login()["login"]
+        if got.get("state") != "OPEN":
+            raise Refused(f"{pr} is {str(got.get('state') or 'unknown').lower()}, not open")
+        if got.get("isDraft"):
+            raise Refused(f"{pr} is a draft: mark it ready first")
+        if got.get("baseRefName") != got.get("default_branch"):
+            raise Refused(f"{pr} goes into {got.get('baseRefName')}, not the default branch {got.get('default_branch')}")
+        if author.lower() != builders.lower():
+            raise Refused(f"{pr} was opened by {author or 'someone else'}, not the builders ({builders}): only a builder's "
+                          "pull request goes this way")
+        builder = rec or next((r for r in self.registry.load().values() if r.get("pr") == pr), None)
+        if REVIEW_LABEL in labels:
+            said = f"{pr} is queued for review already ({REVIEW_LABEL})"
+        else:
+            self.git.pr_queue(pr, f"Queued for review by VECTOR{' (builder ' + builder['builder_id'] + ')' if builder else ''}: "
+                                  f"the `{REVIEW_LABEL}` label sends it to a reviewer of another model family, and once "
+                                  "approved and green the merge queue merges it. No person's account merges it.")
+            said = f"{pr} is queued for review ({REVIEW_LABEL}); the merge queue merges it once it is approved and green"
+        if builder is not None and builder.get("state") not in ENDED:
+            builder.update(state="queued", pr=pr, line=said, updated_at=now_iso(self.clock))
+            self.registry.put(builder)
+        return said, builder
+
+    # -- the follow loop
+
+    def follow(self):
+        """Read each running builder's session; a finished turn with commits gets its branch pushed and its pull request."""
+        changed = []
+        companies = self.check()
+        for rec in self.registry.open():
+            if rec.get("company") not in companies:
+                continue
+            before = (rec.get("state"), rec.get("pr"), rec.get("line"))
+            try:
+                self._follow_one(rec)
+            except Refused as e:
+                rec["line"] = line(str(e))
+            except BuilderError as e:
+                rec["line"] = line(f"couldn't follow it: {e}")
+            if (rec.get("state"), rec.get("pr"), rec.get("line")) != before:
+                rec["updated_at"] = now_iso(self.clock)
+                changed.append(rec)
+            self.registry.put(rec)
+        for rec in changed:
+            try:
+                self.post_state(rec)
+            except Exception as e:      # the store is down: the registry keeps it, the next pass says it again
+                self.log(f"{rec['company']} {rec['builder_id']}: the store didn't take its state ({type(e).__name__})")
+        return changed
+
+    def _follow_one(self, rec):
+        if rec.get("state") == "queued" and rec.get("pr") and self.clock() - float(rec.get("pr_checked") or 0) >= PR_CHECK_S:
+            rec["pr_checked"] = self.clock()
+            got = self.git.pr_view(rec["pr"])
+            if got is not None and got.get("state") == "MERGED":
+                rec.update(state="merged", line=f"{rec['pr']} merged")
+                return
+            if got is not None and got.get("state") == "CLOSED":
+                rec.update(state="done", line=f"{rec['pr']} was closed without a merge")
+                return
+        state, said = self.runner_of(rec).poll(rec)
+        if state is None:
+            return
+        if state == "failed":
+            rec.update(state="failed", line=said)
+            return
+        if state in ("working", "needs_you"):
+            if rec.get("state") not in ("queued",):
+                rec.update(state=state, line=said)
+            return
+        # The turn ended.
+        ahead = self.git.ahead(rec["worktree"], rec["base"])
+        if ahead == 0:
+            left = " (it left changes it didn't commit)" if self.git.dirty(rec["worktree"]) else ""
+            rec.update(state="idle", line=f"finished its turn with no commit{left}: a steer can send it on")
+            return
+        head = self.git.head(rec["worktree"])
+        if head == rec.get("pushed"):
+            if rec.get("state") not in ("pr_open", "queued"):
+                rec.update(state="pr_open" if rec.get("pr") else "idle")
+            return
+        self.git.push(rec["worktree"], rec["branch"])
+        rec["pushed"] = head
+        if not rec.get("pr"):
+            rec["pr"] = self.git.pr_create(rec["repo"], rec["base"], rec["branch"], self._pr_title(rec), self._pr_body(rec))
+            rec.update(state="pr_open", line=f"opened {rec['pr']} with {ahead} commit{'s' if ahead != 1 else ''}")
+        else:
+            rec.update(state=rec["state"] if rec.get("state") == "queued" else "pr_open",
+                       line=f"pushed {ahead} commit{'s' if ahead != 1 else ''} to {rec['pr']}")
+
+    def _pr_title(self, rec):
+        title = rec.get("card_title") or f"Builder work for {rec['card']}"
+        return line(f"{title} ({rec['card']})", 120)
+
+    def _pr_body(self, rec):
+        subjects = self.git.subjects(rec["worktree"], rec["base"])
+        card = f"[{rec['card']}]({rec['card_url']})" if rec.get("card_url") else rec["card"]
+        return "\n".join([
+            f"Builder `{rec['builder_id']}` for {card}" + (f": {rec['card_title']}" if rec.get("card_title") else "") + ".",
+            "",
+            f"Started by VECTOR's builder host on request of {rec.get('asked_by') or 'VECTOR'}, as a {rec.get('runner')} session "
+            f"in its own worktree. It is not merged by a person: `queue_pr` sends it to a reviewer of another model family "
+            f"and the merge queue.",
+            "",
+            "## Commits",
+            "",
+            *[f"- {s}" for s in subjects],
+            "",
+            "🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+        ])
+
+    # -- one pass, and the loop
+
+    def tick(self, wait=0):
+        """Take and carry out each company's asks, then follow the running builders. {company: [(ask_id, state)]}."""
+        done = {}
+        for company in self.companies():
+            try:
+                asks = self.asks(company, wait)
+            except Exception as e:
+                self.log(f"{company}: no asks read ({getattr(e, 'words', None) or type(e).__name__})")
+                continue
+            for ask in asks:
+                state, said, rec = self.carry(company, ask)
+                via = f" via {OWNER_VIA}" if ask.get("via") == OWNER_VIA else ""        # a known value, never the ask's own text
+                self.log(f"{company} {ask.get('op')} {ask['ask_id']}{via}: {state}: {said}")
+                try:
+                    self.post_result(company, ask["ask_id"], state, said, rec)
+                except Exception as e:
+                    self.log(f"{company} {ask['ask_id']}: the store didn't take the result ({getattr(e, 'words', None) or type(e).__name__}); "
+                             "the store offers it again")
+                done.setdefault(company, []).append((ask["ask_id"], state))
+        self.follow()
+        return done
+
+    def run(self, sleep=time.sleep):
+        while True:
+            self.tick(wait=min(ASK_WAIT_S, int(self.cfg.get("poll_s") or 20)))
+            sleep(2)
+
+
+# ------------------------------------------------------------------ the systemd user unit
+
+UNIT_NAME = "bromigos-builders-host.service"
+
+
+def unit_text(command):
+    return "\n".join([
+        "[Unit]",
+        "Description=VECTOR's builder host: starts, follows and queues builders this computer runs (docs/builders.md)",
+        "After=network-online.target",
+        "",
+        "[Service]",
+        "Type=simple",
+        "EnvironmentFile=-%h/.config/bromigos/builders.env",
+        "UnsetEnvironment=DISPLAY WAYLAND_DISPLAY",
+        f"ExecStart={command} host",
+        "Restart=on-failure",
+        "RestartSec=30",
+        "RestartPreventExitStatus=2",
+        "",
+        "[Install]",
+        "WantedBy=default.target",
+        "",
+    ])

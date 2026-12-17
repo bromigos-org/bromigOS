@@ -59,7 +59,10 @@ def files():
     out += [REPO / "lib" / "bromigos_ghostmail.py", REPO / "bin" / "bromigos-ghosts-mcp"]
     # the coordinator's MCP server and its seat's sign-in
     out += [REPO / "bin" / "bromigos-mcp", REPO / "lib" / "bromigos_mcp.py", REPO / "lib" / "bromigos_seat.py",
-            REPO / "docs" / "coordinator-mcp.md", REPO / "manual" / "src" / "coordinator-mcp.md"]
+            REPO / "docs" / "coordinator-mcp.md", REPO / "manual" / "src" / "coordinator-mcp.md",
+            # VECTOR's builders: the host, its command, its unit and its page
+            REPO / "lib" / "bromigos_builders.py", REPO / "bin" / "bromigos-builders", REPO / "docs" / "builders.md",
+            REPO / "packaging" / "bromigos-core" / "bromigos-builders-host.service"]
     # a person's delegation, and the standalone build a Mac gets
     out += [REPO / "lib" / "bromigos_delegate.py", REPO / ".github" / "workflows" / "mcp-standalone.yml"]
     out += sorted(p for p in (REPO / "packaging" / "standalone" / "bromigos-mcp").iterdir() if p.is_file() and p.name != "requirements.txt")
