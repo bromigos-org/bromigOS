@@ -44,7 +44,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
-      - run: python3 -m unittest discover -s .github/scripts -p 'test_image_pulls.py' -v
+      - run: python3 tools/ci/tmpguard.py --no-skips discover -s .github/scripts -p 'test_image_pulls.py' -v
       - run: python3 .github/scripts/image_pulls.py lint
 
   pull:

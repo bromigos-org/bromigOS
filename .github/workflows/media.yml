@@ -29,7 +29,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: tests
-        run: python3 tools/ci/tmpguard.py discover -s tools/media -p 'test_*.py'
+        run: python3 tools/ci/tmpguard.py --no-skips discover -s tools/media -p 'test_*.py'
       - name: check
         run: python3 tools/media/media.py check
       - name: what is stale

@@ -38,7 +38,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Platform and workload tests
-        run: python3 -B -m unittest discover -s server/tests -p test_jetson.py -v
+        run: python3 -B tools/ci/tmpguard.py --no-skips discover -s server/tests -p test_jetson.py -v
       - name: Build package and checksums
         id: build
         shell: bash

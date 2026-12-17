@@ -31,4 +31,4 @@ jobs:
         with:
           fetch-depth: 0
       - name: Every pkgver() cuts its hash to 8 characters
-        run: python3 -m unittest -v tools/ci/test_pkgver_width.py
+        run: python3 tools/ci/tmpguard.py --no-skips -v tools/ci/test_pkgver_width.py

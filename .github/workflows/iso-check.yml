@@ -134,12 +134,12 @@ jobs:
           # weston, GTK 4 and libadwaita: the installer's GUI drawn headless, its rendered cascade in
           # normal and high contrast (test_gui_cascade.py), required here (BROMI-396)
           pacman -S --noconfirm --needed python-textual qrencode zbar python-pillow weston python-gobject gtk4 libadwaita noto-fonts >/dev/null
-          BROMIGOS_REQUIRE_GUI=1 python tools/ci/tmpguard.py discover -s iso/test/installer -v
+          BROMIGOS_REQUIRE_GUI=1 python tools/ci/tmpguard.py --no-skips discover -s iso/test/installer -v
           # iso/ci-test.sh's lanes, with a stand-in for iso/test.sh: no VM
-          python tools/ci/tmpguard.py discover -s iso/test -p 'test_ci_*.py' -v
+          python tools/ci/tmpguard.py --no-skips discover -s iso/test -p 'test_ci_*.py' -v
           # VECTOR's voice guide (docs/voice-guide.md): every line has a clip that says its words,
           # and the player's choices with stand-in players; no voice or sound needed
-          PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/voice-guide -v
+          PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s tests/voice-guide -v
           python tools/voice/make-clips.py --check
           python - <<'EOF'
           import json, subprocess

@@ -38,6 +38,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: The check's own tests
-        run: python3 -m unittest -v tools/ci/test_check_koji_pins.py
+        run: python3 tools/ci/tmpguard.py --no-skips -v tools/ci/test_check_koji_pins.py
       - name: Every Koji pin released and reachable
         run: python3 tools/ci/check_koji_pins.py

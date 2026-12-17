@@ -57,7 +57,7 @@ jobs:
         run: |
           useradd -m builder
           chown -R builder "$GITHUB_WORKSPACE"
-          su builder -c "cd '$GITHUB_WORKSPACE/homelab' && PYTHONPATH=lib:../lib:tests python -m pytest -q tests"
+          su builder -c "cd '$GITHUB_WORKSPACE/homelab' && BROMIGOS_NO_SKIPS=1 PYTHONPATH=lib:../lib:tests python -m pytest -q tests"
 
   apps:
     name: Apps on a Server (Podman)

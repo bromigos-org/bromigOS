@@ -79,7 +79,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -m unittest discover -s .github/scripts -p 'test_rerun_stopped.py' -v
+      - run: python3 tools/ci/tmpguard.py --no-skips discover -s .github/scripts -p 'test_rerun_stopped.py' -v
 
   rerun:
     name: Re-run a job whose runner was stopped

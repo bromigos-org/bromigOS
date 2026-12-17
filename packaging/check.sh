@@ -21,6 +21,16 @@ cd "$dir"
   startdir=$dir pkgdir=$srcdir/pkg
   # shellcheck disable=SC1091
   source ./PKGBUILD
+  # In CI (BROMIGOS_NO_SKIPS=1) a skipped test fails, as in the other suites (tools/ci/tmpguard.py).
+  if [[ ${BROMIGOS_NO_SKIPS:-} == 1 ]]; then
+    python() {
+      if [[ ${1:-} == -m && ${2:-} == unittest ]]; then
+        command python "$root/tools/ci/tmpguard.py" --no-skips "${@:3}"
+      else
+        command python "$@"
+      fi
+    }
+  fi
   declare -F check >/dev/null || { echo "check.sh: $pkg has no check()" >&2; exit 2; }
   set -e
   echo "check.sh: $pkg: check()"

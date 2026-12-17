@@ -40,4 +40,4 @@ jobs:
       - name: check
         run: python3 tools/assets/check-lab-only.py
       - name: its tests
-        run: python3 -m unittest tools/assets/test_check_lab_only.py
+        run: python3 tools/ci/tmpguard.py --no-skips tools/assets/test_check_lab_only.py

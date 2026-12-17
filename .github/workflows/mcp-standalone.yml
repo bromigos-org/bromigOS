@@ -61,7 +61,7 @@ jobs:
           uv venv --python 3.13 .venv
           uv pip install --require-hashes --only-binary :all: -r packaging/standalone/bromigos-mcp/requirements.txt
           . .venv/bin/activate
-          PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p test_vector_delegation.py -v
+          PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s tests/ghosts -p test_vector_delegation.py -v
           BROMIGOS_MCP="$PWD/bin/bromigos-mcp" python packaging/standalone/bromigos-mcp/test_installed.py
 
   build:

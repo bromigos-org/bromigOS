@@ -31,15 +31,15 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: tools
-        run: pacman -Syu --noconfirm --needed git git-cliff python python-yaml shellcheck jq nodejs >/dev/null
+        run: pacman -Syu --noconfirm --needed git git-cliff python python-pytest python-yaml shellcheck jq nodejs >/dev/null
       - uses: actions/checkout@v5
       - name: tests
         run: |
           git config --global --add safe.directory '*'
           git config --global user.name ci && git config --global user.email ci@localhost
-          python3 tools/ci/tmpguard.py discover -s tools/release -v
+          python3 tools/ci/tmpguard.py --no-skips discover -s tools/release -v
       - name: the temp guard the suites run under (tools/ci/tmpguard.py)
-        run: python3 -m unittest -v tools/ci/test_tmpguard.py
+        run: python3 tools/ci/tmpguard.py --no-skips -v tools/ci/test_tmpguard.py
       - name: the publish-credentials exchange and its action (tools/pkgs-oidc)
         run: node --test tools/pkgs-oidc/
       - name: shellcheck

@@ -12,6 +12,8 @@ on:
   pull_request:
     paths:
       - "packaging/check.sh"
+      - "tools/ci/tmpguard.py"
+      - "tools/ci/skips-allowed.txt"
       - ".github/workflows/package-checks.yml"
       # bromigos-widgets: its panels, and the shared helpers its tests import
       - "widgets/**"
@@ -41,6 +43,8 @@ on:
     branches: ["merge-queue/**"]
     paths:
       - "packaging/check.sh"
+      - "tools/ci/tmpguard.py"
+      - "tools/ci/skips-allowed.txt"
       - ".github/workflows/package-checks.yml"
       # bromigos-widgets: its panels, and the shared helpers its tests import
       - "widgets/**"
@@ -109,4 +113,4 @@ jobs:
         run: |
           useradd -m builder
           chown -R builder "$GITHUB_WORKSPACE"
-          su builder -c "cd '$GITHUB_WORKSPACE' && packaging/check.sh '$PKG'"
+          su builder -c "cd '$GITHUB_WORKSPACE' && BROMIGOS_NO_SKIPS=1 packaging/check.sh '$PKG'"

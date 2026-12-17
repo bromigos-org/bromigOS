@@ -6,3 +6,5 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tmpguard import no_temp_left_behind  # noqa: E402,F401
 import isolated_home  # noqa: E402,F401
+
+pytest_plugins = ["noskips"] if os.environ.get("BROMIGOS_NO_SKIPS") == "1" else []

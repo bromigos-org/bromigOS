@@ -50,12 +50,12 @@ jobs:
         run: |
           useradd -m builder
           chown -R builder "$GITHUB_WORKSPACE"
-          su builder -c "cd '$GITHUB_WORKSPACE/desktop' && xvfb-run -a env PYTHONPATH=lib python ../tools/ci/tmpguard.py discover -s tests"
+          su builder -c "cd '$GITHUB_WORKSPACE/desktop' && xvfb-run -a env PYTHONPATH=lib python ../tools/ci/tmpguard.py --no-skips discover -s tests"
       - name: the shift calendar's clicks on real GTK 4
         # BROMI-404: the four real-widget tests, required: a missing GTK or display fails them
         # here instead of skipping them, and -v lists each one as it runs.
         run: |
-          su builder -c "cd '$GITHUB_WORKSPACE/desktop' && xvfb-run -a env BROMIGOS_REQUIRE_GTK=1 PYTHONPATH=lib python -m unittest -v tests/test_shift_calendar_gtk.py"
+          su builder -c "cd '$GITHUB_WORKSPACE/desktop' && xvfb-run -a env BROMIGOS_REQUIRE_GTK=1 PYTHONPATH=lib python ../tools/ci/tmpguard.py --no-skips -v tests/test_shift_calendar_gtk.py"
       - name: the lock screen's config on the real hyprlang
         # #541: hyprlang (found by pkg-config) and gcc (C++23) from the tools step let
         # RealHyprlangTest build its harness; any skipped test fails this step. The
@@ -67,5 +67,5 @@ jobs:
             echo "::notice::desktop/tests/test_hyprlock_config.py is not on this branch yet (it comes with #243); nothing to run"
             exit 0
           fi
-          su builder -c "cd '$GITHUB_WORKSPACE/desktop' && PYTHONPATH=lib python -m unittest -v tests/test_hyprlock_config.py" 2>&1 | tee /tmp/hyprlock-tests.log
+          su builder -c "cd '$GITHUB_WORKSPACE/desktop' && PYTHONPATH=lib python ../tools/ci/tmpguard.py --no-skips -v tests/test_hyprlock_config.py" 2>&1 | tee /tmp/hyprlock-tests.log
           if grep -q "skipped" /tmp/hyprlock-tests.log; then echo "::error::a lock screen config test was skipped"; exit 1; fi
