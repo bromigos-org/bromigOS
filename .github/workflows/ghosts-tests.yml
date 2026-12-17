@@ -176,4 +176,5 @@ jobs:
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_context.py'"
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_coordinator_mcp.py'"
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_builders.py'"
+          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_refusals.py'"
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py discover -s tests/ghosts -p 'test_desk.py'"

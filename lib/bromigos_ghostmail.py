@@ -494,6 +494,8 @@ def _retry(store, method, path, body, tries, what):
             last = e
             if n + 1 < tries:
                 G.sleep(min(4, 2 ** n))
+    if G.refused_for_good(last):
+        raise last
     raise G.Unreachable(f"the session store at {store.host} didn't confirm {what} ({last.words}). Run the same "
                         "command again: the store keeps the first.")
 
