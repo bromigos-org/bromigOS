@@ -1083,9 +1083,12 @@ says "kept" for each part that was already right. In order, it:
    (ghost 0.1.6 or later); a push or a merge is still refused. It also files the folder's
    sessions under your company and connects your session store (from
    `~/.config/bromigos/ghosts.toml`), so BRODEC shows them once you've run `ghost login`. It
-   also sends your own sessions' words there (`account.transcripts`; only your account can
-   read them), so `ghost continue` on your laptop carries one on; `false` in ghost.json keeps
-   them on this machine;
+   also sends your own sessions there, so `ghost continue` on your laptop carries one on:
+   their words (`account.transcripts`) and, with ghost 0.1.7, the whole of them
+   (`account.history`): tool calls with their input and output, and subagents, of ghost's
+   sessions and of the Claude Code and Codex sessions in your companies' folders that you
+   continued in ghost or worked in during the last 30 days. Never a personal folder's, and only your account can read them back.
+   `false` in ghost.json keeps either on this machine;
 5. turns on ghost sessions in BRODEC's machine agent (`[ghost]` in
    `/etc/brodec-machine/machine.toml`), so your phone and desktop list and steer them. That
    file is root's, so `sudo` asks for your password once. `--no-machine` skips this.

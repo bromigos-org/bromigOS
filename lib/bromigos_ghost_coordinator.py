@@ -25,8 +25,9 @@ nothing (it says "kept" for each part that was already right):
      itself with background shells and monitors (ghost 0.1.6); ghost's hard denies still apply.
      Which company the folder's sessions belong to (`companyFolders`), and your session store
      (`account.store`, from ~/.config/bromigos/ghosts.toml) so they show in BRODEC once you have
-     run `ghost login`, and `account.transcripts` so `ghost continue` on another of your computers
-     carries one on there (only your own account can read them; set it to false to keep them here).
+     run `ghost login`, and `account.transcripts` and (ghost 0.1.7) `account.history` so `ghost
+     continue` on another of your computers carries one on there, whole (only your own account can
+     read them; set either to false to keep that here).
   5. BRODEC's machine agent: `[ghost] enabled = true` in /etc/brodec-machine/machine.toml, so the
      phone and the desktop list and steer this computer's ghost sessions. The file is root's, so
      sudo asks for your password once; --no-machine skips it.
@@ -415,7 +416,16 @@ def rules_text(v):
     )
 
 
-def ghost_config(config, v, rules_path, kept):
+def ghost_version(ghost):
+    """The installed ghost's version as numbers, read from its package (nothing is run); () when it can't be told."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(ghost))), "package.json"), encoding="utf-8") as f:
+            return tuple(int(n) for n in re.match(r"(\d+)\.(\d+)\.(\d+)", json.load(f)["version"]).groups())
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return ()
+
+
+def ghost_config(config, v, rules_path, kept, version=()):
     """config with the coordinator's parts set, everything else kept. (new config, [(part, changed?)])."""
     cfg = copy.deepcopy(config)
     parts = []
@@ -471,8 +481,16 @@ def ghost_config(config, v, rules_path, kept):
         account = cfg.get("account") if isinstance(cfg.get("account"), dict) else {}
         # `transcripts`: the words of your own ghost sessions go up too, readable by your own account only,
         # so `ghost continue` on another of your computers carries one on there (ghost 0.1.6).
-        new_account = {**account, "store": v["store"], "transcripts": account.get("transcripts", True)}
+        transcripts = account.get("transcripts", True)
+        new_account = {**account, "store": v["store"], "transcripts": transcripts}
+        # `history`: the whole sessions. A ghost older than 0.1.7 refuses the key, and words kept here keep the rest here.
+        if version >= (0, 1, 7) and transcripts:
+            new_account["history"] = account.get("history", True)
         parts.append(("your session store, for BRODEC and for continuing sessions on your other computers (account)", new_account != account))
+        if new_account.get("history"):
+            parts.append(("whole sessions go to that store (account.history): your messages, the answers, tool calls with their input and "
+                          "output, and subagents, of ghost's sessions and of the Claude Code and Codex sessions in your companies' folders "
+                          "that you continued in ghost or worked in during the last 30 days; never a personal folder's, and only your account reads them back", not account.get("history")))
         cfg["account"] = new_account
     elif cfg.get("account") is False:
         parts.append(("your session store (ghost.json has `account: false`: left off)", False))
@@ -575,7 +593,8 @@ def main(argv, gateway_setup, priv, environ=os.environ, cwd=None, run=subprocess
 
     # 2-4. ghost.json and the rules file
     rules = rules_text(values)
-    new_config, parts = ghost_config(config, values, rules_path, kept)
+    ghost = ghost_bin or environ.get("BROMIGOS_GHOST") or shutil.which("ghost") or ""
+    new_config, parts = ghost_config(config, values, rules_path, kept, ghost_version(ghost))
     old_rules = None
     try:
         with open(rules_path, encoding="utf-8") as f:
@@ -614,7 +633,6 @@ def main(argv, gateway_setup, priv, environ=os.environ, cwd=None, run=subprocess
         if show and new is not None:
             print(f"--- {path}, the [ghost] part after")
             print(new[new.index("[ghost]"):].split("\n[", 1)[0].rstrip() + "\n", end="")
-    ghost = ghost_bin or environ.get("BROMIGOS_GHOST") or shutil.which("ghost") or ""
     if ghost and not os.path.realpath(ghost).startswith(SYSTEM_GHOST) and not environ.get("BROMIGOS_GHOST"):
         say(f"note: BRODEC answers only the system-wide ghost under {SYSTEM_GHOST} (the bromigos-ghost package); "
             f"this one is {ghost}")
