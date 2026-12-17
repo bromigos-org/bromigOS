@@ -8,6 +8,7 @@ into ghost.json as the real one does, a stand-in bromigos-mcp, and a machine.tom
 """
 import json
 import os
+import shutil
 
 from test_ghost_setup import KEY, Base
 
@@ -265,6 +266,28 @@ class Coordinator(Base):
         self.assertEqual(cfg["companyFolders"], {"~/work/acme": "acme", "~/org": "example-co"})
         self.assertNotIn("ARGS setup --gateway https://gateway.example/v1 --key-stdin", self.calls())
         self.assertEqual(cfg["account"], {"store": "https://sessions.example.org", "transcripts": False}, "words kept here stay here")
+
+    def test_whole_sessions_with_a_ghost_that_takes_the_setting(self):
+        """`account.history` (ghost 0.1.7): an older ghost refuses the key, so it is never written for one."""
+        package = os.path.join(self.tmp.name, "harness")
+        os.makedirs(os.path.join(package, "bin"))
+        ghost = os.path.join(package, "bin", "ghost.mjs")
+        shutil.copy(self.ghost, ghost)
+        link = os.path.join(self.tmp.name, "ghost-link")
+        os.symlink(ghost, link)
+        path = os.path.join(self.gdir, "ghost.json")
+        for version, account, want in (("0.1.6", {}, None), ("0.1.7", {}, True), ("0.2.0", {}, True), ("0.1.7", {"history": False}, False),
+                                       ("0.1.7", {"transcripts": False}, None), ("odd", {}, None)):
+            with self.subTest(version=version, account=account):
+                with open(os.path.join(package, "package.json"), "w") as f:
+                    json.dump({"version": version}, f)
+                os.makedirs(self.gdir, exist_ok=True)
+                with open(path, "w") as f:
+                    json.dump({"gateway": {"url": "https://gateway.example/v1"}, "account": account}, f)
+                p = self.coordinator("--no-machine", "--no-check", "--no-handoff-key", env={"BROMIGOS_GHOST": link})
+                self.assertEqual(p.returncode, 0, p.stderr)
+                self.assertEqual(self.config()["account"].get("history"), want)
+                self.assertEqual("whole sessions go to that store" in p.stdout, want is True, p.stdout)
 
     def test_the_folders_claude_code_mcp_entry_gives_the_paths(self):
         platform = os.path.join(self.home, "platform")
