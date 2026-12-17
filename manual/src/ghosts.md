@@ -670,6 +670,22 @@ bromigos connect claude --number 1 --label personal   # only rename account 1
 
 Your browser opens Claude's sign-in: sign in with the subscription's account. The token it makes is never shown on your screen or saved on your computer; the command checks it works, then hands it to your lab, which gives it to every company within about ten minutes. `bromigos connect` lists the pool once, with each account's label and when its token expires (a year after it was made; rotate it before then).
 
+### A website your ghosts read signed in
+
+Some work needs a website as a signed-in user. Your ghosts never use your own sign-in for that: they have an account of their own, such as `agent@example.com`. Sign that account in to the site once, on your own computer:
+
+```
+bromigos connect site --company example-co --site forum --account agent@example.com --check   # ask your lab first; nothing opens
+bromigos connect site --company example-co --site forum --account agent@example.com
+bromigos connect site --company example-co --site forum --remove                              # take it away again
+```
+
+A new, empty browser window opens at the site. Sign in there **as the ghosts' account, not as yourself**, leave the window open, and press Enter in the terminal. The command shows the site, the account, how many cookies it took and how long they should last, and stores them in your lab only when you answer `y`. Then the window closes and its profile is deleted. Your own browser isn't touched, and no cookie is ever shown.
+
+Your lab's settings name the sites and the ghosts' accounts, so any other address is refused. A ghost can then read that one site during one run. It can't post there. You need Chromium, or a browser built on it, and to be a founder of the company. When the site signs the account out, run the command again.
+
+Some sites refuse a browser that a program opened. If the sign-in page says so, this command can't sign in there.
+
 ### Your company's Google Cloud
 
 Your ghosts can watch and act on your company's Google Cloud project as its own service
