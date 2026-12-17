@@ -260,6 +260,9 @@ class Command:
         # actions: write and variables: read: its permissions page), "review" (its installation hasn't approved
         # them: the installation's page), "already" (nothing to do), or "foreign" (an update page elsewhere).
         self.github_events_mode = None
+        # `missing` (connect github --missing): each answer's `apps` in turn, the last one again after; None: an older receiver.
+        self.github_missing = None
+        self.github_events_adds = {"actions": "write", "actions_variables": "read"}
         self.github_account = None        # "user": the company's GitHub is a person's own account (the personal space)
         # The pin bot App (`--lab-pins`): its repository in the lab's settings, and what Start answers
         # (None: Create; "already": installed; "old": a receiver from before it, 400).
@@ -713,7 +716,7 @@ class CommandRoutes:
             site = st.github.get(body.get("company"))
             if st.no_github_route:
                 self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
-            elif (st.github_no_base and "base" in body) or (st.github_no_events and "events" in body):
+            elif (st.github_no_base and "base" in body) or (st.github_no_events and "events" in body) or (st.github_missing is None and "missing" in body):
                 self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "The body is {company, check: true or false}."}})
             elif token in st.readers:
                 self.send_json(403, {"schema": 1, "error": {"code": "scope_missing",
@@ -733,6 +736,10 @@ class CommandRoutes:
                                          "words": "The lab doesn't have the App yet: its copy of the entries takes up to about 10 minutes."})
                 else:
                     self.send_json(200, dict({"schema": 1, "company": body["company"]}, **st.github_reads))
+            elif body.get("missing"):
+                st.github_starts.append(body)
+                apps = st.github_missing.pop(0) if len(st.github_missing) > 1 else st.github_missing[0]
+                self.send_json(200, {"schema": 1, "company": body["company"], "check": False, "missing": True, "org": site["org"], "apps": apps})
             elif body.get("schedule") or body.get("merge_queue"):
                 mq = bool(body.get("merge_queue"))
                 kind, slug, noun = ("merge-queue", "merge-queue", "merge queue's App") if mq else ("schedule", "scheduled-jobs", "scheduled jobs' App")
@@ -822,7 +829,7 @@ class CommandRoutes:
                 elif mode in ("update", "foreign", "drops", "update+drops"):
                     org = site["org"] if mode != "foreign" else "someone-else"
                     answer = {"schema": 1, "company": body["company"], "check": False, "status": "update", "kind": "events", **acct,
-                              "org": site["org"], "app": app, "adds": {} if mode == "drops" else {"actions": "write", "variables": "read"},
+                              "org": site["org"], "app": app, "adds": {} if mode == "drops" else st.github_events_adds,
                               "update_url": f"https://github.com/organizations/{org}/settings/apps/{app['slug']}/permissions" if mode == "foreign"
                               else f"{pages(org)}/apps/{app['slug']}/permissions",
                               "words": "The lab picks up the new permissions by itself once GitHub has them."}
