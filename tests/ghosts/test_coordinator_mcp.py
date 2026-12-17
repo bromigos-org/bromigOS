@@ -367,6 +367,16 @@ class WriteTools(Base):
         for part in ("Title: Cache the runner image", "Why: Cold starts", "Done when: A cold start", "Size: small"):
             self.assertIn(part, text)
 
+    def test_a_proposal_sent_again_with_its_key_says_what_came_of_it(self):
+        proposal = {"company": "example-co", "title": "Cache the runner image", "why": "Cold starts take 4 minutes",
+                    "done_when": "A cold start takes under 1 minute", "key": "audit-2026-12-17/cache"}
+        failed, got = self.call("propose_ticket", proposal)
+        self.assertFalse(failed, got)
+        self.assertEqual((got["status"], "outcome" in got), ("queued", False))
+        failed, got = self.call("propose_ticket", proposal)
+        self.assertFalse(failed, got)
+        self.assertEqual((got["status"], got["outcome"], got["line"]), ("duplicate", "not_filed", "Not filed: why, and what next."))
+
     def test_answer_only_what_the_system_may(self):
         failed, got = self.call("answer_request", {"company": "example-co", "ref": "Q-7", "choice": "main"})
         self.assertFalse(failed, got)

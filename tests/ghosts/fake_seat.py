@@ -308,7 +308,10 @@ class StoreHandler(BaseHTTPRequestHandler):
         if rest == ["direction"]:
             if "target" not in body:
                 return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "this is the owners'"}})
-            return self.send_json(202, {"schema": 1, "status": "duplicate" if dup else "queued", "direction_id": "dir_1", "at": "2026-12-09T10:00:00Z"})
+            return self.send_json(202, {"schema": 1, "status": "duplicate" if dup else "queued", "direction_id": "dir_1", "at": "2026-12-09T10:00:00Z",
+                                        # A message sent again says what came of it (agents docs/sessions.md, "What came of a proposal").
+                                        **({"state": "answered", "outcome": "not_filed", "line": "Not filed: why, and what next."}
+                                           if dup and body["text"].startswith("Please file this as a proposal") else {})})
         if len(rest) == 3 and rest[0] == "intake" and rest[2] == "decide":
             if st.role != "owner" and not st.seat:
                 return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "a choice is the owners'"}})

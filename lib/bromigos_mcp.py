@@ -183,7 +183,9 @@ TOOLS = {
                      open={"type": "boolean", "description": "Open items only (default true); false adds the closed and the proposals."},
                      limit=LIMIT), READ),
     "channel": ("A channel", "A company's channel, newest 50: the messages to its lead (VECTOR) and to ghosts, each with "
-                "its state, the lead's answers and what came of it (a ticket, a page, a steer). General by default; or a "
+                "its state, the lead's answers and what came of it (a ticket, a page, a steer). A proposal's `outcome` is "
+                "`proposing` until the company's engine answers, then `filed` or `not_filed`, and `line` says the ticket or "
+                "why there is none. General by default; or a "
                 "line of work (its key) or a goal (O3).",
                 _obj(["company"], company=SLUG, line={"type": "string", "maxLength": 120}, goal={"type": "string", "maxLength": 20},
                      before={"type": "string", "maxLength": 20, "description": "Older than this time (YYYY-MM-DDTHH:MM:SSZ)."}), READ),
@@ -258,7 +260,8 @@ WRITES = {
                        goal={"type": "string", "maxLength": 20}, to={"type": "string", "maxLength": 40}, links=LINKS, key=KEY), WRITE),
     "propose_ticket": ("Propose a ticket", "Ask the lead, in the company's channel, to file a decision-ready ticket: a plain "
                        "title, why, what done looks like, its size. The lead files it as a proposal, which `decide_proposal` "
-                       "accepts. Recorded.",
+                       "accepts. This answer only says it was sent: `channel`, or the same call again with its `key`, says what came "
+                       "of it (`outcome`: `filed` or `not_filed`, and `line`). Recorded.",
                        _obj(["company", "title", "why", "done_when"], company=SLUG, title={"type": "string", "minLength": 3, "maxLength": 120},
                             why={"type": "string", "minLength": 3, "maxLength": 1000}, done_when={"type": "string", "minLength": 3, "maxLength": 1000},
                             size={"type": "string", "enum": ["small", "medium", "large"]}, line={"type": "string", "maxLength": 120},
@@ -429,8 +432,10 @@ OUTPUTS = {
     "document": _out(["company", "file_id", "text", "first_line", "last_line", "total_lines", "next_offset", "by"], company=_S, file_id=_S,
                      name=_SN, text=_S, first_line=_I, last_line=_I, total_lines=_I, next_offset=_IN, by=_S),
     # The writes: each says `by: vector`, the store's `status` (queued, duplicate, …) and the handle of what it made.
-    "tell_lead": _out(["company", "status", "by"], company=_S, status=_SN, direction_id=_SN, at=_SN, screened={}, say=_SN, by=_S),
-    "propose_ticket": _out(["company", "status", "proposed", "by"], company=_S, status=_SN, direction_id=_SN, proposed=_S, by=_S),
+    "tell_lead": _out(["company", "status", "by"], company=_S, status=_SN, direction_id=_SN, at=_SN, screened={}, say=_SN, state=_SN, outcome=_SN,
+                      line=_SN, by=_S),
+    "propose_ticket": _out(["company", "status", "proposed", "by"], company=_S, status=_SN, direction_id=_SN, proposed=_S, state=_SN, outcome=_SN,
+                           line=_SN, by=_S),
     "decide_proposal": _out(["company", "ref", "by"], company=_S, ref=_S, status=_SN, choice_id=_SN, by=_S),
     "close_card": _out(["company", "ref", "by"], company=_S, ref=_S, outcome=_S, status=_SN, choice_id=_SN, session_id=_SN, by=_S),
     "label_item": _out(["company", "ref", "result", "by"], company=_S, ref=_S, label=_S, tracker=_SN, project=_SN, result=_S, by=_S),
@@ -1022,8 +1027,10 @@ class Tools:
         if to:
             body["to"] = to
         got = self._send(f"/v1/t/{G.q(slug)}/direction", body)
+        # Sent before (`duplicate`): what came of it, as the store has it now.
+        came = {k: got[k] for k in ("state", "outcome", "line") if got.get(k)}
         return {"company": slug, "status": got.get("status"), "direction_id": got.get("direction_id"), "at": got.get("at"),
-                "screened": got.get("screened"), "say": got.get("say"), "key": body["key"]}
+                "screened": got.get("screened"), "say": got.get("say"), **came, "key": body["key"]}
 
     def t_propose_ticket(self, company, title, why, done_when, size=None, line=None, links=None, key=None):
         text = (f"Please file this as a proposal (from VECTOR).\nTitle: {title}\nWhy: {why}\n"
