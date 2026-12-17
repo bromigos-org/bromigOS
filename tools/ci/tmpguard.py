@@ -35,13 +35,9 @@ __all__ = ["GuardResult", "child", "left_behind", "main"]
 CHILD = "--tmpguard-child"
 
 
-# PulseAudio's client library makes one /tmp/pulse-* for a user with no XDG_RUNTIME_DIR and keeps it: not a test's.
-NOT_A_TESTS = ("pulse-",)
-
-
 def _listing(folder: str) -> list:
     try:
-        return [n for n in os.listdir(folder) if not n.startswith(NOT_A_TESTS)] if folder else []
+        return os.listdir(folder) if folder else []
     except OSError:
         return []
 
@@ -87,6 +83,16 @@ def left_behind(folder: str, made_by: dict) -> list:
     return [(name, made_by.get(name, "a module, a class fixture or an import")) for name in sorted(_listing(folder))]
 
 
+def inside(path: str, most: int = 4) -> str:
+    """A few of the entries a left folder holds, for finding what wrote them: " (holds run, run/pulse)"."""
+    found = []
+    for base, dirs, files in os.walk(path):
+        found += [os.path.relpath(os.path.join(base, n), path) for n in sorted(dirs + files)]
+        if len(found) > most:
+            break
+    return f" (holds {', '.join(found[:most])}{', …' if len(found) > most else ''})" if found else ""
+
+
 def main(argv: list | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if args[:1] == [CHILD]:
@@ -107,7 +113,7 @@ def main(argv: list | None = None) -> int:
             time.sleep(0.1)
         left = left_behind(folder, made_by)
         for name, who in left:
-            print(f"tmpguard: {name!r} was left in the temp folder by {who}", file=sys.stderr)
+            print(f"tmpguard: {name!r} was left in the temp folder by {who}{inside(os.path.join(folder, name))}", file=sys.stderr)
         if left:
             print(f"tmpguard: FAILED: {len(left)} left behind; use self.enterContext(tempfile.TemporaryDirectory()) "
                   "or self.addCleanup(shutil.rmtree, path, True)", file=sys.stderr)

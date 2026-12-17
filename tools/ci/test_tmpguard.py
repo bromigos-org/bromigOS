@@ -27,9 +27,6 @@ CLEAN = """
         def test_context(self):
             self.enterContext(tempfile.TemporaryDirectory())
 
-        def test_pulseaudios_own(self):
-            tempfile.mkdtemp(prefix="pulse-")           # its client library's, kept: not a test's
-
         def test_cleanup(self):
             made = tempfile.mkdtemp()
             self.addCleanup(shutil.rmtree, made, True)
@@ -87,13 +84,13 @@ class Unittest(Base):
     def test_a_suite_that_cleans_up_passes(self):
         done = self.guard(CLEAN)
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("Ran 4 tests", done.stderr)
+        self.assertIn("Ran 3 tests", done.stderr)
         self.assertNotIn("tmpguard:", done.stderr)
 
     def test_a_leak_fails_the_run_and_names_its_test(self):
         done = self.guard(LEAKS)
         self.assertEqual(done.returncode, 1, done.stderr)
-        self.assertRegex(done.stderr, r"tmpguard: 'left-\w+' was left in the temp folder by test_it\.Leaks\.test_python")
+        self.assertRegex(done.stderr, r"tmpguard: 'left-\w+' was left in the temp folder by test_it\.Leaks\.test_python \(holds ro\)")
         self.assertRegex(done.stderr, r"tmpguard: 'shell-\w+' was left in the temp folder by test_it\.Leaks\.test_shell")
         self.assertIn("tmpguard: FAILED: 2 left behind", done.stderr)
         self.assertNotIn("test_fine", done.stderr)

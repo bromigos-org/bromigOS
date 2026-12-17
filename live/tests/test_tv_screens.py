@@ -105,8 +105,11 @@ def homelab(t, *servers):
 
 
 def make_tv(t, cfg):
-    """A TV whose threads are done before the test's sandbox goes."""
+    """A TV whose threads are done before the test's sandbox goes, and which never asks this machine's
+    sound server whether it is muted (a test sets `desktop_muted`): `pactl` on its own thread outlived
+    the test and wrote PulseAudio's folder in its runtime folder, or in /tmp."""
     tv = livetv.TV(cfg, log=lambda *a: None)
+    tv._check_desktop_mute = lambda: None
     t.addCleanup(lambda: (tv.worker.join(15), tv.resolver.join(15)))
     t.addCleanup(tv.close)
     return tv

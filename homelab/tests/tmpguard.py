@@ -30,9 +30,8 @@ def listing() -> set:
 
 
 def left(before: set) -> list:
-    """What the module added and did not remove; pytest's own `tmp_path` root (pytest-of-<user>) is pytest's to
-    keep, and PulseAudio's client library keeps one pulse-* of its own."""
-    return sorted(n for n in listing() - before if not n.startswith(("pytest-of-", "pulse-")))
+    """What the module added and did not remove; pytest's own `tmp_path` root (pytest-of-<user>) is pytest's to keep."""
+    return sorted(n for n in listing() - before if not n.startswith("pytest-of-"))
 
 
 @pytest.fixture(autouse=True, scope="module")
