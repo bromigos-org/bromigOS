@@ -1046,6 +1046,21 @@ Pass ghost arguments after `code`. For example, `bromigos code run "fix the test
 `bromigos code -- --help` for ghost's own help. Ghost uses the models you connected with
 `ghost setup`.
 
+### What ghost shows you
+
+You talk to Lead · VECTOR, who hands work to the other jobs. Each job has a name and a
+mark, such as `▣ Builder · Max`, and you still call it by its job: `@builder`.
+
+- Under the prompt, ghost names the model that answers and who pays for it, such as
+  "GPT-6.2 Sol · ChatGPT plan". On a key billed by the token, it adds the session's cost.
+- While a job works, its latest steps show above the prompt.
+- In a wide terminal, **Crew** at the side lists every job that worked in the session and
+  whether it's working, done, failed or stopped.
+
+ghost has its own colours for dark and light terminals. To use another theme, pick one in
+the session, and ghost keeps your choice. To turn colour off in ghost's own messages, set
+`NO_COLOR`.
+
 ### Tickets from ghost
 
 ghost can file work it finds as tickets in your company's tracker, the same way your
