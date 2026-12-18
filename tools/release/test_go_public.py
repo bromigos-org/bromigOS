@@ -101,6 +101,12 @@ def git(cwd, *args):
                           env={**os.environ, **GIT_ENV}).stdout.strip()
 
 
+def bare_git(bare, *args):
+    """git in a bare repository, named: bromigOS's git defaults use one only when it is (docs/git-defaults.md)."""
+    return subprocess.run(["git", "--git-dir", bare, *args], check=True, capture_output=True, text=True,
+                          env={**os.environ, **GIT_ENV}).stdout.strip()
+
+
 class GoPublic(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -199,15 +205,15 @@ class GoPublic(unittest.TestCase):
 
     def show(self, name, path):
         bare = os.path.join(self.tmp, "remotes", name + ".git")
-        return git(bare, "show", "main:" + path)
+        return bare_git(bare, "show", "main:" + path)
 
     def main_files(self, name):
         bare = os.path.join(self.tmp, "remotes", name + ".git")
-        return git(bare, "ls-tree", "--name-only", "main").split()
+        return bare_git(bare, "ls-tree", "--name-only", "main").split()
 
     def branches(self, name):
         bare = os.path.join(self.tmp, "remotes", name + ".git")
-        return git(bare, "branch", "--format=%(refname:short)").split()
+        return bare_git(bare, "branch", "--format=%(refname:short)").split()
 
     def assert_no_secrets(self, r):
         for text in (r.stdout, r.stderr, self.read("log")):

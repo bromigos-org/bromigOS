@@ -24,6 +24,7 @@ on:
       - "tests/splash/**"
       - "tests/storage/**"
       - "tests/wake-on-lan/**"
+      - "tests/git-defaults/**"
       - "tools/ci/tmpguard.py"
       - "tools/ci/skips-allowed.txt"
       - ".github/workflows/core-python-tests.yml"
@@ -49,6 +50,7 @@ on:
       - "tests/splash/**"
       - "tests/storage/**"
       - "tests/wake-on-lan/**"
+      - "tests/git-defaults/**"
       - "tools/ci/tmpguard.py"
       - "tools/ci/skips-allowed.txt"
       - ".github/workflows/core-python-tests.yml"
@@ -74,7 +76,7 @@ jobs:
       matrix:
         include:
           - name: Core Python tests
-            folders: tests/account tests/console tests/drift tests/keyring tests/mascot tests/splash tests/storage tests/wake-on-lan
+            folders: tests/account tests/console tests/drift tests/keyring tests/mascot tests/splash tests/storage tests/wake-on-lan tests/git-defaults
             # openssh: signs for real; python-rich: the drift shapes; rsync, npm: storage's copies and clean-up;
             # zbar, python-qrcode, python-pillow: the sign-in's QR code; librsvg: the mascot in half-blocks;
             # sudo: the keyring's setup asks it

@@ -114,6 +114,7 @@ VECTOR, the desktop's AI assistant, is documented in his own repository,
 | [aur.md](aur.md) | The AUR: bromigOS's paru, AUR packages in updates and their snapshots, turning it off, and drivers only the AUR has |
 | [boot.md](boot.md) | The themed boot menu, its "More ways to start", help page and snapshot entries |
 | [splash.md](splash.md) | Saved shutdown and restart splash settings, backups and rollback |
+| [git-defaults.md](git-defaults.md) | git's system-wide default on every bromigOS computer (`safe.bareRepository = explicit`): what it hardens, what was tried, how to turn it off |
 | [wake-on-lan.md](wake-on-lan.md) | Wake-on-LAN kept on for wired network cards: the NetworkManager default, the udev rule, `bromigos wol` |
 | [iso.md](iso.md) | The live and install ISO, and its installer |
 | [fieldkit.md](fieldkit.md) | Field Kit (Repair. Recon. Deploy.): fix any computer, run your lab, install a server |

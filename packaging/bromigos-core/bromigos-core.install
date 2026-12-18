@@ -4,12 +4,56 @@
 # read its default again. Nothing here stops a transaction: a machine without a wired card,
 # without NetworkManager, or in a chroot (the installer's) just skips it.
 
+#
+# git's system settings: /etc/gitconfig includes bromigOS's defaults
+# (/usr/share/bromigos/git/gitconfig, docs/git-defaults.md) on its first lines, so what an
+# administrator writes after them, and each person's ~/.gitconfig, wins. The file is the
+# administrator's: only the include and its comment are added (once) and taken out on removal.
+
+_git_include='	path = /usr/share/bromigos/git/gitconfig'
+_git_note='# bromigOS defaults (bromigos-core, docs/git-defaults.md): first, so everything below wins'
+
+_git_defaults_add() {
+  local f=etc/gitconfig t line
+  line=$_git_include
+  [ -f usr/share/bromigos/git/gitconfig ] || return 0
+  if [ -f "$f" ] && grep -qxF -- "$line" "$f"; then return 0; fi
+  t=$(mktemp) || return 0
+  { printf '%s\n[include]\n%s\n' "$_git_note" "$line"; [ -f "$f" ] && cat -- "$f"; } >"$t"
+  # written in place, so a link stays a link and the file keeps its owner and mode
+  if [ -f "$f" ]; then cat -- "$t" >"$f"; else install -m0644 -- "$t" "$f"; fi
+  rm -f -- "$t"
+}
+
+_git_defaults_remove() {
+  local f=etc/gitconfig t line
+  line=$_git_include
+  [ -f "$f" ] && grep -qxF -- "$line" "$f" || return 0
+  t=$(mktemp) || return 0
+  # the three lines this package adds, and only where it adds them
+  awk -v note="$_git_note" -v inc="$line" '
+    NR == 1 && $0 == note { held = 1; next }
+    held == 1 && $0 == "[include]" { held = 2; next }
+    held == 2 && $0 == inc { held = 0; next }
+    held == 1 { print note } held == 2 { print note; print "[include]" } { held = 0; print }
+    END { if (held == 1) print note; if (held == 2) { print note; print "[include]" } }
+  ' "$f" >"$t" && cat -- "$t" >"$f"
+  rm -f -- "$t"
+  # nothing of the administrator's in it: no file, as before bromigOS
+  grep -qv '^[[:space:]]*$' "$f" || rm -f -- "$f"
+}
+
 post_install() {
   if [ -x usr/lib/bromigos/bin/bromigos-wol ] && [ -x usr/bin/python3 ]; then
     usr/lib/bromigos/bin/bromigos-wol apply --quiet || true
   fi
+  _git_defaults_add || true
 }
 
 post_upgrade() {
   post_install
+}
+
+post_remove() {
+  _git_defaults_remove || true
 }

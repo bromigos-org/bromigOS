@@ -66,7 +66,7 @@ class Managed(unittest.TestCase):
         path = self.get()
         self.assertEqual(path, os.path.join(self.root, "platform"))
         self.assertEqual(sh("remote", "get-url", "origin", cwd=path), self.origin)
-        self.assertEqual(self.head(path), sh("rev-parse", "main", cwd=self.origin))
+        self.assertEqual(self.head(path), sh("--git-dir", self.origin, "rev-parse", "main"))
         self.assertIn("getting the repository from GitHub", self.said[0])
 
     def test_each_run_brings_it_to_origins_newest_and_leaves_the_users_checkout_alone(self):
@@ -76,7 +76,7 @@ class Managed(unittest.TestCase):
         self.push("third")
         self.said.clear()
         self.get()
-        self.assertEqual(self.head(path), sh("rev-parse", "main", cwd=self.origin))
+        self.assertEqual(self.head(path), sh("--git-dir", self.origin, "rev-parse", "main"))
         self.assertEqual(len(self.said), 1)
         self.assertIn("brought up to date with origin/main (2 new commits", self.said[0])
         self.assertEqual(self.head(self.mine), mine_before, "the user's own checkout is never pulled")
@@ -97,7 +97,7 @@ class Managed(unittest.TestCase):
         self.push("second")
         self.assertEqual(self.get(), by_hand)
         self.assertTrue(os.path.exists(marker), "the same clone, never cloned again")
-        self.assertEqual(self.head(by_hand), sh("rev-parse", "main", cwd=self.origin))
+        self.assertEqual(self.head(by_hand), sh("--git-dir", self.origin, "rev-parse", "main"))
         self.assertFalse(any("getting the repository" in s for s in self.said))
 
     def test_offline_uses_the_copy_and_says_how_old_it_is(self):
