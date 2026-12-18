@@ -91,7 +91,7 @@ adds the server to `DIR/.mcp.json` (Claude Code's project servers) and turns it 
 - **One download.** [packaging/standalone/bromigos-mcp](../packaging/standalone/bromigos-mcp/README.md) is this program for a Mac (Apple silicon) with everything inside, released as `mcp-v<version>`, installed under `~/.local` without sudo.
 - **Connecting.** `bromigos-mcp connect` opens the account system's consent page and waits for Allow. That is the person's own step, once per computer. The key and the refresh token are one item of the Mac's login keychain (`Keychain` in `lib/bromigos_delegate.py`), a grant of that Mac's own: `bromigos-mcp disconnect` ends it and leaves VECTOR's grant in the lab alone. Where there is a Vault, `bromigos mcp connect` is `bromigos vector connect`'s grant, kept in the person's own entry.
 - **Where the store is.** `BROMIGOS_STORE_URL`, else `url` in `ghosts.toml`, else `account.store` in ghost's settings.
-- **What is not served.** `label_item`, `link_issue`, `meetings`, `meeting`, `documents`, `document`, `files_report`, `archive_plan` and `ticket`: the store keeps those routes to VECTOR's seat. They are neither listed nor answered. Nor are `start_builder`, `steer_builder`, `stop_builder` and `queue_pr`: a delegation says that the person's VECTOR asked, not that the person did ([builders.md](builders.md)). `builders` is served.
+- **What is not served.** `label_item`, `link_issue`, `meetings`, `meeting`, `documents`, `document`, `files_report`, `archive_plan` and `ticket`: the store keeps those routes to VECTOR's seat. They are neither listed nor answered. `builders` is served, and so, since 17 December, are `start_builder`, `steer_builder`, `stop_builder` and `queue_pr`: the store takes a delegation's ask as the owner's own only with `evidence`, the room and event of the owner's message from a device the bridge verified, and refuses it otherwise (`needs_person`) ([builders.md](builders.md), "Whose builders these are").
 - **`file_ticket` goes through the lead.** The seat writes to the tracker directly, which a delegation may not. A person's `file_ticket` sends the structured proposal the lead files by code, answers with a `task_id`, and the task follows it to the tracker item's `ref` and `url` (accepting it when it waits in the intake and the person may). It carries no `project` or `labels`. When the store says what came of the proposal (`filed` or `not_filed`, with the line why), the task says the same. A store that doesn't yet leaves it `proposing`, so there an item that hasn't come in 30 minutes fails the task, in words.
 - **The limits are the store's.** A reserved act answers `403 needs_person`, as for the seat, and each company's record says "VECTOR for" the person.
 
@@ -105,7 +105,7 @@ Every tool answers one JSON object (MCP `structuredContent`, as its `outputSchem
 
 A refusal (any 4xx) always says why, for every tool, in one place (`Tools.refusal`):
 
-1. the store's own words: its `say` when it sends one, else its error's `message`, with `field`, `limit` and `who` (who can do it instead) named when they come with it. The answer carries `status`, `code`, `field`, `limit` and `who` beside `error`;
+1. the store's own words: its `say` when it sends one, else its error's `message`, with `field`, `limit` and `who` (who can do it instead) named when they come with it. The answer carries `status`, `code`, `field`, `limit` and `who` beside `error`, and the store's `say` as it sent it;
 2. when the store gives no reason (no body, or only the status again in words, such as "bad request", as older stores do), that is what the tool says. It then adds what it knows: the status and what that number means, the fields it was given with their lengths against the tool's own limits, and a next step. It never repeats the words given, and never offers a guess as the cause. The tool's limits are its own, and an older store's may be lower: a note to `answer_request` may have 500 characters, where a store from before agents#3747 takes 300.
 
 `tests/ghosts/test_refusals.py` holds every tool that writes or asks to this, for each 4xx. A tool added without a line there fails the test.
@@ -177,6 +177,8 @@ Full capability by default: every write the store lets a member make. Each carri
 | `steer_builder` | the same, `op: steer` | a message to a running builder's session |
 | `stop_builder` | the same, `op: stop` | stop a builder's session; its worktree and commits are kept. Destructive |
 | `queue_pr` | the same, `op: queue_pr` | a builder's pull request (opened by the builders' login, open, ready, into the default branch) into review and the merge queue: the `builder-review` label the engine's review of another model family and the lab's merge queue take. Nothing merges by a person's account |
+
+Each of the four takes `evidence: {room, event_id}`: only when the owner asked for this in a message, the room and event of the owner's message that asked for this, as the bridge gave them. It is sent as the header `Vector-Evidence: <room> <event_id>`, never in the body, the audit line or an answer; a wrong shape (a room `!…:server`, an event `$…`, no spaces) is refused before the store is asked.
 | `task` (a read) | this computer's task files | where a long write stands, by its `task_id` |
 
 ### Long writes are tasks
