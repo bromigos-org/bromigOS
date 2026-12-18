@@ -38,14 +38,18 @@ Afterwards it records the project number, the service account and the key ids in
 company's file, marks it connected, and opens the lab repository's pull request; once that
 is merged, the broker's pod gets its token and the identity works. The file is read and
 changed in a checkout of its own, made from the lab repository's newest default branch and
-removed afterwards (`lab_checkout`), so no checkout of the founder's is touched.
+removed afterwards (`fresh_checkout`), so no checkout of the founder's is touched.
+
+Two rules hold throughout. A read that failed is never "it isn't there": the run stops, or
+leaves that part alone and says so. And nothing is written, in Google or in the repository,
+without a yes to a plan that showed exactly what.
 
 Standard library only; gcloud, kubectl, git and gh are run as programs.
 """
 from __future__ import annotations
 
 import contextlib
-import glob
+import hashlib
 import json
 import os
 import re
@@ -53,6 +57,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import typing
 
 EXCHANGE_APIS = ("iam.googleapis.com", "iamcredentials.googleapis.com", "sts.googleapis.com")
 # The Google APIs each of the broker's reads and acts calls (the engine's
@@ -104,6 +109,7 @@ _REPO_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}")
 _FOLDER = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}(/[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}){0,7}")
 COUNTERS = "metrics"
 _COUNTER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}")
+_ALERT_FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.json")
 _RULE_PARTS = {"displayName", "documentation", "userLabels", "conditions", "combiner", "severity", "alertStrategy"}
 _COUNTER_PARTS = {"name", "description", "filter", "metricDescriptor", "labelExtractors", "valueExtractor", "bucketOptions"}
 MAX_ALERT_FILE = 64 * 1024
@@ -202,6 +208,16 @@ def load_file(lab_repo: str, company: str) -> tuple[str, dict]:
         if _NEVER.search(name) and name not in _METADATA_ONLY:
             raise Problem(f"{path}: {name} is never given to the agents' identity (the founders' areas: IAM, secrets, billing, "
                           "creating or deleting anything)", 2)
+    project = broker.get("project")
+    for other in sorted(os.listdir(os.path.dirname(path))):
+        if project and other.endswith(".json") and other != f"{company}.json":
+            try:
+                with open(os.path.join(os.path.dirname(path), other), encoding="utf-8") as handle:
+                    theirs = json.load(handle)["broker"].get("project")
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+                raise Problem(f"{FILE_DIR}/{other!a} can't be read, so it isn't certain that {project} is {company}'s alone", 2) from error
+            if theirs == project:
+                raise Problem(f"{FILE_DIR}/{other!a} names the project {project} too: one project is one company's", 2)
     for entry in roles.get("contacts") or []:
         cats = entry.get("categories") if isinstance(entry, dict) else None
         if (not isinstance(entry, dict) or set(entry) - {"email", "categories"} or not isinstance(entry.get("email"), str)
@@ -272,75 +288,113 @@ def _address(run, repo: str) -> str:
 
 
 @contextlib.contextmanager
-def lab_checkout(run, source: str, may_be_old: bool, say=print):
-    """A checkout of the lab repository's newest default branch, in a folder of its own that is
-    removed afterwards. Made from `source` (bromigos's copy, or a checkout it was told to use),
-    which is only read. `may_be_old`: a run that changes nothing may go on with what `source`
-    has when GitHub can't be reached; one that makes changes stops first."""
-    with tempfile.TemporaryDirectory(prefix="bromigos-lab-") as tmp:
-        lab = os.path.join(tmp, "lab")
-        address = _address(run, source)
-        if not address:
-            raise Problem(f"{source} is not a git checkout with an origin", 2)
-        status, _out, err = run(["git", "clone", "--quiet", "--no-checkout", source, lab])
+def fresh_checkout(run, name: str, source: str, may_be_old: bool, say=print):
+    """A checkout of a repository's newest default branch, in a folder of its own that is removed
+    afterwards. `source` (bromigos's copy, or a checkout it was told to use) only says where the
+    repository is and saves fetching what it has; whatever it has checked out never matters.
+    `may_be_old`: a run that changes nothing may read what `source` last fetched when GitHub
+    can't be reached, and says so; one that may change something stops."""
+    source = os.path.abspath(source)
+    address = _address(run, source)
+    if not address:
+        raise Problem(f"{source} is not a git checkout with an origin", 2)
+    with tempfile.TemporaryDirectory(prefix="bromigos-fresh-") as tmp:
+        repo = os.path.join(tmp, name)
+
+        def git(*args, must=True):
+            status, out, err = run(["git", "-C", repo, *args])
+            if status != 0 and must:
+                raise Problem(f"couldn't read the {name} repository, so nothing was changed. git said: {said(err) or 'nothing'}", 4)
+            return status, out, err
+        status, _out, err = run(["git", "init", "--quiet", repo])
         if status != 0:
-            raise Problem(f"couldn't make a checkout of the lab repository from {source}. git said: {said(err) or 'nothing'}", 4)
-        run(["git", "-C", lab, "remote", "set-url", "origin", address])
-        fetched, _out, err = run(["git", "-C", lab, "fetch", "--quiet", "--prune", "origin"])
-        if fetched == 0:
-            run(["git", "-C", lab, "remote", "set-head", "origin", "--auto"])
+            raise Problem(f"couldn't make a checkout of the {name} repository. git said: {said(err) or 'nothing'}", 4)
+        git("remote", "add", "origin", address)
+        git("fetch", "--quiet", "--no-tags", source, "+refs/remotes/origin/*:refs/source/*")
+        status, out, err = git("ls-remote", "--symref", "origin", "HEAD", must=False)
+        found = re.search(r"^ref: refs/heads/(\S+)\tHEAD$", out, re.M) if status == 0 else None
+        if found:
+            branch = found.group(1)
+            git("fetch", "--quiet", "--no-tags", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}")
         elif not may_be_old:
-            raise Problem(f"couldn't reach the lab repository on GitHub, so nothing was changed. git said: {said(err) or 'nothing'}", 4)
+            raise Problem(f"couldn't reach the {name} repository, so nothing was changed. git said: {said(err) or 'nothing'}", 4)
         else:
-            say("The lab repository couldn't be reached on GitHub: reading the copy on this computer, which may be old.")
-        status, head, _err = run(["git", "-C", lab, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"])
-        if status != 0 or not head.strip().startswith("origin/"):
-            raise Problem("the lab repository's default branch could not be found", 4)
-        status, _out, err = run(["git", "-C", lab, "checkout", "--quiet", "-B", head.strip()[len("origin/"):], head.strip()])
-        if status != 0:
-            raise Problem(f"couldn't check out the lab repository's {head.strip()}. git said: {said(err) or 'nothing'}", 4)
-        yield lab
+            status, out, _err = run(["git", "-C", source, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"])
+            branch = out.strip().removeprefix("origin/")
+            if status != 0 or not branch:
+                raise Problem(f"couldn't reach the {name} repository, and {source} doesn't say which branch is its default", 4)
+            say(f"The {name} repository couldn't be reached: reading what this computer last fetched of it, which may be old.")
+            git("update-ref", f"refs/remotes/origin/{branch}", f"refs/source/{branch}")
+        git("checkout", "--quiet", "-B", branch, f"refs/remotes/origin/{branch}")
+        yield repo
 
 
-def _alert_file(path: str, where: str, parts: set) -> dict:
-    if os.path.islink(path) or os.path.getsize(path) > MAX_ALERT_FILE:
-        raise Problem(f"{where} is a link or larger than {MAX_ALERT_FILE // 1024} KB: an alert's file is a small file of its own", 2)
-    try:
-        with open(path, encoding="utf-8") as handle:
-            body = json.load(handle)
-    except (OSError, ValueError) as error:
-        raise Problem(f"{where} is not JSON", 2) from error
-    if not isinstance(body, dict) or set(body) - parts:
-        extra = ", ".join(sorted(set(body) - parts)) if isinstance(body, dict) else "not an object"
-        raise Problem(f"{where}: an alert's file has only {', '.join(sorted(parts))} (here: {extra}). The lab's broker adds the channel", 2)
-    return body
+class Unfit(Exception):
+    """An alert's file this command won't use. The alerts are set aside, and the rest goes on."""
 
 
-def alerts(doc: dict, fetch) -> tuple[list, list]:
-    """(counters, rules) of the company's alerts, each {name, where, body}, from the folders its
-    file names. `fetch` gives a repository's folder. A folder that isn't there has none."""
+def _has_key(value, pattern) -> bool:
+    if isinstance(value, dict):
+        return any(pattern.search(str(k)) or _has_key(v, pattern) for k, v in value.items())
+    return isinstance(value, list) and any(_has_key(v, pattern) for v in value)
+
+
+def _alert_files(repo: str, folder: str, name: str, parts: set) -> list:
+    """[(where, body)] of a folder's alert files. `where` is safe to print: the folder's name is
+    checked with the company's file, and a file whose name isn't plain is refused unprinted."""
+    root = os.path.join(repo, *folder.split("/"))
+    if os.path.realpath(root) != os.path.join(os.path.realpath(repo), *folder.split("/")):
+        raise Unfit(f"{name} {folder} is a link, or in one")
+    out = []
+    for entry in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        path = os.path.join(root, entry)
+        if not entry.endswith(".json"):
+            continue
+        if not _ALERT_FILE.fullmatch(entry):
+            raise Unfit(f"a file in {name} {folder} has a name that isn't plain (letters, digits, dots, - and _): {entry!a:.120}")
+        where = f"{name} {folder}/{entry}"
+        if os.path.islink(path) or not os.path.isfile(path) or os.path.getsize(path) > MAX_ALERT_FILE:
+            raise Unfit(f"{where} is not a file of its own of at most {MAX_ALERT_FILE // 1024} KB")
+        try:
+            with open(path, encoding="utf-8") as handle:
+                body = json.load(handle)
+        except (OSError, ValueError) as error:
+            raise Unfit(f"{where} is not JSON") from error
+        if not isinstance(body, dict) or set(body) - parts:
+            extra = ", ".join(f"{k!a:.60}" for k in sorted(set(body) - parts)) if isinstance(body, dict) else "not an object"
+            raise Unfit(f"{where} has more than {', '.join(sorted(parts))}: {extra}")
+        if _has_key(body, re.compile("notification_?channel", re.I)):
+            raise Unfit(f"{where} names a notification channel: the lab's broker adds that")
+        out.append((where, body))
+    return out
+
+
+def alerts(doc: dict, folder_of) -> tuple[list, list, str]:
+    """(counters, rules, why none) of the company's alerts, each {name, where, body}, from the
+    folders its file names; `folder_of` gives a repository's fresh checkout. A folder that isn't
+    there has none. One file that isn't fit sets every alert aside, because a rule without its
+    counter can't work: then both lists are empty and the reason is said."""
     counters, rules = [], []
-    for entry in doc.get("alerts") or []:
-        root = os.path.join(fetch(entry["repo"]), *entry["path"].split("/"))
-        for path in sorted(glob.glob(os.path.join(glob.escape(root), COUNTERS, "*.json"))):
-            where = f"{entry['repo']} {entry['path']}/{COUNTERS}/{os.path.basename(path)}"
-            body = _alert_file(path, where, _COUNTER_PARTS)
-            if not isinstance(body.get("name"), str) or not _COUNTER.fullmatch(body["name"]) or not isinstance(body.get("filter"), str):
-                raise Problem(f"{where}: a counter has a name (letters, digits, - and _) and a filter", 2)
-            counters.append({"name": body["name"], "where": where, "body": body})
-        for path in sorted(glob.glob(os.path.join(glob.escape(root), "*.json"))):
-            where = f"{entry['repo']} {entry['path']}/{os.path.basename(path)}"
-            body = _alert_file(path, where, _RULE_PARTS)
-            name = body.get("displayName")
-            if not isinstance(name, str) or not 1 <= len(name) <= 200 or not name.isprintable() or not body.get("conditions"):
-                raise Problem(f"{where}: an alert has a displayName on one line and its conditions", 2)
-            rules.append({"name": name, "where": where, "body": body})
-    for kind, found in (("counters", counters), ("alerts", rules)):
-        names = [f["name"] for f in found]
-        twice = sorted({n for n in names if names.count(n) > 1})
-        if twice:
-            raise Problem(f"two {kind} have the same name: {', '.join(twice)}. Google would take them for one", 2)
-    return counters, rules
+    try:
+        for entry in doc.get("alerts") or []:
+            repo = folder_of(entry["repo"])
+            for where, body in _alert_files(repo, f"{entry['path']}/{COUNTERS}", entry["repo"], _COUNTER_PARTS):
+                if not isinstance(body.get("name"), str) or not _COUNTER.fullmatch(body["name"]) or not isinstance(body.get("filter"), str):
+                    raise Unfit(f"{where}: a counter has a name (letters, digits, - and _) and a filter")
+                counters.append({"name": body["name"], "where": where, "body": body})
+            for where, body in _alert_files(repo, entry["path"], entry["repo"], _RULE_PARTS):
+                name, conditions = body.get("displayName"), body.get("conditions")
+                if not isinstance(name, str) or not 1 <= len(name) <= 200 or not name.isprintable() or not isinstance(conditions, list) or not conditions:
+                    raise Unfit(f"{where}: an alert has a displayName on one line and a list of conditions")
+                rules.append({"name": name, "where": where, "body": body})
+        for kind, found in (("counters", counters), ("alerts", rules)):
+            names = [f["name"] for f in found]
+            twice = sorted({n for n in names if names.count(n) > 1})
+            if twice:
+                raise Unfit(f"two {kind} have the same name: {', '.join(twice)}")
+    except Unfit as error:
+        return [], [], str(error)
+    return counters, rules, ""
 
 
 def _same(want, have) -> bool:
@@ -401,7 +455,8 @@ def said(err: str, lines: int = 3) -> str:
     every = [line.strip() for line in (err or "").splitlines() if line.strip()]
     errors = [i for i, line in enumerate(every) if line.startswith("ERROR")]
     kept = every[errors[-1]:errors[-1] + lines] if errors else every[-lines:]
-    return " / ".join(_SECRET_RE.sub("<hidden>", line)[:300] for line in kept)[:900]
+    words = " / ".join(_SECRET_RE.sub("<hidden>", line)[:300] for line in kept)[:900]
+    return "".join(c if c.isprintable() else " " for c in words)
 
 
 def last_error() -> str:
@@ -421,6 +476,13 @@ def _json(run, argv: list):
         return None
 
 
+class Step(typing.NamedTuple):
+    """One change of the plan: what it is in words, the call, and what exactly it makes."""
+    words: str
+    argv: list
+    details: tuple = ()
+
+
 class Plan:
     """What is there and what to change, read with the founder's gcloud."""
 
@@ -433,7 +495,7 @@ class Plan:
         self.pool, self.provider, self.subject = setup["pool"], setup["provider"], setup["subject"]
         self.email = f"{setup['service_account']}@{project}.iam.gserviceaccount.com"
         self.number = ""
-        self.steps: list = []      # (words, argv)
+        self.steps: list = []      # Step, or (words, argv)
         self.notes: list = []      # what it will not do, said once
         self.kids = sorted(k["kid"] for k in jwks["keys"])
 
@@ -503,7 +565,9 @@ class Plan:
                     "Is it the right id, and is that account one of its owners? `gcloud auth login --force` signs in again.")
             raise Problem(f"gcloud could not read the project {p}, signed in as {account}. gcloud said: {error or 'nothing'}. {hint}", 3)
         self.number = str(found["projectNumber"])
-        enabled = self._read("its APIs", self.g("services", "list", "--enabled", "--format=json")) or []
+        enabled = self._read("its APIs", self.g("services", "list", "--enabled", "--format=json"))
+        if not isinstance(enabled, list):
+            raise Problem(f"gcloud could not read which Google APIs {p} has on, so nothing was changed. gcloud said: {last_error() or 'nothing'}", 3)
         have = {str((s.get("config") or {}).get("name") or s.get("name", "").rsplit("/", 1)[-1]) for s in enabled if isinstance(s, dict)}
         broker = self.doc["broker"]
         uses = {}
@@ -687,8 +751,10 @@ class Plan:
             if not found:
                 holder = f"{kind}{len(self.files)}"
                 self.files[holder] = entry["body"]
-                self.steps.append((f"make the {kind} \"{entry['name']}\" ({entry['where']})",
-                                   self.g(*group, "create", *([entry["name"]] if kind == "counter" else []), f"{flag}={{{holder}}}")))
+                # All it says but its name, in JSON, which has no way to write over a line.
+                details = tuple(f"{k}: {json.dumps(v)}" for k, v in entry["body"].items() if k != key)
+                self.steps.append(Step(f"make the {kind} \"{entry['name']}\" ({entry['where']})",
+                                       self.g(*group, "create", *([entry["name"]] if kind == "counter" else []), f"{flag}={{{holder}}}"), details))
                 continue
             differs = sorted(k for k, v in entry["body"].items() if not any(_same(v, f.get(k)) for f in found))
             if differs:
@@ -792,7 +858,7 @@ def apply(plan: Plan, say) -> None:
             with open(paths[f"{{{name}}}"], "w", encoding="utf-8") as handle:
                 json.dump(body, handle)
         patience = KNOWN_WITHIN
-        for n, (words, argv) in enumerate(plan.steps, 1):
+        for n, (words, argv, *_details) in enumerate(plan.steps, 1):
             for holder, path in paths.items():
                 argv = [a.replace(holder, path) for a in argv]
             say(f"  working: {words}")              # a slow step is seen to be under way
@@ -810,46 +876,84 @@ def apply(plan: Plan, say) -> None:
             say(f"  done: {words}")
 
 
-def record(path: str, doc: dict, plan: Plan) -> dict:
-    """The company's file with what the broker needs, connected."""
-    broker = doc["broker"]
-    broker.update(project=plan.project, project_number=plan.number, pool=plan.pool, provider=plan.provider, service_account=plan.email,
-                  jwks_kids=plan.kids, held=False)
-    with open(path, "w", encoding="utf-8") as handle:
-        json.dump(doc, handle, indent=2)
-        handle.write("\n")
-    return doc
-
-
-def pull_request(run, lab_repo: str, path: str, company: str, plan: Plan) -> str:
-    """A branch, one commit and the lab repository's pull request; its address, or ''. One
-    that is open already is used, and a run that got only part of the way is finished."""
-    branch = f"gcp-connect-{company}"
-    rel = os.path.relpath(path, lab_repo)
-    repo = _origin(run, lab_repo)
-    run(["git", "-C", lab_repo, "fetch", "--quiet", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}"])
-    status, out, _err = run(["gh", "pr", "list", "--repo", repo, "--head", branch, "--state", "open", "--json", "url", "--jq", ".[0].url // empty"])
-    already = out.strip() if status == 0 else ""
-    status, pushed, _err = run(["git", "-C", lab_repo, "show", f"refs/remotes/origin/{branch}:{rel}"])
+def filled(path: str, doc: dict, plan: Plan) -> tuple[str, tuple]:
+    """(the text, each change in words) of the company's file with what the broker needs,
+    connected. ("", ()) when it says so already."""
+    old = doc["broker"]
+    new = dict(old, project=plan.project, project_number=plan.number, pool=plan.pool, provider=plan.provider, service_account=plan.email,
+               jwks_kids=plan.kids, held=False)
+    if new == old:
+        return "", ()
+    details = [f"broker.{k}: {json.dumps(old.get(k))} to {json.dumps(v)}" for k, v in new.items() if old.get(k) != v or k not in old]
+    text = json.dumps(dict(doc, broker=new), indent=2, ensure_ascii=False) + "\n"
     with open(path, encoding="utf-8") as handle:
-        if already and status == 0 and pushed == handle.read():
-            return already
-    title = f"{company}: its Google Cloud identity is connected ({plan.project})"
-    body = (f"`bromigos connect gcloud --company {company} --project {plan.project}` made the company's Google Cloud identity and recorded it "
-            f"here: project number {plan.number}, service account `{plan.email}`, the lab's key ids {', '.join(plan.kids)}. Merging this gives "
-            "the account broker's pod its projected token, and the identity works.")
-    for argv in (["git", "-C", lab_repo, "checkout", "-B", branch], ["git", "-C", lab_repo, "add", rel],
-                 ["git", "-C", lab_repo, "commit", "-m", title, "--", rel], ["git", "-C", lab_repo, "push", "-u", "origin", branch, "--force-with-lease"]):
-        status, _out, err = run(argv)
+        if handle.read() != json.dumps(doc, indent=2, ensure_ascii=False) + "\n":
+            details.append("its lines are laid out evenly; nothing else in it changes")
+    return text, tuple(details)
+
+
+class PullRequest:
+    """The lab repository's pull request for the filled-in file, decided from what GitHub has,
+    before anything is changed. Its branch is named after the file's new text, so nothing is
+    ever pushed over: the same text is the same branch, and another text is another one."""
+
+    def __init__(self, run, lab: str, path: str, company: str, text: str, details: tuple):
+        self.run, self.lab, self.path, self.text, self.details = run, lab, path, text, details
+        self.rel = os.path.relpath(path, lab)
+        self.repo = _origin(run, lab)
+        family = f"gcp-connect-{company}"
+        self.branch = f"{family}-{hashlib.sha256(text.encode()).hexdigest()[:12]}"
+        status, out, err = run(["gh", "pr", "list", "--repo", self.repo, "--state", "open", "--limit", "500", "--json",
+                                "url,headRefName,isCrossRepository"])
+        try:
+            listed = json.loads(out) if status == 0 else None
+        except ValueError:
+            listed = None
+        if not isinstance(listed, list):
+            raise Problem(f"gh could not read the lab repository's pull requests, so nothing was changed. gh said: {said(err) or 'nothing'}", 4)
+        mine = [p for p in listed if not p.get("isCrossRepository")]
+        self.url = next((p["url"] for p in mine if p.get("headRefName") == self.branch), "")
+        # Of an earlier run, with another text: left alone, and said.
+        self.older = [p["url"] for p in mine if p.get("headRefName") == family
+                      or re.fullmatch(re.escape(family) + "-[0-9a-f]{12}", str(p.get("headRefName"))) and p["headRefName"] != self.branch]
+        status, out, err = run(["git", "-C", lab, "ls-remote", "--heads", "origin", f"refs/heads/{self.branch}"])
         if status != 0:
-            raise Problem(f"Google Cloud is set up, but the pull request was not opened ({argv[3]}: {said(err)}). Run the command again once "
-                          "that is fixed: it finds nothing left to change there and opens it", 5)
-    if already:
-        return already
-    status, out, err = run(["gh", "pr", "create", "--repo", repo, "--head", branch, "--title", title, "--body", body])
-    if status != 0:
-        raise Problem(f"the branch {branch} is pushed but gh could not open the pull request: {said(err)}. Run the command again to open it", 5)
-    return out.strip().splitlines()[-1] if out.strip() else ""
+            raise Problem(f"git could not read the lab repository's branches, so nothing was changed. git said: {said(err) or 'nothing'}", 4)
+        self.pushed = bool(out.strip())
+        if self.pushed and not self.url:
+            here = f"refs/remotes/origin/{self.branch}"
+            status, _out, err = run(["git", "-C", lab, "fetch", "--quiet", "--no-tags", "origin", f"+refs/heads/{self.branch}:{here}"])
+            status, there, err = run(["git", "-C", lab, "show", f"{here}:{self.rel}"]) if status == 0 else (status, "", err)
+            if status != 0 or there != text:
+                raise Problem(f"the lab repository has a branch {self.branch} whose {self.rel} isn't what this run would write, so nothing was "
+                              f"changed. Look at that branch, and delete it if nobody needs it. {said(err)}".strip(), 5)
+
+    @property
+    def words(self) -> str:
+        return (f"open the lab repository's pull request from its branch {self.branch}, which is there already" if self.pushed else
+                f"fill in {self.rel} and open the lab repository's pull request ({self.repo}, branch {self.branch})")
+
+    def open(self, company: str, plan: Plan) -> str:
+        """Push the branch if it isn't there, and open the pull request; its address, or ''."""
+        run, lab = self.run, self.lab
+        title = f"{company}: its Google Cloud identity is connected ({plan.project})"
+        body = (f"`bromigos connect gcloud --company {company}` made the company's Google Cloud identity and recorded it "
+                f"here: project number {plan.number}, service account `{plan.email}`, the lab's key ids {', '.join(plan.kids)}. Merging this gives "
+                "the account broker's pod its projected token, and the identity works.")
+        again = "Run the command again once that is fixed: it goes on from there"
+        if not self.pushed:
+            with open(self.path, "w", encoding="utf-8") as handle:
+                handle.write(self.text)
+            for argv in (["checkout", "--quiet", "-b", self.branch], ["commit", "--quiet", "-m", title, "--", self.rel],
+                         ["push", "--quiet", "origin", f"HEAD:refs/heads/{self.branch}"]):
+                status, _out, err = run(["git", "-C", lab, *argv])
+                if status != 0:
+                    raise Problem(f"Google Cloud is set up, but the pull request was not opened (git {argv[0]}: {said(err) or 'nothing said'}). {again}", 5)
+        status, out, err = run(["gh", "pr", "create", "--repo", self.repo, "--head", self.branch, "--title", title, "--body", body])
+        if status != 0:
+            raise Problem(f"Google Cloud is set up and the branch {self.branch} is pushed, but gh could not open the pull request: "
+                          f"{said(err) or 'nothing said'}. {again}", 5)
+        return out.strip().splitlines()[-1] if out.strip() else ""
 
 
 def _origin(run, lab_repo: str) -> str:

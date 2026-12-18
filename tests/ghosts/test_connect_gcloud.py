@@ -157,7 +157,7 @@ class ConnectGcloud(GcloudCase):
             self.assertIn(words, out)
         self.assertEqual(self.read(), FILE, "and the file is as it was")
 
-    def test_yes_makes_them_records_them_and_opens_the_pull_request(self):
+    def test_yes_makes_them_and_fills_in_the_file_of_the_checkout_it_was_given(self):
         tools = FakeTools()
         code, out, err = self.run_cli(tools, "--yes")
         self.assertEqual((code, err), (0, ""), out)
@@ -174,9 +174,8 @@ class ConnectGcloud(GcloudCase):
         broker = self.read()["broker"]
         self.assertEqual((broker["held"], broker["project_number"], broker["service_account"], broker["jwks_kids"]),
                          (False, "123456789012", EMAIL, ["key-one"]))
-        self.assertIn(["gh", "pr", "create", "--repo", "example-org/lab", "--head", "gcp-connect-example-co", "--title",
-                       "example-co: its Google Cloud identity is connected (example-prod)"], [c[:9] for c in tools.calls])
-        self.assertIn("https://github.com/example-org/lab/pull/7", out)
+        self.assertIn(f"Filled in {self.path}. Commit it", out)
+        self.assertEqual([c for c in tools.calls if c[0] in ("git", "gh")], [], "a checkout it was given is the person's: no branch, commit or push")
 
     def test_run_again_on_a_project_that_is_set_up_changes_nothing(self):
         tools = FakeTools(set_up=True)
@@ -691,7 +690,7 @@ class AlertTools(FakeTools):
         if argv[:4] == ["gcloud", "monitoring", "policies", "list"] and not self.fail:
             self.calls.append(argv)
             return 0, json.dumps(self.rules), ""
-        if argv[:3] == ["gcloud", "services", "list"] and self.set_up:
+        if argv[:3] == ["gcloud", "services", "list"] and self.set_up and self.fail != "services list":
             self.calls.append(argv)
             return 0, json.dumps([{"config": {"name": f"{n}.googleapis.com"}} for n in ("iam", "iamcredentials", "sts", "logging", "monitoring")]), ""
         if argv[:4] == ["gcloud", "monitoring", "policies", "create"] and self.unknown:
@@ -711,6 +710,8 @@ class Alerts(GcloudCase):
         super().setUp()
         self.app = os.path.join(self.lab, "app-repo")
         os.makedirs(os.path.join(self.app, "ops", "alerts", "metrics"))
+        # The repository's checkout is made by fresh_checkout, which OneCommand tests with real git.
+        self.enterContext(mock.patch.object(GC, "fresh_checkout", lambda run, name, source, may_be_old, say: contextlib.nullcontext(source)))
         self.put("jobs-stuck.json", RULE)
         self.put("metrics/jobs_stuck.json", COUNTER)
         self.write(dict(FILE, alerts=[{"repo": "my-app", "path": "ops/alerts"}]))
@@ -769,28 +770,81 @@ class Alerts(GcloudCase):
         self.assertEqual((code, sleep.call_count * GC.KNOWN_EVERY), (3, GC.KNOWN_WITHIN))
         self.assertIn("run the command again", err)
 
+    def test_the_plan_shows_all_an_alert_says(self):
+        self.put("metrics/jobs_stuck.json", dict(COUNTER, labelExtractors={"who": "EXTRACT(jsonPayload.who)"}))
+        _code, out, _err = self.run_cli(AlertTools(), "--check")
+        for words in (f"filter: {json.dumps(COUNTER['filter'])}", 'labelExtractors: {"who": "EXTRACT(jsonPayload.who)"}',
+                      f"conditions: {json.dumps(RULE['conditions'])}", 'severity: "WARNING"'):
+            self.assertIn(words, out)
+        self.put("jobs-stuck.json", dict(RULE, documentation={"content": "one\n  9. nothing\x1b[2K\u202e"}))
+        _code, out, _err = self.run_cli(AlertTools(), "--check")
+        self.assertNotIn("\x1b", out)
+        self.assertNotIn("\u202e", out)
+        self.assertNotIn("\n  9. nothing", out)
+
+    def test_a_list_of_apis_google_refuses_stops_the_run(self):
+        tools = AlertTools(counters=[COUNTER], rules=[rule_there()])
+        tools.fail = "services list"
+        code, _out, err = self.run_cli(tools, "--yes")
+        self.assertEqual((code, tools.changes()), (3, []))
+        self.assertIn("could not read which Google APIs", err)
+
     def test_a_folder_that_is_not_there_has_none(self):
         self.write(dict(FILE, alerts=[{"repo": "my-app", "path": "ops/nothing"}]))
         code, out, err = self.run_cli(AlertTools(), "--check")
         self.assertEqual((code, err), (0, ""))
         self.assertIn("Nothing to change in the project", out)
 
-    def test_a_loose_file_or_entry_is_refused_before_google_is_asked(self):
-        for name, body, words in (("jobs-stuck.json", dict(RULE, notificationChannels=["x"]), "broker adds the channel"),
+    def test_an_unfit_file_sets_every_alert_aside_and_the_rest_goes_on(self):
+        doc = dict(copy.deepcopy(FILE), alerts=[{"repo": "my-app", "path": "ops/alerts"}])
+        doc["roles"]["read"] = ["roles/monitoring.viewer"]
+        strategy = {"notificationChannelStrategy": [{"notificationChannelNames": ["x"]}]}
+        for name, body, words in (("jobs-stuck.json", dict(RULE, notificationChannels=["x"]), "notificationChannels"),
+                                  ("jobs-stuck.json", dict(RULE, alertStrategy=strategy), "names a notification channel"),
                                   ("jobs-stuck.json", dict(RULE, displayName="two\nlines"), "displayName on one line"),
                                   ("metrics/jobs_stuck.json", dict(COUNTER, name="a b"), "a counter has a name"),
-                                  ("other.json", RULE, "two alerts have the same name")):
+                                  ("other.json", RULE, "two alerts have the same name"),
+                                  ("x\x1b[1A\x1b[2K.json", RULE, "a name that isn't plain")):
+            self.write(doc)
             self.put(name, body)
             tools = AlertTools()
-            code, _out, err = self.run_cli(tools, "--yes")
-            self.assertEqual(code, G.BAD, words)
+            code, out, err = self.run_cli(tools, "--yes")
+            self.assertEqual(code, 1, "not a clean end")
+            self.assertIn(words, " ".join(out.split()))
             self.assertIn(words, err)
-            self.assertEqual(tools.changes(), [])
+            self.assertNotIn("\x1b", out + err)
+            self.assertEqual([c[:3] for c in tools.changes()], [["gcloud", "projects", "remove-iam-policy-binding"]],
+                             "no alert, and the role the file no longer lists is taken away")
+            os.remove(os.path.join(self.app, "ops", "alerts", name))
             self.put("jobs-stuck.json", RULE)
             self.put("metrics/jobs_stuck.json", COUNTER)
+
+    def test_a_link_never_leads_out_of_the_repository(self):
+        outside = os.path.join(self.lab, "outside")
+        os.makedirs(outside)
+        with open(os.path.join(outside, "x.json"), "w", encoding="utf-8") as handle:
+            json.dump(dict(RULE, displayName="x"), handle)
+        os.symlink(outside, os.path.join(self.app, "linked"))
+        os.symlink(os.path.join(outside, "x.json"), os.path.join(self.app, "ops", "alerts", "x.json"))
+        for path, words in (("linked", "is a link, or in one"), ("ops/alerts", "is not a file of its own")):
+            self.write(dict(FILE, alerts=[{"repo": "my-app", "path": path}]))
+            code, _out, err = self.run_cli(AlertTools(), "--yes")
+            self.assertEqual(code, 1)
+            self.assertIn(words, err)
+
+    def test_a_loose_entry_and_a_project_of_two_companies_are_refused(self):
         for bad in ({"repo": "my-app", "path": "../x"}, {"repo": "my-app", "path": "/etc"}, {"repo": "a/b", "path": "ops"}, {"repo": "my-app"}, "ops"):
             self.write(dict(FILE, alerts=[bad]))
             self.assertIn("alerts is [{repo, path}]", self.run_cli(AlertTools(), "--check")[2], bad)
+        self.write(FILE)
+        other = os.path.join(self.lab, GC.FILE_DIR, "another-co.json")
+        for body, words in (('{"broker": {"project": "example-prod"}}', "names the project example-prod too"), ("{", "can't be read"),
+                            ('{"broker": {"project": "another-prod"}}', "")):
+            with open(other, "w", encoding="utf-8") as handle:
+                handle.write(body)
+            code, _out, err = self.run_cli(AlertTools(), "--check")
+            self.assertEqual(code, G.BAD if words else 0)
+            self.assertIn(words, err)
 
 
 class OneCommand(unittest.TestCase):
@@ -802,13 +856,15 @@ class OneCommand(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = tmp.name
         self.hub, self.mine = os.path.join(self.root, "hub.git"), os.path.join(self.root, "mine")
+        self.app = os.path.join(self.root, "app.git")
         settings = os.path.join(self.root, "gitconfig")
         with open(settings, "w", encoding="utf-8") as handle:
             handle.write(f'[user]\n\tname = Sam\n\temail = sam@example.com\n[init]\n\tdefaultBranch = trunk\n'
-                         f'[url "{self.hub}"]\n\tinsteadOf = git@github.com:example-org/lab.git\n')
+                         f'[url "{self.hub}"]\n\tinsteadOf = git@github.com:example-org/lab.git\n'
+                         f'[url "{self.app}"]\n\tinsteadOf = git@github.com:example-org/my-app.git\n')
         self.enterContext(mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": settings, "GIT_CONFIG_SYSTEM": os.devnull, "BROMIGOS_HOMELAB_REPO": self.mine}))
         os.environ.pop("BROMIGOS_LAB_REPO", None)
-        seed = os.path.join(self.root, "seed")
+        self.seed = seed = os.path.join(self.root, "seed")
         self.git("init", "--quiet", "--bare", self.hub)
         self.git("init", "--quiet", seed)
         self.commit(seed, FILE)
@@ -846,9 +902,11 @@ class OneCommand(unittest.TestCase):
             if call[0] == "git":
                 return GC.run_program(call, stdin)
             if call[:3] == ["gh", "pr", "list"]:
-                return 0, "".join(f"{p}\n" for p in self.prs[:1]), ""
+                return 0, json.dumps(self.prs), ""
             if call[:3] == ["gh", "pr", "create"]:
-                self.prs.append("https://github.com/example-org/lab/pull/7")
+                url = f"https://github.com/example-org/lab/pull/{7 + len(self.prs)}"
+                self.prs.append({"url": url, "headRefName": call[call.index("--head") + 1], "isCrossRepository": False})
+                return 0, url + "\n", ""
             return tools(call, stdin)
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -856,9 +914,11 @@ class OneCommand(unittest.TestCase):
         self.assertEqual(self.state(), self.before, "the founder's checkout is as it was")
         return code, out.getvalue(), err.getvalue()
 
-    def pushed(self):
-        rel = f"{GC.FILE_DIR}/example-co.json"
-        return json.loads(self.git("-C", self.hub, "show", f"gcp-connect-example-co:{rel}"))
+    def branches(self):
+        return self.git("-C", self.hub, "for-each-ref", "--format=%(refname:short)", "refs/heads/gcp-connect-*").split()
+
+    def pushed(self, branch=None):
+        return json.loads(self.git("-C", self.hub, "show", f"{branch or self.branches()[0]}:{GC.FILE_DIR}/example-co.json"))
 
     def test_no_other_option_is_needed_and_the_branch_starts_at_the_newest_default(self):
         with tempfile.TemporaryDirectory() as elsewhere, contextlib.chdir(elsewhere):
@@ -867,43 +927,122 @@ class OneCommand(unittest.TestCase):
         self.assertEqual((code, err), (0, ""), out)
         self.assertIn("https://github.com/example-org/lab/pull/7", out)
         self.assertIn("in example-prod", out, "the project is the file's")
-        self.assertEqual(self.git("-C", self.hub, "rev-parse", "gcp-connect-example-co^"), self.git("-C", self.hub, "rev-parse", "trunk"))
+        (branch,) = self.branches()
+        self.assertEqual(self.git("-C", self.hub, "rev-parse", f"{branch}^"), self.git("-C", self.hub, "rev-parse", "trunk"))
         self.assertEqual((self.pushed()["note"], self.pushed()["broker"]["held"]), ("newer", False))
+
+    def test_the_work_in_the_given_checkout_never_counts(self):
+        """Its branch may be anything: only what GitHub has as the default branch is read."""
+        self.commit(self.mine, dict(FILE, note="from my work"))
+        self.git("-C", self.mine, "remote", "set-head", "origin", "--delete")
+        self.before = self.state()
+        self.assertEqual(self.run_cli(FakeTools(), "--yes")[0], 0)
+        self.assertEqual(self.pushed()["note"], "newer")
 
     def test_check_and_no_change_nothing(self):
         for argv, answer in ((("--check",), ""), ((), "n")):
             tools = FakeTools()
             with mock.patch.object(CONNECT.sys.stdin, "isatty", lambda: True), mock.patch.object(CONNECT, "ask", lambda words, a=answer: a):
                 self.run_cli(tools, *argv)
-            self.assertEqual((tools.changes(), self.prs), ([], []))
-            self.assertNotIn("gcp-connect", self.git("-C", self.hub, "branch"))
+            self.assertEqual((tools.changes(), self.prs, self.branches()), ([], [], []))
+
+    def test_the_pull_request_is_asked_for_even_when_google_needs_nothing(self):
+        tools = FakeTools(set_up=True)
+        code, out, err = self.run_cli(tools)
+        self.assertEqual((code, self.prs, self.branches()), (G.DENIED, [], []), "no terminal and no --yes")
+        self.assertIn("nothing was changed", err)
+        self.assertIn("1 change(s):\n  1. fill in helm/agent-broker/gcp/example-co.json and open the lab repository's pull request (example-org/lab,", out)
+        self.assertIn("broker.held: true to false", out)
+        self.assertIn('broker.project_number: null to "123456789012"', out)
+        asked = []
+        with mock.patch.object(CONNECT.sys.stdin, "isatty", lambda: True), mock.patch.object(CONNECT, "ask", lambda words: asked.append(words) or "y"):
+            self.assertEqual(self.run_cli(tools)[0], 0)
+        self.assertEqual((len(asked), len(self.prs)), (1, 1))
 
     def test_a_second_run_opens_the_pull_request_that_failed(self):
-        for step, pushed in (("push", False), ("pr create", True)):
+        for step, branches in (("push", 0), ("pr create", 1)):
             self.refuse = step
             code, _out, err = self.run_cli(FakeTools(), "--yes")
-            self.assertEqual(code, 5)
+            self.assertEqual((code, len(self.branches())), (5, branches))
             self.assertIn("Run the command again", err)
-            self.assertEqual("gcp-connect" in self.git("-C", self.hub, "branch"), pushed)
         self.refuse = ""
         code, out, err = self.run_cli(FakeTools(set_up=True), "--yes")
         self.assertEqual((code, err, len(self.prs)), (0, "", 1), out)
-        self.assertIn("Nothing to change in the project", out)
-        tip = self.git("-C", self.hub, "rev-parse", "gcp-connect-example-co")
-        code, out, _err = self.run_cli(FakeTools(set_up=True), "--yes")
-        self.assertEqual((code, len(self.prs)), (0, 1), "a third opens no second one")
+        self.assertIn("is there already", out)
+        code, out, _err = self.run_cli(FakeTools(set_up=True))
+        self.assertEqual((code, len(self.prs)), (0, 1), "a third has nothing to ask and opens no second one")
         self.assertIn("pull/7", out)
-        self.assertEqual(self.git("-C", self.hub, "rev-parse", "gcp-connect-example-co"), tip)
 
-    def test_without_github_it_looks_and_changes_nothing(self):
-        self.refuse = "fetch"
-        tools = FakeTools()
-        code, out, _err = self.run_cli(tools, "--check")
-        self.assertEqual(code, 0)
-        self.assertIn("may be old", out)
+    def test_a_reviewers_commits_are_never_pushed_over(self):
+        self.assertEqual(self.run_cli(FakeTools(), "--yes")[0], 0)
+        (branch,) = self.branches()
+        theirs = os.path.join(self.root, "theirs")
+        self.git("clone", "--quiet", "--branch", branch, self.hub, theirs)
+        self.commit(theirs, dict(self.pushed(), note="a reviewer's"))
+        self.git("-C", theirs, "push", "--quiet", "origin", branch)
+        tip = self.git("-C", self.hub, "rev-parse", branch)
+        self.assertEqual(self.run_cli(FakeTools(set_up=True), "--yes")[0], 0)
+        self.assertEqual((self.git("-C", self.hub, "rev-parse", branch), len(self.prs)), (tip, 1))
+        # The lab's file changes meanwhile: a branch of its own, and the older one is named.
+        self.commit(self.seed, dict(FILE, note="newest"))
+        self.git("-C", self.seed, "push", "--quiet", "origin", "trunk")
+        code, out, _err = self.run_cli(FakeTools(set_up=True), "--yes")
+        self.assertEqual((code, len(self.branches()), len(self.prs)), (0, 2, 2))
+        self.assertIn("An earlier run's pull request is open too: https://github.com/example-org/lab/pull/7", " ".join(out.split()))
+        self.assertEqual(self.git("-C", self.hub, "rev-parse", branch), tip)
+        # Closed, with the reviewer's change on its branch: not opened again as if it were ours.
+        self.git("-C", self.seed, "reset", "--quiet", "--hard", "HEAD^")
+        self.git("-C", self.seed, "push", "--quiet", "--force", "origin", "trunk")
+        self.prs = []
+        tools = FakeTools(set_up=True)
         code, _out, err = self.run_cli(tools, "--yes")
+        self.assertEqual((code, self.prs, tools.changes()), (5, [], []))
+        self.assertIn("isn't what this run would write", err)
+
+    def test_what_github_cant_say_stops_the_run_before_google_is_changed(self):
+        for step in ("ls-remote --symref", "fetch --quiet --no-tags origin", "pr list", "ls-remote --heads"):
+            self.refuse = step
+            tools = FakeTools()
+            code, _out, err = self.run_cli(tools, "--yes")
+            self.assertEqual((code, tools.changes(), self.branches()), (4, [], []), step)
+            self.assertIn("nothing was changed", err)
+
+    def test_a_look_may_read_an_old_copy_and_says_so(self):
+        for step in ("ls-remote --symref", "pr list"):
+            self.refuse = step
+            for argv in (["--show"], ["--check"]):
+                code, out, err = self.run_cli(FakeTools(), *argv)
+                self.assertEqual((code, err), (0, ""), step)
+                if step != "pr list":
+                    self.assertIn("may be old", out)
+                elif argv == ["--check"]:
+                    self.assertIn("whether its pull request is open is not known", " ".join(out.split()))
+
+    def test_the_alerts_repository_must_be_fresh_too(self):
+        app, old = os.path.join(self.root, "app"), os.path.join(self.root, "old")
+        self.git("init", "--quiet", "--bare", self.app)
+        self.git("init", "--quiet", app)
+        rule = os.path.join(app, "ops", "jobs.json")
+        os.makedirs(os.path.dirname(rule))
+        for name in ("old", "new"):
+            with open(rule, "w", encoding="utf-8") as handle:
+                json.dump(dict(RULE, displayName=name), handle)
+            self.git("-C", app, "add", "-A")
+            self.git("-C", app, "commit", "--quiet", "-m", name)
+            self.git("-C", app, "push", "--quiet", self.app, "trunk")
+            if name == "old":
+                self.git("clone", "--quiet", "git@github.com:example-org/my-app.git", old)
+        self.commit(self.seed, dict(FILE, alerts=[{"repo": "my-app", "path": "ops"}]))
+        self.git("-C", self.seed, "push", "--quiet", "origin", "trunk")
+        with mock.patch.dict(os.environ, {"BROMIGOS_MY_APP_REPO": old}):
+            tools = AlertTools()
+            self.assertEqual(self.run_cli(tools, "--yes")[0], 0)
+            self.assertEqual([m["displayName"] for m in tools.made], ["new"])
+            self.refuse = "my-app ls-remote"
+            tools = AlertTools()
+            code, _out, err = self.run_cli(tools, "--yes")
         self.assertEqual((code, tools.changes()), (4, []))
-        self.assertIn("nothing was changed", err)
+        self.assertIn("couldn't reach the my-app repository", err)
 
     def test_the_project_must_be_the_files_and_no_pr_needs_a_checkout(self):
         code, _out, err = self.run_cli(FakeTools(), "--project", "another-prod")

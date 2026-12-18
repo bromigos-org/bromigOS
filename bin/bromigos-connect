@@ -177,12 +177,13 @@ and the Lab board show the same list.
                                       made only on your yes; then the lab repository's pull
                                       request is opened. Run again, it changes only what differs
       --project ID                    the Google Cloud project, when the company's file names none
-      --lab-repo DIR                  use this checkout of the lab repository, as it is
+      --lab-repo DIR                  use this checkout of the lab repository as it is: its file
+                                      is filled in there, and no pull request is opened
       --check                         show what it would change, and change nothing
       --yes                           make the changes without asking
       --show                          what the identity may do now, by Google's own answers
       --jwks FILE                     the cluster's public keys from a file instead of kubectl
-      --no-pr                         fill in the file, but open no pull request (with --lab-repo)
+      --no-pr                         open no pull request; --lab-repo does that already
   bromigos connect site --company NAME --site SITE --account ADDRESS
                                       sign the company's agents' account in to one website, for
                                       the agents' runs that need to read it signed in. A browser
@@ -214,11 +215,12 @@ again (or refused, or stopped), ○ not connected or off, · not available yet.
 Never a key or a token: the store has no field for one.
 
 Exit status: 0 listed, connected or a test message taken, 1 (github --check) a part the lab
-couldn't keep, 2 a bad option, 3 not signed in, not allowed or refused (a test message Slack or
+couldn't keep, or (gcloud) done but for the company's alerts, 2 a bad option, 3 not signed in, not allowed or refused (a test message Slack or
 Discord didn't take, too), 4 the store didn't answer (the last list kept on this computer is
 shown, with its age), 5 the lab didn't report a new connection, or a test message's outcome, in
 the time it takes.
 """
+import contextlib
 import json
 import os
 import sys
@@ -1163,20 +1165,21 @@ def gcloud(argv, run=None):
     if got.get("--no-pr") and not given:
         say("--no-pr goes with --lab-repo DIR, the checkout whose file it fills in")
         return G.BAD
+    may_be_old = bool(got.get("--check") or got.get("--show"))
     try:
-        if given:
-            return gcloud_in(os.path.expanduser(given), company, project, got, run)
-        source = GC.repository("homelab", say=print)
-        looks = bool(got.get("--check") or got.get("--show"))
-        with GC.lab_checkout(run, source, may_be_old=looks, say=print) as lab:
-            return gcloud_in(lab, company, project, got, run)
+        with contextlib.ExitStack() as fresh:
+            def checkout(name):
+                return fresh.enter_context(GC.fresh_checkout(run, name, GC.repository(name, say=print), may_be_old, say=print))
+            lab = os.path.expanduser(given) if given else checkout("homelab")
+            return gcloud_in(lab, company, project, got, run, checkout, bool(given))
     except GC.Problem as e:
         say(e.words)
         return e.code
 
 
-def gcloud_in(lab, company, project, got, run):
-    """`bromigos connect gcloud` with the lab repository's checkout `lab`."""
+def gcloud_in(lab, company, project, got, run, checkout, own):
+    """`bromigos connect gcloud` with the lab repository's checkout `lab`. `own`: it is the
+    person's (--lab-repo), so its file is filled in there and no pull request is opened."""
     path, doc = GC.load_file(lab, company)
     project = GC.project_of(doc, project)
     if got.get("--show"):
@@ -1189,40 +1192,63 @@ def gcloud_in(lab, company, project, got, run):
     issuer, jwks = GC.lab_keys(run, got.get("--jwks", ""), doc["setup"]["issuer"])
     if issuer != doc["setup"]["issuer"]:
         raise GC.Problem(f"the cluster's issuer is {issuer}, but {company}'s file says {doc['setup']['issuer']}: fix the file first", G.BAD)
-    counters, rules = GC.alerts(doc, lambda name: GC.repository(name, say=print))
+    folders = {}
+    counters, rules, unfit = GC.alerts(doc, lambda name: folders.get(name) or folders.setdefault(name, checkout(name)))
     print(f"Reading what {project} has, as {account} (a minute or two):")
     plan = GC.Plan(run, doc, project, issuer, jwks, say=print, counters=counters, rules=rules).read()
+    if unfit:
+        plan.notes.append(f"None of the company's alerts is made in this run: {unfit}. The rest goes on without them.")
+    # What the file becomes, and its pull request, are settled now, so the yes is to exactly that.
+    text, details = GC.filled(path, doc, plan)
+    pull, changes = None, list(plan.steps)
+    if text and not own:
+        try:
+            pull = GC.PullRequest(run, lab, path, company, text, details)
+        except GC.Problem as e:
+            if not got.get("--check"):
+                raise
+            changes.append(GC.Step(f"fill in {os.path.relpath(path, lab)} and open the lab repository's pull request", [], details))
+            plan.notes.append(f"The lab repository's file isn't filled in yet; whether its pull request is open is not known: {e.words}")
+    if pull and not pull.url:
+        changes.append(GC.Step(pull.words, [], details))
+    elif text and own:
+        changes.append(GC.Step(f"fill in {os.path.relpath(path, lab)} in {lab}", [], details))
+    for url in pull.older if pull else []:
+        plan.notes.append(f"An earlier run's pull request is open too: {url}. It is left as it is; close it when you don't need it.")
     print(f"{company}'s Google Cloud identity in {project} (signed in here as {account}, for this run only):")
     print(f"  the lab's broker, {plan.subject}, acting as {plan.email}")
-    if plan.steps:
-        print(f"{len(plan.steps)} change(s):")
-        for n, (words, _argv) in enumerate(plan.steps, 1):
-            print(f"  {n}. {words}")
-    else:
+    if not plan.steps:
         print("Nothing to change in the project: it is set up as the file says.")
+    if changes:
+        print(f"{len(changes)} change(s):")
+        for n, (words, _argv, *more) in enumerate(changes, 1):
+            print(f"  {n}. {words}")
+            for line in more[0] if more else ():
+                print(f"       {line}")
     for note in plan.notes:
         print("\n".join(G.wrap("Note: " + note, "  ")))
     if got.get("--check"):
         print("Checked only: nothing was changed.")
         return G.OK
-    if plan.steps and not got.get("--yes"):
+    if changes and not got.get("--yes"):
         if not sys.stdin.isatty():
             raise GC.Problem("nothing was changed: run it in a terminal to answer, or with --yes", G.DENIED)
         if ask("Make these changes? [y/N] ").strip().lower() not in ("y", "yes"):
             print("Nothing was changed.")
             return G.DENIED
     GC.apply(plan, print)
-    before = json.dumps(doc["broker"], sort_keys=True)
-    GC.record(path, doc, plan)
-    if json.dumps(doc["broker"], sort_keys=True) == before:
+    if not text:
         print(f"{company}'s file already says so: nothing to commit.")
-        return G.OK
-    print(f"Recorded in {os.path.relpath(path, lab)}: project number {plan.number}, {plan.email}, key ids {', '.join(plan.kids)}.")
-    if got.get("--no-pr"):
-        print("Commit that file and open the lab repository's pull request; merged, the broker's pod gets its token.")
-        return G.OK
-    url = GC.pull_request(run, lab, path, company, plan)
-    print(f"The lab repository's pull request is open{': ' + url if url else ''}. Merged, the broker's pod gets its token and the identity works.")
+    elif own:
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        print(f"Filled in {path}. Commit it and open the lab repository's pull request; merged, the broker's pod gets its token.")
+    else:
+        url = pull.url or pull.open(company, plan)
+        print(f"The lab repository's pull request is open{': ' + url if url else ''}. Merged, the broker's pod gets its token and the identity works.")
+    if unfit:
+        say(f"none of the company's alerts was made: {unfit}. Fix that file, then run this again")
+        return 1
     return G.OK
 
 
