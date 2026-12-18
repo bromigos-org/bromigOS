@@ -120,6 +120,18 @@ enum Cmd {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<OsString>,
     },
+    /// ghost, the coding agent, in this folder: starts a ghost session in the current
+    /// directory. Anything after `code` goes to ghost as it is (`bromigos code -- --help`:
+    /// ghost's own help). Package bromigos-ghost; `bromigos ghost setup` connects it first
+    Code {
+        /// ghost's own arguments (none: a session here)
+        #[arg(
+            trailing_var_arg = true,
+            allow_hyphen_values = true,
+            value_name = "GHOST_ARGS"
+        )]
+        args: Vec<OsString>,
+    },
     /// Who you are and what VECTOR calls you (show, set, address, alias)
     Profile(ProfileArgs),
     /// A world's art: plan (price it), run (make it through nolgia), status, mark
@@ -758,6 +770,7 @@ fn builtins(paths: &Paths) -> Vec<Builtin> {
             ]),
             None,
         ),
+        b("code", Verbs::All, None),
         b("lock", Verbs::Only(&[]), None),
         b("lock-run", Verbs::Only(&[]), None),
         b("status", Verbs::Only(&[]), None),
@@ -820,6 +833,7 @@ fn run(paths: &Paths, dirs: &[std::path::PathBuf], cmd: Cmd) -> Result<i32> {
         Cmd::Live { args } => live_cmd(paths, args),
         Cmd::Fieldkit { args } => fieldkit::fieldkit_cmd(args),
         Cmd::Vector { args } => Ok(vector_cmd(paths, dirs, &args)),
+        Cmd::Code { args } => Ok(code_cmd(&args)),
         Cmd::Wallpaper { args } => Ok(exec_or_report(&paths.wallpaper_bin, &args)),
         Cmd::Profile(a) => profile_cmd(paths, a),
         Cmd::Art(a) => art::art_cmd(paths, a),
@@ -1148,6 +1162,44 @@ fn vector_cmd(paths: &Paths, dirs: &[std::path::PathBuf], args: &[OsString]) -> 
             exec_or_report(&d, args)
         }
         _ => exec_or_report(&paths.holo_bin, args),
+    }
+}
+
+// ------------------------------------------------------------------ code
+
+/// Where the bromigos-ghost package puts ghost (packaging/bromigos-ghost/PKGBUILD): its
+/// /usr/bin/ghost links here, so this finds it when /usr/bin isn't on PATH.
+/// $BROMIGOS_GHOST_HARNESS overrides it (the tests).
+const GHOST_HARNESS: &str = "/usr/lib/ghost-shift/harness/bin/ghost.mjs";
+
+/// ghost on PATH, else where its package installs it.
+fn ghost_bin(path: Option<&std::ffi::OsStr>, harness: PathBuf) -> Option<PathBuf> {
+    path.into_iter()
+        .flat_map(std::env::split_paths)
+        .map(|d| d.join("ghost"))
+        .chain(std::iter::once(harness))
+        .find(|p| {
+            use std::os::unix::fs::PermissionsExt;
+            p.metadata()
+                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })
+}
+
+/// `bromigos code`: ghost in the current directory, with its own arguments. It is ghost
+/// that chooses the models: nothing here names a gateway or a key.
+fn code_cmd(args: &[OsString]) -> i32 {
+    let harness = std::env::var_os("BROMIGOS_GHOST_HARNESS")
+        .map_or_else(|| PathBuf::from(GHOST_HARNESS), PathBuf::from);
+    match ghost_bin(std::env::var_os("PATH").as_deref(), harness) {
+        Some(ghost) => exec_or_report(&ghost, args),
+        None => {
+            eprintln!(
+                "bromigos code: ghost, the coding agent, isn't installed. \
+                 Install it with `sudo pacman -S bromigos-ghost`, then connect it to your \
+                 models with `ghost setup` (or `bromigos ghost setup` on a lab)."
+            );
+            127
+        }
     }
 }
 
