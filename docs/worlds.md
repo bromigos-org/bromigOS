@@ -716,8 +716,9 @@ Two outside practices shaped this page:
 
 ## Planned worlds
 
-> **Planned.** None of these worlds is built, apart from Sunder. Cinder, Lowtown, Highwind
-> and Deepvein ship today as colour themes, with the den behind them. Cradle has no theme
+> **Planned.** None of these worlds is built, apart from Sunder. Cinder has its live layer
+> (stage 6) but not yet its panels, emblem and previews. Lowtown, Highwind and Deepvein
+> ship today as colour themes, with the den behind them. Cradle has no theme
 > yet. The order of work is Cinder, then Lowtown, Highwind, Deepvein and Cradle. Rime and
 > Sunder were the first to be built ([above](#rime)). Sunder's design is here too, marked
 > provisional, because its names and its lore review aren't settled yet.
@@ -769,8 +770,20 @@ Brask and the creatures are painted too (stage 5): Brask's four poses as patches
 cab's window, with loops for working, dozing and asleep; the forge-golem walking, facing
 you and finished with a mast on its back; the crows flying and roosting; the ingot stamped
 and scrapped; and the pour, the ember burst, the furnace, the smoking ground and the
-relay's lamp as glows on black. They are in `themes/cinder/live/`, waiting for
-`live/world.toml` (stage 6) to place them and bind them to readings.
+relay's lamp as glows on black. They are in `themes/cinder/live/`.
+
+The live layer is written (stage 6): `themes/cinder/live/world.toml` places them and binds
+each to its reading. Brask's loops play in the cab's window and follow you. The golems walk
+the floor in front of the halls, and the far gantry when there are many. Each crucible
+starts pouring at its own level of network traffic, so a busy network pours from all three.
+The furnace glows in four steps with the CPU. An ember burst marks a notification, red for
+a critical one, and Brask stands up at the window with his radio. The lava dims and cools
+red as the lab's health drops. An ingot slides out of the hall's crucible for each fill.
+The relay's lamp lights when VECTOR speaks. The crows wheel over two stacks while you work
+and roost on their rims when you're idle. Four synthesised sounds (furnace, hammers, chain,
+crow) play by your activity. The smoking-ground loop isn't used yet: its smoke reaches the
+top of its frame, so it draws a hard-edged band. `live/tests/offscreen_cinder.py` draws
+every state headless and checks each one shows.
 
 <!-- site:world:lowtown -->
 ### Lowtown

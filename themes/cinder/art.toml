@@ -987,3 +987,31 @@ kind = "command"
 run = ["uv", "run", "--with", "numpy", "python", "../../theme/tools/glow-loop.py", "{in}", "{out}", "--width", "640"]
 inputs = ["@smoke-raw"]
 outs = ["live/loops/smoke.mp4"]
+
+# ---------------------------------------------------------------- the sounds (stage 6)
+# Synthesised in code until the lab has a sound model (docs/worlds.md, "Cinder": furnace
+# roar, hammers, chain and cable, crows).
+
+[[assets]]
+id = "sound-furnace"
+kind = "command"
+run = ["python3", "../../theme/tools/synth.py", "furnace", "{out}"]
+outs = ["live/sounds/furnace.wav"]
+
+[[assets]]
+id = "sound-hammer"
+kind = "command"
+run = ["python3", "../../theme/tools/synth.py", "hammer", "{out}"]
+outs = ["live/sounds/hammer.wav"]
+
+[[assets]]
+id = "sound-chain"
+kind = "command"
+run = ["python3", "../../theme/tools/synth.py", "chain", "{out}"]
+outs = ["live/sounds/chain.wav"]
+
+[[assets]]
+id = "sound-crow"
+kind = "command"
+run = ["python3", "../../theme/tools/synth.py", "crow", "{out}"]
+outs = ["live/sounds/crow.wav"]
