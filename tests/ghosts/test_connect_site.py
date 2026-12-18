@@ -407,7 +407,9 @@ class RealBrowser(OwnFolder):
                      "--disable-features=HttpsUpgrades,HttpsFirstBalancedMode,HttpsFirstBalancedModeAutoEnable")
 
     def person(self):
-        self.assertTrue(self.seen.wait(30), "the browser opened the site")
+        # as long as the command lets a browser start (SC.START_S), and then some to open the page: a runner's first
+        # start of the day can take most of a minute (2026-12-17, bromigOS#646's run)
+        self.assertTrue(self.seen.wait(SC.START_S + 30), "the browser opened the site")
         time.sleep(1)
 
     def sign_in(self, *more, wait=None):
