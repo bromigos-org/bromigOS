@@ -1189,22 +1189,29 @@ fn ghost_bins(path: Option<&std::ffi::OsStr>, harness: PathBuf) -> Vec<PathBuf> 
 
 /// `bromigos code`: ghost in the current directory, with its own arguments. It is ghost
 /// that chooses the models: nothing here names a gateway or a key. A ghost the kernel
-/// won't run for this user (EACCES) is passed over for the next one, as a shell does.
+/// won't start (this user may not run it, or a script's interpreter is missing or not
+/// runnable) is passed over for the next one, as a shell's PATH search does.
 fn code_cmd(args: &[OsString]) -> i32 {
     let harness = std::env::var_os("BROMIGOS_GHOST_HARNESS")
         .map_or_else(|| PathBuf::from(GHOST_HARNESS), PathBuf::from);
-    let mut refused = None;
+    let mut refused: Option<(PathBuf, std::io::Error)> = None;
     for ghost in ghost_bins(std::env::var_os("PATH").as_deref(), harness) {
+        // exec only returns when it failed
         let e = Command::new(&ghost).args(args).exec();
-        if e.kind() != std::io::ErrorKind::PermissionDenied {
-            eprintln!("bromigos: {}: {e}", ghost.display());
-            return 127;
-        }
+        eprintln!("bromigos code: passing over {}: {e}", ghost.display());
         refused = Some((ghost, e));
     }
     if let Some((ghost, e)) = refused {
-        eprintln!("bromigos code: {}: {e}", ghost.display());
-        return 126;
+        eprintln!(
+            "bromigos code: no ghost would start; the last was {}: {e}",
+            ghost.display()
+        );
+        // the shell's codes: 126 found but may not run, 127 not found
+        return if e.kind() == std::io::ErrorKind::PermissionDenied {
+            126
+        } else {
+            127
+        };
     }
     eprintln!(
         "bromigos code: ghost, the coding agent, isn't installed. \

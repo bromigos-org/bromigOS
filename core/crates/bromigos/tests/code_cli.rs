@@ -196,32 +196,72 @@ fn code_without_ghost_says_how_to_install_it() {
     assert!(err.contains("bromigos-ghost"), "{err}");
 }
 
-#[test]
-fn code_skips_a_ghost_it_may_not_run() {
-    // A `ghost` earlier on PATH with execute bits for others only: the kernel refuses
-    // it to its owner (EACCES), so bromigos goes on to the working one after it.
-    // (root may run any file with an execute bit, so this test means nothing as root;
-    // CI runs the tests as an ordinary user.)
-    let s = Sandbox::new();
-    s.stub_ghost();
+/// A `ghost` in its own folder ahead of `bin/` on PATH: a script whose `#!` names
+/// `interp`. Returns that folder.
+fn broken_ghost_first(s: &Sandbox, interp: &Path) -> PathBuf {
     let first = s.p("first");
     fs::create_dir(&first).unwrap();
-    let blocked = first.join("ghost");
-    {
-        let _g = FORK.lock().unwrap_or_else(|e| e.into_inner());
-        fs::write(&blocked, "#!/bin/sh\nexit 9\n").unwrap();
-        fs::set_permissions(&blocked, fs::Permissions::from_mode(0o055)).unwrap();
-    }
-    let project = s.p("project");
-    let mut c = s.cmd(&project, &["code", "run"]);
+    let ghost = first.join("ghost");
+    let _g = FORK.lock().unwrap_or_else(|e| e.into_inner());
+    fs::write(&ghost, format!("#!{}\nexit 9\n", interp.display())).unwrap();
+    fs::set_permissions(&ghost, fs::Permissions::from_mode(0o755)).unwrap();
+    first
+}
+
+/// `bromigos code run` with `first` ahead of the working stub on PATH.
+fn code_run_with_first(s: &Sandbox, first: PathBuf) -> Output {
+    let mut c = s.cmd(&s.p("project"), &["code", "run"]);
     let path = std::env::join_paths([first, s.p("bin")]).unwrap();
     c.env("PATH", path)
         .env("BROMIGOS_GHOST_HARNESS", s.p("no-such-ghost"));
-    let o = output(c);
-    assert_eq!(o.status.code(), Some(7), "{}", stderr(&o));
+    output(c)
+}
+
+fn started_the_stub(s: &Sandbox, o: &Output) {
+    assert_eq!(o.status.code(), Some(7), "{}", stderr(o));
     assert_eq!(
         s.log().first().map(PathBuf::from),
-        Some(project.canonicalize().unwrap())
+        Some(s.p("project").canonicalize().unwrap())
     );
     assert_eq!(s.log()[1..], ["run"]);
+}
+
+#[test]
+fn code_skips_a_ghost_it_may_not_run() {
+    // The first `ghost` is a script whose interpreter has no execute bit at all, so
+    // the kernel refuses it (EACCES) to every user, root included; bromigos goes on to
+    // the working one after it.
+    let s = Sandbox::new();
+    s.stub_ghost();
+    let interp = s.p("lib/interp");
+    {
+        let _g = FORK.lock().unwrap_or_else(|e| e.into_inner());
+        fs::write(&interp, "").unwrap();
+        fs::set_permissions(&interp, fs::Permissions::from_mode(0o644)).unwrap();
+    }
+    let first = broken_ghost_first(&s, &interp);
+    let o = code_run_with_first(&s, first);
+    started_the_stub(&s, &o);
+}
+
+#[test]
+fn code_skips_a_ghost_whose_interpreter_is_missing() {
+    // Executable, but its `#!` names a file that isn't there: exec says ENOENT. A shell
+    // goes on along PATH; so does bromigos.
+    let s = Sandbox::new();
+    s.stub_ghost();
+    let first = broken_ghost_first(&s, &s.p("lib/no-such-interp"));
+    let o = code_run_with_first(&s, first);
+    started_the_stub(&s, &o);
+}
+
+#[test]
+fn code_with_only_a_broken_ghost_fails() {
+    // Nothing after the broken one: bromigos says which it tried and exits 127.
+    let s = Sandbox::new();
+    let first = broken_ghost_first(&s, &s.p("lib/no-such-interp"));
+    let o = code_run_with_first(&s, first);
+    assert_eq!(o.status.code(), Some(127), "{}", stderr(&o));
+    assert!(stderr(&o).contains("first/ghost"), "{}", stderr(&o));
+    assert!(s.log().is_empty());
 }
