@@ -1172,35 +1172,46 @@ fn vector_cmd(paths: &Paths, dirs: &[std::path::PathBuf], args: &[OsString]) -> 
 /// $BROMIGOS_GHOST_HARNESS overrides it (the tests).
 const GHOST_HARNESS: &str = "/usr/lib/ghost-shift/harness/bin/ghost.mjs";
 
-/// ghost on PATH, else where its package installs it.
-fn ghost_bin(path: Option<&std::ffi::OsStr>, harness: PathBuf) -> Option<PathBuf> {
+/// Every `ghost` on PATH, in order, then where its package installs it: the files with an
+/// execute bit. The bit alone doesn't mean this user may run it; `code_cmd` tries each.
+fn ghost_bins(path: Option<&std::ffi::OsStr>, harness: PathBuf) -> Vec<PathBuf> {
     path.into_iter()
         .flat_map(std::env::split_paths)
         .map(|d| d.join("ghost"))
         .chain(std::iter::once(harness))
-        .find(|p| {
+        .filter(|p| {
             use std::os::unix::fs::PermissionsExt;
             p.metadata()
                 .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
         })
+        .collect()
 }
 
 /// `bromigos code`: ghost in the current directory, with its own arguments. It is ghost
-/// that chooses the models: nothing here names a gateway or a key.
+/// that chooses the models: nothing here names a gateway or a key. A ghost the kernel
+/// won't run for this user (EACCES) is passed over for the next one, as a shell does.
 fn code_cmd(args: &[OsString]) -> i32 {
     let harness = std::env::var_os("BROMIGOS_GHOST_HARNESS")
         .map_or_else(|| PathBuf::from(GHOST_HARNESS), PathBuf::from);
-    match ghost_bin(std::env::var_os("PATH").as_deref(), harness) {
-        Some(ghost) => exec_or_report(&ghost, args),
-        None => {
-            eprintln!(
-                "bromigos code: ghost, the coding agent, isn't installed. \
-                 Install it with `sudo pacman -S bromigos-ghost`, then connect it to your \
-                 models with `ghost setup` (or `bromigos ghost setup` on a lab)."
-            );
-            127
+    let mut refused = None;
+    for ghost in ghost_bins(std::env::var_os("PATH").as_deref(), harness) {
+        let e = Command::new(&ghost).args(args).exec();
+        if e.kind() != std::io::ErrorKind::PermissionDenied {
+            eprintln!("bromigos: {}: {e}", ghost.display());
+            return 127;
         }
+        refused = Some((ghost, e));
     }
+    if let Some((ghost, e)) = refused {
+        eprintln!("bromigos code: {}: {e}", ghost.display());
+        return 126;
+    }
+    eprintln!(
+        "bromigos code: ghost, the coding agent, isn't installed. \
+         Install it with `sudo pacman -S bromigos-ghost`, then connect it to your \
+         models with `ghost setup` (or `bromigos ghost setup` on a lab)."
+    );
+    127
 }
 
 fn exec_or_report(prog: &Path, args: &[OsString]) -> i32 {

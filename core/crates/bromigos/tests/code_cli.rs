@@ -71,12 +71,13 @@ impl Sandbox {
             .env("PATH", self.p("bin"));
         c
     }
+    /// No log: ghost never started. Any other read error fails the test.
     fn log(&self) -> Vec<String> {
-        fs::read_to_string(self.p("ghost.log"))
-            .unwrap_or_default()
-            .lines()
-            .map(str::to_owned)
-            .collect()
+        match fs::read_to_string(self.p("ghost.log")) {
+            Ok(s) => s.lines().map(str::to_owned).collect(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(e) => panic!("reading ghost.log: {e}"),
+        }
     }
 }
 
@@ -193,4 +194,34 @@ fn code_without_ghost_says_how_to_install_it() {
     let err = stderr(&o);
     assert!(err.contains("isn't installed"), "{err}");
     assert!(err.contains("bromigos-ghost"), "{err}");
+}
+
+#[test]
+fn code_skips_a_ghost_it_may_not_run() {
+    // A `ghost` earlier on PATH with execute bits for others only: the kernel refuses
+    // it to its owner (EACCES), so bromigos goes on to the working one after it.
+    // (root may run any file with an execute bit, so this test means nothing as root;
+    // CI runs the tests as an ordinary user.)
+    let s = Sandbox::new();
+    s.stub_ghost();
+    let first = s.p("first");
+    fs::create_dir(&first).unwrap();
+    let blocked = first.join("ghost");
+    {
+        let _g = FORK.lock().unwrap_or_else(|e| e.into_inner());
+        fs::write(&blocked, "#!/bin/sh\nexit 9\n").unwrap();
+        fs::set_permissions(&blocked, fs::Permissions::from_mode(0o055)).unwrap();
+    }
+    let project = s.p("project");
+    let mut c = s.cmd(&project, &["code", "run"]);
+    let path = std::env::join_paths([first, s.p("bin")]).unwrap();
+    c.env("PATH", path)
+        .env("BROMIGOS_GHOST_HARNESS", s.p("no-such-ghost"));
+    let o = output(c);
+    assert_eq!(o.status.code(), Some(7), "{}", stderr(&o));
+    assert_eq!(
+        s.log().first().map(PathBuf::from),
+        Some(project.canonicalize().unwrap())
+    );
+    assert_eq!(s.log()[1..], ["run"]);
 }
