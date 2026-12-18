@@ -1032,8 +1032,15 @@ ghost's own `ghost setup --gateway URL`, for example with Ollama on this compute
 Then, in any project:
 
 ```bash
-cd your-project && ghost
+cd your-project && bromigos code
 ```
+
+`bromigos code` starts ghost in the folder you are in. It finds `ghost` on your `PATH`, or
+where the `bromigos-ghost` package puts it (`/usr/lib/ghost-shift/harness/bin/ghost.mjs`).
+Everything after `code` goes to ghost as it is: `bromigos code run "fix the tests"` is
+`ghost run "fix the tests"`, and `bromigos code -- --help` shows ghost's own help.
+`bromigos code` picks no models and names no gateway. ghost uses whatever `ghost setup`
+connected it to. Typing `ghost` yourself works the same.
 
 ### Tickets from ghost
 
