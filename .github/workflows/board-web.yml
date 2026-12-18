@@ -45,7 +45,9 @@ jobs:
     name: Build and test the page
     # the paid runner CI_RUNNER names, never the lab's; a fork's pull request gets GitHub's (packaging/README.md)
     runs-on: ${{ (github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 30
+    # Playwright is nearly all of it: 1,362 to 1,731 s on 17 December (both projects, two workers). At 30 minutes three
+    # runs were cancelled before it ended. 45 leaves room; a split by project would change the check's name.
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: board/web
