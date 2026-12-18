@@ -1219,6 +1219,7 @@ def gcloud_in(lab, company, project, got, run, checkout, own):
     read = functools.partial(GC.Plan, run, doc, project, issuer, jwks, say=print, counters=counters, rules=rules, account=account,
                              adopt=got.get("--adopt", ()))
     plan = read().read()
+    first_notes = list(plan.notes)
     if unfit:
         plan.aside.append(f"none of the company's alerts is made, because {unfit}")
     # What the file becomes, and its pull request, are settled now, so the yes is to exactly that.
@@ -1270,9 +1271,12 @@ def gcloud_in(lab, company, project, got, run, checkout, own):
         if plan.unknown:
             raise GC.Problem(f"the APIs were turned on, but Google can't say yet whether these are there: {'; '.join(plan.unknown)}. Nothing more was changed; run the "
                              "command again in a few minutes", G.DENIED)
-        if [tuple(s) for s in now] != [tuple(s) for s in shown]:
-            print(f"With the APIs on, the list is another one. {len(now)} change(s) in Google Cloud:")
+        fresh = [note for note in plan.notes if note not in first_notes] + [f"Left out of this run: {why}." for why in plan.aside if why not in aside]
+        if fresh or [tuple(s) for s in now] != [tuple(s) for s in shown]:
+            print(f"With the APIs on, there is more to say. {len(now)} change(s) in Google Cloud:")
             show_changes(now)
+            for note in fresh:
+                print("\n".join(G.wrap("Note: " + note, "  ")))
             if not agreed("Make these changes instead? [y/N] ", got):
                 print("Only the APIs were turned on.")
                 return G.DENIED

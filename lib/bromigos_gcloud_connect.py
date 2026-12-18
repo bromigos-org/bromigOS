@@ -166,7 +166,8 @@ AT_WORST = {
 # give itself more. Roles are judged by what they hold, Google's own too, not by their names.
 _TOO_MUCH = re.compile(r"\.setIamPolicy$|^iam\.serviceAccounts\.(actAs|getAccessToken|getOpenIdToken|signBlob|signJwt|implicitDelegation)$"
                        r"|^iam\.serviceAccountKeys\.create$|^iam\.roles\.(create|update)$|^iam\.workloadIdentityPool(s|Providers)\.(create|update)$"
-                       r"|^cloudbuild\.builds\.create$|^deploymentmanager\.deployments\.(create|update)$")
+                       r"|^cloudbuild\.builds\.create$|^deploymentmanager\.deployments\.(create|update)$"
+                       r"|^compute\.(instances\.setMetadata|projects\.setCommonInstanceMetadata)$|^container\.pods\.exec$")
 # Not refused, but said beside the account's name.
 _WORTH_SAYING = ((re.compile(r"^secretmanager\.versions\.access$"), "it can read every secret of the project"),
                  (re.compile(r"^firebaseauth\.users\.(create|update|delete)$"), "it can change people's sign-ins"))
@@ -485,6 +486,9 @@ def _same(want, have) -> bool:
     return want == have if want else not have
 
 
+KEY_PARTS = ("kty", "alg", "use", "kid", "n", "e", "crv", "x", "y")     # a public key's
+
+
 def lab_keys(run, jwks_file: str = "", issuer: str = "") -> tuple[str, dict]:
     """(issuer, JWKS) of the lab cluster's service-account tokens: from the cluster with
     kubectl (read-only), or from a file of its public keys."""
@@ -515,7 +519,7 @@ def lab_keys(run, jwks_file: str = "", issuer: str = "") -> tuple[str, dict]:
         raise Problem("the cluster's JWKS has no keys", 4)
     if any("d" in k or "p" in k or "q" in k for k in keys):
         raise Problem("that JWKS holds a private key: only the cluster's public keys go to Google", 2)
-    return issuer, {"keys": [{k: v for k, v in key.items() if k in ("kty", "alg", "use", "kid", "n", "e", "crv", "x", "y")} for key in keys]}
+    return issuer, {"keys": [{k: v for k, v in key.items() if k in KEY_PARTS} for key in keys]}
 
 
 # What a program last said when it failed (the last lines of its stderr, tokens cut out): every
@@ -554,11 +558,12 @@ def _json(run, argv: list):
         _LAST_ERROR.update(denied_project="USER_PROJECT_DENIED" in (err or ""), api_off=bool(_API_OFF_RE.search(err or "")),
                            missing=bool(_MISSING_RE.search(err or "")) and "PERMISSION_DENIED" not in (err or ""))
         return None
-    if _HALF_RE.search(err or ""):
-        _LAST_ERROR.update(text=said(err), denied_project=False, api_off=False, missing=False)
+    if _HALF_RE.search(err or "") or not out.strip():
+        # Nothing there is `[]` or `{}`; a blank or a half answer is none.
+        _LAST_ERROR.update(text=said(err) or "nothing: its answer was blank", denied_project=False, api_off=False, missing=False)
         return None
     try:
-        return json.loads(out) if out.strip() else {}
+        return json.loads(out)
     except ValueError:
         _LAST_ERROR.update(text="its answer is not JSON", denied_project=False, api_off=False, missing=False)
         return None
@@ -580,6 +585,7 @@ class Plan:
         self.counters, self.rules = list(counters), list(rules)
         self.account = account
         self.adopt = set(adopt)     # what the person said to take over, by name
+        self.planned: set = set()   # what an event's plan makes already, for one that shares its topic
         self.holds: dict = {}       # what each role holds, once asked
         self.above: list | None = None      # bindings on the folders and the organisation; None: not read
         self.policies: dict = {}    # who may act as each service account of the project
@@ -733,8 +739,9 @@ class Plan:
                 uses.setdefault(api, []).append(verb)
         # The event bus's plumbing and the essential contacts need their APIs too (BROMI-1188).
         roles = self.doc["roles"]
+        if roles.get("events") or roles.get("subscriptions") or (broker.get("acts") or {}).get("topics"):
+            uses.setdefault("pubsub.googleapis.com", []).append("the event bus" if roles.get("events") else "its topics and subscriptions")
         if roles.get("events"):
-            uses.setdefault("pubsub.googleapis.com", []).append("the event bus")
             if any(e.get("channel") for e in roles["events"]):
                 uses.setdefault("monitoring.googleapis.com", []).append("the alerts' channel")
             for entry in roles["events"]:
@@ -756,6 +763,8 @@ class Plan:
                 continue
             missing.append(api)
         self.off = list(missing)
+        # Off and not turned on here: the file names nothing of it, so there is nothing to look at.
+        self.no_pubsub = "pubsub.googleapis.com" not in have and "pubsub.googleapis.com" not in missing
         if missing:
             why = ["the token exchange"] if any(a in EXCHANGE_APIS for a in missing) else []
             for api in missing:
@@ -795,17 +804,20 @@ class Plan:
         else:
             oidc = provider.get("oidc") or {}
             try:
-                uploaded = sorted(k.get("kid") for k in json.loads(oidc.get("jwksJson") or "{}").get("keys", []))
+                there = {str(k.get("kid")): {x: y for x, y in k.items() if x in KEY_PARTS} for k in json.loads(oidc.get("jwksJson") or "{}").get("keys", [])}
             except (ValueError, AttributeError):
-                uploaded = []
-            differs = [w for w, bad in (("issuer", oidc.get("issuerUri") != self.issuer), ("keys", uploaded != self.kids),
+                there = {}
+            uploaded = sorted(there)
+            differs = [w for w, bad in (("issuer", oidc.get("issuerUri") != self.issuer), ("keys", there != {k["kid"]: k for k in self.jwks["keys"]}),
                                         ("condition", provider.get("attributeCondition") != self.condition),
                                         ("mapping", (provider.get("attributeMapping") or {}) != {"google.subject": "assertion.sub"}),
-                                        ("disabled", provider.get("disabled") is True)) if bad]
+                                        ("it is switched off: switch it on", provider.get("disabled") is True)) if bad]
             if differs:
                 self.steps.append((f"bring the provider {self.provider} up to date ({', '.join(differs)}"
-                                   + (f": keys {', '.join(uploaded) or 'none'} to {', '.join(self.kids)}" if "keys" in differs else "") + ")",
-                                   self.g("iam", "workload-identity-pools", "providers", "update-oidc", self.provider, *common)))
+                                   + (f": keys {', '.join(uploaded) or 'none'} to {', '.join(self.kids)}" if "keys" in differs else "")
+                                   + (" (other keys under the same ids)" if "keys" in differs and uploaded == self.kids else "") + ")",
+                                   self.g("iam", "workload-identity-pools", "providers", "update-oidc", self.provider, *common,
+                                          *(["--no-disabled"] if provider.get("disabled") is True else []))))
         policy = self._find("the project's role bindings", ["gcloud", "projects", "get-iam-policy", p, "--format=json", f"--billing-project={p}"])
         if not isinstance(policy, dict):
             raise Problem(f"gcloud could not read the project's role bindings, so nothing more was changed. gcloud said: {last_error() or 'nothing'}", 3)
@@ -859,21 +871,27 @@ class Plan:
                 permissions = [x for x in permissions if x not in unsupported]
             current = self._named(self._list("the project's custom roles", self.g("iam", "roles", "list", "--show-deleted", "--format=json")), f"roles/{act['id']}")
             if current is not None:
-                current = self._role(role_name)
+                current = self._find(f"the custom role {act['id']}", self.g("iam", "roles", "describe", act["id"], "--format=json"))
+                if not isinstance(current, dict) or not current.get("name"):
+                    raise Problem(f"gcloud could not read the custom role {act['id']}, so nothing more was changed. gcloud said: {last_error() or 'nothing'}", 3)
             words = str(act.get("description") or "")[:MAX_ROLE_WORDS - len(ROLE_MARK)] + ROLE_MARK
             flags = [f"--title={act.get('title') or act['id']}", f"--description={words}", f"--permissions={','.join(permissions)}", "--stage=GA"]
             holds = _by_resource(permissions) + tuple(f"at worst: {AT_WORST[x]} ({x})" for x in permissions if x in AT_WORST)
             if current is not None:
+                others = sorted({m for b in self.bindings if b.get("role") == role_name for m in b.get("members") or []} - {f"serviceAccount:{self.email}"})
+                if others:
+                    self.notes.append(f"Others hold the custom role {act['id']} too, and change with it: {', '.join(others)}.")
+                if current.get("deleted"):
+                    self.steps.append(Step(f"bring back the custom role {act['id']}, as it was", self.g("iam", "roles", "undelete", act["id"]),
+                                           _by_resource(current.get("includedPermissions") or [])))
                 self._take("custom role", act["id"], str(current.get("description") or "").endswith(ROLE_MARK),
-                           (f"described as {json.dumps(current.get('description') or '')}", "its permissions now:", *_by_resource(current.get("includedPermissions") or [])),
+                           (f"described as {json.dumps(current.get('description') or '')}", f"who else holds it: {', '.join(others) or 'nobody'}",
+                            "its permissions now:", *_by_resource(current.get("includedPermissions") or [])),
                            self.g("iam", "roles", "update", act["id"], f"--description={words}"))
             if current is None:
                 self.steps.append(Step(f"make the custom role {act['id']} ({len(permissions)} permissions)",
                                        self.g("iam", "roles", "create", act["id"], *flags), holds))
             else:
-                if current.get("deleted"):
-                    self.steps.append(Step(f"bring back the custom role {act['id']}, as it was", self.g("iam", "roles", "undelete", act["id"]),
-                                           _by_resource(current.get("includedPermissions") or [])))
                 have_p = sorted(current.get("includedPermissions") or [])
                 if have_p != permissions:
                     added, gone = sorted(set(permissions) - set(have_p)), sorted(set(have_p) - set(permissions))
@@ -933,7 +951,8 @@ class Plan:
                               + ("." if self.above is not None else ", and what the folders and the organisation give (this account may not read that)."))
         self._run_as_gone(runtimes, member)
         self._contacts(roles.get("contacts") or [])
-        self._pubsub(roles, member)
+        if not self.no_pubsub:
+            self._pubsub(roles, member)
         # The counters first: a rule can't be made before the counter it reads.
         self._missing("counter", self.counters, "logging.googleapis.com", ("logging", "metrics"), "name", "--config-from-file")
         self._missing("alert", self.rules, "monitoring.googleapis.com", ("monitoring", "policies"), "displayName", "--policy-from-file")
@@ -983,14 +1002,17 @@ class Plan:
             self.aside.append(f"the alert \"{entry['name']}\" reads {', '.join(gone)}, which isn't known to be there and isn't made in this run")
         return not gone
 
-    def _role(self, name: str) -> dict:
-        """A role with its permissions; it is there, so not reading it stops the run."""
-        argv = self.g("iam", "roles", "describe", name.rsplit("/", 1)[-1], "--format=json") if name.startswith(f"projects/{self.project}/") else [
-            "gcloud", "iam", "roles", "describe", name, "--format=json", f"--billing-project={self.project}"]
-        found = self._find(f"the role {name}", argv)
-        if not isinstance(found, dict):
-            raise Problem(f"gcloud could not read the role {name}, so nothing more was changed. gcloud said: {last_error() or 'nothing'}", 3)
-        return found
+    def _role(self, name: str) -> dict | None:
+        """A role, with its permissions: Google's own, the project's or the organisation's. None
+        when it can't be read, or doesn't say what it holds."""
+        owner, _, rest = name.partition("/")
+        if owner in ("projects", "organizations"):
+            whose, _, bare = rest.partition("/roles/")
+            argv = ["gcloud", "iam", "roles", "describe", bare, f"--{owner[:-1]}={whose}"]
+        else:
+            argv = ["gcloud", "iam", "roles", "describe", name]
+        found = self._read(f"the role {name}", [*argv, "--format=json", f"--billing-project={self.project}"])
+        return found if isinstance(found, dict) and isinstance(found.get("includedPermissions"), list) else None
 
     def _held(self, account: str) -> list:
         """The roles an account has on the project and above it, those everyone has and those
@@ -1001,32 +1023,40 @@ class Plan:
     def _roles(self, account: str) -> str:
         return ", ".join(self._held(account)) or "none"
 
-    def _of_role(self, name: str) -> set:
-        """What a role holds, asked once."""
+    def _of_role(self, name: str) -> set | None:
+        """What a role holds, asked once; None: it can't be told."""
         if name not in self.holds:
-            self.holds[name] = {str(x) for x in self._role(name).get("includedPermissions") or []}
+            role = self._role(name)
+            self.holds[name] = None if role is None else {str(x) for x in role["includedPermissions"]}
         return self.holds[name]
 
     def _permissions(self, account: str) -> set:
-        return set().union(*(self._of_role(role) for role in self._held(account)))
+        return set().union(*(self._of_role(role) or () for role in self._held(account)))
+
+    def _strong(self, role: str, itself: bool = False) -> str:
+        """What makes a role too much for a runtime account, in words, or ''. `itself`: it is given
+        on the account's own self, where acting as it adds nothing; signing as it does, because
+        that can mint a sign-in for anyone."""
+        if role in ("roles/owner", "roles/editor"):
+            return "gives nearly everything"
+        holds = self._of_role(role)
+        if holds is None:
+            return f"can't be read, so what it gives isn't known (gcloud said: {last_error() or 'nothing'})"
+        found = sorted(x for x in holds if _TOO_MUCH.search(x) and not (itself and x == "iam.serviceAccounts.actAs"))
+        return f"holds {found[0]}" if found else ""
 
     def _too_much(self, account: str) -> str:
         """Why an account is never one the agents may run code as, or ''."""
         for role in self._held(account):
-            if role in ("roles/owner", "roles/editor"):
-                return f"it has {role}"
-            strong = sorted(x for x in self._of_role(role) if _TOO_MUCH.search(x))
+            strong = self._strong(role)
             if strong:
-                return f"its {role} holds {strong[0]}"
+                return f"its {role} {strong}"
         for target, policy in self.policies.items():
             for b in policy.get("bindings") or []:
-                if f"serviceAccount:{account}" not in (b.get("members") or []):
-                    continue
-                # Acting as itself gives it nothing. Signing as itself can mint a sign-in for anyone.
-                strong = sorted(x for x in self._of_role(str(b.get("role"))) if _TOO_MUCH.search(x) and not (
-                    target == account and x == "iam.serviceAccounts.actAs"))
-                if strong:
-                    return f"its {b['role']} on {'itself' if target == account else target} holds {strong[0]}"
+                if f"serviceAccount:{account}" in (b.get("members") or []):
+                    strong = self._strong(str(b.get("role")), itself=target == account)
+                    if strong:
+                        return f"its {b['role']} on {'itself' if target == account else target} {strong}"
         return ""
 
     def _users_of(self, account: str) -> list:
@@ -1034,7 +1064,8 @@ class Plan:
         acts = re.compile(r"^iam\.serviceAccounts\.(actAs|getAccessToken|getOpenIdToken|signBlob|signJwt|implicitDelegation)$|^iam\.serviceAccountKeys\.create$")
         on_it = [b for b in self.policies[account].get("bindings") or []]
         return sorted({f"{m} ({b.get('role')})" for b in on_it + self.bindings + (self.above or [])
-                       if b.get("role") in ("roles/owner", "roles/editor") or any(acts.search(x) for x in self._of_role(str(b.get("role"))))
+                       if b.get("role") in ("roles/owner", "roles/editor") or self._of_role(str(b.get("role"))) is None
+                       or any(acts.search(x) for x in self._of_role(str(b.get("role"))))
                        for m in b.get("members") or []})
 
     def _run_as_gone(self, runtimes: list, member: str) -> None:
@@ -1044,15 +1075,15 @@ class Plan:
         account of the project, so one given before, by hand or by `auto`, is found too."""
         if not self.runtimes_known:
             self.notes.append("The project's Cloud Run services or jobs could not be read, so `auto` is not known in full: no runtime "
-                              "account's acting right is taken away in this run. Run it again once gcloud can read them.")
-            return
+                              "account's acting right is taken away in this run, but from one that may never have it. Run it again once gcloud can read them.")
         for account in sorted(set(self.policies) - set(runtimes) - {self.email}):
             given = [b for b in self.policies[account].get("bindings") or [] if b.get("role") == "roles/iam.serviceAccountUser" and member in (b.get("members") or [])]
-            if any(not b.get("condition") for b in given):
-                self.steps.append((f"stop it making Cloud Run revisions as {account} (roles.run_as no longer gives it)",
+            why = "roles.run_as no longer gives it" if self.runtimes_known else self._too_much(account) if given else ""
+            if why and any(not b.get("condition") for b in given):
+                self.steps.append((f"stop it making Cloud Run revisions as {account} ({why})",
                                    self.g("iam", "service-accounts", "remove-iam-policy-binding", account, "--role=roles/iam.serviceAccountUser",
                                           f"--member={member}", "--format=none")))
-            elif given:
+            elif any(b.get("condition") for b in given):
                 self.notes.append(f"It may act as {account} under a condition (roles/iam.serviceAccountUser), which roles.run_as does not give. "
                                   "Left as it is; take it away in the console.")
 
@@ -1121,21 +1152,26 @@ class Plan:
         for an alert topic, its notification channel (the subscriber's right is `_pubsub`'s)."""
         p = self.project
         topic, sub = entry["topic"], entry["subscription"]
-        if topic not in topics:
+        if topic not in topics and topic not in self.planned:
             self.steps.append((f"make the event topic {topic}", self.g("pubsub", "topics", "create", topic)))
         sender = SENDERS[entry["sender"]].format(number=self.number)
         policy = (self._find(f"who may publish to {topic}", self.g("pubsub", "topics", "get-iam-policy", topic, "--format=json")) or {}) if topic in topics else {}
-        if not any(b.get("role") == "roles/pubsub.publisher" and sender in (b.get("members") or []) for b in policy.get("bindings") or []):
+        if (topic, sender) not in self.planned and not any(b.get("role") == "roles/pubsub.publisher" and sender in (b.get("members") or [])
+                                                           for b in policy.get("bindings") or []):
             self.steps.append((f"let {sender.split(':', 1)[1]} publish to {topic} (and nobody new else)",
                                self.g("pubsub", "topics", "add-iam-policy-binding", topic, f"--member={sender}", "--role=roles/pubsub.publisher",
                                       "--format=none")))
+        if sub in self.planned:
+            raise Problem(f"roles.events names the subscription {sub} twice", 2)
+        channel = entry.get("channel") and (topic, "channel") not in self.planned
+        self.planned |= {topic, sub, (topic, sender), *([(topic, "channel")] if channel else [])}
         if sub not in subs:
             self.steps.append((f"make the subscription {sub} on {topic} (7 days, never expiring)",
                                self.g("pubsub", "subscriptions", "create", sub, f"--topic={topic}", "--ack-deadline=60",
                                       "--message-retention-duration=7d", "--expiration-period=never")))
         elif subs[sub].get("topic") != f"projects/{p}/topics/{topic}":
             raise Problem(f"roles.events: the subscription {sub} is there, but of {str(subs[sub].get('topic'))!a:.200}, not of the topic {topic}", 2)
-        if entry.get("channel"):
+        if channel:
             full = f"projects/{p}/topics/{topic}"
             channels = self._find("the alerts' notification channels",
                                   self.g("beta", "monitoring", "channels", "list", '--filter=type="pubsub"', "--format=json"))
@@ -1148,7 +1184,7 @@ class Plan:
 
 def _counters_of(entry: dict) -> set:
     """The log counters an alert reads."""
-    return set(re.findall(r"logging\.googleapis\.com/user/([A-Za-z0-9_-]+)", json.dumps(entry["body"])))
+    return set(re.findall(r"logging\.googleapis\.com/user/([A-Za-z0-9_-]+)", json.dumps(entry["body"].get("conditions"))))
 
 
 def _by_resource(permissions: list) -> tuple:

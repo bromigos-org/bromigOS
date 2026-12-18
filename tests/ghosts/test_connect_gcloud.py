@@ -52,6 +52,9 @@ class FakeTools:
         self.mark = GC.ACCOUNT_MARK     # how the identity's account is described, once it is there
         self.pool_mark = GC.POOL_MARK
         self.role_words = "acts" + GC.ROLE_MARK
+        self.apis = ["pubsub.googleapis.com"]   # on besides the exchange's, once it is set up
+        self.provider_more = {}     # more of the broker's provider, or other values
+        self.role_more = {}         # more of the custom role, such as `deleted`
         self.providers = []         # other providers of the pool
         self.keys = []              # keys someone made for the identity
         self.topics = {"lab-events", "agent-alerts", "agents-mail", "meet-events"} if set_up else set()
@@ -78,7 +81,7 @@ class FakeTools:
         if argv[:3] == ["gcloud", "projects", "describe"]:
             return 0, json.dumps({"projectNumber": "123456789012"}), ""
         if argv[:3] == ["gcloud", "services", "list"]:
-            names = ["iam.googleapis.com", "iamcredentials.googleapis.com", "sts.googleapis.com"] if self.set_up else ["iam.googleapis.com"]
+            names = ["iam.googleapis.com", "iamcredentials.googleapis.com", "sts.googleapis.com", *self.apis] if self.set_up else ["iam.googleapis.com"]
             return 0, json.dumps([{"config": {"name": n}} for n in names]), ""
         if "describe" in argv and not self.set_up:
             return 1, "", "NOT_FOUND"
@@ -99,9 +102,10 @@ class FakeTools:
         if argv[:5] == ["gcloud", "iam", "workload-identity-pools", "providers", "list"]:
             mine = {"name": "projects/123456789012/locations/global/workloadIdentityPools/lab-pool/providers/example-co-broker"}
             return 0, json.dumps([*self.providers, {**mine, "oidc": {"issuerUri": ISSUER, "jwksJson": json.dumps(JWKS)}, "attributeCondition": f"assertion.sub == '{SUBJECT}'",
-                                  "attributeMapping": {"google.subject": "assertion.sub"}}]), ""
+                                  "attributeMapping": {"google.subject": "assertion.sub"}, **self.provider_more}]), ""
         if argv[:4] == ["gcloud", "iam", "roles", "describe"]:
-            return 0, json.dumps({"includedPermissions": ["run.services.get", "run.services.update"], "description": self.role_words}), ""
+            return 0, json.dumps({"includedPermissions": ["run.services.get", "run.services.update"], "description": self.role_words,
+                                  "name": "projects/example-prod/roles/labOperator", **self.role_more}), ""
         if argv[:3] == ["gcloud", "projects", "get-iam-policy"]:
             bindings = [{"role": r, "members": [f"serviceAccount:{EMAIL}"]} for r in
                         ("roles/monitoring.viewer", "roles/run.viewer", "projects/example-prod/roles/labOperator")] if self.set_up else []
@@ -183,7 +187,7 @@ class ConnectGcloud(GcloudCase):
         code, out, err = self.run_cli(tools, "--check")
         self.assertEqual((code, err), (0, ""))
         self.assertEqual(tools.changes(), [], "a dry run changes nothing")
-        for words in ("turn on 2 Google API(s): iamcredentials.googleapis.com, sts.googleapis.com (the token exchange)", "make the workload identity pool lab-pool",
+        for words in ("turn on 3 Google API(s): iamcredentials.googleapis.com, sts.googleapis.com, pubsub.googleapis.com (the token exchange; pubsub for its topics and subscriptions)", "make the workload identity pool lab-pool",
                       "make the OIDC provider example-co-broker", "key-one", "make the service account " + EMAIL, "make the custom role labOperator",
                       "give it roles/monitoring.viewer", "give it projects/example-prod/roles/labOperator", "roles/iam.workloadIdentityUser for " + PRINCIPAL,
                       "pull the subscription alerts-lab", "make the topic lab-events", "Checked only: nothing was changed", "founder@example.com",
@@ -574,7 +578,7 @@ class RuntimeAccounts(GcloudCase):
         tools.roles = {tools.accounts[0]: ["roles/editor"]}
         code, _out, err = self.run_cli(tools, "--yes")
         self.assertEqual((code, tools.changes()), (G.BAD, []))
-        self.assertIn("it has roles/editor", err)
+        self.assertIn("its roles/editor gives nearly everything", err)
         self.with_run_as("someone@gmail.com")
         self.assertEqual(self.run_cli(FakeTools(set_up=True), "--check")[0], G.BAD)
 
@@ -697,7 +701,7 @@ class Apis(unittest.TestCase):
         apis = [a for a in enable[3:] if not a.startswith("--")]
         self.assertEqual(apis, ["certificatemanager.googleapis.com", "cloudscheduler.googleapis.com", "cloudtrace.googleapis.com",
                                 "containeranalysis.googleapis.com", "dns.googleapis.com", "run.googleapis.com", "secretmanager.googleapis.com",
-                                "securitycenter.googleapis.com"])
+                                "securitycenter.googleapis.com"], "Pub/Sub is on already")
         self.assertIn("cloudtrace for traces", out)
         self.assertIn("done: turn on 8 Google API(s)", out, "and the run says what it turned on")
         self.assertIn("Not turned on: compute.googleapis.com, container.googleapis.com", out)
@@ -705,7 +709,7 @@ class Apis(unittest.TestCase):
     def test_already_on_is_not_asked_again(self):
         tools = FakeTools(set_up=True)
         on = ["iam.googleapis.com", "iamcredentials.googleapis.com", "sts.googleapis.com", "compute.googleapis.com", "container.googleapis.com",
-              "certificatemanager.googleapis.com", "cloudscheduler.googleapis.com", "cloudtrace.googleapis.com", "containeranalysis.googleapis.com",
+              "certificatemanager.googleapis.com", "cloudscheduler.googleapis.com", "cloudtrace.googleapis.com", "containeranalysis.googleapis.com", "pubsub.googleapis.com",
               "dns.googleapis.com", "run.googleapis.com", "secretmanager.googleapis.com", "securitycenter.googleapis.com"]
         real = tools.__call__
 
@@ -755,7 +759,7 @@ class AlertTools(FakeTools):
             return 0, json.dumps(self.rules), ""
         if argv[:3] == ["gcloud", "services", "list"] and self.set_up and self.fail != "services list":
             self.calls.append(argv)
-            return 0, json.dumps([{"config": {"name": f"{n}.googleapis.com"}} for n in ("iam", "iamcredentials", "sts", "logging", "monitoring")]), ""
+            return 0, json.dumps([{"config": {"name": f"{n}.googleapis.com"}} for n in ("iam", "iamcredentials", "sts", "logging", "monitoring", "pubsub")]), ""
         if argv[:4] == ["gcloud", "monitoring", "policies", "create"] and self.unknown:
             self.calls.append(argv)
             self.unknown -= 1
@@ -1068,15 +1072,16 @@ class RunAsPower(GcloudCase):
         acts = {"role": "roles/iam.serviceAccountTokenCreator", "members": [f"serviceAccount:{self.API}"]}
         holds = {"roles/iam.serviceAccountTokenCreator": ["iam.serviceAccounts.signBlob"], "roles/iam.serviceAccountUser": ["iam.serviceAccounts.actAs"]}
         for over, words in (
-                ({"roles": {self.API: ["roles/owner"]}}, "it has roles/owner"), ({"roles": {self.API: ["roles/editor"]}}, "it has roles/editor"),
+                ({"roles": {self.API: ["roles/owner"]}}, "its roles/owner gives nearly everything"), ({"roles": {self.API: ["roles/editor"]}}, "its roles/editor gives nearly everything"),
                 *(({"roles": {self.API: [odd]}, "holds": {odd: ["run.services.get", held]}}, f"its {odd} holds {held}") for held in (
                     "run.services.setIamPolicy", "iam.serviceAccounts.actAs", "iam.serviceAccounts.getAccessToken", "iam.serviceAccounts.getOpenIdToken",
                     "iam.serviceAccounts.signJwt", "iam.serviceAccounts.implicitDelegation", "iam.serviceAccountKeys.create", "iam.roles.update",
-                    "iam.workloadIdentityPoolProviders.create", "cloudbuild.builds.create", "deploymentmanager.deployments.update")),
+                    "iam.workloadIdentityPoolProviders.create", "cloudbuild.builds.create", "deploymentmanager.deployments.update",
+                    "compute.instances.setMetadata", "compute.projects.setCommonInstanceMetadata", "container.pods.exec")),
                 ({"holds": holds, "on_account": {self.API: [acts]}}, "on itself holds iam.serviceAccounts.signBlob"),
                 ({"holds": holds, "on_account": {"other@example-prod.iam.gserviceaccount.com": [dict(acts, role="roles/iam.serviceAccountUser")]}},
                  "on other@example-prod.iam.gserviceaccount.com holds iam.serviceAccounts.actAs"),
-                ({"above": [{"role": "roles/editor", "members": [f"serviceAccount:{self.API}"], "condition": {"title": "x"}}]}, "it has roles/editor")):
+                ({"above": [{"role": "roles/editor", "members": [f"serviceAccount:{self.API}"], "condition": {"title": "x"}}]}, "its roles/editor gives nearly everything")):
             tools = self.tools(**over)
             code, _out, err = self.ask(tools, self.API)
             self.assertEqual((code, tools.changes()), (G.BAD, []), words)
@@ -1087,6 +1092,42 @@ class RunAsPower(GcloudCase):
             self.assertEqual(code, 0)
             self.assertRegex(" ".join(out.split()), "which is not given: .*" + re.escape(words))
             self.assertEqual([c[3:5] for c in tools.changes()], [["remove-iam-policy-binding", self.API]], "and an earlier right on it goes")
+
+    def test_an_organisations_role_is_asked_for_there_and_refused_when_it_cannot_be_read(self):
+        role = "organizations/123/roles/ops"
+        tools = self.tools(roles={self.API: [role]}, holds={"ops": ["run.services.get"]})
+        code, out, _err = self.ask(tools, self.API)
+        self.assertEqual(code, 0, out)
+        (call,) = [c for c in tools.calls if c[:5] == ["gcloud", "iam", "roles", "describe", "ops"]]
+        self.assertIn("--organization=123", call)
+        self.assertNotIn("--project=example-prod", call, "one or the other")
+        for answer in ((1, "", "PERMISSION_DENIED: no"), (0, "", ""), (0, '{"name": "organizations/123/roles/ops"}', "")):
+            tools = self.tools(roles={self.API: [role]})
+
+            def run(argv, stdin=None, tools=tools, answer=answer):
+                return answer if argv[:5] == ["gcloud", "iam", "roles", "describe", "ops"] else tools(argv, stdin)
+            code, _out, err = self.ask(run, self.API)
+            self.assertEqual((code, tools.changes()), (G.BAD, []), answer)
+            self.assertIn(f"its {role} can't be read, so what it gives isn't known", err)
+
+    def test_a_blank_answer_never_lets_one_pass(self):
+        for blank, code_is in (("projects get-iam-policy", 3), ("run services list", 0), ("run jobs list", 0)):
+            tools = self.tools(roles={self.API: ["roles/owner"]}, acting=set())
+
+            def run(argv, stdin=None, tools=tools, blank=blank):
+                return (0, "", "") if blank in " ".join(argv) else tools(argv, stdin)
+            code, out, _err = self.ask(run, "auto")
+            self.assertEqual((code, tools.changes()), (code_is, []), blank)
+            if code_is == 0:
+                self.assertIn("could not be read, so `auto` is not known in full", " ".join(out.split()))
+
+    def test_one_that_became_strong_loses_its_right_whatever_the_lists_say(self):
+        other = "other@example-prod.iam.gserviceaccount.com"
+        tools = self.tools(roles={self.API: ["roles/editor"]}, acting={"api-runtime", "other"}, fail="run jobs list")
+        code, out, _err = self.ask(tools, "auto")
+        self.assertEqual(code, 0, out)
+        self.assertEqual([c[3:5] for c in tools.changes()], [["remove-iam-policy-binding", self.API]], f"{other} keeps its own: the lists aren't known")
+        self.assertIn(f"stop it making Cloud Run revisions as {self.API} (its roles/editor gives nearly everything)", out)
 
     def test_what_is_given_is_said_with_its_roles(self):
         push = "roles/firebasecloudmessaging.admin"
@@ -1115,7 +1156,7 @@ class SomeoneElses(GcloudCase):
             code, out, _err = self.run_cli(tools, "--yes", "--adopt", name)
             self.assertEqual(code, 0, out)
             self.assertIn(f"{name}, which this command didn't make", out)
-            self.assertEqual(len(tools.changes()), 1)
+            self.assertEqual([c[3] for c in tools.changes()], ["update"])
 
     def test_the_plan_says_what_an_adopted_account_is(self):
         tools = FakeTools(set_up=True)
@@ -1139,6 +1180,27 @@ class SomeoneElses(GcloudCase):
             self.assertIn("has other providers (ci)", err)
         tools.providers = [{"name": base + "ci", "state": "DELETED"}]
         self.assertEqual(self.run_cli(tools, "--yes")[0], 0)
+
+    def test_a_deleted_role_is_brought_back_before_it_is_changed(self):
+        tools = FakeTools(set_up=True)
+        tools.role_words, tools.role_more = "Payments", {"deleted": True}
+        tools.roles = {"pay@example-prod.iam.gserviceaccount.com": ["projects/example-prod/roles/labOperator"]}
+        code, out, _err = self.run_cli(tools, "--yes", "--adopt", "labOperator")
+        self.assertEqual(code, 0, out)
+        self.assertEqual([c[3] for c in tools.changes()], ["undelete", "update"])
+        self.assertIn("who else holds it: serviceAccount:pay@example-prod.iam.gserviceaccount.com", out)
+
+    def test_the_providers_keys_and_its_switch(self):
+        other = {"keys": [dict(JWKS["keys"][0], n="BBBB")]}
+        for more, words, flag in (({"oidc": {"issuerUri": ISSUER, "jwksJson": json.dumps(other)}}, "(other keys under the same ids)", False),
+                                  ({"disabled": True}, "it is switched off: switch it on", True)):
+            tools = FakeTools(set_up=True)
+            tools.provider_more = more
+            code, out, _err = self.run_cli(tools, "--yes")
+            self.assertEqual(code, 0)
+            self.assertIn(words, out)
+            (update,) = tools.changes()
+            self.assertEqual((update[4], "--no-disabled" in update), ("update-oidc", flag))
 
     def test_a_deleted_name_is_said(self):
         tools = FakeTools(set_up=True)
@@ -1186,6 +1248,33 @@ class TopicsAndSubscriptions(GcloudCase):
         self.assertIn("let it pull the subscription alerts-lab (of the topic agent-alerts)", self.run_cli(tools, "--check")[1])
         tools.subs = {}
         self.assertIn("has no subscription alerts-lab", self.run_cli(tools, "--yes")[2])
+
+
+class WithoutPubSub(GcloudCase):
+    def test_a_project_that_uses_none_of_it_is_set_up_without_it(self):
+        doc = copy.deepcopy(FILE)
+        doc["roles"]["subscriptions"], doc["broker"]["acts"]["topics"] = [], []
+        self.write(doc)
+        tools = FakeTools(set_up=True)
+        tools.apis = []
+        code, out, _err = self.run_cli(tools, "--yes")
+        self.assertEqual((code, tools.changes()), (0, []), out)
+        self.assertEqual([c for c in tools.calls if "pubsub" in c], [])
+        for named in ({"subscriptions": ["alerts-lab"]}, {}):
+            doc["roles"].update(named)
+            doc["broker"]["acts"]["topics"] = [] if named else ["lab-events"]
+            self.write(doc)
+            self.assertIn("turn on 1 Google API(s): pubsub.googleapis.com", self.run_cli(tools, "--check")[1])
+
+    def test_two_events_may_share_a_topic(self):
+        doc = copy.deepcopy(FILE)
+        doc["roles"]["events"] = [{"topic": "agent-alerts", "subscription": f"lab-{n}", "sender": "monitoring", "channel": True} for n in (1, 2)]
+        self.write(doc)
+        tools = FakeTools()
+        self.assertEqual(self.run_cli(tools, "--yes")[0], 0)
+        made = [" ".join(c) for c in tools.changes()]
+        for words, times in (("topics create agent-alerts", 1), ("channels create", 1), ("gcp-sa-monitoring-notification", 1), ("subscriptions create lab-", 2)):
+            self.assertEqual(sum(words in c for c in made), times, words)
 
 
 class ApisOff(GcloudCase):
@@ -1238,8 +1327,23 @@ class ApisOff(GcloudCase):
             with mock.patch.object(CONNECT.sys.stdin, "isatty", lambda: True), mock.patch.object(CONNECT, "ask", lambda words: answers.pop(0)):
                 code, out, _err = self.run_cli(tools)
             self.assertEqual((code, answers), (code_is, []), out)
-            self.assertIn("the list is another one", out)
+            self.assertIn("With the APIs on, there is more to say", out)
             self.assertEqual(self.made(tools), [["services", "enable"]], "no second contact")
+
+    def test_what_is_only_seen_then_is_said_and_asked_about(self):
+        """A key on the account that Google could only speak of once the API was on."""
+        tools, answers = self.Tools([]), ["y", "n"]
+        plain = tools.__call__
+
+        def run(argv, stdin=None):
+            if tools.on and "keys list" in " ".join(argv):
+                return 0, '[{"name": "k1"}]', ""
+            return plain(argv, stdin)
+        with mock.patch.object(CONNECT.sys.stdin, "isatty", lambda: True), mock.patch.object(CONNECT, "ask", lambda words: answers.pop(0)):
+            code, out, _err = self.run_cli(run)
+        self.assertEqual((code, answers), (G.DENIED, []))
+        self.assertIn("has 1 key(s) someone made", " ".join(out[out.index("there is more to say"):].split()))
+        self.assertEqual(self.made(tools), [["services", "enable"]])
 
     def test_an_api_that_never_answers_stops(self):
         tools = self.Tools([], slow=10 ** 6)
