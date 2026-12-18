@@ -10,7 +10,8 @@
 # and the lab follower answer; the follower reads a ComfyUI named in labjobs.toml (a stand-in
 # that answers /queue and /history, inside the container) and a fleet's status mirror (a stand-in
 # that answers /v1/feed, inside the container too), whose tasks then show on the board; and the
-# parts run as their own users.
+# parts run as their own users. With --checkout, also a board that starts before its company's
+# session store does, with nobody looking: it must read the store once that is up.
 # --checkout runs this checkout's board library over the package's, and its job follower and
 # feed reader over bromigos-core's and bromigos-lab's (a change that isn't published yet). Needs
 # docker and python3. Nothing is left behind.
@@ -18,7 +19,7 @@ set -euo pipefail
 image=${1:?the image to test}; here=$(cd "$(dirname "$0")" && pwd); repo=$(cd "$here/../.." && pwd)
 name=board-test-$$; work=$(mktemp -d); addr=board.mylab.example
 fail() { echo "FAIL: $*" >&2; echo "--- the container said:" >&2; docker logs "$name" 2>&1 | tail -30 >&2; exit 1; }
-trap 'docker rm -f "$name" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+trap 'docker rm -f "$name" "$name-late" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 
 # the key for acting, mounted where the cluster mounts it (helm/board `actKey`)
 act_key=$(head -c 32 /dev/urandom | base64); printf '%s\n' "$act_key" > "$work/act.key"; chmod 0644 "$work/act.key"
@@ -153,4 +154,40 @@ docker restart -t 5 "$name" >/dev/null
 port=$(docker port "$name" 8080/tcp | sed -n '1s/.*://p'); url="http://127.0.0.1:$port"
 for _ in $(seq 60); do [ "$(get /api/board "${cookie[@]}")" = 200 ] && break; sleep 1; done
 [ "$(get /api/board "${cookie[@]}")" = 200 ] || fail "after a restart the signed-in board didn't come back"
+
+# A board that starts before its store (a power cut: the machine's names and stores come up after
+# it). Its first look fails, nobody opens the board, and it must still read the store once that is
+# up. Until 2026-12-18 it ended there and said "never read" for as long as nobody looked.
+# (the checkout's follower and start script: the package published before them gives up)
+if [ "${2:-}" = --checkout ]; then
+  late=$name-late; mkdir -p "$work/late/etc/bromigos" "$work/late/opt"
+  printf '[[shift]]\nname = "example-co"\ncompany = "example-co"\nurl = "http://127.0.0.1:8094"\ntoken_file = "/opt/board-token"\n' > "$work/late/etc/bromigos/labjobs.toml"
+  echo rdr_board.test > "$work/late/opt/board-token"; chmod -R a+rX "$work/late"
+  docker create --name "$late" -e PYTHONDONTWRITEBYTECODE=1 "${mounts[@]:2}" "$image" >/dev/null
+  # copied in as root's own files: the follower takes a token from nobody else
+  tar -C "$work/late" --owner=0 --group=0 -cf - etc opt | docker cp - "$late:/" >/dev/null
+  docker start "$late" >/dev/null
+  health() { docker exec "$late" python3 -I -c 'import json, urllib.request; s = json.load(urllib.request.urlopen("http://127.0.0.1:8080/api/health", timeout=5))["stores"]; print([(x["state"], x["failing"]) for x in s])' 2>/dev/null || true; }
+  late_fail() { echo "FAIL: $*" >&2; docker logs "$late" 2>&1 | tail -20 >&2; exit 1; }
+  ok=; for _ in $(seq 60); do [ "$(health)" = "[('never', True)]" ] && { ok=1; break; }; sleep 1; done
+  [ -n "$ok" ] || late_fail "with no store up, the board doesn't say its try failed: $(health)"
+  docker exec -d "$late" python3 -I -c '
+import http.server, json, time
+now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+answers = {"sessions": {"schema": 1, "sessions": [], "next": None, "sources": []}, "requests": {"schema": 1, "requests": [], "next": None},
+           "command": {"schema": 1, "generated_at": now, "companies": [{"slug": "example-co", "name": "Example Co", "role": "owner", "color": 0}],
+                       "needs_you": [], "now": [], "upcoming": [], "done": []}}
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        got = answers.get(self.path.split("?")[0].rsplit("/", 1)[-1])
+        body = json.dumps(got or {"schema": 1, "error": {"code": "not_found"}}).encode()
+        self.send_response(200 if got else 404); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+    def log_message(self, *a): pass
+http.server.ThreadingHTTPServer(("127.0.0.1", 8094), H).serve_forever()'
+  ok=; for _ in $(seq 90); do [ "$(health)" = "[('ok', False)]" ] && { ok=1; break; }; sleep 1; done
+  [ -n "$ok" ] || late_fail "the store came up after the board, and the board never read it: $(health)"
+  docker logs "$late" > "$work/late.log" 2>&1
+  grep -q "the shift example-\?co is read again, after" "$work/late.log" || late_fail "the log doesn't say the store is read again"
+fi
+
 echo "ok: $image ($(docker exec "$name" cat /etc/bromigos-board-container.versions | tr '\n' ' '))"

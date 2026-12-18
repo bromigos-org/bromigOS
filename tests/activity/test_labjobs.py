@@ -16,6 +16,7 @@ import time
 import unittest
 import unittest.mock
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -23,6 +24,8 @@ from fake import FakeMachine, FIXTURES, REPO  # noqa: E402
 
 import bromigos_activity as A  # noqa: E402
 import bromigos_labjobs as L  # noqa: E402
+
+REAL_STAT = os.stat
 
 COMFY = FIXTURES / "comfyui"
 QUEUE = json.loads((COMFY / "queue.json").read_text())
@@ -302,6 +305,70 @@ class Live(unittest.TestCase):
         busy = L.Follower(self.where, websocket=False, http={"studio": FakeHttp()}, log=lambda w: None)
         self.assertGreaterEqual(between(idle), 28)
         self.assertLessEqual(between(busy), 2.5)
+
+    def follow_while(self, answers, look=None, idle_s=45):
+        """The follower's own loop on a clock of its own: the store answers by `answers(second)`,
+        a browser looked at second `look` (None: never, as when a container starts). Returns the
+        seconds it asked the store at, the second it ended by itself (None: it was still there
+        after an hour), what it logged and the follower."""
+        clock, asked, said = [0.0], [], []
+        start = self.m.env().now_ms()
+
+        class Env(type(self.m.env())):
+            def now_ms(self):
+                return start + int(clock[0] * 1000)
+        env = self.m.env()
+        env.__class__ = Env
+        where = L.Where(env)
+        f = L.Follower(where, websocket=False, log=said.append)
+
+        def read(src, now=None):
+            asked.append(round(clock[0]))
+            return ("ok", {}) if answers(clock[0]) else ("down", "Connection refused")
+
+        def sleep(s):
+            clock[0] += s
+            if clock[0] > 3600:
+                f.stop.set()
+        looked = lambda: -1000.0 if look is None or clock[0] < look else max(look, 0.0)
+        with mock.patch.object(L, "shifts", lambda w: [{"name": "example", "company": "example-co", "url": "http://store", "token_file": "t"}]), \
+                mock.patch.object(L, "shift_read", read), mock.patch.object(L, "overview_read", lambda O, s, now: ("absent", "older")), \
+                mock.patch.object(L, "fleets", lambda w: []), mock.patch.object(L, "instances", lambda w: []), \
+                mock.patch.object(L.time, "monotonic", lambda: clock[0]), mock.patch.object(L.time, "time", lambda: clock[0]), \
+                mock.patch.object(L.os, "stat", lambda p, *a, **k: mock.Mock(st_mtime=looked()) if p == "wanted" else REAL_STAT(p, *a, **k)):
+            f.run(idle_s=idle_s, wanted="wanted", sleep=sleep)
+        return asked, (None if clock[0] > 3600 else clock[0]), said, f
+
+    def test_a_store_that_isnt_up_yet_is_asked_until_it_is_though_nobody_looks(self):
+        """The lab's board came back from a power cut before its store did, asked once, and said
+        "never read" for 17 hours (2026-12-18)."""
+        asked, ended, said, f = self.follow_while(lambda s: s >= 200)
+        waits = [b - a for a, b in zip(asked, asked[1:])]
+        self.assertEqual(waits, sorted(waits), "the wait only grows")
+        self.assertLessEqual(waits[0], 8)
+        self.assertLessEqual(max(waits), 64, "and never past a minute")
+        self.assertTrue(200 <= asked[-1] <= 264, asked)
+        self.assertIsNotNone(ended, "read, and nobody looks: it ends, as before")
+        self.assertEqual(len([w for w in said if "wasn't read" in w]), 1, "one reason, said once")
+        self.assertTrue(said[-1].startswith("bromigos activity follow: the shift example is read again, after "), said)
+        self.assertEqual((f.shift["example"]["state"], f.shift["example"]["down_since"], f.shift["example"]["tries"]), ("ok", None, 0))
+
+    def test_a_store_that_never_answers_is_never_given_up_on(self):
+        asked, ended, _said, f = self.follow_while(lambda s: False)
+        self.assertIsNone(ended)
+        self.assertGreater(len(asked), 55)
+        self.assertTrue(f.blind())
+
+    def test_a_look_asks_at_once(self):
+        asked, _ended, _said, _f = self.follow_while(lambda s: s >= 1000, look=1003)
+        before = [a for a in asked if a < 1003]
+        after = [a for a in asked if a >= 1003]
+        self.assertGreater(before[-1] - before[-2], 55)
+        self.assertLessEqual(after[0] - 1003, 4, asked[-4:])
+
+    def test_a_board_nobody_looks_at_still_ends_when_everything_answered(self):
+        asked, ended, said, _f = self.follow_while(lambda s: True)
+        self.assertEqual((asked, ended, said), ([0], 0.0, []))
 
     def test_an_old_state_file_isnt_used(self):
         self.f.pass_once()

@@ -175,6 +175,12 @@ class Overview(Base):
         (words,) = doc["errors"].values()
         self.assertIn("refused", words)
         self.assertIn("last it gave", words)
+        # since when, and how old what is shown is
+        at = NOW + L.SHIFT_POLL_MS + 1
+        for h in doc["health"]:
+            self.assertEqual((h["state"], h["failing"], h["down_since"], h["last_ok_at"], h["checked_at"]), ("down", True, at, NOW, at))
+        self.assertEqual({h["down_since"] for h in self.c.get("/api/health").json()["stores"]}, {at})
+        self.assertIn("bromigos_board_last_look_seconds ", self.c.get("/api/metrics").text)
 
     def test_the_real_store_source_reads_the_calendar(self):
         """The follower reads the store with shift.StoreSource, not the fixture: the calendar's

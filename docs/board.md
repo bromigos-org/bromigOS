@@ -701,7 +701,7 @@ the same users and the same folders:
 | The API | `bromigos-board`, on `/run/bromigos-board.sock` | Always |
 | Caddy, with the package's own site | `caddy`, on port 8080, plain HTTP | Always |
 | The reader | root | When the page asks, as on a server |
-| The lab follower | `bromigos-labjobs` | While a browser is signed in, when `/etc/bromigos/labjobs.toml` is there |
+| The lab follower | `bromigos-labjobs` | While a browser is signed in, when `/etc/bromigos/labjobs.toml` is there; and while something it reads doesn't answer, until it does |
 
 The action helper isn't started, and the settings the script writes allow no action:
 there is no server under a container for the page to act on. If any part ends, the
@@ -1078,8 +1078,8 @@ Every answer is JSON with `Cache-Control: no-store`. An error is
 |---|---|---|
 | `GET /api/door` | anyone it lets in | The door |
 | `GET /api/local` | anyone it lets in | 204, and nothing else. Caddy asks it for the lab network's addresses |
-| `GET /api/health` | anyone it lets in | Whether the board reads each company's session store: `{"schema", "stores": [{"company", "state": ok\|down\|absent\|never, "ever_read", "last_ok_at", "checked_at"}]}` (milliseconds). Never a reason's words or an address. `never`: the follower has not once read that company's store. And `acting`: whether the board could act for a signed-in owner, `{"key": ok\|missing\|bad, "lib", "companies", "follower_key", "ready"}` (`follower_key` null until the follower has run), so it can be checked without signing in; never a byte of the key, a token or a seal |
-| `GET /api/metrics` | anyone it lets in | The same as Prometheus text, for the lab's scraper and the shift doctor: `bromigos_board_store_read_ok{company}`, `bromigos_board_store_ever_read{company}`, `bromigos_board_store_last_read_seconds{company}` (Unix seconds), `bromigos_board_store_down{company}` (1 when its last try failed, even for a store it never could read). The follower reads only while a signed-in browser looks, so an old last read is an idle board, not a fault: alert on `down`. Acting: `bromigos_board_act_ready{company}` (1 when a signed-in owner's choice could be sent there) and `bromigos_board_acts_total{result}` (the choices the follower took since the machine started: `sent`, `refused` by the store, `failed` before it) |
+| `GET /api/health` | anyone it lets in | Whether the board reads each company's session store: `{"schema", "stores": [{"company", "state": ok\|down\|absent\|never, "ever_read", "last_ok_at", "checked_at", "down_since", "failing"}]}` (milliseconds; `down_since` null while it answers). Never a reason's words or an address. `never`: the follower has not once read that company's store. And `acting`: whether the board could act for a signed-in owner, `{"key": ok\|missing\|bad, "lib", "companies", "follower_key", "ready"}` (`follower_key` null until the follower has run), so it can be checked without signing in; never a byte of the key, a token or a seal |
+| `GET /api/metrics` | anyone it lets in | The same as Prometheus text, for the lab's scraper and the shift doctor: `bromigos_board_store_read_ok{company}`, `bromigos_board_store_ever_read{company}`, `bromigos_board_store_last_read_seconds{company}` (Unix seconds), `bromigos_board_store_down{company}` (1 when its last try failed, even for a store it never could read). `bromigos_board_last_look_seconds` is when a signed-in browser last asked. The follower reads while one looks, and while a store doesn't answer, so an old last read with nobody looking is an idle board, not a fault: alert on `down`, and on an old last read while somebody looks. Acting: `bromigos_board_act_ready{company}` (1 when a signed-in owner's choice could be sent there) and `bromigos_board_acts_total{result}` (the choices the follower took since the machine started: `sent`, `refused` by the store, `failed` before it) |
 | `GET /api/session` | anyone it lets in | Whether this browser is signed in, and the browsers that are |
 | `POST /api/session` `{"code": "K7QM-3XPD"}` | anyone it lets in | Signs in, sets the cookie |
 | `DELETE /api/session` | signed in | Signs this browser out |
@@ -1558,6 +1558,16 @@ and keeps the answers in `/run/bromigos-labjobs/overview.json`; `GET /api/overvi
 from that file. Its cards act the way the room's do. On a store older than those routes the
 place shows each company's room as before.
 [shift.md](shift.md#the-command-center-on-the-lab-board) has every field.
+
+**When a store doesn't answer**, the follower asks again after 5, 10, 20 and 40 seconds, then
+every minute, and never gives up. It stays running for that even when nobody looks: otherwise it
+ends 45 seconds after the last look, and a board whose first try ran before the network was up
+would say "never read" until somebody opened it. Opening the board asks at once. The page says
+since when the store hasn't answered and how old what it shows is, and the follower's log says
+both that a store wasn't read and when it is read again. The same holds for a fleet's status
+mirror. `/api/metrics` has what an alarm needs: `bromigos_board_store_down` for a store that
+doesn't answer, and `bromigos_board_last_look_seconds` beside
+`bromigos_board_store_last_read_seconds` for a board somebody looks at that reads nothing new.
 
 #### Acting from the board
 

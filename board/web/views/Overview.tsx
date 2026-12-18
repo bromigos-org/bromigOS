@@ -21,7 +21,7 @@ import { CAST_GHOSTS, castGhost, ghostName, monogram } from "@/lib/ghosts";
 import { api } from "@/lib/api/client";
 import type { OverviewDoc, OvCalItem, OvCompany, OvCrew, OvDone, OvNeed, OvNow, OvProject, OvSchedule } from "@/lib/api/types";
 import { useLab } from "@/lib/lab";
-import { when } from "@/lib/time";
+import { ago as agoMs, when } from "@/lib/time";
 import { routeHash, type Route } from "@/lib/routes";
 import { Room, same, wordCut } from "./Room";
 import { Connections } from "./Connections";
@@ -614,7 +614,28 @@ function NeverRead({ doc }: { doc: OverviewDoc }) {
     <p className="warn ov-never" role="alert" title="The board reads each company's session store through the lab's follower. Its health is at /api/health">
       The board has never read the session store for {names}, so nothing of {never.length === 1 ? "it" : "them"} can show here.
       {why ? ` The follower says: ${why}.` : ""}
+      {never.some((h) => h.failing) ? ` ${STILL_TRYING}` : ""}
     </p>
+  );
+}
+
+const STILL_TRYING = "It keeps trying by itself, at least once a minute.";
+
+/** A line for each company whose store was read before and doesn't answer now: since when, how old
+ * what is shown is, and why. Old data never passes for new. */
+function CantRead({ doc, cos }: { doc: OverviewDoc; cos: Map<string, OvCompany> }) {
+  const now = Date.now();
+  return (
+    <>
+      {doc.health.filter((h) => h.failing && h.ever_read && h.state !== "absent").map((h) => (
+        <p key={h.company} className="small warn ov-cantread" role="status"
+          title="The lab's follower reads each company's session store. While one doesn't answer, the board shows what it last said, with its age">
+          {cos.get(h.company)?.name ?? h.company}: its session store hasn&apos;t answered{h.down_since ? ` since ${when(h.down_since, now)}` : ""}.
+          {h.last_ok_at ? ` What you see is from ${when(h.last_ok_at, now)}, ${agoMs(h.last_ok_at, now)}.` : ""} {STILL_TRYING}
+          {h.words ? ` (${h.words})` : ""}
+        </p>
+      ))}
+    </>
   );
 }
 
@@ -770,7 +791,9 @@ export function Overview({ route }: { route: Route }) {
       {doc === null && <p className="muted">Reading every company…</p>}
       {doc === "error" && <p className="muted">The board couldn&apos;t read the Command Center this time. It tries again every 30 seconds.</p>}
       {ok && <NeverRead doc={ok} />}
-      {doc && doc !== "error" && Object.entries(doc.errors).map(([k, v]) => (
+      {ok && <CantRead doc={ok} cos={cos} />}
+      {/* a service from before `failing`: its own words, by the store's address */}
+      {doc && doc !== "error" && !doc.health.some((h) => h.failing) && Object.entries(doc.errors).map(([k, v]) => (
         <p key={k} className="small warn" role="status">{k}: {v}</p>
       ))}
       {ok && tab === "" && (

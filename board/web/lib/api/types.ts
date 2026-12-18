@@ -900,6 +900,11 @@ export interface OvHealth {
   state: "ok" | "down" | "absent" | "never";
   ever_read: boolean;
   last_ok_at: number | null;
+  /** The follower's last try failed (it tries again by itself, at least once a minute). */
+  failing: boolean;
+  /** Since when it hasn't answered, and the last try. */
+  down_since: number | null;
+  checked_at: number | null;
   words: string;
 }
 
