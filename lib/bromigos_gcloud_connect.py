@@ -20,6 +20,9 @@ own gcloud sign-in on this computer, which is used for this one run and never ag
     Workspace Events API turned on for it), the service account subscribe on the
     subscription, and an alert topic's Pub/Sub notification channel. Made here, with the
     founder's sign-in; the service account gets no permission to make or grant them;
+  * the company's alerts (`alerts`): each alert rule, and each counter of log lines a rule
+    reads, that is kept as a file in one of the company's repositories and is not in the
+    project yet. One that is there is never changed;
   * the project's essential contacts (`roles.contacts`): who Google writes to about
     billing, legal terms, suspensions and technical notices (the agents' mailbox, so
     those notices reach the company's agents and the money ones its founders).
@@ -33,17 +36,23 @@ acting as a runtime account `roles.run_as` no longer gives.
 
 Afterwards it records the project number, the service account and the key ids in the
 company's file, marks it connected, and opens the lab repository's pull request; once that
-is merged, the broker's pod gets its token and the identity works.
+is merged, the broker's pod gets its token and the identity works. The file is read and
+changed in a checkout of its own, made from the lab repository's newest default branch and
+removed afterwards (`lab_checkout`), so no checkout of the founder's is touched.
 
 Standard library only; gcloud, kubectl, git and gh are run as programs.
 """
 from __future__ import annotations
 
+import contextlib
+import glob
 import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
+import time
 
 EXCHANGE_APIS = ("iam.googleapis.com", "iamcredentials.googleapis.com", "sts.googleapis.com")
 # The Google APIs each of the broker's reads and acts calls (the engine's
@@ -88,6 +97,20 @@ SENDERS = {"monitoring": "serviceAccount:service-{number}@gcp-sa-monitoring-noti
 SENDER_APIS = {"meet": ("workspaceevents.googleapis.com",)}
 CHANNEL_NAME = "Agents' event bus"
 FILE_DIR = os.path.join("helm", "agent-broker", "gcp")
+# The company's alerts (`alerts`): where its rules are kept, and what a file may hold. No
+# rule names a channel: the lab's broker adds it. Counters are in a folder of their own
+# beside the rules.
+_REPO_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}")
+_FOLDER = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}(/[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}){0,7}")
+COUNTERS = "metrics"
+_COUNTER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}")
+_RULE_PARTS = {"displayName", "documentation", "userLabels", "conditions", "combiner", "severity", "alertStrategy"}
+_COUNTER_PARTS = {"name", "description", "filter", "metricDescriptor", "labelExtractors", "valueExtractor", "bucketOptions"}
+MAX_ALERT_FILE = 64 * 1024
+# Google refuses a rule whose counter it doesn't know yet, for up to ten minutes after the
+# counter was made ("Cannot find metric(s) that match type = ...").
+_NOT_KNOWN_YET = re.compile(r"cannot find (any )?metric", re.I)
+KNOWN_WITHIN, KNOWN_EVERY = 15 * 60, 30
 _PROJECT = re.compile(r"[a-z][a-z0-9-]{4,28}[a-z0-9]")
 _NAME = re.compile(r"[a-z][a-z0-9-]{2,30}[a-z0-9]")
 _ROLE = re.compile(r"roles/[a-zA-Z0-9_.]{3,100}")
@@ -151,8 +174,8 @@ def load_file(lab_repo: str, company: str) -> tuple[str, dict]:
         with open(path, encoding="utf-8") as handle:
             doc = json.load(handle)
     except FileNotFoundError as error:
-        raise Problem(f"there is no {os.path.join(FILE_DIR, company + '.json')} in {lab_repo}: give --lab-repo the lab repository's checkout, "
-                      "where the company's Google Cloud file is", 2) from error
+        raise Problem(f"there is no {os.path.join(FILE_DIR, company + '.json')} in the lab repository ({lab_repo}): that file says what "
+                      f"{company}'s agents may do in its Google Cloud project. Is --company the company's short name?", 2) from error
     except ValueError as error:
         raise Problem(f"{path} is not JSON", 2) from error
     if not isinstance(doc, dict) or doc.get("company") != company:
@@ -194,7 +217,140 @@ def load_file(lab_repo: str, company: str) -> tuple[str, dict]:
                 or not isinstance(entry.get("channel", False), bool) or (entry.get("channel") and entry["sender"] != "monitoring")):
             raise Problem(f"{path}: roles.events is [{{topic, subscription, sender: monitoring | gmail | meet, channel: true | false}}] "
                           "(a channel only for Cloud Monitoring's alerts)", 2)
+    listed = doc.get("alerts", [])
+    for entry in listed if isinstance(listed, list) else [None]:
+        if (not isinstance(entry, dict) or set(entry) != {"repo", "path"} or not all(isinstance(v, str) for v in entry.values())
+                or not _REPO_NAME.fullmatch(entry["repo"]) or not _FOLDER.fullmatch(entry["path"])):
+            raise Problem(f"{path}: alerts is [{{repo, path}}], a repository's name and the folder in it that holds the alert rules", 2)
     return path, doc
+
+
+def project_of(doc: dict, given: str = "") -> str:
+    """The project: the company's file's. One given on the command line must be the same."""
+    named = doc["broker"].get("project") or ""
+    if given and named and given != named:
+        raise Problem(f"{doc['company']}'s file is for the project {named}, not {given}", 2)
+    project = named or given
+    if not project:
+        raise Problem(f"{doc['company']}'s file names no Google Cloud project (broker.project): give it with --project", 2)
+    if not isinstance(project, str) or not _PROJECT.fullmatch(project):
+        raise Problem(f"{doc['company']}'s file: broker.project is not a Google Cloud project's id", 2)
+    return project
+
+
+def repository(name: str, say=print) -> str:
+    """The folder of one of the company's repositories: bromigos's own copy, brought up to date
+    (bromigos_homelab.managedrepos), or the folder $BROMIGOS_<NAME>_REPO names, as it is."""
+    env = f"BROMIGOS_{name.upper().replace('-', '_')}_REPO"
+    given = os.environ.get(env, "")
+    if given and os.path.isdir(os.path.expanduser(given)):
+        return os.path.expanduser(given)
+    try:
+        from bromigos_homelab import managedrepos
+    except ImportError:
+        # In a checkout the lab's code is beside this folder; installed, it comes with bromigos-lab.
+        checkout = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "homelab", "lib")
+        if os.path.isdir(checkout) and checkout not in sys.path:
+            sys.path.append(checkout)
+        try:
+            from bromigos_homelab import managedrepos
+        except ImportError as error:
+            raise Problem(f"fetching the {name} repository needs the bromigos-lab package: install it, or set ${env} to a checkout of it", 2) from error
+    try:
+        return managedrepos.get(name, env=env, say=say)
+    except managedrepos.RepoError as error:
+        raise Problem(str(error), 4) from error
+
+
+def _address(run, repo: str) -> str:
+    """Where a checkout's origin is, as its own settings write it."""
+    for argv in (["config", "--get", "remote.origin.url"], ["remote", "get-url", "origin"]):
+        status, out, _err = run(["git", "-C", repo, *argv])
+        if status == 0 and out.strip():
+            return out.strip()
+    return ""
+
+
+@contextlib.contextmanager
+def lab_checkout(run, source: str, may_be_old: bool, say=print):
+    """A checkout of the lab repository's newest default branch, in a folder of its own that is
+    removed afterwards. Made from `source` (bromigos's copy, or a checkout it was told to use),
+    which is only read. `may_be_old`: a run that changes nothing may go on with what `source`
+    has when GitHub can't be reached; one that makes changes stops first."""
+    with tempfile.TemporaryDirectory(prefix="bromigos-lab-") as tmp:
+        lab = os.path.join(tmp, "lab")
+        address = _address(run, source)
+        if not address:
+            raise Problem(f"{source} is not a git checkout with an origin", 2)
+        status, _out, err = run(["git", "clone", "--quiet", "--no-checkout", source, lab])
+        if status != 0:
+            raise Problem(f"couldn't make a checkout of the lab repository from {source}. git said: {said(err) or 'nothing'}", 4)
+        run(["git", "-C", lab, "remote", "set-url", "origin", address])
+        fetched, _out, err = run(["git", "-C", lab, "fetch", "--quiet", "--prune", "origin"])
+        if fetched == 0:
+            run(["git", "-C", lab, "remote", "set-head", "origin", "--auto"])
+        elif not may_be_old:
+            raise Problem(f"couldn't reach the lab repository on GitHub, so nothing was changed. git said: {said(err) or 'nothing'}", 4)
+        else:
+            say("The lab repository couldn't be reached on GitHub: reading the copy on this computer, which may be old.")
+        status, head, _err = run(["git", "-C", lab, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"])
+        if status != 0 or not head.strip().startswith("origin/"):
+            raise Problem("the lab repository's default branch could not be found", 4)
+        status, _out, err = run(["git", "-C", lab, "checkout", "--quiet", "-B", head.strip()[len("origin/"):], head.strip()])
+        if status != 0:
+            raise Problem(f"couldn't check out the lab repository's {head.strip()}. git said: {said(err) or 'nothing'}", 4)
+        yield lab
+
+
+def _alert_file(path: str, where: str, parts: set) -> dict:
+    if os.path.islink(path) or os.path.getsize(path) > MAX_ALERT_FILE:
+        raise Problem(f"{where} is a link or larger than {MAX_ALERT_FILE // 1024} KB: an alert's file is a small file of its own", 2)
+    try:
+        with open(path, encoding="utf-8") as handle:
+            body = json.load(handle)
+    except (OSError, ValueError) as error:
+        raise Problem(f"{where} is not JSON", 2) from error
+    if not isinstance(body, dict) or set(body) - parts:
+        extra = ", ".join(sorted(set(body) - parts)) if isinstance(body, dict) else "not an object"
+        raise Problem(f"{where}: an alert's file has only {', '.join(sorted(parts))} (here: {extra}). The lab's broker adds the channel", 2)
+    return body
+
+
+def alerts(doc: dict, fetch) -> tuple[list, list]:
+    """(counters, rules) of the company's alerts, each {name, where, body}, from the folders its
+    file names. `fetch` gives a repository's folder. A folder that isn't there has none."""
+    counters, rules = [], []
+    for entry in doc.get("alerts") or []:
+        root = os.path.join(fetch(entry["repo"]), *entry["path"].split("/"))
+        for path in sorted(glob.glob(os.path.join(glob.escape(root), COUNTERS, "*.json"))):
+            where = f"{entry['repo']} {entry['path']}/{COUNTERS}/{os.path.basename(path)}"
+            body = _alert_file(path, where, _COUNTER_PARTS)
+            if not isinstance(body.get("name"), str) or not _COUNTER.fullmatch(body["name"]) or not isinstance(body.get("filter"), str):
+                raise Problem(f"{where}: a counter has a name (letters, digits, - and _) and a filter", 2)
+            counters.append({"name": body["name"], "where": where, "body": body})
+        for path in sorted(glob.glob(os.path.join(glob.escape(root), "*.json"))):
+            where = f"{entry['repo']} {entry['path']}/{os.path.basename(path)}"
+            body = _alert_file(path, where, _RULE_PARTS)
+            name = body.get("displayName")
+            if not isinstance(name, str) or not 1 <= len(name) <= 200 or not name.isprintable() or not body.get("conditions"):
+                raise Problem(f"{where}: an alert has a displayName on one line and its conditions", 2)
+            rules.append({"name": name, "where": where, "body": body})
+    for kind, found in (("counters", counters), ("alerts", rules)):
+        names = [f["name"] for f in found]
+        twice = sorted({n for n in names if names.count(n) > 1})
+        if twice:
+            raise Problem(f"two {kind} have the same name: {', '.join(twice)}. Google would take them for one", 2)
+    return counters, rules
+
+
+def _same(want, have) -> bool:
+    """Whether what a file says is what Google has. Google leaves out what is zero or empty,
+    and adds names, times and settings of its own, which don't count."""
+    if isinstance(want, dict):
+        return isinstance(have or {}, dict) and all(_same(v, (have or {}).get(k)) for k, v in want.items())
+    if isinstance(want, list):
+        return isinstance(have or [], list) and len(want) == len(have or []) and all(_same(w, h) for w, h in zip(want, have or []))
+    return want == have if want else not have
 
 
 def lab_keys(run, jwks_file: str = "", issuer: str = "") -> tuple[str, dict]:
@@ -268,8 +424,10 @@ def _json(run, argv: list):
 class Plan:
     """What is there and what to change, read with the founder's gcloud."""
 
-    def __init__(self, run, doc: dict, project: str, issuer: str, jwks: dict, say=None):
+    def __init__(self, run, doc: dict, project: str, issuer: str, jwks: dict, say=None, counters=(), rules=()):
         self.run, self.doc, self.project, self.issuer, self.jwks = run, doc, project, issuer, jwks
+        self.counters, self.rules = list(counters), list(rules)
+        self.files = {"jwks": jwks}     # what a step reads from a file: `{jwks}` in its call is that file's path
         self.say = say or (lambda words: None)
         setup = doc["setup"]
         self.pool, self.provider, self.subject = setup["pool"], setup["provider"], setup["subject"]
@@ -364,6 +522,10 @@ class Plan:
             for entry in roles["events"]:
                 for api in SENDER_APIS.get(entry.get("sender"), ()):
                     uses.setdefault(api, []).append(f"{entry['sender']}'s events")
+        if self.counters:
+            uses.setdefault("logging.googleapis.com", []).append("the alerts' counters")
+        if self.rules:
+            uses.setdefault("monitoring.googleapis.com", []).append("the alerts")
         if roles.get("contacts"):
             uses.setdefault("essentialcontacts.googleapis.com", []).append("essential contacts")
         missing = [a for a in EXCHANGE_APIS if a not in have]
@@ -503,9 +665,37 @@ class Plan:
                 raise Problem(f"broker.acts.topics: {str(topic)[:80]} is not a topic's name", 2)
             if self._read(f"the topic {topic}", self.g("pubsub", "topics", "describe", topic, "--format=json")) is None:
                 self.steps.append((f"make the topic {topic} (its agents may publish to it)", self.g("pubsub", "topics", "create", topic)))
+        # Last, and the counters first: a rule can't be made before the counter it reads.
+        self._missing("counter", self.counters, have, "logging.googleapis.com", ("logging", "metrics"), "name", "--config-from-file")
+        self._missing("alert", self.rules, have, "monitoring.googleapis.com", ("monitoring", "policies"), "displayName", "--policy-from-file")
         self.notes.append("Billing at the billing-account level (roles/billing.viewer) is not given: it sees every project on the account. "
                           "A founder gives it separately if wanted.")
         return self
+
+    def _missing(self, kind: str, wanted: list, have: set, api: str, group: tuple, key: str, flag: str) -> None:
+        """The company's counters, or alerts, that the project doesn't have under their name: made.
+        One it has is left as it is, and said when it isn't what the file says."""
+        if not wanted:
+            return
+        there = self._read(f"the project's {kind}s", self.g(*group, "list", "--format=json")) if api in have else []
+        if not isinstance(there, list):
+            # Made anyway, an alert that is there already would be there twice.
+            self.notes.append(f"The project's {kind}s could not be read, so none is made in this run. gcloud said: {last_error() or 'nothing'}")
+            return
+        for entry in wanted:
+            found = [t for t in there if isinstance(t, dict) and t.get(key) == entry["name"]]
+            if not found:
+                holder = f"{kind}{len(self.files)}"
+                self.files[holder] = entry["body"]
+                self.steps.append((f"make the {kind} \"{entry['name']}\" ({entry['where']})",
+                                   self.g(*group, "create", *([entry["name"]] if kind == "counter" else []), f"{flag}={{{holder}}}")))
+                continue
+            differs = sorted(k for k, v in entry["body"].items() if not any(_same(v, f.get(k)) for f in found))
+            if differs:
+                self.notes.append(f"The {kind} \"{entry['name']}\" is there already, but not as {entry['where']} says ({', '.join(differs)}). "
+                                  "Left as it is; change it in the console, or delete it there and run this again.")
+            if kind == "alert" and all(f.get("enabled") is False for f in found):
+                self.notes.append(f"The alert \"{entry['name']}\" is there, but switched off. Left as it is.")
 
     def _run_as_gone(self, runtimes: list, member: str) -> None:
         """Reconciled like the project's roles: acting as a service account of the project
@@ -593,15 +783,26 @@ def _runtime_of(item: dict, job: bool) -> str:
 
 
 def apply(plan: Plan, say) -> None:
-    """Each step in order, with the public keys in a file of their own for the provider's."""
+    """Each step in order, with the public keys and each alert in a file of its own. A rule whose
+    counter Google doesn't know yet is tried again for a while."""
     with tempfile.TemporaryDirectory(prefix="bromigos-gcloud-") as tmp:
-        jwks_path = os.path.join(tmp, "jwks.json")
-        with open(jwks_path, "w", encoding="utf-8") as handle:
-            json.dump(plan.jwks, handle)
+        paths = {}
+        for name, body in plan.files.items():
+            paths[f"{{{name}}}"] = os.path.join(tmp, f"{name}.json")
+            with open(paths[f"{{{name}}}"], "w", encoding="utf-8") as handle:
+                json.dump(body, handle)
+        patience = KNOWN_WITHIN
         for n, (words, argv) in enumerate(plan.steps, 1):
-            argv = [a.replace("{jwks}", jwks_path) for a in argv]
+            for holder, path in paths.items():
+                argv = [a.replace(holder, path) for a in argv]
             say(f"  working: {words}")              # a slow step is seen to be under way
             status, _out, err = plan.run(argv)
+            if status != 0 and _NOT_KNOWN_YET.search(err or ""):
+                say("  waiting: Google can take ten minutes to know a new counter; trying again every half minute")
+                while status != 0 and _NOT_KNOWN_YET.search(err or "") and patience > 0:
+                    time.sleep(KNOWN_EVERY)
+                    patience -= KNOWN_EVERY
+                    status, _out, err = plan.run(argv)
             if status != 0:
                 left = len(plan.steps) - n
                 raise Problem(f"step {n}, {words}, failed. gcloud said: {said(err) or 'nothing'}. {left} step(s) not made; run the command again once it is fixed "
@@ -621,9 +822,18 @@ def record(path: str, doc: dict, plan: Plan) -> dict:
 
 
 def pull_request(run, lab_repo: str, path: str, company: str, plan: Plan) -> str:
-    """A branch, one commit and the lab repository's pull request; its address, or ''."""
+    """A branch, one commit and the lab repository's pull request; its address, or ''. One
+    that is open already is used, and a run that got only part of the way is finished."""
     branch = f"gcp-connect-{company}"
     rel = os.path.relpath(path, lab_repo)
+    repo = _origin(run, lab_repo)
+    run(["git", "-C", lab_repo, "fetch", "--quiet", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}"])
+    status, out, _err = run(["gh", "pr", "list", "--repo", repo, "--head", branch, "--state", "open", "--json", "url", "--jq", ".[0].url // empty"])
+    already = out.strip() if status == 0 else ""
+    status, pushed, _err = run(["git", "-C", lab_repo, "show", f"refs/remotes/origin/{branch}:{rel}"])
+    with open(path, encoding="utf-8") as handle:
+        if already and status == 0 and pushed == handle.read():
+            return already
     title = f"{company}: its Google Cloud identity is connected ({plan.project})"
     body = (f"`bromigos connect gcloud --company {company} --project {plan.project}` made the company's Google Cloud identity and recorded it "
             f"here: project number {plan.number}, service account `{plan.email}`, the lab's key ids {', '.join(plan.kids)}. Merging this gives "
@@ -632,17 +842,18 @@ def pull_request(run, lab_repo: str, path: str, company: str, plan: Plan) -> str
                  ["git", "-C", lab_repo, "commit", "-m", title, "--", rel], ["git", "-C", lab_repo, "push", "-u", "origin", branch, "--force-with-lease"]):
         status, _out, err = run(argv)
         if status != 0:
-            raise Problem(f"the file is written but the pull request was not opened ({argv[3] if len(argv) > 3 else argv[0]}: {said(err)}): "
-                          f"commit {rel} and open it yourself", 5)
-    status, out, err = run(["gh", "pr", "create", "--repo", _origin(run, lab_repo), "--head", branch, "--title", title, "--body", body])
+            raise Problem(f"Google Cloud is set up, but the pull request was not opened ({argv[3]}: {said(err)}). Run the command again once "
+                          "that is fixed: it finds nothing left to change there and opens it", 5)
+    if already:
+        return already
+    status, out, err = run(["gh", "pr", "create", "--repo", repo, "--head", branch, "--title", title, "--body", body])
     if status != 0:
-        raise Problem(f"the branch {branch} is pushed but gh could not open the pull request: {said(err)}", 5)
+        raise Problem(f"the branch {branch} is pushed but gh could not open the pull request: {said(err)}. Run the command again to open it", 5)
     return out.strip().splitlines()[-1] if out.strip() else ""
 
 
 def _origin(run, lab_repo: str) -> str:
-    status, out, _err = run(["git", "-C", lab_repo, "remote", "get-url", "origin"])
-    found = re.search(r"github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?$", out.strip()) if status == 0 else None
+    found = re.search(r"github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?$", _address(run, lab_repo))
     if not found:
         raise Problem("the lab repository's origin is not a GitHub repository", 5)
     return found.group(1)

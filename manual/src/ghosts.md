@@ -698,16 +698,21 @@ last an hour at most. A founder who owns the project sets it up once, with their
 sign-in, on their own computer:
 
 ```
-bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab --check   # show every change, make none
-bromigos connect gcloud --company example-co --project example-prod --lab-repo ~/lab           # make them, on your yes
-bromigos connect gcloud --company example-co --project example-prod --show                      # what it may do now
+bromigos connect gcloud --company example-co --check   # show every change, make none
+bromigos connect gcloud --company example-co           # make them, on your yes
+bromigos connect gcloud --company example-co --show    # what it may do now
 ```
 
-`~/lab` is your lab repository's checkout: your company's file there says what the identity may
-do. The command reads your lab's public keys with `kubectl` (read-only). Then it reads your
+Your company's file in your lab's repository says what the identity may do, and which project it
+is for. The command fetches that file itself, so you can run it from any folder, and your own
+copies of the repository stay as they are. It reads your lab's public keys with `kubectl`
+(read-only). Then it reads your
 project, with a `reading:` line for each thing it looks at. One of those reads takes about a
-minute, and the line says so. It shows each change in plain words, and makes them only when you say yes, including turning on the Google APIs your company's reads and acts use, so you never open the console for them. Then it fills in your company's file and
-opens the lab repository's pull request; merged, it works. Your sign-in is used for that one run
+minute, and the line says so. It shows each change in plain words, and makes them only when you say yes, including turning on the Google APIs your company's reads and acts use, so you never open the console for them. Alert rules your company keeps in a repository are made too,
+when your project doesn't have them yet. A new one can take Google ten minutes to accept; the
+command waits and says so. Then it fills in your company's file and opens the lab repository's
+pull request; merged, it works. If something fails on the way, run it again: it goes on where it
+stopped. Your sign-in is used for that one run
 and never again. It never gives the identity billing, access control, secrets, or the right to
 create or delete anything: those stay yours. To change what it may do, change the file and run
 it again; it changes only what differs, and takes away what the file no longer gives, including
