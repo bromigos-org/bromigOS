@@ -8,8 +8,9 @@ runs its main with these pictures instead of its own):
 
   app-launcher        the app launcher (Alt+P, rofi) cut from the Wick desktop
   desktop-tour        the hero picture with numbered callouts (1 bar, 2 panels, 3 window, 4 background),
-                      drawn over docs/images/hero-wick.webp (or OUTDIR/masters/hero-wick.png when
-                      render.py drew one there first): no display or desktop, the same PNG each time
+                      drawn over the published hero, docs/images/hero-wick.webp (render.py's
+                      hero-wick): no display or desktop, the same PNG each time. To refresh it,
+                      redraw and publish hero-wick first
   den-world-colours   Wick · Tidewell, Tidewell, Wick · Mire and Mire, a two-by-two sheet
   den-tv              the den TV playing ffmpeg's test pattern, with its hint
   den-colour-themes   one strip of the den in the Wick, Cinder and Rime
@@ -121,14 +122,6 @@ def _callout(d, n, xy, to=None, r=38, s=1.0):
     d.text((x, y + round(2 * s)), str(n), font=f, fill=(0, 0, 0), anchor="mm")
 
 
-def tour_hero(ctx):
-    """The picture the tour draws on: a hero-wick master render.py drew into the same OUTDIR
-    (render.py OUTDIR --only hero-wick first), else the published hero (PUBLISHED_HERO). Never a
-    desktop of its own: the tour needs no display, no nested desktop and no GPU."""
-    fresh = os.path.join(ctx.masters, "hero-wick.png")
-    return fresh if os.path.exists(fresh) else PUBLISHED_HERO
-
-
 def draw_tour(hero, out):
     """The numbered callouts over `hero`, to `out` (a PNG, the hero's size). Same hero, same bytes."""
     from PIL import Image, ImageDraw
@@ -152,13 +145,12 @@ def draw_tour(hero, out):
 
 @R.shot("desktop-tour", "What's on the screen",
       "The Wick desktop (the hero picture) with numbered callouts: 1 the bar, 2 the panels, 3 a window (the "
-      "terminal), 4 the background, the live layer. Drawn over render.py's hero-wick (the published one, or "
-      "a master drawn into the same folder first); no display, the same picture every time.")
+      "terminal), 4 the background, the live layer. Drawn over the published hero-wick "
+      "(docs/images/hero-wick.webp); no display, the same picture every time.")
 def _desktop_tour(ctx, m):
-    hero = tour_hero(ctx)
-    if not os.path.exists(hero):
-        raise RuntimeError(f"no hero picture to draw the tour on: {os.path.relpath(hero, R.ROOT)}")
-    draw_tour(hero, m)
+    if not os.path.exists(PUBLISHED_HERO):
+        raise RuntimeError(f"no hero picture to draw the tour on: {os.path.relpath(PUBLISHED_HERO, R.ROOT)}")
+    draw_tour(PUBLISHED_HERO, m)
 
 
 @R.shot("den-world-colours", "The den in a world's colours",

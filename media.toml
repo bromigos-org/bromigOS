@@ -125,8 +125,7 @@ shown_in = ["manual/src/desktop.md"]
 how = "render"
 job = "manual-pictures"
 pick = "desktop-tour-1600.webp"
-# drawn over the published hero-wick, not a desktop of its own (#655): no display, the same picture each time
-sources = ["docs/images/hero-wick.webp", "tools/screenshots/manual-pictures.py", "tools/screenshots/render.py", "tools/screenshots/scenes/hero.json", "desktop/lib/bromigos_previews.py"]
+sources = ["desktop/waybar/", "desktop/hypr/hyprland.lua", "widgets/", "theme/", "live/live/", "desktop/lib/bromigos_previews.py", "themes/wick/", "tools/screenshots/manual-pictures.py", "tools/screenshots/scenes/hero.json"]
 
 [[assets]]
 id = "widgets"
