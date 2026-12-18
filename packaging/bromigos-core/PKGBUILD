@@ -139,6 +139,9 @@ check() {
   # Wake-on-LAN: the shipped NetworkManager default and udev rule, and bromigos wol
   # against a fake /sys with ethtool and nmcli stood in
   PYTHONPATH="$_root/lib" python -m unittest discover -s "$_root/tests/wake-on-lan"
+  # git's defaults: the shipped file, and the .install's include in /etc/gitconfig, on a stand-in root
+  # with the real git (a bare repository named works, one found by folder doesn't, a person's setting wins)
+  python -m unittest discover -s "$_root/tests/git-defaults"
   # lib/bromigos_drift.py: the DRIFTGLASS shapes Field Kit shares with the installer's TUI (the
   # orb, the emblem, the disk map), from a stand-in bromigos and without one
   PYTHONPATH="$_root/lib" python -m unittest discover -s "$_root/tests/drift"
@@ -243,6 +246,8 @@ package() {
   # and once at the first console or SSH sign-in after an install (profile.d)
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-welcome-console
   install -Dm0644 "$_root"/bin/profile.d/bromigos-welcome.sh "$pkgdir/etc/profile.d/bromigos-welcome.sh"
+  # git's defaults (docs/git-defaults.md): /etc/gitconfig includes them on its first lines (the .install)
+  install -Dm0644 "$startdir/gitconfig" "$pkgdir/usr/share/bromigos/git/gitconfig"
   # the app launcher's entries (docs/menu.md, "In the app launcher")
   install -Dm0644 -t "$pkgdir/usr/share/applications/" "$_root"/core/applications/*.desktop
   # bromigOS's app icons in the hicolor theme every icon theme inherits (theme/app-icons, drawn

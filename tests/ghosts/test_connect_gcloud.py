@@ -1436,10 +1436,10 @@ class OneCommand(unittest.TestCase):
         return code, out.getvalue(), err.getvalue()
 
     def branches(self):
-        return self.git("-C", self.hub, "for-each-ref", "--format=%(refname:short)", "refs/heads/gcp-connect-*").split()
+        return self.git("--git-dir", self.hub, "for-each-ref", "--format=%(refname:short)", "refs/heads/gcp-connect-*").split()
 
     def pushed(self, branch=None):
-        return json.loads(self.git("-C", self.hub, "show", f"{branch or self.branches()[0]}:{GC.FILE_DIR}/example-co.json"))
+        return json.loads(self.git("--git-dir", self.hub, "show", f"{branch or self.branches()[0]}:{GC.FILE_DIR}/example-co.json"))
 
     def test_no_other_option_is_needed_and_the_branch_starts_at_the_newest_default(self):
         with tempfile.TemporaryDirectory() as elsewhere, contextlib.chdir(elsewhere):
@@ -1449,7 +1449,7 @@ class OneCommand(unittest.TestCase):
         self.assertIn("https://github.com/example-org/lab/pull/7", out)
         self.assertIn("in example-prod", out, "the project is the file's")
         (branch,) = self.branches()
-        self.assertEqual(self.git("-C", self.hub, "rev-parse", f"{branch}^"), self.git("-C", self.hub, "rev-parse", "trunk"))
+        self.assertEqual(self.git("--git-dir", self.hub, "rev-parse", f"{branch}^"), self.git("--git-dir", self.hub, "rev-parse", "trunk"))
         self.assertEqual((self.pushed()["note"], self.pushed()["broker"]["held"]), ("newer", False))
 
     def test_the_work_in_the_given_checkout_never_counts(self):
@@ -1501,9 +1501,9 @@ class OneCommand(unittest.TestCase):
         self.git("clone", "--quiet", "--branch", branch, self.hub, theirs)
         self.commit(theirs, dict(self.pushed(), note="a reviewer's"))
         self.git("-C", theirs, "push", "--quiet", "origin", branch)
-        tip = self.git("-C", self.hub, "rev-parse", branch)
+        tip = self.git("--git-dir", self.hub, "rev-parse", branch)
         code, out, _err = self.run_cli(FakeTools(set_up=True), "--yes")
-        self.assertEqual((code, self.git("-C", self.hub, "rev-parse", branch), len(self.prs)), (0, tip, 1))
+        self.assertEqual((code, self.git("--git-dir", self.hub, "rev-parse", branch), len(self.prs)), (0, tip, 1))
         self.assertIn("Someone has changed it: read it before you merge it", out)
         self.assertNotIn("the identity works", out)
         # The lab's file changes meanwhile: a branch of its own, and the older one is named.
@@ -1512,7 +1512,7 @@ class OneCommand(unittest.TestCase):
         code, out, _err = self.run_cli(FakeTools(set_up=True), "--yes")
         self.assertEqual((code, len(self.branches()), len(self.prs)), (0, 2, 2))
         self.assertIn("An earlier run's pull request is open too: https://github.com/example-org/lab/pull/7", " ".join(out.split()))
-        self.assertEqual(self.git("-C", self.hub, "rev-parse", branch), tip)
+        self.assertEqual(self.git("--git-dir", self.hub, "rev-parse", branch), tip)
         # Closed, with the reviewer's change on its branch: not opened again as if it were ours.
         self.git("-C", self.seed, "reset", "--quiet", "--hard", "HEAD^")
         self.git("-C", self.seed, "push", "--quiet", "--force", "origin", "trunk")

@@ -598,7 +598,7 @@ class HostOverGhost(Base):
         changed = host.follow()
         self.assertEqual([r["state"] for r in changed], ["pr_open"])
         self.assertEqual(changed[0]["pr"], "example-co/widgets#35")
-        self.assertIn("builder/exa-7", git("-C", str(self.remote), "branch", "--list"))
+        self.assertIn("builder/exa-7", git("--git-dir", str(self.remote), "branch", "--list"))
         create = next(c for c in self.gh_calls() if c[:2] == ["pr", "create"])
         body = create[create.index("--body") + 1]
         self.assertIn(bid, body)

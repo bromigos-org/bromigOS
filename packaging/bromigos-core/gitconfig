@@ -1,0 +1,9 @@
+# bromigOS's defaults for git on every computer (docs/git-defaults.md). /etc/gitconfig includes
+# this file on its first lines, so anything after it there, and your own ~/.gitconfig or a
+# repository's .git/config, wins over it. Shipped by bromigos-core: don't edit it here.
+
+[safe]
+	# A bare repository is used only when it is named: --git-dir=…, GIT_DIR, or -c
+	# safe.bareRepository=all. A bare repository a clone brings inside its files is never
+	# picked up by running git in that folder.
+	bareRepository = explicit

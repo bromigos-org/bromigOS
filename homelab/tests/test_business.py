@@ -809,7 +809,7 @@ class TicketsTests(unittest.TestCase):
             self.assertEqual(json.loads(out)["pull_request"], "https://git.example.org/example/lab/pull/7")
             self.assertEqual(git(repo, "rev-parse", "--abbrev-ref", "HEAD"), "business-example-co-tickets")
             self.assertEqual(git(repo, "show", "--name-only", "--format=", "HEAD"), "helm/plane/values.yaml")
-            self.assertIn("business-example-co-tickets", git(remote, "branch"))
+            self.assertIn("business-example-co-tickets", git(remote, "--git-dir", str(remote), "branch"))
             self.assertIn("pr create --head business-example-co-tickets", log.read_text())
 
     def test_adopt_reads_the_tickets(self):

@@ -23,6 +23,13 @@ when it's cut.
   server's Minecraft port). Every server gets the fix with its next update. A game hosted
   through Pelican's Wings now needs its port in `public_tcp`/`public_udp`, as the docs said.
 
+- **Hardening: git uses a bare repository only when it is named.** bromigos-core sets
+  `safe.bareRepository = explicit` as a system-wide default (an include at the top of
+  `/etc/gitconfig`; your own `~/.gitconfig` wins). Running git in a folder that is a bare
+  repository, such as one a clone brought among its files, no longer uses it; `--git-dir`,
+  `GIT_DIR` and worktrees of bare clones work as before. What was tried and how to turn it off:
+  docs/git-defaults.md.
+
 <!-- releases: tools/release/release.py adds each release below this line, newest first -->
 
 ## [0.1.9] - 2026-12-14
