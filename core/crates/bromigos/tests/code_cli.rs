@@ -1,7 +1,7 @@
-//! `bromigos code` end to end, in a sandbox: a temp HOME and a PATH holding a stub
-//! `ghost`. The stub stands in for ghost (package bromigos-ghost, /usr/bin/ghost): it
-//! records the folder it started in and the arguments it got, and nothing else. The
-//! real ghost is never run here.
+//! Launcher tests with a temporary HOME and a local executable. The package installs
+//! /usr/bin/ghost as an executable entry point (packaging/bromigos-ghost/PKGBUILD,
+//! package()). The stub checks the process boundary by recording cwd and argv.
+//! Kernel checks below exercise failures before the entry point can run.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -68,6 +68,7 @@ impl Sandbox {
             .env("XDG_RUNTIME_DIR", self.p("run"))
             .env("BROMIGOS_LIB_BIN", self.p("lib"))
             .env("BROMIGOS_NO_PREVIEWS", "1")
+            .env("BROMIGOS_GHOST_HARNESS", self.p("no-such-ghost"))
             .env("PATH", self.p("bin"));
         c
     }
@@ -187,9 +188,7 @@ fn code_finds_ghost_where_its_package_puts_it() {
 fn code_without_ghost_says_how_to_install_it() {
     let s = Sandbox::new();
     // nothing on PATH, nothing where the package would put it
-    let mut c = s.cmd(&s.p("project"), &["code"]);
-    c.env("BROMIGOS_GHOST_HARNESS", s.p("no-such-ghost"));
-    let o = output(c);
+    let o = output(s.cmd(&s.p("project"), &["code"]));
     assert_eq!(o.status.code(), Some(127));
     let err = stderr(&o);
     assert!(err.contains("isn't installed"), "{err}");
@@ -212,8 +211,7 @@ fn broken_ghost_first(s: &Sandbox, interp: &Path) -> PathBuf {
 fn code_run_with_first(s: &Sandbox, first: PathBuf) -> Output {
     let mut c = s.cmd(&s.p("project"), &["code", "run"]);
     let path = std::env::join_paths([first, s.p("bin")]).unwrap();
-    c.env("PATH", path)
-        .env("BROMIGOS_GHOST_HARNESS", s.p("no-such-ghost"));
+    c.env("PATH", path);
     output(c)
 }
 
@@ -224,6 +222,12 @@ fn started_the_stub(s: &Sandbox, o: &Output) {
         Some(s.p("project").canonicalize().unwrap())
     );
     assert_eq!(s.log()[1..], ["run"]);
+}
+
+fn assert_ghost_exec_error(first: &Path, expected: std::io::ErrorKind) {
+    let _g = FORK.lock().unwrap_or_else(|e| e.into_inner());
+    let err = Command::new(first.join("ghost")).spawn().unwrap_err();
+    assert_eq!(err.kind(), expected);
 }
 
 #[test]
@@ -240,6 +244,7 @@ fn code_skips_a_ghost_it_may_not_run() {
         fs::set_permissions(&interp, fs::Permissions::from_mode(0o644)).unwrap();
     }
     let first = broken_ghost_first(&s, &interp);
+    assert_ghost_exec_error(&first, std::io::ErrorKind::PermissionDenied);
     let o = code_run_with_first(&s, first);
     started_the_stub(&s, &o);
 }
@@ -251,6 +256,7 @@ fn code_skips_a_ghost_whose_interpreter_is_missing() {
     let s = Sandbox::new();
     s.stub_ghost();
     let first = broken_ghost_first(&s, &s.p("lib/no-such-interp"));
+    assert_ghost_exec_error(&first, std::io::ErrorKind::NotFound);
     let o = code_run_with_first(&s, first);
     started_the_stub(&s, &o);
 }

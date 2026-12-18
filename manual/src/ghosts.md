@@ -1037,10 +1037,10 @@ cd your-project && bromigos code
 
 `bromigos code` starts ghost in the folder you are in. It finds `ghost` on your `PATH`, or
 where the `bromigos-ghost` package puts it (`/usr/lib/ghost-shift/harness/bin/ghost.mjs`).
-Everything after `code` goes to ghost as it is: `bromigos code run "fix the tests"` is
-`ghost run "fix the tests"`, and `bromigos code -- --help` shows ghost's own help.
-`bromigos code` picks no models and names no gateway. ghost uses whatever `ghost setup`
-connected it to. Typing `ghost` yourself works the same.
+Pass ghost arguments after `code`. For example, `bromigos code run "fix the tests"` runs
+`ghost run "fix the tests"`. Use `bromigos code --help` for launcher help and
+`bromigos code -- --help` for ghost's own help. Ghost uses the models you connected with
+`ghost setup`.
 
 ### Tickets from ghost
 

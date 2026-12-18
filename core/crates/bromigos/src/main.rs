@@ -120,9 +120,10 @@ enum Cmd {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<OsString>,
     },
-    /// ghost, the coding agent, in this folder: starts a ghost session in the current
-    /// directory. Anything after `code` goes to ghost as it is (`bromigos code -- --help`:
-    /// ghost's own help). Package bromigos-ghost; `bromigos ghost setup` connects it first
+    /// Start ghost, the coding agent, in the current directory.
+    ///
+    /// Install the bromigos-ghost package and run `ghost setup` to connect your models.
+    /// Pass ghost arguments after `code`. Use `bromigos code -- --help` for ghost's own help.
     Code {
         /// ghost's own arguments (none: a session here)
         #[arg(
