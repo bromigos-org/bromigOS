@@ -1061,6 +1061,16 @@ ghost has its own colours for dark and light terminals. To use another theme, pi
 the session, and ghost keeps your choice. To turn colour off in ghost's own messages, set
 `NO_COLOR`.
 
+### Repositories with their own settings
+
+A repository can carry its own settings for coding agents (`opencode.json` or a `.opencode`
+folder), and they can run programs as you. The first time you start ghost in such a
+repository, it shows what they would do and asks. Say yes only if you trust everyone who
+can change that repository. If you say no, ghost works there with your own settings.
+
+If those files change later, ghost asks again. `ghost trust` shows the settings and your
+answer, and `ghost trust --list` shows every answer you gave.
+
 ### Tickets from ghost
 
 ghost can file work it finds as tickets in your company's tracker, the same way your
