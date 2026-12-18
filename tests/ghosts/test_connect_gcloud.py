@@ -1121,6 +1121,28 @@ class RunAsPower(GcloudCase):
             if code_is == 0:
                 self.assertIn("could not be read, so `auto` is not known in full", " ".join(out.split()))
 
+    def test_a_right_is_never_taken_on_a_read_that_failed(self):
+        """One role that can't be read for a moment, under `auto`: the run stops and says so."""
+        role = "roles/some.role"
+        for also, lists in ((None, True), (None, False), ("roles/editor", True)):
+            tools = self.tools(roles={self.API: [role, *([also] if also else [])]}, acting={"api-runtime"})
+
+            def run(argv, stdin=None, tools=tools, lists=lists):
+                if argv[:5] == ["gcloud", "iam", "roles", "describe", role] or not lists and argv[:3] == ["gcloud", "run", "jobs"]:
+                    return 1, "", "ERROR: UNAVAILABLE: 503"
+                return tools(argv, stdin)
+            code, out, err = self.ask(run, "auto")
+            if also:
+                self.assertEqual((code, [c[3] for c in tools.changes()]), (0, ["remove-iam-policy-binding"]), "known to hold too much all the same")
+                continue
+            self.assertEqual((code, tools.changes()), (3, []), out)
+            self.assertIn(f"role {role} could not be read, so it isn't certain", err)
+        # Without a right there already, it is left out and said.
+        tools = self.tools(roles={self.API: [role]}, acting=set())
+        code, out, _err = self.ask(lambda argv, stdin=None: (1, "", "503") if argv[:5] == ["gcloud", "iam", "roles", "describe", role] else tools(argv, stdin), "auto")
+        self.assertEqual((code, tools.changes()), (0, []))
+        self.assertIn("can't be read, so what it gives isn't known", " ".join(out.split()))
+
     def test_one_that_became_strong_loses_its_right_whatever_the_lists_say(self):
         other = "other@example-prod.iam.gserviceaccount.com"
         tools = self.tools(roles={self.API: ["roles/editor"]}, acting={"api-runtime", "other"}, fail="run jobs list")

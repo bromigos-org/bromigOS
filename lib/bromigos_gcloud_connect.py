@@ -928,11 +928,15 @@ class Plan:
                            for m in b.get("members") or []}):
             self.notes.append(f"This one also has a right on {self.email}: {who}. Left as it is; take it away in the console if it should not.")
         runtimes, listed = [], roles.get("run_as") or []
+        held_now = {a for a, b in self.policies.items() if any(x.get("role") == "roles/iam.serviceAccountUser" and member in (x.get("members") or [])
+                                                               for x in b.get("bindings") or [])}
         for runtime in self.runtime_accounts(listed):
             why = self._too_much(runtime) if runtime in accounts else "the project has no such service account"
             if why and (runtime in listed or runtime.endswith("@developer.gserviceaccount.com")):
                 raise Problem(f"roles.run_as: {runtime} can't be one of them: {why}. Whoever can change a service that runs as it could use that, so nothing more "
                               "was changed", 2)
+            if why and runtime in held_now:
+                self._sure(runtime)
             if why:
                 self.notes.append(f"A Cloud Run service or job runs as {runtime}, which is not given: {why}. Whoever can change that service could use it.")
                 continue
@@ -1059,6 +1063,16 @@ class Plan:
                         return f"its {b['role']} on {'itself' if target == account else target} {strong}"
         return ""
 
+    def _sure(self, account: str) -> None:
+        """Before a right that is there is taken from an account for what its roles hold: every one
+        of them was read. One that wasn't, perhaps for a moment, stops the run."""
+        unread = [role for role in {*self._held(account), *(str(b.get("role")) for policy in self.policies.values() for b in policy.get("bindings") or []
+                                                            if f"serviceAccount:{account}" in (b.get("members") or []))}
+                  if role not in ("roles/owner", "roles/editor") and self._of_role(role) is None]
+        if unread and not any(self._strong(role) for role in self._held(account) if role not in unread):
+            raise Problem(f"{account}'s role {sorted(unread)[0]} could not be read, so it isn't certain whether the agents may keep running code as it. Nothing more was "
+                          "changed; run the command again, or name the accounts in roles.run_as", 3)
+
     def _users_of(self, account: str) -> list:
         """Who may act as a service account or make its tokens, and by which role."""
         acts = re.compile(r"^iam\.serviceAccounts\.(actAs|getAccessToken|getOpenIdToken|signBlob|signJwt|implicitDelegation)$|^iam\.serviceAccountKeys\.create$")
@@ -1079,6 +1093,8 @@ class Plan:
         for account in sorted(set(self.policies) - set(runtimes) - {self.email}):
             given = [b for b in self.policies[account].get("bindings") or [] if b.get("role") == "roles/iam.serviceAccountUser" and member in (b.get("members") or [])]
             why = "roles.run_as no longer gives it" if self.runtimes_known else self._too_much(account) if given else ""
+            if given and not self.runtimes_known and why:
+                self._sure(account)
             if why and any(not b.get("condition") for b in given):
                 self.steps.append((f"stop it making Cloud Run revisions as {account} ({why})",
                                    self.g("iam", "service-accounts", "remove-iam-policy-binding", account, "--role=roles/iam.serviceAccountUser",
