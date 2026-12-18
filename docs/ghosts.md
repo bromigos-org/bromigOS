@@ -626,6 +626,20 @@ bromigos connect token --company example-co --name studio --project drafts-1
 
 The secret is asked without being shown (or read from a pipe, one value a line). It is never an option, never in a command line or the shell's history, and never kept on this computer. The lab's receiver writes it where the broker reads it (`POST /v1/connect/tools/store`) and answers with how each value ends and the row to watch. The command then waits until the lab itself reports that row connected after the time the lab takes (about seven minutes), and says so. A row the lab refuses ends with its reason (exit 3); no report in time ends with exit 5 and a pointer to `bromigos lab doctor`. Which names a company takes is the lab's to say: an unknown one is refused by name, with the names it does take. `--no-wait` stops after the hand-over.
 
+**Connecting Stripe for payment tests.** Testing payments needs a key from Stripe's test mode. A founder hands one to the lab with one command:
+
+```text
+bromigos connect stripe --company example-co
+```
+
+It asks for the key without showing it (or reads one line from a pipe). In Stripe's dashboard, turn on Test mode and copy the secret key under Developers, API keys. Then:
+
+1. Only a test key is taken: a secret key that starts `sk_test_`, or a restricted key that starts `rk_test_`. A live key (`sk_live_`, `rk_live_`) moves real money, so it is refused before anything is sent, to Stripe or to the lab. A publishable key (`pk_`) is refused too: it isn't a secret.
+2. Stripe is asked whether it accepts the key: one read of the test account's balance (`GET https://api.stripe.com/v1/balance`, the key as the user name). A key Stripe refuses is not stored, and neither is a restricted key that may not read the balance (give it Balance: Read) or a key Stripe can't be asked about right now. The response must include the available and pending balances and confirm test mode. A redirect, malformed response, response over 64 KiB, or response that arrives after the 20-second request deadline is refused. Exit 3.
+3. The lab's receiver keeps it as the company's `stripe` connection (`POST /v1/connect/tools/store`), and the command waits for the lab's report as `connect token` does. `--no-wait` stops after the hand-over.
+
+The key is never printed: the command says only how it ends, and nothing of what Stripe answers but its status. The lab's settings must name a `stripe` connection for the company, as they name every token; a lab that doesn't refuses it by name.
+
 ## Jobs and making things
 
 **`bromigos ghosts schedule`** lists each company's scheduled jobs: on or paused, the model each runs on (Claude, the lab's model, or the lab's gateway), and its next run. It reads `GET /v1/schedules`.
