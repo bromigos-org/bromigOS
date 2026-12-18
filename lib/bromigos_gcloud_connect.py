@@ -20,6 +20,9 @@ own gcloud sign-in on this computer, which is used for this one run and never ag
     Workspace Events API turned on for it), the service account subscribe on the
     subscription, and an alert topic's Pub/Sub notification channel. Made here, with the
     founder's sign-in; the service account gets no permission to make or grant them;
+  * the company's alerts (`alerts`): each alert rule, and each counter of log lines a rule
+    reads, that is kept as a file in one of the company's repositories and is not in the
+    project yet. One that is there is never changed;
   * the project's essential contacts (`roles.contacts`): who Google writes to about
     billing, legal terms, suspensions and technical notices (the agents' mailbox, so
     those notices reach the company's agents and the money ones its founders).
@@ -33,17 +36,28 @@ acting as a runtime account `roles.run_as` no longer gives.
 
 Afterwards it records the project number, the service account and the key ids in the
 company's file, marks it connected, and opens the lab repository's pull request; once that
-is merged, the broker's pod gets its token and the identity works.
+is merged, the broker's pod gets its token and the identity works. The file is read and
+changed in a checkout of its own, made from the lab repository's newest default branch and
+removed afterwards (`fresh_checkout`), so no checkout of the founder's is touched.
+
+Two rules hold throughout. A read that failed is never "it isn't there": the run stops, or
+leaves that part alone and says so. And nothing is written, in Google or in the repository,
+without a yes to a plan that showed exactly what.
 
 Standard library only; gcloud, kubectl, git and gh are run as programs.
 """
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
+import time
+import typing
 
 EXCHANGE_APIS = ("iam.googleapis.com", "iamcredentials.googleapis.com", "sts.googleapis.com")
 # The Google APIs each of the broker's reads and acts calls (the engine's
@@ -88,6 +102,24 @@ SENDERS = {"monitoring": "serviceAccount:service-{number}@gcp-sa-monitoring-noti
 SENDER_APIS = {"meet": ("workspaceevents.googleapis.com",)}
 CHANNEL_NAME = "Agents' event bus"
 FILE_DIR = os.path.join("helm", "agent-broker", "gcp")
+# The company's alerts (`alerts`): where its rules are kept, and what a file may hold. No
+# rule names a channel: the lab's broker adds it. Counters are in a folder of their own
+# beside the rules.
+_REPO_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}")
+_FOLDER = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}(/[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}){0,7}")
+COUNTERS = "metrics"
+_COUNTER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}")
+_ALERT_FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.json")
+_RULE_PARTS = {"displayName", "documentation", "userLabels", "conditions", "combiner", "severity", "alertStrategy"}
+_COUNTER_PARTS = {"name", "description", "filter", "metricDescriptor", "labelExtractors", "valueExtractor", "bucketOptions"}
+MAX_ALERT_FILE = 64 * 1024
+# Google refuses a rule whose counter it doesn't know yet, for up to ten minutes after the
+# counter was made ("Cannot find metric(s) that match type = ...").
+_NOT_KNOWN_YET = re.compile(r"cannot find (any )?metric", re.I)
+KNOWN_WITHIN, KNOWN_EVERY = 15 * 60, 30
+# An API that was just turned on can take a few minutes to answer.
+READY_WITHIN, READY_EVERY = 5 * 60, 15
+_ACCOUNT = re.compile(r"[A-Za-z0-9._%+-]{1,128}@[A-Za-z0-9.-]{1,253}")
 _PROJECT = re.compile(r"[a-z][a-z0-9-]{4,28}[a-z0-9]")
 _NAME = re.compile(r"[a-z][a-z0-9-]{2,30}[a-z0-9]")
 _ROLE = re.compile(r"roles/[a-zA-Z0-9_.]{3,100}")
@@ -98,14 +130,54 @@ _ISSUER = re.compile(r"https://[A-Za-z0-9.-]{1,200}(:[0-9]{1,5})?(/[A-Za-z0-9._~
 _TOPIC = re.compile(r"[A-Za-z][A-Za-z0-9._~+%-]{2,254}")
 _EMAIL = re.compile(r"[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com")
 _RUNTIME = re.compile(r"[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com|[0-9]{6,20}-compute@developer\.gserviceaccount\.com")
-# Roles that a word below would refuse but that read metadata only: Secret
-# Manager's viewer lists secrets and their versions' times, and has no access
-# to a value.
-_METADATA_ONLY = ("roles/secretmanager.viewer",)
-# Never granted by this command, whatever a file says: the founders' areas.
-_NEVER = re.compile(r"(owner|editor|admin|iam\.|securityAdmin|secretmanager|billing\.(admin|user)|serviceAccountKeyAdmin|"
-                    r"serviceAccountTokenCreator|workloadIdentityPoolAdmin|resourcemanager|\.setIamPolicy|\.delete$|\.create$|"
-                    r"actAs$|getData$|objects\.get$)")
+# All that a company's file may ask for: the roles and permissions the broker's own reads and
+# acts use (agents docs/gcp.md). One more is a change here, reviewed, never a line in a file.
+# None gives access to anything, reads a secret's value or a log, or creates or deletes
+# anything. They are not harmless: some show error messages with people's details in them, a
+# service's plain settings, or a scheduled call's headers and body, and AT_WORST says what the
+# ones that change something could do.
+READ_ROLES = frozenset(f"roles/{name}" for name in (
+    "monitoring.viewer", "errorreporting.viewer", "run.viewer", "cloudbuild.builds.viewer", "cloudscheduler.viewer", "pubsub.viewer",
+    "dns.reader", "certificatemanager.viewer", "containeranalysis.occurrences.viewer", "securitycenter.findingsViewer", "secretmanager.viewer",
+    "container.clusterViewer"))
+ACT_PERMISSIONS = frozenset(f"{resource}.{verb}" for resource, verbs in {
+    "run.services": "get list update", "run.revisions": "get list", "run.jobs": "get list run", "run.executions": "get list",
+    "run.operations": "get list", "run.locations": "list",
+    "monitoring.alertPolicies": "get list update",
+    "errorreporting.groups": "list", "errorreporting.groupMetadata": "get update",
+    "pubsub.topics": "get list",
+    "cloudscheduler.jobs": "get list pause enable run", "cloudscheduler.locations": "list",
+    "cloudtrace.traces": "list",
+    "compute.forwardingRules": "list", "compute.globalForwardingRules": "list", "compute.sslCertificates": "list",
+}.items() for verb in verbs.split())
+# Asked for by files from before 18 December 2026, and what took their place.
+REPLACED = {"pubsub.topics.publish": "publishing is given on each topic of broker.acts.topics alone, so leave it out",
+            "roles/cloudtrace.user": "the permission cloudtrace.traces.list in roles.act does what it was for",
+            "roles/compute.viewer": "the compute permissions in roles.act do what it was for"}
+AT_WORST = {
+    "run.services.update": "run any code as each account of roles.run_as, so read and change whatever that account can, its secrets included; send a service's "
+                           "traffic to an old version, stop it, or scale it up at a cost",
+    "run.jobs.run": "start any Cloud Run job, as that job's own account, as often as it likes: a migration, a clean-up (it can't change what the job runs)",
+    "cloudscheduler.jobs.run": "make any scheduled call now",
+    "cloudscheduler.jobs.pause": "stop any scheduled call, such as a backup or a sweep",
+    "monitoring.alertPolicies.update": "switch off or rewrite any alert, so that an outage or a break-in goes unseen, or send it to another channel",
+}
+# What a runtime account may not have: whoever can put code on a service of its could use it to
+# give itself more. Roles are judged by what they hold, Google's own too, not by their names.
+_TOO_MUCH = re.compile(r"\.setIamPolicy$|^iam\.serviceAccounts\.(actAs|getAccessToken|getOpenIdToken|signBlob|signJwt|implicitDelegation)$"
+                       r"|^iam\.serviceAccountKeys\.create$|^iam\.roles\.(create|update)$|^iam\.workloadIdentityPool(s|Providers)\.(create|update)$"
+                       r"|^cloudbuild\.builds\.create$|^deploymentmanager\.deployments\.(create|update)$"
+                       r"|^compute\.(instances\.setMetadata|projects\.setCommonInstanceMetadata)$|^container\.pods\.exec$")
+# Not refused, but said beside the account's name.
+_WORTH_SAYING = ((re.compile(r"^secretmanager\.versions\.access$"), "it can read every secret of the project"),
+                 (re.compile(r"^firebaseauth\.users\.(create|update|delete)$"), "it can change people's sign-ins"))
+# How this command knows what it made itself; anything else of that name is someone's, and is
+# never rewritten without a word. This guards against a mistake in a name, not against someone
+# who may already write descriptions in the project.
+ACCOUNT_MARK = "The company's agents, through the lab's account broker. No key: workload identity only."
+POOL_MARK = "The lab's account broker, by its own service-account tokens"
+ROLE_MARK = " Made by bromigos connect gcloud."
+MAX_ROLE_WORDS = 300        # Google's longest description of a custom role
 
 
 class Problem(Exception):
@@ -144,6 +216,40 @@ def quiet(run):
     return runner
 
 
+def signed_in(run) -> tuple:
+    """(account, runner) of this computer's gcloud: the account it uses now, and a runner that
+    names it on every gcloud call, so switching gcloud's account half way changes nothing here.
+    A setting that would have gcloud act as someone else all the same is refused."""
+    # gcloud takes these over the account it is told to use, and doesn't list all of them.
+    given = sorted(name for name in os.environ if name.startswith("CLOUDSDK_AUTH_") and os.environ[name])
+    if given:
+        raise Problem(f"{', '.join(given)} is set here, and gcloud would act as that instead of your account: unset it, then run this again", 3)
+    status, out, err = run(["gcloud", "config", "list", "--format=json"])
+    try:
+        settings = json.loads(out or "{}") if status == 0 else None
+        account = (settings.get("core") or {}).get("account") or ""
+        other = sorted(set(settings.get("auth") or {}) & {"impersonate_service_account", "access_token_file", "credential_file_override", "login_config_file"})
+        elsewhere = sorted(settings.get("api_endpoint_overrides") or {})
+    except (ValueError, AttributeError) as error:
+        raise Problem(f"gcloud's settings on this computer could not be read. gcloud said: {said(err) or 'nothing'}", 3) from error
+    if other:
+        raise Problem(f"this computer's gcloud is set to act as another identity than its account (auth/{', auth/'.join(other)}): unset that "
+                      "(`gcloud config unset`, or its CLOUDSDK_AUTH_ variable), then run this again", 3)
+    if elsewhere:
+        raise Problem(f"this computer's gcloud sends calls for {', '.join(elsewhere)} to another address than Google's: unset api_endpoint_overrides, "
+                      "then run this again", 3)
+    if not account:
+        raise Problem("this computer's gcloud is not signed in: `gcloud auth login` as an owner of the project, then run this again", 3)
+    if not _ACCOUNT.fullmatch(account):
+        raise Problem("gcloud's account on this computer is not an address", 3)
+
+    def runner(argv, stdin=None):
+        if argv and argv[0] == "gcloud":
+            argv = [*argv, f"--account={account}"]
+        return run(argv, stdin) if stdin is not None else run(argv)
+    return account, runner
+
+
 def load_file(lab_repo: str, company: str) -> tuple[str, dict]:
     """(path, document) of the company's file, checked."""
     path = os.path.join(lab_repo, FILE_DIR, f"{company}.json")
@@ -151,8 +257,8 @@ def load_file(lab_repo: str, company: str) -> tuple[str, dict]:
         with open(path, encoding="utf-8") as handle:
             doc = json.load(handle)
     except FileNotFoundError as error:
-        raise Problem(f"there is no {os.path.join(FILE_DIR, company + '.json')} in {lab_repo}: give --lab-repo the lab repository's checkout, "
-                      "where the company's Google Cloud file is", 2) from error
+        raise Problem(f"there is no {os.path.join(FILE_DIR, company + '.json')} in the lab repository ({lab_repo}): that file says what "
+                      f"{company}'s agents may do in its Google Cloud project. Is --company the company's short name?", 2) from error
     except ValueError as error:
         raise Problem(f"{path} is not JSON", 2) from error
     if not isinstance(doc, dict) or doc.get("company") != company:
@@ -175,10 +281,11 @@ def load_file(lab_repo: str, company: str) -> tuple[str, dict]:
     if act and (not isinstance(act, dict) or not _ROLE_ID.fullmatch(str(act.get("id") or ""))
                 or not all(isinstance(p, str) and _PERMISSION.fullmatch(p) for p in act.get("permissions") or [])):
         raise Problem(f"{path}: roles.act is {{id, title, description, permissions}}", 2)
-    for name in read + list(act.get("permissions") or []):
-        if _NEVER.search(name) and name not in _METADATA_ONLY:
-            raise Problem(f"{path}: {name} is never given to the agents' identity (the founders' areas: IAM, secrets, billing, "
-                          "creating or deleting anything)", 2)
+    for name in [n for n in read if n not in READ_ROLES] + [n for n in act.get("permissions") or [] if n not in ACT_PERMISSIONS]:
+        if name in REPLACED:
+            raise Problem(f"{path}: {name} is no longer given: {REPLACED[name]}", 2)
+        raise Problem(f"{path}: {name} isn't one of the roles and permissions the agents' identity may have (docs/ghosts.md, \"The company's "
+                      "Google Cloud identity\")", 2)
     for entry in roles.get("contacts") or []:
         cats = entry.get("categories") if isinstance(entry, dict) else None
         if (not isinstance(entry, dict) or set(entry) - {"email", "categories"} or not isinstance(entry.get("email"), str)
@@ -194,7 +301,192 @@ def load_file(lab_repo: str, company: str) -> tuple[str, dict]:
                 or not isinstance(entry.get("channel", False), bool) or (entry.get("channel") and entry["sender"] != "monitoring")):
             raise Problem(f"{path}: roles.events is [{{topic, subscription, sender: monitoring | gmail | meet, channel: true | false}}] "
                           "(a channel only for Cloud Monitoring's alerts)", 2)
+    listed = doc.get("alerts", [])
+    for entry in listed if isinstance(listed, list) else [None]:
+        if (not isinstance(entry, dict) or set(entry) != {"repo", "path"} or not all(isinstance(v, str) for v in entry.values())
+                or not _REPO_NAME.fullmatch(entry["repo"]) or not _FOLDER.fullmatch(entry["path"])):
+            raise Problem(f"{path}: alerts is [{{repo, path}}], a repository's name and the folder in it that holds the alert rules", 2)
     return path, doc
+
+
+def project_of(path: str, doc: dict, given: str = "") -> str:
+    """The project: the company's file's, or the one given for a file that names none. One given
+    beside the file's must be the same, and no other company's file may name it."""
+    named = doc["broker"].get("project") or ""
+    if given and named and given != named:
+        raise Problem(f"{doc['company']}'s file is for the project {named}, not {given}", 2)
+    project = named or given
+    if not project:
+        raise Problem(f"{doc['company']}'s file names no Google Cloud project (broker.project): give it with --project", 2)
+    if not isinstance(project, str) or not _PROJECT.fullmatch(project):
+        raise Problem(f"{doc['company']}'s file: broker.project is not a Google Cloud project's id", 2)
+    folder = os.path.dirname(path)
+    for other in sorted(os.listdir(folder)):
+        if other.endswith(".json") and other != os.path.basename(path):
+            try:
+                with open(os.path.join(folder, other), encoding="utf-8") as handle:
+                    theirs = json.load(handle)["broker"].get("project")
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+                raise Problem(f"{FILE_DIR}/{other!a} can't be read, so it isn't certain that {project} is {doc['company']}'s alone", 2) from error
+            if theirs == project:
+                raise Problem(f"{FILE_DIR}/{other!a} names the project {project} too: one project is one company's", 2)
+    return project
+
+
+def repository(name: str, say=print) -> str:
+    """The folder of one of the company's repositories: bromigos's own copy, brought up to date
+    (bromigos_homelab.managedrepos), or the folder $BROMIGOS_<NAME>_REPO names, as it is."""
+    env = f"BROMIGOS_{name.upper().replace('-', '_')}_REPO"
+    given = os.environ.get(env, "")
+    if given and os.path.isdir(os.path.expanduser(given)):
+        return os.path.expanduser(given)
+    try:
+        from bromigos_homelab import managedrepos
+    except ImportError:
+        # In a checkout the lab's code is beside this folder; installed, it comes with bromigos-lab.
+        checkout = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "homelab", "lib")
+        if os.path.isdir(checkout) and checkout not in sys.path:
+            sys.path.append(checkout)
+        try:
+            from bromigos_homelab import managedrepos
+        except ImportError as error:
+            raise Problem(f"fetching the {name} repository needs the bromigos-lab package: install it, or set ${env} to a checkout of it", 2) from error
+    try:
+        return managedrepos.get(name, env=env, say=say)
+    except managedrepos.RepoError as error:
+        raise Problem(str(error), 4) from error
+
+
+def _address(run, repo: str) -> str:
+    """Where a checkout's origin is, as its own settings write it."""
+    for argv in (["config", "--get", "remote.origin.url"], ["remote", "get-url", "origin"]):
+        status, out, _err = run(["git", "-C", repo, *argv])
+        if status == 0 and out.strip():
+            return out.strip()
+    return ""
+
+
+@contextlib.contextmanager
+def fresh_checkout(run, name: str, source: str, may_be_old: bool, say=print):
+    """A checkout of a repository's newest default branch, in a folder of its own that is removed
+    afterwards. `source` (bromigos's copy, or a checkout it was told to use) only says where the
+    repository is and saves fetching what it has; whatever it has checked out never matters.
+    `may_be_old`: a run that changes nothing may read what `source` last fetched when GitHub
+    can't be reached, and says so; one that may change something stops."""
+    source = os.path.abspath(source)
+    address = _address(run, source)
+    if not address:
+        raise Problem(f"{source} is not a git checkout with an origin", 2)
+    with tempfile.TemporaryDirectory(prefix="bromigos-fresh-") as tmp:
+        repo = os.path.join(tmp, name)
+
+        def git(*args, must=True):
+            status, out, err = run(["git", "-C", repo, *args])
+            if status != 0 and must:
+                raise Problem(f"couldn't read the {name} repository, so nothing was changed. git said: {said(err) or 'nothing'}", 4)
+            return status, out, err
+        status, _out, err = run(["git", "init", "--quiet", repo])
+        if status != 0:
+            raise Problem(f"couldn't make a checkout of the {name} repository. git said: {said(err) or 'nothing'}", 4)
+        git("remote", "add", "origin", address)
+        git("fetch", "--quiet", "--no-tags", source, "+refs/remotes/origin/*:refs/source/*")
+        status, out, err = git("ls-remote", "--symref", "origin", "HEAD", must=False)
+        found = re.search(r"^ref: refs/heads/(\S+)\tHEAD$", out, re.M) if status == 0 else None
+        if found:
+            branch = found.group(1)
+            git("fetch", "--quiet", "--no-tags", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}")
+        elif not may_be_old:
+            raise Problem(f"couldn't reach the {name} repository, so nothing was changed. git said: {said(err) or 'nothing'}", 4)
+        else:
+            status, out, _err = run(["git", "-C", source, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"])
+            branch = out.strip().removeprefix("origin/")
+            if status != 0 or not branch:
+                raise Problem(f"couldn't reach the {name} repository, and {source} doesn't say which branch is its default", 4)
+            say(f"The {name} repository couldn't be reached: reading what this computer last fetched of it, which may be old.")
+            git("update-ref", f"refs/remotes/origin/{branch}", f"refs/source/{branch}")
+        git("checkout", "--quiet", "-B", branch, f"refs/remotes/origin/{branch}")
+        yield repo
+
+
+class Unfit(Exception):
+    """An alert's file this command won't use. The alerts are set aside, and the rest goes on."""
+
+
+def _has_key(value, pattern) -> bool:
+    if isinstance(value, dict):
+        return any(pattern.search(str(k)) or _has_key(v, pattern) for k, v in value.items())
+    return isinstance(value, list) and any(_has_key(v, pattern) for v in value)
+
+
+def _alert_files(repo: str, folder: str, name: str, parts: set) -> list:
+    """[(where, body)] of a folder's alert files. `where` is safe to print: the folder's name is
+    checked with the company's file, and a file whose name isn't plain is refused unprinted."""
+    root = os.path.join(repo, *folder.split("/"))
+    if os.path.realpath(root) != os.path.join(os.path.realpath(repo), *folder.split("/")):
+        raise Unfit(f"{name} {folder} is a link, or in one")
+    out = []
+    for entry in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        path = os.path.join(root, entry)
+        if not entry.endswith(".json"):
+            continue
+        if not _ALERT_FILE.fullmatch(entry):
+            raise Unfit(f"a file in {name} {folder} has a name that isn't plain (letters, digits, dots, - and _): {entry!a:.120}")
+        where = f"{name} {folder}/{entry}"
+        if os.path.islink(path) or not os.path.isfile(path) or os.path.getsize(path) > MAX_ALERT_FILE:
+            raise Unfit(f"{where} is not a file of its own of at most {MAX_ALERT_FILE // 1024} KB")
+        try:
+            with open(path, encoding="utf-8") as handle:
+                body = json.load(handle)
+        except (OSError, ValueError) as error:
+            raise Unfit(f"{where} is not JSON") from error
+        if not isinstance(body, dict) or set(body) - parts:
+            extra = ", ".join(f"{k!a:.60}" for k in sorted(set(body) - parts)) if isinstance(body, dict) else "not an object"
+            raise Unfit(f"{where} has more than {', '.join(sorted(parts))}: {extra}")
+        if _has_key(body, re.compile("notification_?channel", re.I)):
+            raise Unfit(f"{where} names a notification channel: the lab's broker adds that")
+        out.append((where, body))
+    return out
+
+
+def alerts(doc: dict, folder_of) -> tuple[list, list, str]:
+    """(counters, rules, why none) of the company's alerts, each {name, where, body}, from the
+    folders its file names; `folder_of` gives a repository's fresh checkout. A folder that isn't
+    there has none. One file that isn't fit sets every alert aside, because a rule without its
+    counter can't work: then both lists are empty and the reason is said."""
+    counters, rules = [], []
+    try:
+        for entry in doc.get("alerts") or []:
+            repo = folder_of(entry["repo"])
+            for where, body in _alert_files(repo, f"{entry['path']}/{COUNTERS}", entry["repo"], _COUNTER_PARTS):
+                if not isinstance(body.get("name"), str) or not _COUNTER.fullmatch(body["name"]) or not isinstance(body.get("filter"), str):
+                    raise Unfit(f"{where}: a counter has a name (letters, digits, - and _) and a filter")
+                counters.append({"name": body["name"], "where": where, "body": body})
+            for where, body in _alert_files(repo, entry["path"], entry["repo"], _RULE_PARTS):
+                name, conditions = body.get("displayName"), body.get("conditions")
+                if not isinstance(name, str) or not 1 <= len(name) <= 200 or not name.isprintable() or not isinstance(conditions, list) or not conditions:
+                    raise Unfit(f"{where}: an alert has a displayName on one line and a list of conditions")
+                rules.append({"name": name, "where": where, "body": body})
+        for kind, found in (("counters", counters), ("alerts", rules)):
+            names = [f["name"] for f in found]
+            twice = sorted({n for n in names if names.count(n) > 1})
+            if twice:
+                raise Unfit(f"two {kind} have the same name: {', '.join(twice)}")
+    except Unfit as error:
+        return [], [], str(error)
+    return counters, rules, ""
+
+
+def _same(want, have) -> bool:
+    """Whether what a file says is what Google has. Google leaves out what is zero or empty,
+    and adds names, times and settings of its own, which don't count."""
+    if isinstance(want, dict):
+        return isinstance(have or {}, dict) and all(_same(v, (have or {}).get(k)) for k, v in want.items())
+    if isinstance(want, list):
+        return isinstance(have or [], list) and len(want) == len(have or []) and all(_same(w, h) for w, h in zip(want, have or []))
+    return want == have if want else not have
+
+
+KEY_PARTS = ("kty", "alg", "use", "kid", "n", "e", "crv", "x", "y")     # a public key's
 
 
 def lab_keys(run, jwks_file: str = "", issuer: str = "") -> tuple[str, dict]:
@@ -227,12 +519,17 @@ def lab_keys(run, jwks_file: str = "", issuer: str = "") -> tuple[str, dict]:
         raise Problem("the cluster's JWKS has no keys", 4)
     if any("d" in k or "p" in k or "q" in k for k in keys):
         raise Problem("that JWKS holds a private key: only the cluster's public keys go to Google", 2)
-    return issuer, {"keys": [{k: v for k, v in key.items() if k in ("kty", "alg", "use", "kid", "n", "e", "crv", "x", "y")} for key in keys]}
+    return issuer, {"keys": [{k: v for k, v in key.items() if k in KEY_PARTS} for key in keys]}
 
 
 # What a program last said when it failed (the last lines of its stderr, tokens cut out): every
 # refusal here quotes it, so a founder and whoever helps them see gcloud's own reason.
-_LAST_ERROR = {"text": "", "denied_project": False}
+_LAST_ERROR = {"text": "", "denied_project": False, "missing": False, "api_off": False}
+# A list that some place didn't answer: gcloud warns, and still ends well.
+_HALF_RE = re.compile(r"did not respond|may be incomplete|unreachable", re.I)
+# Google's own words for a thing that isn't there, and for an API the project doesn't have on.
+_MISSING_RE = re.compile(r"\bNOT_FOUND\b")
+_API_OFF_RE = re.compile(r"SERVICE_DISABLED|has not been used in project|is not enabled on project|API \[[^\]]+\] not enabled|it is disabled", re.I)
 _SECRET_RE = re.compile(r"ya29\.[A-Za-z0-9._-]+|1//[A-Za-z0-9._-]+|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_.-]+|sk-[A-Za-z0-9_-]{20,}"
                         r"|(?i:bearer)\s+\S+|(?i:(?:access|refresh|id)_token|client_secret|password|token)[\"']?\s*[:=]\s*[\"']?[^\s\"',]+"
                         r"|[A-Za-z0-9+/_-]{40,}")
@@ -245,7 +542,8 @@ def said(err: str, lines: int = 3) -> str:
     every = [line.strip() for line in (err or "").splitlines() if line.strip()]
     errors = [i for i, line in enumerate(every) if line.startswith("ERROR")]
     kept = every[errors[-1]:errors[-1] + lines] if errors else every[-lines:]
-    return " / ".join(_SECRET_RE.sub("<hidden>", line)[:300] for line in kept)[:900]
+    words = " / ".join(_SECRET_RE.sub("<hidden>", line)[:300] for line in kept)[:900]
+    return "".join(c if c.isprintable() else " " for c in words)
 
 
 def last_error() -> str:
@@ -257,25 +555,53 @@ def _json(run, argv: list):
     if status != 0:
         _LAST_ERROR["text"] = said(err)
         # gcloud billed the call to another project (its default): the reason word, from the whole of what it said.
-        _LAST_ERROR["denied_project"] = "USER_PROJECT_DENIED" in (err or "")
+        _LAST_ERROR.update(denied_project="USER_PROJECT_DENIED" in (err or ""), api_off=bool(_API_OFF_RE.search(err or "")),
+                           missing=bool(_MISSING_RE.search(err or "")) and "PERMISSION_DENIED" not in (err or ""))
+        return None
+    if _HALF_RE.search(err or "") or not out.strip():
+        # Nothing there is `[]` or `{}`; a blank or a half answer is none.
+        _LAST_ERROR.update(text=said(err) or "nothing: its answer was blank", denied_project=False, api_off=False, missing=False)
         return None
     try:
-        return json.loads(out) if out.strip() else {}
+        return json.loads(out)
     except ValueError:
+        _LAST_ERROR.update(text="its answer is not JSON", denied_project=False, api_off=False, missing=False)
         return None
+
+
+class Step(typing.NamedTuple):
+    """One change of the plan: what it is in words, the call, and what exactly it makes."""
+    words: str
+    argv: list
+    details: tuple = ()
+    counters: frozenset = frozenset()     # those it makes or reads
 
 
 class Plan:
     """What is there and what to change, read with the founder's gcloud."""
 
-    def __init__(self, run, doc: dict, project: str, issuer: str, jwks: dict, say=None):
+    def __init__(self, run, doc: dict, project: str, issuer: str, jwks: dict, say=None, counters=(), rules=(), patience: int = 0, account: str = "", adopt=()):
         self.run, self.doc, self.project, self.issuer, self.jwks = run, doc, project, issuer, jwks
+        self.counters, self.rules = list(counters), list(rules)
+        self.account = account
+        self.adopt = set(adopt)     # what the person said to take over, by name
+        self.planned: set = set()   # what an event's plan makes already, for one that shares its topic
+        self.holds: dict = {}       # what each role holds, once asked
+        self.above: list | None = None      # bindings on the folders and the organisation; None: not read
+        self.policies: dict = {}    # who may act as each service account of the project
+        self.countable: set = set()     # the counters that are there, or are made in this run
+        self.off: list = []         # the APIs this plan turns on
+        self.unknown: list = []     # what Google couldn't say because one of them is off
+        self.patience = patience    # seconds to wait for an API that was just turned on
+        self.files = {"jwks": jwks}     # what a step reads from a file: `{jwks}` in its call is that file's path
         self.say = say or (lambda words: None)
         setup = doc["setup"]
         self.pool, self.provider, self.subject = setup["pool"], setup["provider"], setup["subject"]
         self.email = f"{setup['service_account']}@{project}.iam.gserviceaccount.com"
         self.number = ""
-        self.steps: list = []      # (words, argv)
+        self.steps: list = []      # Step, or (words, argv)
+        self.alert_steps: list = []     # the counters and alerts, made last and each on its own
+        self.aside: list = []      # why some of the company's alerts are not made
         self.notes: list = []      # what it will not do, said once
         self.kids = sorted(k["kid"] for k in jwks["keys"])
 
@@ -284,6 +610,52 @@ class Plan:
         permissions), and a plan that prints nothing looks hung. Like apply's "working:"."""
         self.say(f"  reading: {words}")
         return _json(self.run, argv)
+
+    def _find(self, words: str, argv: list):
+        """One read of something that may not be there: None only when Google says it isn't. While
+        an API is off that this run turns on, Google can't say: it is taken as not there for the
+        plan, and `unknown` keeps it, to be read again once the API is on. Any other failure stops
+        the run: what could not be read is never taken as missing."""
+        found = self._read(words, argv)
+        while found is None and _LAST_ERROR["api_off"] and self.patience > 0:
+            self.say(f"  waiting: an API that was just turned on isn't ready yet ({words})")
+            time.sleep(READY_EVERY)
+            self.patience -= READY_EVERY
+            found = _json(self.run, argv)
+        if found is None and _LAST_ERROR["api_off"] and self.off:
+            self.unknown.append(words)
+        elif found is None and not _LAST_ERROR["missing"]:
+            raise Problem(f"gcloud could not read {words}, so nothing more was changed. gcloud said: {last_error() or 'nothing'}", 3)
+        return found
+
+    def _list(self, words: str, argv: list) -> list:
+        """A list of the project's things, whole: what isn't in it isn't there. This, and no
+        answer to a question about one thing, decides what is made ("denied, or it may not exist"
+        says neither)."""
+        found = self._find(words, argv)
+        if found is not None and not isinstance(found, list):
+            # None of them is `[]`; a blank answer is no answer.
+            raise Problem(f"gcloud's answer about {words} is not a list, so nothing more was changed", 3)
+        return [item for item in found or [] if isinstance(item, dict)]
+
+    def _named(self, items: list, rest: str) -> dict | None:
+        """The one of a list with this full name under the project; a deleted one whose name Google
+        still keeps stops the run."""
+        names = {f"projects/{self.project}/{rest}", f"projects/{self.number}/{rest}"}
+        found = next((i for i in items if i.get("name") in names), None)
+        if found and found.get("state") == "DELETED":
+            raise Problem(f"{found['name']} was deleted, and Google keeps its name for about 30 days: undelete it, or give it another name in the company's file", 3)
+        return found
+
+    def _take(self, kind: str, name: str, marked: bool, now: tuple, argv: list) -> None:
+        """Something of this name is there already. This command's own is used; another is
+        refused, unless the person said to take it over, and then the plan says what it is."""
+        if marked:
+            return
+        if name not in self.adopt:
+            raise Problem(f"{self.project} has a {kind} {name} already, and this command didn't make it, so nothing was changed. It may be someone's: "
+                          f"give it another name in the company's file. If it is meant to be the agents', run this again with --adopt {name}", 3)
+        self.steps.append(Step(f"take over the {kind} {name}, which this command didn't make", argv, now))
 
     @property
     def principal(self) -> str:
@@ -296,6 +668,12 @@ class Plan:
 
     def g(self, *args) -> list:
         return ["gcloud", *args, f"--project={self.project}", f"--billing-project={self.project}"]
+
+    def _own(self, account: str) -> bool:
+        """Whether a service account is the project's own."""
+        return bool(_RUNTIME.fullmatch(account)) and account.split("@", 1)[1] in (f"{self.project}.iam.gserviceaccount.com",
+                                                                                   "developer.gserviceaccount.com") and (
+            not account.endswith("@developer.gserviceaccount.com") or account.startswith(f"{self.number}-"))
 
     def runtime_accounts(self, listed: list) -> list:
         """The runtime accounts `roles.run_as` names: addresses as given; `auto`, every
@@ -321,9 +699,13 @@ class Plan:
                         self.notes.append(f"Some of the project's Cloud Run services or jobs run as the default compute account ({default}). "
                                           "It is not given by `auto`: acting as it is often acting as Editor. Name `default-compute` in roles.run_as "
                                           "to give it on purpose, or give those services a runtime account of their own.")
-                    elif _RUNTIME.fullmatch(account):
+                    elif not self._own(account):
+                        self.notes.append(f"A Cloud Run service or job runs as {account!a:.120}, which isn't an account of {self.project}: it is not given.")
+                    else:
                         out.append(account)
             elif isinstance(item, str) and _RUNTIME.fullmatch(item):
+                if not self._own(item):
+                    raise Problem(f"roles.run_as: {item} is not a service account of {self.project}", 2)
                 out.append(item)
             else:
                 raise Problem(f"roles.run_as: {str(item)[:80]} is not a service account's address, auto or default-compute", 2)
@@ -334,8 +716,6 @@ class Plan:
         found = self._read(f"the project {p}", ["gcloud", "projects", "describe", p, "--format=json", f"--billing-project={p}"])
         if not found or not str(found.get("projectNumber") or "").isdigit():
             error = last_error() if found is None else "its answer has no project number"
-            status, account, _err = run(["gcloud", "config", "get-value", "account"])
-            account = account.strip() if status == 0 and account.strip() else "no account"
             hint = ("gcloud billed the call to a project this account may not use. Before this version gcloud used its own default "
                     f"project for that (`gcloud config get-value project`), which can be another company's; now every call names {p}. If "
                     f"this still appears, the account needs to be an owner of {p}."
@@ -343,9 +723,11 @@ class Plan:
                     "Its stored sign-in needs a fresh one: run `gcloud auth login --force` (and `gcloud auth application-default login` "
                     "if it names application-default credentials), then this again." if _REAUTH_RE.search(error) else
                     "Is it the right id, and is that account one of its owners? `gcloud auth login --force` signs in again.")
-            raise Problem(f"gcloud could not read the project {p}, signed in as {account}. gcloud said: {error or 'nothing'}. {hint}", 3)
+            raise Problem(f"gcloud could not read the project {p}, signed in as {self.account}. gcloud said: {error or 'nothing'}. {hint}", 3)
         self.number = str(found["projectNumber"])
-        enabled = self._read("its APIs", self.g("services", "list", "--enabled", "--format=json")) or []
+        enabled = self._read("its APIs", self.g("services", "list", "--enabled", "--format=json"))
+        if not isinstance(enabled, list):
+            raise Problem(f"gcloud could not read which Google APIs {p} has on, so nothing was changed. gcloud said: {last_error() or 'nothing'}", 3)
         have = {str((s.get("config") or {}).get("name") or s.get("name", "").rsplit("/", 1)[-1]) for s in enabled if isinstance(s, dict)}
         broker = self.doc["broker"]
         uses = {}
@@ -357,13 +739,18 @@ class Plan:
                 uses.setdefault(api, []).append(verb)
         # The event bus's plumbing and the essential contacts need their APIs too (BROMI-1188).
         roles = self.doc["roles"]
+        if roles.get("events") or roles.get("subscriptions") or (broker.get("acts") or {}).get("topics"):
+            uses.setdefault("pubsub.googleapis.com", []).append("the event bus" if roles.get("events") else "its topics and subscriptions")
         if roles.get("events"):
-            uses.setdefault("pubsub.googleapis.com", []).append("the event bus")
             if any(e.get("channel") for e in roles["events"]):
                 uses.setdefault("monitoring.googleapis.com", []).append("the alerts' channel")
             for entry in roles["events"]:
                 for api in SENDER_APIS.get(entry.get("sender"), ()):
                     uses.setdefault(api, []).append(f"{entry['sender']}'s events")
+        if self.counters:
+            uses.setdefault("logging.googleapis.com", []).append("the alerts' counters")
+        if self.rules:
+            uses.setdefault("monitoring.googleapis.com", []).append("the alerts")
         if roles.get("contacts"):
             uses.setdefault("essentialcontacts.googleapis.com", []).append("essential contacts")
         missing = [a for a in EXCHANGE_APIS if a not in have]
@@ -375,6 +762,9 @@ class Plan:
                 held.append(api)
                 continue
             missing.append(api)
+        self.off = list(missing)
+        # Off and not turned on here: the file names nothing of it, so there is nothing to look at.
+        self.no_pubsub = "pubsub.googleapis.com" not in have and "pubsub.googleapis.com" not in missing
         if missing:
             why = ["the token exchange"] if any(a in EXCHANGE_APIS for a in missing) else []
             for api in missing:
@@ -386,14 +776,26 @@ class Plan:
             self.notes.append(f"Not turned on: {', '.join(held)} (for {', '.join(sorted({u for a in held for u in uses[a]}))}). Compute Engine is off "
                               "in this project, and turning these on would turn it on and make the default compute account, often with Editor. "
                               "With it off there is nothing for those reads to see; they answer that the API is off.")
-        if self._read(f"the workload identity pool {self.pool}",
-                      self.g("iam", "workload-identity-pools", "describe", self.pool, "--location=global", "--format=json")) is None:
+        pool = self._named(self._list("the project's workload identity pools", self.g("iam", "workload-identity-pools", "list", "--location=global",
+                                                                                      "--show-deleted", "--format=json")),
+                           f"locations/global/workloadIdentityPools/{self.pool}")
+        about = ["--display-name=Lab agents", f"--description={POOL_MARK}"]
+        provider = None
+        if pool is None:
             self.steps.append((f"make the workload identity pool {self.pool}",
-                               self.g("iam", "workload-identity-pools", "create", self.pool, "--location=global",
-                                      "--display-name=Lab agents", "--description=The lab's account broker, by its own service-account tokens")))
-        provider = self._read(f"the OIDC provider {self.provider}",
-                              self.g("iam", "workload-identity-pools", "providers", "describe", self.provider, "--location=global",
-                                     f"--workload-identity-pool={self.pool}", "--format=json"))
+                               self.g("iam", "workload-identity-pools", "create", self.pool, "--location=global", *about)))
+        else:
+            self._take("workload identity pool", self.pool, pool.get("description") == POOL_MARK, (f"described as {json.dumps(pool.get('description') or '')}",),
+                       self.g("iam", "workload-identity-pools", "update", self.pool, "--location=global", *about))
+            providers = self._list(f"the providers of {self.pool}", self.g(
+                "iam", "workload-identity-pools", "providers", "list", "--location=global", f"--workload-identity-pool={self.pool}", "--show-deleted",
+                "--format=json"))
+            provider = self._named(providers, f"locations/global/workloadIdentityPools/{self.pool}/providers/{self.provider}")
+            # The broker's right is for a subject of the whole pool, whichever provider vouches for it.
+            others = sorted(str(x.get("name")).rsplit("/", 1)[-1] for x in providers if x is not provider and x.get("state") != "DELETED")
+            if others:
+                raise Problem(f"the workload identity pool {self.pool} has other providers ({', '.join(others)}): whoever they vouch for could act as the agents' "
+                              "identity. Give this one a pool of its own in the company's file, or take them away", 3)
         common = ["--location=global", f"--workload-identity-pool={self.pool}", f"--issuer-uri={self.issuer}",
                   "--attribute-mapping=google.subject=assertion.sub", f"--attribute-condition={self.condition}", "--jwk-json-path={jwks}"]
         if provider is None:
@@ -402,21 +804,50 @@ class Plan:
         else:
             oidc = provider.get("oidc") or {}
             try:
-                uploaded = sorted(k.get("kid") for k in json.loads(oidc.get("jwksJson") or "{}").get("keys", []))
+                there = {str(k.get("kid")): {x: y for x, y in k.items() if x in KEY_PARTS} for k in json.loads(oidc.get("jwksJson") or "{}").get("keys", [])}
             except (ValueError, AttributeError):
-                uploaded = []
-            differs = [w for w, bad in (("issuer", oidc.get("issuerUri") != self.issuer), ("keys", uploaded != self.kids),
+                there = {}
+            uploaded = sorted(there)
+            differs = [w for w, bad in (("issuer", oidc.get("issuerUri") != self.issuer), ("keys", there != {k["kid"]: k for k in self.jwks["keys"]}),
                                         ("condition", provider.get("attributeCondition") != self.condition),
                                         ("mapping", (provider.get("attributeMapping") or {}) != {"google.subject": "assertion.sub"}),
-                                        ("disabled", provider.get("disabled") is True)) if bad]
+                                        ("it is switched off: switch it on", provider.get("disabled") is True)) if bad]
             if differs:
                 self.steps.append((f"bring the provider {self.provider} up to date ({', '.join(differs)}"
-                                   + (f": keys {', '.join(uploaded) or 'none'} to {', '.join(self.kids)}" if "keys" in differs else "") + ")",
-                                   self.g("iam", "workload-identity-pools", "providers", "update-oidc", self.provider, *common)))
-        if self._read(f"the service account {self.email}", self.g("iam", "service-accounts", "describe", self.email, "--format=json")) is None:
+                                   + (f": keys {', '.join(uploaded) or 'none'} to {', '.join(self.kids)}" if "keys" in differs else "")
+                                   + (" (other keys under the same ids)" if "keys" in differs and uploaded == self.kids else "") + ")",
+                                   self.g("iam", "workload-identity-pools", "providers", "update-oidc", self.provider, *common,
+                                          *(["--no-disabled"] if provider.get("disabled") is True else []))))
+        policy = self._find("the project's role bindings", ["gcloud", "projects", "get-iam-policy", p, "--format=json", f"--billing-project={p}"])
+        if not isinstance(policy, dict):
+            raise Problem(f"gcloud could not read the project's role bindings, so nothing more was changed. gcloud said: {last_error() or 'nothing'}", 3)
+        self.bindings = [b for b in policy.get("bindings") or [] if isinstance(b, dict)]
+        # What the folders and the organisation above give holds here too. Often a project's owner may not read it.
+        above = self._read("the roles given above the project (folders, organisation)",
+                           ["gcloud", "projects", "get-ancestors-iam-policy", p, "--format=json", f"--billing-project={p}"])
+        self.above = [b for a in above if isinstance(a, dict) and a.get("type") != "project" for b in (a.get("policy") or {}).get("bindings") or []
+                      if isinstance(b, dict)] if isinstance(above, list) else None
+        accounts = {str(a["email"]): a for a in self._list("the project's service accounts", self.g("iam", "service-accounts", "list", "--format=json"))
+                    if a.get("email")}
+        for email in sorted(accounts):
+            self.policies[email] = self._find(f"who may act as {email}", self.g("iam", "service-accounts", "get-iam-policy", email, "--format=json")) or {}
+        mine = accounts.get(self.email)
+        about = ["--display-name=Lab agents", f"--description={ACCOUNT_MARK}"]
+        if mine is None:
             self.steps.append((f"make the service account {self.email}",
-                               self.g("iam", "service-accounts", "create", self.doc["setup"]["service_account"], "--display-name=Lab agents",
-                                      "--description=The company's agents, through the lab's account broker. No key: workload identity only.")))
+                               self.g("iam", "service-accounts", "create", self.doc["setup"]["service_account"], *about)))
+        else:
+            if mine.get("disabled"):
+                self.notes.append(f"The service account {self.email} is switched off. Left as it is; the agents can't use it until you enable it.")
+            keys = self._list(f"the keys of {self.email}", self.g("iam", "service-accounts", "keys", "list", f"--iam-account={self.email}", "--managed-by=user",
+                                                                  "--format=json"))
+            if keys:
+                self.notes.append(f"{self.email} has {len(keys)} key(s) someone made: whoever holds one can act as it. Delete them in the console; nothing needs one.")
+            marked = mine.get("description") == ACCOUNT_MARK
+            now = () if marked or self.email not in self.adopt else (
+                f"described as {json.dumps(mine.get('description') or '')}", f"its roles on the project: {self._roles(self.email)}",
+                f"who may act as it or make its tokens: {', '.join(self._users_of(self.email)) or 'nobody'}", f"keys someone made: {len(keys)}")
+            self._take("service account", self.email, marked, now, self.g("iam", "service-accounts", "update", self.email, *about))
         roles = self.doc["roles"]
         wanted = list(dict.fromkeys(roles.get("read") or []))
         act = roles.get("act") or {}
@@ -427,7 +858,7 @@ class Plan:
             # What Google says of each permission in a custom role of this project: one in testing
             # makes gcloud ask before it is used (said here, so the yes covers it); one a custom role
             # can't hold would fail the step, so it is left out, and said.
-            testable = self._read("which permissions a custom role may hold (about a minute)",
+            testable = self._find("which permissions a custom role may hold (about a minute)",
                                   ["gcloud", "iam", "list-testable-permissions", f"//cloudresourcemanager.googleapis.com/projects/{p}",
                                    "--format=json", f"--billing-project={p}"])
             levels = {str(t.get("name")): str(t.get("customRolesSupportLevel") or "SUPPORTED") for t in testable or [] if isinstance(t, dict)}
@@ -438,27 +869,43 @@ class Plan:
             if unsupported:
                 self.notes.append(f"Left out of the custom role (Google doesn't let a custom role in this project hold them): {', '.join(unsupported)}.")
                 permissions = [x for x in permissions if x not in unsupported]
-            current = self._read(f"the custom role {act['id']}", self.g("iam", "roles", "describe", act["id"], "--format=json"))
-            flags = [f"--title={act.get('title') or act['id']}", f"--description={act.get('description') or ''}",
-                     f"--permissions={','.join(permissions)}", "--stage=GA"]
-            if current is None:
-                self.steps.append((f"make the custom role {act['id']} ({len(permissions)} permissions)", self.g("iam", "roles", "create", act["id"], *flags)))
-            else:
+            current = self._named(self._list("the project's custom roles", self.g("iam", "roles", "list", "--show-deleted", "--format=json")), f"roles/{act['id']}")
+            if current is not None:
+                current = self._find(f"the custom role {act['id']}", self.g("iam", "roles", "describe", act["id"], "--format=json"))
+                if not isinstance(current, dict) or not current.get("name"):
+                    raise Problem(f"gcloud could not read the custom role {act['id']}, so nothing more was changed. gcloud said: {last_error() or 'nothing'}", 3)
+            words = str(act.get("description") or "")[:MAX_ROLE_WORDS - len(ROLE_MARK)] + ROLE_MARK
+            flags = [f"--title={act.get('title') or act['id']}", f"--description={words}", f"--permissions={','.join(permissions)}", "--stage=GA"]
+            holds = _by_resource(permissions) + tuple(f"at worst: {AT_WORST[x]} ({x})" for x in permissions if x in AT_WORST)
+            if current is not None:
+                others = sorted({m for b in self.bindings if b.get("role") == role_name for m in b.get("members") or []} - {f"serviceAccount:{self.email}"})
+                if others:
+                    self.notes.append(f"Others hold the custom role {act['id']} too, and change with it: {', '.join(others)}.")
                 if current.get("deleted"):
-                    self.steps.append((f"bring back the custom role {act['id']}", self.g("iam", "roles", "undelete", act["id"])))
+                    self.steps.append(Step(f"bring back the custom role {act['id']}, as it was", self.g("iam", "roles", "undelete", act["id"]),
+                                           _by_resource(current.get("includedPermissions") or [])))
+                self._take("custom role", act["id"], str(current.get("description") or "").endswith(ROLE_MARK),
+                           (f"described as {json.dumps(current.get('description') or '')}", f"who else holds it: {', '.join(others) or 'nobody'}",
+                            "its permissions now:", *_by_resource(current.get("includedPermissions") or [])),
+                           self.g("iam", "roles", "update", act["id"], f"--description={words}"))
+            if current is None:
+                self.steps.append(Step(f"make the custom role {act['id']} ({len(permissions)} permissions)",
+                                       self.g("iam", "roles", "create", act["id"], *flags), holds))
+            else:
                 have_p = sorted(current.get("includedPermissions") or [])
                 if have_p != permissions:
                     added, gone = sorted(set(permissions) - set(have_p)), sorted(set(have_p) - set(permissions))
-                    self.steps.append((f"change the custom role {act['id']}: " + "; ".join(x for x in (
+                    self.steps.append(Step(f"change the custom role {act['id']}: " + "; ".join(x for x in (
                         f"add {', '.join(added)}" if added else "", f"remove {', '.join(gone)}" if gone else "") if x),
-                        self.g("iam", "roles", "update", act["id"], *flags[:3])))
+                        self.g("iam", "roles", "update", act["id"], *flags[:3]), tuple(h for h in holds if h.startswith("at worst"))))
         if roles.get("billing_dataset"):
             wanted.append("roles/bigquery.jobUser")
             self.notes.append(f"Give {self.email} roles/bigquery.dataViewer on the billing export dataset {roles['billing_dataset']} only "
                               "(BigQuery's dataset sharing, or bq add-iam-policy-binding); this command does not change a dataset's access.")
-        policy = self._read("the project's role bindings", ["gcloud", "projects", "get-iam-policy", p, "--format=json", f"--billing-project={p}"]) or {}
         member = f"serviceAccount:{self.email}"
-        bound = sorted({b.get("role") for b in policy.get("bindings") or [] if member in (b.get("members") or []) and not b.get("condition")})
+        bound = sorted({b.get("role") for b in self.bindings if member in (b.get("members") or []) and not b.get("condition")})
+        for role in sorted({str(b.get("role")) for b in self.bindings if member in (b.get("members") or []) and b.get("condition")}):
+            self.notes.append(f"It also has {role} under a condition. Left as it is; take it away in the console if it should not.")
         for role in wanted:
             if role not in bound:
                 self.steps.append((f"give it {role}", ["gcloud", "projects", "add-iam-policy-binding", p, f"--billing-project={p}", f"--member={member}", f"--role={role}",
@@ -468,8 +915,7 @@ class Plan:
                 self.steps.append((f"take {role} away (the file no longer lists it)",
                                    ["gcloud", "projects", "remove-iam-policy-binding", p, f"--billing-project={p}", f"--member={member}", f"--role={role}", "--condition=None",
                                     "--format=none"]))
-        sa_policy = self._read("who may act as the service account", self.g("iam", "service-accounts", "get-iam-policy", self.email, "--format=json")) or {}
-        users = {m for b in sa_policy.get("bindings") or [] if b.get("role") == "roles/iam.workloadIdentityUser" for m in b.get("members") or []}
+        users = {m for b in self.policies.get(self.email, {}).get("bindings") or [] if b.get("role") == "roles/iam.workloadIdentityUser" for m in b.get("members") or []}
         if self.principal not in users:
             self.steps.append((f"let the lab's broker act as it: roles/iam.workloadIdentityUser for {self.principal} alone",
                                self.g("iam", "service-accounts", "add-iam-policy-binding", self.email, "--role=roles/iam.workloadIdentityUser",
@@ -478,68 +924,213 @@ class Plan:
         if others:
             self.notes.append(f"Others may also act as {self.email} (roles/iam.workloadIdentityUser): {', '.join(others)}. "
                               "Left as they are; take them away in the console if they should not.")
-        runtimes = self.runtime_accounts(roles.get("run_as") or [])
-        for runtime in runtimes:
-            runtime_policy = self._read(f"who may act as {runtime}", self.g("iam", "service-accounts", "get-iam-policy", runtime, "--format=json")) or {}
-            if any(b.get("role") == "roles/iam.serviceAccountUser" and member in (b.get("members") or []) for b in runtime_policy.get("bindings") or []):
+        for who in sorted({f"{m} ({b.get('role')})" for b in self.policies.get(self.email, {}).get("bindings") or [] if b.get("role") != "roles/iam.workloadIdentityUser"
+                           for m in b.get("members") or []}):
+            self.notes.append(f"This one also has a right on {self.email}: {who}. Left as it is; take it away in the console if it should not.")
+        runtimes, listed = [], roles.get("run_as") or []
+        for runtime in self.runtime_accounts(listed):
+            why = self._too_much(runtime) if runtime in accounts else "the project has no such service account"
+            if why and (runtime in listed or runtime.endswith("@developer.gserviceaccount.com")):
+                raise Problem(f"roles.run_as: {runtime} can't be one of them: {why}. Whoever can change a service that runs as it could use that, so nothing more "
+                              "was changed", 2)
+            if why:
+                self.notes.append(f"A Cloud Run service or job runs as {runtime}, which is not given: {why}. Whoever can change that service could use it.")
                 continue
-            self.steps.append((f"let it make Cloud Run revisions as {runtime} (restart and scale need it)",
-                               self.g("iam", "service-accounts", "add-iam-policy-binding", runtime, "--role=roles/iam.serviceAccountUser",
-                                      f"--member={member}", "--format=none")))
+            runtimes.append(runtime)
+            has = f"{runtime}, whose roles are: {self._roles(runtime)}" + "".join(f"; {w}" for rx, w in _WORTH_SAYING if any(
+                rx.search(x) for x in self._permissions(runtime)))
+            if any(b.get("role") == "roles/iam.serviceAccountUser" and member in (b.get("members") or []) for b in self.policies[runtime].get("bindings") or []):
+                self.notes.append(f"It may run code as {has}.")
+                continue
+            self.steps.append(Step(f"let it make Cloud Run revisions as {runtime} (restart and scale need it)",
+                                   self.g("iam", "service-accounts", "add-iam-policy-binding", runtime, "--role=roles/iam.serviceAccountUser",
+                                          f"--member={member}", "--format=none"), (has,)))
+        if roles.get("run_as"):
+            self.notes.append("What an account of roles.run_as may do is read from the roles on the project" + (", on what is above it" if self.above is not None else
+                              "") + " and on each service account. Not read: a right given through a group, or on one thing alone, such as a secret or a service"
+                              + ("." if self.above is not None else ", and what the folders and the organisation give (this account may not read that)."))
         self._run_as_gone(runtimes, member)
         self._contacts(roles.get("contacts") or [])
-        events = roles.get("events") or []
-        for entry in events:
-            self._event(entry, member)
-        for sub in list(dict.fromkeys(list(roles.get("subscriptions") or []) + [e["subscription"] for e in events])):
-            if not isinstance(sub, str) or not _TOPIC.fullmatch(sub):
-                raise Problem(f"roles.subscriptions: {str(sub)[:80]} is not a subscription's name", 2)
-            sub_policy = self._read(f"who may pull the subscription {sub}", self.g("pubsub", "subscriptions", "get-iam-policy", sub, "--format=json")) or {}
-            if not any(b.get("role") == "roles/pubsub.subscriber" and member in (b.get("members") or []) for b in sub_policy.get("bindings") or []):
-                self.steps.append((f"let it pull the subscription {sub}", self.g("pubsub", "subscriptions", "add-iam-policy-binding", sub,
-                                                                                 f"--member={member}", "--role=roles/pubsub.subscriber", "--format=none")))
-        for topic in ((self.doc["broker"].get("acts") or {}).get("topics") or []):
-            if not isinstance(topic, str) or not _TOPIC.fullmatch(topic):
-                raise Problem(f"broker.acts.topics: {str(topic)[:80]} is not a topic's name", 2)
-            if self._read(f"the topic {topic}", self.g("pubsub", "topics", "describe", topic, "--format=json")) is None:
-                self.steps.append((f"make the topic {topic} (its agents may publish to it)", self.g("pubsub", "topics", "create", topic)))
+        if not self.no_pubsub:
+            self._pubsub(roles, member)
+        # The counters first: a rule can't be made before the counter it reads.
+        self._missing("counter", self.counters, "logging.googleapis.com", ("logging", "metrics"), "name", "--config-from-file")
+        self._missing("alert", self.rules, "monitoring.googleapis.com", ("monitoring", "policies"), "displayName", "--policy-from-file")
         self.notes.append("Billing at the billing-account level (roles/billing.viewer) is not given: it sees every project on the account. "
                           "A founder gives it separately if wanted.")
         return self
+
+    def _missing(self, kind: str, wanted: list, api: str, group: tuple, key: str, flag: str) -> None:
+        """The company's counters, or alerts, that the project doesn't have under their name: made.
+        One it has is left as it is, and said when it isn't what the file says."""
+        if kind == "alert":
+            wanted = [entry for entry in wanted if self._can_count(entry)]
+        if not wanted and not (kind == "counter" and any(_counters_of(entry) for entry in self.rules)):
+            return
+        if api in self.off:
+            self.unknown.append(f"the project's {kind}s")
+        there = self._read(f"the project's {kind}s", self.g(*group, "list", "--format=json")) if api not in self.off else []
+        if not isinstance(there, list):
+            # Made anyway, an alert that is there already would be there twice.
+            self.aside.append(f"the project's {kind}s could not be read, so none is made. gcloud said: {last_error() or 'nothing'}")
+            return
+        if kind == "counter":
+            self.countable = {str(c.get("name")) for c in there if isinstance(c, dict)} | {entry["name"] for entry in wanted}
+        for entry in wanted:
+            found = [t for t in there if isinstance(t, dict) and t.get(key) == entry["name"]]
+            if not found:
+                holder = f"{kind}{len(self.files)}"
+                self.files[holder] = entry["body"]
+                # All it says but its name, in JSON, which has no way to write over a line.
+                details = tuple(f"{k}: {json.dumps(v)}" for k, v in entry["body"].items() if k != key)
+                self.alert_steps.append(Step(f"make the {kind} \"{entry['name']}\" ({entry['where']})",
+                                             self.g(*group, "create", *([entry["name"]] if kind == "counter" else []), f"{flag}={{{holder}}}"), details,
+                                             frozenset([entry["name"]] if kind == "counter" else _counters_of(entry))))
+                continue
+            differs = sorted(k for k, v in entry["body"].items() if not any(_same(v, f.get(k)) for f in found))
+            if differs:
+                self.notes.append(f"The {kind} \"{entry['name']}\" is there already, but not as {entry['where']} says ({', '.join(differs)}). "
+                                  "Left as it is; change it in the console, or delete it there and run this again.")
+            if kind == "alert" and all(f.get("enabled") is False for f in found):
+                self.notes.append(f"The alert \"{entry['name']}\" is there, but switched off. Left as it is.")
+
+    def _can_count(self, entry: dict) -> bool:
+        """Whether every counter an alert reads is there or is made in this run: Google takes no
+        alert on one that isn't, so such an alert is left out, and said."""
+        gone = sorted(_counters_of(entry) - self.countable)
+        if gone:
+            self.aside.append(f"the alert \"{entry['name']}\" reads {', '.join(gone)}, which isn't known to be there and isn't made in this run")
+        return not gone
+
+    def _role(self, name: str) -> dict | None:
+        """A role, with its permissions: Google's own, the project's or the organisation's. None
+        when it can't be read, or doesn't say what it holds."""
+        owner, _, rest = name.partition("/")
+        if owner in ("projects", "organizations"):
+            whose, _, bare = rest.partition("/roles/")
+            argv = ["gcloud", "iam", "roles", "describe", bare, f"--{owner[:-1]}={whose}"]
+        else:
+            argv = ["gcloud", "iam", "roles", "describe", name]
+        found = self._read(f"the role {name}", [*argv, "--format=json", f"--billing-project={self.project}"])
+        return found if isinstance(found, dict) and isinstance(found.get("includedPermissions"), list) else None
+
+    def _held(self, account: str) -> list:
+        """The roles an account has on the project and above it, those everyone has and those
+        under a condition included."""
+        who = {f"serviceAccount:{account}", "allUsers", "allAuthenticatedUsers"}
+        return sorted({str(b.get("role")) for b in self.bindings + (self.above or []) if who & set(b.get("members") or [])})
+
+    def _roles(self, account: str) -> str:
+        return ", ".join(self._held(account)) or "none"
+
+    def _of_role(self, name: str) -> set | None:
+        """What a role holds, asked once; None: it can't be told."""
+        if name not in self.holds:
+            role = self._role(name)
+            self.holds[name] = None if role is None else {str(x) for x in role["includedPermissions"]}
+        return self.holds[name]
+
+    def _permissions(self, account: str) -> set:
+        return set().union(*(self._of_role(role) or () for role in self._held(account)))
+
+    def _strong(self, role: str, itself: bool = False) -> str:
+        """What makes a role too much for a runtime account, in words, or ''. `itself`: it is given
+        on the account's own self, where acting as it adds nothing; signing as it does, because
+        that can mint a sign-in for anyone."""
+        if role in ("roles/owner", "roles/editor"):
+            return "gives nearly everything"
+        holds = self._of_role(role)
+        if holds is None:
+            return f"can't be read, so what it gives isn't known (gcloud said: {last_error() or 'nothing'})"
+        found = sorted(x for x in holds if _TOO_MUCH.search(x) and not (itself and x == "iam.serviceAccounts.actAs"))
+        return f"holds {found[0]}" if found else ""
+
+    def _too_much(self, account: str) -> str:
+        """Why an account is never one the agents may run code as, or ''."""
+        for role in self._held(account):
+            strong = self._strong(role)
+            if strong:
+                return f"its {role} {strong}"
+        for target, policy in self.policies.items():
+            for b in policy.get("bindings") or []:
+                if f"serviceAccount:{account}" in (b.get("members") or []):
+                    strong = self._strong(str(b.get("role")), itself=target == account)
+                    if strong:
+                        return f"its {b['role']} on {'itself' if target == account else target} {strong}"
+        return ""
+
+    def _users_of(self, account: str) -> list:
+        """Who may act as a service account or make its tokens, and by which role."""
+        acts = re.compile(r"^iam\.serviceAccounts\.(actAs|getAccessToken|getOpenIdToken|signBlob|signJwt|implicitDelegation)$|^iam\.serviceAccountKeys\.create$")
+        on_it = [b for b in self.policies[account].get("bindings") or []]
+        return sorted({f"{m} ({b.get('role')})" for b in on_it + self.bindings + (self.above or [])
+                       if b.get("role") in ("roles/owner", "roles/editor") or self._of_role(str(b.get("role"))) is None
+                       or any(acts.search(x) for x in self._of_role(str(b.get("role"))))
+                       for m in b.get("members") or []})
 
     def _run_as_gone(self, runtimes: list, member: str) -> None:
         """Reconciled like the project's roles: acting as a service account of the project
         (roles/iam.serviceAccountUser) that roles.run_as no longer gives is taken away, so
         narrowing the file narrows what the identity may run as. Read from every service
-        account of the project, so one given before, by hand or by `auto`, is found too.
-        When a list it needs could not be read, nothing is taken away, and the plan says so."""
+        account of the project, so one given before, by hand or by `auto`, is found too."""
         if not self.runtimes_known:
             self.notes.append("The project's Cloud Run services or jobs could not be read, so `auto` is not known in full: no runtime "
-                              "account's acting right is taken away in this run. Run it again once gcloud can read them.")
-            return
-        accounts = self._read("the project's service accounts (who may still act as them)",
-                              self.g("iam", "service-accounts", "list", "--format=json"))
-        if not isinstance(accounts, list):
-            self.notes.append("The project's service accounts could not be read: no runtime account's acting right is taken away in this run.")
-            return
-        keep = set(runtimes)
-        for account in sorted({str(a.get("email") or "") for a in accounts if isinstance(a, dict)} - keep - {""}):
-            policy = self._read(f"who may act as {account}", self.g("iam", "service-accounts", "get-iam-policy", account, "--format=json")) or {}
-            given = [b for b in policy.get("bindings") or [] if b.get("role") == "roles/iam.serviceAccountUser" and member in (b.get("members") or [])]
-            if any(not b.get("condition") for b in given):
-                self.steps.append((f"stop it making Cloud Run revisions as {account} (roles.run_as no longer gives it)",
+                              "account's acting right is taken away in this run, but from one that may never have it. Run it again once gcloud can read them.")
+        for account in sorted(set(self.policies) - set(runtimes) - {self.email}):
+            given = [b for b in self.policies[account].get("bindings") or [] if b.get("role") == "roles/iam.serviceAccountUser" and member in (b.get("members") or [])]
+            why = "roles.run_as no longer gives it" if self.runtimes_known else self._too_much(account) if given else ""
+            if why and any(not b.get("condition") for b in given):
+                self.steps.append((f"stop it making Cloud Run revisions as {account} ({why})",
                                    self.g("iam", "service-accounts", "remove-iam-policy-binding", account, "--role=roles/iam.serviceAccountUser",
                                           f"--member={member}", "--format=none")))
-            elif given:
+            elif any(b.get("condition") for b in given):
                 self.notes.append(f"It may act as {account} under a condition (roles/iam.serviceAccountUser), which roles.run_as does not give. "
                                   "Left as it is; take it away in the console.")
+
+    def _pubsub(self, roles: dict, member: str) -> None:
+        """The topics and subscriptions the file names: made, and each right on one of them given
+        there alone. A right on one the file no longer names is taken away."""
+        publish = (self.doc["broker"].get("acts") or {}).get("topics") or []
+        events, named = roles.get("events") or [], roles.get("subscriptions") or []
+        for kind, names in (("broker.acts.topics", publish), ("roles.subscriptions", named)):
+            for name in names:
+                if not isinstance(name, str) or not _TOPIC.fullmatch(name):
+                    raise Problem(f"{kind}: {str(name)[:80]!a} is not a name", 2)
+        topics, subs = ({name[len(head):]: item for item in self._list(f"the project's {group}", self.g("pubsub", group, "list", "--format=json"))
+                         if (name := str(item.get("name"))).startswith(head)} for group in ("topics", "subscriptions")
+                        for head in [f"projects/{self.project}/{group}/"])
+        for entry in events:
+            self._event(entry, topics, subs)
+        for topic in dict.fromkeys(publish):
+            if topic not in topics and topic not in [e["topic"] for e in events]:
+                self.steps.append((f"make the topic {topic} (its agents may publish to it)", self.g("pubsub", "topics", "create", topic)))
+        for sub in named:
+            if sub not in subs and sub not in [e["subscription"] for e in events]:
+                raise Problem(f"roles.subscriptions: {self.project} has no subscription {sub}; one this command is to make is in roles.events, with its topic", 2)
+        wanted = {"topics": dict.fromkeys(publish), "subscriptions": dict.fromkeys([*named, *(e["subscription"] for e in events)])}
+        for group, role, there in (("topics", "roles/pubsub.publisher", topics), ("subscriptions", "roles/pubsub.subscriber", subs)):
+            one = group[:-1]
+            for name in [*wanted[group], *sorted(set(there) - set(wanted[group]))]:
+                policy = (self._find(f"who may use the {one} {name}", self.g("pubsub", group, "get-iam-policy", name, "--format=json")) or {}) if name in there else {}
+                given = [b for b in policy.get("bindings") or [] if member in (b.get("members") or [])]
+                if name in wanted[group] and not any(b.get("role") == role and not b.get("condition") for b in given):
+                    source = f" (of the topic {str(there[name].get('topic')).rsplit('/', 1)[-1]})" if group == "subscriptions" and name in there else ""
+                    self.steps.append((f"let it {'publish to the topic' if one == 'topic' else 'pull the subscription'} {name}{source}",
+                                       self.g("pubsub", group, "add-iam-policy-binding", name, f"--member={member}", f"--role={role}", "--format=none")))
+                for b in given:
+                    if b.get("condition"):
+                        self.notes.append(f"It has {b.get('role')} on the {one} {name} under a condition. Left as it is; take it away in the console.")
+                    elif name not in wanted[group] or b.get("role") != role:
+                        self.steps.append((f"take {b.get('role')} on the {one} {name} away (the file doesn't give it)",
+                                           self.g("pubsub", group, "remove-iam-policy-binding", name, f"--member={member}", f"--role={b.get('role')}",
+                                                  "--format=none")))
 
     def _contacts(self, wanted: list) -> None:
         """The project's essential contacts the file lists: made, or their
         categories brought to the file's. Contacts it does not list are left."""
         if not wanted:
             return
-        have = self._read("the project's essential contacts", self.g("essential-contacts", "list", "--format=json"))
+        have = self._find("the project's essential contacts", self.g("essential-contacts", "list", "--format=json"))
         have = [c for c in have if isinstance(c, dict)] if isinstance(have, list) else []
         for entry in wanted:
             cats = sorted(set(entry["categories"]))
@@ -556,33 +1147,53 @@ class Plan:
                                    self.g("essential-contacts", "update", str(found["name"]).rsplit("/", 1)[-1],
                                           f"--notification-categories={gcloud_cats}")))
 
-    def _event(self, entry: dict, member: str) -> None:
-        """One `roles.events` entry: its topic, the sender's publish right, its
-        subscription and, for an alert topic, its notification channel (the
-        subscriber's right comes with roles.subscriptions)."""
+    def _event(self, entry: dict, topics: dict, subs: dict) -> None:
+        """One `roles.events` entry: its topic, the sender's publish right, its subscription and,
+        for an alert topic, its notification channel (the subscriber's right is `_pubsub`'s)."""
         p = self.project
         topic, sub = entry["topic"], entry["subscription"]
-        if self._read(f"the event topic {topic}", self.g("pubsub", "topics", "describe", topic, "--format=json")) is None:
+        if topic not in topics and topic not in self.planned:
             self.steps.append((f"make the event topic {topic}", self.g("pubsub", "topics", "create", topic)))
         sender = SENDERS[entry["sender"]].format(number=self.number)
-        policy = self._read(f"who may publish to {topic}", self.g("pubsub", "topics", "get-iam-policy", topic, "--format=json")) or {}
-        if not any(b.get("role") == "roles/pubsub.publisher" and sender in (b.get("members") or []) for b in policy.get("bindings") or []):
+        policy = (self._find(f"who may publish to {topic}", self.g("pubsub", "topics", "get-iam-policy", topic, "--format=json")) or {}) if topic in topics else {}
+        if (topic, sender) not in self.planned and not any(b.get("role") == "roles/pubsub.publisher" and sender in (b.get("members") or [])
+                                                           for b in policy.get("bindings") or []):
             self.steps.append((f"let {sender.split(':', 1)[1]} publish to {topic} (and nobody new else)",
                                self.g("pubsub", "topics", "add-iam-policy-binding", topic, f"--member={sender}", "--role=roles/pubsub.publisher",
                                       "--format=none")))
-        if self._read(f"the subscription {sub}", self.g("pubsub", "subscriptions", "describe", sub, "--format=json")) is None:
+        if sub in self.planned:
+            raise Problem(f"roles.events names the subscription {sub} twice", 2)
+        channel = entry.get("channel") and (topic, "channel") not in self.planned
+        self.planned |= {topic, sub, (topic, sender), *([(topic, "channel")] if channel else [])}
+        if sub not in subs:
             self.steps.append((f"make the subscription {sub} on {topic} (7 days, never expiring)",
                                self.g("pubsub", "subscriptions", "create", sub, f"--topic={topic}", "--ack-deadline=60",
                                       "--message-retention-duration=7d", "--expiration-period=never")))
-        if entry.get("channel"):
+        elif subs[sub].get("topic") != f"projects/{p}/topics/{topic}":
+            raise Problem(f"roles.events: the subscription {sub} is there, but of {str(subs[sub].get('topic'))!a:.200}, not of the topic {topic}", 2)
+        if channel:
             full = f"projects/{p}/topics/{topic}"
-            channels = self._read("the alerts' notification channels",
+            channels = self._find("the alerts' notification channels",
                                   self.g("beta", "monitoring", "channels", "list", '--filter=type="pubsub"', "--format=json"))
             found = [c for c in channels if isinstance(c, dict) and (c.get("labels") or {}).get("topic") == full] if isinstance(channels, list) else []
             if not found:
                 self.steps.append((f"make the alerts' Pub/Sub notification channel to {topic} (the broker adds it to the alerting policies)",
                                    self.g("beta", "monitoring", "channels", "create", f"--display-name={CHANNEL_NAME}", "--type=pubsub",
                                           f"--channel-labels=topic={full}")))
+
+
+def _counters_of(entry: dict) -> set:
+    """The log counters an alert reads."""
+    return set(re.findall(r"logging\.googleapis\.com/user/([A-Za-z0-9_-]+)", json.dumps(entry["body"].get("conditions"))))
+
+
+def _by_resource(permissions: list) -> tuple:
+    """Permissions as lines, one for each resource: `run.services: get, list, update`."""
+    lines: dict = {}
+    for name in sorted(str(p) for p in permissions):
+        resource, _, verb = name.rpartition(".")
+        lines.setdefault(resource, []).append(verb)
+    return tuple(f"{resource}: {', '.join(verbs)}" for resource, verbs in lines.items())
 
 
 def _runtime_of(item: dict, job: bool) -> str:
@@ -592,84 +1203,190 @@ def _runtime_of(item: dict, job: bool) -> str:
     return str((spec.get("spec") or {}).get("serviceAccountName") or "")
 
 
-def apply(plan: Plan, say) -> None:
-    """Each step in order, with the public keys in a file of their own for the provider's."""
+@contextlib.contextmanager
+def _caller(plan: Plan):
+    """Runs a step's call, with what it reads (the public keys, an alert) in a file of its own."""
     with tempfile.TemporaryDirectory(prefix="bromigos-gcloud-") as tmp:
-        jwks_path = os.path.join(tmp, "jwks.json")
-        with open(jwks_path, "w", encoding="utf-8") as handle:
-            json.dump(plan.jwks, handle)
-        for n, (words, argv) in enumerate(plan.steps, 1):
-            argv = [a.replace("{jwks}", jwks_path) for a in argv]
-            say(f"  working: {words}")              # a slow step is seen to be under way
+        paths = {}
+        for name, body in plan.files.items():
+            paths[f"{{{name}}}"] = os.path.join(tmp, f"{name}.json")
+            with open(paths[f"{{{name}}}"], "w", encoding="utf-8") as handle:
+                json.dump(body, handle)
+
+        def call(argv: list) -> tuple[int, str]:
+            for holder, path in paths.items():
+                argv = [a.replace(holder, path) for a in argv]
             status, _out, err = plan.run(argv)
+            return status, err
+        yield call
+
+
+def apply(plan: Plan, say, steps=None) -> None:
+    """The identity's steps in order (`steps`: only these). One that fails stops the run."""
+    steps = plan.steps if steps is None else steps
+    with _caller(plan) as call:
+        for n, (words, argv, *_more) in enumerate(steps, 1):
+            say(f"  working: {words}")              # a slow step is seen to be under way
+            status, err = call(argv)
             if status != 0:
-                left = len(plan.steps) - n
+                left = len(steps) - n
                 raise Problem(f"step {n}, {words}, failed. gcloud said: {said(err) or 'nothing'}. {left} step(s) not made; run the command again once it is fixed "
                               "(it reads what is there and goes on).", 3)
             say(f"  done: {words}")
 
 
-def record(path: str, doc: dict, plan: Plan) -> dict:
-    """The company's file with what the broker needs, connected."""
-    broker = doc["broker"]
-    broker.update(project=plan.project, project_number=plan.number, pool=plan.pool, provider=plan.provider, service_account=plan.email,
-                  jwks_kids=plan.kids, held=False)
-    with open(path, "w", encoding="utf-8") as handle:
-        json.dump(doc, handle, indent=2)
-        handle.write("\n")
-    return doc
+def apply_alerts(plan: Plan, say) -> list:
+    """The counters and alerts, each on its own: one that Google refuses never holds up another,
+    and an alert whose counter was refused isn't tried. An alert whose counter Google doesn't
+    know yet is tried again for a while. Returns what wasn't made, in words."""
+    failed, missing, patience = [], set(), KNOWN_WITHIN
+    with _caller(plan) as call:
+        for step in plan.alert_steps:
+            if step.counters & missing:
+                failed.append(f"{step.words}: the counter it reads was not made")
+                continue
+            say(f"  working: {step.words}")
+            status, err = call(step.argv)
+            if status != 0 and _NOT_KNOWN_YET.search(err or "") and patience > 0:
+                say("  waiting: Google can take ten minutes to know a new counter; trying again every half minute")
+                while status != 0 and _NOT_KNOWN_YET.search(err or "") and patience > 0:
+                    time.sleep(KNOWN_EVERY)
+                    patience -= KNOWN_EVERY
+                    status, err = call(step.argv)
+            if status != 0:
+                failed.append(f"{step.words}: gcloud said: {said(err) or 'nothing'}")
+                if "{counter" in " ".join(step.argv):
+                    missing |= step.counters
+                continue
+            say(f"  done: {step.words}")
+    return failed
 
 
-def pull_request(run, lab_repo: str, path: str, company: str, plan: Plan) -> str:
-    """A branch, one commit and the lab repository's pull request; its address, or ''."""
-    branch = f"gcp-connect-{company}"
-    rel = os.path.relpath(path, lab_repo)
-    title = f"{company}: its Google Cloud identity is connected ({plan.project})"
-    body = (f"`bromigos connect gcloud --company {company} --project {plan.project}` made the company's Google Cloud identity and recorded it "
-            f"here: project number {plan.number}, service account `{plan.email}`, the lab's key ids {', '.join(plan.kids)}. Merging this gives "
-            "the account broker's pod its projected token, and the identity works.")
-    for argv in (["git", "-C", lab_repo, "checkout", "-B", branch], ["git", "-C", lab_repo, "add", rel],
-                 ["git", "-C", lab_repo, "commit", "-m", title, "--", rel], ["git", "-C", lab_repo, "push", "-u", "origin", branch, "--force-with-lease"]):
-        status, _out, err = run(argv)
+def filled(path: str, doc: dict, plan: Plan) -> tuple[str, tuple]:
+    """(the text, each change in words) of the company's file with what the broker needs,
+    connected. ("", ()) when it says so already."""
+    old = doc["broker"]
+    new = dict(old, project=plan.project, project_number=plan.number, pool=plan.pool, provider=plan.provider, service_account=plan.email,
+               jwks_kids=plan.kids, held=False)
+    if new == old:
+        return "", ()
+    details = [f"broker.{k}: {json.dumps(old.get(k))} to {json.dumps(v)}" for k, v in new.items() if old.get(k) != v or k not in old]
+    text = json.dumps(dict(doc, broker=new), indent=2, ensure_ascii=False) + "\n"
+    with open(path, encoding="utf-8") as handle:
+        if handle.read() != json.dumps(doc, indent=2, ensure_ascii=False) + "\n":
+            details.append("its lines are laid out evenly; nothing else in it changes")
+    return text, tuple(details)
+
+
+class PullRequest:
+    """The lab repository's pull request for the filled-in file, decided from what GitHub has,
+    before anything is changed. Its branch is named after the file's new text, so nothing is
+    ever pushed over: the same text is the same branch, and another text is another one."""
+
+    def __init__(self, run, lab: str, path: str, company: str, text: str, details: tuple):
+        self.run, self.lab, self.path, self.text, self.details = run, lab, path, text, details
+        self.rel = os.path.relpath(path, lab)
+        self.repo = _origin(run, lab)
+        family = f"gcp-connect-{company}"
+        self.branch = f"{family}-{hashlib.sha256(text.encode()).hexdigest()[:12]}"
+        status, out, err = run(["gh", "pr", "list", "--repo", self.repo, "--state", "open", "--limit", "500", "--json",
+                                "url,headRefName,isCrossRepository"])
+        try:
+            listed = json.loads(out) if status == 0 else None
+        except ValueError:
+            listed = None
+        if not isinstance(listed, list):
+            raise Problem(f"gh could not read the lab repository's pull requests, so nothing was changed. gh said: {said(err) or 'nothing'}", 4)
+        mine = [p for p in listed if not p.get("isCrossRepository")]
+        self.url = next((p["url"] for p in mine if p.get("headRefName") == self.branch), "")
+        # Of an earlier run, with another text: left alone, and said.
+        self.older = [p["url"] for p in mine if p.get("headRefName") == family
+                      or re.fullmatch(re.escape(family) + "-[0-9a-f]{12}", str(p.get("headRefName"))) and p["headRefName"] != self.branch]
+        status, out, err = run(["git", "-C", lab, "ls-remote", "--heads", "origin", f"refs/heads/{self.branch}"])
         if status != 0:
-            raise Problem(f"the file is written but the pull request was not opened ({argv[3] if len(argv) > 3 else argv[0]}: {said(err)}): "
-                          f"commit {rel} and open it yourself", 5)
-    status, out, err = run(["gh", "pr", "create", "--repo", _origin(run, lab_repo), "--head", branch, "--title", title, "--body", body])
-    if status != 0:
-        raise Problem(f"the branch {branch} is pushed but gh could not open the pull request: {said(err)}", 5)
-    return out.strip().splitlines()[-1] if out.strip() else ""
+            raise Problem(f"git could not read the lab repository's branches, so nothing was changed. git said: {said(err) or 'nothing'}", 4)
+        self.pushed = bool(out.strip())
+        # What someone changed on it since: the file itself, and other files.
+        self.changed, self.others = False, []
+        if self.pushed:
+            here = f"refs/remotes/origin/{self.branch}"
+            for argv in (["fetch", "--quiet", "--no-tags", "origin", f"+refs/heads/{self.branch}:{here}"], ["diff", "--name-only", "-z", f"HEAD...{here}"]):
+                status, out, err = run(["git", "-C", lab, *argv])
+                if status != 0:
+                    raise Problem(f"git could not read the lab repository's branch {self.branch}, so nothing was changed. git said: {said(err) or 'nothing'}", 4)
+            self.others = sorted(f"{name!a:.120}" for name in out.split("\0") if name and name != self.rel)
+            # A file that was deleted there is changed too.
+            self.changed = run(["git", "-C", lab, "show", f"{here}:{self.rel}"])[:2] != (0, text)
+            if not self.url and (self.changed or self.others):
+                raise Problem(f"the lab repository has a branch {self.branch} that isn't what this run would write ("
+                              + "; ".join([f"its {self.rel} differs"] * self.changed + [f"it also changes {', '.join(self.others)}"] * bool(self.others))
+                              + "), so nothing was changed. Look at that branch, and delete it if nobody needs it", 5)
+
+    @property
+    def words(self) -> str:
+        return (f"open the lab repository's pull request from its branch {self.branch}, which is there already" if self.pushed else
+                f"fill in {self.rel} and open the lab repository's pull request ({self.repo}, branch {self.branch})")
+
+    def open(self, company: str, plan: Plan) -> str:
+        """Push the branch if it isn't there, and open the pull request; its address, or ''."""
+        run, lab = self.run, self.lab
+        title = f"{company}: its Google Cloud identity is connected ({plan.project})"
+        body = (f"`bromigos connect gcloud --company {company}` made the company's Google Cloud identity and recorded it "
+                f"here: project number {plan.number}, service account `{plan.email}`, the lab's key ids {', '.join(plan.kids)}. Merging this gives "
+                "the account broker's pod its projected token, and the identity works.")
+        again = "Run the command again once that is fixed: it goes on from there"
+        if not self.pushed:
+            with open(self.path, "w", encoding="utf-8") as handle:
+                handle.write(self.text)
+            for argv in (["checkout", "--quiet", "-b", self.branch], ["commit", "--quiet", "-m", title, "--", self.rel],
+                         ["push", "--quiet", "origin", f"HEAD:refs/heads/{self.branch}"]):
+                status, _out, err = run(["git", "-C", lab, *argv])
+                if status != 0:
+                    raise Problem(f"Google Cloud is set up, but the pull request was not opened (git {argv[0]}: {said(err) or 'nothing said'}). {again}", 5)
+        status, out, err = run(["gh", "pr", "create", "--repo", self.repo, "--head", self.branch, "--title", title, "--body", body])
+        if status != 0:
+            raise Problem(f"Google Cloud is set up and the branch {self.branch} is pushed, but gh could not open the pull request: "
+                          f"{said(err) or 'nothing said'}. {again}", 5)
+        return out.strip().splitlines()[-1] if out.strip() else ""
 
 
 def _origin(run, lab_repo: str) -> str:
-    status, out, _err = run(["git", "-C", lab_repo, "remote", "get-url", "origin"])
-    found = re.search(r"github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?$", out.strip()) if status == 0 else None
+    found = re.search(r"github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?$", _address(run, lab_repo))
     if not found:
         raise Problem("the lab repository's origin is not a GitHub repository", 5)
     return found.group(1)
 
 
-def show(run, doc: dict, project: str) -> list:
-    """What the identity may do now, by Google's own answers (read-only)."""
+def show(run, doc: dict, project: str) -> tuple[list, bool]:
+    """(what the identity may do now, by Google's own answers, whether all of it could be read).
+    Read-only. A part that could not be read says so; it never looks like "none"."""
     email = f"{doc['setup']['service_account']}@{project}.iam.gserviceaccount.com"
     member = f"serviceAccount:{email}"
-    lines = [f"{email}:"]
-    policy = _json(run, ["gcloud", "projects", "get-iam-policy", project, "--format=json", f"--billing-project={project}"])
-    if policy is None:
-        raise Problem(f"gcloud could not read {project}'s access. gcloud said: {last_error() or 'nothing'}. Is this computer's gcloud signed in "
-                      "as one of its owners? `gcloud auth login --force` signs in again.", 3)
-    roles = sorted({b.get("role") for b in policy.get("bindings") or [] if member in (b.get("members") or [])})
-    lines.append("  roles on the project: " + (", ".join(roles) if roles else "none"))
+    lines, whole = [f"{email}:"], True
+
+    def read(argv: list, name: str, words, missing: str):
+        nonlocal whole
+        found = _json(run, [*argv, f"--billing-project={project}", "--format=json"])
+        if found is None and not _LAST_ERROR["missing"]:
+            whole = False
+            lines.append(f"  {name}: could not be read. gcloud said: {last_error() or 'nothing'}")
+        else:
+            lines.append(f"  {name}: " + (missing if found is None else words(found)))
+
+    def holders(found, role):
+        return sorted({m for b in found.get("bindings") or [] if b.get("role") == role for m in b.get("members") or []})
+    read(["gcloud", "projects", "get-iam-policy", project], "roles on the project", lambda found: ", ".join(sorted(
+        {str(b.get("role")) + (" (under a condition)" if b.get("condition") else "") for b in found.get("bindings") or []
+         if member in (b.get("members") or [])})) or "none", "the project is not there")
     act = (doc.get("roles") or {}).get("act") or {}
     if act:
-        role = _json(run, ["gcloud", "iam", "roles", "describe", act["id"], f"--project={project}", f"--billing-project={project}", "--format=json"])
-        perms = sorted((role or {}).get("includedPermissions") or [])
-        lines.append(f"  its acts ({act['id']}): " + (", ".join(perms) if perms else "the custom role is not there"))
-    sa_policy = _json(run, ["gcloud", "iam", "service-accounts", "get-iam-policy", email, f"--project={project}", f"--billing-project={project}",
-                            "--format=json"]) or {}
-    users = sorted({m for b in sa_policy.get("bindings") or [] if b.get("role") == "roles/iam.workloadIdentityUser" for m in b.get("members") or []})
-    lines.append("  who may act as it: " + (", ".join(users) if users else "nobody"))
-    keys = _json(run, ["gcloud", "iam", "service-accounts", "keys", "list", f"--iam-account={email}", f"--project={project}", f"--billing-project={project}",
-                       "--managed-by=user", "--format=json"]) or []
-    lines.append("  keys: none (workload identity only)" if not keys else f"  keys: {len(keys)} user-managed key(s): remove them, nothing needs one")
+        read(["gcloud", "iam", "roles", "describe", act["id"], f"--project={project}"], f"its acts ({act['id']})",
+             lambda found: "the custom role is deleted" if found.get("deleted") else "; ".join(_by_resource(found.get("includedPermissions") or [])) or "none",
+             "the custom role is not there")
+    read(["gcloud", "iam", "service-accounts", "get-iam-policy", email, f"--project={project}"], "who may act as it",
+         lambda found: ", ".join(holders(found, "roles/iam.workloadIdentityUser")) or "nobody", "nobody: the account is not there")
+    read(["gcloud", "iam", "service-accounts", "keys", "list", f"--iam-account={email}", f"--project={project}", "--managed-by=user"], "keys",
+         lambda found: f"{len(found)} user-managed key(s): remove them, nothing needs one" if found else "none (workload identity only)",
+         "none: the account is not there")
     lines.append("To change what it may do: change the company's file in the lab's repository, then run this command without --show.")
-    return lines
+    return lines, whole
