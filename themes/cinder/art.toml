@@ -995,7 +995,7 @@ outs = ["live/loops/smoke.mp4"]
 [[assets]]
 id = "sound-furnace"
 kind = "command"
-run = ["python3", "../../theme/tools/synth.py", "furnace", "{out}"]
+run = ["python3", "../../theme/tools/synth.py", "furnace", "{out}", "--seconds", "6"]
 outs = ["live/sounds/furnace.wav"]
 
 [[assets]]

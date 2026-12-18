@@ -8,7 +8,7 @@
 - Cinder's world names only files that are there, and binds every element of its design
   to the signal the design gives it: Brask to you, the forge-golems to the agents, the
   pours to the network, the ember bursts to notifications, the furnace to the CPU, the
-  lava rivers and the smoking ground to the lab's health, the ingots to fills, the relay's
+  lava to the lab's health, the ingots to fills, the relay's
   lamp to VECTOR, the cinder-crows and the sounds to your activity;
 - every state a signal can take has a table, so nothing is left in a state no one drew.
 
@@ -18,6 +18,7 @@ import os
 import sys
 import tomllib
 import unittest
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -26,6 +27,7 @@ for p in (os.path.join(REPO, "lib"), os.path.dirname(HERE)):
         sys.path.insert(0, p)
 
 from live import actors as A  # noqa: E402
+from bromigos_assets import image_size  # noqa: E402
 
 THEME = os.path.join(REPO, "themes", "cinder")
 WORLD = os.path.join(THEME, "live", "world.toml")
@@ -95,10 +97,8 @@ class Cinder(unittest.TestCase):
             self.assertTrue(os.path.isfile(self.path(rel)), rel)
         # the sky layer is the plate's first, and every layer is the plate's size
         self.assertTrue(w["layers"][0].get("sky"))
-        from PIL import Image
         for L in w["layers"]:
-            with Image.open(self.path(L["file"])) as im:
-                self.assertEqual(im.size, PLATE, L["file"])
+            self.assertEqual(image_size(Path(self.path(L["file"]))), PLATE, L["file"])
 
     def test_everything_sits_on_the_plate(self):
         def on(x, y, what):
