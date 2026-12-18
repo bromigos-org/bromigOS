@@ -84,6 +84,11 @@ REVIEW_LABEL = "builder-review"
 MAX_LINE = 300
 MAX_BRIEF = 12000
 ASK_WAIT_S = 20
+# When the store can't give the asks (down, or without the builders routes yet), the next try waits twice as long each
+# time, up to BACKOFF_MAX_S; the first answer resets it. The same failure is logged once, then once every SAID_EVERY_S
+# with how many times it came (2026-12-17: 5,356 lines of "error 503" in three hours, one every two seconds).
+BACKOFF_MAX_S = 300
+SAID_EVERY_S = 600
 GH_TIMEOUT_S = 120
 PR_CHECK_S = 300          # a queued pull request's state is asked of GitHub at most this often (the rate limit is shared)
 GIT_TIMEOUT_S = 600
@@ -733,6 +738,8 @@ class Host:
         self.clock = clock
         self.host_name = host_name or line(socket.gethostname(), 64)
         self.log = log or (lambda words: None)
+        self.failing = 0                        # passes in a row in which no company's asks could be read
+        self._said = {}                         # company -> (the failure's words, when last logged, times since)
 
     # -- the store
 
@@ -998,12 +1005,20 @@ class Host:
     def tick(self, wait=0):
         """Take and carry out each company's asks, then follow the running builders. {company: [(ask_id, state)]}."""
         done = {}
-        for company in self.companies():
+        # Each pass asks the store again: a Store remembers that it didn't answer, and without this the host never
+        # asked again after its first 503 (2026-12-17, 16:24 PT on: every later "error 503" was that memory).
+        if hasattr(self.store, "fresh"):
+            self.store.fresh()
+        companies = self.companies()
+        for company in companies:
             try:
                 asks = self.asks(company, wait)
             except Exception as e:
-                self.log(f"{company}: no asks read ({getattr(e, 'words', None) or type(e).__name__})")
+                self._no_asks(company, getattr(e, "words", None) or type(e).__name__)
                 continue
+            if company in self._said:
+                self.log(f"{company}: asks read again")
+                del self._said[company]
             for ask in asks:
                 state, said, rec = self.carry(company, ask)
                 via = f" via {ask['via']}" if ask.get("via") in OWNER_VIAS else ""      # a known value, never the ask's own text
@@ -1015,12 +1030,30 @@ class Host:
                              "the store offers it again")
                 done.setdefault(company, []).append((ask["ask_id"], state))
         self.follow()
+        self.failing = self.failing + 1 if companies and all(c in self._said for c in companies) else 0
         return done
+
+    def _no_asks(self, company, words):
+        """Log a company's failure to give its asks: a new one at once, the same one again once every SAID_EVERY_S."""
+        now = self.clock()
+        last = self._said.get(company)
+        if last is None or last[0] != words:
+            self.log(f"{company}: no asks read ({words})")
+            self._said[company] = (words, now, 0)
+        elif now - last[1] >= SAID_EVERY_S:
+            self.log(f"{company}: still no asks read ({words}), {last[2] + 1} times since it was last said")
+            self._said[company] = (words, now, 0)
+        else:
+            self._said[company] = (words, last[1], last[2] + 1)
+
+    def pause(self):
+        """Seconds before the next pass: 2, or while no asks can be read, twice as long each time up to BACKOFF_MAX_S."""
+        return 2 if not self.failing else min(BACKOFF_MAX_S, 2 * 2 ** min(self.failing, 16))
 
     def run(self, sleep=time.sleep):
         while True:
             self.tick(wait=min(ASK_WAIT_S, int(self.cfg.get("poll_s") or 20)))
-            sleep(2)
+            sleep(self.pause())
 
 
 # ------------------------------------------------------------------ the systemd user unit
