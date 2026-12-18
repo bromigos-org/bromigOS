@@ -1029,10 +1029,14 @@ vault:
 ghost's own `ghost setup --gateway URL`, for example with Ollama on this computer:
 `ghost setup --gateway http://127.0.0.1:11434/v1 --no-key`.
 
-Then, in any project:
+### Start a coding session
+
+Open a terminal in your project folder and run `bromigos code`. If you are in another
+folder, switch to the project first:
 
 ```bash
-cd your-project && bromigos code
+cd your-project
+bromigos code
 ```
 
 `bromigos code` starts ghost in the folder you are in. It finds `ghost` on your `PATH`, or
