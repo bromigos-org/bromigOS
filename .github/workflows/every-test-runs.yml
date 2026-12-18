@@ -6,8 +6,9 @@ name: every test runs
 
 on:
   pull_request:
+  # main too: it is a required check, and a commit pushed straight to main (the weekly lab catalog) has no other proof
   push:
-    branches: ["merge-queue/**"]
+    branches: [main, "merge-queue/**"]
   merge_group:
   workflow_dispatch:
 
@@ -15,7 +16,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: every-test-runs-${{ github.ref }}
+  # on main each commit has its own: a newer push must not cancel an older commit's only proof
+  group: every-test-runs-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
