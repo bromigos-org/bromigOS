@@ -27,7 +27,7 @@ PR = "example-co/widgets#35"
 # One whole call of every detailed tool. A tool added to TOOLS without a line here fails test_every_tool_is_covered,
 # and with one it is held to every refusal below.
 ARGS = {
-    "seat": {}, "runs": C, "run": {**C, "ref": "GS-12"}, "tickets": {}, "channel": C, "needs_you": {}, "request": {**C, "ref": "Q-7"},
+    "seat": {}, "runs": C, "run": {**C, "ref": "GS-12"}, "tickets": {}, "ticket": {**C, "ref": "EXA-7"}, "channel": C, "needs_you": {}, "request": {**C, "ref": "Q-7"},
     "sessions": C, "session": {**C, "ref": "GS-12"}, "transcript": {**C, "ref": "GS-12"}, "notes": {**C, "ref": "GS-12"}, "pages": C,
     "page": {**C, "page_id": "pg_abcd1234"}, "usage": {}, "doctor": C, "builders": C, "task": {"task_id": "task_" + "0" * 26},
     "meetings": {**C, "since": "2026-12-01"}, "meeting": {**C, "record": "rec-1"}, "documents": {**C, "words": TEXT},

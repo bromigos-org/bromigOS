@@ -685,7 +685,8 @@ class CallsAndDocuments(Base):
         self.assertNotIn("by hand", json.dumps(self.audit()))
         failed, got = self.call("ticket", {"company": "example-co", "ref": "EXA-99"})
         self.assertTrue(failed)
-        self.assertIn("EXA-99 isn't in example-co's ticket list", got["error"])
+        self.assertIn("EXA-99 is not in the company's ticket list. `tickets` lists what example-co's list has", got["error"])
+        self.assertEqual(got["status"], 404)
         self.assertNotIn("ticket", T.READS, "the seat's route, not the brain's")
 
     def test_the_store_is_given_time_to_hear_from_the_broker(self):

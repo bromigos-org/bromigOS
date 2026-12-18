@@ -858,7 +858,7 @@ class Tools:
         """The answer for the store's no (a 4xx other than 401): its own reason (`say`, else its error's message) with
         the field, the limit and who, when it sends them. Without one, what is known and nothing else: the status and
         what it means, the fields given with their lengths, and a next step (docs/coordinator-mcp.md, "When the store
-        says no")."""
+        says no"). A tool's own `hint` is that next step, and follows the store's reason when there is one."""
         body, status = e.body if isinstance(e.body, dict) else {}, e.status
         err = body.get("error") if isinstance(body.get("error"), dict) else {}
         what = what or f"`{name}`"
@@ -877,8 +877,9 @@ class Tools:
         more = f" ({'; '.join(more)})" if more else ""
         reason = G.store_reason(body)
         if reason:
-            return {"error": f"the store refused {what}: {reason}{more}{hint}", **answer}
+            return {"error": f"the store refused {what}: {reason}{more}" + (f". {hint}" if hint else ""), **answer}
         means, step = BARE.get(status, ("it refused the request", ""))
+        step = hint or step
         fields = given(name, arguments)
         optional = [k for k in arguments if arguments[k] is not None and k not in TOOLS[name][2].get("required", ())]
         if not step and optional:
@@ -1135,7 +1136,8 @@ class Tools:
         except G.Problem as e:
             if getattr(e, "status", None) != 404:
                 raise
-            raise Refused(f"{ref} isn't in {_slug(company)}'s ticket list (no such item, or closed too long ago), or VECTOR isn't a member there")
+            raise StoreRefused("`ticket`", e, hint=f"`tickets` lists what {_slug(company)}'s list has: an item closed too long ago, "
+                                                   "or in a project VECTOR isn't a member of, isn't in it.") from None
 
     def t_channel(self, company, line=None, goal=None, before=None):
         slug = _slug(company)
