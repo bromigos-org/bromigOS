@@ -43,6 +43,9 @@ iso/test/installer/erase-vm.py: by hand, in a virtual machine: it erases a disk 
 homelab/tests/e2e_lab.py: by hand: it speaks and makes an image on a real lab
 homelab/tests/e2e_labnet.py: by hand: it needs Docker, and Headscale and Tailscale in containers
 
+# Nowhere in CI yet: it needs a workflow step (python-pillow, then discover -s tools/screenshots), which a person adds.
+tools/screenshots/test_desktop_tour.py: by hand until a workflow runs it (#655): PYTHONPATH=lib python3 -m unittest discover -s tools/screenshots -p 'test_*.py'
+
 # Nowhere in CI: by hand, in a nested Hyprland session with a GPU.
 desktop/tests/e2e_dictation_nested.py: by hand: it drives a real nested desktop session
 desktop/tests/e2e_game_nested.py: by hand: it drives a real nested desktop session

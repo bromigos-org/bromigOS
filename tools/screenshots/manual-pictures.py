@@ -7,7 +7,9 @@ The same renderer, outputs and check as tools/screenshots/render.py (this import
 runs its main with these pictures instead of its own):
 
   app-launcher        the app launcher (Alt+P, rofi) cut from the Wick desktop
-  desktop-tour        the hero picture with numbered callouts (1 bar, 2 panels, 3 window, 4 background)
+  desktop-tour        the hero picture with numbered callouts (1 bar, 2 panels, 3 window, 4 background),
+                      drawn over docs/images/hero-wick.webp (or OUTDIR/masters/hero-wick.png when
+                      render.py drew one there first): no display or desktop, the same PNG each time
   den-world-colours   Wick · Tidewell, Tidewell, Wick · Mire and Mire, a two-by-two sheet
   den-tv              the den TV playing ffmpeg's test pattern, with its hint
   den-colour-themes   one strip of the den in the Wick, Cinder and Rime
@@ -31,7 +33,6 @@ import render as R  # noqa: E402
 
 PV = R.PV
 R.SHOTS[:] = []                                 # only this file's pictures
-STARTED = time.time()
 
 
 def _grub(ctx, m, theme, menu, medium=False, heading=None, name=None):
@@ -102,40 +103,62 @@ def _app_launcher(ctx, m):
 
 
 CALLOUT = (245, 197, 24)
+# the desktop tour's base: render.py's hero-wick as the README and the manual show it
+PUBLISHED_HERO = os.path.join(R.ROOT, "docs", "images", "hero-wick.webp")
 
 
-def _callout(d, n, xy, to=None, r=38):
-    """A numbered callout: a filled circle at xy, a leader line to `to`, a dot at its end."""
+def _callout(d, n, xy, to=None, r=38, s=1.0):
+    """A numbered callout: a filled circle at xy, a leader line to `to`, a dot at its end. The
+    sizes are a 2560-wide picture's; `s` scales them to the picture's own width."""
     x, y = xy
+    r, dot, edge = round(r * s), round(9 * s), max(1, round(4 * s))
     if to:
-        d.line((x, y, to[0], to[1]), fill=CALLOUT, width=5)
-        d.ellipse((to[0] - 9, to[1] - 9, to[0] + 9, to[1] + 9), fill=CALLOUT)
-    d.ellipse((x - r - 4, y - r - 4, x + r + 4, y + r + 4), fill=(0, 0, 0))
+        d.line((x, y, to[0], to[1]), fill=CALLOUT, width=max(2, round(5 * s)))
+        d.ellipse((to[0] - dot, to[1] - dot, to[0] + dot, to[1] + dot), fill=CALLOUT)
+    d.ellipse((x - r - edge, y - r - edge, x + r + edge, y + r + edge), fill=(0, 0, 0))
     d.ellipse((x - r, y - r, x + r, y + r), fill=CALLOUT)
-    f = R._font(46, bold=True)
-    d.text((x, y + 2), str(n), font=f, fill=(0, 0, 0), anchor="mm")
+    f = R._font(round(46 * s), bold=True)
+    d.text((x, y + round(2 * s)), str(n), font=f, fill=(0, 0, 0), anchor="mm")
 
 
-@R.shot("desktop-tour", "What's on the screen",
-      "The Wick desktop (the hero picture) with numbered callouts: 1 the bar, 2 the panels, 3 a window (the "
-      "terminal), 4 the background, the live layer.")
-def _desktop_tour(ctx, m):
+def tour_hero(ctx):
+    """The picture the tour draws on: a hero-wick master render.py drew into the same OUTDIR
+    (render.py OUTDIR --only hero-wick first), else the published hero (PUBLISHED_HERO). Never a
+    desktop of its own: the tour needs no display, no nested desktop and no GPU."""
+    fresh = os.path.join(ctx.masters, "hero-wick.png")
+    return fresh if os.path.exists(fresh) else PUBLISHED_HERO
+
+
+def draw_tour(hero, out):
+    """The numbered callouts over `hero`, to `out` (a PNG, the hero's size). Same hero, same bytes."""
     from PIL import Image, ImageDraw
-    hero = os.path.join(ctx.masters, "hero-wick.png")
-    if not (os.path.exists(hero) and os.path.getmtime(hero) >= STARTED):
-        hero = os.path.join(ctx.work, "hero-wick.png")
-        R._hero(ctx, hero)
     im = Image.open(hero).convert("RGB")
+    s = im.width / R.W                           # the callouts are placed on a 2560x1440 desktop
     d = ImageDraw.Draw(im)
     with open(R.scene("hero")) as f:
         sc = json.load(f)
     bar = PV.BAR_H
     tx, ty, tw, th = sc["terminal"]["at"]
-    _callout(d, 1, (1040, bar + 90), to=(1040, bar // 2))
-    _callout(d, 2, (740, R.H - 52), to=(740, R.H - 130))
-    _callout(d, 3, (tx + tw - 80, ty + 80))
-    _callout(d, 4, (2050, 180))
-    im.save(m)
+
+    def at(x, y):
+        return (round(x * s), round(y * s))
+    _callout(d, 1, at(1040, bar + 90), to=at(1040, bar // 2), s=s)
+    _callout(d, 2, at(740, R.H - 52), to=at(740, R.H - 130), s=s)
+    _callout(d, 3, at(tx + tw - 80, ty + 80), s=s)
+    _callout(d, 4, at(2050, 180), s=s)
+    im.save(out, "PNG")
+    return out
+
+
+@R.shot("desktop-tour", "What's on the screen",
+      "The Wick desktop (the hero picture) with numbered callouts: 1 the bar, 2 the panels, 3 a window (the "
+      "terminal), 4 the background, the live layer. Drawn over render.py's hero-wick (the published one, or "
+      "a master drawn into the same folder first); no display, the same picture every time.")
+def _desktop_tour(ctx, m):
+    hero = tour_hero(ctx)
+    if not os.path.exists(hero):
+        raise RuntimeError(f"no hero picture to draw the tour on: {os.path.relpath(hero, R.ROOT)}")
+    draw_tour(hero, m)
 
 
 @R.shot("den-world-colours", "The den in a world's colours",
