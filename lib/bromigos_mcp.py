@@ -593,11 +593,33 @@ def definition(name, person=False):
             "annotations": dict(title=title, **hints)}
 
 
+# The named tool sets a server can serve alone (`--tools reads`, `--tools reads,builders`): exactly their tools, each
+# callable by its name, and no other (docs/coordinator-mcp.md, "VECTOR's reads in the lab").
+SETS = {"reads": READS, "builders": BUILDER_ASKS}
+
+
+def served(catalogue):
+    """The tools a catalogue serves alone, in order: None for "entry" and "all" (every tool is answered); for one set
+    or several, comma-separated, exactly theirs. Refused (Refused) for an unknown name or a mix with entry or all."""
+    names = [n.strip() for n in str(catalogue).split(",")]
+    if names in (["entry"], ["all"]):
+        return None
+    unknown = [n for n in names if n not in SETS]
+    if unknown or not names:
+        raise Refused(f"--tools is entry, all, or one or more of {', '.join(SETS)} with commas between "
+                      f"(not {', '.join(G.clean(n, 20) or 'nothing' for n in unknown)})")
+    out = []
+    for n in names:
+        out += [t for t in SETS[n] if t not in out]
+    return tuple(out)
+
+
 def listed(catalogue="entry", person=False):
-    """tools/list: the entry set, with "reads" the reads alone, or with "all" every tool; `person` as a
-    person's delegation is served them."""
-    if catalogue == "reads":
-        out = [definition(n, person) for n in READS]
+    """tools/list: the entry set, with "all" every tool, or with named sets ("reads", "reads,builders") exactly
+    theirs; `person` as a person's delegation is served them."""
+    only = served(catalogue)
+    if only is not None:
+        out = [definition(n, person) for n in only]
         for d in out:
             if d["name"] == "search":
                 # nothing here goes through `act`: each thing found is opened by calling its `use.tool` by name
@@ -833,7 +855,7 @@ class Tools:
         self._store_for = store_for
         # As a person's delegation (`--delegation`): their own role, without the seat's own tools.
         self.person = person
-        # The tools this server answers when it serves a narrower set (`--tools reads`): any other is refused
+        # The tools this server answers when it serves named sets (`--tools reads,builders`): any other is refused
         # here, whatever the client asks, before the store is called.
         self.only = tuple(only) if only else None
         self._store = None
@@ -934,7 +956,7 @@ class Tools:
         if name not in TOOLS:
             return True, {"error": f"no tool {G.clean(name, 40)}"}
         if self.only is not None and name not in self.only:
-            return True, {"error": f"{G.clean(name, 40)} isn't served here: this server serves reads only ({', '.join(self.only)})"}
+            return True, {"error": f"{G.clean(name, 40)} isn't served here: this server serves only {', '.join(self.only)}"}
         if self.person and name in SEAT_ONLY:
             return True, {"error": f"{name} is VECTOR's seat's own: the store closes it to a person's delegation. "
                                    "Tickets are filed with file_ticket; a tracker item is labelled in the tracker"}

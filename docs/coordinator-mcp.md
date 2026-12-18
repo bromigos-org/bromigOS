@@ -35,7 +35,7 @@ The transport is stdio, and the server object is built apart from it (`server()`
 
 MCP Apps (`ui://` resources), such as a flow dashboard with this text as its fallback, are for later.
 
-## VECTOR's reads in the lab (`--tools reads`)
+## VECTOR's reads in the lab (`--tools reads`, `--tools reads,builders`)
 
 VECTOR's brain (the `bromigo-brodec` Hermes release in the lab) reads how each company is doing through this same server, so it answers with the workstation off (orchestrator design 2026-12-12, P1-5). It runs as a second container in the brain's own pod, from the image `ghcr.io/bromigos-org/bromigos-mcp` (`packaging/containers/bromigos-mcp/`, published by `.github/workflows/mcp-image.yml` from the released `bromigos-core`):
 
@@ -44,7 +44,8 @@ bromigos mcp serve --seat vector --tools reads --transport http --listen 127.0.0
 ```
 
 - **The reads alone.** `--tools reads` lists `flow`, `search`, `seat`, `runs`, `run`, `tickets`, `channel`, `needs_you`, `request`, `sessions`, `session`, `notes`, `pages`, `page`, `usage`, `doctor` and `builders`, each callable by its name; `act`, every write and a company's calls and Drive documents are not served, and a call to one is refused before the store is asked. `search` lists only those tools.
-- **Loopback only.** Streamable HTTP (stateless, JSON answers) is served only with `--tools reads` and only on `127.0.0.1`, `::1` or `localhost`; anything else is refused as before. Only the containers of the brain's own pod reach it.
+- **Reads and builders, by the owner's delegation.** `--tools` takes named sets, more than one with commas: `reads` (above) and `builders` (`start_builder`, `steer_builder`, `stop_builder` and `queue_pr`, and nothing else). `--tools reads,builders --delegation` serves exactly the reads and the four builder asks, so the brain can start, steer, stop and queue a builder when the owner asks for it in a message from a verified device, passing that message's `evidence` ([builders.md](builders.md), "Whose builders these are"); everything else is still refused before the store is asked. An unknown set, or a set mixed with `entry` or `all`, is refused at start (exit 2). The lab gives the brain exactly `reads` or `reads,builders`, never `entry` or `all`.
+- **Loopback only.** Streamable HTTP (stateless, JSON answers) is served only with named sets (`--tools reads`, or `reads,builders` with `--delegation`: a seat's builder asks would name nobody) and only on `127.0.0.1`, `::1` or `localhost`; anything else is refused as before. Only the containers of the brain's own pod reach it.
 - **As VECTOR's own seat.** It signs in as the seat `vector` (VECTOR's own Bromigos account), a member of each company that adds it, with the role that company grants; the store bounds what it reads. In the pod there is no platform checkout and no `vault` command, so `BROMIGOS_SEAT_IDENTIFIER` and `BROMIGOS_SEAT_PASSWORD_FILE` (mounted from the seat's Vault entry by the chart's ExternalSecret) say who it is. Until that file exists every tool answers "the seat vector has no password here yet", and the brain says so.
 - **The store's address** is `/config/bromigos/ghosts.toml`'s `url` (a ConfigMap), as for `bromigos ghosts`.
 
