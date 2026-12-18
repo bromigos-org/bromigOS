@@ -107,6 +107,19 @@ fn code_is_listed_as_a_builtin() {
 }
 
 #[test]
+fn code_listed_in_bromigos_help() {
+    let s = Sandbox::new();
+    let o = output(s.cmd(&s.p("home"), &["--help"]));
+    assert!(o.status.success(), "{}", stderr(&o));
+    let out = stdout(&o);
+    let line = out
+        .lines()
+        .find(|l| l.trim_start().starts_with("code "))
+        .unwrap_or_else(|| panic!("no `code` line in bromigos --help:\n{out}"));
+    assert!(line.contains("ghost, the coding agent"), "{line}");
+}
+
+#[test]
 fn code_help_describes_it() {
     let s = Sandbox::new();
     s.stub_ghost();
