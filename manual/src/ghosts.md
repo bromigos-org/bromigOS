@@ -713,11 +713,15 @@ repository's pull request; merged, it works. Last, it makes the alert rules your
 a repository, when your project doesn't have them yet. A new one can take Google ten minutes to
 accept; the command waits and says so. If something fails on the way, run it again: it goes on
 where it stopped. Your sign-in is used for that one run
-and never again. It never gives the identity billing, access control, secrets, or the right to
-create or delete anything: those stay yours. To change what it may do, change the file and run
-it again; it changes only what differs, and takes away what the file no longer gives, including
-which of your Cloud Run services' accounts it may act as to restart and scale them. Leave admin
-and migration accounts out of that list: acting as one means running code as it.
+and never again. It never gives the identity billing, access control, a
+secret's value, or the right to create or delete anything: those stay yours. What it does give is
+still worth reading: the plan says what each right could do at worst. With the right to change a
+service, someone could run code as that service's account. So leave admin and migration accounts
+out of that list; the command refuses the ones that could give themselves more.
+
+To change what it may do, change the file and run it again. It changes only what differs, and
+takes away what the file no longer gives. If something in your project already has a name the file
+uses, the command stops and says so, because it may be someone else's.
 
 ### Notices in Slack or Discord
 

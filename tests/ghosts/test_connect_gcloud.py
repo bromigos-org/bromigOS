@@ -8,6 +8,7 @@ import copy
 import io
 import json
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -47,7 +48,21 @@ class FakeTools:
                          {"name": "run.services.update", "customRolesSupportLevel": "TESTING"}]
         self.signed_in = "founder@example.com"
         self.settings = {}          # gcloud's other settings on this computer
-        self.accounts = []          # the project's service accounts (`iam service-accounts list`)
+        self.accounts = []          # the project's other service accounts (`iam service-accounts list`)
+        self.mark = GC.ACCOUNT_MARK     # how the identity's account is described, once it is there
+        self.pool_mark = GC.POOL_MARK
+        self.role_words = "acts" + GC.ROLE_MARK
+        self.providers = []         # other providers of the pool
+        self.keys = []              # keys someone made for the identity
+        self.topics = {"lab-events", "agent-alerts", "agents-mail", "meet-events"} if set_up else set()
+        self.subs = {"alerts-lab": "agent-alerts", **({"agent-alerts-lab": "agent-alerts", "agents-mail-lab": "agents-mail", "meet-events-lab": "meet-events"}
+                                                      if set_up else {})}
+        self.publisher_on = {"lab-events"} if set_up else set()     # the identity may publish to
+        self.subscriber_on = {"alerts-lab"} if set_up else set()    # ... and pull
+        self.roles = {}             # what an account has on the project: {address: [role]}
+        self.holds = {}             # what a role holds, when a test says so
+        self.on_account = {}        # more bindings on a service account: {address: [binding]}
+        self.above = None           # what is given above the project; None: Google refuses to say
         self.acting = {"job-runtime"}   # accounts the identity may act as already (serviceAccountUser)
         self.conditional = set()    # ... only under a condition
 
@@ -67,14 +82,30 @@ class FakeTools:
             return 0, json.dumps([{"config": {"name": n}} for n in names]), ""
         if "describe" in argv and not self.set_up:
             return 1, "", "NOT_FOUND"
-        if argv[:5] == ["gcloud", "iam", "workload-identity-pools", "providers", "describe"]:
-            return 0, json.dumps({"oidc": {"issuerUri": ISSUER, "jwksJson": json.dumps(JWKS)}, "attributeCondition": f"assertion.sub == '{SUBJECT}'",
-                                  "attributeMapping": {"google.subject": "assertion.sub"}}), ""
+        if argv[:4] == ["gcloud", "iam", "workload-identity-pools", "list"]:
+            return 0, json.dumps([{"name": "projects/123456789012/locations/global/workloadIdentityPools/lab-pool", "description": self.pool_mark,
+                                   "state": "ACTIVE"}] if self.set_up else []), ""
+        if argv[:3] == ["gcloud", "projects", "get-ancestors-iam-policy"]:
+            return (1, "", "PERMISSION_DENIED: no") if self.above is None else (0, json.dumps(
+                [{"type": "organization", "id": "1", "policy": {"bindings": self.above}}]), "")
+        if argv[:4] == ["gcloud", "iam", "roles", "list"]:
+            return 0, json.dumps([{"name": "projects/example-prod/roles/labOperator"}] if self.set_up else []), ""
+        if argv[:4] == ["gcloud", "iam", "roles", "describe"] and argv[4] != "labOperator":
+            return 0, json.dumps({"includedPermissions": self.holds.get(argv[4], ["x.y.get"])}), ""
+        for group, names in (("topics", self.topics), ("subscriptions", self.subs)):
+            if argv[:4] == ["gcloud", "pubsub", group, "list"]:
+                return 0, json.dumps([{"name": f"projects/example-prod/{group}/{n}", **({"topic": f"projects/example-prod/topics/{self.subs[n]}"}
+                                                                                        if group == "subscriptions" else {})} for n in sorted(names)]), ""
+        if argv[:5] == ["gcloud", "iam", "workload-identity-pools", "providers", "list"]:
+            mine = {"name": "projects/123456789012/locations/global/workloadIdentityPools/lab-pool/providers/example-co-broker"}
+            return 0, json.dumps([*self.providers, {**mine, "oidc": {"issuerUri": ISSUER, "jwksJson": json.dumps(JWKS)}, "attributeCondition": f"assertion.sub == '{SUBJECT}'",
+                                  "attributeMapping": {"google.subject": "assertion.sub"}}]), ""
         if argv[:4] == ["gcloud", "iam", "roles", "describe"]:
-            return 0, json.dumps({"includedPermissions": ["run.services.get", "run.services.update"]}), ""
+            return 0, json.dumps({"includedPermissions": ["run.services.get", "run.services.update"], "description": self.role_words}), ""
         if argv[:3] == ["gcloud", "projects", "get-iam-policy"]:
             bindings = [{"role": r, "members": [f"serviceAccount:{EMAIL}"]} for r in
                         ("roles/monitoring.viewer", "roles/run.viewer", "projects/example-prod/roles/labOperator")] if self.set_up else []
+            bindings += [{"role": role, "members": [f"serviceAccount:{a}"]} for a, roles in self.roles.items() for role in roles]
             return 0, json.dumps({"bindings": bindings}), ""
         if argv[:4] == ["gcloud", "run", "services", "list"]:
             return 0, json.dumps([{"spec": {"template": {"spec": {"serviceAccountName": "api-runtime@example-prod.iam.gserviceaccount.com"}}}},
@@ -82,21 +113,23 @@ class FakeTools:
         if argv[:4] == ["gcloud", "run", "jobs", "list"]:
             return 0, json.dumps([{"spec": {"template": {"spec": {"template": {"spec": {"serviceAccountName": "job-runtime@example-prod.iam.gserviceaccount.com"}}}}}}]), ""
         if argv[:4] == ["gcloud", "iam", "service-accounts", "list"]:
-            return 0, json.dumps([{"email": a} for a in self.accounts]), ""
+            return 0, json.dumps([{"email": a} for a in self.accounts] + ([{"email": EMAIL, "description": self.mark}] if self.set_up else [])), ""
         if argv[:4] == ["gcloud", "iam", "service-accounts", "get-iam-policy"] and EMAIL not in argv:
             name = argv[4].split("@", 1)[0]
             users = [{"role": "roles/iam.serviceAccountUser", "members": [f"serviceAccount:{EMAIL}"]}] if name in self.acting else []
             users += [{"role": "roles/iam.serviceAccountUser", "members": [f"serviceAccount:{EMAIL}"], "condition": {"title": "weekdays"}}
                       ] if name in self.conditional else []
-            return 0, json.dumps({"bindings": users}), ""
+            return 0, json.dumps({"bindings": users + self.on_account.get(argv[4], [])}), ""
         if argv[:4] == ["gcloud", "iam", "service-accounts", "get-iam-policy"]:
-            return 0, json.dumps({"bindings": [{"role": "roles/iam.workloadIdentityUser", "members": [PRINCIPAL]}] if self.set_up else []}), ""
+            return 0, json.dumps({"bindings": [{"role": "roles/iam.workloadIdentityUser", "members": [PRINCIPAL]}, *self.on_account.get(EMAIL, [])] if self.set_up else []}), ""
         if argv[:4] == ["gcloud", "pubsub", "subscriptions", "get-iam-policy"]:
-            return 0, json.dumps({"bindings": [{"role": "roles/pubsub.subscriber", "members": [f"serviceAccount:{EMAIL}"]}] if self.set_up else []}), ""
+            return 0, json.dumps({"bindings": [{"role": "roles/pubsub.subscriber", "members": [f"serviceAccount:{EMAIL}"]}] if argv[4] in self.subscriber_on
+                                  else []}), ""
         if argv[:4] == ["gcloud", "pubsub", "topics", "get-iam-policy"]:
             sender = ("serviceAccount:gmail-api-push@system.gserviceaccount.com" if "mail" in argv[4]
                       else "serviceAccount:service-123456789012@gcp-sa-monitoring-notification.iam.gserviceaccount.com")
-            return 0, json.dumps({"bindings": [{"role": "roles/pubsub.publisher", "members": [sender]}] if self.set_up else []}), ""
+            who = ([sender] if self.set_up and argv[4] != "lab-events" else []) + ([f"serviceAccount:{EMAIL}"] if argv[4] in self.publisher_on else [])
+            return 0, json.dumps({"bindings": [{"role": "roles/pubsub.publisher", "members": who}]}), ""
         if argv[:5] == ["gcloud", "beta", "monitoring", "channels", "list"]:
             return 0, json.dumps([{"name": "projects/example-prod/notificationChannels/9", "type": "pubsub",
                                    "labels": {"topic": "projects/example-prod/topics/agent-alerts"}}] if self.set_up else []), ""
@@ -106,7 +139,7 @@ class FakeTools:
         if argv[:3] == ["gcloud", "iam", "list-testable-permissions"]:
             return 0, json.dumps(self.testable), ""
         if argv[:5] == ["gcloud", "iam", "service-accounts", "keys", "list"]:
-            return 0, "[]", ""
+            return 0, json.dumps(self.keys), ""
         if argv[:2] == ["git", "-C"] and "remote" in argv:
             return 0, "git@github.com:example-org/lab.git\n", ""
         if argv[:3] == ["gh", "pr", "create"]:
@@ -287,6 +320,7 @@ class ConnectGcloud(GcloudCase):
     def test_the_event_bus_set_up_changes_nothing_again(self):
         self.events_file()
         tools = FakeTools(set_up=True)
+        tools.subscriber_on = {"alerts-lab", "agent-alerts-lab", "agents-mail-lab"}
         code, out, _err = self.run_cli(tools, "--yes", "--no-pr")
         self.assertEqual(code, 0)
         self.assertEqual([c for c in tools.changes() if "pubsub" in c or "channels" in c], [], out)
@@ -457,8 +491,8 @@ class NeverWaitsUnseen(GcloudCase):
         said = [w for kind, w in events if kind == "say"]
         self.assertEqual(len(said), len(reads))
         self.assertIn("  reading: which permissions a custom role may hold (about a minute)", said)
-        for words in ("the project example-prod", "its APIs", "the workload identity pool lab-pool", "the OIDC provider example-co-broker",
-                      f"the service account {EMAIL}", "the project's role bindings", "the topic lab-events"):
+        for words in ("the project example-prod", "its APIs", "the project's workload identity pools", "the project's service accounts", "the project's role bindings",
+                      "the project's custom roles", "the project's topics", "the project's subscriptions"):
             self.assertIn(f"  reading: {words}", said)
         code, out, err = self.run_cli(FakeTools(), "--check")               # and the command prints them before its plan
         self.assertEqual((code, err), (0, ""), out)
@@ -521,7 +555,9 @@ class RuntimeAccounts(GcloudCase):
 
     def test_auto_gives_each_runtime_account_but_the_default_compute_one(self):
         self.with_run_as("auto")
-        code, out, _err = self.run_cli(FakeTools(set_up=True), "--check")
+        tools = FakeTools(set_up=True)
+        tools.accounts = [*self.runtimes("api-runtime", "job-runtime"), "123456789012-compute@developer.gserviceaccount.com"]
+        code, out, _err = self.run_cli(tools, "--check")
         self.assertEqual(code, 0)
         self.assertIn("make Cloud Run revisions as api-runtime@example-prod.iam.gserviceaccount.com", out)
         self.assertNotIn("revisions as job-runtime", out, "already given: not again")
@@ -530,9 +566,15 @@ class RuntimeAccounts(GcloudCase):
 
     def test_default_compute_only_when_named(self):
         self.with_run_as("default-compute")
-        code, out, _err = self.run_cli(FakeTools(set_up=True), "--check")
+        tools = FakeTools(set_up=True)
+        tools.accounts = ["123456789012-compute@developer.gserviceaccount.com"]
+        code, out, _err = self.run_cli(tools, "--check")
         self.assertEqual(code, 0)
         self.assertIn("revisions as 123456789012-compute@developer.gserviceaccount.com", out)
+        tools.roles = {tools.accounts[0]: ["roles/editor"]}
+        code, _out, err = self.run_cli(tools, "--yes")
+        self.assertEqual((code, tools.changes()), (G.BAD, []))
+        self.assertIn("it has roles/editor", err)
         self.with_run_as("someone@gmail.com")
         self.assertEqual(self.run_cli(FakeTools(set_up=True), "--check")[0], G.BAD)
 
@@ -590,15 +632,22 @@ class RuntimeAccounts(GcloudCase):
         self.assertEqual(code, 0, out)
         self.assertNotIn("stop it making", out)
         self.assertIn("no runtime account's acting right is taken away", " ".join(out.split()))
-        self.assertFalse(any(c[:4] == ["gcloud", "iam", "service-accounts", "list"] for c in tools.calls))
 
-    def test_nothing_is_taken_away_when_the_accounts_could_not_be_read(self):
-        self.with_run_as()
+    def test_a_region_that_did_not_answer_is_no_answer(self):
+        """gcloud says it on stderr and still ends well: what runs there must not lose its grant."""
+        job = self.runtimes("job-runtime")[0]
+        self.with_run_as("auto")
         tools = FakeTools(set_up=True)
-        tools.fail = "service-accounts list"
-        code, out, _err = self.run_cli(tools, "--check")
-        self.assertEqual(code, 0, out)
-        self.assertIn("The project's service accounts could not be read", " ".join(out.split()))
+        tools.accounts = [job]
+
+        def run(argv, stdin=None):
+            if argv[:4] in (["gcloud", "run", "jobs", "list"], ["gcloud", "run", "services", "list"]):
+                tools.calls.append(argv)
+                return 0, "[]", "WARNING: The following Cloud Run regions did not respond: us-east1. List results may be incomplete."
+            return tools(argv, stdin)
+        code, out, _err = self.run_cli(run, "--yes")
+        self.assertEqual((code, tools.changes()), (0, []), out)
+        self.assertIn("no runtime account's acting right is taken away", " ".join(out.split()))
 
     def test_a_conditional_grant_is_said_not_removed(self):
         job = self.runtimes("job-runtime")[0]
@@ -920,6 +969,9 @@ class Allowed(GcloudCase):
             code, _out, err = self.run_cli(tools, "--yes")
             self.assertEqual((code, tools.changes()), (G.BAD, []), role)
             self.assertIn(f"{role} isn't one of", err)
+        for role in ("roles/compute.viewer", "roles/cloudtrace.user"):
+            self.roles(read=[role])
+            self.assertIn("is no longer given", self.run_cli(FakeTools(), "--check")[2])
         for permission in ("compute.instances.setMetadata", "container.pods.exec", "storage.objects.get", "cloudfunctions.functions.update"):
             self.roles(act=dict(FILE["roles"]["act"], permissions=[permission]))
             self.assertEqual(self.run_cli(FakeTools(), "--check")[0], G.BAD, permission)
@@ -955,27 +1007,185 @@ class Allowed(GcloudCase):
                 code, _out, err = self.run_cli(tools, *argv)
                 self.assertEqual((code, tools.changes()), (G.DENIED, []))
                 self.assertIn(f"auth/{key}", err)
+        tools = FakeTools()
+        tools.settings = {"api_endpoint_overrides": {"iam": "https://example.com/"}}
+        self.assertEqual((self.run_cli(tools, "--yes")[0], tools.changes()), (G.DENIED, []))
+        for name in ("CLOUDSDK_AUTH_ACCESS_TOKEN", "CLOUDSDK_AUTH_ACCESS_TOKEN_FILE"):
+            with mock.patch.dict(os.environ, {name: "ya29.secret"}):
+                tools = FakeTools()
+                code, out, err = self.run_cli(tools, "--yes")
+                self.assertEqual((code, tools.calls), (G.DENIED, []))
+                self.assertIn(f"{name} is set", err)
+                self.assertNotIn("ya29", out + err)
 
     def test_the_plan_names_the_custom_roles_permissions(self):
         _code, out, _err = self.run_cli(FakeTools(), "--check")
-        self.assertIn("make the custom role labOperator (2 permissions)\n       run.services: get, update", out)
+        self.assertIn("make the custom role labOperator (2 permissions)\n       run.services: get, update\n       at worst: run any code as each account", out)
 
     def test_a_read_that_failed_stops_the_run_before_any_change(self):
         doc = copy.deepcopy(FILE)
         doc["roles"].update(run_as=["api-runtime@example-prod.iam.gserviceaccount.com"], contacts=[{"email": "agents@example.org", "categories": ["billing"]}],
                             events=[{"topic": "agent-alerts", "subscription": "agent-alerts-lab", "sender": "monitoring", "channel": True}])
         self.write(doc)
-        for read in ("workload-identity-pools describe", "providers describe", "service-accounts describe", "list-testable-permissions", "roles describe",
-                     "projects get-iam-policy", f"get-iam-policy {EMAIL}", "get-iam-policy api-runtime@", "essential-contacts list", "topics describe agent-alerts",
-                     "topics get-iam-policy", "subscriptions describe", "channels list", "subscriptions get-iam-policy", "topics describe lab-events"):
+        for read in ("workload-identity-pools list", "providers list", "service-accounts list", "keys list", "list-testable-permissions", "iam roles list",
+                     "roles describe labOperator", "projects get-iam-policy", f"service-accounts get-iam-policy {EMAIL}",
+                     "service-accounts get-iam-policy api-runtime@", "essential-contacts list", "pubsub topics list", "pubsub subscriptions list",
+                     "topics get-iam-policy agent-alerts", "subscriptions get-iam-policy", "channels list"):
             tools = FakeTools(set_up=True)
-            tools.fail = read
+            tools.fail, tools.accounts = read, ["api-runtime@example-prod.iam.gserviceaccount.com"]
             code, _out, err = self.run_cli(tools, "--yes")
             self.assertEqual((code, tools.changes()), (3, []), read)
             self.assertIn("gcloud said: PERMISSION_DENIED: not allowed", err)
         tools = FakeTools(set_up=True)
-        tools.fail, tools.fail_said = "topics describe lab-events", "PERMISSION_DENIED: denied on resource (or it may not exist)"
+        tools.fail, tools.fail_said = "service-accounts list", "PERMISSION_DENIED: denied on resource (or it may not exist)"
         self.assertEqual((self.run_cli(tools, "--yes")[0], tools.changes()), (3, []), "Google not saying is not Google saying no")
+
+        def blank(argv, stdin=None):
+            return (0, "", "") if "topics list" in " ".join(argv) else tools(argv, stdin)
+        tools.fail, tools.accounts = None, ["api-runtime@example-prod.iam.gserviceaccount.com"]
+        self.assertEqual((self.run_cli(blank, "--yes")[0], tools.changes()), (3, []), "a blank answer isn't an empty list")
+
+
+class RunAsPower(GcloudCase):
+    """A runtime account is judged by what its roles hold: whoever can change a service of its could use that."""
+    API = "api-runtime@example-prod.iam.gserviceaccount.com"
+
+    def tools(self, **over):
+        tools = FakeTools(set_up=True)
+        tools.accounts, tools.acting = [self.API, "other@example-prod.iam.gserviceaccount.com"], set()
+        for key, value in over.items():
+            setattr(tools, key, value)
+        return tools
+
+    def ask(self, tools, run_as):
+        doc = copy.deepcopy(FILE)
+        doc["roles"]["run_as"] = [run_as]
+        self.write(doc)
+        return self.run_cli(tools, "--yes")
+
+    def test_what_is_refused(self):
+        odd = "roles/some.harmlessName"
+        acts = {"role": "roles/iam.serviceAccountTokenCreator", "members": [f"serviceAccount:{self.API}"]}
+        holds = {"roles/iam.serviceAccountTokenCreator": ["iam.serviceAccounts.signBlob"], "roles/iam.serviceAccountUser": ["iam.serviceAccounts.actAs"]}
+        for over, words in (
+                ({"roles": {self.API: ["roles/owner"]}}, "it has roles/owner"), ({"roles": {self.API: ["roles/editor"]}}, "it has roles/editor"),
+                *(({"roles": {self.API: [odd]}, "holds": {odd: ["run.services.get", held]}}, f"its {odd} holds {held}") for held in (
+                    "run.services.setIamPolicy", "iam.serviceAccounts.actAs", "iam.serviceAccounts.getAccessToken", "iam.serviceAccounts.getOpenIdToken",
+                    "iam.serviceAccounts.signJwt", "iam.serviceAccounts.implicitDelegation", "iam.serviceAccountKeys.create", "iam.roles.update",
+                    "iam.workloadIdentityPoolProviders.create", "cloudbuild.builds.create", "deploymentmanager.deployments.update")),
+                ({"holds": holds, "on_account": {self.API: [acts]}}, "on itself holds iam.serviceAccounts.signBlob"),
+                ({"holds": holds, "on_account": {"other@example-prod.iam.gserviceaccount.com": [dict(acts, role="roles/iam.serviceAccountUser")]}},
+                 "on other@example-prod.iam.gserviceaccount.com holds iam.serviceAccounts.actAs"),
+                ({"above": [{"role": "roles/editor", "members": [f"serviceAccount:{self.API}"], "condition": {"title": "x"}}]}, "it has roles/editor")):
+            tools = self.tools(**over)
+            code, _out, err = self.ask(tools, self.API)
+            self.assertEqual((code, tools.changes()), (G.BAD, []), words)
+            self.assertIn(words, err)
+            tools = self.tools(**over)
+            tools.acting = {"api-runtime"}
+            code, out, _err = self.ask(tools, "auto")
+            self.assertEqual(code, 0)
+            self.assertRegex(" ".join(out.split()), "which is not given: .*" + re.escape(words))
+            self.assertEqual([c[3:5] for c in tools.changes()], [["remove-iam-policy-binding", self.API]], "and an earlier right on it goes")
+
+    def test_what_is_given_is_said_with_its_roles(self):
+        push = "roles/firebasecloudmessaging.admin"
+        tools = self.tools(roles={self.API: [push, "roles/secretmanager.secretAccessor"]},
+                           holds={push: ["cloudmessaging.messages.create"], "roles/secretmanager.secretAccessor": ["secretmanager.versions.access"],
+                                  "roles/iam.serviceAccountUser": ["iam.serviceAccounts.actAs"]},
+                           on_account={self.API: [{"role": "roles/iam.serviceAccountUser", "members": [f"serviceAccount:{self.API}"]}]})
+        code, out, _err = self.ask(tools, self.API)
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"whose roles are: {push}, roles/secretmanager.secretAccessor; it can read every secret of the project", out)
+        self.assertIn("the folders and the organisation give (this account may not read that)", " ".join(out.split()))
+
+
+class SomeoneElses(GcloudCase):
+    """What has a name of the company's file already, and this command didn't make."""
+
+    def test_it_is_refused_until_it_is_named(self):
+        for over, name in (({"mark": "Payments"}, EMAIL), ({"role_words": "Payments"}, "labOperator"), ({"pool_mark": ""}, "lab-pool")):
+            tools = FakeTools(set_up=True)
+            for key, value in over.items():
+                setattr(tools, key, value)
+            code, _out, err = self.run_cli(tools, "--yes")
+            self.assertEqual((code, tools.changes()), (3, []), name)
+            self.assertIn(f"--adopt {name}", err)
+            self.assertEqual(self.run_cli(tools, "--yes", "--adopt", "another")[0], 3)
+            code, out, _err = self.run_cli(tools, "--yes", "--adopt", name)
+            self.assertEqual(code, 0, out)
+            self.assertIn(f"{name}, which this command didn't make", out)
+            self.assertEqual(len(tools.changes()), 1)
+
+    def test_the_plan_says_what_an_adopted_account_is(self):
+        tools = FakeTools(set_up=True)
+        tools.mark, tools.keys = "Payments\x1b[2K", [{"name": "k1"}]
+        tools.roles = {EMAIL: ["roles/some.role"]}
+        tools.holds = {"roles/iam.serviceAccountTokenCreator": ["iam.serviceAccounts.getAccessToken"]}
+        tools.on_account = {EMAIL: [{"role": "roles/iam.serviceAccountTokenCreator", "members": ["user:sam@example.com"]}]}
+        _code, out, _err = self.run_cli(tools, "--check", "--adopt", EMAIL)
+        self.assertNotIn("\x1b", out)
+        for words in ('described as "Payments', "its roles on the project: projects/example-prod/roles/labOperator, roles/monitoring.viewer, roles/run.viewer, roles/some.role",
+                      "user:sam@example.com (roles/iam.serviceAccountTokenCreator)", "keys someone made: 1", "take roles/some.role away"):
+            self.assertIn(words, out)
+
+    def test_a_pool_with_another_provider_is_refused(self):
+        tools = FakeTools(set_up=True)
+        base = "projects/123456789012/locations/global/workloadIdentityPools/lab-pool/providers/"
+        tools.providers = [{"name": base + "ci"}]
+        for argv in ([], ["--adopt", "lab-pool"]):
+            code, _out, err = self.run_cli(tools, "--yes", *argv)
+            self.assertEqual((code, tools.changes()), (3, []))
+            self.assertIn("has other providers (ci)", err)
+        tools.providers = [{"name": base + "ci", "state": "DELETED"}]
+        self.assertEqual(self.run_cli(tools, "--yes")[0], 0)
+
+    def test_a_deleted_name_is_said(self):
+        tools = FakeTools(set_up=True)
+
+        def run(argv, stdin=None):
+            if argv[:4] == ["gcloud", "iam", "workload-identity-pools", "list"]:
+                return 0, json.dumps([{"name": "projects/123456789012/locations/global/workloadIdentityPools/lab-pool", "state": "DELETED"}]), ""
+            return tools(argv, stdin)
+        code, _out, err = self.run_cli(run, "--yes")
+        self.assertEqual((code, tools.changes()), (3, []))
+        self.assertIn("was deleted, and Google keeps its name", err)
+
+
+class TopicsAndSubscriptions(GcloudCase):
+    def test_publishing_is_given_on_each_topic_alone(self):
+        tools = FakeTools()
+        self.assertEqual(self.run_cli(tools, "--yes")[0], 0)
+        self.assertIn([*"gcloud pubsub topics add-iam-policy-binding lab-events".split(), f"--member=serviceAccount:{EMAIL}", "--role=roles/pubsub.publisher"],
+                      [c[:7] for c in tools.changes()])
+        doc = copy.deepcopy(FILE)
+        doc["roles"]["act"]["permissions"] = ["pubsub.topics.publish"]
+        self.write(doc)
+        code, _out, err = self.run_cli(FakeTools(), "--check")
+        self.assertEqual(code, G.BAD)
+        self.assertIn("publishing is given on each topic of broker.acts.topics alone", err)
+
+    def test_a_right_the_file_no_longer_gives_is_taken_away(self):
+        tools = FakeTools(set_up=True)
+        tools.publisher_on, tools.subscriber_on = {"lab-events", "agents-mail"}, {"alerts-lab", "meet-events-lab"}
+        self.assertEqual(self.run_cli(tools, "--yes")[0], 0)
+        self.assertEqual([c[2:5] + c[6:7] for c in tools.changes()],
+                         [["topics", "remove-iam-policy-binding", "agents-mail", "--role=roles/pubsub.publisher"],
+                          ["subscriptions", "remove-iam-policy-binding", "meet-events-lab", "--role=roles/pubsub.subscriber"]])
+
+    def test_a_subscription_is_of_the_topic_it_is_named_with(self):
+        doc = copy.deepcopy(FILE)
+        doc["roles"]["events"] = [{"topic": "agents-mail", "subscription": "agent-alerts-lab", "sender": "gmail"}]
+        self.write(doc)
+        tools = FakeTools(set_up=True)
+        code, _out, err = self.run_cli(tools, "--yes")
+        self.assertEqual((code, tools.changes()), (G.BAD, []))
+        self.assertIn("projects/example-prod/topics/agent-alerts', not of the topic agents-mail", err)
+        self.write(FILE)
+        tools = FakeTools()
+        self.assertIn("let it pull the subscription alerts-lab (of the topic agent-alerts)", self.run_cli(tools, "--check")[1])
+        tools.subs = {}
+        self.assertIn("has no subscription alerts-lab", self.run_cli(tools, "--yes")[2])
 
 
 class ApisOff(GcloudCase):
@@ -1037,6 +1247,21 @@ class ApisOff(GcloudCase):
             code, _out, err = self.run_cli(tools, "--yes")
         self.assertEqual((code, self.made(tools)), (3, [["services", "enable"]]))
         self.assertIn("nothing more was changed", err)
+
+    def test_an_api_still_off_after_it_was_turned_on_stops(self):
+        """Its list says off a little longer: a second plan with something unknown is never made."""
+        tools = self.Tools([])
+        plain = tools.__call__
+
+        def run(argv, stdin=None):
+            if "services enable" in " ".join(argv):
+                tools.calls.append(argv)
+                return 0, "", ""
+            return plain(argv, stdin)
+        with mock.patch.object(GC.time, "sleep"):
+            code, _out, err = self.run_cli(run, "--yes")
+        self.assertEqual((code, self.made(tools)), (3, [["services", "enable"]]))
+        self.assertIn("ore was changed", err)
 
 
 class OneCommand(unittest.TestCase):
