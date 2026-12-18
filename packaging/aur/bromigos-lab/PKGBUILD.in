@@ -30,7 +30,7 @@ optdepends=('gnupg: verify signed model catalog updates'
 makedepends=('python' 'gnupg')
 checkdepends=('python-pytest' 'helm' 'kubectl' 'python-textual' 'python-cairo' 'python-gobject' 'pango' 'python-psutil' 'python-zeroconf'
               'python-yaml' 'python-jsonschema'   # bromigos business (tests/test_business.py)
-              'rsync' 'restic')   # app data moves and restores use the real tools
+              'rsync' 'restic' 'age')   # app data moves, restores and the recovery key use the real tools
 options=('!debug')
 _tag=@TAG@
 source=("$pkgname-$_tag.tar.gz::$url/archive/refs/tags/$_tag.tar.gz")
