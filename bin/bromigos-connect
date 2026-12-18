@@ -215,7 +215,7 @@ again (or refused, or stopped), ○ not connected or off, · not available yet.
 Never a key or a token: the store has no field for one.
 
 Exit status: 0 listed, connected or a test message taken, 1 (github --check) a part the lab
-couldn't keep, or (gcloud) done but for the company's alerts, 2 a bad option, 3 not signed in, not allowed or refused (a test message Slack or
+couldn't keep, or (gcloud) done but for some of the company's alerts, 2 a bad option, 3 not signed in, not allowed or refused (a test message Slack or
 Discord didn't take, too), 4 the store didn't answer (the last list kept on this computer is
 shown, with its age), 5 the lab didn't report a new connection, or a test message's outcome, in
 the time it takes.
@@ -1199,7 +1199,7 @@ def gcloud_in(lab, company, project, got, run, checkout, own):
     """`bromigos connect gcloud` with the lab repository's checkout `lab`. `own`: it is the
     person's (--lab-repo), so its file is filled in there and no pull request is opened."""
     path, doc = GC.load_file(lab, company)
-    project = GC.project_of(doc, project)
+    project = GC.project_of(path, doc, project)
     account, run = GC.signed_in(run)
     if got.get("--show"):
         lines, whole = GC.show(run, doc, project)
@@ -1214,7 +1214,7 @@ def gcloud_in(lab, company, project, got, run, checkout, own):
     read = functools.partial(GC.Plan, run, doc, project, issuer, jwks, say=print, counters=counters, rules=rules, account=account)
     plan = read().read()
     if unfit:
-        plan.notes.append(f"None of the company's alerts is made in this run: {unfit}. The rest goes on without them.")
+        plan.aside.append(f"none of the company's alerts is made, because {unfit}")
     # What the file becomes, and its pull request, are settled now, so the yes is to exactly that.
     text, details = GC.filled(path, doc, plan)
     pull, changes = None, list(plan.steps)
@@ -1230,11 +1230,16 @@ def gcloud_in(lab, company, project, got, run, checkout, own):
         changes.append(GC.Step(pull.words, [], details))
     elif text and own:
         changes.append(GC.Step(f"fill in {os.path.relpath(path, lab)} in {lab}", [], details))
+    if pull and pull.url and (pull.changed or pull.others):
+        plan.notes.append(f"The lab repository's pull request is open, and someone has changed it since: {pull.url}. It is left as it is; read it before "
+                          "you merge it." + (f" It also changes {', '.join(pull.others)}." if pull.others else ""))
+    changes += plan.alert_steps
+    plan.notes += [f"Left out of this run: {why}. The rest goes on." for why in plan.aside]
     for url in pull.older if pull else []:
         plan.notes.append(f"An earlier run's pull request is open too: {url}. It is left as it is; close it when you don't need it.")
     print(f"{company}'s Google Cloud identity in {project} (signed in here as {account}, for this run only):")
     print(f"  the lab's broker, {plan.subject}, acting as {plan.email}")
-    if not plan.steps:
+    if not plan.steps and not plan.alert_steps:
         print("Nothing to change in the project: it is set up as the file says.")
     if changes:
         print(f"{len(changes)} change(s):")
@@ -1253,10 +1258,12 @@ def gcloud_in(lab, company, project, got, run, checkout, own):
     if plan.unknown:
         # The APIs first, then what Google can say now: the same list goes on, another is asked about.
         GC.apply(plan, print, plan.steps[:1])
-        shown, plan = plan.steps[1:], read(patience=GC.READY_WITHIN).read()
-        if [tuple(s) for s in plan.steps] != [tuple(s) for s in shown]:
-            print(f"With the APIs on, the list is another one. {len(plan.steps)} change(s) in Google Cloud:")
-            show_changes(plan.steps)
+        shown, aside, plan = [*plan.steps[1:], *plan.alert_steps], plan.aside, read(patience=GC.READY_WITHIN).read()
+        now = [*plan.steps, *plan.alert_steps]
+        plan.aside += [why for why in aside if why not in plan.aside]
+        if [tuple(s) for s in now] != [tuple(s) for s in shown]:
+            print(f"With the APIs on, the list is another one. {len(now)} change(s) in Google Cloud:")
+            show_changes(now)
             if not agreed("Make these changes instead? [y/N] ", got):
                 print("Only the APIs were turned on.")
                 return G.DENIED
@@ -1269,9 +1276,15 @@ def gcloud_in(lab, company, project, got, run, checkout, own):
         print(f"Filled in {path}. Commit it and open the lab repository's pull request; merged, the broker's pod gets its token.")
     else:
         url = pull.url or pull.open(company, plan)
-        print(f"The lab repository's pull request is open{': ' + url if url else ''}. Merged, the broker's pod gets its token and the identity works.")
-    if unfit:
-        say(f"none of the company's alerts was made: {unfit}. Fix that file, then run this again")
+        print(f"The lab repository's pull request is open{': ' + url if url else ''}. "
+              + ("Someone has changed it: read it before you merge it." if pull.changed or pull.others else
+                 "Merged, the broker's pod gets its token and the identity works."))
+    # Last, when the identity is done: an alert Google refuses holds nothing else up.
+    missed = plan.aside + GC.apply_alerts(plan, print)
+    if missed:
+        say("the identity is done, but not all of the company's alerts:")
+        for why in missed:
+            print(f"  {why}", file=sys.stderr)
         return 1
     return G.OK
 

@@ -246,16 +246,6 @@ def load_file(lab_repo: str, company: str) -> tuple[str, dict]:
     for name in [n for n in read if n not in READ_ROLES] + [n for n in act.get("permissions") or [] if n not in ACT_PERMISSIONS]:
         raise Problem(f"{path}: {name} isn't one of the roles and permissions the agents' identity may have (docs/ghosts.md, \"The company's "
                       "Google Cloud identity\")", 2)
-    project = broker.get("project")
-    for other in sorted(os.listdir(os.path.dirname(path))):
-        if project and other.endswith(".json") and other != f"{company}.json":
-            try:
-                with open(os.path.join(os.path.dirname(path), other), encoding="utf-8") as handle:
-                    theirs = json.load(handle)["broker"].get("project")
-            except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-                raise Problem(f"{FILE_DIR}/{other!a} can't be read, so it isn't certain that {project} is {company}'s alone", 2) from error
-            if theirs == project:
-                raise Problem(f"{FILE_DIR}/{other!a} names the project {project} too: one project is one company's", 2)
     for entry in roles.get("contacts") or []:
         cats = entry.get("categories") if isinstance(entry, dict) else None
         if (not isinstance(entry, dict) or set(entry) - {"email", "categories"} or not isinstance(entry.get("email"), str)
@@ -279,8 +269,9 @@ def load_file(lab_repo: str, company: str) -> tuple[str, dict]:
     return path, doc
 
 
-def project_of(doc: dict, given: str = "") -> str:
-    """The project: the company's file's. One given on the command line must be the same."""
+def project_of(path: str, doc: dict, given: str = "") -> str:
+    """The project: the company's file's, or the one given for a file that names none. One given
+    beside the file's must be the same, and no other company's file may name it."""
     named = doc["broker"].get("project") or ""
     if given and named and given != named:
         raise Problem(f"{doc['company']}'s file is for the project {named}, not {given}", 2)
@@ -289,6 +280,16 @@ def project_of(doc: dict, given: str = "") -> str:
         raise Problem(f"{doc['company']}'s file names no Google Cloud project (broker.project): give it with --project", 2)
     if not isinstance(project, str) or not _PROJECT.fullmatch(project):
         raise Problem(f"{doc['company']}'s file: broker.project is not a Google Cloud project's id", 2)
+    folder = os.path.dirname(path)
+    for other in sorted(os.listdir(folder)):
+        if other.endswith(".json") and other != os.path.basename(path):
+            try:
+                with open(os.path.join(folder, other), encoding="utf-8") as handle:
+                    theirs = json.load(handle)["broker"].get("project")
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+                raise Problem(f"{FILE_DIR}/{other!a} can't be read, so it isn't certain that {project} is {doc['company']}'s alone", 2) from error
+            if theirs == project:
+                raise Problem(f"{FILE_DIR}/{other!a} names the project {project} too: one project is one company's", 2)
     return project
 
 
@@ -524,6 +525,7 @@ class Step(typing.NamedTuple):
     words: str
     argv: list
     details: tuple = ()
+    counters: frozenset = frozenset()     # those it makes or reads
 
 
 class Plan:
@@ -533,6 +535,7 @@ class Plan:
         self.run, self.doc, self.project, self.issuer, self.jwks = run, doc, project, issuer, jwks
         self.counters, self.rules = list(counters), list(rules)
         self.account = account
+        self.countable: set = set()     # the counters that are there, or are made in this run
         self.off: list = []         # the APIs this plan turns on
         self.unknown: list = []     # what Google couldn't say because one of them is off
         self.patience = patience    # seconds to wait for an API that was just turned on
@@ -543,6 +546,8 @@ class Plan:
         self.email = f"{setup['service_account']}@{project}.iam.gserviceaccount.com"
         self.number = ""
         self.steps: list = []      # Step, or (words, argv)
+        self.alert_steps: list = []     # the counters and alerts, made last and each on its own
+        self.aside: list = []      # why some of the company's alerts are not made
         self.notes: list = []      # what it will not do, said once
         self.kids = sorted(k["kid"] for k in jwks["keys"])
 
@@ -807,7 +812,7 @@ class Plan:
                 raise Problem(f"broker.acts.topics: {str(topic)[:80]} is not a topic's name", 2)
             if self._find(f"the topic {topic}", self.g("pubsub", "topics", "describe", topic, "--format=json")) is None:
                 self.steps.append((f"make the topic {topic} (its agents may publish to it)", self.g("pubsub", "topics", "create", topic)))
-        # Last, and the counters first: a rule can't be made before the counter it reads.
+        # The counters first: a rule can't be made before the counter it reads.
         self._missing("counter", self.counters, "logging.googleapis.com", ("logging", "metrics"), "name", "--config-from-file")
         self._missing("alert", self.rules, "monitoring.googleapis.com", ("monitoring", "policies"), "displayName", "--policy-from-file")
         self.notes.append("Billing at the billing-account level (roles/billing.viewer) is not given: it sees every project on the account. "
@@ -817,15 +822,19 @@ class Plan:
     def _missing(self, kind: str, wanted: list, api: str, group: tuple, key: str, flag: str) -> None:
         """The company's counters, or alerts, that the project doesn't have under their name: made.
         One it has is left as it is, and said when it isn't what the file says."""
-        if not wanted:
+        if kind == "alert":
+            wanted = [entry for entry in wanted if self._can_count(entry)]
+        if not wanted and not (kind == "counter" and any(_counters_of(entry) for entry in self.rules)):
             return
         if api in self.off:
             self.unknown.append(f"the project's {kind}s")
         there = self._read(f"the project's {kind}s", self.g(*group, "list", "--format=json")) if api not in self.off else []
         if not isinstance(there, list):
             # Made anyway, an alert that is there already would be there twice.
-            self.notes.append(f"The project's {kind}s could not be read, so none is made in this run. gcloud said: {last_error() or 'nothing'}")
+            self.aside.append(f"the project's {kind}s could not be read, so none is made. gcloud said: {last_error() or 'nothing'}")
             return
+        if kind == "counter":
+            self.countable = {str(c.get("name")) for c in there if isinstance(c, dict)} | {entry["name"] for entry in wanted}
         for entry in wanted:
             found = [t for t in there if isinstance(t, dict) and t.get(key) == entry["name"]]
             if not found:
@@ -833,8 +842,9 @@ class Plan:
                 self.files[holder] = entry["body"]
                 # All it says but its name, in JSON, which has no way to write over a line.
                 details = tuple(f"{k}: {json.dumps(v)}" for k, v in entry["body"].items() if k != key)
-                self.steps.append(Step(f"make the {kind} \"{entry['name']}\" ({entry['where']})",
-                                       self.g(*group, "create", *([entry["name"]] if kind == "counter" else []), f"{flag}={{{holder}}}"), details))
+                self.alert_steps.append(Step(f"make the {kind} \"{entry['name']}\" ({entry['where']})",
+                                             self.g(*group, "create", *([entry["name"]] if kind == "counter" else []), f"{flag}={{{holder}}}"), details,
+                                             frozenset([entry["name"]] if kind == "counter" else _counters_of(entry))))
                 continue
             differs = sorted(k for k, v in entry["body"].items() if not any(_same(v, f.get(k)) for f in found))
             if differs:
@@ -842,6 +852,14 @@ class Plan:
                                   "Left as it is; change it in the console, or delete it there and run this again.")
             if kind == "alert" and all(f.get("enabled") is False for f in found):
                 self.notes.append(f"The alert \"{entry['name']}\" is there, but switched off. Left as it is.")
+
+    def _can_count(self, entry: dict) -> bool:
+        """Whether every counter an alert reads is there or is made in this run: Google takes no
+        alert on one that isn't, so such an alert is left out, and said."""
+        gone = sorted(_counters_of(entry) - self.countable)
+        if gone:
+            self.aside.append(f"the alert \"{entry['name']}\" reads {', '.join(gone)}, which isn't known to be there and isn't made in this run")
+        return not gone
 
     def _run_as_gone(self, runtimes: list, member: str) -> None:
         """Reconciled like the project's roles: acting as a service account of the project
@@ -921,6 +939,11 @@ class Plan:
                                           f"--channel-labels=topic={full}")))
 
 
+def _counters_of(entry: dict) -> set:
+    """The log counters an alert reads."""
+    return set(re.findall(r"logging\.googleapis\.com/user/([A-Za-z0-9_-]+)", json.dumps(entry["body"])))
+
+
 def _by_resource(permissions: list) -> tuple:
     """Permissions as lines, one for each resource: `run.services: get, list, update`."""
     lines: dict = {}
@@ -937,33 +960,63 @@ def _runtime_of(item: dict, job: bool) -> str:
     return str((spec.get("spec") or {}).get("serviceAccountName") or "")
 
 
-def apply(plan: Plan, say, steps=None) -> None:
-    """Each step in order (`steps`: only these of the plan's), with the public keys and each alert in a file of its own. A rule whose
-    counter Google doesn't know yet is tried again for a while."""
+@contextlib.contextmanager
+def _caller(plan: Plan):
+    """Runs a step's call, with what it reads (the public keys, an alert) in a file of its own."""
     with tempfile.TemporaryDirectory(prefix="bromigos-gcloud-") as tmp:
         paths = {}
         for name, body in plan.files.items():
             paths[f"{{{name}}}"] = os.path.join(tmp, f"{name}.json")
             with open(paths[f"{{{name}}}"], "w", encoding="utf-8") as handle:
                 json.dump(body, handle)
-        patience = KNOWN_WITHIN
-        steps = plan.steps if steps is None else steps
-        for n, (words, argv, *_details) in enumerate(steps, 1):
+
+        def call(argv: list) -> tuple[int, str]:
             for holder, path in paths.items():
                 argv = [a.replace(holder, path) for a in argv]
-            say(f"  working: {words}")              # a slow step is seen to be under way
             status, _out, err = plan.run(argv)
-            if status != 0 and _NOT_KNOWN_YET.search(err or ""):
-                say("  waiting: Google can take ten minutes to know a new counter; trying again every half minute")
-                while status != 0 and _NOT_KNOWN_YET.search(err or "") and patience > 0:
-                    time.sleep(KNOWN_EVERY)
-                    patience -= KNOWN_EVERY
-                    status, _out, err = plan.run(argv)
+            return status, err
+        yield call
+
+
+def apply(plan: Plan, say, steps=None) -> None:
+    """The identity's steps in order (`steps`: only these). One that fails stops the run."""
+    steps = plan.steps if steps is None else steps
+    with _caller(plan) as call:
+        for n, (words, argv, *_more) in enumerate(steps, 1):
+            say(f"  working: {words}")              # a slow step is seen to be under way
+            status, err = call(argv)
             if status != 0:
                 left = len(steps) - n
                 raise Problem(f"step {n}, {words}, failed. gcloud said: {said(err) or 'nothing'}. {left} step(s) not made; run the command again once it is fixed "
                               "(it reads what is there and goes on).", 3)
             say(f"  done: {words}")
+
+
+def apply_alerts(plan: Plan, say) -> list:
+    """The counters and alerts, each on its own: one that Google refuses never holds up another,
+    and an alert whose counter was refused isn't tried. An alert whose counter Google doesn't
+    know yet is tried again for a while. Returns what wasn't made, in words."""
+    failed, missing, patience = [], set(), KNOWN_WITHIN
+    with _caller(plan) as call:
+        for step in plan.alert_steps:
+            if step.counters & missing:
+                failed.append(f"{step.words}: the counter it reads was not made")
+                continue
+            say(f"  working: {step.words}")
+            status, err = call(step.argv)
+            if status != 0 and _NOT_KNOWN_YET.search(err or "") and patience > 0:
+                say("  waiting: Google can take ten minutes to know a new counter; trying again every half minute")
+                while status != 0 and _NOT_KNOWN_YET.search(err or "") and patience > 0:
+                    time.sleep(KNOWN_EVERY)
+                    patience -= KNOWN_EVERY
+                    status, err = call(step.argv)
+            if status != 0:
+                failed.append(f"{step.words}: gcloud said: {said(err) or 'nothing'}")
+                if "{counter" in " ".join(step.argv):
+                    missing |= step.counters
+                continue
+            say(f"  done: {step.words}")
+    return failed
 
 
 def filled(path: str, doc: dict, plan: Plan) -> tuple[str, tuple]:
@@ -1010,13 +1063,21 @@ class PullRequest:
         if status != 0:
             raise Problem(f"git could not read the lab repository's branches, so nothing was changed. git said: {said(err) or 'nothing'}", 4)
         self.pushed = bool(out.strip())
-        if self.pushed and not self.url:
+        # What someone changed on it since: the file itself, and other files.
+        self.changed, self.others = False, []
+        if self.pushed:
             here = f"refs/remotes/origin/{self.branch}"
-            status, _out, err = run(["git", "-C", lab, "fetch", "--quiet", "--no-tags", "origin", f"+refs/heads/{self.branch}:{here}"])
-            status, there, err = run(["git", "-C", lab, "show", f"{here}:{self.rel}"]) if status == 0 else (status, "", err)
-            if status != 0 or there != text:
-                raise Problem(f"the lab repository has a branch {self.branch} whose {self.rel} isn't what this run would write, so nothing was "
-                              f"changed. Look at that branch, and delete it if nobody needs it. {said(err)}".strip(), 5)
+            for argv in (["fetch", "--quiet", "--no-tags", "origin", f"+refs/heads/{self.branch}:{here}"], ["diff", "--name-only", "-z", f"HEAD...{here}"]):
+                status, out, err = run(["git", "-C", lab, *argv])
+                if status != 0:
+                    raise Problem(f"git could not read the lab repository's branch {self.branch}, so nothing was changed. git said: {said(err) or 'nothing'}", 4)
+            self.others = sorted(f"{name!a:.120}" for name in out.split("\0") if name and name != self.rel)
+            # A file that was deleted there is changed too.
+            self.changed = run(["git", "-C", lab, "show", f"{here}:{self.rel}"])[:2] != (0, text)
+            if not self.url and (self.changed or self.others):
+                raise Problem(f"the lab repository has a branch {self.branch} that isn't what this run would write ("
+                              + "; ".join([f"its {self.rel} differs"] * self.changed + [f"it also changes {', '.join(self.others)}"] * bool(self.others))
+                              + "), so nothing was changed. Look at that branch, and delete it if nobody needs it", 5)
 
     @property
     def words(self) -> str:

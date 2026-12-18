@@ -137,10 +137,10 @@ class GcloudCase(unittest.TestCase):
         with open(self.path, encoding="utf-8") as handle:
             return json.load(handle)
 
-    def run_cli(self, tools, *argv):
+    def run_cli(self, tools, *argv, project="example-prod"):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = CONNECT.gcloud(["--company", "example-co", "--project", "example-prod", "--lab-repo", self.lab, *argv], run=tools)
+            code = CONNECT.gcloud(["--company", "example-co", "--project", project, "--lab-repo", self.lab, *argv], run=tools)
         return code, out.getvalue(), err.getvalue()
 
 
@@ -634,10 +634,10 @@ class Apis(unittest.TestCase):
         with open(os.path.join(self.dir.name, GC.FILE_DIR, "example-co.json"), "w", encoding="utf-8") as handle:
             json.dump(doc, handle)
 
-    def run_cli(self, tools, *argv):
+    def run_cli(self, tools, *argv, project="example-prod"):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = CONNECT.gcloud(["--company", "example-co", "--project", "example-prod", "--lab-repo", self.dir.name, *argv], run=tools)
+            code = CONNECT.gcloud(["--company", "example-co", "--project", project, "--lab-repo", self.dir.name, *argv], run=tools)
         return code, out.getvalue(), err.getvalue()
 
     def test_the_reads_and_acts_apis_in_one_step_without_compute(self):
@@ -698,10 +698,10 @@ class AlertTools(FakeTools):
         self.counters, self.rules, self.unknown, self.made = list(counters), list(rules), unknown, []
 
     def __call__(self, argv, stdin=None):
-        if argv[:4] == ["gcloud", "logging", "metrics", "list"] and not self.fail:
+        if argv[:4] == ["gcloud", "logging", "metrics", "list"] and not (self.fail and self.fail in " ".join(argv)):
             self.calls.append(argv)
             return 0, json.dumps(self.counters), ""
-        if argv[:4] == ["gcloud", "monitoring", "policies", "list"] and not self.fail:
+        if argv[:4] == ["gcloud", "monitoring", "policies", "list"] and not (self.fail and self.fail in " ".join(argv)):
             self.calls.append(argv)
             return 0, json.dumps(self.rules), ""
         if argv[:3] == ["gcloud", "services", "list"] and self.set_up and self.fail != "services list":
@@ -740,8 +740,9 @@ class Alerts(GcloudCase):
         code, out, err = self.run_cli(tools, "--check")
         self.assertEqual((code, err), (0, ""), out)
         self.assertEqual(tools.changes(), [], "--check makes none")
-        self.assertIn('1. make the counter "jobs_stuck" (my-app ops/alerts/metrics/jobs_stuck.json)', out)
-        self.assertIn('2. make the alert "app: jobs are stuck" (my-app ops/alerts/jobs-stuck.json)', out)
+        self.assertIn("  1. fill in helm/agent-broker/gcp/example-co.json", out)
+        self.assertIn('  2. make the counter "jobs_stuck" (my-app ops/alerts/metrics/jobs_stuck.json)', out)
+        self.assertIn('  3. make the alert "app: jobs are stuck" (my-app ops/alerts/jobs-stuck.json)', out)
         with mock.patch.object(CONNECT.sys.stdin, "isatty", lambda: True), mock.patch.object(CONNECT, "ask", lambda words: "n"):
             self.assertEqual(self.run_cli(tools)[0], G.DENIED)
         self.assertEqual(tools.changes(), [], "nor does a no")
@@ -767,10 +768,46 @@ class Alerts(GcloudCase):
     def test_a_list_google_refuses_makes_none_rather_than_a_second_one(self):
         tools = AlertTools()
         tools.fail = "monitoring policies list"
-        code, out, _err = self.run_cli(tools, "--yes")
-        self.assertEqual(code, 0)
+        code, out, err = self.run_cli(tools, "--yes")
+        self.assertEqual((code, tools.made), (1, [COUNTER]))
         self.assertNotIn("make the alert", out)
-        self.assertIn("The project's alerts could not be read", " ".join(out.split()))
+        self.assertIn("the project's alerts could not be read, so none is made", err)
+        self.write(dict(FILE, alerts=[{"repo": "my-app", "path": "ops/alerts"}]))
+        tools = AlertTools()
+        tools.fail = "logging metrics list"
+        with mock.patch.object(GC.time, "sleep") as sleep:
+            code, _out, err = self.run_cli(tools, "--yes")
+        self.assertEqual((code, tools.changes(), sleep.call_count), (1, [], 0), "nor an alert that reads one, waiting for nobody")
+        self.assertIn("the project's counters could not be read", err)
+        self.assertIn('the alert "app: jobs are stuck" reads jobs_stuck, which isn\'t known to be there', err)
+
+    def test_an_alert_whose_counter_nobody_makes_is_left_out(self):
+        os.remove(os.path.join(self.app, "ops", "alerts", "metrics", "jobs_stuck.json"))
+        tools = AlertTools()
+        code, _out, err = self.run_cli(tools, "--yes")
+        self.assertEqual((code, tools.changes()), (1, []))
+        self.assertIn("isn't made in this run", err)
+        self.assertEqual(self.run_cli(AlertTools(counters=[COUNTER]), "--yes")[0], 0, "there already")
+
+    def test_an_alert_google_refuses_holds_nothing_else_up(self):
+        """The identity is made and the company's file filled in first; then each alert on its own."""
+        self.put("another.json", dict(RULE, displayName="app: another"))
+        for refuse, made in (("policies create", [COUNTER]), ("metrics create", [])):
+            self.write(dict(FILE, alerts=[{"repo": "my-app", "path": "ops/alerts"}]))
+            tools = AlertTools()
+            plain = AlertTools.__call__
+
+            def run(argv, stdin=None, tools=tools, refuse=refuse):
+                if refuse in " ".join(argv):
+                    tools.calls.append(argv)
+                    return 1, "", "INVALID_ARGUMENT: refused for good"
+                return plain(tools, argv, stdin)
+            code, out, err = self.run_cli(run, "--yes")
+            self.assertEqual((code, tools.made), (1, made), err)
+            self.assertFalse(self.read()["broker"]["held"], "connected all the same")
+            self.assertEqual(err.count("make the alert"), 2, "both were tried, or said")
+            self.assertLess(out.index("Filled in"), out.index('working: make the counter "jobs_stuck"'))
+        self.assertIn("the counter it reads was not made", err)
 
     def test_a_new_counter_is_waited_for_and_not_for_ever(self):
         tools = AlertTools(unknown=3)
@@ -781,8 +818,8 @@ class Alerts(GcloudCase):
         tools = AlertTools(unknown=10 ** 6)
         with mock.patch.object(GC.time, "sleep") as sleep:
             code, _out, err = self.run_cli(tools, "--yes")
-        self.assertEqual((code, sleep.call_count * GC.KNOWN_EVERY), (3, GC.KNOWN_WITHIN))
-        self.assertIn("run the command again", err)
+        self.assertEqual((code, sleep.call_count * GC.KNOWN_EVERY), (1, GC.KNOWN_WITHIN))
+        self.assertIn("Cannot find metric", err)
 
     def test_the_plan_shows_all_an_alert_says(self):
         self.put("metrics/jobs_stuck.json", dict(COUNTER, labelExtractors={"who": "EXTRACT(jsonPayload.who)"}))
@@ -859,6 +896,12 @@ class Alerts(GcloudCase):
             code, _out, err = self.run_cli(AlertTools(), "--check")
             self.assertEqual(code, G.BAD if words else 0)
             self.assertIn(words, err)
+        # A file that names no project: the one given is asked about all the same.
+        self.write(dict(FILE, broker={k: v for k, v in FILE["broker"].items() if k != "project"}))
+        tools = AlertTools()
+        code, _out, err = self.run_cli(tools, "--yes", project="another-prod")
+        self.assertEqual((code, tools.calls), (G.BAD, []))
+        self.assertIn("names the project another-prod too", err)
 
 
 class Allowed(GcloudCase):
@@ -1130,8 +1173,10 @@ class OneCommand(unittest.TestCase):
         self.commit(theirs, dict(self.pushed(), note="a reviewer's"))
         self.git("-C", theirs, "push", "--quiet", "origin", branch)
         tip = self.git("-C", self.hub, "rev-parse", branch)
-        self.assertEqual(self.run_cli(FakeTools(set_up=True), "--yes")[0], 0)
-        self.assertEqual((self.git("-C", self.hub, "rev-parse", branch), len(self.prs)), (tip, 1))
+        code, out, _err = self.run_cli(FakeTools(set_up=True), "--yes")
+        self.assertEqual((code, self.git("-C", self.hub, "rev-parse", branch), len(self.prs)), (0, tip, 1))
+        self.assertIn("Someone has changed it: read it before you merge it", out)
+        self.assertNotIn("the identity works", out)
         # The lab's file changes meanwhile: a branch of its own, and the older one is named.
         self.commit(self.seed, dict(FILE, note="newest"))
         self.git("-C", self.seed, "push", "--quiet", "origin", "trunk")
@@ -1147,6 +1192,24 @@ class OneCommand(unittest.TestCase):
         code, _out, err = self.run_cli(tools, "--yes")
         self.assertEqual((code, self.prs, tools.changes()), (5, [], []))
         self.assertIn("isn't what this run would write", err)
+
+    def test_other_files_on_the_branch_are_never_passed_on_unseen(self):
+        self.refuse = "pr create"
+        self.assertEqual(self.run_cli(FakeTools(), "--yes")[0], 5)
+        self.refuse = ""
+        (branch,) = self.branches()
+        theirs = os.path.join(self.root, "theirs")
+        self.git("clone", "--quiet", "--branch", branch, self.hub, theirs)
+        for name in ("other.txt", "x\x1b[2K.txt"):
+            with open(os.path.join(theirs, name), "w", encoding="utf-8") as handle:
+                handle.write("x")
+        self.git("-C", theirs, "add", "-A")
+        self.git("-C", theirs, "commit", "--quiet", "-m", "more")
+        self.git("-C", theirs, "push", "--quiet", "origin", branch)
+        tools = FakeTools(set_up=True)
+        code, _out, err = self.run_cli(tools, "--yes")
+        self.assertEqual((code, self.prs, tools.changes()), (5, [], []))
+        self.assertIn("it also changes 'other.txt', 'x\\x1b[2K.txt'", err)
 
     def test_what_github_cant_say_stops_the_run_before_google_is_changed(self):
         for step in ("ls-remote --symref", "fetch --quiet --no-tags origin", "pr list", "ls-remote --heads"):
@@ -1184,7 +1247,7 @@ class OneCommand(unittest.TestCase):
         self.commit(self.seed, dict(FILE, alerts=[{"repo": "my-app", "path": "ops"}]))
         self.git("-C", self.seed, "push", "--quiet", "origin", "trunk")
         with mock.patch.dict(os.environ, {"BROMIGOS_MY_APP_REPO": old}):
-            tools = AlertTools()
+            tools = AlertTools(counters=[COUNTER])
             self.assertEqual(self.run_cli(tools, "--yes")[0], 0)
             self.assertEqual([m["displayName"] for m in tools.made], ["new"])
             self.refuse = "my-app ls-remote"
