@@ -1029,11 +1029,22 @@ vault:
 ghost's own `ghost setup --gateway URL`, for example with Ollama on this computer:
 `ghost setup --gateway http://127.0.0.1:11434/v1 --no-key`.
 
-Then, in any project:
+### Start a coding session
+
+Open a terminal in your project folder and run `bromigos code`. If you are in another
+folder, switch to the project first:
 
 ```bash
-cd your-project && ghost
+cd your-project
+bromigos code
 ```
+
+`bromigos code` starts ghost in the folder you are in. It finds `ghost` on your `PATH`, or
+where the `bromigos-ghost` package puts it (`/usr/lib/ghost-shift/harness/bin/ghost.mjs`).
+Pass ghost arguments after `code`. For example, `bromigos code run "fix the tests"` runs
+`ghost run "fix the tests"`. Use `bromigos code --help` for launcher help and
+`bromigos code -- --help` for ghost's own help. Ghost uses the models you connected with
+`ghost setup`.
 
 ### Tickets from ghost
 

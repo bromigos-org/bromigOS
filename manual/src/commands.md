@@ -180,6 +180,7 @@ The desktop runs these for you. You don't need them day to day.
 | Command | What it does |
 |---|---|
 | [`bromigos fieldkit`](#bromigos-fieldkit) | Field Kit (Repair. Recon. Deploy.): the menu (Repair, Lab, Tools, Install, Shell), or one job: why, black-screen, status, make-stick, remote, usb (docs/fieldkit.md) |
+| [`bromigos code`](#bromigos-code) | Start ghost, the coding agent, in the current directory |
 | [`bromigos assets`](#bromigos-assets) | The company asset library: read your companies' art folders, and send what the lab's library lacks with an index the ghosts search |
 | [`bromigos bar`](#bromigos-bar) | The bar: start, restart or stop it (a user service that comes back by itself) |
 | [`bromigos mascot`](#bromigos-mascot) | STATIC, the mascot: on, quiet (his face but no thought bubbles) or off everywhere |
@@ -858,6 +859,24 @@ bromigos clock date on
 ```
 
 From the `bromigos-desktop` package.
+
+### bromigos code
+
+```text
+Start ghost, the coding agent, in the current directory.
+
+Install the bromigos-ghost package and run `ghost setup` to connect your models. Pass ghost arguments after `code`. Use `bromigos code -- --help` for ghost's own help.
+
+Usage: bromigos code [GHOST_ARGS]...
+
+Arguments:
+  [GHOST_ARGS]...
+          ghost's own arguments (none: a session here)
+
+Options:
+  -h, --help
+          Print help (see a summary with '-h')
+```
 
 ### bromigos commands
 
