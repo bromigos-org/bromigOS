@@ -15,7 +15,7 @@ optdepends=('gnupg: verify signed model catalog updates'
             'cloud-image-utils: make cloud-init seeds for local KVM guests'
             'helm: provision an existing Kubernetes cluster'
             'sops: encrypt generated lab credentials without Vault'
-            'age: recipients for encrypted lab credentials'
+            'age: recipients for encrypted lab credentials, and bromigos lab recovery-key'
             'openssh: provision a Linux box over SSH'
             'rsync: bromigos lab app-data move copies a server'"'"'s app data onto its data disks'
             'tailscale: bromigos lab network connect joins this machine to your lab network'
@@ -41,7 +41,8 @@ makedepends=('git' 'python' 'gnupg')
 checkdepends=('python-pytest' 'helm' 'kubectl' 'python-textual' 'python-cairo' 'python-gobject' 'pango' 'python-psutil' 'python-zeroconf'
               'python-yaml' 'python-jsonschema'   # bromigos business (tests/test_business.py)
               'rsync'          # the app data move's tests copy with the real one
-              'restic')        # bromigos lab backups, restoring from a real repository (tests/test_lab_backups.py)
+              'restic'         # bromigos lab backups, restoring from a real repository (tests/test_lab_backups.py)
+              'age')           # bromigos lab recovery-key, making a real key (tests/test_labrecoverykey.py)
 options=('!debug')
 _root="${startdir%/packaging/*}"
 _paths=(homelab lib/bromigos_ghostwords.py packaging/bromigos-lab packaging/install-lab.sh packaging/keys LICENSE-MIT LICENSE-APACHE)

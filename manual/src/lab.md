@@ -1256,6 +1256,16 @@ the lab repository's own script with your Vault login. Without `--apply`, it say
 would write. It never shows a key or a token, and never replaces an entry with a new key.
 [docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#a-companys-egress-ca)
 
+**The key to the lab's backups.** An encrypted backup is for the day the lab and its Vault
+are gone, so its key can't live in either. The lab's owner makes it once, with
+`bromigos lab recovery-key`, in a terminal of their own. It shows the key once. Save it in
+your password manager and on paper, then type its last characters back to show you have it.
+The command keeps no copy. It prints a public key, which goes into the lab repository:
+anyone may see that one. `--second` makes another key for the same backups, to keep in
+another place, so a lost key isn't a lost backup. It never replaces a key unless you ask
+twice.
+[docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md)
+
 **The gateway's keys.** A new key for the lab's model gateway, named in the lab repository's
 `helm/litellm-wrapper/files/managed-keys.yaml`, is made by an owner with
 `bromigos lab gateway-keys --apply`. It runs the lab's own playbook with your Vault login,
