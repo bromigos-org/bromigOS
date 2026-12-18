@@ -23,24 +23,24 @@ Four parts work together.
 1. **The lab hands out names.** `bromigos lab network setup` writes Headscale's settings
    with names on and no DNS servers of its own: `magic_dns: true`,
    `override_local_dns: false`, no global name servers
-   (`homelab/lib/bromigos_homelab/labnet.py:241-242`). The names end in `lab.home.arpa`
+   (`homelab/lib/bromigos_homelab/labnet.py#config`). The names end in `lab.home.arpa`
    unless setup is given `--dns-domain`.
 2. **The machine takes them.** `bromigos lab network connect` runs `reach.join_now()`. It
    joins with `tailscale up … --accept-dns=true`
-   (`homelab/lib/bromigos_homelab/reach.py:220-231`).
+   (`homelab/lib/bromigos_homelab/reach.py#up_args`).
 3. **The resolver is repaired after the join.** `join_now()` then calls
-   `labnames.ensure` (`homelab/lib/bromigos_homelab/reach.py:287`). It turns on
+   `labnames.ensure` (`homelab/lib/bromigos_homelab/reach.py#join_now`). It turns on
    systemd-resolved, has NetworkManager hand DNS to it, points `/etc/resolv.conf` at it
-   and restarts `tailscaled` (`homelab/lib/bromigos_homelab/labnames.py:194-227`).
+   and restarts `tailscaled` (`homelab/lib/bromigos_homelab/labnames.py#steps`).
    Tailscale can add the lab's names beside the home network's only through
    systemd-resolved.
 4. **The installer does it ahead of time.** When the installer's **Reach it from
    anywhere** answer is `lab-network` or `tailscale`, `reach.stage()` calls
-   `labnames.stage` (`homelab/lib/bromigos_homelab/reach.py:379-382`). The new system
+   `labnames.stage` (`homelab/lib/bromigos_homelab/reach.py#stage`). The new system
    starts with systemd-resolved as its resolver.
 
 `bromigos lab network names` checks all of this, and `--fix` repairs it
-(`homelab/lib/bromigos_homelab/labnames.py:137`). Settings › Network shows the same
+(`homelab/lib/bromigos_homelab/labnames.py#check`). Settings › Network shows the same
 check as **Lab's names**, with **Fix**.
 
 ## Missing prerequisite
@@ -49,11 +49,11 @@ The lab's names resolve only when **systemd-resolved is the resolver** and
 `/etc/resolv.conf` points at it. A desktop doesn't have that by default.
 
 - The desktop installer sets up NetworkManager and doesn't turn on systemd-resolved
-  (`iso/profile/airootfs/usr/local/share/bromigos-iso/archinstall.json:30-32` and
-  `iso/profile/airootfs/usr/local/share/bromigos-iso/archinstall.json:85-92`).
+  (`iso/profile/airootfs/usr/local/share/bromigos-iso/archinstall.json#network_config` and
+  `iso/profile/airootfs/usr/local/share/bromigos-iso/archinstall.json#services`).
   NetworkManager then writes a plain `/etc/resolv.conf`.
 - The installer's default reach answer is `brodec`
-  (`homelab/lib/bromigos_homelab/reach.py:52`). With it, `reach.stage()` writes none of
+  (`homelab/lib/bromigos_homelab/reach.py#CHOICES`). With it, `reach.stage()` writes none of
   the resolver files. Only `lab-network` and `tailscale` do.
 - Nothing else in the repository turns on systemd-resolved for a desktop. A search of the
   code that ships (tests and docs left out) for `systemd-resolved` finds it only in
@@ -64,7 +64,7 @@ The lab's names resolve only when **systemd-resolved is the resolver** and
 So on a desktop installed with the default answers, the names resolve only after
 `labnames.ensure` or `bromigos lab network names --fix` has run and finished. Tailscale
 itself also isn't installed there: `join_now()` stops and asks for
-`sudo pacman -S tailscale` (`homelab/lib/bromigos_homelab/reach.py:255`).
+`sudo pacman -S tailscale` (`homelab/lib/bromigos_homelab/reach.py#join_now`).
 
 ## Gaps in the code
 
@@ -73,17 +73,17 @@ Two ways to join leave the prerequisite unmet without saying so.
 **The printed command skips the repair.** `bromigos lab network join` prints the join
 code and, below it, "Or on any Linux machine with Tailscale's app:" followed by
 `sudo tailscale up --login-server … --auth-key …`
-(`homelab/lib/bromigos_homelab/labnet.py:773` and
-`homelab/lib/bromigos_homelab/labnet.py:1073`). A bromigOS desktop that joins with that
+(`homelab/lib/bromigos_homelab/labnet.py#join` and
+`homelab/lib/bromigos_homelab/labnet.py#main`). A bromigOS desktop that joins with that
 command never runs `labnames.ensure`. It stays on NetworkManager's plain resolver, and
 nothing tells the person to run `bromigos lab network names --fix`.
 
 **A repair that stops partway is reported as done.** `labnames.ensure` stops at the
 first step that fails, for example a password prompt that was dismissed. It returns the
 steps that did run and raises nothing
-(`homelab/lib/bromigos_homelab/labnames.py:262-275`). `join_now()` reports the join as a
+(`homelab/lib/bromigos_homelab/labnames.py#ensure`). `join_now()` reports the join as a
 success and lists those steps after "Its names now resolve here:"
-(`homelab/lib/bromigos_homelab/reach.py:287-291`). It never runs the check again.
+(`homelab/lib/bromigos_homelab/reach.py#join_now`). It never runs the check again.
 
 A stand-in run shows this (`homelab/tests/test_lab_names_triage.py`). In it,
 `tailscale up` works, systemd-resolved is off and the second repair step is
@@ -98,10 +98,10 @@ resolve.
 
 One more thing makes the report harder to act on. When `bromigos connect google` can't
 look up the lab's sign-in name, it prints `PRIVATE_NAMES`
-(`lib/bromigos_ghosts.py:2926-2928`, used at `bin/bromigos-connect:352` and
-`bin/bromigos-connect:438`). That message says to let Tailscale "set this computer's
+(`lib/bromigos_ghosts.py#PRIVATE_NAMES`, used at `bin/bromigos-connect#google` and
+`bin/bromigos-connect#sign_in`). That message says to let Tailscale "set this computer's
 name lookups". It doesn't name the one repair, `bromigos lab network names --fix`. The
-lab doctor's message does (`homelab/lib/bromigos_homelab/ghostsdoctor.py:85-91`).
+lab doctor's message does (`homelab/lib/bromigos_homelab/ghostsdoctor.py#resolver_fix`).
 
 ## What a live check should look at
 

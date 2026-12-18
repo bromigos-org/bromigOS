@@ -1,0 +1,19 @@
+example-co: 1 standing approval in force
+
+  + Publish a finished article on the website
+    Every time the job Blog writer does this, until you take it back. No one
+    else in the lab.
+    Given by Alex 8 days ago, used 14 times, last 2 h ago by the job Blog
+    writer.
+    Take it back:
+      bromigos ghosts yes back act:publish \
+        --for schedule:blog-writer --company example-co
+
+  Goes outside the company with no standing approval:
+  - Send a mail the keeper wrote, when it follows a rule you set, without asking
+    you first (the mail keeper, done 3 times, 1 refused)
+    Give it:
+      bromigos ghosts yes give mail:send \
+        --for mail --company example-co
+  - Delete a post (Builder · Max, done once)
+    Asked every time: it deletes or cancels something.

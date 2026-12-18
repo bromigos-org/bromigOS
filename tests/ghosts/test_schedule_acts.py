@@ -65,6 +65,62 @@ class Schedule(Base):
         self.assertEqual(self.run_cli("schedule", "frobnicate")[0], G.BAD)
 
 
+class Yes(Base):
+    """What an owner let the lab do outside the company until taken back."""
+
+    def test_the_list(self):
+        code, out, err = self.run_cli("yes")
+        self.assertEqual((code, err), (0, ""))
+        self.golden("yes.txt", out)
+        self.assertIn("used 14 times", out)
+        self.assertNotIn("Something taken back", out)
+        self.assertIn("Asked every time: it deletes or cancels something.", out)
+        doc = json.loads(self.run_cli("yes", "--company", "example-co", "--json")[1])
+        self.assertEqual([y["what"] for y in doc["companies"][0]["yeses"] if y["stands"]], ["act:publish"])
+
+    def given(self):
+        return [(y["what"], y["for"]) for y in self.store.command.yeses["example-co"]["yeses"] if y["stands"]]
+
+    def test_given_and_taken_back_in_one_step_each(self):
+        code, _out, err = self.run_cli("yes", "give", "mail:send", "--company", "example-co")
+        self.assertEqual(code, G.BAD)
+        self.assertIn("--yes", err)
+        code, out, _ = self.run_cli("yes", "give", "mail:send", "--company", "example-co", "--yes")
+        self.assertEqual(code, 0)
+        self.assertIn("The mail keeper may do this for example-co without asking you, until you take it back. No one else in the lab.", " ".join(out.split()))
+        self.assertIn(("mail:send", "mail"), self.given(), "the one that needs it")
+        code, out, _ = self.run_cli("yes", "back", "act:publish", "--company", "example-co")
+        self.assertEqual(code, 0)
+        self.assertIn("no longer covers the job Blog writer", " ".join(out.split()))
+        self.assertNotIn(("act:publish", "schedule:blog-writer"), self.given())
+
+    def test_the_whole_lab_only_when_said(self):
+        code, out, _ = self.run_cli("yes", "give", "act:publish", "--for", "everyone", "--company", "example-co", "--yes")
+        self.assertEqual(code, 0)
+        self.assertIn("EVERY job and EVERY ghost in the lab may do this", " ".join(out.split()))
+        self.assertIn(("act:publish", "everyone"), self.given())
+        code, _out, err = self.run_cli("yes", "back", "act:publish", "--company", "example-co")
+        self.assertEqual(code, G.BAD)
+        self.assertIn("2 have it", err)
+        self.assertEqual(self.run_cli("yes", "back", "act:publish", "--for", "everyone", "--company", "example-co")[0], 0)
+        self.assertEqual(self.given(), [("act:publish", "schedule:blog-writer")], "the job keeps its own")
+
+    def test_it_never_guesses_whom(self):
+        wanted = self.store.command.yeses["example-co"]["wanted"]
+        wanted.append(dict(wanted[0], **{"for": "schedule:launch-notes", "by_words": "the job Launch notes"}))
+        code, _out, err = self.run_cli("yes", "give", "mail:send", "--company", "example-co", "--yes")
+        self.assertEqual(code, G.BAD)
+        self.assertIn("--for: mail, schedule:launch-notes", err)
+
+    def test_what_it_refuses(self):
+        self.assertEqual(self.run_cli("yes", "give", "act:delete_post", "--company", "example-co", "--yes")[0], G.DENIED)
+        self.assertEqual(self.run_cli("yes", "give", "act:unheard_of", "--company", "example-co", "--yes")[0], G.BAD)
+        self.assertEqual(self.run_cli("yes", "give", "act:publish", "--for", "all", "--company", "example-co", "--yes")[0], G.BAD)
+        self.assertEqual(self.run_cli("yes", "back", "mail:send", "--company", "example-co")[0], G.BAD)
+        self.assertEqual(self.run_cli("yes", "give", "publish", "--company", "example-co")[0], G.BAD)
+        self.assertEqual(self.run_cli("yes", "frobnicate")[0], G.BAD)
+
+
 class Acts(Base):
     def test_the_budgets(self):
         code, out, err = self.run_cli("acts")
