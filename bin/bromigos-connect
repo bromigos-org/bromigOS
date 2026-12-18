@@ -221,6 +221,7 @@ shown, with its age), 5 the lab didn't report a new connection, or a test messag
 the time it takes.
 """
 import contextlib
+import functools
 import json
 import os
 import sys
@@ -1177,25 +1178,41 @@ def gcloud(argv, run=None):
         return e.code
 
 
+def show_changes(changes):
+    """The plan's changes, numbered, each with what exactly it makes."""
+    for n, (words, _argv, *more) in enumerate(changes, 1):
+        print(f"  {n}. {words}")
+        for line in more[0] if more else ():
+            print(f"       {line}")
+
+
+def agreed(question, got):
+    """Whether the person says yes to what was shown. --yes said it before; with no terminal nobody can."""
+    if got.get("--yes"):
+        return True
+    if not sys.stdin.isatty():
+        raise GC.Problem("nothing was changed: run it in a terminal to answer, or with --yes", G.DENIED)
+    return ask(question).strip().lower() in ("y", "yes")
+
+
 def gcloud_in(lab, company, project, got, run, checkout, own):
     """`bromigos connect gcloud` with the lab repository's checkout `lab`. `own`: it is the
     person's (--lab-repo), so its file is filled in there and no pull request is opened."""
     path, doc = GC.load_file(lab, company)
     project = GC.project_of(doc, project)
+    account, run = GC.signed_in(run)
     if got.get("--show"):
-        print("\n".join(GC.show(run, doc, project)))
-        return G.OK
-    status, account, _err = run(["gcloud", "config", "get-value", "account"])
-    account = account.strip() if status == 0 else ""
-    if not account:
-        raise GC.Problem("this computer's gcloud is not signed in: `gcloud auth login` as an owner of the project, then run this again", G.DENIED)
+        lines, whole = GC.show(run, doc, project)
+        print("\n".join([f"As {account}:", *lines]))
+        return G.OK if whole else G.DENIED
     issuer, jwks = GC.lab_keys(run, got.get("--jwks", ""), doc["setup"]["issuer"])
     if issuer != doc["setup"]["issuer"]:
         raise GC.Problem(f"the cluster's issuer is {issuer}, but {company}'s file says {doc['setup']['issuer']}: fix the file first", G.BAD)
     folders = {}
     counters, rules, unfit = GC.alerts(doc, lambda name: folders.get(name) or folders.setdefault(name, checkout(name)))
     print(f"Reading what {project} has, as {account} (a minute or two):")
-    plan = GC.Plan(run, doc, project, issuer, jwks, say=print, counters=counters, rules=rules).read()
+    read = functools.partial(GC.Plan, run, doc, project, issuer, jwks, say=print, counters=counters, rules=rules, account=account)
+    plan = read().read()
     if unfit:
         plan.notes.append(f"None of the company's alerts is made in this run: {unfit}. The rest goes on without them.")
     # What the file becomes, and its pull request, are settled now, so the yes is to exactly that.
@@ -1221,21 +1238,28 @@ def gcloud_in(lab, company, project, got, run, checkout, own):
         print("Nothing to change in the project: it is set up as the file says.")
     if changes:
         print(f"{len(changes)} change(s):")
-        for n, (words, _argv, *more) in enumerate(changes, 1):
-            print(f"  {n}. {words}")
-            for line in more[0] if more else ():
-                print(f"       {line}")
+        show_changes(changes)
     for note in plan.notes:
         print("\n".join(G.wrap("Note: " + note, "  ")))
+    if plan.unknown:
+        print("\n".join(G.wrap(f"Note: until the APIs of change 1 are on, Google can't say whether these are there: {'; '.join(plan.unknown)}. They are read "
+                               "again once the APIs are on, and you are asked again if anything then differs from this list.", "  ")))
     if got.get("--check"):
         print("Checked only: nothing was changed.")
         return G.OK
-    if changes and not got.get("--yes"):
-        if not sys.stdin.isatty():
-            raise GC.Problem("nothing was changed: run it in a terminal to answer, or with --yes", G.DENIED)
-        if ask("Make these changes? [y/N] ").strip().lower() not in ("y", "yes"):
-            print("Nothing was changed.")
-            return G.DENIED
+    if changes and not agreed("Make these changes? [y/N] ", got):
+        print("Nothing was changed.")
+        return G.DENIED
+    if plan.unknown:
+        # The APIs first, then what Google can say now: the same list goes on, another is asked about.
+        GC.apply(plan, print, plan.steps[:1])
+        shown, plan = plan.steps[1:], read(patience=GC.READY_WITHIN).read()
+        if [tuple(s) for s in plan.steps] != [tuple(s) for s in shown]:
+            print(f"With the APIs on, the list is another one. {len(plan.steps)} change(s) in Google Cloud:")
+            show_changes(plan.steps)
+            if not agreed("Make these changes instead? [y/N] ", got):
+                print("Only the APIs were turned on.")
+                return G.DENIED
     GC.apply(plan, print)
     if not text:
         print(f"{company}'s file already says so: nothing to commit.")
