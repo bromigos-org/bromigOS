@@ -78,8 +78,9 @@ class Keys(unittest.TestCase):
         self.homelab = os.path.join(self.root, "homelab")
         self.ansible = os.path.join(self.homelab, "ansible")
         os.makedirs(os.path.join(self.ansible, "playbooks", "services"))
-        with open(os.path.join(self.ansible, G.PLAYBOOK), "w") as handle:
-            handle.write("---\n")
+        for book in (G.PLAYBOOK, G.ROTATE_PLAYBOOK):
+            with open(os.path.join(self.ansible, book), "w") as handle:
+                handle.write("---\n")
         os.makedirs(os.path.join(self.homelab, "helm", "litellm-wrapper", "files"))
         with open(os.path.join(self.homelab, G.KEYS_FILE), "w") as handle:
             handle.write(KEYS)
@@ -179,7 +180,8 @@ class Keys(unittest.TestCase):
         self.assertEqual(self.runner.ran, [])
 
     def test_bad_options(self):
-        for argv in (["--force"], ["gnosis"], ["--homelab"]):
+        for argv in (["--force"], ["gnosis"], ["--homelab"], ["--rotate"], ["--rotate", "--apply"], ["--rotate", "a b"], ["--now"],
+                     ["--rotate", "gnosis", "--now"], ["--rotate", "gnosis", "--retire", "gnosis"]):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 try:
@@ -189,6 +191,44 @@ class Keys(unittest.TestCase):
                     code = stop.code
             self.assertEqual(code, G.BAD, argv)
         self.assertEqual(self.runner.ran, [])
+
+    def rotation(self, step, *more):
+        return ["ansible-playbook", G.ROTATE_PLAYBOOK, "-e", "rotate_alias=gnosis", "-e", f"rotate_step={step}", *more]
+
+    def test_rotate_checks_first_and_only_with_apply_does_it(self):
+        code, said = self.keys("--rotate", "gnosis")
+        self.assertEqual((code, [a for a, _ in self.runner.ran]), (G.OK, [self.rotation("new", "--check")]), said)
+        self.assertIn("ready: run it again with --apply", said)
+        self.runner.ran.clear()
+        code, said = self.keys("--rotate", "gnosis", "--apply")
+        self.assertEqual((code, [a for a, _ in self.runner.ran]), (G.OK, [self.rotation("new", "--check"), self.rotation("new")]), said)
+        self.assertIn("then bromigos lab gateway-keys --retire gnosis", said)
+        self.assertNotIn("hvs.secret-token-value", said)
+
+    def test_retire_is_its_own_step_and_now_is_passed_on(self):
+        code, said = self.keys("--retire", "gnosis", "--apply", "--now")
+        now = ["-e", "rotate_now=true"]
+        self.assertEqual((code, [a for a, _ in self.runner.ran]), (G.OK, [self.rotation("retire", *now, "--check"), self.rotation("retire", *now)]), said)
+        self.assertIn("done: gnosis has one key", said)
+
+    def test_a_refused_check_changes_nothing_and_a_stopped_run_can_go_on(self):
+        self.runner.results = [(2, "")]
+        code, said = self.keys("--retire", "gnosis", "--apply")
+        self.assertEqual((code, len(self.runner.ran)), (G.FAILED, 1))
+        self.assertIn("nothing was changed", said)
+        self.runner.results = [(0, ""), (2, "")]
+        code, said = self.keys("--rotate", "gnosis", "--apply")
+        self.assertEqual(code, G.FAILED)
+        self.assertIn("The key in Vault still works; run the same command again", said)
+
+    def test_rotating_needs_a_named_key_and_a_lab_repository_that_can(self):
+        code, said = self.keys("--rotate", "nobody")
+        self.assertEqual((code, self.runner.ran), (G.BAD, []))
+        self.assertIn("names no key nobody", said)
+        os.remove(os.path.join(self.ansible, G.ROTATE_PLAYBOOK))
+        code, said = self.keys("--rotate", "gnosis")
+        self.assertEqual((code, self.runner.ran), (G.MISSING, []))
+        self.assertIn("litellm-key-rotate.yml", said)
 
     def test_no_vault_login_is_said_before_anything_runs(self):
         os.remove(os.path.join(self.home, ".vault-token"))

@@ -23,12 +23,25 @@ shows the token. Without --apply it changes nothing.
 
     bromigos lab gateway-keys [--apply] [--homelab PATH]
 
-  --apply           make the missing keys and set the model lists (else only the playbook's --check)
+A new value for one key, in two steps (ansible/playbooks/services/litellm-key-rotate.yml, which says
+which keys it does this for). The old key works until the second:
+
+    bromigos lab gateway-keys --rotate NAME [--apply]
+    bromigos lab gateway-keys --retire NAME [--apply] [--now]
+
+  --rotate NAME     make a new key under the same name and put its value in Vault; the old key is
+                    renamed NAME-old and still works. Stopped halfway, run it again: it goes on from
+                    there, and Vault holds a working key throughout
+  --retire NAME     delete NAME-old, once Vault holds the new key, the new key has answered a model call,
+                    and nothing has used the old one for ten minutes
+  --now             with --retire: don't wait for those two (a key somebody is misusing)
+
+  --apply           do it (else only the playbook's --check, which changes nothing)
   --homelab PATH    use this folder for the lab repository, as it is; it must be the current master
                     with no changes (else $BROMIGOS_HOMELAB_REPO; else bromigos's own up-to-date copy)
 
-Exit status: 0 done (or, without --apply, the check passed), 1 the playbook failed or a key is
-still missing after it, 2 a bad option, 3 something it needs is missing (ansible-playbook, a Vault
+Exit status: 0 done (or, without --apply, the check passed), 1 the playbook failed or refused, or a key
+is still missing after it, 2 a bad option, 3 something it needs is missing (ansible-playbook, a Vault
 login, the lab repository, or its current master).
 """
 from __future__ import annotations
@@ -44,12 +57,14 @@ from . import labvault, managedrepos, playbook
 
 HOME = os.path.expanduser("~")
 PLAYBOOK = os.path.join("playbooks", "services", "litellm-keys.yml")
+ROTATE_PLAYBOOK = os.path.join("playbooks", "services", "litellm-key-rotate.yml")
 KEYS_FILE = os.path.join("helm", "litellm-wrapper", "files", "managed-keys.yaml")
 BRANCH = "master"
 OK, FAILED, BAD, MISSING = labvault.OK, labvault.FAILED, labvault.BAD, labvault.MISSING
 Stop = labvault.Stop
 
 _ALIAS = re.compile(r"^-\s+alias:\s*['\"]?([A-Za-z0-9][A-Za-z0-9._-]{0,99})['\"]?\s*(?:#.*)?$", re.M)
+_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 # What a key looks like (LiteLLM's sk-..., Vault's hvs./s. tokens): never shown, whatever the line.
 _KEYLIKE = re.compile(r"\b(?:sk-[A-Za-z0-9_-]{6,}|hvs\.[A-Za-z0-9_-]{6,}|s\.[A-Za-z0-9]{20,})")
 # The playbook's own report task, one result per key: "ALIAS: NOW -> WANT[ (no change)]".
@@ -171,29 +186,74 @@ def tell(found, aliases, done=False, say=say):
     return make, update, unsaid
 
 
+# ------------------------------------------------------------------ a new value for one key
+
+def rotate(name, step, do, now, ansible_dir, run, login, where):
+    """One step of the rotation playbook: its --check, then with --apply the playbook itself. The playbook
+    says what it would do, what it did and what comes next; a refusal is its own words too."""
+    args = ["ansible-playbook", ROTATE_PLAYBOOK, "-e", f"rotate_alias={name}", "-e", f"rotate_step={step}"]
+    if now:
+        args += ["-e", "rotate_now=true"]
+    words = {"new": "a new value for", "retire": "the old key of"}[step]
+    say(f"{words} {name} (ansible/{ROTATE_PLAYBOOK}, {where}), as {login}: "
+        + ("doing it, after the check" if do else "checking, changing nothing (--apply does it)"))
+    code, _ = run([*args, "--check"], ansible_dir)
+    if code != 0:
+        say("the check stopped (its own words are above); nothing was changed")
+        return FAILED
+    if not do:
+        say("ready: run it again with --apply")
+        return OK
+    code, _ = run(args, ansible_dir)
+    if code != 0:
+        say("it stopped (its own words are above)" + (
+            ". The key in Vault still works; run the same command again and it goes on from there" if step == "new"
+            else ". The old key may still be there; run the same command again"))
+        return FAILED
+    say(f"done. Next: use the new key, then bromigos lab gateway-keys --retire {name}" if step == "new"
+        else f"done: {name} has one key")
+    return OK
+
+
 # ------------------------------------------------------------------ the step
 
 def keys(argv, run=None, which=shutil.which, fetch=None, environ=None, home=HOME, gitrun=git):
-    opts, args = {"apply": False, "homelab": ""}, list(argv)
+    usage = "bromigos lab gateway-keys [--rotate NAME | --retire NAME [--now]] [--apply] [--homelab PATH]"
+    opts, args = {"apply": False, "homelab": "", "rotate": "", "retire": "", "now": False}, list(argv)
     while args:
         a = args.pop(0)
         if a == "--apply":
             opts["apply"] = True
+        elif a == "--now":
+            opts["now"] = True
         elif a == "--homelab" and args:
             opts["homelab"] = args.pop(0)
+        elif a in ("--rotate", "--retire") and args and _NAME.fullmatch(args[0]):
+            opts[a[2:]] = args.pop(0)
         else:
-            raise Stop(f"unknown option {a[:40]}: bromigos lab gateway-keys [--apply] [--homelab PATH]", BAD)
+            raise Stop(f"unknown option {a[:40]}: {usage}", BAD)
+    if opts["rotate"] and opts["retire"]:
+        raise Stop(f"--rotate and --retire are two steps, with the new key put to use in between: {usage}", BAD)
+    if opts["now"] and not opts["retire"]:
+        raise Stop(f"--now goes with --retire: {usage}", BAD)
+    one = opts["rotate"] or opts["retire"]
     if not which("ansible-playbook"):
         raise Stop("this needs ansible-playbook on this computer (package ansible)")
     login = labvault.vault_login(environ, home)
     homelab = labvault.repo(opts["homelab"], "BROMIGOS_HOMELAB_REPO", "homelab", fetch or managedrepos.get, say=say)
     head = current_master(homelab, gitrun)
     ansible_dir = os.path.join(homelab, "ansible")
-    if not os.path.isfile(os.path.join(ansible_dir, PLAYBOOK)):
-        raise Stop(f"the lab repository has no ansible/{PLAYBOOK}")
+    book = ROTATE_PLAYBOOK if one else PLAYBOOK
+    if not os.path.isfile(os.path.join(ansible_dir, book)):
+        raise Stop(f"the lab repository has no ansible/{book}")
     aliases = managed_aliases(homelab)
     run = run or run_play
     do = opts["apply"]
+    if one:
+        if one not in aliases:
+            raise Stop(f"the lab repository's {KEYS_FILE} names no key {one}. It names: {', '.join(aliases)}", BAD)
+        return rotate(one, "new" if opts["rotate"] else "retire", do, opts["now"], ansible_dir, run, login,
+                      f"the lab repository at {BRANCH} {head[:8]}")
     say(f"the gateway's keys (ansible/{PLAYBOOK}, the lab repository at {BRANCH} {head[:8]}), {len(aliases)} named, "
         f"as {login}: " + ("making and updating them, after the check" if do else "checking, changing nothing (--apply does it)"))
 

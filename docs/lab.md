@@ -45,6 +45,7 @@ shows *unreachable*, and nothing crashes.
 | `bromigos lab vault apply TAG [--apply] [--homelab PATH]` | Apply one part of the lab's Vault policies and roles: the lab repository's own playbook `ansible/playbooks/services/vault.yml --tags TAG`, with your own Vault login. TAG must be one of that playbook's tags. It runs the playbook's `--check` first; with `--apply` it runs the playbook, then the check again. Without `--apply` it changes nothing ([below](#the-labs-vault-policies)). |
 | `bromigos lab sandbox setup [--apply] [--homelab PATH] [--gcloud-account NAME]` | The owner's steps for the sandbox VECTOR, the lab's test VECTOR whose one owner is the sandbox tester, in one command: the Vault tags `builders`, `vector-delegation` and `sandbox-vector-proof`, the gateway's keys, the sandbox VECTOR's Matrix account and the tester's BRODEC record, each with your own login. Without `--apply` it only checks and says. Again, it says what is already in place and changes nothing there ([below](#the-sandbox-vector)). |
 | `bromigos lab gateway-keys [--apply] [--homelab PATH]` | Make the model gateway's missing keys and set every key's model list: the lab repository's own playbook `ansible/playbooks/services/litellm-keys.yml`, with your own Vault login, from the lab repository's current master. Without `--apply` it runs the playbook's `--check` and lists which keys it would make or update, by alias. With `--apply` it runs the playbook, then checks again that every key is there by its alias. It never shows a key ([below](#the-gateways-keys)). |
+| `bromigos lab gateway-keys --rotate NAME \| --retire NAME [--now] [--apply] [--homelab PATH]` | Give one key a new value in two steps: `--rotate` makes it and puts it in Vault while the old key still works, `--retire` deletes the old one once nothing uses it. Without `--apply` each only says what it would do ([below](#a-new-value-for-a-key)). |
 | `bromigos lab router [--apply] [--homelab PATH] [--kubeconfig PATH]` | Put the lab's LAN names (the lab repository's `ansible/inventory/group_vars/gateway.yml`, `nginx_services:`) and its wildcard TLS certificates on the gateway: the lab repository's own playbook `ansible/playbooks/gateway/udm.yml`, with your own Vault login and the lab's kubeconfig. Without `--apply` it runs the playbook's `--check --diff` and lists the LAN names it would add, change or remove. With `--apply` it runs the playbook, checks again, and asks the gateway's DNS for every declared name. It never shows a key ([below](#the-gateways-lan-names)). |
 | `bromigos lab link` | Link this computer to your Bromigos account as a lab, from bromigos.org/link ([below](#link-this-computer-to-your-account)). |
 | `bromigos lab target …` | Run `bromigos target …`: choose where AI runs ([targets.md](targets.md)). |
@@ -1322,6 +1323,23 @@ bromigos lab gateway-keys --apply    # the check, the playbook, then the check a
 - **What it never shows.** A key's value. It shows aliases, model lists and the Vault path and field a new key goes to. The playbook hides every task that handles a key, and a line that looks like a key or a token is never shown.
 
 Exit status: 0 done (or, without `--apply`, the check passed), 1 the playbook failed or a key isn't there after it, 2 a bad option, 3 something it needs is missing (`ansible-playbook`, a Vault login, the lab repository or its current `master`).
+
+### A new value for a key
+
+When a key may have been read by something it wasn't meant for, give it a new value. This is for the keys a person's own computer uses; the lab's playbook (`ansible/playbooks/services/litellm-key-rotate.yml`) lists them. `NAME` is the key's alias there. For the key your own `ghost` uses:
+
+```
+bromigos lab gateway-keys --rotate NAME            # what it would do, changes nothing
+bromigos lab gateway-keys --rotate NAME --apply    # the new key, its value straight into Vault
+bromigos ghost setup --no-tickets                  # ghost takes it from Vault, trying it first
+ghost run "Say ok"                                 # ghost answers on it; then restart its open sessions
+bromigos lab gateway-keys --retire NAME            # when the old key was last used
+bromigos lab gateway-keys --retire NAME --apply    # the old key is deleted
+```
+
+- **Nothing is cut off in between.** `--rotate` renames the old key to `NAME-old`, and it works until `--retire`. If a step stops halfway, run the same command again: it goes on from there. Vault holds a working key throughout.
+- **`--retire` checks first.** It refuses while Vault doesn't hold the new key, until the new key has answered a model call (a setup that failed is easy to miss), and while the old one was used in the last ten minutes: something still runs on it. `--now` skips the last two checks, for a key somebody is misusing.
+- **Neither shows a value.**
 
 ## The sandbox VECTOR
 
