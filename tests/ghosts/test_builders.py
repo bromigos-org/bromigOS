@@ -304,8 +304,12 @@ class OnlyTheOwners(Base):
         self.assertNotIn(OWNER, (self.root / "state" / "bromigos" / "builders.json").read_text())
 
     def test_via_is_kept_and_loosens_nothing(self):
+        self.cfg["max_running"] = 12
         owners = {"by": "owner", "asked_by": {"sub": OWNER}}
         for who in ({**owners, "via": "brodec"}, {**owners, "via": "BRODEC-DM"}, {**owners, "via": ""}, {**owners, "via": True}, {**owners, "via": ["brodec-dm"]},
+                    {**owners, "via": "vector"}, {**owners, "via": "Vector-Verified"}, {**owners, "via": "vector-verified "},
+                    {"by": "vector", "asked_by": {"sub": OWNER}, "via": "vector-verified"}, {"by": "owner", "asked_by": {"sub": "someone-else"}, "via": "vector-verified"},
+                    {"by": "owner", "asked_by": None, "via": "vector-verified"}, {"by": "lead", "asked_by": None, "via": "vector-verified"},
                     {"by": "owner", "asked_by": {"sub": "someone-else"}, "via": "brodec-dm"}, {"by": "owner", "asked_by": None, "via": "brodec-dm"},
                     {"by": "owner", "via": "brodec-dm"}, {"asked_by": {"sub": OWNER}, "via": "brodec-dm"},
                     {"by": "lead", "asked_by": None, "via": "brodec-dm"}, {"by": "vector", "asked_by": {"sub": OWNER}, "via": "brodec-dm"}):
@@ -323,6 +327,14 @@ class OnlyTheOwners(Base):
         rec = host.registry.open()[0]
         self.assertEqual((rec["asked_by"], rec["via"]), ("owner", "brodec-dm"))
         self.assertTrue(any("start" in w and "via brodec-dm" in w for w in said), said)
+        # the owner's VECTOR, from a message the bridge vouched for (17 December): the owner's own ask, said so
+        self.assertFalse(self.call("start_builder", {"company": "example-co", "card": "EXA-8"})[0])
+        self.st.asks[1].update(owners, via="vector-verified")
+        host.tick()
+        self.assertEqual(self.st.results[1][1]["state"], "done")
+        rec = next(r for r in host.registry.open() if r["card"] == "EXA-8")
+        self.assertEqual((rec["asked_by"], rec["via"]), ("owner", "vector-verified"))
+        self.assertTrue(any("start" in w and "via vector-verified" in w for w in said), said)
         # an ask with none (a click), or null, is as before, and nothing is made up
         for n, none in enumerate(({}, {"via": None}), 1):
             state, _said, rec = host.carry("example-co", {"ask_id": f"b{n}", "op": "start", "card": f"EXA-{n}", **owners, **none})
@@ -803,6 +815,82 @@ class Tools(Base):
         a = self.call("start_builder", {"company": "example-co", "card": "EXA-7", "key": "start-exa-7-0001"})[1]
         b = self.call("start_builder", {"company": "example-co", "card": "EXA-7", "key": "start-exa-7-0001"})[1]
         self.assertEqual((b["status"], b["ask_id"]), ("duplicate", a["ask_id"]))
+
+
+class Evidence(Base):
+    """The owner's VECTOR asks from a verified device (CONTRACT 2026-12-17): `evidence` goes as Vector-Evidence."""
+
+    ROOM, EVENT = "!dm0wner:chat.example.org", "$Ev3nt_0wner-1"
+
+    def person(self):
+        return T.Tools(lambda: (self.store(), {"url": self.url}), environ={"XDG_STATE_HOME": str(self.root / "state")}, person=True)
+
+    def asks(self):
+        return {"start_builder": {"company": "example-co", "card": "EXA-7"},
+                "steer_builder": {"company": "example-co", "builder": "bld_" + "0" * 25 + "1", "text": "Look at the tests."},
+                "stop_builder": {"company": "example-co", "builder": "bld_" + "0" * 25 + "1"},
+                "queue_pr": {"company": "example-co", "pr": "example-co/widgets#35"}}
+
+    def test_the_header_is_sent_exactly_and_only_when_given(self):
+        ev = {"room": self.ROOM, "event_id": self.EVENT}
+        for name, args in self.asks().items():
+            self.st.evidence.clear()
+            failed, got = self.call(name, {**args, "evidence": ev})
+            self.assertFalse(failed, got)
+            self.assertEqual(self.st.evidence, [("POST", "/v1/t/example-co/builders", f"{self.ROOM} {self.EVENT}")], name)
+            self.st.evidence.clear()
+            self.call(name, {**args, "key": name + "-without-it-0001"})        # (a second start for the card is refused: one per card)
+            self.assertEqual(self.st.evidence, [("POST", "/v1/t/example-co/builders", None)], name)
+            self.assertIn("evidence", T.TOOLS[name][2]["properties"])
+            self.assertIn("as the bridge gave them", T.TOOLS[name][1])
+
+    def test_a_wrong_shape_is_refused_before_any_call_and_never_said_back(self):
+        bad = [{"room": "dm0wner:chat.example.org", "event_id": self.EVENT}, {"room": "!dm0wner", "event_id": self.EVENT},
+               {"room": self.ROOM, "event_id": "Ev3nt"}, {"room": self.ROOM + " x", "event_id": self.EVENT},
+               {"room": self.ROOM, "event_id": self.EVENT + "\nX-Other: 1"}, {"room": self.ROOM, "event_id": "$" + "e" * 300},
+               {"room": self.ROOM}, {"room": self.ROOM, "event_id": self.EVENT, "more": "x"}, {"room": 7, "event_id": self.EVENT},
+               "!dm0wner:chat.example.org $Ev3nt", ["!a:b", "$c"]]
+        for name, args in self.asks().items():
+            for ev in bad:
+                with self.subTest(tool=name, evidence=ev):
+                    self.st.requests.clear()
+                    failed, got = self.call(name, {**args, "evidence": ev})
+                    self.assertTrue(failed)
+                    self.assertIn("evidence", got["error"])
+                    self.assertEqual(self.st.requests, [], "nothing was sent")
+                    self.assertNotIn("dm0wner", json.dumps(got))
+                    self.assertNotIn("Ev3nt", json.dumps(got))
+
+    def test_never_logged(self):
+        ev = {"room": self.ROOM, "event_id": self.EVENT}
+        for name, args in self.asks().items():
+            self.call(name, {**args, "evidence": ev})
+            self.call(name, {**args, "evidence": {"room": "dm0wner", "event_id": "Ev3nt"}})
+        audit = (self.root / "state" / "bromigos" / "mcp-audit.jsonl").read_text()
+        self.assertEqual(len(audit.splitlines()), 8)
+        self.assertNotIn("dm0wner", audit)
+        self.assertNotIn("Ev3nt", audit)
+
+    def test_a_delegation_asks_and_the_store_decides(self):
+        self.st.seat = False
+        self.st.vouches = {f"{self.ROOM} {self.EVENT}"}
+        names = {t["name"] for t in T.listed("all", person=True)}
+        self.assertTrue(set(T.BUILDER_ASKS) <= names, "served over a delegation since 17 December")
+        tools = self.person()
+        failed, got = tools.call("start_builder", {"company": "example-co", "card": "EXA-7"})
+        self.assertTrue(failed)
+        self.assertEqual((got["status"], got["code"]), (403, "needs_person"))
+        self.assertEqual(got["say"], "Send it from a device you've verified: this message wasn't vouched for.", "passed on as it is")
+        self.assertIn("Send it from a device you've verified", got["error"])
+        failed, got = tools.call("start_builder", {"company": "example-co", "card": "EXA-7",
+                                                   "evidence": {"room": self.ROOM, "event_id": self.EVENT}})
+        self.assertFalse(failed, got)
+        self.assertEqual(got["status"], "queued")
+        self.assertEqual(self.st.asks[-1]["via"], "vector-verified")
+        failed, got = tools.call("stop_builder", {"company": "example-co", "builder": got["builder_id"],
+                                                  "evidence": {"room": self.ROOM, "event_id": self.EVENT}})
+        self.assertTrue(failed, "one message, one op")
+        self.assertEqual(got["code"], "needs_person")
 
 
 if __name__ == "__main__":

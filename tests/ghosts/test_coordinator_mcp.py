@@ -734,7 +734,7 @@ class ReadsOnly(Base):
         for name in [n for n in T.TOOLS if n not in T.READS]:
             failed, answer = tools.call(name, {"company": "example-co"})
             self.assertTrue(failed, name)
-            self.assertIn("reads only", answer["error"])
+            self.assertIn("isn't served here: this server serves only flow, search", answer["error"])
         self.assertEqual(self.asked(), [], "nothing reached the store")
         self.assertFalse((self.root / "state" / "bromigos" / "mcp-audit.jsonl").exists())
 
@@ -747,6 +747,29 @@ class ReadsOnly(Base):
         self.assertFalse(failed)
         self.assertTrue(found["tools"])
         self.assertTrue(all(not t["writes"] and t["name"] in T.READS for t in found["tools"]))
+
+    def test_reads_and_builders_are_those_and_nothing_else(self):
+        """`--tools reads,builders`: what the lab gives VECTOR's brain by the owner's delegation (17 December)."""
+        both = list(T.READS) + list(T.BUILDER_ASKS)
+        for person in (False, True):
+            self.assertEqual([t["name"] for t in T.listed("reads,builders", person)], both)
+            self.assertEqual([t["name"] for t in T.listed("builders,reads", person)], list(T.BUILDER_ASKS) + list(T.READS))
+            self.assertEqual([t["name"] for t in T.listed("builders", person)], list(T.BUILDER_ASKS))
+        self.assertEqual(T.served("reads,builders"), tuple(both))
+        self.assertIsNone(T.served("all"))
+        for bad in ("reads,nope", "nope", "", "reads,", "entry,reads", "all,builders", "READS"):
+            with self.assertRaises(T.Refused, msg=bad):
+                T.served(bad)
+        tools = T.Tools(self.reads()._store_for, environ={"XDG_STATE_HOME": str(self.root / "state")}, only=T.served("reads,builders"))
+        for name in [n for n in T.TOOLS if n not in both]:
+            failed, answer = tools.call(name, {"company": "example-co"})
+            self.assertTrue(failed, name)
+            self.assertIn("isn't served here", answer["error"])
+        self.assertEqual(self.asked(), [], "nothing else reached the store")
+        tools.call("start_builder", {"company": "example-co", "card": "EXA-7"})
+        self.assertEqual([p for m, p, *_ in self.store_state.requests if m == "POST"], ["/v1/t/example-co/builders"])
+        failed, found = tools.call("search", {"q": "builder"})
+        self.assertEqual({t["name"] for t in found["tools"]}, {"builders", *T.BUILDER_ASKS})
 
 
 class SeatSignIn(Base):
@@ -1146,6 +1169,22 @@ class OverStdio(Base):
         self.assertIn("OAuth 2.1", p.stderr)
         self.assertEqual(p.stdout, "", "nothing on stdout: it is the protocol's")
 
+    def test_an_unknown_set_is_refused_at_start(self):
+        for args in (["--tools", "reads,nope"], ["--tools", "entry,reads"], ["--tools", ""]):
+            p = subprocess.run([sys.executable, str(REPO / "bin" / "bromigos-mcp"), "serve", *args],
+                               capture_output=True, text=True, env=self.env(), timeout=30)
+            self.assertEqual(p.returncode, 2, args)
+            self.assertIn("--tools is entry, all, or one or more of reads, builders", p.stderr)
+            self.assertEqual(p.stdout, "")
+        # a seat's builder asks would name nobody: over HTTP the builders set is the person's delegation's alone
+        p = subprocess.run([sys.executable, str(REPO / "bin" / "bromigos-mcp"), "serve", "--transport", "http", "--tools", "reads,builders",
+                            "--listen", "127.0.0.1:8765"], capture_output=True, text=True, env=self.env(), timeout=30)
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("only with --delegation", p.stderr)
+        self.assertIn("Nothing else here writes", BIN.instructions("reads,builders"))
+        self.assertIn("as the bridge gave them", BIN.instructions("reads,builders"))
+        self.assertEqual(BIN.instructions("reads"), BIN.READS_INSTRUCTIONS)
+
     def test_http_is_the_reads_alone_on_the_loopback(self):
         for args in (["--tools", "reads", "--listen", "0.0.0.0:8765"], ["--tools", "all", "--listen", "127.0.0.1:8765"],
                      ["--tools", "reads", "--listen", "203.0.113.5:8765"]):
@@ -1192,7 +1231,7 @@ class OverStdio(Base):
         self.assertEqual(names, list(T.READS))
         self.assertEqual(flow.structured_content["companies"]["example-co"]["days"][0]["merged"], 2)
         self.assertTrue(write.is_error)
-        self.assertIn("reads only", write.content[0].text)
+        self.assertIn("isn't served here: this server serves only flow", write.content[0].text)
         self.assertFalse(any(m == "POST" for m, _p, _q in self.asked()), "nothing was written to the store")
 
     def session(self, *requests):

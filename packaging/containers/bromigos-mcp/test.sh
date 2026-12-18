@@ -58,7 +58,7 @@ assert "flow" in names and "act" not in names and "tell_lead" not in names, name
 flow=$(echo '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"flow","arguments":{"companies":["example-co"]}}}' | ask) || fail "flow didn't answer"
 python3 -I -c 'import json, sys; r = json.loads(sys.argv[1])["result"]; assert not r["isError"], r' "$flow" || fail "flow was refused: $flow"
 write=$(echo '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"tell_lead","arguments":{"company":"example-co","text":"hello"}}}' | ask) || fail "the write didn't answer"
-python3 -I -c 'import json, sys; r = json.loads(sys.argv[1])["result"]; assert r["isError"] and "reads only" in r["content"][0]["text"], r' "$write" || fail "a write wasn't refused: $write"
+python3 -I -c 'import json, sys; r = json.loads(sys.argv[1])["result"]; assert r["isError"] and "served here: this server serves only" in r["content"][0]["text"], r' "$write" || fail "a write wasn't refused: $write"
 # the loopback only: nothing answers on the container's own address
 ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$name")
 if [ -n "$ip" ] && docker exec "$name" python3 -I -c "import socket; socket.create_connection(('$ip', 8765), 2)" 2>/dev/null; then

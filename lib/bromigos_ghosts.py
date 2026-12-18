@@ -519,11 +519,11 @@ class Store:
         asked = retry_after(headers.get("Retry-After") if headers else None)
         return min(RETRY_WAIT_S, asked if asked is not None else 0.5 * (2 ** tries))
 
-    def send(self, method, path, body, params=None, timeout=None):
+    def send(self, method, path, body, params=None, timeout=None, headers=None):
         """The JSON answer to a write (POST or PUT with a JSON body), or to a read the store answers
         only to a POST (the coordinator's seat's reads, which wait for the company's broker: a longer
-        `timeout`). Never cached, never from the cache: a request the store didn't answer is Unreachable."""
-        with self._request(self._path(path, params), method=method, body=body, timeout=timeout) as r:
+        `timeout`). Never cached, never from the cache: a request the store didn't answer is Unreachable. `headers`: sent, never kept."""
+        with self._request(self._path(path, params), method=method, body=body, timeout=timeout, headers=headers) as r:
             raw = r.read(1 << 20)
         try:
             out = json.loads(raw) if raw.strip() else {}

@@ -183,6 +183,10 @@ class StoreState:
         self.builders = []      # the store's builder rows
         self.asks = []          # {ask_id, op, builder_id, card, …, state: pending|taken|done|refused|failed}
         self.ask_who = {"asked_by": None}       # who the store says asked; VECTOR's ask that names nobody is refused
+        # The owner's VECTOR, by delegation (CONTRACT 2026-12-17): with `vouches` a set, a builder POST is the owner's own
+        # only with a Vector-Evidence header the store holds a vouch for, one op per vouch; else 403 needs_person.
+        self.vouches = None
+        self.evidence = []      # (method, path, the Vector-Evidence header or None) of every builder request
         self.results = []       # (ask_id, body) the host posted
         self.states = []        # (builder_id, body) the host's follow loop posted
 
@@ -254,6 +258,8 @@ class StoreHandler(BaseHTTPRequestHandler):
             return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
         rest = parts[3:]
         if rest[:1] == ["builders"]:
+            with st.lock:
+                st.evidence.append((method, u.path, self.headers.get("Vector-Evidence")))
             return self._builders(method, rest[1:], qs, body or {})
         if method == "GET":
             if rest == ["sessions"]:
@@ -308,8 +314,15 @@ class StoreHandler(BaseHTTPRequestHandler):
                 for a in out:
                     a["state"] = "taken"
                 return self.send_json(200, {"schema": 1, "asks": [{k: v for k, v in a.items() if k != "state"} for a in out]})
+            if method == "POST" and rest == [] and st.vouches is not None:
+                vouch = self.headers.get("Vector-Evidence")
+                if vouch not in st.vouches:
+                    return self.send_json(403, {"schema": 1, "error": {"code": "needs_person", "message": "the owner's own ask is needed"},
+                                                "say": "Send it from a device you've verified: this message wasn't vouched for."})
+                st.vouches.discard(vouch)
+                st.ask_who = {"asked_by": {"sub": "owner-sub-1"}, "via": "vector-verified"}
             if method == "POST" and rest == []:
-                if not st.seat and st.role != "owner":
+                if not st.seat and st.role != "owner" and st.vouches is None:
                     return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "VECTOR's or an owner's"}})
                 op, key = body.get("op"), body.get("key")
                 if body.get("schema") != 1 or op not in ("start", "steer", "stop", "queue_pr") or not key:

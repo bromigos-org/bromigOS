@@ -424,7 +424,7 @@ class AsThePerson(unittest.TestCase):
                 return {"items": [{"id": "dir_1", "outcome": self.outcome, "answers": [{"text": "the fleet did not take it"}],
                                    **({"line": self.line} if self.line else {})}] if self.outcome else []}
 
-            def send(self, method, path, body, timeout=None):
+            def send(self, method, path, body, timeout=None, headers=None):
                 self.sent.append((path, body))
                 if path.endswith("/direction"):
                     case.filed(body)
@@ -510,20 +510,20 @@ class AsThePerson(unittest.TestCase):
         self.assertEqual(source.count("/seat/"), source.count("/seat/read") + source.count("/seat/tracker"), "a new kind of seat route")
         self.assertTrue(set(self.T.SEAT_ONLY) <= {t["name"] for t in self.T.listed("all")}, "the seat still has them")
 
-    def test_a_delegation_never_asks_for_a_builder(self):
+    def test_a_delegation_asks_for_a_builder_and_the_store_decides(self):
+        """Since the owner's decision of 17 December: served, with `evidence` from a verified device the store's to judge
+        (tests/ghosts/test_builders.py, Evidence)."""
         asks = {"start_builder", "steer_builder", "stop_builder", "queue_pr"}
         self.assertEqual(set(self.T.BUILDER_ASKS), asks)
         names = {t["name"] for t in self.T.listed("all", person=True)}
         act = next(t for t in self.T.listed("entry", person=True) if t["name"] == "act")
-        self.assertFalse((names | set(act["inputSchema"]["properties"]["tool"]["enum"])) & asks)
-        self.assertIn("builders", names, "reading them is fine")
+        self.assertTrue(asks <= names and asks <= set(act["inputSchema"]["properties"]["tool"]["enum"]))
         for name in asks:
-            for args in ((name, {"company": "example-co"}), ("act", {"tool": name, "arguments": {"company": "example-co"}})):
-                failed, answer = self.tools.call(*args)
-                self.assertTrue(failed)
-                self.assertIn("not that you did", answer["error"])
-        self.assertEqual(self.store.sent, [])
-
+            self.assertIn("evidence", self.T.PERSON_TOOLS[name][2]["properties"])
+        failed, _ = self.tools.call("start_builder", {"company": "example-co", "card": "EXA-7",
+                                                      "evidence": {"room": "!r00m:chat.example.org", "event_id": "$ev"}})
+        self.assertFalse(failed)
+        self.assertEqual([p for p, _ in self.store.sent], ["/v1/t/example-co/builders"])
 
 if __name__ == "__main__":
     unittest.main()
