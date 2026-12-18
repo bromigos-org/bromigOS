@@ -46,8 +46,17 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0    # same-commit.sh reads which commit last changed the package
       - name: shellcheck
-        run: .github/scripts/shellcheck.sh packaging/containers/bromigos-mcp/test.sh
+        run: .github/scripts/shellcheck.sh packaging/containers/bromigos-mcp/test.sh packaging/containers/bromigos-mcp/same-commit.sh
+      - name: The guard takes this checkout's package and refuses another commit's
+        run: |
+          own=$(cd packaging/bromigos-core && startdir=$PWD bash -c 'source ./PKGBUILD >/dev/null 2>&1; pkgver')
+          packaging/containers/bromigos-mcp/same-commit.sh "$own"
+          for other in 0.1.8.r1.g0000000 0.1.8; do
+            if packaging/containers/bromigos-mcp/same-commit.sh "$other"; then echo "::error::$other was taken"; exit 1; fi
+          done
       - name: Build from the published package
         run: docker build -f packaging/containers/bromigos-mcp/Containerfile -t bromigos-mcp:test packaging/containers/bromigos-mcp
       - name: Start it and use it, with this checkout's server
@@ -79,10 +88,13 @@ jobs:
           sleep 30
           n=$(gh api "repos/$REPO/actions/workflows/packages.yml/runs?head_sha=$SHA&per_page=5" -q '[.workflow_runs[] | select(.status != "completed" or .conclusion == "success")] | length')
           if [ "$n" != 0 ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; echo "::notice::packages is building this commit: the image is built when it has published"; fi
+      # The commit `packages` built and published, never main's head: a later commit's test.sh against the
+      # earlier package failed the run of 2026-12-18 02:50 UTC (same-commit.sh). A push or a dispatch is its own.
       - uses: actions/checkout@v5
         if: steps.wait.outputs.skip != 'true'
         with:
-          sparse-checkout: packaging/containers/bromigos-mcp
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0    # same-commit.sh reads which commit last changed the package
       - name: Build from the published package
         id: build
         if: steps.wait.outputs.skip != 'true'
@@ -92,6 +104,11 @@ jobs:
           [[ $version =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || { echo "::error::no version to tag the image with: '$version'"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
           docker run --rm --entrypoint cat bromigos-mcp:built /etc/bromigos-mcp-container.versions
+      - name: The image holds this checkout's package
+        if: steps.wait.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.build.outputs.version }}
+        run: packaging/containers/bromigos-mcp/same-commit.sh "$VERSION"
       - name: Start it and use it
         if: steps.wait.outputs.skip != 'true'
         run: packaging/containers/bromigos-mcp/test.sh bromigos-mcp:built
