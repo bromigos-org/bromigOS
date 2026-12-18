@@ -217,6 +217,28 @@ def dot(cr, x, y, r, color, glow=True):
     cr.fill()
 
 
+def ghost(cr, cx, cy, h, color="phosphor", eyes="void"):
+    """ghost's mark, drawn: a round-topped sheet with a wavy hem and two eyes, h px tall,
+    centred on (cx, cy). The icon for ghost, the coding agent (WORKBENCH's GHOST button)."""
+    w = h * 0.78
+    r = w / 2
+    x0, top, bottom = cx - r, cy - h / 2, cy + h / 2
+    cr.new_path()
+    cr.arc(cx, top + r, r, math.pi, 2 * math.pi)
+    cr.line_to(x0 + w, bottom)
+    step = w / 3                                     # the hem: three scallops
+    for i in range(3):
+        xr = x0 + w - i * step
+        cr.curve_to(xr - step * 0.25, bottom - h * 0.18, xr - step * 0.75, bottom - h * 0.18, xr - step, bottom)
+    cr.close_path()
+    src(cr, color)
+    cr.fill()
+    src(cr, eyes)
+    for ex in (cx - r * 0.38, cx + r * 0.38):
+        cr.arc(ex, top + r * 1.05, max(1.0, h * 0.09), 0, 2 * math.pi)
+        cr.fill()
+
+
 # ----------------------------------------------------------------- bars and gauges
 def cells(cr, x, y, w, h, frac, n=24, warn=0.75, crit=0.9, gap=2):
     """Segmented 'fuel cell' bar. Lit cells take the colour of their own threshold."""

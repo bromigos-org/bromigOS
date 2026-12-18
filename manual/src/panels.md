@@ -53,7 +53,9 @@ can show anything, such as a calendar's address or a sign-in.
 ## Use the panels
 
 - **WORKBENCH.** Each project has buttons to open it in the editor, in a terminal, or in
-  the file manager.
+  the file manager. The last button, ghost's mark, starts ghost, the coding agent, in that
+  project, in a new terminal. It runs `bromigos code` there, which needs the
+  `bromigos-ghost` package; without it, the terminal says how to install it.
 - **SHORTCUTS.** Click a row to run that key's action. Keys that move windows or
   workspaces only work from the keyboard.
 - **CONNECTIONS.** Click a Wi-Fi network to join it.

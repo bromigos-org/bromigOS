@@ -47,6 +47,11 @@ list of shortcuts, in ember orange">
 | `alerts` | The homelab's firing and pending alerts, worst first ([below](#the-homelabs-widgets)) | No. Offered when a homelab source provides alerts |
 | `media` | The den TV's now and next, and a media server's continue watching and recently added ([below](#media)) | No. Offered with a Jellyfin or Plex source, or a den TV channel |
 
+WORKBENCH's rows each have four buttons: NVIM, `>_` (a terminal) and DIR (the file
+manager) open the project or folder, and ghost's mark starts ghost, the coding agent, there.
+It runs `kitty --directory <folder> --hold bromigos code`. Without the `bromigos-ghost`
+package, `bromigos code` prints how to install it, and `--hold` keeps that on screen.
+
 ## Show or hide a panel
 
 Each panel has a key. Super+W hides and restores the visible set. Super+S, Super+N, Super+D,
