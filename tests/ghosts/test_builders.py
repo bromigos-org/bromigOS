@@ -893,5 +893,57 @@ class Evidence(Base):
         self.assertEqual(got["code"], "needs_person")
 
 
+class BacksOff(Base):
+    """A store that can't give the asks (down, or without the builders routes yet): the host waits longer each time and
+    says the same answer once (2026-12-17: 5,356 lines of "error 503", one every two seconds)."""
+
+    def test_the_same_refusal_is_said_once_and_the_wait_grows_to_five_minutes(self):
+        said, now = [], [1_800_000_000.0]
+        host = self.host(log=said.append, clock=lambda: now[0])
+        host.store.retries = 0
+        self.st.down = True
+        pauses = []
+        for _ in range(12):
+            host.tick()
+            pauses.append(host.pause())
+            now[0] += pauses[-1]
+        self.assertEqual(pauses, [4, 8, 16, 32, 64, 128, 256, 300, 300, 300, 300, 300])
+        asked = [p for m, p, *_ in self.st.requests if p.endswith("/builders/asks")]
+        self.assertEqual(len(asked), 12, "each pass asks the store again: an outage isn't remembered for good")
+        # twelve tries over 33 minutes: said at the first, then once per ten minutes at most
+        self.assertEqual(len([w for w in said if "no asks read" in w]), 3, said)
+        self.assertTrue(said[0].startswith("example-co: no asks read (error 503"), said)
+        self.assertIn("still no asks read", said[-1])
+        self.assertRegex(said[-1], r"\d+ times since it was last said")
+        # a different answer is said at once
+        self.st.down, self.st.builders_served = False, False
+        host.tick()
+        self.assertIn("no asks read (not found)", said[-1])
+        self.assertEqual(host.pause(), 300)
+        # the first good answer: said, and the next pass is two seconds away again
+        self.st.builders_served = True
+        host.tick()
+        self.assertEqual(said[-1], "example-co: asks read again")
+        self.assertEqual(host.pause(), 2)
+        n = len(said)
+        host.tick()
+        self.assertEqual(len(said), n, "nothing more to say while all is well")
+
+    def test_run_sleeps_what_pause_says(self):
+        host = self.host()
+        host.store.retries = 0
+        self.st.down = True
+        slept = []
+
+        def sleep(s):
+            slept.append(s)
+            if len(slept) == 3:
+                raise KeyboardInterrupt
+
+        with self.assertRaises(KeyboardInterrupt):
+            host.run(sleep=sleep)
+        self.assertEqual(slept, [4, 8, 16])
+
+
 if __name__ == "__main__":
     unittest.main()

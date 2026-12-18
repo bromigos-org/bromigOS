@@ -40,6 +40,8 @@ The brief says what the card is, where to work and what was asked, and gives the
 
 **follow.** Every pass reads each builder: ghost's events (`state.changed`, a question or a permission waiting) or the shell job's process and exit status. When a turn ends with commits on the branch, the host pushes the branch (`builder/<card>` only, never forced) and opens the pull request into the default branch through the wrapper. The pull request names the card and the builder. More commits after a steer are pushed to the same pull request. A turn with no commit opens nothing and says so. A queued pull request that merged ends the builder (`merged`); one closed without a merge ends it too (`done`).
 
+**When the store can't give the asks** (it is down, or doesn't have the builders routes yet: a 404 or a 503), the host asks again every pass, never trusting a remembered outage, but waits twice as long each time, from 4 seconds up to 5 minutes. It logs a failure once, and the same one again at most every 10 minutes with how many times it came. The first good answer is logged ("asks read again") and the passes are 2 seconds apart again.
+
 **steer** sends a ghost session a message (`steer`, kind `message`). A shell job can't be steered: stop it and start again.
 
 **stop** stops a ghost session (`steer`, kind `stop`), or ends the shell job's own process group, and only while `/proc` says it is still the process the host started. Nothing is killed by name. The worktree and its commits are kept.
