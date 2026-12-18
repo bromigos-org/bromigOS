@@ -23,6 +23,19 @@ def doc():
             "upcoming": [line("BROMI-45", [NICK])]}
 
 
+class TicketLists(unittest.TestCase):
+    def test_how_old_each_list_is_cleaned(self):
+        row = {"company": "bromigos", "tracker": "plane", "project": "BROMI", "synced_at": "2026-12-16T21:23:41Z", "age_minutes": 361,
+               "age": "6 hours", "stale": True}
+        command = O.clean_command({"companies": [{"slug": "bromigos", "name": "Bromigos"}], "ticket_lists": [
+            row, dict(row, company="other"), dict(row, project="<b>"), "no", dict(row, project="OPS", stale="yes", age=None)]})
+        self.assertEqual(command["ticket_lists"], [
+            {"company": "bromigos", "project": "BROMI", "synced_at": "2026-12-16T21:23:41Z", "age": "6 hours", "stale": True},
+            {"company": "bromigos", "project": "OPS", "synced_at": "2026-12-16T21:23:41Z", "age": "", "stale": False}])
+        self.assertEqual(O.merge([{"got": {"command": command}}])["ticket_lists"], command["ticket_lists"])
+        self.assertEqual(O.clean_command({"companies": []})["ticket_lists"], [], "a store from before the ages")
+
+
 class ForViewer(unittest.TestCase):
     def test_the_viewers_own_tickets_are_theirs(self):
         seen = O.for_viewer(doc(), NICK)

@@ -118,6 +118,8 @@ class Overview(Base):
         self.assertEqual((back["count"], back["yours"]), (1, False))
         self.assertNotIn("EX-13", [i.get("ref") for i in doc["calendar"] if not i["folded"]])
         self.assertEqual([(p["company"], p["open"]) for p in doc["any_ghost"]], [("example-co", 15)])
+        # how old each project's ticket list is, in the store's words
+        self.assertEqual(doc["ticket_lists"], [{"company": "example-co", "project": "EX", "synced_at": "2026-11-30T17:56:00Z", "age": "4 minutes", "stale": False}])
         plate = next(g for g in doc["crew"] if g["company"] == "example-co" and g["ghost"] == "tester")["plate"]
         self.assertEqual((plate["open"], plate["started"], plate["due_soon"], [i["ref"] for i in plate["items"]]), (2, 1, 1, ["EX-12", "EX-14"]))
         hourly = [i for i in doc["calendar"] if i["every"]]

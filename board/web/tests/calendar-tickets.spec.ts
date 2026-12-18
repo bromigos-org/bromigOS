@@ -51,3 +51,25 @@ test("Coming up: a day's folded due dates keep the room", async ({ page }) => {
   await expect(fold).toHaveAttribute("href", ROOM);
   await expect(fold).not.toHaveAttribute("target", "_blank");
 });
+
+test("a fresh ticket list says nothing of its age", async ({ page }) => {
+  await open(page, "command", "room");
+  await expect(page.locator("section.ov .gx-sub")).toBeVisible();
+  await expect(page.locator(".ov-old-tickets")).toHaveCount(0);
+});
+
+test("an old ticket list says how old, in the head", async ({ page }) => {
+  await page.route("**/fixtures/command.json", async (route) => {
+    const doc = await (await route.fetch()).json();
+    const list = { ...doc.overview.ticket_lists[0], synced_at: "2026-11-30T11:58:00Z", age: "6 hours", stale: true };
+    // two projects of one company: one line, the older list's
+    doc.overview.ticket_lists = [{ ...list, project: "OPS", synced_at: "2026-11-30T17:20:00Z", age: "40 minutes" }, list];
+    await route.fulfill({ json: doc });
+  });
+  const o = await open(page, "command", "room");
+  const line = page.locator(".ov-old-tickets");
+  await expect(line).toHaveCount(1);
+  await expect(line).toHaveText(/Example Co: tickets as of \d\d:\d\d, 6 hours old$/);
+  await expect(line).toHaveAttribute("title", /Example Co's tickets \(EX\) last came from its tracker then/);
+  expect(o.errors).toEqual([]);
+});

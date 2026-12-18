@@ -952,6 +952,8 @@ export interface OverviewDoc {
   connections?: OvConnections[];
   /** Per company: the writers whose report is past its time (a tick that stopped). */
   stale: Record<string, string[]>;
+  /** Each company's oldest ticket list, only once the store calls it stale (over 30 minutes), with its age in the store's words. */
+  stale_tickets: { company: string; project: string; synced_at: string; age: string }[];
   errors: Record<string, string>;
   /** Per company: whether the board has ever read its store, and its last good read. */
   health: OvHealth[];

@@ -1922,6 +1922,11 @@ def render_tracker(doc, t, title="Tracker"):
         if not (mods or cycles or mine):
             out += ["  Nothing from its tracker yet.", ""]
             continue
+        # How old the list is, in the store's own words, once it calls it stale (over 30 minutes).
+        for p in doc.get("projects") or []:
+            if isinstance(p, dict) and p.get("company") == slug and p.get("stale") is True and p.get("age"):
+                out.append(cut(f"  {W.clean(p.get('project'), 12)} as of {W.clock(moment(p.get('synced_at')), t)}, {W.clean(p.get('age'), 20)} old: "
+                               "what changed since isn't here.", WIDTH))
         for cyc in cycles:
             words = W.progress_words(cyc.get("done"), cyc.get("total"))
             out.append(cut(f"  cycle  {W.clean(cyc.get('name'), 40):<30} ends {W.clean(cyc.get('end'), 10) or '?':<10} {words}".rstrip(), WIDTH))

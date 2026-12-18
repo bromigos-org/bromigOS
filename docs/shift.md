@@ -377,6 +377,10 @@ and `GET /api/overview` answers from that file with no network. A store that sto
 keeps its last answers, marked in `errors`. A store older than these routes answers 404: the
 place then shows each company's room, as before.
 
+When a company's ticket list is over 30 minutes old, the head says so in one line, in the
+store's words: "tickets as of 14:23, 6 hours old" (the store's `ticket_lists`). A fresh list
+says nothing.
+
 The page's fixtures come from `board/web/tests/contract/overview.json`, which
 `board/web/scripts/make-overview-contract.py` makes with the follower's own code from
 `homelab/tests/fixtures/shift/overview.json`; `board/tests/test_overview.py` checks it is

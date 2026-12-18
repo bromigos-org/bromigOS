@@ -1248,6 +1248,17 @@
    "upcoming_today": 2,
    "done": 5
   },
+  "ticket_lists": [
+   {
+    "company": "example-co",
+    "tracker": "plane",
+    "project": "EX",
+    "synced_at": "2026-11-30T17:56:00Z",
+    "age_minutes": 4,
+    "age": "4 minutes",
+    "stale": false
+   }
+  ],
   "sources": {
    "example-co": [
     {

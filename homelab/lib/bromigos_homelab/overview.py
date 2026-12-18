@@ -46,6 +46,7 @@ _Q = re.compile(r"Q-[1-9][0-9]{0,15}")
 _OPEN = re.compile(r"/c/[a-z0-9][a-z0-9-]{0,62}/s/ses_[0-9a-z]{26}(?:/event/[0-9]{1,12}|/request/(?:req_[0-9a-z]{26}|Q-[0-9]{1,9}))?")
 _WORD = re.compile(r"[a-z][a-z0-9_-]{0,30}")
 _REF = re.compile(r"[A-Z0-9]{1,12}-[0-9]{1,9}")        # a tracker item's reference (BROMI-12)
+_KEY = re.compile(r"[A-Z0-9]{1,12}")                   # a tracker project's key (BROMI)
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _SUB = re.compile(r"[A-Za-z0-9._:|@-]{1,128}")         # an account's subject (the store's member `sub`)
 
@@ -266,7 +267,10 @@ def clean_command(doc):
     for slug in (c["slug"] for c in companies):
         sources[slug] = [{"adapter": _re(s.get("adapter"), _WORD), "last_ok_at": _time(s.get("last_ok_at")),
                           "stale_after": _time(s.get("stale_after"))} for s in _list(raw.get(slug), 20)]
-    return {"generated_at": _time(doc.get("generated_at")), "companies": companies, "needs_you": needs, "now": now,
+    # How old each project's ticket list is, as the store says it (agents docs/sessions.md, "The tracker").
+    lists = [{"company": t["company"], "project": _re(t.get("project"), _KEY), "synced_at": _time(t.get("synced_at")), "age": _text(t.get("age"), 20),
+              "stale": t.get("stale") is True} for t in _list(doc.get("ticket_lists"), 50) if mine(t) and _re(t.get("project"), _KEY)]
+    return {"ticket_lists": lists, "generated_at": _time(doc.get("generated_at")), "companies": companies, "needs_you": needs, "now": now,
             "upcoming": [i for i in (_cal_item(x, known) for x in _list(doc.get("upcoming"), MAX_ITEMS["upcoming"])) if i],
             "done": done, "sources": sources}
 
@@ -669,7 +673,8 @@ def merge(stores):
                 owner[c["slug"]] = i
                 companies.append(dict(c, color=c["color"] if c["color"] is not None else len(companies) % 8))
     out = {"companies": companies, "needs_you": [], "now": [], "upcoming": [], "done": [], "calendar": [], "schedules": [],
-           "crew": [], "any_ghost": [], "projects": [], "connections": [], "sources": {}, "generated_at": None, "calendar_from": None, "calendar_to": None, "truncated": False,
+           "crew": [], "any_ghost": [], "projects": [], "connections": [], "sources": {}, "ticket_lists": [], "generated_at": None, "calendar_from": None, "calendar_to": None,
+           "truncated": False,
            "flow": empty_flow(), "checks": empty_checks(), "merge_line": empty_line()}
     for i, st in enumerate(stores):
         got = st.get("got") or {}
@@ -677,7 +682,7 @@ def merge(stores):
 
         def keep(rows):
             return [r for r in rows or [] if owner.get(r.get("company")) == i]
-        for key in ("needs_you", "now", "upcoming", "done"):
+        for key in ("needs_you", "now", "upcoming", "done", "ticket_lists"):
             out[key] += keep(cmd.get(key))
         out["sources"].update({k: v for k, v in (cmd.get("sources") or {}).items() if owner.get(k) == i})
         if cmd.get("generated_at") and (out["generated_at"] is None or cmd["generated_at"] > out["generated_at"]):

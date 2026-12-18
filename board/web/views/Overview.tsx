@@ -21,6 +21,7 @@ import { CAST_GHOSTS, castGhost, ghostName, monogram } from "@/lib/ghosts";
 import { api } from "@/lib/api/client";
 import type { OverviewDoc, OvCalItem, OvCompany, OvCrew, OvDone, OvNeed, OvNow, OvProject, OvSchedule } from "@/lib/api/types";
 import { useLab } from "@/lib/lab";
+import { when } from "@/lib/time";
 import { routeHash, type Route } from "@/lib/routes";
 import { Room, same, wordCut } from "./Room";
 import { Connections } from "./Connections";
@@ -757,6 +758,11 @@ export function Overview({ route }: { route: Route }) {
             </span>
             {Object.entries(ok.stale).map(([slug, writers]) => (
               <span key={slug} className="warn" title="A writer that feeds the store stopped reporting, so this company's items may be old"> · {cos.get(slug)?.name ?? slug}: {writers.join(", ")} stopped reporting</span>
+            ))}
+            {ok.stale_tickets.map((t) => (
+              <span key={`tickets-${t.company}`} className="warn ov-old-tickets" title={`The list of ${cos.get(t.company)?.name ?? t.company}'s tickets (${t.project}) last came from its tracker then. A ticket made, moved or closed since isn't here yet`}>
+                {" "}· {cos.size > 1 ? `${cos.get(t.company)?.name ?? t.company}: tickets` : "Tickets"} as of {when(Date.parse(t.synced_at), now)}, {t.age} old
+              </span>
             ))}
           </p>
         )}
