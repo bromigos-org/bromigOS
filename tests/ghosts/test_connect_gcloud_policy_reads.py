@@ -30,6 +30,15 @@ UNAVAILABLE = "ERROR: (gcloud.iam.service-accounts.get-iam-policy) UNAVAILABLE: 
 # Not a policy: blank, a half answer, not JSON, and JSON of another shape.
 BAD_ANSWERS = (("blank", (0, "", "")), ("not JSON", (0, "{bindings: [", "")), ("a list", (0, "[]", "")),
                ("null", (0, "null", "")), ("a string", (0, '"bindings"', "")), ("a number", (0, "0", "")))
+# JSON objects that are still not a Policy (its `bindings` a list of objects, each a `role` string and
+# `members` a list of strings): never one that gives nothing.
+MALFORMED = (("bindings false", (0, '{"bindings": false}', "")), ("bindings an object", (0, '{"bindings": {}}', "")),
+             ("a binding not an object", (0, '{"bindings": [1]}', "")),
+             ("a binding without a role", (0, '{"bindings": [{"members": ["user:a@example.com"]}]}', "")),
+             ("members a string", (0, '{"bindings": [{"role": "roles/viewer", "members": "user:a@example.com"}]}', "")),
+             ("a member not a string", (0, '{"bindings": [{"role": "roles/viewer", "members": [7]}]}', "")),
+             ("a condition not an object", (0, '{"bindings": [{"role": "roles/viewer", "members": [], "condition": "x"}]}', "")))
+POLICY_ANSWERS = BAD_ANSWERS + MALFORMED
 
 
 def answering(tools, starts: list, answer: tuple):
@@ -61,7 +70,7 @@ class GrantFlow(GcloudCase):
     """A blank or invalid policy stops the plan before anything is changed."""
 
     def test_a_bad_policy_of_the_identity_stops_before_any_write(self):
-        for what, answer in BAD_ANSWERS:
+        for what, answer in POLICY_ANSWERS:
             tools = FakeTools(set_up=True)
             tools.keys = []
             code, out, err = self.run_cli(only_for(tools, SA_POLICY, EMAIL, answer), "--yes", "--no-pr")
@@ -69,7 +78,7 @@ class GrantFlow(GcloudCase):
             self.assertIn(f"who may act as {EMAIL}", err, what)
 
     def test_a_bad_policy_of_another_account_stops_before_any_write(self):
-        for what, answer in BAD_ANSWERS:
+        for what, answer in POLICY_ANSWERS:
             tools = FakeTools()
             tools.accounts = [OTHER]
             code, out, err = self.run_cli(only_for(tools, SA_POLICY, OTHER, answer), "--yes", "--no-pr")
@@ -78,7 +87,7 @@ class GrantFlow(GcloudCase):
 
     def test_a_bad_policy_of_a_topic_or_subscription_stops_before_any_write(self):
         for group in ("topics", "subscriptions"):
-            for what, answer in BAD_ANSWERS:
+            for what, answer in POLICY_ANSWERS:
                 tools = FakeTools(set_up=True)
                 code, out, err = self.run_cli(answering(tools, ["gcloud", "pubsub", group, "get-iam-policy"], answer), "--yes", "--no-pr")
                 self.assertEqual((code, tools.changes()), (3, []), f"{group}: {what}")
@@ -87,12 +96,25 @@ class GrantFlow(GcloudCase):
         """The project lists the account, so its policy can't be "not there": NOT_FOUND, denied or
         unavailable on it, with looking the account up failing too, is a read that failed."""
         for said in (NOT_FOUND, DENIED, UNAVAILABLE):
-            for account, set_up in ((EMAIL, True), (OTHER, False)):
-                tools = FakeTools(set_up=set_up)
-                tools.accounts = [OTHER]
-                code, out, err = self.run_cli(only_for(tools, SA_POLICY, account, (1, "", said)), "--yes", "--no-pr")
-                self.assertEqual((code, tools.changes()), (3, []), f"{account}: {said}")
-                self.assertIn("could not read", err)
+            for lookup in ((1, "", DENIED), (1, "", UNAVAILABLE), (1, "", NOT_FOUND.replace("get-iam-policy", "describe")), (0, "", "")):
+                for account, set_up in ((EMAIL, True), (OTHER, False)):
+                    tools = FakeTools(set_up=set_up)
+                    tools.accounts = [OTHER]
+                    policy = only_for(tools, SA_POLICY, account, (1, "", said))
+                    # Looking the account itself up fails too, so no fallback lookup can make it "not there".
+                    code, out, err = self.run_cli(self._lookup_fails(policy, tools, account, lookup), "--yes", "--no-pr")
+                    self.assertEqual((code, tools.changes()), (3, []), f"{account}: {said}; lookup {lookup}")
+                    self.assertIn("could not read", err)
+
+    @staticmethod
+    def _lookup_fails(policy, tools, account, lookup):
+        """`policy`, with every lookup of `account` itself (describe) answering `lookup`."""
+        def run(argv, stdin=None):
+            if argv[:4] == SA_DESCRIBE and account in argv:
+                tools.calls.append(argv)
+                return lookup
+            return policy(argv, stdin)
+        return run
 
 
 class Show(GcloudCase):
@@ -103,8 +125,8 @@ class Show(GcloudCase):
 
     def test_a_bad_policy_or_key_list_is_never_none(self):
         bad_keys = (*BAD_ANSWERS[:2], ("an object", (0, "{}", "")), *BAD_ANSWERS[3:])
-        for starts, answers, name in ((SA_POLICY, BAD_ANSWERS, "who may act as it"), (KEYS, bad_keys, "keys"),
-                                      (["gcloud", "projects", "get-iam-policy"], BAD_ANSWERS, "roles on the project")):
+        for starts, answers, name in ((SA_POLICY, POLICY_ANSWERS, "who may act as it"), (KEYS, bad_keys, "keys"),
+                                      (["gcloud", "projects", "get-iam-policy"], POLICY_ANSWERS, "roles on the project")):
             for what, answer in answers:
                 tools = FakeTools(set_up=True)
                 code, out, _err = self.show(answering(tools, starts, answer))

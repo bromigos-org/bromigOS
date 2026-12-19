@@ -572,6 +572,21 @@ def _json(run, argv: list):
     return found
 
 
+def is_policy(found) -> bool:
+    """Whether an answer is a whole IAM policy, as Google's Policy reference gives it
+    (https://cloud.google.com/iam/docs/reference/rest/v1/Policy): an object whose `bindings`, when
+    there, is a list of objects, each with a `role` string, its `members` a list of strings, and its
+    `condition`, when there, an object. Anything else, `{"bindings": false}` too, is not a policy
+    and is never read as one that gives nothing (bromigOS#666)."""
+    if not isinstance(found, dict):
+        return False
+    bindings = found.get("bindings", [])
+    return isinstance(bindings, list) and all(
+        isinstance(b, dict) and isinstance(b.get("role"), str) and b["role"]
+        and isinstance(b.get("members", []), list) and all(isinstance(m, str) for m in b.get("members", []))
+        and isinstance(b.get("condition", {}), dict) for b in bindings)
+
+
 class Step(typing.NamedTuple):
     """One change of the plan: what it is in words, the call, and what exactly it makes."""
     words: str
@@ -636,7 +651,7 @@ class Plan:
         answer, one that is not a policy, or any error, NOT_FOUND too, stops the run: an
         unread policy is never taken as one that gives nothing (bromigOS#666)."""
         found = self._read(words, argv)
-        if not isinstance(found, dict):
+        if not is_policy(found):
             why = last_error() or "nothing" if found is None else "its answer is not a policy"
             raise Problem(f"gcloud could not read {words}, so nothing more was changed. gcloud said: {why}", 3)
         return found
@@ -832,7 +847,7 @@ class Plan:
                                    self.g("iam", "workload-identity-pools", "providers", "update-oidc", self.provider, *common,
                                           *(["--no-disabled"] if provider.get("disabled") is True else []))))
         policy = self._find("the project's role bindings", ["gcloud", "projects", "get-iam-policy", p, "--format=json", f"--billing-project={p}"])
-        if not isinstance(policy, dict):
+        if not is_policy(policy):
             raise Problem(f"gcloud could not read the project's role bindings, so nothing more was changed. gcloud said: {last_error() or 'nothing'}", 3)
         self.bindings = [b for b in policy.get("bindings") or [] if isinstance(b, dict)]
         # What the folders and the organisation above give holds here too. Often a project's owner may not read it.
@@ -1393,7 +1408,7 @@ def show(run, doc: dict, project: str) -> tuple[list, bool]:
     member = f"serviceAccount:{email}"
     lines, whole = [f"{email}:"], True
 
-    def read(argv: list, name: str, words, missing: str, shape=dict, may_be_gone=True):
+    def read(argv: list, name: str, words, missing: str, shape=dict, may_be_gone=True, fits=None):
         """One part. "Not there" only when Google said NOT_FOUND and, for the account's own parts,
         Google said the account itself is not there; a blank answer, one of another shape, or any
         other error is "could not be read" (bromigOS#666)."""
@@ -1401,9 +1416,10 @@ def show(run, doc: dict, project: str) -> tuple[list, bool]:
         found = _json(run, [*argv, f"--billing-project={project}", "--format=json"])
         if found is None and _LAST_ERROR["missing"] and may_be_gone:
             lines.append(f"  {name}: {missing}")
-        elif not isinstance(found, shape):
+        elif not isinstance(found, shape) or fits and not fits(found):
             whole = False
-            why = last_error() or "nothing" if found is None else f"its answer is not {'a list' if shape is list else 'an object'}"
+            why = (last_error() or "nothing" if found is None else "its answer is not a policy" if fits
+                   else f"its answer is not {'a list' if shape is list else 'an object'}")
             lines.append(f"  {name}: could not be read. gcloud said: {why}")
         else:
             lines.append(f"  {name}: {words(found)}")
@@ -1412,7 +1428,7 @@ def show(run, doc: dict, project: str) -> tuple[list, bool]:
         return sorted({m for b in found.get("bindings") or [] if b.get("role") == role for m in b.get("members") or []})
     read(["gcloud", "projects", "get-iam-policy", project], "roles on the project", lambda found: ", ".join(sorted(
         {str(b.get("role")) + (" (under a condition)" if b.get("condition") else "") for b in found.get("bindings") or []
-         if member in (b.get("members") or [])})) or "none", "the project is not there")
+         if member in (b.get("members") or [])})) or "none", "the project is not there", fits=is_policy)
     act = (doc.get("roles") or {}).get("act") or {}
     if act:
         read(["gcloud", "iam", "roles", "describe", act["id"], f"--project={project}"], f"its acts ({act['id']})",
@@ -1423,7 +1439,8 @@ def show(run, doc: dict, project: str) -> tuple[list, bool]:
     gone = _json(run, ["gcloud", "iam", "service-accounts", "describe", email, f"--project={project}", f"--billing-project={project}",
                        "--format=json"]) is None and _LAST_ERROR["missing"]
     read(["gcloud", "iam", "service-accounts", "get-iam-policy", email, f"--project={project}"], "who may act as it",
-         lambda found: ", ".join(holders(found, "roles/iam.workloadIdentityUser")) or "nobody", "nobody: the account is not there", may_be_gone=gone)
+         lambda found: ", ".join(holders(found, "roles/iam.workloadIdentityUser")) or "nobody", "nobody: the account is not there", may_be_gone=gone,
+         fits=is_policy)
     read(["gcloud", "iam", "service-accounts", "keys", "list", f"--iam-account={email}", f"--project={project}", "--managed-by=user"], "keys",
          lambda found: f"{len(found)} user-managed key(s): remove them, nothing needs one" if found else "none (workload identity only)",
          "none: the account is not there", shape=list, may_be_gone=gone)
