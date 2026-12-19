@@ -1549,8 +1549,8 @@ tables name, on one screen (`board/web/views/Overview.tsx`). Each item wears its
   success rate, cost tier and plate, and an **Any ghost** card for tickets no one ghost has
   yet.
 
-The desktop's shift window opens on the same Command Center, with the same Calendar and
-Crew on its rail ([shift.md](shift.md#the-shift-window)). `bromigos shift` opens it, and
+On the desktop, BRODEC opens on the same Command Center, with the same Calendar and Crew
+([shift.md](shift.md#one-route-for-every-entry-point)). `bromigos shift` opens it, and
 `bromigos shift open calendar` or `bromigos shift open crew` opens it on those pages.
 
 The follower reads each store once for all of its companies, on the store's service port,

@@ -875,9 +875,9 @@ ghost that isn't in the cast shows as `◇`.
 
 ### On the desktop
 
-The same shift is on the desktop: a pill on the bar, Peek, the shift window, notices and the
+The same shift is on the desktop: a pill on the bar, Peek, BRODEC and the
 Shift panel. Every way in opens the same session. See [The shift](shift.md) for each of them,
-[The Command Center](command-center.md) for the view the window opens on, and
+[The Command Center](command-center.md) for the view BRODEC opens on, and
 [Steer a ghost](steering.md) for what you can change from where.
 
 ## Shortcuts to other commands

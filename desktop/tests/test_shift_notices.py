@@ -1,16 +1,19 @@
-"""The shift's notices on the desktop (bromigos_shiftnotices, `bromigos shift notices` and
-`bromigos shift notify`): one banner per collapse key, replaced in place and withdrawn on a
-retract; cards and held notices; the lock screen's fixed words; presence from logind's hints.
-Stand-ins for the store, the notification daemon and logind: nothing is shown on a screen.
+"""bromigOS sends no notices for the shift: BRODEC is the one app for it (docs/shift.md,
+"Notices"). Nothing here starts the old sender, an update stops the one still running and
+closes the banners it left, and dunst shows nothing named "Shift". Then `bromigos shift notify`,
+your notification settings on the store. Stand-ins for systemctl, loginctl and the session
+bus: nothing on this computer is stopped or closed.
 
     cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_notices.py'
 """
+import configparser
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -20,241 +23,155 @@ ROOT = os.path.dirname(DESKTOP)
 sys.path.insert(0, os.path.join(DESKTOP, "lib"))
 FIXTURE = os.path.join(ROOT, "homelab", "tests", "fixtures", "shift", "example-co.json")
 BIN = os.path.join(DESKTOP, "bin", "bromigos-shift")
+MIGRATION = os.path.join(ROOT, "migrations", "20261224170000-shift-notices-gone.sh")
+HOOK = os.path.join(DESKTOP, "systemd", "shift-notices-hook")
+UNIT = "bromigos-shift-notices.service"
 
 import bromigos_shiftdesk as D  # noqa: E402
 
-if D.S is not None:
-    import bromigos_shiftnotices as N
 
-KEY = "example-co/ses_aaaaaaaaaaaaaaaaaaaaaaaaaa/req_qqqqqqqqqqqqqqqqqqqqqqqq41"
+class Tmp(unittest.TestCase):
+    """A folder of its own, with stand-ins on PATH that write down how they were called."""
 
-
-def notice(seq, action="show", deliver="banner", key=KEY, **kw):
-    return dict({"notice_seq": seq, "tenant": "example-co", "collapse_key": key, "action": action,
-                 "priority": "request", "deliver": deliver, "because": "Q-41 needs you: the From address",
-                 "open": "/c/example-co/s/ses_aaaaaaaaaaaaaaaaaaaaaaaaaa/request/Q-41",
-                 "lock_text": "A shift needs you"}, **kw)
-
-
-class Store:
-    def __init__(self):
-        self.queue, self.backlog, self.presences = [], [], []
-
-    def notices(self, after=0, wait=None):
-        if wait is None:
-            rows = [n for n in self.backlog if n["notice_seq"] > after]
-        else:
-            rows, self.queue = [n for n in self.queue if n["notice_seq"] > after], []
-        return rows, max([after] + [n["notice_seq"] for n in rows])
-
-    def presence(self, surface, active=True):
-        self.presences.append((surface, active))
-
-
-class Daemon:
-    def __init__(self):
-        self.shown, self.closed, self.next = [], [], 100
-
-    def show(self, key, summary, body, urgency, replace_id=None, route=None, app="Shift", icon=None):
-        self.shown.append({"key": key, "summary": summary, "body": body, "urgency": urgency, "replace": replace_id,
-                           "route": route, "app": app, "icon": icon})
-        if replace_id:
-            return replace_id
-        self.next += 1
-        return self.next
-
-    def close(self, key, nid):
-        self.closed.append((key, nid))
-
-
-class Session:
-    def __init__(self):
-        self.h = {"idle": False, "locked": False}
-
-    def hints(self):
-        return dict(self.h)
-
-
-@unittest.skipIf(D.S is None, "the shift's reader (homelab/lib) isn't in this checkout")
-class FollowerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.env = mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": self.tmp})
-        self.env.start()
-        self.store, self.daemon, self.session = Store(), Daemon(), Session()
-        self.now = [1000.0]
-        self.bars = []
-        self.f = self.follower()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.bin = os.path.join(self.tmp, "bin")
+        self.log = os.path.join(self.tmp, "calls")
+        os.makedirs(self.bin)
+        self.env = dict(os.environ, PATH=self.bin + ":/usr/bin:/bin", HOME=self.tmp, XDG_RUNTIME_DIR=self.tmp,
+                        XDG_STATE_HOME=os.path.join(self.tmp, "state"), XDG_CONFIG_HOME=os.path.join(self.tmp, "config"),
+                        BROMIGOS_USER_UNITS=os.path.join(self.tmp, "units"), CALLS=self.log)
+        self.env.pop("DBUS_SESSION_BUS_ADDRESS", None)
 
-    def tearDown(self):
-        self.env.stop()
-        shutil.rmtree(self.tmp, ignore_errors=True)
+    def stand_in(self, name, body=""):
+        path = os.path.join(self.bin, name)
+        with open(path, "w") as f:
+            f.write(f'#!/bin/sh\necho "{name} $*" >> "$CALLS"\n{body}\n')
+        os.chmod(path, 0o755)
 
-    def follower(self):
-        return N.Follower(self.store, self.daemon, self.session, path=os.path.join(self.tmp, "state.json"),
-                          clock=lambda: self.now[0], bar=lambda: self.bars.append(1))
-
-    def started(self):
-        self.store.backlog = [notice(1), notice(2, key="example-co/ses_old")]
-        self.f.once()                              # a new follower starts at the newest: nothing from before
-        self.assertEqual(self.daemon.shown, [])
-        self.assertEqual(self.f.state["after"], 2)
-
-    def test_show_update_retract_by_collapse_key(self):
-        self.started()
-        self.store.queue = [notice(3)]
-        self.f.once()
-        first = self.daemon.shown[-1]
-        self.assertEqual((first["summary"], first["urgency"], first["replace"]), ("Your shift needs you", "critical", None))   # no ghost named: never "a ghost"
-        self.assertEqual(first["body"], "Q-41 needs you: the From address")
-        self.assertTrue(first["route"].endswith("/request/Q-41"))
-        self.store.queue = [notice(4, action="update", because="Q-41 needs you: revised")]
-        self.f.once()
-        self.assertEqual(self.daemon.shown[-1]["replace"], 101, "an update replaces the banner in place")
-        self.assertEqual(len({s["key"] for s in self.daemon.shown}), 1)
-        self.store.queue = [notice(5, action="retract")]
-        self.f.once()
-        self.assertEqual(self.daemon.closed, [(KEY, 101)], "an answered request's banner is withdrawn")
-        self.assertNotIn(KEY, self.f.state["ids"])
-
-    def test_the_question_is_the_title_and_the_face_the_icon(self):
-        """With a store that has the request: its question as the title, the ghost who asked as
-        a round face and in the header; locked, none of it."""
-        self.store.request = lambda tenant, short: {"short_id": short, "question": "Send it from support?",
-                                                    "requester": {"kind": "ghost", "id": "security"}}
-        self.started()
-        self.store.queue = [notice(3)]
-        self.f.once()
-        b = self.daemon.shown[-1]
-        self.assertEqual(b["summary"], "Send it from support?")
-        self.assertEqual(b["body"], "Q-41 needs you: the From address")
-        self.assertEqual(b["app"], "Shift · example-co · Security · Kai")
-        self.assertTrue(b["icon"].endswith("/art/ghosts/faces/security-128.webp"), b["icon"])   # the ghost who asks, as its portrait
-        self.session.h["locked"] = True
-        self.store.queue = [notice(4, action="update")]
-        self.f.once()
-        b = self.daemon.shown[-1]
-        self.assertEqual((b["summary"], b["app"], b["icon"]), ("A shift needs you", "Shift", None))
-
-    def test_a_request_without_a_question_names_its_ghost(self):
-        self.store.request = lambda tenant, short: {"question": "", "requester": {"kind": "ghost", "id": "builder"}}
-        self.started()
-        self.store.queue = [notice(3)]
-        self.f.once()
-        b = self.daemon.shown[-1]
-        self.assertEqual((b["summary"], b["app"]), ("Builder · Max needs you", "Shift · example-co · Builder · Max"))
-
-    def test_an_old_post_names_the_new_ghost(self):
-        # a request from before the cast: asked by "fandroid", its words "@FANDROID …" and "@Governor Voss …"
-        self.store.request = lambda tenant, short: {"question": "@FANDROID I narrowed agents#1286 to the parser fix.",
-                                                    "requester": {"kind": "ghost", "id": "fandroid"}}
-        self.started()
-        self.store.queue = [notice(3, because="@Governor Voss approved agents#1136, low risk.")]
-        self.f.once()
-        b = self.daemon.shown[-1]
-        self.assertEqual((b["summary"], b["app"]), ("@Builder · Max I narrowed agents#1286 to the parser fix.", "Shift · example-co · Builder · Max"))
-        shown = json.dumps(b, ensure_ascii=False)
-        for old in ("FANDROID", "fandroid", "Governor Voss", "Voss"):
-            self.assertNotIn(old, shown)
-
-    def test_a_ghost_outside_the_roster_has_no_face(self):
-        self.store.request = lambda tenant, short: {"question": "Q?", "requester": {"kind": "ghost", "id": "unlisted"}}
-        self.started()
-        self.store.queue = [notice(3)]
-        self.f.once()
-        b = self.daemon.shown[-1]
-        self.assertEqual((b["app"], b["icon"]), ("Shift · example-co", None))
-
-    def test_a_card_makes_no_banner(self):
-        self.started()
-        self.store.queue = [notice(3, deliver="card")]
-        self.f.once()
-        self.assertEqual(self.daemon.shown, [])
-        self.assertTrue(self.bars, "the bar reads again")
-
-    def test_held_until_quiet_hours_end(self):
-        self.started()
-        self.store.queue = [notice(3, deliver="held", hold_until="1970-01-01T00:30:00Z")]   # 1800 s
-        self.f.once()
-        self.assertEqual(self.daemon.shown, [])
-        self.now[0] = 1801
-        self.f.tick()
-        self.assertEqual(len(self.daemon.shown), 1)
-
-    def test_a_retract_drops_what_was_held(self):
-        self.started()
-        self.store.queue = [notice(3, deliver="held", hold_until="1970-01-01T00:30:00Z"), notice(4, action="retract")]
-        self.f.once()
-        self.now[0] = 1801
-        self.f.tick()
-        self.assertEqual(self.daemon.shown, [])
-
-    def test_locked_shows_the_fixed_words_then_the_because_line(self):
-        self.started()
-        self.session.h["locked"] = True
-        self.store.queue = [notice(3)]
-        self.f.once()
-        self.assertEqual((self.daemon.shown[-1]["summary"], self.daemon.shown[-1]["body"]), ("A shift needs you", ""))
-        self.session.h["locked"] = False
-        self.f.tick()
-        last = self.daemon.shown[-1]
-        self.assertEqual(last["body"], "Q-41 needs you: the From address")
-        self.assertEqual(last["replace"], 101)
-        self.assertEqual(self.f.state["locked"], {})
-
-    def test_presence_only_while_here(self):
-        self.f.tick()
-        self.assertEqual(self.store.presences, [("desktop", True)])
-        self.f.tick()
-        self.assertEqual(len(self.store.presences), 1, "once a minute, not every read")
-        self.now[0] += 61
-        self.session.h["idle"] = True
-        self.f.tick()
-        self.assertEqual(len(self.store.presences), 1, "idle: the phone may tell you")
-        self.session.h = {"idle": False, "locked": False}
-        self.f.tick()
-        self.assertEqual(len(self.store.presences), 2)
-        self.assertTrue(N.running())                # the heartbeat the bar checks
-
-    def test_a_restart_neither_repeats_nor_loses(self):
-        self.started()
-        self.store.queue = [notice(3)]
-        self.f.once()
-        again = self.follower()
-        self.assertEqual(again.state["after"], 3)
-        self.assertEqual(again.state["ids"], {KEY: 101})
+    def calls(self):
+        try:
+            with open(self.log) as f:
+                return f.read().splitlines()
+        except FileNotFoundError:
+            return []
 
 
-@unittest.skipIf(D.S is None, "the shift's reader isn't in this checkout")
-class NotifySendTest(unittest.TestCase):
-    def test_argv_and_close(self):
-        calls = []
+class NoSenderTest(Tmp):
+    def test_the_bar_starts_nothing(self):
+        for name in ("systemctl", "notify-send", "gdbus"):
+            self.stand_in(name)
+        with open(os.path.join(self.tmp, "ghosts.toml"), "w") as f:
+            f.write('url = "https://sessions.example.com"\ncompany = "example-co"\n')     # a store is set up
+        env = dict(self.env, BROMIGOS_GHOSTS_CONFIG=os.path.join(self.tmp, "ghosts.toml"), BROMIGOS_SHIFT_DEMO=FIXTURE)
+        r = subprocess.run([sys.executable, BIN, "bar"], capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("text", json.loads(r.stdout))
+        self.assertEqual(self.calls(), [])
 
-        class P:
-            def __init__(self, argv, **kw):
-                calls.append(argv)
-                self.stdout = iter(["42\n"])
-                self.stdout = type("O", (), {"readline": lambda s: "42\n", "__iter__": lambda s: iter([])})()
+    def test_an_old_service_that_starts_the_command_again_ends_well_and_says_nothing_on_screen(self):
+        for name in ("systemctl", "notify-send", "gdbus"):
+            self.stand_in(name)
+        for argv in (["notices"], ["notices", "--once"]):
+            r = subprocess.run([sys.executable, BIN, *argv], capture_output=True, text=True, env=self.env, timeout=60)
+            self.assertEqual(r.returncode, 0, r.stderr)        # its unit restarts on failure only
+            self.assertIn("BRODEC", r.stdout)
+        self.assertEqual(self.calls(), [])
 
-            def poll(self):
-                return 0
+    def test_the_package_has_no_sender_and_no_unit(self):
+        self.assertFalse(os.path.exists(os.path.join(DESKTOP, "lib", "bromigos_shiftnotices.py")))
+        self.assertFalse(os.path.exists(os.path.join(DESKTOP, "systemd", UNIT)))
+        with open(os.path.join(ROOT, "packaging", "bromigos-desktop", "PKGBUILD")) as f:
+            text = f.read()
+        self.assertNotIn(UNIT, text)
+        self.assertIn("bromigos-shift-notices.hook", text)
+        self.assertIn("systemd/shift-notices-hook", text)
 
-            def wait(self, timeout=None):
-                return 0
-        with mock.patch.object(N.subprocess, "Popen", P), mock.patch.object(N.subprocess, "run") as run:
-            ns = N.NotifySend(opener=lambda **k: None)
-            self.assertEqual(ns.show(KEY, "Builder · Max needs you", "Q-41 needs you", "critical"), 42)
-            self.assertEqual(ns.show(KEY, "Builder · Max needs you", "again", "critical", replace_id=42,
-                                     route="/c/example-co/s/x"), 42)
-            ns.close(KEY, 42)
-        self.assertIn("--print-id", calls[0])
-        self.assertIn(f"--hint=string:x-bromigos-collapse:{KEY}", calls[0])
-        self.assertNotIn("--wait", calls[0])
-        self.assertIn("--replace-id=42", calls[1])
-        self.assertIn("--action=default=Open", calls[1])
-        argv = run.call_args[0][0]
-        self.assertIn("org.freedesktop.Notifications.CloseNotification", argv)
-        self.assertEqual(argv[-1], "42")
+    def test_dunst_shows_nothing_named_shift(self):
+        conf = configparser.RawConfigParser(strict=False)
+        conf.read(os.path.join(DESKTOP, "dunst", "dunstrc"))
+        for rule in ("bromigos_shift", "bromigos_shift_request"):
+            # a theme rendered before the update still colours these rules: with no filter they'd match everything
+            self.assertEqual(conf[rule]["appname"], '"Shift*"')
+            self.assertEqual(conf[rule]["skip_display"], "yes")
+
+
+class HookTest(Tmp):
+    def test_each_signed_in_user_s_sender_is_stopped(self):
+        self.stand_in("loginctl", "echo ' 1000 ana'; echo ' 1001 ben'")
+        self.stand_in("systemctl", "exit 1")                   # one that isn't running fails: never the transaction's trouble
+        r = subprocess.run(["sh", HOOK], env=self.env, capture_output=True, text=True, timeout=30)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
+        self.assertEqual([c for c in self.calls() if c.startswith("systemctl")],
+                         [f"systemctl --user --machine={u}@ stop {UNIT}" for u in ("ana", "ben")])
+
+    def test_the_pacman_hook_runs_it_after_the_package(self):
+        with open(os.path.join(ROOT, "packaging", "bromigos-desktop", "bromigos-shift-notices.hook")) as f:
+            text = f.read()
+        self.assertIn("Target = bromigos-desktop\n", text)
+        self.assertIn("Operation = Upgrade\n", text)
+        self.assertIn("When = PostTransaction\n", text)
+        self.assertIn("Exec = /usr/lib/bromigos/desktop/shift-notices-hook\n", text)
+
+
+class MigrationTest(Tmp):
+    def setUp(self):
+        super().setUp()
+        self.state = os.path.join(self.tmp, "state", "bromigos", "shift-notices.json")
+        os.makedirs(os.path.dirname(self.state))
+        os.makedirs(os.path.join(self.tmp, "units"))
+        self.stand_in("systemctl")
+        self.stand_in("gdbus", 'case "$*" in *ProcessID*) echo "(uint32 4242,)";; esac')
+        self.stand_in("ps", 'echo "${DUNST_AGE:-3600}"')
+
+    def run_it(self, **env):
+        return subprocess.run(["bash", MIGRATION], env=dict(self.env, **env), capture_output=True, text=True, timeout=60)
+
+    def left(self, ids):
+        with open(self.state, "w") as f:
+            json.dump({"after": 9, "ids": ids, "held": {}, "locked": {}}, f)
+
+    def closed(self):
+        return [int(c.rsplit(" ", 1)[1]) for c in self.calls() if "CloseNotification" in c]
+
+    def test_it_stops_the_sender_and_closes_what_it_left(self):
+        self.left({"a": 41, "b": 57, "c": None})
+        r = self.run_it()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f"systemctl --user stop {UNIT}", self.calls())
+        self.assertEqual(self.closed(), [41, 57])
+        self.assertIn("2 banners closed", r.stdout)
+        self.assertFalse(os.path.exists(self.state))
+        again = self.run_it()                                  # and once more changes nothing
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(self.closed(), [41, 57])
+
+    def test_numbers_from_before_dunst_started_again_are_left_alone(self):
+        self.left({"a": 41})
+        old = time.time() - 7200
+        os.utime(self.state, (old, old))
+        r = self.run_it(DUNST_AGE="60")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.closed(), [])
+        self.assertFalse(os.path.exists(self.state))
+
+    def test_no_notification_daemon_and_a_broken_file_still_end_well(self):
+        self.stand_in("gdbus", "exit 1")
+        self.left({"a": 41})
+        self.assertEqual(self.run_it().returncode, 0)
+        with open(self.state, "w") as f:
+            f.write("not json")
+        self.assertEqual(self.run_it().returncode, 0)
+        self.assertFalse(os.path.exists(self.state))
+
+    def test_it_waits_for_the_new_package(self):
+        open(os.path.join(self.tmp, "units", UNIT), "w").close()
+        self.left({"a": 41})
+        r = self.run_it()
+        self.assertEqual(r.returncode, 75)
+        self.assertEqual(self.calls(), [])
+        self.assertTrue(os.path.exists(self.state))
 
 
 class NotifyCommandTest(unittest.TestCase):

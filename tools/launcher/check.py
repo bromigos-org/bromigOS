@@ -96,7 +96,6 @@ EXPECT = {
     "org.bromigos.OpsTheater": ("live", "deck ops open"),
     "org.bromigos.NetworkMap": ("live", "deck netmap open"),
     "org.bromigos.Mind": ("live", "deck mind open"),
-    "org.bromigos.Shift": ("help", "bromigos shift"),
 }
 
 fails = []

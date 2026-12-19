@@ -9,7 +9,7 @@ the runner sets with their running and waiting runs.
 It draws bromigos_homelab.flowline's answer, the same the Lab board's Flow tab draws, read with
 your own sign-in from the session store every minute while the panel is on screen: the Command
 Center, the statistics and the live checks. Nothing here polls GitHub. A station opens its first
-piece of work in the shift window. Read-only, and still (EMBER on the desktop: the Lab board's Flow
+piece of work in BRODEC. Read-only, and still (EMBER on the desktop: the Lab board's Flow
 is where trains move). Demo pictures read the example-co fixture, never the store.
 """
 import math

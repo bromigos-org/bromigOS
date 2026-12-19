@@ -1,0 +1,13 @@
+# bromigOS: the shift's old notice sender (bromigos-shift-notices, a user service) is gone from
+# the package; the one still running from before the update is stopped, for each signed-in user
+# (docs/shift.md, "Notices").
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = bromigos-desktop
+
+[Action]
+Description = Stopping the shift's old notices...
+When = PostTransaction
+Exec = /usr/lib/bromigos/desktop/shift-notices-hook
