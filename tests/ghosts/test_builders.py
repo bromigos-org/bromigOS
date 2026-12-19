@@ -224,7 +224,7 @@ class Guards(unittest.TestCase):
         text = B.brief({"card_title": "Fix it", "text": "please fix"}, {"card": "EXA-7", "kind": "lab", "repo": "widgets",
                                                                        "worktree": "/w", "branch": "builder/exa-7", "base": "main"},
                        dict(B.DEFAULTS, org="example-co"))
-        for words in ("never push", "Never merge", "never `git stash`", "--context default", "never `kubectl get secret`",
+        for words in ("never push", "Never merge", "never `git stash`", "KUBECONFIG=~/.config/bromigos/builders.kubeconfig kubectl", "can't read a Secret",
                       "No sudo", "owner's own sign-in", "every 2 minutes", "Needs agents#N", "builder/exa-7"):
             self.assertIn(words, text)
 
@@ -449,6 +449,36 @@ class OnlyTheOwners(Base):
         self.assertEqual(got.returncode, 2)
         self.assertIn("only narrows", got.stderr)
         self.assertIn("RestartPreventExitStatus=2", B.unit_text("x"))
+
+
+    def test_install_again_with_the_same_values_changes_nothing_and_new_ones_restart_the_host(self):
+        """`bromigos ghost setup coordinator` runs it on every setup: the same values keep the running host as it is."""
+        bin_dir = self.root / "fakebin"
+        bin_dir.mkdir()
+        log, on = self.root / "systemctl.log", self.root / "unit-on"
+        (bin_dir / "systemctl").write_text(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " + str(log) + "\n"
+            "case \"$2\" in is-enabled|is-active) [ -e " + str(on) + " ] && exit 0; exit 3;; enable) touch " + str(on) + ";; esac\nexit 0\n")
+        (bin_dir / "systemctl").chmod(0o755)
+        env = dict(self.environ, PATH=f"{bin_dir}:{self.environ['PATH']}")
+        run = lambda *a: subprocess.run([sys.executable, str(REPO / "bin" / "bromigos-builders"), "install", "--company", "example-co",  # noqa: E731
+                                         "--owner-sub", OWNER, "--wrapper", "/bin/true", *a], capture_output=True, text=True, env=env, timeout=60)
+        calls = lambda: [line for line in log.read_text().splitlines() if not line.startswith("--user is-")] if log.exists() else []  # noqa: E731
+        first = run("--org", "example-co")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertEqual(calls(), ["--user daemon-reload", f"--user enable --now {B.UNIT_NAME}"])
+        written = (self.root / "config" / "bromigos" / "builders.toml").read_text()
+        log.unlink()
+        again = run("--org", "example-co")
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertIn("kept:", again.stdout)
+        self.assertEqual(calls(), [], "nothing restarted")
+        self.assertEqual((self.root / "config" / "bromigos" / "builders.toml").read_text(), written)
+        moved = run("--org", "other-org")
+        self.assertEqual(moved.returncode, 0, moved.stderr)
+        self.assertEqual(calls(), ["--user daemon-reload", f"--user enable --now {B.UNIT_NAME}", f"--user restart {B.UNIT_NAME}"],
+                         "running with the old settings: restarted to read the new")
+        self.assertEqual(B.load_config(self.environ)["org"], "other-org")
 
 
 class OnlyHisToChange(unittest.TestCase):

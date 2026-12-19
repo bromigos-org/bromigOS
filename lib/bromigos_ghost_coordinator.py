@@ -3,7 +3,8 @@ job in one folder, the way a Claude Code session there does it today.
 
     bromigos ghost setup coordinator [--folder DIR] [--company NAME] [--seat NAME] [--wrapper PATH]
                                      [--vault-config PATH] [--platform PATH] [--also-read FILE]...
-                                     [--no-gateway | --keys-again] [--no-machine] [--no-check] [--print]
+                                     [--owner-sub ID] [--no-gateway | --keys-again] [--no-machine]
+                                     [--no-builders] [--no-check] [--print]
 
 What it does, each step only when something is missing or different, so running it again changes
 nothing (it says "kept" for each part that was already right):
@@ -41,6 +42,15 @@ nothing (it says "kept" for each part that was already right):
      handed to the fleet. Pinned already, or its pull request open: nothing. --pin-key ed25519:...
      [--machine-name NAME] pins another machine's key the same way (a laptop with no bromigos
      command); --no-handoff-key skips it.
+  5c. VECTOR's builders host (docs/builders.md): `bromigos builders install` for this company, with
+     what this setup already knows: the push wrapper (the builders' GitHub identity), the Vault
+     configuration, the platform checkout, the lab repository (its organisation and name; the engine is
+     `agents`, or the overlay's ghost.coordinator.engine_repo) and whose builders they are: your own
+     account (`bromigos login`; --owner-sub ID otherwise). What it isn't given it takes from an earlier
+     `bromigos builders install` on this computer (builders.toml). It writes builders.toml and turns
+     bromigos-builders-host.service on; run again with the same values, it changes nothing. Without
+     the wrapper, the lab repository or your account it says what is missing and turns nothing on;
+     --no-builders skips it.
   6. checks: that the seat signs in (`bromigos mcp check`) and whether ghost is signed in to your
      account (`ghost whoami`); --no-check skips them.
 
@@ -89,11 +99,12 @@ GITHUB = re.compile(r"(?:https://github\.com/|git@github\.com:)([\w.-]+/[\w.-]+?
 USAGE = ("usage: bromigos ghost setup coordinator [--folder DIR] [--company NAME] [--seat NAME] [--wrapper PATH]\n"
          "                                        [--vault-config PATH] [--platform PATH] [--also-read FILE]...\n"
          "                                        [--lab-repo URL] [--pin-key ed25519:... [--machine-name NAME]]\n"
-         "                                        [--no-gateway | --keys-again] [--no-machine] [--no-handoff-key]\n"
-         "                                        [--no-check] [--print]\n"
+         "                                        [--owner-sub ID] [--no-gateway | --keys-again] [--no-machine]\n"
+         "                                        [--no-handoff-key] [--no-builders] [--no-check] [--print]\n"
          "                                        [the options of bromigos ghost setup]")
-OWN_VALUED = ("--folder", "--company", "--seat", "--wrapper", "--vault-config", "--platform", "--also-read", "--lab-repo", "--pin-key", "--machine-name")
-OWN_FLAGS = ("--no-gateway", "--keys-again", "--no-machine", "--no-handoff-key", "--no-check", "--print")
+OWN_VALUED = ("--folder", "--company", "--seat", "--wrapper", "--vault-config", "--platform", "--also-read", "--lab-repo", "--pin-key", "--machine-name",
+              "--owner-sub")
+OWN_FLAGS = ("--no-gateway", "--keys-again", "--no-machine", "--no-handoff-key", "--no-builders", "--no-check", "--print")
 # `bromigos ghost setup`'s own options, handed on to step 1.
 GATEWAY_VALUED = ("--gateway", "--vault", "--store", "--tickets", "--tickets-vault", "--companies")
 GATEWAY_FLAGS = ("--no-tickets", "--no-doctor")
@@ -256,9 +267,14 @@ def resolve(opts, kept, priv, environ=os.environ, cwd=None):
     pin = opts.get("pin-key") or ""
     if pin and not HANDOFF_KEY.fullmatch(pin):
         raise Stop(f"--pin-key takes a machine's key as `ghost handoff key` prints it (ed25519: and 32 bytes in base64)")
+    owner_sub = opts.get("owner-sub") or kept.get("owner_sub") or ""
+    if owner_sub and not re.fullmatch(r"[!-~]{1,255}", owner_sub):
+        raise Stop("--owner-sub takes an account id, printable and with no spaces")
     return {"folder": folder, "company": company, "seat": seat, "wrapper": wrapper, "vault_config": vault_config,
             "platform": platform, "also_read": also, "store": store.get("url"), "lab_repo": lab_repo, "pin": pin,
-            "machine_name": opts.get("machine-name") or ""}
+            "machine_name": opts.get("machine-name") or "", "owner_sub": owner_sub,
+            "engine_repo": str(priv.get("ghost.coordinator.engine_repo", "") or "") or "agents",
+            "engine_repo_given": str(priv.get("ghost.coordinator.engine_repo", "") or "")}
 
 
 def lab_remote(priv, checkout=None):
@@ -364,6 +380,68 @@ def pin_step(key, name, v, run):
         if pr.returncode != 0:
             return f"not yet: the branch {branch} is pushed, but the pull request didn't open ({(pr.stderr or '').strip()[:200]})"
         return f"changed: a pull request pins this machine's hand-off key for {company}'s lead: {link[0]}"
+
+
+def builders_command(environ=os.environ):
+    return (environ.get("BROMIGOS_BUILDERS") or shutil.which("bromigos-builders", path="/usr/lib/bromigos/bin")
+            or "/usr/lib/bromigos/bin/bromigos-builders")
+
+
+def account_sub():
+    """Your own Bromigos account's id, from your sign-in on this computer (`bromigos login`), or ""."""
+    try:
+        import bromigos_account
+        return bromigos_account.profile_sub("bromigos") or ""
+    except Exception:  # noqa: BLE001 - no keyring, no sign-in: the step says what is missing
+        return ""
+
+
+def builders_toml(environ=os.environ):
+    """What an earlier `bromigos builders install` on this computer chose (~/.config/bromigos/builders.toml), or {}."""
+    try:
+        with open(os.path.join(config_home(environ), "bromigos", "builders.toml"), "rb") as f:
+            got = tomllib.load(f)
+    except (OSError, tomllib.TOMLDecodeError):
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def builders_step(v, show, run, environ=os.environ):
+    """VECTOR's builders host on this computer: `bromigos builders install` with this setup's values, else what an
+    earlier install there chose. The line to say."""
+    company = v["company"]
+    prior = builders_toml(environ)
+    repos = prior.get("repos") if isinstance(prior.get("repos"), dict) else {}
+    pick = lambda *xs: next((str(x) for x in xs if isinstance(x, str) and x), "")  # noqa: E731
+    github = GITHUB.match(v["lab_repo"] or "")
+    org, lab = github.group(1).split("/", 1) if github else (pick(prior.get("org")), pick(repos.get("lab")))
+    wrapper = pick(v["wrapper"], prior.get("wrapper"))
+    vault_config = pick(v["vault_config"], prior.get("vault_config"))
+    engine = pick(str(v.get("engine_repo_given") or ""), repos.get("engine"), v["engine_repo"])
+    if not wrapper:
+        return "not yet: VECTOR's builders host: it reaches GitHub only through the push wrapper (--wrapper PATH)"
+    if not org or not lab:
+        return "not yet: VECTOR's builders host: which GitHub organisation is unknown (--lab-repo URL of the lab repository)"
+    owner = pick(v["owner_sub"], prior.get("owner_sub")) or account_sub()
+    if not owner:
+        return ("not yet: VECTOR's builders host: whose builders they are is unknown: sign in to your Bromigos account "
+                "(bromigos login), then run this again")
+    cmd = [builders_command(environ), "install", "--company", company, "--owner-sub", owner, "--org", org,
+           "--wrapper", wrapper, "--engine-repo", engine, "--lab-repo", lab]
+    if vault_config:
+        cmd += ["--vault-config", vault_config]
+    if show:
+        return f"would turn VECTOR's builders host on for {company} (bromigos builders install; {org}/{engine} and {org}/{lab})"
+    env = dict(environ)
+    if v["platform"]:
+        env["BROMIGOS_PLATFORM_REPO"] = v["platform"]
+    got = run(cmd, env=env, capture_output=True, text=True, timeout=180)
+    if got.returncode != 0:
+        why = ((got.stderr or "").strip().splitlines() or (got.stdout or "").strip().splitlines() or ["?"])[-1]
+        return f"not yet: VECTOR's builders host: {why[:200]}"
+    if "kept:" in (got.stdout or ""):
+        return f"kept: VECTOR's builders host is on for {company}"
+    return f"changed: VECTOR's builders host is on for {company} (bromigos-builders-host.service; journalctl --user -u it says what it does)"
 
 
 def mcp_command(environ=os.environ):
@@ -629,6 +707,8 @@ def main(argv, gateway_setup, priv, environ=os.environ, cwd=None, run=subprocess
     except OSError:
         pass
     remembered = {k: values[k] for k in ("folder", "company", "seat", "wrapper", "vault_config", "platform", "also_read", "lab_repo")}
+    if opts.get("owner-sub") or kept.get("owner_sub"):
+        remembered["owner_sub"] = values["owner_sub"]
     if show:
         print(f"--- {short(config_path)} (keys stay in your keyring; nothing secret is in this file)")
         print(dumps(hidden(new_config)), end="")
@@ -679,6 +759,12 @@ def main(argv, gateway_setup, priv, environ=os.environ, cwd=None, run=subprocess
             key, why = machine_key(ghost, run)
             name = os.uname().nodename
         say(pin_step(key, name, values, run) if key else f"not yet: hand-off key: {why}")
+
+    # 5c. VECTOR's builders host
+    if opts["no-builders"]:
+        say("VECTOR's builders host: skipped (--no-builders)")
+    else:
+        say(builders_step(values, show, run, environ))
 
     # 6. checks
     signed_in = None

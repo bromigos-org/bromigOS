@@ -63,6 +63,10 @@ import urllib.request
 
 HOME = os.path.expanduser("~")
 sys.path[:0] = ["/usr/lib/bromigos/lib", os.path.join(HOME, ".config/bromigos/lib")]   # package bromigos-core
+# Run from a checkout (its tests), its own lib comes first, so they test this code and not the installed package's.
+_checkout_lib = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib")
+if not os.path.realpath(__file__).startswith("/usr/") and os.path.isfile(os.path.join(_checkout_lib, "bromigos_ghost_coordinator.py")):
+    sys.path.insert(0, _checkout_lib)
 import bromigos_private as PRIV  # noqa: E402
 
 DEFAULT_FIELD = "gateway_key"

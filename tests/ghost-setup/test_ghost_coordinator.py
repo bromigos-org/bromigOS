@@ -228,6 +228,67 @@ class Coordinator(Base):
         self.assertEqual(two, f'settings:\n  handoffKeys:\n    - "{LAPTOP_KEY}"  # laptop\n    - "{k}"  # {{name}}\n  other: 1\n')
         self.assertIsNone(C.with_key(two, k), "there already")
 
+    def test_vectors_builders_host_is_turned_on_once_with_what_setup_knows(self):
+        """BROMI-3850: `bromigos update` and this setup turn the builders host on, with no step of the owner's own."""
+        builders = os.path.join(self.tmp.name, "bromigos-builders")
+        marker = os.path.join(self.tmp.name, "builders-on")
+        with open(builders, "w") as f:
+            f.write("#!/bin/sh\nprintf 'BUILDERS %s PLATFORM=%s\\n' \"$*\" \"${BROMIGOS_PLATFORM_REPO:-}\" >> \"$GHOST_LOG\"\n"
+                    f"if [ -e {marker} ]; then echo 'kept: bromigos-builders-host.service is on, with these settings'; "
+                    f"else touch {marker}; echo 'bromigos-builders-host.service is on'; fi\n")
+        os.chmod(builders, 0o755)
+        platform = os.path.join(self.tmp.name, "platform")
+        os.makedirs(platform)
+        env = {"BROMIGOS_BUILDERS": builders}
+        args = ("--no-gateway", "--no-machine", "--no-handoff-key", "--no-check", "--wrapper", self.wrapper, "--vault-config", self.vault_config,
+                "--platform", platform, "--lab-repo", "https://github.com/example-org/lab.git", "--owner-sub", "acct_owner_1")
+        p = self.coordinator(*args, env=env)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("changed: VECTOR's builders host is on for example-co", p.stdout)
+        (line,) = [c for c in self.calls() if c.startswith("BUILDERS ")]
+        self.assertEqual(line, f"BUILDERS install --company example-co --owner-sub acct_owner_1 --org example-org --wrapper {self.wrapper} "
+                               f"--engine-repo agents --lab-repo lab --vault-config {self.vault_config} PLATFORM={platform}")
+        self.assertIn('"owner_sub": "acct_owner_1"', self.files()["coordinator.json"], "remembered for the next run")
+        again = self.coordinator("--no-gateway", "--no-machine", "--no-handoff-key", "--no-check", env=env)
+        self.assertIn("kept: VECTOR's builders host is on for example-co", again.stdout)
+        skipped = self.coordinator("--no-gateway", "--no-machine", "--no-handoff-key", "--no-check", "--no-builders", env=env)
+        self.assertIn("VECTOR's builders host: skipped (--no-builders)", skipped.stdout)
+        self.assertEqual(len([c for c in self.calls() if c.startswith("BUILDERS ")]), 2)
+
+    def test_an_earlier_builders_install_gives_what_setup_was_not_told(self):
+        """The workstation as it is on 18 December: builders.toml written (17 Dec, --no-start), the unit off, no coordinator.json."""
+        builders = os.path.join(self.tmp.name, "bromigos-builders")
+        with open(builders, "w") as f:
+            f.write("#!/bin/sh\nprintf 'BUILDERS %s\\n' \"$*\" >> \"$GHOST_LOG\"\necho 'bromigos-builders-host.service is on'\n")
+        os.chmod(builders, 0o755)
+        with open(os.path.join(self.home, ".config", "bromigos", "builders.toml"), "w") as f:
+            f.write(f'org = "example-org"\nwrapper = "{self.wrapper}"\nvault_config = "{self.vault_config}"\n'
+                    'companies = ["example-co"]\nowner_sub = "acct_owner_1"\n\n[repos]\nengine = "engine"\nlab = "lab"\n')
+        p = self.coordinator("--no-gateway", "--no-machine", "--no-handoff-key", "--no-check", env={"BROMIGOS_BUILDERS": builders})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("changed: VECTOR's builders host is on for example-co", p.stdout)
+        (line,) = [c for c in self.calls() if c.startswith("BUILDERS ")]
+        self.assertEqual(line, f"BUILDERS install --company example-co --owner-sub acct_owner_1 --org example-org --wrapper {self.wrapper} "
+                               f"--engine-repo engine --lab-repo lab --vault-config {self.vault_config}")
+
+    def test_without_the_wrapper_the_lab_or_an_account_the_builders_host_stays_off_and_says_why(self):
+        builders = os.path.join(self.tmp.name, "bromigos-builders")
+        with open(builders, "w") as f:
+            f.write("#!/bin/sh\nprintf 'BUILDERS %s\\n' \"$*\" >> \"$GHOST_LOG\"\n")
+        os.chmod(builders, 0o755)
+        env = {"BROMIGOS_BUILDERS": builders}
+        base = ("--no-gateway", "--no-machine", "--no-handoff-key", "--no-check")
+        for extra, why in ((("--lab-repo", "https://github.com/example-org/lab.git", "--owner-sub", "a1"), "push wrapper"),
+                           (("--wrapper", self.wrapper, "--owner-sub", "a1"), "which GitHub organisation"),
+                           (("--wrapper", self.wrapper, "--lab-repo", "https://github.com/example-org/lab.git"), "sign in to your Bromigos account")):
+            with self.subTest(why=why):
+                shutil.rmtree(self.gdir, ignore_errors=True)
+                p = self.coordinator(*base, *extra, env=env)
+                self.assertEqual(p.returncode, 0, p.stderr)
+                self.assertIn(f"not yet: VECTOR's builders host:", p.stdout)
+                self.assertIn(why, p.stdout)
+        self.assertEqual([c for c in self.calls() if c.startswith("BUILDERS ")], [], "nothing turned on")
+
     def test_print_writes_and_runs_nothing(self):
         p = self.coordinator("--wrapper", self.wrapper, "--print")
         self.assertEqual(p.returncode, 0, p.stderr)
