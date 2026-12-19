@@ -23,11 +23,13 @@ def boxes(layers, clients):
     """(bar, panels, window) from `hyprctl layers -j` and `hyprctl clients -j`.
 
     layers: {monitor: {"levels": {"0": [{"namespace", "x", "y", "w", "h", ...}, ...]}}}
-    clients: [{"class", "at": [x, y], "size": [w, h], ...}, ...]
-    (Hyprland's src/debug/HyprCtl.cpp, layersRequest and getWindowData; the same shape
-    manual-pictures.py's _layer_box and live/live/hypr.py read.) The bar is waybar's layer,
-    the panels are every mapped `bromigos-widgets` layer, the window is the preview's
-    terminal (class bromigos-preview). Raises ValueError when one of them is missing."""
+    clients: [{"class", "mapped", "hidden", "at": [x, y], "size": [w, h], ...}, ...]
+    (Hyprland's own templates for these answers, cut from Hyprland 0.57.2's binary, are in
+    tools/media/fixtures/hyprctl-0.57.2.json; manual-pictures.py's _layer_box and
+    live/live/hypr.py read the same shape.) The bar is waybar's layer, the panels are every
+    `bromigos-widgets` layer with a size, the window is the preview's terminal (class
+    bromigos-preview) while it is mapped and not hidden. Raises ValueError when one of them
+    is missing."""
     bar, panels = None, []
     for mon in (layers or {}).values():
         for lvl in (mon.get("levels") or {}).values():
@@ -39,7 +41,8 @@ def boxes(layers, clients):
                     bar = b
                 elif x.get("namespace") == "bromigos-widgets":
                     panels.append(b)
-    term = next((c for c in clients or [] if c.get("class") == "bromigos-preview"), None)
+    term = next((c for c in clients or [] if c.get("class") == "bromigos-preview"
+                 and c.get("mapped") is True and c.get("hidden") is False), None)
     window = None
     if term and term.get("at") and term.get("size"):
         window = (int(term["at"][0]), int(term["at"][1]), int(term["size"][0]), int(term["size"][1]))

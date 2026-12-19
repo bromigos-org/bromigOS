@@ -1,16 +1,25 @@
 """The desktop tour's callouts (tools/screenshots/tour_callouts.py): placed from where the
 nested desktop puts the bar, the panels and the window, and refused when one would point at
-nothing. No compositor needed: the boxes are hyprctl's answers, written out here.
+nothing. No compositor needed: the boxes are hyprctl's answers, made here from Hyprland's own
+templates.
 
 The layout below is the hero scene (tools/screenshots/scenes/hero.json) as the committed
 picture manual/src/images/desktop-tour.webp shows it (1600x900, here x1.6 to 2560x1440): the
 panels' places are the scene's (y below the 34 px bar), their heights read off the picture,
-the window is the scene's `at`. The answers' shape is Hyprland's own (src/debug/HyprCtl.cpp:
-layersRequest gives each layer's address, x, y, w, h, namespace and pid by monitor and level;
-getWindowData gives each client's class, at and size, among others).
+the window is the scene's `at`.
+
+The answers are not written by hand. fixtures/hyprctl-0.57.2.json holds the std::format
+templates Hyprland 0.57.2 prints `hyprctl layers -j` and `hyprctl clients -j` with, cut whole
+from its binary (the file says which package, its sha256 and when). `answers` fills them with
+str.format, which reads {}, {:x}, {{ and }} as std::format does, joins them the way the JSON
+nests (a monitor, its levels "0" to "3", each a list of layers) with the trailing commas
+trimmed, and parses the text with json.loads: every field the real answer has is there, with
+the real types, and nothing else.
 """
 import copy
+import json
 import os
+import re
 import sys
 import tomllib
 import unittest
@@ -18,6 +27,9 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "tools", "screenshots"))
 import tour_callouts as TC  # noqa: E402
+
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "hyprctl-0.57.2.json")) as f:
+    HYPRCTL = json.load(f)
 
 SIZE = (2560, 1440)
 BAR = (0, 0, 2560, 34)
@@ -33,21 +45,52 @@ PANELS = {                      # name: (x, y, w, h)
 WINDOW = (1520, 836, 1012, 576)
 
 
-def layer(ns, box, pid=100):
+def _fill(template, args):
+    n = len(re.findall(r"\{(?::x)?\}", template.replace("{{", "").replace("}}", "")))
+    assert n == len(args), f"the template takes {n} values, given {len(args)}"
+    return template.format(*args)
+
+
+def _trim(text):
+    """Hyprland's trimTrailingComma: the last entry's comma goes."""
+    return text.rstrip().rstrip(",")
+
+
+def layer_text(ns, box, pid=100):
     x, y, w, h = box
-    return {"address": "0x5612", "x": x, "y": y, "w": w, "h": h, "namespace": ns, "pid": pid}
+    # address, x, y, w, h, alpha, namespace, pid: the template's order
+    return _fill(HYPRCTL["layer"], [0x5612 + x + y, x, y, w, h, 1.0, ns, pid])
 
 
-def answers(panels=PANELS, window=WINDOW):
-    """What `hyprctl layers -j` and `hyprctl clients -j` answer on the hero desktop."""
-    layers = {"WAYLAND-1": {"levels": {
-        "0": [layer("wallpaper", (0, 0) + SIZE)],
-        "1": [layer("waybar", BAR)] + [layer("bromigos-widgets", b) for b in panels.values()],
-        "2": [], "3": []}}}
+def layer(ns, box, pid=100):
+    """One layer as `hyprctl layers -j` lists it."""
+    return json.loads(_trim(layer_text(ns, box, pid)))
+
+
+def client_text(window, cls="bromigos-preview", mapped=True, hidden=False):
     x, y, w, h = window
-    clients = [{"address": "0x5613", "class": "bromigos-preview", "title": "~/projects/drift-atlas",
-                "at": [x, y], "size": [w, h]}]
-    return layers, clients
+    b = lambda v: "true" if v else "false"  # noqa: E731
+    return _fill(HYPRCTL["client"], [
+        0x5613, b(mapped), b(hidden), b(not hidden), "true",       # address, mapped, hidden, visible, acceptsInput
+        x, y, w, h,                                                # at, size
+        "0x5614", '\n        "id": 1,', "normal", "1",          # workspace: address, its id, type, name
+        "false", 0,                                                # floating, monitor
+        cls, "~/projects/drift-atlas", cls, "kitty",               # class, title, initialClass, initialTitle
+        4242, "false", "false", "false", 0, 0, "0", "false",       # pid ... allowedOverFullscreen
+        "", "", 0, 0, "false", "", "", "none", "false", 0x99])     # grouped ... stableId
+
+
+def answers(panels=PANELS, window=WINDOW, clients_text=None):
+    """What `hyprctl layers -j` and `hyprctl clients -j` answer on the hero desktop."""
+    levels = {"0": [layer_text("wallpaper", (0, 0) + SIZE)],
+              "1": [layer_text("waybar", BAR)] + [layer_text("bromigos-widgets", b) for b in panels.values()],
+              "2": [], "3": []}
+    text = _fill(HYPRCTL["layers_monitor"], ["WAYLAND-1"])
+    text += ",".join(_fill(HYPRCTL["layers_level"], [k]) + _trim("".join(v)) + "\n        ]"
+                     for k, v in levels.items())
+    text = "{" + text + _trim(HYPRCTL["layers_monitor_close"]) + "}"
+    clients = "[" + _trim(clients_text if clients_text is not None else client_text(window)) + "]"
+    return json.loads(text), json.loads(clients)
 
 
 class Boxes(unittest.TestCase):
@@ -63,6 +106,22 @@ class Boxes(unittest.TestCase):
         lvl.append(layer("bromigos-widgets", (600, 600, 0, 0)))            # not mapped yet
         lvl.append(layer("bromigos-widgets-edit", (0, 34, 2560, 1406)))    # edit mode's overlay
         self.assertEqual(TC.boxes(layers, clients)[1], sorted(PANELS.values()))
+
+    def test_answers_have_hyprlands_fields_and_no_others(self):
+        layers, clients = answers()
+        lay = layers["WAYLAND-1"]["levels"]["1"][0]
+        self.assertEqual(set(lay), {"address", "x", "y", "w", "h", "alpha", "namespace", "pid"})
+        self.assertEqual(sorted(layers["WAYLAND-1"]["levels"]), ["0", "1", "2", "3"])
+        top = set(re.findall(r'^    "(\w+)":', HYPRCTL["client"], re.M))
+        self.assertEqual(set(clients[0]), top)
+        self.assertIn("sha256 ", HYPRCTL["_source"])
+
+    def test_a_hidden_or_unmapped_terminal_is_no_window(self):
+        layers, _ = answers()
+        for kw in ({"hidden": True}, {"mapped": False}):
+            _, clients = answers(clients_text=client_text(WINDOW, **kw))
+            with self.assertRaisesRegex(ValueError, "no the terminal window"):
+                TC.boxes(layers, clients)
 
     def test_refuses_a_desktop_missing_a_piece(self):
         layers, clients = answers()
