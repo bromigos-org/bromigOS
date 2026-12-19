@@ -1086,6 +1086,19 @@ answer, and `ghost trust --list` shows every answer you gave.
 and `→ ▣ Builder · Max: <goal>` when it hands a job on. `ghost doctor --models` lists every job the same way,
 with the model it runs on now and, last, what you type to call it (`@builder`).
 
+### More than one Claude plan
+
+If you have more than one Claude plan, ghost can use them in turn. When one runs out, it carries on with the next.
+For each extra plan, sign in once in a Claude Code folder of its own, then tell ghost about the folder:
+
+```sh
+CLAUDE_CONFIG_DIR=~/.claude-work claude          # type /login, sign in with the other account, then quit
+ghost setup --claude --account ~/.claude-work
+```
+
+`ghost doctor --models --check` shows the order they are used in. `ghost setup --claude --no-account
+~/.claude-work` stops using one.
+
 ### A session in a sandbox
 
 For a repository you don't fully trust, start ghost with `--sandbox`: `ghost --sandbox run "..."`, or
