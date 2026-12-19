@@ -1080,6 +1080,18 @@ can change that repository. If you say no, ghost works there with your own setti
 If those files change later, ghost asks again. `ghost trust` shows the settings and your
 answer, and `ghost trust --list` shows every answer you gave.
 
+### A session in a sandbox
+
+For a repository you don't fully trust, start ghost with `--sandbox`: `ghost --sandbox run "..."`, or
+`ghost --sandbox` for the terminal screen. The whole session then runs in a box. It can't see your home
+folder, your keys, your other programs or your local network. Your model keys stay outside, and ghost adds
+them to model requests on the way out. The session works on a copy of your last commit, and when it ends,
+its work comes back as a `sandbox/...` branch. Look at the change before you build or check it out.
+
+It needs the `bubblewrap` package. It does not stop a job from sending the code it works on to the internet.
+On the terminal screen, a job's output reaches your terminal unfiltered, so for code you don't trust, use
+`ghost --sandbox run`. Where no box can be made, ghost says why and starts nothing.
+
 ### Tickets from ghost
 
 ghost can file work it finds as tickets in your company's tracker, the same way your
