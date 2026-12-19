@@ -20,8 +20,8 @@
 # then `updpkgsums`.
 
 pkgname=bromigos-ghost
-_commit=e57ddb9dce7b0bf589ad7273e1c617254f6250b4   # v0.1.14 (2026-12-18)
-pkgver=0.1.14
+_commit=7ee0926e1ae7e00013036a5cb7f883c5a277bccd   # v0.1.15 (2026-12-18)
+pkgver=0.1.15
 pkgrel=1
 pkgdesc='ghost: a coding agent for your terminal that hands each job to the right model'
 arch=('any')
@@ -37,7 +37,7 @@ checkdepends=('git')
 provides=('ghost')
 options=('!debug' '!strip' '!emptydirs')
 source=("ghost-${_commit}.tar.gz::https://github.com/bromigos-org/ghost/archive/${_commit}.tar.gz")
-sha256sums=('e57b16494a01d35a5d700383402b4104c799ef278d8cdded585fd7dbb7a4c6d1')
+sha256sums=('0ee33135d4ac50eae5d6b376aec60dfb7c0b5cf99a7d41953f42697971805fa4')
 
 build() {
   cd "ghost-$_commit"

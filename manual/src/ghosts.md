@@ -1099,6 +1099,10 @@ On the terminal screen, the box has a terminal of its own: what it draws reaches
 write to your clipboard or send your terminal commands beyond the screen. Where no box can be made, ghost
 says why and starts nothing.
 
+`ghost --sandbox serve` runs `ghost serve` in the box for the repository you start it in, so BRODEC and
+`ghost ctl` can start and follow sandboxed sessions over the usual control socket. Inside the box, permission
+prompts are not a boundary: a job can answer them itself. The box is the boundary.
+
 ### Tickets from ghost
 
 ghost can file work it finds as tickets in your company's tracker, the same way your
