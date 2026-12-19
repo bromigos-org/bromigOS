@@ -128,8 +128,9 @@ fails when the file is stale (`--check`).
 It also fixes what had drifted:
 - **Company colours**: one set of eight, by the store's index, the board's (`--co-0` to `--co-7`),
   chosen apart from the states' colours. Colour is never alone: a company's chip says its name.
-- **State by shape as well as colour**, so status reads in greyscale and at 7 px: needs a look is a
-  triangle (red, or amber when it waits), running or being fixed a dot with a halo (accent), not
+- **State by shape as well as colour**, so status reads in greyscale and at 7 px: needs you (a
+  decision waits on a person) is an amber diamond, needs a look a triangle (red, or amber when only
+  late), running or being fixed a dot with a halo (accent), not
   run yet a hollow ring (info), fine a dot (done), paused a short dash (static).
 
 ## Rules

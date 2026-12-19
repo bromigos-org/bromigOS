@@ -56,6 +56,7 @@ def build():
         "motion_s": G.MOTION,
         "companies": companies(),
         "states": {
+            "needs_you": {"shape": "diamond", "tone": "amber"},
             "look": {"shape": "triangle", "tone": "red"},
             "running": {"shape": "dot-halo", "tone": "accent"},
             "never": {"shape": "ring", "tone": "info"},
