@@ -1,9 +1,12 @@
 %% Render: npx -y @mermaid-js/mermaid-cli@12.2.0 -c docs/diagrams/mermaid.config.json -p docs/diagrams/puppeteer.json -b '#0b100d' --no-font-embed -i docs/diagrams/release-channels.mmd -o docs/diagrams/release-channels.svg (or docs/diagrams/render.sh)
-%% How a change reaches a machine: channels, the ISO and rollback. docs/release.md, docs/update.md, docs/iso.md
+%% How a change reaches a machine, as of 2026-12-18: the merge queue, the channels, the ISO and rollback. docs/release.md, docs/update.md, docs/iso.md, packaging/README.md
 flowchart LR
-  main[(push to main)] --> pk[packages workflows<br/>bromigOS and vector]
+  pr[Pull request<br/>its checks] --> mq[Merge queue<br/>tested on main with<br/>the ones ahead]
+  mq --> main[(push to main)]
+  main --> pk[packages workflows<br/>bromigOS and VECTOR]
   rc[(vX.Y.Z-rcN tag)] --> pk
   tag[(vX.Y.Z tag)] --> pk
+  brodec[BRODEC's desktop build<br/>checked and signed here] --> pk
   pk -->|main| edge[edge]
   pk -->|rc tag| rcc[rc]
   pk -->|stable tag| stable[stable]
@@ -12,10 +15,12 @@ flowchart LR
     rcc
     stable
   end
-  iso[ISO workflow<br/>desktop medium, Field Kit,<br/>Server] --> isos[(pkgs.bromigos.org/iso)]
+  dev[dev<br/>your own build, a local folder]
+  iso[ISO workflow<br/>desktop medium, Field Kit,<br/>Server; weekly on edge] --> isos[(pkgs.bromigos.org/iso)]
   stable --> m[Your machine<br/>bromigos update]
   rcc --> m
   edge --> m
+  dev --> m
   m --> rollback[snapshot before and after<br/>roll back from the boot menu]
   isos --> install[A new install]
   install --> m

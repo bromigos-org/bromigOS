@@ -1,40 +1,78 @@
 %% Render: npx -y @mermaid-js/mermaid-cli@12.2.0 -c docs/diagrams/mermaid.config.json -p docs/diagrams/puppeteer.json -b '#0b100d' --no-font-embed -i docs/diagrams/system-map.mmd -o docs/diagrams/system-map.svg (or docs/diagrams/render.sh)
-%% bromigOS at a glance: your desktop, your lab and what they reach. Sample names only. docs/PLAN.md, docs/desktop.md, docs/board.md
+%% bromigOS at a glance, as of 2026-12-18: your desktop, your devices, your lab and what they reach. Role names only. docs/PLAN.md, docs/desktop.md, docs/board.md, docs/ghosts.md, docs/lab.md
 flowchart TB
-  subgraph desk [Your desktop: rig-a]
+  subgraph desk [Your desktop]
     direction LR
     hypr[Hyprland<br/>windows, keys]
     bar[The bar<br/>with the shift's island]
-    panels[Panels<br/>widgets]
+    panels[Panels<br/>widgets: Shift, Flow, ...]
     live[Live layer<br/>world wallpaper, decks]
     vector[VECTOR<br/>hologram, voice, tools]
     apps[Settings, Customize,<br/>shift window, Den TV]
+    brodecd[BRODEC desktop<br/>messages, SHIFT, lab]
+    ghostcli[ghost CLI<br/>coding sessions;<br/>--sandbox: sealed]
     core[bromigos command<br/>Rust core: install, update,<br/>theme, ghosts, lab]
   end
-  subgraph lab [Your lab: denbox, bromigOS Server]
+  subgraph pocket [Your phone and watch]
     direction LR
+    phone[BRODEC phone<br/>paired in the welcome tour]:::you
+    watch[BRODEC watch]:::you
+  end
+
+  subgraph lab [Your lab: a bromigOS Server or a cluster]
+    direction TB
+    subgraph ins [Every model call]
+      direction LR
+      gw[Model gateway<br/>needs a key]
+      localm[Local models<br/>on your GPUs]
+      plans[Your plans and keys<br/>Claude, ChatGPT, Copilot, Gemini]:::ext
+    end
+    subgraph fleet [The ghosts]
+      direction LR
+      lead[The lead<br/>VECTOR's seat: reads your words,<br/>files tickets, asks for starts]
+      tick[The tick<br/>policy, priority order]
+      broker[Account broker<br/>holds every key]
+      shells[Shell runners<br/>sandboxed runs]
+      egress[Egress proxy<br/>a shell's only way out]
+      mirrors[Mirrors and caches<br/>code, packages, images]
+    end
+    subgraph ship [Shipping]
+      direction LR
+      queue[Merge queue<br/>tests on main, then merges]
+      forge[Lab forge<br/>ghosts' work in progress]
+      deploy[GitOps roll-out<br/>pin, sync, live check]
+    end
+    store[(Session store<br/>sessions.example.com)]
+    tracker[(Tracker<br/>Plane)]
     board[Lab board<br/>web page at home]
-    svc[Lab services<br/>media, storage, models]
     console[bromigos lab<br/>the lab console]
   end
   repo[(Package repository<br/>stable, rc, edge)]
   account[Bromigos account<br/>bromigos login]
-  store[(Session store<br/>sessions.example.com)]
-  gw[Model gateway<br/>your lab's or a local one]
-  phone[BRODEC on your phone<br/>paired in the welcome tour]:::you
+  code[(GitHub<br/>pull requests, checks)]:::ext
 
   core -->|bromigos update| repo
   core --> account
-  bar --> store
-  apps --> store
-  console --> store
-  board --> store
-  vector --> gw
-  vector -->|bromigos ghosts --json| store
-  panels --> svc
-  console --> svc
-  board --> svc
-  phone --> store
+  desk -->|your sign-in| store
+  pocket -->|your sign-in| store
   phone -.->|pairing| core
+  board --> store
+  console --> store
+  vector --> gw
+  ghostcli --> gw
+  gw --> localm
+  gw --> plans
+  lead --> tracker
+  lead --> tick
+  tracker --> tick
+  tick --> shells
+  broker --> shells
+  shells --> egress --> code
+  shells --> mirrors
+  egress --> forge
+  code --> queue --> deploy
+  broker --> store
+  lead --> store
 
   classDef you fill:#163522,stroke:#5fd97a,color:#e4ece5
+  classDef ext fill:#0e1511,stroke:#56635a,color:#93a398
