@@ -1080,6 +1080,12 @@ can change that repository. If you say no, ghost works there with your own setti
 If those files change later, ghost asks again. `ghost trust` shows the settings and your
 answer, and `ghost trust --list` shows every answer you gave.
 
+### Who is working
+
+`ghost run` names the crew as it works: `◆ Lead · VECTOR · GPT-6.2 Sol · ChatGPT plan` when the Lead starts,
+and `→ ▣ Builder · Max: <goal>` when it hands a job on. `ghost doctor --models` lists every job the same way,
+with the model it runs on now and, last, what you type to call it (`@builder`).
+
 ### A session in a sandbox
 
 For a repository you don't fully trust, start ghost with `--sandbox`: `ghost --sandbox run "..."`, or
