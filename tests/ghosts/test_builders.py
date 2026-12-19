@@ -923,6 +923,25 @@ class Evidence(Base):
         self.assertEqual(got["code"], "needs_person")
 
 
+class LongPoll(Base):
+    """The asks route holds a request up to `wait` seconds while nothing is pending. Until 2026-12-19 the host asked
+    with wait=20 on a 10-second read timeout, so every quiet pass "failed" (The read operation timed out), it backed
+    off to five minutes, and an owner's ask waited for the next pass that happened to come."""
+
+    def test_a_quiet_store_is_not_a_failure(self):
+        said = []
+        host = self.host(log=said.append)
+        host.store.timeout = 1
+        self.st.holds = True
+        for _ in range(2):
+            self.assertEqual(host.tick(wait=2), {})
+        self.assertEqual(said, [], "nothing to say: the store answered, with nothing")
+        self.assertEqual(host.pause(), 2)
+        # and an ask that comes is carried out at the next pass
+        asked = [p for m, p, *_ in self.st.requests if p.endswith("/builders/asks")]
+        self.assertEqual(len(asked), 2)
+
+
 class BacksOff(Base):
     """A store that can't give the asks (down, or without the builders routes yet): the host waits longer each time and
     says the same answer once (2026-12-17: 5,356 lines of "error 503", one every two seconds)."""
