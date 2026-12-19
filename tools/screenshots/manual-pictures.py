@@ -7,7 +7,8 @@ The same renderer, outputs and check as tools/screenshots/render.py (this import
 runs its main with these pictures instead of its own):
 
   app-launcher        the app launcher (Alt+P, rofi) cut from the Wick desktop
-  desktop-tour        the hero picture with numbered callouts (1 bar, 2 panels, 3 window, 4 background)
+  desktop-tour        the hero scene with numbered callouts (1 bar, 2 panels, 3 window, 4 background),
+                      placed from where the nested desktop puts each (tour_callouts.py)
   den-world-colours   Wick · Tidewell, Tidewell, Wick · Mire and Mire, a two-by-two sheet
   den-tv              the den TV playing ffmpeg's test pattern, with its hint
   den-colour-themes   one strip of the den in the Wick, Cinder and Rime
@@ -28,10 +29,10 @@ import time
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 import render as R  # noqa: E402
+import tour_callouts as TC  # noqa: E402
 
 PV = R.PV
 R.SHOTS[:] = []                                 # only this file's pictures
-STARTED = time.time()
 
 
 def _grub(ctx, m, theme, menu, medium=False, heading=None, name=None):
@@ -104,37 +105,44 @@ def _app_launcher(ctx, m):
 CALLOUT = (245, 197, 24)
 
 
-def _callout(d, n, xy, to=None, r=38):
+def _callout(d, n, xy, to=None, r=TC.R):
     """A numbered callout: a filled circle at xy, a leader line to `to`, a dot at its end."""
     x, y = xy
     if to:
         d.line((x, y, to[0], to[1]), fill=CALLOUT, width=5)
-        d.ellipse((to[0] - 9, to[1] - 9, to[0] + 9, to[1] + 9), fill=CALLOUT)
-    d.ellipse((x - r - 4, y - r - 4, x + r + 4, y + r + 4), fill=(0, 0, 0))
+        d.ellipse((to[0] - TC.DOT, to[1] - TC.DOT, to[0] + TC.DOT, to[1] + TC.DOT), fill=CALLOUT)
+    d.ellipse((x - r - TC.RING, y - r - TC.RING, x + r + TC.RING, y + r + TC.RING), fill=(0, 0, 0))
     d.ellipse((x - r, y - r, x + r, y + r), fill=CALLOUT)
     f = R._font(46, bold=True)
     d.text((x, y + 2), str(n), font=f, fill=(0, 0, 0), anchor="mm")
 
 
 @R.shot("desktop-tour", "What's on the screen",
-      "The Wick desktop (the hero picture) with numbered callouts: 1 the bar, 2 the panels, 3 a window (the "
-      "terminal), 4 the background, the live layer.")
+      "The Wick desktop (the hero scene) with numbered callouts: 1 the bar, 2 the panels, 3 a window (the "
+      "terminal), 4 the background, the live layer. Each is placed from where the nested desktop says that "
+      "thing is (tour_callouts.py), never at fixed pixels.")
 def _desktop_tour(ctx, m):
     from PIL import Image, ImageDraw
-    hero = os.path.join(ctx.masters, "hero-wick.png")
-    if not (os.path.exists(hero) and os.path.getmtime(hero) >= STARTED):
-        hero = os.path.join(ctx.work, "hero-wick.png")
-        R._hero(ctx, hero)
-    im = Image.open(hero).convert("RGB")
+    got = {}
+
+    def hook(n):                                 # where the bar, the panels and the terminal are
+        try:
+            layers = json.loads(n.ctl("layers", "-j") or "{}")
+            clients = json.loads(n.ctl("clients", "-j") or "[]")
+        except ValueError as e:
+            raise RuntimeError(f"hyprctl's answer isn't JSON: {e}") from None
+        got["boxes"] = TC.boxes(layers, clients)
+    full = os.path.join(ctx.work, "desktop-tour-desktop.png")
+    ctx.desktop("wick", R.scene("hero"), full, hook=hook)
+    bar, panels, window = got["boxes"]
+    im = Image.open(full).convert("RGB")
+    marks = TC.place(im.size, bar, panels, window)
+    wrong = TC.check(marks, im.size, bar, panels, window)
+    if wrong:
+        raise RuntimeError("the callouts don't fit this layout: " + "; ".join(wrong))
     d = ImageDraw.Draw(im)
-    with open(R.scene("hero")) as f:
-        sc = json.load(f)
-    bar = PV.BAR_H
-    tx, ty, tw, th = sc["terminal"]["at"]
-    _callout(d, 1, (1040, bar + 90), to=(1040, bar // 2))
-    _callout(d, 2, (740, R.H - 52), to=(740, R.H - 130))
-    _callout(d, 3, (tx + tw - 80, ty + 80))
-    _callout(d, 4, (2050, 180))
+    for c in marks:
+        _callout(d, c["n"], c["at"], to=c["to"])
     im.save(m)
 
 
