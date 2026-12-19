@@ -22,7 +22,9 @@ nothing (it says "kept" for each part that was already right):
      through the push wrapper (--wrapper), never a merge from a job. --also-read adds your own
      rules files the same way.
   4. the Lead's shell runs commands (`jobs.lead.shell: "full"`), so it watches CI and merge loops
-     itself with background shells and monitors (ghost 0.1.6); ghost's hard denies still apply.
+     itself with background shells and monitors (ghost 0.1.6); ghost's hard denies still apply. Its
+     monitors run up to 4 hours unless it asks for another time (`monitor`: timeoutMinutes 240,
+     maxPerSession 8; values already there are kept).
      Which company the folder's sessions belong to (`companyFolders`), and your session store
      (`account.store`, from ~/.config/bromigos/ghosts.toml) so they show in BRODEC once you have
      run `ghost login`, and `account.transcripts` and (ghost 0.1.7) `account.history` so `ghost
@@ -71,6 +73,8 @@ STATE_NAME = "coordinator.json"
 SERVER = "bromigos"
 READ_ONLY_TOOLS = ["flow", "search"]
 DEFAULT_SEAT = "vector"
+# The Lead's monitors: how long one runs when it gives no `timeoutMinutes`, and how many at once (ghost 0.1.6).
+MONITOR = {"timeoutMinutes": 240, "maxPerSession": 8}
 COMPANY = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 SEAT = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 SECRETISH = re.compile(r"key|token|secret|password|credential", re.I)
@@ -403,7 +407,9 @@ def rules_text(v):
         "  and never `git stash`. This folder holds many repositories: name the job's in the brief's `repo`\n"
         "  (such as `brodec`), so its worktree comes from that repository.\n"
         "- For long waits (CI, a merge queue) use a background shell or a monitor, which wake you when\n"
-        "  something happens; never sleep or poll in your turn.\n"
+        "  something happens; never sleep or poll in your turn. A monitor runs as long as ghost.json's\n"
+        "  `monitor.timeoutMinutes` says (4 hours if you had not set it) unless you give it `timeoutMinutes` (at most\n"
+        "  1440); one that ends tells you, so start it again if the wait goes on.\n"
         "- One change per branch and pull request. Run the targeted checks for what changed; CI runs the full\n"
         "  suites.\n"
         f"{github}"
@@ -468,6 +474,15 @@ def ghost_config(config, v, rules_path, kept, version=()):
     new_jobs = {**jobs, "lead": {**lead, "shell": "full"}}
     parts.append(("the Lead runs commands, for background shells and monitors (jobs.lead.shell)", new_jobs != jobs))
     cfg["jobs"] = new_jobs
+
+    # A coordinator's watches (a merge through the queue, a CI run) outlast ghost's 30-minute default, so its
+    # monitors run 4 hours unless the Lead gives its own `timeoutMinutes` (ghost allows up to 1440). Values
+    # already in ghost.json are kept.
+    monitor = cfg.get("monitor") if isinstance(cfg.get("monitor"), dict) else {}
+    new_monitor = {**MONITOR, **monitor}
+    parts.append((f"monitors run up to {new_monitor['timeoutMinutes']} minutes by default, {new_monitor['maxPerSession']} at once (monitor)",
+                  new_monitor != monitor))
+    cfg["monitor"] = new_monitor
 
     folders = cfg.get("companyFolders") if isinstance(cfg.get("companyFolders"), dict) else {}
     key = short(v["folder"])
