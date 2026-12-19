@@ -190,8 +190,8 @@ The tracker also shows on the other screens:
 - **The Lab board** shows due dates and cycles in its calendar, proposals under Needs you,
   and plates on the Crew tab. It has no person of its own, so it never shows your own
   tickets.
-- **The shift window** on the desktop shows your tickets that are due under Needs you, and
-  due dates in its calendar. Click a ticket's due date there, or on the Lab board, to open
+- **BRODEC** on the desktop shows your tickets that are due under Needs you, and due dates
+  in its calendar. Click a ticket's due date there, or on the Lab board, to open
   the ticket in your tracker.
 
 ### Pages
@@ -1344,7 +1344,7 @@ bromigos ghosts mailbox accept off       # nothing reaches the session
 bromigos ghosts mailbox                  # how each of your sessions' mailboxes is set
 ```
 
-You can set it on screen too: the shift window's **MAILBOX** (OFF, PREVIEW, ON) on a
+You can set it on screen too: BRODEC's **Mailbox** (Off, Preview, On) on a
 session registered on this computer, or <kbd>m</kbd> in the lab console's
 [Shift tab](lab.md#the-shift).
 
@@ -1408,7 +1408,7 @@ Once it's sealed, `edition seal` and `edition show` print its BRODEC link, such 
 opens the edition. Only the people it's for can open it: the link holds no address and
 grants nothing by itself.
 
-The same shelf is on screen: **PROOF SHELF** in the shift window and <kbd>e</kbd> in the lab
+The same shelf is on screen: **Proof shelf** on a session's page in BRODEC and <kbd>e</kbd> in the lab
 console's Shift tab preview, seal and revoke an edition. The Lab board's company room lists
 each session's sealed editions: what each is (its number, how many files, its note and when
 it expires), never its files, who it's for or a link ([The Lab board](lab-board.md)).

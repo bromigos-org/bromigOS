@@ -1,8 +1,8 @@
-"""The shift on the desktop (bromigos_shiftdesk, bromigos shift, Peek's choice, the window's
-route): the snapshot the bar, Peek, the panel and the decks share; the bar's reading; every
-entry point opening one route; the settings files. From the example-co fixture and stand-ins,
-nothing shown on a screen. With GTK 4 and weston installed, the window and Peek are also
-drawn offscreen (a private headless weston), from the fixture.
+"""The shift on the desktop (bromigos_shiftdesk, bromigos shift, Peek's choice): the snapshot the
+bar, Peek, the panel and the decks share; the bar's reading; every entry point opening BRODEC at
+one route; the settings files. From the example-co fixture and stand-ins, nothing shown on a
+screen. With GTK 4 and weston installed, Peek is also drawn offscreen (a private headless
+weston), from the fixture.
 
     cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_desktop.py'
 """
@@ -127,16 +127,47 @@ class SnapshotTest(unittest.TestCase):
         self.assertNotIn("spark", D.bar(snap, pref, motion="reduced")["class"], "reduced motion: no spark")
         self.assertEqual(D.sentence(dict(snap, counts={})), "example-co: all clear")
 
-    def test_every_entry_point_opens_one_route(self):
+    def test_every_entry_point_opens_brodec_at_one_route(self):
         argv = []
+        D._TAKES_ROUTES.clear()
         with mock.patch.object(D, "spawn", lambda a: argv.append(a) or True), \
-                mock.patch.object(D, "_bromigos", lambda: "/usr/bin/bromigos"):
+                mock.patch.object(D.shutil, "which", lambda n: "/usr/bin/brodec-desktop" if n == D.BRODEC else None), \
+                mock.patch.object(D, "brodec_takes_routes", lambda exe: True):
             D.open_route("/c/example-co/s/GS-226/event/6")
             D.open_route(ref="example-co/app#211")
             D.open_route()
-        self.assertEqual(argv, [["/usr/bin/bromigos", "shift", "open", "/c/example-co/s/GS-226/event/6"],
-                                ["/usr/bin/bromigos", "shift", "open", "--ref", "example-co/app#211"],
-                                ["/usr/bin/bromigos", "shift", "open"]])
+            D.open_route("calendar/month")
+        b = "/usr/bin/brodec-desktop"
+        self.assertEqual(argv, [[b, "--open", "--route", "/c/example-co/s/GS-226/event/6"],
+                                [b, "--open", "--ref", "example-co/app#211"],
+                                [b, "--open", "--route", "command"],
+                                [b, "--open", "--route", "calendar/month"]])
+
+    def test_an_older_brodec_opens_on_home_and_none_says_how_to_get_it(self):
+        argv = []
+        with mock.patch.object(D, "spawn", lambda a: argv.append(a) or True), \
+                mock.patch.object(D.shutil, "which", lambda n: "/usr/bin/brodec-desktop" if n == D.BRODEC else None), \
+                mock.patch.object(D, "brodec_takes_routes", lambda exe: False):
+            self.assertTrue(D.open_route("/c/example-co/s/GS-226"))
+        self.assertEqual(argv, [["/usr/bin/brodec-desktop", "--open"]])
+        argv.clear()
+        with mock.patch.object(D, "spawn", lambda a: argv.append(a) or True), \
+                mock.patch.object(D.shutil, "which", lambda n: None):
+            self.assertFalse(D.open_route("command"))
+        self.assertEqual(argv[0][0], "notify-send")
+        self.assertIn("brodec-desktop", argv[0][-1])
+
+    def test_routes_are_asked_of_brodec_once(self):
+        D._TAKES_ROUTES.clear()
+        calls = []
+
+        def run(a, **kw):
+            calls.append(a)
+            return subprocess.CompletedProcess(a, 0, stdout="  --route  With --open: the screen to show\n", stderr="")
+        with mock.patch.object(D.subprocess, "run", run):
+            self.assertTrue(D.brodec_takes_routes("/x/brodec-desktop"))
+            self.assertTrue(D.brodec_takes_routes("/x/brodec-desktop"))
+        self.assertEqual(calls, [["/x/brodec-desktop", "--help-all"]])
 
     def test_places_open_where_they_live(self):
         ran = []
@@ -195,53 +226,6 @@ class PeekChoiceTest(unittest.TestCase):
         self.assertIsNone(P.pick([]))
 
 
-@unittest.skipIf(D.S is None, "the shift's reader isn't in this checkout")
-class WindowWordsTest(unittest.TestCase):
-    """What the window says from evidence alone: checks as pills, never the ghost's own claims
-    as checked, and how long a session worked."""
-
-    def load(self):
-        try:
-            import bromigos_shiftwin as W
-        except Exception as e:                                    # noqa: BLE001 - no GTK 4 here
-            self.skipTest(f"the window's module doesn't load here: {e}")
-        with open(FIXTURE) as f:
-            return W, json.load(f)["tenants"]["example-co"]
-
-    def test_evidence_from_receipts_and_reviews(self):
-        W, t = self.load()
-        ev = W.evidence(t["events"]["ses_ffffffffffffffffffffffffff"])
-        kinds = [(x["kind"], x["text"]) for x in ev]
-        self.assertIn(("ok", "CI passed"), kinds)
-        self.assertIn(("amber", "Not checked: Live release"), kinds)
-        self.assertIn(("ok", "Review: Reviewer · Ruth approved"), kinds)
-        ev = W.evidence(t["events"]["ses_bbbbbbbbbbbbbbbbbbbbbbbbbb"])
-        self.assertIn(("failed", "Review: Reviewer · Ruth blocking"), [(x["kind"], x["text"]) for x in ev])
-        self.assertIn(("pending", "41 tests passed"), [(x["kind"], x["text"]) for x in ev],
-                      "a ghost's own summary is claimed, not checked")
-
-    def test_worked(self):
-        W, _ = self.load()
-        self.assertEqual(W.worked({"opened_at": "2026-11-29T08:00:00Z", "closed_at": "2026-11-29T08:31:00Z"}),
-                         "Worked 31m")
-        self.assertEqual(W.worked({"opened_at": "2026-11-29T08:00:00Z", "closed_at": "2026-11-29T11:09:00Z"}),
-                         "Worked 3h 9m")
-        self.assertEqual(W.worked({}), "Work")
-
-
-class TourTest(unittest.TestCase):
-    def test_five_steps_and_no_made_up_numbers(self):
-        try:
-            import bromigos_shifttour as T
-        except Exception as e:                                    # noqa: BLE001 - no GTK 4 here
-            self.skipTest(f"the tour's module doesn't load here: {e}")
-        self.assertEqual(len(T.STEPS), 5)
-        for title, glyph, today, proposed, label, what, hint in T.STEPS:
-            self.assertTrue(today and proposed and hint, title)
-            self.assertFalse(any(ch.isdigit() for ch in today + proposed + label), f"{title}: a number in the tour")
-            self.assertIn(what[0], ("vector", "settings", "peek", "window", "last"))
-
-
 class CommandTest(unittest.TestCase):
     def run_bin(self, *args, env=None):
         tmp = tempfile.mkdtemp()
@@ -253,6 +237,17 @@ class CommandTest(unittest.TestCase):
             return subprocess.run([sys.executable, BIN, *args], capture_output=True, text=True, env=e, timeout=60)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_the_window_is_brodecs_now(self):
+        """`render window` points at BRODEC's own render tool; nothing draws a second app."""
+        r = self.run_bin("render", "window", os.path.join(tempfile.mkdtemp(), "x.png"), "--demo", FIXTURE)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("BRODEC", r.stderr)
+
+    def test_open_without_brodec_says_how_to_get_it(self):
+        r = self.run_bin("open", "/c/example-co/s/GS-226", env={"PATH": "/nonexistent"})
+        self.assertEqual(r.returncode, 3)
+        self.assertIn("brodec-desktop", r.stderr)
 
     def test_help(self):
         r = self.run_bin("--help")
@@ -289,7 +284,7 @@ def _gtk4():
 
 @unittest.skipUnless(D.S is not None and shutil.which("weston") and _gtk4(), "needs GTK 4 and weston (headless)")
 class OffscreenTest(unittest.TestCase):
-    """The window and Peek drawn from the fixture on a private headless weston: nothing reaches
+    """Peek drawn from the fixture on a private headless weston: nothing reaches
     a desktop. SHIFT_SHOTS=DIR keeps the pictures."""
 
     def draw(self, *args, name=None):
@@ -320,41 +315,8 @@ class OffscreenTest(unittest.TestCase):
             if not os.environ.get("SHIFT_SHOTS"):
                 shutil.rmtree(tmp, ignore_errors=True)
 
-    def test_window_at_an_event(self):
-        self.draw("window", "--route", "/c/example-co/s/GS-226/event/6")
-
     def test_peek(self):
         self.draw("peek")
-
-    def test_the_answer_sheet_of_a_reserved_request(self):
-        self.draw("window", "--route", "/c/example-co/s/GS-231/request/Q-42", name="answer-reserved")
-
-    def test_the_answer_sheet(self):
-        self.draw("window", "--route", "/c/example-co/s/GS-231/request/Q-41", name="answer")
-
-    def test_the_mailbox_of_a_session_registered_here(self):
-        self.draw("window", "--route", "/c/example-co/s/GS-235", name="mailbox")
-
-    def test_the_proof_shelf(self):
-        self.draw("window", "--route", "/c/example-co/s/GS-214", name="proof-shelf")
-
-    def test_a_ghosts_profile_and_the_crew(self):
-        self.draw("window", "--route", "/c/example-co/s/GS-226", "--profile", "builder", name="profile")
-        self.draw("window", "--route", "/c/example-co/s/GS-226", "--crew", name="crew")
-
-    def test_the_tour_over_the_window(self):
-        self.draw("window", "--tour", "3")
-
-    def test_the_command_center(self):
-        self.draw("window", name="command-center")                   # the window opens on it
-
-    def test_the_calendar_week_day_and_month(self):
-        self.draw("window", "--route", "calendar", name="calendar-week")
-        self.draw("window", "--route", "calendar/day", name="calendar-day")
-        self.draw("window", "--route", "calendar/month", name="calendar-month")
-
-    def test_the_crew_page(self):
-        self.draw("window", "--route", "crew", name="crew-page")
 
 
 if __name__ == "__main__":

@@ -1,27 +1,25 @@
 #!/usr/bin/env python3
-# bromigos:summary=The shift on the desktop: the window (opening on the Command Center, every company at once, with its calendar and crew), the bar's Peek and the item's reading, all opening the same session routes
-# bromigos:args=[open [ROUTE | command | calendar[/day|/month] | crew | --ref REF]] | peek [pin|close] | bar | status [--json] | notices [--once] | notify [--json] | notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off] [--digest-at HH:MM] [--requests-in-quiet on|off] [--outside KINDS|all|off] [--outside-every now|hourly|digest] [--must-see money|stuck|alert on|off] | render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]] [--profile GHOST] [--crew]
+# bromigos:summary=The shift on the desktop: the bar item's reading, Peek and the notices, each opening BRODEC at the same route (its Command Center, calendar, crew or one session)
+# bromigos:args=[open [ROUTE | command | calendar[/day|/month] | crew | --ref REF]] | peek [pin|close] | bar | status [--json] | notices [--once] | notify [--json] | notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off] [--digest-at HH:MM] [--requests-in-quiet on|off] [--outside KINDS|all|off] [--outside-every now|hourly|digest] [--must-see money|stuck|alert on|off] | render peek OUT.png --demo FILE
 # bromigos:examples=bromigos shift; bromigos shift open calendar; bromigos shift open crew; bromigos shift open /c/example-co/s/GS-226; bromigos shift open /c/example-co/s/GS-231/request/Q-41; bromigos shift open --ref example-co/app#211; bromigos shift peek; bromigos shift status --json; bromigos shift notify set example-co --quiet 22:00-07:00 --completions digest; bromigos shift notify set example-co --outside reserved,lead_decided --outside-every now
 """bromigos-shift (`bromigos shift`): what your companies' ghosts are doing, on the desktop
 (docs/shift.md, "On the desktop"), from the session store your
-~/.config/bromigos/ghosts.toml names. The only writes are yours: an answer to a ghost's
-request, your read place, your presence, your notification settings, feedback on results
-and your words to VECTOR.
+~/.config/bromigos/ghosts.toml names. The shift itself is BRODEC's: every entry point here
+opens BRODEC desktop at the same route. The only writes are yours: your presence and your
+notification settings.
 
-  bromigos shift [open]              the shift window, on the Command Center: what needs you,
-                                     what's going on, what's coming up and what finished, in
-                                     every company you belong to (a store without one: the
-                                     last shift you opened)
+  bromigos shift [open]              BRODEC on Home, the Command Center: what needs you, what's
+                                     going on, what's coming up and what finished, in every
+                                     company you belong to
   bromigos shift open command|calendar|crew
-                                     the window on that page: the Command Center, every
-                                     company's calendar (calendar/day, calendar/month), or
-                                     the crew
-  bromigos shift open ROUTE          the window at a session, one of its events or one of its
+                                     BRODEC at that page: Home, Library › Calendar
+                                     (calendar/day, calendar/month), or every company's ghosts
+  bromigos shift open ROUTE          BRODEC at a session, one of its events or one of its
                                      requests: /c/COMPANY/s/SESSION[/event/N | /request/Q-n],
                                      a bromigos-shift: link, or COMPANY/GS-n. Every entry
-                                     point opens one of these
+                                     point opens one of these (brodec-desktop --open --route)
   bromigos shift open --ref REF      the session for a native id (GS-n, org/repo#n,
-                                     plane:PROJ-n), in the company you last opened
+                                     plane:PROJ-n)
   bromigos shift peek                the bar's Peek: the top finding before you open anything
   bromigos shift bar                 the bar item's reading (waybar JSON); hidden when no
                                      store is set up or it's switched off in Settings
@@ -51,14 +49,12 @@ and your words to VECTOR.
                                      all resting, or a budget spent), stuck (work the retries
                                      and the lead couldn't finish), alert (a connection refused
                                      or expiring)
-  bromigos shift render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]] [--profile GHOST] [--crew]
-                                     draw it from a fixture file, for docs and reviews (--tour:
-                                     with the first-run tour over it, at STEP; --route also
-                                     takes command, calendar, calendar/day, calendar/month,
-                                     crew; with none, the Command Center)
+  bromigos shift render peek OUT.png --demo FILE
+                                     draw Peek from a fixture file, for docs and reviews (BRODEC's
+                                     screens render with its own desktop/tools/render.sh)
 
-Exit codes: 0 done, 2 bad input, 3 the shift's reader (bromigos-lab) isn't installed,
-4 the store can't be read (the snapshot says why).
+Exit codes: 0 done, 2 bad input, 3 the shift's reader (bromigos-lab) or BRODEC desktop isn't
+installed, 4 the store can't be read (the snapshot says why).
 """
 import json
 import os
@@ -268,12 +264,10 @@ def render(args):
     demo = args[args.index("--demo") + 1]
     route = args[args.index("--route") + 1] if "--route" in args else None
     if what == "window":
-        import bromigos_shiftwin as W
-        tour = args[args.index("--tour") + 1] if "--tour" in args and args.index("--tour") + 1 < len(args) \
-            and args[args.index("--tour") + 1].isdigit() else ("1" if "--tour" in args else "")
-        profile = args[args.index("--profile") + 1] if "--profile" in args else None
-        print(W.render(out, demo, route=route, tour=int(tour) if tour else 0, profile=profile, crew="--crew" in args))
-    elif what == "peek":
+        print("The shift window is BRODEC's now: render its screens with BRODEC's desktop/tools/render.sh "
+              f"(--scenario route{' at ' + route if route else ''}).", file=sys.stderr)
+        return 2
+    if what == "peek":
         import bromigos_shiftpeek as P
         print(P.render(out, demo))
     else:
@@ -281,16 +275,28 @@ def render(args):
     return 0
 
 
+def open_in_brodec(args):
+    """`open [ROUTE | --ref REF]`: BRODEC desktop at that route (docs/shift.md, "One route for
+    every entry point")."""
+    ref = None
+    if "--ref" in args:
+        i = args.index("--ref")
+        if i + 1 >= len(args):
+            return usage()
+        ref, args = args[i + 1], args[:i] + args[i + 2:]
+    route = next((a for a in args if not a.startswith("--")), None)
+    if D.brodec_argv(route, ref) is None:
+        print(D.NO_BRODEC, file=sys.stderr)
+        return 3
+    return 0 if D.open_route(route, ref) else 3
+
+
 def main(argv):
     if "--help" in argv or "-h" in argv:
         return usage(0)
     if not argv or argv[0] in ("open",) or argv[0].startswith(("/c/", "bromigos-shift:")) or \
             argv[0] in ("command", "calendar", "crew"):
-        if D.S is None:
-            print("The shift needs bromigos-lab, the session store's reader.", file=sys.stderr)
-            return 3
-        import bromigos_shiftwin as W
-        return W.main(argv if argv[:1] == ["open"] else ["open"] + argv)
+        return open_in_brodec(argv[1:] if argv[:1] == ["open"] else argv)
     cmd, rest = argv[0], argv[1:]
     if cmd in ("-h", "--help", "help"):
         return usage(0)
