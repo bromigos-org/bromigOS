@@ -114,6 +114,9 @@ class DeviceFlow(Base):
         self.assertEqual(code, 0)
         self.assertIn("as tester (tester@example.org), with a code on the website", out)
         self.assertFalse(os.path.exists(A.accounts_path()))          # no file holds a token
+        # Its account id, for `bromigos ghost setup coordinator` (whose builders): the issuer's `sub`, read from the keyring only.
+        self.assertEqual(A.profile_sub("bromigos"), rec["profile"]["sub"])
+        self.assertTrue(A.profile_sub("bromigos"))
 
     def test_scopes_and_addresses_are_configurable(self):
         A.configure("bromigos", scopes="openid offline_access lab:read")

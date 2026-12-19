@@ -36,7 +36,7 @@ The store keeps each builder as a session of its own, linked to its card: the ca
 - **ghost** when ghost's control socket answers (`$XDG_RUNTIME_DIR/ghost-shift/control.sock`; ghost's `docs/control-socket.md`): `session.start` with job `builder`, mode `auto` and the worktree as its folder. ghost refuses a job no model can play right now, and the ask fails in ghost's own words.
 - **shell** otherwise: `ghost run --auto --agent builder --title … "<brief>"`, started in the worktree in a session of its own, with its pid, its start time and its log kept (`$XDG_STATE_HOME/bromigos/builders/<id>.log`).
 
-The brief says what the card is, where to work and what was asked, and gives the builders' rules: commit but never push, never merge, never `git stash` or `gh pr update-branch`, secrets only from Vault with the builders' narrow token (`VAULT_CONFIG_PATH`, from `vault_config`), kubectl only to read with `--context default` and never `kubectl get secret`, no sudo, infrastructure through the repositories, never the owner's sign-in, never another company's repositories, GitHub at most every 2 minutes, the lab repository's chart and validate tests before a commit, and a `Needs agents#N` line on config that needs new engine code. The session runs without `DISPLAY` or `WAYLAND_DISPLAY`: nothing opens on the computer's screen.
+The brief says what the card is, where to work and what was asked, and gives the builders' rules: commit but never push, never merge, never `git stash` or `gh pr update-branch`, secrets only from Vault with the builders' narrow token (`VAULT_CONFIG_PATH`, from `vault_config`), kubectl only to read, as the builders' read-only login (`KUBECONFIG=~/.config/bromigos/builders.kubeconfig`, never `--context default` or the default kubeconfig; it can't read a Secret, exec or write), no sudo, infrastructure through the repositories, never the owner's sign-in, never another company's repositories, GitHub at most every 2 minutes, the lab repository's chart and validate tests before a commit, and a `Needs agents#N` line on config that needs new engine code. The session runs without `DISPLAY` or `WAYLAND_DISPLAY`: nothing opens on the computer's screen.
 
 **follow.** Every pass reads each builder: ghost's events (`state.changed`, a question or a permission waiting) or the shell job's process and exit status. When a turn ends with commits on the branch, the host pushes the branch (`builder/<card>` only, never forced) and opens the pull request into the default branch through the wrapper. The pull request names the card and the builder. More commits after a steer are pushed to the same pull request. A turn with no commit opens nothing and says so. A queued pull request that merged ends the builder (`merged`); one closed without a merge ends it too (`done`).
 
@@ -70,6 +70,10 @@ Beside the store's own, which come first:
 - **No wrapper, no GitHub.** Without `wrapper` the host starts nothing and queues nothing: it reaches GitHub only as the builders' identity, never the signed-in person's.
 
 ## Setting it up
+
+On the owner's workstation, `bromigos ghost setup coordinator` does it (step 5c): with the push wrapper, the Vault configuration, the platform checkout and the lab repository it already knows, and the owner's own account id from the Bromigos sign-in on that computer (`bromigos login`; `--owner-sub ID` otherwise), it runs `bromigos builders install` for the company. Run again with the same values, nothing changes and the running host is left alone ("kept"); with other values the host is restarted to read them. Without the wrapper, the lab repository or a sign-in it turns nothing on and says which is missing; `--no-builders` skips it. So after `bromigos update`, running the setup again is all it takes.
+
+By hand, on any computer:
 
 ```
 bromigos builders install --company COMPANY --owner-sub ACCOUNT_ID --org ORG --wrapper /path/to/run-as-builders.sh \

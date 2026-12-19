@@ -127,7 +127,9 @@ RULES = (
     "Never merge anything, never `git stash`, never `gh pr update-branch`, never force-push, never rewrite pushed history.",
     "Secrets come only from Vault with the builders' narrow token (VAULT_CONFIG_PATH is set for you); never the owner's own "
     "Vault token, and never print a secret.",
-    "kubectl only to read, always with `--context default`; never `kubectl get secret`. No sudo.",
+    "kubectl only to read, as the builders' read-only login: `KUBECONFIG=~/.config/bromigos/builders.kubeconfig kubectl ...`, never "
+    "`--context default` or the default kubeconfig (those are the owner's); it can't read a Secret, exec or write, and nothing gets "
+    "around that. No sudo.",
     "Infrastructure changes go through the repositories (IaC), never by hand on a machine.",
     "Never use the owner's own sign-in for anything (GitHub, the lab, Google).",
     "Never touch another company's repositories or data.",
@@ -298,6 +300,13 @@ def load_config(environ=os.environ, path=None):
 
 def write_config(values, environ=os.environ):
     """builders.toml with these values (the rest stay defaults). Strings, numbers, lists of strings, `repos`."""
+    path = config_path(environ)
+    write_private(path, config_text(values))
+    return path
+
+
+def config_text(values):
+    """What write_config writes for these values: so `install` can tell a run that changes nothing."""
     def toml(v):
         if isinstance(v, bool):
             return "true" if v else "false"
@@ -315,9 +324,7 @@ def write_config(values, environ=os.environ):
         out.append("")
         out.append("[repos]")
         out += [f"{k} = {toml(v)}" for k, v in repos.items() if v]
-    path = config_path(environ)
-    write_private(path, "\n".join(out) + "\n")
-    return path
+    return "\n".join(out) + "\n"
 
 
 # ------------------------------------------------------------------ cards

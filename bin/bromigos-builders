@@ -88,13 +88,27 @@ def show(failed, answer):
     return 0
 
 
+def _read(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def _systemctl(*args):
+    return subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True)
+
+
 def install(args):
+    """Writes builders.toml, builders.env and (when the package's unit can't serve) the user unit, then turns the unit on.
+    Run again with the same values, it changes nothing and says "kept"; with others, it writes them and restarts the host."""
     values = {"org": args.org, "wrapper": args.wrapper, "root": args.root, "vault_config": args.vault_config,
               "max_running": args.max_running, "companies": args.companies, "owner_sub": args.owner_sub,
               "repos": {"engine": args.engine_repo or "", "lab": args.lab_repo or ""}}
     B.whose(values)
-    path = B.write_config({k: v for k, v in values.items() if v not in (None, "")})
-    B.load_config()                                     # what it wrote reads back, from where only this user writes
+    given = {k: v for k, v in values.items() if v not in (None, "")}
+    path = B.config_path()
     env_path = os.path.join(B.config_dir(), B.ENV_FILE)
     lines = []
     for name in ("BROMIGOS_PLATFORM_REPO",):
@@ -102,21 +116,33 @@ def install(args):
             lines.append(f"{name}={os.environ[name]}")
     if args.vault_config:
         lines.append(f"VAULT_CONFIG_PATH={os.path.expanduser(args.vault_config)}")
-    B.write_private(env_path, "\n".join(lines) + ("\n" if lines else ""))
+    env_text = "\n".join(lines) + ("\n" if lines else "")
     command = shutil.which("bromigos-builders", path="/usr/lib/bromigos/bin") or os.path.realpath(__file__)
-    unit_dir = os.path.join(B.config_dir(), "systemd", "user")
-    os.makedirs(unit_dir, exist_ok=True)
-    unit = os.path.join(unit_dir, B.UNIT_NAME)
+    unit = os.path.join(B.config_dir(), "systemd", "user", B.UNIT_NAME)
     packaged = os.path.join("/usr/lib/systemd/user", B.UNIT_NAME)
-    if not os.path.exists(packaged) or command != "/usr/lib/bromigos/bin/bromigos-builders":
-        with open(unit, "w", encoding="utf-8") as f:
-            f.write(B.unit_text(command))
-    print(f"Wrote {path} and {env_path}.")
+    unit_text = None if os.path.exists(packaged) and command == "/usr/lib/bromigos/bin/bromigos-builders" else B.unit_text(command)
+    changed = (_read(path) != B.config_text(given) or _read(env_path) != env_text
+               or (unit_text is not None and _read(unit) != unit_text))
+    if changed:
+        B.write_config(given)
+        B.load_config()                                 # what it wrote reads back, from where only this user writes
+        B.write_private(env_path, env_text)
+        if unit_text is not None:
+            os.makedirs(os.path.dirname(unit), exist_ok=True)
+            with open(unit, "w", encoding="utf-8") as f:
+                f.write(unit_text)
+        print(f"Wrote {path} and {env_path}.")
     if args.no_start:
-        print(f"Turn it on with: systemctl --user enable --now {B.UNIT_NAME}")
+        print(f"{'kept' if not changed else 'written'}; turn it on with: systemctl --user enable --now {B.UNIT_NAME}")
         return 0
-    got = subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True, text=True)
-    got = subprocess.run(["systemctl", "--user", "enable", "--now", B.UNIT_NAME], capture_output=True, text=True)
+    on = _systemctl("is-enabled", "--quiet", B.UNIT_NAME).returncode == 0 and _systemctl("is-active", "--quiet", B.UNIT_NAME).returncode == 0
+    if on and not changed:
+        print(f"kept: {B.UNIT_NAME} is on, with these settings")
+        return 0
+    _systemctl("daemon-reload")
+    got = _systemctl("enable", "--now", B.UNIT_NAME)
+    if got.returncode == 0 and on and changed:
+        got = _systemctl("restart", B.UNIT_NAME)        # running with the old settings: it reads them only when it starts
     if got.returncode != 0:
         say(f"systemctl couldn't turn {B.UNIT_NAME} on: {(got.stderr or '').strip()[:200]}")
         return 1

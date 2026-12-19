@@ -607,6 +607,16 @@ def _load(provider, fresh=False, account=DEFAULT):
     return rec
 
 
+def profile_sub(provider, account=DEFAULT):
+    """The signed-in account's id (`sub`, from the issuer's userinfo when it signed in), or None: not signed in, the
+    sign-in expired, or a provider that keeps no profile. Read from this user's own keyring; nothing is sent."""
+    rec = _load(provider, account=account)
+    if not rec or expired(rec):
+        return None
+    sub = (rec.get("profile") or {}).get("sub")
+    return sub if isinstance(sub, str) and sub else None
+
+
 def _save(provider, rec, account=DEFAULT):
     title = _p(provider)["title"] + (f" ({account})" if account != DEFAULT else "")
     _ring().set(_service(provider), account, f"bromigOS: {title} sign-in", json.dumps(rec))
