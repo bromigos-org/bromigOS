@@ -116,6 +116,22 @@ until it reads, and so are the state colours below 3:1 on the floor. So a world 
 make an unreadable card. Under high contrast the roles are already the high-contrast
 ones, and cards and pills get a solid 2 px edge.
 
+## One source
+
+Every renderer takes its colours, shapes, type, motion and company colours from one file,
+`driftglass/tokens.json`, made by `tools/driftglass/export.py` from the worlds' roles with the
+recipe above (the desktop's `bromigos_ghostui.py`; the board's `tokens.css` comes from the same
+recipe). A copy in another product (BRODEC's Dart and Rust, the sites' CSS, the desk, the harness)
+is generated from it and names the commit it came from; nobody types a token's value by hand. CI
+fails when the file is stale (`--check`).
+
+It also fixes what had drifted:
+- **Company colours**: one set of eight, by the store's index, the board's (`--co-0` to `--co-7`),
+  chosen apart from the states' colours. Colour is never alone: a company's chip says its name.
+- **State by shape as well as colour**, so status reads in greyscale and at 7 px: needs a look is a
+  triangle (red, or amber when it waits), running or being fixed a dot with a halo (accent), not
+  run yet a hollow ring (info), fine a dot (done), paused a short dash (static).
+
 ## Rules
 
 1. **Readable first.** Plain labels and obvious controls; DRIFTGLASS is
