@@ -124,6 +124,7 @@ class Coordinator(Base):
         self.assertEqual(cfg["companyFolders"], {"~/org": "example-co"})
         self.assertEqual(cfg["account"], {"store": "https://sessions.example.org", "transcripts": True})
         self.assertEqual(cfg["jobs"], {"lead": {"shell": "full"}}, "the Lead runs the long waits itself")
+        self.assertEqual(cfg["monitor"], {"timeoutMinutes": 240, "maxPerSession": 8}, "a merge or CI watch outlasts 30 minutes")
         with open(rules) as f:
             text = f.read()
         self.assertIn(f"{self.wrapper} git push -u origin BRANCH", text)
@@ -254,7 +255,8 @@ class Coordinator(Base):
                        "mcp": {"servers": {"docs": {"type": "remote", "url": "https://docs.example/mcp"},
                                            "bromigos": {"type": "local", "command": ["old"], "timeout": 30000}}},
                        "context": {"instructions": [mine], "skills": False},
-                       "companyFolders": {"~/work/acme": "acme"}, "account": {"transcripts": False}}, f)
+                       "companyFolders": {"~/work/acme": "acme"}, "account": {"transcripts": False},
+                       "monitor": {"timeoutMinutes": 60, "maxPerSession": 3}}, f)
         p = self.coordinator("--no-machine", "--no-check")
         self.assertEqual(p.returncode, 0, p.stderr)
         cfg = self.config()
@@ -266,6 +268,8 @@ class Coordinator(Base):
         self.assertEqual(cfg["companyFolders"], {"~/work/acme": "acme", "~/org": "example-co"})
         self.assertNotIn("ARGS setup --gateway https://gateway.example/v1 --key-stdin", self.calls())
         self.assertEqual(cfg["account"], {"store": "https://sessions.example.org", "transcripts": False}, "words kept here stay here")
+        self.assertEqual(cfg["monitor"], {"timeoutMinutes": 60, "maxPerSession": 3}, "his own monitor settings are kept")
+        self.assertIn("kept: monitors run up to 60 minutes by default, 3 at once (monitor)", p.stdout)
 
     def test_whole_sessions_with_a_ghost_that_takes_the_setting(self):
         """`account.history` (ghost 0.1.7): an older ghost refuses the key, so it is never written for one."""

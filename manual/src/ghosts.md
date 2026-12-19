@@ -1146,7 +1146,10 @@ says "kept" for each part that was already right. In order, it:
    (`--wrapper`), and no job ever merges. `--also-read FILE` adds rules files of your own;
 4. lets ghost's Lead run commands (`jobs.lead.shell: "full"`), so it watches CI and merge
    loops itself with background shells and monitors that wake it when something happens
-   (ghost 0.1.6 or later); a push or a merge is still refused. It also files the folder's
+   (ghost 0.1.6 or later); a push or a merge is still refused. Its monitors run up to 4 hours
+   unless it asks for another time (at most a day), 8 at once (`monitor` in ghost.json; a time
+   or a number you set there yourself is kept), because a merge through the queue or a CI run often outlasts
+   ghost's 30-minute default. It also files the folder's
    sessions under your company and connects your session store (from
    `~/.config/bromigos/ghosts.toml`), so BRODEC shows them once you've run `ghost login`. It
    also sends your own sessions there, so `ghost continue` on your laptop carries one on:
