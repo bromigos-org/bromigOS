@@ -1274,6 +1274,12 @@ from the lab repository's current master. The new key's value goes straight into
 key is there by its alias. It never shows a key.
 [docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#the-gateways-keys)
 
+To replace a key your own computer uses, such as ghost's, run
+`bromigos lab gateway-keys --rotate NAME --apply`, put the new one to use
+(`bromigos ghost setup --no-tickets`, then `ghost run "Say ok"`), then `bromigos lab gateway-keys --retire NAME --apply`.
+The old key works until that last step.
+[docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#a-new-value-for-a-key)
+
 **The gateway's LAN names.** A new LAN name for a lab app, in the lab repository's
 `ansible/inventory/group_vars/gateway.yml` (`nginx_services:`), reaches the gateway when an
 owner runs `bromigos lab router --apply`. It runs the lab's own playbook with your Vault login
