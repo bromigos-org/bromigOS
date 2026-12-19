@@ -772,7 +772,7 @@ def health_now():
         rows = L.store_health(lab_where()) if hasattr(L, "store_health") else []
     except Exception:
         rows = []
-    return [{**{k: r.get(k) for k in ("company", "state", "ever_read", "last_ok_at", "checked_at")}, "failing": bool(r.get("failing"))} for r in rows]
+    return [{**{k: r.get(k) for k in ("company", "state", "ever_read", "last_ok_at", "checked_at", "down_since")}, "failing": bool(r.get("failing"))} for r in rows]
 
 
 def acting_now():
@@ -822,11 +822,13 @@ async def get_metrics(request):
         bromigos_board_store_ever_read{company}           0 until the first read
         bromigos_board_store_last_read_seconds{company}   when it last read (Unix seconds)
         bromigos_board_store_down{company}                1 when its last try failed (down or absent)
+        bromigos_board_last_look_seconds                  when a signed-in browser last asked for it (Unix seconds)
         bromigos_board_act_ready{company}                 1 when a signed-in owner's choice could be sent there
         bromigos_board_acts_total{result}                 the owners' choices the follower took: sent,
                                                           refused (the store said no), failed (never sent)
-    The follower runs only while a signed-in browser looks: an old last read is an idle board, and
-    `down` is what says a try failed (also for a store it never could read)."""
+    The follower runs while a signed-in browser looks, and while a store doesn't answer: an old last
+    read with nobody looking is an idle board, `down` is what says a try failed (also for a store it
+    never could read), and an old last read while somebody looks is a follower that isn't reading."""
     rows = await run_in_threadpool(health_now)
     lines = ["# HELP bromigos_board_store_read_ok Whether the Lab board's last read of the company's session store worked.",
              "# TYPE bromigos_board_store_read_ok gauge",
@@ -836,6 +838,8 @@ async def get_metrics(request):
              "# TYPE bromigos_board_store_last_read_seconds gauge",
              "# HELP bromigos_board_store_down Whether the Lab board's last try to read the company's session store failed.",
              "# TYPE bromigos_board_store_down gauge",
+             "# HELP bromigos_board_last_look_seconds When a signed-in browser last asked the Lab board for its pages.",
+             "# TYPE bromigos_board_last_look_seconds gauge",
              "# HELP bromigos_board_act_ready Whether the Lab board could send a signed-in owner's choice to the company's store.",
              "# TYPE bromigos_board_act_ready gauge",
              "# HELP bromigos_board_acts_total The owners' choices the lab follower took since the machine started, by result.",
@@ -850,6 +854,8 @@ async def get_metrics(request):
         lines.append(f"bromigos_board_store_down{label} {1 if r.get('failing') else 0}")
         if isinstance(r.get("last_ok_at"), int):
             lines.append(f"bromigos_board_store_last_read_seconds{label} {r['last_ok_at'] // 1000}")
+    with contextlib.suppress(OSError):
+        lines.append(f"bromigos_board_last_look_seconds {int(os.stat(paths.at(paths.WANTED)).st_mtime)}")
     act = await run_in_threadpool(acting_now)
     for name in dict.fromkeys([r.get("company") for r in rows] + act["companies"]):
         if isinstance(name, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", name):

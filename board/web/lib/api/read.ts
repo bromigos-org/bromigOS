@@ -892,7 +892,7 @@ export function readOverview(doc: unknown): OverviewDoc {
     connections: each(d.connections, ovConnections).filter(known),
     health: each(d.health, (h): OvHealth | null => (SLUG.test(str(h.company)) ? { company: str(h.company),
       state: (["ok", "down", "absent", "never"] as const).find((x) => x === h.state) ?? "down", ever_read: bool(h.ever_read), last_ok_at: num(h.last_ok_at),
-      words: str(h.words) } : null)),
+      failing: bool(h.failing), down_since: num(h.down_since), checked_at: num(h.checked_at), words: str(h.words) } : null)),
     flow_line: readFlowLine(d.flow_line, seen),
     merge_line: readMergeLine(d.merge_line, seen),
   };

@@ -95,14 +95,15 @@ const stationOdd = { ...stationOverview,
 // GET /api/overview, every company at once, made by the service's own code from placeholder data
 // (scripts/make-overview-contract.py): two example companies' Command Center, week, jobs and crew
 const overviewDoc = JSON.parse(readFileSync(new URL("../tests/contract/overview.json", import.meta.url), "utf8"));
-// the same when a store stopped answering: the follower keeps its last answers and says why
-const overviewDown = { ...overviewDoc, errors: { "https://sessions.example.com (example-co, example-labs)": "Can't reach the session store (refused).: this is the last it gave" } };
+// the same when a store stopped answering: the follower keeps its last answers, and says since when and why
+const overviewDown = { ...overviewDoc, errors: { "https://sessions.example.com (example-co, example-labs)": "Can't reach the session store (refused).: this is the last it gave" },
+  health: overviewDoc.health.map((h) => ({ ...h, state: "down", failing: true, down_since: overviewDoc.read_at + 60_000, checked_at: overviewDoc.read_at + 600_000, words: "Can't reach the session store (refused)." })) };
 // the board has never read the store (its token file couldn't be read): nothing to show, and it says so
 const overviewNever = { schema: overviewDoc.schema, configured: true, available: false, companies: [], needs_you: [], now: [], upcoming: [], done: [],
   calendar: [], schedules: [], crew: [], connections: [], sources: {}, generated_at: null, calendar_from: null, calendar_to: null, truncated: false, read_at: null,
   errors: { "https://sessions.example.com (example-co, example-labs)": "the token file can't be read: it must be a regular file (not a link)" }, following: true,
   health: ["example-co", "example-labs"].map((company) => ({ company, state: "never", ever_read: false, last_ok_at: null, checked_at: overviewDoc.read_at,
-    words: "the token file can't be read: it must be a regular file (not a link)" })) };
+    down_since: overviewDoc.read_at - 600_000, failing: true, words: "the token file can't be read: it must be a regular file (not a link)" })) };
 // what the page must not trust: markup in a title, an unlisted ghost, an answer line, a request's
 // detail and a comment, a javascript: link, a company the companies list doesn't name
 const overviewOdd = { ...overviewDoc,

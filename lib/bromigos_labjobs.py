@@ -119,6 +119,17 @@ FLEET_POLL_MS = 60_000      # a fleet's source is asked this often at most (If-N
 FLEET_MAX = 2 * 1024 * 1024             # bytes of one answer of a status mirror, or of a feed file
 SHIFT_SOURCES = 4                       # [[shift]] tables read at most (one company each)
 SHIFT_POLL_MS = 60_000                  # a session store is read this often at most
+# A source that didn't answer is asked again after these waits, growing, then every last one of them:
+# never given up on, whoever is looking (docs/board.md, "When a store doesn't answer").
+RETRY_MS = (5_000, 10_000, 20_000, 40_000, 60_000)
+
+
+def wait_ms(st, every):
+    """How long after its last look a source is asked again: `every`, or while it is down the
+    next of RETRY_MS (a follower that just started begins at the first)."""
+    if st.get("state") != "down":
+        return every
+    return RETRY_MS[min(max(st.get("tries") or 1, 1), len(RETRY_MS)) - 1]
 SHIFT_MAX = 4 * 1024 * 1024             # bytes of shift.json
 ACT_MAX_AGE_MS = 120_000                # an action from the board older than this isn't sent: the page has given up
 ACT_MAX_BYTES = 8192
@@ -1758,7 +1769,7 @@ def overview_document(where, now=None):
 def store_health(where, now=None):
     """Whether the board reads each company's session store: per company of the [[shift]]
     tables, [{"company", "state": ok | down | absent | never, "ever_read", "last_ok_at",
-    "checked_at", "failing", "words"}], from the follower's overview.json (no network). `never`: the
+    "checked_at", "down_since", "failing", "words"}], from the follower's overview.json (no network). `never`: the
     follower has not once read that company's store, so the board has nothing of it to show.
     Times are milliseconds."""
     doc = read_overview(where) or {}
@@ -1782,9 +1793,11 @@ def store_health(where, now=None):
         state = s.get("state") if s.get("state") in ("ok", "down", "absent") else None
         out.append({"company": name, "state": state if read_at or state == "absent" else "never", "ever_read": read_at is not None,
                     "last_ok_at": read_at, "checked_at": s.get("checked_at") if isinstance(s.get("checked_at"), int) else None,
+                    # since when it hasn't answered, whoever was looking (the follower stays while it is down)
+                    "down_since": s.get("down_since") if state == "down" and isinstance(s.get("down_since"), int) else None,
                     # the follower's last try failed (down or absent), whether or not it ever read: what
-                    # an alert can tell apart from "nobody has looked yet" (the follower runs only while
-                    # a signed-in browser looks)
+                    # an alert can tell apart from "nobody has looked yet" (the follower otherwise runs
+                    # only while a signed-in browser looks)
                     "failing": state in ("down", "absent") and isinstance(s.get("checked_at"), int),
                     "words": _cut(s.get("words"), 300) if state != "ok" else ""})
     return out
@@ -2569,6 +2582,49 @@ class Follower:
             gone.wait(delay)
             delay = min(30.0, delay * 2)
 
+    # -- a source that doesn't answer
+    def _missed(self, st, now, what, words):
+        """A source wasn't read: counted, since when, and said once for each reason."""
+        st["tries"] = (st.get("tries") or 0) + 1
+        if not isinstance(st.get("down_since"), int):
+            st["down_since"] = now
+        if st.get("said") != words:
+            self.log(f"bromigos activity follow: {what} wasn't read: {words}")
+
+    def _answered(self, st, now, what):
+        """A source was read: when it had not been, the log says so too (a log that only ever
+        says \"wasn't read\" reads as still broken: 2026-12-18)."""
+        since = st.get("down_since")
+        if isinstance(since, int):
+            s = max(0, now - since) // 1000
+            self.log(f"bromigos activity follow: {what} is read again, after {s // 60} min" if s >= 60 else
+                     f"bromigos activity follow: {what} is read again, after {s} s")
+        st["tries"], st["down_since"] = 0, None
+
+    def _down(self):
+        return [st for kept in (self.shift, self.overview, self.fleet) for st in (kept or {}).values()
+                if isinstance(st, dict) and st.get("state") == "down"]
+
+    def blind(self):
+        """Whether a store or a status mirror didn't answer at its last look: the follower then
+        stays, though nobody looks, until it has read it. (The container's first look runs as the
+        machine starts, often before its names and stores do; it used to end there, and the board
+        said \"never read\" for 17 hours, until somebody opened it: 2026-12-18.)"""
+        return bool(self._down())
+
+    def _next_try_s(self):
+        """Seconds until the first source that is down is asked again, or None."""
+        now, waits = self.where.env.now_ms(), []
+        for st in self._down():
+            at = st.get("checked_at")
+            waits.append(max(0, at + wait_ms(st, 0) - now) / 1000 if isinstance(at, int) and at <= now else 0)
+        return min(waits) if waits else None
+
+    def _ask_now(self):
+        """Somebody looked: what is down is asked at once, and its waits begin again."""
+        for st in self._down():
+            st["checked_at"], st["tries"] = None, 0
+
     # -- one pass
     def _say(self, name, what, words):
         if self.said.get((name, what)) != words:
@@ -2638,7 +2694,7 @@ class Follower:
             kept = read_fleet(self.where) if srcs else None
             for s in (kept or {}).get("sources") or []:
                 if isinstance(s, dict) and isinstance(s.get("name"), str):
-                    self.fleet[s["name"]] = {k: s.get(k) for k in ("target", "state", "words", "etag", "feeds", "read_at")}
+                    self.fleet[s["name"]] = {k: s.get(k) for k in ("target", "state", "words", "etag", "feeds", "read_at", "down_since")}
             if isinstance((kept or {}).get("seen"), dict):
                 self.fleet_seen = {k: v for k, v in kept["seen"].items() if TASK_ID.match(str(k)) and isinstance(v, dict)}
         if not srcs and not self.fleet:
@@ -2653,10 +2709,12 @@ class Follower:
             if st.get("target") != target:          # another address or business: nothing of the old one is kept
                 st.clear()
                 st["target"] = target
-            if isinstance(st.get("checked_at"), int) and 0 <= now - st["checked_at"] < FLEET_POLL_MS:
+            if isinstance(st.get("checked_at"), int) and 0 <= now - st["checked_at"] < wait_ms(st, FLEET_POLL_MS):
                 continue
             what, got, tag = fleet_read(src, st.get("etag") if st.get("feeds") else None)
             st["checked_at"], wrote = now, True
+            if what != "down":
+                self._answered(st, now, f"the fleet {src['name']}")
             if what == "ok" and got:
                 st.update(state="ok", words="", etag=tag, feeds=got, read_at=now)
             elif what == "ok":                      # the mirror started again: nothing until the fleet's next run
@@ -2666,8 +2724,7 @@ class Follower:
                 st.update(state="ok", words="")
             else:
                 st.update(state="down", words=_cut(got, 300), etag=None)
-                if st.get("said") != got:
-                    self.log(f"bromigos activity follow: the fleet {src['name']} wasn't read: {got}")
+                self._missed(st, now, f"the fleet {src['name']}", got)
             st["said"] = got if what == "down" else None
         before = json.dumps(self.fleet_seen, sort_keys=True)
         states = [dict(st, name=name) for name, st in self.fleet.items()]
@@ -2676,7 +2733,7 @@ class Follower:
             os.makedirs(self.state, mode=0o750, exist_ok=True)
             _activity().write_json(os.path.join(self.state, "fleet.json"), {
                 "schema": SCHEMA, "at": now, "seen": self.fleet_seen,
-                "sources": [{"name": n, **{k: st.get(k) for k in ("target", "state", "words", "etag", "checked_at", "read_at")},
+                "sources": [{"name": n, **{k: st.get(k) for k in ("target", "state", "words", "etag", "checked_at", "read_at", "down_since")},
                              "feeds": st.get("feeds") or []} for n, st in self.fleet.items()]}, 0o640)
         return records
 
@@ -2690,7 +2747,7 @@ class Follower:
             for s in (read_shift(self.where) or {}).get("sources") or [] if srcs else []:
                 if isinstance(s, dict) and isinstance(s.get("name"), str):
                     self.shift[s["name"]] = {k: s.get(k) for k in ("target", "company", "state", "words", "room",
-                                                                   "checked_at", "read_at", "acts")}
+                                                                   "checked_at", "read_at", "acts", "down_since")}
         if not srcs and not self.shift:
             return
         wrote = False
@@ -2705,23 +2762,23 @@ class Follower:
                 st.update(target=target, company=src["company"])
             if st.get("acts") != bool(src.get("act_url")):
                 st["acts"], wrote = bool(src.get("act_url")), True
-            if isinstance(st.get("checked_at"), int) and 0 <= now - st["checked_at"] < SHIFT_POLL_MS:
+            if isinstance(st.get("checked_at"), int) and 0 <= now - st["checked_at"] < wait_ms(st, SHIFT_POLL_MS):
                 continue
             what, got = shift_read(src)
             st["checked_at"], wrote = now, True
             if what == "ok":
+                self._answered(st, now, f"the shift {src['name']}")
                 st.update(state="ok", words="", room=got, read_at=now)
             else:
                 st.update(state="down", words=got)
-                if st.get("said") != got:
-                    self.log(f"bromigos activity follow: the shift {src['name']} wasn't read: {got}")
+                self._missed(st, now, f"the shift {src['name']}", got)
             st["said"] = got if what == "down" else None
         if wrote:
             os.makedirs(self.state, mode=0o750, exist_ok=True)
             _activity().write_json(os.path.join(self.state, "shift.json"), {
                 "schema": SCHEMA, "at": now,
                 "sources": [{"name": n, **{k: st.get(k) for k in ("target", "company", "state", "words", "checked_at",
-                                                                    "read_at", "room", "acts")}}
+                                                                    "read_at", "room", "acts", "down_since")}}
                             for n, st in self.shift.items()]}, 0o640)
 
     def _overview_pass(self, now):
@@ -2740,7 +2797,7 @@ class Follower:
             self.overview = {}
             for s in (read_overview(self.where) or {}).get("stores") or [] if stores else []:
                 if isinstance(s, dict) and isinstance(s.get("target"), str):
-                    self.overview[s["target"]] = {k: s.get(k) for k in ("target", "companies", "state", "words", "got", "checked_at", "read_at")}
+                    self.overview[s["target"]] = {k: s.get(k) for k in ("target", "companies", "state", "words", "got", "checked_at", "read_at", "down_since")}
         if not stores and not self.overview:
             return
         targets = {f"{s['url']} ({', '.join(s['companies'])})": s for s in stores.values()}
@@ -2751,24 +2808,26 @@ class Follower:
         for target, src in targets.items():
             st = self.overview.setdefault(target, {"target": target})
             st["companies"] = list(src["companies"])
-            if isinstance(st.get("checked_at"), int) and 0 <= now - st["checked_at"] < SHIFT_POLL_MS:
+            if isinstance(st.get("checked_at"), int) and 0 <= now - st["checked_at"] < wait_ms(st, SHIFT_POLL_MS):
                 continue
             what, got = overview_read(O, src, now)
             st["checked_at"], wrote = now, True
+            names = f"the Command Center of {src['url']} ({', '.join(src['companies'])})"
+            if what != "down":
+                self._answered(st, now, names)
             if what == "ok":
                 st.update(state="ok", words="", got=got, read_at=now)
             elif what == "absent":
                 st.update(state="absent", words=got, got=None)
             else:
                 st.update(state="down", words=got)
-                if st.get("said") != got:
-                    self.log(f"bromigos activity follow: the Command Center of {src['url']} wasn't read: {got}")
+                self._missed(st, now, names, got)
             st["said"] = got if what != "ok" else None
         if wrote:
             os.makedirs(self.state, mode=0o750, exist_ok=True)
             _activity().write_json(os.path.join(self.state, "overview.json"), {
                 "schema": SCHEMA, "at": now,
-                "stores": [{k: st.get(k) for k in ("target", "companies", "state", "words", "checked_at", "read_at", "got")}
+                "stores": [{k: st.get(k) for k in ("target", "companies", "state", "words", "checked_at", "read_at", "down_since", "got")}
                            for st in self.overview.values()]}, 0o640)
 
     def pass_once(self):
@@ -3010,8 +3069,15 @@ class Follower:
 
     def run(self, once=False, idle_s=None, wanted=None, sleep=None):
         """Pass after pass, every `poll` seconds. With `wanted` (a file) and `idle_s`: stop once
-        nobody touched it for that long (the board's reader works the same way)."""
+        nobody touched it for that long (the board's reader works the same way), but never while a
+        source is down (`blind`): that one is asked until it answers."""
         sleep = sleep or self.stop.wait
+
+        def age():
+            try:
+                return time.time() - os.stat(wanted).st_mtime
+            except OSError:
+                return None
         try:
             while True:
                 t0 = time.monotonic()
@@ -3022,23 +3088,28 @@ class Follower:
                     return 1
                 if once or self.stop.is_set():
                     return 0
+                alone = False                       # nobody looks: here only for what is down
                 if wanted and idle_s is not None:
-                    try:
-                        age = time.time() - os.stat(wanted).st_mtime
-                    except OSError:
-                        age = None
-                    if age is None or age > idle_s:
+                    seen = age()
+                    if seen is None or (seen > idle_s and not self.blind()):
                         return 0
+                    alone = seen > idle_s
                 # while nothing runs or waits, a look every 30 s; the websocket's first word of a
                 # prompt (another client's, through the relay) brings the next look forward
                 # (a fleet's tasks aren't this follower's to watch closely: its source is asked once a minute)
                 busy = any(r["state"] in ("queued", "running") and not r.get("task") for r in got) or any(self.live.values())
                 every = self.poll_s if busy else self.idle_poll_s
+                again = self._next_try_s()                                  # what is down is asked when it is due
+                if again is not None:
+                    every = min(every, max(self.poll_s, time.monotonic() - t0 + again))
                 waited, stamped = 0.0, time.monotonic()
                 while waited < every - (time.monotonic() - t0) and not self.stop.is_set():
                     sleep(min(self.poll_s, max(0.2, every - (time.monotonic() - t0))))
                     waited += self.poll_s
                     if any(self.live.values()) or self.acts_waiting():      # an owner's choice goes at once
+                        break
+                    if alone and (age() or 0) <= idle_s:                    # somebody looks now: no waiting
+                        self._ask_now()
                         break
                     if time.monotonic() - stamped >= STATE_FRESH_MS / 2000:      # well inside the readers' 15 s
                         try:

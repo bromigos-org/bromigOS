@@ -14,6 +14,11 @@ Documentation=file:///usr/share/doc/bromigos-board/board.md
 
 [Service]
 Type=simple
+# one that ended badly starts again by itself, after a wait that grows to a minute
+Restart=on-failure
+RestartSec=5
+RestartSteps=4
+RestartMaxDelaySec=60
 ExecStart=/usr/lib/bromigos/bin/bromigos-activity follow --system --idle 45 --wanted /run/bromigos-labjobs-wanted
 User=bromigos-labjobs
 Group=bromigos-labjobs

@@ -242,7 +242,11 @@ test("what the service sends is not trusted", async ({ page }) => {
 
 test("a store that stopped answering: the last answers, and why", async ({ page }) => {
   await open(page, "command-down", "room");
-  await expect(page.locator("section.ov .warn[role='status']")).toContainText("this is the last it gave");
+  // a line for each company: since when, how old what it shows is, that it keeps trying, and why
+  const lines = page.locator("section.ov .ov-cantread");
+  await expect(lines).toHaveCount(2);
+  await expect(lines.first()).toContainText(/^Example Co: its session store hasn't answered since .+\. What you see is from .+ ago\. It keeps trying by itself, at least once a minute\. \(Can't reach the session store \(refused\)\.\)$/);
+  await expect(page.locator("section.ov")).not.toContainText("sessions.example.com");
   await expect(page.locator("section.ov .ov-need")).toHaveCount(2);
   await expect(page.locator("section.ov .gx-col", { hasText: "Needs you" }).locator(".gx-more")).toHaveAttribute("aria-label", "Show 4 more things that need you");
 });
@@ -252,6 +256,7 @@ test("a store the board never read: a plain banner above each company's room", a
   const banner = page.locator(".ov-never");
   await expect(banner).toContainText("The board has never read the session store for example-co, example-labs");
   await expect(banner).toContainText("the token file can't be read");
+  await expect(banner).toContainText("It keeps trying by itself");
   await expect(page.locator("section.room").first()).toBeVisible();
 });
 

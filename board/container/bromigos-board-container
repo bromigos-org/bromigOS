@@ -99,14 +99,23 @@ pids+=($!)
 ) &
 pids+=($!)
 
-# the lab follower: it ends itself when nobody has looked for 45 seconds, and starts again when someone does
+# the lab follower: it ends itself when nobody has looked for 45 seconds and everything it reads
+# answered, and starts again when someone looks. Its first look runs now, as the container starts,
+# often before the cluster's names and stores do: it stays until it has read them. One that ended
+# badly starts again by itself, after a wait that grows to a minute
 if [ -r /etc/bromigos/labjobs.toml ]; then
   (
     seen=$(stat -c '%Y.%y' /run/bromigos-labjobs-wanted)
+    again='' pause=5
     while sleep 1; do
       now=$(stat -c '%Y.%y' /run/bromigos-labjobs-wanted)
-      [ "$now" = "$seen" ] && continue
-      ( umask 0027; as bromigos-labjobs env ${creds:+CREDENTIALS_DIRECTORY="$creds"} nice -n 10 "$follow" follow --system --idle 45 --wanted /run/bromigos-labjobs-wanted ) || sleep 5
+      [ "$now" = "$seen" ] && [ -z "$again" ] && continue
+      if ( umask 0027; as bromigos-labjobs env ${creds:+CREDENTIALS_DIRECTORY="$creds"} nice -n 10 "$follow" follow --system --idle 45 --wanted /run/bromigos-labjobs-wanted ); then
+        again='' pause=5
+      else
+        log "the lab follower ended; it starts again in $pause seconds"
+        sleep "$pause"; again=1; pause=$((pause * 2 > 60 ? 60 : pause * 2))
+      fi
       seen=$(stat -c '%Y.%y' /run/bromigos-labjobs-wanted)
     done
   ) &
