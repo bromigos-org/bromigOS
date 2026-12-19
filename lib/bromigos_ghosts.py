@@ -538,14 +538,15 @@ class Store:
         q = {k: v for k, v in (params or {}).items() if v is not None and v != ""}
         return path + ("?" + urllib.parse.urlencode(q) if q else "")
 
-    def get(self, path, params=None, cached=True):
+    def get(self, path, params=None, cached=True, timeout=None):
         """The JSON answer to GET path?params. When the store doesn't answer, the last answer
-        kept for it (self.stale says how old), else Unreachable."""
+        kept for it (self.stale says how old), else Unreachable. `timeout`: for a route that holds
+        the request (a long poll), its hold plus the usual time."""
         full = self._path(path, params)
         missed = None
         if self.down is None:
             try:
-                with self._request(full) as r:
+                with self._request(full, timeout=timeout) as r:
                     raw = r.read(16 << 20)
                 try:
                     body = json.loads(raw)

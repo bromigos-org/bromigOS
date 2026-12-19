@@ -767,7 +767,11 @@ class Host:
         return self.check()
 
     def asks(self, company, wait=ASK_WAIT_S):
-        got = self.store.get(f"/v1/t/{self._q(company)}/builders/asks", {"wait": wait}, cached=False)
+        # The store holds this request up to `wait` seconds while nothing is pending: the read waits that long, then the
+        # usual time. Until 2026-12-19 it waited the usual 10 s for a 20 s hold, so every quiet pass "failed" (The read
+        # operation timed out), the host backed off to five minutes, and an owner's ask waited for its next pass.
+        got = self.store.get(f"/v1/t/{self._q(company)}/builders/asks", {"wait": wait}, cached=False,
+                             timeout=wait + getattr(self.store, "timeout", 10))
         return [a for a in got.get("asks") or [] if isinstance(a, dict) and isinstance(a.get("ask_id"), str)]
 
     def _builder_fields(self, rec):

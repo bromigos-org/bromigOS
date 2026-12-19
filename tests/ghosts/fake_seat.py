@@ -9,6 +9,7 @@ import pathlib
 import re
 import secrets
 import threading
+import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -180,6 +181,7 @@ class StoreState:
         self.revoked = set()    # tokens answered 403 (revoked before their expiry)
         # VECTOR's builders (docs/builders.md; agents docs/sessions.md, "Builders"): the store's side
         self.builders_served = True     # False: an older store, which answers 404 to every builders route
+        self.holds = False              # True: with no ask pending, the asks route holds the request for `wait`, as the store does
         self.builders = []      # the store's builder rows
         self.asks = []          # {ask_id, op, builder_id, card, …, state: pending|taken|done|refused|failed}
         self.ask_who = {"asked_by": None}       # who the store says asked; VECTOR's ask that names nobody is refused
@@ -310,6 +312,12 @@ class StoreHandler(BaseHTTPRequestHandler):
             if method == "GET" and rest == ["asks"]:
                 if not st.seat:
                     return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "the builder host is VECTOR's seat"}})
+                if st.holds and not any(a["state"] == "pending" for a in st.asks):
+                    st.lock.release()
+                    try:
+                        time.sleep(float(qs.get("wait") or 0))
+                    finally:
+                        st.lock.acquire()
                 out = [a for a in st.asks if a["state"] == "pending"][:4]
                 for a in out:
                     a["state"] = "taken"
