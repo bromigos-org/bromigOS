@@ -61,20 +61,24 @@ class SharedRepair(unittest.TestCase):
         os.chmod(self.lab_bin, 0o755)
         self.pc = DOCTOR_TESTS.STAND_IN.Computer(self.root)   # resolved off, plain resolv.conf, the router answers
 
-    def spy(self, page):
-        """Wrap the page's repair_names (the real shared one keeps running) and count the calls."""
-        p = mock.patch.object(page, "repair_names", wraps=names_repair.repair_names)
-        s = p.start()
+    def page_with_spy(self, name, file, side_effect=None):
+        """Load a page while the shared module's repair_names is a spy (wrapping the real one unless
+        side_effect replaces it). The spy sits on bromigos_settings.names_repair, not on the page, so
+        only a page that calls the shared handler reaches it: a copy of the repair kept in the page,
+        under any name, never does."""
+        kw = {"side_effect": side_effect} if side_effect else {"wraps": names_repair.repair_names}
+        p = mock.patch.object(names_repair, "repair_names", **kw)
+        spy = p.start()
         self.addCleanup(p.stop)
-        return s
+        m = load(name, os.path.join(DESKTOP, "settings", "pages", file))
+        lab = mock.patch.object(m, "LAB_BIN", self.lab_bin)
+        lab.start()
+        self.addCleanup(lab.stop)
+        return m, spy
 
-    def doctor_fix(self):
+    def doctor_fix(self, side_effect=None):
         """Open Doctor on the broken lookup, click its one Fix and let every answer come in."""
-        m = load("lab_page_doctor_shared", os.path.join(DESKTOP, "settings", "pages", "_lab_doctor.py"))
-        p = mock.patch.object(m, "LAB_BIN", self.lab_bin)
-        p.start()
-        self.addCleanup(p.stop)
-        spy = self.spy(m)
+        m, spy = self.page_with_spy("lab_page_doctor_shared", "_lab_doctor.py", side_effect)
         ctx, group, rows = DOCTOR_TESTS.Ctx(self.pc, self.root), DOCTOR_TESTS.Group(), []
 
         def waiting(text=None):
@@ -86,11 +90,13 @@ class SharedRepair(unittest.TestCase):
         fixes[0][1][1]()
         return m, ctx, spy, group
 
-    def test_the_doctor_imports_the_shared_handler(self):
-        m = load("lab_page_doctor_shared", os.path.join(DESKTOP, "settings", "pages", "_lab_doctor.py"))
-        self.assertIs(m.repair_names, names_repair.repair_names)
-        self.assertIs(m.names_fix_command, names_repair.names_fix_command)
-        self.assertEqual(m.NAMES_FIX, names_repair.NAMES_FIX)
+    def test_the_doctors_fix_does_what_the_shared_handler_does(self):
+        """Change what the shared handler does: Doctor's Fix does that, and nothing of its own."""
+        def shared(ctx, refresh, *, lab_bin, before=None):
+            ctx.toast("the shared repair ran")
+        _, ctx, spy, _ = self.doctor_fix(side_effect=shared)
+        self.assertEqual(ctx.toasts, ["the shared repair ran"])
+        self.assertEqual(pkexecs(ctx), [], "no privileged command of Doctor's own")
 
     def test_the_doctors_fix_runs_through_the_shared_handler_once(self):
         m, ctx, spy, group = self.doctor_fix()
@@ -104,11 +110,7 @@ class SharedRepair(unittest.TestCase):
                       "the doctor runs again and shows the names lookup passing")
 
     def test_a_second_click_on_the_doctors_fix_while_it_runs_prompts_no_more(self):
-        m = load("lab_page_doctor_shared", os.path.join(DESKTOP, "settings", "pages", "_lab_doctor.py"))
-        p = mock.patch.object(m, "LAB_BIN", self.lab_bin)
-        p.start()
-        self.addCleanup(p.stop)
-        spy = self.spy(m)
+        m, spy = self.page_with_spy("lab_page_doctor_shared", "_lab_doctor.py")
         ctx, group, rows = DOCTOR_TESTS.Ctx(self.pc, self.root, hold=True), DOCTOR_TESTS.Group(), []
 
         def waiting(text=None):
@@ -128,12 +130,7 @@ class SharedRepair(unittest.TestCase):
     @unittest.skipUnless(HAVE_GTK, "GTK 4 and libadwaita's Python bindings aren't installed")
     def test_network_and_doctor_run_the_same_shared_repair(self):
         _, doctor_ctx, _, _ = self.doctor_fix()     # first: Network's repair mends the stand-in computer
-        net = load("network_page_shared", os.path.join(DESKTOP, "settings", "pages", "network.py"))
-        self.assertIs(net.repair_names, names_repair.repair_names)
-        p = mock.patch.object(net, "LAB_BIN", self.lab_bin)
-        p.start()
-        self.addCleanup(p.stop)
-        spy = self.spy(net)
+        net, spy = self.page_with_spy("network_page_shared", "network.py")
         ctx = DOCTOR_TESTS.Ctx(self.pc, self.root)
         refreshed = []
         page = types.SimpleNamespace(ctx=ctx, _names=lambda *a: refreshed.append(a))
@@ -144,6 +141,18 @@ class SharedRepair(unittest.TestCase):
         self.assertEqual(len(net_pkexecs), 1, "one privileged command, so one password prompt")
         self.assertEqual(refreshed, [()], "Network looks the names up again after the repair")
         self.assertEqual(net_pkexecs, pkexecs(doctor_ctx), "both pages run the very same repair")
+
+    @unittest.skipUnless(HAVE_GTK, "GTK 4 and libadwaita's Python bindings aren't installed")
+    def test_networks_fix_does_what_the_shared_handler_does(self):
+        """Change what the shared handler does: Network's Fix does that, and nothing of its own."""
+        def shared(ctx, refresh, *, lab_bin, before=None):
+            ctx.toast("the shared repair ran")
+        net, spy = self.page_with_spy("network_page_shared", "network.py", side_effect=shared)
+        ctx = DOCTOR_TESTS.Ctx(self.pc, self.root)
+        net.NetworkPage._names_fix(types.SimpleNamespace(ctx=ctx, _names=lambda *a: None))
+        self.assertEqual(spy.call_count, 1)
+        self.assertEqual(ctx.toasts, ["the shared repair ran"])
+        self.assertEqual(pkexecs(ctx), [], "no privileged command of Network's own")
 
 
 if __name__ == "__main__":
