@@ -1099,6 +1099,10 @@ ghost setup --claude --account ~/.claude-work
 `ghost doctor --models --check` shows the order they are used in. `ghost setup --claude --no-account
 ~/.claude-work` stops using one.
 
+Before ghost uses your Claude Code, it checks that the program keeps what ghost sends it as text, so that a file
+named with `@` in a message is not read into it. If the check fails, `ghost doctor --models` says why, usually that
+`claude update` is needed.
+
 ### A session in a sandbox
 
 For a repository you don't fully trust, start ghost with `--sandbox`: `ghost --sandbox run "..."`, or
@@ -1112,7 +1116,9 @@ On the terminal screen, the box has a terminal of its own: what it draws reaches
 write to your clipboard or send your terminal commands beyond the screen. Where no box can be made, ghost
 says why and starts nothing.
 
-Accounts you connected with an API key (`ghost setup accounts`) work in the sandbox too, with the key kept outside it.
+Accounts you connected with `ghost setup accounts` work in the sandbox too, with their keys and tokens kept outside it:
+API keys, and the ChatGPT and Copilot plans. Plans in the sandbox have been tried only against stand-in services so
+far; if a session on your plan fails there, run it without `--sandbox` and report it.
 
 `ghost --sandbox serve` runs `ghost serve` in the box for the repository you start it in, so BRODEC and
 `ghost ctl` can start and follow sandboxed sessions over the usual control socket. Inside the box, permission
