@@ -11,6 +11,8 @@ uniform vec4 u_sway;      // amplitude (uv), phase, top y px (free end), bottom 
 uniform vec4 u_grade;     // r, g, b multiplier, twilight 0..1
 uniform float u_flash;    // lightning: added light
 uniform float u_gain;     // a layer that glows with a signal (glow = { signal, min, max }), else 1
+uniform float u_cover;    // 1: the glow scales only the light; the layer still covers what's behind (glow.cover)
+uniform vec3 u_cool;      // the colour its light takes as the glow goes to 0 (glow.cool; white: none)
 uniform vec3 u_lift;      // daylight: ambient light added to the night-painted art
 uniform vec4 u_sky;       // is sky, horizon y px, twilight colour gain, -
 uniform vec3 u_twi;       // twilight colour
@@ -101,5 +103,6 @@ void main() {
         float f = 1.0 - exp(-(px.y - u_fog.x) / u_fog.y);
         c = mix(c, u_fogcol * a, f * u_fog.w);
     }
-    o = vec4(c, a) * u_gain;
+    c *= u_cool + (1.0 - u_cool) * clamp(u_gain, 0.0, 1.0);
+    o = vec4(c * u_gain, a * mix(u_gain, 1.0, u_cover));
 }

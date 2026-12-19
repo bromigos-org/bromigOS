@@ -947,8 +947,15 @@ class World:
             lv = float(sig.get(gw.get("signal", "net"), 0.0) or 0.0)
             gain = float(gw.get("min", 0.2)) + (float(gw.get("max", 1.0)) - float(gw.get("min", 0.2))) * lv
             p.f("u_gain", self._ease("glow_" + L.id, gain, self.frame_dt or 1.0, float(gw.get("ease", 3.0))))
+            # cover: only its light dims, it still hides what's behind (Cinder's lava over the
+            # foundry layer, which has the same river painted in); else the layer fades out with
+            # it. cool: the colour its light takes as it dims (hot metal cooling red)
+            p.f("u_cover", 1.0 if gw.get("cover") else 0.0)
+            p.f("u_cool", *[float(x) for x in (gw.get("cool") or [1.0] * 3)[:3]])
         else:
             p.f("u_gain", 1.0)
+            p.f("u_cover", 0.0)
+            p.f("u_cool", 1.0, 1.0, 1.0)
         self.fs.draw()
 
     def _inst_buf(self, pool, i, vs, fs, n):
