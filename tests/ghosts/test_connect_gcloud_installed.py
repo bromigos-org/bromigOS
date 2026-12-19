@@ -35,6 +35,8 @@ DENIED = ("ERROR: (gcloud.iam.service-accounts.describe) PERMISSION_DENIED: Perm
 NOT_FOUND = "ERROR: (gcloud.iam.service-accounts.get-iam-policy) NOT_FOUND: Unknown service account"
 # A JSON object that is not a Policy: the shape of an error body (https://cloud.google.com/apis/design/errors).
 ERROR_OBJECT = '{"error": {"code": 403, "status": "PERMISSION_DENIED"}}'
+# A binding without its members (a Binding always has `members`, https://cloud.google.com/iam/docs/reference/rest/v1/Policy).
+NO_MEMBERS = '{"bindings": [{"role": "roles/iam.workloadIdentityUser"}], "etag": "ACAB"}'
 
 # The stand-in program: FakeTools' answer to its own command line, unless the scenario names another;
 # every call it gets is kept, one JSON line each.
@@ -102,6 +104,9 @@ class Installed(unittest.TestCase):
         for what, answers in (("blank", [[SA_POLICY, EMAIL, 0, "", ""]]),
                               ("bindings false", [[SA_POLICY, EMAIL, 0, '{"bindings": false}', ""]]),
                               ("an error object", [[SA_POLICY, EMAIL, 0, ERROR_OBJECT, ""]]),
+                              ("a binding without members", [[SA_POLICY, EMAIL, 0, NO_MEMBERS, ""]]),
+                              ("version 2", [[SA_POLICY, EMAIL, 0, '{"version": 2, "etag": "ACAB"}', ""]]),
+                              ("an audit config not an object", [[SA_POLICY, EMAIL, 0, '{"auditConfigs": [false], "etag": "ACAB"}', ""]]),
                               ("not a list", [[SA_POLICY, EMAIL, 0, "[]", ""]]),
                               ("NOT_FOUND while the account lookup is denied", [[SA_DESCRIBE, EMAIL, 1, "", DENIED], [SA_POLICY, EMAIL, 1, "", NOT_FOUND]])):
             code, _out, err, tools = self.cli("--yes", "--no-pr", answers=answers)
@@ -112,6 +117,13 @@ class Installed(unittest.TestCase):
         for what, answers, name in (("bindings false", [[SA_POLICY, EMAIL, 0, '{"bindings": false}', ""]], "who may act as it"),
                                     ("blank policy", [[SA_POLICY, EMAIL, 0, "", ""]], "who may act as it"),
                                     ("an error object", [[SA_POLICY, EMAIL, 0, ERROR_OBJECT, ""]], "who may act as it"),
+                                    ("a binding without members", [[SA_POLICY, EMAIL, 0, NO_MEMBERS, ""]], "who may act as it"),
+                                    ("version 99", [[SA_POLICY, EMAIL, 0, '{"version": 99, "etag": "ACAB"}', ""]], "who may act as it"),
+                                    ("an audit config not an object", [[SA_POLICY, EMAIL, 0, '{"auditConfigs": [false], "etag": "ACAB"}', ""]],
+                                     "who may act as it"),
+                                    ("project policy NOT_FOUND", [[["gcloud", "projects", "get-iam-policy"], "", 1, "",
+                                                                   "ERROR: (gcloud.projects.get-iam-policy) NOT_FOUND: Requested entity was not found."]],
+                                     "roles on the project"),
                                     ("policy NOT_FOUND while the account lookup is denied",
                                      [[SA_DESCRIBE, EMAIL, 1, "", DENIED], [SA_POLICY, EMAIL, 1, "", NOT_FOUND]], "who may act as it"),
                                     ("policy denied while the account lookup is denied",
@@ -125,8 +137,10 @@ class Installed(unittest.TestCase):
             self.assertIn(f"{name}: could not be read", out, what)
             if name == "keys":
                 self.assertNotIn("keys: none", out, what)
-            else:
+            elif name == "who may act as it":
                 self.assertNotIn("who may act as it: nobody", out, what)
+            else:
+                self.assertNotIn("the project is not there", out, what)
 
 
 if __name__ == "__main__":

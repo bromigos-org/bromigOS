@@ -575,21 +575,30 @@ def _json(run, argv: list):
 def is_policy(found) -> bool:
     """Whether an answer is a whole IAM policy, as Google's Policy reference gives it
     (https://cloud.google.com/iam/docs/reference/rest/v1/Policy): an object with only the Policy's
-    fields, `version` (a number), `bindings`, `auditConfigs` (a list) and `etag` (a string), and at
-    least one of them (Google gives `{"etag": "ACAB"}` for a policy with no bindings); its `bindings`,
-    when there, a list of objects, each with a `role` string, its `members` a list of strings, and
-    its `condition`, when there, an object. Anything else, `{"bindings": false}`, `{}` or an error
-    body such as `{"error": {"code": 403}}` too, is not a policy and is never read as one that gives
-    nothing (bromigOS#666)."""
+    fields, `version` (0, 1 or 3), `bindings`, `auditConfigs` and `etag` (a string), and at least one
+    of them (Google gives `{"etag": "ACAB"}` for a policy with no bindings); its `bindings`, when
+    there, a list of objects, each with a `role` string and its `members`, a list of strings, and
+    its `condition`, when there, an object; its `auditConfigs`, when there, a list of objects, each
+    with `service` a string and `auditLogConfigs` a list of objects with a `logType` string. Anything
+    else, `{"bindings": false}`, `{}`, a binding without its members or an error body such as
+    `{"error": {"code": 403}}` too, is not a policy and is never read as one that gives nothing
+    (bromigOS#666)."""
     if not isinstance(found, dict) or not found or set(found) - {"version", "bindings", "auditConfigs", "etag"}:
         return False
-    if not isinstance(found.get("version", 0), int) or isinstance(found.get("version"), bool) \
-            or not isinstance(found.get("etag", ""), str) or not isinstance(found.get("auditConfigs", []), list):
+    version = found.get("version", 0)
+    if isinstance(version, bool) or version not in (0, 1, 3) or not isinstance(found.get("etag", ""), str):
+        return False
+    audits = found.get("auditConfigs", [])
+    if not isinstance(audits, list) or not all(
+            isinstance(a, dict) and isinstance(a.get("service", ""), str) and isinstance(a.get("auditLogConfigs", []), list)
+            and all(isinstance(c, dict) and isinstance(c.get("logType"), str)
+                    and isinstance(c.get("exemptedMembers", []), list) for c in a.get("auditLogConfigs", []))
+            for a in audits):
         return False
     bindings = found.get("bindings", [])
     return isinstance(bindings, list) and all(
         isinstance(b, dict) and isinstance(b.get("role"), str) and b["role"]
-        and isinstance(b.get("members", []), list) and all(isinstance(m, str) for m in b.get("members", []))
+        and isinstance(b.get("members"), list) and all(isinstance(m, str) for m in b["members"])
         and isinstance(b.get("condition", {}), dict) for b in bindings)
 
 
@@ -1434,7 +1443,7 @@ def show(run, doc: dict, project: str) -> tuple[list, bool]:
         return sorted({m for b in found.get("bindings") or [] if b.get("role") == role for m in b.get("members") or []})
     read(["gcloud", "projects", "get-iam-policy", project], "roles on the project", lambda found: ", ".join(sorted(
         {str(b.get("role")) + (" (under a condition)" if b.get("condition") else "") for b in found.get("bindings") or []
-         if member in (b.get("members") or [])})) or "none", "the project is not there", fits=is_policy)
+         if member in (b.get("members") or [])})) or "none", "the project is not there", may_be_gone=False, fits=is_policy)
     act = (doc.get("roles") or {}).get("act") or {}
     if act:
         read(["gcloud", "iam", "roles", "describe", act["id"], f"--project={project}"], f"its acts ({act['id']})",

@@ -30,9 +30,12 @@ UNAVAILABLE = "ERROR: (gcloud.iam.service-accounts.get-iam-policy) UNAVAILABLE: 
 # Not a policy: blank, a half answer, not JSON, and JSON of another shape.
 BAD_ANSWERS = (("blank", (0, "", "")), ("not JSON", (0, "{bindings: [", "")), ("a list", (0, "[]", "")),
                ("null", (0, "null", "")), ("a string", (0, '"bindings"', "")), ("a number", (0, "0", "")))
-# JSON objects that are still not a Policy (only its fields `version`, `bindings`, `auditConfigs` and
-# `etag`, at least one of them; `bindings` a list of objects, each a `role` string and `members` a list
-# of strings): never one that gives nothing.
+# JSON objects that are still not a Policy (only its fields `version` (0, 1 or 3), `bindings`,
+# `auditConfigs` and `etag`, at least one of them; `bindings` a list of objects, each a `role` string
+# and `members` a list of strings; `auditConfigs` a list of AuditConfig objects): never one that gives
+# nothing. Google's reference for each: https://cloud.google.com/iam/docs/reference/rest/v1/Policy
+# (Policy, Binding, AuditConfig, AuditLogConfig; IAM API v1, read 2026-12-19 from the reference as
+# cited by this repository; no network in this run, Google not called live, CR-12).
 MALFORMED = (("bindings false", (0, '{"bindings": false}', "")), ("bindings an object", (0, '{"bindings": {}}', "")),
              ("a binding not an object", (0, '{"bindings": [1]}', "")),
              ("a binding without a role", (0, '{"bindings": [{"members": ["user:a@example.com"]}]}', "")),
@@ -44,7 +47,18 @@ MALFORMED = (("bindings false", (0, '{"bindings": false}', "")), ("bindings an o
              ("an error beside empty bindings", (0, '{"bindings": [], "error": {"code": 403}}', "")),
              ("an empty object", (0, "{}", "")), ("etag not a string", (0, '{"etag": 5}', "")),
              ("version not a number", (0, '{"version": "1", "etag": "ACAB"}', "")),
-             ("auditConfigs not a list", (0, '{"auditConfigs": {}, "etag": "ACAB"}', "")))
+             ("auditConfigs not a list", (0, '{"auditConfigs": {}, "etag": "ACAB"}', "")),
+             # A binding always carries its members; one without them says nothing of who holds the role.
+             ("a binding without members", (0, '{"bindings": [{"role": "roles/iam.workloadIdentityUser"}], "etag": "ACAB"}', "")),
+             # The Policy's `version` is 0, 1 or 3; Google gives no other.
+             ("version 2", (0, '{"version": 2, "etag": "ACAB"}', "")), ("version 99", (0, '{"version": 99, "etag": "ACAB"}', "")),
+             ("version true", (0, '{"version": true, "etag": "ACAB"}', "")),
+             # An AuditConfig is an object: `service` a string, `auditLogConfigs` a list of objects with a `logType` string.
+             ("an audit config not an object", (0, '{"auditConfigs": [false], "etag": "ACAB"}', "")),
+             ("an audit config's service not a string", (0, '{"auditConfigs": [{"service": 7}], "etag": "ACAB"}', "")),
+             ("an audit log config not an object", (0, '{"auditConfigs": [{"service": "allServices", "auditLogConfigs": [1]}], "etag": "ACAB"}', "")),
+             ("an audit log config without a logType",
+              (0, '{"auditConfigs": [{"service": "allServices", "auditLogConfigs": [{"exemptedMembers": []}]}], "etag": "ACAB"}', "")))
 POLICY_ANSWERS = BAD_ANSWERS + MALFORMED
 
 
@@ -176,10 +190,21 @@ class Show(GcloudCase):
         self.assertIn("keys: none: the account is not there", out)
         self.assertTrue(any(c[:4] == SA_DESCRIBE and EMAIL in c for c in tools.calls), "the account itself was looked up")
 
+    def test_the_project_policy_not_found_is_unread(self):
+        """The project is the one being shown: NOT_FOUND on its policy (Google answers a project it
+        does not know with a denial, not NOT_FOUND) is a read that failed, never "not there"."""
+        tools = FakeTools(set_up=True)
+        code, out, _err = self.show(answering(tools, ["gcloud", "projects", "get-iam-policy"],
+                                              (1, "", "ERROR: (gcloud.projects.get-iam-policy) NOT_FOUND: Requested entity was not found.")))
+        self.assertEqual(code, G.DENIED, out)
+        self.assertIn("roles on the project: could not be read", out)
+        self.assertNotIn("the project is not there", out)
+
     def test_an_empty_policy_is_still_nobody(self):
         """What Google gives for a policy with no bindings, `{"etag": "ACAB"}` (with `version` too,
         or the stand-in's `{"bindings": []}`), is read as giving nothing, as before."""
-        for answer in ('{"etag": "ACAB"}', '{"version": 1, "etag": "BwXhqDxyz"}', '{"bindings": []}'):
+        for answer in ('{"etag": "ACAB"}', '{"version": 1, "etag": "BwXhqDxyz"}', '{"bindings": []}', '{"version": 3, "etag": "ACAB"}',
+                       '{"auditConfigs": [{"service": "allServices", "auditLogConfigs": [{"logType": "DATA_READ"}]}], "etag": "ACAB"}'):
             tools = FakeTools(set_up=True)
             code, out, _err = self.show(answering(tools, SA_POLICY, (0, answer, "")))
             self.assertEqual(code, 0, f"{answer}: {out}")
