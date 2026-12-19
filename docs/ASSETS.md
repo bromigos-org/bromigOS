@@ -408,18 +408,12 @@ resized to WebP for the repository.
     offscreen with demo readings (`tools/screenshots/panel-pictures.py`, `panels-cinder`)
 - **Offscreen renders by bromigOS's own test tools.** No faces and no real hostnames, except
   the public roster's ghosts in the shift's pictures.
-  - `shift-window.webp` (also in the manual's images): the shift window on REDLINE's session,
-    drawn from the made-up example-co fixture in a private headless weston
-    (`bromigos shift render window OUT --demo homelab/tests/fixtures/shift/example-co.json
-    --route /c/example-co/s/GS-226/event/6`), 1600 wide. The faces are the public roster's
-  - `shift-command-center.webp` (also in the manual's images) and `shift-calendar.webp`: the
-    shift window's Command Center and its calendar's week, drawn from the made-up example-co
-    and other-co fixture (`homelab/tests/fixtures/shift/example-co.command.json`) in a private
-    headless weston (`bromigos shift render window OUT --demo
-    homelab/tests/fixtures/shift/example-co.json --route command`, and `--route calendar`),
-    1400 wide. The faces are the public roster's.
-  - `shift-crew.webp`: the shift window's crew across example-co and other-co, drawn the same way
-    (`--route crew`), 1400 wide. The faces are the public roster's.
+  - `shift-window.webp`, `shift-command-center.webp` (both also in the manual's images),
+    `shift-calendar.webp` and `shift-crew.webp`: BRODEC desktop at one session, its Home (the
+    Command Center), its Library › Calendar week and its crew (Board, By ghost), drawn by
+    BRODEC's own headless render tool (`desktop/tools/render.sh --scenario route`, and
+    `--scenario calendar --sizes 1600x1000`) from BRODEC's made-up sample store (Example Co and
+    Night Block), scaled to 1400 wide. bromigOS has no shift window of its own any more.
   - `command-center-tour.webp` (also in the manual's images) and `desktop-tour.webp` (the README's
     tour of the desktop, the shift, the Command Center, the themes and Tidewell): short
     animated WebP loops cut from the pictures in this folder by `tools/media/clip.py`, from the
@@ -473,16 +467,15 @@ no likeness and no lab hosts.
 - **`den-tv-guide.webp`**, on the Themes and worlds page. The standalone Den TV channel guide with made-up channels and generated stripe posters from a stand-in Jellyfin, drawn in
   a headless weston (`desktop/tests/test_den_tv_guide.py`), cropped. The same picture as
   the docs'.
-- **`shift-command-center.webp`**, on The Command Center page. The shift window's Command Center on
-  the made-up example-co and other-co fixture (`bromigos shift render window --route command`, in
-  a headless weston). The same picture as the docs'.
+- **`shift-command-center.webp`**, on The Command Center page. BRODEC's Home, the Command Center,
+  on BRODEC's made-up sample store (BRODEC's `render.sh --scenario route`). The same picture as
+  the docs'.
 - **`command-center-tour.webp`**, on The Command Center page. The Command Center, the calendar's week,
   the crew and one session as a short animated loop, cut from the docs' pictures by
   `tools/media/clip.py` (`tools/media/clips/clip-command-center.json`). The same picture as the
   docs'.
-- **`shift-window.webp`**, on The shift page. The shift window on the made-up example-co
-  fixture (`bromigos shift render window`, in a headless weston). The same picture as the
-  docs'.
+- **`shift-window.webp`**, on The shift page. BRODEC at one session, on BRODEC's made-up sample
+  store (BRODEC's `render.sh --scenario route`). The same picture as the docs'.
 - **`shift-desk.webp`**, on The shift page. The shift on the desktop: the bar's island,
   Peek and a ghost's notice, on the made-up example-co shift, over the Wick
   (`tools/screenshots/render.py`, `shift-desk`). The same picture as the docs'. The faces

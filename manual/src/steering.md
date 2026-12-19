@@ -10,16 +10,16 @@ This page lists each way to steer, and where you can do it. It assumes you've se
 
 ## What you can do, and where
 
-| You want to | The shift window | The lab console | A terminal | The Lab board |
+| You want to | BRODEC | The lab console | A terminal | The Lab board |
 |---|---|---|---|---|
 | [Answer a question](#answer-a-question) | Yes | <kbd>a</kbd> | `bromigos ghosts answer` | The lab's owner |
-| [Leave a note](#leave-a-note) | **Queue** | <kbd>q</kbd> | `bromigos ghosts send` | No |
-| [Tell VECTOR what to do](#tell-vector-what-to-do) | The direction bar | No | `bromigos ghosts direct` | Only a card's own choices |
-| [Rate finished work](#rate-finished-work) | 👍, 👎, 💬 | No | `bromigos ghosts feedback` | No |
-| [Take the wheel or stop it](#take-the-wheel-or-stop-it) | **Take the wheel**, **Stop** | <kbd>s</kbd>, <kbd>Enter</kbd> | `bromigos ghosts show` says where | No |
+| [Leave a note](#leave-a-note) | The session's **Talk to** box | <kbd>q</kbd> | `bromigos ghosts send` | No |
+| [Tell VECTOR what to do](#tell-vector-what-to-do) | Talk to VECTOR, on Home | No | `bromigos ghosts direct` | Only a card's own choices |
+| [Rate finished work](#rate-finished-work) | 👍, 👎, **Comment** | No | `bromigos ghosts feedback` | No |
+| [Take the wheel or stop it](#take-the-wheel-or-stop-it) | **Take the wheel**, **Stop**, **Pause** | <kbd>s</kbd>, <kbd>Enter</kbd> | `bromigos ghosts show` says where | No |
 
 The bar's pill, Peek and the notices don't steer anything themselves. Clicking the pill opens
-[Peek](shift.md#peek). Its **Open** takes you to the right place in the shift window, its
+[Peek](shift.md#peek). Its **Open** takes you to the right place in BRODEC, its
 **Attach** opens a session where it lives, such as its terminal pane, and **Later** closes
 Peek. Clicking a [notice](shift.md#notices) opens the request or the session. Your phone can
 answer questions too.
@@ -33,8 +33,8 @@ a *request*, with a short id such as `Q-41`. Requests head **Needs you** everywh
 nobody answers before a request expires, the work waits. Nothing is approved because time
 ran out.
 
-- **In the shift window**, on the Command Center, pick an option and click **Answer**. In the
-  shift view, a question opens as a card with its options, a box for a note, and **Answer**.
+- **In BRODEC**, on Home's **Needs you** or on the session's page, press the option you choose:
+  that's your answer.
 - **In the lab console's Shift tab**, select the question and press <kbd>a</kbd>.
 - **In a terminal**, run `bromigos ghosts answer Q-41 --choice support`. It prints the whole
   request before it sends anything. See [Answer what they ask](ghosts.md#answer-what-they-ask).
@@ -48,9 +48,8 @@ first, on the phone or the watch, you're told who answered, and where.
 
 Some requests are *reserved*: money, arming, funds, legal terms, secrets, and sending
 something in your name. Only the company's owner answers those, and no option approves them.
-The options are things like "I'll do it myself", an alternative, or no. In the Command
-Center, a reserved request has **Answer in its card** instead of options. Its card asks you to
-type its short id before it sends. A request that isn't yours to answer says "Not yours to
+The options are things like "I'll do it myself", an alternative, or no. In BRODEC, a
+reserved request asks you to type its short id before it sends. A request that isn't yours to answer says "Not yours to
 answer: an owner's call."
 
 ## Leave a note
@@ -59,8 +58,8 @@ A *note* tells a session something without stopping it, such as "the API moved t
 information for the ghost, never an instruction, and it never answers a request. It reaches
 the session between its turns.
 
-- **In the shift window**, open the session. In the box at its foot, choose **Queue**, type
-  the note and press <kbd>Enter</kbd>.
+- **In BRODEC**, open the session. In its **Talk to** box, type the note and press
+  <kbd>Enter</kbd>. Tick **Steer** when it must say what it changes, or why it can't.
 - **In the lab console's Shift tab**, press <kbd>q</kbd> on the session.
 - **In a terminal**, run:
 
@@ -80,25 +79,21 @@ VECTOR, the desktop's AI assistant, hands out your ghosts' work. Tell him what y
 he decides who does it, within your company's rules. It's the same as saying it in your
 BRODEC chat.
 
-- **In the shift window**, type in the direction bar along the bottom of
-  [the Command Center](command-center.md#tell-vector-something), such as "pause the research
-  job", and press <kbd>Enter</kbd>. The pill at its left picks the company.
+- **In BRODEC**, type in the box under VECTOR's brief on
+  [Home](command-center.md#tell-vector-something), such as "pause the research job", and press
+  <kbd>Enter</kbd>, or say it. He works out which company it's for.
 - **In a terminal**, run:
 
   ```bash
   bromigos ghosts direct "pause the research job" --company example-co
   ```
 
-The window then says "Sent to VECTOR for Example Co. He answers in your chat." Nothing starts
-unless the company's rules allow it.
+He answers in your chat with him. Nothing starts unless the company's rules allow it.
 
 The Lab board has no box to type in. Some of its cards send their choice to VECTOR for you,
 such as a failed job's **Run it again** or a proposal's **Accept**. That works only for the
 lab's owner, signed in with their Bromigos account. The card then says "Sent to VECTOR: he'll
 do it and tell you here."
-
-The shift view of the window also has a box at the bottom left. What you type there goes to
-VECTOR on this desktop (`bromigos vector ask`), and he answers in his own console.
 
 ## Rate finished work
 
@@ -107,8 +102,8 @@ A rating changes nothing by itself. When the same thing keeps coming up, VECTOR 
 change, such as new instructions for a job, and asks you first in **Needs you**. That may
 never happen, so don't wait for it to know that your rating counted.
 
-- **In the shift window**, find the work under **Done since you last looked**. Click 👍 or
-  👎. Click 💬 to add a few words, such as "too long", then **Send**.
+- **In BRODEC**, find the work under **Done** on Home. Click 👍 or 👎. Click **Comment** to
+  add a few words, such as "too long", then send them.
 - **In a terminal**, rate a session, a scheduled job or a ghost:
 
   ```bash
@@ -118,12 +113,11 @@ never happen, so don't wait for it to know that your rating counted.
 
 ### Check that it was recorded
 
-- **In the window**, a line appears under the card at once: "Kept. It changes nothing by
-  itself; when it repeats, VECTOR proposes a change and asks you." If you'd already given the
-  same rating, it says "You'd said that already." If the store refused it, the line is red and
-  says why.
-- **Later**, close the window and open it again. The thumb you chose is still lit while the
-  work is under **Done since you last looked**. The store sends your rating back with it.
+- **In BRODEC**, a line appears under the card at once: "Thanks: VECTOR's lead reads it with
+  the rest of this week's feedback." If the store refused it, the line says why, such as "Only
+  the company's owners give feedback."
+- **Later**, close BRODEC and open it again. The thumb you chose is still lit while the
+  work is under **Done**. The store sends your rating back with it.
 - **In a terminal**, the command prints what it kept, such as "Kept: thumbs down on GS-12
   (example-co)." Add `--json` to see the store's `status` and the rating's `feedback_id`.
 
@@ -140,10 +134,11 @@ where:
 
 bromigOS opens that place for you:
 
-- **In the shift window**, open the session. **Take the wheel** opens it where you drive it.
-  **Stop**, the button with a square, opens the place where it can be stopped. Hover over
-  either to read where, in the store's words. A button is greyed out when the session names no such
-  place. **Watch** follows its events in a terminal, and never takes control.
+- **In BRODEC**, open the session. **Take the wheel** opens it where you drive it. **Stop**, the
+  button with a square, asks first, then sends the stop with the store's own sentence for what
+  will happen; **Pause** and **Resume** do the same. Hover over each to read what it does. A
+  button is greyed out when the session can't do it. **Watch it live** follows what it's doing,
+  line by line, and never takes control.
 - **In the lab console's Shift tab**, <kbd>s</kbd> opens the place where the session is
   steered, and <kbd>Enter</kbd> opens it where it lives.
 - **In a terminal**, `bromigos ghosts show GS-12` lists "What you can do, and where". Its

@@ -1,5 +1,6 @@
-"""The shift on the desktop: what the bar, the Peek popover, the shift window, the Shift panel
-and the Swarm and Lab decks share (docs/shift.md, "On the desktop").
+"""The shift on the desktop: what the bar, the Peek popover, the notices, the Shift panel and
+the Swarm and Lab decks share (docs/shift.md, "On the desktop"). The shift itself is BRODEC's:
+every one of them opens BRODEC at the same route.
 
 They all read the same snapshot, so they all say the same thing at the same moment:
 
@@ -9,9 +10,10 @@ They all read the same snapshot, so they all say the same thing at the same mome
   bar(snap)            the bar module's JSON: the island's counts at EMBER level (one Spark
                        when they change), a sentence-case hint, or "" (hidden) when no
                        store is set up
-  open_route(route)    open the shift window at a session or event: every entry point
-                       (bar, Peek, Shift panel, Swarm, Lab deck, a bromigos-shift: link)
-                       ends here, so they all land on the same named place
+  open_route(route)    open BRODEC at a session, an event, a question or a page (home,
+                       calendar, crew): every entry point (bar, Peek, notices, Shift panel,
+                       Swarm, Lab deck, a bromigos-shift: link) ends here, so they all land
+                       on the same named place
   open_place(place)    a session's native place: the browser, a Herdr pane in a terminal,
                        or BRODEC desktop
   prefs()              this computer's choices (~/.config/bromigos/shift.toml): the bar
@@ -56,7 +58,11 @@ SCHEMA = 1
 PREFS = "~/.config/bromigos/shift.toml"
 ROWS = 12                                 # sessions a snapshot keeps for the bar, Peek and panels
 INTERACTIVE_DETAILS = 8                   # local sessions whose pane a snapshot looks up (Swarm)
-APP_ID = "org.bromigos.Shift"
+# The one app the shift opens in: BRODEC desktop (brodec-desktop --open --route, its route.rs).
+APP_ID = "ai.brodec.Desktop"
+BRODEC = "brodec-desktop"
+NO_BRODEC = ("The shift opens in BRODEC, and BRODEC desktop isn't installed on this computer: "
+             "install brodec-desktop (sudo pacman -S brodec-desktop).")
 BRODEC_APP = "ai.brodec.Desktop"
 
 
@@ -278,7 +284,7 @@ def age_words(snap, now=None):
 # EMBER: the counts, no motion but one Spark when they change. Colours are the Wick's;
 # bromigos_theme.retint() maps them to the theme's
 NEED, WORK, UNREAD, MUTED = "#d4af37", "#39ff14", "#3fe0c5", "#7e927e"
-TIP_KEYS = "Click for Peek · right-click opens the shift window · middle-click opens its settings"
+TIP_KEYS = "Click for Peek · right-click opens BRODEC · middle-click opens its settings"
 
 
 def _plural(n, one, many):
@@ -408,14 +414,42 @@ def _bromigos():
     return shutil.which("bromigos") or ""
 
 
+_TAKES_ROUTES = {}
+
+
+def brodec_takes_routes(exe):
+    """Whether this BRODEC opens at a route (`--route`, brodec#1158); an older one opens on
+    Home. Asked once: `--help-all` is answered by the command itself, starting nothing."""
+    if exe not in _TAKES_ROUTES:
+        try:
+            out = subprocess.run([exe, "--help-all"], capture_output=True, text=True, timeout=5,
+                                 stdin=subprocess.DEVNULL).stdout
+        except (OSError, subprocess.SubprocessError):
+            out = ""
+        _TAKES_ROUTES[exe] = "--route" in out
+    return _TAKES_ROUTES[exe]
+
+
+def brodec_argv(route=None, ref=None):
+    """The command that opens BRODEC at a route (or a native ref it resolves; with neither, the
+    Command Center on Home), or None when BRODEC desktop isn't installed."""
+    exe = shutil.which(BRODEC)
+    if not exe:
+        return None
+    if not brodec_takes_routes(exe):
+        return [exe, "--open"]
+    if ref and not route:
+        return [exe, "--open", "--ref", ref]
+    return [exe, "--open", "--route", route or "command"]
+
+
 def open_route(route=None, ref=None):
-    """Open the shift window at a route (or a native ref it resolves, or the last shift)."""
-    argv = ([_bromigos(), "shift", "open"] if _bromigos() else
-            [os.path.join(HERE, "..", "bin", "bromigos-shift"), "open"])
-    if route:
-        argv.append(route)
-    elif ref:
-        argv += ["--ref", ref]
+    """Open BRODEC at a route: a session, one of its events or questions, home, calendar or crew
+    (or a native ref it resolves). Without BRODEC, a notice says how to get it; False."""
+    argv = brodec_argv(route, ref)
+    if argv is None:
+        spawn(["notify-send", "--app-name=Shift", "--icon=bromigos-shift", "BRODEC isn't installed", NO_BRODEC])
+        return False
     return spawn(argv)
 
 

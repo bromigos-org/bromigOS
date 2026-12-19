@@ -22,27 +22,11 @@ run = "tools/screenshots/render.py {out} --only {ids} --catalog live/lore/catalo
 heavy = true
 needs = ["kwin_wayland", "Hyprland", "waybar", "grim", "kitty", "weston", "qemu + OVMF (boot-menu)", "a GPU with EGL", "tesseract"]
 
-[jobs.shift-window]
-run = "tools/media/weston-run.sh --size 1400x900 -- python3 desktop/bin/bromigos-shift render window {out}/out.png --demo homelab/tests/fixtures/shift/example-co.json --route /c/example-co/s/GS-226/event/6"
-needs = ["weston"]
-
-[jobs.shift-command-center]
-run = "tools/media/weston-run.sh --size 1400x900 -- python3 desktop/bin/bromigos-shift render window {out}/out.png --demo homelab/tests/fixtures/shift/example-co.json --route command"
-needs = ["weston"]
-
-[jobs.shift-calendar]
-run = "tools/media/weston-run.sh --size 1400x900 -- python3 desktop/bin/bromigos-shift render window {out}/out.png --demo homelab/tests/fixtures/shift/example-co.json --route calendar"
-needs = ["weston"]
-
 [jobs.clips]
 shell = true
 # Tours cut from the committed stills (their own assets keep them fresh): one storyboard per clip.
 run = "for c in ${MEDIA_IDS//,/ }; do python3 tools/media/clip.py tools/media/clips/$c.json {out}; done"
 needs = ["ffmpeg with libx264 and libwebp"]
-
-[jobs.shift-crew]
-run = "tools/media/weston-run.sh --size 1400x900 -- python3 desktop/bin/bromigos-shift render window {out}/out.png --demo homelab/tests/fixtures/shift/example-co.json --route crew"
-needs = ["weston"]
 
 [jobs.settings]
 # One picture per page: {ids} is the pages.
@@ -330,55 +314,47 @@ motion = "webp"
 [[assets]]
 id = "shift-window"
 out = ["docs/images/shift-window.webp", "manual/src/images/shift-window.webp"]
-shows = "The shift window on REDLINE's session, example-co fixture"
+shows = "BRODEC's session page, opened at /c/example-co/s/GS-226 (BRODEC's sample store)"
 shown_in = ["docs/shift.md", "manual/src/lab.md"]
-how = "render"
-job = "shift-window"
-pick = "out.png"
-post = ["width 1600", "quality 86"]
-sources = ["desktop/lib/bromigos_shiftwin.py", "desktop/lib/bromigos_ghostui.py", "desktop/lib/bromigos_shiftcc.py", "homelab/tests/fixtures/shift/", "desktop/art/ghosts/"]
-route = "/c/example-co/s/GS-226/event/6"
+how = "hand"
+sources = ["homelab/tests/fixtures/shift/"]
+upstream = "brodec:engine/crates/brodec-desktop/src/"
+note = "BRODEC desktop/tools/render.sh --scenario route (W-route-session), scaled to 1400 wide"
 
 [[assets]]
 id = "shift-command-center"
 out = ["docs/images/shift-command-center.webp", "manual/src/images/shift-command-center.webp"]
-shows = "The shift window's Command Center across example-co and other-co"
+shows = "BRODEC's Home: the Command Center across Example Co and Night Block (BRODEC's sample store)"
 shown_in = ["docs/shift.md", "manual/src/lab.md"]
-how = "render"
-job = "shift-command-center"
-pick = "out.png"
-post = ["width 1400", "quality 86"]
-sources = ["desktop/lib/bromigos_shiftwin.py", "desktop/lib/bromigos_ghostui.py", "desktop/lib/bromigos_shiftcc.py", "homelab/tests/fixtures/shift/", "desktop/art/ghosts/"]
-route = "command"
+how = "hand"
+sources = ["homelab/tests/fixtures/shift/"]
+upstream = "brodec:engine/crates/brodec-desktop/src/"
+note = "BRODEC desktop/tools/render.sh --scenario route (W-route-command), scaled to 1400 wide"
 
 [[assets]]
 id = "shift-calendar"
 out = ["docs/images/shift-calendar.webp"]
-shows = "The Command Center's calendar week"
+shows = "BRODEC's Library › Calendar, the week, every company's runs, deadlines and tickets (BRODEC's sample store)"
 shown_in = ["docs/shift.md", "manual/src/lab.md"]
-how = "render"
-job = "shift-calendar"
-pick = "out.png"
-post = ["width 1400", "quality 86"]
-sources = ["desktop/lib/bromigos_shiftwin.py", "desktop/lib/bromigos_ghostui.py", "desktop/lib/bromigos_shiftcc.py", "homelab/tests/fixtures/shift/", "desktop/art/ghosts/"]
-route = "calendar"
+how = "hand"
+sources = ["homelab/tests/fixtures/shift/"]
+upstream = "brodec:engine/crates/brodec-desktop/src/"
+note = "BRODEC desktop/tools/render.sh --scenario calendar --sizes 1600x1000 (W-calendar-week), scaled to 1400 wide"
 
 [[assets]]
 id = "shift-crew"
 out = ["docs/images/shift-crew.webp"]
-shows = "The crew across every company"
+shows = "BRODEC's Board, By ghost: every company's ghosts (BRODEC's sample store)"
 shown_in = ["docs/shift.md", "manual/src/lab.md"]
-how = "render"
-job = "shift-crew"
-pick = "out.png"
-post = ["width 1400", "quality 86"]
-sources = ["desktop/lib/bromigos_shiftwin.py", "desktop/lib/bromigos_ghostui.py", "desktop/lib/bromigos_shiftcc.py", "homelab/tests/fixtures/shift/", "desktop/art/ghosts/"]
-route = "crew"
+how = "hand"
+sources = ["homelab/tests/fixtures/shift/"]
+upstream = "brodec:engine/crates/brodec-desktop/src/"
+note = "BRODEC desktop/tools/render.sh --scenario route (W-route-crew)"
 
 [[assets]]
 id = "clip-command-center"
 out = ["docs/images/command-center-tour.webp", "manual/src/images/command-center-tour.webp"]
-shows = "A 13-second tour of the Command Center: Needs you, the calendar, the crew, one session (animated WebP)"
+shows = "A 13-second tour of BRODEC: the Command Center, the calendar, the crew, one session (animated WebP)"
 shown_in = ["docs/shift.md", "manual/src/lab.md"]
 how = "clip"
 job = "clips"

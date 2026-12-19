@@ -23,7 +23,7 @@ rules): the ghost's face as a round icon (a public ghost's, bromigos_ghostui.fac
 question as the title (the request's own words, read from the store), the because line under
 it, and "Shift · company · ghost" above. A question that needs you is amber, not the critical
 red. Clicking a banner (dunst's left click: its default action, then close) opens its route
-in the shift window. Nothing here answers anything.
+in BRODEC. Nothing here answers anything.
 """
 import json
 import os

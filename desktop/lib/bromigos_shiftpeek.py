@@ -1,4 +1,4 @@
-"""The bar's Peek (`bromigos shift peek`): the shift at a glance before you open the window
+"""The bar's Peek (`bromigos shift peek`): the shift at a glance before you open BRODEC
 (docs/shift.md, "On the desktop").
 
 A GLOW popup under the bar in the Ghost UI's shapes (bromigos_ghostui; docs/DRIFTGLASS.md,
@@ -7,7 +7,7 @@ A GLOW popup under the bar in the Ghost UI's shapes (bromigos_ghostui; docs/DRIF
 its top finding), then face rows grouped Needs you, Working and Unread. With a store that has
 the Command Center, its head counts what needs you in every company (a chip a company), and its
 card is the most urgent thing in any of them. Every row opens the
-same route in the shift window; Open on the card does too, Attach opens the session's own
+same route in BRODEC; Open on the card does too, Attach opens the session's own
 place, Later closes Peek. Closing is the kit's: Esc, the bar item again, or a click anywhere
 else.
 """
@@ -20,11 +20,13 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import bromigos_ghostui as G  # noqa: E402
-import bromigos_shiftcc as CC  # noqa: E402
 import bromigos_shiftdesk as D  # noqa: E402
 from bromigos_popup import Outside, Shell, load_gtk  # noqa: E402
 
 S = D.S
+# Company colours, by the store's `color` index: hues that stay clear of the states' colours
+# (amber needs you, green working, red failed) on every world's dark surfaces.
+COMPANY_HUES = ("#3fe0c5", "#b48cff", "#ff8fb1", "#7ab8ff", "#c6f06a", "#ffa05c", "#4fd1d9", "#e6d29a")
 WIDTH = 420
 APP_ID = "org.bromigos.ShiftPeek"
 NAMESPACE = "bromigos-shift-peek"
@@ -90,7 +92,7 @@ class Peek:
         self.win.set_resizable(False)
         sh.style(self.win.get_display())
         prov = Gtk.CssProvider()
-        css = EXTRA_CSS + CC.company_css()
+        css = EXTRA_CSS + company_css()
         prov.load_from_string(css) if hasattr(prov, "load_from_string") else prov.load_from_data(css.encode())
         Gtk.StyleContext.add_provider_for_display(self.win.get_display(), prov,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 2)
@@ -225,7 +227,7 @@ class Peek:
             card.append(self._why(why))
         route = S.route(self.snap["tenant"], v["session_id"]) + f"/request/{v['short']}" if v.get("session_id") else None
         acts = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, margin_top=2)
-        self.first = self._pill("Open", "primary", "Read it and answer in the shift window", lambda: self.go(route))
+        self.first = self._pill("Open", "primary", "Read it and answer in BRODEC", lambda: self.go(route))
         acts.append(self.first)
         acts.append(self._pill("Later", "quiet", "Close Peek; it stays in Needs you", self.close))
         card.append(acts)
@@ -246,7 +248,7 @@ class Peek:
         if t.get("why"):
             card.append(self._why(t["why"]))
         acts = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, margin_top=2)
-        self.first = self._pill("Open", "primary", "Open it in the shift window", lambda: self.go(t.get("open")))
+        self.first = self._pill("Open", "primary", "Open it in BRODEC", lambda: self.go(t.get("open")))
         acts.append(self.first)
         acts.append(self._pill("Command Center", "", "Everything that needs you, in every company",
                                lambda: self.go("command")))
@@ -274,7 +276,7 @@ class Peek:
         else:
             card.append(self._why(r["phrase"] or S.LANE_TITLE.get(r["lane"], "")))
         acts = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, margin_top=2)
-        self.first = self._pill("Open", "primary", "Open it in the shift window", lambda: self.go(r["route"]))
+        self.first = self._pill("Open", "primary", "Open it in BRODEC", lambda: self.go(r["route"]))
         acts.append(self.first)
         if self.places:
             p = self.places[0]
@@ -316,7 +318,7 @@ class Peek:
         b.set_child(box)
         who = r["ghost"] if r["ghost"] else "No ghost"
         b.set_tooltip_text(f"{who}: {r['title']}\n{r['phrase'] or S.LANE_TITLE[r['lane']]}"
-                           + (" · unread" if r["unread"] else "") + "\nClick to open it in the shift window")
+                           + (" · unread" if r["unread"] else "") + "\nClick to open it in BRODEC")
         b.update_property([Gtk.AccessibleProperty.LABEL], [f"{who}. {r['title']}. {r['phrase']}. {r['when']}"])
         b.connect("clicked", lambda *_: self.go(r["route"]))
         return b
@@ -327,12 +329,12 @@ class Peek:
         foot.append(Gtk.Box(hexpand=True))
         b = Gtk.Button()
         inner = Gtk.Box(spacing=6)
-        inner.append(Gtk.Label(label="Open the shift"))
+        inner.append(Gtk.Label(label="Open BRODEC"))
         inner.append(G.icon(Gtk, "go-next-symbolic", 14))
         b.set_child(inner)
         for c in ("ghost-pill", "quiet", "small"):
             b.add_css_class(c)
-        b.set_tooltip_text("The shift window: every session, its work and its proof")
+        b.set_tooltip_text("BRODEC's Home: what needs you, what's going on and what finished, in every company")
         b.connect("clicked", lambda *_: self.go(None))
         foot.append(b)
         self.frame.append(foot)
@@ -480,3 +482,13 @@ def render(path, demo):
     if "size" not in out:
         raise RuntimeError("Peek never laid out")
     return out["size"]
+
+
+def company_css():
+    """A chip and a dot per company colour: .cc-co<n> (the chip), .cc-dot<n>."""
+    out = []
+    for n, hue in enumerate(COMPANY_HUES):
+        out.append(f".cc-co{n} {{ background-color: alpha({hue}, 0.16); color: {hue}; border-radius: 999px; "
+                   f"padding: 1px 9px; font-size: 12px; font-weight: 600; }}")
+        out.append(f".cc-dot{n} {{ color: {hue}; }}")
+    return "\n".join(out)
