@@ -1089,8 +1089,9 @@ them to model requests on the way out. The session works on a copy of your last 
 its work comes back as a `sandbox/...` branch. Look at the change before you build or check it out.
 
 It needs the `bubblewrap` package. It does not stop a job from sending the code it works on to the internet.
-On the terminal screen, a job's output reaches your terminal unfiltered, so for code you don't trust, use
-`ghost --sandbox run`. Where no box can be made, ghost says why and starts nothing.
+On the terminal screen, the box has a terminal of its own: what it draws reaches yours, but a job can't
+write to your clipboard or send your terminal commands beyond the screen. Where no box can be made, ghost
+says why and starts nothing.
 
 ### Tickets from ghost
 

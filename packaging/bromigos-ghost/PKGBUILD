@@ -20,8 +20,8 @@
 # then `updpkgsums`.
 
 pkgname=bromigos-ghost
-_commit=c21125922944609aa5026b6bec973d1756bf322e   # v0.1.12 (2026-12-18)
-pkgver=0.1.12
+_commit=b50f23836db2d67b3a78f9ac44f6a48e508d1b5e   # v0.1.13 (2026-12-18)
+pkgver=0.1.13
 pkgrel=1
 pkgdesc='ghost: a coding agent for your terminal that hands each job to the right model'
 arch=('any')
@@ -30,13 +30,14 @@ license=('MIT OR Apache-2.0')
 # npm: `ghost host pin` fetches OpenCode with it. libsecret: secret-tool, which keeps the
 # gateway key in the keyring (oo7 on bromigOS).
 depends=('nodejs>=22' 'npm' 'libsecret')
-optdepends=('bubblewrap: ghost --sandbox, a session in a box with the keys kept outside')
+optdepends=('bubblewrap: ghost --sandbox, a session in a box with the keys kept outside'
+            'util-linux: script, for the terminal screen of ghost --sandbox')
 makedepends=('npm')
 checkdepends=('git')
 provides=('ghost')
 options=('!debug' '!strip' '!emptydirs')
 source=("ghost-${_commit}.tar.gz::https://github.com/bromigos-org/ghost/archive/${_commit}.tar.gz")
-sha256sums=('d14f5197366743dc1317d008d14617118058ddd58a66e610c23169e674d5d67c')
+sha256sums=('298a9c1d5f8f429655b8fdb14b9d5bd3243727c3fc331430ef620d9a32f58db7')
 
 build() {
   cd "ghost-$_commit"
