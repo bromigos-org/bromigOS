@@ -11,20 +11,24 @@ contributors, and for anyone writing a theme, a panel, a deck or a homelab adapt
 
 ## The pictures
 
-Four diagrams show how the parts fit together. Each is drawn from a text file in
-[diagrams/](diagrams/). To change one, edit its `.mmd` file and run
+Four diagrams show how the parts fit together, as they were on 2026-12-18. Each is drawn
+from a text file in [diagrams/](diagrams/). To change one, edit its `.mmd` file and run
 `docs/diagrams/render.sh`. It redraws the SVG beside the file.
 
-- [bromigOS at a glance](diagrams/system-map.svg): your desktop, your lab and what they
-  reach ([source](diagrams/system-map.mmd)).
-- [A ghost's ticket, end to end](diagrams/ticket-path.svg): from your words to the merge,
-  and where you see it ([source](diagrams/ticket-path.mmd)).
-- [Every surface of the shift](diagrams/shift-surfaces.svg): one module feeds the bar,
-  Peek, the window, the panel and the lab console ([source](diagrams/shift-surfaces.mmd)).
-- [How a change reaches a machine](diagrams/release-channels.svg): the channels, the ISO
-  and rollback ([source](diagrams/release-channels.mmd)).
+- [bromigOS at a glance](diagrams/system-map.svg): your desktop, your phone and watch, your
+  lab (the model gateway, the ghosts, the merge queue, the forge and the roll-out) and what
+  they reach ([source](diagrams/system-map.mmd)).
+- [A ghost's ticket, end to end](diagrams/ticket-path.svg): from a call, a mail or your words
+  to the tracker, the lead, the priority order, a ghost's run, review by another model family,
+  the merge queue, the roll-out and the live check, and where you see it
+  ([source](diagrams/ticket-path.mmd)).
+- [Every surface of the shift](diagrams/shift-surfaces.svg): the bar, Peek, the window, the
+  panels, the lab console, BRODEC on the desktop, phone and watch, the ghost CLI and the Lab
+  board, all from one store ([source](diagrams/shift-surfaces.mmd)).
+- [How a change reaches a machine](diagrams/release-channels.svg): the merge queue, the
+  channels, the ISO and rollback ([source](diagrams/release-channels.mmd)).
 
-![bromigOS at a glance: the desktop, the lab, the package repository, the session store and the phone](diagrams/system-map.svg)
+![bromigOS at a glance: the desktop, the phone and watch, the lab, the package repository and the session store](diagrams/system-map.svg)
 
 ## Where files live
 

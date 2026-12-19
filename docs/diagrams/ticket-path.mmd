@@ -1,20 +1,23 @@
 %% Render: npx -y @mermaid-js/mermaid-cli@12.2.0 -c docs/diagrams/mermaid.config.json -p docs/diagrams/puppeteer.json -b '#0b100d' --no-font-embed -i docs/diagrams/ticket-path.mmd -o docs/diagrams/ticket-path.svg (or docs/diagrams/render.sh)
-%% A ghost's ticket, end to end, and where you see it. docs/ghosts.md, docs/shift.md
+%% A ghost's ticket, end to end, and where you see it, as of 2026-12-18. docs/ghosts.md, docs/shift.md
 sequenceDiagram
   autonumber
   actor You
-  participant T as A ticket or VECTOR
-  participant L as Your fleet's lead
-  participant K as The tick (policy)
+  participant T as Your tracker (Plane)
+  participant L as The lead (VECTOR)
+  participant K as The tick: policy and priority order
   participant G as A ghost's shell
-  participant R as Checks and gate review
-  participant H as Pull request
+  participant R as Checks and the gate
+  participant Q as Pull request and merge queue
+  participant P as Your lab: pin, roll-out, publish
   participant S as Session store
-  participant D as SHIFT: bar, Peek, window,<br/>lab console, Lab board, phone
-  You->>T: ask for work, or label a ticket ready
-  T->>L: the request
-  L->>K: a start request
-  K->>K: start, propose or never
+  participant D as SHIFT: bar, window, BRODEC,<br/>ghost CLI, Lab board
+  You->>L: a call, a marked mail or your words
+  L->>T: files the ticket (a tracker like Linear can mirror it)
+  You->>T: or label it ghost-ready yourself
+  T->>K: the ready ticket
+  L->>K: a start request: start, propose or never
+  K->>K: order by worth: your goals, impact, proof, size
   K->>G: start a run in a sandboxed shell
   G->>G: what "done" means, then the change
   G-->>S: a question for you (optional)
@@ -25,8 +28,10 @@ sequenceDiagram
   alt changes requested
     R-->>G: the findings, at most two rounds
   else approved
-    R->>H: open the pull request with its receipt
+    R->>Q: open the pull request with its receipt
   end
-  H->>H: merge when every check is green
+  Q->>Q: tested on main with the ones ahead, then merged
+  Q->>P: the new build is pinned and rolled out, packages published
+  P->>P: the Done-when check, live
   K->>S: what happened, step by step
   S->>D: Done since you last looked

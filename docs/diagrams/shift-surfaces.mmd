@@ -1,18 +1,45 @@
 %% Render: npx -y @mermaid-js/mermaid-cli@12.2.0 -c docs/diagrams/mermaid.config.json -p docs/diagrams/puppeteer.json -b '#0b100d' --no-font-embed -i docs/diagrams/shift-surfaces.mmd -o docs/diagrams/shift-surfaces.svg (or docs/diagrams/render.sh)
-%% Every surface reads the shift through one module. docs/shift.md "What reads the shift"
+%% Every surface reads the shift from one store, as of 2026-12-18. docs/shift.md "What reads the shift", docs/ghosts.md, docs/board.md
 flowchart LR
   store[(Session store<br/>read API, schema 1)]
   client[bromigos ghosts<br/>client and token<br/>lib/bromigos_ghosts.py]
   shiftpy[homelab shift.py<br/>one set of lanes,<br/>words and links]
   store <--> client --> shiftpy
-  shiftpy --> bar[The bar's SHIFT item]
-  shiftpy --> peek[Peek]
-  shiftpy --> win[The shift window<br/>Command Center, Calendar, Crew]
-  shiftpy --> panel[The Shift panel]
-  shiftpy --> tab[SHIFT tab<br/>bromigos lab]
-  shiftpy --> decks[Swarm and Lab decks]
-  store -->|notices, long poll| notices[Desktop notices]
-  store -->|service reader| board[Lab board]
-  client -->|--json| vector[VECTOR<br/>answers aloud, cites ids]
+
+  subgraph desk [Your desktop]
+    direction TB
+    bar[The bar's SHIFT item]
+    peek[Peek]
+    win[The shift window<br/>Command Center, Calendar, Crew]
+    panel[The Shift panel]
+    flow[The Flow panel<br/>every company's line,<br/>Queued to Live]
+    tab[SHIFT tab<br/>bromigos lab]
+    decks[Swarm and Lab decks]
+    notices[Desktop notices]
+    vector[VECTOR<br/>answers aloud, cites tickets]
+    brodecd[BRODEC desktop<br/>SHIFT, lab, messages]
+    ghostcli[ghost CLI<br/>your coding sessions;<br/>--sandbox: sealed]
+  end
+  subgraph pocket [In your pocket]
+    direction TB
+    phone[BRODEC phone<br/>SHIFT, Needs you, LAB]
+    watch[BRODEC watch<br/>a tap to answer]
+  end
+  board[Lab board<br/>web page at home]
+
+  shiftpy --> bar
+  shiftpy --> peek
+  shiftpy --> win
+  shiftpy --> panel
+  shiftpy --> flow
+  shiftpy --> tab
+  shiftpy --> decks
+  store -->|notices, long poll| notices
+  client -->|--json| vector
+  store -->|service reader| board
+  store <-->|your sign-in| brodecd
+  store <-->|your sign-in| phone
+  store <-->|your sign-in| watch
+  ghostcli -->|ghost sync: your sessions| store
   win -->|your answer, ghosts:answer| store
   tab -->|your answer| store
