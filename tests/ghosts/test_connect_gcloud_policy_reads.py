@@ -58,7 +58,26 @@ MALFORMED = (("bindings false", (0, '{"bindings": false}', "")), ("bindings an o
              ("an audit config's service not a string", (0, '{"auditConfigs": [{"service": 7}], "etag": "ACAB"}', "")),
              ("an audit log config not an object", (0, '{"auditConfigs": [{"service": "allServices", "auditLogConfigs": [1]}], "etag": "ACAB"}', "")),
              ("an audit log config without a logType",
-              (0, '{"auditConfigs": [{"service": "allServices", "auditLogConfigs": [{"exemptedMembers": []}]}], "etag": "ACAB"}', "")))
+              (0, '{"auditConfigs": [{"service": "allServices", "auditLogConfigs": [{"exemptedMembers": []}]}], "etag": "ACAB"}', "")),
+             # `version` is an integer: JSON's 1.0 or 3.0 is a float, and Python's 1.0 == 1 must not let it through.
+             ("version 1.0", (0, '{"version": 1.0, "etag": "ACAB"}', "")), ("version 3.0", (0, '{"version": 3.0, "etag": "ACAB"}', "")),
+             ("version 0.0", (0, '{"version": 0.0, "bindings": []}', "")),
+             # An AuditConfig always carries `service` and `auditLogConfigs`; a `logType` is one of the
+             # LogType enum's values (LOG_TYPE_UNSPECIFIED, ADMIN_READ, DATA_WRITE, DATA_READ), and
+             # `exemptedMembers` a list of strings.
+             ("an empty audit config", (0, '{"auditConfigs": [{}], "etag": "ACAB"}', "")),
+             ("an empty audit config alone", (0, '{"auditConfigs": [{}]}', "")),
+             ("an audit config without a service", (0, '{"auditConfigs": [{"auditLogConfigs": [{"logType": "DATA_READ"}]}], "etag": "ACAB"}', "")),
+             ("an audit config without its log configs", (0, '{"auditConfigs": [{"service": "allServices"}], "etag": "ACAB"}', "")),
+             ("an audit config's log configs not a list",
+              (0, '{"auditConfigs": [{"service": "allServices", "auditLogConfigs": {}}], "etag": "ACAB"}', "")),
+             ("a logType outside the enum",
+              (0, '{"auditConfigs": [{"service": "allServices", "auditLogConfigs": [{"logType": "EVERYTHING"}]}], "etag": "ACAB"}', "")),
+             ("exemptedMembers a string",
+              (0, '{"auditConfigs": [{"service": "allServices", "auditLogConfigs": [{"logType": "DATA_READ", "exemptedMembers": "user:a@example.com"}]}], '
+                  '"etag": "ACAB"}', "")),
+             ("an exempted member not a string",
+              (0, '{"auditConfigs": [{"service": "allServices", "auditLogConfigs": [{"logType": "DATA_READ", "exemptedMembers": [7]}]}], "etag": "ACAB"}', "")))
 POLICY_ANSWERS = BAD_ANSWERS + MALFORMED
 
 
@@ -204,7 +223,9 @@ class Show(GcloudCase):
         """What Google gives for a policy with no bindings, `{"etag": "ACAB"}` (with `version` too,
         or the stand-in's `{"bindings": []}`), is read as giving nothing, as before."""
         for answer in ('{"etag": "ACAB"}', '{"version": 1, "etag": "BwXhqDxyz"}', '{"bindings": []}', '{"version": 3, "etag": "ACAB"}',
-                       '{"auditConfigs": [{"service": "allServices", "auditLogConfigs": [{"logType": "DATA_READ"}]}], "etag": "ACAB"}'):
+                       '{"auditConfigs": [{"service": "allServices", "auditLogConfigs": [{"logType": "DATA_READ"}]}], "etag": "ACAB"}',
+                       '{"auditConfigs": [{"service": "storage.googleapis.com", "auditLogConfigs": [{"logType": "ADMIN_READ"}, '
+                       '{"logType": "DATA_WRITE", "exemptedMembers": ["user:a@example.com"]}]}], "etag": "ACAB"}'):
             tools = FakeTools(set_up=True)
             code, out, _err = self.show(answering(tools, SA_POLICY, (0, answer, "")))
             self.assertEqual(code, 0, f"{answer}: {out}")

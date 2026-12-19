@@ -572,34 +572,46 @@ def _json(run, argv: list):
     return found
 
 
+# An AuditLogConfig's `logType`, the LogType enum of Google's Policy reference.
+LOG_TYPES = frozenset({"LOG_TYPE_UNSPECIFIED", "ADMIN_READ", "DATA_WRITE", "DATA_READ"})
+
+
+def _strings(found) -> bool:
+    return isinstance(found, list) and all(isinstance(item, str) for item in found)
+
+
+def _audit_config(found) -> bool:
+    """An AuditConfig: `service` a string and `auditLogConfigs` a list, both there; each log config an
+    object whose `logType` is one of LOG_TYPES and whose `exemptedMembers`, when there, are strings."""
+    return (isinstance(found, dict) and isinstance(found.get("service"), str) and found["service"]
+            and isinstance(found.get("auditLogConfigs"), list)
+            and all(isinstance(c, dict) and c.get("logType") in LOG_TYPES and _strings(c.get("exemptedMembers", []))
+                    for c in found["auditLogConfigs"]))
+
+
 def is_policy(found) -> bool:
     """Whether an answer is a whole IAM policy, as Google's Policy reference gives it
     (https://cloud.google.com/iam/docs/reference/rest/v1/Policy): an object with only the Policy's
-    fields, `version` (0, 1 or 3), `bindings`, `auditConfigs` and `etag` (a string), and at least one
-    of them (Google gives `{"etag": "ACAB"}` for a policy with no bindings); its `bindings`, when
-    there, a list of objects, each with a `role` string and its `members`, a list of strings, and
-    its `condition`, when there, an object; its `auditConfigs`, when there, a list of objects, each
-    with `service` a string and `auditLogConfigs` a list of objects with a `logType` string. Anything
-    else, `{"bindings": false}`, `{}`, a binding without its members or an error body such as
-    `{"error": {"code": 403}}` too, is not a policy and is never read as one that gives nothing
-    (bromigOS#666)."""
+    fields, `version` (the integer 0, 1 or 3; never a float such as 1.0, nor a boolean), `bindings`,
+    `auditConfigs` and `etag` (a string), and at least one of them (Google gives `{"etag": "ACAB"}`
+    for a policy with no bindings); its `bindings`, when there, a list of objects, each with a `role`
+    string and its `members`, a list of strings, and its `condition`, when there, an object; its
+    `auditConfigs`, when there, a list of AuditConfig objects (`_audit_config`). Anything else,
+    `{"bindings": false}`, `{}`, `{"auditConfigs": [{}]}`, a binding without its members or an error
+    body such as `{"error": {"code": 403}}` too, is not a policy and is never read as one that gives
+    nothing (bromigOS#666)."""
     if not isinstance(found, dict) or not found or set(found) - {"version", "bindings", "auditConfigs", "etag"}:
         return False
     version = found.get("version", 0)
-    if isinstance(version, bool) or version not in (0, 1, 3) or not isinstance(found.get("etag", ""), str):
+    if type(version) is not int or version not in (0, 1, 3) or not isinstance(found.get("etag", ""), str):
         return False
     audits = found.get("auditConfigs", [])
-    if not isinstance(audits, list) or not all(
-            isinstance(a, dict) and isinstance(a.get("service", ""), str) and isinstance(a.get("auditLogConfigs", []), list)
-            and all(isinstance(c, dict) and isinstance(c.get("logType"), str)
-                    and isinstance(c.get("exemptedMembers", []), list) for c in a.get("auditLogConfigs", []))
-            for a in audits):
+    if not isinstance(audits, list) or not all(_audit_config(a) for a in audits):
         return False
     bindings = found.get("bindings", [])
     return isinstance(bindings, list) and all(
         isinstance(b, dict) and isinstance(b.get("role"), str) and b["role"]
-        and isinstance(b.get("members"), list) and all(isinstance(m, str) for m in b["members"])
-        and isinstance(b.get("condition", {}), dict) for b in bindings)
+        and _strings(b.get("members")) and isinstance(b.get("condition", {}), dict) for b in bindings)
 
 
 class Step(typing.NamedTuple):

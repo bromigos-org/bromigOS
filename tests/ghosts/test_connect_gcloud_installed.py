@@ -107,6 +107,8 @@ class Installed(unittest.TestCase):
                               ("a binding without members", [[SA_POLICY, EMAIL, 0, NO_MEMBERS, ""]]),
                               ("version 2", [[SA_POLICY, EMAIL, 0, '{"version": 2, "etag": "ACAB"}', ""]]),
                               ("an audit config not an object", [[SA_POLICY, EMAIL, 0, '{"auditConfigs": [false], "etag": "ACAB"}', ""]]),
+                              ("version 1.0", [[SA_POLICY, EMAIL, 0, '{"version": 1.0, "etag": "ACAB"}', ""]]),
+                              ("an empty audit config", [[SA_POLICY, EMAIL, 0, '{"auditConfigs": [{}]}', ""]]),
                               ("not a list", [[SA_POLICY, EMAIL, 0, "[]", ""]]),
                               ("NOT_FOUND while the account lookup is denied", [[SA_DESCRIBE, EMAIL, 1, "", DENIED], [SA_POLICY, EMAIL, 1, "", NOT_FOUND]])):
             code, _out, err, tools = self.cli("--yes", "--no-pr", answers=answers)
@@ -120,6 +122,11 @@ class Installed(unittest.TestCase):
                                     ("a binding without members", [[SA_POLICY, EMAIL, 0, NO_MEMBERS, ""]], "who may act as it"),
                                     ("version 99", [[SA_POLICY, EMAIL, 0, '{"version": 99, "etag": "ACAB"}', ""]], "who may act as it"),
                                     ("an audit config not an object", [[SA_POLICY, EMAIL, 0, '{"auditConfigs": [false], "etag": "ACAB"}', ""]],
+                                     "who may act as it"),
+                                    ("version 3.0", [[SA_POLICY, EMAIL, 0, '{"version": 3.0, "etag": "ACAB"}', ""]], "who may act as it"),
+                                    ("an empty audit config", [[SA_POLICY, EMAIL, 0, '{"auditConfigs": [{}]}', ""]], "who may act as it"),
+                                    ("a logType outside the enum",
+                                     [[SA_POLICY, EMAIL, 0, '{"auditConfigs": [{"service": "allServices", "auditLogConfigs": [{"logType": "ALL"}]}]}', ""]],
                                      "who may act as it"),
                                     ("project policy NOT_FOUND", [[["gcloud", "projects", "get-iam-policy"], "", 1, "",
                                                                    "ERROR: (gcloud.projects.get-iam-policy) NOT_FOUND: Requested entity was not found."]],
