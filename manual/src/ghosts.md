@@ -1120,6 +1120,12 @@ Accounts you connected with `ghost setup accounts` work in the sandbox too, with
 API keys, and the ChatGPT and Copilot plans. Plans in the sandbox have been tried only against stand-in services so
 far; if a session on your plan fails there, run it without `--sandbox` and report it.
 
+Your own Claude Code (the CC: rungs) can run there too, on a sign-in made for the sandbox alone:
+`ghost setup --claude --sandbox-sign-in` starts Claude Code in `~/.claude-sandbox`; type `/login`, sign in, and quit.
+It runs beside the sandbox in a box of its own, and your usual Claude folder never goes into either. This is a second
+sign-in of your Claude account: sign it out at claude.ai (Settings, sessions) if you stop using it. It has been tried
+only against stand-ins so far; if it fails for you, run without `--sandbox` and report it.
+
 `ghost --sandbox serve` runs `ghost serve` in the box for the repository you start it in, so BRODEC and
 `ghost ctl` can start and follow sandboxed sessions over the usual control socket. Inside the box, permission
 prompts are not a boundary: a job can answer them itself. The box is the boundary.
