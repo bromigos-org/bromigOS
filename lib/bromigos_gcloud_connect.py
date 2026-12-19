@@ -574,11 +574,17 @@ def _json(run, argv: list):
 
 def is_policy(found) -> bool:
     """Whether an answer is a whole IAM policy, as Google's Policy reference gives it
-    (https://cloud.google.com/iam/docs/reference/rest/v1/Policy): an object whose `bindings`, when
-    there, is a list of objects, each with a `role` string, its `members` a list of strings, and its
-    `condition`, when there, an object. Anything else, `{"bindings": false}` too, is not a policy
-    and is never read as one that gives nothing (bromigOS#666)."""
-    if not isinstance(found, dict):
+    (https://cloud.google.com/iam/docs/reference/rest/v1/Policy): an object with only the Policy's
+    fields, `version` (a number), `bindings`, `auditConfigs` (a list) and `etag` (a string), and at
+    least one of them (Google gives `{"etag": "ACAB"}` for a policy with no bindings); its `bindings`,
+    when there, a list of objects, each with a `role` string, its `members` a list of strings, and
+    its `condition`, when there, an object. Anything else, `{"bindings": false}`, `{}` or an error
+    body such as `{"error": {"code": 403}}` too, is not a policy and is never read as one that gives
+    nothing (bromigOS#666)."""
+    if not isinstance(found, dict) or not found or set(found) - {"version", "bindings", "auditConfigs", "etag"}:
+        return False
+    if not isinstance(found.get("version", 0), int) or isinstance(found.get("version"), bool) \
+            or not isinstance(found.get("etag", ""), str) or not isinstance(found.get("auditConfigs", []), list):
         return False
     bindings = found.get("bindings", [])
     return isinstance(bindings, list) and all(

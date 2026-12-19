@@ -33,6 +33,8 @@ CLI = os.environ.get("BROMIGOS_CONNECT") or str(REPO / "bin" / "bromigos-connect
 DENIED = ("ERROR: (gcloud.iam.service-accounts.describe) PERMISSION_DENIED: Permission 'iam.serviceAccounts.get' denied on resource "
           "(or it may not exist).")
 NOT_FOUND = "ERROR: (gcloud.iam.service-accounts.get-iam-policy) NOT_FOUND: Unknown service account"
+# A JSON object that is not a Policy: the shape of an error body (https://cloud.google.com/apis/design/errors).
+ERROR_OBJECT = '{"error": {"code": 403, "status": "PERMISSION_DENIED"}}'
 
 # The stand-in program: FakeTools' answer to its own command line, unless the scenario names another;
 # every call it gets is kept, one JSON line each.
@@ -99,6 +101,7 @@ class Installed(unittest.TestCase):
     def test_an_unread_policy_stops_the_grant_flow_before_any_write(self):
         for what, answers in (("blank", [[SA_POLICY, EMAIL, 0, "", ""]]),
                               ("bindings false", [[SA_POLICY, EMAIL, 0, '{"bindings": false}', ""]]),
+                              ("an error object", [[SA_POLICY, EMAIL, 0, ERROR_OBJECT, ""]]),
                               ("not a list", [[SA_POLICY, EMAIL, 0, "[]", ""]]),
                               ("NOT_FOUND while the account lookup is denied", [[SA_DESCRIBE, EMAIL, 1, "", DENIED], [SA_POLICY, EMAIL, 1, "", NOT_FOUND]])):
             code, _out, err, tools = self.cli("--yes", "--no-pr", answers=answers)
@@ -107,6 +110,13 @@ class Installed(unittest.TestCase):
 
     def test_show_exits_nonzero_instead_of_none(self):
         for what, answers, name in (("bindings false", [[SA_POLICY, EMAIL, 0, '{"bindings": false}', ""]], "who may act as it"),
+                                    ("blank policy", [[SA_POLICY, EMAIL, 0, "", ""]], "who may act as it"),
+                                    ("an error object", [[SA_POLICY, EMAIL, 0, ERROR_OBJECT, ""]], "who may act as it"),
+                                    ("policy NOT_FOUND while the account lookup is denied",
+                                     [[SA_DESCRIBE, EMAIL, 1, "", DENIED], [SA_POLICY, EMAIL, 1, "", NOT_FOUND]], "who may act as it"),
+                                    ("policy denied while the account lookup is denied",
+                                     [[SA_DESCRIBE, EMAIL, 1, "", DENIED], [SA_POLICY, EMAIL, 1, "", DENIED.replace("describe", "get-iam-policy")]],
+                                     "who may act as it"),
                                     ("keys an object", [[KEYS, "", 0, "{}", ""]], "keys"),
                                     ("blank keys", [[KEYS, "", 0, "", ""]], "keys"),
                                     ("NOT_FOUND while the account lookup is denied", [[SA_DESCRIBE, EMAIL, 1, "", DENIED], [KEYS, "", 1, "", NOT_FOUND]], "keys")):
@@ -115,6 +125,8 @@ class Installed(unittest.TestCase):
             self.assertIn(f"{name}: could not be read", out, what)
             if name == "keys":
                 self.assertNotIn("keys: none", out, what)
+            else:
+                self.assertNotIn("who may act as it: nobody", out, what)
 
 
 if __name__ == "__main__":

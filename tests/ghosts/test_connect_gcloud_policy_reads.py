@@ -30,14 +30,21 @@ UNAVAILABLE = "ERROR: (gcloud.iam.service-accounts.get-iam-policy) UNAVAILABLE: 
 # Not a policy: blank, a half answer, not JSON, and JSON of another shape.
 BAD_ANSWERS = (("blank", (0, "", "")), ("not JSON", (0, "{bindings: [", "")), ("a list", (0, "[]", "")),
                ("null", (0, "null", "")), ("a string", (0, '"bindings"', "")), ("a number", (0, "0", "")))
-# JSON objects that are still not a Policy (its `bindings` a list of objects, each a `role` string and
-# `members` a list of strings): never one that gives nothing.
+# JSON objects that are still not a Policy (only its fields `version`, `bindings`, `auditConfigs` and
+# `etag`, at least one of them; `bindings` a list of objects, each a `role` string and `members` a list
+# of strings): never one that gives nothing.
 MALFORMED = (("bindings false", (0, '{"bindings": false}', "")), ("bindings an object", (0, '{"bindings": {}}', "")),
              ("a binding not an object", (0, '{"bindings": [1]}', "")),
              ("a binding without a role", (0, '{"bindings": [{"members": ["user:a@example.com"]}]}', "")),
              ("members a string", (0, '{"bindings": [{"role": "roles/viewer", "members": "user:a@example.com"}]}', "")),
              ("a member not a string", (0, '{"bindings": [{"role": "roles/viewer", "members": [7]}]}', "")),
-             ("a condition not an object", (0, '{"bindings": [{"role": "roles/viewer", "members": [], "condition": "x"}]}', "")))
+             ("a condition not an object", (0, '{"bindings": [{"role": "roles/viewer", "members": [], "condition": "x"}]}', "")),
+             # An object with no Policy field, or one Policy never has: an error body is not "nobody".
+             ("an error object", (0, '{"error": {"code": 403, "status": "PERMISSION_DENIED"}}', "")),
+             ("an error beside empty bindings", (0, '{"bindings": [], "error": {"code": 403}}', "")),
+             ("an empty object", (0, "{}", "")), ("etag not a string", (0, '{"etag": 5}', "")),
+             ("version not a number", (0, '{"version": "1", "etag": "ACAB"}', "")),
+             ("auditConfigs not a list", (0, '{"auditConfigs": {}, "etag": "ACAB"}', "")))
 POLICY_ANSWERS = BAD_ANSWERS + MALFORMED
 
 
@@ -168,6 +175,15 @@ class Show(GcloudCase):
         self.assertIn("who may act as it: nobody: the account is not there", out)
         self.assertIn("keys: none: the account is not there", out)
         self.assertTrue(any(c[:4] == SA_DESCRIBE and EMAIL in c for c in tools.calls), "the account itself was looked up")
+
+    def test_an_empty_policy_is_still_nobody(self):
+        """What Google gives for a policy with no bindings, `{"etag": "ACAB"}` (with `version` too,
+        or the stand-in's `{"bindings": []}`), is read as giving nothing, as before."""
+        for answer in ('{"etag": "ACAB"}', '{"version": 1, "etag": "BwXhqDxyz"}', '{"bindings": []}'):
+            tools = FakeTools(set_up=True)
+            code, out, _err = self.show(answering(tools, SA_POLICY, (0, answer, "")))
+            self.assertEqual(code, 0, f"{answer}: {out}")
+            self.assertIn("who may act as it: nobody", out, answer)
 
     def test_a_whole_answer_is_still_said(self):
         tools = FakeTools(set_up=True)
