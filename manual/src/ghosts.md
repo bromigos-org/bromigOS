@@ -1147,7 +1147,9 @@ says "kept" for each part that was already right. In order, it:
    Vault;
 3. writes the builders' rules into a file every ghost session reads: each job that writes
    code works in its own git worktree, every GitHub write goes through your push wrapper
-   (`--wrapper`), and no job ever merges. `--also-read FILE` adds rules files of your own;
+   (`--wrapper`), and no job ever merges. When you state a standing rule ("from now on ..."), the
+   Lead proposes it as a company rule through VECTOR's tools the same turn, so it isn't lost when the
+   session ends. `--also-read FILE` adds rules files of your own;
 4. lets ghost's Lead run commands (`jobs.lead.shell: "full"`), so it watches CI and merge
    loops itself with background shells and monitors that wake it when something happens
    (ghost 0.1.6 or later); a push or a merge is still refused. Its monitors run up to 4 hours

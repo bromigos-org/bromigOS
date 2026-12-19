@@ -129,6 +129,8 @@ class Coordinator(Base):
             text = f.read()
         self.assertIn(f"{self.wrapper} git push -u origin BRANCH", text)
         self.assertIn("Never merge a pull request from a job", text)
+        self.assertIn("## Standing rules", text)
+        self.assertIn("propose it the same turn with VECTOR's `act` tool `propose_ticket`: company\n  example-co, title \"Add a company rule:", text)
         self.assertIn("[ghost]\nenabled = true", self.files()["machine.toml"])
         self.assertIn("[remote_terminal]\nenabled = true", self.files()["machine.toml"])
         self.assertIn("ghost login", p.stdout)
