@@ -500,7 +500,11 @@ no likeness and no lab hosts.
   as of 2026-11-01. The same picture is `docs/images/iso-menu.webp`.
 - **`desktop-tour.webp`**, on the Getting around page. The Wick desktop, rendered
   offscreen with demo readings (the `hero-wick` scene), with numbered callouts
-  (`tools/screenshots/manual-pictures.py`, `desktop-tour`).
+  (`tools/screenshots/manual-pictures.py`, `desktop-tour`). The callouts are placed from
+  where the nested desktop puts the bar, the panels and the terminal
+  (`tools/screenshots/tour_callouts.py`); a run where one would point at nothing stops
+  without writing the picture. Make it again with
+  `tools/media/media.py run --only desktop-tour`.
 - **`desktop.webp`**, on the Welcome page. The Wick desktop, rendered offscreen with demo
   readings (`tools/screenshots/render.py`, `hero-wick`).
 - **`driftmap.webp`**, on the Holograms page. The Drift map, rendered offscreen with demo

@@ -125,7 +125,7 @@ shown_in = ["manual/src/desktop.md"]
 how = "render"
 job = "manual-pictures"
 pick = "desktop-tour-1600.webp"
-sources = ["desktop/waybar/", "desktop/hypr/hyprland.lua", "widgets/", "theme/", "live/live/", "desktop/lib/bromigos_previews.py", "themes/wick/", "tools/screenshots/manual-pictures.py", "tools/screenshots/scenes/hero.json"]
+sources = ["desktop/waybar/", "desktop/hypr/hyprland.lua", "widgets/", "theme/", "live/live/", "desktop/lib/bromigos_previews.py", "themes/wick/", "tools/screenshots/manual-pictures.py", "tools/screenshots/tour_callouts.py", "tools/screenshots/scenes/hero.json"]
 
 [[assets]]
 id = "widgets"
