@@ -12,6 +12,10 @@ on:
       - "packaging/bromigos-board-web/**"
       - "desktop/art/ghosts/**"
       - "tools/board/**"
+      - "tools/driftglass/**"
+      - "driftglass/**"
+      - "themes/**"
+      - "desktop/lib/bromigos_ghostui.py"
       - ".github/workflows/board-web.yml"
   # merge-queue/**: the coordinator's merge queue tests each queued pull request merged
   # onto main with the ones ahead of it, before it squash-merges; merge_group: GitHub's
@@ -23,6 +27,10 @@ on:
       - "packaging/bromigos-board-web/**"
       - "desktop/art/ghosts/**"
       - "tools/board/**"
+      - "tools/driftglass/**"
+      - "driftglass/**"
+      - "themes/**"
+      - "desktop/lib/bromigos_ghostui.py"
       - ".github/workflows/board-web.yml"
   merge_group:
   workflow_dispatch:
@@ -61,6 +69,9 @@ jobs:
       - name: the Ghost UI tokens are current (tools/board/ghost-tokens.py)
         working-directory: .
         run: python3 tools/board/ghost-tokens.py --check
+      - name: DRIFTGLASS's one source is current (tools/driftglass/export.py)
+        working-directory: .
+        run: python3 tools/driftglass/export.py --check
       - name: npm ci
         # no dependency's install script runs: the lock file pins each package by its hash
         run: npm ci --ignore-scripts --no-audit --no-fund
