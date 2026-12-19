@@ -56,22 +56,22 @@ def _trim(text):
     return text.rstrip().rstrip(",")
 
 
-def layer_text(ns, box, pid=100):
+def layer_text(ns, box, pid=100, alpha=1.0):
     x, y, w, h = box
     # address, x, y, w, h, alpha, namespace, pid: the template's order
-    return _fill(HYPRCTL["layer"], [0x5612 + x + y, x, y, w, h, 1.0, ns, pid])
+    return _fill(HYPRCTL["layer"], [0x5612 + x + y, x, y, w, h, alpha, ns, pid])
 
 
-def layer(ns, box, pid=100):
+def layer(ns, box, pid=100, alpha=1.0):
     """One layer as `hyprctl layers -j` lists it."""
-    return json.loads(_trim(layer_text(ns, box, pid)))
+    return json.loads(_trim(layer_text(ns, box, pid, alpha)))
 
 
-def client_text(window, cls="bromigos-preview", mapped=True, hidden=False):
+def client_text(window, cls="bromigos-preview", mapped=True, hidden=False, visible=None):
     x, y, w, h = window
     b = lambda v: "true" if v else "false"  # noqa: E731
     return _fill(HYPRCTL["client"], [
-        0x5613, b(mapped), b(hidden), b(not hidden), "true",       # address, mapped, hidden, visible, acceptsInput
+        0x5613, b(mapped), b(hidden), b(not hidden if visible is None else visible), "true",  # address, mapped, hidden, visible, acceptsInput
         x, y, w, h,                                                # at, size
         "0x5614", '\n        "id": 1,', "normal", "1",          # workspace: address, its id, type, name
         "false", 0,                                                # floating, monitor
@@ -122,6 +122,29 @@ class Boxes(unittest.TestCase):
             _, clients = answers(clients_text=client_text(WINDOW, **kw))
             with self.assertRaisesRegex(ValueError, "no the terminal window"):
                 TC.boxes(layers, clients)
+
+    def test_an_invisible_terminal_is_no_window(self):
+        layers, _ = answers()
+        _, clients = answers(clients_text=client_text(WINDOW, mapped=True, hidden=False, visible=False))
+        with self.assertRaisesRegex(ValueError, "no the terminal window"):
+            TC.boxes(layers, clients)
+
+    def test_a_fully_transparent_bar_or_panel_is_not_a_target(self):
+        layers, clients = answers()
+        lvl = layers["WAYLAND-1"]["levels"]["1"]
+        bar = next(x for x in lvl if x["namespace"] == "waybar")
+        bar["alpha"] = 0.0                                               # fading out, or not yet in
+        with self.assertRaisesRegex(ValueError, "no the bar"):
+            TC.boxes(layers, clients)
+        layers, clients = answers()
+        lvl = layers["WAYLAND-1"]["levels"]["1"]
+        lvl.append(layer("bromigos-widgets", (1100, 300, 300, 300), alpha=0.0))
+        self.assertNotIn((1100, 300, 300, 300), TC.boxes(layers, clients)[1])
+        for x in lvl:
+            if x["namespace"] == "bromigos-widgets":
+                x["alpha"] = 0.0
+        with self.assertRaisesRegex(ValueError, "no a panel"):
+            TC.boxes(layers, clients)
 
     def test_refuses_a_desktop_missing_a_piece(self):
         layers, clients = answers()
