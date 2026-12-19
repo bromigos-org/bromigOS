@@ -990,6 +990,12 @@ world's colours. The worlds themselves, `tidewell` and `mire`, bring their own s
 Each one's `colors.toml` is a copy of its world's. `live/tests/test_retint.py` checks that
 the two stay equal, so a change to a world's colours goes into both files.
 
+The theme switcher's check (`tools/theme-switcher/check.py`) wants every theme's preview to
+differ from every other. Mire and Wick · Mire are the one pair it lets match, because they
+share a palette on purpose: the pair is listed in the check's `SAME_PALETTE`, and the check
+fails if their two `colors.toml` files stop being equal. Any other pair that matches still
+fails, Tidewell and Wick · Tidewell included.
+
 ## The Ghost UI's colours
 
 The Ghost UI is the rounded look of the shift's window, Peek, its notices and Settings
