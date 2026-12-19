@@ -1049,7 +1049,8 @@ class StoragePanel(Panel):
 # =================================================================== SWITCHBOARD
 class WorkbenchPanel(Panel):
     """Recent projects (git repos by last local activity) and the folders you actually
-    use (zoxide's frecency database). Each row opens in nvim, a terminal or Dolphin."""
+    use (zoxide's frecency database). Each row opens in nvim, a terminal or Dolphin, or
+    starts ghost, the coding agent, there (`bromigos code`)."""
     name, title = "workbench", "WORKBENCH"
     description = "Your recent Git repositories and most-visited folders"
     category, reads = "notes", "your Git repositories and zoxide"
@@ -1064,6 +1065,10 @@ class WorkbenchPanel(Panel):
     ROOTS = ["~/github.com/*/*", "~/.dotfiles", "~/Repos/*", "~/*"]
     TERM = ["kitty"]
     FILES = ["pcmanfm"]                 # the operator's file manager (ALT+E)
+    # ghost, the coding agent (the bromigos-ghost package), in the folder: `bromigos code`
+    # finds it and, when it isn't installed, says how to install it. --hold keeps the
+    # terminal open after it ends, so that message stays readable.
+    GHOST = ["bromigos", "code"]
 
     def __init__(self, cfg=None):
         super().__init__(cfg)
@@ -1191,6 +1196,9 @@ class WorkbenchPanel(Panel):
     def open_files(self, path):
         self._spawn(self.FILES + [path], path)
 
+    def open_ghost(self, path):
+        self._spawn(self.TERM + ["--directory", path, "--hold"] + self.GHOST, path)
+
     # ------------------------------------------------------------ draw
     @staticmethod
     def _ago(t):
@@ -1214,9 +1222,29 @@ class WorkbenchPanel(Panel):
         self.region(x, y, bw, 18, tip, action)
         return bw
 
+    GHOST_W = 26
+
+    def _ghost_button(self, cr, x, y, tip, action):
+        """The GHOST button: ghost's mark on the buttons' plate."""
+        bw = self.GHOST_W
+        D.src(cr, "guard", 0.9)
+        cr.rectangle(x, y, bw, 18)
+        cr.fill()
+        cr.set_line_width(1)
+        D.src(cr, "dim", 0.9)
+        cr.rectangle(x + 0.5, y + 0.5, bw - 1, 17)
+        cr.stroke()
+        D.ghost(cr, x + bw / 2, y + 9, 12, "phosphor", "guard")
+        self.region(x, y, bw, 18, tip, action)
+        return bw
+
     def _row(self, cr, x0, x1, y, item, meta, meta_col, tip):
         path = item["path"]
-        bx = x1
+        where = f"{item['where']}/{item['name']}"
+        bx = x1 - self.GHOST_W
+        self._ghost_button(cr, bx, y + 3, f"Start ghost, the coding agent, in {where} (`bromigos code`, in kitty). "
+                           "Not installed yet: the terminal says how.", lambda p=path: self.open_ghost(p))
+        bx -= 4
         for label, verb, act in (("DIR", "Open in Dolphin", self.open_files),
                                  (">_", "Open a terminal here", self.open_term),
                                  ("NVIM", "Open in nvim (in kitty)", self.open_nvim)):
@@ -1246,7 +1274,8 @@ class WorkbenchPanel(Panel):
             return self._big(cr, w, h, top)
         self.region(0, 0, w, 34, "Your recent projects (git repos ranked by your last commit, checkout or "
                     "staging) and the folders you visit most (zoxide: `z name` jumps there in a shell). "
-                    "Click a row for nvim; NVIM, >_ and DIR open nvim, a terminal or Dolphin there. "
+                    "Click a row for nvim; NVIM, >_ and DIR open nvim, a terminal or Dolphin there, "
+                    "and the ghost icon starts ghost, the coding agent, there (`bromigos code`). "
                     "Rescans every minute.")
         x0, x1 = 16, w - 16
         y = top
