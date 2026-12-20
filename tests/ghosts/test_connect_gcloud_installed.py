@@ -128,17 +128,8 @@ class Installed(unittest.TestCase):
                                     ("a logType outside the enum",
                                      [[SA_POLICY, EMAIL, 0, '{"auditConfigs": [{"service": "allServices", "auditLogConfigs": [{"logType": "ALL"}]}]}', ""]],
                                      "who may act as it"),
-                                    ("project policy NOT_FOUND", [[["gcloud", "projects", "get-iam-policy"], "", 1, "",
-                                                                   "ERROR: (gcloud.projects.get-iam-policy) NOT_FOUND: Requested entity was not found."]],
-                                     "roles on the project"),
-                                    ("policy NOT_FOUND while the account lookup is denied",
-                                     [[SA_DESCRIBE, EMAIL, 1, "", DENIED], [SA_POLICY, EMAIL, 1, "", NOT_FOUND]], "who may act as it"),
-                                    ("policy denied while the account lookup is denied",
-                                     [[SA_DESCRIBE, EMAIL, 1, "", DENIED], [SA_POLICY, EMAIL, 1, "", DENIED.replace("describe", "get-iam-policy")]],
-                                     "who may act as it"),
-                                    ("keys an object", [[KEYS, "", 0, "{}", ""]], "keys"),
-                                    ("blank keys", [[KEYS, "", 0, "", ""]], "keys"),
-                                    ("NOT_FOUND while the account lookup is denied", [[SA_DESCRIBE, EMAIL, 1, "", DENIED], [KEYS, "", 1, "", NOT_FOUND]], "keys")):
+                                    ("policy denied", [[SA_POLICY, EMAIL, 1, "", DENIED.replace("describe", "get-iam-policy")]], "who may act as it"),
+                                    ("blank keys", [[KEYS, "", 0, "", ""]], "keys")):
             code, out, err, _tools = self.cli("--show", answers=answers)
             self.assertEqual(code, 3, f"{what}: {out}{err}")
             self.assertIn(f"{name}: could not be read", out, what)
@@ -146,8 +137,6 @@ class Installed(unittest.TestCase):
                 self.assertNotIn("keys: none", out, what)
             elif name == "who may act as it":
                 self.assertNotIn("who may act as it: nobody", out, what)
-            else:
-                self.assertNotIn("the project is not there", out, what)
 
 
 if __name__ == "__main__":

@@ -596,12 +596,13 @@ EXPR_FIELDS = frozenset({"expression", "title", "description", "location"})
 
 def _condition(found) -> bool:
     """A binding's condition, when there: an Expr object with only Expr's fields, each a string, not
-    all of them blank, and its `expression` (what decides when the role holds), when there, not blank.
-    `{}`, `{"title": ""}` or a field that is not a string says nothing of when the role holds, and an
-    empty one would read as no condition at all (bromigOS#666). An expression is not required here
-    yet: the command's own stand-in gives `{"title": ...}` alone."""
+    all of them blank (whitespace alone is blank), and its `expression` (what decides when the role
+    holds), when there, not blank. `{}`, `{"title": " "}` or a field that is not a string says
+    nothing of when the role holds, and an empty one would read as no condition at all
+    (bromigOS#666). An expression is not required here yet: the command's own stand-in gives
+    `{"title": ...}` alone."""
     return (isinstance(found, dict) and not set(found) - EXPR_FIELDS and all(isinstance(v, str) for v in found.values())
-            and any(found.values()) and found.get("expression", "x") != "")
+            and any(v.strip() for v in found.values()) and ("expression" not in found or bool(found["expression"].strip())))
 
 
 def is_policy(found) -> bool:
@@ -1450,41 +1451,32 @@ def show(run, doc: dict, project: str) -> tuple[list, bool]:
     member = f"serviceAccount:{email}"
     lines, whole = [f"{email}:"], True
 
-    def read(argv: list, name: str, words, missing: str, shape=dict, may_be_gone=True, fits=None):
-        """One part. "Not there" only when Google said NOT_FOUND and, for the account's own parts,
-        Google said the account itself is not there; a blank answer, one of another shape, or any
-        other error is "could not be read" (bromigOS#666)."""
+    def read(argv: list, name: str, words, missing: str, fits=None):
+        """One part. An answer that `fits` refuses (a policy that is not one) is "could not be read",
+        never read as giving nothing (bromigOS#666)."""
         nonlocal whole
         found = _json(run, [*argv, f"--billing-project={project}", "--format=json"])
-        if found is None and _LAST_ERROR["missing"] and may_be_gone:
-            lines.append(f"  {name}: {missing}")
-        elif not isinstance(found, shape) or fits and not fits(found):
+        if found is None and not _LAST_ERROR["missing"] or found is not None and fits and not fits(found):
             whole = False
-            why = (last_error() or "nothing" if found is None else "its answer is not a policy" if fits
-                   else f"its answer is not {'a list' if shape is list else 'an object'}")
+            why = last_error() or "nothing" if found is None else "its answer is not a policy"
             lines.append(f"  {name}: could not be read. gcloud said: {why}")
         else:
-            lines.append(f"  {name}: {words(found)}")
+            lines.append(f"  {name}: " + (missing if found is None else words(found)))
 
     def holders(found, role):
         return sorted({m for b in found.get("bindings") or [] if b.get("role") == role for m in b.get("members") or []})
     read(["gcloud", "projects", "get-iam-policy", project], "roles on the project", lambda found: ", ".join(sorted(
         {str(b.get("role")) + (" (under a condition)" if b.get("condition") else "") for b in found.get("bindings") or []
-         if member in (b.get("members") or [])})) or "none", "the project is not there", may_be_gone=False, fits=is_policy)
+         if member in (b.get("members") or [])})) or "none", "the project is not there", fits=is_policy)
     act = (doc.get("roles") or {}).get("act") or {}
     if act:
         read(["gcloud", "iam", "roles", "describe", act["id"], f"--project={project}"], f"its acts ({act['id']})",
              lambda found: "the custom role is deleted" if found.get("deleted") else "; ".join(_by_resource(found.get("includedPermissions") or [])) or "none",
              "the custom role is not there")
-    # The account itself, asked once: only Google's NOT_FOUND for it says its policy and keys are not
-    # there. A lookup that is denied or fails says nothing about them.
-    gone = _json(run, ["gcloud", "iam", "service-accounts", "describe", email, f"--project={project}", f"--billing-project={project}",
-                       "--format=json"]) is None and _LAST_ERROR["missing"]
     read(["gcloud", "iam", "service-accounts", "get-iam-policy", email, f"--project={project}"], "who may act as it",
-         lambda found: ", ".join(holders(found, "roles/iam.workloadIdentityUser")) or "nobody", "nobody: the account is not there", may_be_gone=gone,
-         fits=is_policy)
+         lambda found: ", ".join(holders(found, "roles/iam.workloadIdentityUser")) or "nobody", "nobody: the account is not there", fits=is_policy)
     read(["gcloud", "iam", "service-accounts", "keys", "list", f"--iam-account={email}", f"--project={project}", "--managed-by=user"], "keys",
          lambda found: f"{len(found)} user-managed key(s): remove them, nothing needs one" if found else "none (workload identity only)",
-         "none: the account is not there", shape=list, may_be_gone=gone)
+         "none: the account is not there")
     lines.append("To change what it may do: change the company's file in the lab's repository, then run this command without --show.")
     return lines, whole

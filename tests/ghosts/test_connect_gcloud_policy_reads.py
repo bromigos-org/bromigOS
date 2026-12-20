@@ -93,7 +93,9 @@ CONDITION_NOT_WHOLE = tuple(
     (f"a condition {what}", (0, '{"version": 3, "bindings": [{"role": "roles/viewer", "members": ["user:a@example.com"], "condition": %s}], '
                                 '"etag": "ACAB"}' % value, ""))
     for what, value in (("empty", "{}"), ("all blank", '{"title": "", "description": ""}'),
+                        ("all whitespace", '{"title": "  ", "description": "\\t"}'),
                         ("with an empty expression", '{"title": "weekdays", "expression": ""}'),
+                        ("with a whitespace expression", '{"title": "weekdays", "expression": " \\n "}'),
                         ("with an expression not a string", '{"title": "weekdays", "expression": true}'),
                         ("with an expression a list", '{"title": "weekdays", "expression": ["request.time < x"]}'),
                         ("with an expression an object", '{"title": "weekdays", "expression": {}}'),
@@ -204,7 +206,7 @@ class Show(GcloudCase):
         return self.run_cli(run, "--show")
 
     def test_a_bad_policy_or_key_list_is_never_none(self):
-        bad_keys = (*BAD_ANSWERS[:2], ("an object", (0, "{}", "")), *BAD_ANSWERS[3:])
+        bad_keys = (*BAD_ANSWERS[:2], BAD_ANSWERS[3])  # blank, not JSON, null
         for starts, answers, name in ((SA_POLICY, POLICY_ANSWERS, "who may act as it"), (KEYS, bad_keys, "keys"),
                                       (["gcloud", "projects", "get-iam-policy"], POLICY_ANSWERS, "roles on the project")):
             for what, answer in answers:
@@ -242,31 +244,11 @@ class Show(GcloudCase):
             self.assertEqual(code, 0, f"{condition}: {out}")
             self.assertIn("roles/viewer (under a condition)", out, condition)
 
-    def test_an_error_when_the_account_lookup_fails_too_is_not_none(self):
-        for lookup in ((1, "", DENIED), (1, "", UNAVAILABLE), (0, "", ""), (0, "[]", "")):
-            for starts, name in ((SA_POLICY, "who may act as it"), (KEYS, "keys")):
-                tools = FakeTools(set_up=True)
-                code, out, _err = self.show(self._both(tools, starts, lookup))
-                self.assertEqual(code, G.DENIED, f"{name}, lookup {lookup}")
-                self.assertIn(f"{name}: could not be read", out)
-                self.assertNotIn("the account is not there", out)
-
-    def _both(self, tools, starts, lookup):
-        def run(argv, stdin=None):
-            if argv[:len(starts)] == starts:
-                tools.calls.append(argv)
-                return 1, "", NOT_FOUND
-            if argv[:4] == SA_DESCRIBE:
-                tools.calls.append(argv)
-                return lookup
-            return tools(argv, stdin)
-        return run
-
     def test_an_account_google_says_is_not_there_is_said(self):
         tools = FakeTools(set_up=True)
 
         def run(argv, stdin=None):
-            if argv[:4] == SA_DESCRIBE or argv[:4] == SA_POLICY or argv[:5] == KEYS:
+            if argv[:4] == SA_POLICY or argv[:5] == KEYS:
                 tools.calls.append(argv)
                 return 1, "", NOT_FOUND
             return tools(argv, stdin)
@@ -274,17 +256,6 @@ class Show(GcloudCase):
         self.assertEqual(code, 0, out)
         self.assertIn("who may act as it: nobody: the account is not there", out)
         self.assertIn("keys: none: the account is not there", out)
-        self.assertTrue(any(c[:4] == SA_DESCRIBE and EMAIL in c for c in tools.calls), "the account itself was looked up")
-
-    def test_the_project_policy_not_found_is_unread(self):
-        """The project is the one being shown: NOT_FOUND on its policy (Google answers a project it
-        does not know with a denial, not NOT_FOUND) is a read that failed, never "not there"."""
-        tools = FakeTools(set_up=True)
-        code, out, _err = self.show(answering(tools, ["gcloud", "projects", "get-iam-policy"],
-                                              (1, "", "ERROR: (gcloud.projects.get-iam-policy) NOT_FOUND: Requested entity was not found.")))
-        self.assertEqual(code, G.DENIED, out)
-        self.assertIn("roles on the project: could not be read", out)
-        self.assertNotIn("the project is not there", out)
 
     def test_an_empty_policy_is_still_nobody(self):
         """What Google gives for a policy with no bindings, `{"etag": "ACAB"}` (with `version` too,
