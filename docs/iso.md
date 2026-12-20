@@ -1131,8 +1131,10 @@ The key's fingerprint is `393E 7D54 F7DE 58FE 75B9 7214 947C 9D61 93D3 DD8B`
 For a visual review, run `tools/screenshots/install-pictures.sh pictures --review --size 1600x1000`.
 It draws six PNGs in `pictures`: guidance, computer kind and disk choice for Desktop,
 then role, network and the last step for Server. It asks for dark mode at 96 DPI.
-Leave out `--size` for 1280×800. It needs Weston and the Python bindings for GTK 4
-and libadwaita, not a built ISO or the Field Kit. It never installs pictures in the manual.
+Leave out `--size` for 1280×800. It needs Weston, the Python bindings for GTK 4
+and libadwaita, and an icon theme with SVG support (Adwaita and librsvg). If the theme
+lacks the Larger text icon, the installer uses its zoom-in icon. The command needs no
+built ISO or Field Kit and never installs pictures in the manual.
 
 To see the graphical installer without booting a medium, draw its steps in a headless
 Weston session. These commands use recorded disks and never change them:

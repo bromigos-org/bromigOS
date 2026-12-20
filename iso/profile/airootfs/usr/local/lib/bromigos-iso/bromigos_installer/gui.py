@@ -778,6 +778,8 @@ class Window(server_gui.ServerPages, Adw.ApplicationWindow):
                  "Holds the animations still, here and on your new system")):
             row = Adw.ActionRow(title=title, subtitle=sub)
             row.set_subtitle_lines(0)
+            if key == "large_text" and not Gtk.IconTheme.get_for_display(self.get_display()).has_icon(icon):
+                icon = "zoom-in-symbolic"
             row.add_prefix(glass.icon(icon, 22, "dg-row-icon"))
             sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=bool(g.get(key)))
             sw.update_property([Gtk.AccessibleProperty.LABEL], [title])
