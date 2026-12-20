@@ -151,6 +151,7 @@ progressbar > trough > progress {{ min-height: {S['x10']}px; background-color: {
 textview, textview text {{ background-color: {t['s1']}; color: {t['ink2']}; font-family: {G.MONO}; font-size: 0.85em; }}
 switch {{ border: {edge}; border-radius: {R['pill']}px; background-color: {t['s3']};
   box-shadow: inset 0 0 0 1px {t['ink3']}; }}
+checkbutton radio:checked {{ background-color: {t['accent']}; color: {t['onAccent']}; }}
 switch:checked {{ background-color: {t['accent']}; box-shadow: none; }}
 switch > slider {{ border-radius: {R['pill']}px; background-color: {t['ink']}; box-shadow: none; }}
 switch:checked > slider {{ background-color: {t['onAccent']}; }}
@@ -217,6 +218,9 @@ def square_css(c, high_contrast=False):
 .bi-limit.them {{ color: {c.get('cyan', c['soft'])}; }}
 .bi-limit.us {{ color: {c['primary']}; }}
 .bi-splitbar:focus-visible {{ outline: 2px solid {c['primary']}; outline-offset: 2px; }}
+checkbutton radio:checked {{ background-color: {c['primary']}; color: {c['void']}; }}
+switch:checked {{ background-color: {c['primary']}; }}
+switch:checked > slider {{ background-color: {c['void']}; }}
 progressbar > trough {{ min-height: 10px; background-color: {a(c['dim'], .3)}; border-radius: 0; }}
 progressbar > trough > progress {{ min-height: 10px; background-color: {c['primary']}; border-radius: 0;
   box-shadow: 0 0 8px {a(c['primary'], .45 if not hc else 0)}; }}

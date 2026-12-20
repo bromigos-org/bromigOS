@@ -521,7 +521,7 @@ class ServerPages:
                  else "network-wireless-symbolic") for x in ports], s.get("interface"), self._pick_port)
         left.append(g)
         g2 = Adw.PreferencesGroup(title=esc("ADDRESS"))
-        how = Adw.ComboRow(title="How it gets its address", model=Gtk.StringList.new(
+        how = Adw.ComboRow(title="How it gets its address", use_subtitle=True, model=Gtk.StringList.new(
             ["From your router (DHCP)", "A fixed address (static)"]))
         how.add_prefix(glass.icon("network-workgroup-symbolic", 18, "dg-row-icon"))
         how.set_selected(1 if s.get("method") == "static" else 0)
