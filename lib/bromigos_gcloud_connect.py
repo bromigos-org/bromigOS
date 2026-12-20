@@ -585,8 +585,23 @@ def _audit_config(found) -> bool:
     object whose `logType` is one of LOG_TYPES and whose `exemptedMembers`, when there, are strings."""
     return (isinstance(found, dict) and isinstance(found.get("service"), str) and found["service"]
             and isinstance(found.get("auditLogConfigs"), list)
-            and all(isinstance(c, dict) and c.get("logType") in LOG_TYPES and _strings(c.get("exemptedMembers", []))
+            and all(isinstance(c, dict) and isinstance(c.get("logType"), str) and c["logType"] in LOG_TYPES
+                    and _strings(c.get("exemptedMembers", []))
                     for c in found["auditLogConfigs"]))
+
+
+# A binding's `condition`, an Expr (https://cloud.google.com/iam/docs/reference/rest/Shared.Types/Expr).
+EXPR_FIELDS = frozenset({"expression", "title", "description", "location"})
+
+
+def _condition(found) -> bool:
+    """A binding's condition, when there: an Expr object with only Expr's fields, each a string, not
+    all of them blank, and its `expression` (what decides when the role holds), when there, not blank.
+    `{}`, `{"title": ""}` or a field that is not a string says nothing of when the role holds, and an
+    empty one would read as no condition at all (bromigOS#666). An expression is not required here
+    yet: the command's own stand-in gives `{"title": ...}` alone."""
+    return (isinstance(found, dict) and not set(found) - EXPR_FIELDS and all(isinstance(v, str) for v in found.values())
+            and any(found.values()) and found.get("expression", "x") != "")
 
 
 def is_policy(found) -> bool:
@@ -595,7 +610,7 @@ def is_policy(found) -> bool:
     fields, `version` (the integer 0, 1 or 3; never a float such as 1.0, nor a boolean), `bindings`,
     `auditConfigs` and `etag` (a string), and at least one of them (Google gives `{"etag": "ACAB"}`
     for a policy with no bindings); its `bindings`, when there, a list of objects, each with a `role`
-    string and its `members`, a list of strings, and its `condition`, when there, an object; its
+    string and its `members`, a list of strings, and its `condition`, when there, an Expr (`_condition`); its
     `auditConfigs`, when there, a list of AuditConfig objects (`_audit_config`). Anything else,
     `{"bindings": false}`, `{}`, `{"auditConfigs": [{}]}`, a binding without its members or an error
     body such as `{"error": {"code": 403}}` too, is not a policy and is never read as one that gives
@@ -611,7 +626,7 @@ def is_policy(found) -> bool:
     bindings = found.get("bindings", [])
     return isinstance(bindings, list) and all(
         isinstance(b, dict) and isinstance(b.get("role"), str) and b["role"]
-        and _strings(b.get("members")) and isinstance(b.get("condition", {}), dict) for b in bindings)
+        and _strings(b.get("members")) and ("condition" not in b or _condition(b["condition"])) for b in bindings)
 
 
 class Step(typing.NamedTuple):

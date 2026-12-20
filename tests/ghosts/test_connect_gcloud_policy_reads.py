@@ -78,7 +78,31 @@ MALFORMED = (("bindings false", (0, '{"bindings": false}', "")), ("bindings an o
                   '"etag": "ACAB"}', "")),
              ("an exempted member not a string",
               (0, '{"auditConfigs": [{"service": "allServices", "auditLogConfigs": [{"logType": "DATA_READ", "exemptedMembers": [7]}]}], "etag": "ACAB"}', "")))
-POLICY_ANSWERS = BAD_ANSWERS + MALFORMED
+# An AuditLogConfig's `logType` is a string of the LogType enum; a list or an object there is not a
+# policy either, and must not crash the check (a list or a dict cannot be looked up in a set).
+LOG_TYPE_NOT_A_STRING = tuple(
+    (f"a logType {what}", (0, '{"auditConfigs": [{"service": "allServices", "auditLogConfigs": [{"logType": %s}]}], "etag": "ACAB"}' % value, ""))
+    for what, value in (("a list", '["DATA_READ"]'), ("an object", '{"type": "DATA_READ"}'), ("an empty list", "[]"),
+                        ("a number", "1"), ("null", "null")))
+# A binding's `condition` is an Expr (https://cloud.google.com/iam/docs/reference/rest/Shared.Types/Expr):
+# `expression`, `title`, `description` and `location`, each a string (cited from Google's reference;
+# no network in this run, Google not called live, CR-12). A condition that is empty, all blank, or
+# with a field that is not a string (or one Expr does not have) says nothing of when the role holds: it
+# is not a policy, never read as no condition (an empty one would be) or as some condition.
+CONDITION_NOT_WHOLE = tuple(
+    (f"a condition {what}", (0, '{"version": 3, "bindings": [{"role": "roles/viewer", "members": ["user:a@example.com"], "condition": %s}], '
+                                '"etag": "ACAB"}' % value, ""))
+    for what, value in (("empty", "{}"), ("all blank", '{"title": "", "description": ""}'),
+                        ("with an empty expression", '{"title": "weekdays", "expression": ""}'),
+                        ("with an expression not a string", '{"title": "weekdays", "expression": true}'),
+                        ("with an expression a list", '{"title": "weekdays", "expression": ["request.time < x"]}'),
+                        ("with an expression an object", '{"title": "weekdays", "expression": {}}'),
+                        ("with a title not a string", '{"title": 7, "expression": "request.time.getDayOfWeek() < 5"}'),
+                        ("with a description not a string", '{"expression": "request.time.getDayOfWeek() < 5", "description": []}'),
+                        ("with a location not a string", '{"expression": "request.time.getDayOfWeek() < 5", "location": {}}'),
+                        ("with a field Expr does not have", '{"expression": "request.time.getDayOfWeek() < 5", "grant": "all"}'),
+                        ("a list", "[]"), ("null", "null"), ("a string", '"request.time < x"')))
+POLICY_ANSWERS = BAD_ANSWERS + MALFORMED + LOG_TYPE_NOT_A_STRING + CONDITION_NOT_WHOLE
 
 
 def answering(tools, starts: list, answer: tuple):
@@ -108,6 +132,22 @@ KEYS = ["gcloud", "iam", "service-accounts", "keys", "list"]
 
 class GrantFlow(GcloudCase):
     """A blank or invalid policy stops the plan before anything is changed."""
+
+    def _stops(self, answers):
+        for what, answer in answers:
+            for account, set_up in ((EMAIL, True), (OTHER, False)):
+                tools = FakeTools(set_up=set_up)
+                tools.keys, tools.accounts = [], [] if set_up else [OTHER]
+                code, out, err = self.run_cli(only_for(tools, SA_POLICY, account, answer), "--yes", "--no-pr")
+                self.assertEqual((code, tools.changes()), (3, []), f"{account}: {what}")
+                self.assertIn(f"who may act as {account}", err, what)
+                self.assertNotIn("Traceback", err + out, what)
+
+    def test_a_logtype_not_a_string_stops_before_any_write(self):
+        self._stops(LOG_TYPE_NOT_A_STRING)
+
+    def test_a_condition_empty_or_not_strings_stops_before_any_write(self):
+        self._stops(CONDITION_NOT_WHOLE)
 
     def test_a_bad_policy_of_the_identity_stops_before_any_write(self):
         for what, answer in POLICY_ANSWERS:
@@ -174,6 +214,33 @@ class Show(GcloudCase):
                 self.assertIn(f"{name}: could not be read", out, f"{name}: {what}")
                 if name == "keys":
                     self.assertNotIn("keys: none", out, what)
+
+    def _unread(self, answers):
+        for starts, name in ((SA_POLICY, "who may act as it"), (["gcloud", "projects", "get-iam-policy"], "roles on the project")):
+            for what, answer in answers:
+                tools = FakeTools(set_up=True)
+                code, out, err = self.show(answering(tools, starts, answer))
+                self.assertEqual(code, G.DENIED, f"{name}: {what}")
+                self.assertIn(f"{name}: could not be read", out, f"{name}: {what}")
+                self.assertNotIn("Traceback", err + out, what)
+
+    def test_a_logtype_not_a_string_is_unread(self):
+        self._unread(LOG_TYPE_NOT_A_STRING)
+
+    def test_a_condition_empty_or_not_strings_is_unread(self):
+        self._unread(CONDITION_NOT_WHOLE)
+
+    def test_a_whole_condition_is_still_read(self):
+        """A condition as Google gives it (title and expression, a description too) is still read: the
+        role is said to be held under a condition, and --show succeeds."""
+        for condition in ('{"title": "weekdays", "expression": "request.time.getDayOfWeek() < 5"}',
+                          '{"title": "weekdays", "description": "Mon to Fri", "expression": "request.time.getDayOfWeek() < 5"}'):
+            answer = ('{"version": 3, "bindings": [{"role": "roles/viewer", "members": ["serviceAccount:%s"], "condition": %s}], "etag": "ACAB"}'
+                      % (EMAIL, condition))
+            tools = FakeTools(set_up=True)
+            code, out, _err = self.show(answering(tools, ["gcloud", "projects", "get-iam-policy"], (0, answer, "")))
+            self.assertEqual(code, 0, f"{condition}: {out}")
+            self.assertIn("roles/viewer (under a condition)", out, condition)
 
     def test_an_error_when_the_account_lookup_fails_too_is_not_none(self):
         for lookup in ((1, "", DENIED), (1, "", UNAVAILABLE), (0, "", ""), (0, "[]", "")):
