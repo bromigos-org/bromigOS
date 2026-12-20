@@ -2769,15 +2769,18 @@ class ServerBuild(_Holo):
             y = 14 + (i // cols) * ch
             on = rid in s["on"]
             if on:
-                self.link(cr, (rx + 26, base - h * 0.45), (x + 4, y + ch * 0.45), "cable", True, t + i * 0.2)
+                edge = y + ch - 8 if i < cols else y
+                gutter = edge + 4 if i < cols else edge - 4
+                self.link(cr, (rx + 26, gutter), (x + 4, edge), "cable", True, t + i * 0.2)
             self.card(cr, x + 4, y, cw - 10, ch - 8, "primary" if on else "dim", on)
-            self.glyph(cr, glyph, x + 10, y + (ch - 8) / 2 - 17, 34, live=on, t=t)
-            room = max(6, int((cw - 62) / 6.4))
-            self.text(cr, title.upper()[:room], x + 50, y + (ch - 8) / 2 - 6, 7, "primary" if on else "muted")
+            cx, cy = x + (cw - 2) / 2, y + (ch - 8) / 2 - 8
+            size = min(34, ch - 26)
+            self.glyph(cr, glyph, cx - size / 2, cy - size / 2, size, live=on, t=t)
+            self.text(cr, title.upper(), cx, cy + size / 2, 8, "primary" if on else "muted", align="center")
             at = s["lit_at"].get(rid)
             if on and at is not None and not self.still and now - at < 0.9:      # the Spark
                 f = (now - at) / 0.9
-                cr.arc(x + 27, y + (ch - 8) / 2, 10 + 30 * f, 0, 2 * math.pi)
+                cr.arc(cx, cy, 10 + 30 * f, 0, 2 * math.pi)
                 cr.set_source_rgba(*self.col("soft", 0.9 * (1 - f)))
                 cr.set_line_width(2)
                 cr.stroke()

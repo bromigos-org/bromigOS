@@ -19,6 +19,7 @@ import json
 import math
 import os
 import sys
+import tempfile
 import time
 
 if __package__ in (None, ""):
@@ -777,6 +778,8 @@ class Window(server_gui.ServerPages, Adw.ApplicationWindow):
                  "Holds the animations still, here and on your new system")):
             row = Adw.ActionRow(title=title, subtitle=sub)
             row.set_subtitle_lines(0)
+            if key == "large_text" and not Gtk.IconTheme.get_for_display(self.get_display()).has_icon(icon):
+                icon = "zoom-in-symbolic"
             row.add_prefix(glass.icon(icon, 22, "dg-row-icon"))
             sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=bool(g.get(key)))
             sw.update_property([Gtk.AccessibleProperty.LABEL], [title])
@@ -2116,13 +2119,10 @@ def snapshot(win, path):
     if node is None:
         return False
     tex = win.get_renderer().render_texture(node, None)
-    tex.save_to_png(path)
-    return True
+    return tex.save_to_png(path)
 
 
-def render_all(win, out):
-    """Each step, drawn with the fake back end (the recorded disks), to OUT/gui-STEP.png."""
-    os.makedirs(out, exist_ok=True)
+def render_plan():
     plan = [("guide", {}), ("guide-on", {}), ("welcome", {}), ("checks", {}), ("edition", {}), ("keyboard", {}), ("disk", {}), ("disk-erase", {}),
             ("disk-advanced", {}), ("bitlocker", {}), ("user-problems", {}),
             ("user", {"full_name": "Alex Rivera", "password": "correct-horse-battery"}), ("encryption", {}),
@@ -2131,6 +2131,12 @@ def render_all(win, out):
     plan += [(sid, {}) for sid in server_gui.RENDER_PLAN]     # bromigOS Server's steps
     if os.environ.get("BROMIGOS_INSTALLER_RENDER_ONLY"):        # just these (a prefix: server-)
         plan = [p for p in plan if p[0].startswith(os.environ["BROMIGOS_INSTALLER_RENDER_ONLY"])]
+    return plan
+
+
+def render_all(win, out):
+    """Each step, drawn with the fake back end (the recorded disks), to OUT/gui-STEP.png."""
+    plan = win.opts["plan"]
     win.probe = backend.probe()
     win._probed(win.probe)
     win.a.update(disk=win.probe["disks"][0]["path"], mode=None)
@@ -2231,10 +2237,47 @@ def render_all(win, out):
             win.show_step("done")
         else:
             win.show_step(sid)
-        GLib.timeout_add(500, lambda: (snapshot(win, os.path.join(out, f"gui-{sid}.png")), print(f"rendered gui-{sid}.png"), False)[-1])
+
+        def capture():
+            name = f"gui-{sid}.png"
+            if snapshot(win, os.path.join(out, name)):
+                win.opts["saved"].add(name)
+            else:
+                win.get_application().quit()
+            return False
+
+        GLib.timeout_add(500, capture)
         return True
     GLib.timeout_add(1300, step)
     return False
+
+
+def render_pictures(opts):
+    """Publish only pictures saved by this invocation, even when the destination is reused."""
+    out = opts["render"]
+    plan = render_plan()
+    if not plan:
+        print("No installer steps match", os.environ.get("BROMIGOS_INSTALLER_RENDER_ONLY"), file=sys.stderr)
+        return 1
+    names = [f"gui-{sid}.png" for sid, _ in plan]
+    os.makedirs(out, exist_ok=True)
+    for name in names:
+        if os.path.isdir(os.path.join(out, name)):
+            print(f"Cannot replace directory {name} with a picture", file=sys.stderr)
+            return 1
+    with tempfile.TemporaryDirectory(dir=out) as staging:
+        saved = set()
+        status = App(dict(opts, render=staging, plan=plan, saved=saved)).run([])
+        if status:
+            return status
+        for name in names:
+            if name not in saved or not os.path.getsize(os.path.join(staging, name)):
+                print(f"Failed to render {name}", file=sys.stderr)
+                return 1
+        for name in names:
+            os.replace(os.path.join(staging, name), os.path.join(out, name))
+            print(f"rendered {name}")
+    return 0
 
 
 def main(argv=None):
@@ -2250,6 +2293,8 @@ def main(argv=None):
         opts["windowed"] = True
     if "--size" in argv:
         opts["size"] = tuple(int(x) for x in argv[argv.index("--size") + 1].split("x"))
+    if "render" in opts:
+        return render_pictures(opts)
     return App(opts).run([])
 
 
