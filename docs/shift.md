@@ -858,6 +858,15 @@ PYTHONPATH=lib:../lib python -m unittest discover -s tests -p 'test_flowline.py'
 
 `SHIFT_SHOTS=DIR` also writes the tab's screens as SVG into `DIR`.
 
+`test_lab_shift_soak.py` runs one SHIFT tab test 50 times in a row, in every run of the
+homelab tests. Each time, the app must close with its timers stopped and nothing left to do.
+It also fails when a SHIFT tab test waits a fixed time (`pilot.pause(0.5)`, a `sleep`)
+instead of `settle()`. `SHIFT_SOAK_RUNS=N` changes the count.
+
+```sh
+cd homelab && PYTHONPATH=lib:../lib python -m unittest discover -s tests -p 'test_lab_shift_soak.py'
+```
+
 ```sh
 cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_desktop.py'
 cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_notices.py'
