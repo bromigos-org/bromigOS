@@ -1128,6 +1128,25 @@ The key's fingerprint is `393E 7D54 F7DE 58FE 75B9 7214 947C 9D61 93D3 DD8B`
 
 ## Testing it
 
+For a visual review, run `tools/screenshots/install-pictures.sh pictures --review --size 1600x1000`.
+It draws six PNGs in `pictures`: guidance, computer kind and disk choice for Desktop,
+then role, network and the last step for Server. It asks for dark mode at 96 DPI.
+Leave out `--size` for 1280×800. It needs Weston and the Python bindings for GTK 4
+and libadwaita, not a built ISO or the Field Kit. It never installs pictures in the manual.
+
+To see the graphical installer without booting a medium, draw its steps in a headless
+Weston session. These commands use recorded disks and never change them:
+
+```bash
+iso/test/installer/render-gui.sh pictures/desktop
+BROMIGOS_INSTALLER_RENDER_ONLY=server- iso/test/installer/render-gui.sh pictures/server --probe iso/test/installer/fixtures/probe-server.json
+```
+
+`BROMIGOS_INSTALLER_RENDER_ONLY` selects steps by name prefix. An unmatched prefix or
+a missing picture fails the run. The renderer checks the whole selection before replacing
+the pictures. In a reused folder, take only the `rendered gui-STEP.png` lines from a
+successful run as the list of new pictures. Other files stay in place.
+
 `iso/test.sh` boots a medium in QEMU, headless. It saves screenshots through QEMU's
 monitor into `~/.cache/bromigos-isotest/shots/` and never opens a window. The VM has
 6 GB of memory, 4 CPUs, virtio-vga with Mesa's software renderer, a USB tablet so it can
