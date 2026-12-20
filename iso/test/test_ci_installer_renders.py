@@ -1,33 +1,25 @@
-"""A previous installer capture must not satisfy a later request for a missing step."""
-import os
+"""The six-picture job must reject blocked outputs even on a machine without Weston."""
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from PIL import Image
-
-INSTALLER = Path(__file__).resolve().parent / "installer"
+ROOT = Path(__file__).resolve().parents[2]
 
 
 class InstallerRenders(unittest.TestCase):
-    def test_retired_step_cannot_reuse_previous_server_capture(self):
+    def test_blocked_last_picture_rejects_review_before_rendering(self):
         out = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        command = [INSTALLER / "render-gui.sh", out, "--probe", INSTALLER / "fixtures/probe-server.json"]
-        env = dict(os.environ, XDG_CONFIG_HOME=str(out), BROMIGOS_INSTALLER_RENDER_ONLY="server-done")
-        env.pop("DISPLAY", None)
-        env.pop("WAYLAND_DISPLAY", None)
-        first = subprocess.run(command, env=env, capture_output=True, text=True, timeout=60)
-        self.assertEqual(first.returncode, 0, first.stderr)
-        stale = (out / "gui-server-done.png").rename(out / "gui-server-retired.png")
-        with Image.open(stale) as image:
-            image.load()
-            self.assertEqual(image.format, "PNG")
-        original = stale.read_bytes()
+        stale = out / "gui-guide.png"
+        original = (ROOT / "brand/logos/bromigos-favicon-16.png").read_bytes()
+        stale.write_bytes(original)
+        blocked = out / "gui-server-done.png"
+        blocked.mkdir()
 
-        env["BROMIGOS_INSTALLER_RENDER_ONLY"] = "server-retired"
-        retry = subprocess.run(command, env=env, capture_output=True, text=True, timeout=60)
-        self.assertNotEqual(retry.returncode, 0, "accepted an old PNG for a missing step")
-        self.assertIn("server-retired", retry.stderr)
-        self.assertNotIn("rendered ", retry.stdout)
+        result = subprocess.run([ROOT / "tools/screenshots/install-pictures.sh", out, "--review"],
+                                capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn(blocked.name, result.stderr)
+        self.assertNotIn("rendered ", result.stdout)
         self.assertEqual(stale.read_bytes(), original)
+        self.assertCountEqual(out.iterdir(), [stale, blocked])

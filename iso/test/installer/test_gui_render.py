@@ -33,6 +33,21 @@ class RenderPictures(unittest.TestCase):
         self.assertIn("server-retired", result.stderr)
         self.assertNotIn("rendered ", result.stdout)
 
+    def test_retired_step_cannot_reuse_previous_server_capture(self):
+        first = self.render("server-done")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        stale = (self.out / "gui-server-done.png").rename(self.out / "gui-server-retired.png")
+        with Image.open(stale) as image:
+            image.load()
+            self.assertEqual(image.format, "PNG")
+        original = stale.read_bytes()
+
+        retry = self.render("server-retired")
+        self.assertNotEqual(retry.returncode, 0, "accepted an old PNG for a missing step")
+        self.assertIn("server-retired", retry.stderr)
+        self.assertNotIn("rendered ", retry.stdout)
+        self.assertEqual(stale.read_bytes(), original)
+
     def test_failure_when_one_picture_cannot_be_written(self):
         (self.out / "gui-guide-on.png").mkdir()
         result = self.render("guide")

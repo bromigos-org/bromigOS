@@ -33,11 +33,18 @@ work=$(mktemp -d "$dest/.pictures.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 inst=$repo/iso/test/installer
 if ((review)); then
+    steps=(guide edition disk server-role server-network server-done)
+    for step in "${steps[@]}"; do
+        if [[ -d $dest/gui-$step.png ]]; then
+            echo "Cannot publish gui-$step.png: destination is a directory" >&2
+            exit 1
+        fi
+    done
     export XDG_CONFIG_HOME=$work/config ADW_DEBUG_COLOR_SCHEME=prefer-dark
     mkdir -p "$XDG_CONFIG_HOME/gtk-4.0"
     printf '[Settings]\ngtk-xft-dpi=98304\n' >"$XDG_CONFIG_HOME/gtk-4.0/settings.ini"
     pictures=()
-    for step in guide edition disk server-role server-network server-done; do
+    for step in "${steps[@]}"; do
         probe='probe-windows-uefi.json'
         if [[ $step == server-* ]]; then probe='probe-server.json'; fi
         BROMIGOS_INSTALLER_RENDER_ONLY=$step "$inst/render-gui.sh" "$work" --size "${size:-1280x800}" \
