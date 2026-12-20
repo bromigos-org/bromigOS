@@ -861,10 +861,11 @@ PYTHONPATH=lib:../lib python -m unittest discover -s tests -p 'test_flowline.py'
 `test_lab_shift_soak.py` runs one SHIFT tab test 50 times in a row, in every run of the
 homelab tests. Each time, the app must close with its timers stopped and nothing left to do.
 It also fails when a SHIFT tab test waits a fixed time (`pilot.pause(0.5)`, a `sleep`)
-instead of `settle()`. `SHIFT_SOAK_RUNS=N` changes the count.
+instead of `settle()`. Run the soak with Textual installed and enable the CI check
+that treats skips as failures.
 
 ```sh
-cd homelab && PYTHONPATH=lib:../lib python -m unittest discover -s tests -p 'test_lab_shift_soak.py'
+cd homelab && BROMIGOS_NO_SKIPS=1 PYTHONPATH=lib:../lib:tests python -m pytest -q tests/test_lab_shift_soak.py
 ```
 
 ```sh

@@ -3,31 +3,15 @@ only in one developer's loop (bromigOS#705). Each run must leave run_test() with
 stopped and nothing pending, and no SHIFT tab test may wait on a timed pause.
 
     PYTHONPATH=lib:../lib:tests python -m pytest -q tests/test_lab_shift_soak.py
-    SHIFT_SOAK_RUNS=N …          run N times instead of 50
 """
+import ast
 import contextlib
-import os
-import re
-import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-import isolated_home  # noqa: E402,F401  (a home of its own, before bromigos_homelab reads one)
-
-try:
-    import textual
-    from bromigos_homelab import tui
-    import test_lab_shift
-    from test_lab_tui import _busy
-except ImportError:
-    textual = None
-
-RUNS = int(os.environ.get("SHIFT_SOAK_RUNS", "50"))
-
-# A wait that guesses: pilot.pause(<seconds>), asyncio.sleep(…), time.sleep(…).
-TIMED = re.compile(r"\.pause\(\s*[^)\s]|\bsleep\(")
+HERE = Path(__file__).resolve().parent
+RUNS = 50
 
 
 class NoTimedPauseTest(unittest.TestCase):
@@ -36,17 +20,34 @@ class NoTimedPauseTest(unittest.TestCase):
         # they wait with, and the tab bar test that moves onto SHIFT.
         found = []
         for name in ("test_lab_shift.py", "test_lab_tui.py"):
-            with open(os.path.join(HERE, name)) as f:
-                for n, line in enumerate(f, 1):
-                    code = line.split("#", 1)[0]
-                    if TIMED.search(code):
-                        found.append(f"{name}:{n}: {line.strip()}")
+            tree = ast.parse((HERE / name).read_text(encoding="utf-8"), filename=name)
+            for call in ast.walk(tree):
+                if not isinstance(call, ast.Call):
+                    continue
+                if isinstance(call.func, ast.Attribute):
+                    function = call.func.attr
+                elif isinstance(call.func, ast.Name):
+                    function = call.func.id
+                else:
+                    continue
+                if function == "sleep" or (function == "pause" and (call.args or call.keywords)):
+                    found.append(f"{name}:{call.lineno}: {function}()")
         self.assertEqual(found, [], "wait with settle(), never a guessed delay")
 
 
-@unittest.skipIf(textual is None, "python-textual isn't installed")
 class ShiftSoakTest(unittest.TestCase):
     def test_fifty_runs_in_a_row_leave_nothing_pending(self):
+        try:
+            import textual  # noqa: F401
+        except ModuleNotFoundError as error:
+            if error.name != "textual":
+                raise
+            self.skipTest("python-textual isn't installed")
+
+        import test_lab_shift  # isolates the test home before loading LabApp
+        from bromigos_homelab import tui
+        from test_lab_tui import _busy
+
         exits = []
 
         class Watched(tui.LabApp):
