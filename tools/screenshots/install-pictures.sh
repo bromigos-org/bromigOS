@@ -6,6 +6,7 @@
 # (GRUB on the Field Kit medium) and live-welcome-card (the install stick's live desktop).
 #
 #   tools/screenshots/install-pictures.sh WORKDIR [--bromigos BIN] [--install]
+#   tools/screenshots/install-pictures.sh WORKDIR --review [--size 1600x1000]
 #
 # WORKDIR gets the raw renders and webp/, 1280 wide. --install copies webp/ into
 # manual/src/images/. BIN (default: bromigos on PATH, else core's release build) draws
@@ -14,14 +15,45 @@
 # Look at every picture before it goes in: the repository is public.
 set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-work=${1:?WORKDIR}; shift
-bin=$(command -v bromigos || echo "$repo/core/target/release/bromigos") install=0
-while (($#)); do case $1 in --bromigos) bin=$(realpath "$2"); shift 2 ;; --install) install=1; shift ;; *) echo "?? $1" >&2; exit 2 ;; esac; done
-mkdir -p "$work"; work=$(cd "$work" && pwd)
+dest=${1:?WORKDIR}; shift
+bin=$(command -v bromigos || echo "$repo/core/target/release/bromigos") install=0 review=0 size=''
+while (($#)); do case $1 in
+    --bromigos) bin=$(realpath "$2"); shift 2 ;;
+    --install) install=1; shift ;;
+    --review) review=1; shift ;;
+    --size) size=${2:?WIDTHxHEIGHT}; shift 2 ;;
+    *) echo "?? $1" >&2; exit 2 ;;
+esac; done
+if ((review && install)); then echo "--review can't install manual pictures" >&2; exit 2; fi
+if [[ -n $size && ( $review == 0 || ! $size =~ ^[1-9][0-9]*x[1-9][0-9]*$ ) ]]; then
+    echo 'Use --review --size WIDTHxHEIGHT' >&2; exit 2
+fi
+mkdir -p "$dest"; dest=$(cd "$dest" && pwd)
+work=$(mktemp -d "$dest/.pictures.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
 inst=$repo/iso/test/installer
+if ((review)); then
+    export XDG_CONFIG_HOME=$work/config ADW_DEBUG_COLOR_SCHEME=prefer-dark
+    mkdir -p "$XDG_CONFIG_HOME/gtk-4.0"
+    printf '[Settings]\ngtk-xft-dpi=98304\n' >"$XDG_CONFIG_HOME/gtk-4.0/settings.ini"
+    pictures=()
+    for step in guide edition disk server-role server-network server-done; do
+        probe='probe-windows-uefi.json'
+        if [[ $step == server-* ]]; then probe='probe-server.json'; fi
+        BROMIGOS_INSTALLER_RENDER_ONLY=$step "$inst/render-gui.sh" "$work" --size "${size:-1280x800}" \
+            --probe "$inst/fixtures/$probe" >/dev/null
+        picture=$work/gui-$step.png
+        [[ -s $picture && ! -d $dest/gui-$step.png ]] || { echo "Cannot publish gui-$step.png" >&2; exit 1; }
+        pictures+=("$picture")
+    done
+    mv -f "${pictures[@]}" "$dest/"
+    printf 'rendered %s\n' "${pictures[@]##*/}"
+    exit 0
+fi
+
 echo "== the graphical installer (desktop, then Server on its own probe)"
 # as render-gui.sh draws them (the fake back end, the recorded disks; no USB is read)
-"$inst/render-gui.sh" "$work/gui" >/dev/null
+BROMIGOS_INSTALLER_RENDER_ONLY='' "$inst/render-gui.sh" "$work/gui" >/dev/null
 BROMIGOS_INSTALLER_RENDER_ONLY=server- "$inst/render-gui.sh" "$work/gui-srv" --probe "$inst/fixtures/probe-server.json" >/dev/null
 
 # the rest in a home of its own: nothing read from, or written to, yours
@@ -37,7 +69,7 @@ echo "== Field Kit in kitty, against term-capture.sh's stand-in engine"
 fk=$work/fk; mkdir -p "$fk"
 stub=$(mktemp -d); rt=$(mktemp -d); chmod 700 "$rt"
 # set -e reaches the trap too: kill on processes already gone must not fail the run
-trap 'kill "${tpid:-}" "${wpid:-}" 2>/dev/null || true; rm -rf "$stub" "$rt"' EXIT
+trap 'kill "${tpid:-}" "${wpid:-}" 2>/dev/null || true; rm -rf "$stub" "$rt" "$work"' EXIT
 sed -n '/^cat > "\$stub\/fieldkit-engine" <<S$/,/^S$/p' "$repo/iso/fieldkit/term-capture.sh" | sed '1d;$d' \
     | sed 's#\$url#https://accounts.bromigos.org/device?user_code=KPGGZFVT#; s/\\\$/$/g; s/"hostname":"echo"/"hostname":"alex-pc"/' \
     >"$stub/fieldkit-engine"
@@ -63,7 +95,7 @@ key Escape; sleep 1.5; key v; sleep 4; shoot vector
 kill "$tpid" "$wpid" 2>/dev/null || true
 
 echo "== to webp"
-python3 -I - "$work" <<'PY'
+count=$(python3 -I - "$work" <<'PY'
 import os, re, subprocess, sys, tempfile
 from PIL import Image
 work = sys.argv[1]
@@ -114,6 +146,9 @@ for name, rel in PICTURES.items():
     im.save(os.path.join(work, "webp", name + ".webp"), "WEBP", quality=82, method=6)
     if png != src:
         os.unlink(png)
-print(len(PICTURES), "pictures in", os.path.join(work, "webp"))
+print(len(PICTURES))
 PY
+)
+cp -R --remove-destination "$work"/{gui,gui-srv,tui,srvtui,welcome,fk,webp} "$dest/"
+echo "$count pictures in $dest/webp"
 if ((install)); then cp "$work"/webp/*.webp "$repo/manual/src/images/"; echo "copied into manual/src/images/"; fi
