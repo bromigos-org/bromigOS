@@ -639,6 +639,21 @@ class RouteAsk(Base):
         self.assertEqual([s["tool"] for s in got["steps"]], ["file_ticket"])
         self.assertNotIn("/v1/stats", [p for _m, p, _q in self.asked()])
 
+    def test_the_owners_own_words_are_read_for_his_matters(self):
+        failed, got = self.call("route_ask", dict(self.ASK, title="Write to the landlord", why="He asked.", done_when="It is sent.",
+                                                  asked="send it as me to the landlord", repo=None))
+        self.assertFalse(failed, got)
+        self.assertEqual(got["route"], "owner")
+        self.assertIn("send it as me", got["reason"])
+
+    def test_the_longest_ask_still_fits_a_persons_filing(self):
+        big = dict(self.ASK, title="t" * 120, why="w" * 1200, done_when="d" * 800, asked="a" * 600, repo="r" * 45)
+        failed, got = self.call("route_ask", big)
+        self.assertFalse(failed, got)
+        filing = got["steps"][0]["arguments"]
+        self.assertLessEqual(len(filing["title"]) + len(filing["why"]) + len(filing["done_when"]), 3800)
+        self.assertLessEqual(len(filing["why"]), T.TOOLS["file_ticket"][2]["properties"]["why"]["maxLength"])
+
     def test_the_engine_repository_is_a_builders(self):
         tools = self.tools()
         tools.environ = dict(tools.environ, BROMIGOS_ENGINE_REPOS="engine-repo")

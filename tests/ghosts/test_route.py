@@ -123,8 +123,21 @@ class Plan(unittest.TestCase):
         self.assertTrue(plain[0]["arguments"]["why"].endswith("Repository: brodec"))
         self.assertRegex(args["key"], r"^ask/2026-12-21/[0-9a-f]{12}$")
         # the same ask again is the same key: filed once
-        again, _ = R.plan(r, "example-co", "make the calendar show the whole week", "x", "y", "z", "2026-12-21")
+        again, _ = R.plan(r, "example-co", "make the calendar show the whole week", "x", "y", "z", "2026-12-21", repo="brodec")
         self.assertEqual(again[0]["arguments"]["key"], args["key"])
+
+    def test_the_owners_words_lose_what_looks_like_a_secret(self):
+        r = R.route([], "Connect the widgets", "widgets", [], OK)
+        steps, _ = R.plan(r, "example-co", "Connect the widgets", "w", "d", "use token=abc123def456ghi and go", "2026-12-21")
+        why = steps[0]["arguments"]["why"]
+        self.assertNotIn("abc123def456ghi", why)
+        self.assertIn("token=***", why)
+
+    def test_the_same_title_in_two_repositories_is_two_tickets(self):
+        r = R.route([], "Fix the list", "a", [], OK)
+        one = R.plan(r, "example-co", "Fix the list", "w", "d", "a", "2026-12-21", repo="a")[0][0]["arguments"]["key"]
+        two = R.plan(r, "example-co", "Fix the list", "w", "d", "a", "2026-12-21", repo="b")[0][0]["arguments"]["key"]
+        self.assertNotEqual(one, two)
 
     def test_a_builder_here_is_started_on_the_filed_ticket(self):
         r = R.route(["lab"], "Open the port", "homelab", [], OK)

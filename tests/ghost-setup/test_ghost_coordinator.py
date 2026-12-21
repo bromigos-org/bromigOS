@@ -131,7 +131,7 @@ class Coordinator(Base):
         self.assertIn("Never merge a pull request from a job", text)
         self.assertIn("## Standing rules", text)
         self.assertIn("propose it the same turn with VECTOR's `act` tool `propose_ticket`: company: the\n  company the work is for (example-co in ~/org; ask when it isn't clear)", text)
-        # every ask the owner makes becomes a ticket, routed by route_ask the same turn (the owner's decision of 2026-12-21)
+        # every ask becomes a ticket, routed by route_ask the same turn
         self.assertIn("## Every ask becomes a ticket", text)
         self.assertIn("Then call VECTOR's `act` tool `route_ask`", text)
         self.assertIn("\"Filed EXA-12 → fleet\"", text)

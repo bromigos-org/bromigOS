@@ -27,6 +27,7 @@ import hashlib
 import re
 from dataclasses import dataclass, field
 
+from bromigos_activity import redact
 from bromigos_builders import RESERVED_WORDS
 
 ROUTES = ("fleet", "local", "owner")
@@ -55,6 +56,8 @@ NEEDS = (*OWNER_NEEDS, *LOCAL_NEEDS)
 OWNER_WORDS = RESERVED_WORDS
 # Money in plainer words than the reserved ones: paying, buying, a refund or an invoice is the owner's too.
 MONEY_WORDS = re.compile(r"(?i)\b(pay|buy|purchase|invoice|refund)\b")
+# Sending as him in his own words ("send it as me"): nobody but him may.
+SEND_AS_WORDS = re.compile(r"(?i)\b(send(?:ing)? (?:it |this |that |them )?as (?:me|myself|him|her|the owner))\b")
 SECRET_WORDS = re.compile(r"(?i)^(secrets?|credentials?|passwords?)$")
 # Work only this computer can do, read in the ask's words when the Lead named no need.
 LOCAL_WORDS = re.compile(
@@ -101,7 +104,7 @@ def route(needs=(), words="", repo=None, engine_repos=(), fleet=("unknown", ""))
     owner = [n for n in needs if n in OWNER_NEEDS]
     if owner:
         return Route("owner", "; ".join(OWNER_NEEDS[n] for n in owner), notes=notes)
-    hits = sorted({m.group(1).lower() for pattern in (OWNER_WORDS, MONEY_WORDS) for m in pattern.finditer(words or "")})
+    hits = sorted({m.group(1).lower() for pattern in (OWNER_WORDS, MONEY_WORDS, SEND_AS_WORDS) for m in pattern.finditer(words or "")})
     # Secrets kept on this computer are a builder's to use, not the owner's to give; the builder host still
     # refuses a card that speaks of them, so the ticket says it without those words.
     if hits and "local_secret" in needs and all(SECRET_WORDS.match(h) for h in hits):
@@ -134,8 +137,9 @@ ROUTE_LINE = {
 }
 
 
-def key_of(company, title, date):
-    digest = hashlib.sha256(f"{company}\n{' '.join(title.split()).casefold()}".encode()).hexdigest()[:12]
+def key_of(company, title, date, repo=None):
+    """The ticket's idempotency key: the same ask (company, repository and title) on the same day is filed once."""
+    digest = hashlib.sha256(f"{company}\n{repo or ''}\n{' '.join(title.split()).casefold()}".encode()).hexdigest()[:12]
     return f"ask/{date}/{digest}"
 
 
@@ -145,14 +149,15 @@ def plan(r, company, title, why, done_when, asked, date, repo=None, size=None, t
     is filed. `labels: False` for a file_ticket that takes none (a person's delegation: the lead labels it);
     the repository is said in the text either way ("Repository: …", which the lead's grooming reads first)."""
     line = ROUTE_LINE[r.route].format(reason=r.reason)
-    said = " ".join(str(asked or "").split())
+    # His words go on the ticket as he wrote them, less anything that looks like a secret (a pasted token or password).
+    said = redact(" ".join(str(asked or "").split()))
     full_why = (f"{why.strip()}\n\nAsked by the owner on {date}, in his words: \"{said}\"\n\n{line}"
                 + (f"\n\nRepository: {repo}" if repo else ""))
     steps = []
     ref = tracked or "{ref}"
     if not tracked:
         args = {"company": company, "title": " ".join(title.split()), "why": full_why, "done_when": done_when.strip(),
-                "key": key_of(company, title, date)}
+                "key": key_of(company, title, date, repo)}
         if size:
             args["size"] = size
         if repo and labels:
@@ -164,7 +169,7 @@ def plan(r, company, title, why, done_when, asked, date, repo=None, size=None, t
             r.notes.append(f"the builder host refuses an ask whose words say {RESERVED_WORDS.search(asks).group(1).lower()}: "
                            "word the title and done-when without it")
         args = {"company": company, "card": ref, "text": f"{' '.join(title.split())}. Done when: {done_when.strip()}",
-                "why": r.reason[:300], "key": key_of(company, title, date).replace("ask/", "build/", 1)}
+                "why": r.reason[:300], "key": key_of(company, title, date, repo).replace("ask/", "build/", 1)}
         if r.kind:
             args["kind"] = r.kind
         steps.append({"tool": "start_builder", "arguments": args})

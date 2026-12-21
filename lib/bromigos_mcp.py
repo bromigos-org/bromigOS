@@ -325,9 +325,9 @@ TOOLS = {
                   "Add to start_builder what its own description asks to show the ask is the owner's.",
                   _obj(["company", "title", "why", "done_when", "asked"], company=SLUG,
                        title={"type": "string", "minLength": 3, "maxLength": 120, "description": "The ticket's plain title: the result a person would notice."},
-                       why={"type": "string", "minLength": 3, "maxLength": 1500, "description": "Why it matters, in a few plain sentences."},
-                       done_when={"type": "string", "minLength": 3, "maxLength": 1000, "description": "One check someone can run or read."},
-                       asked={"type": "string", "minLength": 1, "maxLength": 1000, "description": "The owner's own words for this ask, as he wrote them."},
+                       why={"type": "string", "minLength": 3, "maxLength": 1200, "description": "Why it matters, in a few plain sentences."},
+                       done_when={"type": "string", "minLength": 3, "maxLength": 800, "description": "One check someone can run or read."},
+                       asked={"type": "string", "minLength": 1, "maxLength": 600, "description": "The owner's own words for this ask, as he wrote them."},
                        repo={"type": "string", "pattern": "^[A-Za-z0-9._-]{1,45}$", "description": "The repository it changes, when known (widgets)."},
                        needs={"type": "array", "items": {"type": "string", "enum": list(R.NEEDS)}, "uniqueItems": True, "maxItems": len(R.NEEDS),
                               "description": "What it needs: " + "; ".join(f"{k}: {v}" for k, v in {**R.OWNER_NEEDS, **R.LOCAL_NEEDS}.items()) + "."},
@@ -1160,7 +1160,7 @@ class Tools:
         unknown = [str(n) for n in needs or () if n not in R.NEEDS]
         if unknown:
             raise Refused(f"needs: no {G.clean(unknown[0], 30)!r} (it takes {', '.join(R.NEEDS)})")
-        words = f"{title}\n{why}\n{done_when}"
+        words = f"{title}\n{why}\n{done_when}\n{asked}"
         engines = self._engine_repos()
         fleet = ("ok", "")
         first = R.route(needs, words, repo, engines, fleet)
