@@ -1,17 +1,17 @@
 {
-  "version": "0.1.9",
-  "tag": "v0.1.9",
-  "kind": "stable",
-  "since": "v0.1.8",
-  "date": "2026-12-14",
+  "version": "0.1.10",
+  "tag": "v0.1.10-rc1",
+  "kind": "rc",
+  "since": "v0.1.9",
+  "date": "2026-12-21",
   "bromigos": {
-    "base": "bcda4d817ed17ba72c6555f214d2ce954031ecd5"
+    "base": "eca5cdee7d1cee2dced37491a16dc36f63a9c72a"
   },
   "vector": {
-    "base": "1e427b27b5b667d328cfce3474540f384aaca187",
-    "since": "v0.1.8",
-    "commit": "6d11a19fec55741f17b186092108aacc57dd2f85",
-    "branch": "release/v0.1.9"
+    "base": "a11c5c04df2eb63ef46c2ff4ec3a693b605cd891",
+    "since": "v0.1.9",
+    "commit": "b0ceef133bda76387d3660e479bb031e3d1d439f",
+    "branch": "release/v0.1.10-rc1"
   },
   "drafted_by": "qwen3.8-flash-next",
   "highlights": []

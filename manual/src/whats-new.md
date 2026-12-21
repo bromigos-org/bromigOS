@@ -30,6 +30,65 @@ game installers, NAS share discovery and public DNS setup are not built yet. See
 
 <!-- releases: tools/release/release.py adds each release below this line, newest first -->
 
+## 0.1.10
+<!-- release: 0.1.10-rc1 -->
+
+*21 December 2026 · Release candidate 0.1.10-rc1, on the rc channel. When it's ready, this same build becomes the stable release.*
+
+This release candidate makes VECTOR available from login, adds guided setup for fleets and sites, and brings Ghost sessions closer to your other computers and a safer sandbox.
+
+### Before you update
+
+- This update restarts VECTOR. Save any work and expect a brief pause.
+- If you want to use `ghost --sandbox`, install bubblewrap; it is an optional dependency.
+
+### New
+
+- VECTOR starts at login by default, so he can speak up before his first use. You can turn this off in Settings › Startup.
+- The `ghost` command can continue sessions on another computer, readable only by your own account. `ghost --sandbox` can run a session in a box with keys kept outside.
+- The `ghost` command can use shared instructions and skills, sign in to accounts, and keep dossiers. It can also take turns across multiple linked plans.
+- `bromigos fleet setup` guides you through fleet setup in the terminal and can resume where it stopped. It also works over SSH.
+- `bromigos connect site` signs a company account into a website using a temporary browser profile, without touching your own browser.
+- `bromigos ghosts answer --recommended` confirms all recommended open questions at once. A reserved answer still needs its short id typed with yes.
+- `bromigos ghosts yes` lists, gives, and takes back standing approvals for jobs or ghosts. Only owners can change them.
+- `bromigos lab recovery-key` creates a recovery key for encrypted lab backups in one safe step. It shows the key once and asks you to confirm part of it.
+
+### Improved
+
+- Sessions from the `ghost` command show who answers, who pays, the model used, and the crew by name. The sandbox filters screen content and can use company rules and API-key accounts.
+- `bromigos connect token` stops waiting at its limit and says when a value is stored but not in use yet.
+- Settings › Lab › Doctor repairs DNS with one click and waits while a repair is running.
+- The Lab board keeps trying when a data source is down and says how old its data is. The Flow view opens on the merge queue line.
+- Ticket lists say how old they are, and one ticket can be read in full. Refused requests and proposals say what happened and why.
+- Coordinator monitors wait longer for long jobs and survive restarts. If you state a standing rule, the coordinator proposes it as a company rule.
+
+### Fixed
+
+- `bromigos update` waits longer for VECTOR to stop and restarts him cleanly.
+- Running two `ghost` sessions no longer changes each other's settings.
+- Flow shows the real number of held cards instead of stopping at 50. Asking for runs by ghost works and names the ghost.
+- First-run setup chooses the CPU-only model runner on machines without a graphics card.
+
+### VECTOR
+
+This release candidate makes VECTOR start automatically and adds clearer ways to review corrected memories. It also reduces repeated alarm explanations and lets you open a session with a “show me” request.
+
+#### New
+
+- VECTOR starts when you sign in and comes back if it crashes.
+- A “show me” request opens a session on your screen without changing anything.
+- A nightly memory view shows corrections made in the last day.
+
+#### Improved
+
+- Corrected memories keep the original wording and link to the correction, so VECTOR recalls the correction instead of the old note.
+- VECTOR explains a burst of lab alarms once, instead of repeating an explanation for every alarm.
+- VECTOR keeps draft checks to the exact request you made.
+
+### Known issues
+
+None known.
+
 ## 0.1.9
 <!-- release: 0.1.9 -->
 
