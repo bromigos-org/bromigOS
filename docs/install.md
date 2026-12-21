@@ -204,13 +204,16 @@ Then it runs `bromigos setup`, unless you gave `--no-setup`.
 | `dislocker` | Read BitLocker-encrypted volumes (FUSE) | on its own |
 | `mediamtx` | Real-time media server: WebRTC (WHIP/WHEP), RTMP, SRT, RTSP and HLS | optional, for `brodec-lab` (BRODEC's lab bridge): its media server, `brodec-lab-media.service` |
 | `nwipe` | Securely erase disks using a variety of recognised methods (a fork of dwipe) | on its own |
+| `pandoc-bin` | Conversion between documentation formats | by `bromigos update`, in place of Arch's `pandoc-cli` (which Zettlr needs) where that is installed (migration `20261221120000-haskell-free-tools`) |
+| `shellcheck-bin` | Shell script analysis tool (binary release, static) | by `bromigos update`, in place of Arch's `shellcheck` where that is installed (migration `20261221120000-haskell-free-tools`) |
 | `xpadneo-dkms` | Advanced Linux Driver for Xbox One Wireless Gamepad | by `bromigos peripheral enable xbox-controller`, for an Xbox controller |
 
-`herdr`, `ttf-geist`, `ttf-geist-mono`, `mediamtx`, `1password`, `paru` and `xpadneo-dkms` aren't in Arch's own repositories, so bromigOS packages them into its own, each pinned by checksum. Only `1password` needs the AUR, and only on a public install (below).
+`herdr`, `ttf-geist`, `ttf-geist-mono`, `mediamtx`, `1password`, `paru`, `xpadneo-dkms`, `shellcheck-bin` and `pandoc-bin` aren't in Arch's own repositories, so bromigOS packages them into its own, each pinned by checksum. Only `1password` needs the AUR, and only on a public install (below).
 
 - `herdr`, `paru` and `xpadneo-dkms` are built from their upstream source.
 - `ttf-geist` and `ttf-geist-mono` package the fonts from Geist's release.
 - `mediamtx` packages MediaMTX's own Linux release, checked against the checksum upstream publishes beside it.
+- `shellcheck-bin` and `pandoc-bin` package ShellCheck's and pandoc's own static releases. Arch's `shellcheck` and `pandoc-cli` need ghc-libs and some two hundred Haskell libraries, updated with almost every update; these need none, and `pandoc-bin` provides `pandoc-cli`, so Zettlr is satisfied.
 - `1password` repackages 1Password's own Linux download. It isn't built from source. Its licence is proprietary, so the public mirror leaves it out: there, `bromigos install --with 1password` gets it from the AUR with paru.
 
 `oo7`, the keyring, is in Arch's repositories too, but Arch's version can't unlock it at a text console login. bromigOS builds a newer one from upstream's source, until Arch's catches up.

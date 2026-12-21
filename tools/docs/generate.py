@@ -321,6 +321,10 @@ BY_INSTALL = {
 BY_OTHER = {
     "bromigos-board-web": "on bromigOS Server, with the Lab board's service (docs/board.md)",
     "xpadneo-dkms": "by `bromigos peripheral enable xbox-controller`, for an Xbox controller",
+    "shellcheck-bin": "by `bromigos update`, in place of Arch's `shellcheck` where that is installed "
+                      "(migration `20261221120000-haskell-free-tools`)",
+    "pandoc-bin": "by `bromigos update`, in place of Arch's `pandoc-cli` (which Zettlr needs) where "
+                  "that is installed (migration `20261221120000-haskell-free-tools`)",
     "mediamtx": "optional, for `brodec-lab` (BRODEC's lab bridge): its media server, "
                 "`brodec-lab-media.service`",
     "bromigos-secureboot": "by the installer, on a computer that starts the newer way (UEFI); "
@@ -361,14 +365,18 @@ def packages_section():
     for n in order:
         desc = pkgs[n]["desc"] if n in pkgs else ELSEWHERE[n][0] + f" (from {ELSEWHERE[n][1]})"
         lines.append(f"| `{n}` | {_cell(desc)} | {how[n]} |")
-    lines += ["", "`herdr`, `ttf-geist`, `ttf-geist-mono`, `mediamtx`, `1password`, `paru` and `xpadneo-dkms` "
-              "aren't in "
+    lines += ["", "`herdr`, `ttf-geist`, `ttf-geist-mono`, `mediamtx`, `1password`, `paru`, `xpadneo-dkms`, "
+              "`shellcheck-bin` and `pandoc-bin` aren't in "
               "Arch's own repositories, so bromigOS packages them into its own, each pinned by checksum. "
               "Only `1password` needs the AUR, and only on a public install (below).", "",
               "- `herdr`, `paru` and `xpadneo-dkms` are built from their upstream source.",
               "- `ttf-geist` and `ttf-geist-mono` package the fonts from Geist's release.",
               "- `mediamtx` packages MediaMTX's own Linux release, checked against the checksum "
               "upstream publishes beside it.",
+              "- `shellcheck-bin` and `pandoc-bin` package ShellCheck's and pandoc's own static "
+              "releases. Arch's `shellcheck` and `pandoc-cli` need ghc-libs and some two hundred "
+              "Haskell libraries, updated with almost every update; these need none, and "
+              "`pandoc-bin` provides `pandoc-cli`, so Zettlr is satisfied.",
               "- `1password` repackages 1Password's own Linux download. It isn't built from source. "
               "Its licence is proprietary, so the public mirror leaves it out: there, "
               "`bromigos install --with 1password` gets it from the AUR with paru.", "",

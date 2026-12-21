@@ -1,9 +1,9 @@
 name: core python tests
 
 # bromigos-core's Python commands that had no workflow of their own (sign-in, console, keyring, splash, storage,
-# Wake-on-LAN, the drift shapes, the mascot, QR codes) and Secure Boot. Their package builds run these tests too
-# (packaging/bromigos-core and bromigos-secureboot, check()), but packages.yml doesn't run in the merge queue, so
-# until 2026-12-17 a queued change that broke one was only seen on main.
+# Wake-on-LAN, the drift shapes, the mascot, QR codes), Secure Boot, and the Haskell-free migration (a stand-in
+# pacman). Their package builds run these tests too (packaging/bromigos-core and bromigos-secureboot, check()), but
+# packages.yml doesn't run in the merge queue, so until 2026-12-17 a queued change that broke one was only seen on main.
 
 on:
   pull_request:
@@ -24,6 +24,9 @@ on:
       - "tests/splash/**"
       - "tests/storage/**"
       - "tests/wake-on-lan/**"
+      - "tests/haskell-free/**"
+      - "packaging/shellcheck-bin/**"
+      - "packaging/pandoc-bin/**"
       - "tests/git-defaults/**"
       - "tools/ci/tmpguard.py"
       - "tools/ci/skips-allowed.txt"
@@ -50,6 +53,9 @@ on:
       - "tests/splash/**"
       - "tests/storage/**"
       - "tests/wake-on-lan/**"
+      - "tests/haskell-free/**"
+      - "packaging/shellcheck-bin/**"
+      - "packaging/pandoc-bin/**"
       - "tests/git-defaults/**"
       - "tools/ci/tmpguard.py"
       - "tools/ci/skips-allowed.txt"
@@ -76,7 +82,7 @@ jobs:
       matrix:
         include:
           - name: Core Python tests
-            folders: tests/account tests/console tests/drift tests/keyring tests/mascot tests/splash tests/storage tests/wake-on-lan tests/git-defaults
+            folders: tests/account tests/console tests/drift tests/keyring tests/mascot tests/splash tests/storage tests/wake-on-lan tests/haskell-free tests/git-defaults
             # openssh: signs for real; python-rich: the drift shapes; rsync, npm: storage's copies and clean-up;
             # zbar, python-qrcode, python-pillow: the sign-in's QR code; librsvg: the mascot in half-blocks;
             # sudo: the keyring's setup asks it
