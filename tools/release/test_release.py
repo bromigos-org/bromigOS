@@ -499,10 +499,220 @@ class CiGreen(unittest.TestCase):
         self.assertEqual((verdict, pages), ("red", [1, 2, 3, 4, 5]), out)
         self.assertIn("no finished push run in its newest 500", out)
 
+    def wait(self, runs, require):
+        def api(path):
+            if "actions/runs?head_sha=" in path:
+                return {"workflow_runs": runs}
+            if "/jobs?" in path:
+                return {"jobs": []}
+            if path.startswith("repos/o/r/actions/workflows?"):
+                return {"workflows": []}
+            raise AssertionError(path)
+        with mock.patch.object(release, "gh_api", api), mock.patch.object(release, "run", lambda *a, **k: ""), \
+                mock.patch("sys.stderr", io.StringIO()):
+            try:
+                release.ci_green_cmd(SimpleNamespace(repo="o/r", wait_sha="e" * 40, timeout=1, require_runs=require))
+                return "green"
+            except SystemExit:
+                return "red"
+
+    def test_a_squash_to_be_tagged_needs_its_own_runs(self):
+        cancelled = [{"id": 5, "name": "ci", "status": "completed", "conclusion": "cancelled",
+                      "html_url": "u", "run_started_at": "", "created_at": ""}]
+        self.assertEqual(self.wait([], require=False), "green")        # as before, elsewhere
+        self.assertEqual(self.wait([], require=True), "red")
+        self.assertEqual(self.wait(cancelled, require=True), "red")
+
     def test_still_red_without_one(self):
         verdict, out = self.gate([], PASSED)
         self.assertEqual(verdict, "red", out)
         self.assertIn("main's CI is red", out)
+
+class SquashedRelease(unittest.TestCase):
+    """The release PR's merge commit stands for its head on main when both merge paths squash
+    (2026-12-21: v0.1.10-rc1's head 4c9f0f8 isn't on main; its squash bed7c13 is, on top of two
+    later changes)."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.g("init", "-q", "-b", "main")
+        self.g("config", "user.email", "t@example.org"); self.g("config", "user.name", "t")
+        self.write({"tools/release/current.json": '{"tag": "v0.1.9"}', "CHANGELOG.md": "old\n",
+                    "core/Cargo.toml": 'version = "0.1.9"\n', "README.md": "a\n"})
+        self.g("add", "-A"); self.g("commit", "-qm", "base")
+        self.base = self.g("rev-parse", "HEAD")
+        # the release branch
+        self.g("checkout", "-qb", "release/v0.1.10-rc1")
+        self.release_files = {"tools/release/current.json": '{"tag": "v0.1.10-rc1"}', "CHANGELOG.md": "new\nold\n",
+                              "core/Cargo.toml": 'version = "0.1.10"\n'}
+        self.write(self.release_files); self.g("commit", "-qam", "release")
+        self.head = self.g("rev-parse", "HEAD")
+        # main moves on, then the PR is squashed onto it
+        self.g("checkout", "-q", "main")
+        self.write({"README.md": "b\n"}); self.g("commit", "-qam", "later change")
+        self.write(self.release_files); self.g("commit", "-qam", "release: v0.1.10-rc1 (#720)")
+        self.squash = self.g("rev-parse", "HEAD")
+        self.g("update-ref", "refs/remotes/origin/main", "main")
+
+    def g(self, *args):
+        return subprocess.run(["git", "-C", self.dir, *args], check=True, capture_output=True, text=True).stdout.strip()
+
+    def write(self, files):
+        for path, text in files.items():
+            full = os.path.join(self.dir, path)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "w") as f:
+                f.write(text)
+
+    def test_the_squash_stands_for_the_head(self):
+        commit, why = release.squashed_release(self.dir, self.head, self.squash)
+        self.assertEqual(commit, self.squash, why)
+
+    def test_a_head_on_main_is_itself(self):
+        self.g("update-ref", "refs/remotes/origin/main", self.head)
+        self.assertEqual(release.squashed_release(self.dir, self.head, self.squash)[0], self.head)
+
+    def test_a_squash_that_changed_a_release_file_does_not(self):
+        self.g("checkout", "-q", "main")
+        self.write({"CHANGELOG.md": "edited\n"}); self.g("commit", "-qam", "edit")
+        self.g("update-ref", "refs/remotes/origin/main", "main")
+        commit, why = release.squashed_release(self.dir, self.head, self.g("rev-parse", "HEAD"))
+        self.assertIsNone(commit)
+        self.assertIn("CHANGELOG.md", why)
+
+    def test_a_merge_commit_off_main_does_not(self):
+        self.g("update-ref", "refs/remotes/origin/main", self.base)
+        commit, why = release.squashed_release(self.dir, self.head, self.squash)
+        self.assertIsNone(commit)
+        self.assertIn("nor is its merge commit", why)
+
+    def test_no_merge_commit_named_does_not(self):
+        self.assertIsNone(release.squashed_release(self.dir, self.head, "")[0])
+
+    def test_a_commit_that_prepares_no_release_does_not(self):
+        self.g("checkout", "-qb", "other", self.base)
+        self.write({"README.md": "c\n"}); self.g("commit", "-qam", "not a release")
+        other = self.g("rev-parse", "HEAD")
+        commit, why = release.squashed_release(self.dir, other, self.squash)
+        self.assertIsNone(commit)
+        self.assertIn("not a release commit", why)
+
+    def test_the_squash_names_what_landed_after_the_branch(self):
+        commit, why = release.squashed_release(self.dir, self.head, self.squash)
+        self.assertIn("landed after the release branch was cut", why)
+        self.assertIn("later change", why)
+
+    def test_a_changed_mode_does_not(self):
+        self.g("checkout", "-q", "main")
+        self.g("update-index", "--chmod=+x", "core/Cargo.toml"); self.g("commit", "-qm", "mode")
+        self.g("update-ref", "refs/remotes/origin/main", "main")
+        commit, why = release.squashed_release(self.dir, self.head, self.g("rev-parse", "HEAD"))
+        self.assertIsNone(commit)
+        self.assertIn("core/Cargo.toml", why)
+
+    def test_an_odd_file_name_is_compared_too(self):
+        odd = 'notes/"quoted" \u00e9t\u00e9.md'
+        self.g("checkout", "-q", "release/v0.1.10-rc1")
+        self.write({odd: "one\n"}); self.g("add", "-A"); self.g("commit", "-qm", "odd")
+        head = self.g("rev-parse", "HEAD")
+        self.g("checkout", "-q", "main")
+        self.write({odd: "two\n"}); self.g("add", "-A"); self.g("commit", "-qm", "odd squash")
+        self.g("update-ref", "refs/remotes/origin/main", "main")
+        commit, why = release.squashed_release(self.dir, head, self.g("rev-parse", "HEAD"))
+        self.assertIsNone(commit)
+        self.assertIn("quoted", why)
+
+    def squash_exit(self, found, merged=""):
+        out = io.StringIO()
+        with mock.patch.object(release, "merge_commit_of", lambda slug, sha: found), \
+                mock.patch("sys.stdout", out), mock.patch("sys.stderr", io.StringIO()):
+            try:
+                release.squash_cmd(SimpleNamespace(repo=self.dir, repo_slug="o/r", release=self.head,
+                                                   merged=merged, require="tools/release/current.json"))
+                return 0, out.getvalue().strip()
+            except SystemExit as e:
+                return e.code, out.getvalue().strip()
+
+    def test_squash_exits_with_the_merge_commit(self):
+        self.assertEqual(self.squash_exit(self.squash), (0, self.squash))
+
+    def test_squash_says_when_no_pull_request_was_merged(self):
+        self.assertEqual(self.squash_exit(None)[0], release.NO_MERGED_PR)
+
+    def test_a_named_merge_commit_must_be_the_pull_requests(self):
+        self.assertEqual(self.squash_exit(self.squash, merged=self.base)[0], 1)
+
+    def test_a_merged_pull_request_whose_squash_differs_is_refused(self):
+        self.g("checkout", "-q", "main")
+        self.write({"CHANGELOG.md": "edited\n"}); self.g("commit", "-qam", "edit")
+        self.g("update-ref", "refs/remotes/origin/main", "main")
+        self.assertEqual(self.squash_exit(self.g("rev-parse", "HEAD"))[0], 1)
+
+    PULLS = [{"merged_at": None, "head": {"sha": "h"}, "merge_commit_sha": "x", "base": {"ref": "main"}},
+             {"merged_at": "2026-12-21T21:00:00Z", "head": {"sha": "h"}, "merge_commit_sha": "bed7c13", "base": {"ref": "main"}},
+             {"merged_at": "2026-12-20T21:00:00Z", "head": {"sha": "h"}, "merge_commit_sha": "z", "base": {"ref": "other"}},
+             {"merged_at": "2026-12-20T21:00:00Z", "head": {"sha": "other"}, "merge_commit_sha": "y", "base": {"ref": "main"}}]
+
+    def test_the_merge_commit_comes_from_the_merged_pull_request_into_main_of_that_head(self):
+        self.assertEqual(release.merge_commit_of("o/r", "h", api=lambda p: self.PULLS), "bed7c13")
+        self.assertIsNone(release.merge_commit_of("o/r", "h", api=lambda p: self.PULLS[:1]))
+
+    def test_two_merged_pull_requests_of_one_head_are_ambiguous(self):
+        twice = self.PULLS + [{"merged_at": "2026-12-21T22:00:00Z", "head": {"sha": "h"}, "merge_commit_sha": "w", "base": {"ref": "main"}}]
+        with self.assertRaises(release.Ambiguous):
+            release.merge_commit_of("o/r", "h", api=lambda p: twice)
+        out = io.StringIO()
+        with mock.patch.object(release, "merge_commit_of", mock.Mock(side_effect=release.Ambiguous("2"))), \
+                mock.patch("sys.stderr", out), self.assertRaises(SystemExit) as e:
+            release.squash_cmd(SimpleNamespace(repo=self.dir, repo_slug="o/r", release=self.head, merged="", require="x"))
+        self.assertEqual(e.exception.code, 1)   # not 3: never landed again
+
+    def test_the_pull_requests_are_read_on_every_page(self):
+        pages = {1: [{"merged_at": None, "head": {"sha": "q"}, "base": {"ref": "main"}}] * 100,
+                 2: self.PULLS[1:2]}
+        api = lambda p: pages.get(int(re.search(r"[?&]page=(\d+)", p).group(1)), [])
+        self.assertEqual(release.merge_commit_of("o/r", "h", api=api), "bed7c13")
+
+    def merged_release(self, sha, heads):
+        with mock.patch.object(release, "pr_head_of_merge", lambda slug, s: heads.get(s)), \
+                mock.patch("sys.stderr", io.StringIO()):
+            try:
+                release.merged_release_cmd(SimpleNamespace(repo=self.dir, repo_slug="o/r", sha=sha,
+                                                          require="tools/release/current.json"))
+                return 0
+            except SystemExit as e:
+                return e.code
+
+    def test_a_hand_chosen_squash_of_the_release_pr_is_accepted(self):
+        self.assertEqual(self.merged_release(self.squash, {self.squash: self.head}), 0)
+
+    def test_a_hand_chosen_squash_of_another_pr_is_refused(self):
+        # main's tip, the squash of a pull request that prepares no release (REF=main)
+        self.g("checkout", "-qb", "other", self.squash)
+        self.write({"README.md": "c\n"}); self.g("commit", "-qam", "unrelated")
+        other_head = self.g("rev-parse", "HEAD")
+        self.g("checkout", "-q", "main"); self.write({"README.md": "c\n"}); self.g("commit", "-qam", "unrelated (#721)")
+        tip = self.g("rev-parse", "HEAD"); self.g("update-ref", "refs/remotes/origin/main", "main")
+        self.assertEqual(self.merged_release(tip, {tip: other_head}), 1)
+
+    def test_a_release_commit_no_pull_request_merged_as_is_accepted(self):
+        self.assertEqual(self.merged_release(self.head, {}), 0)   # a dry-run branch's release commit
+
+    def test_a_later_commit_that_only_inherits_the_release_is_refused(self):
+        self.g("checkout", "-q", "main"); self.write({"README.md": "pushed\n"}); self.g("commit", "-qam", "direct push")
+        self.assertEqual(self.merged_release(self.g("rev-parse", "HEAD"), {}), 1)
+
+    def test_a_carriage_return_in_a_name_is_compared(self):
+        odd = "notes/a\rb.md"
+        self.g("checkout", "-q", "release/v0.1.10-rc1")
+        self.write({odd: "one\n"}); self.g("add", "-A"); self.g("commit", "-qm", "cr")
+        head = self.g("rev-parse", "HEAD")
+        self.g("checkout", "-q", "main")
+        self.write({odd: "two\n"}); self.g("add", "-A"); self.g("commit", "-qm", "cr squash")
+        self.g("update-ref", "refs/remotes/origin/main", "main")
+        self.assertIsNone(release.squashed_release(self.dir, head, self.g("rev-parse", "HEAD"))[0])
+
 
 if __name__ == "__main__":
     unittest.main()

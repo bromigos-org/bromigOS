@@ -34,12 +34,27 @@ release=${RELEASE_SHA:-}
 if [[ -z $release && -n ${REF:-} ]]; then
   git fetch -q origin "$REF" && release=$(git rev-parse FETCH_HEAD)
 fi
-[[ -n $release ]] || release=$(git log -1 --format=%H origin/main -- tools/release/current.json)
+if [[ -z $release ]]; then
+  release=$(git log -1 --format=%H origin/main -- tools/release/current.json)
+fi
+# chosen by hand (no RELEASE_SHA): a commit that is a pull request's merge must stand for that
+# pull request's release commit (release.py merged-release), so REF=main can't tag whatever main has
+if [[ -z ${RELEASE_SHA:-} ]]; then
+  rel merged-release --sha "$release" || { echo "::error::${release:0:7} doesn't stand for a release commit"; exit 1; }
+fi
 merged=${MERGED_SHA:-$(git rev-parse origin/main)}
-# squash-merged: main's new commit has the release commit's very tree, and stands for it
-if ! git merge-base --is-ancestor "$release" origin/main 2>/dev/null && [[ -n ${MERGED_SHA:-} ]] \
-   && [[ $(git rev-parse "$merged^{tree}") == $(git rev-parse "$release^{tree}") ]]; then
-  release=$merged
+# squash-merged (the lab's queue and a merge by hand both squash): the release PR's merge commit
+# stands for its head when it is on main and holds every file the PR changed as the head has them,
+# even with other changes under it (release.py squashed_release). MERGED_SHA, else GitHub's
+# merge_commit_sha for the PR whose head this is.
+git cat-file -e "$release^{commit}" 2>/dev/null || git fetch -q origin "$release" 2>/dev/null || true  # a deleted branch's head
+if ! git merge-base --is-ancestor "$release" origin/main 2>/dev/null; then
+  rc=0
+  stood=$(rel squash --release "$release" --merged "${MERGED_SHA:-}") || rc=$?
+  if [[ $rc == 0 ]]; then
+    release=$stood
+    [[ -n ${MERGED_SHA:-} ]] || merged=$release
+  fi   # else the guard below says the release commit isn't on main
 fi
 git show "$release:tools/release/current.json" > "$out/current.json" \
   || { echo "::error::${release:0:7} prepares no release (no tools/release/current.json)"; exit 1; }
@@ -71,16 +86,38 @@ if [[ -z $vdir || -z $vcommit ]]; then
   fail "no VECTOR checkout or release commit: VECTOR is tagged with bromigOS"
 else
   git -C "$vdir" fetch -q origin main
+  branch_there=
   if git -C "$vdir" fetch -q origin "$vbranch" 2>/dev/null; then
+    branch_there=1
     [[ $(git -C "$vdir" rev-parse FETCH_HEAD) == "$vcommit" ]] || fail "vector's $vbranch isn't ${vcommit:0:7}, the commit the PR names"
   else
-    git -C "$vdir" merge-base --is-ancestor "$vcommit" origin/main 2>/dev/null || fail "vector has neither $vbranch nor ${vcommit:0:7} on main"
+    # the branch went with the merge: the commit itself (GitHub serves a merged PR's head)
+    git -C "$vdir" cat-file -e "$vcommit^{commit}" 2>/dev/null || git -C "$vdir" fetch -q origin "$vcommit" 2>/dev/null || true
   fi
   [[ $(git -C "$vdir" rev-parse "$vcommit^" 2>/dev/null) == "$vbase" ]] \
     || fail "VECTOR's release commit isn't on ${vbase:0:7}, where its notes were drafted"
+  # What is tagged: the release commit when it is on vector's main; else, when vector's release PR
+  # was squash-merged (by hand, or the queue), its merge commit, if that holds the PR's files as the
+  # release commit has them (release.py squashed_release); else, the PR not merged, cut lands the
+  # release commit itself below (that needs its branch). A merged PR whose merge commit doesn't
+  # stand for the release commit is refused: never merged or tagged a second time.
+  vtarget=$vcommit
+  if ! git -C "$vdir" merge-base --is-ancestor "$vcommit" origin/main 2>/dev/null; then
+    vrc=0
+    vstood=$(GH_TOKEN=$vtoken rel squash --repo "$vdir" --repo-slug bromigos-org/vector --release "$vcommit" --require VERSION) || vrc=$?
+    if [[ $vrc == 0 ]]; then
+      vtarget=$vstood
+    elif [[ $vrc != 3 ]]; then
+      fail "vector's release PR was merged, but its merge commit doesn't stand for ${vcommit:0:7}"
+    elif [[ -z $branch_there ]]; then
+      fail "vector has neither $vbranch nor ${vcommit:0:7} (or its squash-merge) on main"
+    fi
+  fi
   vtag=$(tagged_at "$vdir")
-  [[ -z $vtag || $vtag == "$vcommit" ]] || fail "$tag exists in vector already, on ${vtag:0:7}, not ${vcommit:0:7}"
-  GH_TOKEN=$vtoken rel ci-green --repo bromigos-org/vector || fail "vector's main CI isn't green"
+  [[ -z $vtag || $vtag == "$vtarget" ]] || fail "$tag exists in vector already, on ${vtag:0:7}, not ${vtarget:0:7}"
+  vwait=()
+  [[ $dry || $vtarget == "$vcommit" ]] || vwait=(--wait-sha "$vtarget" --require-runs)   # the squash's own runs, to their end
+  GH_TOKEN=$vtoken rel ci-green --repo bromigos-org/vector "${vwait[@]}" || fail "vector's main CI isn't green"
 fi
 
 # ------------------------------------------------------------------ VECTOR, then bromigOS
@@ -88,8 +125,8 @@ fi
 # when vector's main moved on since; then its tag. Each tag starts that repository's
 # packages.yml, which publishes the channel the tag names.
 if [[ -n $vdir && -n $vcommit ]]; then
-  if git -C "$vdir" merge-base --is-ancestor "$vcommit" origin/main; then
-    echo "release: vector: ${vcommit:0:7} is on main already"
+  if git -C "$vdir" merge-base --is-ancestor "$vtarget" origin/main; then
+    echo "release: vector: ${vtarget:0:7} is on main already"
   elif git -C "$vdir" merge-base --is-ancestor origin/main "$vcommit"; then
     act git -C "$vdir" push -q origin "$vcommit:refs/heads/main"
   else
@@ -97,7 +134,7 @@ if [[ -n $vdir && -n $vcommit ]]; then
       -f commit_message="release: $tag: merge $vbranch" --jq .sha
   fi
   if [[ -z $vtag ]]; then
-    act git -C "$vdir" tag -a "$tag" -m "bromigos-vector ${tag#v}: released with bromigOS ${tag#v}" "$vcommit"
+    act git -C "$vdir" tag -a "$tag" -m "bromigos-vector ${tag#v}: released with bromigOS ${tag#v}" "$vtarget"
     act git -C "$vdir" push -q origin "refs/tags/$tag"
   fi
 fi
@@ -140,5 +177,5 @@ if [[ -n $vdir ]]; then
   GH_TOKEN=$vtoken act gh release create "$tag" -R bromigos-org/vector --verify-tag "$flag" \
     --title "VECTOR ${tag#v}" --notes-file "$out/vector-body.md"
 fi
-printf 'TAG=%q\nCHANNEL=%q\nRELEASE_SHA=%q\nVECTOR_COMMIT=%q\n' "$tag" "$channel" "$release" "$vcommit" > "$out/result.env"
+printf 'TAG=%q\nCHANNEL=%q\nRELEASE_SHA=%q\nVECTOR_COMMIT=%q\n' "$tag" "$channel" "$release" "${vtarget:-$vcommit}" > "$out/result.env"
 echo "release: ${dry:+(dry run) }$tag done"
