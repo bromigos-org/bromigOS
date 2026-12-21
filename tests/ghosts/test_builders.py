@@ -337,11 +337,12 @@ class OnlyTheOwners(Base):
         self.assertTrue(any("start" in w and "via vector-verified" in w for w in said), said)
         # the owner's own ghost, by its computer's signature the store checked (21 December): his ask, said so
         ghosts = {"by": "ghost-owner", "asked_by": {"sub": OWNER}, "via": "ghost-owner"}
+        self.assertIsNone(B.stranger({"op": "stop", **ghosts}, self.cfg), "the owner's ghost, said so")
         for who in ({**ghosts, "via": None}, {k: v for k, v in ghosts.items() if k != "via"}, {**ghosts, "via": "brodec-dm"},
                     {**ghosts, "asked_by": None}, {**ghosts, "asked_by": {"sub": "someone-else"}}, {**owners, "via": "ghost-owner"},
                     {"by": "vector", "asked_by": {"sub": OWNER}, "via": "ghost-owner"}, {"by": "lead", "asked_by": None, "via": "ghost-owner"}):
             with self.subTest(who=who):
-                self.assertEqual(host.carry("example-co", {"ask_id": "g0", "op": "stop", "builder": "bld_" + "0" * 26, **who})[0], "refused")
+                self.assertIsNotNone(B.stranger({"op": "stop", **who}, self.cfg), "refused by who asked, before anything else")
         self.assertFalse(self.call("start_builder", {"company": "example-co", "card": "EXA-10"})[0])
         self.st.asks[2].update(ghosts)
         host.tick()
@@ -883,7 +884,7 @@ class GhostOwner(Base):
 
     def test_a_wrong_shape_is_refused_before_any_call_and_never_said_back(self):
         for name, args in self.asks().items():
-            for bad in ("short.sig", self.PROOF + "\nX-Other: 1", self.PROOF.replace(".", ""), self.PROOF + "A", 7, ["x"], "a" * 5000 + "." + "A" * 86):
+            for bad in ("short.sig", self.PROOF + "\nX-Other: 1", self.PROOF.replace(".", ""), self.PROOF + "A", 7, ["x"], "a" * 5000 + "." + "A" * 86, None):
                 with self.subTest(tool=name, proof=str(bad)[:20]):
                     self.st.requests.clear()
                     failed, got = self.call(name, {**args, "owner_proof": bad})
@@ -897,6 +898,48 @@ class GhostOwner(Base):
         audit = (self.root / "state" / "bromigos" / "mcp-audit.jsonl").read_text()
         self.assertNotIn("eyJ2Ijox", audit)
         self.assertNotIn("A" * 86, audit)
+
+
+class NoRedirectWithAProof(unittest.TestCase):
+    """A request carrying the owner's proof follows no redirect: urllib would copy its headers to the new address."""
+
+    def test_the_proof_never_leaves_for_another_address(self):
+        import http.server
+        seen = []
+
+        class Elsewhere(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append(dict(self.headers))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"{}")
+            do_POST = do_GET
+
+            def log_message(self, *args):
+                pass
+
+        other = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Elsewhere)
+
+        class Moved(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:{other.server_address[1]}/stolen")
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        here = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Moved)
+        for server in (other, here):
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+        store = G.Store(f"http://127.0.0.1:{here.server_address[1]}", token=lambda: "a-token")
+        for header in ({"Ghost-Owner": GhostOwner.PROOF}, {"Vector-Evidence": "!r:s $e"}):
+            with self.assertRaises(G.Problem):
+                store.send("POST", "/v1/t/example-co/builders", {"schema": 1}, headers=header)
+        self.assertEqual(seen, [], "nothing reached the other address")
 
 
 class Evidence(Base):

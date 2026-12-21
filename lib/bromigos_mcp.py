@@ -179,8 +179,9 @@ BUILDER = {"type": "string", "pattern": "^bld_[0-9a-z]{26}$", "description": "A 
 PULL = {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}#[1-9][0-9]{0,8}$",
         "description": "A pull request: org/repo#N."}
 EVIDENCE_SAYS = ("When the owner asked for this in a message, pass `evidence`: the room and event of the owner's message "
-                 "that asked for this, as the bridge gave them. Without it the store doesn't take the ask as the owner's own "
-                 "(`needs_person`), and its `say` names what is missing.")
+                 "that asked for this, as the bridge gave them. Without it, or the signature the owner's own ghost adds to its "
+                 "Lead's calls by itself (`owner_proof`, never yours to write), the store doesn't take the ask as the owner's own, "
+                 "and its `say` names what is missing.")
 # The owner's message that asked for a builder op, as the bridge gave it (CONTRACT 2026-12-17; docs/builders.md, "Whose
 # builders these are"): a Matrix room id and event id, sent as the header `Vector-Evidence: <room> <event_id>` and never
 # kept, logged or said back. Printable, no spaces: the header is the two of them with one space between.
@@ -735,10 +736,13 @@ def _evidence_header(evidence):
     return {"Vector-Evidence": f"{room} {event}"}
 
 
+_ABSENT = object()       # an argument left out, as against one given as null
+
+
 def _owner_proof_header(proof):
-    """{"Ghost-Owner": proof} for ghost's signature on a builder call, {} without one. A wrong shape is refused before
-    anything is sent, in words that never repeat it."""
-    if proof is None:
+    """{"Ghost-Owner": proof} for ghost's signature on a builder call, {} when it is left out. A wrong shape, null
+    included, is refused before anything is sent, in words that never repeat it."""
+    if proof is _ABSENT:
         return {}
     if not isinstance(proof, str) or len(proof) > 4096 or not OWNER_PROOF_RE.fullmatch(proof):
         raise Refused("owner_proof: ghost's own signature on this call, as ghost gave it (leave it out otherwise)")
@@ -1615,7 +1619,7 @@ class Tools:
         return {"company": slug, "builders": [self._builder_row(r) for r in doc.get("builders") or [] if isinstance(r, dict)],
                 "more": bool(doc.get("more"))}
 
-    def _builder_ask(self, company, what, body, evidence=None, owner_proof=None):
+    def _builder_ask(self, company, what, body, evidence=None, owner_proof=_ABSENT):
         """One ask of the company's builder host, through the store (POST /v1/t/{c}/builders): its refusal in its words.
         It never says which person asked: this server can't know that, wherever it runs. `evidence` (the owner's
         message, as the bridge gave it) goes as the header Vector-Evidence, and the store decides what it proves
@@ -1626,7 +1630,7 @@ class Tools:
                                                              headers=headers))
         return slug, got
 
-    def t_start_builder(self, company, card, kind=None, text=None, why=None, key=None, evidence=None, owner_proof=None):
+    def t_start_builder(self, company, card, kind=None, text=None, why=None, key=None, evidence=None, owner_proof=_ABSENT):
         body = {"key": self._key("start_builder", [_slug(company), card, kind, text], key), "op": "start", "card": card}
         if kind:
             body["kind"] = kind
@@ -1638,13 +1642,13 @@ class Tools:
         return {"company": slug, "card": card, "status": got.get("status") or "queued", "ask_id": got.get("ask_id"),
                 "builder_id": got.get("builder_id"), "say": got.get("say"), "key": body["key"]}
 
-    def t_steer_builder(self, company, builder, text, key=None, evidence=None, owner_proof=None):
+    def t_steer_builder(self, company, builder, text, key=None, evidence=None, owner_proof=_ABSENT):
         body = {"key": self._key("steer_builder", [_slug(company), builder, text], key), "op": "steer", "builder": builder, "text": text}
         slug, got = self._builder_ask(company, "steering the builder", body, evidence, owner_proof)
         return {"company": slug, "builder_id": builder, "status": got.get("status") or "queued", "ask_id": got.get("ask_id"),
                 "say": got.get("say"), "key": body["key"]}
 
-    def t_stop_builder(self, company, builder, why=None, key=None, evidence=None, owner_proof=None):
+    def t_stop_builder(self, company, builder, why=None, key=None, evidence=None, owner_proof=_ABSENT):
         body = {"key": self._key("stop_builder", [_slug(company), builder], key), "op": "stop", "builder": builder}
         if why:
             body["why"] = " ".join(why.split())
@@ -1652,7 +1656,7 @@ class Tools:
         return {"company": slug, "builder_id": builder, "status": got.get("status") or "queued", "ask_id": got.get("ask_id"),
                 "say": got.get("say"), "key": body["key"]}
 
-    def t_queue_pr(self, company, pr, builder=None, key=None, evidence=None, owner_proof=None):
+    def t_queue_pr(self, company, pr, builder=None, key=None, evidence=None, owner_proof=_ABSENT):
         body = {"key": self._key("queue_pr", [_slug(company), pr], key), "op": "queue_pr", "pr": pr}
         if builder:
             body["builder"] = builder
