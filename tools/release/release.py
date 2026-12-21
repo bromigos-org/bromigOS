@@ -912,7 +912,13 @@ def ci_green_cmd(a):
             lines = [line for r in red for line in run_failures(repo, r)]
             summarise(f"Not released: {repo}'s CI failed on {a.wait_sha[:7]}", lines)
             die(f"{repo}: {a.wait_sha[:7]}'s CI failed: " + "; ".join(lines))
-    wfs = gh_api(f"repos/{repo}/actions/workflows?per_page=100")["workflows"]
+    wfs, page = [], 1
+    while True:  # every workflow, however many
+        got = gh_api(f"repos/{repo}/actions/workflows?per_page=100&page={page}")
+        wfs += got["workflows"]
+        if len(got["workflows"]) < 100 or len(wfs) >= got.get("total_count", 0):
+            break
+        page += 1
     red, rows, unknown = [], [], []
     for w in wfs:
         if w["state"] != "active" or w["name"] in IGNORED_WORKFLOWS:

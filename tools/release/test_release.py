@@ -433,7 +433,10 @@ class ClearingRun(unittest.TestCase):
         self.assertIsNone(release.later_clearing_run("o/r", 42, self.RED, "brodec-lab", api=lambda p: self.fail(p)))
 
     def test_more_jobs_than_the_pages_read_is_no_answer(self):
-        api = lambda p: {"total_count": 900, "jobs": [{"name": f"j{i}", "conclusion": "success"} for i in range(100)]}
+        def api(p):
+            page = int(re.search(r"[?&]page=(\d+)", p).group(1))
+            return {"total_count": 900, "jobs": [{"id": page * 1000 + i, "name": f"j{page}-{i}", "conclusion": "success"}
+                                                 for i in range(100)]}
         self.assertIsNone(release.all_jobs(api, "o/r", 3, pages=2))
 
 
@@ -446,6 +449,7 @@ class CiGreen(unittest.TestCase):
                  "head_sha": "d" * 40, "html_url": "https://github.com/o/r/actions/runs/9"}
         def api(path):
             if path.startswith("repos/o/r/actions/workflows?"):
+                self.assertIn("page=1", path)
                 return {"workflows": [{"id": 1, "name": "image pulls", "state": "active"},
                                       {"id": 2, "name": "docs", "state": "active"}]}
             if "/workflows/1/runs?" in path:
@@ -453,7 +457,7 @@ class CiGreen(unittest.TestCase):
                 if "event=schedule" in path:
                     return {"workflow_runs": schedule_runs}
                 if push_pages is not None:
-                    page = int(path.split("page=")[1].split("&")[0])
+                    page = int(re.search(r"[?&]page=(\d+)", path).group(1))
                     return {"workflow_runs": push_pages(page, red)}
                 return {"workflow_runs": [red]}
             if "/workflows/2/runs?" in path:
@@ -481,13 +485,18 @@ class CiGreen(unittest.TestCase):
 
     def test_a_red_push_run_behind_a_page_of_cancelled_ones_is_found(self):
         cancelled = [{"id": 1000 + i, "conclusion": "cancelled", "head_sha": "e" * 40} for i in range(100)]
-        verdict, out = self.gate([], PASSED, push_pages=lambda page, red: cancelled if page == 1 else [red])
-        self.assertEqual(verdict, "red", out)
+        pages = []
+        def push(page, red):
+            pages.append(page)
+            return cancelled if page == 1 else [red]
+        verdict, out = self.gate([], PASSED, push_pages=push)
+        self.assertEqual((verdict, pages), ("red", [1, 2]), out)
 
     def test_every_page_cancelled_is_no_release(self):
         cancelled = [{"id": 1000 + i, "conclusion": "cancelled", "head_sha": "e" * 40} for i in range(100)]
-        verdict, out = self.gate([], PASSED, push_pages=lambda page, red: cancelled)
-        self.assertEqual(verdict, "red", out)
+        pages = []
+        verdict, out = self.gate([], PASSED, push_pages=lambda page, red: pages.append(page) or cancelled)
+        self.assertEqual((verdict, pages), ("red", [1, 2, 3, 4, 5]), out)
         self.assertIn("no finished push run in its newest 500", out)
 
     def test_still_red_without_one(self):
