@@ -800,14 +800,16 @@ def waiting_line(sha, runs, now):
     return f"release: waiting on {sha[:7]} for " + "; ".join(parts)
 
 
-# A workflow's verdict on main is its newest finished push run, as always, unless a later run of the
-# same workflow on main (the schedule's, or one by hand) re-ran what failed and passed it: on the same
-# commit or one after it, and every job that failed in the push run succeeded there. Until 2026-12-21 a
-# red push run stood however many green scheduled runs came after it (image pulls: one push run on
-# 2026-12-16 that public.ecr.aws rate-limited held every release until 12-21). A red scheduled run adds
-# nothing: the nightlies and publishing jobs answer to their own watchers, as before. A later run that
-# skipped the failed job (brodec-lab skips its chart tests on the schedule) clears nothing.
-LATER_EVENTS = ("schedule", "workflow_dispatch")
+# A workflow's verdict on main is its newest finished push run, as always, unless a later scheduled
+# run of the same workflow re-ran what failed and passed it: on the same commit or one after it on main,
+# every job that failed in the push run succeeded there, and the workflow is one whose scheduled runs
+# are the same checks as its push runs (CLEARED_BY_SCHEDULE: opt in by name). Until 2026-12-21 a red
+# push run stood however many green scheduled runs came after it (image pulls: one push run on
+# 2026-12-16 that public.ecr.aws rate-limited held every release until 12-21). Runs by hand never
+# clear one (their inputs can change what runs: iso's tag, packages' `only`), nor does a scheduled run
+# of any other workflow (brodec-lab skips its chart tests on the schedule). A red scheduled run adds
+# nothing: the nightlies and publishing jobs answer to their own watchers, as before.
+CLEARED_BY_SCHEDULE = {"image pulls"}
 BAD_JOB = ("failure", "timed_out", "startup_failure")
 
 
@@ -816,36 +818,57 @@ def failed_job_names(jobs):
 
 
 def clearing_run(red, candidates, jobs_of, descends):
-    """The newest candidate run that clears the red push run, or None. candidates: later runs of the
-    same workflow on main, any order; jobs_of(run) -> its jobs; descends(sha) -> whether that commit is
-    the red run's commit or comes after it on main."""
-    failed = failed_job_names(jobs_of(red))
+    """The newest candidate run that clears the red push run, or None. candidates: later scheduled
+    runs of the same workflow on main, any order; jobs_of(run) -> its jobs, or None when they couldn't
+    all be read; descends(sha) -> whether that commit is the red run's or comes after it on main."""
+    red_jobs = jobs_of(red)
+    if red_jobs is None:
+        return None
+    failed = failed_job_names(red_jobs)
     if not failed:
         return None  # nothing named failed (a startup failure): nothing to compare
     for run in sorted(candidates, key=lambda r: (r.get("created_at") or "", r["id"]), reverse=True):
-        if run.get("conclusion") != "success" or (run.get("created_at") or "") <= (red.get("created_at") or ""):
+        if run.get("event") != "schedule" or run.get("conclusion") != "success" \
+                or (run.get("created_at") or "") <= (red.get("created_at") or ""):
             continue
         if not descends(run["head_sha"]):
             continue
-        done = {j["name"]: j.get("conclusion") for j in jobs_of(run)}
-        if all(done.get(name) == "success" for name in failed):
+        jobs = jobs_of(run)
+        if jobs is None:
+            continue
+        names = [j["name"] for j in jobs]
+        # one job per name, or the match is ambiguous (a matrix's legs share a name pattern)
+        if any(names.count(n) != 1 for n in failed):
+            continue
+        done = {j["name"]: j.get("conclusion") for j in jobs}
+        if all(done[n] == "success" for n in failed):
             return run
     return None
 
 
-def later_clearing_run(repo, wid, red, api=None):
+def all_jobs(api, repo, run_id, pages=5):
+    """Every job of a run's latest attempt, or None when there are more than `pages` pages."""
+    jobs = []
+    for page in range(1, pages + 1):
+        got = api(f"repos/{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100&page={page}")
+        jobs += got["jobs"]
+        if len(jobs) >= got.get("total_count", len(jobs)) or len(got["jobs"]) < 100:
+            return jobs
+    return None
+
+
+def later_clearing_run(repo, wid, red, name, api=None):
+    if name not in CLEARED_BY_SCHEDULE:
+        return None
     api = api or gh_api
-    cands = []
-    for event in LATER_EVENTS:
-        cands += api(f"repos/{repo}/actions/workflows/{wid}/runs?branch=main&event={event}"
-                     f"&status=success&created=%3E{red['created_at']}&per_page=20")["workflow_runs"]
-    jobs_of = lambda r: api(f"repos/{repo}/actions/runs/{r['id']}/jobs?filter=latest&per_page=100")["jobs"]
+    cands = api(f"repos/{repo}/actions/workflows/{wid}/runs?branch=main&event=schedule"
+                f"&status=success&created=%3E{red['created_at']}&per_page=20")["workflow_runs"]
     def descends(sha):
         if sha == red["head_sha"]:
             return True
         cmp = api(f"repos/{repo}/compare/{red['head_sha']}...{sha}")
         return (cmp or {}).get("status") in ("ahead", "identical")
-    return clearing_run(red, cands, jobs_of, descends)
+    return clearing_run(red, cands, lambda r: all_jobs(api, repo, r["id"]), descends)
 
 
 def ci_green_cmd(a):
@@ -885,7 +908,7 @@ def ci_green_cmd(a):
             continue
         note = ""
         if last["conclusion"] not in GREEN:
-            cleared = later_clearing_run(repo, w["id"], last)
+            cleared = later_clearing_run(repo, w["id"], last, w["name"])
             if cleared:
                 note = f" (its {last['head_sha'][:7]} push run red; cleared by {cleared['event']} run {cleared['html_url']})"
                 last = cleared
