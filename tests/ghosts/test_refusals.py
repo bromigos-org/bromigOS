@@ -42,6 +42,7 @@ ARGS = {
     "save_page": {**C, "page": {"name": "plan", "title": TEXT}}, "comment_page": {**C, "page_id": "pg_abcd1234", "body": TEXT},
     "run_job": {**C, "job": "shift-doctor"}, "start_builder": {**C, "card": "EXA-7", "text": TEXT}, "steer_builder": {**C, "builder": BLD, "text": TEXT},
     "stop_builder": {**C, "builder": BLD, "why": TEXT}, "queue_pr": {**C, "pr": PR},
+    "route_ask": {**C, "title": TEXT, "why": TEXT, "done_when": TEXT, "asked": TEXT, "repo": "widgets"},
 }
 STATUSES = (400, 401, 403, 404, 409, 410, 413, 422, 429)
 # What a store that gives no reason sends: nothing at all, or only the status again in words.
@@ -216,7 +217,7 @@ class Refusals(unittest.TestCase):
             self.assertEqual(got["failure"], "refused")
 
     def test_a_read_the_store_refuses_says_so_too(self):
-        for name in sorted(n for n in ARGS if not asks(n) and n != "task"):
+        for name in sorted(n for n in ARGS if not asks(n) and n not in ("task", "route_ask")):
             for status in (400, 403, 409, 410, 422, 429):
                 with self.subTest(tool=name, status=status):
                     self.st.refuse = (("GET",), status, BARE[2])
@@ -228,6 +229,17 @@ class Refusals(unittest.TestCase):
         self.assertTrue(got["unreadable"])
         for row in got["unreadable"]:
             self.assertIn("gave no reason", row["error"])
+
+    def test_routing_an_ask_goes_on_when_its_flow_is_refused(self):
+        """route_ask reads the flow only for the fleet's room: a refused read leaves the fleet as the route, with why."""
+        for status in (400, 403, 429):
+            with self.subTest(status=status):
+                self.st.refuse = (("GET",), status, BARE[2])
+                failed, got = self.call("route_ask")
+                self.assertFalse(failed, got)
+                self.assertEqual((got["route"], got["fleet"]["state"]), ("fleet", "unknown"))
+                self.assertTrue(got["fleet"]["words"].startswith("the flow couldn't be read: "), got["fleet"])
+                self.assertNotIn(MARK, json.dumps(got["fleet"]))
 
 
 if __name__ == "__main__":

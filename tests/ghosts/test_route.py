@@ -1,0 +1,143 @@
+"""Where one of the owner's asks is worked (lib/bromigos_route.py; docs/coordinator-mcp.md, "Routing an owner's ask"):
+the fleet by default, a builder on this computer for what needs it, the owner only for money, legal matters, secrets
+and arming. The tool itself, against the stand-in store, is in test_coordinator_mcp.py (RouteAsk).
+
+    PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p test_route.py
+"""
+import pathlib
+import sys
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent.parent / "lib"))
+
+import bromigos_route as R  # noqa: E402
+
+OK = ("ok", "the fleet is taking work")
+
+
+class Route(unittest.TestCase):
+    def test_product_work_goes_to_the_fleet_by_default(self):
+        r = R.route([], "Make the calendar show the whole week\nPeople miss Sunday's events", "brodec", ["agents"], OK)
+        self.assertEqual((r.route, r.kind), ("fleet", None))
+        self.assertEqual(r.reason, "product work in brodec, which the fleet may change")
+        self.assertEqual(r.notes, [])
+
+    def test_what_needs_this_computer_goes_to_a_builder_here(self):
+        for need in ("this_computer", "screen", "owner_device", "workstation", "local_secret", "hardware"):
+            r = R.route([need], "Tidy the status bar", "brodec", [], OK)
+            self.assertEqual(r.route, "local", need)
+            self.assertEqual(r.reason, R.LOCAL_NEEDS[need], need)
+
+    def test_engine_and_lab_files_go_to_a_builder_with_their_kind(self):
+        self.assertEqual((lambda r: (r.route, r.kind))(R.route(["engine"], "Fix the tick", None, [], OK)), ("local", "engine"))
+        self.assertEqual((lambda r: (r.route, r.kind))(R.route(["lab"], "Open a port", "homelab", [], OK)), ("local", "lab"))
+        # the engine's repository is the engine's work, named or not
+        r = R.route([], "Make the tick read faster", "agents", ["agents"], OK)
+        self.assertEqual((r.route, r.kind), ("local", "engine"))
+        self.assertIn("no ghost may change", r.reason)
+        # the lab's repository alone is a ghost's: only files closed to ghosts need a builder
+        self.assertEqual(R.route([], "Raise the store's memory", "homelab", ["agents"], OK).route, "fleet")
+
+    def test_words_that_need_this_computer_are_read_when_no_need_was_named(self):
+        for words in ("Take a screenshot of the bar", "Fix Hyprland's gaps", "Pair my phone with the desk", "Update the dotfiles"):
+            self.assertEqual(R.route([], words, None, [], OK).route, "local", words)
+        self.assertEqual(R.route([], "Make the phone app's chat list faster", "brodec", [], OK).route, "fleet")
+        self.assertEqual(R.route([], "Show what each plan pays for on the pricing page", "brodec", [], OK).route, "fleet")
+
+    def test_only_money_legal_secrets_and_arming_reach_the_owner(self):
+        for need in R.OWNER_NEEDS:
+            r = R.route([need, "screen"], "Anything", "brodec", [], OK)
+            self.assertEqual(r.route, "owner", need)
+            self.assertEqual(r.reason, R.OWNER_NEEDS[need])
+        for words, hit in (("Pay the hosting bill", "pay"), ("Rotate the store's secret", "secret"), ("Sign the contract", "contract"),
+                           ("Arm the trader", "arm the"), ("Move the funds", "funds"), ("Read the legal terms", "legal"), ("Buy a second GPU", "buy")):
+            r = R.route([], words, "brodec", [], OK)
+            self.assertEqual(r.route, "owner", words)
+            self.assertIn(hit, r.reason, words)
+
+    def test_secrets_kept_here_are_a_builders_with_a_warning_about_the_words(self):
+        r = R.route(["local_secret"], "Read the gateway credentials from the keyring", None, [], OK)
+        self.assertEqual(r.route, "local")
+        self.assertEqual(r.notes, ["the builder host refuses a card whose words say credentials: word the ticket without them"])
+        # money is still the owner's, a secret kept here or not
+        self.assertEqual(R.route(["local_secret"], "Pay with the card's secret", None, [], OK).route, "owner")
+
+    def test_a_stuck_or_full_fleet_sends_its_work_here(self):
+        r = R.route([], "Make the calendar faster", "brodec", [], ("full", "every work slot is in use (6 of 6)"))
+        self.assertEqual((r.route, r.reason), ("local", "the fleet is out of room: every work slot is in use (6 of 6)"))
+        r = R.route([], "Make the calendar faster", "brodec", [], ("stuck", "no ghost started work in two days while 9 cards wait"))
+        self.assertEqual(r.route, "local")
+        self.assertIn("stuck", r.reason)
+        r = R.route([], "Make the calendar faster", "brodec", [], ("unknown", "the flow couldn't be read: down"))
+        self.assertEqual(r.route, "fleet")
+        self.assertEqual(r.notes, ["the fleet's state is unknown (the flow couldn't be read: down): the fleet by default"])
+
+    def test_unknown_needs_are_ignored(self):
+        self.assertEqual(R.route(["teleport"], "Make the list faster", "brodec", [], OK).route, "fleet")
+
+
+class FleetState(unittest.TestCase):
+    def flow(self, used=3, room=6, started=(4, 2), held=2):
+        return {"ci_queue": {"slots": {"in_use": used, "capacity": room}},
+                "companies": {"example-co": {"days": [{"date": f"2026-12-0{i + 1}", "started": s} for i, s in enumerate(started)]}},
+                "held": [{"company": "example-co", "count": held}, {"company": "other", "count": 50}]}
+
+    def test_states(self):
+        self.assertEqual(R.fleet_state(self.flow(), "example-co")[0], "ok")
+        self.assertEqual(R.fleet_state(self.flow(used=6), "example-co"), ("full", "every work slot is in use (6 of 6)"))
+        self.assertEqual(R.fleet_state(self.flow(started=(3, 0, 0)), "example-co"),
+                         ("stuck", "no ghost started work in two days while 2 cards wait"))
+        self.assertEqual(R.fleet_state(self.flow(started=(0, 0), held=0), "example-co")[0], "ok")      # nothing waits: idle, not stuck
+        self.assertEqual(R.fleet_state(self.flow(started=()), "example-co")[0], "unknown")
+        self.assertEqual(R.fleet_state(None, "example-co")[0], "unknown")
+        # a count the store couldn't give (None) is never read as a zero
+        self.assertEqual(R.fleet_state(self.flow(used=None, started=(None, None)), "example-co")[0], "ok")
+
+
+class Plan(unittest.TestCase):
+    def test_a_fleet_ticket_is_filed_with_its_route_and_the_owners_words(self):
+        r = R.route([], "Make the calendar show the whole week", "brodec", [], OK)
+        steps, line = R.plan(r, "example-co", "Make the calendar  show the whole week", "People miss Sunday's events.",
+                             "The week view shows seven days.", "also the  calendar should show the whole week",
+                             "2026-12-21", repo="brodec", size="small")
+        self.assertEqual([s["tool"] for s in steps], ["file_ticket"])
+        args = steps[0]["arguments"]
+        self.assertEqual(args["title"], "Make the calendar show the whole week")
+        self.assertEqual(args["labels"], ["repo:brodec"])
+        self.assertEqual(args["size"], "small")
+        self.assertEqual(line, "Route: the fleet (the lab's ghosts), because product work in brodec, which the fleet may change.")
+        self.assertEqual(args["why"], "People miss Sunday's events.\n\nAsked by the owner on 2026-12-21, in his words: "
+                                      "\"also the calendar should show the whole week\"\n\n" + line)
+        self.assertRegex(args["key"], r"^ask/2026-12-21/[0-9a-f]{12}$")
+        # the same ask again is the same key: filed once
+        again, _ = R.plan(r, "example-co", "make the calendar show the whole week", "x", "y", "z", "2026-12-21")
+        self.assertEqual(again[0]["arguments"]["key"], args["key"])
+
+    def test_a_builder_here_is_started_on_the_filed_ticket(self):
+        r = R.route(["lab"], "Open the port", "homelab", [], OK)
+        steps, line = R.plan(r, "example-co", "Open the store's port", "The phone can't reach it.", "The phone reaches it.",
+                             "open the port", "2026-12-21", repo="homelab")
+        self.assertEqual([s["tool"] for s in steps], ["file_ticket", "start_builder"])
+        start = steps[1]["arguments"]
+        self.assertEqual((start["card"], start["kind"]), ("{ref}", "lab"))
+        self.assertEqual(start["text"], "Open the store's port. Done when: The phone reaches it.")
+        self.assertTrue(start["key"].startswith("build/2026-12-21/"))
+        self.assertIn("It needs a builder, not a ghost.", line)          # grooming never hands it to a ghost
+        self.assertIn(line, steps[0]["arguments"]["why"])
+
+    def test_a_tracked_ask_files_nothing(self):
+        r = R.route(["screen"], "Render the bar", None, [], OK)
+        steps, _ = R.plan(r, "example-co", "Render the bar", "w", "d", "a", "2026-12-21", tracked="EXA-7")
+        self.assertEqual([(s["tool"], s["arguments"]["card"]) for s in steps], [("start_builder", "EXA-7")])
+        r = R.route([], "Render the list", "brodec", [], OK)
+        self.assertEqual(R.plan(r, "example-co", "Render the list", "w", "d", "a", "2026-12-21", tracked="EXA-7")[0], [])
+
+    def test_the_owners_ticket_waits_for_him(self):
+        r = R.route(["money"], "Buy a second GPU", None, [], OK)
+        steps, line = R.plan(r, "example-co", "Buy a second GPU", "w", "d", "a", "2026-12-21")
+        self.assertEqual([s["tool"] for s in steps], ["file_ticket"])
+        self.assertIn("Who can start it: Not yet: it follows the owner's answer.", line)
+
+
+if __name__ == "__main__":
+    unittest.main()

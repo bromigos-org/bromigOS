@@ -41,6 +41,9 @@ Tools that read, and what each reads:
     doctor        GET /v1/t/{c}/sessions (kind schedule)      the shift doctor's latest reports
     builders      GET /v1/t/{c}/builders                      the company's builder sessions: card, state, pull
                                                               request (docs/builders.md)
+    route_ask     GET /v1/stats, GET /v1/command (for a fleet   where one of the owner's asks is worked (fleet, a
+                  route only)                                 builder here, or the owner) and why, with the calls
+                                                              that file its ticket and start it (lib/bromigos_route.py)
 
 and the company's calls and documents, through the company's broker and its Google connection (agents
 docs/sessions.md "The seat's reads", docs/google.md "The coordinator's reads"): each one POST the store
@@ -128,6 +131,7 @@ import time
 import bromigos_ghostmail as M
 import bromigos_ghosts as G
 import bromigos_ghostwords as W
+import bromigos_route as R
 
 SLUG = {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$", "description": "A company's short name, such as example-co."}
 COMPANIES = {"type": "array", "items": SLUG, "maxItems": 10,
@@ -310,6 +314,24 @@ TOOLS = {
     "archive_plan": ("What the archive would move", "Every file the files keeper marked as old, and what the archive job would do with "
                      "it now: `move`, or `stay` and why. The job's own checks, asked of Drive; nothing is moved, and it answers while "
                      "the job is off (`archive_on`). Recorded with by: vector.", _obj(["company"], company=SLUG), READ),
+    "route_ask": ("Route an owner's ask", "Where one of the owner's asks is worked, and why, before its ticket is filed: `fleet` "
+                  "(the lab's ghosts: product work in a repository the fleet may change; the default), `local` (a builder on this "
+                  "computer: it needs this computer, a desktop or GUI render, the owner's devices or this workstation's setup, "
+                  "secrets kept here, hardware, or engine or lab files no ghost may change; or the fleet is stuck or out of room) "
+                  "or `owner` (money, legal matters, a secret only the owner holds, arming: nothing else). It reads the company's "
+                  "flow for the fleet's room and changes nothing. The answer has the `reason`, the line the ticket carries, the "
+                  "one-line `say` for the owner, and `steps`: the `act` calls that file the ticket (file_ticket) and, for `local`, "
+                  "start its builder (start_builder), ready to make in order; `{ref}` in a later step is the ref the first answered.",
+                  _obj(["company", "title", "why", "done_when", "asked"], company=SLUG,
+                       title={"type": "string", "minLength": 3, "maxLength": 120, "description": "The ticket's plain title: the result a person would notice."},
+                       why={"type": "string", "minLength": 3, "maxLength": 1500, "description": "Why it matters, in a few plain sentences."},
+                       done_when={"type": "string", "minLength": 3, "maxLength": 1000, "description": "One check someone can run or read."},
+                       asked={"type": "string", "minLength": 1, "maxLength": 1000, "description": "The owner's own words for this ask, as he wrote them."},
+                       repo={"type": "string", "pattern": "^[A-Za-z0-9._-]{1,100}$", "description": "The repository it changes, when known (brodec)."},
+                       needs={"type": "array", "items": {"type": "string", "enum": list(R.NEEDS)}, "uniqueItems": True, "maxItems": len(R.NEEDS),
+                              "description": "What it needs: " + "; ".join(f"{k}: {v}" for k, v in {**R.OWNER_NEEDS, **R.LOCAL_NEEDS}.items()) + "."},
+                       size={"type": "string", "enum": ["small", "medium", "large"]},
+                       tracked=dict(CARD_ANY, description="The ticket the ask already has, when it is tracked: nothing new is filed.")), READ),
     "task": ("A long write's task", "Where a long write stands (a job run now: `run_job`), by the `task_id` it answered: "
              "working, completed (with its result: the run and its outcome), failed (with why) or cancelled. Poll it at "
              "its `poll_interval_s`.", _obj(["task_id"], task_id=TASK_ID), READ),
@@ -568,6 +590,8 @@ OUTPUTS = {
     "stop_builder": _out(["company", "builder_id", "status", "by"], company=_S, builder_id=_S, status=_S, ask_id=_SN, say=_SN, by=_S),
     "queue_pr": _out(["company", "pr", "status", "by"], company=_S, pr=_S, status=_S, ask_id=_SN, builder_id=_SN, say=_SN, by=_S),
     "run_job": _out(["company", "job", "by"], company=_S, job=_S, status=_SN, change_id=_SN, task_id=_S, key=_S, by=_S),
+    "route_ask": _out(["company", "route", "reason", "ticket_line", "say", "steps"], company=_S, route=_S, reason=_S, kind=_SN,
+                      fleet=_O, ticket_line=_S, say=_S, steps=_rows(tool=_S, arguments=_O), notes={"type": "array", "items": _S}),
     "task": _out(["task_id", "status", "tool", "created_at", "updated_at", "poll_interval_s"], task_id=_S,
                  status={"type": "string", "enum": ["working", "completed", "failed", "cancelled"]}, status_message=_SN, tool=_S,
                  company=_SN, created_at=_S, updated_at=_S, poll_interval_s=_I, result=_ON, error=_SN),
@@ -1118,6 +1142,40 @@ class Tools:
                      "next and what they wait for. builders: each company's open builder sessions (card, state, pull request); "
                      "`unavailable` where its store doesn't keep builders yet, never a zero.",
         }
+
+    def _engine_repos(self):
+        """The repositories no ghost may change: builders.toml's `repos.engine` on this computer, and
+        BROMIGOS_ENGINE_REPOS (names, comma-separated)."""
+        names = [n.strip() for n in str(self.environ.get("BROMIGOS_ENGINE_REPOS") or "").split(",") if n.strip()]
+        try:
+            import bromigos_builders
+            engine = (bromigos_builders.load_config(self.environ).get("repos") or {}).get("engine")
+        except Exception:  # noqa: BLE001 - no builders here, or a file not safe to read: the names given are all there is
+            engine = None
+        return [*names, *([str(engine)] if engine else [])]
+
+    def t_route_ask(self, company, title, why, done_when, asked, repo=None, needs=None, size=None, tracked=None):
+        slug = _slug(company)
+        unknown = [str(n) for n in needs or () if n not in R.NEEDS]
+        if unknown:
+            raise Refused(f"needs: no {G.clean(unknown[0], 30)!r} (it takes {', '.join(R.NEEDS)})")
+        words = f"{title}\n{why}\n{done_when}"
+        engines = self._engine_repos()
+        fleet = ("ok", "")
+        first = R.route(needs, words, repo, engines, fleet)
+        if first.route == "fleet":
+            # Only a fleet route depends on the fleet's room: the flow is read for it alone.
+            try:
+                fleet = R.fleet_state(self.t_flow([slug], 7), slug)
+            except G.Problem as e:
+                fleet = ("unknown", f"the flow couldn't be read: {G.clean(e.words, 120)}")
+            first = R.route(needs, words, repo, engines, fleet)
+        date = time.strftime("%Y-%m-%d", time.localtime(self.clock()))
+        steps, line = R.plan(first, slug, title, why, done_when, asked, date, repo=repo, size=size, tracked=tracked)
+        ref = tracked or "{ref}"
+        say = R.SAY[first.route].format(ref=ref) + ("" if first.route != "owner" else f": {first.reason}")
+        return {"company": slug, "route": first.route, "reason": first.reason, "kind": first.kind,
+                "fleet": {"state": fleet[0], "words": fleet[1]}, "ticket_line": line, "say": say, "steps": steps, "notes": first.notes}
 
     def t_runs(self, company, ticket=None, ghost=None, model=None, lane=None, q=None, limit=20):
         slug = _slug(company)
@@ -1842,6 +1900,9 @@ def summary(name, failed, answer):
         stuck = ", ".join(f"{k} {v}" for k, v in (answer.get("stuck_middle") or {}).items() if v)
         return (f"flow over {answer.get('window_days')} days: " + "; ".join(bits)
                 + (f"; stuck: {stuck}" if stuck else "") + f"; held cards: {sum(h.get('count', 0) for h in answer.get('held') or [])}")
+    if name == "route_ask":
+        return (f"route_ask: {answer.get('route')}, because {answer.get('reason')}; then "
+                + " → ".join(str(st.get("tool")) for st in answer.get("steps") or []) + "; the calls are in structuredContent.steps.")
     counts, handles = [], []
     for k, v in answer.items():
         if isinstance(v, list):
