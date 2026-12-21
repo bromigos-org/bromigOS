@@ -696,8 +696,12 @@ class SquashedRelease(unittest.TestCase):
         tip = self.g("rev-parse", "HEAD"); self.g("update-ref", "refs/remotes/origin/main", "main")
         self.assertEqual(self.merged_release(tip, {tip: other_head}), 1)
 
-    def test_a_commit_no_pull_request_merged_as_is_left_as_it_was(self):
-        self.assertEqual(self.merged_release(self.squash, {}), 0)
+    def test_a_release_commit_no_pull_request_merged_as_is_accepted(self):
+        self.assertEqual(self.merged_release(self.head, {}), 0)   # a dry-run branch's release commit
+
+    def test_a_later_commit_that_only_inherits_the_release_is_refused(self):
+        self.g("checkout", "-q", "main"); self.write({"README.md": "pushed\n"}); self.g("commit", "-qam", "direct push")
+        self.assertEqual(self.merged_release(self.g("rev-parse", "HEAD"), {}), 1)
 
     def test_a_carriage_return_in_a_name_is_compared(self):
         odd = "notes/a\rb.md"

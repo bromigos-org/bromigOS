@@ -1053,14 +1053,21 @@ def squash_cmd(a):
 
 def merged_release_cmd(a):
     """For a commit chosen by hand (cut.sh without RELEASE_SHA): when it is the merge commit of a
-    merged pull request, that pull request's head must be a release commit this one stands for.
-    Prints nothing and exits 0 when no pull request merged as it (a merge commit, a direct push)."""
+    merged pull request, that pull request's head must be a release commit this one stands for;
+    otherwise it must change the release file itself (a dry-run branch's release commit)."""
     try:
         head = pr_head_of_merge(a.repo_slug, a.sha)
     except Ambiguous as e:
         print(f"release: {e}", file=sys.stderr)
         sys.exit(1)
     if not head:
+        # no pull request merged as it: it must be a release commit itself (it changes the file),
+        # not a later commit that only inherits one (REF=main after an unrelated direct push)
+        changed = subprocess.run(["git", "--literal-pathspecs", "-C", a.repo, "diff", "--quiet", f"{a.sha}^", a.sha,
+                                  "--", a.require], capture_output=True).returncode
+        if changed != 1:
+            print(f"release: {a.sha[:7]} changes no {a.require}: not a release commit", file=sys.stderr)
+            sys.exit(1)
         return
     if subprocess.run(["git", "-C", a.repo, "cat-file", "-e", f"{head}^{{commit}}"], capture_output=True).returncode:
         subprocess.run(["git", "-C", a.repo, "fetch", "-q", "origin", head], capture_output=True)  # a deleted branch's head
