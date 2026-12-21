@@ -49,8 +49,10 @@ main is on edge; a `vX.Y.Z-rcN` tag publishes the rc channel; a `vX.Y.Z` tag the
    side in bromigos-org/vector. Read the bromigOS one: its description shows the notes as
    users will see them. Edit `manual/src/whats-new.md` on the PR's branch to change them.
    Leave the VECTOR PR alone: it lands by itself.
-4. Merge the bromigOS PR with **Create a merge commit** (not squash or rebase: the tag goes
-   on the PR's own release commit, which has to stay in main's history).
+4. Merge the bromigOS PR, by the lab's merge queue or by hand. Both squash it, so its own
+   release commit never reaches main; the release then tags the PR's squash-merge commit on
+   main, provided that holds every file the PR changed exactly as the release commit has them
+   (`tools/release/release.py` `squashed_release`). The same goes for the VECTOR PR.
 5. The **release** workflow then tags `v0.1.2-rc1` in both repositories, waits for the rc
    channel to be published, and creates the two GitHub Releases (marked pre-release).
 
@@ -174,8 +176,12 @@ before it creates it.
   main, however it was pushed.
 - **Nothing is tagged twice.** A version that exists in either repository can't be prepared
   or tagged again.
-- **What was reviewed is what's tagged.** The tag goes on the PR's release commit, not on
-  whatever main has by the time it's merged; VECTOR's release commit has to be the one the
+- **What was reviewed is what's tagged.** The tag goes on the PR's release commit, or on its
+  squash-merge commit when that holds the PR's files (CHANGELOG.md, the version, the notes,
+  `tools/release/current.json`) exactly as the release commit has them. A squash onto a main
+  that moved since the release branch was cut also holds those later changes: the run's log
+  names the merge commit it tagged (2026-12-21: v0.1.10-rc1, head 4c9f0f8, squashed as bed7c13
+  on top of #718). Never whatever main has by the time it's merged; VECTOR's release commit has to be the one the
   PR names, on the commit its notes were drafted from.
 - **The notes pass the privacy check** (above).
 - **Stable isn't rebuilt from an rc.** A promotion copies the rc channel's signed packages;

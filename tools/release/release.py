@@ -952,6 +952,52 @@ def ci_green_cmd(a):
     print(f"release: {repo}: main's CI is green")
 
 
+def squashed_release(repo, release, merged, main="origin/main", require="tools/release/current.json"):
+    """(commit, why): the commit that stands for the release commit on main. The release commit
+    itself when it is on main; else the release PR's merge commit when that is on main and holds
+    every file the release PR changed exactly as the release commit has it (CHANGELOG.md, the
+    version in core/Cargo.toml, tools/release/current.json, the notes...): the lab's queue and a
+    merge by hand both squash, so the PR's head is never on main, and main may have moved since
+    the release branch was cut (2026-12-21: v0.1.10-rc1, head 4c9f0f8, squashed as bed7c13 on top
+    of two later changes). (None, why) when neither holds."""
+    on_main = lambda c: subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", c, main],
+                                       capture_output=True).returncode == 0
+    if on_main(release):
+        return release, "the release commit is on main"
+    if not merged:
+        return None, f"the release commit {release[:7]} isn't on main, and no merge commit was named"
+    if not on_main(merged):
+        return None, f"the release commit {release[:7]} isn't on main, nor is its merge commit {merged[:7]}"
+    base = git(repo, "merge-base", release, merged).strip()
+    files = [f for f in git(repo, "diff", "--name-only", "--no-renames", base, release).splitlines() if f]
+    if require not in files:
+        return None, f"{release[:7]} changes no {require}: not a release commit"
+    blob = lambda c, f: subprocess.run(["git", "-C", repo, "rev-parse", "-q", "--verify", f"{c}:{f}"],
+                                       capture_output=True, text=True).stdout.strip() or None
+    differ = [f for f in files if blob(release, f) != blob(merged, f)]
+    if differ:
+        return None, (f"the merge commit {merged[:7]} doesn't hold the release as {release[:7]} has it: "
+                      + ", ".join(differ[:5]) + (" and more" if len(differ) > 5 else ""))
+    return merged, f"squash-merged as {merged[:7]}, with all {len(files)} of the release's files as {release[:7]} has them"
+
+
+def merge_commit_of(repo_slug, sha, api=None):
+    """The merge commit of the merged pull request whose head is `sha` (GitHub's merge_commit_sha)."""
+    api = api or gh_api
+    pulls = api(f"repos/{repo_slug}/commits/{sha}/pulls") or []
+    merged = [p for p in pulls if p.get("merged_at") and (p.get("head") or {}).get("sha") == sha]
+    return merged[0]["merge_commit_sha"] if len(merged) == 1 else None
+
+
+def squash_cmd(a):
+    merged = a.merged or merge_commit_of(a.repo_slug, a.release)
+    commit, why = squashed_release(a.repo, a.release, merged, require=a.require)
+    print(f"release: {why}", file=sys.stderr)
+    if not commit:
+        sys.exit(1)
+    print(commit)
+
+
 def checksums_cmd(a):
     pkgs = {}
     with tarfile.open(a.db) as t:
@@ -1062,6 +1108,13 @@ def main():
     s.add_argument("--expect", nargs="*")
     s = sub.add_parser("history")
     s.add_argument("--vector")
+    s = sub.add_parser("squash")
+    s.add_argument("--release", required=True)
+    s.add_argument("--merged", default="")
+    s.add_argument("--repo", default=ROOT)
+    s.add_argument("--repo-slug", default="bromigos-org/bromigOS")
+    s.add_argument("--require", default="tools/release/current.json",
+                   help="a file every release commit of that repository changes (vector: VERSION)")
     a = p.parse_args()
     if a.cmd == "plan":
         plan = plan_release(a.bump, a.kind, a.vector)
@@ -1071,7 +1124,7 @@ def main():
     else:
         {"notes": notes_cmd, "write": write_cmd, "write-vector": write_vector_cmd, "pr-body": pr_body_cmd,
          "body": body_cmd, "check": check_cmd, "ci-green": ci_green_cmd, "checksums": checksums_cmd,
-         "history": history_cmd}[a.cmd](a)
+         "history": history_cmd, "squash": squash_cmd}[a.cmd](a)
 
 
 if __name__ == "__main__":

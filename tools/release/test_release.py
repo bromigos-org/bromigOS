@@ -504,5 +504,83 @@ class CiGreen(unittest.TestCase):
         self.assertEqual(verdict, "red", out)
         self.assertIn("main's CI is red", out)
 
+class SquashedRelease(unittest.TestCase):
+    """The release PR's merge commit stands for its head on main when both merge paths squash
+    (2026-12-21: v0.1.10-rc1's head 4c9f0f8 isn't on main; its squash bed7c13 is, on top of two
+    later changes)."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.g("init", "-q", "-b", "main")
+        self.g("config", "user.email", "t@example.org"); self.g("config", "user.name", "t")
+        self.write({"tools/release/current.json": '{"tag": "v0.1.9"}', "CHANGELOG.md": "old\n",
+                    "core/Cargo.toml": 'version = "0.1.9"\n', "README.md": "a\n"})
+        self.g("add", "-A"); self.g("commit", "-qm", "base")
+        self.base = self.g("rev-parse", "HEAD")
+        # the release branch
+        self.g("checkout", "-qb", "release/v0.1.10-rc1")
+        self.release_files = {"tools/release/current.json": '{"tag": "v0.1.10-rc1"}', "CHANGELOG.md": "new\nold\n",
+                              "core/Cargo.toml": 'version = "0.1.10"\n'}
+        self.write(self.release_files); self.g("commit", "-qam", "release")
+        self.head = self.g("rev-parse", "HEAD")
+        # main moves on, then the PR is squashed onto it
+        self.g("checkout", "-q", "main")
+        self.write({"README.md": "b\n"}); self.g("commit", "-qam", "later change")
+        self.write(self.release_files); self.g("commit", "-qam", "release: v0.1.10-rc1 (#720)")
+        self.squash = self.g("rev-parse", "HEAD")
+        self.g("update-ref", "refs/remotes/origin/main", "main")
+
+    def g(self, *args):
+        return subprocess.run(["git", "-C", self.dir, *args], check=True, capture_output=True, text=True).stdout.strip()
+
+    def write(self, files):
+        for path, text in files.items():
+            full = os.path.join(self.dir, path)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "w") as f:
+                f.write(text)
+
+    def test_the_squash_stands_for_the_head(self):
+        commit, why = release.squashed_release(self.dir, self.head, self.squash)
+        self.assertEqual(commit, self.squash, why)
+
+    def test_a_head_on_main_is_itself(self):
+        self.g("update-ref", "refs/remotes/origin/main", self.head)
+        self.assertEqual(release.squashed_release(self.dir, self.head, self.squash)[0], self.head)
+
+    def test_a_squash_that_changed_a_release_file_does_not(self):
+        self.g("checkout", "-q", "main")
+        self.write({"CHANGELOG.md": "edited\n"}); self.g("commit", "-qam", "edit")
+        self.g("update-ref", "refs/remotes/origin/main", "main")
+        commit, why = release.squashed_release(self.dir, self.head, self.g("rev-parse", "HEAD"))
+        self.assertIsNone(commit)
+        self.assertIn("CHANGELOG.md", why)
+
+    def test_a_merge_commit_off_main_does_not(self):
+        self.g("update-ref", "refs/remotes/origin/main", self.base)
+        commit, why = release.squashed_release(self.dir, self.head, self.squash)
+        self.assertIsNone(commit)
+        self.assertIn("nor is its merge commit", why)
+
+    def test_no_merge_commit_named_does_not(self):
+        self.assertIsNone(release.squashed_release(self.dir, self.head, "")[0])
+
+    def test_a_commit_that_prepares_no_release_does_not(self):
+        self.g("checkout", "-qb", "other", self.base)
+        self.write({"README.md": "c\n"}); self.g("commit", "-qam", "not a release")
+        other = self.g("rev-parse", "HEAD")
+        commit, why = release.squashed_release(self.dir, other, self.squash)
+        self.assertIsNone(commit)
+        self.assertIn("not a release commit", why)
+
+    def test_the_merge_commit_comes_from_the_merged_pull_request_of_that_head(self):
+        pulls = [{"merged_at": None, "head": {"sha": "h"}, "merge_commit_sha": "x"},
+                 {"merged_at": "2026-12-21T21:00:00Z", "head": {"sha": "h"}, "merge_commit_sha": "bed7c13"},
+                 {"merged_at": "2026-12-20T21:00:00Z", "head": {"sha": "other"}, "merge_commit_sha": "y"}]
+        self.assertEqual(release.merge_commit_of("o/r", "h", api=lambda p: pulls), "bed7c13")
+        self.assertIsNone(release.merge_commit_of("o/r", "h", api=lambda p: pulls[:1]))
+
+
 if __name__ == "__main__":
     unittest.main()
