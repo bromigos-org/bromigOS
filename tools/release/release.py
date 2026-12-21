@@ -716,6 +716,7 @@ def gh_api(path):
 
 
 IGNORED_WORKFLOWS = {"release", "release-prepare", "release-promote"}
+PUSH_PAGES = 5
 GREEN = {"success", "neutral", "skipped"}
 # While waiting: the full line when what's pending changes, else this often.
 WAIT_SAY_EVERY = 300
@@ -912,18 +913,20 @@ def ci_green_cmd(a):
             summarise(f"Not released: {repo}'s CI failed on {a.wait_sha[:7]}", lines)
             die(f"{repo}: {a.wait_sha[:7]}'s CI failed: " + "; ".join(lines))
     wfs = gh_api(f"repos/{repo}/actions/workflows?per_page=100")["workflows"]
-    red, rows = [], []
+    red, rows, unknown = [], [], []
     for w in wfs:
         if w["state"] != "active" or w["name"] in IGNORED_WORKFLOWS:
             continue
-        last = None
-        for page in range(1, 6):  # past runs a stretch of cancelled ones hid (100 a page)
+        last, runs = None, []
+        for page in range(1, PUSH_PAGES + 1):  # past runs a stretch of cancelled ones hid (100 a page)
             runs = gh_api(f"repos/{repo}/actions/workflows/{w['id']}/runs?branch=main&event=push"
                           f"&status=completed&per_page=100&page={page}")["workflow_runs"]
             last = next((r for r in runs if r["conclusion"] not in ("cancelled", "stale")), None)
             if last is not None or len(runs) < 100:
                 break
         if last is None:
+            if len(runs) == 100:  # every page full of cancelled runs: no verdict read, so no release
+                unknown.append(f"{w['name']}: no finished push run in its newest {PUSH_PAGES * 100}, all cancelled or stale")
             continue
         note = ""
         if last["conclusion"] not in GREEN:
@@ -936,8 +939,8 @@ def ci_green_cmd(a):
             red.append(last)
     print(f"release: {repo}: main's CI, each workflow's newest finished run:", file=sys.stderr)
     print("\n".join(rows), file=sys.stderr)
-    if red:
-        lines = [line for r in red for line in run_failures(repo, r)]
+    if red or unknown:
+        lines = [line for r in red for line in run_failures(repo, r)] + unknown
         summarise(f"Not released: {repo}'s main CI is red", lines)
         die(f"{repo}: main's CI is red: {'; '.join(lines)}. Fix main first; no release is cut from a red main.")
     print(f"release: {repo}: main's CI is green")

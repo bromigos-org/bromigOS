@@ -412,7 +412,8 @@ class ClearingRun(unittest.TestCase):
         page = [{"id": i, "name": f"j{i}", "conclusion": "success"} for i in range(100)]
         repeated = lambda p: {"total_count": 200, "jobs": page}
         self.assertIsNone(release.all_jobs(repeated, "o/r", 3))
-        answers = iter([{"total_count": 150, "jobs": page}, {"total_count": 120, "jobs": []}])
+        more = [{"id": 100 + i, "name": f"k{i}", "conclusion": "success"} for i in range(20)]
+        answers = iter([{"total_count": 150, "jobs": page}, {"total_count": 120, "jobs": more}])
         self.assertIsNone(release.all_jobs(lambda p: next(answers), "o/r", 3))
 
     def test_an_older_commit_clears_nothing(self):
@@ -439,7 +440,7 @@ class ClearingRun(unittest.TestCase):
 class CiGreen(unittest.TestCase):
     """ci_green_cmd end to end, GitHub's answers made up: the push baseline, then the clearing run."""
 
-    def gate(self, schedule_runs, schedule_jobs):
+    def gate(self, schedule_runs, schedule_jobs, push_pages=None):
         red = ClearingRun.RED | {"html_url": "https://github.com/o/r/actions/runs/1", "name": "image pulls"}
         green = {"id": 9, "event": "push", "conclusion": "success", "created_at": "2026-12-20T14:23:00Z",
                  "head_sha": "d" * 40, "html_url": "https://github.com/o/r/actions/runs/9"}
@@ -449,7 +450,12 @@ class CiGreen(unittest.TestCase):
                                       {"id": 2, "name": "docs", "state": "active"}]}
             if "/workflows/1/runs?" in path:
                 self.assertTrue("event=push" in path or "event=schedule" in path, path)
-                return {"workflow_runs": [red] if "event=push" in path else schedule_runs}
+                if "event=schedule" in path:
+                    return {"workflow_runs": schedule_runs}
+                if push_pages is not None:
+                    page = int(path.split("page=")[1].split("&")[0])
+                    return {"workflow_runs": push_pages(page, red)}
+                return {"workflow_runs": [red]}
             if "/workflows/2/runs?" in path:
                 return {"workflow_runs": [green]}
             if "/compare/" in path:
@@ -472,6 +478,17 @@ class CiGreen(unittest.TestCase):
         verdict, out = self.gate([ClearingRun.made(3, "2026-12-21T15:09:26Z")], PASSED)
         self.assertEqual(verdict, "green", out)
         self.assertIn("cleared by schedule run https://github.com/o/r/actions/runs/3", out)
+
+    def test_a_red_push_run_behind_a_page_of_cancelled_ones_is_found(self):
+        cancelled = [{"id": 1000 + i, "conclusion": "cancelled", "head_sha": "e" * 40} for i in range(100)]
+        verdict, out = self.gate([], PASSED, push_pages=lambda page, red: cancelled if page == 1 else [red])
+        self.assertEqual(verdict, "red", out)
+
+    def test_every_page_cancelled_is_no_release(self):
+        cancelled = [{"id": 1000 + i, "conclusion": "cancelled", "head_sha": "e" * 40} for i in range(100)]
+        verdict, out = self.gate([], PASSED, push_pages=lambda page, red: cancelled)
+        self.assertEqual(verdict, "red", out)
+        self.assertIn("no finished push run in its newest 500", out)
 
     def test_still_red_without_one(self):
         verdict, out = self.gate([], PASSED)
