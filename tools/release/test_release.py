@@ -403,10 +403,17 @@ class ClearingRun(unittest.TestCase):
         self.assertIsNone(got)
 
     def test_jobs_are_all_read_or_none(self):
-        full = lambda p: {"total_count": 2, "jobs": PASSED}
-        self.assertEqual(release.all_jobs(full, "o/r", 3), PASSED)
+        full = lambda p: {"total_count": 2, "jobs": [j | {"id": n} for n, j in enumerate(PASSED)]}
+        self.assertEqual([j["name"] for j in release.all_jobs(full, "o/r", 3)], [j["name"] for j in PASSED])
         self.assertIsNone(release.all_jobs(lambda p: {"total_count": 3, "jobs": PASSED}, "o/r", 3))   # short page
         self.assertIsNone(release.all_jobs(lambda p: {"jobs": PASSED}, "o/r", 3))                     # no total
+
+    def test_a_changing_count_or_a_repeated_page_is_no_answer(self):
+        page = [{"id": i, "name": f"j{i}", "conclusion": "success"} for i in range(100)]
+        repeated = lambda p: {"total_count": 200, "jobs": page}
+        self.assertIsNone(release.all_jobs(repeated, "o/r", 3))
+        answers = iter([{"total_count": 150, "jobs": page}, {"total_count": 120, "jobs": []}])
+        self.assertIsNone(release.all_jobs(lambda p: next(answers), "o/r", 3))
 
     def test_an_older_commit_clears_nothing(self):
         got = self.clear([self.made(3, "2026-12-21T15:09:26Z", sha="c" * 40)], {3: PASSED},
@@ -450,7 +457,7 @@ class CiGreen(unittest.TestCase):
             if "/runs/1/jobs" in path:
                 return {"total_count": 2, "jobs": [j | {"steps": [], "id": 11 + n} for n, j in enumerate(RED_JOBS)]}
             if "/jobs" in path:
-                return {"total_count": len(schedule_jobs), "jobs": schedule_jobs}
+                return {"total_count": len(schedule_jobs), "jobs": [j | {"id": 30 + n} for n, j in enumerate(schedule_jobs)]}
             raise AssertionError(path)
         err = io.StringIO()
         with mock.patch.object(release, "gh_api", api), mock.patch.object(release, "run", lambda *a, **k: ""), \

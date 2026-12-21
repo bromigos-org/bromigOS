@@ -853,13 +853,18 @@ def clearing_run(red, candidates, jobs_of, descends):
 
 def all_jobs(api, repo, run_id, pages=5):
     """Every job of a run's latest attempt, or None unless all of them (total_count) were read."""
-    jobs = []
+    jobs, ids, first_total = [], set(), None
     for page in range(1, pages + 1):
         got = api(f"repos/{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100&page={page}")
         total = got.get("total_count")
-        if not isinstance(total, int):
-            return None
-        jobs += got["jobs"]
+        if not isinstance(total, int) or (first_total is not None and total != first_total):
+            return None  # no count, or it changed between pages
+        first_total = total
+        for job in got["jobs"]:
+            if job.get("id") in ids:
+                return None  # a page repeated
+            ids.add(job.get("id"))
+            jobs.append(job)
         if len(jobs) >= total:
             return jobs if len(jobs) == total else None
         if len(got["jobs"]) < 100:
@@ -911,9 +916,13 @@ def ci_green_cmd(a):
     for w in wfs:
         if w["state"] != "active" or w["name"] in IGNORED_WORKFLOWS:
             continue
-        runs = gh_api(f"repos/{repo}/actions/workflows/{w['id']}/runs?branch=main&event=push"
-                      "&status=completed&per_page=20")["workflow_runs"]
-        last = next((r for r in runs if r["conclusion"] not in ("cancelled", "stale")), None)
+        last = None
+        for page in range(1, 6):  # past runs a stretch of cancelled ones hid (100 a page)
+            runs = gh_api(f"repos/{repo}/actions/workflows/{w['id']}/runs?branch=main&event=push"
+                          f"&status=completed&per_page=100&page={page}")["workflow_runs"]
+            last = next((r for r in runs if r["conclusion"] not in ("cancelled", "stale")), None)
+            if last is not None or len(runs) < 100:
+                break
         if last is None:
             continue
         note = ""
