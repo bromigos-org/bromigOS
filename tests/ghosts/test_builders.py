@@ -335,6 +335,21 @@ class OnlyTheOwners(Base):
         rec = next(r for r in host.registry.open() if r["card"] == "EXA-8")
         self.assertEqual((rec["asked_by"], rec["via"]), ("owner", "vector-verified"))
         self.assertTrue(any("start" in w and "via vector-verified" in w for w in said), said)
+        # the owner's own ghost, by its computer's signature the store checked (21 December): his ask, said so
+        ghosts = {"by": "ghost-owner", "asked_by": {"sub": OWNER}, "via": "ghost-owner"}
+        self.assertIsNone(B.stranger({"op": "stop", **ghosts}, self.cfg), "the owner's ghost, said so")
+        for who in ({**ghosts, "via": None}, {k: v for k, v in ghosts.items() if k != "via"}, {**ghosts, "via": "brodec-dm"},
+                    {**ghosts, "asked_by": None}, {**ghosts, "asked_by": {"sub": "someone-else"}}, {**owners, "via": "ghost-owner"},
+                    {"by": "vector", "asked_by": {"sub": OWNER}, "via": "ghost-owner"}, {"by": "lead", "asked_by": None, "via": "ghost-owner"}):
+            with self.subTest(who=who):
+                self.assertIsNotNone(B.stranger({"op": "stop", **who}, self.cfg), "refused by who asked, before anything else")
+        self.assertFalse(self.call("start_builder", {"company": "example-co", "card": "EXA-10"})[0])
+        self.st.asks[2].update(ghosts)
+        host.tick()
+        self.assertEqual(self.st.results[2][1]["state"], "done")
+        rec = next(r for r in host.registry.open() if r["card"] == "EXA-10")
+        self.assertEqual((rec["asked_by"], rec["via"]), ("ghost-owner", "ghost-owner"))
+        self.assertTrue(any("start" in w and "via ghost-owner" in w for w in said), said)
         # an ask with none (a click), or null, is as before, and nothing is made up
         for n, none in enumerate(({}, {"via": None}), 1):
             state, _said, rec = host.carry("example-co", {"ask_id": f"b{n}", "op": "start", "card": f"EXA-{n}", **owners, **none})
@@ -845,6 +860,89 @@ class Tools(Base):
         a = self.call("start_builder", {"company": "example-co", "card": "EXA-7", "key": "start-exa-7-0001"})[1]
         b = self.call("start_builder", {"company": "example-co", "card": "EXA-7", "key": "start-exa-7-0001"})[1]
         self.assertEqual((b["status"], b["ask_id"]), ("duplicate", a["ask_id"]))
+
+
+class GhostOwner(Base):
+    """The owner's own ghost (the owner's decision of 21 December 2026): `owner_proof`, ghost's signature on the call,
+    goes as Ghost-Owner, exactly and only when given; the store decides what it proves."""
+
+    PROOF = "eyJ2IjoxLCJzdWIiOiJvd25lciJ9" + "." + "A" * 86
+
+    def asks(self):
+        return Evidence.asks(self)
+
+    def test_the_header_is_sent_exactly_and_only_when_given(self):
+        for name, args in self.asks().items():
+            self.st.ghost_owner.clear()
+            self.st.requests.clear()
+            failed, got = self.call(name, {**args, "owner_proof": self.PROOF})
+            self.assertFalse(failed, got)
+            self.assertEqual(self.st.ghost_owner, [("POST", "/v1/t/example-co/builders", self.PROOF)], name)
+            self.assertNotIn("eyJ2Ijox", json.dumps([r[4] for r in self.st.requests]), "never in the body")
+            self.assertNotIn("eyJ2Ijox", json.dumps(got), "never said back")
+            self.st.ghost_owner.clear()
+            self.call(name, {**args, "key": name + "-no-proof-0001"})
+            self.assertEqual(self.st.ghost_owner, [("POST", "/v1/t/example-co/builders", None)], name)
+            self.assertIn("owner_proof", T.TOOLS[name][2]["properties"])
+
+    def test_a_wrong_shape_is_refused_before_any_call_and_never_said_back(self):
+        for name, args in self.asks().items():
+            for bad in ("short.sig", self.PROOF + "\nX-Other: 1", self.PROOF.replace(".", ""), self.PROOF + "A", 7, ["x"], "a" * 5000 + "." + "A" * 86, None):
+                with self.subTest(tool=name, proof=str(bad)[:20]):
+                    self.st.requests.clear()
+                    failed, got = self.call(name, {**args, "owner_proof": bad})
+                    self.assertTrue(failed)
+                    self.assertEqual(self.st.requests, [], "nothing was sent")
+                    self.assertNotIn("eyJ2Ijox", json.dumps(got))
+
+    def test_never_logged(self):
+        for name, args in self.asks().items():
+            self.call(name, {**args, "owner_proof": self.PROOF})
+        audit = (self.root / "state" / "bromigos" / "mcp-audit.jsonl").read_text()
+        self.assertNotIn("eyJ2Ijox", audit)
+        self.assertNotIn("A" * 86, audit)
+
+
+class NoRedirectWithAProof(unittest.TestCase):
+    """A request carrying the owner's proof follows no redirect: urllib would copy its headers to the new address."""
+
+    def test_the_proof_never_leaves_for_another_address(self):
+        import http.server
+        seen = []
+
+        class Elsewhere(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append(dict(self.headers))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"{}")
+            do_POST = do_GET
+
+            def log_message(self, *args):
+                pass
+
+        other = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Elsewhere)
+
+        class Moved(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:{other.server_address[1]}/stolen")
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        here = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Moved)
+        for server in (other, here):
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+        store = G.Store(f"http://127.0.0.1:{here.server_address[1]}", token=lambda: "a-token")
+        for header in ({"Ghost-Owner": GhostOwner.PROOF}, {"Vector-Evidence": "!r:s $e"}):
+            with self.assertRaises(G.Problem):
+                store.send("POST", "/v1/t/example-co/builders", {"schema": 1}, headers=header)
+        self.assertEqual(seen, [], "nothing reached the other address")
 
 
 class Evidence(Base):

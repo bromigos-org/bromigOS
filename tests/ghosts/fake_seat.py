@@ -189,6 +189,7 @@ class StoreState:
         # only with a Vector-Evidence header the store holds a vouch for, one op per vouch; else 403 needs_person.
         self.vouches = None
         self.evidence = []      # (method, path, the Vector-Evidence header or None) of every builder request
+        self.ghost_owner = []   # (method, path, the Ghost-Owner header or None) of every builder request
         self.results = []       # (ask_id, body) the host posted
         self.states = []        # (builder_id, body) the host's follow loop posted
 
@@ -262,6 +263,7 @@ class StoreHandler(BaseHTTPRequestHandler):
         if rest[:1] == ["builders"]:
             with st.lock:
                 st.evidence.append((method, u.path, self.headers.get("Vector-Evidence")))
+                st.ghost_owner.append((method, u.path, self.headers.get("Ghost-Owner")))
             return self._builders(method, rest[1:], qs, body or {})
         if method == "GET":
             if rest == ["sessions"]:

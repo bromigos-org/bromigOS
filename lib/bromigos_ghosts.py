@@ -89,6 +89,16 @@ REF_LABELS = {("github", "issue"): "GitHub issue", ("github", "pr"): "GitHub PR"
               ("claude", "session"): "Claude Code", ("codex", "session"): "Codex", ("matrix", "event"): "Chat event"}
 
 
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuses every redirect: the answer is the 3xx itself, an HTTPError."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_NO_REDIRECTS = urllib.request.build_opener(_NoRedirect)
+
 class Problem(Exception):
     """Something to say to the person at the terminal, and the exit code it ends with."""
     code = 1
@@ -474,7 +484,10 @@ class Store:
                 "User-Agent": "bromigos-ghosts/1", **({"Content-Type": "application/json"} if data else {}),
                 **(headers or {})})
             try:
-                return urllib.request.urlopen(req, timeout=timeout or self.timeout)
+                # A request with a proof of the owner's (Vector-Evidence, Ghost-Owner) follows no redirect: urllib would
+                # copy its headers to wherever the redirect points.
+                opener = _NO_REDIRECTS.open if headers else urllib.request.urlopen
+                return opener(req, timeout=timeout or self.timeout)
             except urllib.error.HTTPError as e:
                 raw = e.read(64 << 10)
                 e.close()
