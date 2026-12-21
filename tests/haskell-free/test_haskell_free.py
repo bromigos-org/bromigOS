@@ -64,7 +64,7 @@ class Migration(unittest.TestCase):
                            'fail': list(fail)}, f)
             bodies = {
                 'pacman': f'exec {sys.executable} {FAKE} "$@"',
-                'sudo': ('FAKE_ROOT=1 exec "$@"' if sudo_ok
+                'sudo': ('[ "$1" = -v ] && exit 0; FAKE_ROOT=1 exec "$@"' if sudo_ok
                          else 'echo "sudo: a terminal is required to read the password" >&2; exit 1'),
             }
             for name, body in bodies.items():

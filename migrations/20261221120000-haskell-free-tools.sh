@@ -52,6 +52,11 @@ if [ -z "$(printf '%s\n' "$all" | libs)" ] && ! printf '%s\n' "$all" | grep -qxE
 fi
 
 # 1. the swaps: Arch's package -> the static build
+if printf '%s\n' "$all" | grep -qxE 'shellcheck|pandoc-cli'; then
+    # sudo asks now, so what's read below is what pacman finds a moment later (the window for
+    # another pacman run to install a conflicting package in between is that moment)
+    sudo -v || later "sudo didn't run"
+fi
 dump=$(pacman -Qi) || later "couldn't read the installed packages"
 words() { tr '\n' ' '; }
 bare() { sed 's/[<>=].*//'; }
