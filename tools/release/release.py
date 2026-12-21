@@ -716,6 +716,7 @@ def gh_api(path):
 
 
 IGNORED_WORKFLOWS = {"release", "release-prepare", "release-promote"}
+PUSH_PAGES = 5
 GREEN = {"success", "neutral", "skipped"}
 # While waiting: the full line when what's pending changes, else this often.
 WAIT_SAY_EVERY = 300
@@ -800,6 +801,92 @@ def waiting_line(sha, runs, now):
     return f"release: waiting on {sha[:7]} for " + "; ".join(parts)
 
 
+# A workflow's verdict on main is its newest finished push run, as always, unless a later scheduled
+# run of the same workflow re-ran what failed and passed it: on the same commit or one after it on main,
+# every job that failed in the push run succeeded there, and the workflow is one whose scheduled runs
+# are the same checks as its push runs (CLEARED_BY_SCHEDULE: opt in by name). Until 2026-12-21 a red
+# push run stood however many green scheduled runs came after it (image pulls: one push run on
+# 2026-12-16 that public.ecr.aws rate-limited held every release until 12-21). Runs by hand never
+# clear one (their inputs can change what runs: iso's tag, packages' `only`), nor does a scheduled run
+# of any other workflow (brodec-lab skips its chart tests on the schedule). A red scheduled run adds
+# nothing: the nightlies and publishing jobs answer to their own watchers, as before.
+CLEARED_BY_SCHEDULE = {"image pulls"}
+BAD_JOB = ("failure", "timed_out", "startup_failure")
+
+
+def failed_job_names(jobs):
+    return {j["name"] for j in jobs if j.get("conclusion") in BAD_JOB}
+
+
+def clearing_run(red, candidates, jobs_of, descends):
+    """The newest candidate run that clears the red push run, or None. candidates: later scheduled
+    runs of the same workflow on main, any order; jobs_of(run) -> its jobs, or None when they couldn't
+    all be read; descends(sha) -> whether that commit is the red run's or comes after it on main."""
+    red_jobs = jobs_of(red)
+    if red_jobs is None:
+        return None
+    failed = failed_job_names(red_jobs)
+    if not failed:
+        return None  # nothing named failed (a startup failure): nothing to compare
+    red_names = [j["name"] for j in red_jobs]
+    if any(red_names.count(n) != 1 for n in failed):
+        return None  # two jobs of one name: which one a later success stands for is unknown
+    # after the red run's latest attempt (a re-run of the push run that failed again counts)
+    red_at = red.get("run_started_at") or red.get("created_at") or ""
+    for run in sorted(candidates, key=lambda r: (r.get("created_at") or "", r["id"]), reverse=True):
+        if run.get("event") != "schedule" or run.get("conclusion") != "success" \
+                or (run.get("created_at") or "") <= red_at:
+            continue
+        if not descends(run["head_sha"]):
+            continue
+        jobs = jobs_of(run)
+        if jobs is None:
+            continue
+        names = [j["name"] for j in jobs]
+        # one job per name, or the match is ambiguous (a matrix's legs share a name pattern)
+        if any(names.count(n) != 1 for n in failed):
+            continue
+        done = {j["name"]: j.get("conclusion") for j in jobs}
+        if all(done[n] == "success" for n in failed):
+            return run
+    return None
+
+
+def all_jobs(api, repo, run_id, pages=5):
+    """Every job of a run's latest attempt, or None unless all of them (total_count) were read."""
+    jobs, ids, first_total = [], set(), None
+    for page in range(1, pages + 1):
+        got = api(f"repos/{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100&page={page}")
+        total = got.get("total_count")
+        if not isinstance(total, int) or (first_total is not None and total != first_total):
+            return None  # no count, or it changed between pages
+        first_total = total
+        for job in got["jobs"]:
+            if job.get("id") in ids:
+                return None  # a page repeated
+            ids.add(job.get("id"))
+            jobs.append(job)
+        if len(jobs) >= total:
+            return jobs if len(jobs) == total else None
+        if len(got["jobs"]) < 100:
+            return None  # a short page before the total: something is missing
+    return None
+
+
+def later_clearing_run(repo, wid, red, name, api=None):
+    if name not in CLEARED_BY_SCHEDULE:
+        return None
+    api = api or gh_api
+    cands = api(f"repos/{repo}/actions/workflows/{wid}/runs?branch=main&event=schedule"
+                f"&status=success&created=%3E{red['created_at']}&per_page=20")["workflow_runs"]
+    def descends(sha):
+        if sha == red["head_sha"]:
+            return True
+        cmp = api(f"repos/{repo}/compare/{red['head_sha']}...{sha}")
+        return (cmp or {}).get("status") in ("ahead", "identical")
+    return clearing_run(red, cands, lambda r: all_jobs(api, repo, r["id"]), descends)
+
+
 def ci_green_cmd(a):
     repo, me = a.repo, os.environ.get("GITHUB_RUN_ID")
     if a.wait_sha:
@@ -825,23 +912,41 @@ def ci_green_cmd(a):
             lines = [line for r in red for line in run_failures(repo, r)]
             summarise(f"Not released: {repo}'s CI failed on {a.wait_sha[:7]}", lines)
             die(f"{repo}: {a.wait_sha[:7]}'s CI failed: " + "; ".join(lines))
-    wfs = gh_api(f"repos/{repo}/actions/workflows?per_page=100")["workflows"]
-    red, rows = [], []
+    wfs, page = [], 1
+    while True:  # every workflow, however many
+        got = gh_api(f"repos/{repo}/actions/workflows?per_page=100&page={page}")
+        wfs += got["workflows"]
+        if len(got["workflows"]) < 100 or len(wfs) >= got.get("total_count", 0):
+            break
+        page += 1
+    red, rows, unknown = [], [], []
     for w in wfs:
         if w["state"] != "active" or w["name"] in IGNORED_WORKFLOWS:
             continue
-        runs = gh_api(f"repos/{repo}/actions/workflows/{w['id']}/runs?branch=main&event=push"
-                      "&status=completed&per_page=20")["workflow_runs"]
-        last = next((r for r in runs if r["conclusion"] not in ("cancelled", "stale")), None)
+        last, runs = None, []
+        for page in range(1, PUSH_PAGES + 1):  # past runs a stretch of cancelled ones hid (100 a page)
+            runs = gh_api(f"repos/{repo}/actions/workflows/{w['id']}/runs?branch=main&event=push"
+                          f"&status=completed&per_page=100&page={page}")["workflow_runs"]
+            last = next((r for r in runs if r["conclusion"] not in ("cancelled", "stale")), None)
+            if last is not None or len(runs) < 100:
+                break
         if last is None:
+            if len(runs) == 100:  # every page full of cancelled runs: no verdict read, so no release
+                unknown.append(f"{w['name']}: no finished push run in its newest {PUSH_PAGES * 100}, all cancelled or stale")
             continue
-        rows.append(f"  {w['name']:<16} {last['conclusion']:<10} {last['head_sha'][:7]}")
+        note = ""
+        if last["conclusion"] not in GREEN:
+            cleared = later_clearing_run(repo, w["id"], last, w["name"])
+            if cleared:
+                note = f" (its {last['head_sha'][:7]} push run red; cleared by {cleared['event']} run {cleared['html_url']})"
+                last = cleared
+        rows.append(f"  {w['name']:<16} {last['conclusion']:<10} {last['head_sha'][:7]}{note}")
         if last["conclusion"] not in GREEN:
             red.append(last)
     print(f"release: {repo}: main's CI, each workflow's newest finished run:", file=sys.stderr)
     print("\n".join(rows), file=sys.stderr)
-    if red:
-        lines = [line for r in red for line in run_failures(repo, r)]
+    if red or unknown:
+        lines = [line for r in red for line in run_failures(repo, r)] + unknown
         summarise(f"Not released: {repo}'s main CI is red", lines)
         die(f"{repo}: main's CI is red: {'; '.join(lines)}. Fix main first; no release is cut from a red main.")
     print(f"release: {repo}: main's CI is green")
