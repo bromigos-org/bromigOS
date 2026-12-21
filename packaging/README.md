@@ -129,10 +129,11 @@ Some packages need a closer look.
   - `pandoc-bin` provides `pandoc` and `pandoc-cli`, so Zettlr is satisfied; each
     conflicts with the package it stands in for.
   - The migration `20261221120000-haskell-free-tools` swaps them in on `bromigos update`
-    where Arch's are installed, in one pacman transaction, then removes the Haskell
-    packages nothing needs any more (orphans, and what only they needed). Nothing that
-    isn't Haskell is removed, and a Haskell package you installed, or that something else
-    still needs (ghc, xmonad, ...), stays.
+    where Arch's are installed, in one pacman transaction, after checking that the old one
+    is the only package in conflict. Then it removes the Haskell libraries nothing needs any
+    more (orphans, and what only they needed), and only those: ghc-libs, haskell-* and
+    hslua-cli. A Haskell package you installed, or that something else still needs (ghc,
+    xmonad, ...), stays.
   - Licences: GPL-3.0-only (ShellCheck) and GPL-2.0-or-later (pandoc), the unmodified
     upstream releases, linked from the recipes.
 - **herdr** needs zig 0.16.0 exactly to build: its terminal library, libghostty-vt,

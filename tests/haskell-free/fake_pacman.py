@@ -2,7 +2,7 @@
 """A stand-in pacman for the haskell-free-tools migration's tests: the few queries and
 transactions it uses, against a JSON file ($FAKE_PACMAN_STATE) of local and sync packages.
 {"local": {name: {"depends": [...], "provides": [...], "conflicts": [...], "explicit": bool}},
- "sync": {name: {...the same, without "explicit"}}, "busy": bool}
+ "sync": {name: {...the same, without "explicit"}}, "busy": bool, "no_marks": bool (-D fails)}
 Every transaction is appended to $FAKE_PACMAN_LOG. Nothing here touches a real pacman."""
 import json
 import os
@@ -44,24 +44,51 @@ def broken(local):
     return [(n, d) for n, p in local.items() for d in p.get('depends', []) if not satisfiers(local, d)]
 
 
+def words(label, items):
+    items = list(items) or ['None']
+    print(f"{label:<16}: " + '  '.join(items[:3]))
+    for i in range(3, len(items), 3):           # pacman wraps long fields like this
+        print(" " * 18 + '  '.join(items[i:i + 3]))
+
+
+def info(n, p, rb):
+    print(f"Name            : {n}\nVersion         : 1-1")
+    words("Provides", p.get('provides', []))
+    words("Depends On", p.get('depends', []))
+    if rb is not None:
+        words("Required By", rb)
+    words("Conflicts With", p.get('conflicts', []))
+    print("Description     : a stand-in\n")
+
+
 def main(argv):
     s = load()
     local = s['local']
     op, args = argv[0], argv[1:]
     names = [a for a in args if not a.startswith('-') and a != '%n']
-    if op == '-Qi':
-        n = names[0]
-        if n not in local:
+    if op == '-Qq':
+        if not names:
+            print('\n'.join(sorted(local)))
+            return 0
+        found = sorted(satisfiers(local, names[0]))
+        if not found:
+            print(f"error: package '{names[0]}' was not found", file=sys.stderr)
             return 1
-        print(f"Name            : {n}\nVersion         : 1-1")
-        rb = required_by(local, n) or ['None']
-        print("Required By     : " + '  '.join(rb[:3]))
-        for i in range(3, len(rb), 3):           # pacman wraps long fields like this
-            print("                  " + '  '.join(rb[i:i + 3]))
-        print("Optional For    : None\nConflicts With  : None")
+        print(names[0] if names[0] in found else found[0])
+        return 0
+    if op == '-Qi':
+        for n in (names or sorted(local)):
+            if n not in local:
+                print(f"error: package '{n}' was not found", file=sys.stderr)
+                return 1
+            info(n, local[n], required_by(local, n))
         return 0
     if op == '-Si':
-        return 0 if names[0] in s['sync'] else 1
+        n = names[0]
+        if n not in s['sync']:
+            return 1
+        info(n, s['sync'][n], None)
+        return 0
     if op == '-Qqd':
         n = names[0]
         return 0 if n in local and not local[n]['explicit'] else 1
@@ -85,8 +112,10 @@ def main(argv):
         return 0
     if op in ('-Rp', '-R'):
         rest = {n: p for n, p in local.items() if n not in names}
-        if broken(rest):
-            print(f"error: removing breaks {broken(rest)}", file=sys.stderr)
+        if broken(rest):   # pacman's own words (LC_ALL=C)
+            print("error: failed to prepare transaction (could not satisfy dependencies)", file=sys.stderr)
+            for n, d in broken(rest):
+                print(f":: removing {bare(d)} breaks dependency '{d}' required by {n}", file=sys.stderr)
             return 1
         if op == '-R':
             if s.get('busy'):
@@ -104,12 +133,16 @@ def main(argv):
         new = dict(local)
         for n in names:
             p = dict(s['sync'][n])
+            mine = {n} | {bare(x) for x in p.get('provides', [])}
+            gone = set()
             for c in p.get('conflicts', []):
-                if c in new:
-                    if '--ask=4' not in args:   # pacman's default answer to a conflict is no
-                        print(f"error: unresolvable package conflicts: {n} and {c}", file=sys.stderr)
-                        return 1
-                    del new[c]
+                gone |= satisfiers(new, c)
+            gone |= {m for m, q in new.items() if mine & {bare(x) for x in q.get('conflicts', [])}}
+            for c in sorted(gone):
+                if '--ask=4' not in args:   # pacman's default answer to a conflict is no
+                    print(f"error: unresolvable package conflicts: {n} and {c}", file=sys.stderr)
+                    return 1
+                del new[c]
             p['explicit'] = True
             new[n] = p
         if broken(new):
@@ -120,6 +153,8 @@ def main(argv):
         log('-S ' + ' '.join(names))
         return 0
     if op == '-D':
+        if s.get('no_marks') or not os.environ.get('FAKE_ROOT'):
+            return 1
         for n in names:
             local[n]['explicit'] = False
         save(s)

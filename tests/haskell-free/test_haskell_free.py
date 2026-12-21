@@ -52,11 +52,15 @@ def workstation():
 
 
 class Migration(unittest.TestCase):
-    def run_it(self, local, sync=SYNC, sudo_ok=True, busy=False):
+    def setUp(self):
+        self.home = tempfile.TemporaryDirectory(prefix='bromigos-haskell-home-')
+        self.addCleanup(self.home.cleanup)
+
+    def run_it(self, local, sync=SYNC, sudo_ok=True, busy=False, no_marks=False):
         with tempfile.TemporaryDirectory(prefix='bromigos-haskell-test-') as d:
             state, log = os.path.join(d, 'state.json'), os.path.join(d, 'pacman.log')
             with open(state, 'w') as f:
-                json.dump({'local': local, 'sync': sync, 'busy': busy}, f)
+                json.dump({'local': local, 'sync': sync, 'busy': busy, 'no_marks': no_marks}, f)
             bodies = {
                 'pacman': f'exec {sys.executable} {FAKE} "$@"',
                 'sudo': ('FAKE_ROOT=1 exec "$@"' if sudo_ok
@@ -67,7 +71,7 @@ class Migration(unittest.TestCase):
                 with open(p, 'w') as f:
                     f.write(f'#!/bin/sh\n{body}\n')
                 os.chmod(p, 0o755)
-            env = {'PATH': d + ':/usr/bin:/bin', 'HOME': d,
+            env = {'PATH': d + ':/usr/bin:/bin', 'HOME': self.home.name,
                    'FAKE_PACMAN_STATE': state, 'FAKE_PACMAN_LOG': log}
             r = subprocess.run(['bash', str(MIGRATION)], capture_output=True, text=True, env=env,
                                stdin=subprocess.DEVNULL)
@@ -134,7 +138,7 @@ class Migration(unittest.TestCase):
             self.assertIn(keep, after)
         self.assertNotIn('shellcheck', after)
         self.assertNotIn('hslua-cli', after)
-        self.assertIn('kept 5 Haskell packages', out)
+        self.assertIn('kept 3 Haskell packages', out)
 
     def test_an_explicit_haskell_library_stays(self):
         local = workstation()
@@ -184,6 +188,38 @@ class Migration(unittest.TestCase):
         self.assertIn('haskell-lib3', after)
         self.assertIn('odd-dep', after)
         self.assertIn('left the orphaned Haskell packages as they are', out)
+
+    def test_another_package_in_conflict_leaves_that_swap_out(self):
+        local = workstation()
+        local['pandoc-wrapper'] = pkg(conflicts=['pandoc'], explicit=True)   # would go with --ask=4
+        code, out, after, ran = self.run_it(local)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(ran[0], '-S shellcheck-bin')
+        for keep in ('pandoc-wrapper', 'pandoc-cli', 'hslua-cli', 'haskell-pandoc', 'zettlr'):
+            self.assertIn(keep, after)
+        self.assertNotIn('shellcheck', after)
+        self.assertIn('left pandoc-cli as it is: pandoc-bin would also remove pandoc-wrapper', out)
+
+    def test_a_dependency_mark_that_failed_is_put_back_next_time(self):
+        code, out, after, ran = self.run_it(workstation(), no_marks=True)
+        self.assertEqual(code, 75, out)
+        self.assertTrue(after['pandoc-bin']['explicit'])        # swapped, not marked yet
+        code, out, again, ran = self.run_it(after)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(ran[0], '-D --asdeps pandoc-bin')
+        self.assertFalse(again['pandoc-bin']['explicit'])
+        self.assertNoHaskell(again)
+        self.assertEqual(os.listdir(os.path.join(self.home.name, '.local/state/bromigos')), [])
+
+    def test_a_haskell_program_orphan_is_not_a_library(self):
+        local = workstation()
+        local['git-annex'] = pkg(['ghc-libs', 'haskell-lib4'])   # an orphan program built with GHC
+        code, out, after, ran = self.run_it(local)
+        self.assertEqual(code, 0, out)
+        for keep in ('git-annex', 'ghc-libs', 'haskell-lib4'):
+            self.assertIn(keep, after)
+        self.assertNotIn('haskell-pandoc', after)
+
 
 class Recipes(unittest.TestCase):
     def field(self, name, key):
