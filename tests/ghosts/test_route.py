@@ -59,6 +59,15 @@ class Route(unittest.TestCase):
         r = R.route(["local_secret"], "Read the gateway credentials from the keyring", None, [], OK)
         self.assertEqual(r.route, "local")
         self.assertEqual(r.notes, ["the builder host refuses a card whose words say credentials: word the ticket without them"])
+        # the builder's ask carries the route's reason, which never says a reserved word itself
+        r = R.route(["local_secret"], "Read the gateway key from the keyring", None, [], OK)
+        steps, _ = R.plan(r, "example-co", "Read the gateway key from the keyring", "w", "It reads.", "a", "2026-12-21")
+        start = steps[1]["arguments"]
+        self.assertIsNone(R.RESERVED_WORDS.search(f"{start['text']} {start['why']}"), start)
+        self.assertEqual(r.notes, [])
+        # words the Lead chose that the host would refuse are said, before anything is sent
+        steps, _ = R.plan(r, "example-co", "Load the passwords file", "w", "It loads.", "a", "2026-12-21")
+        self.assertEqual(r.notes, ["the builder host refuses an ask whose words say passwords: word the title and done-when without it"])
         # money is still the owner's, a secret kept here or not
         self.assertEqual(R.route(["local_secret"], "Pay with the card's secret", None, [], OK).route, "owner")
 
@@ -107,7 +116,11 @@ class Plan(unittest.TestCase):
         self.assertEqual(args["size"], "small")
         self.assertEqual(line, "Route: the fleet (the lab's ghosts), because product work in brodec, which the fleet may change.")
         self.assertEqual(args["why"], "People miss Sunday's events.\n\nAsked by the owner on 2026-12-21, in his words: "
-                                      "\"also the calendar should show the whole week\"\n\n" + line)
+                                      "\"also the calendar should show the whole week\"\n\n" + line + "\n\nRepository: brodec")
+        # a file_ticket that takes no labels (a person's delegation) still says the repository, in the text
+        plain, _ = R.plan(r, "example-co", "Make the calendar show the whole week", "w", "d", "a", "2026-12-21", repo="brodec", labels=False)
+        self.assertNotIn("labels", plain[0]["arguments"])
+        self.assertTrue(plain[0]["arguments"]["why"].endswith("Repository: brodec"))
         self.assertRegex(args["key"], r"^ask/2026-12-21/[0-9a-f]{12}$")
         # the same ask again is the same key: filed once
         again, _ = R.plan(r, "example-co", "make the calendar show the whole week", "x", "y", "z", "2026-12-21")

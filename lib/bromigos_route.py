@@ -11,7 +11,8 @@ ticket:
             secrets kept here, hardware), engine or lab files no ghost may change, or a fleet that is
             stuck or out of room.
     owner   the owner himself: money, legal matters, a secret only he holds or may change, arming.
-            Nothing else is asked of him.
+            Nothing else is asked of him. (Sending as him is his too: no ghost or builder may, and the
+            store and the builder host refuse it, so it is filed for him rather than started.)
 
     route(needs=..., words=..., repo=..., engine_repos=..., fleet=...) -> Route
     fleet_state(flow_answer, company) -> (state, words)     state: ok, stuck, full or unknown
@@ -42,7 +43,7 @@ LOCAL_NEEDS = {
     "screen": "it needs a desktop or GUI render on this computer",
     "owner_device": "it needs the owner's own devices",
     "workstation": "it changes this workstation's own setup",
-    "local_secret": "it uses secrets kept on this computer",
+    "local_secret": "it uses keys and sign-ins kept on this computer",
     "hardware": "it needs hardware attached to this computer",
     "engine": "it changes the engine's files, which no ghost may change",
     "lab": "it changes lab files no ghost may change",
@@ -138,13 +139,15 @@ def key_of(company, title, date):
     return f"ask/{date}/{digest}"
 
 
-def plan(r, company, title, why, done_when, asked, date, repo=None, size=None, tracked=None):
+def plan(r, company, title, why, done_when, asked, date, repo=None, size=None, tracked=None, labels=True):
     """The tool calls that file the ask's ticket and start its work, in order, each {tool, arguments}; `{ref}`
     in a later step's arguments is the filed ticket's ref. With `tracked` (a ref the ask already has), nothing
-    is filed."""
+    is filed. `labels: False` for a file_ticket that takes none (a person's delegation: the lead labels it);
+    the repository is said in the text either way ("Repository: …", which the lead's grooming reads first)."""
     line = ROUTE_LINE[r.route].format(reason=r.reason)
     said = " ".join(str(asked or "").split())
-    full_why = f"{why.strip()}\n\nAsked by the owner on {date}, in his words: \"{said}\"\n\n{line}"
+    full_why = (f"{why.strip()}\n\nAsked by the owner on {date}, in his words: \"{said}\"\n\n{line}"
+                + (f"\n\nRepository: {repo}" if repo else ""))
     steps = []
     ref = tracked or "{ref}"
     if not tracked:
@@ -152,10 +155,14 @@ def plan(r, company, title, why, done_when, asked, date, repo=None, size=None, t
                 "key": key_of(company, title, date)}
         if size:
             args["size"] = size
-        if repo:
+        if repo and labels:
             args["labels"] = [f"repo:{repo}"]
         steps.append({"tool": "file_ticket", "arguments": args})
     if r.route == "local":
+        asks = f"{title}\n{done_when}\n{r.reason}"
+        if RESERVED_WORDS.search(asks):
+            r.notes.append(f"the builder host refuses an ask whose words say {RESERVED_WORDS.search(asks).group(1).lower()}: "
+                           "word the title and done-when without it")
         args = {"company": company, "card": ref, "text": f"{' '.join(title.split())}. Done when: {done_when.strip()}",
                 "why": r.reason[:300], "key": key_of(company, title, date).replace("ask/", "build/", 1)}
         if r.kind:

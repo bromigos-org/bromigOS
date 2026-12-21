@@ -654,6 +654,20 @@ class RouteAsk(Base):
         self.assertEqual(got["say"], "Filed EXA-7 → fleet")
         self.assertTrue(got["notes"][0].startswith("the fleet's state is unknown"))
 
+    def test_a_persons_delegation_files_without_labels_and_follows_the_task(self):
+        def make():
+            st = G.Store(self.url, token=lambda: "seat-token", refresh=lambda used=None: None, cache=G.Cache(self.root / "c", self.url))
+            st.offline_ok = False
+            return st, {"url": self.url, "company": None}
+        person = T.Tools(make, environ={"XDG_STATE_HOME": str(self.root / "state")}, spawn=self.works.append, person=True)
+        failed, got = person.call("route_ask", dict(self.ASK, needs=["screen"]))
+        self.assertFalse(failed, got)
+        filing = got["steps"][0]["arguments"]
+        self.assertNotIn("labels", filing)
+        self.assertTrue(filing["why"].endswith("Repository: brodec"))
+        self.assertIn("file_ticket answers a task_id", " ".join(got["notes"]))
+        self.assertEqual(T.fit("file_ticket", filing), filing)
+
     def test_bad_needs_are_refused_before_anything_is_read(self):
         failed, got = self.call("route_ask", dict(self.ASK, needs=["teleport"]))
         self.assertTrue(failed)

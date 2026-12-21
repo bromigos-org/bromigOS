@@ -321,13 +321,14 @@ TOOLS = {
                   "or `owner` (money, legal matters, a secret only the owner holds, arming: nothing else). It reads the company's "
                   "flow for the fleet's room and changes nothing. The answer has the `reason`, the line the ticket carries, the "
                   "one-line `say` for the owner, and `steps`: the `act` calls that file the ticket (file_ticket) and, for `local`, "
-                  "start its builder (start_builder), ready to make in order; `{ref}` in a later step is the ref the first answered.",
+                  "start its builder (start_builder), ready to make in order; `{ref}` in a later step is the ref the first answered. "
+                  "Add to start_builder what its own description asks to show the ask is the owner's.",
                   _obj(["company", "title", "why", "done_when", "asked"], company=SLUG,
                        title={"type": "string", "minLength": 3, "maxLength": 120, "description": "The ticket's plain title: the result a person would notice."},
                        why={"type": "string", "minLength": 3, "maxLength": 1500, "description": "Why it matters, in a few plain sentences."},
                        done_when={"type": "string", "minLength": 3, "maxLength": 1000, "description": "One check someone can run or read."},
                        asked={"type": "string", "minLength": 1, "maxLength": 1000, "description": "The owner's own words for this ask, as he wrote them."},
-                       repo={"type": "string", "pattern": "^[A-Za-z0-9._-]{1,100}$", "description": "The repository it changes, when known (brodec)."},
+                       repo={"type": "string", "pattern": "^[A-Za-z0-9._-]{1,45}$", "description": "The repository it changes, when known (widgets)."},
                        needs={"type": "array", "items": {"type": "string", "enum": list(R.NEEDS)}, "uniqueItems": True, "maxItems": len(R.NEEDS),
                               "description": "What it needs: " + "; ".join(f"{k}: {v}" for k, v in {**R.OWNER_NEEDS, **R.LOCAL_NEEDS}.items()) + "."},
                        size={"type": "string", "enum": ["small", "medium", "large"]},
@@ -1171,7 +1172,10 @@ class Tools:
                 fleet = ("unknown", f"the flow couldn't be read: {G.clean(e.words, 120)}")
             first = R.route(needs, words, repo, engines, fleet)
         date = time.strftime("%Y-%m-%d", time.localtime(self.clock()))
-        steps, line = R.plan(first, slug, title, why, done_when, asked, date, repo=repo, size=size, tracked=tracked)
+        # A person's delegation files through the lead, which picks the labels and answers a task, not a ref.
+        steps, line = R.plan(first, slug, title, why, done_when, asked, date, repo=repo, size=size, tracked=tracked, labels=not self.person)
+        if self.person and steps and steps[0]["tool"] == "file_ticket":
+            first.notes.append("file_ticket answers a task_id: `task` with it gives the ticket's ref, for {ref} in the next step")
         ref = tracked or "{ref}"
         say = R.SAY[first.route].format(ref=ref) + ("" if first.route != "owner" else f": {first.reason}")
         return {"company": slug, "route": first.route, "reason": first.reason, "kind": first.kind,
