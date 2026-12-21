@@ -166,7 +166,8 @@ def plan(r, company, title, why, done_when, asked, date, repo=None, size=None, t
                 "key": key_of(company, title, date, repo)}
         if size:
             args["size"] = size
-        if repo and labels:
+        # A label that ends in "ready" starts work: the store refuses it to the seat, so such a repository is said in the text alone.
+        if repo and labels and not repo.lower().endswith("ready"):
             args["labels"] = [f"repo:{repo}"]
         steps.append({"tool": "file_ticket", "arguments": args})
     if r.route == "local":
@@ -175,7 +176,9 @@ def plan(r, company, title, why, done_when, asked, date, repo=None, size=None, t
             r.notes.append(f"the builder host refuses an ask whose words say {RESERVED_WORDS.search(asks).group(1).lower()}: "
                            "word the title and done-when without it")
         args = {"company": company, "card": ref, "text": f"{' '.join(title.split())}. Done when: {done_when.strip()}",
-                "why": r.reason[:300], "key": key_of(company, title, date, repo).replace("ask/", "build/", 1)}
+                "why": r.reason[:300], "key": key_of(company, f"{title}\n{tracked or ''}", date, repo).replace("ask/", "build/", 1)}
+        if not repo:
+            r.notes.append("a builder works in one repository: give `repo` (without one the builder host takes the engine's)")
         if r.kind:
             args["kind"] = r.kind
         steps.append({"tool": "start_builder", "arguments": args})

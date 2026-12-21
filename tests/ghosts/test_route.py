@@ -62,12 +62,12 @@ class Route(unittest.TestCase):
         self.assertEqual(r.notes, ["the builder host refuses a card whose words say credentials: word the ticket without them"])
         # the builder's ask carries the route's reason, which never says a reserved word itself
         r = R.route(["local_secret"], "Read the gateway key from the keyring", None, [], OK)
-        steps, _ = R.plan(r, "example-co", "Read the gateway key from the keyring", "w", "It reads.", "a", "2026-12-21")
+        steps, _ = R.plan(r, "example-co", "Read the gateway key from the keyring", "w", "It reads.", "a", "2026-12-21", repo="desk")
         start = steps[1]["arguments"]
         self.assertIsNone(R.RESERVED_WORDS.search(f"{start['text']} {start['why']}"), start)
         self.assertEqual(r.notes, [])
         # words the Lead chose that the host would refuse are said, before anything is sent
-        steps, _ = R.plan(r, "example-co", "Load the passwords file", "w", "It loads.", "a", "2026-12-21")
+        steps, _ = R.plan(r, "example-co", "Load the passwords file", "w", "It loads.", "a", "2026-12-21", repo="desk")
         self.assertEqual(r.notes, ["the builder host refuses an ask whose words say passwords: word the title and done-when without it"])
         # money is still the owner's, a secret kept here or not
         self.assertEqual(R.route(["local_secret"], "Pay with the card's secret", None, [], OK).route, "owner")
@@ -153,6 +153,20 @@ class Plan(unittest.TestCase):
         self.assertTrue(start["key"].startswith("build/2026-12-21/"))
         self.assertIn("It needs a builder, not a ghost.", line)          # grooming never hands it to a ghost
         self.assertIn(line, steps[0]["arguments"]["why"])
+
+    def test_a_builder_names_its_repository_and_its_card(self):
+        r = R.route(["screen"], "Render the bar", None, [], OK)
+        R.plan(r, "example-co", "Render the bar", "w", "d", "a", "2026-12-21")
+        self.assertIn("a builder works in one repository: give `repo` (without one the builder host takes the engine's)", r.notes)
+        one = R.plan(r, "example-co", "Render the bar", "w", "d", "a", "2026-12-21", repo="desk", tracked="EXA-7")[0][0]
+        two = R.plan(r, "example-co", "Render the bar", "w", "d", "a", "2026-12-21", repo="desk", tracked="EXA-8")[0][0]
+        self.assertNotEqual(one["arguments"]["key"], two["arguments"]["key"])
+
+    def test_a_repository_whose_label_would_start_work_is_said_in_the_text(self):
+        r = R.route([], "Fix the list", "app-ready", [], OK)
+        steps, _ = R.plan(r, "example-co", "Fix the list", "w", "d", "a", "2026-12-21", repo="app-ready")
+        self.assertNotIn("labels", steps[0]["arguments"])
+        self.assertTrue(steps[0]["arguments"]["why"].endswith("Repository: app-ready"))
 
     def test_a_tracked_ask_files_nothing(self):
         r = R.route(["screen"], "Render the bar", None, [], OK)
