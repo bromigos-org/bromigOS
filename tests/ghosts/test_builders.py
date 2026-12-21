@@ -874,9 +874,12 @@ class GhostOwner(Base):
     def test_the_header_is_sent_exactly_and_only_when_given(self):
         for name, args in self.asks().items():
             self.st.ghost_owner.clear()
+            self.st.requests.clear()
             failed, got = self.call(name, {**args, "owner_proof": self.PROOF})
             self.assertFalse(failed, got)
             self.assertEqual(self.st.ghost_owner, [("POST", "/v1/t/example-co/builders", self.PROOF)], name)
+            self.assertNotIn("eyJ2Ijox", json.dumps([r[4] for r in self.st.requests]), "never in the body")
+            self.assertNotIn("eyJ2Ijox", json.dumps(got), "never said back")
             self.st.ghost_owner.clear()
             self.call(name, {**args, "key": name + "-no-proof-0001"})
             self.assertEqual(self.st.ghost_owner, [("POST", "/v1/t/example-co/builders", None)], name)
