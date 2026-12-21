@@ -179,6 +179,9 @@ def plan(r, company, title, why, done_when, asked, date, repo=None, size=None, t
                 "why": r.reason[:300], "key": key_of(company, f"{title}\n{tracked or ''}", date, repo).replace("ask/", "build/", 1)}
         if not repo:
             r.notes.append("a builder works in one repository: give `repo` (without one the builder host takes the engine's)")
+        elif "labels" not in (steps[0]["arguments"] if steps else {"labels": True}):
+            r.notes.append(f"the builder host finds the repository by the card's repo: label, which {repo} can't have: "
+                           "start it on a card that has one, or the host takes the engine's")
         if r.kind:
             args["kind"] = r.kind
         steps.append({"tool": "start_builder", "arguments": args})

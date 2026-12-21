@@ -167,6 +167,9 @@ class Plan(unittest.TestCase):
         steps, _ = R.plan(r, "example-co", "Fix the list", "w", "d", "a", "2026-12-21", repo="app-ready")
         self.assertNotIn("labels", steps[0]["arguments"])
         self.assertTrue(steps[0]["arguments"]["why"].endswith("Repository: app-ready"))
+        r = R.route(["screen"], "Fix the list", "app-ready", [], OK)
+        R.plan(r, "example-co", "Fix the list", "w", "d", "a", "2026-12-21", repo="app-ready")
+        self.assertIn("repo: label", " ".join(r.notes))
 
     def test_a_tracked_ask_files_nothing(self):
         r = R.route(["screen"], "Render the bar", None, [], OK)
