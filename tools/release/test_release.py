@@ -348,5 +348,41 @@ class Refusals(unittest.TestCase):
         self.assertEqual(release.waiting_line("c3552b3e", [run], now),
                          "release: waiting on c3552b3 for packages (in_progress, 27 min: https://github.com/o/r/actions/runs/1)")
 
+class NewestMainRun(unittest.TestCase):
+    """main's verdict for one workflow: its newest push run, unless a later scheduled or by-hand
+    run on main passed (2026-12-21: image pulls' rate-limited push run of 12-16)."""
+
+    @staticmethod
+    def made(i, event, conclusion, at):
+        return {"id": i, "event": event, "conclusion": conclusion, "created_at": at, "head_sha": f"{i:07x}"}
+
+    def test_a_later_green_schedule_clears_a_red_push(self):
+        runs = [self.made(3, "schedule", "success", "2026-12-21T15:09:26Z"),
+                self.made(2, "schedule", "failure", "2026-12-20T21:33:26Z"),
+                self.made(1, "push", "failure", "2026-12-16T21:52:02Z")]
+        self.assertEqual(release.newest_main_run(runs)["id"], 3)
+
+    def test_a_red_push_with_no_green_after_it_stands(self):
+        runs = [self.made(2, "schedule", "failure", "2026-12-20T21:33:26Z"),
+                self.made(1, "push", "failure", "2026-12-16T21:52:02Z"),
+                self.made(0, "schedule", "success", "2026-12-15T10:00:00Z")]
+        self.assertEqual(release.newest_main_run(runs)["id"], 1)
+
+    def test_a_red_schedule_adds_nothing(self):
+        runs = [self.made(2, "schedule", "failure", "2026-12-21T19:51:00Z"),
+                self.made(1, "push", "success", "2026-12-20T14:23:00Z")]
+        self.assertEqual(release.newest_main_run(runs)["id"], 1)
+
+    def test_no_push_run_is_no_verdict(self):
+        self.assertIsNone(release.newest_main_run([self.made(1, "schedule", "failure", "2026-12-21T17:55:00Z")]))
+
+    def test_cancelled_pull_request_and_workflow_run_events_do_not_count(self):
+        runs = [self.made(4, "push", "cancelled", "2026-12-21T20:00:00Z"),
+                self.made(3, "workflow_run", "success", "2026-12-21T19:00:00Z"),
+                self.made(2, "pull_request", "success", "2026-12-21T18:00:00Z"),
+                self.made(1, "push", "failure", "2026-12-16T21:52:02Z")]
+        self.assertEqual(release.newest_main_run(runs)["id"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

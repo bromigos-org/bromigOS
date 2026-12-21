@@ -31,6 +31,7 @@ import json
 import os
 import re
 import subprocess
+import time
 import sys
 from pathlib import Path
 
@@ -187,6 +188,26 @@ def docker_config_report() -> list[str]:
     return out
 
 
+# A registry's rate limit is not a missing image: the pull is tried again, a little apart
+# (2026-12-16: public.ecr.aws answered "toomanyrequests: Rate exceeded" to one run on main,
+# and that red run held the release for five days).
+LIMIT_WAITS = (30, 60, 120)
+
+
+def pull_one(ref: str, run=None, sleep=None) -> tuple[int, str]:
+    """docker pull, again after each of LIMIT_WAITS seconds while the registry rate-limits."""
+    run = run or (lambda: docker("pull", "--quiet", ref))
+    sleep = sleep or time.sleep
+    code, output = run()
+    for wait in LIMIT_WAITS:
+        if code == 0 or not LIMIT.search(output):
+            break
+        print(f"rate-limited {ref}; trying again in {wait} s", flush=True)
+        sleep(wait)
+        code, output = run()
+    return code, output
+
+
 def docker(*args: str) -> tuple[int, str]:
     run = subprocess.run(["docker", *args], capture_output=True, text=True, timeout=900)
     return run.returncode, (run.stdout + run.stderr)
@@ -211,7 +232,7 @@ def pull(refs) -> int:
             images.setdefault(ref, []).append(f"{where}:{line}")
     failed, report = [], ["### Images CI starts", ""]
     for ref, places in sorted(images.items()):
-        code, output = docker("pull", "--quiet", ref)
+        code, output = pull_one(ref)
         if code == 0:
             print(f"ok      {ref}", flush=True)
             report.append(f"- ok `{ref}`")

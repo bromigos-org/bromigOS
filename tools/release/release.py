@@ -800,6 +800,28 @@ def waiting_line(sha, runs, now):
     return f"release: waiting on {sha[:7]} for " + "; ".join(parts)
 
 
+# A workflow's verdict on main is its newest finished push run, as always, unless a later run on
+# main (the schedule's, or one by hand) passed: that one has seen main since. Until 2026-12-21 a
+# red push run stood however many green scheduled runs came after it (image pulls: one push run on
+# 2026-12-16 that public.ecr.aws rate-limited held every release until 12-21). A red scheduled run
+# adds nothing: the nightlies and publishing jobs answer to their own watchers, as before.
+LATER_EVENTS = {"schedule", "workflow_dispatch"}
+SETTLED = lambda r: r.get("conclusion") not in ("cancelled", "stale")
+
+
+def newest_main_run(runs):
+    """The run that says what main is (see above), or None when no push run has finished."""
+    when = lambda r: (r.get("run_started_at") or r.get("created_at") or "", r["id"])
+    pushes = [r for r in runs if r.get("event") == "push" and SETTLED(r)]
+    if not pushes:
+        return None
+    last = max(pushes, key=when)
+    if last["conclusion"] in GREEN:
+        return last
+    later = [r for r in runs if r.get("event") in LATER_EVENTS and r.get("conclusion") in GREEN and when(r) > when(last)]
+    return max(later, key=when) if later else last
+
+
 def ci_green_cmd(a):
     repo, me = a.repo, os.environ.get("GITHUB_RUN_ID")
     if a.wait_sha:
@@ -830,9 +852,9 @@ def ci_green_cmd(a):
     for w in wfs:
         if w["state"] != "active" or w["name"] in IGNORED_WORKFLOWS:
             continue
-        runs = gh_api(f"repos/{repo}/actions/workflows/{w['id']}/runs?branch=main&event=push"
-                      "&status=completed&per_page=20")["workflow_runs"]
-        last = next((r for r in runs if r["conclusion"] not in ("cancelled", "stale")), None)
+        runs = gh_api(f"repos/{repo}/actions/workflows/{w['id']}/runs?branch=main"
+                      "&status=completed&per_page=30")["workflow_runs"]
+        last = newest_main_run(runs)
         if last is None:
             continue
         rows.append(f"  {w['name']:<16} {last['conclusion']:<10} {last['head_sha'][:7]}")

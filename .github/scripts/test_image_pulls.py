@@ -152,5 +152,32 @@ class Explain(unittest.TestCase):
         self.assertNotIn("c2VjcmV0", report)
 
 
+
+class RateLimit(unittest.TestCase):
+    """A registry's rate limit is tried again; anything else is answered at once."""
+
+    LIMITED = (1, "Error response from daemon: toomanyrequests: Rate exceeded")
+
+    def pull(self, answers):
+        answers, waits = list(answers), []
+        code, out = P.pull_one("public.ecr.aws/docker/library/ubuntu:24.04",
+                               run=lambda: answers.pop(0), sleep=waits.append)
+        return code, out, waits
+
+    def test_a_rate_limit_then_a_pull_passes(self):
+        code, _, waits = self.pull([self.LIMITED, (0, "ok")])
+        self.assertEqual((code, waits), (0, [30]))
+
+    def test_a_rate_limit_that_lasts_fails_after_every_wait(self):
+        code, out, waits = self.pull([self.LIMITED] * 4)
+        self.assertEqual((code, waits), (1, list(P.LIMIT_WAITS)))
+        self.assertIn("is rate-limiting this runner", P.explain("public.ecr.aws/docker/library/ubuntu:24.04", out))
+
+    def test_a_missing_image_or_refused_login_is_not_tried_again(self):
+        for answer in [(1, "manifest unknown"), (1, "unauthorized: incorrect username or password")]:
+            code, _, waits = self.pull([answer])
+            self.assertEqual((code, waits), (1, []))
+
+
 if __name__ == "__main__":
     unittest.main()
