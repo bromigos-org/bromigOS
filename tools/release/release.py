@@ -955,11 +955,11 @@ def ci_green_cmd(a):
 def squashed_release(repo, release, merged, main="origin/main", require="tools/release/current.json"):
     """(commit, why): the commit that stands for the release commit on main. The release commit
     itself when it is on main; else the release PR's merge commit when that is on main and holds
-    every file the release PR changed exactly as the release commit has it (CHANGELOG.md, the
-    version in core/Cargo.toml, tools/release/current.json, the notes...): the lab's queue and a
-    merge by hand both squash, so the PR's head is never on main, and main may have moved since
-    the release branch was cut (2026-12-21: v0.1.10-rc1, head 4c9f0f8, squashed as bed7c13 on top
-    of two later changes). (None, why) when neither holds."""
+    every file the release PR changed exactly as the release commit has it (same mode and blob:
+    CHANGELOG.md, the version in core/Cargo.toml, tools/release/current.json, the notes...): the
+    lab's queue and a merge by hand both squash, so the PR's head is never on main, and main may
+    have moved since the release branch was cut (2026-12-21: v0.1.10-rc1, head 4c9f0f8, squashed
+    as bed7c13 on top of #718). (None, why) when neither holds."""
     on_main = lambda c: subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", c, main],
                                        capture_output=True).returncode == 0
     if on_main(release):
@@ -968,30 +968,47 @@ def squashed_release(repo, release, merged, main="origin/main", require="tools/r
         return None, f"the release commit {release[:7]} isn't on main, and no merge commit was named"
     if not on_main(merged):
         return None, f"the release commit {release[:7]} isn't on main, nor is its merge commit {merged[:7]}"
-    base = git(repo, "merge-base", release, merged).strip()
-    files = [f for f in git(repo, "diff", "--name-only", "--no-renames", base, release).splitlines() if f]
+    base = git(repo, "merge-base", release, merged)
+    raw = run(["git", "-C", repo, "diff", "-z", "--name-only", "--no-renames", base, release])
+    files = [f for f in raw.split("\0") if f]
     if require not in files:
         return None, f"{release[:7]} changes no {require}: not a release commit"
-    blob = lambda c, f: subprocess.run(["git", "-C", repo, "rev-parse", "-q", "--verify", f"{c}:{f}"],
-                                       capture_output=True, text=True).stdout.strip() or None
-    differ = [f for f in files if blob(release, f) != blob(merged, f)]
+    def entry(c, f):  # mode, type and object of the path in that commit; "" when absent
+        return run(["git", "-C", repo, "ls-tree", "-z", "--full-tree", c, "--", f]).split("\t", 1)[0]
+    differ = [f for f in files if entry(release, f) != entry(merged, f)]
     if differ:
         return None, (f"the merge commit {merged[:7]} doesn't hold the release as {release[:7]} has it: "
                       + ", ".join(differ[:5]) + (" and more" if len(differ) > 5 else ""))
-    return merged, f"squash-merged as {merged[:7]}, with all {len(files)} of the release's files as {release[:7]} has them"
+    later = [l for l in git(repo, "log", "--format=%h %s", f"{base}..{merged}^").splitlines() if l]
+    note = f"; also in it, landed after the release branch was cut: {'; '.join(later)}" if later else ""
+    return merged, f"squash-merged as {merged[:7]}, with all {len(files)} of the release's files as {release[:7]} has them{note}"
 
 
 def merge_commit_of(repo_slug, sha, api=None):
-    """The merge commit of the merged pull request whose head is `sha` (GitHub's merge_commit_sha)."""
+    """The merge commit of the merged pull request whose head is `sha` (GitHub's merge_commit_sha);
+    None when there is no such pull request, or more than one."""
     api = api or gh_api
     pulls = api(f"repos/{repo_slug}/commits/{sha}/pulls") or []
     merged = [p for p in pulls if p.get("merged_at") and (p.get("head") or {}).get("sha") == sha]
     return merged[0]["merge_commit_sha"] if len(merged) == 1 else None
 
 
+# `release.py squash` exits 0 with the commit; 3 when no merged pull request has that head (the
+# release PR isn't merged: cut.sh lands it itself, as before); 1 when one has, but its merge
+# commit doesn't stand for the head (refused: never merged or tagged again).
+NO_MERGED_PR = 3
+
+
 def squash_cmd(a):
-    merged = a.merged or merge_commit_of(a.repo_slug, a.release)
-    commit, why = squashed_release(a.repo, a.release, merged, require=a.require)
+    found = merge_commit_of(a.repo_slug, a.release)
+    if a.merged and found and found != a.merged:
+        print(f"release: {a.merged[:7]} isn't the merge commit of the pull request whose head is "
+              f"{a.release[:7]} (GitHub names {found[:7]})", file=sys.stderr)
+        sys.exit(1)
+    if not found:
+        print(f"release: no merged pull request has {a.release[:7]} as its head", file=sys.stderr)
+        sys.exit(NO_MERGED_PR)
+    commit, why = squashed_release(a.repo, a.release, found, require=a.require)
     print(f"release: {why}", file=sys.stderr)
     if not commit:
         sys.exit(1)

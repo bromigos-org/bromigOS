@@ -43,6 +43,7 @@ jobs:
     permissions:
       contents: write
       actions: read
+      pull-requests: read   # the release PR of a commit, and its merge commit (release.py squash)
       id-token: write   # pkgs.bromigos.org's short-lived credentials (.github/actions/pkgs-credentials)
     outputs:
       tag: ${{ steps.cut.outputs.tag }}

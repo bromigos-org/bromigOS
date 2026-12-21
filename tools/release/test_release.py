@@ -574,6 +574,57 @@ class SquashedRelease(unittest.TestCase):
         self.assertIsNone(commit)
         self.assertIn("not a release commit", why)
 
+    def test_the_squash_names_what_landed_after_the_branch(self):
+        commit, why = release.squashed_release(self.dir, self.head, self.squash)
+        self.assertIn("landed after the release branch was cut", why)
+        self.assertIn("later change", why)
+
+    def test_a_changed_mode_does_not(self):
+        self.g("checkout", "-q", "main")
+        self.g("update-index", "--chmod=+x", "core/Cargo.toml"); self.g("commit", "-qm", "mode")
+        self.g("update-ref", "refs/remotes/origin/main", "main")
+        commit, why = release.squashed_release(self.dir, self.head, self.g("rev-parse", "HEAD"))
+        self.assertIsNone(commit)
+        self.assertIn("core/Cargo.toml", why)
+
+    def test_an_odd_file_name_is_compared_too(self):
+        odd = 'notes/"quoted" \u00e9t\u00e9.md'
+        self.g("checkout", "-q", "release/v0.1.10-rc1")
+        self.write({odd: "one\n"}); self.g("add", "-A"); self.g("commit", "-qm", "odd")
+        head = self.g("rev-parse", "HEAD")
+        self.g("checkout", "-q", "main")
+        self.write({odd: "two\n"}); self.g("add", "-A"); self.g("commit", "-qm", "odd squash")
+        self.g("update-ref", "refs/remotes/origin/main", "main")
+        commit, why = release.squashed_release(self.dir, head, self.g("rev-parse", "HEAD"))
+        self.assertIsNone(commit)
+        self.assertIn("quoted", why)
+
+    def squash_exit(self, found, merged=""):
+        out = io.StringIO()
+        with mock.patch.object(release, "merge_commit_of", lambda slug, sha: found), \
+                mock.patch("sys.stdout", out), mock.patch("sys.stderr", io.StringIO()):
+            try:
+                release.squash_cmd(SimpleNamespace(repo=self.dir, repo_slug="o/r", release=self.head,
+                                                   merged=merged, require="tools/release/current.json"))
+                return 0, out.getvalue().strip()
+            except SystemExit as e:
+                return e.code, out.getvalue().strip()
+
+    def test_squash_exits_with_the_merge_commit(self):
+        self.assertEqual(self.squash_exit(self.squash), (0, self.squash))
+
+    def test_squash_says_when_no_pull_request_was_merged(self):
+        self.assertEqual(self.squash_exit(None)[0], release.NO_MERGED_PR)
+
+    def test_a_named_merge_commit_must_be_the_pull_requests(self):
+        self.assertEqual(self.squash_exit(self.squash, merged=self.base)[0], 1)
+
+    def test_a_merged_pull_request_whose_squash_differs_is_refused(self):
+        self.g("checkout", "-q", "main")
+        self.write({"CHANGELOG.md": "edited\n"}); self.g("commit", "-qam", "edit")
+        self.g("update-ref", "refs/remotes/origin/main", "main")
+        self.assertEqual(self.squash_exit(self.g("rev-parse", "HEAD"))[0], 1)
+
     def test_the_merge_commit_comes_from_the_merged_pull_request_of_that_head(self):
         pulls = [{"merged_at": None, "head": {"sha": "h"}, "merge_commit_sha": "x"},
                  {"merged_at": "2026-12-21T21:00:00Z", "head": {"sha": "h"}, "merge_commit_sha": "bed7c13"},
