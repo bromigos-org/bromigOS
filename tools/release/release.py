@@ -827,9 +827,14 @@ def clearing_run(red, candidates, jobs_of, descends):
     failed = failed_job_names(red_jobs)
     if not failed:
         return None  # nothing named failed (a startup failure): nothing to compare
+    red_names = [j["name"] for j in red_jobs]
+    if any(red_names.count(n) != 1 for n in failed):
+        return None  # two jobs of one name: which one a later success stands for is unknown
+    # after the red run's latest attempt (a re-run of the push run that failed again counts)
+    red_at = red.get("run_started_at") or red.get("created_at") or ""
     for run in sorted(candidates, key=lambda r: (r.get("created_at") or "", r["id"]), reverse=True):
         if run.get("event") != "schedule" or run.get("conclusion") != "success" \
-                or (run.get("created_at") or "") <= (red.get("created_at") or ""):
+                or (run.get("created_at") or "") <= red_at:
             continue
         if not descends(run["head_sha"]):
             continue
@@ -847,13 +852,18 @@ def clearing_run(red, candidates, jobs_of, descends):
 
 
 def all_jobs(api, repo, run_id, pages=5):
-    """Every job of a run's latest attempt, or None when there are more than `pages` pages."""
+    """Every job of a run's latest attempt, or None unless all of them (total_count) were read."""
     jobs = []
     for page in range(1, pages + 1):
         got = api(f"repos/{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100&page={page}")
+        total = got.get("total_count")
+        if not isinstance(total, int):
+            return None
         jobs += got["jobs"]
-        if len(jobs) >= got.get("total_count", len(jobs)) or len(got["jobs"]) < 100:
-            return jobs
+        if len(jobs) >= total:
+            return jobs if len(jobs) == total else None
+        if len(got["jobs"]) < 100:
+            return None  # a short page before the total: something is missing
     return None
 
 

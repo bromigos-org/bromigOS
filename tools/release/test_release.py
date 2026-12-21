@@ -390,6 +390,24 @@ class ClearingRun(unittest.TestCase):
                                    lambda r: RED_JOBS if r["id"] == 1 else None, lambda sha: True)
         self.assertIsNone(got)
 
+    def test_a_push_re_run_that_failed_after_the_scheduled_run_stands(self):
+        red = self.RED | {"run_started_at": "2026-12-21T16:00:00Z"}
+        got = release.clearing_run(red, [self.made(3, "2026-12-21T15:09:26Z")],
+                                   lambda r: RED_JOBS if r["id"] == 1 else PASSED, lambda sha: True)
+        self.assertIsNone(got)
+
+    def test_two_failed_push_jobs_of_one_name_are_ambiguous(self):
+        twice = RED_JOBS + [{"name": "Every CI image pulls on GitHub's runners", "conclusion": "failure"}]
+        got = release.clearing_run(self.RED, [self.made(3, "2026-12-21T15:09:26Z")],
+                                   lambda r: twice if r["id"] == 1 else PASSED, lambda sha: True)
+        self.assertIsNone(got)
+
+    def test_jobs_are_all_read_or_none(self):
+        full = lambda p: {"total_count": 2, "jobs": PASSED}
+        self.assertEqual(release.all_jobs(full, "o/r", 3), PASSED)
+        self.assertIsNone(release.all_jobs(lambda p: {"total_count": 3, "jobs": PASSED}, "o/r", 3))   # short page
+        self.assertIsNone(release.all_jobs(lambda p: {"jobs": PASSED}, "o/r", 3))                     # no total
+
     def test_an_older_commit_clears_nothing(self):
         got = self.clear([self.made(3, "2026-12-21T15:09:26Z", sha="c" * 40)], {3: PASSED},
                          after=lambda sha: sha != "c" * 40)
