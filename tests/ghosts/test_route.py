@@ -41,6 +41,7 @@ class Route(unittest.TestCase):
     def test_words_that_need_this_computer_are_read_when_no_need_was_named(self):
         for words in ("Take a screenshot of the bar", "Fix Hyprland's gaps", "Pair my phone with the desk", "Update the dotfiles"):
             self.assertEqual(R.route([], words, None, [], OK).route, "local", words)
+        self.assertEqual(R.route([], "Write to the landlord\nsend it\nas me", None, [], OK).route, "owner")
         self.assertEqual(R.route([], "Make the phone app's chat list faster", "brodec", [], OK).route, "fleet")
         self.assertEqual(R.route([], "Show what each plan pays for on the pricing page", "brodec", [], OK).route, "fleet")
 
@@ -89,14 +90,16 @@ class FleetState(unittest.TestCase):
     def flow(self, used=3, room=6, started=(4, 2), held=2):
         return {"ci_queue": {"slots": {"in_use": used, "capacity": room}},
                 "companies": {"example-co": {"days": [{"date": f"2026-12-0{i + 1}", "started": s} for i, s in enumerate(started)]}},
-                "held": [{"company": "example-co", "count": held}, {"company": "other", "count": 50}]}
+                "held": [{"company": "example-co", "mover": "queue", "count": held}, {"company": "example-co", "mover": "builder", "count": 9},
+                         {"company": "other", "mover": "queue", "count": 50}]}
 
     def test_states(self):
         self.assertEqual(R.fleet_state(self.flow(), "example-co")[0], "ok")
         self.assertEqual(R.fleet_state(self.flow(used=6), "example-co"), ("full", "every work slot is in use (6 of 6)"))
         self.assertEqual(R.fleet_state(self.flow(started=(3, 0, 0)), "example-co"),
                          ("stuck", "no ghost started work in two days while 2 cards wait"))
-        self.assertEqual(R.fleet_state(self.flow(started=(0, 0), held=0), "example-co")[0], "ok")      # nothing waits: idle, not stuck
+        # nothing waits for a ghost (the builders' 9 cards are a builder's): idle, not stuck
+        self.assertEqual(R.fleet_state(self.flow(started=(0, 0), held=0), "example-co")[0], "ok")
         self.assertEqual(R.fleet_state(self.flow(started=()), "example-co")[0], "unknown")
         self.assertEqual(R.fleet_state(None, "example-co")[0], "unknown")
         # a count the store couldn't give (None) is never read as a zero

@@ -64,6 +64,9 @@ LOCAL_WORDS = re.compile(
     r"(?i)\b(screenshots?|on this (?:computer|machine|workstation|desktop)|my (?:phone|pixel|watch|laptop|workstation|desktop|computer|machine)"
     r"|(?:the|this|his) workstation|workstation'?s? (?:config|setup|settings)|hyprland|waybar|dotfiles?|keyring|usb|bluetooth|hardware)\b")
 
+# Who moves a card that waits for the fleet itself (agents sessions/waitwords.py MOVERS).
+FLEET_MOVERS = ("queue", "ghost")
+
 SAY = {"fleet": "Filed {ref} → fleet", "local": "Filed {ref} → builder here", "owner": "Filed {ref} → yours to decide"}
 
 
@@ -77,7 +80,8 @@ class Route:
 
 def fleet_state(flow, company):
     """(state, words) of a company's fleet from `flow`'s answer: `full` when every work slot is in use, `stuck`
-    when no ghost started work on the last two days while cards wait, `ok`, or `unknown` with why."""
+    when no ghost started work on the last two days while cards wait for one (the store's movers `queue` and
+    `ghost`; a card waiting for a builder, the reviewer or a person doesn't count), `ok`, or `unknown` with why."""
     if not isinstance(flow, dict):
         return "unknown", "the fleet's flow was not read"
     queue = flow.get("ci_queue") if isinstance(flow.get("ci_queue"), dict) else {}
@@ -87,7 +91,8 @@ def fleet_state(flow, company):
         return "full", f"every work slot is in use ({used} of {room})"
     days = ((flow.get("companies") or {}).get(company) or {}).get("days") or []
     started = [d.get("started") for d in days[-2:] if isinstance(d, dict)]
-    waiting = sum(h.get("count") or 0 for h in flow.get("held") or [] if isinstance(h, dict) and h.get("company") == company)
+    waiting = sum(h.get("count") or 0 for h in flow.get("held") or []
+                  if isinstance(h, dict) and h.get("company") == company and h.get("mover") in FLEET_MOVERS)
     if len(started) == 2 and all(s == 0 for s in started) and waiting:
         return "stuck", f"no ghost started work in two days while {waiting} cards wait"
     if not days:
@@ -100,6 +105,7 @@ def route(needs=(), words="", repo=None, engine_repos=(), fleet=("unknown", ""))
     owner's matters and for work only this computer can do; `repo`: the repository it changes; `engine_repos`:
     the repositories no ghost may change; `fleet`: fleet_state's answer."""
     needs = [n for n in dict.fromkeys(needs or ()) if n in NEEDS]
+    words = " ".join(str(words or "").split())         # "send it\nas me" reads as it is filed
     notes = []
     owner = [n for n in needs if n in OWNER_NEEDS]
     if owner:
