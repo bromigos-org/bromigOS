@@ -192,6 +192,12 @@ EVIDENCE = {"type": "object", "additionalProperties": False, "required": ["room"
             "description": "Only when the owner asked for this in a message: the room and event of that message, as the "
                            "bridge gave them on that turn (\"This message: room !…, event $…\"). With it the store takes the "
                            "ask as the owner's own; never another message's, never made up."}
+# The owner's own ghost's signature on this one call (docs/builders.md, "From the owner's ghost"; the owner's decision of
+# 21 December 2026): ghost's own code adds it to its Lead's builder calls, never the model. Sent as the header
+# `Ghost-Owner`, never kept, logged or said back; the store checks it against the keys `ghost login` registered.
+OWNER_PROOF_RE = re.compile(r"[A-Za-z0-9_-]{16,4000}\.[A-Za-z0-9_-]{86}")
+OWNER_PROOF = {"type": "string", "maxLength": 4096, "pattern": "^" + OWNER_PROOF_RE.pattern + "$",
+               "description": "Leave out: ghost's own code fills it in on its Lead's calls, never you. A made-up one is refused."}
 TASK_ID = {"type": "string", "pattern": "^task_[0-9a-z]{26}$"}
 DATE = {"type": "string", "pattern": "^20[0-9]{2}-[0-9]{2}-[0-9]{2}$", "description": "A local date, YYYY-MM-DD."}
 OFFSET = {"type": "integer", "minimum": 1, "maximum": 1000000, "description": "The first line of the part (default 1)."}
@@ -400,19 +406,21 @@ WRITES = {
                       "Never for a founders' card (needs-owner, owners-only, a founder question open, or reserved words), and one "
                       "builder per card: a refusal says which. `text` is what to do, in your words. " + EVIDENCE_SAYS,
                       _obj(["company", "card"], company=SLUG, card=CARD_ANY, kind={"type": "string", "enum": ["engine", "lab"]},
-                           text=TEXT, why=REASON, key=KEY, evidence=EVIDENCE), WRITE),
+                           text=TEXT, why=REASON, key=KEY, evidence=EVIDENCE, owner_proof=OWNER_PROOF), WRITE),
     "steer_builder": ("Steer a builder", "Send a running builder's session a message: what to change or look at next. It reaches "
                       "the session between its steps (a ghost session; a shell job can't be steered: stop it and start again). " + EVIDENCE_SAYS,
-                      _obj(["company", "builder", "text"], company=SLUG, builder=BUILDER, text=TEXT, key=KEY, evidence=EVIDENCE), WRITE),
+                      _obj(["company", "builder", "text"], company=SLUG, builder=BUILDER, text=TEXT, key=KEY, evidence=EVIDENCE,
+                           owner_proof=OWNER_PROOF), WRITE),
     "stop_builder": ("Stop a builder", "Stop a builder's session now. Its worktree and its commits are kept; a pull request it "
                      "opened stays open. " + EVIDENCE_SAYS,
-                     _obj(["company", "builder"], company=SLUG, builder=BUILDER, why=REASON, key=KEY, evidence=EVIDENCE), STOPS),
+                     _obj(["company", "builder"], company=SLUG, builder=BUILDER, why=REASON, key=KEY, evidence=EVIDENCE,
+                          owner_proof=OWNER_PROOF), STOPS),
     "queue_pr": ("Queue a pull request", "Put a builder's pull request (org/repo#N, opened by the builders' own GitHub identity) "
                  "into review and the merge queue: the host checks it is open, not a draft and into the default branch, then "
                  "labels it for the engine's review by another model family; once approved and green the lab's merge queue "
                  "merges it under its own App. No person's account merges it. In the lab repository the queue commit's checks "
                  "are the chart and validate gate. " + EVIDENCE_SAYS,
-                 _obj(["company", "pr"], company=SLUG, pr=PULL, builder=BUILDER, key=KEY, evidence=EVIDENCE), SETTLES),
+                 _obj(["company", "pr"], company=SLUG, pr=PULL, builder=BUILDER, key=KEY, evidence=EVIDENCE, owner_proof=OWNER_PROOF), SETTLES),
     "run_job": ("Run a job now", "Run one of a company's scheduled jobs now, such as the shift doctor's checks (shift-doctor): "
                 "its next tick starts it on a model account with room. Long: it answers at once with a `task_id`, and the task "
                 "follows the run to its outcome (`task`, or the tasks extension's tasks/get). The store allows it to "
@@ -725,6 +733,16 @@ def _evidence_header(evidence):
     if not isinstance(event, str) or len(event) > 255 or not EVIDENCE_EVENT.fullmatch(event):
         raise Refused("evidence.event_id: an event id as the bridge gave it (`$…`, no spaces, at most 255 characters)")
     return {"Vector-Evidence": f"{room} {event}"}
+
+
+def _owner_proof_header(proof):
+    """{"Ghost-Owner": proof} for ghost's signature on a builder call, {} without one. A wrong shape is refused before
+    anything is sent, in words that never repeat it."""
+    if proof is None:
+        return {}
+    if not isinstance(proof, str) or len(proof) > 4096 or not OWNER_PROOF_RE.fullmatch(proof):
+        raise Refused("owner_proof: ghost's own signature on this call, as ghost gave it (leave it out otherwise)")
+    return {"Ghost-Owner": proof}
 
 
 def _slug(value):
@@ -1597,18 +1615,18 @@ class Tools:
         return {"company": slug, "builders": [self._builder_row(r) for r in doc.get("builders") or [] if isinstance(r, dict)],
                 "more": bool(doc.get("more"))}
 
-    def _builder_ask(self, company, what, body, evidence=None):
+    def _builder_ask(self, company, what, body, evidence=None, owner_proof=None):
         """One ask of the company's builder host, through the store (POST /v1/t/{c}/builders): its refusal in its words.
         It never says which person asked: this server can't know that, wherever it runs. `evidence` (the owner's
         message, as the bridge gave it) goes as the header Vector-Evidence, and the store decides what it proves
         (docs/builders.md, "Whose builders these are")."""
         slug = _slug(company)
-        headers = _evidence_header(evidence)
+        headers = {**_evidence_header(evidence), **_owner_proof_header(owner_proof)}
         got = self._refusing(what, lambda: self.store().send("POST", f"/v1/t/{G.q(slug)}/builders", {"schema": 1, **body},
                                                              headers=headers))
         return slug, got
 
-    def t_start_builder(self, company, card, kind=None, text=None, why=None, key=None, evidence=None):
+    def t_start_builder(self, company, card, kind=None, text=None, why=None, key=None, evidence=None, owner_proof=None):
         body = {"key": self._key("start_builder", [_slug(company), card, kind, text], key), "op": "start", "card": card}
         if kind:
             body["kind"] = kind
@@ -1616,29 +1634,29 @@ class Tools:
             body["text"] = text
         if why:
             body["why"] = " ".join(why.split())
-        slug, got = self._builder_ask(company, "starting a builder", body, evidence)
+        slug, got = self._builder_ask(company, "starting a builder", body, evidence, owner_proof)
         return {"company": slug, "card": card, "status": got.get("status") or "queued", "ask_id": got.get("ask_id"),
                 "builder_id": got.get("builder_id"), "say": got.get("say"), "key": body["key"]}
 
-    def t_steer_builder(self, company, builder, text, key=None, evidence=None):
+    def t_steer_builder(self, company, builder, text, key=None, evidence=None, owner_proof=None):
         body = {"key": self._key("steer_builder", [_slug(company), builder, text], key), "op": "steer", "builder": builder, "text": text}
-        slug, got = self._builder_ask(company, "steering the builder", body, evidence)
+        slug, got = self._builder_ask(company, "steering the builder", body, evidence, owner_proof)
         return {"company": slug, "builder_id": builder, "status": got.get("status") or "queued", "ask_id": got.get("ask_id"),
                 "say": got.get("say"), "key": body["key"]}
 
-    def t_stop_builder(self, company, builder, why=None, key=None, evidence=None):
+    def t_stop_builder(self, company, builder, why=None, key=None, evidence=None, owner_proof=None):
         body = {"key": self._key("stop_builder", [_slug(company), builder], key), "op": "stop", "builder": builder}
         if why:
             body["why"] = " ".join(why.split())
-        slug, got = self._builder_ask(company, "stopping the builder", body, evidence)
+        slug, got = self._builder_ask(company, "stopping the builder", body, evidence, owner_proof)
         return {"company": slug, "builder_id": builder, "status": got.get("status") or "queued", "ask_id": got.get("ask_id"),
                 "say": got.get("say"), "key": body["key"]}
 
-    def t_queue_pr(self, company, pr, builder=None, key=None, evidence=None):
+    def t_queue_pr(self, company, pr, builder=None, key=None, evidence=None, owner_proof=None):
         body = {"key": self._key("queue_pr", [_slug(company), pr], key), "op": "queue_pr", "pr": pr}
         if builder:
             body["builder"] = builder
-        slug, got = self._builder_ask(company, "queueing the pull request", body, evidence)
+        slug, got = self._builder_ask(company, "queueing the pull request", body, evidence, owner_proof)
         return {"company": slug, "pr": pr, "status": got.get("status") or "queued", "ask_id": got.get("ask_id"),
                 "builder_id": got.get("builder_id"), "say": got.get("say"), "key": body["key"]}
 

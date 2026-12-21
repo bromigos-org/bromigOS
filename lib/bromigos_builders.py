@@ -72,11 +72,15 @@ REGISTRY_FILE = os.path.join("bromigos", "builders.json")
 LOG_DIR = os.path.join("bromigos", "builders")
 SOCKET = os.path.join("ghost-shift", "control.sock")
 KINDS = ("engine", "lab")
-ASKERS = ("vector", "lead", "doctor", "owner")      # who an ask may be `by`; any other, or none, is refused
+ASKERS = ("vector", "lead", "doctor", "owner", "ghost-owner")      # who an ask may be `by`; any other, or none, is refused
 # An ask's `via`, when it has one, on the owner's own ask (by: owner) alone: `brodec-dm`, the owner's own message in BRODEC;
 # `vector-verified`, the owner's VECTOR asking for them from a message the bridge vouched for, from a verified device
 # (the owner's decision of 17 December, docs/builders.md). Any other value is refused.
 OWNER_VIAS = ("brodec-dm", "vector-verified")
+# `ghost-owner`: the owner's own ghost, by its computer's signature, which the store checked (the owner's decision of
+# 21 December 2026, docs/builders.md, "From the owner's ghost"); its `via` is `ghost-owner` too, and it names the owner.
+GHOST_OWNER = "ghost-owner"
+KNOWN_VIAS = OWNER_VIAS + (GHOST_OWNER,)             # the ways an ask may say it came, kept and logged as they are
 SYSTEM_ASKERS = ("lead", "doctor")                  # who may ask with no person named: the system's own, for the owner
 ENDED = ("merged", "stopped", "failed", "done")
 STATES = ("asked", "starting", "working", "needs_you", "idle", "pr_open", "queued") + ENDED
@@ -254,7 +258,9 @@ def stranger(ask, cfg):
     if by not in ASKERS:
         return f"the ask doesn't say it is from {', '.join(ASKERS[:-1])} or the {ASKERS[-1]}"
     via = ask.get("via")
-    if via is not None and (via not in OWNER_VIAS or by != "owner"):
+    if by == GHOST_OWNER and via != GHOST_OWNER:
+        return f"an ask from the owner's ghost says how it came (`via: {GHOST_OWNER}`)"
+    if via is not None and by != GHOST_OWNER and (via not in OWNER_VIAS or by != "owner"):
         return f"the ask says it came a way this host doesn't know (`via`): only an owner's own ask, {' or '.join(OWNER_VIAS)}"
     if "asked_by" not in ask:
         return "the store didn't say which person asked (no `asked_by`), so nothing is started for them"
@@ -872,7 +878,7 @@ class Host:
         rec = {"builder_id": builder_id, "company": company, "card": card, "card_title": line(ask.get("card_title"), 200),
                "card_url": ask.get("card_url"), "kind": ask.get("kind") if ask.get("kind") in KINDS else "engine",
                "repo": repo, "base": base, "branch": branch, "worktree": worktree, "state": "starting",
-               "asked_by": ask.get("by"), **({"via": ask["via"]} if ask.get("via") in OWNER_VIAS else {}), "started_at": now_iso(self.clock), "updated_at": now_iso(self.clock)}
+               "asked_by": ask.get("by"), **({"via": ask["via"]} if ask.get("via") in KNOWN_VIAS else {}), "started_at": now_iso(self.clock), "updated_at": now_iso(self.clock)}
         self.git.add_worktree(clone, branch, worktree, base)
         text = brief(ask, rec, self.cfg)
         env = {k: v for k, v in self.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
@@ -1032,7 +1038,7 @@ class Host:
                 del self._said[company]
             for ask in asks:
                 state, said, rec = self.carry(company, ask)
-                via = f" via {ask['via']}" if ask.get("via") in OWNER_VIAS else ""      # a known value, never the ask's own text
+                via = f" via {ask['via']}" if ask.get("via") in KNOWN_VIAS else ""      # a known value, never the ask's own text
                 self.log(f"{company} {ask.get('op')} {ask['ask_id']}{via}: {state}: {said}")
                 try:
                     self.post_result(company, ask["ask_id"], state, said, rec)

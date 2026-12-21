@@ -179,6 +179,8 @@ Full capability by default: every write the store lets a member make. Each carri
 | `stop_builder` | the same, `op: stop` | stop a builder's session; its worktree and commits are kept. Destructive |
 | `queue_pr` | the same, `op: queue_pr` | a builder's pull request (opened by the builders' login, open, ready, into the default branch) into review and the merge queue: the `builder-review` label the engine's review of another model family and the lab's merge queue take. Nothing merges by a person's account |
 
+Each of the four also takes `owner_proof`: ghost's own signature on that one call, which ghost's code (never a model) adds to its Lead's calls. It is sent as the header `Ghost-Owner`, never in the body, the audit line or an answer; a wrong shape is refused before the store is asked, and the store checks it against the keys `ghost login` registered ([builders.md](builders.md), "From the owner's ghost" under "Whose builders these are").
+
 Each of the four takes `evidence: {room, event_id}`: only when the owner asked for this in a message, the room and event of the owner's message that asked for this, as the bridge gave them. It is sent as the header `Vector-Evidence: <room> <event_id>`, never in the body, the audit line or an answer; a wrong shape (a room `!…:server`, an event `$…`, no spaces) is refused before the store is asked.
 | `task` (a read) | this computer's task files | where a long write stands, by its `task_id` |
 
