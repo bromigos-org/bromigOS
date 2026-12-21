@@ -71,7 +71,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          sparse-checkout: packaging/ci
+          # The publish step's credentials come from a local action (.github/actions/pkgs-credentials):
+          # without it in the checkout every publish failed from #600 on.
+          sparse-checkout: |
+            packaging/ci
+            .github/actions
       - name: Configured
         id: configured
         env:
