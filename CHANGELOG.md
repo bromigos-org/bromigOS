@@ -32,6 +32,145 @@ when it's cut.
 
 <!-- releases: tools/release/release.py adds each release below this line, newest first -->
 
+## [0.1.10] - 2026-12-21
+<!-- release: 0.1.10-rc1 -->
+
+Release candidate v0.1.10-rc1.
+
+Since v0.1.9. In plain words: the manual's What's new (manual/src/whats-new.md).
+
+### Added
+
+- VECTOR starts at login, so he can speak up before his first use (bromigos.vector_autostart) (#570) ([a1b0819](https://github.com/bromigos-org/bromigOS/commit/a1b0819e56f9884860a80bfa2c32a9bacc7f682f))
+
+### Core (the bromigos command)
+
+- update: VECTOR's restart stops him his own way, then gives what is left 10 s before SIGKILL (#573) ([dda9786](https://github.com/bromigos-org/bromigOS/commit/dda9786f7d5a24557e6aad102824789e3eea8916))
+
+### Homelab
+
+- lab sandbox setup: a missing Vault entry is put whole, and the Firestore step uses the gcloud login that may read bromigos-org (#572) ([42693ee](https://github.com/bromigos-org/bromigOS/commit/42693eee6552d89556e42b71713ced1855d809a4))
+- lab catalog: weekly refresh 2026-12-15 (metadata, pending review entries, archive) ([cc9b9a1](https://github.com/bromigos-org/bromigOS/commit/cc9b9a1c00221116d0716ba4e65818473139457d))
+
+### Docs
+
+- docs: the lab's-names triage note cites today's code, and a test keeps it there (#588) ([427e0af](https://github.com/bromigos-org/bromigOS/commit/427e0af91dfc63afb38ff4a4c31eee2a0fef4d7b))
+- docs: the stories of Mire, Tidewell and Rime in the worlds page (BROMI-3322) (#628) ([f226ad3](https://github.com/bromigos-org/bromigOS/commit/f226ad3d66a093d9fb318e3be00c3a9c1bb50560))
+- docs: say what stays free in bromigOS (#637) ([108fc4b](https://github.com/bromigos-org/bromigOS/commit/108fc4b8ca884ebf9ed51054ba45452aa1174255))
+- docs: the architecture diagrams, true to 2026-12-18 (#677) ([1a61672](https://github.com/bromigos-org/bromigOS/commit/1a6167287b1d707fdbb5fef88b5991f8f61b4ea6))
+
+### Packaging and CI
+
+- ci: publish to pkgs.bromigos.org with short-lived OIDC credentials (#600) ([0ccbc22](https://github.com/bromigos-org/bromigOS/commit/0ccbc22ed0c854a0425c5e7f175b46c41a5a6afc))
+- ci: the faces publish job checks out its credentials action (#717) ([0f8de1f](https://github.com/bromigos-org/bromigOS/commit/0f8de1feec296810fb14451dd79cb44fc548536b))
+
+### Other
+
+- bromigos-ghost 0.1.5: instructions and Agent Skills from every tool, account sign-in, Dossiers (#565) ([6c491e3](https://github.com/bromigos-org/bromigOS/commit/6c491e3bac536b1e64867b5c28eec454c365947c))
+- bromigos lab sandbox setup: the sandbox VECTOR's owner steps in one command (#566) ([9493e73](https://github.com/bromigos-org/bromigOS/commit/9493e732e61919eb1202826186c8386fd784b944))
+- business engine take --switch-on: the kill switch on and the first tick, in the same command (#567) ([1eca870](https://github.com/bromigos-org/bromigOS/commit/1eca870b71b14f33fe881fbdf0932380bcd42bf3))
+- business engine take: a first take seeds schedules/, and its rerun finishes an unfinished setup (#574) ([cd54418](https://github.com/bromigos-org/bromigOS/commit/cd544186e2c32147ea5a48ed29ac96411346607f))
+- business engine take: a finished setup closes the pull requests its unfinished takes opened (#575) ([a8d9f6f](https://github.com/bromigos-org/bromigOS/commit/a8d9f6f0b051ba3fcd996324cf64d6d83ffa5747))
+- ghosts: answer --recommended confirms every open question in one step (#581) ([88e53f1](https://github.com/bromigos-org/bromigOS/commit/88e53f184a5fa74cc11390394cb97dc664766200))
+- Settings › Lab › Doctor: one-click Fix repairs the lab's private DNS and shows it passing (#582) ([325d7fa](https://github.com/bromigos-org/bromigOS/commit/325d7faddf6b12e1491a141d355aab0a38905a2f))
+- ghosts: queue weekly digest schedule requests from the CLI (#585) ([04e968f](https://github.com/bromigos-org/bromigOS/commit/04e968f9e8d3478258f02b8f4fe0f55595831237))
+- Verify that first-run setup selects llama.cpp on CPU-only machines (#589) ([52de3aa](https://github.com/bromigos-org/bromigOS/commit/52de3aa465473f1b401ed311c792a2216ecacf9b))
+- CI: no image from Docker Hub; a check that says when an image stops pulling (#595) ([0b0c281](https://github.com/bromigos-org/bromigOS/commit/0b0c28126736b9e81627f718bea36203f2d30eab))
+- bromigos ghost setup coordinator: ghost set up to do the coordinator's job in one folder (#596) ([f0ac10d](https://github.com/bromigos-org/bromigOS/commit/f0ac10dc680c139eafad98163cd13a97d87bc144))
+- The cast gains Artist · Iris, for 3D, technical art and render tickets (#603) ([5dcf0f1](https://github.com/bromigos-org/bromigOS/commit/5dcf0f1195c496685b4cd015c8ad811ea08a2d97))
+- README: current Status, the Lab board, tasks and connectors, Dictation and Den TV under What you get, the published manual (BROMI-1079) (#593) ([2f7a3ab](https://github.com/bromigos-org/bromigOS/commit/2f7a3abb0dd5ef6999105cdaf93f9ae6be2ea53d))
+- bromigos mcp flow: count held cards from the store's held_counts, not the 50 it shows (#594) ([cc14652](https://github.com/bromigos-org/bromigOS/commit/cc1465264d51ddff619eeab59b855a3311f33600))
+- fleet: guided `bromigos fleet setup` in the terminal, resumable (#599) ([ef4d4b6](https://github.com/bromigos-org/bromigOS/commit/ef4d4b6b5aa189be11506b597162e458a5adc514))
+- CI: publish to the AUR from Arch's GHCR image, not a Docker Hub action (#602) ([72b0f17](https://github.com/bromigos-org/bromigOS/commit/72b0f178fddbb46b79cfc08fb00a42016b14b737))
+- bromigos mcp: `runs` with `ghost=` works, and a run's ghost is named (#608) ([d194701](https://github.com/bromigos-org/bromigOS/commit/d1947014575188ab6f2324fcce6f7b78467fa0ef))
+- bromigos-ghost 0.1.6: ghost serve, long waits, hand-offs to the fleet, sessions continued elsewhere (#610) ([cf67ce9](https://github.com/bromigos-org/bromigOS/commit/cf67ce9016093e4e11e2578a93f1c677346d3665))
+- bromigos ghost setup coordinator: sessions can be continued on your other computers (#611) ([3991229](https://github.com/bromigos-org/bromigOS/commit/399122997b438ca5ec0d184df51d660e35fbfa08))
+- connect token: the wait ends at its limit, and a value nothing uses yet is said stored (#609) ([5e9d8c7](https://github.com/bromigos-org/bromigOS/commit/5e9d8c7a777f784835b7c876af1dedb68b117762))
+- Tests leave nothing in the temp folder, and a leftover fails the run (#612) ([431d6e1](https://github.com/bromigos-org/bromigOS/commit/431d6e10d5fbf93ad515759d6e5631b8c0a9e9a2))
+- bromigos mcp: what came of a proposal, in channel and in the same call again (#617) ([72b2bd6](https://github.com/bromigos-org/bromigOS/commit/72b2bd67fafdb1317acbee0805959afd3bc1a0c3))
+- mcp: Company Files in numbers, and what the archive job would move before it moves anything (BROMI-518) (#616) ([f87d4fb](https://github.com/bromigos-org/bromigOS/commit/f87d4fba8300017aa30dd0c6960133b42af19a27))
+- connect site: sign the agents' account in to a website, from a fresh browser profile (BROMI-49) (#615) ([982b32c](https://github.com/bromigos-org/bromigOS/commit/982b32c850ae1a1cd1a06b1bd7c1942428347c7a))
+- bromigos-mcp on a Mac: one download, signed in as the person, kept in the keychain (#613) ([f9fb195](https://github.com/bromigos-org/bromigOS/commit/f9fb19519f5b4d6da1e247fa57f86adf21c825bf))
+- bromigos-ghost 0.1.7, and whole sessions on your other computers (#622) ([d33af40](https://github.com/bromigos-org/bromigOS/commit/d33af4024b4c12b88f8fe73def050db0de1602a0))
+- VECTOR starts, steers and stops builders, and queues their pull requests (#598) ([0ab0b2d](https://github.com/bromigos-org/bromigOS/commit/0ab0b2ddf7e30b733695aee1fe23c82a080d7c99))
+- VECTOR's tools always say why the store refused (#624) ([54a6744](https://github.com/bromigos-org/bromigOS/commit/54a6744538aaccb64b53924f60691431fe514020))
+- Settings shares one DNS repair handler for Doctor and Network (#621) ([5b9d648](https://github.com/bromigos-org/bromigOS/commit/5b9d648767a3c5cfd0246b4d3747b55c9ca803af))
+- Settings › Lab › Doctor ignores Fix while a repair and its refresh run (#632) ([b4276ae](https://github.com/bromigos-org/bromigOS/commit/b4276aec9d248e151d1f19f6c9963e5af1f014d6))
+- CI: the 30 test files the merge queue didn't run (#635) ([bc6d5e6](https://github.com/bromigos-org/bromigOS/commit/bc6d5e62d00ff29ea88ea64826f1a63828fcbba3))
+- Lab board: Next.js 16.4.5 (#639) ([0a35369](https://github.com/bromigos-org/bromigOS/commit/0a3536915780a17ed95a98e4eb49aa7cc8197323))
+- connect site: a browser that can't start says why, and CI signs in with a real one (#636) ([d81df1b](https://github.com/bromigos-org/bromigOS/commit/d81df1b59c35c3d75411983c5d920feb9c13169b))
+- connect site: a slow browser start, and its tests on a busy runner (#643) ([5a67d58](https://github.com/bromigos-org/bromigOS/commit/5a67d58c2393246a742bf13f75835d9ecf3bcad8))
+- Builders and ghosts: the owner, not "he" (#641) ([1135278](https://github.com/bromigos-org/bromigOS/commit/11352782809aed301a20269da702555e5b088a2f))
+- CI: a check that every test runs, and none is skipped unseen (#638) ([0556404](https://github.com/bromigos-org/bromigOS/commit/0556404367d17818019bb116c1cb7172b4084f78))
+- bromigos-ghost 0.1.8: two ghosts at once never change each other's settings (#644) ([100e2cc](https://github.com/bromigos-org/bromigOS/commit/100e2cc740f503365dab100e5dc8c9610d53e67e))
+- The merge line on the Lab board's Flow (#645) ([7f413c5](https://github.com/bromigos-org/bromigOS/commit/7f413c530b1b1e8f7ad6a151a1d2e48323a9a62c))
+- Tickets say how old their list is, and one ticket can be read whole (#627) ([0cf3b09](https://github.com/bromigos-org/bromigOS/commit/0cf3b09224a76d8e58de2a58874df4c3812581f7))
+- board-web: the page job gets 45 minutes (#648) ([d115daf](https://github.com/bromigos-org/bromigOS/commit/d115daf6bf3592ffa13c5445f8ccd5ab7bcd8402))
+- connect site test: wait for the page as long as the command waits for a start (#647) ([dd4dc92](https://github.com/bromigos-org/bromigOS/commit/dd4dc92245af48e60f3e308c3d51b8b1879829c1))
+- ghosts yes: your standing approvals, for one job or ghost at a time (#629) ([87f0e7d](https://github.com/bromigos-org/bromigOS/commit/87f0e7dfdf38f528a226c429fd025d2d2199564d))
+- Builders: the owner's VECTOR may ask, from a message on a verified device (#646) ([4b91168](https://github.com/bromigos-org/bromigOS/commit/4b91168f1adad1601b2c76b5a6a25d43bdac410a))
+- mcp image: test the commit `packages` published, and only an image that holds it (#650) ([3b53c02](https://github.com/bromigos-org/bromigOS/commit/3b53c02ae6ac8704823aa9e1d7b169298d968fb0))
+- Start Ghost in the current project with bromigos code (#654) ([7b28787](https://github.com/bromigos-org/bromigOS/commit/7b28787ecffc059ac282e96d169a6e24b76bbe7b))
+- Builder host: asks the store again each pass, and backs off while it can't (#651) ([d66aac2](https://github.com/bromigos-org/bromigOS/commit/d66aac28b505e84eeb8669a75fe667a9367fac27))
+- CI: the every-test check runs on main too (#660) ([73fd27e](https://github.com/bromigos-org/bromigOS/commit/73fd27ed156b8c84332ff51b10515a4d94069923))
+- bromigos-ghost 0.1.9: its own look, the crew by name, and the real model behind each answer (#661) ([c3f163d](https://github.com/bromigos-org/bromigOS/commit/c3f163d190f527c4ee1132065363d47bc4fc4eff))
+- bromigos lab recovery-key: the key to the lab's encrypted backups, made in one step (#662) ([280b4f0](https://github.com/bromigos-org/bromigOS/commit/280b4f0014e43fa02197b95329af559f06596e4f))
+- bromigos-ghost 0.1.10: a fix release, please update (#663) ([3e0aef0](https://github.com/bromigos-org/bromigOS/commit/3e0aef0e9c049ddcce071624b8a7be32c538c736))
+- bromigos-ghost 0.1.11: a fix release, please update (#668) ([859a632](https://github.com/bromigos-org/bromigOS/commit/859a632e4031b1741118cadc66a9adc6c156f522))
+- connect gcloud: one short command that gives less and says more (BROMI-3350) (#664) ([b6f7e37](https://github.com/bromigos-org/bromigOS/commit/b6f7e3705dfa35355f4ad2f9390955bffcc474d5))
+- connect gcloud: never take a right away on a read that failed (#672) ([87907f1](https://github.com/bromigos-org/bromigOS/commit/87907f10210d10de3e81f494d7c4a814ede430a0))
+- Hardening: git uses a bare repository only when it is named (#673) ([84680e4](https://github.com/bromigos-org/bromigOS/commit/84680e489ecdf258d3c11b19984530466ec2d2ff))
+- Lab board: the follower keeps asking a store that doesn't answer, and says how old its data is (#671) ([f592c84](https://github.com/bromigos-org/bromigOS/commit/f592c84c16428e1720f70c2d8fee801f67114617))
+- bromigos-ghost 0.1.12: ghost --sandbox (#674) ([28b19f7](https://github.com/bromigos-org/bromigOS/commit/28b19f71e4f75b8872075487f37c3b4b11362537))
+- bromigos-ghost 0.1.13: the sandbox's terminal screen is filtered (#675) ([fab0ab3](https://github.com/bromigos-org/bromigOS/commit/fab0ab34d6827271848615bbbe6ba6648714a43b))
+- bromigos lab gateway-keys --rotate and --retire: a new value for one key, the old one working until the second step (#665) ([862b6f8](https://github.com/bromigos-org/bromigOS/commit/862b6f884f3e8c628b131934a36abc00ebfe5841))
+- DRIFTGLASS: one source of tokens for every renderer (#642) ([2571c09](https://github.com/bromigos-org/bromigOS/commit/2571c097ace09c512dfecce20a0f1ba701b4fede))
+- bromigos-ghost 0.1.14: ghost run and the doctor name the crew (#679) ([8f07725](https://github.com/bromigos-org/bromigOS/commit/8f07725e453812955f67651e1d1cd6578830cdd9))
+- ghost setup coordinator: the Lead's monitors run 4 hours by default (BROMI-3188) (#680) ([627300d](https://github.com/bromigos-org/bromigOS/commit/627300d4b4ccf0373937c8348726e4d795bc7683))
+- bromigos-ghost 0.1.15: ghost --sandbox serve, monitors that outlast a restart (#682) ([cf681d4](https://github.com/bromigos-org/bromigOS/commit/cf681d420f57d606826f8a9d10c05ecc92a8f3f2))
+- bromigos-ghost 0.1.16 (#683) ([9ebe6d4](https://github.com/bromigos-org/bromigOS/commit/9ebe6d440dd12406a5524b62981a34b3996a56ce))
+- bromigos-ghost 0.1.17: the CC: steps take turns on more than one Claude plan (#685) ([f911e49](https://github.com/bromigos-org/bromigOS/commit/f911e499662b4ed392695aec4dca05beb6fead33))
+- bromigos-ghost 0.1.18: please update (#686) ([523f27f](https://github.com/bromigos-org/bromigOS/commit/523f27f578c63520cccca8b69a3fcead4e9ee6fa))
+- ghost setup coordinator: the Lead proposes a standing rule the person states (#684) ([55fbbbd](https://github.com/bromigos-org/bromigOS/commit/55fbbbd15e49d7ef23be0f6bc35e515478d0d2f0))
+- bromigos-ghost 0.1.19: company rules, API-key accounts in the sandbox (#687) ([b9e521b](https://github.com/bromigos-org/bromigOS/commit/b9e521b408bea3e7f4a6c0098e4591db2587248e))
+- bromigos-ghost 0.1.20: a security fix for CC: steps, plans in the sandbox (#688) ([e84e5cf](https://github.com/bromigos-org/bromigOS/commit/e84e5cf1d9b8480ea5a8de19fedebe84635ab0f1))
+- Setup turns VECTOR's builders host on (BROMI-3850) (#689) ([771df12](https://github.com/bromigos-org/bromigOS/commit/771df1298ef104af6e5dcf25a37d799ff33c6b9a))
+- manual: place the desktop tour's callouts from the desktop's own layout (#690) ([30e33cc](https://github.com/bromigos-org/bromigOS/commit/30e33cca0ca0259b73d520ff73773ff522077074))
+- bromigos-ghost 0.1.21: your own Claude Code in the sandbox (opt-in) (#699) ([80d67d9](https://github.com/bromigos-org/bromigOS/commit/80d67d9a9b23d6d8324e43741a5dc1c62bf8a9c4))
+- Settings: test that Doctor's and Network's DNS Fix share one repair (#701) ([5c92d37](https://github.com/bromigos-org/bromigOS/commit/5c92d37a3f3138d1ad2809ee7bb742bfead5be87))
+- Builder host: its long poll for asks waits as long as the store holds it (#703) ([f5569fa](https://github.com/bromigos-org/bromigOS/commit/f5569fa68595da5aca9b9fd75616bfdfa5795159))
+- connect gcloud: a non-string logType or an empty/non-string condition is an unread policy (#706) ([64ee909](https://github.com/bromigos-org/bromigOS/commit/64ee909b45619bb7fd6ad9caafd60519b6a0dd3a))
+- Check the Lab console SHIFT tab 50 times in homelab CI (#707) ([ea46aae](https://github.com/bromigos-org/bromigOS/commit/ea46aae72adcff3062ca3ef359b7a3d6565182f1))
+- installer: reject stale renders and show full Server labels in the six-screen review (#709) ([d0046b9](https://github.com/bromigos-org/bromigOS/commit/d0046b9a9d7a8841a572d8daa204e9a4da2466fe))
+- release gate: a later scheduled run that re-ran what failed clears a red push run; image pulls retries rate limits (#719) ([eca5cde](https://github.com/bromigos-org/bromigOS/commit/eca5cdee7d1cee2dced37491a16dc36f63a9c72a))
+
+### VECTOR (bromigos-vector)
+
+#### Added
+
+- VECTOR starts at login and comes back after a crash (bromigos-vector.service) (#60) ([f760fdf](https://github.com/bromigos-org/vector/commit/f760fdf7e61e5131c3a8ef4d5f925ebc78dfe421))
+- Memory corrections, a nightly view of the memories corrected in the last day (#35) (#67) ([db1cd3a](https://github.com/bromigos-org/vector/commit/db1cd3afc1638e20e75d1bd3ffe8257a10b1faa5))
+
+#### Docs
+
+- docs: explain how memory corrections preserve original quotes (#69) ([a6663fb](https://github.com/bromigos-org/vector/commit/a6663fb1f581637867728db08c1ed3fc66194e40))
+
+#### Other
+
+- Keep VECTOR's draft check to the owner's exact request (#59) ([558f2f3](https://github.com/bromigos-org/vector/commit/558f2f3f1c85535447fbb27182690818d2d5dd39))
+- Recall the correction in place of a note corrected once (#61) (#62) ([9535d8c](https://github.com/bromigos-org/vector/commit/9535d8c90d00ebcd44239bbf272cec7d6a6d2d56))
+- CI: run the memory corrections and draft scope tests offline (BROMI-426, BROMI-2674) (#63) ([1555031](https://github.com/bromigos-org/vector/commit/15550313a98c2b979b485fdfc7c293afa166d9f5))
+- Keep a corrected memory's original quote, linked both ways (#34) (#64) ([e4d5308](https://github.com/bromigos-org/vector/commit/e4d53088031fa14dbbd47cd114fa689ad9c42481))
+- Shift: "show me GS-12" opens one session on a screen, and changes nothing (BROMI-989) (#65) ([c4d6303](https://github.com/bromigos-org/vector/commit/c4d6303a3087a362fcf649dbe3381ca20b46da54))
+- CI: Arch from GHCR, not Docker Hub; a check that every CI image pulls (#66) ([d473337](https://github.com/bromigos-org/vector/commit/d473337350c1fbe49f64aa307ac307089fce0eff))
+- VECTOR explains a burst of lab alarms once, and names himself at the gateway (#72) ([fdfde96](https://github.com/bromigos-org/vector/commit/fdfde96cdcd1d8db7dd4a7e9190bd7f794f4fb82))
+- media: the console picture is fresh again, checked against a new render of the current code (#74) ([4d34f88](https://github.com/bromigos-org/vector/commit/4d34f88263192b4440192fa9ce0d761b1e2f02a5))
+- README: explain that VECTOR gives a burst of lab alarms one explanation (#76) ([800c9f6](https://github.com/bromigos-org/vector/commit/800c9f6686afcef0987bccd055dcfd1fb737842d))
+- README: give each diagram a caption that asks and answers one question (#78) ([cc30681](https://github.com/bromigos-org/vector/commit/cc306817481419a1ad830966077a08807655590c))
+- Document automatic VECTOR service restarts after upgrades (#82) ([b561c01](https://github.com/bromigos-org/vector/commit/b561c01107321d3dd7f1f7d5cd19846e3eb05a2d))
+- Explain how VECTOR identifies itself at the model gateway (#84) ([a7d1ea8](https://github.com/bromigos-org/vector/commit/a7d1ea87a4db11f9455b77d0505cece0da0732fb))
+- Show me a ticket: the event feed carries its state and its pull request's link (#86) ([a11c5c0](https://github.com/bromigos-org/vector/commit/a11c5c04df2eb63ef46c2ff4ec3a693b605cd891))
+
 ## [0.1.9] - 2026-12-14
 <!-- release: 0.1.9 -->
 
