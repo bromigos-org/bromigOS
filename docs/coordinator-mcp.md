@@ -184,6 +184,18 @@ Each of the four also takes `owner_proof`: ghost's own signature on that one cal
 Each of the four takes `evidence: {room, event_id}`: only when the owner asked for this in a message, the room and event of the owner's message that asked for this, as the bridge gave them. It is sent as the header `Vector-Evidence: <room> <event_id>`, never in the body, the audit line or an answer; a wrong shape (a room `!…:server`, an event `$…`, no spaces) is refused before the store is asked.
 | `task` (a read) | this computer's task files | where a long write stands, by its `task_id` |
 
+### Routing an owner's ask (`route_ask`)
+
+The coordinator's Lead turns every separate thing the owner asks for into a ticket the same turn, even one far from the conversation's topic (the coordinator rules, `bromigos ghost setup coordinator`). `route_ask` says where each one is worked, so the rule is code and the same every time ([lib/bromigos_route.py](../lib/bromigos_route.py)):
+
+| Route | When | Then |
+|---|---|---|
+| `owner` | `needs` names `money`, `legal`, `secret` (one only the owner holds or may change) or `arming`; or the title, why, done-when or his own words (`asked`) use the builders' reserved words (`builders.RESERVED_WORDS`), plain money words (pay, buy, purchase, invoice, refund) or "send it as me" | the ticket is filed and waits for his answer ("Who can start it: Not yet: it follows the owner's answer") |
+| `local` | `needs` names `this_computer`, `screen`, `owner_device`, `workstation`, `local_secret`, `hardware`, `engine` or `lab`; the repository is the engine's (builders.toml `repos.engine`, or `BROMIGOS_ENGINE_REPOS`); the words name this computer's things (a screenshot, Hyprland, dotfiles, the keyring, "my phone"); or the fleet is `full` (every work slot in use) or `stuck` (no ghost started work on the last two days while cards wait for one) | the ticket is filed saying it needs a builder, not a ghost (so the lead's grooming never hands it to one), then `start_builder` on it (`kind` lab for `lab`, engine for engine work) |
+| `fleet` | anything else: product work in a repository the fleet may change | the ticket is filed with its `repo:` label, decision-ready; the lead's grooming hands it to a ghost |
+
+Only a fleet route reads the company's `flow` (for its room); the owner's matters and this computer's never do, and a flow that can't be read leaves the fleet as the route, with a note. `route_ask` writes nothing. Its answer has the `route`, the `reason`, the `ticket_line` (the route and its reason, which the ticket's why carries after the owner's own words and the date), the one line to tell him (`say`: "Filed {ref} → fleet", "→ builder here", "→ yours to decide: <why>") and `steps`: the `act` calls to make in order, `file_ticket` (keyed `ask/<date>/<hash of company, repository and title>`, so the same ask is filed once; his words lose anything that looks like a secret first) and, for `local`, `start_builder`, whose `card` is `{ref}`: the ref `file_ticket` answered. The ticket's text ends with `Repository: <repo>`, which the lead's grooming reads first; over a person's delegation `file_ticket` takes no labels and answers a task, whose ref goes in place of `{ref}` (the `notes` say so). With `tracked` (the ask's ticket already exists) nothing is filed. A secret kept on this computer (`local_secret`) is a builder's, not the owner's, but the builder host refuses an ask whose words speak of secrets or the other reserved matters: the answer's `notes` say to word the ticket without them. Sending as the owner is his as well (the reserved words): no ghost or builder may, so it is filed for him. `start_builder` still needs what shows the ask is the owner's, as its own description says.
+
 ### Long writes are tasks
 
 A write whose work outlives its call (a job run now: the shift doctor's checks, a scheduled run) answers at once with a `task_id`, and a follower in the server reads the job (`GET /v1/t/{c}/schedules/{id}`) every 20 seconds until the run asked for has an outcome (completed, with the run: outcome, summary, its record) or the store refuses it (failed, with why); 45 minutes without an outcome reads as failed. Tasks are files in `$XDG_STATE_HOME/bromigos/mcp-tasks/` (0600, kept 24 hours), so any process of the user reads the same task: nothing is kept in a session.
@@ -208,6 +220,7 @@ What stays the owner's is the store's to refuse: an owner's direction to VECTOR 
 
 ```
 PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p test_coordinator_mcp.py
+PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p test_route.py
 ```
 
 CI runs them in the ghosts tests job, with `python-mcp`; without the SDK the stdio tests are skipped, and without `jsonschema` (the SDK brings it) the answers aren't held to their output schemas.

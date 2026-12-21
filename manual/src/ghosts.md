@@ -1176,7 +1176,13 @@ says "kept" for each part that was already right. In order, it:
    code works in its own git worktree, every GitHub write goes through your push wrapper
    (`--wrapper`), and no job ever merges. When you state a standing rule ("from now on ..."), the
    Lead proposes it as a company rule through VECTOR's tools the same turn, so it isn't lost when the
-   session ends. `--also-read FILE` adds rules files of your own;
+   session ends. Every separate thing you ask for, even in passing and off the topic, becomes a
+   ticket the same turn while the conversation goes on, and the Lead tells you each in one line
+   ("Filed EXA-12 → fleet"). Your fleet takes product work; a builder on this computer takes what
+   needs this computer (a desktop render, your devices, this workstation's setup, secrets kept here,
+   hardware) or files no ghost may change, and anything when the fleet is stuck or full. You are
+   asked only about money, legal matters, a secret only you hold, or arming.
+   `--also-read FILE` adds rules files of your own;
 4. lets ghost's Lead run commands (`jobs.lead.shell: "full"`), so it watches CI and merge
    loops itself with background shells and monitors that wake it when something happens
    (ghost 0.1.6 or later); a push or a merge is still refused. Its monitors run up to 4 hours

@@ -600,6 +600,95 @@ class WriteTools(Base):
         self.assertFalse((self.root / "state" / "bromigos" / "mcp-audit.jsonl").exists())
 
 
+class RouteAsk(Base):
+    """route_ask (lib/bromigos_route.py): where an owner's ask is worked, read against the company's flow, and the calls
+    that file and start it. It changes nothing."""
+    ASK = {"company": "example-co", "title": "Make the calendar show the whole week", "why": "People miss Sunday's events.",
+           "done_when": "The week view shows seven days.", "asked": "oh and the calendar should show the whole week", "repo": "brodec"}
+
+    def test_product_work_goes_to_the_fleet_after_reading_its_flow(self):
+        failed, got = self.call("act", {"tool": "route_ask", "arguments": self.ASK})
+        self.assertFalse(failed, got)
+        got = got["answer"]
+        self.assertEqual((got["route"], got["fleet"]["state"]), ("fleet", "ok"))
+        self.assertEqual(got["say"], "Filed {ref} → fleet")
+        self.assertEqual([s["tool"] for s in got["steps"]], ["file_ticket"])
+        self.assertIn(got["ticket_line"], got["steps"][0]["arguments"]["why"])
+        self.assertIn("/v1/stats", [p for _m, p, _q in self.asked()])
+        self.assertFalse([m for m, _p, _q in self.asked() if m != "GET"], "routing writes nothing")
+        # the steps are the file_ticket call as it is made: its arguments fit the tool
+        self.assertEqual(T.fit("file_ticket", got["steps"][0]["arguments"]), got["steps"][0]["arguments"])
+
+    def test_a_full_fleet_sends_it_to_a_builder_here(self):
+        fleet = dict(F.STATS["fleet"], slots={"in_use": 6, "capacity": 6})
+        with unittest.mock.patch.dict(F.STATS, {"fleet": fleet}):
+            failed, got = self.call("route_ask", self.ASK)
+        self.assertFalse(failed, got)
+        self.assertEqual((got["route"], got["reason"]), ("local", "the fleet is out of room: every work slot is in use (6 of 6)"))
+        self.assertEqual(got["say"], "Filed {ref} → builder here")
+        self.assertEqual([s["tool"] for s in got["steps"]], ["file_ticket", "start_builder"])
+        start = dict(got["steps"][1]["arguments"], card="EXA-41")
+        self.assertEqual(T.fit("start_builder", start), start)
+
+    def test_needs_of_this_computer_and_the_owners_matters_read_no_flow(self):
+        failed, got = self.call("route_ask", dict(self.ASK, needs=["screen"]))
+        self.assertFalse(failed, got)
+        self.assertEqual(got["route"], "local")
+        failed, got = self.call("route_ask", dict(self.ASK, title="Buy a second GPU", needs=["money"]))
+        self.assertEqual((got["route"], got["say"]), ("owner", "Filed {ref} → yours to decide: it spends or moves money"))
+        self.assertEqual([s["tool"] for s in got["steps"]], ["file_ticket"])
+        self.assertNotIn("/v1/stats", [p for _m, p, _q in self.asked()])
+
+    def test_the_owners_own_words_are_read_for_his_matters(self):
+        failed, got = self.call("route_ask", dict(self.ASK, title="Write to the landlord", why="He asked.", done_when="It is sent.",
+                                                  asked="send it as me to the landlord", repo=None))
+        self.assertFalse(failed, got)
+        self.assertEqual(got["route"], "owner")
+        self.assertIn("send it as me", got["reason"])
+
+    def test_the_longest_ask_still_fits_a_persons_filing(self):
+        big = dict(self.ASK, title="t" * 120, why="w" * 1200, done_when="d" * 800, asked="a" * 600, repo="r" * 45)
+        failed, got = self.call("route_ask", big)
+        self.assertFalse(failed, got)
+        filing = got["steps"][0]["arguments"]
+        self.assertLessEqual(len(filing["title"]) + len(filing["why"]) + len(filing["done_when"]), 3800)
+        self.assertLessEqual(len(filing["why"]), T.TOOLS["file_ticket"][2]["properties"]["why"]["maxLength"])
+
+    def test_the_engine_repository_is_a_builders(self):
+        tools = self.tools()
+        tools.environ = dict(tools.environ, BROMIGOS_ENGINE_REPOS="engine-repo")
+        failed, got = tools.call("route_ask", dict(self.ASK, repo="engine-repo"))
+        self.assertFalse(failed, got)
+        self.assertEqual((got["route"], got["kind"]), ("local", "engine"))
+
+    def test_a_flow_that_cant_be_read_still_routes_to_the_fleet(self):
+        self.store_state.down = True
+        failed, got = self.call("route_ask", dict(self.ASK, tracked="EXA-7"))
+        self.assertFalse(failed, got)
+        self.assertEqual((got["route"], got["fleet"]["state"], got["steps"]), ("fleet", "unknown", []))
+        self.assertEqual(got["say"], "Filed EXA-7 → fleet")
+        self.assertTrue(got["notes"][0].startswith("the fleet's state is unknown"))
+
+    def test_a_persons_delegation_files_without_labels_and_follows_the_task(self):
+        def make():
+            st = G.Store(self.url, token=lambda: "seat-token", refresh=lambda used=None: None, cache=G.Cache(self.root / "c", self.url))
+            st.offline_ok = False
+            return st, {"url": self.url, "company": None}
+        person = T.Tools(make, environ={"XDG_STATE_HOME": str(self.root / "state")}, spawn=self.works.append, person=True)
+        failed, got = person.call("route_ask", dict(self.ASK, needs=["screen"]))
+        self.assertFalse(failed, got)
+        filing = got["steps"][0]["arguments"]
+        self.assertNotIn("labels", filing)
+        self.assertTrue(filing["why"].endswith("Repository: brodec"))
+        self.assertIn("file_ticket answers a task_id", " ".join(got["notes"]))
+        self.assertEqual(T.fit("file_ticket", filing), filing)
+
+    def test_bad_needs_are_refused_before_anything_is_read(self):
+        failed, got = self.call("route_ask", dict(self.ASK, needs=["teleport"]))
+        self.assertTrue(failed)
+        self.assertEqual(self.asked(), [])
+
+
 class CallsAndDocuments(Base):
     """A company's calls and documents, through the company's broker: the seat's alone, recorded like a write."""
     posted = WriteTools.posted
