@@ -28,6 +28,9 @@ packaging/
   herdr/, ttf-geist/, ttf-geist-mono/, mediamtx/, 1password/, paru/, xpadneo-dkms/
                            software Arch's repositories don't carry, built from upstream
                            sources pinned by checksum
+  shellcheck-bin/, pandoc-bin/
+                           upstream's static ShellCheck and pandoc, in place of Arch's
+                           Haskell builds (below)
   oo7/                     the keyring, newer than Arch's own (below)
   bromigos-ghost/          ghost, the coding agent in your terminal, from bromigos-org/ghost (below)
   ci/publish.sh            build, sign, add to the database, upload, prune
@@ -74,6 +77,7 @@ packages. That table is generated from these PKGBUILDs.
 | `bromigos-manual` | The manual as HTML in `/usr/share/doc/bromigos/manual/`, which Settings opens | `manual/` |
 | `bromigos-board-web` | The Lab board's page in `/usr/share/bromigos-board/web/`, a static export the server's Caddy serves (docs/board.md) | `board/web/` |
 | `herdr`, `ttf-geist`, `ttf-geist-mono`, `mediamtx`, `1password`, `paru`, `xpadneo-dkms` | Upstream software, built here so no install needs an AUR helper (`1password` stays off the public mirror) | upstream sources, pinned by checksum |
+| `shellcheck-bin`, `pandoc-bin` | ShellCheck and pandoc without Haskell: upstream's static releases, in place of Arch's `shellcheck` and `pandoc-cli` | upstream's release tarballs, pinned by checksum |
 | `oo7` | The keyring that keeps sign-ins: the Secret Service and the PAM module that unlocks it at login | upstream's source at a pinned commit |
 | `bromigos-ghost` | ghost, the coding agent in your terminal: `/usr/bin/ghost` and `/usr/lib/ghost-shift/harness/` | [bromigos-org/ghost](https://github.com/bromigos-org/ghost) at a pinned commit |
 
@@ -113,6 +117,24 @@ Some packages need a closer look.
     recipe was added.
   - Its licences are GPL-2.0-only (the module) and GPL-3.0-or-later (the rest), installed
     in `/usr/share/licenses/xpadneo-dkms/`.
+- **shellcheck-bin** and **pandoc-bin** are ShellCheck and pandoc as upstream's own
+  static releases. Arch builds `shellcheck` and `pandoc-cli` (which Zettlr depends on)
+  against its Haskell packages, ghc-libs and some two hundred haskell-*, which change with
+  almost every update; these two depend on nothing.
+  - They're the AUR's recipes at the AUR's versions, 0.12.0-1 and 3.15-1, so ones built
+    from the AUR stay in place. The differences: x86_64 only, SHA-256 checksums (the AUR's
+    match the same files), a `check()` that runs the binary, and the licence files in
+    `/usr/share/licenses/`. pandoc's data files come from its tagged source, as the AUR's
+    recipe does.
+  - `pandoc-bin` provides `pandoc` and `pandoc-cli`, so Zettlr is satisfied; each
+    conflicts with the package it stands in for.
+  - The migration `20261221120000-haskell-free-tools` swaps them in on `bromigos update`
+    where Arch's are installed, in one pacman transaction, then removes the Haskell
+    packages nothing needs any more (orphans, and what only they needed). Nothing that
+    isn't Haskell is removed, and a Haskell package you installed, or that something else
+    still needs (ghc, xmonad, ...), stays.
+  - Licences: GPL-3.0-only (ShellCheck) and GPL-2.0-or-later (pandoc), the unmodified
+    upstream releases, linked from the recipes.
 - **herdr** needs zig 0.16.0 exactly to build: its terminal library, libghostty-vt,
   refuses any other version. Arch's `zig` has moved on to 0.17.0, so the recipe downloads
   Zig's own 0.16.0 release from ziglang.org, pinned by checksum like the source, and

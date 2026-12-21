@@ -1,0 +1,64 @@
+# Maintainer: bromigOS <packages@bromigos.org>
+#
+# Pandoc, the document converter, as upstream's own static release: one binary, no Haskell
+# libraries. Arch's `pandoc-cli` is built against its Haskell packages (ghc-libs, hslua-cli
+# and some two hundred haskell-*), which change with almost every update; this one depends
+# on nothing. Zettlr needs pandoc-cli: this provides it (`pandoc-cli=$pkgver`), so Zettlr
+# keeps working. A migration (20261221120000-haskell-free-tools) swaps it in for Arch's on
+# machines that have that one, then removes the Haskell packages nothing needs any more.
+#
+# Adapted from the AUR's pandoc-bin PKGBUILD (3.15-1), with the same pkgver-pkgrel, so one
+# built from the AUR's recipe is the same version and pacman leaves it as it is.
+# Differences: x86_64 only (the repository's one architecture), a check() that runs the
+# binary, and pandoc's licence files go in /usr/share/licenses. The release binary doesn't
+# carry the data files (templates, the reference documents), so they come from the tagged
+# source, as the AUR's recipe does. Upstream: jgm/pandoc, GPL-2.0-or-later; both tarballs
+# are unmodified, pinned by checksum.
+
+pkgname=pandoc-bin
+pkgver=3.15
+pkgrel=1
+pkgdesc='Conversion between documentation formats'
+arch=('x86_64')
+url='https://pandoc.org'
+license=('GPL-2.0-or-later')
+provides=("pandoc=$pkgver" "pandoc-cli=$pkgver")
+conflicts=('pandoc-cli')
+optdepends=(
+  'pandoc-crossref: for numbering figures, equations, tables and cross-references to them with pandoc-crossref filter'
+  'texlive-context: for pdf output using context engine'
+  'groff: for pdf output using pdfroff engine'
+  'python-weasyprint: for pdf output using weasyprint engine'
+  'typst: for pdf output using typst engine'
+  'tectonic: for pdf output using tectonic engine'
+  'texlive-fontsrecommended: for pdf output using latex or xelatex engines'
+  'texlive-latex: for pdf output using pdflatex engine'
+  'texlive-xetex: for pdf output using xelatex engine'
+)
+options=('!debug' '!strip')
+source=("$pkgname-$pkgver.tar.gz::https://github.com/jgm/pandoc/archive/${pkgver}.tar.gz"
+        "https://github.com/jgm/pandoc/releases/download/${pkgver}/pandoc-${pkgver}-linux-amd64.tar.gz")
+sha256sums=('c41e209961b9efa4323996253178e2f649920c780539de7f4625db49c31cbb50'
+            'b1b952cf00581713d9141f571b1855bc40fc766061ea97e51bba6f48efa0ddac')
+
+check() {
+  "pandoc-${pkgver}/bin/pandoc" --version | head -1 | grep -qx "pandoc ${pkgver}"
+  printf '# hi\n' | "pandoc-${pkgver}/bin/pandoc" -f markdown -t html | grep -q '<h1 id="hi">hi</h1>'
+}
+
+package() {
+  cd "pandoc-${pkgver}"
+
+  mkdir -p "$pkgdir/usr/share/pandoc"
+  cp -R bin share "$pkgdir/usr"
+  cp -R data citeproc "$pkgdir/usr/share/pandoc/"
+  cp COPYRIGHT MANUAL.txt "$pkgdir/usr/share/pandoc/"
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname/" COPYING.md COPYRIGHT
+
+  bin/pandoc --completion=bash |
+    install -Dm644 /dev/stdin "$pkgdir/usr/share/bash-completion/completions/pandoc"
+  bin/pandoc --completion=zsh |
+    install -Dm644 /dev/stdin "$pkgdir/usr/share/zsh/site-functions/_pandoc"
+  bin/pandoc --completion=fish |
+    install -Dm644 /dev/stdin "$pkgdir/usr/share/fish/vendor_completions.d/pandoc.fish"
+}

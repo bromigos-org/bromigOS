@@ -1,0 +1,38 @@
+# Maintainer: bromigOS <packages@bromigos.org>
+#
+# ShellCheck, the shell script checker, as upstream's own static release: one binary, no
+# Haskell libraries. Arch's `shellcheck` is built against its Haskell packages (ghc-libs and
+# a few dozen haskell-*), which change with almost every update; this one depends on nothing.
+# A migration (20261221120000-haskell-free-tools) swaps it in for Arch's on machines that
+# have that one, then removes the Haskell packages nothing needs any more.
+#
+# Adapted from the AUR's shellcheck-bin PKGBUILD (0.12.0-1; silvio, katt), with the same
+# pkgver-pkgrel, so one built from the AUR's recipe is the same version and pacman leaves it
+# as it is. Differences: x86_64 only (the repository's one architecture), a SHA-256
+# checksum like the other recipes here (the AUR's SHA-512 of the same file matches), and the
+# licence file and the man page from the release go in too. Upstream: koalaman/shellcheck,
+# GPL-3.0-only; the release tarball is unmodified, pinned by checksum.
+
+pkgname=shellcheck-bin
+pkgver=0.12.0
+pkgrel=1
+pkgdesc='Shell script analysis tool (binary release, static)'
+arch=('x86_64')
+url='https://shellcheck.net'
+license=('GPL-3.0-only')
+provides=('shellcheck')
+conflicts=('shellcheck' 'shellcheck-git' 'shellcheck-git-static')
+options=('!debug' '!strip')
+source=("https://github.com/koalaman/shellcheck/releases/download/v${pkgver}/shellcheck-v${pkgver}.linux.x86_64.tar.xz")
+sha256sums=('28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754')
+
+check() {
+  "shellcheck-v${pkgver}/shellcheck" --version | grep -qx "version: ${pkgver}"
+}
+
+package() {
+  cd "shellcheck-v${pkgver}"
+  install -Dm755 shellcheck "$pkgdir/usr/bin/shellcheck"
+  install -Dm644 shellcheck.1 "$pkgdir/usr/share/man/man1/shellcheck.1"
+  install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/$pkgname/LICENSE.txt"
+}
