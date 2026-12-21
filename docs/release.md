@@ -154,10 +154,12 @@ before it creates it.
 
 - **No release from a red main.** release-prepare checks that every workflow's newest
   finished push run on main is green, in both repositories. A red push run counts as
-  cleared when a later scheduled or by-hand run on main passed: until 2026-12-21 one
-  rate-limited push run of image pulls (2026-12-16) held every release, behind a day of
-  green scheduled runs. A red scheduled run blocks nothing; its own watchers report it.
-  image pulls also tries a rate-limited pull again after 30, 60 and 120 seconds. Release waits for the merge
+  cleared only by a later scheduled or by-hand run of the same workflow, on that commit or
+  one after it on main, in which every job that failed succeeded; a run that skipped the
+  failed job clears nothing. Until 2026-12-21 one rate-limited push run of image pulls
+  (2026-12-16) held every release, behind a day of green scheduled runs. A red scheduled
+  run blocks nothing; its own watchers report it. image pulls also tries a rate-limited
+  pull again after 30, 60 and 120 seconds, five minutes at most per run. Release waits for the merge
   commit's own runs and checks again before tagging. While it waits, its log names each
   run it waits on, how long that run has been going and its link. When it refuses, the
   run's summary says which workflow, job and step failed, the package being built, and

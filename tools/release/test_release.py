@@ -348,41 +348,66 @@ class Refusals(unittest.TestCase):
         self.assertEqual(release.waiting_line("c3552b3e", [run], now),
                          "release: waiting on c3552b3 for packages (in_progress, 27 min: https://github.com/o/r/actions/runs/1)")
 
-class NewestMainRun(unittest.TestCase):
-    """main's verdict for one workflow: its newest push run, unless a later scheduled or by-hand
-    run on main passed (2026-12-21: image pulls' rate-limited push run of 12-16)."""
+class ClearingRun(unittest.TestCase):
+    """A red push run on main is cleared only by a later scheduled or by-hand run of the same workflow,
+    on that commit or one after it, in which every job that failed succeeded (2026-12-21: image pulls'
+    rate-limited push run of 12-16, behind a day of green scheduled runs)."""
+
+    RED = {"id": 1, "event": "push", "conclusion": "failure", "created_at": "2026-12-16T21:52:02Z", "head_sha": "a" * 40}
+    JOBS = {1: [{"name": "No CI image from Docker Hub", "conclusion": "success"},
+                {"name": "Every CI image pulls on GitHub's runners", "conclusion": "failure"}]}
 
     @staticmethod
-    def made(i, event, conclusion, at):
-        return {"id": i, "event": event, "conclusion": conclusion, "created_at": at, "head_sha": f"{i:07x}"}
+    def made(i, at, sha="b" * 40, conclusion="success", event="schedule"):
+        return {"id": i, "event": event, "conclusion": conclusion, "created_at": at, "head_sha": sha}
 
-    def test_a_later_green_schedule_clears_a_red_push(self):
-        runs = [self.made(3, "schedule", "success", "2026-12-21T15:09:26Z"),
-                self.made(2, "schedule", "failure", "2026-12-20T21:33:26Z"),
-                self.made(1, "push", "failure", "2026-12-16T21:52:02Z")]
-        self.assertEqual(release.newest_main_run(runs)["id"], 3)
+    def clear(self, cands, jobs, after=lambda sha: True):
+        all_jobs = {**self.JOBS, **jobs}
+        return release.clearing_run(self.RED, cands, lambda r: all_jobs.get(r["id"], []), after)
 
-    def test_a_red_push_with_no_green_after_it_stands(self):
-        runs = [self.made(2, "schedule", "failure", "2026-12-20T21:33:26Z"),
-                self.made(1, "push", "failure", "2026-12-16T21:52:02Z"),
-                self.made(0, "schedule", "success", "2026-12-15T10:00:00Z")]
-        self.assertEqual(release.newest_main_run(runs)["id"], 1)
+    def passed(self, *names, skipped=()):
+        return [{"name": n, "conclusion": "success"} for n in names] + [{"name": n, "conclusion": "skipped"} for n in skipped]
 
-    def test_a_red_schedule_adds_nothing(self):
-        runs = [self.made(2, "schedule", "failure", "2026-12-21T19:51:00Z"),
-                self.made(1, "push", "success", "2026-12-20T14:23:00Z")]
-        self.assertEqual(release.newest_main_run(runs)["id"], 1)
+    def test_a_later_run_that_passed_the_failed_job_clears_it(self):
+        cands = [self.made(2, "2026-12-20T21:33:26Z", conclusion="failure"), self.made(3, "2026-12-21T15:09:26Z")]
+        got = self.clear(cands, {3: self.passed("No CI image from Docker Hub", "Every CI image pulls on GitHub's runners")})
+        self.assertEqual(got["id"], 3)
 
-    def test_no_push_run_is_no_verdict(self):
-        self.assertIsNone(release.newest_main_run([self.made(1, "schedule", "failure", "2026-12-21T17:55:00Z")]))
+    def test_a_later_run_that_skipped_the_failed_job_clears_nothing(self):
+        got = self.clear([self.made(3, "2026-12-21T15:09:26Z")],
+                         {3: self.passed("No CI image from Docker Hub", skipped=["Every CI image pulls on GitHub's runners"])})
+        self.assertIsNone(got)
 
-    def test_cancelled_pull_request_and_workflow_run_events_do_not_count(self):
-        runs = [self.made(4, "push", "cancelled", "2026-12-21T20:00:00Z"),
-                self.made(3, "workflow_run", "success", "2026-12-21T19:00:00Z"),
-                self.made(2, "pull_request", "success", "2026-12-21T18:00:00Z"),
-                self.made(1, "push", "failure", "2026-12-16T21:52:02Z")]
-        self.assertEqual(release.newest_main_run(runs)["id"], 1)
+    def test_an_older_commit_clears_nothing(self):
+        got = self.clear([self.made(3, "2026-12-21T15:09:26Z", sha="c" * 40)],
+                         {3: self.passed("Every CI image pulls on GitHub's runners")}, after=lambda sha: sha != "c" * 40)
+        self.assertIsNone(got)
 
+    def test_a_run_from_before_the_red_one_clears_nothing(self):
+        got = self.clear([self.made(3, "2026-12-15T10:00:00Z")], {3: self.passed("Every CI image pulls on GitHub's runners")})
+        self.assertIsNone(got)
+
+    def test_a_red_run_with_no_failed_job_named_stands(self):
+        red_jobs = {1: [{"name": "x", "conclusion": "success"}]}
+        got = release.clearing_run(self.RED, [self.made(3, "2026-12-21T15:09:26Z")],
+                                   lambda r: red_jobs.get(r["id"], self.passed("x")), lambda sha: True)
+        self.assertIsNone(got)
+
+    def test_the_api_calls_ask_for_later_successful_runs_on_main(self):
+        asked = []
+        def api(path):
+            asked.append(path)
+            if "/runs?" in path:
+                return {"workflow_runs": [self.made(3, "2026-12-21T15:09:26Z")] if "event=schedule" in path else []}
+            if "/compare/" in path:
+                return {"status": "ahead"}
+            return {"jobs": self.JOBS[1] if "/runs/1/" in path else self.passed("Every CI image pulls on GitHub's runners")}
+        got = release.later_clearing_run("o/r", 42, self.RED, api=api)
+        self.assertEqual(got["id"], 3)
+        runs = [p for p in asked if "/runs?" in p]
+        self.assertTrue(all("branch=main" in p and "status=success" in p and "created=%3E2026-12-16T21:52:02Z" in p for p in runs), runs)
+        self.assertEqual({p.split("event=")[1].split("&")[0] for p in runs}, {"schedule", "workflow_dispatch"})
+        self.assertTrue(any(p.endswith("/compare/" + "a" * 40 + "..." + "b" * 40) for p in asked))
 
 if __name__ == "__main__":
     unittest.main()

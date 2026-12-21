@@ -800,26 +800,52 @@ def waiting_line(sha, runs, now):
     return f"release: waiting on {sha[:7]} for " + "; ".join(parts)
 
 
-# A workflow's verdict on main is its newest finished push run, as always, unless a later run on
-# main (the schedule's, or one by hand) passed: that one has seen main since. Until 2026-12-21 a
+# A workflow's verdict on main is its newest finished push run, as always, unless a later run of the
+# same workflow on main (the schedule's, or one by hand) re-ran what failed and passed it: on the same
+# commit or one after it, and every job that failed in the push run succeeded there. Until 2026-12-21 a
 # red push run stood however many green scheduled runs came after it (image pulls: one push run on
-# 2026-12-16 that public.ecr.aws rate-limited held every release until 12-21). A red scheduled run
-# adds nothing: the nightlies and publishing jobs answer to their own watchers, as before.
-LATER_EVENTS = {"schedule", "workflow_dispatch"}
-SETTLED = lambda r: r.get("conclusion") not in ("cancelled", "stale")
+# 2026-12-16 that public.ecr.aws rate-limited held every release until 12-21). A red scheduled run adds
+# nothing: the nightlies and publishing jobs answer to their own watchers, as before. A later run that
+# skipped the failed job (brodec-lab skips its chart tests on the schedule) clears nothing.
+LATER_EVENTS = ("schedule", "workflow_dispatch")
+BAD_JOB = ("failure", "timed_out", "startup_failure")
 
 
-def newest_main_run(runs):
-    """The run that says what main is (see above), or None when no push run has finished."""
-    when = lambda r: (r.get("run_started_at") or r.get("created_at") or "", r["id"])
-    pushes = [r for r in runs if r.get("event") == "push" and SETTLED(r)]
-    if not pushes:
-        return None
-    last = max(pushes, key=when)
-    if last["conclusion"] in GREEN:
-        return last
-    later = [r for r in runs if r.get("event") in LATER_EVENTS and r.get("conclusion") in GREEN and when(r) > when(last)]
-    return max(later, key=when) if later else last
+def failed_job_names(jobs):
+    return {j["name"] for j in jobs if j.get("conclusion") in BAD_JOB}
+
+
+def clearing_run(red, candidates, jobs_of, descends):
+    """The newest candidate run that clears the red push run, or None. candidates: later runs of the
+    same workflow on main, any order; jobs_of(run) -> its jobs; descends(sha) -> whether that commit is
+    the red run's commit or comes after it on main."""
+    failed = failed_job_names(jobs_of(red))
+    if not failed:
+        return None  # nothing named failed (a startup failure): nothing to compare
+    for run in sorted(candidates, key=lambda r: (r.get("created_at") or "", r["id"]), reverse=True):
+        if run.get("conclusion") != "success" or (run.get("created_at") or "") <= (red.get("created_at") or ""):
+            continue
+        if not descends(run["head_sha"]):
+            continue
+        done = {j["name"]: j.get("conclusion") for j in jobs_of(run)}
+        if all(done.get(name) == "success" for name in failed):
+            return run
+    return None
+
+
+def later_clearing_run(repo, wid, red, api=None):
+    api = api or gh_api
+    cands = []
+    for event in LATER_EVENTS:
+        cands += api(f"repos/{repo}/actions/workflows/{wid}/runs?branch=main&event={event}"
+                     f"&status=success&created=%3E{red['created_at']}&per_page=20")["workflow_runs"]
+    jobs_of = lambda r: api(f"repos/{repo}/actions/runs/{r['id']}/jobs?filter=latest&per_page=100")["jobs"]
+    def descends(sha):
+        if sha == red["head_sha"]:
+            return True
+        cmp = api(f"repos/{repo}/compare/{red['head_sha']}...{sha}")
+        return (cmp or {}).get("status") in ("ahead", "identical")
+    return clearing_run(red, cands, jobs_of, descends)
 
 
 def ci_green_cmd(a):
@@ -852,12 +878,18 @@ def ci_green_cmd(a):
     for w in wfs:
         if w["state"] != "active" or w["name"] in IGNORED_WORKFLOWS:
             continue
-        runs = gh_api(f"repos/{repo}/actions/workflows/{w['id']}/runs?branch=main"
-                      "&status=completed&per_page=30")["workflow_runs"]
-        last = newest_main_run(runs)
+        runs = gh_api(f"repos/{repo}/actions/workflows/{w['id']}/runs?branch=main&event=push"
+                      "&status=completed&per_page=20")["workflow_runs"]
+        last = next((r for r in runs if r["conclusion"] not in ("cancelled", "stale")), None)
         if last is None:
             continue
-        rows.append(f"  {w['name']:<16} {last['conclusion']:<10} {last['head_sha'][:7]}")
+        note = ""
+        if last["conclusion"] not in GREEN:
+            cleared = later_clearing_run(repo, w["id"], last)
+            if cleared:
+                note = f" (its {last['head_sha'][:7]} push run red; cleared by {cleared['event']} run {cleared['html_url']})"
+                last = cleared
+        rows.append(f"  {w['name']:<16} {last['conclusion']:<10} {last['head_sha'][:7]}{note}")
         if last["conclusion"] not in GREEN:
             red.append(last)
     print(f"release: {repo}: main's CI, each workflow's newest finished run:", file=sys.stderr)

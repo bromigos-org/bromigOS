@@ -158,10 +158,10 @@ class RateLimit(unittest.TestCase):
 
     LIMITED = (1, "Error response from daemon: toomanyrequests: Rate exceeded")
 
-    def pull(self, answers):
+    def pull(self, answers, budget=None):
         answers, waits = list(answers), []
         code, out = P.pull_one("public.ecr.aws/docker/library/ubuntu:24.04",
-                               run=lambda: answers.pop(0), sleep=waits.append)
+                               run=lambda: answers.pop(0), sleep=waits.append, budget=budget)
         return code, out, waits
 
     def test_a_rate_limit_then_a_pull_passes(self):
@@ -172,6 +172,14 @@ class RateLimit(unittest.TestCase):
         code, out, waits = self.pull([self.LIMITED] * 4)
         self.assertEqual((code, waits), (1, list(P.LIMIT_WAITS)))
         self.assertIn("is rate-limiting this runner", P.explain("public.ecr.aws/docker/library/ubuntu:24.04", out))
+
+    def test_the_waiting_is_shared_across_images(self):
+        budget = [P.LIMIT_BUDGET_S]
+        _, _, first = self.pull([self.LIMITED] * 4, budget)    # 30 + 60 + 120 = 210
+        _, _, second = self.pull([self.LIMITED] * 4, budget)   # 90 left: 30 and 60
+        _, _, third = self.pull([self.LIMITED] * 4, budget)    # 0 left
+        self.assertEqual((first, second, third), ([30, 60, 120], [30, 60], []))
+        self.assertEqual(budget, [0])
 
     def test_a_missing_image_or_refused_login_is_not_tried_again(self):
         for answer in [(1, "manifest unknown"), (1, "unauthorized: incorrect username or password")]:
