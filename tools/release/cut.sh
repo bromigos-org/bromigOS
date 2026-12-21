@@ -34,7 +34,14 @@ release=${RELEASE_SHA:-}
 if [[ -z $release && -n ${REF:-} ]]; then
   git fetch -q origin "$REF" && release=$(git rev-parse FETCH_HEAD)
 fi
-[[ -n $release ]] || release=$(git log -1 --format=%H origin/main -- tools/release/current.json)
+if [[ -z $release ]]; then
+  release=$(git log -1 --format=%H origin/main -- tools/release/current.json)
+fi
+# chosen by hand (no RELEASE_SHA): a commit that is a pull request's merge must stand for that
+# pull request's release commit (release.py merged-release), so REF=main can't tag whatever main has
+if [[ -z ${RELEASE_SHA:-} ]]; then
+  rel merged-release --sha "$release" || { echo "::error::${release:0:7} doesn't stand for a release commit"; exit 1; }
+fi
 merged=${MERGED_SHA:-$(git rev-parse origin/main)}
 # squash-merged (the lab's queue and a merge by hand both squash): the release PR's merge commit
 # stands for its head when it is on main and holds every file the PR changed as the head has them,
@@ -109,7 +116,7 @@ else
   vtag=$(tagged_at "$vdir")
   [[ -z $vtag || $vtag == "$vtarget" ]] || fail "$tag exists in vector already, on ${vtag:0:7}, not ${vtarget:0:7}"
   vwait=()
-  [[ $dry || $vtarget == "$vcommit" ]] || vwait=(--wait-sha "$vtarget")   # the squash's own runs, to their end
+  [[ $dry || $vtarget == "$vcommit" ]] || vwait=(--wait-sha "$vtarget" --require-runs)   # the squash's own runs, to their end
   GH_TOKEN=$vtoken rel ci-green --repo bromigos-org/vector "${vwait[@]}" || fail "vector's main CI isn't green"
 fi
 

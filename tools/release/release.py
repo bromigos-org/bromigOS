@@ -908,6 +908,11 @@ def ci_green_cmd(a):
                 said, said_at = names, time.time()
             time.sleep(30)
         red = [r for r in runs if r["conclusion"] not in GREEN | {"cancelled"}]
+        if getattr(a, "require_runs", False):
+            if not runs:
+                summarise(f"Not released: {repo} has no CI run on {a.wait_sha[:7]}", [a.wait_sha])
+                die(f"{repo}: no CI run on {a.wait_sha[:7]}, the commit to be tagged")
+            red += [r for r in runs if r["conclusion"] == "cancelled"]
         if red:
             lines = [line for r in red for line in run_failures(repo, r)]
             summarise(f"Not released: {repo}'s CI failed on {a.wait_sha[:7]}", lines)
@@ -969,13 +974,15 @@ def squashed_release(repo, release, merged, main="origin/main", require="tools/r
     if not on_main(merged):
         return None, f"the release commit {release[:7]} isn't on main, nor is its merge commit {merged[:7]}"
     base = git(repo, "merge-base", release, merged)
-    raw = run(["git", "-C", repo, "diff", "-z", "--name-only", "--no-renames", base, release])
-    files = [f for f in raw.split("\0") if f]
-    if require not in files:
+    def raw(*args):  # bytes, literal paths: a name with a carriage return or pathspec magic is itself
+        return subprocess.run(["git", "--literal-pathspecs", "-C", repo, *args], check=True,
+                              capture_output=True).stdout
+    files = [f for f in raw("diff", "-z", "--name-only", "--no-renames", base, release).split(b"\0") if f]
+    if require.encode() not in files:
         return None, f"{release[:7]} changes no {require}: not a release commit"
-    def entry(c, f):  # mode, type and object of the path in that commit; "" when absent
-        return run(["git", "-C", repo, "ls-tree", "-z", "--full-tree", c, "--", f]).split("\t", 1)[0]
-    differ = [f for f in files if entry(release, f) != entry(merged, f)]
+    def entry(c, f):  # mode, type and object of the path in that commit; b"" when absent
+        return raw("ls-tree", "-z", "--full-tree", c, "--", f).split(b"\t", 1)[0]
+    differ = [f.decode(errors="replace") for f in files if entry(release, f) != entry(merged, f)]
     if differ:
         return None, (f"the merge commit {merged[:7]} doesn't hold the release as {release[:7]} has it: "
                       + ", ".join(differ[:5]) + (" and more" if len(differ) > 5 else ""))
@@ -984,13 +991,38 @@ def squashed_release(repo, release, merged, main="origin/main", require="tools/r
     return merged, f"squash-merged as {merged[:7]}, with all {len(files)} of the release's files as {release[:7]} has them{note}"
 
 
-def merge_commit_of(repo_slug, sha, api=None):
-    """The merge commit of the merged pull request whose head is `sha` (GitHub's merge_commit_sha);
-    None when there is no such pull request, or more than one."""
+class Ambiguous(Exception):
+    pass
+
+
+def pulls_of(repo_slug, sha, api=None):
     api = api or gh_api
-    pulls = api(f"repos/{repo_slug}/commits/{sha}/pulls") or []
-    merged = [p for p in pulls if p.get("merged_at") and (p.get("head") or {}).get("sha") == sha]
-    return merged[0]["merge_commit_sha"] if len(merged) == 1 else None
+    pulls, page = [], 1
+    while True:
+        got = api(f"repos/{repo_slug}/commits/{sha}/pulls?per_page=100&page={page}") or []
+        pulls += got
+        if len(got) < 100:
+            return pulls
+        page += 1
+
+
+def merge_commit_of(repo_slug, sha, api=None):
+    """The merge commit of the pull request into main, merged, whose head is `sha` (GitHub's
+    merge_commit_sha); None when there is none. Ambiguous when more than one."""
+    merged = [p for p in pulls_of(repo_slug, sha, api) if p.get("merged_at") and (p.get("head") or {}).get("sha") == sha
+              and (p.get("base") or {}).get("ref") == "main"]
+    if len(merged) > 1:
+        raise Ambiguous(f"{len(merged)} merged pull requests into main have {sha[:7]} as their head")
+    return merged[0]["merge_commit_sha"] if merged else None
+
+
+def pr_head_of_merge(repo_slug, sha, api=None):
+    """The head of the merged pull request into main whose merge commit is `sha`, or None."""
+    heads = [p["head"]["sha"] for p in pulls_of(repo_slug, sha, api)
+             if p.get("merged_at") and p.get("merge_commit_sha") == sha and (p.get("base") or {}).get("ref") == "main"]
+    if len(heads) > 1:
+        raise Ambiguous(f"{len(heads)} merged pull requests name {sha[:7]} as their merge commit")
+    return heads[0] if heads else None
 
 
 # `release.py squash` exits 0 with the commit; 3 when no merged pull request has that head (the
@@ -1000,7 +1032,11 @@ NO_MERGED_PR = 3
 
 
 def squash_cmd(a):
-    found = merge_commit_of(a.repo_slug, a.release)
+    try:
+        found = merge_commit_of(a.repo_slug, a.release)
+    except Ambiguous as e:
+        print(f"release: {e}", file=sys.stderr)
+        sys.exit(1)
     if a.merged and found and found != a.merged:
         print(f"release: {a.merged[:7]} isn't the merge commit of the pull request whose head is "
               f"{a.release[:7]} (GitHub names {found[:7]})", file=sys.stderr)
@@ -1013,6 +1049,25 @@ def squash_cmd(a):
     if not commit:
         sys.exit(1)
     print(commit)
+
+
+def merged_release_cmd(a):
+    """For a commit chosen by hand (cut.sh without RELEASE_SHA): when it is the merge commit of a
+    merged pull request, that pull request's head must be a release commit this one stands for.
+    Prints nothing and exits 0 when no pull request merged as it (a merge commit, a direct push)."""
+    try:
+        head = pr_head_of_merge(a.repo_slug, a.sha)
+    except Ambiguous as e:
+        print(f"release: {e}", file=sys.stderr)
+        sys.exit(1)
+    if not head:
+        return
+    if subprocess.run(["git", "-C", a.repo, "cat-file", "-e", f"{head}^{{commit}}"], capture_output=True).returncode:
+        subprocess.run(["git", "-C", a.repo, "fetch", "-q", "origin", head], capture_output=True)  # a deleted branch's head
+    commit, why = squashed_release(a.repo, head, a.sha, require=a.require)
+    print(f"release: {a.sha[:7]} is a pull request's merge: {why}", file=sys.stderr)
+    if commit != a.sha:
+        sys.exit(1)
 
 
 def checksums_cmd(a):
@@ -1118,6 +1173,8 @@ def main():
     s = sub.add_parser("ci-green")
     s.add_argument("--repo", required=True)
     s.add_argument("--wait-sha")
+    s.add_argument("--require-runs", action="store_true",
+                   help="with --wait-sha: no run on that commit, or one cancelled, is not green")
     s.add_argument("--timeout", type=int, default=60)
     s = sub.add_parser("checksums")
     s.add_argument("db")
@@ -1132,6 +1189,11 @@ def main():
     s.add_argument("--repo-slug", default="bromigos-org/bromigOS")
     s.add_argument("--require", default="tools/release/current.json",
                    help="a file every release commit of that repository changes (vector: VERSION)")
+    s = sub.add_parser("merged-release")
+    s.add_argument("--sha", required=True)
+    s.add_argument("--repo", default=ROOT)
+    s.add_argument("--repo-slug", default="bromigos-org/bromigOS")
+    s.add_argument("--require", default="tools/release/current.json")
     a = p.parse_args()
     if a.cmd == "plan":
         plan = plan_release(a.bump, a.kind, a.vector)
@@ -1141,7 +1203,7 @@ def main():
     else:
         {"notes": notes_cmd, "write": write_cmd, "write-vector": write_vector_cmd, "pr-body": pr_body_cmd,
          "body": body_cmd, "check": check_cmd, "ci-green": ci_green_cmd, "checksums": checksums_cmd,
-         "history": history_cmd, "squash": squash_cmd}[a.cmd](a)
+         "history": history_cmd, "squash": squash_cmd, "merged-release": merged_release_cmd}[a.cmd](a)
 
 
 if __name__ == "__main__":
