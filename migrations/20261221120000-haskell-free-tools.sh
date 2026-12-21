@@ -35,11 +35,15 @@ field() {  # field NAME: that field's words in pacman -Qi/-Si output on stdin, o
         on { for (i = 1; i <= NF; i++) if ($i != "None") print $i }'
 }
 
-# A swap that stopped half-way: the dependency marks it still has to put back.
-if [ -s "$marks" ]; then
-    # shellcheck disable=SC2046 # one package name per word
-    sudo pacman -D --asdeps $(cat "$marks") >/dev/null || later "couldn't mark $(tr '\n' ' ' < "$marks")as installed as dependencies"
-    rm -f "$marks"
+# A swap that stopped half-way: the dependency marks it still has to put back. Only the two
+# packages this installs, and only where they're installed, are read from the file.
+if [ -f "$marks" ]; then
+    put=$(grep -xE 'shellcheck-bin|pandoc-bin' "$marks" | grep -xF -f <(printf '%s\n' "$all") || true)
+    if [ -n "$put" ]; then
+        # shellcheck disable=SC2086 # one package name per word
+        sudo pacman -D --asdeps $put >/dev/null || later "couldn't mark $(printf '%s' "$put" | tr '\n' ' ')as installed as dependencies"
+    fi
+    rm -f "$marks" || later "couldn't remove $marks"
 fi
 
 if [ -z "$(printf '%s\n' "$all" | libs)" ] && ! printf '%s\n' "$all" | grep -qxE 'shellcheck|pandoc-cli'; then
@@ -48,40 +52,48 @@ if [ -z "$(printf '%s\n' "$all" | libs)" ] && ! printf '%s\n' "$all" | grep -qxE
 fi
 
 # 1. the swaps: Arch's package -> the static build
+dump=$(pacman -Qi) || later "couldn't read the installed packages"
+words() { tr '\n' ' '; }
+bare() { sed 's/[<>=].*//'; }
 install=() deps=() names=()
 for pair in shellcheck:shellcheck-bin pandoc-cli:pandoc-bin; do
     old=${pair%%:*} new=${pair#*:}
     printf '%s\n' "$all" | grep -qxF "$old" || continue
-    pacman -Qi "$old" | field "Depends On" | sed 's/[<>=].*//' | grep -qxF ghc-libs || continue
+    was=$(pacman -Qi "$old") || later "couldn't read $old"
+    printf '%s\n' "$was" | field "Depends On" | bare | grep -qxF ghc-libs || continue
     info=$(pacman -Si "$new" 2>/dev/null) || {
         echo "$new isn't in the synced repositories yet: the next bromigos update swaps $old for it"
         exit 75
     }
-    # what pacman would remove: installed packages the new one conflicts with, and installed
-    # packages that conflict with it (or with what it provides); only $old may be among them
-    mine=$( { echo "$new"; printf '%s\n' "$info" | field Provides; } | sed 's/[<>=].*//')
-    others=$( {
-        for c in $(printf '%s\n' "$info" | field "Conflicts With" | sed 's/[<>=].*//'); do
-            pacman -Qq "$c" 2>/dev/null
-        done
-        pacman -Qi | awk -v mine="$(printf '%s\n' "$mine" | tr '\n' ' ')" '
-            BEGIN { n = split(mine, m, " "); for (i = 1; i <= n; i++) want[m[i]] = 1 }
-            /^Name / { name = $3 }
-            /^Conflicts With / { on = 1; sub(/^[^:]*: */, "") }
-            on && /^[A-Z][A-Za-z ]* : / && !/^Conflicts With / { on = 0 }
-            on { for (i = 1; i <= NF; i++) { c = $i; sub(/[<>=].*/, "", c); if (c in want) print name } }'
-    } | sort -u | grep -vxF "$old" || true)
+    # What pacman would remove besides $old (it answers yes to every conflict with --ask=4):
+    # installed packages named by, or providing, what the new one conflicts with, and installed
+    # packages that conflict with the new one or what it provides. When there's any, this swap
+    # is left out.
+    others=$(printf '%s\n' "$dump" | awk -v old="$old" \
+        -v theirs="$(printf '%s\n' "$info" | field "Conflicts With" | bare | words)" \
+        -v ours="$( { echo "$new"; printf '%s\n' "$info" | field Provides | bare; } | words)" '
+        BEGIN { n = split(theirs, a, " "); for (i = 1; i <= n; i++) them[a[i]] = 1
+                n = split(ours, b, " "); for (i = 1; i <= n; i++) us[b[i]] = 1 }
+        function done() { if (name != "" && name != old && hit) print name; hit = 0 }
+        /^[A-Z][A-Za-z ]* : / { f = substr($0, 1, index($0, " :") - 1); sub(/ +$/, "", f); sub(/^[^:]*: */, "")
+                                if (f == "Name") { done(); name = $1; if (name in them) hit = 1; next } }
+        f == "Provides" || f == "Conflicts With" {
+            for (i = 1; i <= NF; i++) { w = $i; sub(/[<>=].*/, "", w)
+                if ((f == "Provides" && (w in them)) || (f == "Conflicts With" && (w in us))) hit = 1 } }
+        END { done() }' | sort -u)
     if [ -n "$others" ]; then
-        echo "left $old as it is: $new would also remove $(printf '%s' "$others" | tr '\n' ' ')(pacman -S $new does it, asking)"
+        echo "left $old as it is: $new would also remove $(printf '%s' "$others" | words)(pacman -S $new does it, asking)"
         continue
     fi
     install+=("$new")
     names+=("$old -> $new")
-    pacman -Qqd "$old" >/dev/null 2>&1 && deps+=("$new")
+    if printf '%s\n' "$was" | grep -q '^Install Reason *: Installed as a dependency'; then
+        deps+=("$new")
+    fi
 done
 if [ "${#install[@]}" -gt 0 ]; then
     if [ "${#deps[@]}" -gt 0 ]; then
-        mkdir -p "${marks%/*}" && printf '%s\n' "${deps[@]}" > "$marks"
+        { mkdir -p "${marks%/*}" && printf '%s\n' "${deps[@]}" > "$marks"; } || later "couldn't write $marks"
     fi
     sudo pacman -S --noconfirm --ask=4 "${install[@]}" || {
         rm -f "$marks"

@@ -123,8 +123,8 @@ Some packages need a closer look.
   almost every update; these two depend on nothing.
   - They're the AUR's recipes at the AUR's versions, 0.12.0-1 and 3.15-1, so ones built
     from the AUR stay in place. The differences: x86_64 only, SHA-256 checksums (the AUR's
-    match the same files), a `check()` that runs the binary, and the licence files in
-    `/usr/share/licenses/`. pandoc's data files come from its tagged source, as the AUR's
+    match the same files), a `check()` that runs the binary, `shellcheck=$pkgver` provided
+    with its version, and the licence files in `/usr/share/licenses/`. pandoc's data files come from its tagged source, as the AUR's
     recipe does.
   - `pandoc-bin` provides `pandoc` and `pandoc-cli`, so Zettlr is satisfied; each
     conflicts with the package it stands in for.

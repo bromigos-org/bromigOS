@@ -23,7 +23,7 @@ def pkg(depends=(), explicit=False, provides=(), conflicts=()):
 
 
 SYNC = {
-    'shellcheck-bin': pkg(provides=['shellcheck'], conflicts=['shellcheck']),
+    'shellcheck-bin': pkg(provides=['shellcheck=0.12.0'], conflicts=['shellcheck']),
     'pandoc-bin': pkg(provides=['pandoc=3.15', 'pandoc-cli=3.15'], conflicts=['pandoc-cli']),
 }
 
@@ -56,11 +56,12 @@ class Migration(unittest.TestCase):
         self.home = tempfile.TemporaryDirectory(prefix='bromigos-haskell-home-')
         self.addCleanup(self.home.cleanup)
 
-    def run_it(self, local, sync=SYNC, sudo_ok=True, busy=False, no_marks=False):
+    def run_it(self, local, sync=SYNC, sudo_ok=True, busy=False, no_marks=False, fail=()):
         with tempfile.TemporaryDirectory(prefix='bromigos-haskell-test-') as d:
             state, log = os.path.join(d, 'state.json'), os.path.join(d, 'pacman.log')
             with open(state, 'w') as f:
-                json.dump({'local': local, 'sync': sync, 'busy': busy, 'no_marks': no_marks}, f)
+                json.dump({'local': local, 'sync': sync, 'busy': busy, 'no_marks': no_marks,
+                           'fail': list(fail)}, f)
             bodies = {
                 'pacman': f'exec {sys.executable} {FAKE} "$@"',
                 'sudo': ('FAKE_ROOT=1 exec "$@"' if sudo_ok
@@ -221,6 +222,52 @@ class Migration(unittest.TestCase):
         self.assertNotIn('haskell-pandoc', after)
 
 
+    def test_another_provider_of_shellcheck_is_never_removed(self):
+        local = workstation()
+        local['other-tool'] = pkg(provides=['shellcheck'], explicit=True)   # a second satisfier
+        code, out, after, ran = self.run_it(local)
+        self.assertEqual(code, 0, out)
+        self.assertIn('other-tool', after)
+        self.assertIn('shellcheck', after)
+        self.assertEqual(ran[0], '-S pandoc-bin')
+        self.assertIn('left shellcheck as it is: shellcheck-bin would also remove other-tool', out)
+
+    def test_a_versioned_dependency_on_shellcheck_stays_satisfied(self):
+        local = workstation()
+        local['shellcheck']['version'] = '0.12.0'
+        local['linter-suite'] = pkg(['shellcheck>=0.10'], explicit=True)
+        code, out, after, ran = self.run_it(local)
+        self.assertEqual(code, 0, out)
+        self.assertIn('shellcheck-bin', after)
+        self.assertNoHaskell(after)
+
+    def test_a_failed_query_defers_and_changes_nothing(self):
+        for fail in (['-Qi'], ['-Qi shellcheck'], ['-Qq']):
+            code, out, after, ran = self.run_it(workstation(), fail=fail)
+            self.assertEqual((code, ran), (75, []), (fail, out))
+            self.assertEqual(after, workstation())
+
+    def test_a_failed_orphan_query_defers_after_the_swap(self):
+        code, out, after, ran = self.run_it(workstation(), fail=['-Qdtq'])
+        self.assertEqual(code, 75, out)
+        self.assertIn('shellcheck-bin', after)
+        self.assertIn('ghc-libs', after)
+        code, out, after, ran = self.run_it(after)
+        self.assertEqual(code, 0, out)
+        self.assertNoHaskell(after)
+
+    def test_a_marks_file_names_only_our_packages(self):
+        d = os.path.join(self.home.name, '.local/state/bromigos')
+        os.makedirs(d)
+        with open(os.path.join(d, 'haskell-free-asdeps'), 'w') as f:
+            f.write('--dbpath=/tmp/x\nglibc\npandoc-bin\n')   # pandoc-bin isn't installed yet
+        code, out, after, ran = self.run_it(workstation())
+        self.assertEqual(code, 0, out)
+        self.assertTrue(after['glibc']['explicit'])
+        self.assertNotIn('-D --asdeps --dbpath=/tmp/x', ' '.join(ran))
+        self.assertEqual(ran[:2], ['-S shellcheck-bin pandoc-bin', '-D --asdeps pandoc-bin'])
+
+
 class Recipes(unittest.TestCase):
     def field(self, name, key):
         text = (ROOT / 'packaging' / name / 'PKGBUILD').read_text()
@@ -232,7 +279,7 @@ class Recipes(unittest.TestCase):
         self.assertEqual(self.field('pandoc-bin', 'conflicts'), ['pandoc-cli'])
 
     def test_shellcheck_bin_replaces_shellcheck(self):
-        self.assertEqual(self.field('shellcheck-bin', 'provides'), ['shellcheck'])
+        self.assertEqual(self.field('shellcheck-bin', 'provides'), ['shellcheck=$pkgver'])
         self.assertIn('shellcheck', self.field('shellcheck-bin', 'conflicts'))
 
     def test_neither_depends_on_anything(self):

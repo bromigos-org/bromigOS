@@ -2,7 +2,8 @@
 """A stand-in pacman for the haskell-free-tools migration's tests: the few queries and
 transactions it uses, against a JSON file ($FAKE_PACMAN_STATE) of local and sync packages.
 {"local": {name: {"depends": [...], "provides": [...], "conflicts": [...], "explicit": bool}},
- "sync": {name: {...the same, without "explicit"}}, "busy": bool, "no_marks": bool (-D fails)}
+ "sync": {name: {...the same, without "explicit"}}, "busy": bool, "no_marks": bool (-D fails),
+ "fail": ["-Qi", "-Qi zettlr", ...] (those queries fail)}
 Every transaction is appended to $FAKE_PACMAN_LOG. Nothing here touches a real pacman."""
 import json
 import os
@@ -31,9 +32,39 @@ def bare(dep):
     return dep.split('=')[0].split('>')[0].split('<')[0]
 
 
+def version(v):
+    return tuple(int(x) for x in v.split('-')[0].split('.') if x.isdigit())
+
+
+def meets(have, op, want):
+    """pacman's rule: a versioned dependency needs a version (a bare provide doesn't do)."""
+    if not op:
+        return True
+    if have is None:
+        return False
+    h, w = version(have), version(want)
+    return {'>=': h >= w, '<=': h <= w, '>': h > w, '<': h < w, '=': h == w}[op]
+
+
+def split(dep):
+    for op in ('>=', '<=', '=', '>', '<'):
+        if op in dep:
+            name, want = dep.split(op, 1)
+            return name, op, want
+    return dep, '', ''
+
+
 def satisfiers(local, dep):
-    d = bare(dep)
-    return {n for n, p in local.items() if n == d or d in map(bare, p.get('provides', []))}
+    d, op, want = split(dep)
+    out = set()
+    for n, p in local.items():
+        if n == d and meets(p.get('version', '1'), op, want):
+            out.add(n)
+        for prov in p.get('provides', []):
+            pn, _, pv = split(prov)
+            if pn == d and meets(pv or None, op, want):
+                out.add(n)
+    return out
 
 
 def required_by(local, name):
@@ -57,6 +88,8 @@ def info(n, p, rb):
     words("Depends On", p.get('depends', []))
     if rb is not None:
         words("Required By", rb)
+        print("Install Reason  : " + ("Explicitly installed" if p['explicit']
+                                      else "Installed as a dependency for another package"))
     words("Conflicts With", p.get('conflicts', []))
     print("Description     : a stand-in\n")
 
@@ -65,6 +98,10 @@ def main(argv):
     s = load()
     local = s['local']
     op, args = argv[0], argv[1:]
+    if (op + (' ' + args[0] if args and not args[0].startswith('-') else '')) in s.get('fail', []) \
+            or op in s.get('fail', []):
+        print("error: could not open database (stand-in failure)", file=sys.stderr)
+        return 1
     names = [a for a in args if not a.startswith('-') and a != '%n']
     if op == '-Qq':
         if not names:

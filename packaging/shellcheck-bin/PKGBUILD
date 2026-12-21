@@ -9,8 +9,9 @@
 # Adapted from the AUR's shellcheck-bin PKGBUILD (0.12.0-1; silvio, katt), with the same
 # pkgver-pkgrel, so one built from the AUR's recipe is the same version and pacman leaves it
 # as it is. Differences: x86_64 only (the repository's one architecture), a SHA-256
-# checksum like the other recipes here (the AUR's SHA-512 of the same file matches), and the
-# licence file and the man page from the release go in too. Upstream: koalaman/shellcheck,
+# checksum like the other recipes here (the AUR's SHA-512 of the same file matches), it
+# provides shellcheck with its version (so a versioned dependency on shellcheck is still
+# satisfied), and the licence file and the man page from the release go in too. Upstream: koalaman/shellcheck,
 # GPL-3.0-only; the release tarball is unmodified, pinned by checksum.
 
 pkgname=shellcheck-bin
@@ -20,7 +21,7 @@ pkgdesc='Shell script analysis tool (binary release, static)'
 arch=('x86_64')
 url='https://shellcheck.net'
 license=('GPL-3.0-only')
-provides=('shellcheck')
+provides=("shellcheck=$pkgver")
 conflicts=('shellcheck' 'shellcheck-git' 'shellcheck-git-static')
 options=('!debug' '!strip')
 source=("https://github.com/koalaman/shellcheck/releases/download/v${pkgver}/shellcheck-v${pkgver}.linux.x86_64.tar.xz")
