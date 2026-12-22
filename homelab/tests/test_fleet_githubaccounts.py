@@ -83,10 +83,12 @@ def test_agent_secret_publication_requires_protected_environment(tmp_path: Path,
         Result(True, 'planned', fingerprint='reviewed', control_repo='own/control'),
         {'github_app_id': 123, 'github_app_private_key': 'synthetic-private-key'}))
     monkeypatch.setattr(apps, '_owner_read', lambda path: {'default_branch': 'main'})
-    writes = []
-    monkeypatch.setattr(apps, 'command_run', lambda argv, data, timeout: writes.append((argv, data)))
-    made = []
-    monkeypatch.setattr(repositoryapi, 'create_environments', lambda repository, branch: made.append((repository, branch)))
+    writes, events = [], []
+    def write(argv, data, timeout):
+        writes.append((argv, data))
+        events.append('secret')
+    monkeypatch.setattr(apps, 'command_run', write)
+    monkeypatch.setattr(repositoryapi, 'create_environments', lambda repository, branch: events.append(('made', repository, branch)))
     def refused(repository, branch, name='agents'):
         if name == 'agents-write':
             raise SetupError('Environment policy is too broad')
@@ -94,10 +96,14 @@ def test_agent_secret_publication_requires_protected_environment(tmp_path: Path,
     with pytest.raises(SetupError, match='too broad'):
         apps.publish_agent(request, 'reviewed')
     assert writes == [], 'both environments checked before any secret is written to either'
-    monkeypatch.setattr(repositoryapi, 'require_environment', lambda repository, branch, name='agents': None)
+    monkeypatch.setattr(repositoryapi, 'require_environment', lambda repository, branch, name='agents': events.append(('checked', name)))
+    events.clear()
     assert apps.publish_agent(request, 'reviewed').ok
+    assert events[:3] == [('made', 'own/control', 'main'), ('checked', 'agents'), ('checked', 'agents-write')], \
+        'both made and both checked before the first secret'
+    assert events[3:] == ['secret'] * 4
     assert [argv[-1] for argv, _ in writes] == ['agents', 'agents', 'agents-write', 'agents-write']
-    assert made and made[-1] == ('own/control', 'main'), 'a missing environment is made before the secrets'
     assert all(argv[-2] == '--env' for argv, _ in writes)
+    assert all(argv[argv.index('--repo') + 1] == 'github.com/own/control' for argv, _ in writes), 'the host named, never the one GH_HOST names'
     assert [argv[3] for argv, _ in writes] == ['AGENT_APP_ID', 'AGENT_APP_PRIVATE_KEY'] * 2
     assert all('synthetic-private-key' not in argv for argv, _ in writes)

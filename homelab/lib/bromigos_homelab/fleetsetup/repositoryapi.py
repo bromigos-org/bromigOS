@@ -86,6 +86,10 @@ def require_environments(repository: str, default_branch: str) -> None:
 
 def environments(repository: str, default_branch: str, name: str = 'agents') -> str:
     values = rows(document(f'repos/{repository}/environments?per_page=100'), 'environments')
+    # GitHub's environment names are case-insensitive: `Agents-Write` is this environment by another spelling, and a
+    # PUT would change its protection. Refused before anything is changed.
+    if any(isinstance(row.get('name'), str) and row['name'].lower() == name and row['name'] != name for row in values):
+        raise SetupError(f'An environment named like {name} in other letter case exists; rename or remove it first.')
     if any(row.get('name') == name for row in values):
         endpoint = f'repos/{repository}/environments/{name}'
         environment = document(endpoint)

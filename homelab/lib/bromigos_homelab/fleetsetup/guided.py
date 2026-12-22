@@ -192,7 +192,7 @@ class Walk:
         if not (doc.get("ok") and doc.get("fingerprint")):
             self.blocked(doc, f"the {role} App key could not be verified.")
         self.show(doc)
-        where = "into this computer's encrypted store" if role == "runner" else "to the protected agents environment"
+        where = "into this computer's encrypted store" if role == "runner" else "to the protected agents and agents-write environments"
         if not self.yes(f"Save this verified {role} key {where}?"):
             raise Stop(f"the {role} App key is not saved yet.")
         operation = "import-runner" if role == "runner" else "publish-agent"

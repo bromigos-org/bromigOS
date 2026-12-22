@@ -242,6 +242,19 @@ def test_environments_makes_both_on_a_running_fleet_and_changes_nothing_else(pre
     done = repository.environments('example-org/agents', apply=True)
     assert done.state == 'configured' and done.actions == ('agents: ready', 'agents-write: ready')
     assert github.write_policies == [{'name': 'main', 'type': 'branch'}]
-    assert not any(path.endswith('/actions/variables') or '/git/' in path for _, path, _ in github.calls if _ != 'GET')
+    changes = [(method, path) for method, path, _ in github.calls if method != 'GET']
+    assert all('/environments/' in path for _, path in changes), changes
+    before = len(changes)
+    assert repository.environments('example-org/agents', apply=True).state == 'configured'
+    assert len([c for c in github.calls if c[0] != 'GET']) == before, 'a second --apply changes nothing'
     with pytest.raises(SetupError, match='OWNER/NAME'):
         repository.environments('not a repo', apply=True)
+
+
+def test_an_environment_in_another_letter_case_is_refused_before_any_change(prepared):
+    config, github = prepared
+    github.repo = dict(github.repo, permissions={'admin': True})
+    github.write_environment = {'name': 'Agents-Write', 'deployment_branch_policy': None}
+    with pytest.raises(SetupError, match='letter case'):
+        repository.environments('example-org/agents', apply=True)
+    assert not [c for c in github.calls if c[0] != 'GET']

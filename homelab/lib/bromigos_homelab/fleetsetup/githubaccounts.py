@@ -199,7 +199,9 @@ def publish_agent(request: AppKey, expected: str) -> Result:
     for environment in ENVIRONMENTS:
         for name, value in (('AGENT_APP_ID', str(credential['github_app_id'])), ('AGENT_APP_PRIVATE_KEY', credential['github_app_private_key'])):
             try:
-                command_run(['/usr/bin/gh', 'secret', 'set', name, '--repo', checked.control_repo, '--env', environment], str(value), timeout=30)
+                # The repository on github.com by name, as every policy check read it: never another host GH_HOST names.
+                command_run(['/usr/bin/gh', 'secret', 'set', name, '--repo', 'github.com/' + checked.control_repo, '--env', environment],
+                            str(value), timeout=30)
             except SetupError as error:
                 raise SetupError(f'Agent App secret publication did not complete; review the {environment} environment secrets before retrying.') from error
     return Result(True, 'configured', control_repo=checked.control_repo,
