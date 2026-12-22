@@ -124,7 +124,8 @@ class Stable(unittest.TestCase):
 
     def test_every_reason_not_to(self):
         cases = [({"stable": True}, "stable already"), ({"stable": True, "superseded": "v0.2.0"}, "v0.2.0 is newer than v0.1.10-rc1"), ({"published": None}, "no GitHub Release"),
-                 ({"withdrawn": True}, "withdrawn"), ({"rollback": "packages.yml ran on v0.1.9"}, "rolled back"),
+                 ({"withdrawn": True}, "withdrawn"),
+                 ({"withdrawn": True, "withdrawn_why": "VECTOR's v0.1.10-rc1 GitHub Release says so"}, "VECTOR's v0.1.10-rc1"), ({"rollback": "packages.yml ran on v0.1.9"}, "rolled back"),
                  ({"blockers": ["bromigos-org/bromigOS#800"]}, "bromigOS#800"),
                  ({"commit_red": ["packages failure"]}, "own commit has red CI"),
                  ({"red": ["vector: main's CI is red"]}, "main isn't green")]
