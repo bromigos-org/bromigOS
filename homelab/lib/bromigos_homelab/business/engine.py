@@ -224,7 +224,9 @@ def preflight(control, base, run=subprocess.run):
     except EnvironmentRefused as e:
         return None, f"not made: {e}", True
     except NoEnvironments as e:
-        return None, f"not made: {e}", False
+        # A plan without environments, or a login that cannot see them (GitHub answers 404 for both): the agents' App
+        # secrets live in an environment, so the fleet cannot run here either way. Refused, with nothing changed.
+        return None, f"not made: GitHub shows this repository no environments (its plan has none, or this login cannot see them): {e}", True
     except A.ReadError as e:
         return None, f"not made: the environments could not be read ({e})", True
 

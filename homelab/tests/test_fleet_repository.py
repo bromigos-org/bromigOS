@@ -351,3 +351,23 @@ def test_a_rule_of_numbers_is_never_taken_for_the_branch_rule(prepared, monkeypa
     with pytest.raises(SetupError):
         repositoryapi.require_environment('example-org/agents', 'main', 'agents-write')
     assert writes == []
+
+
+def test_an_answer_for_another_environment_changes_nothing(prepared, monkeypatch):
+    from bromigos_homelab.fleetsetup import repositoryapi
+    writes = []
+
+    def document(path, method='GET', payload=None):
+        if method != 'GET':
+            writes.append(path)
+        if '/deployment-branch-policies' in path:
+            return {'total_count': 0, 'branch_policies': []}
+        if path.endswith('/environments/agents-write'):
+            return {'name': 'Agents-Write', 'deployment_branch_policy': {'protected_branches': False, 'custom_branch_policies': True}}
+        if path.endswith('/environments/agents'):
+            return {'name': 'agents', 'deployment_branch_policy': {'protected_branches': False, 'custom_branch_policies': True}}
+        return {'total_count': 2, 'environments': [{'name': 'agents'}, {'name': 'agents-write'}]}
+    monkeypatch.setattr(repositoryapi, 'document', document)
+    with pytest.raises(SetupError, match='another environment'):
+        repositoryapi.create_environments('example-org/agents', 'main')
+    assert writes == []

@@ -414,9 +414,14 @@ pull request against. The take sees that (`gh api repos/OWNER/NAME/branches` is 
 the manifest's `business.yml` and `policy.yml` into the fresh clone first (the engine's take
 refuses a directory without `business.yml`), runs the engine's take, and pushes that one
 commit to the default branch. Then it sets the repository variables the manifest renders, and
-`CI_RUNNER` (the lane, so the copy's own CI runs there), and makes the `agents` environment
-limited to the default branch. On a plan without environments for private repositories it says
-so and goes on: with no App, nothing lives there yet. `AGENTS_ENABLED`, the kill switch, is
+`CI_RUNNER` (the lane, so the copy's own CI runs there), and makes the `agents` and
+`agents-write` environments, each limited to the default branch. It reads both first, on every
+page of the repository's environments, and changes nothing at all (no push, no variable) when
+one exists with any other rule, when GitHub's answers disagree, or when GitHub shows the
+repository no environments (a plan without them, or a login that can't see them): the agents'
+App secrets live there, so the fleet can't run without them. After its writes it reads both
+again, and the take isn't done, and never switches on, unless each is the default branch alone.
+`--check` reads them too and says a refusal. `AGENTS_ENABLED`, the kill switch, is
 left off unless you ask for it (below). A repository with commits is never pushed to directly,
 with one exception: a repository whose every commit is a first take of this command's (its setup
 never finished, for example because the engine's checks failed). Running the same command again

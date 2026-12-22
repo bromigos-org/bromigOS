@@ -59,7 +59,8 @@ def inspect(config: SetupConfig) -> Scheduler:
         for environment in ENVIRONMENTS:
             require_environment(repository, repo['default_branch'], environment)
             secrets = _api(f'repos/{repository}/environments/{environment}/secrets?per_page=100')
-            if type(secrets.get('total_count')) is not int or not 0 <= secrets['total_count'] <= 100:
+            if (type(secrets.get('total_count')) is not int or not 0 <= secrets['total_count'] <= 100
+                    or not isinstance(secrets.get('secrets'), list) or secrets['total_count'] != len(secrets['secrets'])):
                 raise SetupError('Agent environment secret inventory exceeds the bounded verification limit or is invalid.')
             names = {row['name'] for row in secrets['secrets']}
             if not {'AGENT_APP_ID', 'AGENT_APP_PRIVATE_KEY'} <= names:

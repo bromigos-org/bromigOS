@@ -403,11 +403,22 @@ class FirstTake(unittest.TestCase):
         self.assertEqual(self.gh.variables, {})
         self.assertEqual(subprocess.run(["git", "--git-dir", self.gh.origin, "rev-parse", "--verify", "-q", "main"]).returncode, 1)
 
-    def test_a_plan_without_environments_is_said_and_the_rest_done(self):
-        self.gh.no_environments = True
-        out = self.take()
-        self.assertTrue(out["first"]["environment"].startswith("not made"))
-        self.assertEqual(self.gh.variables, self.VARIABLES)
+    def test_no_environments_to_see_refuses_with_nothing_changed(self):
+        # GitHub answers 404 for a plan without environments and for a login that cannot see them: the agents' App
+        # secrets live in an environment, so either way the take stops (it went on before agents-write).
+        for setup in ("no_environments", "missing_pages"):
+            with self.subTest(setup=setup):
+                self.tearDown()
+                self.setUp()
+                self.gh.policies = {"agents-write": ["main", "*"]}
+                if setup == "no_environments":
+                    self.gh.no_environments = True
+                else:
+                    self.gh.missing_pages = {1}
+                out = self.take()
+                self.assertIn("shows this repository no environments", out["first"]["environment"])
+                self.assertFalse(out["checks_ok"])
+                self.assertEqual((self.gh.variables, out["first"]["pushed"]), ({}, None))
 
     def test_no_business_yml_to_start_with_is_refused(self):
         with self.assertRaises(E.A.ReadError):

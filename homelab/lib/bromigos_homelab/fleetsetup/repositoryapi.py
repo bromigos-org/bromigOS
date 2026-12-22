@@ -128,6 +128,8 @@ def environments(repository: str, default_branch: str, name: str = 'agents') -> 
     if any(row.get('name') == name for row in values):
         endpoint = f'repos/{repository}/environments/{name}'
         environment = document(endpoint)
+        if environment.get('name') != name:
+            raise SetupError(f'GitHub answered for another environment than {name}; nothing was changed.')
         if branch_rule(environment.get('deployment_branch_policy')):
             policies = rows(document(endpoint + '/deployment-branch-policies?per_page=100'), 'branch_policies')
             if not policies:

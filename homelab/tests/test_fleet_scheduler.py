@@ -32,6 +32,7 @@ def test_reviewed_source_and_company_binding_reject_remote_drift(monkeypatch, tm
     runs = []
     secret_names = ['AGENT_APP_ID', 'AGENT_APP_PRIVATE_KEY']
     write_secret_names = ['AGENT_APP_ID', 'AGENT_APP_PRIVATE_KEY']
+    miscount = [None]
     environment_ok = True
     checked = []
     def require_environment(repository, branch, name='agents'):
@@ -41,7 +42,8 @@ def test_reviewed_source_and_company_binding_reject_remote_drift(monkeypatch, tm
     monkeypatch.setattr(scheduler, 'require_environment', require_environment)
     def api(path):
         if '/environments/agents-write/secrets?' in path:
-            return {'total_count': len(write_secret_names), 'secrets': [{'name': name} for name in write_secret_names]}
+            count = len(write_secret_names) if miscount[0] is None else miscount[0]
+            return {'total_count': count, 'secrets': [{'name': name} for name in write_secret_names]}
         if '/environments/agents/secrets?' in path:
             return {'total_count': len(secret_names), 'secrets': [{'name': name} for name in secret_names]}
         if '/git/trees/' in path:
@@ -69,6 +71,10 @@ def test_reviewed_source_and_company_binding_reject_remote_drift(monkeypatch, tm
     write_secret_names.pop()
     assert 'protected agents-write environment' in scheduler.inspect(config).blockers[0]
     write_secret_names.append('AGENT_APP_PRIVATE_KEY')
+    # A count that disagrees with the rows listed is no inventory.
+    miscount[0] = 0
+    assert 'secret inventory' in scheduler.inspect(config).blockers[0]
+    miscount[0] = None
     environment_ok = False
     assert 'environment policy' in scheduler.inspect(config).blockers[0]
     environment_ok = True
