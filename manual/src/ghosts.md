@@ -1159,9 +1159,16 @@ VECTOR's tools runs today), one command sets ghost up to do the same job there:
 ```bash
 cd ~/your-org-folder
 bromigos ghost setup coordinator --wrapper ~/bin/push-as-builder.sh
-ghost login     # once, if it says so: your sessions show in BRODEC
+ghost login     # once: your sessions show in BRODEC, and your Lead may start your builders
 ghost
 ```
+
+With ghost 0.1.22, `ghost login` also registers this computer for your account in each company you own, so your
+Lead starts, steers, stops and queues your builders as you, with no step of yours. ghost's own code signs each of
+those calls, never the model. Your session store allows each signed call once, starts at most 20 builders an hour
+from it, and builders never merge. Anything that can drive your ghost session, or run as you on this computer, can
+start builders in your name: that is the trust this gives. To stop it, run `ghost logout`, or remove the computer
+in BRODEC (Settings, Devices, Ghosts that act for you).
 
 It changes only what is missing or different, so you can run it again at any time; it
 says "kept" for each part that was already right. In order, it:
