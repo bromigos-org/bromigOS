@@ -2,7 +2,12 @@
 Lab board's crew with work going on (`now` above 0) whose last activity (`last_seen_at`) is older
 than the stale threshold is "gone quiet"; inside it, "working"; with nothing going on, "idle".
 The crew rows are the store's crew answer as clean_crew() keeps it (the store's fields,
-homelab/tests/fixtures/shift/overview.json, the same fixture the board's tests read)."""
+homelab/tests/fixtures/shift/overview.json, the same fixture the board's tests read).
+
+The stale threshold is 30 minutes. That number is the requirement, taken from this ticket's acceptance
+contract (bromigOS#710, behaviour 1: "older than the 30-minute stale threshold is 'gone quiet'"). It is
+written here as literal minutes and seconds and never read from overview.QUIET_AFTER, so these tests
+fail if the code's threshold moves away from 30 minutes in either direction."""
 
 import json
 import sys
@@ -40,6 +45,14 @@ class GhostStatus(unittest.TestCase):
         self.assertEqual(O.ghost_status(ghost(1, ago(30)), AT), "working", "exactly at the threshold is not yet older")
         self.assertEqual(O.ghost_status(ghost(1, ago(30.5)), AT), "gone quiet", "half a minute past it is")
         self.assertEqual(O.ghost_status(ghost(1, ago(10)), AT, quiet_after=timedelta(minutes=5)), "gone quiet")
+
+    def test_the_required_30_minutes_to_the_second(self):
+        # the requirement, in literal seconds: one second inside 30 minutes is working, one past is gone quiet
+        def secs(n):
+            return (AT - timedelta(seconds=n)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.assertEqual(O.ghost_status(ghost(1, secs(30 * 60 - 1)), AT), "working")
+        self.assertEqual(O.ghost_status(ghost(1, secs(30 * 60)), AT), "working")
+        self.assertEqual(O.ghost_status(ghost(1, secs(30 * 60 + 1)), AT), "gone quiet")
 
     def test_a_ghost_with_nothing_running_is_idle_however_old(self):
         self.assertEqual(O.ghost_status(ghost(0, ago(600)), AT), "idle")
