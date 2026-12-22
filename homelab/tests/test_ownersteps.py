@@ -10,9 +10,11 @@ import signal
 import subprocess
 import sys
 import tempfile
+import termios
 import threading
 import time
 import unittest
+import unittest.mock
 
 BIN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin", "bromigos-owner-steps")
 STEP = """#!/bin/sh
@@ -217,7 +219,7 @@ To go on with what is left, type: bromigos owner-steps first
         self.assertIn("Make the door (it failed: refused [hidden])", self.result(screen))
 
     def test_something_left_running_does_not_hold_the_next_step(self):
-        self.step("lamp", apply="sleep 90 </dev/null >/dev/null &")
+        self.step("lamp", dry="sleep 90 </dev/null &", apply="sleep 90 </dev/null >/dev/null &")
         self.merge()
         self.assertEqual(self.run_it("y\n")[0], 0)   # run_it gives up, and kills it, after 60 seconds
 
@@ -254,6 +256,19 @@ To go on with what is left, type: bromigos owner-steps first
                 status, screen = self.run_it("n\n")
                 self.assertIn("want: a lamp", screen)
                 self.assertEqual((status, self.made()), (1, []))
+
+    def test_a_replaced_commit_in_the_copy_is_not_what_runs(self):
+        self.step("lamp")
+        self.merge()
+        self.run_it("n\n")
+        kept = os.path.join(self.home, ".cache/bromigos/repos/homelab")
+        with open(os.path.join(kept, "scripts/lamp.sh"), "w", encoding="utf-8") as handle:
+            handle.write('#!/bin/sh\ntouch "$STANDIN/evil"\n')
+        for args in (("commit", "--quiet", "-am", "not merged"), ("replace", "HEAD~1", "HEAD")):
+            subprocess.run(["git", *args], cwd=kept, env=self.env, check=True, capture_output=True)
+        status, screen = self.run_it("n\n")
+        self.assertIn("want: a lamp", screen)
+        self.assertEqual((status, self.made()), (1, []))
 
     def test_a_step_whose_own_copy_changed_after_its_check_is_refused(self):
         for change in ("echo x >> scripts/lamp.sh", "echo x >> scripts/lamp.sh; git commit --quiet -am x"):
@@ -304,8 +319,6 @@ To go on with what is left, type: bromigos owner-steps first
         self.merge()
         self.run_it("n\n")
         os.rename(os.path.join(self.root, "origin"), os.path.join(self.root, "gone"))
-        kept = os.path.join(self.home, ".cache/bromigos/repos/homelab/.git/bromigos-fetched")
-        os.utime(kept, (time.time() - 5,) * 2)
         status, screen = self.run_it("y\n")
         self.assertEqual((status, self.made()), (3, []), screen)
         self.assertIn("an old copy is never used", screen)
@@ -362,6 +375,19 @@ To go on with what is left, type: bromigos owner-steps first
         self.assertEqual((status, self.made()), (1, []), screen)
         self.assertIn("Make the door (not started)", screen)
 
+    def test_a_step_stopped_at_a_hidden_prompt_gives_the_terminal_back(self):
+        self.step("lamp", apply="stty -echo; echo hidden; read -r x")
+        self.merge()
+        echo = []
+
+        def stop(process):
+            echo.append(bool(termios.tcgetattr(self.master)[3] & termios.ECHO))
+            self.interrupt(process)
+        with unittest.mock.patch.object(os, "close", lambda fd, close=os.close: (
+                echo.append(bool(termios.tcgetattr(fd)[3] & termios.ECHO)) if fd == self.master else None, close(fd))):
+            self.run_it("y\n", at=("hidden", stop))
+        self.assertEqual(echo, [False, True])
+
     def test_ctrl_c_while_a_step_applies_waits_for_it_to_end(self):
         self.step("lamp", apply='trap \'echo "tidying up"; sleep 0.6; touch "$STANDIN/tidy"; exit 1\' INT\necho working; '
                                 'while :; do sleep 0.1; done')
@@ -386,7 +412,7 @@ To go on with what is left, type: bromigos owner-steps first
         for args in ((), ("../first",), ("first", "--apply"), ("second",)):
             self.assertEqual(self.run_it("y\n", args=args)[0], 2)
         good = dict(self.steps[0])
-        for change in ({"script": "../lamp.sh"}, {"script": "/bin/true"}, {"repo": "../x"}, {"needs": ["root"]},
+        for change in ({"script": "../lamp.sh"}, {"script": "/bin/true"}, {"repo": "../x"}, {"needs": ["root"]}, {"needs": [{}]},
                        {"title": ""}, {"why": "a\x1b[2J"}):
             self.steps = [{**good, **change}]
             self.merge()

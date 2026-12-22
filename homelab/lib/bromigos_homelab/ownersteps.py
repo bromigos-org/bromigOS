@@ -52,6 +52,7 @@ ACCOUNT = re.compile(r"[A-Za-z0-9._%+][A-Za-z0-9._%+@-]{0,199}")
 SIGN_INS = {"vault": "Vault", "google": "Google"}
 STATES = {"done": "Done now", "already": "Already done", "not": "Not done"}
 ALREADY = "already as wanted"
+NEWEST = "refs/bromigos/owner-steps"   # where the server's default branch is fetched to, in bromigos's own copy
 
 
 def say(words="", indent=0, hang=0):
@@ -105,18 +106,16 @@ def fresh_copy(repo, fetch=managedrepos.get):
     """(folder, commit): the repository's merged default branch as its Git server has it now, in a folder made for
     this and deleted after. bromigos's own copy (managedrepos) is only what it is made from, so a changed
     file or a branch there is never used, and another command moving that copy doesn't move this one."""
-    began = time.time()
     try:
         kept = fetch(repo, say=lambda _line: None)
     except managedrepos.RepoError as error:
         raise Stop(str(error)) from None
-    if (managedrepos._fetched_at(kept) or 0) < began - 1:   # a second for the file system's coarser clock
-        raise Stop(f"the newest {repo} couldn't be fetched, and an old copy is never used")
-    # which branch is the default is asked each time too: the copy only remembers what it once was
-    asked, _ = managedrepos.git(["remote", "set-head", "origin", "--auto"], cwd=kept, quiet=False)
-    code, commit = managedrepos.git(["rev-parse", "--verify", "--quiet", "refs/remotes/origin/HEAD^{commit}"], cwd=kept)
+    # managedrepos goes on with an old copy when the server is away. This asks the server itself, for its
+    # default branch as it is now, and without an answer nothing runs.
+    asked, _ = managedrepos.git(["fetch", "--quiet", "--no-tags", "origin", f"+HEAD:{NEWEST}"], cwd=kept, quiet=False)
+    code, commit = managedrepos.git(["rev-parse", "--verify", "--quiet", f"{NEWEST}^{{commit}}"], cwd=kept)
     if asked or code or not commit:
-        raise Stop(f"{repo} has no merged branch to follow")
+        raise Stop(f"the newest {repo} couldn't be fetched, and an old copy is never used")
     with tempfile.TemporaryDirectory(prefix="owner-steps-", dir=os.path.dirname(kept), ignore_cleanup_errors=True) as root:
         folder = os.path.join(root, repo)
         try:
@@ -158,7 +157,7 @@ def read_list(folder, name):
         one["needs"] = step.get("needs") or []
         if not managedrepos.NAME.fullmatch(one["repo"]) or not SCRIPT.fullmatch(one["script"]):
             raise Stop(f"the lab repository's {path}: \"{one['title']}\" names no script in a repository", BAD)
-        if not isinstance(one["needs"], list) or any(need not in SIGN_INS for need in one["needs"]):
+        if not isinstance(one["needs"], list) or any(str(need) not in SIGN_INS for need in one["needs"]):
             raise Stop(f"the lab repository's {path}: \"{one['title']}\" needs a sign-in this doesn't know", BAD)
         found["steps"].append(one)
     if found["account"] and not ACCOUNT.fullmatch(found["account"]):
@@ -217,14 +216,21 @@ def use(need, account):
 def dry_run(script, folder):
     """(exit code, its lines), each shown as it comes. It can't ask: its input is closed."""
     lines = []
-    with subprocess.Popen([script], cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT, text=True, errors="replace") as process:
-        for line in process.stdout:
-            line = labgatewaykeys.hide(line.rstrip())
-            print(("    " + line).rstrip(), flush=True)
-            if line.strip():
-                lines.append(line.strip())
-    return process.returncode, lines
+    process = subprocess.Popen([script], cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, text=True, errors="replace")
+
+    def show():
+        with process.stdout:
+            for line in process.stdout:
+                line = labgatewaykeys.hide(line.rstrip())
+                print(("    " + line).rstrip(), flush=True)
+                if line.strip():
+                    lines.append(line.strip())
+    shown = threading.Thread(target=show, daemon=True)
+    shown.start()
+    code = process.wait()
+    shown.join(2)   # not for ever: something it left running may hold its output
+    return code, list(lines)
 
 
 def apply(script, folder):
@@ -232,6 +238,7 @@ def apply(script, folder):
     own. Only its stderr, a terminal too, passes through here as it comes, to repeat its reason at the end.
     Ctrl+C reaches the step, which ends as it sees fit; this waits for it, so no change is left half told."""
     here, its = pty.openpty()
+    before = termios.tcgetattr(sys.stdin.fileno())
     with contextlib.suppress(OSError, ValueError, termios.error):
         termios.tcsetwinsize(its, termios.tcgetwinsize(sys.stdout.fileno()))
     try:
@@ -259,6 +266,7 @@ def apply(script, folder):
             break
         except KeyboardInterrupt:
             stopped = True
+    termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, before)   # a step stopped at a hidden prompt leaves it hidden
     lines = [line.strip() for line in said.decode(errors="replace").splitlines() if line.strip()]
     return code, reason(lines), stopped
 
@@ -311,6 +319,7 @@ def do_step(step, tty, fetch):
 
 def run(name, fetch=managedrepos.get, tty=None):
     tty = (sys.stdin.isatty() and sys.stdout.isatty()) if tty is None else tty
+    os.environ["GIT_NO_REPLACE_OBJECTS"] = "1"   # a commit is what its name says, whatever a copy was told
     say("Getting the newest list from your lab's repository.")
     with fresh_copy("homelab", fetch) as (folder, _commit):
         plan = read_list(folder, name)
