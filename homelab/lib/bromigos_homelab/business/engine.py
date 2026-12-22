@@ -157,14 +157,21 @@ def _environment_plans(control, base, run):
     environment the repository has (all pages), each one's rule and typed branch policies. EnvironmentRefused for one
     in other letter case, or with any rule but the default branch as a branch; A.ReadError when GitHub has none to
     read (a plan without environments)."""
-    try:
-        listed = _run(["gh", "api", "--paginate", f"repos/{control}/environments?per_page=100", "--jq", ".environments[].name"], run=run) or ""
-    except A.ReadError as e:
-        # Only the list's own 404 says the plan has no environments; any other failure, here or after, refuses.
-        if "HTTP 404" in str(e):
-            raise NoEnvironments(str(e)) from None
-        raise
-    names = [line.strip() for line in listed.splitlines() if line.strip()]
+    names = []
+    for page in range(1, 21):
+        try:
+            total, found = json.loads(_run(["gh", "api", f"repos/{control}/environments?per_page=100&page={page}",
+                                            "--jq", "[.total_count, [.environments[].name]]"], run=run) or "null")
+        except A.ReadError as e:
+            # Only the first page's 404 says the plan has no environments; any other failure, here or after, refuses.
+            if page == 1 and "HTTP 404" in str(e):
+                raise NoEnvironments(str(e)) from None
+            raise
+        names += [n for n in found if isinstance(n, str)]
+        if len(found) < 100 or len(names) >= total:
+            break
+    else:
+        raise A.ReadError("failed", "more environments than this reads")
     plans = {}
     for name in ("agents", "agents-write"):
         if any(n.lower() == name and n != name for n in names):

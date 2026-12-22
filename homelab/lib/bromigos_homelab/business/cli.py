@@ -429,7 +429,7 @@ def cmd_engine(args):
         if not switched:
             print("  Its kill switch AGENTS_ENABLED is left off: nothing runs by itself until you switch it on "
                   "(this command again with --switch-on).")
-    elif first and first.get("resumed") and not args.check:
+    elif first and first.get("resumed") and not args.check and first.get("environment_ok") is not False:
         print(f"{_c('●', '32')} {control}'s setup had not finished, and its {out['base']} already carries this engine; "
               f"variables set: {', '.join(first.get('variables') or []) or 'none'}; the agents and agents-write environments: {first.get('environment')}")
         _say_closed(first)
