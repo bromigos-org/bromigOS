@@ -469,7 +469,15 @@ def _switch_ok(args, switched):
 
 def _switch(args, control, out):
     """(the switch's report, None) or (None, why it was not switched on)."""
-    if not args.switch_on or args.check:
+    if not args.switch_on:
+        return None, None
+    if args.check:
+        # What the switch would find, read only: --check never promises a switch the run would refuse.
+        if out["checks_ok"]:
+            why = E.switch_ready(control, out["base"])
+            if why:
+                out["checks_ok"] = False
+                return None, why
         return None, None
     if not out["checks_ok"]:
         return None, "the engine's checks in the copy failed"

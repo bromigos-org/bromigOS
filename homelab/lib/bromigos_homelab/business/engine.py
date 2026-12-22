@@ -288,12 +288,24 @@ def _runs(control, base, run):
     return [r for r in doc.get("workflow_runs") or [] if isinstance(r, dict) and isinstance(r.get("id"), int)]
 
 
+def switch_ready(control, base, run=subprocess.run):
+    """Why the switch would refuse (None when it would not): the environments' read-only check, as `switch_on` does it."""
+    plans, why, refused = preflight(control, base, run)
+    if refused or plans is None or any(plan != "ok" for plan in plans.values()):
+        return f"the protected environments are not ready ({why or ', '.join(f'{k}: {v}' for k, v in plans.items())})"
+    return None
+
+
 def switch_on(control, base, run=subprocess.run, wait=900, sleep=time.sleep, clock=time.monotonic):
     """The kill switch on and one tick started on `base`: {"enabled", "run", "status", "conclusion",
     "mirror"}. `wait` seconds at most for the run (0: start it and return). Refused, with nothing
     changed, when `base` carries no tick."""
     if not REPO.fullmatch(control or "") or not REF.fullmatch(base or ""):
         raise A.ReadError("unreadable", "the control repository is OWNER/NAME and its branch a plain name")
+    # The repository's own default branch, now: never a branch the caller remembers.
+    current = _run(["gh", "api", f"repos/{control}", "--jq", ".default_branch"], run=run).strip()
+    if current != base:
+        raise A.ReadError("refused", f"not switched on: {control}'s default branch is {current or 'unknown'}, not {base}")
     # Both protected environments as they must be, before the switch: whatever the take did (or had nothing to do), the
     # fleet never runs with an environment missing or wider than the default branch. Refused, with nothing changed.
     plans, why, refused = preflight(control, base, run)

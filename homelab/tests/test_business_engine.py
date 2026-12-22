@@ -89,6 +89,8 @@ class FakeGh:
         if argv[1:3] == ["api", "user"]:
             return ok("example-founder\n")
         if argv[1:3] == ["api", "repos/example-org/agents"]:
+            if argv[3:5] == ["--jq", ".default_branch"]:
+                return ok(self.base + "\n")
             return ok(json.dumps({"default_branch": self.base, "permissions": {"push": self.push}}))
         if argv[1:3] == ["api", "repos/example-org/agents/branches"]:
             return ok("0\n" if self.empty else "1\n")
@@ -758,6 +760,29 @@ class SwitchOn(unittest.TestCase):
                 self.assertIn("not switched on", str(e.exception))
                 self.assertEqual(self.gh.variables, {})
                 self.assertFalse([c for c in self.gh.calls if c[:2] == ["workflow", "run"]])
+
+    def test_a_branch_that_is_not_the_default_switches_nothing_on(self):
+        self.gh.base = "master"                    # the default branch moved; the policies still name main
+        with self.assertRaises(E.A.ReadError) as e:
+            self.switch()
+        self.assertIn("default branch is master", str(e.exception))
+        self.assertEqual(self.gh.variables, {})
+        self.assertFalse([c for c in self.gh.calls if c[:2] == ["workflow", "run"]])
+
+    def test_check_never_promises_a_switch_the_run_would_refuse(self):
+        from types import SimpleNamespace
+        self.gh.policies = {"agents": ["main"]}    # agents-write missing
+        real = E.switch_ready
+        E.switch_ready = lambda control, base: real(control, base, run=self.gh)
+        try:
+            out = {"checks_ok": True, "base": "main", "pull_request": None}
+            switched, why = cli._switch(SimpleNamespace(switch_on=True, check=True, wait=0), "example-org/agents", out)
+        finally:
+            E.switch_ready = real
+        self.assertIsNone(switched)
+        self.assertIn("not ready", why)
+        self.assertFalse(out["checks_ok"], "so the command exits 1, its JSON says ok false, and it never says it would switch on")
+        self.assertEqual(self.gh.variables, {})
 
     def test_no_tick_on_the_branch_switches_nothing_on(self):
         self.gh.has_tick = False
