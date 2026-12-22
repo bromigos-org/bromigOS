@@ -86,6 +86,48 @@ A few of these need more words:
   theme's `swayosd.css`, and the media keys go through it. See
   [theming.md](theming.md) for the `osd` hook.
 
+### The fallback lock screen's tests
+
+`desktop/tests/test_hyprlock_config.py` checks the fallback lock screen's config on the real
+parser. It builds `desktop/tests/hyprlock_check.cpp` against libhyprlang. That small program
+registers every option, block and handler hyprlock 0.9.7 registers, then parses a file.
+
+The tests check that:
+
+- `hypr/hyprlock.conf` parses with no errors and draws its seven widgets;
+- the user file `user/hypr/hyprlock.conf` loads it through `source =`;
+- a broken copy is refused, as hyprlock refuses it: an unknown key, a misspelt colour
+  variable, a block left open, an unknown animation or curve, a one-number position and a
+  `source =` file that isn't there.
+
+Run them from `desktop/`, the way CI does:
+
+```sh
+PYTHONPATH=lib python ../tools/ci/tmpguard.py --no-skips -v tests/test_hyprlock_config.py
+```
+
+They need hyprlang, `pkg-config` and a C++23 compiler. On Arch Linux, install
+`hyprlang pkgconf gcc`. The tests build the program against the hyprlang that `pkg-config`
+finds. They try `$CXX` first, then `g++`, `c++` and `clang++`. Without hyprlang or a
+compiler, the tests don't run. They say why, and `--no-skips` fails the run instead of
+passing it.
+
+CI runs them in `.github/workflows/desktop-tests.yml`. Its tools step installs hyprlang,
+pkgconf and gcc. The step "the lock screen's config on the real hyprlang" runs this file
+with `--no-skips`. Any skipped test fails that step. The job's main unit test step finds
+the file too.
+
+**A workflow edit is still needed.** That step was written before this file existed. It
+starts with a check: when the file is missing, the step prints a notice ("not on this
+branch yet") and passes. Now that the file is here, a maintainer should make two edits in
+that step:
+
+- delete the `if [ ! -f ... ]; then ... fi` block at the top of its `run:`;
+- delete the comment's last sentence, about the file coming with #243.
+
+Then a renamed or deleted test file fails the job instead of passing it. Agents can't
+change workflow files, so a person makes this edit.
+
 ### Where a new user's files come from
 
 The thin files a new user starts from are in `/usr/share/bromigos/default/user/`. The
