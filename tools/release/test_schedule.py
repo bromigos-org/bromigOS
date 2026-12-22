@@ -201,6 +201,20 @@ class Stable(unittest.TestCase):
                 {"name": "ISO (fieldkit)", "steps": [{"name": "Sign and publish", "conclusion": "skipped"}]}]
         self.assertIn("without its ISO", schedule.iso_red([iso("workflow_dispatch", "success", "2026-12-22T13:00:00Z")], lambda run: half),
                       "one medium published and one not is no published ISO")
+        cancelled_half = [{"name": "ISO (profile)", "steps": [{"name": "Sign and publish", "conclusion": "success"}]},
+                          {"name": "ISO (fieldkit)", "steps": [{"name": "Sign and publish", "conclusion": "cancelled"}]}]
+        kinds["2026-12-22T14:00:00Z"] = cancelled_half
+        self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "success", "2026-12-22T11:00:00Z"),
+                                                            iso("schedule", "cancelled", "2026-12-22T14:00:00Z")], jobs_of),
+                      "cancelled after one medium published: a half-published ISO, whatever an older run did")
+        kinds["2026-12-22T15:00:00Z"] = [{"name": "ISO (profile)", "steps": [{"name": "Sign and publish", "conclusion": "skipped"}]}]
+        self.assertEqual(schedule.iso_red([iso("schedule", "success", "2026-12-22T11:00:00Z"),
+                                           iso("schedule", "cancelled", "2026-12-22T15:00:00Z")], jobs_of), "",
+                         "cancelled before any publish step started: the run before it stands")
+        kinds["2026-12-22T16:00:00Z"] = [{"name": "ISO (profile)", "steps": [{"name": "Sign and publish", "conclusion": "cancelled"}]}]
+        self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "success", "2026-12-22T11:00:00Z"),
+                                                            iso("schedule", "cancelled", "2026-12-22T16:00:00Z")], jobs_of),
+                      "a publish step cancelled while it ran may have uploaded part of it")
         missing = [{"name": "ISO (profile)", "steps": [{"name": "Sign and publish", "conclusion": "success"}]}, {"name": "ISO (fieldkit)", "steps": []}]
         self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "success", "2026-12-22T13:00:00Z")], lambda run: missing))
         self.assertIn("lately", schedule.iso_red([iso("push", "success")], jobs_of))

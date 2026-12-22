@@ -347,7 +347,7 @@ def iso_red(runs, jobs_of):
     step ran) didn't succeed in every medium, or none did lately, else ''. jobs_of(run) -> its jobs,
     or None when unreadable (which holds too)."""
     done = sorted((r for r in runs if r.get("event") in ISO_PUBLISHING_EVENTS and r.get("status") == "completed"
-                   and r.get("head_branch") == "main" and r.get("conclusion") not in ("cancelled", "skipped")),
+                   and r.get("head_branch") == "main" and r.get("conclusion") != "skipped"),
                   key=lambda r: (r.get("created_at") or "", r.get("run_attempt") or 1), reverse=True)
     for run in done:
         jobs = jobs_of(run)
@@ -356,6 +356,9 @@ def iso_red(runs, jobs_of):
         steps = published_steps(jobs)
         if run.get("event") == "workflow_dispatch" and steps and all(c == "skipped" for c in steps) and run.get("conclusion") == "success":
             continue  # a build by hand that published nothing says nothing about publishing
+        if run.get("conclusion") == "cancelled" and all(c in ("", "skipped") for c in steps):
+            continue  # cancelled before any medium's publish step started: it published nothing
+        # a run cancelled after a medium published counts, as a half-published ISO
         if run.get("conclusion") == "success" and steps and all(c == "success" for c in steps):
             return ""  # every medium published
         return (f"the newest ISO build that publishes ({run.get('event')}, {run.get('created_at')}) ended {run.get('conclusion')} "
