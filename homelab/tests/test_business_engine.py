@@ -323,6 +323,20 @@ class FirstTake(unittest.TestCase):
         self.assertEqual((self.gh.variables, out["first"]["pushed"]), ({}, None))
         self.assertFalse([c for c in self.gh.calls if c[:3] in (["api", "-X", "PUT"], ["api", "-X", "POST"])])
 
+    def test_a_list_with_no_total_refuses(self):
+        real = self.gh.__class__.__call__
+        gh = self.gh
+
+        def countless(argv, *a, **kw):
+            if argv[1] == "api" and argv[2].endswith("environments?per_page=100&page=1"):
+                return subprocess.CompletedProcess(argv, 0, self.answer, "")
+            return real(gh, argv, *a, **kw)
+        for self.answer in ("[null, []]", "null", "[1]", '[true, []]'):
+            with self.subTest(answer=self.answer):
+                out = E.take("example-org/agents", "example-org/engine", "main", run=countless, settings=self.SETTINGS, variables=self.VARIABLES)
+                self.assertFalse(out["checks_ok"])
+                self.assertEqual((out["first"]["pushed"], self.gh.variables), (None, {}))
+
     def test_an_environment_with_no_name_refuses(self):
         self.gh.other_environments = [""]
         out = self.take()

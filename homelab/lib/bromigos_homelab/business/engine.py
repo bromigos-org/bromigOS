@@ -160,8 +160,11 @@ def _environment_plans(control, base, run):
     names, first_total = [], None
     for page in range(1, 21):
         try:
-            total, found = json.loads(_run(["gh", "api", f"repos/{control}/environments?per_page=100&page={page}",
-                                            "--jq", "[.total_count, [.environments[].name]]"], run=run) or "null")
+            answer = json.loads(_run(["gh", "api", f"repos/{control}/environments?per_page=100&page={page}",
+                                      "--jq", "[.total_count, [.environments[].name]]"], run=run) or "null")
+            if not (isinstance(answer, list) and len(answer) == 2):
+                raise A.ReadError("failed", "GitHub's list of environments is not one this reads")
+            total, found = answer
         except A.ReadError as e:
             # Only the first page's 404 says the plan has no environments; any other failure, here or after, refuses.
             if page == 1 and "HTTP 404" in str(e):
@@ -172,6 +175,8 @@ def _environment_plans(control, base, run):
             first_total = total
         elif total != first_total:
             raise A.ReadError("failed", "GitHub's list of environments changed while it was read")
+        if not isinstance(total, int) or isinstance(total, bool) or total < 0:
+            raise A.ReadError("failed", "GitHub did not say how many environments there are")
         if not isinstance(found, list) or any(not isinstance(n, str) or not n for n in found):
             raise A.ReadError("failed", "GitHub listed an environment with no name")      # it could be one of ours
         names += found
@@ -194,9 +199,10 @@ def _environment_plans(control, base, run):
             plans[name] = "make"
             continue
         rule = json.loads(_run(["gh", "api", f"repos/{control}/environments/{name}", "--jq", ".deployment_branch_policy"], run=run) or "null")
-        count, have = json.loads(_run(["gh", "api", f"repos/{control}/environments/{name}/deployment-branch-policies?per_page=100",
-                                       "--jq", "[.total_count, [.branch_policies[] | {name, type}]]"], run=run) or "null")
-        if not isinstance(count, int) or count != len(have):
+        answer = json.loads(_run(["gh", "api", f"repos/{control}/environments/{name}/deployment-branch-policies?per_page=100",
+                                  "--jq", "[.total_count, [.branch_policies[] | {name, type}]]"], run=run) or "null")
+        count, have = answer if isinstance(answer, list) and len(answer) == 2 else (None, [])
+        if not isinstance(count, int) or isinstance(count, bool) or not isinstance(have, list) or count != len(have):
             raise A.ReadError("failed", f"GitHub listed {len(have)} of the {name} environment's {count} branch rules")
         if rule != {"protected_branches": False, "custom_branch_policies": True} or any(p != {"name": base, "type": "branch"} for p in have):
             raise EnvironmentRefused(f"the {name} environment allows more than the branch {base}; set it to {base} alone in Settings")
