@@ -182,21 +182,26 @@ mod tests {
     use std::path::Path;
     use std::sync::Mutex;
 
-    /// Serializes these tests: a script written while another thread forks can be
-    /// held open for writing in the child for a moment, and exec then fails with
-    /// ETXTBSY ("text file busy").
+    /// Serializes these tests' launcher runs, so their timed starts don't compete.
     static SERIAL: Mutex<()> = Mutex::new(());
 
     /// A fake locker: appends its name to `runs`, then runs `body`.
+    ///
+    /// A short-lived `sh` writes it, never a thread of this binary. Any test here (of
+    /// any module) may fork at any moment, and its child holds every file this process
+    /// has open for writing until it execs: a script written here could then be "text
+    /// file busy" (ETXTBSY) when the launcher runs it, and the run is lost (#768). A
+    /// mutex can't prevent that, since the other modules' forks don't take it.
     fn fake(dir: &Path, name: &str, body: &str) -> String {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let p = dir.join(name);
         let runs = dir.join("runs");
-        fs::write(
-            &p,
-            format!("#!/bin/sh\necho {name} >> '{}'\n{body}\n", runs.display()),
-        )
-        .unwrap();
+        let script = format!("#!/bin/sh\necho {name} >> '{}'\n{body}\n", runs.display());
+        let wrote = Command::new("/bin/sh")
+            .args(["-c", "printf '%s' \"$1\" > \"$2\"", "sh", &script])
+            .arg(&p)
+            .status()
+            .unwrap();
+        assert!(wrote.success(), "writing {} failed", p.display());
         fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
         p.display().to_string()
     }
@@ -317,5 +322,44 @@ mod tests {
             lockers_from(Some("hyprlock  gtklock")),
             ["hyprlock", "gtklock"]
         );
+    }
+
+    /// The race behind the fallback tests' random failures (#768): a test of another
+    /// module in this binary starts a process while `fake` writes a script. Until that
+    /// child execs it holds the script open for writing, and running the script then
+    /// fails with "text file busy" (the launcher sees exit 127), so the run is lost. A
+    /// fake locker must run every time, whatever else forks.
+    #[test]
+    fn a_fake_locker_runs_while_other_threads_fork() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        const ROUNDS: usize = 100;
+        let d = tempfile::tempdir().unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let forkers: Vec<_> = (0..4)
+            .map(|_| {
+                let stop = Arc::clone(&stop);
+                std::thread::spawn(move || {
+                    while !stop.load(Ordering::Relaxed) {
+                        let _ = Command::new("true").status();
+                    }
+                })
+            })
+            .collect();
+        let mut lost = Vec::new();
+        for i in 0..ROUNDS {
+            let name = format!("f{i}");
+            let locker = fake(d.path(), &name, "exit 0");
+            match Command::new(&locker).status() {
+                Ok(st) if st.success() => {}
+                other => lost.push(format!("{name}: {other:?}")),
+            }
+        }
+        stop.store(true, Ordering::Relaxed);
+        for f in forkers {
+            f.join().unwrap();
+        }
+        assert!(lost.is_empty(), "fake lockers that didn't run: {lost:?}");
+        assert_eq!(runs(d.path()).len(), ROUNDS);
     }
 }
