@@ -258,3 +258,12 @@ def test_an_environment_in_another_letter_case_is_refused_before_any_change(prep
     with pytest.raises(SetupError, match='letter case'):
         repository.environments('example-org/agents', apply=True)
     assert not [c for c in github.calls if c[0] != 'GET']
+
+
+def test_create_refuses_case_collision_before_changes(prepared):
+    _, github = prepared
+    from bromigos_homelab.fleetsetup import repositoryapi
+    github.write_environment = {'name': 'Agents-Write', 'deployment_branch_policy': None}
+    with pytest.raises(SetupError, match='letter case'):
+        repositoryapi.create_environments('example-org/agents', 'main')
+    assert not [c for c in github.calls if c[0] != 'GET']

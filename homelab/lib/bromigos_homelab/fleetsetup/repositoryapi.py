@@ -116,6 +116,9 @@ def create_environment(repository: str, default_branch: str, name: str = 'agents
 
 
 def create_environments(repository: str, default_branch: str) -> None:
+    # Every name checked (letter case, policy) before either is made or changed.
+    for name in ENVIRONMENTS:
+        environments(repository, default_branch, name)
     for name in ENVIRONMENTS:
         create_environment(repository, default_branch, name)
 
