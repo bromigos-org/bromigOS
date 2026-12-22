@@ -153,19 +153,30 @@ def first_settings(control, base, variables, run=subprocess.run):
         done.append(name)
     try:
         # Both protected environments (fleetsetup.repositoryapi.ENVIRONMENTS): `agents`, and `agents-write` for the jobs
-        # that also write the fleet's records to its own store; each the default branch alone.
+        # that also write the fleet's records to its own store; each the default branch alone. Each is read first, and
+        # one that exists with any other rule (a tag, a wildcard, another branch, protected branches) is refused with
+        # nothing changed; one that is missing is made with its one branch rule.
+        names = [e.get("name") for e in json.loads(_run(["gh", "api", f"repos/{control}/environments", "--jq", "[.environments[]]"], run=run) or "[]")]
+        plans = {}
         for name in ("agents", "agents-write"):
-            _run(["gh", "api", "-X", "PUT", f"repos/{control}/environments/{name}", "-F", "deployment_branch_policy[protected_branches]=false",
-                  "-F", "deployment_branch_policy[custom_branch_policies]=true"], run=run)
+            if any(isinstance(n, str) and n.lower() == name and n != name for n in names):
+                raise A.ReadError("refused", f"an environment named like {name} in other letter case exists; rename or remove it")
+            if name not in names:
+                plans[name] = "make"
+                continue
+            rule = json.loads(_run(["gh", "api", f"repos/{control}/environments/{name}", "--jq", ".deployment_branch_policy"], run=run) or "null")
             have = json.loads(_run(["gh", "api", f"repos/{control}/environments/{name}/deployment-branch-policies",
-                                    "--jq", "[.branch_policies[].name]"], run=run) or "[]")
-            if base not in have:
-                _run(["gh", "api", "-X", "POST", f"repos/{control}/environments/{name}/deployment-branch-policies", "-f", f"name={base}"], run=run)
-                have = have + [base]
-            # The default branch alone: a wildcard, another branch or a tag of the same name kept from before is
-            # access this take never gives, and is refused rather than called made.
-            if have != [base]:
-                raise A.ReadError("refused", f"the {name} environment allows more than {base} ({', '.join(have)}); remove the others in Settings")
+                                    "--jq", "[.branch_policies[] | {name, type}]"], run=run) or "[]")
+            if rule != {"protected_branches": False, "custom_branch_policies": True} or any(p != {"name": base, "type": "branch"} for p in have):
+                raise A.ReadError("refused", f"the {name} environment allows more than the branch {base}; set it to {base} alone in Settings")
+            plans[name] = "ok" if have else "branch"
+        for name, plan in plans.items():
+            if plan == "make":
+                _run(["gh", "api", "-X", "PUT", f"repos/{control}/environments/{name}", "-F", "deployment_branch_policy[protected_branches]=false",
+                      "-F", "deployment_branch_policy[custom_branch_policies]=true"], run=run)
+            if plan in ("make", "branch"):
+                _run(["gh", "api", "-X", "POST", f"repos/{control}/environments/{name}/deployment-branch-policies", "-f", f"name={base}",
+                      "-f", "type=branch"], run=run)
         env = "made"
     except A.ReadError as e:
         # A private repository on a plan without environments: nothing the first take needs lives

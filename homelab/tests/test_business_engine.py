@@ -60,6 +60,7 @@ class FakeGh:
         self.variables, self.no_environments = {}, False
         self.has_tick, self.runs, self.dispatch_fails, self.mirror, self.polls, self.done_after = True, [1, 2], False, "success", 0, 2
         self.policies, self.base, self.take = {}, "main", None       # each environment's own branch policies
+        self.rules = {}                                                # each environment's deployment rule
         self.open_prs, self.close_fails = [], False
         self.log = "2026-12-15T07:30:00Z The status feed of 2026-12-15T07:29:58Z was left with the account broker, for screens inside the lab.\n"
         self.origin = os.path.join(root, "origin.git")
@@ -89,8 +90,16 @@ class FakeGh:
         if argv[1:3] == ["variable", "set"]:
             self.variables[argv[3]] = argv[5]
             return ok()
+        if argv[1:3] == ["api", "repos/example-org/agents/environments"]:
+            if self.no_environments:
+                return subprocess.CompletedProcess(argv, 1, "", "HTTP 404: Not Found")
+            return ok(json.dumps([{"name": name} for name in sorted(set(self.policies) | set(self.rules))]))
+        if argv[1] == "api" and "/environments/" in argv[2] and argv[3:5] == ["--jq", ".deployment_branch_policy"]:
+            return ok(json.dumps(self.rules.get(argv[2].rsplit("/", 1)[1], {"protected_branches": False, "custom_branch_policies": True})))
+        if argv[1:4] == ["api", "-X", "PUT"] and not self.no_environments:
+            self.rules[argv[4].rsplit("/", 1)[1]] = {"protected_branches": False, "custom_branch_policies": True}
         if argv[1:4] == ["api", "-X", "POST"] and not self.no_environments:
-            self.policies.setdefault(argv[4].split("/environments/")[1].split("/")[0], []).append(argv[-1].split("=", 1)[1])
+            self.policies.setdefault(argv[4].split("/environments/")[1].split("/")[0], []).append(argv[argv.index("-f") + 1].split("=", 1)[1])
         if argv[1:4] == ["api", "-X", "PUT"] or argv[1:4] == ["api", "-X", "POST"]:
             return subprocess.CompletedProcess(argv, 1, "", "HTTP 404: Not Found") if self.no_environments else ok("{}")
         if argv[1] == "api" and argv[2].startswith("repos/example-org/agents/commits?sha="):
@@ -98,7 +107,8 @@ class FakeGh:
             out = subprocess.run(["git", "--git-dir", self.origin, "log", "--format=%B%x00", branch], capture_output=True, text=True).stdout
             return ok(json.dumps([m.strip() for m in out.split("\x00") if m.strip()][:20]))
         if argv[1] == "api" and argv[2].endswith("/deployment-branch-policies") and "-X" not in argv:
-            return ok(json.dumps(self.policies.get(argv[2].split("/environments/")[1].split("/")[0], [])))
+            held = self.policies.get(argv[2].split("/environments/")[1].split("/")[0], [])
+            return ok(json.dumps([p if isinstance(p, dict) else {"name": p, "type": "branch"} for p in held]))
         if argv[1] == "api" and argv[2].endswith("/logs"):
             return ok(self.log)
         if argv[1] == "api" and "/commits/" in argv[2]:
@@ -231,15 +241,22 @@ class FirstTake(unittest.TestCase):
         self.assertEqual(self.gh.variables, self.VARIABLES)
         self.assertEqual(out["first"]["environment"], "made")
         for name in ("agents", "agents-write"):
-            self.assertIn(["api", "-X", "POST", f"repos/example-org/agents/environments/{name}/deployment-branch-policies", "-f", "name=main"], self.gh.calls)
+            self.assertIn(["api", "-X", "POST", f"repos/example-org/agents/environments/{name}/deployment-branch-policies", "-f", "name=main",
+                           "-f", "type=branch"], self.gh.calls)
         self.assertEqual(self.gh.policies, {"agents": ["main"], "agents-write": ["main"]})
         self.assertFalse([c for c in self.gh.calls if c[:2] == ["pr", "create"]])
 
-    def test_a_wider_policy_kept_from_before_is_refused_not_made(self):
-        self.gh.policies = {"agents-write": ["main", "*"]}
-        out = self.take()
-        self.assertTrue(out["first"]["environment"].startswith("not made:"), out["first"]["environment"])
-        self.assertIn("agents-write environment allows more than main", out["first"]["environment"])
+    def test_a_wider_or_other_rule_kept_from_before_is_refused_with_nothing_changed(self):
+        for kept in (["main", "*"], ["release"], [{"name": "main", "type": "tag"}]):
+            with self.subTest(kept=kept):
+                self.tearDown()
+                self.setUp()
+                self.gh.policies = {"agents-write": list(kept)}
+                out = self.take()
+                self.assertTrue(out["first"]["environment"].startswith("not made:"), out["first"]["environment"])
+                self.assertIn("agents-write environment allows more than the branch main", out["first"]["environment"])
+                self.assertEqual(self.gh.policies, {"agents-write": kept}, "nothing changed")
+                self.assertFalse([c for c in self.gh.calls if c[:3] in (["api", "-X", "PUT"], ["api", "-X", "POST"]) and "/environments/" in c[3]])
 
     def test_check_says_it_is_empty_and_changes_nothing(self):
         out = self.take(check=True)

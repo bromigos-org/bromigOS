@@ -1,3 +1,4 @@
+import pytest
 import hashlib
 import json
 from datetime import UTC, datetime, timedelta
@@ -95,7 +96,23 @@ def test_every_read_names_github_com_whatever_gh_host_says(monkeypatch):
 
 
 def test_activation_writes_name_github_com(monkeypatch):
-    import inspect
-    source = inspect.getsource(scheduler.activate)
-    assert "'--repo', reviewed.repository" not in source
-    assert source.count("'--repo', repo") == 3 and "repo = 'github.com/' + reviewed.repository" in source
+    from types import SimpleNamespace
+    from bromigos_homelab.fleetsetup import health
+    monkeypatch.setenv('GH_HOST', 'other.example')
+    monkeypatch.setattr(scheduler.os, 'geteuid', lambda: 1000)
+    monkeypatch.setattr(scheduler, 'fingerprint', lambda config: 'reviewed')
+    monkeypatch.setattr(health, 'status', lambda config: SimpleNamespace(can_activate=True))
+    monkeypatch.setattr(scheduler, 'inspect', lambda config: SimpleNamespace(blockers=(), repository='own/control', head='b' * 40))
+    monkeypatch.setattr(scheduler.manifest, 'load', lambda path: {'github': {'control_repo': {'default_branch': 'main'}}})
+    monkeypatch.setattr(scheduler, '_api', lambda path: {'sha': 'b' * 40})
+    writes = []
+    def run(argv, timeout=15):
+        writes.append(argv)
+        if argv[1:3] == ['workflow', 'run']:
+            raise scheduler.SetupError('dispatch refused')
+        return ''
+    monkeypatch.setattr(scheduler, 'run', run)
+    with pytest.raises(scheduler.SetupError, match='dispatch refused'):
+        scheduler.activate(SimpleNamespace(company_manifest='x'), 'reviewed')
+    assert len(writes) == 3, 'set, dispatch, and the rollback'
+    assert all(argv[argv.index('--repo') + 1] == 'github.com/own/control' for argv in writes)
