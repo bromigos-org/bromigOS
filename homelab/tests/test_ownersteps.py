@@ -339,6 +339,15 @@ To go on with what is left, type: bromigos owner-steps first
         self.assertEqual((status, self.made()), (1, []), screen)
         self.assertIn("its copy of the code was changed", screen.replace("\n       ", " "))
 
+    def test_another_repositorys_place_in_the_environment_does_not_count(self):
+        self.step("lamp")
+        self.merge()
+        self.write("other/scripts/lamp.sh", "mine\n")
+        status, screen = self.run_it("y\n", GIT_WORK_TREE=os.path.join(self.root, "other"), GIT_DIR=os.path.join(self.root, "x"))
+        self.assertEqual((status, self.made()), (0, ["lamp"]), screen)
+        with open(os.path.join(self.root, "other/scripts/lamp.sh"), encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), "mine\n")
+
     def test_a_link_out_of_the_repository_is_not_followed(self):
         self.write("outside.sh", '#!/bin/sh\ntouch "$STANDIN/evil"\n', 0o755)
         self.step("lamp")

@@ -144,7 +144,7 @@ def read_list(folder, name):
         with open(full, encoding="utf-8") as handle:
             data = json.load(handle)
     except (OSError, ValueError) as error:
-        raise Stop(f"the lab repository's {path} couldn't be read ({type(error).__name__})", BAD) from None
+        raise Stop(f"the lab repository's {path} couldn't be read ({type(error).__part_})", BAD) from None
 
     def text(where, key):
         value = where.get(key) if isinstance(where, dict) else None
@@ -341,7 +341,10 @@ def do_step(step, tty, fetch):
 def run(name, fetch=managedrepos.get, tty=None):
     tty = all(stream.isatty() for stream in (sys.stdin, sys.stdout, sys.stderr)) if tty is None else tty
     # In every git call from here on, whatever a copy was told: a commit is what its name says, no hook runs,
-    # and a changed file is seen.
+    # and a changed file is seen. Nor does another repository's place, left in the environment, count.
+    for part in ("DIR", "WORK_TREE", "INDEX_FILE", "COMMON_DIR", "OBJECT_DIRECTORY", "ALTERNATE_OBJECT_DIRECTORIES",
+                  "NAMESPACE", "PREFIX", "SHALLOW_FILE", "GRAFT_FILE"):
+        os.environ.pop(f"GIT_{part}", None)
     count, settings = int(os.environ.get("GIT_CONFIG_COUNT") or 0), {"core.hooksPath": os.devnull, "core.ignoreStat": "false",
                                                                      "core.fsmonitor": "false"}
     for number, (key, value) in enumerate(settings.items(), count):
@@ -392,7 +395,7 @@ def run(name, fetch=managedrepos.get, tty=None):
         except Stop as stop:
             state, why = "not", stop.words
         except OSError as error:
-            state, why = "not", f"it couldn't be started ({error.strerror or type(error).__name__})"
+            state, why = "not", f"it couldn't be started ({error.strerror or type(error).__part_})"
         except KeyboardInterrupt:
             print()
             (state, why), stopped = step.get("ended", ("not", "you stopped it")), True
