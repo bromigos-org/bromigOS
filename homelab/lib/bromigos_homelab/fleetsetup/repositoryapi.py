@@ -84,12 +84,24 @@ def require_environments(repository: str, default_branch: str) -> None:
         require_environment(repository, default_branch, name)
 
 
+def _all_environments(repository: str) -> list[Document]:
+    """Every environment of the repository, every page: one on a later page is never taken as missing."""
+    out: list[Document] = []
+    for page in range(1, 21):
+        listed = document(f'repos/{repository}/environments?per_page=100&page={page}')
+        values, total = listed.get('environments'), listed.get('total_count')
+        if not isinstance(values, list) or any(not isinstance(row, dict) for row in values) or len(values) > 100 or not isinstance(total, int):
+            raise SetupError('GitHub returned an incomplete repository settings inventory.')
+        out += values
+        if len(out) >= total or len(values) < 100:
+            if len(out) != total:
+                raise SetupError('GitHub returned an incomplete repository settings inventory.')
+            return out
+    raise SetupError('The control repository has more environments than this verifies.')
+
+
 def environments(repository: str, default_branch: str, name: str = 'agents') -> str:
-    listed = document(f'repos/{repository}/environments?per_page=100')
-    values = rows(listed, 'environments')
-    # One page holds them all, or none is judged: an environment on a later page is never taken as missing.
-    if not isinstance(listed.get('total_count'), int) or listed['total_count'] > len(values):
-        raise SetupError('The control repository has more environments than one page; this cannot verify them.')
+    values = _all_environments(repository)
     # GitHub's environment names are case-insensitive: `Agents-Write` is this environment by another spelling, and a
     # PUT would change its protection. Refused before anything is changed.
     if any(isinstance(row.get('name'), str) and row['name'].lower() == name and row['name'] != name for row in values):

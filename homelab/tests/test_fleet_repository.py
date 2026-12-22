@@ -21,6 +21,7 @@ class GitHub:
         self.policies = []
         self.write_environment = None
         self.write_policies = []
+        self.other_environments = []
         self.refs = []
         self.pulls = []
         self.commits = {}
@@ -43,9 +44,10 @@ class GitHub:
             case p, m if p.startswith('/actions/variables') and m in ('POST', 'PATCH'):
                 self.variables[payload['name']] = payload['value']
                 return None
-            case '/environments?per_page=100', 'GET':
-                found = [env for env in (self.environment, self.write_environment) if env]
-                return {'total_count': len(found), 'environments': found}
+            case p, 'GET' if p.startswith('/environments?per_page=100&page='):
+                found = self.other_environments + [env for env in (self.environment, self.write_environment) if env]
+                page = int(p.rsplit('=', 1)[1])
+                return {'total_count': len(found), 'environments': found[(page - 1) * 100: page * 100]}
             case '/environments/agents-write', 'GET': return self.write_environment
             case '/environments/agents-write', 'PUT':
                 self.write_environment = {'name': 'agents-write', **payload}
@@ -269,9 +271,14 @@ def test_create_refuses_case_collision_before_changes(prepared):
     assert not [c for c in github.calls if c[0] != 'GET']
 
 
-def test_more_environments_than_one_page_are_never_judged(prepared, monkeypatch):
-    from bromigos_homelab.fleetsetup import repositoryapi
-    rows = [{'name': f'env-{n}'} for n in range(100)]
-    monkeypatch.setattr(repositoryapi, 'document', lambda path, method='GET', payload=None: {'total_count': 101, 'environments': rows})
-    with pytest.raises(SetupError, match='more environments than one page'):
-        repositoryapi.environments('example-org/agents', 'main', 'agents-write')
+def test_environments_on_later_pages_are_read(prepared):
+    # 99 others: making both of ours brings the list to two pages, and every later check reads both.
+    config, github = prepared
+    github.repo = dict(github.repo, permissions={'admin': True})
+    github.other_environments = [{'name': f'env-{n}'} for n in range(99)]
+    assert repository.environments('example-org/agents', apply=True).state == 'configured'
+    assert repository.environments('example-org/agents', apply=False).actions == ('agents: ready', 'agents-write: ready')
+    github.other_environments.append({'name': 'Agents-Write'})
+    github.write_environment = None
+    with pytest.raises(SetupError, match='letter case'):
+        repository.environments('example-org/agents', apply=True)

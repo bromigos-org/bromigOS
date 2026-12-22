@@ -258,7 +258,21 @@ class FirstTake(unittest.TestCase):
                 self.assertIn("agents-write environment allows more than the branch main", out["first"]["environment"])
                 self.assertEqual(self.gh.policies, {"agents-write": kept}, "nothing changed")
                 self.assertEqual(self.gh.variables, {}, "the variables neither")
+                self.assertIsNone(out["first"]["pushed"], "nor a push")
                 self.assertFalse([c for c in self.gh.calls if c[:3] in (["api", "-X", "PUT"], ["api", "-X", "POST"]) and "/environments/" in c[3]])
+
+    def test_environments_github_will_not_read_refuse_the_take(self):
+        self.gh.policies = {"agents-write": ["main"]}
+        real = self.gh.__call__
+
+        def failing(argv, *a, **kw):
+            if argv[1] == "api" and argv[2].endswith("agents-write/deployment-branch-policies") and "-X" not in argv:
+                return subprocess.CompletedProcess(argv, 1, "", "HTTP 500: Server Error")
+            return real(argv, *a, **kw)
+        out = E.take("example-org/agents", "example-org/engine", "main", run=failing, settings=self.SETTINGS, variables=self.VARIABLES)
+        self.assertIn("could not be read", out["first"]["environment"])
+        self.assertEqual(self.gh.variables, {})
+        self.assertIsNone(out["first"]["pushed"])
 
     def test_every_page_of_environments_is_read(self):
         self.gh.other_environments = [f"env-{n}" for n in range(130)] + ["Agents-Write"]

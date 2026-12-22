@@ -171,22 +171,32 @@ def _environment_plans(control, base, run):
     return plans
 
 
-def first_settings(control, base, variables, run=subprocess.run):
+def preflight(control, base, run=subprocess.run):
+    """(plans, why, refused) of the first take's environments, read before anything of the repository is changed (its
+    push, its variables): `refused` when one exists with a rule the take never gives, or GitHub would not say (then
+    nothing is changed at all); `why` alone when the repository's plan has no environments (HTTP 404: the take goes
+    on without them)."""
+    try:
+        return _environment_plans(control, base, run), None, False
+    except EnvironmentRefused as e:
+        return None, f"not made: {e}", True
+    except A.ReadError as e:
+        if "HTTP 404" in str(e):
+            return None, f"not made: {e}", False
+        return None, f"not made: the environments could not be read ({e})", True
+
+
+def first_settings(control, base, variables, run=subprocess.run, checked=None):
     """The repository variables and the `agents` and `agents-write` environments (deployment branch:
     the default branch alone) of a control repository's first take. {"variables": [...], "environment": ok|why}.
 
     Both protected environments (fleetsetup.repositoryapi.ENVIRONMENTS): `agents`, and `agents-write` for the jobs that
-    also write the fleet's records to its own store. Each is read first; one with any other rule is refused, and then
-    nothing at all is changed, the variables neither."""
-    plans, env = None, "made"
-    try:
-        plans = _environment_plans(control, base, run)
-    except EnvironmentRefused as e:
-        return {"variables": [], "environment": f"not made: {e}"}
-    except A.ReadError as e:
-        # A private repository on a plan without environments: nothing the first take needs lives
-        # there yet (no App, so no App secrets), so say it and go on.
-        env = f"not made: {e}"
+    also write the fleet's records to its own store. Each is read first (`preflight`, or `checked`, its answer); one
+    with any other rule is refused, and then nothing at all is changed, the variables neither."""
+    plans, why, refused = checked if checked is not None else preflight(control, base, run)
+    if refused:
+        return {"variables": [], "environment": why}
+    env = why or "made"
     done = []
     for name in sorted(variables):
         _run(["gh", "variable", "set", name, "--body", str(variables[name]), "--repo", control], run=run)
@@ -523,6 +533,12 @@ def take(control, engine, ref, check=False, run=subprocess.run, python=sys.execu
         if not changed:
             return out
         if first or resumed:
+            # The environments read before the push: one with a rule the take never gives stops it here, with nothing
+            # of the repository changed.
+            checked = preflight(control, base, run)
+            if checked[2]:
+                out["first"]["environment"] = checked[1]
+                return out
             # Nothing to open a pull request against (empty), or the setup isn't finished: the
             # commit goes to the default branch, on top of the first take's when there is one.
             title = f"{FIRST_TITLE}, {sha[:12]} from {engine}" + (", finished" if resumed else "")
@@ -534,7 +550,7 @@ def take(control, engine, ref, check=False, run=subprocess.run, python=sys.execu
                   "by its own `scripts/engine.py take`."], run=run)
             _run(["git", "-C", ctl, "push", "-q", "origin", f"HEAD:refs/heads/{base}"], run=run, timeout=600)
             head = _run(["git", "-C", ctl, "rev-parse", "HEAD"], run=run).strip()
-            out["first"].update(pushed=head, **first_settings(control, base, variables or {}, run))
+            out["first"].update(pushed=head, **first_settings(control, base, variables or {}, run, checked))
             if resumed:
                 out["first"]["pull_requests"] = close_own_prs(control, base, head, run)
             return out
