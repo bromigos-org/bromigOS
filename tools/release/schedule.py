@@ -332,9 +332,14 @@ ISO_PUBLISH_STEP = "Sign and publish"
 
 
 def published_steps(jobs):
-    """The conclusions of a run's "Sign and publish" steps that ran (a build by hand with publish off skips them)."""
-    return [st.get("conclusion") for j in jobs or [] for st in j.get("steps") or []
-            if st.get("name") == ISO_PUBLISH_STEP and st.get("conclusion") not in ("skipped", None)]
+    """For each medium's build job (`ISO (<medium>)`), its "Sign and publish" step's conclusion
+    ('' when it has none): a build by hand with publish off skips them all."""
+    out = []
+    for job in jobs or []:
+        if not str(job.get("name") or "").startswith("ISO ("):
+            continue
+        out.append(next((str(st.get("conclusion") or "") for st in job.get("steps") or [] if st.get("name") == ISO_PUBLISH_STEP), ""))
+    return out
 
 
 def iso_red(runs, jobs_of):
@@ -349,10 +354,10 @@ def iso_red(runs, jobs_of):
         if jobs is None:
             return f"the ISO run {run.get('html_url')}'s jobs couldn't be read"
         steps = published_steps(jobs)
-        if run.get("event") == "workflow_dispatch" and not steps and run.get("conclusion") == "success":
+        if run.get("event") == "workflow_dispatch" and steps and all(c == "skipped" for c in steps) and run.get("conclusion") == "success":
             continue  # a build by hand that published nothing says nothing about publishing
         if run.get("conclusion") == "success" and steps and all(c == "success" for c in steps):
-            return ""
+            return ""  # every medium published
         return (f"the newest ISO build that publishes ({run.get('event')}, {run.get('created_at')}) ended {run.get('conclusion')} "
                 f"({run.get('html_url')}): a stable release would come out without its ISO")
     return "no ISO build that publishes has run on main lately: a stable release would come out without a tested installer"
@@ -422,9 +427,10 @@ def candidate(now, vector_dir=None, vector_token=None, deep=True):
             rc["published"] = max(rc["published"], vpublished)
     if deep and rc["published"]:
         try:
-            iso_runs = [r for event in ISO_PUBLISHING_EVENTS  # by event: its many skipped runs after each package build fill any page
-                        for r in (gh_json(f"repos/{REPO}/actions/workflows/iso.yml/runs?branch=main&event={event}&status=completed&per_page=10") or {})
-                        .get("workflow_runs", [])]
+            iso_runs = []
+            for event in ISO_PUBLISHING_EVENTS:  # by event: its many skipped runs after each package build fill any page
+                got = (gh_json(f"repos/{REPO}/actions/workflows/iso.yml/runs?branch=main&event={event}&status=completed&per_page=100") or {})
+                iso_runs += got.get("workflow_runs", [])
             def jobs_of(run):
                 try:
                     return (gh_json(f"repos/{REPO}/actions/runs/{run['id']}/jobs?filter=latest&per_page=50") or {}).get("jobs")

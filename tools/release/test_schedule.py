@@ -197,6 +197,12 @@ class Stable(unittest.TestCase):
         self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "failure"), iso("workflow_dispatch", "success", "2026-12-22T12:00:00Z")], jobs_of),
                       "a build by hand with publish off says nothing about publishing")
         self.assertIn("couldn't be read", schedule.iso_red([iso("schedule", "failure")], lambda run: None))
+        half = [{"name": "ISO (profile)", "steps": [{"name": "Sign and publish", "conclusion": "success"}]},
+                {"name": "ISO (fieldkit)", "steps": [{"name": "Sign and publish", "conclusion": "skipped"}]}]
+        self.assertIn("without its ISO", schedule.iso_red([iso("workflow_dispatch", "success", "2026-12-22T13:00:00Z")], lambda run: half),
+                      "one medium published and one not is no published ISO")
+        missing = [{"name": "ISO (profile)", "steps": [{"name": "Sign and publish", "conclusion": "success"}]}, {"name": "ISO (fieldkit)", "steps": []}]
+        self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "success", "2026-12-22T13:00:00Z")], lambda run: missing))
         self.assertIn("lately", schedule.iso_red([iso("push", "success")], jobs_of))
         due, reason = schedule.stable_decision(FRIDAY_STABLE, "schedule", self.rc(iso_red="the newest ISO build ... without its ISO"))
         self.assertFalse(due)
