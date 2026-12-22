@@ -6,8 +6,19 @@ on:
   pull_request:
     paths:
       - "homelab/**"
-      # the lib/ modules the homelab code and tests load, and the ones those load (tools/ci/homelab_lib_paths.py;
-      # homelab/tests/test_lib_paths.py fails when this list and the imports disagree): not every change under lib/
+      # the lib/ modules the homelab code and tests load, and the ones those load, and the other files of this
+      # repository they read by a fixed path (tools/ci/homelab_lib_paths.py; homelab/tests/test_lib_paths.py fails when
+      # this list and the code disagree): not every change under lib/
+      - ".github/workflows/**"
+      - "bin/bromigos-activity"
+      - "bin/bromigos-connect"
+      - "bin/bromigos-mascot"
+      - "core/crates/bromigos-art/comfyui-relay/__init__.py"
+      - "docs/art.md"
+      - "docs/lab-names-triage.md"
+      - "docs/salvage.md"
+      - "iso/profile/airootfs/usr/local/lib/bromigos-iso/**"
+      - "iso/profile/airootfs/usr/local/share/bromigos-iso/archinstall.json"
       - "lib/bromigos_account.py"
       - "lib/bromigos_activity.py"
       - "lib/bromigos_alerts.py"
@@ -16,6 +27,7 @@ on:
       - "lib/bromigos_backups.py"
       - "lib/bromigos_browser.py"
       - "lib/bromigos_cast.py"
+      - "lib/bromigos_claude_connect.py"
       - "lib/bromigos_drives.py"
       - "lib/bromigos_firstrun.py"
       - "lib/bromigos_ghostmail.py"
@@ -33,6 +45,7 @@ on:
       - "lib/bromigos_static.py"
       - "lib/bromigos_static_art.py"
       - "lib/bromigos_static_term.py"
+      - "lib/bromigos_term.py"
       - "lib/bromigos_textual.py"
       - "lib/bromigos_theme.py"
       - "lib/bromigos_tracks.py"
@@ -42,6 +55,16 @@ on:
       - "lib/bromigos_tvplay.py"
       - "lib/bromigos_tvremote.py"
       - "lib/bromigos_youtube.py"
+      - "packaging/ci/prepare-aur-lab.py"
+      - "packaging/install-lab.sh"
+      - "test/vm/vm-keeper.py"
+      - "themes/mire/**"
+      - "themes/mire/holo/**"
+      - "tools/ci/**"
+      - "tools/ci/tmpguard.py"
+      - "tools/lab/connectors-import.py"
+      - "tools/lab/connectors/checked.json"
+      - "tools/lab/connectors/starnet.json"
       - "tools/ci/homelab_lib_paths.py"
       # test_lab_backups.py restores from a backup the real bromigos-server makes
       - "server/bromigos-server"
@@ -56,8 +79,19 @@ on:
     branches: ["merge-queue/**"]
     paths:
       - "homelab/**"
-      # the lib/ modules the homelab code and tests load, and the ones those load (tools/ci/homelab_lib_paths.py;
-      # homelab/tests/test_lib_paths.py fails when this list and the imports disagree): not every change under lib/
+      # the lib/ modules the homelab code and tests load, and the ones those load, and the other files of this
+      # repository they read by a fixed path (tools/ci/homelab_lib_paths.py; homelab/tests/test_lib_paths.py fails when
+      # this list and the code disagree): not every change under lib/
+      - ".github/workflows/**"
+      - "bin/bromigos-activity"
+      - "bin/bromigos-connect"
+      - "bin/bromigos-mascot"
+      - "core/crates/bromigos-art/comfyui-relay/__init__.py"
+      - "docs/art.md"
+      - "docs/lab-names-triage.md"
+      - "docs/salvage.md"
+      - "iso/profile/airootfs/usr/local/lib/bromigos-iso/**"
+      - "iso/profile/airootfs/usr/local/share/bromigos-iso/archinstall.json"
       - "lib/bromigos_account.py"
       - "lib/bromigos_activity.py"
       - "lib/bromigos_alerts.py"
@@ -66,6 +100,7 @@ on:
       - "lib/bromigos_backups.py"
       - "lib/bromigos_browser.py"
       - "lib/bromigos_cast.py"
+      - "lib/bromigos_claude_connect.py"
       - "lib/bromigos_drives.py"
       - "lib/bromigos_firstrun.py"
       - "lib/bromigos_ghostmail.py"
@@ -83,6 +118,7 @@ on:
       - "lib/bromigos_static.py"
       - "lib/bromigos_static_art.py"
       - "lib/bromigos_static_term.py"
+      - "lib/bromigos_term.py"
       - "lib/bromigos_textual.py"
       - "lib/bromigos_theme.py"
       - "lib/bromigos_tracks.py"
@@ -92,6 +128,16 @@ on:
       - "lib/bromigos_tvplay.py"
       - "lib/bromigos_tvremote.py"
       - "lib/bromigos_youtube.py"
+      - "packaging/ci/prepare-aur-lab.py"
+      - "packaging/install-lab.sh"
+      - "test/vm/vm-keeper.py"
+      - "themes/mire/**"
+      - "themes/mire/holo/**"
+      - "tools/ci/**"
+      - "tools/ci/tmpguard.py"
+      - "tools/lab/connectors-import.py"
+      - "tools/lab/connectors/checked.json"
+      - "tools/lab/connectors/starnet.json"
       - "tools/ci/homelab_lib_paths.py"
       # test_lab_backups.py restores from a backup the real bromigos-server makes
       - "server/bromigos-server"
