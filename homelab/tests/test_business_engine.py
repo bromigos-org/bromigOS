@@ -267,12 +267,16 @@ class FirstTake(unittest.TestCase):
 
         def failing(argv, *a, **kw):
             if argv[1] == "api" and argv[2].endswith("agents-write/deployment-branch-policies") and "-X" not in argv:
-                return subprocess.CompletedProcess(argv, 1, "", "HTTP 500: Server Error")
+                return subprocess.CompletedProcess(argv, 1, "", self.answer)
             return real(argv, *a, **kw)
-        out = E.take("example-org/agents", "example-org/engine", "main", run=failing, settings=self.SETTINGS, variables=self.VARIABLES)
-        self.assertIn("could not be read", out["first"]["environment"])
-        self.assertEqual(self.gh.variables, {})
-        self.assertIsNone(out["first"]["pushed"])
+        # A 404 on a policy read, after GitHub listed the environment, is no plan without environments: refused too.
+        for self.answer in ("HTTP 500: Server Error", "HTTP 404: Not Found"):
+            with self.subTest(answer=self.answer):
+                out = E.take("example-org/agents", "example-org/engine", "main", run=failing, settings=self.SETTINGS, variables=self.VARIABLES)
+                self.assertIn("could not be read", out["first"]["environment"])
+                self.assertEqual(self.gh.variables, {})
+                self.assertIsNone(out["first"]["pushed"])
+                self.assertFalse(out["checks_ok"])
 
     def test_every_page_of_environments_is_read(self):
         self.gh.other_environments = [f"env-{n}" for n in range(130)] + ["Agents-Write"]
@@ -438,6 +442,16 @@ class UnfinishedFirstTake(unittest.TestCase):
         self.assertIsNone(out["first"]["pushed"])
         self.assertEqual(out["first"]["pull_requests"]["closed"], ["https://github.com/example-org/agents/pull/1"])
 
+    def test_a_refused_environment_leaves_its_pull_request_and_branch(self):
+        self.take()
+        self.with_old_pull_request()
+        self.gh.policies["agents-write"] = ["master", "*"]
+        out = self.take()
+        self.assertFalse(out["checks_ok"])
+        self.assertIn("not made:", out["first"]["environment"])
+        self.assertNotIn("pull_requests", out["first"], "nothing closed, no branch deleted")
+        self.assertFalse([c for c in self.gh.calls if c[:2] == ["pr", "close"]])
+
     def test_a_close_github_refuses_is_said_and_the_setup_still_done(self):
         self.with_old_pull_request()
         self.gh.close_fails = True
@@ -475,6 +489,25 @@ class UnfinishedFirstTake(unittest.TestCase):
             self.assertIn("its status feed left with the lab's broker: success", said)
             self.assertIn("closed this command's own pull request, which the finished setup replaces: https://github.com/example-org/agents/pull/1", said)
             self.assertIn(["workflow", "run", "tick.yml", "--repo", "example-org/agents", "--ref", "master"], self.gh.calls)
+        finally:
+            E.take, E.switch_on = real_take, real_switch
+
+    def test_a_refused_environment_never_switches_on(self):
+        lab = Path(self.tmp.name, "lab")
+        (lab / "business" / "manifests").mkdir(parents=True)
+        text = (FIX / "own-account-co.yaml").read_text().replace("org: pat-example", "org: example-org").replace("name: own-ghosts", "name: agents")
+        (lab / "business" / "manifests" / "own-space.yaml").write_text(text)
+        real_take, real_switch = E.take, E.switch_on
+        E.take = lambda control, engine, ref, check=False, **kw: real_take(control, engine, ref, check=check, run=self.gh, **kw)
+        E.switch_on = lambda control, base, wait=900: real_switch(control, base, run=self.gh, wait=wait, sleep=lambda s: None)
+        try:
+            self.gh.policies["agents-write"] = ["master", "*"]
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = cli.main(["engine", "take", "own-space", "--lab-repo", str(lab), "--to", "main", "--switch-on"])
+            self.assertNotEqual(code, 0, out.getvalue())
+            self.assertNotIn("AGENTS_ENABLED", self.gh.variables)
+            self.assertFalse([c for c in self.gh.calls if c[:2] == ["workflow", "run"]])
         finally:
             E.take, E.switch_on = real_take, real_switch
 

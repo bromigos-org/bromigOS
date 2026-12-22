@@ -148,12 +148,22 @@ class EnvironmentRefused(Exception):
     """An environment exists with a rule the first take never gives: refused, with nothing changed."""
 
 
+class NoEnvironments(Exception):
+    """GitHub has no environments for this repository's plan (its list answers HTTP 404)."""
+
+
 def _environment_plans(control, base, run):
     """What each protected environment needs ({name: make|branch|ok}), read before anything is changed: every
     environment the repository has (all pages), each one's rule and typed branch policies. EnvironmentRefused for one
     in other letter case, or with any rule but the default branch as a branch; A.ReadError when GitHub has none to
     read (a plan without environments)."""
-    listed = _run(["gh", "api", "--paginate", f"repos/{control}/environments?per_page=100", "--jq", ".environments[].name"], run=run) or ""
+    try:
+        listed = _run(["gh", "api", "--paginate", f"repos/{control}/environments?per_page=100", "--jq", ".environments[].name"], run=run) or ""
+    except A.ReadError as e:
+        # Only the list's own 404 says the plan has no environments; any other failure, here or after, refuses.
+        if "HTTP 404" in str(e):
+            raise NoEnvironments(str(e)) from None
+        raise
     names = [line.strip() for line in listed.splitlines() if line.strip()]
     plans = {}
     for name in ("agents", "agents-write"):
@@ -180,9 +190,9 @@ def preflight(control, base, run=subprocess.run):
         return _environment_plans(control, base, run), None, False
     except EnvironmentRefused as e:
         return None, f"not made: {e}", True
+    except NoEnvironments as e:
+        return None, f"not made: {e}", False
     except A.ReadError as e:
-        if "HTTP 404" in str(e):
-            return None, f"not made: {e}", False
         return None, f"not made: the environments could not be read ({e})", True
 
 
@@ -525,8 +535,13 @@ def take(control, engine, ref, check=False, run=subprocess.run, python=sys.execu
         if resumed and changed and not _run(["git", "-C", ctl, "status", "--porcelain"], run=run).strip():
             changed = False     # the engine counted files, but the clone already had them all
         if resumed and not changed:
-            # Nothing to add, but the settings may be what the last run didn't get to.
-            out["first"].update(first_settings(control, base, variables or {}, run))
+            # Nothing to add, but the settings may be what the last run didn't get to: the environments read first, and a
+            # refusal leaves everything, its pull requests too, as it was.
+            checked = preflight(control, base, run)
+            if checked[2]:
+                out["first"]["environment"], out["checks_ok"] = checked[1], False
+                return out
+            out["first"].update(first_settings(control, base, variables or {}, run, checked))
             head = _run(["git", "-C", ctl, "rev-parse", "HEAD"], run=run).strip()
             out["first"]["pull_requests"] = close_own_prs(control, base, head, run)
             return out
@@ -537,7 +552,7 @@ def take(control, engine, ref, check=False, run=subprocess.run, python=sys.execu
             # of the repository changed.
             checked = preflight(control, base, run)
             if checked[2]:
-                out["first"]["environment"] = checked[1]
+                out["first"]["environment"], out["checks_ok"] = checked[1], False     # never "done": nothing switched on
                 return out
             # Nothing to open a pull request against (empty), or the setup isn't finished: the
             # commit goes to the default branch, on top of the first take's when there is one.
