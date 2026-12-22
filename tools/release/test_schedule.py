@@ -290,7 +290,10 @@ class WhatGitHubSays(unittest.TestCase):
         self.assertNotIn("repos/bromigos-org/bromigOS/actions/workflows/packages.yml/runs?branch=v0.1.9-rc9&per_page=100", asked)
         full = [{"number": n, "pull_request": {}} for n in range(100)]
         with mock.patch.object(schedule, "gh_json", side_effect=lambda p, t=None: full if "/bromigOS/" in p else []):
-            self.assertEqual(schedule.blockers("t"), ["bromigos-org/bromigOS has 100 or more open items labelled release-blocker"])
+            found = schedule.blockers("t")
+        self.assertEqual(found, ["bromigos-org/bromigOS has more open items labelled release-blocker than one read takes (100 or more)"])
+        base = {"tag": "v0.1.10-rc2", "stable": False, "published": at("2026-12-22T16:30:00"), "withdrawn": False, "blockers": found}
+        self.assertTrue(schedule.hold_for(THURSDAY, lambda d: base).get("unread"), "a full page holds on Thursday")
 
     def test_no_hold_for_a_candidate_friday_will_refuse(self):
         rc = {"tag": "v0.1.10-rc2", "stable": False, "published": at("2026-12-22T16:30:00"), "withdrawn": False, "blockers": []}

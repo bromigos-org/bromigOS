@@ -243,7 +243,7 @@ def blockers(vector_token=None):
         try:
             items = gh_json(f"repos/{repo}/issues?state=open&labels={BLOCKER_LABEL}&per_page=100", token) or []
             if len(items) >= 100:  # a full page: what's past it can't be read here, so it holds
-                out.append(f"{repo} has 100 or more open items labelled {BLOCKER_LABEL}")
+                out.append(f"{repo} has more open items labelled {BLOCKER_LABEL} than one read takes (100 or more)")
                 continue
         except RuntimeError as e:
             out.append(f"{repo}'s blockers couldn't be read ({e})")

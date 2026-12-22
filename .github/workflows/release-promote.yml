@@ -32,6 +32,7 @@ concurrency:
 permissions:
   contents: write
   actions: read
+  issues: read   # the schedule's recheck reads release-blocker issues
 
 jobs:
   promote:
@@ -39,6 +40,7 @@ jobs:
     permissions:
       contents: write
       actions: read
+      issues: read     # the schedule's recheck reads release-blocker issues
       id-token: write   # pkgs.bromigos.org's short-lived credentials (.github/actions/pkgs-credentials)
     # a homelab runner for the private bucket, but not the packages one it waits for (see
     # release.yml); on GitHub's runner, the public bucket
