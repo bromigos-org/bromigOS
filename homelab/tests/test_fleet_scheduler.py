@@ -110,7 +110,7 @@ def test_activation_writes_name_github_com(monkeypatch):
     monkeypatch.setattr(health, 'status', lambda config: SimpleNamespace(can_activate=True))
     monkeypatch.setattr(scheduler, 'inspect', lambda config: SimpleNamespace(blockers=(), repository='own/control', head='b' * 40))
     monkeypatch.setattr(scheduler.manifest, 'load', lambda path: {'github': {'control_repo': {'default_branch': 'main'}}})
-    monkeypatch.setattr(scheduler, '_api', lambda path: {'sha': 'b' * 40})
+    monkeypatch.setattr(scheduler, '_api', lambda path: {'sha': 'b' * 40, 'default_branch': 'main'})
     writes = []
     def run(argv, timeout=15):
         writes.append(argv)
@@ -122,3 +122,19 @@ def test_activation_writes_name_github_com(monkeypatch):
         scheduler.activate(SimpleNamespace(company_manifest='x'), 'reviewed')
     assert len(writes) == 3, 'set, dispatch, and the rollback'
     assert all(argv[argv.index('--repo') + 1] == 'github.com/own/control' for argv in writes)
+
+
+
+def test_activation_acts_only_on_githubs_own_default_branch(monkeypatch):
+    from types import SimpleNamespace
+    from bromigos_homelab.fleetsetup import health
+    monkeypatch.setattr(scheduler.os, 'geteuid', lambda: 1000)
+    monkeypatch.setattr(scheduler, 'fingerprint', lambda config: 'reviewed')
+    monkeypatch.setattr(health, 'status', lambda config: SimpleNamespace(can_activate=True))
+    monkeypatch.setattr(scheduler, 'inspect', lambda config: SimpleNamespace(blockers=(), repository='own/control', head='b' * 40))
+    monkeypatch.setattr(scheduler.manifest, 'load', lambda path: {'github': {'control_repo': {'default_branch': 'other'}}})   # swapped
+    monkeypatch.setattr(scheduler, '_api', lambda path: {'sha': 'b' * 40, 'default_branch': 'main'})                       # same commit
+    writes = []
+    monkeypatch.setattr(scheduler, 'run', lambda argv, timeout=15: writes.append(argv) or '')
+    result = scheduler.activate(SimpleNamespace(company_manifest='x'), 'reviewed')
+    assert not result.ok and writes == []

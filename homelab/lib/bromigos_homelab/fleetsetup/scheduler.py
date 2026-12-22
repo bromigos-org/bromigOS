@@ -120,6 +120,10 @@ def activate(config: SetupConfig, expected: str) -> Result:
         return Result(False, 'blocked', reviewed.blockers or ('Setup inputs changed during activation review.',))
     company = manifest.load(config.company_manifest)
     branch = company['github']['control_repo']['default_branch']
+    # GitHub's own default branch, read now, is the branch the switch acts on: a manifest changed since the review
+    # cannot name another branch that happens to point at the same commit.
+    if _api(f'repos/{reviewed.repository}').get('default_branch') != branch:
+        return Result(False, 'blocked', ('The control repository default branch differs from the company manifest; review again.',))
     if _api(f'repos/{reviewed.repository}/commits/{quote(branch, safe='')}').get('sha') != reviewed.head:
         return Result(False, 'blocked', ('Control repository changed during review; refresh and review again.',))
     repo = 'github.com/' + reviewed.repository      # by host, as every check read it: never another GH_HOST names
