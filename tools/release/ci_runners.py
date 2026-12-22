@@ -32,8 +32,15 @@ UNAVAILABLE = "unavailable"
 JOB = re.compile(r"^  ([A-Za-z0-9_-]+):\s*(#.*)?$")
 RUNS_ON = re.compile(r"^    runs-on:\s*(.+?)\s*$")
 USES = re.compile(r"^    uses:\s*(\S+)")
-FALLBACK = re.compile(r"\|\|\s*'([^']+)'\s*\}\}$")
-VARIABLE = re.compile(r"vars\.(CI_RUNNER[A-Z_]*)")
+UNKNOWN = "unknown"
+# The conditions a guarded runs-on may hold before its variable (tools/release/test_workflow_runners.py).
+CONDITIONS = {
+    PLAIN_GUARD[:-4],
+    PRIVATE_GUARD[:-4],
+    "github.event_name != 'pull_request'",
+    "(github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)",
+    "!inputs.hosted",
+}
 
 
 def jobs(path):
@@ -83,23 +90,48 @@ def classify(runs_on, uses, body):
         values = matrix_values(m.group(1), body)
         shown = ", ".join(f"`{v}`" for v in values) or f"`matrix.{m.group(1)}`"
         return shown, "no: fixed in the workflow"
-    fallback = FALLBACK.search(runs_on)
-    fallback = f"`{fallback.group(1)}`" if fallback else "unknown"
-    names = []
-    for name in VARIABLE.findall(expr):
-        if name not in names:
-            names.append(name)
+    return guarded(expr)
+
+
+def guarded(expr):
+    """Read a guarded `runs-on` expression, or say "unknown" in both columns.
+
+    Only whole shapes are read: `<conditions> && <variable> || '<fallback>'`, where every
+    condition is one of CONDITIONS and the variable is `vars.CI_RUNNER*` or a
+    parenthesised `||` of them. Anything else (another condition such as `false`, a
+    fallback that is not a quoted label) is unknown, so the test fails on it.
+    """
+    m = re.fullmatch(r"(.+?) \|\| '([A-Za-z0-9._-]+)'", expr)
+    if not m:
+        return UNKNOWN, UNKNOWN
+    parts = m.group(1).split(" && ")
+    fallback = f"`{m.group(2)}`"
+    term = parts[-1]
+    names = re.fullmatch(r"vars\.(CI_RUNNER[A-Z_]*)", term)
+    names = [names.group(1)] if names else None
+    if names is None:
+        inner = re.fullmatch(r"\((vars\.CI_RUNNER[A-Z_]*(?: \|\| vars\.CI_RUNNER[A-Z_]*)+)\)", term)
+        names = [v.split(".", 1)[1] for v in inner.group(1).split(" || ")] if inner else None
+    conditions = parts[:-1]
+    if not names or not conditions or any(c not in CONDITIONS for c in conditions):
+        return UNKNOWN, UNKNOWN
     variables = ", ".join(f"`{v}`" for v in names)
-    if expr.startswith(PLAIN_GUARD) and names == ["CI_RUNNER"]:
+    if conditions[0] == PLAIN_GUARD[:-4] and names == ["CI_RUNNER"]:
         return f"the paid runner `CI_RUNNER` names, else {fallback}", "when private"
-    if expr.startswith(PRIVATE_GUARD) and names:
+    if conditions[0] == PRIVATE_GUARD[:-4] and PLAIN_GUARD[:-4] not in conditions:
         return f"{fallback} ({variables} only when private)", "when private"
-    return f"`{expr}`", "unknown"
+    return UNKNOWN, UNKNOWN
+
+
+def workflow_files(root=ROOT):
+    """Every workflow file: GitHub reads both .yml and .yaml."""
+    folder = os.path.join(root, ".github", "workflows")
+    return sorted(glob.glob(os.path.join(folder, "*.yml")) + glob.glob(os.path.join(folder, "*.yaml")))
 
 
 def rows(root=ROOT):
     out = []
-    for path in sorted(glob.glob(os.path.join(root, ".github", "workflows", "*.yml"))):
+    for path in workflow_files(root):
         base = os.path.basename(path)
         for name, line, runs_on, uses, body in jobs(path):
             runner, lab = classify(runs_on, uses, body)
