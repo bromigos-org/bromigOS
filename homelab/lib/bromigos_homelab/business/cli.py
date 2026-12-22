@@ -433,6 +433,8 @@ def cmd_engine(args):
         print(f"{_c('●', '32')} {control}'s setup had not finished, and its {out['base']} already carries this engine; "
               f"variables set: {', '.join(first.get('variables') or []) or 'none'}; the agents and agents-write environments: {first.get('environment')}")
         _say_closed(first)
+    elif first and first.get("environment_ok") is False:
+        pass                            # refused: the reason is said above, and nothing was pushed or set
     elif first and first.get("resumed"):
         print(f"  {control}'s setup had not finished: this take pushes its commit to {out['base']} and sets "
               f"{', '.join(first['variables']) or 'no variables'} and the agents and agents-write environments")
@@ -442,7 +444,8 @@ def cmd_engine(args):
     if out["pull_request"]:
         print(f"{_c('●', '32')} pull request ({out.get('pr_state', '?').lower()}, head {str(out.get('pr_head') or '')[:12]}): {out['pull_request']}")
         print("  Its CI runs the whole suite and the copy suite: look at its checks before merging.")
-    elif not args.check and not n and not out.get("seeded") and not any(s["add"] for s in settings.values()):
+    elif (not args.check and not n and not out.get("seeded") and not any(s["add"] for s in settings.values())
+          and not (first and first.get("environment_ok") is False)):
         print(f"{_c('●', '32')} nothing to take: {control} already carries this engine and its settings")
     if switched:
         _say_switched(control, switched)

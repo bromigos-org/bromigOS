@@ -168,10 +168,14 @@ def _environment_plans(control, base, run):
                 raise NoEnvironments(str(e)) from None
             raise
         names += [n for n in found if isinstance(n, str)]
-        if len(found) < 100 or len(names) >= total:
+        if len(names) >= total:
             break
+        if len(found) < 100:
+            raise A.ReadError("failed", f"GitHub listed {len(names)} of {total} environments")    # never one taken as missing
     else:
         raise A.ReadError("failed", "more environments than this reads")
+    if len(names) != total:
+        raise A.ReadError("failed", f"GitHub listed {len(names)} of {total} environments")
     plans = {}
     for name in ("agents", "agents-write"):
         if any(n.lower() == name and n != name for n in names):

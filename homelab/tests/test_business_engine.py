@@ -281,6 +281,22 @@ class FirstTake(unittest.TestCase):
                 self.assertIsNone(out["first"]["pushed"])
                 self.assertFalse(out["checks_ok"])
 
+    def test_a_short_page_before_the_total_refuses(self):
+        self.gh.other_environments = [f"env-{n}" for n in range(150)]
+        real = self.gh.__class__.__call__
+        gh = self.gh
+
+        def short(argv, *a, **kw):
+            answer = real(gh, argv, *a, **kw)
+            if argv[1] == "api" and argv[2].endswith("&page=2"):
+                total, names = json.loads(answer.stdout)
+                return subprocess.CompletedProcess(argv, 0, json.dumps([total, names[:-3]]), "")
+            return answer
+        out = E.take("example-org/agents", "example-org/engine", "main", run=short, settings=self.SETTINGS, variables=self.VARIABLES)
+        self.assertIn("could not be read", out["first"]["environment"])
+        self.assertEqual((self.gh.variables, out["first"]["pushed"], out["checks_ok"]), ({}, None, False))
+        self.assertFalse([c for c in self.gh.calls if c[:3] in (["api", "-X", "PUT"], ["api", "-X", "POST"])])
+
     def test_a_later_page_that_is_not_there_refuses(self):
         self.gh.other_environments = [f"env-{n}" for n in range(150)]
         self.gh.missing_pages = {2}
@@ -543,8 +559,8 @@ class UnfinishedFirstTake(unittest.TestCase):
                 code = cli.main(["engine", "take", "own-space", "--lab-repo", str(lab), "--to", "main", "--switch-on"])
             self.assertNotEqual(code, 0, out.getvalue())
             self.assertIn("agents-write environment allows more than the branch", out.getvalue(), "the reason said")
-            self.assertNotIn("already carries this engine", out.getvalue())
-            self.assertNotIn("variables set:", out.getvalue())
+            for said in ("already carries this engine", "variables set:", "this take pushes", "is empty: the first take pushes"):
+                self.assertNotIn(said, out.getvalue())
             self.assertNotIn("AGENTS_ENABLED", self.gh.variables)
             self.assertFalse([c for c in self.gh.calls if c[:2] == ["workflow", "run"]])
         finally:
