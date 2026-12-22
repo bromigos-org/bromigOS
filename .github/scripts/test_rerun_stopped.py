@@ -87,6 +87,15 @@ class NeverAcquired(unittest.TestCase):
         mac = job(20, "Install and use it (macos-latest)", "", runner="", conclusion="cancelled")
         self.assertEqual(choose([mac], {20: self.NOT_TAKEN}), ("Install and use it (macos-latest)", "The job was not acquired by Runner of ty"))
         self.assertIsNone(choose([{**mac, "run_attempt": 2}], {20: self.NOT_TAKEN}), "a second time is a person's question")
+        for unknown in (None, "1", 0):
+            self.assertIsNone(choose([{**mac, "run_attempt": unknown}], {20: self.NOT_TAKEN}), f"attempt {unknown!r} isn't a known first")
+        self.assertIsNone(choose([{k: v for k, v in mac.items() if k != "run_attempt"}], {20: self.NOT_TAKEN}))
+
+    def test_mcp_standalone_is_watched(self):
+        here = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(here, "..", "workflows", "rerun-stopped.yml"), encoding="utf-8") as handle:
+            head = handle.read().split("types: [completed]")[0]
+        self.assertIn("\n      - mcp standalone\n", head, "its macOS legs run on GitHub's hosted pool, which runs full")
 
     def test_only_that_words_and_only_with_no_runner(self):
         self.assertIsNone(choose([job(21, "Install", "", runner="", conclusion="cancelled")], {21: [{"message": "The operation was canceled."}]}))

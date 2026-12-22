@@ -107,7 +107,8 @@ def pick(jobs: list, annotations_of, log_of) -> tuple[dict, str] | None:
     """The first job to re-run, with the line that says its runner was
     stopped or that no runner took it, or None."""
     for job in jobs:
-        if job.get("conclusion") not in ("failure", "cancelled") or int(job.get("run_attempt") or 1) != 1:
+        # the first attempt, said so: a job whose attempt GitHub doesn't give is never re-run
+        if job.get("conclusion") not in ("failure", "cancelled") or job.get("run_attempt") != 1:
             continue
         if RUNNER.match(job.get("runner_name") or ""):
             line = stopped_line(job["id"], annotations_of, log_of)
