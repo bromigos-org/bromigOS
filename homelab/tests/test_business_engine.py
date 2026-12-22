@@ -61,6 +61,7 @@ class FakeGh:
         self.has_tick, self.runs, self.dispatch_fails, self.mirror, self.polls, self.done_after = True, [1, 2], False, "success", 0, 2
         self.policies, self.base, self.take = {}, "main", None       # each environment's own branch policies
         self.rules = {}                                                # each environment's deployment rule
+        self.other_environments = []                                   # names on the repository besides ours, in list order
         self.open_prs, self.close_fails = [], False
         self.log = "2026-12-15T07:30:00Z The status feed of 2026-12-15T07:29:58Z was left with the account broker, for screens inside the lab.\n"
         self.origin = os.path.join(root, "origin.git")
@@ -90,10 +91,10 @@ class FakeGh:
         if argv[1:3] == ["variable", "set"]:
             self.variables[argv[3]] = argv[5]
             return ok()
-        if argv[1:3] == ["api", "repos/example-org/agents/environments"]:
+        if argv[1:4] == ["api", "--paginate", "repos/example-org/agents/environments?per_page=100"]:
             if self.no_environments:
                 return subprocess.CompletedProcess(argv, 1, "", "HTTP 404: Not Found")
-            return ok(json.dumps([{"name": name} for name in sorted(set(self.policies) | set(self.rules))]))
+            return ok("".join(name + "\n" for name in self.other_environments + sorted(set(self.policies) | set(self.rules))))
         if argv[1] == "api" and "/environments/" in argv[2] and argv[3:5] == ["--jq", ".deployment_branch_policy"]:
             return ok(json.dumps(self.rules.get(argv[2].rsplit("/", 1)[1], {"protected_branches": False, "custom_branch_policies": True})))
         if argv[1:4] == ["api", "-X", "PUT"] and not self.no_environments:
@@ -256,7 +257,14 @@ class FirstTake(unittest.TestCase):
                 self.assertTrue(out["first"]["environment"].startswith("not made:"), out["first"]["environment"])
                 self.assertIn("agents-write environment allows more than the branch main", out["first"]["environment"])
                 self.assertEqual(self.gh.policies, {"agents-write": kept}, "nothing changed")
+                self.assertEqual(self.gh.variables, {}, "the variables neither")
                 self.assertFalse([c for c in self.gh.calls if c[:3] in (["api", "-X", "PUT"], ["api", "-X", "POST"]) and "/environments/" in c[3]])
+
+    def test_every_page_of_environments_is_read(self):
+        self.gh.other_environments = [f"env-{n}" for n in range(130)] + ["Agents-Write"]
+        out = self.take()
+        self.assertIn("other letter case", out["first"]["environment"])
+        self.assertEqual((self.gh.variables, self.gh.policies), ({}, {}))
 
     def test_check_says_it_is_empty_and_changes_nothing(self):
         out = self.take(check=True)

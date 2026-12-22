@@ -85,7 +85,11 @@ def require_environments(repository: str, default_branch: str) -> None:
 
 
 def environments(repository: str, default_branch: str, name: str = 'agents') -> str:
-    values = rows(document(f'repos/{repository}/environments?per_page=100'), 'environments')
+    listed = document(f'repos/{repository}/environments?per_page=100')
+    values = rows(listed, 'environments')
+    # One page holds them all, or none is judged: an environment on a later page is never taken as missing.
+    if not isinstance(listed.get('total_count'), int) or listed['total_count'] > len(values):
+        raise SetupError('The control repository has more environments than one page; this cannot verify them.')
     # GitHub's environment names are case-insensitive: `Agents-Write` is this environment by another spelling, and a
     # PUT would change its protection. Refused before anything is changed.
     if any(isinstance(row.get('name'), str) and row['name'].lower() == name and row['name'] != name for row in values):

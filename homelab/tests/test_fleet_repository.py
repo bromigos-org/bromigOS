@@ -267,3 +267,11 @@ def test_create_refuses_case_collision_before_changes(prepared):
     with pytest.raises(SetupError, match='letter case'):
         repositoryapi.create_environments('example-org/agents', 'main')
     assert not [c for c in github.calls if c[0] != 'GET']
+
+
+def test_more_environments_than_one_page_are_never_judged(prepared, monkeypatch):
+    from bromigos_homelab.fleetsetup import repositoryapi
+    rows = [{'name': f'env-{n}'} for n in range(100)]
+    monkeypatch.setattr(repositoryapi, 'document', lambda path, method='GET', payload=None: {'total_count': 101, 'environments': rows})
+    with pytest.raises(SetupError, match='more environments than one page'):
+        repositoryapi.environments('example-org/agents', 'main', 'agents-write')
