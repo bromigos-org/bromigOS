@@ -7,6 +7,27 @@ now goes through `bromigos ghosts schedule run`, against the repository's stand-
 (tests/ghosts/fake.py and fake_command.py): it refuses an unknown job (404), a member who isn't
 an owner (403) and a paused job (409), as tests/ghosts/test_schedule_acts.py checks.
 
+Where the real store's behaviour for this call is defined. The route is the session store's, in
+the private bromigos-org/agents repository (its docs/sessions.md, "Choices"), which this
+repository's tests can't read or call. What this repository records of it, and what the stand-in
+and RunRequest below are held to:
+  - docs/ghosts.md:645: `POST /v1/t/{company}/schedules/{id}/run` is "an owner's choice on the job";
+    the tick's refusal ends the command with exit 3.
+  - docs/coordinator-mcp.md:176: the same route; "an owners' choice"; the shift doctor's id is
+    `shift-doctor`.
+  - lib/bromigos_ghosts.py:2472-2478 (`schedule_run`): the body the real client sends, `schema` 1,
+    a 32-hex idempotency `key` and `device` {id, surface}; a 404 is "no job ... that you can see".
+  - bin/bromigos-ghosts:1637-1647: the real client's reading of the store's refusals: 403 (not an
+    owner; `scope_missing` a sign-in without the scope), 409 (`connect_error`).
+  - homelab/lib/bromigos_homelab/shift.py:862 (DECIDE_REFUSED) and board/tests/test_acting.py:650:
+    the store's choice refusals, `409 choice_not_offered` among them, and `403 forbidden`.
+The stand-in's run route (tests/ghosts/fake_command.py:1035-1048) answers 404 for a job or
+company the account can't see, 403 for a member, 409 `choice_not_offered` for a paused job and 202
+`queued` with a `choice_id`; fake.py:363 answers 401 to a token it doesn't know. It doesn't check
+the body, so RunRequest checks the body this command makes the real client send.
+Unverified: no response was recorded from a live store for this route; agents' own store tests,
+or one recorded `POST .../schedules/shift-doctor/run` from a lab, would check it.
+
     cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_doctor.py'
 """
 import json
@@ -154,6 +175,41 @@ class Run(unittest.TestCase):
         r = self.doctor("--run", "--no-wait", "--company", "example-co")
         self.assertEqual(r.returncode, 4)
         self.assertEqual(self.store.command.choices, {})
+
+
+@unittest.skipIf(D.S is None, "the shift's reader (homelab/lib) isn't in this checkout")
+class RunRequest(unittest.TestCase):
+    """What --run sends, and what the stand-in refuses beyond the owner and the job: the same refusals
+    the real store makes (sources in the module's docstring)."""
+
+    setUp, tearDown, doctor = Run.setUp, Run.tearDown, Run.doctor
+
+    def test_the_request_carries_what_the_store_needs(self):
+        self.store.command.schedules = [self.job]
+        r = self.doctor("--run", "--no-wait", "--company", "example-co")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        posts = [p for p in self.store.posts if "/schedules/" in p[1]]
+        self.assertEqual(len(posts), 1)
+        method, path, body = posts[0]
+        self.assertEqual((method, path), ("POST", "/v1/t/example-co/schedules/shift-doctor/run"))
+        self.assertEqual(body["schema"], 1)
+        self.assertRegex(body["key"], r"^[0-9a-f]{32}$")                    # the store's idempotency key
+        self.assertEqual(body["device"]["surface"], "cli")
+        self.assertTrue(body["device"]["id"])
+        self.assertEqual(set(body), {"schema", "key", "device"})          # nothing the route doesn't take
+
+    def test_an_unknown_sign_in_is_refused(self):
+        self.store.command.schedules = [self.job]
+        r = self.doctor("--run", "--no-wait", "--company", "example-co", token="not-a-known-token")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(self.store.command.choices, {})
+
+    def test_a_company_you_dont_belong_to_is_refused(self):
+        self.store.command.schedules = [dict(self.job, company="no-such-co")]
+        r = self.doctor("--run", "--no-wait", "--company", "no-such-co")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(self.store.command.choices, {})
+        self.assertEqual([p for p in self.store.posts if "/schedules/" in p[1] and "example-co" in p[1]], [])
 
 
 if __name__ == "__main__":
