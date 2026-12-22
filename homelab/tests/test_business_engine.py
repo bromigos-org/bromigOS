@@ -579,6 +579,21 @@ class UnfinishedFirstTake(unittest.TestCase):
         self.assertEqual(theirs["state"], "OPEN", "nobody else's pull request is touched")
         self.assertFalse([c for c in self.gh.calls if c[:2] == ["pr", "create"]])
 
+    def test_check_of_an_unfinished_take_with_files_already_there_asks_for_the_tick(self):
+        from types import SimpleNamespace
+        self.take()
+        self.gh.has_tick = False
+        out = self.take(check=True)
+        self.assertFalse(out["changed"], "the clone already has every file: nothing would be pushed")
+        real = E.switch_refusal
+        E.switch_refusal = lambda control, base, **kw: real(control, base, run=self.gh, **kw)
+        try:
+            switched, why = cli._switch(SimpleNamespace(switch_on=True, check=True, wait=0), "example-org/agents", out)
+        finally:
+            E.switch_refusal = real
+        self.assertIn("tick.yml", why or "")
+        self.assertFalse(out["checks_ok"])
+
     def test_a_run_with_nothing_left_to_push_still_closes_it(self):
         self.take()
         self.with_old_pull_request()
@@ -793,7 +808,7 @@ class SwitchOn(unittest.TestCase):
 
     def test_check_of_a_take_that_needs_a_pull_request_promises_no_switch(self):
         from types import SimpleNamespace
-        out = {"checks_ok": True, "base": "main", "pull_request": None, "report": {"add": ["x"], "change": [], "remove": []}}
+        out = {"checks_ok": True, "base": "main", "pull_request": None, "report": {"add": ["x"], "change": [], "remove": []}, "changed": True}
         switched, why = cli._switch(SimpleNamespace(switch_on=True, check=True, wait=0), "example-org/agents", out)
         self.assertIsNone(switched)
         self.assertIn("pull request", why)
@@ -844,7 +859,7 @@ class SwitchOn(unittest.TestCase):
         E.switch_refusal = lambda control, base, **kw: real(control, base, run=self.gh, **kw)
         try:
             out = {"checks_ok": True, "base": "main", "pull_request": None, "first": {"empty": True},
-                   "report": {"add": ["business.yml"], "change": [], "remove": []}}
+                   "report": {"add": ["business.yml"], "change": [], "remove": []}, "changed": True}
             switched, why = cli._switch(SimpleNamespace(switch_on=True, check=True, wait=0), "example-org/agents", out)
         finally:
             E.switch_refusal = real

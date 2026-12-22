@@ -477,9 +477,7 @@ def _switch(args, control, out):
         # What the switch would find, read only: --check never promises a switch the run would refuse.
         if not out["checks_ok"]:
             return None, None
-        rep = out.get("report") or {}
-        would_change = (rep.get("add") or rep.get("change") or rep.get("remove") or out.get("seeded")
-                        or any(s.get("add") for s in (out.get("settings") or {}).values()))
+        would_change = bool(out.get("changed"))      # the take's own answer: what it would push or open a pull request for
         first = out.get("first") or {}
         if would_change and not first:
             why = "the take would open a pull request; the default branch carries the engine only once it is merged"
