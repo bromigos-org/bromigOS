@@ -535,48 +535,77 @@ class GhostRunner:
 
 # Every signal this host sends goes through signal_group (21 Dec 2026: an unguarded os.killpg(1, SIGKILL) in a test was
 # kill(-1): every process the owner had; a "stop everything in my cgroup" run in a terminal stopped the terminal). The
-# host never signals a cgroup, and nothing it didn't start.
-KILLPG, GETPGID, GETPGRP = os.killpg, os.getpgid, os.getpgrp
+# host never signals a cgroup or a process group by number, and nothing it can't show it started: each process is held
+# by a pidfd, checked through it, and signalled through it.
 
 
 def _pidfd_open(pid):
     return os.pidfd_open(pid)
 
 
-def _pidfd_alive(fd):
-    signal.pidfd_send_signal(fd, 0)
+def _pidfd_signal(fd, sig):
+    signal.pidfd_send_signal(fd, sig)
 
 
-def signal_group(pid, pid_start, sig, killpg=None, getpgid=None, getpgrp=None, proc_start=None, pidfd_open=None, pidfd_alive=None):
-    """Signal the process group a builder leads, and nothing else: True if sent. Refused (False) for a pid of 1 or less,
-    this process or its own group, a process that isn't the one started (`pid_start`, its start time, must match; None
-    never does), or one that doesn't lead its own group (a builder is started with a session of its own).
+def _pgid_of(pid):
+    """A process's group (/proc/<pid>/stat field 5), or None when it is gone."""
+    try:
+        with open(f"/proc/{int(pid)}/stat", encoding="utf-8") as f:
+            return int(f.read().rsplit(")", 1)[1].split()[2])
+    except (OSError, ValueError, IndexError):
+        return None
 
-    The process is held by a pidfd from before its start time is read until just before the group is signalled, so the
-    checks are of that one process. What is left: between the last look and killpg, the leader would have to end, be
-    reaped, its whole group end, and its pid be reused by a new group leader. A shell builder is this host's own child,
-    which only this host reaps, so for it even that can't happen."""
-    killpg = killpg or KILLPG
-    getpgid = getpgid or GETPGID
-    getpgrp = getpgrp or GETPGRP
-    proc_start = proc_start or _proc_start
+
+def _all_pids():
+    return [int(name) for name in os.listdir("/proc") if name.isdigit()]
+
+
+def signal_group(pid, pid_start, sig, *, pidfd_open=None, pidfd_signal=None, proc_start=None, pgid_of=None, all_pids=None,
+                 own_group=None):
+    """Signal a builder and the processes of the group it leads, and nothing else: True if the builder was signalled.
+
+    Refused (False) for a pid of 1 or less, this process, this process's own group, a process that doesn't lead its own
+    group (a builder is started with a session of its own), and a process whose start time isn't `pid_start` (None never
+    matches). The builder is held by a pidfd before it is looked at and stays held, so while it lives no other process
+    can have its pid or its group. Each other member is held by a pidfd of its own, its group read, then shown still to
+    be that process, then signalled through its pidfd: no step goes by number, so a pid reused at any moment is never
+    signalled."""
     pidfd_open = pidfd_open or _pidfd_open
-    pidfd_alive = pidfd_alive or _pidfd_alive
-    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1 or pid == os.getpid() or pid_start is None:
+    pidfd_signal = pidfd_signal or _pidfd_signal
+    proc_start = proc_start or _proc_start
+    pgid_of = pgid_of or _pgid_of
+    all_pids = all_pids or _all_pids
+    own_group = os.getpgrp() if own_group is None else own_group
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1 or pid == os.getpid() or pid == own_group or pid_start is None:
         return False
     try:
-        fd = pidfd_open(pid)
+        leader = pidfd_open(pid)
     except OSError:
         return False
     try:
-        if pid == getpgrp() or getpgid(pid) != pid or proc_start(pid) != pid_start:
+        if pgid_of(pid) != pid or proc_start(pid) != pid_start:
             return False
-        pidfd_alive(fd)                 # still that process, so still the leader of group `pid`
-        killpg(pid, sig)
+        pidfd_signal(leader, 0)                 # what was read was this process's: it is still there
+        for other in all_pids():
+            if other in (pid, os.getpid()) or other <= 1 or pgid_of(other) != pid:
+                continue
+            try:
+                fd = pidfd_open(other)
+            except OSError:
+                continue
+            try:
+                if pgid_of(other) == pid:       # read while held ...
+                    pidfd_signal(fd, 0)         # ... and still that process: a member of the builder's group
+                    pidfd_signal(fd, sig)
+            except OSError:
+                pass
+            finally:
+                os.close(fd)
+        pidfd_signal(leader, sig)
     except OSError:
         return False
     finally:
-        os.close(fd)
+        os.close(leader)
     return True
 
 
@@ -684,7 +713,7 @@ class ShellRunner:
         # signal_group alone (the one it started, by its start time; never pid 1 or this host's own group).
         if (signal_ or signal_group)(pid, pid_start, signal.SIGKILL):
             raise BuilderError(f"the builder's scope {unit} didn't come within {within} s; its launcher was stopped")
-        if pid_start is not None and _proc_start(pid) == pid_start:
+        if _proc_start(pid) is not None:        # something runs with that pid: never said to have ended
             raise BuilderError(f"the builder's scope {unit} didn't come within {within} s, and its launcher (pid {pid}) couldn't "
                                "be shown to be the one started, so it wasn't stopped: stop it by hand")
         raise BuilderError(f"the builder's scope {unit} didn't come within {within} s; its launcher had ended")

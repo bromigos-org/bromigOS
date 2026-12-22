@@ -56,18 +56,33 @@ def _guarded(name):
     return send
 
 
+def _pidfd_pid(fd):
+    try:
+        with open(f"/proc/self/fdinfo/{int(fd)}", encoding="utf-8") as f:
+            return next((int(row.split()[1]) for row in f if row.startswith("Pid:")), None)
+    except (OSError, ValueError):
+        return None
+
+
+def _guarded_pidfd(fd, sig, *rest):
+    pid = _pidfd_pid(fd)
+    if sig != 0 and (pid is None or pid <= 1 or not _own_child(pid)):
+        raise AssertionError(f"a test sent a real pidfd_send_signal(pid {pid!r}, {sig!r}) to a process it didn't start")
+    return _REAL["pidfd_send_signal"](fd, sig, *rest)
+
+
 def setUpModule():
     for name in ("kill", "killpg"):
         _REAL[name] = getattr(os, name)
         setattr(os, name, _guarded(name))
-    _REAL["B.KILLPG"] = B.KILLPG
-    B.KILLPG = os.killpg
+    _REAL["pidfd_send_signal"] = B.signal.pidfd_send_signal
+    B.signal.pidfd_send_signal = _guarded_pidfd
 
 
 def tearDownModule():
     for name in ("kill", "killpg"):
         setattr(os, name, _REAL[name])
-    B.KILLPG = _REAL["B.KILLPG"]
+    B.signal.pidfd_send_signal = _REAL["pidfd_send_signal"]
 
 
 def needs_user_manager(test):
@@ -1312,45 +1327,55 @@ class HostRestartsWithItsPackage(unittest.TestCase):
         self.assertEqual(followed, [], "nor are the builders followed: the next host does")
 
     def test_every_signal_goes_to_the_one_it_started_and_never_wider(self):
-        sent, opened = [], []
-        killpg = lambda pid, sig: sent.append((pid, sig))  # noqa: E731
-        groups = {500: 500, 600: 1, 700: 777}
+        """Only through pidfds: the builder (by its start time, leading its own group) and the members of its group, each
+        shown still to be that process after its group was read. Never pid 1, this process or its group."""
+        procs = {500: (500, 55), 501: (500, 9), 502: (500, 9), 503: (777, 9), 600: (1, 55), 700: (777, 55)}
+        held, sent = {}, []
 
-        def send(pid, start, getpgrp=lambda: 900, proc_start=lambda pid: 55, alive=lambda fd: None, kill=killpg):
+        def send(pid, start, own_group=900, swap=None, gone=()):
             def pidfd_open(p):
-                if p == 404:
+                if p not in procs or p in gone:
                     raise ProcessLookupError
-                opened.append(p)
-                return os.open(os.devnull, os.O_RDONLY)
-            return B.signal_group(pid, start, 15, killpg=kill, getpgid=lambda p: groups.get(p, p), getpgrp=getpgrp,
-                                  proc_start=proc_start, pidfd_open=pidfd_open, pidfd_alive=alive)
+                fd = os.open(os.devnull, os.O_RDONLY)
+                held[fd] = p
+                return fd
+
+            def pidfd_signal(fd, sig):
+                p = held[fd]
+                if swap and p == swap[0] and sig == 0:
+                    raise ProcessLookupError      # the process read ended, and its pid may be another's by now
+                if sig:
+                    sent.append((p, sig))
+
+            def pgid_of(p):
+                return procs.get(p, (None,))[0]
+            return B.signal_group(pid, start, 15, pidfd_open=pidfd_open, pidfd_signal=pidfd_signal, pgid_of=pgid_of,
+                                  proc_start=lambda p: procs.get(p, (0, None))[1], all_pids=lambda: sorted(procs) + [1],
+                                  own_group=own_group)
         for pid in [1, 0, -1, -500, True, "500", None, 1.0, os.getpid()]:
             self.assertFalse(send(pid, 55), f"never pid {pid!r}")
-        self.assertEqual(opened, [], "refused before it is even held")
+        self.assertEqual(held, {}, "refused before anything is held")
+        self.assertFalse(send(500, 55, own_group=500), "never this process's own group")
         self.assertFalse(send(500, None), "no start time on the record: not provably the one it started")
         self.assertFalse(send(404, 55), "gone")
-        self.assertFalse(send(900, 55), "never this process's own group")
         self.assertFalse(send(600, 55), "never a process that doesn't lead its group")
         self.assertFalse(send(700, 55))
         self.assertFalse(send(500, 54), "a reused pid: another process")
-
-        def ended(fd):
-            raise ProcessLookupError
-        self.assertFalse(send(500, 55, alive=ended), "it ended after the checks: its pid may be another's by now")
+        self.assertFalse(send(500, 55, swap=(500,)), "it ended after it was read")
         self.assertEqual(sent, [])
-        self.assertTrue(send(500, 55))
-        self.assertEqual(sent, [(500, 15)])
+        self.assertTrue(send(500, 55, swap=(502,)))
+        self.assertEqual(sent, [(501, 15), (500, 15)], "its group's members it could show, then itself; never 502 (gone "
+                                                       "after it was read), 503 (another group), 1 or this process")
+        for fd in held:
+            with self.assertRaises(OSError, msg="every pidfd closed"):
+                os.fstat(fd)
 
-        def gone(pid, sig):
-            raise ProcessLookupError
-        self.assertFalse(send(500, 55, kill=gone))
-
-    def test_no_signal_in_the_module_bypasses_the_guard(self):
+    def test_no_signal_in_the_module_goes_by_number(self):
         source = pathlib.Path(B.__file__).read_text()
-        calls = [line.strip() for line in source.splitlines() if "os.kill" in line and not line.strip().startswith("#")]
-        self.assertEqual(calls, ["KILLPG, GETPGID, GETPGRP = os.killpg, os.getpgid, os.getpgrp"], "every signal is signal_group's")
-        self.assertEqual(source.count("KILLPG("), 0)
-        self.assertEqual(source.count("killpg(pid, sig)"), 1)
+        code = [row for row in source.splitlines() if not row.strip().startswith("#")]
+        self.assertEqual([row for row in code if "kill" in row and "SIGKILL" not in row and "kill(-1" not in row], [],
+                         "no os.kill, killpg or systemctl kill")
+        self.assertEqual(sum("pidfd_send_signal(" in row for row in code), 1, "one way to signal: _pidfd_signal")
 
     def test_a_shell_stop_is_guarded_too(self):
         runner = B.ShellRunner()
@@ -1365,6 +1390,12 @@ class HostRestartsWithItsPackage(unittest.TestCase):
             os.killpg(1, 0)
         with self.assertRaises(AssertionError):
             os.kill(os.getppid(), 0)
+        fd = os.pidfd_open(os.getppid())
+        try:
+            with self.assertRaises(AssertionError):
+                B.signal.pidfd_send_signal(fd, B.signal.SIGCONT)
+        finally:
+            os.close(fd)
 
     def test_a_stop_ends_a_pause_at_once(self):
         class Signals:
@@ -1397,7 +1428,7 @@ class HostRestartsWithItsPackage(unittest.TestCase):
         working. Every unit here has a name no other run has; cleanup stops those units by name, nothing else."""
         with tempfile.TemporaryDirectory() as tmp:
             ids = {"scoped": B.new_id("bld_"), "older": B.new_id("bld_")}
-            stand_in = "sh -c 'printf \"%s\\n\" \"$@\" > args-$$.txt; sleep 30' stand-in"
+            stand_in = "sh -c 'printf \"%s\\n\" \"$@\" > args-$PPID.txt; sleep 30' stand-in"     # $PPID: the registered launcher
             registry = os.path.join(tmp, "builders.json")
             host = pathlib.Path(tmp, "host.py")
             host.write_text("\n".join([
@@ -1412,7 +1443,9 @@ class HostRestartsWithItsPackage(unittest.TestCase):
                 "time.sleep(120)",
             ]))
             unit = f"bromigos-test-host-{B.new_id('')}.service"
-            started = subprocess.run(["systemd-run", "--user", "--quiet", f"--unit={unit}", "-p", "KillMode=process", sys.executable, str(host)],
+            shipped = (REPO / "packaging" / "bromigos-core" / "bromigos-builders-host.service").read_text()
+            kill_mode = next(row.split("=", 1)[1].strip() for row in shipped.splitlines() if row.startswith("KillMode="))
+            started = subprocess.run(["systemd-run", "--user", "--quiet", f"--unit={unit}", "-p", f"KillMode={kill_mode}", sys.executable, str(host)],
                                      capture_output=True, text=True)
             self.assertEqual(started.returncode, 0, started.stderr)
             try:
