@@ -814,20 +814,20 @@ bromigos shift doctor --run --company example-co
 tick starts the run with every guard a planned run has. The command waits for the tick (up to
 15 minutes; `--no-wait` only asks), then shows the reports. Whatever that command
 prints, a refusal included (not an owner, no such job in this lab), is passed on with its
-words and exit code. With `--json`, a refusal's output is printed exactly as that command
-printed it. When the run went through but the reports can't be read afterwards, the command
-keeps the run's result and exit code and says on stderr why the reports are missing.
+words and exit code. With `--json`, `--run` prints only that command's output, byte for byte,
+and ends with its exit code: run `bromigos shift doctor --json` afterwards for the reports.
+When the run went through but the reports can't be read afterwards, the command keeps the
+run's output and exit code and says on stderr why the reports are missing.
 
-The reports are those of the session titled exactly "Shift doctor". A job with a longer title,
-such as "Shift doctor archive", is a different job. When two sessions have that title, the
-command names both and stops (exit 4), and `bromigos shift open` opens either.
+The reports are those of the session titled exactly "Shift doctor", character for character.
+A job with another title, such as "Shift doctor archive", "shift doctor" or " Shift doctor ",
+is a different job. When two sessions have that title, the command names both and stops
+(exit 4), and `bromigos shift open` opens either.
 
 `--company` picks the company, else the one in `~/.config/bromigos/ghosts.toml`, else the
 first you belong to. When the company has no shift doctor session yet, it says so. `--json`
-prints `{"kind": "shift.doctor", "company", "job", "session", "reports"}`, and `run` with
-`--run`. When the reports can't be read after a run, `reports` is `null` and `reports_error`
-says why. Exit codes: 0 done, 2 bad input, 3 refused or bromigos-lab missing, 4 the store
-can't be read; a refused `--run` ends with the code `bromigos ghosts schedule run` gave.
+prints `{"kind": "shift.doctor", "company", "job", "session", "reports"}`. Exit codes: 0 done,
+2 bad input, 3 refused or bromigos-lab missing, 4 the store can't be read; a refused `--run` ends with the code `bromigos ghosts schedule run` gave.
 
 ### Settings
 

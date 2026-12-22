@@ -12,6 +12,52 @@
   "example-co": {
    "sessions": [
     {
+     "session_id": "ses_mmmmmmmmmmmmmmmmmmmmmmmmmm",
+     "short_id": "GS-244",
+     "address": "example-co/ses_mmmmmmmmmmmmmmmmmmmmmmmmmm",
+     "kind": "schedule",
+     "title": " Shift doctor ",
+     "snapshot": {
+      "lane": "waiting",
+      "phrase": "Queued · next run tomorrow",
+      "next_actor": "schedule",
+      "updated_at": "-1m"
+     },
+     "ghost": {
+      "id": "archivist",
+      "roster": "public",
+      "assigned_by": "role",
+      "identity_version": "public-2026-11-28"
+     },
+     "last_seq": 1,
+     "updated_at": "-1m",
+     "opened_at": "-2d",
+     "closed_at": null
+    },
+    {
+     "session_id": "ses_kkkkkkkkkkkkkkkkkkkkkkkkkk",
+     "short_id": "GS-243",
+     "address": "example-co/ses_kkkkkkkkkkkkkkkkkkkkkkkkkk",
+     "kind": "schedule",
+     "title": "shift doctor",
+     "snapshot": {
+      "lane": "waiting",
+      "phrase": "Queued · next run tomorrow",
+      "next_actor": "schedule",
+      "updated_at": "-1m"
+     },
+     "ghost": {
+      "id": "archivist",
+      "roster": "public",
+      "assigned_by": "role",
+      "identity_version": "public-2026-11-28"
+     },
+     "last_seq": 1,
+     "updated_at": "-1m",
+     "opened_at": "-2d",
+     "closed_at": null
+    },
+    {
      "session_id": "ses_iiiiiiiiiiiiiiiiiiiiiiiiii",
      "short_id": "GS-241",
      "address": "example-co/ses_iiiiiiiiiiiiiiiiiiiiiiiiii",
@@ -396,6 +442,52 @@
       "source": {
        "adapter": "gh-ledger",
        "key": "2",
+       "url": null
+      },
+      "class": "work"
+     }
+    ],
+    "ses_kkkkkkkkkkkkkkkkkkkkkkkkkk": [
+     {
+      "seq": 1,
+      "event_id": "evt_gs24301",
+      "type": "attempt.finished",
+      "occurred_at": "-1m",
+      "recorded_at": "-1m",
+      "actor": {
+       "kind": "ghost",
+       "id": "archivist"
+      },
+      "payload": {
+       "outcome": "finished",
+       "summary": "lower-case twin report"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "1",
+       "url": null
+      },
+      "class": "work"
+     }
+    ],
+    "ses_mmmmmmmmmmmmmmmmmmmmmmmmmm": [
+     {
+      "seq": 1,
+      "event_id": "evt_gs24401",
+      "type": "attempt.finished",
+      "occurred_at": "-1m",
+      "recorded_at": "-1m",
+      "actor": {
+       "kind": "ghost",
+       "id": "archivist"
+      },
+      "payload": {
+       "outcome": "finished",
+       "summary": "padded twin report"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "1",
        "url": null
       },
       "class": "work"

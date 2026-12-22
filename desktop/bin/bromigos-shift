@@ -32,7 +32,8 @@ and your words to VECTOR.
                                      reports (--events, 10 by default, newest last). --run
                                      asks the lab to run its checks now, an owner's choice
                                      (`bromigos ghosts schedule run shift-doctor`), waits for
-                                     the tick (--no-wait: only asks), then shows the reports
+                                     the tick (--no-wait: only asks), then shows the reports;
+                                     with --json it prints only that command's JSON, as is
   bromigos shift notices [--once]    follow the store's notices onto the desktop (the user
                                      service bromigos-shift-notices runs this): a banner per
                                      session or request, replaced in place, withdrawn when
@@ -143,9 +144,9 @@ def doctor_reports(src, slug, n):
     """(the shift doctor's session row or None, its newest `n` events, oldest first)."""
     rows = src.sessions(slug, kind="schedule", q=DOCTOR_TITLE, limit=50)
     # The store's q matches any title containing the words ("Shift doctor archive" too):
-    # only the title itself is the doctor's.
+    # only that exact title, character for character, is the doctor's.
     rows = [r for r in rows if r.get("kind") in (None, "schedule")
-            and str(r.get("title") or "").strip().casefold() == DOCTOR_TITLE.casefold()]
+            and r.get("title") == DOCTOR_TITLE]
     if not rows:
         return None, []
     if len(rows) > 1:
@@ -192,7 +193,6 @@ def doctor(args):
     except D.S.ShiftError as e:
         print(f"bromigos shift doctor: {e}", file=sys.stderr)
         return e.code
-    ran, code = None, 0
     if run:
         cli = ghosts_cli()
         if cli is None:
@@ -201,29 +201,14 @@ def doctor(args):
         cmd = [sys.executable, cli, "schedule", "run", DOCTOR_JOB, "--company", slug] + \
               ([] if wait else ["--no-wait"]) + (["--json"] if want_json else [])
         sys.stdout.flush()
-        got = subprocess.run(cmd, stdout=subprocess.PIPE if want_json else None)
-        code = got.returncode
-        if want_json:
-            try:
-                ran = json.loads(got.stdout) if got.returncode == 0 else None
-            except ValueError:
-                ran = None
-            if ran is None:                               # a refusal, or words that aren't JSON:
-                sys.stdout.buffer.write(got.stdout)       # its own output, byte for byte
-                sys.stdout.flush()
-                return code
-        elif code != 0:
-            return code
+        code = subprocess.run(cmd).returncode             # its own output, as it prints it
+        if want_json or code != 0:                        # --json: its JSON alone, byte for byte;
+            return code                                   # `bromigos shift doctor --json` reads the reports
     try:
         row, evs = doctor_reports(src, slug, n)
     except D.S.ShiftError as e:
         print(f"bromigos shift doctor: couldn't read the shift doctor's reports: {e}", file=sys.stderr)
-        if not run:
-            return e.code
-        if want_json:                                     # the run went through: keep it, and say apart
-            print(json.dumps({"kind": "shift.doctor", "company": slug, "job": DOCTOR_JOB, "session": None,
-                              "reports": None, "reports_error": str(e), "run": ran}, indent=1))
-        return code                                       # the run's own exit code
+        return code if run else e.code                    # a run that went through keeps its exit code
     lines = [D.S.event_line(e) for e in evs]
     if want_json:
         doc = {"kind": "shift.doctor", "company": slug, "job": DOCTOR_JOB,
@@ -231,8 +216,6 @@ def doctor(args):
                    "session_id": row.get("session_id"), "short_id": row.get("short_id"), "title": row.get("title"),
                    "updated_at": row.get("updated_at"), "route": D.S.route(slug, row["session_id"])},
                "reports": [{k: ln[k] for k in ("seq", "type", "verb", "text", "who", "url")} for ln in lines]}
-        if run:
-            doc["run"] = ran
         print(json.dumps(doc, indent=1))
         return 0
     if row is None:

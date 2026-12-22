@@ -96,6 +96,17 @@ class Reports(unittest.TestCase):
         doc = json.loads(run_bin("doctor", "--json", env={"BROMIGOS_SHIFT_DEMO": DOCTOR}).stdout)
         self.assertEqual(doc["session"]["short_id"], "GS-240")
 
+    def test_only_the_exact_title_counts(self):
+        """The fixture's "shift doctor" (GS-243) and " Shift doctor " (GS-244) are newer and listed
+        first: neither the case nor padding is folded away, so only GS-240 is the doctor's."""
+        r = run_bin("doctor", "--events", "20", env={"BROMIGOS_SHIFT_DEMO": DOCTOR})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for words in ("lower-case twin report", "padded twin report", "GS-243", "GS-244"):
+            self.assertNotIn(words, r.stdout)
+        self.assertIn("`bromigos shift open example-co/GS-240` opens its session.", r.stdout)
+        doc = json.loads(run_bin("doctor", "--json", env={"BROMIGOS_SHIFT_DEMO": DOCTOR}).stdout)
+        self.assertEqual(doc["session"]["short_id"], "GS-240")
+
     def test_two_sessions_with_the_doctor_s_title_are_not_guessed(self):
         with open(DOCTOR) as f:
             data = json.load(f)
@@ -176,12 +187,30 @@ class Run(unittest.TestCase):
         posts = [p for p in self.store.posts if "/schedules/" in p[1]]
         self.assertEqual([p[1] for p in posts], ["/v1/t/example-co/schedules/shift-doctor/run"])
 
-    def test_json_carries_the_run(self):
+    def client(self, *args, token=None):
+        """`bromigos ghosts schedule run shift-doctor`, run by hand against the same store."""
+        return run_bin("schedule", "run", "shift-doctor", "--company", "example-co", *args,
+                       env={"BROMIGOS_GHOSTS_CONFIG": self.config, "XDG_CONFIG_HOME": self.tmp,
+                            "BROMIGOS_TOKEN": token or self.fake.TOKEN},
+                       prog=os.path.join(ROOT, "bin", "bromigos-ghosts"))
+
+    def same_output(self, mine, theirs):
+        """Byte for byte the client's, but for the choice id the store gives each run: this
+        command's must be the one the store recorded first, the client's the one after."""
+        ids = list(self.store.command.choices)
+        mine_id, theirs_id = json.loads(mine.stdout)["choice_id"], json.loads(theirs.stdout)["choice_id"]
+        self.assertEqual((mine_id, theirs_id), (ids[-2], ids[-1]))
+        self.assertEqual((mine.returncode, mine.stdout), (theirs.returncode, theirs.stdout.replace(theirs_id, mine_id)))
+
+    def test_json_is_the_client_s_own_output(self):
+        """--run --json: exactly the client's stdout and exit code, nothing wrapped round it."""
         self.store.command.schedules = [self.job]
-        r = self.doctor("--run", "--no-wait", "--json", "--company", "example-co")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        doc = json.loads(r.stdout)
-        self.assertEqual((doc["run"]["job"], doc["run"]["state"]), ("shift-doctor", "queued"))
+        mine = self.doctor("--run", "--no-wait", "--json", "--company", "example-co")
+        self.assertEqual(mine.returncode, 0, mine.stderr)
+        doc = json.loads(mine.stdout)
+        self.assertEqual((doc["kind"], doc["job"], doc["state"]), ("ghosts.schedule_run", "shift-doctor", "queued"))
+        theirs = self.client("--no-wait", "--json")
+        self.same_output(mine, theirs)
 
     def test_refusals_pass_through(self):
         r = self.doctor("--run", "--no-wait", "--company", "example-co")       # no such job in this lab
@@ -257,13 +286,11 @@ class Run(unittest.TestCase):
         self.assertIn("Asked example-co's next tick to run shift-doctor now", r.stdout)
         self.assertIn("couldn't read the shift doctor's reports", r.stderr)
         self.assertEqual([c["job"] for c in self.store.command.choices.values()], ["shift-doctor"])
-        r = self.doctor("--run", "--no-wait", "--json", "--company", "example-co")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        doc = json.loads(r.stdout)
-        self.assertEqual((doc["run"]["job"], doc["run"]["state"]), ("shift-doctor", "queued"))
-        self.assertIsNone(doc["reports"])
-        self.assertTrue(doc["reports_error"])
-        self.assertIn("couldn't read the shift doctor's reports", r.stderr)
+        mine = self.doctor("--run", "--no-wait", "--json", "--company", "example-co")
+        theirs = self.client("--no-wait", "--json")
+        self.assertEqual(mine.returncode, 0, mine.stderr)
+        self.same_output(mine, theirs)
+        self.assertEqual(json.loads(mine.stdout)["state"], "queued")
 
 
 class RunRequest(unittest.TestCase):
