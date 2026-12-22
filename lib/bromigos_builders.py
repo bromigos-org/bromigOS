@@ -56,6 +56,7 @@ import shlex
 import signal
 import socket
 import stat
+import shutil
 import subprocess
 import time
 
@@ -550,15 +551,26 @@ def _proc_start(pid):
         return None
 
 
+def has_user_manager(environ=os.environ):
+    """Whether this process can start a systemd user scope: systemd-run on PATH and the user manager's socket."""
+    runtime = environ.get("XDG_RUNTIME_DIR")
+    return bool(runtime) and shutil.which("systemd-run", path=environ.get("PATH")) is not None and os.path.exists(os.path.join(runtime, "systemd", "private"))
+
+
 class ShellRunner:
     """A builder as `ghost run --auto --agent builder` started here: detached, its own session and log."""
     name = "shell"
 
-    def __init__(self, ghost="ghost", job="builder", log_dir=None, popen=subprocess.Popen):
+    def __init__(self, ghost="ghost", job="builder", log_dir=None, popen=subprocess.Popen, scope=None):
         self.ghost = ghost
         self.job = job
         self.log_dir = log_dir
         self.popen = popen
+        # Each shell builder in a systemd user scope of its own, so it is never in the host's cgroup: restarting the
+        # host (an upgrade's, restart.d/bromigos-core.toml) leaves it running, and the host alone is what the update
+        # judges old or new. systemd-run execs the job, so the pid is the job's. Without a user manager in the job's
+        # environment: as before. None: decided per job, from that environment.
+        self.scope = scope
 
     def available(self):
         return True
@@ -574,8 +586,11 @@ class ShellRunner:
             fd = os.open(os.path.basename(log), os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=at)
         finally:
             os.close(at)
+        command = ["sh", "-c", script, "sh", done] + argv
+        if self.scope if self.scope is not None else has_user_manager(env if env is not None else os.environ):
+            command = ["systemd-run", "--user", "--scope", "--quiet", "--collect", f"--unit=bromigos-builder-{rec['builder_id']}"] + command
         with os.fdopen(fd, "ab") as out:
-            proc = self.popen(["sh", "-c", script, "sh", done] + argv, cwd=rec["worktree"], stdin=subprocess.DEVNULL,
+            proc = self.popen(command, cwd=rec["worktree"], stdin=subprocess.DEVNULL,
                               stdout=out, stderr=subprocess.STDOUT, start_new_session=True, env=env)
         return {"runner": "shell", "pid": proc.pid, "pid_start": _proc_start(proc.pid), "log": log, "exit_file": done}
 
@@ -1067,10 +1082,17 @@ class Host:
         """Seconds before the next pass: 2, or while no asks can be read, twice as long each time up to BACKOFF_MAX_S."""
         return 2 if not self.failing else min(BACKOFF_MAX_S, 2 * 2 ** min(self.failing, 16))
 
-    def run(self, sleep=time.sleep):
-        while True:
+    def run(self, sleep=time.sleep, signals=signal):
+        """Ticks until it is asked to stop. A stop (SIGTERM: systemd's restart, an upgrade's) lets the tick under way
+        finish first, so a builder it started is in the registry before the host goes, and the next host follows it."""
+        stopping = []
+        signals.signal(signals.SIGTERM, lambda *_: stopping.append(True))
+        while not stopping:
             self.tick(wait=min(ASK_WAIT_S, int(self.cfg.get("poll_s") or 20)))
+            if stopping:
+                break
             sleep(self.pause())
+        self.log("stopped between passes: every builder it started is in its registry")
 
 
 # ------------------------------------------------------------------ the systemd user unit
@@ -1092,7 +1114,6 @@ def unit_text(command):
         "Restart=on-failure",
         "RestartSec=30",
         "RestartPreventExitStatus=2",
-        "KillMode=process",
         "",
         "[Install]",
         "WantedBy=default.target",

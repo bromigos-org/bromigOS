@@ -466,7 +466,6 @@ class OnlyTheOwners(Base):
         self.assertEqual(got.returncode, 2)
         self.assertIn("only narrows", got.stderr)
         self.assertIn("RestartPreventExitStatus=2", B.unit_text("x"))
-        self.assertIn("KillMode=process", B.unit_text("x"), "a restart leaves the builders running")
 
     def test_install_again_with_the_same_values_changes_nothing_and_new_ones_restart_the_host(self):
         """`bromigos ghost setup coordinator` runs it on every setup: the same values keep the running host as it is."""
@@ -1154,9 +1153,10 @@ class BacksOff(Base):
 
 class HostRestartsWithItsPackage(unittest.TestCase):
     """21 Dec 2026: the host ran code from before two upgrades and refused the owner's ghost's first builder. An upgrade
-    of bromigos-core restarts it (restart.d), and that restart leaves its builders running (KillMode=process)."""
+    of bromigos-core restarts it (restart.d), the restart stops it between passes, and its shell builders live in scopes
+    of their own, so they run on and the host alone is what the update judges old or new."""
 
-    def test_declared_and_installed_and_the_unit_matches(self):
+    def test_declared_and_installed(self):
         import tomllib
         root = pathlib.Path(__file__).resolve().parents[2]
         declared = tomllib.loads((root / "packaging" / "bromigos-core" / "restart.d" / "bromigos-core.toml").read_text())
@@ -1166,11 +1166,70 @@ class HostRestartsWithItsPackage(unittest.TestCase):
         pkgbuild = (root / "packaging" / "bromigos-core" / "PKGBUILD").read_text()
         self.assertIn('"$pkgdir/usr/share/bromigos/restart.d/bromigos-core.toml"', pkgbuild)
         shipped = (root / "packaging" / "bromigos-core" / "bromigos-builders-host.service").read_text()
-        self.assertIn("KillMode=process", shipped)
-        written = B.unit_text("/usr/lib/bromigos/bin/bromigos-builders")
         keys = lambda text: [line for line in text.splitlines() if line and not line.startswith("#")]  # noqa: E731
-        self.assertEqual(keys(shipped), keys(written), "the shipped unit and the one install writes say the same")
+        self.assertEqual(keys(shipped), keys(B.unit_text("/usr/lib/bromigos/bin/bromigos-builders")), "the shipped unit is the one install writes")
 
+    def test_a_shell_builder_runs_in_a_scope_of_its_own(self):
+        started = []
 
-if __name__ == "__main__":
-    unittest.main()
+        class Proc:
+            pid = os.getpid()
+
+        def popen(argv, **kw):
+            started.append(argv)
+            return Proc()
+        with tempfile.TemporaryDirectory() as logs, tempfile.TemporaryDirectory() as tree:
+            rec = {"builder_id": "bld_" + "0" * 25 + "7", "card": "EXA-7", "worktree": tree}
+            B.ShellRunner(log_dir=logs, popen=popen, scope=True).start(rec, "Do the card.")
+            B.ShellRunner(log_dir=logs, popen=popen, scope=False).start(rec, "Do the card.")
+        self.assertEqual(started[0][:6], ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--unit=bromigos-builder-bld_" + "0" * 25 + "7"])
+        self.assertEqual(started[0][6:], started[1], "the same job, only in its own scope")
+        self.assertEqual(started[1][:2], ["sh", "-c"])
+        self.assertFalse(B.has_user_manager({"XDG_RUNTIME_DIR": tree, "PATH": os.environ.get("PATH", "")}), "no user manager's socket: no scope")
+        self.assertFalse(B.has_user_manager({"PATH": os.environ.get("PATH", "")}), "no runtime folder: no scope")
+
+    @unittest.skipUnless(B.has_user_manager(os.environ), "no systemd user manager here")
+    def test_on_a_real_user_manager_the_job_is_in_its_own_scope(self):
+        with tempfile.TemporaryDirectory() as logs, tempfile.TemporaryDirectory() as tree:
+            rec = {"builder_id": "bld_" + "0" * 24 + "t" + str(os.getpid() % 10), "card": "EXA-8", "worktree": tree}
+            got = B.ShellRunner(ghost="sleep 5 #", log_dir=logs).start(rec, "x", env=dict(os.environ))
+            try:
+                for _ in range(40):
+                    cgroup = pathlib.Path(f"/proc/{got['pid']}/cgroup").read_text()
+                    if "bromigos-builder-" in cgroup:
+                        break
+                    time.sleep(0.05)
+                self.assertIn(f"bromigos-builder-{rec['builder_id']}.scope", cgroup, "its own scope, not the host's cgroup")
+            finally:
+                subprocess.run(["systemctl", "--user", "stop", f"bromigos-builder-{rec['builder_id']}.scope"], capture_output=True)
+
+    def test_a_stop_lets_the_pass_under_way_finish_then_ends(self):
+        class Signals:
+            SIGTERM = 15
+            handler = None
+
+            def signal(self, number, handler):
+                Signals.handler = handler
+
+        passes, slept, said = [], [], []
+
+        class FakeHost:
+            cfg = {}
+
+            def tick(self, wait):
+                passes.append("started")
+                if passes.count("started") == 2:
+                    Signals.handler(15, None)        # systemd's SIGTERM arrives mid-pass
+                if passes.count("started") > 5:
+                    raise AssertionError("the host never stopped")
+                passes.append("finished")
+
+            def pause(self):
+                return 0
+
+            def log(self, words):
+                said.append(words)
+        B.Host.run(FakeHost(), sleep=slept.append, signals=Signals())
+        self.assertEqual(passes, ["started", "finished", "started", "finished"], "the pass under way finished")
+        self.assertEqual(len(slept), 1, "no sleep after the stop")
+        self.assertIn("stopped between passes", said[-1])

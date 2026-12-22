@@ -8,8 +8,8 @@
 # ("the ask doesn't say it is from vector, lead, doctor or the owner"), until it was restarted by hand.
 package = "bromigos-core"
 
-# VECTOR's builder host (docs/builders.md). Safe to restart at any time: its builders' shell jobs live on
-# (KillMode=process in its unit), and the new host follows them again from its registry; the store hands an
-# ask it took but never answered out again.
+# VECTOR's builder host (docs/builders.md). Safe to restart at any time: a stop lets the pass under way finish (a
+# builder it started is in its registry first), its shell builders run in user scopes of their own and live on, and
+# the new host follows them again from its registry; the store hands an ask it took but never answered out again.
 [[unit]]
 name = "bromigos-builders-host.service"
