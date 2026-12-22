@@ -189,7 +189,11 @@ class Stable(unittest.TestCase):
                  "2026-12-22T12:00:00Z": by_hand_off}
 
         def jobs_of(run):
-            return kinds.get(run["created_at"], published)
+            # as GitHub reports them: a step that ran has the time it started (that attempt's, here)
+            jobs = kinds.get(run["created_at"], published)
+            at = run.get("run_started_at") or run["created_at"]
+            return [{**j, "steps": [{**st, "started_at": st.get("started_at") or (at if st.get("conclusion") not in ("skipped", None) else None)}
+                                    for st in j.get("steps") or []]} for j in jobs]
         self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "failure"), iso("push", "success", "2026-12-22T00:00:00Z")], jobs_of),
                       "a push run publishes nothing: the weekly edge ISO's failure stands")
         self.assertEqual(schedule.iso_red([iso("schedule", "failure"), iso("workflow_dispatch", "success", "2026-12-22T11:00:00Z")], jobs_of), "",
@@ -255,6 +259,17 @@ class Stable(unittest.TestCase):
         self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "success", "2026-12-22T11:00:00Z"),
                                                             iso("workflow_dispatch", "cancelled", "2026-12-23T01:00:00Z")], jobs_of, media),
                       "an import of a release's ISO cancelled while it uploaded counts")
+        # the newest green run re-ran only its finish job after an older run's re-run half-published
+        green = [{"name": "ISO (profile)", "run_attempt": 1, "steps": [{"name": "Sign and publish", "conclusion": "success", "started_at": "2026-12-23T03:00:00Z"}]},
+                 {"name": "ISO (fieldkit)", "run_attempt": 1, "steps": [{"name": "Sign and publish", "conclusion": "success", "started_at": "2026-12-23T03:00:00Z"}]},
+                 {"name": "finish", "run_attempt": 2, "steps": []}]
+        half = [{"name": "ISO (profile)", "run_attempt": 2, "steps": [{"name": "Sign and publish", "conclusion": "failure", "started_at": "2026-12-23T05:00:00Z"}]},
+                {"name": "ISO (fieldkit)", "run_attempt": 1, "steps": [{"name": "Sign and publish", "conclusion": "success", "started_at": "2026-12-22T01:00:00Z"}]}]
+        kinds["2026-12-23T02:00:00Z"], kinds["2026-12-22T00:30:00Z"] = green, half
+        runs = [{**iso("schedule", "success", "2026-12-23T02:00:00Z"), "run_started_at": "2026-12-23T06:00:00Z", "run_attempt": 2},
+                {**iso("schedule", "failure", "2026-12-22T00:30:00Z"), "run_started_at": "2026-12-23T04:50:00Z", "run_attempt": 2}]
+        self.assertIn("without its ISO", schedule.iso_red(runs, jobs_of, media),
+                      "the run that last uploaded half an ISO stands, whatever a later finish-only re-run of a green one did")
         missing = [{"name": "ISO (profile)", "steps": [{"name": "Sign and publish", "conclusion": "success"}]}, {"name": "ISO (fieldkit)", "steps": []}]
         self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "success", "2026-12-22T13:00:00Z")], lambda run: missing))
         self.assertIn("lately", schedule.iso_red([iso("push", "success")], jobs_of))

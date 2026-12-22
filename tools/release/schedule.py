@@ -379,39 +379,64 @@ def iso_run_verdict(run, jobs, media=None):
     return "red"
 
 
+def last_publish_at(jobs) -> str:
+    """When this run last touched the package server: the latest start of any of its publish or
+    import steps, over every attempt ('' when none ran)."""
+    return max((str(st.get("started_at") or "") for j in jobs or [] for st in j.get("steps") or []
+                if st.get("name") in (ISO_PUBLISH_STEP, ISO_IMPORT_STEP) and st.get("started_at")), default="")
+
+
 def iso_red(runs, jobs_of, media=None):
-    """Words when stable can't count on its ISO, else ''. The newest publishing ISO run on main must
-    have published every medium, whether "newest" is by when it was made or by when its latest
-    attempt ran (a re-run of an older one); one still running holds; jobs_of(run) -> every
-    attempt's jobs, or None when they couldn't all be read (which holds too)."""
+    """Words when stable can't count on its ISO, else ''. Two runs must each have published every
+    medium: the newest publishing run by when it was made, and the run that last touched the
+    package server (any attempt's publish or import step, a re-run of an older one included); one
+    still running holds; jobs_of(run) -> every attempt's jobs, or None when they couldn't all be
+    read (which holds too)."""
     going = [r for r in runs if r.get("event") in ISO_PUBLISHING_EVENTS and r.get("head_branch") == "main" and r.get("status") != "completed"]
     if going:  # a publishing build (or its re-run) in progress: what it leaves isn't known yet
         return f"an ISO build that publishes is running now ({going[0].get('html_url')}): stable waits for its end"
     done = [r for r in runs if r.get("event") in ISO_PUBLISHING_EVENTS and r.get("status") == "completed"
             and r.get("head_branch") == "main" and r.get("conclusion") != "skipped"]
-    verdicts: dict = {}
+    jobs_by: dict = {}
 
-    def verdict(run):
-        if run["id"] not in verdicts:
-            jobs = jobs_of(run)
-            verdicts[run["id"]] = "unread" if jobs is None else iso_run_verdict(run, jobs, media)
-        return verdicts[run["id"]]
+    def jobs_for(run):
+        if run["id"] not in jobs_by:
+            jobs_by[run["id"]] = jobs_of(run)
+        return jobs_by[run["id"]]
 
-    for order in (lambda r: (r.get("created_at") or "", r["id"]), lambda r: (r.get("run_started_at") or r.get("created_at") or "", r["id"])):
-        newest = None
-        for run in sorted(done, key=order, reverse=True):
-            v = verdict(run)
-            if v == "unread":
-                return f"the ISO run {run.get('html_url')}'s jobs couldn't all be read"
-            if v != "skip":
-                newest = (run, v)
-                break
-        if newest is None:
-            return "no ISO build that publishes has run on main lately: a stable release would come out without a tested installer"
-        run, v = newest
-        if v != "clear":
-            return (f"the newest ISO build that publishes ({run.get('event')}, {run.get('created_at')}) ended {run.get('conclusion')}, "
-                    f"not every medium published ({run.get('html_url')}): a stable release would come out without its ISO")
+    def red_words(run):
+        return (f"the newest ISO build that publishes ({run.get('event')}, {run.get('created_at')}) ended {run.get('conclusion')}, "
+                f"not every medium published ({run.get('html_url')}): a stable release would come out without its ISO")
+
+    # 1. the newest publishing run by when it was made
+    newest = None
+    for run in sorted(done, key=lambda r: (r.get("created_at") or "", r["id"]), reverse=True):
+        jobs = jobs_for(run)
+        if jobs is None:
+            return f"the ISO run {run.get('html_url')}'s jobs couldn't all be read"
+        v = iso_run_verdict(run, jobs, media)
+        if v != "skip":
+            newest = run
+            if v != "clear":
+                return red_words(run)
+            break
+    if newest is None:
+        return "no ISO build that publishes has run on main lately: a stable release would come out without a tested installer"
+    # 2. the run that last touched the package server: only a run whose latest attempt started after
+    # the newest one was made can have, so only those are read
+    since = newest.get("created_at") or ""
+    last, last_at = newest, last_publish_at(jobs_for(newest))
+    for run in done:
+        if run is newest or (run.get("run_started_at") or run.get("created_at") or "") < since:
+            continue
+        jobs = jobs_for(run)
+        if jobs is None:
+            return f"the ISO run {run.get('html_url')}'s jobs couldn't all be read"
+        at = last_publish_at(jobs)
+        if at and at > last_at:
+            last, last_at = run, at
+    if last is not newest and iso_run_verdict(last, jobs_for(last), media) != "clear":
+        return red_words(last)
     return ""
 
 
