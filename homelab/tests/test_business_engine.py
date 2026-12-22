@@ -66,6 +66,8 @@ class FakeGh:
         self.hidden_rules = 0                                          # branch rules GitHub counts and does not list
         self.detail_names = {}                                         # a detail answer naming another environment
         self.listed_rules = {}                                         # a listing's rule that differs from the detail's
+        self.environments_answer = self.policies_answer = None         # GitHub answers not of their shape
+        self.tick_answer = None                                        # the tick lookup's own answer, when a test sets one
         self.open_prs, self.close_fails = [], False
         self.log = "2026-12-15T07:30:00Z The status feed of 2026-12-15T07:29:58Z was left with the account broker, for screens inside the lab.\n"
         self.origin = os.path.join(root, "origin.git")
@@ -103,11 +105,14 @@ class FakeGh:
                 return subprocess.CompletedProcess(argv, 1, "", "HTTP 404: Not Found")
             names = self.other_environments + sorted(set(self.policies) | set(self.rules))
             rule = lambda n: self.listed_rules.get(n, self.rules.get(n, {"protected_branches": False, "custom_branch_policies": True}))  # noqa: E731
-            return ok(json.dumps([len(names), [[n, rule(n)] for n in names[(page - 1) * 100: page * 100]]]))
-        if argv[1] == "api" and "/environments/" in argv[2] and argv[3:5] == ["--jq", "[.name, .deployment_branch_policy]"]:
+            if self.environments_answer is not None:
+                return ok(json.dumps(self.environments_answer))
+            return ok(json.dumps({"total_count": len(names),
+                                  "environments": [{"name": n, "deployment_branch_policy": rule(n)} for n in names[(page - 1) * 100: page * 100]]}))
+        if argv[1] == "api" and "/environments/" in argv[2] and "/deployment-branch-policies" not in argv[2] and len(argv) == 3:
             name = argv[2].rsplit("/", 1)[1]
-            return ok(json.dumps([self.detail_names.get(name, name),
-                                  self.rules.get(name, {"protected_branches": False, "custom_branch_policies": True})]))
+            return ok(json.dumps({"name": self.detail_names.get(name, name),
+                                  "deployment_branch_policy": self.rules.get(name, {"protected_branches": False, "custom_branch_policies": True})}))
         if argv[1:4] == ["api", "-X", "PUT"] and not self.no_environments:
             self.rules[argv[4].rsplit("/", 1)[1]] = {"protected_branches": False, "custom_branch_policies": True}
         if argv[1:4] == ["api", "-X", "POST"] and not self.no_environments:
@@ -121,7 +126,9 @@ class FakeGh:
         if argv[1] == "api" and "/deployment-branch-policies" in argv[2] and "-X" not in argv:
             held = self.policies.get(argv[2].split("/environments/")[1].split("/")[0], [])
             rules = [p if isinstance(p, dict) else {"name": p, "type": "branch"} for p in held]
-            return ok(json.dumps([len(rules) + self.hidden_rules, rules]))
+            if self.policies_answer is not None:
+                return ok(json.dumps(self.policies_answer))
+            return ok(json.dumps({"total_count": len(rules) + self.hidden_rules, "branch_policies": rules}))
         if argv[1] == "api" and argv[2].endswith("/logs"):
             return ok(self.log)
         if argv[1] == "api" and "/commits/" in argv[2]:
@@ -133,6 +140,8 @@ class FakeGh:
             depth = ["--depth", "1"] if "--depth" in argv else []
             return subprocess.run(["git", "clone", "-q", *depth, "file://" + self.origin, argv[4]], capture_output=True, text=True)
         if argv[1] == "api" and "/contents/.github/workflows/tick.yml" in argv[2]:
+            if self.tick_answer is not None:
+                return ok(self.tick_answer)
             return ok("d" * 40 + "\n") if self.has_tick else subprocess.CompletedProcess(argv, 1, "", "HTTP 404: Not Found")
         if argv[1] == "api" and "/actions/workflows/tick.yml/runs" in argv[2]:
             return ok(json.dumps({"workflow_runs": [{"id": i} for i in self.runs]}))
@@ -321,9 +330,9 @@ class FirstTake(unittest.TestCase):
 
         def moving(argv, *a, **kw):
             if argv[1] == "api" and argv[2].endswith("environments?per_page=100&page=1"):
-                return subprocess.CompletedProcess(argv, 0, json.dumps([101, [[f"env-{n}", None] for n in range(100)]]), "")
+                return subprocess.CompletedProcess(argv, 0, json.dumps({"total_count": 101, "environments": [{"name": f"env-{n}", "deployment_branch_policy": None} for n in range(100)]}), "")
             if argv[1] == "api" and argv[2].endswith("environments?per_page=100&page=2"):
-                return subprocess.CompletedProcess(argv, 0, json.dumps([100, []]), "")
+                return subprocess.CompletedProcess(argv, 0, json.dumps({"total_count": 100, "environments": []}), "")
             return real(gh, argv, *a, **kw)
         out = E.take("example-org/agents", "example-org/engine", "main", run=moving, settings=self.SETTINGS, variables=self.VARIABLES)
         self.assertIn("changed while it was read", out["first"]["environment"])
@@ -338,7 +347,8 @@ class FirstTake(unittest.TestCase):
             if argv[1] == "api" and argv[2].endswith("environments?per_page=100&page=1"):
                 return subprocess.CompletedProcess(argv, 0, self.answer, "")
             return real(gh, argv, *a, **kw)
-        for self.answer in ("[null, []]", "null", "[1]", '[true, []]'):
+        for self.answer in ('{"total_count": null, "environments": []}', "null", '{"total_count": 0, "environments": {}}',
+                            '{"total_count": true, "environments": []}', "", '{"total_count": 1, "environments": [{"name": "agents"}, 3]}'):
             with self.subTest(answer=self.answer):
                 out = E.take("example-org/agents", "example-org/engine", "main", run=countless, settings=self.SETTINGS, variables=self.VARIABLES)
                 self.assertFalse(out["checks_ok"])
@@ -353,7 +363,8 @@ class FirstTake(unittest.TestCase):
             if argv[1] == "api" and "agents-write/deployment-branch-policies" in argv[2] and "-X" not in argv:
                 return subprocess.CompletedProcess(argv, 0, self.answer, "")
             return real(gh, argv, *a, **kw)
-        for self.answer in ("[1, null]", "[true, []]", '{"a": 1}', "[0]"):
+        for self.answer in ('{"total_count": 1, "branch_policies": null}', '{"total_count": true, "branch_policies": []}', '{"a": 1}',
+                            '{"total_count": 0, "branch_policies": {}}', '{"total_count": 1, "branch_policies": [3]}'):
             with self.subTest(answer=self.answer):
                 out = E.take("example-org/agents", "example-org/engine", "main", run=odd, settings=self.SETTINGS, variables=self.VARIABLES)
                 self.assertFalse(out["checks_ok"])
@@ -791,6 +802,15 @@ class SwitchOn(unittest.TestCase):
         self.gh.policies = {"agents": ["release+stable"], "agents-write": ["release+stable"]}
         with self.assertRaises(E.A.ReadError):
             E.switch_on("example-org/agents", "release+stable", run=self.gh, sleep=self.slept.append)
+
+    def test_a_tick_lookup_with_no_sha_switches_nothing_on(self):
+        for answer in ("null\n", "\n", "not-a-sha\n"):
+            with self.subTest(answer=answer):
+                self.gh.tick_answer, self.gh.calls = answer, []
+                with self.assertRaises(E.A.ReadError):
+                    self.switch()
+                self.assertEqual(self.gh.variables, {})
+                self.assertFalse([c for c in self.gh.calls if c[:2] == ["workflow", "run"]])
 
     def test_no_tick_on_the_branch_switches_nothing_on(self):
         self.gh.has_tick = False

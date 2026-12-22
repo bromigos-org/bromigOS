@@ -152,6 +152,14 @@ class NoEnvironments(Exception):
     """GitHub has no environments for this repository's plan (its list answers HTTP 404)."""
 
 
+def _json(text):
+    """GitHub's answer as JSON, or a ReadError: never taken for an empty answer."""
+    try:
+        return json.loads(text)
+    except ValueError:
+        raise A.ReadError("failed", "GitHub's answer is not JSON this reads") from None
+
+
 def _environment_plans(control, base, run):
     """What each protected environment needs ({name: make|branch|ok}), read before anything is changed: every
     environment the repository has (all pages), each one's rule and typed branch policies. EnvironmentRefused for one
@@ -160,11 +168,12 @@ def _environment_plans(control, base, run):
     names, first_total, rules = [], None, {}
     for page in range(1, 21):
         try:
-            answer = json.loads(_run(["gh", "api", f"repos/{control}/environments?per_page=100&page={page}",
-                                      "--jq", "[.total_count, [.environments[] | [.name, .deployment_branch_policy]]]"], run=run) or "null")
-            if not (isinstance(answer, list) and len(answer) == 2):
+            # GitHub's own answer, every field checked here (a jq projection would turn a malformed list into an empty one).
+            answer = _json(_run(["gh", "api", f"repos/{control}/environments?per_page=100&page={page}"], run=run))
+            listed = answer.get("environments") if isinstance(answer, dict) else None
+            if not isinstance(listed, list) or any(not isinstance(e, dict) for e in listed):
                 raise A.ReadError("failed", "GitHub's list of environments is not one this reads")
-            total, found = answer
+            total, found = answer.get("total_count"), [[e.get("name"), e.get("deployment_branch_policy")] for e in listed]
         except A.ReadError as e:
             # Only the first page's 404 says the plan has no environments; any other failure, here or after, refuses.
             if page == 1 and "HTTP 404" in str(e):
@@ -199,15 +208,17 @@ def _environment_plans(control, base, run):
         if name not in names:
             plans[name] = "make"
             continue
-        detail = json.loads(_run(["gh", "api", f"repos/{control}/environments/{name}", "--jq", "[.name, .deployment_branch_policy]"], run=run) or "null")
-        if not (isinstance(detail, list) and len(detail) == 2 and detail[0] == name):
+        detail = _json(_run(["gh", "api", f"repos/{control}/environments/{name}"], run=run))
+        if not (isinstance(detail, dict) and detail.get("name") == name):
             raise A.ReadError("failed", f"GitHub answered for another environment than {name}")
-        rule = detail[1]
+        rule = detail.get("deployment_branch_policy")
         if json.dumps(rule, sort_keys=True) != json.dumps(rules.get(name), sort_keys=True):      # exactly, 0 is no False
             raise A.ReadError("failed", f"GitHub's answers about the {name} environment disagree")
-        answer = json.loads(_run(["gh", "api", f"repos/{control}/environments/{name}/deployment-branch-policies?per_page=100",
-                                  "--jq", "[.total_count, [.branch_policies[] | {name, type}]]"], run=run) or "null")
-        count, have = answer if isinstance(answer, list) and len(answer) == 2 else (None, None)
+        answer = _json(_run(["gh", "api", f"repos/{control}/environments/{name}/deployment-branch-policies?per_page=100"], run=run))
+        listed = answer.get("branch_policies") if isinstance(answer, dict) else None
+        count = answer.get("total_count") if isinstance(answer, dict) else None
+        have = ([{"name": p.get("name"), "type": p.get("type")} for p in listed]
+                if isinstance(listed, list) and all(isinstance(p, dict) for p in listed) else None)
         if not isinstance(count, int) or isinstance(count, bool) or not isinstance(have, list) or count != len(have):
             have = have if isinstance(have, list) else []
             raise A.ReadError("failed", f"GitHub listed {len(have)} of the {name} environment's {count} branch rules")
@@ -303,8 +314,10 @@ def switch_refusal(control, base, run=subprocess.run):
     if current != base:
         return f"{control}'s default branch is {current or 'unknown'}, not {base}"
     try:
-        _run(["gh", "api", f"repos/{control}/contents/{TICK}?ref={base}", "--jq", ".sha"], run=run)
+        sha = _run(["gh", "api", f"repos/{control}/contents/{TICK}?ref={base}", "--jq", ".sha"], run=run).strip()
     except A.ReadError:
+        sha = ""
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):          # the file's own sha, or there is no tick to start
         return f"{control} has no {TICK} on {base}: nothing was switched on (take the engine first)"
     return None
 
