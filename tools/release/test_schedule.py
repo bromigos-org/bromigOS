@@ -180,11 +180,24 @@ class Stable(unittest.TestCase):
         def iso(event, conclusion, at="2026-12-21T10:23:00Z", branch="main"):
             return {"event": event, "conclusion": conclusion, "status": "completed", "created_at": at, "head_branch": branch,
                     "html_url": "https://example.invalid/iso"}
-        self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "failure"), iso("push", "success", "2026-12-22T00:00:00Z")]),
+        def jobs(publish):
+            step = {"name": "Sign and publish", "conclusion": publish}
+            return [{"name": "ISO (profile)", "steps": [step]}, {"name": "ISO (fieldkit)", "steps": [dict(step)]}]
+        published, by_hand_off = jobs("success"), jobs("skipped")
+        failed = jobs("failure")
+        kinds = {"2026-12-21T10:23:00Z": failed, "2026-12-22T00:00:00Z": published, "2026-12-22T11:00:00Z": published,
+                 "2026-12-22T12:00:00Z": by_hand_off}
+
+        def jobs_of(run):
+            return kinds.get(run["created_at"], published)
+        self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "failure"), iso("push", "success", "2026-12-22T00:00:00Z")], jobs_of),
                       "a push run publishes nothing: the weekly edge ISO's failure stands")
-        self.assertEqual(schedule.iso_red([iso("schedule", "failure"), iso("workflow_dispatch", "success", "2026-12-22T11:00:00Z")]), "",
-                         "an edge ISO started by hand after the fix clears it")
-        self.assertIn("lately", schedule.iso_red([iso("push", "success")]))
+        self.assertEqual(schedule.iso_red([iso("schedule", "failure"), iso("workflow_dispatch", "success", "2026-12-22T11:00:00Z")], jobs_of), "",
+                         "an edge ISO published by hand after the fix clears it")
+        self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "failure"), iso("workflow_dispatch", "success", "2026-12-22T12:00:00Z")], jobs_of),
+                      "a build by hand with publish off says nothing about publishing")
+        self.assertIn("couldn't be read", schedule.iso_red([iso("schedule", "failure")], lambda run: None))
+        self.assertIn("lately", schedule.iso_red([iso("push", "success")], jobs_of))
         due, reason = schedule.stable_decision(FRIDAY_STABLE, "schedule", self.rc(iso_red="the newest ISO build ... without its ISO"))
         self.assertFalse(due)
         self.assertIn("without its ISO", reason)
