@@ -476,14 +476,17 @@ def rc_cmd(a):
 
 
 def refresh_last(rc, vector_token=None, vector_dir=None):
-    """Read again, after the long reads and main's CI, what can change at any moment: whether
-    either candidate release is still published and not withdrawn (and the later of their times),
-    a rollback since, and the release blockers last. The newest word before a tag."""
+    """Read again, after the long reads and main's CI, what can change at any moment, the slowest
+    first: a rollback since (every older tag), then whether either candidate release is still
+    published and not withdrawn (and the later of their times), then the release blockers. The
+    newest word before a tag."""
     tag = rc["tag"]
     if not rc.get("published") or rc.get("withdrawn"):
         # not promotable from the first reads (whose CI checks then never ran): nothing to bring back
         rc["blockers"] = blockers(vector_token)
         return rc
+    rc["rollback"] = rollback(tag, rc.get("first_published") or rc["published"], vector_token,
+                              vector_tags=all_tags(ROOT, vector_dir) if vector_dir else None)
     try:
         rel = gh_json(f"repos/{REPO}/releases/tags/{tag}")
     except RuntimeError:
@@ -496,17 +499,13 @@ def refresh_last(rc, vector_token=None, vector_dir=None):
         elif "withdrawn" in str(rel.get("name") or "").lower():
             rc.update(withdrawn=True, withdrawn_why="its GitHub Release says so")
         else:
-            rc["first_published"], rc["published"] = published, published
+            rc["published"] = max(rc["published"], published)
     if vector_dir and rc.get("published") and not rc.get("withdrawn"):
         why, vpublished = vector_release(tag, vector_token)
         if why:
             rc.update(withdrawn=True, withdrawn_why=why)
         else:
-            rc["first_published"] = min(rc["published"], vpublished)
             rc["published"] = max(rc["published"], vpublished)
-    if rc.get("published") and not rc.get("withdrawn"):
-        rc["rollback"] = rollback(tag, rc["first_published"], vector_token,
-                                  vector_tags=all_tags(ROOT, vector_dir) if vector_dir else None)
     rc["blockers"] = blockers(vector_token)
     return rc
 

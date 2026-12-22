@@ -287,9 +287,11 @@ class WhatGitHubSays(unittest.TestCase):
         def gh(path, token=None):
             if "/issues" in path:
                 return []
+            if "/actions/" in path:
+                return {"total_count": 0, "workflow_runs": []}
             name = "VECTOR 0.1.10-rc1 (withdrawn)" if "/vector/" in path else "bromigOS 0.1.10-rc1"
             return {"name": name, "published_at": "2026-12-21T21:45:00Z", "draft": False}
-        with mock.patch.object(schedule, "gh_json", side_effect=gh):
+        with mock.patch.object(schedule, "gh_json", side_effect=gh), mock.patch.object(schedule.release, "tags", return_value=["v0.1.9", "v0.1.10-rc1"]):
             out = schedule.refresh_last(dict(rc), "t", "vec")
         self.assertTrue(out["withdrawn"])
         self.assertIn("VECTOR's v0.1.10-rc1 GitHub Release says so", out["withdrawn_why"])
