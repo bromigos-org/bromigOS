@@ -133,6 +133,7 @@ VECTOR, the desktop's AI assistant, is documented in his own repository,
 | [iso-encryption.md](iso-encryption.md) | Full-disk encryption in the ISO's installer |
 | [release.md](release.md) | Cutting a release: versions, release notes, tags and promoting a candidate to stable |
 | [public.md](public.md) | Making the package repository public: the R2 mirror and `go-public.sh` |
+| [ci-runners.md](ci-runners.md) | Every CI job and the runner it asks for, whether it could go back to the lab's runners, and its billed minutes (unavailable) |
 
 ## The project
 
