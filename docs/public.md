@@ -238,8 +238,10 @@ The exchange checks GitHub's signature on the token, then its claims:
 - the audience;
 - the repository, `bromigos-org/bromigOS`;
 - the workflow file, one of the publishing workflows;
-- the ref: `main` or a `v*` tag. `release.yml` may also publish from its release pull
-  request into `main`, since that's when it runs.
+- the ref: `main` or a `v*` tag;
+- the event: never an open pull request. `release.yml` runs when its release pull request
+  is merged, and may publish then: GitHub signs the ref of a merged pull request as the
+  branch it was merged into, and of any other as `refs/pull/N/merge`.
 
 When they pass, the exchange asks R2 for temporary credentials on `bromigos-pkgs`. They
 can read and write objects there, and last as long as the job asks, at most four hours.

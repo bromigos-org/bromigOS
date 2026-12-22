@@ -14,8 +14,8 @@
 //   WORKFLOWS             allowed workflow files, space separated (packages.yml manual.yml …)
 //   REFS                  allowed refs, space separated; a trailing * matches any rest
 //                         (refs/heads/main refs/tags/v*)
-//   PULL_REQUEST_WORKFLOWS  workflow files that may publish from a pull_request event into main
-//                         whatever its ref (release.yml: it runs when a release PR is merged)
+//   PULL_REQUEST_WORKFLOWS  workflow files that may publish from a pull_request event, once that
+//                         pull request is merged into main (release.yml: it runs when a release PR is merged)
 //   MAX_TTL               the longest lifetime handed out, seconds (default 14400)
 
 const ISSUER = "https://token.actions.githubusercontent.com";
@@ -45,15 +45,22 @@ export async function verify(token, audience, now = Date.now() / 1000, fetcher =
   return claims;
 }
 
-/** Why these claims may not publish, or "" when they may. */
+/** Why these claims may not publish, or "" when they may.
+ *
+ * A pull request's event counts only after its merge into main. GitHub says so in the ref it
+ * signs: refs/pull/N/merge while a pull request is open or closed unmerged, and the branch it
+ * was merged into once it is merged. Only then is the workflow that runs main's own, not the
+ * pull request's. pull_request_target has main's ref without any merge, so it never counts. */
 export function refuse(claims, env) {
   if (!words(env.REPOSITORIES).includes(claims.repository)) return `repository ${claims.repository} may not publish`;
   const workflow = String(claims.workflow_ref || "").split("@")[0];
   const file = workflow.startsWith(`${claims.repository}/.github/workflows/`) ? workflow.split("/").pop() : "";
   if (!file || !words(env.WORKFLOWS).includes(file)) return `workflow ${file || "?"} may not publish`;
-  const merged = claims.event_name === "pull_request" && claims.base_ref === "main" &&
-    words(env.PULL_REQUEST_WORKFLOWS).includes(file);
-  if (!merged && !matches(String(claims.ref || ""), words(env.REFS))) return `ref ${claims.ref} may not publish`;
+  if (!matches(String(claims.ref || ""), words(env.REFS)) || claims.workflow_ref !== `${workflow}@${claims.ref}`) return `ref ${claims.ref} may not publish`;
+  if (String(claims.event_name || "pull_request").startsWith("pull_request") || claims.base_ref) {
+    const merged = claims.event_name === "pull_request" && claims.base_ref === "main" && claims.ref === "refs/heads/main";
+    if (!merged || !words(env.PULL_REQUEST_WORKFLOWS).includes(file)) return "a pull request may not publish before it is merged into main";
+  }
   return "";
 }
 
